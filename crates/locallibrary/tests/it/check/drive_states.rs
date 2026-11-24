@@ -90,9 +90,8 @@ fn artwork_missing_on_the_drive_is_a_warning() {
     let (level, message) = item(&check(&[&root]), "A", "files");
     assert_eq!(level, Level::Warning);
     let track = Device::open(&root).unwrap().library().unwrap().track(1).unwrap().display_name();
-    let want = format!(
-        "1 track(s) have no artwork image: {track}; `locallibrary art auto \"A\"` fills in art their files embed"
-    );
+    let want =
+        format!("1 track(s) have no artwork image: {track}; `locallibrary art auto A` fills in art their files embed");
     assert_eq!(message, want);
     // Nothing fetches it: no plugin finds cover art.
     assert!(check(&[&root]).items.iter().all(|i| i.fix.is_none()));

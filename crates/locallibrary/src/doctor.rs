@@ -146,7 +146,8 @@ impl DoctorReport {
     /// only listed.)
     pub fn has_problems(&self) -> bool {
         self.duplicates.as_ref().is_some_and(|v| !v.is_empty())
-            || self.missing.as_ref().is_some_and(|v| !v.is_empty())
+            // A track never analysed isn't a fault of the drive: it's reported, not a problem.
+            || self.missing.as_ref().is_some_and(|v| v.iter().any(|m| m.problem != Problem::NotAnalysed))
             || self.orphans.as_ref().is_some_and(|v| !v.is_empty())
             || self.drift.as_ref().is_some_and(|d| !d.is_empty())
             || self.large_files.as_ref().is_some_and(|v| !v.is_empty())
@@ -259,6 +260,14 @@ pub enum Problem {
     MissingAnalysis,
     /// The artwork image isn't on the drive.
     MissingArtwork,
+    /// The analysis files are outside rekordbox's folder for the track's audio file (as after a
+    /// file was moved by an older version), so players that read only export.pdb (an XDJ-RX3)
+    /// show no waveform, beat grid or cues. `locallibrary doctor --fix-analysis` moves them.
+    AnalysisElsewhere,
+    /// The track has no analysis (its audio is on the drive, its `analyze_path` empty): it was
+    /// exported without being analysed, so no player shows a waveform, beat grid or cues for it
+    /// until rekordbox analyses it and it's exported again. Not a problem by itself.
+    NotAnalysed,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -525,22 +534,31 @@ pub(crate) fn missing(device: &Device, dbs: &Databases, tree: &FileTree, ctx: &C
                     out.push(BrokenTrack { track: t.into(), problem, path, detail, database });
                 }
             };
-            if !paths::is_safe_key(&audio) {
+            let safe = paths::is_safe_key(&audio);
+            let playable = safe && exists(&audio);
+            let analysis = paths::key(&t.analyze_path);
+            // Only a track a player can load: one without its audio is reported for that.
+            let unanalysed = (analysis.is_empty() && playable).then(|| audio.clone());
+            if !safe {
                 report(
                     Problem::UnsafePath,
                     audio,
                     Some(format!("the database's path {:?} leaves the drive", t.file_path)),
                 );
-            } else if !exists(&audio) {
+            } else if !playable {
                 report(Problem::MissingAudio, audio, None);
             } else if size(&audio).is_some_and(|n| n < t.file_size) {
                 // export.pdb keeps sizes modulo 2^32, so a file of 4 GiB or more never looks smaller.
                 smaller.tracks.push(t.clone());
             }
             let present = |key: &str| paths::is_safe_key(key) && exists(key);
-            let analysis = paths::key(&t.analyze_path);
-            if !analysis.is_empty() && !present(&analysis) {
+            if let Some(audio) = unanalysed {
+                report(Problem::NotAnalysed, audio, None);
+            } else if !analysis.is_empty() && !present(&analysis) {
                 report(Problem::MissingAnalysis, analysis, None);
+            } else if paths::analysis_elsewhere(&analysis, &t.file_path) == Some(true) {
+                let folder = crate::anlz::AnalysisFolder::of(&t.file_path);
+                report(Problem::AnalysisElsewhere, analysis, Some(format!("rekordbox's folder for it is {folder}")));
             }
             if let Some(art) = t.artwork_path.as_deref().map(paths::key).filter(|k| !k.is_empty())
                 && !present(&art)
@@ -1061,7 +1079,9 @@ pub fn apply_orphans(plan: &OrphanPlan, device: &mut Device, ctx: &Ctx<'_>) -> R
     })
 }
 
+mod analysis;
 mod tempo;
+pub use analysis::analysis_fixes;
 pub use tempo::tempo_fixes;
 
 #[cfg(test)]

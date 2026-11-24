@@ -67,6 +67,7 @@ pub mod callback;
 pub mod catalog;
 pub mod check;
 pub mod collection_export;
+pub mod command_line;
 mod commit;
 pub mod compare;
 pub mod convert;

@@ -254,8 +254,8 @@ pub fn export_new_track(root: &Path, artist: &str, title: &str) -> u32 {
     let key = paths::key(&device_path);
     let pdb_path = root.join(paths::EXPORT_PDB);
     let mut ed = PdbEditor::from_file(&pdb_path).unwrap();
-    let n = ed.database().unwrap().tracks.len();
-    let analyze = format!("/PIONEER/USBANLZ/P0FF/{:08X}/ANLZ0000.DAT", 0xA000 + n);
+    // Where rekordbox puts a track's analysis: the folder for its file.
+    let analyze = format!("/{}/ANLZ0000.DAT", locallibrary::anlz::AnalysisFolder::of(&device_path));
     let id = ed
         .add_track(&NewTrack {
             artist: Some(artist.into()),

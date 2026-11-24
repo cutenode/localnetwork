@@ -11,6 +11,7 @@ use console::style;
 use locallibrary::api;
 use locallibrary::collection_export::CollectionExportOptions;
 use locallibrary::collection_export::CollectionExportPlan;
+use locallibrary::command_line::locallibrary;
 use locallibrary::masterdb::CollectionInfo;
 use locallibrary::op::Planned;
 use locallibrary::plugin::SourceExport;
@@ -284,9 +285,12 @@ fn write(
             bytes(report.copied_bytes),
             report.deleted
         ));
-        output::hint(format!("Save it in the store with: locallibrary pull {:?}", plan.target_root));
+        output::hint(format!(
+            "Save it in the store with: {}",
+            locallibrary(&["pull", &plan.target_root.to_string_lossy()])
+        ));
         if let Some(b) = &report.backup {
-            output::hint(format!("undo with: locallibrary undo {drive:?} (backup {b})"));
+            output::hint(format!("undo with: {} (backup {b})", locallibrary(&["undo", drive])));
         }
     }))
 }

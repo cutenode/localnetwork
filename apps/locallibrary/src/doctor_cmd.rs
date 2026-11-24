@@ -6,6 +6,7 @@ use anyhow::Result;
 use clap::{Args, ValueEnum};
 use console::style;
 use locallibrary::api;
+use locallibrary::command_line::locallibrary;
 use locallibrary::doctor::{
     BrokenTrack, DoctorOptions, DoctorReport, DuplicateGroup, DuplicateReason, OrphanPlan, Problem, Section,
 };
@@ -25,7 +26,8 @@ use crate::plugins;
   locallibrary doctor Home --only duplicates --by-sound   also a FLAC and an MP3 of one recording
   locallibrary doctor Home --only analysis   tempos and keys to recheck, tracks too loud or clipped
   locallibrary doctor Home --fix-orphans --dry-run    what deleting the orphaned files would remove
-  locallibrary doctor Home --fix-tempo --dry-run    which beat grids would be doubled or halved")]
+  locallibrary doctor Home --fix-tempo --dry-run    which beat grids would be doubled or halved
+  locallibrary doctor USB --fix-analysis    analysis where an XDJ-RX3 looks for it")]
 pub struct DoctorArgs {
     #[arg(help = crate::DEFAULT_LIBRARY_HELP)]
     drive: Option<String>,
@@ -58,7 +60,13 @@ pub struct DoctorArgs {
     /// first, so `locallibrary undo` takes it back)
     #[arg(long, conflicts_with = "fix_orphans")]
     fix_tempo: bool,
-    /// With --fix-orphans or --fix-tempo: show what would change, change nothing
+    /// Move each track's analysis files to rekordbox's folder for its audio file, where players
+    /// that read only export.pdb (an XDJ-RX3) look, and point both databases at them there. Only
+    /// the drive changes: no collection is needed, and history players wrote stays (backed up
+    /// first, so `locallibrary undo` takes it back)
+    #[arg(long, conflicts_with_all = ["fix_orphans", "fix_tempo"])]
+    fix_analysis: bool,
+    /// With --fix-orphans, --fix-tempo or --fix-analysis: show what would change, change nothing
     #[arg(long)]
     dry_run: bool,
     /// List every duplicate group, missing file and orphan (not just the first of each)
@@ -117,6 +125,11 @@ pub fn run(args: DoctorArgs, store: &Option<std::path::PathBuf>, out: Output, ct
         let drive = crate::jobs_cmd::drive_or_default(args.drive, store, "fix tempos on")?;
         return fix_tempo(drive, store, args.dry_run, out, ctx);
     }
+    if args.fix_analysis {
+        let drive = crate::jobs_cmd::drive_or_default(args.drive, store, "move analysis on")?;
+        let plan = api::doctor_analysis_plan(&drive, ctx)?;
+        return crate::edit_cmd::confirm_and_apply(&drive, plan, args.dry_run, out, ctx);
+    }
     let only = args.only.into_iter().map(Into::into).collect();
     let options = DoctorOptions {
         hash_audio: args.hash_audio,
@@ -164,7 +177,7 @@ fn fix_orphans(drive: String, dry_run: bool, out: Output, ctx: &Ctx<'_>) -> Resu
     Ok(out.applied(&plan, &report, Outcome::Applied, || {
         ok(format!("deleted {} file(s), {}", report.files_deleted, bytes(report.freed_bytes)));
         if let Some(b) = &report.backup {
-            crate::output::hint(format!("undo with: locallibrary undo {:?} (backup {b})", req.drive));
+            crate::output::hint(format!("undo with: {} (backup {b})", locallibrary(&["undo", &req.drive])));
         }
     }))
 }
@@ -262,7 +275,7 @@ fn duplicates(groups: &[DuplicateGroup], drive: &str) {
     }
     crate::output::hint_at(
         "  ",
-        format!("`locallibrary track dedupe {drive:?}` replaces each with the copy marked keep"),
+        format!("`{}` replaces each with the copy marked keep", locallibrary(&["track", "dedupe", drive])),
     );
 }
 
@@ -273,11 +286,13 @@ pub(crate) fn problem(p: Problem) -> &'static str {
         Problem::Truncated => "cut short",
         Problem::MissingAnalysis => "no analysis",
         Problem::MissingArtwork => "no artwork",
+        Problem::AnalysisElsewhere => "analysis elsewhere",
+        Problem::NotAnalysed => "not analysed",
         _ => "broken",
     }
 }
 
-fn missing(list: &[BrokenTrack], drive: &str) {
+fn missing(list: &[BrokenTrack], drive: &str, root: &std::path::Path) {
     if list.is_empty() {
         ok("every track's audio, analysis and artwork is there");
         return;
@@ -291,16 +306,38 @@ fn missing(list: &[BrokenTrack], drive: &str) {
     if list.iter().any(|b| b.problem == Problem::MissingAudio) {
         crate::output::hint_at(
             "  ",
-            format!("`locallibrary track relocate {drive:?} --look-in DIR` finds moved files, and copies in DIR"),
+            format!(
+                "`{} --look-in DIR` finds moved files, and copies in DIR",
+                locallibrary(&["track", "relocate", drive])
+            ),
+        );
+    }
+    if list.iter().any(|b| b.problem == Problem::NotAnalysed) {
+        crate::output::hint_at(
+            "  ",
+            "players show no waveform for those until rekordbox analyses them and they're exported again (pull the \
+             drive first: an export replaces its history)",
+        );
+        let collect =
+            locallibrary(&["playlist", "fill", &root.to_string_lossy(), "Not analysed", "--filter=-has:analysis"]);
+        crate::output::hint_at("  ", format!("`{collect}` collects them in a playlist, to find them on the player"));
+    }
+    if list.iter().any(|b| b.problem == Problem::AnalysisElsewhere) {
+        crate::output::hint_at(
+            "  ",
+            format!(
+                "`{}` moves analysis where rekordbox puts it, which is where an XDJ-RX3 looks",
+                locallibrary(&["doctor", &root.to_string_lossy(), "--fix-analysis"])
+            ),
         );
     }
     if list.iter().any(|b| b.problem == Problem::MissingArtwork) {
         crate::output::hint_at(
             "  ",
-            format!("`locallibrary art auto {drive:?}` fills in artwork from the files' tags or cover.jpg"),
+            format!("`{}` fills in artwork from the files' tags or cover.jpg", locallibrary(&["art", "auto", drive])),
         );
         if plugins::host().is_ok_and(|p| !p.providers(Some(loclib_plugin::ProviderKind::Artwork)).is_empty()) {
-            crate::output::hint_at("  ", format!("`locallibrary art fetch {drive:?}` finds covers online"));
+            crate::output::hint_at("  ", format!("`{}` finds covers online", locallibrary(&["art", "fetch", drive])));
         }
     }
 }
@@ -312,7 +349,7 @@ pub fn render(r: &DoctorReport) {
         duplicates(groups, &r.drive);
     }
     if let Some(list) = &r.missing {
-        missing(list, &r.drive);
+        missing(list, &r.drive, &r.root);
     }
     if let Some(orphans) = &r.orphans {
         if orphans.is_empty() {
@@ -323,7 +360,10 @@ pub fn render(r: &DoctorReport) {
             capped(orphans, 15, |o| format!("{:<9}{}  {}", class_name(o.class), o.path, dim(bytes(o.size))));
             crate::output::hint_at(
                 "  ",
-                format!("nothing uses them; delete them with: locallibrary doctor {:?} --fix-orphans", r.drive),
+                format!(
+                    "nothing uses them; delete them with: `{}`",
+                    locallibrary(&["doctor", &r.drive, "--fix-orphans"])
+                ),
             );
         }
     }
@@ -336,8 +376,8 @@ pub fn render(r: &DoctorReport) {
             crate::output::hint_at(
                 "  ",
                 format!(
-                    "`locallibrary playlist unfiled {:?}` collects them in a playlist, so players can find them",
-                    r.drive
+                    "`{}` collects them in a playlist, so players can find them",
+                    locallibrary(&["playlist", "unfiled", &r.drive])
                 ),
             );
         }
@@ -355,9 +395,16 @@ pub fn render(r: &DoctorReport) {
                     drift.changed_tracks.len(),
                     drift.playlists.len()
                 );
+                let root = r.root.to_string_lossy();
+                let rebuild = |to: &str| locallibrary(&["convert", "--to", to, "--replace", &root]);
                 crate::output::hint_at(
                     "    ",
-                    "see `locallibrary drive info`; `locallibrary convert --replace` rebuilds one from the other",
+                    format!(
+                        "see `{}`; `{}` rebuilds OneLibrary from export.pdb, or `{}` rebuilds export.pdb from OneLibrary",
+                        locallibrary(&["drive", "info", &root]),
+                        rebuild("onelibrary"),
+                        rebuild("device-library")
+                    ),
                 );
             }
         }
@@ -447,7 +494,8 @@ fn analysis(a: &AnalysisReport, drive: &str) {
             crate::output::hint_at(
                 "    ",
                 format!(
-                    "`locallibrary doctor {drive:?} --fix-tempo` doubles or halves the beat grids of those half or double"
+                    "`{}` doubles or halves the beat grids of those half or double",
+                    locallibrary(&["doctor", drive, "--fix-tempo"])
                 ),
             );
         }

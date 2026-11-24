@@ -319,7 +319,8 @@ What each health command reads, and what it adds up to.
 flowchart LR
     status["status"] --> lineage["Lineage, the registry,<br/>settings drift"]
     check["check"] --> db["Databases, files, history saved,<br/>what each player reads"]
-    doctor["doctor"] --> files["Duplicates, missing and orphaned<br/>files, drift, large files, --audio"]
+    doctor["doctor"] --> files["Duplicates, missing and orphaned<br/>files, analysis elsewhere, drift,<br/>large files, --audio"]
+    doctor --> unanalysed["Tracks never analysed,<br/>never a problem"]
     doctor -->|"--analyze"| opinions["Opinions on tempo, key<br/>and level, never a problem"]
     verify["drive verify"] --> bytes["Every byte against a snapshot<br/>or the hash cache"]
     fsck["drive fsck"] --> os["The OS's file system check"]

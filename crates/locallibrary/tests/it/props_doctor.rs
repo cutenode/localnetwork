@@ -71,6 +71,10 @@ fn the_doctor_finds_exactly_what_was_broken(tc: TestCase) {
             want_missing.insert((Problem::MissingAnalysis, *id));
         }
     }
+    // Tracks exported without analysis (the copies made above), whose audio is there.
+    for t in lib.tracks.iter().filter(|t| t.analyze_path.is_empty() && !no_audio.contains(&t.id)) {
+        want_missing.insert((Problem::NotAnalysed, t.id));
+    }
 
     // Orphans: audio, analysis and images nothing references.
     let candidates = [

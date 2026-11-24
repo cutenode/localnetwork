@@ -37,6 +37,17 @@ pub fn doctor_tempo_plan(drive: &str, findings: &[TempoFinding], ctx: &Ctx<'_>) 
     planned_edit("doctor.tempo", plan, Touched::library(&d, true), ctx)
 }
 
+/// The edits moving each track's analysis files on `drive` to rekordbox's folder for its audio
+/// file (see [`doctor::analysis_fixes`]): an edit plan, backed up and journaled when applied, so
+/// `undo` takes it back.
+pub fn doctor_analysis_plan(drive: &str, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
+    let d = resolve_drive(drive)?;
+    let (edits, left) = doctor::analysis_fixes(&d)?;
+    let mut plan = edit::plan(&d, &edits, &EditOptions::default(), ctx)?;
+    plan.warnings.extend(left);
+    planned_edit("doctor.analysis", plan, Touched::library(&d, true), ctx)
+}
+
 /// Orphaned files a cleanup would delete, from the drive and (as a sync would) its clones.
 pub fn doctor_orphans_plan(req: &DriveRef, ctx: &Ctx<'_>) -> Result<Planned<OrphanPlan>> {
     let d = resolve_drive(&req.drive)?;

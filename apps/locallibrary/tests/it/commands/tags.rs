@@ -34,7 +34,7 @@ fn tag_edits_show_their_plan_and_say_when_theres_nothing_to_do() {
 
     let out = env.ok(&["--yes", "tags", "add", d, "Genre/Dark", "--track", "1"]);
     assert!(out.contains("updated My Tags in exportExt.pdb (1 track(s))"), "{out}");
-    assert!(out.contains(&format!("undo with: locallibrary undo {d:?}")), "{out}");
+    assert!(out.contains(&format!("undo with: locallibrary undo {}", locallibrary::command_line::word(d))), "{out}");
     let out = env.ok(&["tags", "add", d, "Genre/Dark", "--query", "Demo Track", "--dry-run"]);
     assert!(out.contains("1 selected track(s) already have it"), "{out}");
     let out = env.ok(&["--yes", "tags", "add", d, "Genre/Dark", "--track", "1"]);

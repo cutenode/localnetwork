@@ -365,7 +365,8 @@ fn upgrade(
     let (to, on_drive) = free_key(device, &dir, &name, found.file, size, taken, ctx)?;
     // Cues move in the analysis files and OneLibrary together, or not at all.
     let mut unreadable = Vec::new();
-    edit::analysis_pointed_at(device, &t.analyze_path, &paths::device_path(&to), shift_ms, &mut unreadable)?;
+    let to_path = paths::device_path(&to);
+    edit::analysis_pointed_at(device, &t.analyze_path, &to_path, shift_ms, None, &mut unreadable, &mut Vec::new())?;
     if !unreadable.is_empty() {
         return Ok(Err(format!("its analysis can't be rewritten ({})", unreadable.join("; "))));
     }

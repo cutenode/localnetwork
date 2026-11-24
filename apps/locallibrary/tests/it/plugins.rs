@@ -612,15 +612,13 @@ fn check_and_doctor_name_the_coverart_plugins_art_fetch() {
     let v: Value = serde_json::from_str(&r.out).unwrap_or_else(|e| panic!("{e}: {}\n{}", r.out, r.err));
     let files = v["items"].as_array().unwrap().iter().find(|i| i["check"] == "files" && i["level"] == "warning");
     let message = files.and_then(|i| i["message"].as_str()).unwrap_or_else(|| panic!("{v}"));
-    let said = "; `locallibrary art auto \"USB\"` fills in art their files embed, and `locallibrary art fetch \"USB\"` finds covers online";
+    let said = "; `locallibrary art auto USB` fills in art their files embed, and `locallibrary art fetch USB` finds covers online";
     assert!(message.starts_with("1 track(s) have no artwork image: ") && message.ends_with(said), "{message}");
     // And fixed by fetching covers for that track, as the player offers it.
     let fix = files.map(|i| &i["fix"]).unwrap();
     assert_eq!(fix, &json!({ "name": "art.fetch", "params": { "drive": "USB", "tracks": [1] } }));
     let doctor = env.run(&["doctor", "USB", "--only", "missing"]);
-    for hint in
-        ["`locallibrary art auto \"USB\"` fills in artwork", "`locallibrary art fetch \"USB\"` finds covers online"]
-    {
+    for hint in ["`locallibrary art auto USB` fills in artwork", "`locallibrary art fetch USB` finds covers online"] {
         assert!(doctor.out.contains(hint) || doctor.err.contains(hint), "{hint}: {}{}", doctor.out, doctor.err);
     }
 }
@@ -657,7 +655,7 @@ fn check_and_doctor_name_the_tracks_whose_artwork_is_gone(tc: hegel::TestCase) {
                 message.starts_with(&format!("{} track(s) have no artwork image: ", gone.len())),
                 "{said}: {message}"
             );
-            assert!(message.ends_with("`locallibrary art fetch \"USB\"` finds covers online"), "{said}: {message}");
+            assert!(message.ends_with("`locallibrary art fetch USB` finds covers online"), "{said}: {message}");
             assert_eq!(i["fix"], json!({ "name": "art.fetch", "params": { "drive": "USB", "tracks": gone } }));
         }
     }
@@ -665,7 +663,7 @@ fn check_and_doctor_name_the_tracks_whose_artwork_is_gone(tc: hegel::TestCase) {
     let doctor = env.run(&["doctor", "USB", "--only", only]);
     let shown = format!("{}{}", doctor.out, doctor.err);
     let listed = only.contains("missing");
-    assert_eq!(shown.contains("`locallibrary art fetch \"USB\"` finds covers online"), listed && !gone.is_empty());
+    assert_eq!(shown.contains("`locallibrary art fetch USB` finds covers online"), listed && !gone.is_empty());
     assert_eq!(shown.matches("no artwork ").count(), if listed { gone.len() } else { 0 }, "{said}: {shown}");
     assert_eq!(shown.contains("every track's audio, analysis and artwork is there"), listed && gone.is_empty());
     let report: Value = serde_json::from_str(&env.run(&["--json", "doctor", "USB", "--only", only]).out).unwrap();

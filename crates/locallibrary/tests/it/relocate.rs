@@ -200,3 +200,40 @@ fn set_path_refuses_what_isnt_a_free_audio_file_on_the_drive() {
     assert!(!plan.is_noop() && plan.changes[0].contains("/Contents/New/x.wav"), "{:?}", plan.changes);
     assert!(plan.warnings.iter().all(|w| !w.contains("next sync")), "{:?}", plan.warnings);
 }
+
+/// A track pointed at its file somewhere else on the drive takes its analysis files along, to
+/// rekordbox's folder for the new path (where an XDJ-RX3 looks): both databases name them there,
+/// they record the new path, and the old folder's are gone. Undo puts them back, and takes the
+/// moved copies away.
+#[test]
+fn relocating_moves_the_analysis_where_rekordbox_puts_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = common::bigger_drive(dir.path(), "Main");
+    let two = media::wav_of(8_000, 16, 1, 2.0);
+    let moved = common::add_track(&root, tone("Moved", "/Contents/Tones/Moved.wav", 2), &two);
+    common::add_onelibrary(&root);
+    let old = "/PIONEER/USBANLZ/P0CC/Moved/ANLZ0000";
+    fs::remove_file(at(&root, "/Contents/Tones/Moved.wav")).unwrap();
+    put(&at(&root, "/Contents/Elsewhere/Moved.wav"), &two);
+
+    let req = RelocateRequest { drive: common::path(&root), options: RelocateOptions { folders: Vec::new() } };
+    let report = api::relocate_plan(&req, &Ctx::silent()).unwrap().apply(None, &Ctx::silent()).unwrap();
+    let new = format!("/{}/ANLZ0000", anlz::AnalysisFolder::of("/Contents/Elsewhere/Moved.wav"));
+    let lib = pdb::read_library(&root.join(paths::EXPORT_PDB)).unwrap();
+    assert_eq!(lib.track(moved).unwrap().analyze_path, format!("{new}.DAT"));
+    let plus = OneLibrary::open_root(&root).unwrap().library().unwrap();
+    let p = plus.tracks.iter().find(|p| p.file_path == "/Contents/Elsewhere/Moved.wav").unwrap();
+    assert_eq!(p.analyze_path, format!("{new}.DAT"));
+    for ext in ["DAT", "EXT"] {
+        let bytes = fs::read(at(&root, &format!("{new}.{ext}"))).unwrap();
+        assert_eq!(anlz::read_path(&bytes).unwrap().as_deref(), Some("/Contents/Elsewhere/Moved.wav"));
+        assert!(!at(&root, &format!("{old}.{ext}")).exists(), "{old}.{ext} is left");
+    }
+
+    let mut d = Device::open_export(&root).unwrap();
+    backup::restore(&mut d, report.backup.as_deref(), true).unwrap();
+    let lib = pdb::read_library(&root.join(paths::EXPORT_PDB)).unwrap();
+    assert_eq!(lib.track(moved).unwrap().analyze_path, format!("{old}.DAT"));
+    assert!(at(&root, &format!("{old}.DAT")).is_file());
+    assert!(!at(&root, &format!("{new}.DAT")).exists(), "undo leaves the moved copy behind");
+}

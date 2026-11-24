@@ -22081,6 +22081,16 @@
           "type": "string",
           "const": "missing_artwork",
           "description": "The artwork image isn't on the drive."
+        },
+        {
+          "type": "string",
+          "const": "analysis_elsewhere",
+          "description": "The analysis files are outside rekordbox's folder for the track's audio file (as after a\nfile was moved by an older version), so players that read only export.pdb (an XDJ-RX3)\nshow no waveform, beat grid or cues. `locallibrary doctor --fix-analysis` moves them."
+        },
+        {
+          "type": "string",
+          "const": "not_analysed",
+          "description": "The track has no analysis (its audio is on the drive, its `analyze_path` empty): it was\nexported without being analysed, so no player shows a waveform, beat grid or cues for it\nuntil rekordbox analyses it and it's exported again. Not a problem by itself."
         }
       ]
     },

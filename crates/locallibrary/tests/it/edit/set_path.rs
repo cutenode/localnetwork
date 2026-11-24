@@ -100,8 +100,8 @@ fn a_replay_keeps_order_and_backs_up_what_it_rewrites() {
     let dir = tempfile::tempdir().unwrap();
     let (root, first) = drive(dir.path());
     let lib = Device::open_export(&root).unwrap().library().unwrap();
-    let dat = paths::key(&lib.tracks.iter().find(|t| t.file_path == first).unwrap().analyze_path);
-    let dat_file = paths::to_fs(&root, &dat);
+    let track = lib.tracks.iter().find(|t| t.file_path == first).unwrap();
+    let (id, dat_file) = (track.id, paths::to_fs(&root, &paths::key(&track.analyze_path)));
     let points = [anlz::CuePoint { start_ms: 10_000, ..Default::default() }];
     fs::write(
         &dat_file,
@@ -127,12 +127,12 @@ fn a_replay_keeps_order_and_backs_up_what_it_rewrites() {
         let plan = edit::plan(d, &journal, &opts, &Ctx::silent()).unwrap();
         edit::apply(&plan, d, &Ctx::silent()).unwrap()
     };
+    // Read where the track's analysis is: pointed, it moves to rekordbox's folder for the new file.
     let cues = |root: &Path| -> Vec<u32> {
-        let mut ms: Vec<u32> = anlz::read_cue_points(&fs::read(paths::to_fs(root, &dat)).unwrap(), None)
-            .unwrap()
-            .iter()
-            .map(|c| c.start_ms)
-            .collect();
+        let now = Device::open_export(root).unwrap().library().unwrap();
+        let dat = paths::to_fs(root, &paths::key(&now.track(id).unwrap().analyze_path));
+        let mut ms: Vec<u32> =
+            anlz::read_cue_points(&fs::read(dat).unwrap(), None).unwrap().iter().map(|c| c.start_ms).collect();
         ms.sort();
         ms
     };

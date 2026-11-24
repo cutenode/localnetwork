@@ -9,6 +9,7 @@ use clap::{Args, Subcommand};
 use console::style;
 use locallibrary::Store;
 use locallibrary::api::{self, DriveRef};
+use locallibrary::command_line::locallibrary;
 use locallibrary::compare::Relation;
 use locallibrary::drive_speed::MeasuredBy;
 use locallibrary::fleet::{DriveLog, KnownDrive, Role, Standing};
@@ -618,8 +619,8 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
                 }
                 if let Some(best) = r.best() {
                     crate::output::hint(format!(
-                        "`locallibrary drive adopt {drive} --as \"{}\"` gives it that identity back",
-                        best.name
+                        "`{}` gives it that identity back",
+                        locallibrary(&["drive", "adopt", &drive, "--as", &best.name])
                     ));
                 }
             });
@@ -1305,7 +1306,7 @@ fn speed(drive: String, measure: bool, out: Output, ctx: &Ctx<'_>) -> Result<Exi
 
 fn render_speed(r: &api::DriveSpeedReport) {
     let Some(s) = &r.speed else {
-        say!("{} hasn't been measured: `locallibrary drive speed {:?} --measure`", r.drive, r.drive);
+        say!("{} hasn't been measured: `{}`", r.drive, locallibrary(&["drive", "speed", &r.drive, "--measure"]));
         return;
     };
     say!(
@@ -1447,7 +1448,7 @@ fn drive_notes(d: &api::FleetDrive, name: &str) -> Vec<String> {
     if d.exported_over_edits > 0 {
         let n = d.exported_over_edits;
         notes.push(
-            style(format!("rekordbox exported over {n} recorded edit(s): run `locallibrary refresh {name:?}`"))
+            style(format!("rekordbox exported over {n} recorded edit(s): run `{}`", locallibrary(&["refresh", name])))
                 .yellow()
                 .to_string(),
         );

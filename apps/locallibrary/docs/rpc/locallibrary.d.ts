@@ -5514,7 +5514,19 @@ export type DoctorProblem =
   /** The analysis file (`.DAT`: beat grid, cues, waveform) isn't on the drive. */
   | "missing_analysis"
   /** The artwork image isn't on the drive. */
-  | "missing_artwork";
+  | "missing_artwork"
+  /**
+   * The analysis files are outside rekordbox's folder for the track's audio file (as after a
+   * file was moved by an older version), so players that read only export.pdb (an XDJ-RX3)
+   * show no waveform, beat grid or cues. `locallibrary doctor --fix-analysis` moves them.
+   */
+  | "analysis_elsewhere"
+  /**
+   * The track has no analysis (its audio is on the drive, its `analyze_path` empty): it was
+   * exported without being analysed, so no player shows a waveform, beat grid or cues for it
+   * until rekordbox analyses it and it's exported again. Not a problem by itself.
+   */
+  | "not_analysed";
 
 export type OrphanFile = {
   /** Drive key. */

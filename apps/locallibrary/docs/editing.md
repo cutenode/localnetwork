@@ -308,7 +308,7 @@ use, with their analysis and artwork, to another drive, and removes files the pa
 doesn't use from it (`--keep-extra` keeps them). The databases are cut down from the source's
 own, so cues, grids, My Tags and details come across unchanged; history lists stay behind unless
 `--history`. A source whose OneLibrary database can't be read is refused (rebuild it with
-`convert --to onelibrary --replace`): the packed drive would have none, and players that read only
+`convert --to onelibrary --replace <drive>`): the packed drive would have none, and players that read only
 OneLibrary couldn't browse it. A packed drive holds a different library from its source, so `sync`
 won't copy one over the other, and `check` says whether it's up to date with the drive it was packed from.
 

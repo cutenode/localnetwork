@@ -175,7 +175,7 @@ fn a_drive_says_when_its_two_databases_differ() {
     assert!(info.contains("    1 track(s) with different details"), "{info}");
     assert!(info.contains("    1 playlist(s) differ: Older Players"), "{info}");
     let hint = line(&info, "give each what the other has: locallibrary convert ");
-    assert!(hint.ends_with("A\" --to onelibrary, then --to device-library"), "{hint}");
+    assert!(hint.ends_with("/A --to onelibrary, then --to device-library"), "{hint}");
     assert!(line(&env.ok(&["status"]), "A ").ends_with("export.pdb and OneLibrary differ (locallibrary drive info)"));
 
     // Following it leaves only the changed title: each database gains the other's track and

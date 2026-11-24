@@ -11,6 +11,7 @@ use clap::{Args, Subcommand};
 use console::style;
 use locallibrary::Store;
 use locallibrary::api;
+use locallibrary::command_line::locallibrary;
 use locallibrary::export::{self, Format};
 use locallibrary::local_time;
 use locallibrary::model::Track;
@@ -225,7 +226,7 @@ pub fn lists(args: ListsArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
     if let Some(output) = args.output {
         let drive = drive()?;
         let Some(list) = args.list else {
-            bail!("name the history list to write (`locallibrary plays lists {:?}` lists them)", drive)
+            bail!("name the history list to write (`{}` lists them)", locallibrary(&["plays", "lists", &drive]))
         };
         let format = args.format.map(Into::into).or_else(|| Format::from_path(&output)).unwrap_or(Format::Txt);
         let req = api::ExportPlaylist {

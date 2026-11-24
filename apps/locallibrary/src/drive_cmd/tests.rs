@@ -77,7 +77,10 @@ fn a_drives_notes_say_what_else_to_know(tc: TestCase) {
             assert!(note.contains(w), "{note:?} should say {w:?}");
         }
         if d.exported_over_edits > 0 {
-            assert!(notes.iter().any(|n| n.contains(&format!("locallibrary refresh {name:?}"))), "{notes:?}");
+            assert!(
+                notes.iter().any(|n| n.contains(&locallibrary::command_line::locallibrary(&["refresh", &name]))),
+                "{notes:?}"
+            );
         }
     }
     // Some in a library (with or without a snapshot, the same or not), the rest in none.

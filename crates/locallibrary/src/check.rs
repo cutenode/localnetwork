@@ -36,12 +36,13 @@ use indexmap::IndexMap;
 use loclib_plugin::{DriveAction, FetchAction, HostAction, ProviderKind};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::hash_map::Entry;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::command_line::locallibrary;
 use crate::compare::{self, Relation, Side};
 use crate::device::Device;
 use crate::doctor::{self, Databases, Problem};
@@ -288,7 +289,7 @@ pub fn check(devices: &[Device], store: Option<&Store>, opts: &CheckOptions, ctx
         match read {
             Ok((side, dbs, tree)) => {
                 d.large = doctor::large_files(dbs.primary(), &tree);
-                files_item(&doctor::missing(device, &dbs, &tree, ctx)?, &mut mine);
+                files_item(&doctor::missing(device, &dbs, &tree, ctx)?, device.root(), &mut mine);
                 audio = DriveAudio::read(device, &dbs, &tree, &models, ctx)?;
                 if opts.audio {
                     let (checked, findings) = probe::check_tracks(device, &dbs.everything(), &tree, ctx)?;
@@ -319,7 +320,7 @@ pub fn check(devices: &[Device], store: Option<&Store>, opts: &CheckOptions, ctx
             has_plus: device.has_library_plus(),
             volume: volume.as_ref().map(|(disk, v)| (disk.scheme, v.filesystem)),
         };
-        let groups = player_items(&models, &layout, &audio, &mut |c, l, m| mine.add(c, l, m));
+        let groups = player_items(&models, &layout, &audio, device.root(), &mut |c, l, m| mine.add(c, l, m));
         unloadable.extend(groups.into_iter().map(|g| Unloadable { drive: name.clone(), ..g }));
         d.fs = volume.and_then(|(_, v)| v.filesystem);
         items.push(mine.items);
@@ -338,7 +339,7 @@ pub fn check(devices: &[Device], store: Option<&Store>, opts: &CheckOptions, ctx
             }
         }
         if let Some(dbs) = &d.dbs {
-            databases_item(dbs, &mut |c, l, m| mine.add(c, l, m));
+            databases_item(dbs, d.device.root(), &mut |c, l, m| mine.add(c, l, m));
         }
         large_files_item(d, &fat32, &mut |c, l, m| mine.add(c, l, m));
         match d.device.state().and_then(|s| s.pending.as_ref()) {
@@ -423,13 +424,16 @@ fn packed_item(first: &Drive, d: &Drive) -> Option<(Level, String)> {
             Level::Warning,
             format!(
                 "{packed_name} is packed from {source_name} ({playlists}), which changed since; \
-                 `locallibrary pack {source_name} {packed}` brings it up to date"
+                 `{}` brings it up to date",
+                locallibrary(&["pack", source_name, packed])
             ),
         )
     })
 }
 
-fn databases_item(dbs: &Databases, item: &mut impl FnMut(&'static str, Level, String)) {
+/// `root`: the drive's mount path, which the commands that rebuild a database are given.
+fn databases_item(dbs: &Databases, root: &Path, item: &mut impl FnMut(&'static str, Level, String)) {
+    let rebuild = |to: &str| locallibrary(&["convert", "--to", to, "--replace", &root.to_string_lossy()]);
     let (level, message) = match (dbs.drift(), &dbs.pdb, &dbs.plus) {
         (Some(drift), _, _) if drift.error.is_some() => {
             (Level::Problem, format!("OneLibrary can't be read: {}", drift.error.unwrap_or_default()))
@@ -438,12 +442,14 @@ fn databases_item(dbs: &Databases, item: &mut impl FnMut(&'static str, Level, St
             Level::Problem,
             format!(
                 "export.pdb and OneLibrary differ ({} track(s) only in export.pdb, {} only in OneLibrary, {} changed, \
-                 {} playlist(s)), so players don't all show the same library; `locallibrary convert --replace` \
-                 rebuilds one from the other",
+                 {} playlist(s)), so players don't all show the same library; `{}` rebuilds OneLibrary from \
+                 export.pdb, or `{}` rebuilds export.pdb from OneLibrary",
                 drift.only_in_device_library.len(),
                 drift.only_in_onelibrary.len(),
                 drift.changed_tracks.len(),
-                drift.playlists.len()
+                drift.playlists.len(),
+                rebuild("onelibrary"),
+                rebuild("device-library"),
             ),
         ),
         (Some(_), _, _) => (Level::Info, "export.pdb and OneLibrary agree".into()),
@@ -456,8 +462,8 @@ fn databases_item(dbs: &Databases, item: &mut impl FnMut(&'static str, Level, St
 }
 
 /// What's missing of the tracks' files. Tracks without artwork are fixed by fetching it, when a
-/// plugin finds cover art.
-fn files_item(missing: &[doctor::BrokenTrack], item: &mut DriveItems) {
+/// plugin finds cover art. `root` is the drive's mount path, for moving analysis.
+fn files_item(missing: &[doctor::BrokenTrack], root: &Path, item: &mut DriveItems) {
     let drive = item.drive.clone();
     // Each track once, by its first database's id.
     let tracks = |problems: &[Problem]| -> Vec<&TrackRef> {
@@ -473,6 +479,8 @@ fn files_item(missing: &[doctor::BrokenTrack], item: &mut DriveItems) {
     let audio = of(&[Problem::MissingAudio, Problem::UnsafePath]);
     let cut = of(&[Problem::Truncated]);
     let analysis = of(&[Problem::MissingAnalysis]);
+    let elsewhere = of(&[Problem::AnalysisElsewhere]);
+    let unanalysed = of(&[Problem::NotAnalysed]);
     let artwork = of(&[Problem::MissingArtwork]);
     if !audio.is_empty() {
         item.add("files", Level::Problem, format!("{} track(s) have no audio file: {}", audio.len(), names(&audio, 3)));
@@ -493,17 +501,37 @@ fn files_item(missing: &[doctor::BrokenTrack], item: &mut DriveItems) {
             ),
         );
     }
+    if !unanalysed.is_empty() {
+        let message = format!(
+            "{} track(s) were exported without analysis, so no player shows their waveform, beat grid or cues: {}; \
+             rekordbox analyses them for the next export (pull the drive first: an export replaces its history)",
+            unanalysed.len(),
+            names(&unanalysed, 3)
+        );
+        item.add("files", Level::Warning, message);
+    }
+    if !elsewhere.is_empty() {
+        let message = format!(
+            "{} track(s) have their analysis outside rekordbox's folder for their file, so an XDJ-RX3 shows no \
+             waveform, beat grid or cues: {}; `{}` moves it",
+            elsewhere.len(),
+            names(&elsewhere, 3),
+            locallibrary(&["doctor", &root.to_string_lossy(), "--fix-analysis"])
+        );
+        item.add("files", Level::Warning, message);
+    }
     if !artwork.is_empty() {
         // Named only when the app runs a plugin that finds cover art (see `plugin::set_hosted`).
         let fetches = crate::plugin::hosted().is_some_and(|p| !p.providers(Some(ProviderKind::Artwork)).is_empty());
         let fetch = match fetches {
-            true => format!(", and `locallibrary art fetch \"{drive}\"` finds covers online"),
+            true => format!(", and `{}` finds covers online", locallibrary(&["art", "fetch", &drive])),
             false => String::new(),
         };
         let message = format!(
-            "{} track(s) have no artwork image: {}; `locallibrary art auto \"{drive}\"` fills in art their files embed{fetch}",
+            "{} track(s) have no artwork image: {}; `{}` fills in art their files embed{fetch}",
             artwork.len(),
-            names(&artwork, 3)
+            names(&artwork, 3),
+            locallibrary(&["art", "auto", &drive])
         );
         let ids = tracks(&[Problem::MissingArtwork]).iter().map(|t| t.id).collect();
         let fix = fetches.then(|| Fix::Host(HostAction::ArtFetch(FetchAction { drive, tracks: ids, provider: None })));
@@ -557,9 +585,9 @@ fn history_item(
     let not_archived = |n: usize| {
         format!(
             "{n} of {} history list(s) aren't in the store; rekordbox deletes them from the drive when it imports \
-             them (`locallibrary pull \"{}\"` keeps them)",
+             them (`{}` keeps them)",
             lists.len(),
-            d.name
+            locallibrary(&["pull", &d.name])
         )
     };
     let pull = || Some(Fix::Host(HostAction::Pull(DriveAction { drive: d.name.clone() })));
@@ -850,7 +878,7 @@ fn unknown_players_item(layout: &Layout, item: &mut impl FnMut(&'static str, Lev
         let v: Vec<&str> = MODELS.iter().filter(|m| !m.is_mixer() && pick(m)).map(|m| m.name).collect();
         v.join(", ")
     };
-    let hint = "`--players` (or `locallibrary players set`) checks the models you play on";
+    let hint = "`--players` (or `locallibrary players set <MODEL>...`) checks the models you play on";
     let only = |db: &str, readers: String, other: &str| {
         format!(
             "no player models given, and the drive has only {db}: {readers} read only {other} and can't use it; {hint}"
@@ -869,11 +897,12 @@ fn unknown_players_item(layout: &Layout, item: &mut impl FnMut(&'static str, Lev
 
 /// One item per model on whether it can read the drive (database, partition table, file
 /// system), and its `formats` items: one per group of tracks it won't load, or one saying it
-/// plays them all. Returns the groups.
+/// plays them all. Returns the groups. `root` is the drive's mount path, for the commands named.
 fn player_items(
     models: &[(String, Option<&'static Model>)],
     layout: &Layout,
     audio: &DriveAudio,
+    root: &Path,
     item: &mut impl FnMut(&'static str, Level, String),
 ) -> Vec<Unloadable> {
     if models.is_empty() {
@@ -894,20 +923,23 @@ fn player_items(
         let mut issues: Vec<(Level, String)> = Vec::new();
         let has_its_database = (m.export_pdb.value && layout.has_pdb) || (m.onelibrary.value && layout.has_plus);
         if !m.is_mixer() && !has_its_database {
+            let convert = |to: &str| locallibrary(&["convert", "--to", to, &root.to_string_lossy()]);
             let (spec, message) = if m.onelibrary_only() {
                 (
                     m.onelibrary,
-                    "reads only OneLibrary (exportLibrary.db), which this drive doesn't have; \
-                     `locallibrary convert --to onelibrary` adds it",
+                    format!(
+                        "reads only OneLibrary (exportLibrary.db), which this drive doesn't have; `{}` adds it",
+                        convert("onelibrary")
+                    ),
                 )
             } else {
                 (
                     m.export_pdb,
-                    "needs export.pdb, which this drive doesn't have; `locallibrary convert --to device-library` adds it",
+                    format!("needs export.pdb, which this drive doesn't have; `{}` adds it", convert("device-library")),
                 )
             };
             issues.push(match spec.inferred {
-                false => (Level::Problem, message.to_string()),
+                false => (Level::Problem, message),
                 true => (Level::Warning, format!("probably {message}")),
             });
         }

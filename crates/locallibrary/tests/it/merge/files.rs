@@ -31,6 +31,11 @@ fn read(root: &Path, device_path: &str) -> Vec<u8> {
     fs::read(paths::to_fs(root, &paths::key(device_path))).unwrap()
 }
 
+/// Where export.pdb on the drive at `root` says track `id`'s analysis is.
+fn theirs_at(root: &Path, id: u32) -> String {
+    locallibrary::pdb::read_library(&root.join(paths::EXPORT_PDB)).unwrap().track(id).unwrap().analyze_path.clone()
+}
+
 fn guests(lib: &Library) -> Vec<&Track> {
     lib.tracks.iter().filter(|t| t.artist == "Loopmasters").collect()
 }
@@ -103,11 +108,19 @@ fn artwork_missing_on_the_source_is_left_out_with_a_warning() {
 #[test]
 fn analysis_files_get_a_folder_of_their_own_when_the_targets_is_taken() {
     let dir = tempfile::tempdir().unwrap();
-    // Both drives export a 13th track, so both put its analysis in the same folder.
+    // The target's own track has its analysis in the folder rekordbox gives the source's new track,
+    // as when two paths hash to one folder.
     let src = common::bigger_drive(dir.path(), "Src");
     common::export_new_track(&src, "Extra", "Bonus");
     let dst = common::bigger_drive(dir.path(), "Dst");
-    common::export_new_track(&dst, "Other", "Thing");
+    let id = common::export_new_track(&dst, "Other", "Thing");
+    let taken = format!("/{}/ANLZ0000.DAT", anlz::AnalysisFolder::of("/Contents/Extra/UnknownAlbum/Bonus.mp3"));
+    let own = theirs_at(&dst, id);
+    fs::create_dir_all(paths::to_fs(&dst, &paths::key(&taken)).parent().unwrap()).unwrap();
+    fs::rename(paths::to_fs(&dst, &paths::key(&own)), paths::to_fs(&dst, &paths::key(&taken))).unwrap();
+    let mut ed = rekordbox_pdb::PdbEditor::from_file(dst.join(paths::EXPORT_PDB)).unwrap();
+    ed.set_track_strings(id, &[("analyze_path", &taken)]).unwrap();
+    ed.save(dst.join(paths::EXPORT_PDB)).unwrap();
     let theirs = |root: &Path| {
         let lib = Device::open_export(root).unwrap().library().unwrap();
         lib.tracks.into_iter().find(|t| t.title == "Thing").unwrap()

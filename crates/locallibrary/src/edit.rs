@@ -493,10 +493,13 @@ enum Op {
         to: String,
     },
     /// The tracks of audio file `track` (a key, lower-cased) point at `path` (a device path), a
-    /// file `file` describes when it's another encoding, whose times are `shift_ms` later.
+    /// file `file` describes when it's another encoding, whose times are `shift_ms` later. With
+    /// `analysis`, their analysis files move there (the `.DAT`'s device path): rekordbox's place
+    /// for them by the new path, which is where a player looks.
     SetPath {
         track: String,
         path: String,
+        analysis: Option<String>,
         file: Option<AudioFile>,
         shift_ms: i32,
     },
@@ -617,6 +620,8 @@ trait EditDb {
     /// Point a track at `path`; with `file`, a file of another encoding, whose cues are
     /// `shift_ms` later.
     fn set_path(&mut self, id: u32, path: &str, file: Option<&AudioFile>, shift_ms: i32) -> Result<()>;
+    /// Point a track at its analysis files at `analyze_path` (the `.DAT`'s device path).
+    fn set_analysis(&mut self, id: u32, analyze_path: &str) -> Result<()>;
     fn delete_history(&mut self, ids: &[u32]) -> Result<()>;
     /// A file's size as this database keeps it: OneLibrary whole, export.pdb modulo 2^32.
     fn stored_size(&self, size: u64) -> u64 {
@@ -769,6 +774,9 @@ impl EditDb for ModelDb<'_> {
         {
             return Err(too_long("the audio file's path", path));
         }
+        Ok(())
+    }
+    fn set_analysis(&mut self, _: u32, _: &str) -> Result<()> {
         Ok(())
     }
     fn stored_size(&self, size: u64) -> u64 {
@@ -1004,6 +1012,10 @@ impl EditDb for PdbDb {
         }
         Ok(())
     }
+    fn set_analysis(&mut self, id: u32, analyze_path: &str) -> Result<()> {
+        self.editor.set_track_strings(id, &[("analyze_path", analyze_path)])?;
+        Ok(())
+    }
     // export.pdb keeps sizes modulo 2^32, as rekordbox writes them.
     fn stored_size(&self, size: u64) -> u64 {
         size % (1 << 32)
@@ -1049,6 +1061,9 @@ impl EditDb for PlusDb {
     }
     fn set_path(&mut self, id: u32, path: &str, file: Option<&AudioFile>, shift_ms: i32) -> Result<()> {
         self.one.set_track_path(id, path, file, shift_ms)
+    }
+    fn set_analysis(&mut self, id: u32, analyze_path: &str) -> Result<()> {
+        self.one.set_track_analysis(id, analyze_path)
     }
     fn delete_history(&mut self, ids: &[u32]) -> Result<()> {
         self.one.remove_nodes(Tree::History, ids)
@@ -1332,18 +1347,30 @@ fn apply_op_indexed(
                 }
             }
         }
-        Op::SetPath { track, path, file, shift_ms } => {
+        Op::SetPath { track, path, analysis, file, shift_ms } => {
             // The file moved for every row of it.
             let ids = rows_of(db.lib(), track);
             if ids.is_empty() {
                 return skip(format!("track {track} isn't in this database"));
             }
+            // A track pointed at its own file again only has its analysis moved: its row's path,
+            // name and type stay as they are.
+            let same_file = db.lib().tracks.iter().filter(|t| ids.contains(&t.id)).all(|t| t.file_path == *path);
+            let moves_file = !same_file || file.is_some() || *shift_ms != 0;
             for &id in &ids {
-                db.set_path(id, path, file.as_ref(), *shift_ms)?;
+                if moves_file {
+                    db.set_path(id, path, file.as_ref(), *shift_ms)?;
+                }
+                if let Some(analysis) = analysis {
+                    db.set_analysis(id, analysis)?;
+                }
             }
             let size = file.map(|f| db.stored_size(f.size));
             for t in db.lib().tracks.iter_mut().filter(|t| ids.contains(&t.id)) {
                 t.file_path = path.clone();
+                if let Some(analysis) = analysis {
+                    t.analyze_path = analysis.clone();
+                }
                 if let (Some(f), Some(size)) = (file, size) {
                     (t.file_size, t.sample_rate, t.sample_depth, t.bitrate) =
                         (size, f.sample_rate, f.bit_depth, f.bitrate);
@@ -2025,7 +2052,13 @@ impl<'a> Resolver<'a> {
                     )));
                 }
                 let path = paths::device_path(&key);
-                let desc = format!("point {} at {path}", t.display_name());
+                let analysis = analysis_moved(self.device, lib, t, &path);
+                let desc = match (path == t.file_path, &analysis) {
+                    (true, Some(_)) => {
+                        format!("move {}'s analysis to rekordbox's folder for its file", t.display_name())
+                    }
+                    _ => format!("point {} at {path}", t.display_name()),
+                };
                 let (file, shift_ms) = (*file, *shift_ms);
                 let canonical = Edit::SetPath {
                     track: TrackSelector::paths([t.file_path.clone()]),
@@ -2033,7 +2066,8 @@ impl<'a> Resolver<'a> {
                     file,
                     shift_ms,
                 };
-                (vec![Op::SetPath { track: paths::file_key(&t.file_path), path, file, shift_ms }], desc, canonical)
+                let op = Op::SetPath { track: paths::file_key(&t.file_path), path, analysis, file, shift_ms };
+                (vec![op], desc, canonical)
             }
             Edit::DeleteHistory { names, all } => {
                 let lists: Vec<&Playlist> = lib.history.iter().filter(|h| !h.is_folder).collect();
@@ -2803,17 +2837,24 @@ fn verify(expected: &Library, actual: &Library) -> std::result::Result<(), Strin
 /// audio file, recording `path` instead, with their beat grid and cues `shift_ms` later. One that
 /// records `path` already is left as it is (its times moved with it), so a replay moves them
 /// once; one in a format this can't rewrite is left as it is, with a warning.
+///
+/// With `to` (the new `.DAT`'s device path, from [`analysis_moved`]) they move there instead:
+/// each is written at `to`'s place, rewritten or as it was, and its old key goes in `moved`.
 pub(crate) fn analysis_pointed_at(
     device: &Device,
     analyze_path: &str,
     path: &str,
     shift_ms: i32,
+    to: Option<&str>,
     warnings: &mut Vec<String>,
+    moved: &mut Vec<String>,
 ) -> Result<Vec<NewFile<'static>>> {
     let dat = paths::key(analyze_path);
     let Some(stem) = dat.strip_suffix(".DAT") else { return Ok(Vec::new()) };
+    let to_stem = to.map(|to| paths::key(to).trim_end_matches(".DAT").to_string());
     let mut out = Vec::new();
-    for key in ["DAT", "EXT", "2EX"].map(|ext| format!("{stem}.{ext}")) {
+    for ext in ["DAT", "EXT", "2EX"] {
+        let key = format!("{stem}.{ext}");
         if !paths::is_safe_key(&key) || paths::classify(&key) != Some(paths::FileClass::Analysis) {
             continue;
         }
@@ -2823,17 +2864,46 @@ pub(crate) fn analysis_pointed_at(
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(e) => return Err(Error::Io { path: file, source: e }),
         };
-        if crate::anlz::read_path(&bytes).is_ok_and(|p| p.as_deref() == Some(path)) {
-            continue;
-        }
-        let rewritten = crate::anlz::rewrite_path(&bytes, path).and_then(|b| crate::anlz::shift_times(&b, shift_ms));
-        match rewritten {
-            Ok(new) if new != bytes => out.push(NewFile::bytes(key, new)),
-            Ok(_) => {}
-            Err(_) => warnings.push(format!("{key}: unrecognised analysis format, left as it was")),
+        let rewritten = match crate::anlz::read_path(&bytes).is_ok_and(|p| p.as_deref() == Some(path)) {
+            true => Ok(bytes.clone()),
+            false => crate::anlz::rewrite_path(&bytes, path).and_then(|b| crate::anlz::shift_times(&b, shift_ms)),
+        };
+        let new = rewritten.unwrap_or_else(|_| {
+            warnings.push(format!("{key}: unrecognised analysis format, left as it was"));
+            bytes.clone()
+        });
+        match &to_stem {
+            Some(to_stem) => {
+                out.push(NewFile::bytes(format!("{to_stem}.{ext}"), new));
+                moved.push(key);
+            }
+            None if new != bytes => out.push(NewFile::bytes(key, new)),
+            None => {}
         }
     }
     Ok(out)
+}
+
+/// Where `t`'s analysis files go when it's pointed at `path` (a device path), as the `.DAT`'s
+/// device path: rekordbox's folder for `path` ([`crate::anlz::AnalysisFolder`]), numbered past
+/// any other track's analysis there ([`paths::analysis_stem`]). Files there no track names are
+/// taken over: a replay after rekordbox exported the old row again moves them to the same place.
+/// `None` when it has none, or they're in that folder already.
+pub(crate) fn analysis_moved(device: &Device, lib: &Library, t: &Track, path: &str) -> Option<String> {
+    let dat = paths::key(&t.analyze_path);
+    if paths::analysis_elsewhere(&dat, path) != Some(true) || !device.path(&dat).is_file() {
+        return None;
+    }
+    let others: FxHashSet<String> = lib
+        .tracks
+        .iter()
+        .filter(|o| o.id != t.id)
+        .filter_map(|o| paths::key(&o.analyze_path).strip_suffix(".DAT").map(str::to_ascii_lowercase))
+        .collect();
+    let to = paths::analysis_stem(crate::anlz::AnalysisFolder::of(path), |stem| {
+        others.contains(&stem.to_string().to_ascii_lowercase())
+    });
+    Some(paths::device_path(&format!("{to}.DAT")))
 }
 
 /// `exportExt.pdb` once export.pdb tracks were removed or replaced: My Tag links follow them
@@ -3152,13 +3222,21 @@ fn apply_locked(
     ctx.check()?;
     // Analysis files record the audio file they belong to: a track pointed at another records it.
     let primary = dbs.pdb.as_ref().map(|(_, _, l)| l).or(dbs.plus.as_ref().map(|(l, _)| l));
+    // Analysis files moved to rekordbox's place for a track's new path: gone once nothing names them.
+    // Where they go is written in place, so undo takes away a copy the drive didn't have.
+    let (mut moved, mut moved_to) = (Vec::new(), Vec::new());
     for op in &plan.ops {
         // The file's one row: a track is pointed only when no other shares its file.
-        if let Op::SetPath { track, path, shift_ms, .. } = op
+        if let Op::SetPath { track, path, analysis, shift_ms, .. } = op
             && let Some(t) = primary.and_then(|l| l.tracks.iter().find(|t| paths::file_key(&t.file_path) == *track))
         {
             let mut unreadable = Vec::new();
-            files.extend(analysis_pointed_at(device, &t.analyze_path, path, *shift_ms, &mut unreadable)?);
+            let to = analysis.as_deref();
+            let made = analysis_pointed_at(device, &t.analyze_path, path, *shift_ms, to, &mut unreadable, &mut moved)?;
+            if to.is_some() {
+                moved_to.extend(made.iter().map(|f| f.key.clone()));
+            }
+            files.extend(made);
             // Cues move in the analysis files and OneLibrary together, or not at all.
             if *shift_ms != 0 && !unreadable.is_empty() {
                 return Err(Error::invalid(format!(
@@ -3231,18 +3309,30 @@ fn apply_locked(
     // 2. Back up, swap the databases in, then delete the removed tracks' files (nothing references
     // them any more), record the new state and the edits for replaying.
     ctx.phase_end(Phase::Write);
+    // A place one track's analysis leaves can be the place another's moves to, in one plan: what
+    // this commit writes isn't deleted after it.
+    let written: FxHashSet<String> = files.iter().map(|f| f.key.to_ascii_lowercase()).collect();
+    moved.retain(|k| !written.contains(&k.to_ascii_lowercase()));
     let changes = Changes {
         databases: NewDatabases { pdb: pdb_bytes, ext: ext_bytes, plus: plus_bytes },
         files,
-        deletes: plan.files.clone(),
+        deletes: plan.files.iter().cloned().chain(moved).collect(),
         remove_first: Vec::new(),
     };
+    // Moved analysis files are written again elsewhere: not deleted, and no room freed.
+    let moved_bytes: u64 = changes.deletes[plan.files.len()..]
+        .iter()
+        .filter_map(|k| std::fs::metadata(device.path(k)).ok())
+        .map(|m| m.len())
+        .sum();
+    let moved_files = changes.deletes.len() - plan.files.len();
     let description = plan.changes.first().cloned().unwrap_or_else(|| "edit".into());
     let mut opts = Options::new(LineageOp::Edit, description);
     if backup {
         opts = opts.backup("before editing");
     }
     opts.unbacked = plan.unbacked.clone();
+    opts.in_place = moved_to;
     opts.journal = plan.journal.then_some((&plan.recorded, &plan.changes));
     let done = crate::commit::commit(device, changes, opts, ctx)?;
     for w in &warnings {
@@ -3251,8 +3341,8 @@ fn apply_locked(
     Ok(EditReport {
         changes: plan.changes.len(),
         databases: done.databases,
-        files_deleted: done.deleted,
-        freed_bytes: done.freed,
+        files_deleted: done.deleted.saturating_sub(moved_files),
+        freed_bytes: done.freed.saturating_sub(moved_bytes),
         backup: done.backup,
         fingerprint: done.fingerprint,
         warnings: dedup(warnings),
@@ -3354,6 +3444,8 @@ pub(crate) struct Move {
     pub track: String,
     /// The copy's device path.
     pub path: String,
+    /// Where its analysis files went (the `.DAT`'s device path), if they moved.
+    pub analysis: Option<String>,
     pub file: AudioFile,
     /// How much later the copy's times are.
     pub shift_ms: i32,
@@ -3386,7 +3478,13 @@ pub(crate) fn repoint_in_memory(
     };
     let ops: Vec<Op> = moves
         .iter()
-        .map(|m| Op::SetPath { track: m.track.clone(), path: m.path.clone(), file: Some(m.file), shift_ms: m.shift_ms })
+        .map(|m| Op::SetPath {
+            track: m.track.clone(),
+            path: m.path.clone(),
+            analysis: m.analysis.clone(),
+            file: Some(m.file),
+            shift_ms: m.shift_ms,
+        })
         .collect();
     let (pdb, _, plus, _) = edit_in_memory(device, Databases { pdb, plus }, &ops, false, &mut Vec::new())?;
     Ok((pdb, plus))

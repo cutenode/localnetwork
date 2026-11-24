@@ -5,6 +5,7 @@
 
 use locallibrary::Store;
 use locallibrary::api::{self, JobReport, StepKind};
+use locallibrary::command_line::word as quote;
 use locallibrary::error::{Action, Detail};
 use serde_json::{Map, Value};
 
@@ -160,19 +161,6 @@ fn flags(params: &Map<String, Value>) -> Option<String> {
         })
         .collect();
     (!flags.is_empty()).then(|| flags.join(" "))
-}
-
-/// A shell word: as it is when nothing in it means anything to a shell, else in double quotes.
-/// Double quotes still expand `$` and backticks (and `!` in an interactive bash), so a word with
-/// any of those, `\` or `"` goes in single quotes, each `'` in it as `'\''`.
-fn quote(s: &str) -> String {
-    if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "/._-:@+".contains(c)) {
-        s.to_string()
-    } else if !s.contains(['$', '`', '!', '\\', '"']) {
-        format!("\"{s}\"")
-    } else {
-        format!("'{}'", s.replace('\'', r"'\''"))
-    }
 }
 
 #[cfg(test)]

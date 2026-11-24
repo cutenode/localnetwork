@@ -102,7 +102,7 @@ fn refresh_puts_back_what_rekordbox_exported_over() {
     let (v, _) = env.json(&["status"]);
     assert_eq!(v["mounted"][0]["exported_over_edits"], 1, "{v}");
     let (out, _, _) = env.run(&["status"]);
-    assert!(out.contains("rekordbox exported over 1 recorded edit(s): run `locallibrary refresh \"Main\"`"), "{out}");
+    assert!(out.contains("rekordbox exported over 1 recorded edit(s): run `locallibrary refresh Main`"), "{out}");
 
     // The plan, without --yes: not applied.
     let (v, code) = env.json(&["refresh"]);

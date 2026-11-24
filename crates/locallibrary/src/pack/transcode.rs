@@ -67,6 +67,9 @@ pub(super) struct Job {
     recipe: Recipe,
     /// How much later its times are in the copy.
     shift_ms: i32,
+    /// Where the track's analysis files went, as the `.DAT`'s device path: rekordbox's place for
+    /// them by the copy's path (`None`: it has none).
+    analysis: Option<String>,
     /// What a current copy is, from its record.
     kept: Option<AudioFile>,
 }
@@ -95,11 +98,11 @@ pub(super) struct Copies {
     pub transcodes: Vec<PackTranscode>,
     pub unplayable: Vec<PackUnplayable>,
     pub warnings: Vec<String>,
-    /// Source audio files (keys) the copies stand in for: not packed themselves.
+    /// Source files (keys) the copies stand in for, their audio and analysis: not packed themselves.
     pub replaced: FxHashSet<String>,
-    /// The analysis files (keys) of those tracks, recording their copies' paths and times (a
-    /// decoded lossy file's are later: see [`crate::timeline`]). A new copy's are written whether
-    /// or not they look current.
+    /// The analysis files of those tracks, by where they go (keys): rekordbox's place for them by
+    /// the copy's path, recording that path and the copy's times (a decoded lossy file's are later:
+    /// see [`crate::timeline`]). A new copy's are written whether or not they look current.
     pub rewrites: IndexMap<String, library_write::Source>,
 }
 
@@ -266,6 +269,11 @@ pub(super) fn plan(
     src_tree.ensure_hashes(&mut index, |e| keys.contains(&e.path), ctx)?;
     source.save_index(&index)?;
     let records = records(target, &mut out.warnings);
+    // The places the packed tracks' analysis has, lower-cased, so a copy's goes where none is.
+    let mut stems: FxHashSet<String> = tracks
+        .iter()
+        .filter_map(|t| paths::key(&t.analyze_path).strip_suffix(".DAT").map(str::to_ascii_lowercase))
+        .collect();
     for w in wanted {
         let t = w.track;
         let entry = src_tree.resolve(&paths::key(&t.file_path)).expect("found above");
@@ -276,17 +284,29 @@ pub(super) fn plan(
                 && tgt_tree.resolve(&w.to).is_some_and(|e| e.size == r.file.size)
         });
         let copy_path = paths::device_path(&w.to);
-        // Every row of the master plays the copy, each with its own analysis files (a track's
-        // rows in both databases name the same ones).
+        // Every row of the master plays the copy, and its analysis files (a track's rows in both
+        // databases name the same ones) move to rekordbox's place for the copy's path.
         let rows = tracks.iter().filter(|r| paths::file_key(&r.file_path) == paths::file_key(&t.file_path));
-        for analysis in rows.flat_map(|r| crate::track_files::analysis_files(&r.analyze_path, src_tree)) {
-            if out.rewrites.contains_key(&analysis) {
+        let found: Vec<String> =
+            rows.flat_map(|r| crate::track_files::analysis_files(&r.analyze_path, src_tree)).collect();
+        let to_stem = (!found.is_empty()).then(|| {
+            let stem = paths::analysis_stem(crate::anlz::AnalysisFolder::of(&copy_path), |s| {
+                stems.contains(&s.to_string().to_ascii_lowercase())
+            })
+            .to_string();
+            stems.insert(stem.to_ascii_lowercase());
+            stem
+        });
+        for (analysis, to_stem) in found.into_iter().zip(std::iter::repeat(&to_stem).flatten()) {
+            let to = format!("{to_stem}.{}", analysis.rsplit('.').next().unwrap_or_default());
+            if out.rewrites.contains_key(&to) {
                 continue;
             }
             let e = src_tree.resolve(&analysis).expect("listed from the tree");
             let rewritten =
                 library_write::Source::analysis(src_tree.fs_path(&e.path), e.mtime, &copy_path, w.shift_ms)?;
-            out.rewrites.insert(analysis, library_write::Source { force: kept.is_none(), ..rewritten });
+            out.rewrites.insert(to, library_write::Source { force: kept.is_none(), ..rewritten });
+            out.replaced.insert(analysis);
         }
         out.replaced.insert(entry.path.clone());
         out.transcodes.push(PackTranscode {
@@ -304,6 +324,7 @@ pub(super) fn plan(
                 hash,
                 recipe: w.recipe,
                 shift_ms: w.shift_ms,
+                analysis: to_stem.map(|stem| paths::device_path(&format!("{stem}.DAT"))),
                 kept: kept.map(|r| r.file),
             },
         });
@@ -341,6 +362,7 @@ pub(super) fn make(transcodes: &[PackTranscode], target: &Device, ctx: &Ctx<'_>)
         moves.push(Move {
             track: t.job.track_key.clone(),
             path: paths::device_path(&t.to),
+            analysis: t.job.analysis.clone(),
             file,
             shift_ms: t.job.shift_ms,
         });
