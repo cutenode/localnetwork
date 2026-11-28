@@ -129,12 +129,12 @@ fn a_command_to_copy_has_the_drive_in_it() {
     press(&mut app, "\n");
     assert!(app.job.is_none(), "it runs nothing");
     let Some(Modal::Report(r)) = &app.modal else { panic!("no command shown: {}", last_message(&app)) };
-    let line = format!("locallibrary drive format {}", quoted(&root.display().to_string()));
+    let line = format!("locallibrary drive format {}", word(&root.display().to_string()));
     let line = match app.store_root == Store::default_root() {
         true => line,
         false => line.replacen(
             "locallibrary",
-            &format!("locallibrary --store {}", quoted(&app.store_root.display().to_string())),
+            &format!("locallibrary --store {}", word(&app.store_root.display().to_string())),
             1,
         ),
     };
@@ -145,9 +145,8 @@ fn a_command_to_copy_has_the_drive_in_it() {
     assert_eq!(command_line("drive fsck DRIVE", None, &store), "locallibrary drive fsck <drive>");
     assert_eq!(
         command_line("drive fsck DRIVE", Some(Path::new("/Volumes/DJ USB")), Path::new("/tmp/s")),
-        "locallibrary --store /tmp/s drive fsck '/Volumes/DJ USB'"
+        "locallibrary --store /tmp/s drive fsck \"/Volumes/DJ USB\""
     );
-    assert_eq!(quoted("it's"), r"'it'\''s'");
 }
 
 /// The jobs need a drive, and wait for one under way, as the drive's own do.
@@ -213,6 +212,33 @@ fn a_doctors_report_says_what_it_found() {
     let lines = doctor_lines(&report, false);
     assert!(matches!(lines[0].0, Tone::Ok | Tone::Problem));
     assert!(lines.iter().any(|(_, l)| l.ends_with("tracks") || l.ends_with("track")), "{lines:?}");
+}
+
+/// Duplicates found by sound are replaced by the command that finds them so, the drive in it as
+/// a shell reads it back; otherwise from the commands.
+#[test]
+fn duplicates_by_sound_name_the_command_that_replaces_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = super::super::app::testing::demo_drive_in(dir.path(), "DJ USB");
+    // A second row for the first track's file.
+    let first = locallibrary::Device::open_export(&root).unwrap().library().unwrap().tracks[0].file_path.clone();
+    let pdb = root.join("PIONEER/rekordbox/export.pdb");
+    let mut ed = rekordbox_pdb::PdbEditor::from_file(&pdb).unwrap();
+    ed.add_track(&rekordbox_pdb::NewTrack::new("Again", &first)).unwrap();
+    ed.save(&pdb).unwrap();
+    let options = DoctorOptions { only: vec![Section::Duplicates], ..DoctorOptions::default() };
+    let req = api::DoctorRequest { drive: root.display().to_string(), options };
+    let report = api::doctor(&req, &locallibrary::Ctx::silent()).unwrap();
+    assert!(report.duplicates.as_ref().is_some_and(|g| !g.is_empty()), "no duplicates found");
+
+    let drive = word(&report.root.display().to_string());
+    assert_ne!(drive, report.root.display().to_string(), "a drive with a space is quoted");
+    let hint = (Tone::Faint, format!("    locallibrary track dedupe {drive} --by-sound replaces them"));
+    let lines = doctor_lines(&report, true);
+    assert!(lines.contains(&hint), "{lines:?}");
+    let from_the_commands = (Tone::Faint, "    replace them from the commands (:): replace duplicates".to_string());
+    let lines = doctor_lines(&report, false);
+    assert!(lines.contains(&from_the_commands) && !lines.contains(&hint), "{lines:?}");
 }
 
 /// Refreshing after an export shows its steps first, or says why it can't.

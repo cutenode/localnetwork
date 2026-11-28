@@ -112,15 +112,21 @@ fn export_track(root: &Path, file: &str, rate: u32, depth: u16, secs: u16, size:
     let device_path = format!("/Contents/Formats/{file}");
     let pdb_path = root.join(paths::EXPORT_PDB);
     let mut ed = PdbEditor::from_file(&pdb_path).unwrap();
+    // Analysed, as rekordbox exports a track: its analysis in rekordbox's folder for its path.
+    let analyze_path = format!("/{}/ANLZ0000.DAT", locallibrary::anlz::AnalysisFolder::of(&device_path));
     let track = NewTrack {
         sample_rate: rate,
         sample_depth: depth,
         duration: secs,
         file_size: size,
+        analyze_path: analyze_path.clone(),
         ..NewTrack::new(file, device_path.clone())
     };
     let id = ed.add_track(&track).unwrap();
     ed.save(&pdb_path).unwrap();
+    let dat = paths::to_fs(root, &paths::key(&analyze_path));
+    fs::create_dir_all(dat.parent().unwrap()).unwrap();
+    fs::write(dat, common::synthetic_anlz(&device_path)).unwrap();
     let audio = paths::to_fs(root, &paths::key(&device_path));
     fs::create_dir_all(audio.parent().unwrap()).unwrap();
     fs::write(audio, bytes).unwrap();

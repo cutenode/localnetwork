@@ -187,10 +187,13 @@ fn prop_a_recorded_pointing_is_replayed_where_it_still_applies(tc: TestCase) {
     let pointed = common::library(&root);
     // What the drive has when the journal is replayed.
     match scenario {
-        // rekordbox exported the old file again.
+        // rekordbox exported the old file again, and its analysis in the folder it had (which
+        // went when the pointing moved it).
         0 | 2 => {
             for (key, bytes) in &pristine {
-                fs::write(paths::to_fs(&root, key), bytes).unwrap();
+                let file = paths::to_fs(&root, key);
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                fs::write(file, bytes).unwrap();
             }
             if scenario == 2 {
                 fs::remove_file(&new_file).unwrap();

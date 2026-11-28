@@ -151,7 +151,12 @@ fn prop_a_drive_checked_after_its_pack_and_its_history_after_it_moved_on(tc: Tes
     assert!(message.starts_with("B is packed from A (Packed)"), "{message}");
     assert_eq!(*level == Level::Info, !moved_on, "{message}");
     if moved_on {
-        assert!(message.contains("`locallibrary pack A B`"), "{message}");
+        let pack = locallibrary::command_line::locallibrary(&[
+            "pack",
+            &common::path(devices[1].root()),
+            &common::path(devices[0].root()),
+        ]);
+        assert!(message.contains(&format!("`{pack}`")), "{message}");
     }
 
     let history = items(&r, "A", "history");

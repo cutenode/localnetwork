@@ -28,7 +28,7 @@ pub fn run(drive: String, folders: Vec<PathBuf>, dry_run: bool, out: Output, ctx
     let report = plan.apply(None, ctx)?;
     Ok(out.applied(&plan, &report, Outcome::Applied, || {
         output::ok(format!("relocated {} track(s)", plan.repointed.len() + plan.copied.len()));
-        output::hint(format!("Undo with `locallibrary undo {drive:?}`."));
+        output::hint(format!("Undo with `{}`.", locallibrary::command_line::locallibrary(&["undo", &drive])));
     }))
 }
 

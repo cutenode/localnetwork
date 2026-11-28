@@ -80,9 +80,12 @@ fn sh_words(line: &str) -> Vec<String> {
     String::from_utf8(out.stdout).unwrap().lines().map(String::from).collect()
 }
 
-/// `line`'s words: split as a shell splits them, and on Unix read the same by a real one, so
-/// nothing in them expands.
+/// `line`'s words: split as the shell hints are written for splits them (PowerShell on
+/// Windows), and on Unix read the same by a real one, so nothing in them expands.
 fn shell_words(line: &str) -> Vec<String> {
+    if cfg!(windows) {
+        return loclib_format::test_util::powershell_words(line);
+    }
     let words = shlex::split(line).unwrap_or_else(|| panic!("{line} doesn't split"));
     #[cfg(unix)]
     if !line.contains('<') {
@@ -103,6 +106,7 @@ const VALUES: &[&str] = &[
     "a$b",
     "`x`",
     "DJ's USB",
+    "DJ\u{2019}s 100%",
     "Wow!",
 ];
 

@@ -35,6 +35,29 @@ fn a_path_in_parts_is_the_same_folder() {
     assert_eq!((folder.bucket(), folder.hash()), (0x16, 0x875E));
 }
 
+/// A folder's path reads back as that folder, in any letter case; other paths, and a folder
+/// with a digit too many or too few, read as none.
+#[test]
+fn a_folder_s_path_reads_back_as_it() {
+    let folder = AnalysisFolder::of("/Contents/Loopmasters/UnknownAlbum/Demo Track 1.mp3");
+    assert_eq!(AnalysisFolder::parse(&folder.to_string()), Some(folder));
+    assert_eq!(AnalysisFolder::parse("pioneer/usbanlz/p016/0000875e"), Some(folder));
+    for other in [
+        "PIONEER/USBANLZ/P016",
+        "PIONEER/USBANLZ/P016/0000875E/ANLZ0000.DAT",
+        "PIONEER/USBANLZ/P16/0000875E",
+        "PIONEER/USBANLZ/P016/875E",
+        "PIONEER/USBANLZ/X016/0000875E",
+        "PIONEER/USBANLZ/P0G6/0000875E",
+        "PIONEER/USBANLZ/PFFF/0000875E",
+        "PIONEER/OTHER/P016/0000875E",
+        "Contents/USBANLZ/P016/0000875E",
+        "",
+    ] {
+        assert_eq!(AnalysisFolder::parse(other), None, "{other}");
+    }
+}
+
 /// Paths that hash alike are one folder, in a set as anywhere, and its debug form says its
 /// numbers.
 #[test]

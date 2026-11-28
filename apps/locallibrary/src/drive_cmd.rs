@@ -9,6 +9,7 @@ use clap::{Args, Subcommand};
 use console::style;
 use locallibrary::Store;
 use locallibrary::api::{self, DriveRef};
+use locallibrary::command_line::locallibrary;
 use locallibrary::compare::Relation;
 use locallibrary::fleet::{DriveLog, KnownDrive, Role, Standing};
 use locallibrary::format::{self, FormatOptions, FormatPlan};
@@ -618,8 +619,8 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
                 }
                 if let Some(best) = r.best() {
                     crate::output::hint(format!(
-                        "`locallibrary drive adopt {drive} --as \"{}\"` gives it that identity back",
-                        best.name
+                        "`{}` gives it that identity back",
+                        locallibrary(&["drive", "adopt", &drive, "--as", &best.name])
                     ));
                 }
             });
@@ -678,6 +679,7 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             return Ok(out.applied(&plan, &r, Outcome::Applied, || show(&r)));
         }
         DriveCommand::Contact { drive, contact, playlist, dry_run } => {
+            let replay = locallibrary(&["edits", "replay", &drive]);
             let plan = api::drive_contact_plan(&api::SetContact { drive, contact, playlist }, ctx)?;
             if !out.json {
                 output::summary(&plan.summary, &plan.warnings);
@@ -689,9 +691,7 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             return Ok(out.applied(&plan, &r, Outcome::Applied, || {
                 ok(format!("wrote {}", r.file.display()));
                 if let Some(p) = &r.playlist {
-                    ok(format!(
-                        "added the playlist {p:?} (`locallibrary edits replay` puts it back after a rekordbox export)"
-                    ));
+                    ok(format!("added the playlist {p:?} (`{replay}` puts it back after a rekordbox export)"));
                 }
             }));
         }
@@ -1305,7 +1305,7 @@ fn speed(drive: String, measure: bool, out: Output, ctx: &Ctx<'_>) -> Result<Exi
 
 fn render_speed(r: &api::DriveSpeedReport) {
     let Some(s) = &r.speed else {
-        say!("{} hasn't been measured: `locallibrary drive speed {:?} --measure`", r.drive, r.drive);
+        say!("{} hasn't been measured: `{}`", r.drive, locallibrary(&["drive", "speed", &r.drive, "--measure"]));
         return;
     };
     say!(
@@ -1447,7 +1447,7 @@ fn drive_notes(d: &api::FleetDrive, name: &str) -> Vec<String> {
     if d.exported_over_edits > 0 {
         let n = d.exported_over_edits;
         notes.push(
-            style(format!("rekordbox exported over {n} recorded edit(s): run `locallibrary refresh {name:?}`"))
+            style(format!("rekordbox exported over {n} recorded edit(s): run `{}`", locallibrary(&["refresh", name])))
                 .yellow()
                 .to_string(),
         );

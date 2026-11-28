@@ -45,6 +45,23 @@ impl AnalysisFolder {
         AnalysisFolder { bucket, hash }
     }
 
+    /// The folder `dir` names, a path from the drive's root in any letter case, as [`fmt::Display`]
+    /// writes it (`PIONEER/USBANLZ/P016/0000875E`). `None` for any other path. Read without
+    /// allocating, as doctor does for every track's analysis.
+    pub fn parse(dir: &str) -> Option<AnalysisFolder> {
+        let hex = |s: &str, digits: usize| {
+            (s.len() == digits && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                .then(|| u32::from_str_radix(s, 16).ok())
+                .flatten()
+        };
+        let mut parts = dir.split('/');
+        let (pioneer, usbanlz) = (parts.next()?, parts.next()?);
+        let bucket = parts.next()?.strip_prefix(['P', 'p']).and_then(|b| hex(b, 3))?;
+        let folder = AnalysisFolder { bucket: u8::try_from(bucket).ok()?, hash: hex(parts.next()?, 8)? };
+        let named = pioneer.eq_ignore_ascii_case("PIONEER") && usbanlz.eq_ignore_ascii_case("USBANLZ");
+        (named && parts.next().is_none()).then_some(folder)
+    }
+
     /// The `Pxxx` folder's number.
     pub fn bucket(self) -> u8 {
         self.bucket

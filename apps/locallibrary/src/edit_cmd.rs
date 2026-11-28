@@ -8,6 +8,7 @@ use clap::{Args, Subcommand};
 use console::style;
 use locallibrary::Store;
 use locallibrary::api::{self, DriveRef, EditRequest};
+use locallibrary::command_line::locallibrary;
 use locallibrary::edit::{Edit, EditOptions, EditPlan, EditReport};
 use locallibrary::local_time;
 use locallibrary::model::Library;
@@ -645,8 +646,9 @@ pub(crate) fn render_report(r: &EditReport, drive: &str) {
         }
     ));
     crate::output::hint(format!(
-        "Undo with `locallibrary undo {drive}`. rekordbox's next export replaces these changes; \
-             `locallibrary edits replay {drive}` makes them again."
+        "Undo with `{}`. rekordbox's next export replaces these changes; `{}` makes them again.",
+        locallibrary(&["undo", drive]),
+        locallibrary(&["edits", "replay", drive])
     ));
 }
 
@@ -1078,7 +1080,7 @@ pub fn pack(
         ));
         crate::output::hint(format!("Run the same command without --playlist to update {} later.", plan.target));
         if let Some(b) = &report.backup {
-            crate::output::hint(format!("undo with: locallibrary undo {:?} (backup {b})", req.target));
+            crate::output::hint(format!("undo with: {} (backup {b})", locallibrary(&["undo", &req.target])));
         }
     }))
 }

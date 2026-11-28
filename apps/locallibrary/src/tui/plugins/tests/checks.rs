@@ -27,7 +27,7 @@ fn a_checks_fix_is_planned_from_the_palette_and_confirmed() {
     let fix = PluginFix { plugin: "echo".into(), operation: "playlist".into(), params: json!({ "name": "Untitled" }) };
     let fix = Fix::Plugin(fix);
     let finding = Finding::new(Level::Warning, "echo.untitled", "1 track(s) have no title");
-    report.items.push(CheckItem { drive: report.drives[0].clone(), finding, fix: Some(fix) });
+    report.items.push(CheckItem { drive: report.drives[0].clone(), root: drive.0.clone(), finding, fix: Some(fix) });
     app.fixes = fixes(std::slice::from_ref(&drive.0), &report);
     press(&mut app, ":");
     let (items, acts) = palette(&app);
@@ -57,6 +57,7 @@ fn the_checks_own_fixes_open_the_players_flows() {
     let name = report.drives[0].clone();
     let on = |fix: HostAction, message: &str| CheckItem {
         drive: name.clone(),
+        root: drive.0.clone(),
         finding: Finding::new(Level::Warning, "files", message),
         fix: Some(Fix::Host(fix)),
     };
@@ -151,7 +152,7 @@ fn prop_only_the_fixes_a_plugin_can_make_are_offered_and_planned(tc: hegel::Test
             offered.push((format!("fix on {}: {message}", report.drives[0]), name));
         }
         let finding = Finding::new(Level::Warning, "echo.untitled", message);
-        report.items.push(CheckItem { drive: report.drives[0].clone(), finding, fix });
+        report.items.push(CheckItem { drive: report.drives[0].clone(), root: roots[0].clone(), finding, fix });
     }
     app.fixes = fixes(roots, &report);
     let labels: Vec<&str> = app.fixes[found..].iter().map(|f| f.label.as_str()).collect();

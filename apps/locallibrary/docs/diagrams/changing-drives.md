@@ -422,7 +422,7 @@ flowchart TD
     pack["pack: some playlists onto another drive"] --> cut["Cut the databases down in memory"]
     cut --> saved["Save what players left on it in the store"]
     saved --> packed["If it holds a library, back up databases, analysis, artwork,<br/>not audio: undo needs --force if tracks were removed"]
-    packed --> transcode["Copy what differs. With --transcode:<br/>lossless copies the players can play"]
+    packed --> transcode["Copy what differs. With --transcode:<br/>lossless copies the players can play, each<br/>one's analysis in rekordbox's folder for it"]
     convert["convert: one database from the other"] --> rows["Add what it lacks,<br/>or rebuild with --replace"]
     rows --> backup["The one write routine, backed up first"]
 ```
