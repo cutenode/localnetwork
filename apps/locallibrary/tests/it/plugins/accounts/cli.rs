@@ -582,7 +582,7 @@ fn prop_a_destination_without_access_asks_only_where_it_can(tc: TestCase) {
     assert_eq!(error["actions"].as_array().unwrap().len(), hints.len(), "{error}");
     // The last, run as its hint says.
     let (_, command) = hints.last().unwrap().split_once(": ").unwrap();
-    let words = shlex::split(command).unwrap();
+    let words = crate::support::shell_words(command);
     let words: Vec<&str> = words[1..].iter().map(String::as_str).collect();
     let (code, _, err) = match signed_in {
         0 => {

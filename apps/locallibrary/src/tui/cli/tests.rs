@@ -129,12 +129,12 @@ fn a_command_to_copy_has_the_drive_in_it() {
     press(&mut app, "\n");
     assert!(app.job.is_none(), "it runs nothing");
     let Some(Modal::Report(r)) = &app.modal else { panic!("no command shown: {}", last_message(&app)) };
-    let line = format!("locallibrary drive format {}", quoted(&root.display().to_string()));
+    let line = format!("locallibrary drive format {}", word(&root.display().to_string()));
     let line = match app.store_root == Store::default_root() {
         true => line,
         false => line.replacen(
             "locallibrary",
-            &format!("locallibrary --store {}", quoted(&app.store_root.display().to_string())),
+            &format!("locallibrary --store {}", word(&app.store_root.display().to_string())),
             1,
         ),
     };
@@ -145,9 +145,8 @@ fn a_command_to_copy_has_the_drive_in_it() {
     assert_eq!(command_line("drive fsck DRIVE", None, &store), "locallibrary drive fsck <drive>");
     assert_eq!(
         command_line("drive fsck DRIVE", Some(Path::new("/Volumes/DJ USB")), Path::new("/tmp/s")),
-        "locallibrary --store /tmp/s drive fsck '/Volumes/DJ USB'"
+        "locallibrary --store /tmp/s drive fsck \"/Volumes/DJ USB\""
     );
-    assert_eq!(quoted("it's"), r"'it'\''s'");
 }
 
 /// The jobs need a drive, and wait for one under way, as the drive's own do.

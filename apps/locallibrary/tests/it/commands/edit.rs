@@ -32,7 +32,7 @@ fn playlists_are_made_filled_reordered_moved_and_deleted() {
     assert!(out.starts_with("Club: export.pdb\n  - create playlist Sets/Friday\n  - add 3 track(s) to Sets/Friday"));
     assert!(out.contains("    + Sets/\n    + Sets/Friday\n"), "{out}");
     assert!(out.contains("2 change(s) written to export.pdb"), "{out}");
-    assert!(out.contains(&format!("Undo with `locallibrary undo {d}`")), "{out}");
+    assert!(out.contains(&format!("Undo with `{}`", locallibrary::command_line::locallibrary(&["undo", d]))), "{out}");
 
     let out = yes(&["add", d, "Friday", "--track", "4", "--position", "1"]);
     assert!(out.contains("    ~ Sets/Friday +1, 3 -> 4 entries"), "{out}");

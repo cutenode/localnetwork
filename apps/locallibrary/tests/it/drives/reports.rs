@@ -3,7 +3,7 @@
 
 use rekordbox_pdb::PdbEditor;
 
-use crate::support::{Env, PDB, line, path};
+use crate::support::{Env, PDB, line, path, shell_words};
 
 const TRACK_1: &str = "Contents/Loopmasters/UnknownAlbum/Demo Track 1.mp3";
 const TRACK_2: &str = "Contents/Loopmasters/UnknownAlbum/Demo Track 2.mp3";
@@ -133,7 +133,7 @@ fn the_commands_check_and_doctor_name_run_as_written() {
     for command in &commands {
         // A placeholder stands for a value of its kind.
         let command = command.replace("<MODEL>...", "CDJ-3000");
-        let words = shlex::split(&command).unwrap_or_else(|| panic!("{command} doesn't split"));
+        let words = shell_words(&command);
         // As a real shell reads it: nothing in a drive's name expands.
         #[cfg(unix)]
         {
@@ -187,7 +187,7 @@ fn check_names_the_right_drive_of_two_with_one_name() {
         if command.contains("art fetch") || command.contains('<') {
             continue;
         }
-        let words = shlex::split(command).unwrap();
+        let words = shell_words(command);
         let args: Vec<&str> = words[1..].iter().map(String::as_str).collect();
         let r = env.run(&[&["--yes"], &args[..]].concat());
         assert!(r.code != 2 && !r.err.contains("matches"), "{command}: exit {}\n{}", r.code, r.err);

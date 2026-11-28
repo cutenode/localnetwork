@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime};
 use locallibrary::device::dunce_canonicalize;
 use serde_json::{Value, json};
 
-use crate::support::{PDB, copy_dir, demo_drive, path};
+use crate::support::{PDB, copy_dir, demo_drive, path, shell_words};
 
 const SAMPLE: &str = "/Contents/rekordbox/GROOVE CIRCUIT FACTORY SAMPLES/House1.wav";
 
@@ -498,7 +498,7 @@ fn setup_names_the_sync_that_adds_a_drive_it_couldnt_save() {
     let (main, other) = (dunce_canonicalize(&main), dunce_canonicalize(&other));
     let sync = locallibrary::command_line::locallibrary(&["sync", path(&main), path(&other)]);
     assert!(out.contains(&format!("`{sync}` brings it up to date and adds it")), "{out}\n{err}");
-    let words = shlex::split(&sync).unwrap();
+    let words = shell_words(&sync);
     let args: Vec<&str> = words[1..].iter().map(String::as_str).collect();
     let (out, err, code) = env.run(&[&["--yes"], &args[..]].concat());
     assert_eq!(code, 0, "{sync}: {out}\n{err}");
