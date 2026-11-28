@@ -5,7 +5,7 @@
 // key (passes.ts).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { selecting } from '../budgets/baseline.ts';
@@ -21,15 +21,17 @@ const git = (args: string[], env = process.env) =>
 	execFileSync('git', args, { encoding: 'utf8', env, maxBuffer: 1 << 28 }).trim();
 
 /**
- * The working tree as a tree object, unstaged and untracked files included. It goes through a copy
- * of the index, so the real one is left alone and the copy's file times spare hashing every file.
+ * The working tree as a tree object, unstaged and untracked files included. It goes through a
+ * scratch index of HEAD with no file times, so the real one is left alone and every file is hashed:
+ * a copy of the real index would trust its file times, which miss an edit of the same size within
+ * the time the index can tell apart (git's racy case), and a stale pass would follow.
  */
 export function workingTree(): string {
 	const scratch = mkdtempSync(join(tmpdir(), 'verify-tree-'));
 	const env = { ...process.env, GIT_INDEX_FILE: join(scratch, 'index') };
 
 	try {
-		copyFileSync(git(['rev-parse', '--git-path', 'index']), env.GIT_INDEX_FILE);
+		git(['read-tree', 'HEAD'], env);
 		git(['add', '-A'], env);
 
 		return git(['write-tree'], env);

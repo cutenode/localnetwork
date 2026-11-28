@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -135,6 +135,27 @@ describe('a rerun', () => {
 		expect(verify('verify:changed', web, env).lines[2]).toMatch(/^ {2}passed /);
 
 		expect(ran(log)).toEqual(['pnpm -C apps/web verify', 'pnpm -C apps/web verify', 'pnpm -C apps/web verify']);
+	});
+
+	it("runs a step again after an edit the index's file times can't see", () => {
+		// The race git calls racy: an edit of the same size, at the time the index holds for the file.
+		// Without ctime, which git can be told not to trust, nothing in the file's stat changes.
+		const root = repo({ 'apps/web/a.ts': 'a' });
+		const file = join(root, 'apps/web/a.ts');
+		const log = join(dir, 'racy.log');
+		const web = new Map([['verify:changed', ['pnpm -C apps/web verify']]]);
+		const then = Math.floor(Date.now() / 1000) - 60;
+
+		git(root, ['config', 'core.trustctime', 'false']);
+		utimesSync(file, then, then);
+		git(root, ['update-index', '--refresh']);
+		verify('verify:changed', web, logging(log, 'pnpm'));
+
+		writeFileSync(file, 'b');
+		utimesSync(file, then, then);
+
+		expect(verify('verify:changed', web, logging(log, 'pnpm')).lines[2]).toMatch(/^ {2}passed /);
+		expect(ran(log)).toHaveLength(2);
 	});
 
 	it('runs a step again when an environment variable it reads changes', () => {
