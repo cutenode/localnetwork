@@ -150,6 +150,41 @@ fn the_commands_check_and_doctor_name_run_as_written() {
     assert!(env.ok(&["doctor", path(&drive), "--only", "drift"]).contains("export.pdb and OneLibrary agree"));
 }
 
+/// With two drives of one name, each command `check` names is for the drive it's about, by where
+/// it's mounted, and runs as printed; each drive has a heading of its own.
+#[test]
+fn check_names_the_right_drive_of_two_with_one_name() {
+    use locallibrary::command_line::locallibrary;
+    let env = Env::new();
+    let main = env.drive("USB");
+    std::fs::write(env.outside("cover.jpg"), crate::support::jpeg(64)).unwrap();
+    env.ok(&["--yes", "art", "set", path(&main), path(&env.outside("cover.jpg")), "--track", "1"]);
+    let copy = env.blank("Copy");
+    env.ok(&["--yes", "sync", "--from", path(&main), path(&copy)]);
+    env.ok(&["--yes", "drive", "adopt", path(&copy), "--name", "USB"]);
+    for root in [&main, &copy] {
+        std::fs::remove_dir_all(root.join("PIONEER/Artwork")).unwrap();
+    }
+
+    let said = env.run(&["check", path(&main), path(&copy)]).out;
+    assert_eq!(said.lines().filter(|l| *l == "USB").count(), 2, "a heading each:\n{said}");
+    for root in [&main, &copy].map(|r| path(r)) {
+        for command in [&["pull", root][..], &["art", "auto", root], &["art", "fetch", root]].map(locallibrary) {
+            assert!(said.contains(&format!("`{command}`")), "{command} isn't named:\n{said}");
+        }
+    }
+    for command in said.split('`').skip(1).step_by(2).filter(|c| c.starts_with("locallibrary ")) {
+        // Fetching covers goes online, and a placeholder names no drive.
+        if command.contains("art fetch") || command.contains('<') {
+            continue;
+        }
+        let words = shlex::split(command).unwrap();
+        let args: Vec<&str> = words[1..].iter().map(String::as_str).collect();
+        let r = env.run(&[&["--yes"], &args[..]].concat());
+        assert!(r.code != 2 && !r.err.contains("matches"), "{command}: exit {}\n{}", r.code, r.err);
+    }
+}
+
 /// For a drive with both databases, as written or with a playlist only export.pdb has, or with
 /// OneLibrary garbled either of two ways: `doctor --only drift` says they agree,
 /// that they differ (exiting with problems), or that OneLibrary can't be read; and cleaning up

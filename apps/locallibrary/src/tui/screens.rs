@@ -195,7 +195,13 @@ fn drives() {
         params: serde_json::Value::Null,
     });
     let finding = locallibrary::check::Finding::new(locallibrary::check::Level::Warning, "echo.untitled", "1 untitled");
-    report.items.push(locallibrary::check::CheckItem { drive: report.drives[0].clone(), finding, fix: Some(fix) });
+    let root = app.drives[0].root.clone();
+    report.items.push(locallibrary::check::CheckItem {
+        drive: report.drives[0].clone(),
+        root,
+        finding,
+        fix: Some(fix),
+    });
     app.modal = Some(Modal::Report(super::drives::Report {
         title: "Check · DEMO".into(),
         lines: super::drives::check_lines(&report),

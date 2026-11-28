@@ -85,6 +85,10 @@ pub use loclib_model::finding::{Finding, Level};
 pub struct CheckItem {
     /// The drive it's about.
     pub drive: String,
+    /// Where that drive is mounted, which the commands an item names give: two drives can have
+    /// one name.
+    #[serde(skip)]
+    pub root: PathBuf,
     #[serde(flatten)]
     pub finding: Finding,
     /// What fixes it, planned on the drive and confirmed as any plan is: a plugin's operation (its
@@ -97,6 +101,7 @@ pub struct CheckItem {
 /// One drive's items, as its checks find them.
 struct DriveItems {
     drive: String,
+    root: PathBuf,
     items: Vec<CheckItem>,
 }
 
@@ -108,7 +113,7 @@ impl DriveItems {
 
     /// What a check found, and what fixes it.
     fn fixed(&mut self, finding: Finding, fix: Option<Fix>) {
-        self.items.push(CheckItem { drive: self.drive.clone(), finding, fix });
+        self.items.push(CheckItem { drive: self.drive.clone(), root: self.root.clone(), finding, fix });
     }
 }
 
@@ -272,7 +277,7 @@ pub fn check(devices: &[Device], store: Option<&Store>, opts: &CheckOptions, ctx
             players.models.iter().map(|m| (m.clone(), equipment::find(m))).collect();
         chosen.push(players);
         let mut audio = DriveAudio::default();
-        let mut mine = DriveItems { drive: name.clone(), items: Vec::new() };
+        let mut mine = DriveItems { drive: name.clone(), root: device.root().to_path_buf(), items: Vec::new() };
         let mut d = Drive { device, name: name.clone(), side: None, dbs: None, fs: None, large: Vec::new() };
         if !device.has_export() {
             mine.add("export", Level::Problem, "no rekordbox export on this drive".into());
@@ -289,7 +294,7 @@ pub fn check(devices: &[Device], store: Option<&Store>, opts: &CheckOptions, ctx
         match read {
             Ok((side, dbs, tree)) => {
                 d.large = doctor::large_files(dbs.primary(), &tree);
-                files_item(&doctor::missing(device, &dbs, &tree, ctx)?, device.root(), &mut mine);
+                files_item(&doctor::missing(device, &dbs, &tree, ctx)?, &mut mine);
                 audio = DriveAudio::read(device, &dbs, &tree, &models, ctx)?;
                 if opts.audio {
                     let (checked, findings) = probe::check_tracks(device, &dbs.everything(), &tree, ctx)?;
@@ -329,13 +334,16 @@ pub fn check(devices: &[Device], store: Option<&Store>, opts: &CheckOptions, ctx
 
     let fat32: Vec<&String> =
         drives.iter().filter(|d| matches!(d.fs, Some(FsKind::Fat32 | FsKind::Fat16))).map(|d| &d.name).collect();
-    let first = drives.first().and_then(|d| d.side.as_ref().map(|s| (d.name.clone(), s)));
     for (n, d) in drives.iter().enumerate() {
-        let mut mine = DriveItems { drive: d.name.clone(), items: std::mem::take(&mut items[n]) };
-        if let (Some((first_name, first)), Some(side), true) = (&first, &d.side, n > 0) {
-            match packed_item(&drives[0], d) {
-                Some((level, message)) => mine.add("same_library", level, message),
-                None => same_library_item(first_name, first, side, &mut mine),
+        let root = d.device.root().to_path_buf();
+        let mut mine = DriveItems { drive: d.name.clone(), root, items: std::mem::take(&mut items[n]) };
+        if let (Some(first), Some(side), true) = (drives.first(), &d.side, n > 0) {
+            match (packed_item(first, d), &first.side) {
+                (Some((level, message)), _) => mine.add("same_library", level, message),
+                (None, Some(first_side)) => {
+                    same_library_item(&first.name, first.device.root(), first_side, side, &mut mine)
+                }
+                (None, None) => {}
             }
         }
         if let Some(dbs) = &d.dbs {
@@ -371,10 +379,11 @@ pub fn check(devices: &[Device], store: Option<&Store>, opts: &CheckOptions, ctx
     })
 }
 
-/// How the drive compares with the first: a problem unless it's the same library, which a sync
-/// fixes when one of the two is newer.
-fn same_library_item(first_name: &str, first: &Side, side: &Side, item: &mut DriveItems) {
+/// How the drive compares with the first (named `first_name`, mounted at `first_root`): a problem
+/// unless it's the same library, which a sync of the two fixes when one of them is newer.
+fn same_library_item(first_name: &str, first_root: &Path, first: &Side, side: &Side, item: &mut DriveItems) {
     let name = &item.drive;
+    let sync = locallibrary(&["sync", &first_root.to_string_lossy(), &item.root.to_string_lossy()]);
     let c = compare::compare(first, side);
     let d = &c.diff;
     let changes = format!(
@@ -385,9 +394,11 @@ fn same_library_item(first_name: &str, first: &Side, side: &Side, item: &mut Dri
     let (level, message) = match c.relation {
         Relation::Identical => (Level::Info, format!("same library as {first_name}")),
         Relation::LeftNewer => {
-            (Level::Problem, format!("behind {first_name} ({changes}); `locallibrary sync` brings it up to date"))
+            (Level::Problem, format!("behind {first_name} ({changes}); `{sync}` brings it up to date"))
         }
-        Relation::RightNewer => (Level::Problem, format!("newer than {first_name} ({changes}); sync the drives")),
+        Relation::RightNewer => {
+            (Level::Problem, format!("newer than {first_name} ({changes}); `{sync}` brings {first_name} up to date"))
+        }
         Relation::Diverged => (Level::Problem, format!("{name} and {first_name} have both changed ({changes})")),
         Relation::Unrelated => (Level::Problem, format!("holds a different library from {first_name}")),
         Relation::Undetermined => (Level::Problem, format!("differs from {first_name} ({changes})")),
@@ -408,9 +419,10 @@ fn packed_item(first: &Drive, d: &Drive) -> Option<(Level, String)> {
             .flatten()
             .filter(|r| r.source.is_some() && r.source == source.device.id())
     };
-    let (record, source, packed, packed_name) = match (packed_from(d, first), packed_from(first, d)) {
-        (Some(r), _) => (r, first_side, &d.name, "this drive"),
-        (None, Some(r)) => (r, side, &first.name, first.name.as_str()),
+    // And where each is mounted, for the command that packs it again.
+    let (record, source, packed_name, (from, to)) = match (packed_from(d, first), packed_from(first, d)) {
+        (Some(r), _) => (r, first_side, "this drive", (first.device.root(), d.device.root())),
+        (None, Some(r)) => (r, side, first.name.as_str(), (d.device.root(), first.device.root())),
         (None, None) => return None,
     };
     let source_name = &record.source_name;
@@ -425,7 +437,7 @@ fn packed_item(first: &Drive, d: &Drive) -> Option<(Level, String)> {
             format!(
                 "{packed_name} is packed from {source_name} ({playlists}), which changed since; \
                  `{}` brings it up to date",
-                locallibrary(&["pack", source_name, packed])
+                locallibrary(&["pack", &from.to_string_lossy(), &to.to_string_lossy()])
             ),
         )
     })
@@ -462,9 +474,9 @@ fn databases_item(dbs: &Databases, root: &Path, item: &mut impl FnMut(&'static s
 }
 
 /// What's missing of the tracks' files. Tracks without artwork are fixed by fetching it, when a
-/// plugin finds cover art. `root` is the drive's mount path, for moving analysis.
-fn files_item(missing: &[doctor::BrokenTrack], root: &Path, item: &mut DriveItems) {
-    let drive = item.drive.clone();
+/// plugin finds cover art.
+fn files_item(missing: &[doctor::BrokenTrack], item: &mut DriveItems) {
+    let (drive, root) = (item.drive.clone(), item.root.to_string_lossy().into_owned());
     // Each track once, by its first database's id.
     let tracks = |problems: &[Problem]| -> Vec<&TrackRef> {
         let mut seen = FxHashSet::default();
@@ -516,7 +528,7 @@ fn files_item(missing: &[doctor::BrokenTrack], root: &Path, item: &mut DriveItem
              waveform, beat grid or cues: {}; `{}` moves it",
             elsewhere.len(),
             names(&elsewhere, 3),
-            locallibrary(&["doctor", &root.to_string_lossy(), "--fix-analysis"])
+            locallibrary(&["doctor", &root, "--fix-analysis"])
         );
         item.add("files", Level::Warning, message);
     }
@@ -524,14 +536,14 @@ fn files_item(missing: &[doctor::BrokenTrack], root: &Path, item: &mut DriveItem
         // Named only when the app runs a plugin that finds cover art (see `plugin::set_hosted`).
         let fetches = crate::plugin::hosted().is_some_and(|p| !p.providers(Some(ProviderKind::Artwork)).is_empty());
         let fetch = match fetches {
-            true => format!(", and `{}` finds covers online", locallibrary(&["art", "fetch", &drive])),
+            true => format!(", and `{}` finds covers online", locallibrary(&["art", "fetch", &root])),
             false => String::new(),
         };
         let message = format!(
             "{} track(s) have no artwork image: {}; `{}` fills in art their files embed{fetch}",
             artwork.len(),
             names(&artwork, 3),
-            locallibrary(&["art", "auto", &drive])
+            locallibrary(&["art", "auto", &root])
         );
         let ids = tracks(&[Problem::MissingArtwork]).iter().map(|t| t.id).collect();
         let fix = fetches.then(|| Fix::Host(HostAction::ArtFetch(FetchAction { drive, tracks: ids, provider: None })));
@@ -587,7 +599,7 @@ fn history_item(
             "{n} of {} history list(s) aren't in the store; rekordbox deletes them from the drive when it imports \
              them (`{}` keeps them)",
             lists.len(),
-            locallibrary(&["pull", &d.name])
+            locallibrary(&["pull", &d.device.root().to_string_lossy()])
         )
     };
     let pull = || Some(Fix::Host(HostAction::Pull(DriveAction { drive: d.name.clone() })));
