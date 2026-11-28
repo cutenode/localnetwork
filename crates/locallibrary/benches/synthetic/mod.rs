@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 use locallibrary::anlz::AnalysisFolder;
 use locallibrary::device::Device;
@@ -55,10 +55,11 @@ fn path_of(i: usize) -> String {
 /// track's `ANLZ0001`. Two tracks sharing one `.DAT` would have scans racing over it, so what they
 /// allocate would change from run to run. Each track's number is worked out once.
 fn analysis_of(i: usize) -> String {
-    static NUMBERS: Mutex<(Vec<u16>, Option<HashMap<AnalysisFolder, u16>>)> = Mutex::new((Vec::new(), None));
+    /// Each track's number, and each folder's next.
+    type Numbers = (Vec<u16>, HashMap<AnalysisFolder, u16>);
+    static NUMBERS: LazyLock<Mutex<Numbers>> = LazyLock::new(Mutex::default);
     let mut guard = NUMBERS.lock().unwrap();
     let (numbers, next) = &mut *guard;
-    let next = next.get_or_insert_with(HashMap::new);
     while numbers.len() <= i {
         let n = next.entry(AnalysisFolder::of(&path_of(numbers.len()))).or_default();
         numbers.push(*n);
