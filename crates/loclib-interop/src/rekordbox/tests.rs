@@ -95,7 +95,7 @@ fn tracks_carry_their_colour_kind_tempos_and_cues() {
 /// imports and builds drives from rekordbox XML with) reads back: its tags, key, tempo and
 /// rating, a TEMPO for each tempo change that expands back into the same grid, and its cues.
 #[hegel::test(test_cases = 200)]
-fn the_xml_reader_reads_back_what_the_writer_writes(tc: hegel::TestCase) {
+fn prop_the_xml_reader_reads_back_what_the_writer_writes(tc: hegel::TestCase) {
     use hegel::Generator;
     use hegel::generators as gs;
     // What XML holds, which is what the writer keeps.
@@ -183,6 +183,28 @@ fn the_xml_reader_reads_back_what_the_writer_writes(tc: hegel::TestCase) {
         })
         .collect();
     assert_eq!(r.marks, marks);
+}
+
+/// A playlist is written a level in from the folder it's in, its tracks a level in from it, all
+/// below `ROOT` (four spaces in).
+#[test]
+fn playlists_are_indented_below_their_folders() {
+    let node = |id, parent_id, is_folder, track_ids| Playlist {
+        id,
+        parent_id,
+        name: format!("n{id}"),
+        is_folder,
+        sort_order: 0,
+        track_ids,
+    };
+    let library = Library {
+        playlists: vec![node(1, None, true, vec![]), node(2, Some(1), false, vec![7])],
+        ..Default::default()
+    };
+    let mut x = String::new();
+    super::node(&mut x, &library, &library.playlists[0], 0);
+    let indents: Vec<usize> = x.lines().map(|l| l.len() - l.trim_start().len()).collect();
+    assert_eq!(indents, [6, 8, 10, 8, 6], "{x}");
 }
 
 #[test]

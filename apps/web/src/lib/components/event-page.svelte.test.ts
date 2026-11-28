@@ -8,8 +8,12 @@ import type { EventPageView } from '#lib/events.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import EventPage from './EventPage.svelte';
 
+// The editor's code, loaded with this file. Edit mode loads it with `import()` once the editor opens, which in a test is
+// inside the test's time limit, and a busy run's first cold load of it outlasted that.
+await import('./edit/editor.ts');
+
 const tresor = {
-	space: 'at://did:plc:root/computer.localnetwork.space.venue/3tresor',
+	space: 'at:space/did:plc:root/computer.localnetwork.space.venue/3tresor',
 	skey: '3tresor',
 	name: 'Tresor',
 	locality: 'Berlin',
@@ -45,7 +49,7 @@ const link = 'https://localnetwork.test/party/3lzparty/3mwinter/winter-opening?t
 const host = {
 	subject: {
 		kind: 'event' as const,
-		uri: 'at://did:plc:root/space/party/did:plc:root/computer.localnetwork.event/3mwinter'
+		uri: 'at:space/did:plc:root/party/did:plc:root/computer.localnetwork.event/3mwinter'
 	},
 	can: capabilitiesFor('party', 'host'),
 	role: 'owner' as const,

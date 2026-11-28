@@ -1,5 +1,6 @@
 use super::*;
-use crate::catalog::CatalogSnapshot;
+use crate::catalog::{Catalog, CatalogSnapshot};
+use crate::hash::Hash;
 use crate::store::{LibraryRecord, SnapshotLabel};
 use hegel::TestCase;
 use hegel::generators as gs;
@@ -12,7 +13,7 @@ fn hash(tc: &TestCase) -> Hash {
 /// Every request reads back from the JSON it's sent as, tagged with its type, and fits in the
 /// request limit; text that isn't one of the three is refused.
 #[hegel::test(test_cases = 300)]
-fn requests_read_back(tc: TestCase) {
+fn prop_requests_read_back(tc: TestCase) {
     let request = match tc.draw(gs::integers::<u8>().max_value(2)) {
         0 => Request::Hello { token: tc.draw(gs::text().max_size(64)) },
         1 => Request::Snapshot { id: hash(&tc) },
@@ -20,7 +21,7 @@ fn requests_read_back(tc: TestCase) {
     };
     let bytes = serde_json::to_vec(&request).unwrap();
     assert!(bytes.len() <= REQUEST_LIMIT);
-    let back: Request = serde_json::from_slice(&bytes).unwrap();
+    let back = Request::parse(&bytes).unwrap();
     assert_eq!(serde_json::to_vec(&back).unwrap(), bytes);
     let tag = serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["type"].clone();
     let want = match &request {
@@ -41,12 +42,13 @@ fn requests_read_back(tc: TestCase) {
         (format!(r#"{{"type":"files","hash":"{h}"}}"#), false),
         ("hello".to_string(), false),
     ]));
-    assert_eq!(serde_json::from_str::<Request>(&junk).is_ok(), ok, "{junk}");
+    assert_eq!(Request::parse(junk.as_bytes()).is_ok(), ok, "{junk}");
 }
 
-/// A catalog reads back from its JSON: the same store, libraries, snapshots and labels.
+/// A catalog reads back from its JSON: the same store, libraries, snapshots and labels. Cut
+/// short, it doesn't read.
 #[hegel::test(test_cases = 100)]
-fn catalogs_read_back(tc: TestCase) {
+fn prop_catalogs_read_back(tc: TestCase) {
     let last = chrono::DateTime::from_timestamp(4_000_000_000, 0).unwrap().naive_utc();
     let at = tc.draw(
         gs::default::<chrono::DateTime<chrono::Utc>>()
@@ -71,8 +73,9 @@ fn catalogs_read_back(tc: TestCase) {
         snapshots.iter().map(|s| SnapshotLabel { name: "gig".into(), snapshot: s.id, created: at }).collect();
     let catalog = Catalog { store: Uuid::from_u128(tc.draw(gs::integers::<u128>())), libraries, snapshots, labels };
     let bytes = serde_json::to_vec(&catalog).unwrap();
-    let back: Catalog = serde_json::from_slice(&bytes).unwrap();
+    let back = super::catalog(&bytes).unwrap();
     assert_eq!(back.store, catalog.store);
     assert_eq!(serde_json::to_vec(&back).unwrap(), bytes);
     assert!(bytes.len() < JSON_LIMIT);
+    assert!(super::catalog(&bytes[..bytes.len() - 1]).is_err());
 }

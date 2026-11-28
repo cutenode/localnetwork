@@ -17,8 +17,12 @@ Installing and updating plugins from a registry is planned (see
 - **sound**: works out each track's tempo, key and loudness from its audio (`locallibrary
   analyze`, then `sound.bpm`, `sound.key`... on the track). It's what `doctor --analyze`, the
   check before a set and ordering a set read tempos, keys and levels from (see [Roles](#roles)).
-  It also works out a three-band waveform, which the player draws for a track whose drive has
-  none (see [Analysis](#analysis)).
+  It also works out a beat grid and a three-band waveform, which the player draws for a track
+  whose drive has none, and `analyze --apply grid,waveform` writes (see [Analysis](#analysis)).
+  Its grid has one tempo throughout, to 0.01 BPM, which is also its `sound.bpm`; scored against
+  the grids rekordbox made for a library of electronic music, its tempo was rekordbox's for 87%
+  of tracks, three in four had their beats within 10 ms of rekordbox's, and one in ten sat half a
+  beat off. Bars start on the first beat, as rekordbox starts them on four tracks in five.
 - **tracklist**: `locallibrary playlist import LIBRARY FILE --into PLAYLIST` makes a playlist
   from a tracklist (see [Editing](editing.md)), asking which track an entry is when it could be
   several. It reads rekordbox XML collections too, as an import format (`rekordbox-xml`) and a
@@ -657,11 +661,12 @@ services, and whether they're on.
 
 ## Keys
 
-A plugin's command or operation can have a key of its own in the player:
-`locallibrary plugin settings ID keys.NAME KEY` (or its field in the plugin's settings form),
-where `KEY` is one character, `ctrl-` and a letter, or `f1` to `f12`. The player's own keys
-always win: one it uses anywhere, or one already bound to another command, is refused, saying
-why.
+A plugin's command or operation can have a key of its own in the player, set like any action's on
+the player's Keys screen ("change the keys" in the palette) or in `keybinds.json`, where its id is
+`plugin.ID.NAME` (see [Your own keys](player.md#your-own-keys)). It works in every view, and a
+key another action has is offered as a swap or refused, as for the player's own. Earlier versions
+kept these keys in the plugin's settings, as `keys.NAME`; the player moves them into
+`keybinds.json` the first time it starts, and takes them out of the plugin's settings.
 
 ## Settings
 

@@ -107,20 +107,6 @@ fn a_section_that_cant_be_published_is_ignored_when_saved_and_refused_when_asked
 }
 
 #[test]
-fn every_trait_is_backed_by_a_section() {
-    // Each `tag("id", …)` the summary can add: a trait without a section is never shown.
-    let src = include_str!("../mod.rs");
-    let ids: Vec<&str> = src
-        .match_indices("tag(")
-        .filter_map(|(i, _)| src[i + 4..].trim_start().strip_prefix('"')?.split('"').next())
-        .collect();
-    assert!(ids.len() >= 12, "{ids:?}");
-    for id in ids {
-        assert!(tag_section(id).is_some(), "{id}");
-    }
-}
-
-#[test]
 fn setting_keys_become_camel_case() {
     assert_eq!(camel("vinyl_speed_adjust"), "vinylSpeedAdjust");
     assert_eq!(camel("quantize"), "quantize");
@@ -132,7 +118,7 @@ use hegel::{Generator, TestCase};
 /// Rounded, a count is a round number it's at least: itself below 10, then a multiple of 5,
 /// 50, 500 or 5000 as it grows, less than one step below it. Exact, it's itself.
 #[hegel::test(test_cases = 300)]
-fn counts_round_down_to_round_numbers_they_reach(tc: TestCase) {
+fn prop_counts_round_down_to_round_numbers_they_reach(tc: TestCase) {
     let n = tc.draw(hegel::one_of!(gs::integers::<usize>().max_value(200), gs::integers::<usize>().max_value(100_000)));
     assert_eq!(Round(Precision::Exact).count(n), Count::Exact { count: n as u64 });
     let steps = [(10, 1), (100, 5), (1000, 50), (10_000, 500)];
@@ -150,7 +136,7 @@ fn counts_round_down_to_round_numbers_they_reach(tc: TestCase) {
 /// of what they round, and together within a step of what they add up to: exactly the whole
 /// when nothing is left out.
 #[hegel::test(test_cases = 300)]
-fn rounded_shares_still_add_up(tc: TestCase) {
+fn prop_rounded_shares_still_add_up(tc: TestCase) {
     let r = Round(if tc.draw(gs::booleans()) { Precision::Exact } else { Precision::Rounded });
     let step = 1.0 / r.units();
     let weights: Vec<u32> = tc.draw(gs::vecs(gs::integers::<u32>().max_value(100)).min_size(1).max_size(6));
@@ -175,7 +161,7 @@ fn rounded_shares_still_add_up(tc: TestCase) {
 /// document. Any key at all loses its underscores, and otherwise only the case of its letters
 /// can change; a key read once reads the same again.
 #[hegel::test(test_cases = 200)]
-fn setting_keys_read_in_camel_case(tc: TestCase) {
+fn prop_setting_keys_read_in_camel_case(tc: TestCase) {
     #[derive(Serialize, Default)]
     #[serde(rename_all = "camelCase")]
     struct Named {
@@ -270,19 +256,4 @@ fn prop_genre_aliases_need_both_sides(tc: TestCase) {
     if !had {
         assert!(matches!(removed, Err(Error::NotFound(_))), "{removed:?}");
     }
-}
-
-/// Every trait the summary can show is backed by a section, and nothing else is.
-#[hegel::test(test_cases = 100)]
-fn prop_only_the_summarys_traits_have_a_section(tc: TestCase) {
-    let src = include_str!("../mod.rs");
-    let mut ids: Vec<String> = src
-        .match_indices("tag(")
-        .filter_map(|(i, _)| src[i + 4..].trim_start().strip_prefix('"')?.split('"').next())
-        .map(str::to_string)
-        .collect();
-    let known = ids.len();
-    ids.extend(["", "harmonic_", "Focused", "nope"].map(String::from));
-    let i = tc.draw(gs::integers::<usize>().max_value(ids.len() - 1));
-    assert_eq!(tag_section(&ids[i]).is_some(), i < known, "{:?}", ids[i]);
 }

@@ -6,8 +6,8 @@ use crate::common;
 
 use std::fs;
 
+use hegel::TestCase;
 use hegel::generators as gs;
-use hegel::{HealthCheck, TestCase};
 use locallibrary::device::Device;
 use locallibrary::edit::{self, Edit, EditOptions};
 use locallibrary::progress::Ctx;
@@ -29,13 +29,13 @@ fn no_path() -> Vec<u8> {
 /// copy's times are later, refuses the edit (cues move everywhere or nowhere); a folder refuses it.
 /// A refused edit leaves the drive as it was. With a `.DAT`, they all move to rekordbox's folder
 /// for the copy, and none is left in the old one.
-#[hegel::test(test_cases = 10, suppress_health_check = [HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 10)]
 #[hegel::explicit_test_case(dat = 0u8, ext = 1u8, ex2 = 2u8, shift = false)]
 #[hegel::explicit_test_case(dat = 0u8, ext = 4u8, ex2 = 0u8, shift = false)]
 #[hegel::explicit_test_case(dat = 2u8, ext = 0u8, ex2 = 3u8, shift = true)]
 #[hegel::explicit_test_case(dat = 0u8, ext = 3u8, ex2 = 1u8, shift = true)]
 #[hegel::explicit_test_case(dat = 5u8, ext = 0u8, ex2 = 5u8, shift = false)]
-fn pointing_a_track_rewrites_the_analysis_files_that_name_its_old_file(tc: TestCase) {
+fn prop_pointing_a_track_rewrites_the_analysis_files_that_name_its_old_file(tc: TestCase) {
     let dat = tc.draw(gs::integers::<u8>().max_value(5));
     let ext = tc.draw(gs::integers::<u8>().max_value(5));
     let ex2 = tc.draw(gs::integers::<u8>().max_value(5));
@@ -116,7 +116,7 @@ fn pointing_a_track_rewrites_the_analysis_files_that_name_its_old_file(tc: TestC
 /// new path and file name beside its other details (a title as long as it holds, less `room`
 /// characters, takes most of it), and then made; refused, it names the path and the drive is as
 /// it was.
-#[hegel::test(test_cases = 8, suppress_health_check = [HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 8)]
 #[hegel::explicit_test_case(room = 0usize, folder = 120usize)]
 #[hegel::explicit_test_case(room = 300usize, folder = 1usize)]
 fn prop_a_track_is_pointed_only_at_a_path_its_export_pdb_row_holds(tc: TestCase) {
@@ -127,7 +127,7 @@ fn prop_a_track_is_pointed_only_at_a_path_its_export_pdb_row_holds(tc: TestCase)
     let t = common::library(&root).tracks[0].clone();
     let titled = |n: usize| Edit::EditTracks {
         tracks: TrackSelector::paths([t.file_path.clone()]),
-        fields: edit::TrackFields { title: Some("x".repeat(n)), ..Default::default() },
+        fields: locallibrary::model::TrackFields { title: Some("x".repeat(n)), ..Default::default() },
     };
     let mut d = Device::open_export(&root).unwrap();
     let planned = |n: usize| edit::plan(&d, &[titled(n)], &EditOptions::default(), &Ctx::silent());

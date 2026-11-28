@@ -3,7 +3,9 @@ use std::time::{Duration, Instant};
 
 use crate::tui::app::background::Msg;
 use crate::tui::app::testing::*;
-use crate::tui::edits::COLLECTION_READ_ONLY;
+use crate::tui::edits::{COLLECTION_READ_ONLY, Modal};
+use crate::tui::keymap::Act;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::*;
 
@@ -32,7 +34,11 @@ fn master_db(dir: &Path) -> PathBuf {
              CREATE TABLE djmdPlaylist (ID TEXT PRIMARY KEY, Seq INTEGER, Name TEXT, Attribute INTEGER, ParentID TEXT);
              INSERT INTO djmdPlaylist VALUES ('10', 1, 'Shows', 1, 'root'), ('11', 1, 'Friday', 0, '10');
              CREATE TABLE djmdSongPlaylist (ID TEXT PRIMARY KEY, PlaylistID TEXT, ContentID TEXT, TrackNo INTEGER);
-             INSERT INTO djmdSongPlaylist VALUES ('a', '11', '1', 1), ('b', '11', '2', 2);",
+             INSERT INTO djmdSongPlaylist VALUES ('a', '11', '1', 1), ('b', '11', '2', 2);
+             CREATE TABLE djmdCue (ID TEXT PRIMARY KEY, ContentID TEXT, InMsec INTEGER, OutMsec INTEGER,
+                 Kind INTEGER, ColorTableIndex INTEGER, Comment TEXT, rb_local_deleted INTEGER DEFAULT 0);
+             INSERT INTO djmdCue (ID, ContentID, InMsec, OutMsec, Kind, ColorTableIndex, Comment)
+             VALUES ('c1', '1', 1500, -1, 1, 0, 'Start'), ('c2', '1', 500, -1, 0, 0, '');",
             here.display(),
             dir.join("Music/Gone.mp3").display(),
         ))
@@ -264,7 +270,7 @@ fn the_sources_pane_draws_the_collection_above_the_drives_and_a_double_click_ope
 
     // My Tags are an edit too: none on the collection.
     app.focus = Focus::Playlists;
-    press(&mut app, "T");
+    app.perform(crate::tui::keymap::Act::Tag, None);
     assert_eq!(last_message(&app), COLLECTION_READ_ONLY);
     assert!(app.modal.is_none() && app.job.is_none());
 }
@@ -310,7 +316,7 @@ fn a_collection_that_cant_be_read_says_why_and_opens_nothing() {
 /// Moving through the sources stays on a row there is, one at a time, the collection first, and
 /// selecting a row past the last changes nothing.
 #[hegel::test(test_cases = 100)]
-fn moving_through_the_sources_stays_on_them(tc: hegel::TestCase) {
+fn prop_moving_through_the_sources_stays_on_them(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let (mut app, dir) = blank(View::Library);
     app.focus = Focus::Drives;
@@ -341,4 +347,134 @@ fn moving_through_the_sources_stays_on_them(tc: hegel::TestCase) {
         assert_eq!(app.source_row(), at);
         assert_eq!(app.collection_row, collection && at == Some(0));
     }
+}
+
+/// rekordbox keeps the collection's cues in master.db, not in its analysis files: a track played
+/// from the collection has them (and auto cue starts it at the memory cue).
+#[test]
+fn a_track_from_the_collection_plays_with_its_cues_from_master_db() {
+    let (mut app, dir) = blank(View::Library);
+    app.collection_db = Some(master_db(dir.path()));
+    // Audio the player can open (the name doesn't decide how it's read).
+    std::fs::write(dir.path().join("Music/Here.mp3"), crate::tui::audio::tests::wav_of(8000, &[0; 8000])).unwrap();
+    app.handle_msg(Msg::Drives(Vec::new()));
+    wait(&mut app, showing_collection);
+    let l = app.loaded.as_ref().unwrap();
+    let (track, root) = (l.library.tracks.iter().find(|t| t.title == "Here").unwrap().clone(), l.root().to_path_buf());
+    // Auto cue starts it at its memory cue, which is master.db's too.
+    let (audio, _out) = crate::tui::audio::Audio::offline(8000);
+    (app.audio, app.deck.auto_cue) = (Some(audio), true);
+    let now = app.open(track, root, true);
+    app.now = Some(now);
+    let cues = |a: &App| a.now.as_ref().map(|n| n.analysis.cues.clone()).unwrap_or_default();
+    wait(&mut app, |a| !cues(a).is_empty());
+    let got: Vec<_> = cues(&app).iter().map(|c| (c.hot_cue, c.start_ms, c.comment.clone())).collect();
+    assert_eq!(got, [(None, 500, String::new()), (Some(0), 1500, "Start".into())]);
+    wait(&mut app, |a| a.now.as_ref().is_some_and(|n| !n.opening));
+    assert_eq!(app.position(), Duration::from_millis(500), "auto cue: the memory cue");
+}
+
+/// The queue arranged from rekordbox's collection packs onto a drive as a playlist of its own,
+/// named first: exported, as the collection is read-only here, even with nothing open in the
+/// library.
+#[test]
+fn the_queue_from_the_collection_packs_onto_a_drive_as_a_playlist() {
+    let (mut app, dir) = blank(View::Library);
+    app.collection_db = Some(master_db(dir.path()));
+    app.handle_msg(Msg::Drives(Vec::new()));
+    wait(&mut app, showing_collection);
+    let here = app.loaded.as_ref().unwrap().library.tracks.iter().find(|t| t.title == "Here").unwrap().clone();
+    app.crate_list.add(&collection_root(), "rekordbox", [here]);
+    let target = dir.path().join("SET");
+    std::fs::create_dir_all(&target).unwrap();
+    let target = locallibrary::Device::open(&target).unwrap();
+    app.drives = vec![target.info()];
+    // With the collection open, its playlists are exported too; the queue isn't saved on it.
+    app.perform(Act::Pack, None);
+    let Some(Modal::Pick(p)) = app.modal.take() else { panic!("no choice: {}", last_message(&app)) };
+    let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_str()).collect();
+    assert_eq!(
+        labels[labels.len() - 2..],
+        [
+            "the queue's 1 track from rekordbox's collection (added as a playlist)",
+            "what the drive was exported with last time"
+        ]
+    );
+    assert!(!labels.iter().any(|l| l.contains("saved as a playlist first")), "{labels:?}");
+    app.loaded = None;
+
+    app.perform(Act::Pack, None);
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no choice: {}", last_message(&app)) };
+    let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_str()).collect();
+    assert_eq!(labels, ["the queue's 1 track from rekordbox's collection (added as a playlist)"]);
+    press(&mut app, "\n");
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no drives to pick") };
+    assert_eq!(p.items.len(), 1);
+    press(&mut app, "\n");
+    let Some(Modal::Prompt(p)) = &app.modal else { panic!("no prompt") };
+    assert_eq!(p.label, "Name the queue's playlist on SET");
+    app.on_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+    press(&mut app, "Sets/Friday\n");
+    let (op, summary) = confirming(&mut app);
+    assert_eq!(op, "collection export");
+    assert!(summary.contains("Sets/Friday") && summary.contains("1 track(s)"), "{summary}");
+    let said = say_yes(&mut app);
+    assert!(said.starts_with("packed onto SET"), "{said}");
+    let packed = locallibrary::Device::open_export(target.root()).unwrap().library().unwrap();
+    let set = packed.find_playlist("Sets/Friday").unwrap();
+    assert_eq!(set.track_ids.len(), 1);
+    assert_eq!(packed.tracks.len(), 1);
+    assert!(packed.find_playlist("Shows/Friday").is_none(), "only the queue");
+
+    // Added again under another name, now that the drive has a library: nothing's copied twice,
+    // and what it has stays.
+    app.drives = vec![locallibrary::Device::open(target.root()).unwrap().info()];
+    app.perform(Act::Pack, None);
+    press(&mut app, "\n");
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no drives to pick") };
+    assert_eq!(p.title, "Add the queue to which drive? (what's on it stays)");
+    press(&mut app, "\n");
+    app.on_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+    press(&mut app, "Sets/Saturday\n");
+    let (op, _) = confirming(&mut app);
+    assert_eq!(op, "collection queue");
+    let said = say_yes(&mut app);
+    assert!(said.starts_with("added the queue to SET: 0 tracks copied, 1 already there"), "{said}");
+    let added = locallibrary::Device::open_export(target.root()).unwrap().library().unwrap();
+    assert_eq!(added.tracks.len(), 1);
+    assert!(added.find_playlist("Sets/Friday").is_some() && added.find_playlist("Sets/Saturday").is_some());
+}
+
+#[test]
+fn a_playlist_from_the_collection_packs_onto_a_drive_as_an_export() {
+    let (mut app, dir) = blank(View::Library);
+    let target = dir.path().join("SET");
+    std::fs::create_dir_all(&target).unwrap();
+
+    // Without the collection on this computer, nothing is planned and it says why.
+    app.plan_collection_pack(target.clone(), Default::default());
+    assert_eq!((last_message(&app), app.job.is_none()), ("rekordbox's collection isn't on this computer", true));
+    app.toast = None;
+    app.plan_queue_pack(target.clone(), "Sets/Friday".into(), vec![1]);
+    assert_eq!((last_message(&app), app.job.is_none()), ("rekordbox's collection isn't on this computer", true));
+
+    app.collection_db = Some(master_db(dir.path()));
+    app.plan_pack(collection_root(), target, vec!["Shows/Friday".into()]);
+    let (op, summary) = confirming(&mut app);
+    assert_eq!(op, "collection export");
+    assert!(summary.contains("Shows/Friday"), "{summary}");
+}
+
+#[test]
+fn the_queues_playlist_needs_a_name() {
+    let (mut app, dir) = blank(View::Library);
+    let root = dir.path().join("SET");
+    app.modal = Some(Modal::Prompt(crate::tui::edits::Prompt {
+        label: "Name the queue's playlist on SET".into(),
+        text: " / ".into(),
+        purpose: crate::tui::edits::PromptFor::QueueForPack { tracks: vec![1] },
+        root,
+    }));
+    press(&mut app, "\n");
+    assert!(app.job.is_none(), "nothing is planned for a name with no parts");
 }

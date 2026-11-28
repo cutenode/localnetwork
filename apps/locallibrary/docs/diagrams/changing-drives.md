@@ -57,7 +57,7 @@ sequenceDiagram
     end
 ```
 
-Source: [`crates/locallibrary/src/op.rs`](../../../../crates/locallibrary/src/op.rs), [`crates/locallibrary/src/commit.rs`](../../../../crates/locallibrary/src/commit.rs), [`crates/locallibrary/src/plugin/checks.rs`](../../../../crates/locallibrary/src/plugin/checks.rs), [`crates/locallibrary/src/drive_speed.rs`](../../../../crates/locallibrary/src/drive_speed.rs), [`crates/locallibrary/src/api/drive_speed.rs`](../../../../crates/locallibrary/src/api/drive_speed.rs), [`src/output.rs`](../../src/output.rs)
+Source: [`crates/locallibrary/src/op.rs`](../../../../crates/locallibrary/src/op.rs), [`crates/locallibrary/src/commit.rs`](../../../../crates/locallibrary/src/commit.rs), [`crates/locallibrary/src/plugin/checks.rs`](../../../../crates/locallibrary/src/plugin/checks.rs), [`crates/loclib-drive-speed/src/lib.rs`](../../../../crates/loclib-drive-speed/src/lib.rs), [`crates/locallibrary/src/api/drive_speed.rs`](../../../../crates/locallibrary/src/api/drive_speed.rs), [`src/output.rs`](../../src/output.rs)
 
 ## A plan's life
 
@@ -288,7 +288,7 @@ flowchart TD
     commit --> journal["One entry in the journal"]
 ```
 
-Source: [`crates/locallibrary/src/edit.rs`](../../../../crates/locallibrary/src/edit.rs), [`crates/locallibrary/src/onelibrary/mod.rs`](../../../../crates/locallibrary/src/onelibrary/mod.rs), [`crates/locallibrary/src/pdb.rs`](../../../../crates/locallibrary/src/pdb.rs)
+Source: [`crates/locallibrary/src/edit.rs`](../../../../crates/locallibrary/src/edit.rs), [`crates/loclib-rekordbox-db/src/onelibrary/mod.rs`](../../../../crates/loclib-rekordbox-db/src/onelibrary/mod.rs), [`crates/locallibrary/src/pdb.rs`](../../../../crates/locallibrary/src/pdb.rs)
 
 ## Edits after an export
 
@@ -410,6 +410,7 @@ The three commands that write a library from another one, and how they differ fr
 
 ```mermaid
 flowchart TD
+    queue["The player's queue from rekordbox's collection,<br/>exported to a folder here"] --> merge
     merge["merge: another library's tracks into this one"] --> present{"Target has the track?<br/>Same path and size, or artist, title, duration"}
     present -->|yes| keep["Keep the target's. The plan<br/>lists those that differ"]
     present -->|no| add["Copy audio, analysis, artwork,<br/>add a row to each database"]

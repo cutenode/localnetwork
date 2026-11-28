@@ -29,7 +29,7 @@ fn times_are_to_the_nearest_second() {
 /// A line cut short fits its columns however wide its characters (CJK and emoji take two),
 /// keeps as much as fits, and says it was cut.
 #[hegel::test(test_cases = 500)]
-fn clip_counts_columns(tc: hegel::TestCase) {
+fn prop_clip_counts_columns(tc: hegel::TestCase) {
     use hegel::generators as gs;
     use unicode_width::UnicodeWidthStr;
     let s: String =
@@ -155,6 +155,38 @@ fn help_fits_80_columns_and_scrolls() {
     assert!(s.contains("Every command is still available"), "{s}");
 }
 
+/// The row selected in the help is drawn as selected, what it says and no further, and only that row.
+#[test]
+fn the_help_row_selected_is_drawn_so() {
+    theme::set_test_mode(Some(theme::Mode::Dark));
+    // With no track selected under it.
+    let (mut app, _dir) = blank(View::Library);
+    app.help = true;
+    let marked = |app: &mut App| {
+        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 40)).unwrap();
+        terminal.draw(|f| draw(f, app)).unwrap();
+        let buf = terminal.backend().buffer().clone();
+        let cell = |x: u16, y: u16| &buf[(x, y)];
+        let rows = (0..40u16).filter(|&y| (0..120).any(|x| Some(cell(x, y).bg) == theme::selected().bg));
+        rows.map(|y| {
+            let text = (0..120).filter(|&x| Some(cell(x, y).bg) == theme::selected().bg).map(|x| cell(x, y).symbol());
+            text.collect::<String>()
+        })
+        .collect::<Vec<_>>()
+    };
+    let rows = crate::tui::keymap::help_rows(&app, "");
+    for n in [0, 3] {
+        app.help_row = n;
+        let said = marked(&mut app);
+        // The keys, then what they do, wrapped under itself.
+        let keys = format!("  {:<13}", rows[n].keys);
+        assert!(said[0].starts_with(&keys), "row {n}: {said:?}");
+        let about: Vec<&str> = said.iter().map(|l| l[keys.len()..].trim_end()).collect();
+        assert_eq!(about.join(" "), rows[n].binding.help, "row {n}: {said:?}");
+    }
+    theme::set_test_mode(None);
+}
+
 #[test]
 fn draws_every_pane_and_dialog_at_any_size() {
     let (mut app, _dir) = app_with(library());
@@ -251,7 +283,7 @@ fn the_status_line_says_what_is_under_way() {
     });
     let head = |app: &mut App, w| screen(app, w, 30).lines().nth(28).unwrap().to_string();
     let (line, secs) = drawn(&[started], || head(&mut app, 160));
-    let said = |s| format!("Checking DNA {s}s 3 of 40 tracks  esc cancel");
+    let said = |s| format!("Checking DNA {s}s · 3 of 40 tracks  esc cancel");
     assert!(secs[0].clone().any(|s| line.contains(&said(s))), "{line}");
     // Narrow, the job's progress is cut short.
     app.job.as_mut().unwrap().detail = "a long way through a great many tracks".into();
@@ -322,6 +354,28 @@ fn messages_wait_and_the_log_keeps_them() {
     }
     let said: Vec<String> = [0, 30, 180, 7200].map(|a| ago(secs(a))).into();
     assert_eq!(said, ["just now", "30 s ago", "3 min ago", "2 h ago"]);
+}
+
+/// Over the deck, a dialog stays below the deck's head, what's playing, as other views' dialogs leave the strip:
+/// a log long enough to fill the screen, or the help, still shows "Nothing playing" (LOC-1024).
+#[test]
+fn a_dialog_over_the_deck_leaves_what_is_playing() {
+    let (mut app, _dir) = app_with(library());
+    app.deck_layout = true;
+    let long = "a message long enough to wrap across a line or two of the messages dialog, said again and again";
+    for _ in 0..40 {
+        app.log.push_back((long.into(), Level::Error, std::time::Instant::now()));
+    }
+    for (w, h) in [(80, 24), (160, 45)] {
+        app.show_log = true;
+        let s = screen(&mut app, w, h);
+        assert!(s.contains("Messages") && s.contains("Nothing playing"), "the log at {w}x{h}:\n{s}");
+        app.show_log = false;
+        app.help = true;
+        let s = screen(&mut app, w, h);
+        assert!(s.contains("Nothing playing"), "the help at {w}x{h}:\n{s}");
+        app.help = false;
+    }
 }
 
 /// A message too wide for the screen breaks between words, and inside a word (a path) too
@@ -416,7 +470,7 @@ fn the_drives_view_says_what_is_known_of_a_drive() {
     }
 
     app.status_loading = false;
-    assert!(screen(&mut app, 140, 60).contains("press R to check"));
+    assert!(screen(&mut app, 140, 60).contains("press f5 to check"));
     app.status = Some(Err("the store can't be read".into()));
     assert!(screen(&mut app, 140, 60).contains("the store can't be read"));
     for (relation, error, library, says) in [
@@ -449,6 +503,22 @@ fn the_drives_view_says_what_is_known_of_a_drive() {
         "a copy of it (or it of) /Volumes/DNA 1",
     ] {
         assert!(s.contains(said), "{said}\n{s}");
+    }
+}
+
+/// The drive's Actions rows name the keys that do them in the Drives view: `e` opens the drive's
+/// actions, `u` undoes, enter browses.
+#[test]
+fn the_drives_actions_rows_name_their_keys() {
+    let (mut app, dir) = blank(View::Drives);
+    let root = dir.path().join("DNA");
+    std::fs::create_dir_all(&root).unwrap();
+    app.drives = vec![locallibrary::Device::open(&root).unwrap().info()];
+    app.drive_state.select(Some(0));
+    let s = screen(&mut app, 140, 60);
+    for (key, what) in [("e", "save a snapshot · check"), ("enter", "browse it in the library")] {
+        let row = s.lines().find(|l| l.contains(what)).unwrap_or_else(|| panic!("{what}\n{s}"));
+        assert!(row.contains(&format!("  {key:<6}{what}")), "{key} beside {what}:\n{s}");
     }
 }
 
@@ -488,7 +558,7 @@ fn the_drives_view_lists_libraries_with_their_clones() {
     assert_eq!(app.drive_state.selected(), Some(1), "SD");
     up(&mut app);
     let s = screen(&mut app, 140, 30);
-    for said in ["2 of 2 clones plugged in", "● REKORDBOX", "● SD", "press R to check"] {
+    for said in ["2 of 2 clones plugged in", "● REKORDBOX", "● SD", "press f5 to check"] {
         assert!(s.contains(said), "{said}\n{s}");
     }
     app.status_loading = true;
@@ -804,7 +874,7 @@ fn dialogs_draw_what_they_ask() {
     let (mut app, _dir) = app_with(library());
     app.modal = Some(Modal::Ask("DNA.xml is there already. Replace it?".into(), Box::new(|_: &mut App| {})));
     let s = screen(&mut app, 100, 24);
-    assert!(s.contains("Sure?") && s.contains("Replace it?") && s.contains("y yes  n no"), "{s}");
+    assert!(s.contains("Sure?") && s.contains("Replace it?") && s.contains("y yes · n no"), "{s}");
 
     app.track_state.select(Some(0));
     let mut menu = Menu::new(app.target().unwrap(), Some((70, 2)));
@@ -923,8 +993,8 @@ fn confirmation_screen(app: &mut App, root: &std::path::Path, plan: Box<dyn loca
 /// off the journal; a plan that deletes something says so.
 #[test]
 fn confirmations_say_what_goes_back_and_what_is_lost() {
-    use locallibrary::diff::{Move, PlaylistChanges};
     use locallibrary::model::TrackRef;
+    use loclib_model::diff::{Move, PlaylistChanges};
 
     let (dir, root) = demo_drive();
     let device = locallibrary::Device::open(&root).unwrap();
@@ -987,7 +1057,7 @@ fn confirmations_say_what_goes_back_and_what_is_lost() {
 /// Spans fitted to a width take no more columns than that, start as the line does, and are
 /// the whole line when it fits.
 #[hegel::test(test_cases = 300)]
-fn fitted_spans_keep_to_their_width(tc: hegel::TestCase) {
+fn prop_fitted_spans_keep_to_their_width(tc: hegel::TestCase) {
     use hegel::generators as gs;
     use unicode_width::UnicodeWidthStr;
     let parts: Vec<String> = tc.draw(gs::vecs(gs::text().alphabet("ab 日😹").max_size(6)).max_size(5));
@@ -1007,7 +1077,7 @@ fn fitted_spans_keep_to_their_width(tc: hegel::TestCase) {
 /// window doesn't run past the end of the list. A window of no rows (a pane too short for
 /// any) starts no later than the selection, and never past the end of the list.
 #[hegel::test(test_cases = 300)]
-fn the_selection_is_always_in_the_window(tc: hegel::TestCase) {
+fn prop_the_selection_is_always_in_the_window(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let len = tc.draw(gs::integers::<usize>().max_value(100));
     // No rows often: the drives list and the profile's sections have none under 4 rows.
@@ -1025,7 +1095,7 @@ fn the_selection_is_always_in_the_window(tc: hegel::TestCase) {
 /// it fits again: drawn short, then tall, its first row and the one selected show. (The
 /// Mixes view's and the profile's have their own, in `mix.rs` and `profile.rs`.)
 #[hegel::test(test_cases = 100)]
-fn lists_come_back_up_once_they_fit(tc: hegel::TestCase) {
+fn prop_lists_come_back_up_once_they_fit(tc: hegel::TestCase) {
     use std::sync::Arc;
 
     use hegel::generators as gs;
@@ -1142,7 +1212,7 @@ fn lists_come_back_up_once_they_fit(tc: hegel::TestCase) {
 /// How long ago something was reads back as a span that holds it: under five seconds is just
 /// now, then seconds, minutes and hours, each the whole number passed.
 #[hegel::test(test_cases = 300)]
-fn ages_read_back_as_the_time_passed(tc: hegel::TestCase) {
+fn prop_ages_read_back_as_the_time_passed(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let secs = tc.draw(gs::integers::<u64>().max_value(400_000));
     let said = ago(std::time::Duration::from_secs(secs));
@@ -1164,7 +1234,7 @@ fn ages_read_back_as_the_time_passed(tc: hegel::TestCase) {
 /// A count said short reads back as near what it is: as it is under a thousand, to a tenth of a
 /// thousand below ten thousand, then to the thousand, never over.
 #[hegel::test(test_cases = 300)]
-fn counts_said_short_read_back(tc: hegel::TestCase) {
+fn prop_counts_said_short_read_back(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let n = tc.draw(gs::integers::<usize>().max_value(2_000_000));
     let said = compact(n);
@@ -1182,7 +1252,7 @@ fn counts_said_short_read_back(tc: hegel::TestCase) {
 /// Tags and ratings when asked for, the sorted column when it wouldn't show otherwise, and BPM,
 /// key and time last; each once, each named apart.
 #[hegel::test(test_cases = 300)]
-fn the_columns_are_the_ones_that_fit_and_the_sort(tc: hegel::TestCase) {
+fn prop_the_columns_are_the_ones_that_fit_and_the_sort(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let width = tc.draw(gs::integers::<u16>().max_value(220));
     let field = tc.draw(gs::optional(gs::sampled_from(&EVERY_FIELD[..])));
@@ -1229,20 +1299,20 @@ const LISTS: &[&str] = &["Sets/Sunday", "Old", "Warm-up", "Peak", "Closing"];
 /// more), the history lists it drops and its warnings; an undo how playlists and tracks go back,
 /// the files it puts back (the first four, then how many more) and the recorded edits that come
 /// off the journal; any other plan its summary and warnings, and whether it deletes.
-#[hegel::test(test_cases = 40, suppress_health_check = [hegel::HealthCheck::TooSlow])]
-fn a_confirmation_lists_all_its_plan_does(tc: hegel::TestCase) {
+#[hegel::test(test_cases = 40)]
+fn prop_a_confirmation_lists_all_its_plan_does(tc: hegel::TestCase) {
     // An edit, an undo and another plan, in each case.
     for kind in 0..3u8 {
         a_confirmation_lists(&tc, kind);
     }
 }
 
-/// [`a_confirmation_lists_all_its_plan_does`] for an edit (0), an undo (1) or another plan.
+/// [`prop_a_confirmation_lists_all_its_plan_does`] for an edit (0), an undo (1) or another plan.
 fn a_confirmation_lists(tc: &hegel::TestCase, kind: u8) {
     use hegel::generators as gs;
-    use locallibrary::diff::{Entry, Move, PlaylistChanges};
     use locallibrary::edit::{EditOptions, PlaylistChange};
     use locallibrary::model::TrackRef;
+    use loclib_model::diff::{Entry, Move, PlaylistChanges};
 
     let (dir, root, path) = edited_drive();
     let names = |tc: &hegel::TestCase| -> Vec<String> {
@@ -1408,7 +1478,7 @@ fn a_confirmation_lists(tc: &hegel::TestCase, kind: u8) {
 /// the drive (or that the sets are being read); with no drive, whether one is being read; and the
 /// selected track's details, with why there are no matches.
 #[hegel::test(test_cases = 100)]
-fn the_library_says_what_is_going_on(tc: hegel::TestCase) {
+fn prop_the_library_says_what_is_going_on(tc: hegel::TestCase) {
     use hegel::generators as gs;
     use locallibrary::sets::{EntryOrigin, SetEntry};
 
@@ -1595,13 +1665,13 @@ fn the_library_says_what_is_going_on(tc: hegel::TestCase) {
     }
 }
 
-/// [`the_library_says_what_is_going_on`]'s overlay `over` (none for 0), put over the screen;
+/// [`prop_the_library_says_what_is_going_on`]'s overlay `over` (none for 0), put over the screen;
 /// what it says.
 fn put_over(app: &mut App, over: u8) -> Vec<String> {
     match over {
         1 => {
             app.modal = Some(Modal::Ask("DNA.xml is there already. Replace it?".into(), Box::new(|_: &mut App| {})));
-            vec!["Sure?".to_string(), "Replace it?".into(), "y yes  n no".into()]
+            vec!["Sure?".to_string(), "Replace it?".into(), "y yes · n no".into()]
         }
         2 => {
             use super::super::drives::{Report, Tone};
@@ -1645,8 +1715,8 @@ fn put_over(app: &mut App, over: u8) -> Vec<String> {
 /// it says so, and what reading the store says when it can't. A library's row lists its clones
 /// plugged in and not (each with where it stands), and the store's latest snapshot of it. The
 /// Snapshots view says when they're being read, can't be, or there are none.
-#[hegel::test(test_cases = 30, suppress_health_check = [hegel::HealthCheck::TooSlow])]
-fn the_drives_view_says_what_is_known(tc: hegel::TestCase) {
+#[hegel::test(test_cases = 30)]
+fn prop_the_drives_view_says_what_is_known(tc: hegel::TestCase) {
     use chrono::TimeZone;
     use hegel::generators as gs;
     use locallibrary::fleet::{CheckEntry, DriveLog, KnownDrive, Problem};
@@ -1919,7 +1989,7 @@ fn plugins_values_show_shortly() {
 /// their own names (not the categories they're under), in the order the drive has them; a track
 /// without any shows none.
 #[hegel::test(test_cases = 50)]
-fn the_my_tags_column_lists_each_tracks_tags(tc: hegel::TestCase) {
+fn prop_the_my_tags_column_lists_each_tracks_tags(tc: hegel::TestCase) {
     use hegel::generators as gs;
     use std::sync::Arc;
     let (mut app, _dir) = app_with(library());
@@ -2191,4 +2261,126 @@ fn the_undo_in_a_message_is_drawn_as_a_key() {
     let x = (1..120).find(|x| buffer[(*x, y)].symbol() == "u" && buffer[(*x - 1, y)].symbol() == " ").unwrap();
     assert!(line(y).concat().contains("a track was missing"));
     assert_eq!(buffer[(x, y)].fg, theme::key().fg.unwrap());
+}
+
+/// Text that names a key names the person's own (LOC-853): with Activate, add to the queue, play
+/// next, the drive's actions, undo, play or pause and refresh moved to f keys, the views that say
+/// them show the new keys and none of the old; with play next and the drive's actions given no
+/// key, they're named as `:` finds them.
+#[test]
+fn drawn_text_names_the_keys_as_changed() {
+    use super::super::app::{ReplayOffer, UNDO_HINT};
+    use locallibrary::keybinds::Keybinds;
+    let binds = |pairs: &[(&str, &[&str])]| {
+        let mut out = Keybinds::default();
+        for (id, keys) in pairs {
+            out.keys.insert(id.to_string(), keys.iter().map(|k| k.to_string()).collect());
+        }
+        out
+    };
+    let (mut app, _dir) = app_with(library());
+    app.set_keybinds(binds(&[
+        ("playback.activate", &["f2"]),
+        ("queue.add", &["f3"]),
+        ("queue.play-next", &["f4"]),
+        ("drive.actions", &["f6"]),
+        ("drive.undo", &["f7"]),
+        ("playback.play-pause", &["f8"]),
+        ("player.refresh", &["f9"]),
+        ("drive.replay-edits", &["f10"]),
+    ]));
+
+    // The library: the empty queue, nothing playing, a change that can be undone.
+    app.show_crate = true;
+    app.toast(format!("rated 3 stars{UNDO_HINT}"), Level::Info);
+    let s = screen(&mut app, 160, 45);
+    for want in ["f4 plays the selected", "f3 adds it to the end", "Pick a track and press f2.", "f7 undo"] {
+        assert!(s.contains(want), "{want:?} isn't drawn:\n{s}");
+    }
+    for old in ["q plays", "a adds", "press enter", "u undo"] {
+        assert!(!s.contains(old), "{old:?} is still drawn:\n{s}");
+    }
+
+    // The last run's queue, ready to carry on with, and the offer to replay edits.
+    let l = app.loaded.as_ref().unwrap();
+    let (library, root) = (l.library.clone(), l.root().to_path_buf());
+    app.queue =
+        super::super::app::Queue { library, items: vec![0], root: root.clone(), order: vec![0], ..Default::default() };
+    app.resume = Some(std::time::Duration::from_secs(95));
+    app.replay_offer = Some(ReplayOffer { root, drive: "DNA".into(), edits: 2 });
+    let s = screen(&mut app, 160, 45);
+    for want in ["f8 carries on with", "Replay? f10 replay · esc not now"] {
+        assert!(s.contains(want), "{want:?} isn't drawn:\n{s}");
+    }
+    for old in ["space carries on", "y replay"] {
+        assert!(!s.contains(old), "{old:?} is still drawn:\n{s}");
+    }
+
+    // A drive in the Drives view, the store not read yet.
+    app.replay_offer = None;
+    app.view = View::Drives;
+    let root = app.loaded.as_ref().unwrap().root().to_path_buf();
+    app.drives = vec![locallibrary::Device::open(&root).unwrap().info()];
+    app.drive_state.select(Some(0));
+    let s = screen(&mut app, 160, 45);
+    for want in ["press f9 to check", "f6    save a snapshot", "f2    browse it in the library"] {
+        assert!(s.contains(want), "{want:?} isn't drawn:\n{s}");
+    }
+    for old in ["press f5", "e     save a snapshot", "enter browse"] {
+        assert!(!s.contains(old), "{old:?} is still drawn:\n{s}");
+    }
+
+    // No key for the drive's actions or for playing next: they're named as `:` finds them.
+    app.set_keybinds(binds(&[("drive.actions", &[]), ("queue.play-next", &[])]));
+    let s = screen(&mut app, 160, 45);
+    assert!(
+        s.contains(
+            "save a snapshot · check · sync · pack · bring back a playlist · replay edits · eject: actions in :"
+        ),
+        "{s}"
+    );
+    app.view = View::Library;
+    let s = screen(&mut app, 160, 45);
+    assert!(s.contains("Nothing picked. play next in :, a adds"), "{s}");
+}
+
+/// An action given no key in keybinds.json is named as `:` finds it: the idle line (nothing to
+/// carry on with, or the last run's queue), the Drives view's unread store and both of
+/// Recordings' empty panes say so, and the default key isn't drawn.
+#[test]
+fn an_action_with_no_key_is_named_for_the_palette() {
+    use super::super::keymap::{Act, ids};
+    use locallibrary::keybinds::Keybinds;
+    let mut binds = Keybinds::default();
+    for act in [Act::Activate, Act::PlayPause, Act::Refresh, Act::PaneActions] {
+        binds.keys.insert(ids::id(act).unwrap().into_owned(), Vec::new());
+    }
+    let (mut app, _dir) = app_with(library());
+    app.set_keybinds(binds);
+
+    app.show_crate = true;
+    let s = screen(&mut app, 160, 45);
+    assert!(s.contains("Pick a track.") && !s.contains("press enter"), "{s}");
+
+    // The last run's queue, ready to carry on with.
+    let l = app.loaded.as_ref().unwrap();
+    let (library, root) = (l.library.clone(), l.root().to_path_buf());
+    app.queue =
+        super::super::app::Queue { library, items: vec![0], root: root.clone(), order: vec![0], ..Default::default() };
+    app.resume = Some(std::time::Duration::from_secs(95));
+    let s = screen(&mut app, 160, 45);
+    assert!(s.contains(" in : carries on with") && !s.contains("space carries on"), "{s}");
+
+    app.view = View::Drives;
+    app.drives = vec![locallibrary::Device::open(&root).unwrap().info()];
+    app.drive_state.select(Some(0));
+    let s = screen(&mut app, 160, 45);
+    assert!(s.contains("  refresh in : to check") && !s.contains("press f5"), "{s}");
+
+    app.view = View::Mixes;
+    let s = screen(&mut app, 160, 45);
+    for want in ["Pick a recording, or open a recording by path in :.", "│opens a recording, or a folder│"] {
+        assert!(s.contains(want), "{want:?} isn't drawn:\n{s}");
+    }
+    assert!(!s.contains("from e"), "{s}");
 }

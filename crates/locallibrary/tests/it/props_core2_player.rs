@@ -7,16 +7,16 @@ use crate::common;
 
 use std::fs;
 
+use hegel::TestCase;
 use hegel::generators as gs;
-use hegel::{HealthCheck, TestCase};
 use locallibrary::device::Device;
-use locallibrary::onelibrary::OneLibrary;
+use locallibrary::onelibrary;
 use locallibrary::paths;
 use locallibrary::player::{self, DbIdentity};
 use locallibrary::progress::Ctx;
 
-#[hegel::test(test_cases = 4, suppress_health_check = [HealthCheck::TooSlow])]
-fn a_players_name_and_colour_read_back_as_set(tc: TestCase) {
+#[hegel::test(test_cases = 4)]
+fn prop_a_players_name_and_colour_read_back_as_set(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "A");
     common::add_onelibrary(&root);
@@ -51,7 +51,7 @@ fn a_players_name_and_colour_read_back_as_set(tc: TestCase) {
     assert_eq!(player::db_identity(&root), Some(other));
 
     // A database with no property row shows no name and no colour.
-    let one = OneLibrary::open_root(&root).unwrap();
+    let one = onelibrary::open_root(&root).unwrap();
     one.connection().execute("DELETE FROM property", []).unwrap();
     fs::write(root.join(paths::LIBRARY_PLUS_DB), one.to_encrypted().unwrap()).unwrap();
     assert_eq!(player::db_identity(&root), Some(DbIdentity::default()));
@@ -61,7 +61,7 @@ fn a_players_name_and_colour_read_back_as_set(tc: TestCase) {
 /// files that aren't records, or are empty, are passed over. A drive without OneLibrary can't be
 /// given a name or colour.
 #[hegel::test(test_cases = 20)]
-fn rekordboxs_record_is_the_first_file_that_holds_one(tc: TestCase) {
+fn prop_rekordboxs_record_is_the_first_file_that_holds_one(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = common::blank(dir.path(), "USB");
     let backup = root.join("PIONEER/DeviceLibBackup");
@@ -89,7 +89,7 @@ fn rekordboxs_record_is_the_first_file_that_holds_one(tc: TestCase) {
 }
 
 #[hegel::test(test_cases = 20)]
-fn a_contact_with_nothing_to_contact_is_refused(tc: TestCase) {
+fn prop_a_contact_with_nothing_to_contact_is_refused(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = common::blank(dir.path(), "USB");
     let mut d = Device::open(&root).unwrap();
@@ -102,7 +102,7 @@ fn a_contact_with_nothing_to_contact_is_refused(tc: TestCase) {
 
 /// Undo that changed what a remembering drive shows makes it remember what it shows now, or
 /// nothing once it shows neither a name nor a colour; a drive that remembers nothing is left so.
-#[hegel::test(test_cases = 4, suppress_health_check = [HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 4)]
 fn prop_undo_that_changed_the_shown_name_remembers_the_new_one(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "A");
@@ -129,7 +129,7 @@ fn prop_undo_that_changed_the_shown_name_remembers_the_new_one(tc: TestCase) {
 /// Outside a run marked on the drive, a stash that replaces the database returns what the drive
 /// shows (nothing shown: no name, no colour) and keeps nothing; inside one, what it stashed first
 /// stays, whatever the drive shows later.
-#[hegel::test(test_cases = 4, suppress_health_check = [HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 4)]
 fn prop_a_stash_is_kept_only_in_a_marked_run(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "A");
@@ -155,7 +155,7 @@ fn prop_a_stash_is_kept_only_in_a_marked_run(tc: TestCase) {
 
 /// A OneLibrary property row whose name isn't text or whose colour isn't a number shows neither,
 /// and can't be set over.
-#[hegel::test(test_cases = 4, suppress_health_check = [HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 4)]
 fn prop_a_property_row_of_the_wrong_type_shows_no_identity(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "A");
@@ -165,7 +165,7 @@ fn prop_a_property_row_of_the_wrong_type_shows_no_identity(tc: TestCase) {
         "UPDATE property SET backGroundColorType = 'red'",
         "UPDATE property SET backGroundColorType = 2.5",
     ]));
-    let one = OneLibrary::open_root(&root).unwrap();
+    let one = onelibrary::open_root(&root).unwrap();
     one.connection().execute(wrong, []).unwrap();
     fs::write(root.join(paths::LIBRARY_PLUS_DB), one.to_encrypted().unwrap()).unwrap();
     let mut d = Device::open_export(&root).unwrap();
@@ -196,7 +196,7 @@ fn prop_a_record_that_cant_be_read_is_passed_over(tc: TestCase) {
 
 /// A drive another process is writing takes neither a name and colour nor a contact, and is
 /// left as it was.
-#[hegel::test(test_cases = 4, suppress_health_check = [HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 4)]
 fn prop_a_locked_drive_takes_no_name_or_contact(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "A");

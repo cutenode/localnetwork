@@ -155,8 +155,8 @@ fn the_commands_check_and_doctor_name_run_as_written() {
 /// that they differ (exiting with problems), or that OneLibrary can't be read; and cleaning up
 /// orphaned files is refused only when it can't be read, since which files are orphaned can't
 /// be known then.
-#[hegel::test(test_cases = 6, suppress_health_check = [hegel::HealthCheck::TooSlow])]
-fn doctor_says_how_the_two_databases_stand(tc: hegel::TestCase) {
+#[hegel::test(test_cases = 6)]
+fn prop_doctor_says_how_the_two_databases_stand(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let env = Env::new();
     let main = env.drive("Main");
@@ -348,7 +348,7 @@ fn export_for_other_dj_software_shows_its_plan_first() {
 /// analyse, with the command that collects such tracks in a playlist.
 #[test]
 fn analysis_outside_rekordboxs_folder_is_named_and_moved() {
-    use locallibrary::{anlz, onelibrary::OneLibrary, paths};
+    use locallibrary::{anlz, onelibrary, paths};
     let env = Env::new();
     let usb = env.drive("USB");
     let mut tracks = locallibrary::pdb::read_library(&usb.join(PDB)).unwrap().tracks;
@@ -387,7 +387,7 @@ fn analysis_outside_rekordboxs_folder_is_named_and_moved() {
     let at = format!("/{}/ANLZ0000.DAT", anlz::AnalysisFolder::of(&t.file_path));
     let pdb = locallibrary::pdb::read_library(&usb.join(PDB)).unwrap();
     assert_eq!(pdb.track(t.id).unwrap().analyze_path, at);
-    let plus = OneLibrary::open_root(&usb).unwrap().library().unwrap();
+    let plus = onelibrary::open_root(&usb).unwrap().library().unwrap();
     assert_eq!(plus.tracks.iter().find(|p| p.file_path == t.file_path).unwrap().analyze_path, at);
     let dat = std::fs::read(paths::to_fs(&usb, &paths::key(&at))).unwrap();
     assert_eq!(anlz::read_path(&dat).unwrap().as_deref(), Some(t.file_path.as_str()));

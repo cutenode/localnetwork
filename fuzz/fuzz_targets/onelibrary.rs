@@ -1,3 +1,9 @@
+// paths: fuzz/fuzz_targets/onelibrary.rs
+// paths: crates/locallibrary/tests/fixtures/onelibrary/**
+// paths: fuzz/seeds/onelibrary/**
+// paths: crates/loclib-rekordbox-db/src/**
+// paths: crates/loclib-sqlcipher/src/**
+// paths: crates/loclib-model/src/{analysis,model,paths}.rs
 //! OneLibrary's `exportLibrary.db` and its WAL: the SQLCipher codec, WAL replay, the content hash,
 //! and `OneLibrary` with the library read from what decrypts.
 //!
@@ -15,8 +21,8 @@
 use std::sync::LazyLock;
 
 use libfuzzer_sys::fuzz_target;
-use locallibrary::onelibrary::cipher::{self, Codec, PAGE_SIZE, SQLITE_MAGIC};
-use locallibrary::onelibrary::{self, OneLibrary, wal};
+use loclib_rekordbox_db::onelibrary::cipher::{self, Codec, PAGE_SIZE, SQLITE_MAGIC};
+use loclib_rekordbox_db::onelibrary::{self, OneLibrary, wal};
 
 /// Deriving a salt's keys takes 256,000 rounds of PBKDF2, so plain inputs all get this one random
 /// salt (as a new file does), and reading them back finds its keys already derived.

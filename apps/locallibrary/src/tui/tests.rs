@@ -72,7 +72,7 @@ fn stderr_goes_to_the_messages_while_the_player_runs() {
     assert!(std::panic::catch_unwind(|| panic!("the player broke")).is_err());
 }
 
-/// A signal while the player runs is the player's, and quits it as `Q` does; before it runs
+/// A signal while the player runs is the player's, and quits it as ctrl-c does; before it runs
 /// (and after), it's the CLI's handler's.
 #[test]
 fn signals_quit_the_running_player() {
@@ -92,7 +92,7 @@ fn signals_quit_the_running_player() {
 /// Signals in any order, as the player runs and stops: while it runs each is the player's, which
 /// quits as q does once it looks; before and after, they're the CLI handler's.
 #[hegel::test(test_cases = 200)]
-fn signals_go_to_the_player_only_while_it_runs(tc: hegel::TestCase) {
+fn prop_signals_go_to_the_player_only_while_it_runs(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let dir = tempfile::tempdir().unwrap();
     let mut app = App::blank(dir.path().join("store"), None);

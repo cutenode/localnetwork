@@ -249,12 +249,12 @@ fn analysis_that_cant_be_moved_is_left_saying_why() {
     let in_place = format!("/{}/ANLZ0000.DAT", locallibrary::anlz::AnalysisFolder::of(placed));
     common::add_track(&root, NewTrack { analyze_path: in_place, ..NewTrack::new("Placed", placed) }, b"audio");
     common::add_onelibrary(&root);
-    let mut one = locallibrary::onelibrary::OneLibrary::open_root(&root).unwrap();
+    let mut one = locallibrary::onelibrary::open_root(&root).unwrap();
     let plus = one.library().unwrap();
     let row = plus.tracks.iter().find(|t| t.file_path == placed).unwrap().id;
     one.set_track_analysis(row, "/PIONEER/USBANLZ/P0EE/00000005/ANLZ0000.DAT").unwrap();
     let unknown = one.set_track_analysis(u32::MAX, "/PIONEER/USBANLZ/P0EE/00000005/ANLZ0000.DAT");
-    assert!(matches!(unknown, Err(Error::NotFound(_))), "{unknown:?}");
+    assert!(matches!(unknown, Err(loclib_rekordbox_db::Error::NotFound(_))), "{unknown:?}");
     fs::write(root.join(paths::LIBRARY_PLUS_DB), one.to_encrypted().unwrap()).unwrap();
     let dat = paths::to_fs(&root, "PIONEER/USBANLZ/P0EE/00000005/ANLZ0000.DAT");
     fs::create_dir_all(dat.parent().unwrap()).unwrap();

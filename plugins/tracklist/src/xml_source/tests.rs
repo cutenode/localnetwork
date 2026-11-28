@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 use hegel::TestCase;
 use hegel::generators as gs;
@@ -8,7 +9,7 @@ use loclib_plugin::method;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::tests::{kind, start, write};
+use crate::tests::{Session, kind, start, write};
 use crate::xml_import::tests::collection_with;
 
 /// The track a cursor's page starts at (`i:len:mtime_ns`).
@@ -45,11 +46,12 @@ fn pages(file: &str, scratch: Option<&Path>) -> (Vec<LibraryPage>, Vec<Option<St
 
 /// The library/read request's answer for `options` and `cursor`.
 fn asked(options: Value, cursor: Option<&str>) -> Result<LibraryPage, RpcError> {
-    let s = start(Library::default());
+    // One session for every request: stopping one waits out the SDK's progress flusher, and
+    // `prop_what_cant_be_read_is_refused` asks for each of its refusals in every case. No refusal
+    // depends on an earlier request.
+    static SESSION: LazyLock<Mutex<Session>> = LazyLock::new(|| Mutex::new(start(Library::default())));
     let req = json!({ "source": "rekordbox-xml", "options": options, "roots": ["/"], "cursor": cursor });
-    let page = s.host.request(method::READ_LIBRARY, &req);
-    s.stop();
-    page
+    SESSION.lock().unwrap_or_else(PoisonError::into_inner).host.request(method::READ_LIBRARY, &req)
 }
 
 /// A collection reads as its tracks, each its audio file with its tags, key, tempo, cues (a
@@ -222,6 +224,47 @@ fn a_file_saved_between_pages_is_refused_and_the_rest_read_once() {
     s.stop();
 }
 
+/// A cursor is read in the file it's given with: another of the same size, changed at the same
+/// time, is read for itself.
+#[test]
+fn a_cursor_reads_the_file_its_given_with() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = |name: &str| {
+        let tracks: Vec<(String, String)> = (0..600)
+            .map(|id| (format!(r#"TrackID="{id}" Name="t{id}" Location="/m/{name}{id}.mp3""#), String::new()))
+            .collect();
+        write(dir.path(), &format!("{name}.xml"), &collection_with(&tracks, ""))
+    };
+    let (a, b) = (file("a"), file("b"));
+    let changed = std::fs::metadata(&a).unwrap().modified().unwrap();
+    std::fs::File::options().write(true).open(&b).unwrap().set_modified(changed).unwrap();
+    let s = start(Library::default());
+    let read = |file: &str, cursor: Option<&str>| {
+        let req = json!({ "source": "rekordbox-xml", "options": { "file": file }, "roots": ["/"], "cursor": cursor });
+        s.host.request::<LibraryPage>(method::READ_LIBRARY, &req).unwrap()
+    };
+    let next = read(&a, None).next.unwrap();
+    assert_eq!(read(&b, Some(&next)).tracks[0].path, Path::new("/m/b500.mp3"));
+    s.stop();
+}
+
+/// A page ends once its tracks and their beats and cues come to 100,000: 250 tracks of 398 beats
+/// and a cue.
+#[test]
+fn a_page_ends_once_its_tracks_beats_and_cues_come_to_the_most() {
+    let dir = tempfile::tempdir().unwrap();
+    let marks = r#"<TEMPO Inizio="0" Bpm="120"/><POSITION_MARK Type="0" Start="1" Num="-1"/>"#;
+    let tracks: Vec<(String, String)> = (0..300)
+        .map(|id| (format!(r#"TrackID="{id}" Name="t{id}" TotalTime="199" Location="/m/{id}.mp3""#), marks.into()))
+        .collect();
+    let file = write(dir.path(), "rekordbox.xml", &collection_with(&tracks, ""));
+    let scratch = tempfile::tempdir().unwrap();
+    let (paged, _) = pages(&file, Some(scratch.path()));
+    let sizes: Vec<(usize, usize, usize)> =
+        paged.iter().map(|p| (p.tracks.len(), p.tracks[0].beats.len(), p.tracks[0].cues.len())).collect();
+    assert_eq!(sizes, [(250, 398, 1), (50, 398, 1)]);
+}
+
 /// A cursor this source didn't give, or options without a file, are refused; a file that isn't
 /// there fails naming it.
 #[test]
@@ -250,7 +293,7 @@ fn sizes() -> impl hegel::PrintableGenerator<usize> {
 /// with a file once, in order, each grid in order and before the track's end, and the
 /// playlists once; every page holds at most PER_PAGE tracks (and [`pages`] checks the cursors only go up).
 #[hegel::test(test_cases = 50)]
-fn any_collection_pages_through_each_track_once(tc: TestCase) {
+fn prop_any_collection_pages_through_each_track_once(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let mut tracks = Vec::new();
     // Each track with a file: its file and its length in ms (0 for none).

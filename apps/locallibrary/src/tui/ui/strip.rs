@@ -102,7 +102,7 @@ pub(super) fn draw_overview(app: &mut App, buf: &mut Buffer, area: Rect, cue_row
         redraw_overview(app, area, cue_rows, phrases);
         app.waves.size = Some(size);
     }
-    let progress = app.now.as_ref().map_or(0.0, |n| app.position().as_secs_f64() / n.duration.as_secs_f64().max(0.001));
+    let progress = app.now.as_ref().map_or(0.0, |n| app.heard().as_secs_f64() / n.duration.as_secs_f64().max(0.001));
     // In eighths of a cell, where the glyphs for them can be drawn.
     let steps = if icons::ascii() { 1.0 } else { 8.0 };
     let at = (progress.clamp(0.0, 1.0) * f64::from(area.width) * steps) as u32;
@@ -184,7 +184,7 @@ fn on_rail(cell: &mut Cell, colour: Color) {
 fn strip_line(app: &App, width: usize) -> Line<'static> {
     let mut right = Vec::new();
     if app.deck.pads {
-        right.extend([Span::styled(" ' ", theme::key()), Span::styled("pads on ", bold(theme::current().warning))]);
+        right.push(Span::styled(" pads on ", bold(theme::current().warning)));
     }
     let Some(now) = &app.now else {
         let (states, room) = (states(app), width.saturating_sub(right.iter().map(Span::width).sum()));
@@ -195,7 +195,7 @@ fn strip_line(app: &App, width: usize) -> Line<'static> {
         return spread(fit(idle(app), width.saturating_sub(used)), right, width as u16);
     };
     let t = &now.track;
-    let pos_ms = app.position().as_secs_f64() * 1000.0;
+    let pos_ms = app.heard_ms();
     let (glyph, c) = if app.is_playing() {
         (icons::PLAY, theme::current().accent)
     } else {
@@ -255,7 +255,7 @@ fn states(app: &App) -> Vec<Span<'static>> {
         say("auto cue".into());
     }
     if !app.deck.quantize {
-        say("Q off".into());
+        say("quantize off".into());
     }
     spans
 }
@@ -270,15 +270,9 @@ fn idle(app: &App) -> Vec<Span<'static>> {
         spans.push(Span::styled(format!("No audio output: {e}"), fg(theme::current().critical)));
         return spans;
     }
-    match app.resumable() {
-        // Where the last run left off.
-        Some((t, at)) => spans.extend([
-            Span::styled("space", theme::key()),
-            Span::styled(format!(" carries on with {} from {}", t.display_name(), clock(at.as_secs_f64())), dim()),
-        ]),
-        // The empty state says what comes first.
-        None if app.empty() => {}
-        None => spans.push(Span::styled("Pick a track and press enter.", dim())),
+    // The empty state says what comes first.
+    if app.resumable().is_some() || !app.empty() {
+        spans.extend(idle_line(app).spans);
     }
     spans
 }

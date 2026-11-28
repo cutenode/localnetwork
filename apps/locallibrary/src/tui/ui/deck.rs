@@ -135,6 +135,7 @@ pub(super) fn draw_deck(f: &mut Frame, app: &mut App, area: Rect) {
         Constraint::Length(rows.readout),
     ])
     .areas(area);
+    app.areas.deck_head = head;
     draw_head(f, app, head);
     draw_zoom(f, app, zoom, rows.zoom_cues);
     let phrases = app.now.as_ref().is_some_and(|n| !n.phrases.is_empty());
@@ -186,19 +187,7 @@ fn draw_head(f: &mut Frame, app: &mut App, area: Rect) {
 /// What three rows have room for: the track and what it's from. Where it is is the readout's.
 fn draw_brief(f: &mut Frame, app: &App, area: Rect) {
     let Some(now) = &app.now else {
-        let line = app.resumable().map_or_else(
-            || Line::styled("Pick a track and press enter.", dim()),
-            |(t, at)| {
-                Line::from(vec![
-                    Span::styled("space", theme::key()),
-                    Span::styled(
-                        format!(" carries on with {} from {}", t.display_name(), clock(at.as_secs_f64())),
-                        dim(),
-                    ),
-                ])
-            },
-        );
-        let lines = vec![Line::styled("Nothing playing", bold(theme::current().text)), line];
+        let lines = vec![Line::styled("Nothing playing", bold(theme::current().text)), idle_line(app)];
         return f.render_widget(Paragraph::new(lines), area);
     };
     let t = &now.track;
@@ -265,7 +254,7 @@ fn draw_tempo(f: &mut Frame, app: &App, area: Rect) {
         let [digits, _, side] = Layout::horizontal(beside).areas(inner);
         (digits, Rect::default(), side)
     };
-    let pos_ms = app.position_ms();
+    let pos_ms = app.heard_ms();
     let bpm = app.now.as_ref().map_or(0.0, |n| n.bpm_at(pos_ms));
     // Signed pitch goes first here, once a track's speed can change. Until then a figure would
     // suggest a control that isn't there.
@@ -307,7 +296,7 @@ fn key_chip(app: &App, now: &NowPlaying) -> Span<'static> {
 /// `-3:42`, warning of the end of the track.
 fn time_left(app: &App) -> Option<Span<'static>> {
     let now = app.now.as_ref()?;
-    let left = (now.duration.as_secs_f64() - app.position().as_secs_f64()).max(0.0);
+    let left = (now.duration.as_secs_f64() - app.heard().as_secs_f64()).max(0.0);
     Some(Span::styled(format!("-{}", clock(left)), end_style(app).unwrap_or(bold(theme::current().text))))
 }
 
@@ -315,7 +304,7 @@ fn time_left(app: &App) -> Option<Span<'static>> {
 /// twice a second while playing, and with less motion it's only its colour.
 pub(super) fn end_style(app: &App) -> Option<Style> {
     let now = app.now.as_ref()?;
-    let left = now.duration.as_secs_f64() - app.position().as_secs_f64();
+    let left = now.duration.as_secs_f64() - app.heard().as_secs_f64();
     if app.deck.end_warning == 0 || left > f64::from(app.deck.end_warning) || now.duration.is_zero() {
         return None;
     }
@@ -352,7 +341,7 @@ fn draw_readout(f: &mut Frame, app: &mut App, area: Rect) {
     let mut left = transport(app);
     pad_to(&mut left, 2);
     if let Some(now) = &app.now {
-        let pos_ms = app.position_ms();
+        let pos_ms = app.heard_ms();
         // How far, right-aligned so the name after it doesn't move as it counts down.
         let away = |to_ms: f64| match (now.bars_to(pos_ms, to_ms), wordy) {
             (Some((bars, beats)), true) => {
@@ -453,7 +442,7 @@ pub(super) fn deck_states(app: &App) -> Vec<Span<'static>> {
         state(format!("{} on", icons::MIX.get()), on);
     }
     if app.deck.quantize {
-        state("Q on".into(), fg(theme::current().warning));
+        state("quantize".into(), fg(theme::current().warning));
     }
     if app.deck.single {
         state("single".into(), on);
@@ -467,7 +456,7 @@ pub(super) fn deck_states(app: &App) -> Vec<Span<'static>> {
 /// The waveform going past the playhead, or why it isn't there.
 fn draw_zoom(f: &mut Frame, app: &mut App, area: Rect, cue_rows: u16) {
     keep_waves(app);
-    let (position_secs, visible_secs, mode) = (app.position().as_secs_f64(), app.deck_secs, app.band_mode());
+    let (position_secs, visible_secs, mode) = (app.heard().as_secs_f64(), app.deck_secs, app.band_mode());
     let palette = theme::palette();
     match app.now.as_ref().and_then(|n| Some((n, n.zoom_wave(mode)?.0))) {
         Some(_) if area.height < 3 => {}
@@ -477,6 +466,7 @@ fn draw_zoom(f: &mut Frame, app: &mut App, area: Rect, cue_rows: u16) {
             let bar_numbers = true;
             let zoom = Zoom { wave, position_secs, visible_secs, beats, cues, cue_rows, bar_numbers, palette };
             app.waves.zoom.draw(&zoom, area, f.buffer_mut());
+            app.areas.zoom = area;
         }
         None => {
             let msg = match &app.now {

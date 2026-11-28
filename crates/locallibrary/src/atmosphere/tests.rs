@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use jacquard_oauth::authstore::ClientAuthStore;
 
 use super::*;
@@ -16,6 +18,31 @@ fn sign_in_errors_say_their_causes() {
     assert_eq!(oauth_error(e).to_string(), "signing in: storage error: disk full");
     let e = OAuthError::Storage(SessionStoreError::Io(std::io::Error::other("disk full")));
     assert_eq!(oauth_error(e).to_string(), "signing in: I/O error: disk full", "named once");
+}
+
+/// A server that can't find the permission set says so in its own words: the DJ is told
+/// publishing isn't open yet, not the server's `invalid_scope`.
+#[test]
+fn an_unresolved_permission_set_says_publishing_isnt_open() {
+    use jacquard_oauth::request::RequestError;
+    let refusal = |description: String| {
+        let body = serde_json::json!({ "error": "invalid_scope", "error_description": description });
+        OAuthError::Request(RequestError::http_status_with_body(http::StatusCode::BAD_REQUEST, body))
+    };
+    let e = refusal(format!("Unable to resolve Lexicon schema {PUBLISH_SET}"));
+    assert_eq!(oauth_error(e).to_string(), publishing::NOT_OPEN);
+    let other = oauth_error(refusal("Unable to resolve Lexicon schema app.example.thing".into())).to_string();
+    assert!(other.starts_with("signing in: ") && other.contains("app.example.thing"), "{other}");
+}
+
+#[test]
+fn begin_login_refuses_publishing_while_it_isnt_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = LoginOptions { scopes: publish_scopes(), storage: Storage::File, ..LoginOptions::default() };
+    crate::testing::publishing_on_this_thread(Some(publishing::Availability::NotOpen));
+    let err = begin_login(dir.path(), "dj.example.com", &options).unwrap_err();
+    crate::testing::publishing_on_this_thread(None);
+    assert_eq!(err.to_string(), publishing::NOT_OPEN);
 }
 
 #[test]
@@ -128,9 +155,21 @@ fn hosted_metadata_is_a_native_public_client() {
         m["scope"],
         "atproto blob:audio/* include:computer.localnetwork.locallibraryPublishing \
          repo:app.userinput.discussion?action=create \
+         repo:computer.localnetwork.locallibrary.keybinds?action=create&action=update \
          rpc?aud=*&lxm=computer.localnetwork.directory.requestIndex&lxm=computer.localnetwork.flags.getFlags"
     );
     assert!(client_metadata("http://locallibrary.example/c.json", &[]).is_err());
+}
+
+/// The document Local Network's web app hosts at [`CLIENT_ID`] is the one locallibrary writes:
+/// servers refuse a sign-in that asks for a scope it doesn't list.
+#[test]
+fn the_hosted_document_is_the_one_written() {
+    let hosted = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../apps/web/src/lib/tools/locallibrary/oauth-client-metadata.json");
+    let hosted: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(hosted).unwrap()).unwrap();
+    assert_eq!(hosted, client_metadata(CLIENT_ID, &[]).unwrap());
+    assert_eq!(check_document(&hosted, CLIENT_ID, &player_scopes()), Ok(()));
 }
 
 #[test]
@@ -698,7 +737,7 @@ fn alnum() -> impl hegel::PrintableGenerator<String> {
 /// client_id that isn't its address, an app that isn't native, no loopback redirect, or a
 /// scope asked for that it doesn't allow.
 #[hegel::test(test_cases = 300)]
-fn documents_are_refused_for_the_first_thing_wrong(tc: TestCase) {
+fn prop_documents_are_refused_for_the_first_thing_wrong(tc: TestCase) {
     let extra: Vec<String> = tc
         .draw(gs::vecs(gs::sampled_from(vec!["transition:generic", "repo:app.example.thing"])).max_size(2))
         .into_iter()
@@ -747,7 +786,7 @@ fn documents_are_refused_for_the_first_thing_wrong(tc: TestCase) {
 /// Scopes to ask for are read when every one can be and `atproto` is among them (none at all
 /// means `atproto`), and come back as asked, each once.
 #[hegel::test(test_cases = 300)]
-fn scopes_are_read_when_they_include_atproto(tc: TestCase) {
+fn prop_scopes_are_read_when_they_include_atproto(tc: TestCase) {
     let atoms = vec![
         ("atproto", true),
         ("transition:generic", true),
@@ -779,7 +818,7 @@ fn scopes_are_read_when_they_include_atproto(tc: TestCase) {
 /// A loopback client's ID carries its redirect, whatever the port, and the scopes it asks
 /// for; a hosted client's is its document's https address, and nothing else will do.
 #[hegel::test(test_cases = 200)]
-fn clients_are_introduced_as_they_should_be(tc: TestCase) {
+fn prop_clients_are_introduced_as_they_should_be(tc: TestCase) {
     let port = tc.draw(gs::integers::<u16>().min_value(1));
     let redirect = format!("http://127.0.0.1:{port}{CALLBACK_PATH}");
     let include: &str = format!("include:{PUBLISH_SET}").leak();
@@ -810,7 +849,7 @@ fn clients_are_introduced_as_they_should_be(tc: TestCase) {
 /// development client stands in, saying why; a document that's online but doesn't fit
 /// stops the sign-in, saying why and offering the development client.
 #[hegel::test(test_cases = 100)]
-fn the_own_client_falls_back_only_while_offline(tc: TestCase) {
+fn prop_the_own_client_falls_back_only_while_offline(tc: TestCase) {
     let why = tc.draw(gs::text().max_size(20));
     match tc.draw(gs::integers::<u8>().max_value(2)) {
         0 => assert_eq!(own_client(Ok(())).unwrap(), (Client::published(), None)),
@@ -830,7 +869,7 @@ fn the_own_client_falls_back_only_while_offline(tc: TestCase) {
 /// What went wrong signing in is said on one line, with its cause once, whatever the cause
 /// says.
 #[hegel::test(test_cases = 200)]
-fn sign_in_errors_are_said_on_one_line(tc: TestCase) {
+fn prop_sign_in_errors_are_said_on_one_line(tc: TestCase) {
     use jacquard_oauth::request::{RequestError, RequestErrorKind};
     let cause = tc.draw(hegel::one_of!(
         gs::text().max_size(20),
@@ -912,7 +951,7 @@ impl Redirect {
 /// server that isn't public, refused). Each but the first ends the sign-in, and nobody is
 /// signed in.
 #[hegel::test(test_cases = 4)]
-fn finishing_with_a_pasted_address_agrees_with_a_model(tc: TestCase) {
+fn prop_finishing_with_a_pasted_address_agrees_with_a_model(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let state = tc.draw(alnum());
     let r = redirect(&tc);
@@ -936,7 +975,7 @@ fn finishing_with_a_pasted_address_agrees_with_a_model(tc: TestCase) {
 /// Finishing in the browser goes the same way (and without a code, says so), and the browser
 /// is shown what went wrong, escaped.
 #[hegel::test(test_cases = 3)]
-fn finishing_in_the_browser_shows_how_it_went(tc: TestCase) {
+fn prop_finishing_in_the_browser_shows_how_it_went(tc: TestCase) {
     use std::io::{Read, Write};
     let dir = tempfile::tempdir().unwrap();
     let state = tc.draw(alnum());
@@ -988,7 +1027,7 @@ enum Says {
 /// the handle known, which the next sign-in offers. Signed out, signing out again has nobody to
 /// sign out, and signing in needs an account named.
 #[hegel::test(test_cases = 40)]
-fn checking_and_signing_out_say_what_the_server_did(tc: hegel::TestCase) {
+fn prop_checking_and_signing_out_say_what_the_server_did(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let says = tc.draw(gs::sampled_from(vec![
         Says::Handle,
@@ -1003,46 +1042,57 @@ fn checking_and_signing_out_say_what_the_server_did(tc: hegel::TestCase) {
     let revocation: Option<u16> = tc.draw(gs::optional(gs::sampled_from(vec![200u16, 204, 500])));
     let known = tc.draw(gs::optional(gs::sampled_from(vec!["before.example.com".to_string()])));
 
-    let server = match says {
-        Says::Unreachable => "http://127.0.0.1:9".to_string(),
-        _ => serving(move |base, target| match target {
-            "GET /xrpc/com.atproto.server.getSession" => match says {
-                Says::Handle => {
-                    (200, String::new(), serde_json::json!({ "did": "did:plc:abc", "handle": "dj.example.com" }))
+    // One server for all the cases: a server per case would leave a thread behind each.
+    static SERVER: OnceLock<String> = OnceLock::new();
+    static ANSWERS: Mutex<(Says, Option<u16>)> = Mutex::new((Says::Handle, None));
+    *ANSWERS.lock().unwrap() = (says, revocation);
+    let url = SERVER.get_or_init(|| {
+        serving(|base, target| {
+            let (says, revocation) = *ANSWERS.lock().unwrap();
+            match target {
+                "GET /xrpc/com.atproto.server.getSession" => match says {
+                    Says::Handle => {
+                        (200, String::new(), serde_json::json!({ "did": "did:plc:abc", "handle": "dj.example.com" }))
+                    }
+                    Says::NoHandle => {
+                        (200, String::new(), serde_json::json!({ "did": "did:plc:abc", "handle": "handle.invalid" }))
+                    }
+                    Says::Unauthorized => {
+                        (401, String::new(), serde_json::json!({ "error": "AuthenticationRequired" }))
+                    }
+                    Says::TokenRefused => (
+                        401,
+                        "www-authenticate: DPoP error=\"invalid_token\"\r\n".to_string(),
+                        serde_json::json!({ "error": "invalid_token" }),
+                    ),
+                    Says::Down => (503, String::new(), serde_json::json!({ "error": "unavailable" })),
+                    Says::Expired => {
+                        (400, String::new(), serde_json::json!({ "error": "ExpiredToken", "message": "expired" }))
+                    }
+                    _ => (
+                        400,
+                        String::new(),
+                        serde_json::json!({ "error": "InvalidRequest", "message": "down for a bit" }),
+                    ),
+                },
+                "GET /.well-known/oauth-authorization-server" => {
+                    let mut metadata = authorization_server(base);
+                    if revocation.is_none() {
+                        metadata.as_object_mut().unwrap().remove("revocation_endpoint");
+                    }
+                    (200, String::new(), metadata)
                 }
-                Says::NoHandle => {
-                    (200, String::new(), serde_json::json!({ "did": "did:plc:abc", "handle": "handle.invalid" }))
-                }
-                Says::Unauthorized => (401, String::new(), serde_json::json!({ "error": "AuthenticationRequired" })),
-                Says::TokenRefused => (
-                    401,
-                    "www-authenticate: DPoP error=\"invalid_token\"\r\n".to_string(),
-                    serde_json::json!({ "error": "invalid_token" }),
-                ),
-                Says::Down => (503, String::new(), serde_json::json!({ "error": "unavailable" })),
-                Says::Expired => {
-                    (400, String::new(), serde_json::json!({ "error": "ExpiredToken", "message": "expired" }))
-                }
-                _ => {
-                    (400, String::new(), serde_json::json!({ "error": "InvalidRequest", "message": "down for a bit" }))
-                }
-            },
-            "GET /.well-known/oauth-authorization-server" => {
-                let mut metadata = authorization_server(base);
-                if revocation.is_none() {
-                    metadata.as_object_mut().unwrap().remove("revocation_endpoint");
-                }
-                (200, String::new(), metadata)
+                "POST /oauth/revoke" => (revocation.unwrap_or(404), String::new(), serde_json::json!({})),
+                "POST /oauth/token" => (503, String::new(), serde_json::json!({ "error": "unavailable" })),
+                _ => (404, String::new(), serde_json::json!({})),
             }
-            "POST /oauth/revoke" => (revocation.unwrap_or(404), String::new(), serde_json::json!({})),
-            "POST /oauth/token" => (503, String::new(), serde_json::json!({ "error": "unavailable" })),
-            _ => (404, String::new(), serde_json::json!({})),
-        }),
-    };
+        })
+    });
+    let server = if says == Says::Unreachable { "http://127.0.0.1:9" } else { url };
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let expires = if says == Says::Down { "2020-01-01T00:00:00.000Z" } else { "2099-01-01T00:00:00.000Z" };
-    signed_in_at(root, &server, expires);
+    signed_in_at(root, server, expires);
     if let Some(h) = &known {
         let mut file = AccountFile::load(root).unwrap();
         file.account.as_mut().unwrap().info.handle = Some(h.clone());
@@ -1089,7 +1139,7 @@ fn checking_and_signing_out_say_what_the_server_did(tc: hegel::TestCase) {
 /// issuer is a mix-up, refused; otherwise it goes on to the token exchange, which this server
 /// refuses.
 #[hegel::test(test_cases = 60)]
-fn only_a_sign_ins_own_redirect_counts(tc: hegel::TestCase) {
+fn prop_only_a_sign_ins_own_redirect_counts(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let state = tc.draw(gs::optional(gs::sampled_from(vec!["st4te", "guess"])));
     let answer = tc.draw(gs::sampled_from(vec![
@@ -1099,11 +1149,14 @@ fn only_a_sign_ins_own_redirect_counts(tc: hegel::TestCase) {
         "code=c&iss=https%3A%2F%2Fevil.example",
     ]));
     let dir = tempfile::tempdir().unwrap();
-    let auth = serving(|base, target| match target {
-        "GET /.well-known/oauth-authorization-server" => (200, String::new(), authorization_server(base)),
-        _ => (404, String::new(), serde_json::json!({})),
+    static AUTH: OnceLock<String> = OnceLock::new();
+    let auth = AUTH.get_or_init(|| {
+        serving(|base, target| match target {
+            "GET /.well-known/oauth-authorization-server" => (200, String::new(), authorization_server(base)),
+            _ => (404, String::new(), serde_json::json!({})),
+        })
     });
-    let id = waiting_at(dir.path(), "st4te", &auth, false);
+    let id = waiting_at(dir.path(), "st4te", auth, false);
     let query = match state {
         Some(s) => format!("{answer}&state={s}"),
         None => answer.to_string(),
@@ -1125,7 +1178,7 @@ fn only_a_sign_ins_own_redirect_counts(tc: hegel::TestCase) {
 /// damaged) can't be used, whatever it says instead: checking it says which is no good (the
 /// address first), before anything is sent; signing out still removes it, revoking nothing.
 #[hegel::test(test_cases = 30)]
-fn a_saved_account_whose_did_or_redirect_isnt_one_cant_be_used(tc: TestCase) {
+fn prop_a_saved_account_whose_did_or_redirect_isnt_one_cant_be_used(tc: TestCase) {
     // Anything not starting `did:` isn't a DID, nor is `did:` with no method or identifier.
     let did: Option<String> = tc.draw(gs::optional(hegel::one_of!(
         gs::sampled_from(vec!["", "did:", "did:plc:", "did:plc", "plc:abc", " did:plc:abc"]).map(String::from),
@@ -1184,6 +1237,10 @@ fn signing_in_again_keeps_what_the_session_may_do() {
     assert_eq!(kept_scopes(&signed_in_with(&["atproto", REPORT_SCOPE])), kept);
     let both = [&publishing[..], &[REPORT_SCOPE]].concat();
     assert_eq!(kept_scopes(&signed_in_with(&both)), [publish_scopes(), vec![report()]].concat());
+    // The player's sign-in keeps publishing keys, and only that: it doesn't grow into publishing.
+    assert_eq!(kept_scopes(&signed_in_with(&["atproto", KEYBINDS_SCOPE])), player_scopes());
+    let keys_only: Vec<&str> = publishing.iter().copied().filter(|s| s.contains(lexicon::KEYBINDS)).collect();
+    assert_eq!(kept_scopes(&signed_in_with(&[&["atproto"][..], &keys_only].concat())), player_scopes());
     // locallibrary's document allows a sign-in that keeps them all.
     let doc = client_metadata(CLIENT_ID, &[]).unwrap();
     assert_eq!(check_document(&doc, CLIENT_ID, &kept_scopes(&signed_in_with(&both))), Ok(()));
@@ -1362,7 +1419,8 @@ fn prop_checking_stops_when_cancelled_or_unlockable(tc: TestCase) {
 }
 
 /// Signing in again asks for what the session may do now, whatever it was granted: publishing
-/// when it may write any record type, bug reports when it may file them, `atproto` always; the
+/// when it may write any record type but the player's keys, else the keys when it may write them,
+/// bug reports when it may file them, `atproto` always; the
 /// way on from a missing bug-report scope asks for that scope once, on top. locallibrary's
 /// document allows all of it.
 #[hegel::test(test_cases = 100)]
@@ -1372,9 +1430,12 @@ fn prop_signing_in_again_keeps_what_the_session_may_do(tc: TestCase) {
     let granted: Vec<String> = tc.draw(gs::subsequences(pool));
     let info = signed_in_with(&[&["atproto"][..], &granted.iter().map(String::as_str).collect::<Vec<_>>()].concat());
     let kept = kept_scopes(&info);
-    let publishes = lexicon::COLLECTIONS.iter().any(|c| missing_scope(&info, c).is_none());
+    let mut records = lexicon::COLLECTIONS.iter().filter(|c| **c != lexicon::KEYBINDS);
+    let publishes = records.any(|c| missing_scope(&info, c).is_none());
+    let keys = missing_scope(&info, lexicon::KEYBINDS).is_none();
     let reports = may_create(&info, lexicon::DISCUSSION);
     assert_eq!(kept.contains(&format!("include:{PUBLISH_SET}")), publishes, "{granted:?}");
+    assert_eq!(kept.contains(&KEYBINDS_SCOPE.to_string()), keys && !publishes, "{granted:?}");
     assert_eq!(kept.contains(&REPORT_SCOPE.to_string()), reports, "{granted:?}");
     assert_eq!(kept[0], "atproto");
     assert_eq!(check_document(&client_metadata(CLIENT_ID, &[]).unwrap(), CLIENT_ID, &kept), Ok(()));

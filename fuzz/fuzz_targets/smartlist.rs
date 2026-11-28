@@ -1,3 +1,7 @@
+// paths: fuzz/fuzz_targets/smartlist.rs
+// paths: fuzz/seeds/smartlist/**
+// paths: crates/loclib-rekordbox-db/src/masterdb/smartlist.rs
+// paths: crates/loclib-model/src/model.rs
 //! Intelligent playlists' rules (`djmdPlaylist.SmartList` in `master.db`): parsing the XML, then
 //! evaluating the rules against tracks and writing them as a filter.
 
@@ -6,7 +10,7 @@
 use chrono::NaiveDate;
 use libfuzzer_sys::fuzz_target;
 use locallibrary::Track;
-use locallibrary::masterdb::SmartList;
+use loclib_rekordbox_db::masterdb::SmartList;
 
 fuzz_target!(|data: &[u8]| {
     // The column is read as text, lossily (`masterdb`'s `text`).

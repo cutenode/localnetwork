@@ -4,8 +4,8 @@
 //! their JSON, analyzers keep what they worked out, a plugin that clashes is left out, and the
 //! sidecar's `plugins.*` methods answer in the contract's shapes what the command line says.
 
+use hegel::TestCase;
 use hegel::generators as gs;
-use hegel::{HealthCheck, TestCase};
 use serde_json::{Map, Value, json};
 
 use super::SHIPPED;
@@ -570,8 +570,8 @@ fn ids(n: usize) -> Vec<String> {
 /// words and everything it adds; `plugin info` says what `--json` describes, each command and
 /// operation as it's run, each setting's value or that it's not set; and both are what the
 /// manifests say, the plugins locallibrary ships first.
-#[hegel::test(test_cases = 6, suppress_health_check = [HealthCheck::TooSlow])]
-fn plugins_are_listed_and_described_in_text_as_in_json(tc: TestCase) {
+#[hegel::test(test_cases = 6)]
+fn prop_plugins_are_listed_and_described_in_text_as_in_json(tc: TestCase) {
     let n = tc.draw(gs::integers::<usize>().max_value(3));
     let manifests: Vec<Value> = ids(n).iter().map(|id| manifest(&tc, id)).collect();
     let env = env_with(&manifests);
@@ -684,10 +684,7 @@ fn plugins_are_listed_and_described_in_text_as_in_json(tc: TestCase) {
                 json!({ "key": format!("services.{name}"), "title": format!("{title}: keep it running"), "default": false })
             })
             .collect();
-        // Then each command's and operation's key in the player, unset.
-        let keys = player_keys(m);
-        let shown: Vec<&Value> =
-            m["contributes"]["settings"].as_array().unwrap().iter().chain(&switches).chain(&keys).collect();
+        let shown: Vec<&Value> = m["contributes"]["settings"].as_array().unwrap().iter().chain(&switches).collect();
         assert_eq!(env.ok(&["plugin", "settings", id]), settings_text(id, &shown, &described["settings"]));
     }
     let r = env.run(&["plugin", "info", "plug-z"]);
@@ -698,8 +695,8 @@ fn plugins_are_listed_and_described_in_text_as_in_json(tc: TestCase) {
 /// For a plugin granted any capabilities (every one, in any order, but up to three left out),
 /// `plugin list` and `plugin info` say each in words of its own, in the manifest's order; and
 /// `plugin serve` for an id that's no plugin's is refused, writing nothing on stdout.
-#[hegel::test(test_cases = 6, suppress_health_check = [HealthCheck::TooSlow])]
-fn each_capability_is_said_in_words_of_its_own(tc: TestCase) {
+#[hegel::test(test_cases = 6)]
+fn prop_each_capability_is_said_in_words_of_its_own(tc: TestCase) {
     let left_out: Vec<&str> = tc.draw(gs::vecs(gs::sampled_from(&CAPABILITIES[..])).max_size(3).unique(true));
     let mut granted: Vec<&str> = CAPABILITIES.into_iter().filter(|c| !left_out.contains(c)).collect();
     for i in (1..granted.len()).rev() {
@@ -725,17 +722,6 @@ fn each_capability_is_said_in_words_of_its_own(tc: TestCase) {
     let r = env.run(&["plugin", "serve", id]);
     assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
     assert!(r.err.contains(&format!("not found: plugin {id:?}")), "{}", r.err);
-}
-
-/// The settings for the player's key of each of manifest `m`'s commands and operations, as
-/// `plugin settings` lists them after its own: text, with no default.
-fn player_keys(m: &Value) -> Vec<Value> {
-    let hooks = ["commands", "operations"].map(|f| m["contributes"][f].as_array().cloned().unwrap_or_default());
-    let key = |x: &Value| {
-        let (name, title) = (x["name"].as_str().unwrap(), x["title"].as_str().unwrap());
-        json!({ "key": format!("keys.{name}"), "title": format!("{title}: its key in the player") })
-    };
-    hooks.concat().iter().map(key).collect()
 }
 
 /// A setting's value as typed on the command line and what it reads back as, drawn for its kind.
@@ -805,8 +791,8 @@ fn settings_text(plugin: &str, shown: &[&Value], settings: &Value) -> String {
 /// (in text as in `--json`, and in what the plugin's commands are given) as last set with
 /// `--yes`, else its default; nothing changes without `--yes`; and a value its kind can't hold,
 /// one an enum doesn't have or a key the plugin has no setting for is refused naming it.
-#[hegel::test(test_cases = 6, suppress_health_check = [HealthCheck::TooSlow])]
-fn settings_read_back_as_last_set(tc: TestCase) {
+#[hegel::test(test_cases = 6)]
+fn prop_settings_read_back_as_last_set(tc: TestCase) {
     let id = "tune";
     let mut m = manifest(&tc, id);
     let settings: Vec<Value> = (0..tc.draw(gs::integers::<usize>().min_value(1).max_value(4)))
@@ -817,7 +803,6 @@ fn settings_read_back_as_last_set(tc: TestCase) {
     m["contributes"]["services"] = json!([]);
     // A command that answers what it's given, settings included.
     m["contributes"]["commands"] = json!([{ "name": "ask", "title": "Ask", "mode": "headless" }]);
-    let keys = player_keys(&m);
     let env = env_with(&[m]);
     let mut set: Map<String, Value> = Map::new();
     let now = |set: &Map<String, Value>| -> Value {
@@ -891,11 +876,7 @@ fn settings_read_back_as_last_set(tc: TestCase) {
                 if one {
                     args.push(key);
                 }
-                let mut shown: Vec<&Value> = settings.iter().filter(|s| !one || s["key"] == key).collect();
-                // After them, each command's and operation's key in the player, never set here.
-                if !one {
-                    shown.extend(&keys);
-                }
+                let shown: Vec<&Value> = settings.iter().filter(|s| !one || s["key"] == key).collect();
                 let json = unschema(env.json(&args));
                 let mut expected = now(&set);
                 if one {
@@ -933,8 +914,8 @@ fn strs(args: &[String]) -> Vec<&str> {
 /// answers them (text as it is, nothing as nothing, anything else as JSON, in `--json` as
 /// JSON); a value its type can't hold, or `--params` that aren't an object, are refused
 /// naming them. Its operation, wherever it is, is planned from them, asked about and applied.
-#[hegel::test(test_cases = 6, suppress_health_check = [HealthCheck::TooSlow])]
-fn a_commands_flags_give_it_the_params_typed(tc: TestCase) {
+#[hegel::test(test_cases = 6)]
+fn prop_a_commands_flags_give_it_the_params_typed(tc: TestCase) {
     let id = "flags";
     let place = |tc: &TestCase, name: &str| match tc.draw(gs::integers::<u8>().max_value(2)) {
         0 => Some(format!("{id}-{name}")),
@@ -1212,8 +1193,8 @@ fn views_env() -> Env {
 /// Any view a plugin's command answers reads back in `--json` as it was answered, and in text
 /// as the command line draws its own lists, tables, labelled values and text. One view a case:
 /// each run of the command line starts it and the plugin, which a loaded machine makes slow.
-#[hegel::test(test_cases = 15, suppress_health_check = [HealthCheck::TooSlow])]
-fn views_read_in_text_as_in_json(tc: TestCase) {
+#[hegel::test(test_cases = 15)]
+fn prop_views_read_in_text_as_in_json(tc: TestCase) {
     let env = views_env();
     let v = view(&tc);
     let args = ["views", "echo", "--params", &v.to_string()];
@@ -1226,8 +1207,8 @@ fn views_read_in_text_as_in_json(tc: TestCase) {
 /// none of them again; with no part sent, the answer is drawn whole. `--json` gives the answer
 /// as it was answered. A debug build told it doesn't run elevated starts the plugin as it would
 /// anyway.
-#[hegel::test(test_cases = 10, suppress_health_check = [HealthCheck::TooSlow])]
-fn views_sent_in_parts_draw_as_they_come(tc: TestCase) {
+#[hegel::test(test_cases = 10)]
+fn prop_views_sent_in_parts_draw_as_they_come(tc: TestCase) {
     let env = views_env();
     let text = |tc: &TestCase| tc.draw(gs::text().alphabet("abc XYZé.-").max_size(12));
     let n = tc.draw(gs::integers::<usize>().max_value(4));
@@ -1303,8 +1284,8 @@ fn audio_of(n: usize) -> String {
 /// empty one), and says so in text as in `--json`, exiting as some or all failing does; and
 /// `track` shows what was worked out for each file as it is now, in text (in a unit, when its
 /// analyzer gives one) as in `--json`. An analyzer or plugin `analyze` hasn't got is refused.
-#[hegel::test(test_cases = 5, suppress_health_check = [HealthCheck::TooSlow])]
-fn analyzers_work_out_each_file_once(tc: TestCase) {
+#[hegel::test(test_cases = 5)]
+fn prop_analyzers_work_out_each_file_once(tc: TestCase) {
     let id = "meter";
     let mut size = json!({ "name": "size", "title": "File size", "version": "1", "fields": { "bytes": "integer" } });
     // Shown in bytes, or as it is.
@@ -1525,8 +1506,8 @@ fn analyzers_work_out_each_file_once(tc: TestCase) {
 /// A plugin whose id or command clashes with locallibrary's commands, the sidecar's namespaces
 /// or locallibrary's formats is left out, the command line saying why as it starts and the
 /// sidecar listing it with why (as the contract says), while a plugin beside it works.
-#[hegel::test(test_cases = 4, suppress_health_check = [HealthCheck::TooSlow])]
-fn a_plugin_that_clashes_is_left_out_saying_why(tc: TestCase) {
+#[hegel::test(test_cases = 4)]
+fn prop_a_plugin_that_clashes_is_left_out_saying_why(tc: TestCase) {
     let plain = |id: &str| json!({ "id": id, "name": "P", "version": "0.1.0", "protocol": "^0.2" });
     let (clashing, why) = match tc.draw(gs::integers::<u8>().max_value(3)) {
         0 => {
@@ -1636,8 +1617,8 @@ fn json_value(tc: &TestCase, s: &Value) -> (Value, Value) {
 /// say; settings set (or refused) and reset read back the same through both, and are what the
 /// plugin's commands are given, with where the user is; an operation and an export are planned
 /// and applied; and an analysis is read back by `track.fields` as `track` shows it.
-#[hegel::test(test_cases = 4, suppress_health_check = [HealthCheck::TooSlow])]
-fn the_sidecar_hosts_plugins_as_the_command_line_does(tc: TestCase) {
+#[hegel::test(test_cases = 4)]
+fn prop_the_sidecar_hosts_plugins_as_the_command_line_does(tc: TestCase) {
     let n = tc.draw(gs::integers::<usize>().min_value(1).max_value(2));
     let mut manifests: Vec<Value> = ids(n).iter().map(|id| manifest(&tc, id)).collect();
     let id = manifests[0]["id"].as_str().unwrap().to_string();

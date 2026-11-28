@@ -57,11 +57,17 @@ sequenceDiagram
     participant S as Account's server
     participant B as Browser
     participant K as Keychain or file
+    participant N as DNS
+    opt Allowing publishing
+        L->>N: _lexicon.localnetwork.computer?
+        Note over L,N: No record: no server can grant<br/>the permission set, so it stops:<br/>publishing isn't open yet.<br/>No answer: goes on
+    end
     L->>C: Online, allowing<br/>these scopes?
     Note over L,C: Offline: the localhost<br/>development client.<br/>Online without them: refused
     L->>L: Find the server from<br/>a handle, DID or address
     Note over L: A handle neither DNS nor<br/>its web address names a DID for:<br/>stops, saying what each answered,<br/>and to try the server's address
     L->>S: Pushed authorization<br/>request, with PKCE
+    Note over L,S: invalid_scope for the<br/>permission set: publishing<br/>isn't open yet
     L->>B: Open the sign-in page
     B->>S: You approve
     B->>L: Back to a one-off<br/>127.0.0.1 port
@@ -70,7 +76,7 @@ sequenceDiagram
     L->>L: The rest in atmosphere.json
 ```
 
-Source: [`crates/locallibrary/src/atmosphere/mod.rs`](../../../../crates/locallibrary/src/atmosphere/mod.rs), [`crates/locallibrary/src/atmosphere/store.rs`](../../../../crates/locallibrary/src/atmosphere/store.rs), [`crates/locallibrary/src/callback.rs`](../../../../crates/locallibrary/src/callback.rs), [`src/account_cmd/atmosphere.rs`](../../src/account_cmd/atmosphere.rs)
+Source: [`crates/locallibrary/src/atmosphere/mod.rs`](../../../../crates/locallibrary/src/atmosphere/mod.rs), [`crates/locallibrary/src/atmosphere/publishing.rs`](../../../../crates/locallibrary/src/atmosphere/publishing.rs), [`crates/locallibrary/src/atmosphere/store.rs`](../../../../crates/locallibrary/src/atmosphere/store.rs), [`crates/locallibrary/src/callback.rs`](../../../../crates/locallibrary/src/callback.rs), [`src/account_cmd/atmosphere.rs`](../../src/account_cmd/atmosphere.rs)
 
 ## What the DJ account is allowed
 
@@ -79,10 +85,12 @@ What each sign-in asks of the account's server. Each is asked for the first time
 ```mermaid
 flowchart TD
     plain["account login<br/>atproto: know who you are,<br/>and tokens for the website's<br/>getFlags and requestIndex"] --> publish["Publishing, or login --publish<br/>include:computer.localnetwork.locallibraryPublishing,<br/>blob:audio/*"]
+    plain --> player["The player's sign-in<br/>repo:computer.localnetwork.locallibrary.keybinds"]
     plain --> report["bug, the first time<br/>repo:app.userinput.discussion?action=create"]
     plain --> plugin["A plugin's record write, the first time,<br/>or login --scope: repo:NSID"]
-    publish --> records["Create and replace settings, profile, set, recording.<br/>Delete set, recording.<br/>A token for directory.requestIndex"]
+    publish --> records["Create and replace settings, keys, profile, set, recording.<br/>Delete set, recording.<br/>A token for directory.requestIndex"]
     publish --> upload["Upload audio files"]
+    player --> keys["Create and replace the player's keys"]
     report --> discussion["Create bug reports"]
     plugin --> written["Create and replace NSID records"]
 ```

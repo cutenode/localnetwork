@@ -1,5 +1,6 @@
 use locallibrary::plugin::Cli;
 use loclib_plugin::{Command, Context, Manifest};
+use ratatui::crossterm::event::KeyCode;
 use serde_json::json;
 
 use super::super::app::View;
@@ -129,7 +130,9 @@ fn fields_are_clicked_and_gone_round() {
     assert_eq!(selected(&app), (1, "b".into()), "round to the last choice");
     app.on_key(KeyEvent::new(KeyCode::BackTab, ratatui::crossterm::event::KeyModifiers::SHIFT));
     app.on_key(KeyEvent::new(KeyCode::Up, ratatui::crossterm::event::KeyModifiers::NONE));
-    assert_eq!(selected(&app).0, 1, "round to the last field");
+    assert_eq!(selected(&app).0, 0, "the first field is as far up as it goes");
+    app.on_key(KeyEvent::new(KeyCode::Tab, ratatui::crossterm::event::KeyModifiers::NONE));
+    assert_eq!(selected(&app).0, 1, "tab, the next field");
     press(&mut app, " ");
     assert_eq!(selected(&app).1, "", "space picks the next");
     mouse(&mut app, LEFT, (0, 0));
@@ -149,7 +152,7 @@ fn the_schema_is_checked_on_the_field() {
 /// A whole number typed in is a param exactly when it reads as one; left empty, the form is
 /// short of it only when it's needed.
 #[hegel::test(test_cases = 200)]
-fn a_whole_number_is_taken_when_it_reads_as_one(tc: hegel::TestCase) {
+fn prop_a_whole_number_is_taken_when_it_reads_as_one(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let required = tc.draw(gs::booleans());
     let schema = format!(
@@ -171,7 +174,7 @@ fn a_whole_number_is_taken_when_it_reads_as_one(tc: hegel::TestCase) {
 /// Keys in any order keep the form whole: a field is always selected, a switch is on or off and
 /// a choice is one of its choices, and what's typed goes to the field selected alone.
 #[hegel::test(test_cases = 200)]
-fn keys_keep_the_form_whole(tc: hegel::TestCase) {
+fn prop_keys_keep_the_form_whole(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let (mut app, _dir) = blank(View::Library);
     let f = form(
@@ -210,7 +213,7 @@ fn keys_keep_the_form_whole(tc: hegel::TestCase) {
 /// `KEY=VALUE` (the last of a key winning), the path made absolute (`~` for home, quotes taken
 /// off); a pair without `=` is said on its field, and a number the schema refuses on its own.
 #[hegel::test(test_cases = 200)]
-fn what_is_typed_reads_as_the_command_line_would(tc: hegel::TestCase) {
+fn prop_what_is_typed_reads_as_the_command_line_would(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let mut f = form(
         r#"params = { type = "object", properties = { ids = { type = "array", items = { type = "integer" } }, pick = { type = "object", additionalProperties = { type = "integer" } }, file = { type = "string", x-path = true }, n = { type = "integer", minimum = 1 } } }"#,
@@ -283,7 +286,7 @@ fn what_is_typed_reads_as_the_command_line_would(tc: hegel::TestCase) {
 /// keeps the field selected, one outside closes it; the wheel and other buttons change nothing.
 /// Enter with a field that's needed left empty selects it and says so under the fields.
 #[hegel::test(test_cases = 100)]
-fn a_click_selects_the_field_under_it_or_closes_the_form(tc: hegel::TestCase) {
+fn prop_a_click_selects_the_field_under_it_or_closes_the_form(tc: hegel::TestCase) {
     use hegel::generators as gs;
     use ratatui::crossterm::event::{MouseButton, MouseEventKind};
     let (mut app, _dir) = blank(View::Library);

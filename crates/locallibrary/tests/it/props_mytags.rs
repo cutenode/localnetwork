@@ -8,11 +8,10 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use hegel::TestCase;
 use hegel::generators as gs;
-use hegel::{HealthCheck, TestCase};
 use locallibrary::device::Device;
 use locallibrary::edit::{self, EditOptions};
-use locallibrary::onelibrary::OneLibrary;
 use locallibrary::progress::Ctx;
 use locallibrary::{paths, tags};
 use rekordbox_pdb::{ExtDatabase, ExtEditor, PdbError};
@@ -284,7 +283,7 @@ impl MyTags {
 /// Any sequence of edits, saved at any points, gives files the reader and a fresh editor see as
 /// the model has it. (A name `add_category`, `add_tag` or `rename` accepts must also save.)
 #[hegel::test(test_cases = 300)]
-fn edits_match_the_model(tc: TestCase) {
+fn prop_edits_match_the_model(tc: TestCase) {
     let bytes = std::fs::read(tc.draw(gs::sampled_from(&fixtures()))).unwrap();
     let model = Model::read(&ExtDatabase::from_bytes(bytes.clone()).unwrap());
     let editor = ExtEditor::from_bytes(bytes).unwrap();
@@ -292,7 +291,7 @@ fn edits_match_the_model(tc: TestCase) {
     hegel::stateful::machine(MyTags { editor, model, seen_links }).steps(40).run(tc);
 }
 
-/// Shrunk counterexample of `edits_match_the_model`: a 4000-character category name was
+/// Shrunk counterexample of `prop_edits_match_the_model`: a 4000-character category name was
 /// accepted, then saving failed after the old tag rows had been deleted. It is now refused up
 /// front, and the file still saves.
 #[test]
@@ -313,7 +312,7 @@ fn a_name_too_long_for_a_page_is_refused_up_front() {
 /// name, refused additions and removals, unlinking what isn't linked), gives back the file as it
 /// was, byte for byte.
 #[hegel::test]
-fn edits_that_change_nothing_leave_the_file_as_it_was(tc: TestCase) {
+fn prop_edits_that_change_nothing_leave_the_file_as_it_was(tc: TestCase) {
     let original = std::fs::read(tc.draw(gs::sampled_from(&fixtures()))).unwrap();
     let model = Model::read(&ExtDatabase::from_bytes(original.clone()).unwrap());
     let mut ed = ExtEditor::from_bytes(original.clone()).unwrap();
@@ -350,7 +349,7 @@ fn tagged_drive(dir: &Path) -> PathBuf {
     common::export_new_track(&root, "Noise Maker", "NOISE");
     common::add_onelibrary(&root);
     let ext = ExtDatabase::from_file(root.join(paths::EXPORT_EXT_PDB)).unwrap();
-    let mut one = OneLibrary::open_root(&root).unwrap();
+    let mut one = locallibrary::onelibrary::open_root(&root).unwrap();
     for c in ext.categories() {
         one.add_my_tag(c.id.into(), 0, &c.name, true).unwrap();
         for t in ext.tags_in(c.id) {
@@ -417,8 +416,8 @@ fn tag_edit(tc: &TestCase, ids: &[u32]) -> tags::Edit {
 
 /// After rekordbox exports over `tags` edits (all three databases as they were), replaying the
 /// drive's journal gives back the My Tags the edits made, in both databases.
-#[hegel::test(test_cases = 25, suppress_health_check = [HealthCheck::TooSlow])]
-fn replaying_tag_edits_after_a_new_export_redoes_them(tc: TestCase) {
+#[hegel::test(test_cases = 25)]
+fn prop_replaying_tag_edits_after_a_new_export_redoes_them(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = tagged_drive(dir.path());
     let before = exported(&root);
@@ -453,7 +452,7 @@ fn replaying_tag_edits_after_a_new_export_redoes_them(tc: TestCase) {
 
 /// A planned `tags` edit is refused, leaving every database as it was, while another operation
 /// holds the drive or when its journal is one a newer build wrote (the edit couldn't be recorded).
-#[hegel::test(test_cases = 10, suppress_health_check = [HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 10)]
 fn prop_a_tag_edit_on_a_drive_it_cant_record_changes_nothing(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = tagged_drive(dir.path());
@@ -478,7 +477,7 @@ fn prop_a_tag_edit_on_a_drive_it_cant_record_changes_nothing(tc: TestCase) {
 /// A damaged database is read around where the drive has another to read: a damaged
 /// exportExt.pdb leaves OneLibrary's My Tags, with a warning saying so; a damaged export.pdb (which
 /// exportExt.pdb's tracks are), or a damaged OneLibrary with nothing else, is refused.
-#[hegel::test(test_cases = 10, suppress_health_check = [HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 10)]
 fn prop_a_damaged_database_is_read_around_or_refused(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = tagged_drive(dir.path());

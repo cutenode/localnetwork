@@ -1,3 +1,10 @@
+// paths: fuzz/fuzz_targets/masterdb.rs
+// paths: fuzz/seeds/masterdb/**
+// paths: fuzz/seeds/masterdb.sql
+// paths: crates/loclib-rekordbox-db/src/**
+// paths: crates/loclib-sqlcipher/src/**
+// paths: crates/loclib-model/src/{analysis,model,paths}.rs
+// paths: crates/locallibrary/src/tags.rs
 //! rekordbox's `master.db` as plain SQLite: the collection `masterdb::open` reads from it
 //! (tracks, playlist trees and intelligent playlists' rules, history, cues, My Tags, Cloud
 //! Library Sync's files) and the counts `collection info` shows. An encrypted `master.db` is
@@ -13,8 +20,9 @@
 use std::io::Write;
 
 use libfuzzer_sys::fuzz_target;
-use locallibrary::masterdb;
-use locallibrary::onelibrary::cipher::SQLITE_MAGIC;
+use locallibrary::tags::TagsByTrack;
+use loclib_rekordbox_db::masterdb;
+use loclib_rekordbox_db::onelibrary::cipher::SQLITE_MAGIC;
 
 fuzz_target!(|data: &[u8]| {
     if !data.starts_with(SQLITE_MAGIC) {
@@ -24,7 +32,7 @@ fuzz_target!(|data: &[u8]| {
     file.write_all(data).expect("the input written");
     let Ok(collection) = masterdb::open(file.path(), masterdb::DEFAULT_KEY) else { return };
     collection.info();
-    collection.tags_by_track();
+    TagsByTrack::from_collection(&collection.tags, &collection.library);
     for list in collection.smart_lists.values() {
         let _ = list.filter();
     }

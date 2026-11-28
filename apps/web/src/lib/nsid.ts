@@ -28,9 +28,13 @@ export const COLLECTION = {
 	djRecording: `${NS}.dj.recording`,
 	/** A DJ's rekordbox settings, written by locallibrary to the DJ's own repo. */
 	locallibrarySettings: `${NS}.locallibrary.settings`,
+	/** The keys someone set in locallibrary's player, written by locallibrary to their own repo. */
+	locallibraryKeybinds: `${NS}.locallibrary.keybinds`,
 	epk: `${NS}.epk`,
 	epkContent: `${NS}.epk.content`,
 	epkRequest: `${NS}.epk.request`,
+	/** The root's record of a manager's answer to a press kit request, in the project's request space. */
+	epkDecision: `${NS}.epk.decision`,
 	epkGrant: `${NS}.epk.grant`,
 	/** A manager's unpublished changes to a press kit, in their repo in the project's backstage. */
 	epkDraft: `${NS}.epk.draft`,

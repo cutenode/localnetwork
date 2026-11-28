@@ -1,3 +1,9 @@
+// paths: fuzz/fuzz_targets/aup.rs
+// paths: fuzz/seeds/aup/**
+// paths: crates/loclib-aup/src/**
+// paths: crates/loclib-audio/src/lib.rs
+// paths: crates/loclib-sqlcipher/src/untrusted.rs
+// paths: crates/loclib-progress/src/**
 //! Audacity projects (`.aup3`, `.aup4`): the binary XML reader and the project it builds from
 //! the document, then, for a project that builds, the same document in a project file, opened and
 //! mixed down from sample blocks of each format.
@@ -7,9 +13,9 @@
 use std::path::Path;
 
 use libfuzzer_sys::fuzz_target;
-use locallibrary::mix::aup::Project;
-use locallibrary::mix::fingerprint::RATE;
-use locallibrary::progress::Ctx;
+use loclib_aup::Project;
+use loclib_mixid::fingerprint::RATE;
+use loclib_progress::Ctx;
 
 /// The most samples a project is mixed down for, at its rate or at `RATE`: a few chunks of
 /// the mix, so a project that says it's hours long doesn't stall the run.
@@ -30,7 +36,7 @@ fuzz_target!(|data: &[u8]| {
     let Ok(project) = Project::from_document(Path::new("fuzz.aup3"), &[], data) else { return };
     let duration = project.duration_secs();
     assert!(duration >= 0.0, "{duration} s");
-    if duration * project.rate.max(f64::from(RATE)) > SAMPLES {
+    if duration * project.rate().max(f64::from(RATE)) > SAMPLES {
         return;
     }
 

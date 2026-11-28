@@ -1,3 +1,4 @@
+import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import adapter from '@sveltejs/adapter-node';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { enhancedImages } from '@sveltejs/enhanced-img';
@@ -5,9 +6,11 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { playwright } from '@vitest/browser-playwright';
 import type { Plugin, Rolldown } from 'vite';
-import { defineConfig } from 'vitest/config';
+import { defineConfig, type TestProjectInlineConfiguration } from 'vitest/config';
+import { resolve } from 'node:path';
 import { stubPlayers } from './.storybook/stub-players.ts';
-import { phone } from './src/lib/testing/viewports.ts';
+import { PINNED, TUI_BROWSER, TUI_BROWSER_ARGS } from './.storybook/tui-browser.ts';
+import { phone, tallPhone, wide } from './src/lib/testing/viewports.ts';
 
 // Vitest's module cache leaves out a module that calls `import.meta.glob(`, whose output changes when a file the glob
 // matches is added or removed, but it misses a typed call (`import.meta.glob<string>(`), so after a new Lua script or
@@ -22,25 +25,107 @@ const uncachedGlobs: Plugin = {
 // port (63315 and up) instead of moving on, so test runs in two checkouts at once collide.
 const BROWSER_TEST_SERVER = { strictPort: false };
 
+// Every test runs in one locale and time zone, whatever the machine's, so a date or number reads the same on a
+// laptop as in CI. Node takes them from the environment it starts with, which Vitest gives each test process; the
+// browser tests' Chromium takes them from its context. Playwright's e2e tests pin the same (playwright.config.ts).
+const TEST_LOCALE = 'en-US';
+
+const TEST_TIME_ZONE = 'UTC';
+
 // A media element's clock follows the audio output, and on a Mac that has stopped, a recording sitting at 0:00 while
 // its player says it's playing. Without audio output, Chromium keeps the time itself.
-const browserTests = () => playwright({ launchOptions: { args: ['--disable-audio-output'] } });
+const browserTests = () =>
+	playwright({
+		launchOptions: { args: ['--disable-audio-output'] },
+		contextOptions: { locale: TEST_LOCALE, timezoneId: TEST_TIME_ZONE }
+	});
 
-const storybookProject = (name: string, options: Parameters<typeof storybookTest>[0] = {}) => ({
+type BrowserOptions = NonNullable<NonNullable<TestProjectInlineConfiguration['test']>['browser']>;
+
+const storybookProject = (
+	name: string,
+	options: Parameters<typeof storybookTest>[0] = {},
+	{
+		provider = browserTests(),
+		setupFiles = [],
+		globalSetup = [],
+		expect,
+		provide
+	}: Pick<BrowserOptions, 'provider' | 'expect'> & {
+		setupFiles?: string[];
+		globalSetup?: string[];
+		provide?: NonNullable<TestProjectInlineConfiguration['test']>['provide'];
+	} = {}
+): TestProjectInlineConfiguration => ({
 	extends: './vite.config.ts',
 	plugins: [storybookTest({ configDir: `${import.meta.dirname}/.storybook`, ...options })],
 	server: BROWSER_TEST_SERVER,
 	test: {
 		name,
-		setupFiles: ['./.storybook/vitest.setup.ts'],
+		globalSetup,
+		setupFiles: ['./.storybook/vitest.setup.ts', ...setupFiles],
+		provide,
 		browser: {
 			enabled: true,
-			provider: browserTests(),
+			provider,
+			// Without the test runner's page around the story: Vitest turns it on off CI (the instance's `headless` doesn't
+			// count), and a story drawn inside it isn't the page CI draws, so a screenshot saved here wouldn't match CI's.
+			ui: false,
 			instances: [{ browser: 'chromium' as const, headless: true }],
-			commands: { stubPlayers }
+			commands: { stubPlayers },
+			expect
 		}
 	}
 });
+
+// How far a story's screenshot may stray from its saved one: not at all. Drawn by the same Chromium build everywhere
+// (`.storybook/tui-browser.ts`), with its font loaded and animations stopped, a story comes out the same to the pixel
+// each run, so any pixel of any other colour fails it, antialiased edges included.
+const TUI_SCREENSHOTS = { threshold: 0, includeAA: true, allowedMismatchedPixels: 0 };
+
+/** A screenshot's file name: the story's, then its project's without the browser vitest adds to it. */
+const shotName = (arg: string, project: string, ext: string) => `${arg}-${project.replace(/ \(.*\)$/, '')}${ext}`;
+
+// The TUI's stories (tagged `tui`), each screenshotted after its play test and compared with the one saved beside
+// it, in the browser `.storybook/tui-browser.ts` starts, so they look the same on every machine. Update the saved
+// screenshots with `pnpm test:tui-screens --update`.
+const tuiProject = (name: string, options: Parameters<typeof storybookTest>[0] = {}) =>
+	storybookProject(
+		name,
+		{ tags: { include: ['tui'] }, ...options },
+		{
+			globalSetup: ['./.storybook/tui-browser.ts'],
+			setupFiles: ['./.storybook/screens.setup.ts'],
+			// Without Docker, this machine's Chromium, and no comparing (`.storybook/screens.setup.ts`).
+			provide: { screens: PINNED },
+			provider: !PINNED
+				? browserTests()
+				: playwright({
+						connectOptions: {
+							wsEndpoint: TUI_BROWSER,
+							// The browser in the container reaches this machine's dev server as its own localhost.
+							exposeNetwork: '<loopback>',
+							headers: { 'x-playwright-launch-options': JSON.stringify({ args: TUI_BROWSER_ARGS }) }
+						},
+						// Room for the story's frame (`wide` or `tallPhone`, both 2400 tall) beside and above the test
+						// runner's own page, so it's drawn whole and at full size: a frame cut short took the runner's list
+						// of tests and their times into a tall story's screenshot.
+						contextOptions: { deviceScaleFactor: 1, viewport: { width: 1920, height: 2600 } }
+					}),
+			expect: {
+				toMatchScreenshot: {
+					comparatorName: 'pixelmatch',
+					comparatorOptions: TUI_SCREENSHOTS,
+					// One per story and project (desktop, phone), whatever platform ran the tests; a failure's actual
+					// and diff images too, which would otherwise overwrite the other project's.
+					resolveScreenshotPath: ({ root, testFileDirectory, testFileName, arg, ext, project }) =>
+						resolve(root, testFileDirectory, '__screenshots__', testFileName, shotName(arg, project.name, ext)),
+					resolveDiffPath: ({ root, attachmentsDir, testFileDirectory, testFileName, arg, ext, project }) =>
+						resolve(root, attachmentsDir, testFileDirectory, testFileName, shotName(arg, project.name, ext))
+				}
+			}
+		}
+	);
 
 // The most a module in the client build's shared group (below) may weigh, and our modules, which
 // the group takes with Lucide's icons.
@@ -48,14 +133,18 @@ const SHARED_MODULE_SIZE = 4096;
 
 const LIB = /[\\/]src[\\/]lib[\\/]/;
 
+const PARAGLIDE_RUNTIME = /[\\/]src[\\/]lib[\\/]paraglide[\\/]runtime\.js$/;
+
 // The shared group brings a module's imports along with it, whatever their size, so a small
 // component that renders a large one puts the large one in every visitor's download (ArtistPage
 // brought ArtistSupport, 12 KB). So everything of ours a module imports, all the way down, has to
 // be small too. Lucide's index isn't counted: it re-exports every icon, and only the ones used ship.
+// Nor is Paraglide's runtime, which every visitor downloads already, so a component that formats a
+// date or shows a message can still be shared.
 const isSmall = (id: string, ctx: Rolldown.ChunkingContext, seen = new Set<string>()): boolean => {
 	const module = ctx.getModuleInfo(id);
 
-	if (seen.has(id) || !module || !LIB.test(id)) return true;
+	if (seen.has(id) || !module || !LIB.test(id) || PARAGLIDE_RUNTIME.test(id)) return true;
 	seen.add(id);
 
 	return (module.code?.length ?? 0) <= SHARED_MODULE_SIZE && module.importedIds.every((dep) => isSmall(dep, ctx, seen));
@@ -90,16 +179,16 @@ const isShared = (id: string, ctx: Rolldown.ChunkingContext) => {
 	);
 };
 
-// Not the Tools pages' own components, the follow button, the mix player, the staff console's table, the booking rules
-// the dashboard's booking pages share, the suggestion lists only the place and handle fields use, or the drafts only
-// long forms keep: only those pages load them, and every page loads the shared file. Nor edit mode, which only people
-// who can edit a page use.
-const SHARED =
-	/[\\/]src[\\/]lib[\\/](?!components[\\/](?:tools[\\/]|edit[\\/]|FollowButton\.svelte|GuideList\.svelte|PlaceOptions\.svelte|mix[\\/]MixEmbed\.svelte)|ui[\\/]ResponsiveTable\.svelte|bookings\.ts$|combobox\.svelte\.ts$|form-draft\.svelte\.ts$)/;
+// Every page loads the shared file, so it leaves out what only some pages load: a module named `*.page-only.*`
+// (FollowButton.page-only.svelte), the Tools pages' own components, and edit mode, which only people who can edit a
+// page use. A new page-only module needs only its name.
+export const SHARED = /[\\/]src[\\/]lib[\\/](?!components[\\/](?:tools|edit)[\\/]|.*\.page-only\.)/;
 
 export default defineConfig({
 	plugins: [
 		uncachedGlobs,
+		// The message functions and locale runtime in src/lib/paraglide, from messages/ (project.inlang/paraglide.config.ts).
+		paraglideVitePlugin({ project: './project.inlang' }),
 		tailwindcss(),
 		// `?enhanced` images: AVIF and WebP at each width, with their size set so nothing shifts as they load.
 		enhancedImages(),
@@ -192,6 +281,7 @@ export default defineConfig({
 		// its 4-core runners, and locally the suites ran no slower with it. Vitest sizes one pool for projects
 		// that run together, so the cap is set here for all of them rather than on the browser projects.
 		maxWorkers: 3,
+		env: { LC_ALL: 'en_US.UTF-8', TZ: TEST_TIME_ZONE },
 		expect: { requireAssertions: true },
 		tags: [
 			{
@@ -210,10 +300,11 @@ export default defineConfig({
 				'src/lib/**/*.{ts,svelte}',
 				'src/routes/**/+*.server.ts',
 				'src/routes/**/+server.ts',
+				'src/hooks.client.ts',
 				'src/hooks.server.ts'
 			],
 			// The tests, their harness (fakes and request builders that only tests import), stories and types, the
-			// generated lexicon types included.
+			// generated lexicon types and Paraglide's generated messages and runtime included.
 			exclude: [
 				'src/lib/server/testing/**',
 				'src/lib/testing/**',
@@ -221,7 +312,8 @@ export default defineConfig({
 				'src/lib/**/*.svelte.{test,spec}.ts',
 				'src/lib/**/*.stories.svelte',
 				'src/lib/**/types.ts',
-				'src/lib/lexicons/**'
+				'src/lib/lexicons/**',
+				'src/lib/paraglide/**'
 			],
 			// CI's pull request comment reads the summary, and json for each changed file's uncovered lines.
 			reporter: ['text', 'html', 'lcov', 'json-summary', 'json'],
@@ -233,7 +325,7 @@ export default defineConfig({
 				test: {
 					name: 'server',
 					environment: 'node',
-					include: ['src/**/*.{test,spec}.ts', 'scripts/**/*.{test,spec}.ts'],
+					include: ['src/**/*.{test,spec}.ts', 'scripts/**/*.{test,spec}.ts', '*.test.ts'],
 					globalSetup: ['./src/lib/server/testing/pglite.setup.ts'],
 					exclude: ['src/**/*.svelte.{test,spec}.ts']
 				}
@@ -278,10 +370,15 @@ export default defineConfig({
 				test: { name: 'docker', environment: 'node', include: ['tests/docker.test.ts'] }
 			},
 			// Each story renders in a browser and fails on an accessibility violation (.storybook/preview.ts).
-			storybookProject('storybook'),
+			storybookProject('storybook', { tags: { exclude: ['tui'] } }),
 			// Every story again at a phone's width, unless it's tagged `desktop-only` (with why beside it). A story
 			// that pins its own width keeps it.
-			storybookProject('storybook-phone', { initialGlobals: phone, tags: { exclude: ['desktop-only'] } })
+			storybookProject('storybook-phone', { initialGlobals: phone, tags: { exclude: ['desktop-only', 'tui'] } }),
+			// The TUI's stories, also checked against their saved screenshots, at each width.
+			// Wide enough for a 160 column widget whole, so its screenshot takes in every column; on a phone, a
+			// screenshot is what the phone shows before it scrolls.
+			tuiProject('storybook-tui', { initialGlobals: wide }),
+			tuiProject('storybook-tui-phone', { initialGlobals: tallPhone })
 		]
 	}
 });

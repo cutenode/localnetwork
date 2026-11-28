@@ -2,7 +2,7 @@ import { XRPCError } from '@atproto/api';
 import { TID } from '@atproto/common-web';
 import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bookingActions, bookingGroup, type BookingRole } from '#lib/bookings.ts';
+import { bookingActions, bookingGroup, type BookingRole } from '#lib/bookings.page-only.ts';
 import { COLLECTION, SPACE_TYPE } from '#lib/nsid.ts';
 import type { PerformerSection, ProjectProfile } from '#lib/types.ts';
 import { RecordValidationError } from '../atproto/lexicons';
@@ -121,6 +121,23 @@ describe('BookingService', () => {
 			['inquiry', LEGACY, 'Free?'],
 			['status', LEGACY, 'Plans changed']
 		]);
+	});
+
+	it('names the language of what each side wrote, and none on records nobody wrote words in', async () => {
+		const space = await open();
+		const promoter = await t.viewer(PROMOTER);
+		await t.bookings.message({ actor: await t.viewer(DJ), space, text: 'Free that night' });
+		await t.bookings.setStatus({ actor: promoter, space, status: 'cancelled' });
+
+		const langs = (repo: string) => t.net.spaceRecordsIn(space, repo).map(({ value }) => [value.$type, value.langs]);
+
+		expect(langs(PROMOTER)).toEqual([
+			[COLLECTION.bookingInquiry, ['en']],
+			[COLLECTION.bookingStatus, undefined]
+		]);
+		expect(langs(DJ)).toEqual([[COLLECTION.bookingMessage, ['en']]]);
+		// The root's record opening the thread says "Thread opened" itself.
+		expect(langs(ROOT)).toEqual([[COLLECTION.bookingStatus, undefined]]);
 	});
 
 	it('opens a thread on the second read of an inquiry the directory failed on the first', async () => {
@@ -814,7 +831,7 @@ describe('BookingService', () => {
 				project: project.uri,
 				show: { title: 'Night' },
 				message: 'Free?',
-				plannerShow: `at://${OUTSIDER}/space/${SPACE_TYPE.planner}/self/${OUTSIDER}/${COLLECTION.plannerShow}/${planned}`,
+				plannerShow: `at:space/${OUTSIDER}/${SPACE_TYPE.planner}/self/${OUTSIDER}/${COLLECTION.plannerShow}/${planned}`,
 				createdAt: new Date().toISOString()
 			}
 		});

@@ -155,7 +155,6 @@ fn a_secret_setting_is_read_from_stdin_and_never_shown() {
     let said = out + &err;
     assert_eq!((code, said.contains("token is set"), said.contains("hunter2")), (0, true, false), "{said}");
     let (_, shown, _) = run(&["plugin", "settings", "echo"], "");
-    // Padded to the longest key: a command's key in the player (`keys.playlist`).
     let words = shown.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(words.contains("token set Token") && !shown.contains("hunter2"), "{shown}");
     let (_, json, _) = run(&["--json", "plugin", "info", "echo"], "");
@@ -198,8 +197,8 @@ fn a_secret_setting_is_read_from_stdin_and_never_shown() {
 /// command line, an empty one, or `--secret` for a setting that isn't one is refused. While
 /// whether one that's set is still set can't be known (its file damaged), it's shown as unknown,
 /// saying why.
-#[hegel::test(test_cases = 6, suppress_health_check = [hegel::HealthCheck::TooSlow])]
-fn a_secret_reads_back_as_last_set_and_is_never_shown(tc: hegel::TestCase) {
+#[hegel::test(test_cases = 6)]
+fn prop_a_secret_reads_back_as_last_set_and_is_never_shown(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let env = with_a_secret();
     let file = env.store.join("secrets/plugins/echo.json");
@@ -360,8 +359,7 @@ fn plugins_are_listed_and_their_settings_kept() {
 
     let settings = env.ok(&["plugin", "settings", "echo"]);
     assert!(crate::support::line(&settings, "greeting ").ends_with("  hello  Greeting (default)"), "{settings}");
-    let key = crate::support::line(&settings, "keys.titles ");
-    assert!(key.ends_with("  not set  List the drive's tracks: its key in the player"), "{settings}");
+    assert!(!settings.contains("keys."), "the player's keys are in keybinds.json: {settings}");
     assert_eq!(
         env.exits(3, &["plugin", "settings", "echo", "greeting", "hi"]).lines().next(),
         Some("• set the echo plugin's greeting to hi")
@@ -627,8 +625,8 @@ fn check_and_doctor_name_the_coverart_plugins_art_fetch() {
 /// those, naming `art fetch` and fixing them by fetching covers for them; `doctor` lists them as
 /// having no artwork and names `art auto` and `art fetch`, or says every track's artwork is there;
 /// and it exits with problems when a track lacks its artwork or a check found a problem.
-#[hegel::test(test_cases = 5, suppress_health_check = [hegel::HealthCheck::TooSlow])]
-fn check_and_doctor_name_the_tracks_whose_artwork_is_gone(tc: hegel::TestCase) {
+#[hegel::test(test_cases = 5)]
+fn prop_check_and_doctor_name_the_tracks_whose_artwork_is_gone(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let env = env();
     let usb = env.volumes.join("USB");

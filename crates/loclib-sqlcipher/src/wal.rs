@@ -25,6 +25,7 @@ const MAGIC_BE: u32 = 0x377f_0683;
 pub struct Committed<'a> {
     /// Latest committed image of each page, by 1-based page number.
     pub pages: IndexMap<u32, &'a [u8]>,
+    /// The database size in pages that the last committed transaction gives.
     pub db_pages: u32,
 }
 
@@ -61,6 +62,9 @@ pub fn committed(wal: &[u8], page_size: usize) -> Result<Option<Committed<'_>>> 
     let seed = checksum(big_endian, &wal[..24], (0, 0));
     if seed != (be32(wal, 24), be32(wal, 28)) {
         return Ok(None);
+    }
+    if be32(wal, 4) != 3_007_000 {
+        return Err(Error::Malformed(format!("the WAL's format version is {}, not SQLite's 3007000", be32(wal, 4))));
     }
     if be32(wal, 8) as usize != page_size {
         return Err(Error::Malformed(format!("the WAL uses {}-byte pages, the database {page_size}", be32(wal, 8))));

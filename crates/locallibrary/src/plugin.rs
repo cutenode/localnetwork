@@ -54,7 +54,7 @@ mod destinations;
 mod events;
 mod exports;
 mod imports;
-mod net;
+pub(crate) mod net;
 mod operations;
 mod panels;
 mod process;
@@ -303,10 +303,6 @@ pub type Notices = Arc<dyn Fn(PluginNotice) + Send + Sync>;
 /// What the switch turning one of a plugin's services on is named with, among its settings:
 /// `services.<name>`.
 pub const SERVICES: &str = "services.";
-
-/// What the player's key for one of a plugin's commands or operations is named with, among its
-/// settings: `keys.<name>`.
-pub const KEYS: &str = "keys.";
 
 impl Default for Options {
     fn default() -> Options {

@@ -14,6 +14,9 @@
 # Playwright
 test-results
 
+# Vitest's copies of a TUI story's screenshot when it doesn't match the saved one
+/.vitest
+
 # Local Network
 /data
 /coverage
@@ -28,3 +31,6 @@ test-results
 
 *storybook.log
 storybook-static
+
+# inlang writes its compile cache next to the project settings.
+project.inlang/cache/

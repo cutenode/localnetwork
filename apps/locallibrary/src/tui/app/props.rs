@@ -58,7 +58,7 @@ fn names(l: &Loaded) -> Vec<(String, usize, bool)> {
 /// tree; every node shown is remembered as itself, titled as its path or category and value, and
 /// lists its own tracks.
 #[hegel::test(test_cases = 100)]
-fn the_tree_opens_reveals_and_remembers_any_node(tc: TestCase) {
+fn prop_the_tree_opens_reveals_and_remembers_any_node(tc: TestCase) {
     let (mut app, _dir) = browsing(&tc);
     let l = app.loaded.as_mut().unwrap();
     let nodes = every_node(l);
@@ -116,7 +116,7 @@ impl SavedNode {
 /// ctrl-u everything and ctrl-w the last word (with the spaces after it), other keys nothing; a
 /// key says it changed the line just when it did.
 #[hegel::test(test_cases = 300)]
-fn a_line_edits_as_its_keys_say(tc: TestCase) {
+fn prop_a_line_edits_as_its_keys_say(tc: TestCase) {
     let mut text: String =
         tc.draw(gs::vecs(gs::sampled_from(&['a', 'b', ' ', '日', '😹'][..])).max_size(8)).into_iter().collect();
     for _ in 0..tc.draw(gs::integers::<usize>().max_value(10)) {
@@ -154,7 +154,7 @@ fn a_line_edits_as_its_keys_say(tc: TestCase) {
 /// meanwhile when one did, else its own message, with where it was when the player's hook saw it;
 /// work that doesn't panic hands back what it made.
 #[hegel::test(test_cases = 50)]
-fn a_caught_panic_says_what_went_wrong(tc: TestCase) {
+fn prop_a_caught_panic_says_what_went_wrong(tc: TestCase) {
     static HOOK: std::sync::Once = std::sync::Once::new();
     // The player's hook, this the UI's thread: the workers' panics are noted.
     HOOK.call_once(super::super::on_panic);
@@ -187,12 +187,11 @@ fn a_caught_panic_says_what_went_wrong(tc: TestCase) {
     }
 }
 
-/// The help and the log scroll with the arrows, j and k, the page keys, space and the wheel (never
-/// above the top, nor once drawn past the end), and any other key or a click puts them away; each
-/// opens at its top. The log
-/// keeps the last 200 messages.
+/// The help and the messages scroll with the arrows, j and k, the page keys, space and the wheel
+/// (never above the top, nor once drawn past the end), esc or a click puts them away and any other
+/// key leaves them be; each opens at its top. The log keeps the last 200 messages.
 #[hegel::test(test_cases = 50)]
-fn the_help_and_the_log_scroll_and_close(tc: TestCase) {
+fn prop_the_help_and_the_log_scroll_and_close(tc: TestCase) {
     let (mut app, _dir) = blank(View::Library);
     let n = tc.draw(gs::integers::<usize>().max_value(230));
     for i in 0..n {
@@ -211,7 +210,7 @@ fn the_help_and_the_log_scroll_and_close(tc: TestCase) {
         (KeyCode::PageDown, Some(10)),
         (KeyCode::Char(' '), Some(10)),
         (KeyCode::Esc, None),
-        (KeyCode::Char('x'), None),
+        (KeyCode::Char('x'), Some(0)),
     ];
     let clicks = [
         (MouseEventKind::ScrollUp, Some(-3)),
@@ -224,7 +223,11 @@ fn the_help_and_the_log_scroll_and_close(tc: TestCase) {
     let (mut scroll, mut next_help): (Option<(bool, u16)>, bool) = (None, tc.draw(gs::booleans()));
     for step in 0..tc.draw(gs::integers::<usize>().min_value(14).max_value(40)) {
         let Some((help, at)) = scroll else {
-            press(&mut app, if next_help { "?" } else { "!" });
+            if next_help {
+                press(&mut app, "?");
+            } else {
+                app.perform(Act::Messages, None);
+            }
             scroll = Some((next_help, 0));
             next_help = !next_help;
             continue;
@@ -266,11 +269,12 @@ fn the_help_and_the_log_scroll_and_close(tc: TestCase) {
     assert_eq!(app.log.front().map(|(m, ..)| m.clone()), Some(format!("message {}", total - LOG)));
 }
 
-/// Quitting (q, ctrl-c, ctrl-q, or the terminal going) quits at once with nothing under way,
-/// stops a plan (which only reads), but waits for a write to finish, saying so once; esc then
-/// stays. Once the write is done, the player quits.
+/// Quitting (the palette's quit, ctrl-c, ctrl-q, or the terminal going) quits at once with nothing
+/// under way, stops a plan (which only reads), but waits for a write to finish, saying so once; esc
+/// then stays. Once the write is done, the player quits. Asked by a key or the palette with a job
+/// under way, it asks first, and that's answered yes here.
 #[hegel::test(test_cases = 100)]
-fn quitting_waits_for_a_write_and_only_a_write(tc: TestCase) {
+fn prop_quitting_waits_for_a_write_and_only_a_write(tc: TestCase) {
     let (mut app, _dir) = app_with(library());
     let root = app.loaded.as_ref().unwrap().root().to_path_buf();
     let writing = tc.draw(gs::optional(gs::booleans()));
@@ -281,13 +285,29 @@ fn quitting_waits_for_a_write_and_only_a_write(tc: TestCase) {
     }
     let (mut waiting, mut armed) = (false, 0);
     for _ in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(8)) {
+        let asked = |app: &mut App| {
+            let asking = matches!(&app.modal, Some(Modal::Ask(q, _)) if q.ends_with("quit anyway?"));
+            assert_eq!(asking, app.job.is_some() && !waiting, "asked with a job under way, once");
+            if asking {
+                press(app, "y");
+            }
+        };
         match tc.draw(gs::integers::<u8>().max_value(4)) {
-            0 => press(&mut app, "Q"),
-            1 => app.on_key(key_of(KeyCode::Char('c'), true)),
-            2 => app.on_key(key_of(KeyCode::Char('q'), true)),
+            0 => {
+                app.perform(Act::Quit, None);
+                asked(&mut app);
+            }
+            1 => {
+                app.on_key(key_of(KeyCode::Char('c'), true));
+                asked(&mut app);
+            }
+            2 => {
+                app.on_key(key_of(KeyCode::Char('q'), true));
+                asked(&mut app);
+            }
             3 => app.request_quit(),
             _ => {
-                press(&mut app, "\u{1b}");
+                esc_and_yes(&mut app);
                 if waiting {
                     waiting = false;
                     assert_eq!(last_message(&app), "staying: not quitting after the write");
@@ -360,8 +380,8 @@ fn snapshot(i: usize) -> SnapshotInfo {
 /// what's shown as out of date, said once, and coming back has it read again; a file check lists
 /// the missing files under Problems; My Tags, sets and an offer to replay land on their drive;
 /// the outputs listed land in the list they were listed for, while it's open.
-#[hegel::test(test_cases = 30, suppress_health_check = [hegel::HealthCheck::TooSlow])]
-fn background_results_land_where_they_belong(tc: TestCase) {
+#[hegel::test(test_cases = 30)]
+fn prop_background_results_land_where_they_belong(tc: TestCase) {
     let (mut app, _dir) = app_with(library());
     let (root, mut generation, n) = {
         let l = app.loaded.as_ref().unwrap();
@@ -645,7 +665,7 @@ fn background_results_land_where_they_belong(tc: TestCase) {
 /// same drive carries on with the queue where it was: the tracks around the one it was on, in
 /// play order, from that one, at the time it was at (to 15 seconds).
 #[hegel::test(test_cases = 30)]
-fn the_next_run_carries_on_with_the_queue(tc: TestCase) {
+fn prop_the_next_run_carries_on_with_the_queue(tc: TestCase) {
     let mut lib = library();
     lib.tracks = any_tracks(&tc, 6);
     let (mut app, _dir) = app_with(lib);
@@ -760,9 +780,13 @@ fn the_next_run_carries_on_with_the_queue(tc: TestCase) {
     assert_eq!(from.as_millis() as u64, at.as_millis() as u64 / 15_000 * 15_000);
 }
 
-/// The keys of playing through the queue, as the library takes them.
-const PLAY_KEYS: &[&str] =
-    &[" ", " ", "n", "n", "p", "x", "s", "r", "S", "A", "c", "f", "\n", "j", "k", "o", "<right>"];
+/// The keys of playing through the queue, as the library takes them, and the commands chosen in
+/// the palette (`:` and a name) for those with no key.
+#[rustfmt::skip]
+const PLAY_KEYS: &[&str] = &[
+    " ", " ", "n", "n", "p", ":stop", ":shuffle", ":repeat", ":single", ":auto cue", "c", "h", "f", "\n", "j", "k",
+    ":go to playing", "<right>",
+];
 
 /// Playing a queue of short tracks (at two sample rates; some with no audio in them, some
 /// whose file has gone) with the player's keys as time passes, while its output goes away (and
@@ -770,8 +794,8 @@ const PLAY_KEYS: &[&str] =
 /// queue next full screen, the crate to play, a recorded set played on its own, and the drive let
 /// go of: the queue stays whole and in play order, what plays is the queue's (or the set), and
 /// each says what it does.
-#[hegel::test(test_cases = 12, suppress_health_check = [hegel::HealthCheck::TooSlow])]
-fn the_queue_plays_on_through_what_goes_wrong(tc: TestCase) {
+#[hegel::test(test_cases = 12)]
+fn prop_the_queue_plays_on_through_what_goes_wrong(tc: TestCase) {
     let n = tc.draw(gs::integers::<usize>().min_value(2).max_value(4));
     let files: Vec<(u32, usize)> = (0..n)
         .map(|_| {
@@ -989,8 +1013,8 @@ fn the_queue_plays_on_through_what_goes_wrong(tc: TestCase) {
                         list: || Ok((Vec::new(), None)),
                         open: |_| anyhow::bail!("no outputs"),
                     };
-                    // (At the end of the queue, with nothing to go round to, n just stops.)
-                    let next = app.queue.pos + 1 < app.queue.order.len() || app.repeat != Repeat::Off;
+                    // (With nothing up next, no pick and nothing to go round to, n just stops.)
+                    let next = app.next_up(false).is_some();
                     let before = said(&app, "can't play: no outputs");
                     press(&mut app, "n");
                     output_opened(&mut app);
@@ -1042,8 +1066,13 @@ fn the_queue_plays_on_through_what_goes_wrong(tc: TestCase) {
                 assert_eq!(app.next_pick.selected(), Some(0), "the best match picked");
             }
             6 => {
+                // Letting go of the drive leaves nothing of it open; a track on another drive (step 8's) plays on.
+                let elsewhere = app.now.as_ref().filter(|n| !n.root.starts_with(&root)).map(|n| n.id);
                 app.let_go_of(&root);
-                assert!(app.now.is_none() && app.upcoming.is_none(), "nothing left open on the drive");
+                let on = |p: &Path| p.starts_with(&root);
+                assert!(!app.now.as_ref().is_some_and(|n| on(&n.root)), "nothing left open on the drive");
+                assert!(!app.upcoming.as_ref().is_some_and(|u| on(&u.now.root)), "nothing up next on the drive");
+                assert_eq!(app.now.as_ref().map(|n| n.id), elsewhere, "another drive's track plays on");
             }
             7 => {
                 let set = root.join("Contents/1.wav");
@@ -1138,12 +1167,24 @@ fn the_queue_plays_on_through_what_goes_wrong(tc: TestCase) {
             11 => {
                 // Found from a search that hides it: the list goes back to all its tracks.
                 press(&mut app, "/zzz\n");
-                let playing = app.now.as_ref().filter(|_| app.playing_queue()).map(|n| n.track.file_path.clone());
-                press(&mut app, "o");
-                if let Some(p) = playing {
-                    let l = app.loaded.as_ref().unwrap();
-                    assert!(app.query.is_empty(), "the search cleared to show it");
-                    assert_eq!(app.selected_track().map(|i| l.library.tracks[i].file_path.clone()), Some(p));
+                // Chosen in :, whose enter catches up with the queue first, as every key does.
+                app.follow_queue();
+                let playing = app
+                    .now
+                    .as_ref()
+                    .filter(|_| app.playing_queue())
+                    .map(|n| (n.root.clone(), n.track.file_path.clone()));
+                app.perform(Act::GoTo, None);
+                // Only a track on the drive open is in its list to go to; one on another drive (step 8's)
+                // leaves the search as it was.
+                match playing {
+                    Some((on, p)) if on == root => {
+                        let l = app.loaded.as_ref().unwrap();
+                        assert!(app.query.is_empty(), "the search cleared to show it");
+                        assert_eq!(app.selected_track().map(|i| l.library.tracks[i].file_path.clone()), Some(p));
+                    }
+                    Some(_) => assert_eq!(app.query, "zzz", "another drive's track leaves the search"),
+                    None => {}
                 }
                 app.view = View::Library;
             }
@@ -1153,19 +1194,36 @@ fn the_queue_plays_on_through_what_goes_wrong(tc: TestCase) {
                 let matched = app.now.as_ref().and_then(|n| n.matches.as_ref()).map_or(0, |m| m.items.len());
                 let queued = app.deck_layout && app.playing_queue() && picked.is_some_and(|p| p < matched);
                 let set = app.now.is_some() && !app.playing_queue();
-                if key == "<right>" {
-                    app.on_key(key_of(KeyCode::Right, false));
-                } else {
-                    press(&mut app, key);
+                let command = match key {
+                    ":stop" => Some(Act::Stop),
+                    ":shuffle" => Some(Act::Shuffle),
+                    ":repeat" => Some(Act::Repeat),
+                    ":single" => Some(Act::Single),
+                    ":auto cue" => Some(Act::AutoCue),
+                    ":go to playing" => Some(Act::GoTo),
+                    _ => None,
+                };
+                // The palette opens with nothing else taking the keys.
+                let free = !app.input_taken();
+                match command {
+                    Some(act) if free => {
+                        // As the palette's enter does, catching up with the queue first.
+                        app.follow_queue();
+                        app.perform(act, None);
+                    }
+                    Some(_) => {}
+                    None if key == "<right>" => app.on_key(key_of(KeyCode::Right, false)),
+                    None => press(&mut app, key),
                 }
                 match key {
-                    "x" => assert!(app.now.is_none(), "x stops"),
+                    _ if command.is_some() && !free => {}
+                    ":stop" => assert!(app.now.is_none(), "stop stops"),
                     "\n" if queued => {
                         assert!(last_message(&app).starts_with("next: "), "full screen, enter queues the pick");
                         assert!(matches!(app.next_up(true), Some(Next::Pick(..))), "to play next");
                     }
-                    "o" if set => assert_eq!(app.view, View::Mixes, "a set is shown with the mixes"),
-                    "o" if app.now.is_some() && app.loaded.as_ref().is_some_and(|l| l.root() == root) => {
+                    ":go to playing" if set => assert_eq!(app.view, View::Mixes, "a set is shown with the mixes"),
+                    ":go to playing" if app.now.is_some() && app.loaded.as_ref().is_some_and(|l| l.root() == root) => {
                         let now = app.now.as_ref().unwrap().track.file_path.clone();
                         let l = app.loaded.as_ref().unwrap();
                         assert_eq!(app.selected_track().map(|i| l.library.tracks[i].file_path.clone()), Some(now));
@@ -1213,7 +1271,7 @@ enum Away {
 /// job under way, the errors shown, the offer to replay edits, what's typed in the search; then,
 /// pressed twice, the marks (the first press says what the second does).
 #[hegel::test(test_cases = 200)]
-fn esc_puts_away_one_thing_at_a_time(tc: TestCase) {
+fn prop_esc_puts_away_one_thing_at_a_time(tc: TestCase) {
     let (mut app, _dir) = app_with(library());
     let root = app.loaded.as_ref().unwrap().root().to_path_buf();
     let mut left: Vec<Away> = Vec::new();
@@ -1265,7 +1323,7 @@ fn esc_puts_away_one_thing_at_a_time(tc: TestCase) {
         return;
     }
     for what in left {
-        press(&mut app, "\u{1b}");
+        esc_and_yes(&mut app);
         match what {
             Away::Waiting => {
                 assert!(!app.quit_after_write && last_message(&app) == "staying: not quitting after the write");
@@ -1302,7 +1360,7 @@ fn esc_puts_away_one_thing_at_a_time(tc: TestCase) {
 /// rests once
 /// nothing is.
 #[hegel::test(test_cases = 100)]
-fn the_screen_moves_only_while_something_does(tc: TestCase) {
+fn prop_the_screen_moves_only_while_something_does(tc: TestCase) {
     let (mut app, _dir) = app_with(library());
     wait(&mut app, |a| a.loading.is_none());
     assert!(!app.animating(), "at rest");
@@ -1364,7 +1422,7 @@ const FILTER_WORDS: &[&str] = &[
 /// them; a filter that doesn't read (or names a playlist there isn't) says why, and enter says so
 /// too. The arrows and page keys move through the list as it's typed.
 #[hegel::test(test_cases = 100)]
-fn the_search_box_filters_as_the_library_does(tc: TestCase) {
+fn prop_the_search_box_filters_as_the_library_does(tc: TestCase) {
     let words: Vec<&str> = tc.draw(gs::vecs(gs::sampled_from(FILTER_WORDS)).min_size(1).max_size(3));
     let query = words.join(" ");
     // With no drive open there's nothing to search.
@@ -1452,8 +1510,8 @@ fn searched_as_the_library_does(app: &mut App, query: &str, enter: bool) {
 
 /// On a big library, the search box waits for typing to pause before narrowing the list (enter
 /// doesn't wait), then shows what it would have at once.
-#[hegel::test(test_cases = 5, suppress_health_check = [hegel::HealthCheck::TooSlow])]
-fn a_big_library_search_waits_for_a_pause(tc: TestCase) {
+#[hegel::test(test_cases = 5)]
+fn prop_a_big_library_search_waits_for_a_pause(tc: TestCase) {
     let n = TYPE_AHEAD as u32 + 1;
     let tracks = (1..=n).map(|id| track(id, &format!("Artist {}", id % 50), &format!("Title {id}"))).collect();
     let (mut app, _dir) = app_with(Library { tracks, ..Default::default() });
@@ -1482,7 +1540,7 @@ fn a_big_library_search_waits_for_a_pause(tc: TestCase) {
 /// mood); what mixes into it, or why nothing is listed; and the playlists it's in, the last line
 /// saying how many more.
 #[hegel::test(test_cases = 100)]
-fn the_player_says_what_it_knows_of_the_track(tc: TestCase) {
+fn prop_the_player_says_what_it_knows_of_the_track(tc: TestCase) {
     use locallibrary::anlz::{Mood, Phrase, SongStructure};
     let n = tc.draw(gs::integers::<u32>().max_value(64));
     let mut beats = grid(0, 120.0, n);
@@ -1550,11 +1608,11 @@ fn the_player_says_what_it_knows_of_the_track(tc: TestCase) {
     let pos = tc.draw(gs::integers::<u64>().max_value(40_000));
     app.resume = Some(Duration::from_millis(pos));
     app.deck_layout = true;
-    // In any of the visualisers, which v goes round.
+    // In any of the visualisers, which the next visualiser (in :) goes round.
     let vis = [Vis::Bars, Vis::Mirror, Vis::Scope, Vis::Deck];
     let turns = tc.draw(gs::integers::<usize>().max_value(5));
     for _ in 0..turns {
-        press(&mut app, "v");
+        app.perform(Act::Visualiser, None);
     }
     assert_eq!(app.vis, vis[turns % 4]);
     let s = super::super::ui::screen(&mut app, 220, 60);
@@ -1634,13 +1692,18 @@ fn the_player_says_what_it_knows_of_the_track(tc: TestCase) {
 /// click opens the actions menu, whose rows are chosen by a click and which a click outside closes;
 /// the outputs listed close at a click.
 #[hegel::test(test_cases = 40)]
-fn a_click_does_what_it_points_at(tc: TestCase) {
+fn prop_a_click_does_what_it_points_at(tc: TestCase) {
     let (mut app, _dir) = playing(TrackAnalysis::default());
     app.show_crate = true;
     let paths: Vec<String> = app.loaded.as_ref().unwrap().library.tracks.iter().map(|t| t.file_path.clone()).collect();
     let root = app.loaded.as_ref().unwrap().root().to_path_buf();
     app.add_to_crate(&root, &paths);
-    let draw = |app: &mut App| super::super::ui::screen(app, 160, 40);
+    // The clicks need only where things were drawn, so a frame goes to one terminal kept for the case, without the
+    // screen's text, at the smallest size that has every target: drawing is most of a case's time.
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 32)).unwrap();
+    let mut draw = |app: &mut App| {
+        terminal.draw(|f| super::super::ui::draw(f, app)).unwrap();
+    };
     let mut info = Device::open(&root).unwrap().info();
     info.name = Some("TEST".into());
     app.drives = vec![info.clone(), DeviceInfo { root: root.join("OTHER"), name: Some("OTHER".into()), ..info }];
@@ -1684,8 +1747,8 @@ fn a_click_does_what_it_points_at(tc: TestCase) {
                 let k = tc.draw(gs::integers::<usize>().max_value(rows.len() - 1));
                 mouse(&mut app, LEFT, (r.x + 2, r.y + 1 + 2 * k as u16 + tc.draw(gs::integers::<u16>().max_value(1))));
                 assert_eq!(app.drive_row(&rows), Some(k), "the row clicked");
-                // R there reads the drives again (not here: the tests' player looks at none).
-                press(&mut app, "R");
+                // F5 there reads the drives again (not here: the tests' player looks at none).
+                app.on_key(key_of(KeyCode::F(5), false));
                 assert!(!app.status_loading);
             }
             10 => {
@@ -1710,10 +1773,11 @@ fn a_click_does_what_it_points_at(tc: TestCase) {
                 let m = app.areas.menu;
                 mouse(&mut app, LEFT, (m.x + 2, m.y + m.height - 1));
                 assert!(matches!(app.modal, Some(Modal::Menu(_))), "still open");
-                // A question takes no clicks.
-                app.modal = Some(Modal::Ask("Sure?".into(), Box::new(|_: &mut App| {})));
-                mouse(&mut app, LEFT, (1, 1));
-                assert!(matches!(app.modal, Some(Modal::Ask(..))), "a question waits for y or n");
+                // A click outside a question puts it away, answering nothing.
+                app.modal = Some(Modal::Ask("Sure?".into(), Box::new(|app: &mut App| app.toast("yes", Level::Info))));
+                draw(&mut app);
+                mouse(&mut app, LEFT, (0, 0));
+                assert!(app.modal.is_none() && last_message(&app) != "yes", "a click outside answers nothing");
             }
             12 => {
                 // A view by name; leaving the library puts the search away.
@@ -1856,7 +1920,7 @@ fn a_click_does_what_it_points_at(tc: TestCase) {
 /// staying in the crate), or in the tree, plans deleting the playlist; saving the crate asks what
 /// to call it and clearing it asks first, each saying why not when the crate has nothing.
 #[hegel::test(test_cases = 60)]
-fn the_marks_and_the_crate_answer_to_their_keys(tc: TestCase) {
+fn prop_the_marks_and_the_crate_answer_to_their_keys(tc: TestCase) {
     use std::collections::BTreeSet;
     let (mut app, _dir) = app_with(library());
     app.show_crate = true;
@@ -2001,7 +2065,7 @@ fn the_marks_and_the_crate_answer_to_their_keys(tc: TestCase) {
 /// read, with any opened ahead after it (not those before it); one that panics is said as its
 /// failure, with nothing read for it.
 #[hegel::test(test_cases = 60)]
-fn only_the_latest_start_is_opened(tc: TestCase) {
+fn prop_only_the_latest_start_is_opened(tc: TestCase) {
     let (tx, rx) = channel();
     let mut opener = Opener::default();
     let read = Arc::new(Mutex::new(Vec::new()));
@@ -2052,21 +2116,23 @@ fn only_the_latest_start_is_opened(tc: TestCase) {
     assert!(rx.recv_timeout(Duration::from_millis(10)).is_err(), "nothing more");
 }
 
-/// What the store holds shows where it's asked for: R in the Drives view's snapshots lists every library's
+/// What the store holds shows where it's asked for: f5 in the Drives view's snapshots lists every library's
 /// snapshots, and enter on one asks which playlist to bring back from it; the drive list arriving
 /// with no drive open opens the one open last time when it's there, else the library there is on
 /// it (by name), a library row no longer listed isn't selected any more, and a read of the list
 /// asked for meanwhile is made.
-#[hegel::test(test_cases = 6, suppress_health_check = [hegel::HealthCheck::TooSlow])]
-fn the_store_shows_in_the_drives_and_snapshots_views(tc: TestCase) {
+#[hegel::test(test_cases = 6)]
+fn prop_the_store_shows_in_the_drives_and_snapshots_views(tc: TestCase) {
     use super::super::drives::DriveRow;
     use super::super::screens::Fixture;
     let Fixture { _dir, mut app, .. } = super::super::props::walk_fixture();
-    app.on_key(key_of(KeyCode::Char('g'), false));
-    app.on_key(key_of(KeyCode::Char('d'), false));
+    // The Drives view, then its snapshots: tab past the drive's details.
     app.on_key(key_of(KeyCode::Char('3'), false));
+    app.on_key(key_of(KeyCode::Tab, false));
+    app.on_key(key_of(KeyCode::Tab, false));
+    assert_eq!((app.view, app.drive_pane), (View::Drives, DrivePane::Snapshots));
     app.history = None;
-    app.on_key(KeyEvent::new(KeyCode::Char('R'), KeyModifiers::SHIFT));
+    app.on_key(key_of(KeyCode::F(5), false));
     wait(&mut app, |a| a.history.is_some());
     let store = locallibrary::Store::open(&app.store_root).unwrap();
     let want: usize = (store.libraries().unwrap().iter())
@@ -2115,7 +2181,7 @@ fn the_store_shows_in_the_drives_and_snapshots_views(tc: TestCase) {
 /// once before the first comes back, and shift-tab goes back the way it came; the Prepare view
 /// has one pane, so tab leaves it as it is.
 #[hegel::test(test_cases = 40)]
-fn tab_goes_round_the_panes_there_are(tc: TestCase) {
+fn prop_tab_goes_round_the_panes_there_are(tc: TestCase) {
     let (mut app, _dir) = app_with(library());
     let back = KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT);
     (app.show_details, app.show_crate) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()));
@@ -2162,8 +2228,8 @@ fn bytes_of(app: &App, i: usize) -> Option<i64> {
 /// those without one last; a filter naming it keeps exactly the tracks whose value matches. The
 /// column is kept in what's saved for the next run, which shows it again, and once hidden it
 /// isn't.
-#[hegel::test(test_cases = 8, suppress_health_check = [hegel::HealthCheck::TooSlow])]
-fn an_analyzers_column_shows_sorts_filters_and_is_kept(tc: TestCase) {
+#[hegel::test(test_cases = 8)]
+fn prop_an_analyzers_column_shows_sorts_filters_and_is_kept(tc: TestCase) {
     plugins_once();
     let drive = plugged();
     let mut app = app_on(&drive.0);
@@ -2312,7 +2378,7 @@ fn field_text(v: &locallibrary::fields::FieldValue) -> std::string::String {
 /// the tracks go by its values as the library orders them, those without one to show (none, or
 /// null) last.
 #[hegel::test(test_cases = 60)]
-fn plugins_fields_of_every_kind_show_and_sort(tc: TestCase) {
+fn prop_plugins_fields_of_every_kind_show_and_sort(tc: TestCase) {
     let mut lib = library();
     lib.tracks = any_tracks(&tc, 8);
     let ids: Vec<u32> = lib.tracks.iter().map(|t| t.id).collect();
@@ -2420,12 +2486,12 @@ fn prop_the_ways_of_mixing_in_take_turns(tc: TestCase) {
     }
 }
 
-/// Picks play in the order they're queued (`q n` puts its block at the front of those still to
-/// play, `q a` and `a` at the end), before the list they were started from, whatever shuffle,
+/// Picks play in the order they're queued (`q` puts its block at the front of those still to
+/// play, `a` at the end), before the list they were started from, whatever shuffle,
 /// repeat and new lists happen meanwhile. The list's play order stays a permutation of its tracks,
 /// the queue holds each track once, and played picks stay in it.
 #[hegel::test(test_cases = 150)]
-fn picks_play_in_the_order_picked(tc: TestCase) {
+fn prop_picks_play_in_the_order_picked(tc: TestCase) {
     let (mut app, _dir) = app_with(library());
     let n = app.visible.len();
     // The picks still to play, by file path, in the order they play.
@@ -2451,14 +2517,14 @@ fn picks_play_in_the_order_picked(tc: TestCase) {
                 } else {
                     vec![path(&app, ks[0])]
                 };
-                match tc.draw(gs::integers::<u8>().max_value(2)) {
+                match tc.draw(gs::integers::<u8>().max_value(1)) {
                     0 => {
-                        press(&mut app, "qn");
+                        press(&mut app, "q");
                         model.retain(|p| !block.contains(p));
                         model.splice(0..0, block);
                     }
-                    k => {
-                        press(&mut app, if k == 1 { "qa" } else { "a" });
+                    _ => {
+                        press(&mut app, "a");
                         for p in block {
                             if !model.contains(&p) {
                                 model.push(p);
@@ -2467,8 +2533,8 @@ fn picks_play_in_the_order_picked(tc: TestCase) {
                     }
                 }
             }
-            3 => press(&mut app, "s"),
-            4 => press(&mut app, "r"),
+            3 => app.perform(Act::Shuffle, None),
+            4 => app.perform(Act::Repeat, None),
             5 => {
                 // A new list started: only what plays after the picks changes.
                 app.track_state.select(Some(tc.draw(gs::integers::<usize>().max_value(n - 1))));
