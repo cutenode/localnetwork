@@ -63,8 +63,14 @@ package name counts as 1, so a new crate takes `Budget-Raise: deps/locallibrary 
 Widening an allowance or dropping a metric takes a trailer naming it too (`+0` will do), which the
 `budgets` job checks with `tools/budgets/cli.ts raises`.
 
-Until 2026-11-30, a `budget-raise: <metric>: <why>` line in the pull request's body still allows any
-growth, for pull requests opened before trailers. Rerun the job after editing the body.
+A `Budget-Raise: <metric> +<amount>: <why>` line in the pull request's body counts the same as a
+trailer, with no end date: the budget jobs and the merge queue read the body from the API when they
+run. So after a budget-only failure, add the line the failure names to the body and use "Re-run
+failed jobs", which reruns only the budget jobs, with no push. A trailer keeps the raise in the
+history, and a body line keeps it only in the pull request.
+
+Until 2026-11-30, a `budget-raise: <metric>: <why>` line with no amount still allows any growth, for
+pull requests opened before trailers. From 2026-12-01 only the form with an amount counts.
 
 To run the check yourself, download a run's measurements and its base's:
 

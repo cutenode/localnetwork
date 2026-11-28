@@ -154,9 +154,17 @@ const pinned = ({ name, pin }: Tool, root: string): { version: string } | { prob
 		: { version };
 };
 
+// The version a tool's probe prints: its first x.y.z.
+const versionOf = (probe: Command, env: NodeJS.ProcessEnv) =>
+	/\d+\.\d+\.\d+/.exec(run(probe, env).stdout)?.[0] ?? 'unknown';
+
+/** Each tool `script` needs, with its version, which a step's pass depends on too (inputs.ts). */
+export const versions = (script: string, env: NodeJS.ProcessEnv): string[] =>
+	(tools.get(script) ?? []).map(({ name, probe }) => `${name} ${versionOf(probe, env)}`);
+
 // A tool that runs but isn't the version CI pins, where its findings change between versions.
 const drift = ({ name, probe, pin, drift: warns }: Tool, version: string, env: NodeJS.ProcessEnv): string[] => {
-	const local = warns ? (/\d+\.\d+\.\d+/.exec(run(probe, env).stdout)?.[0] ?? 'unknown') : version;
+	const local = warns ? versionOf(probe, env) : version;
 
 	return local === version ? [] : [`${name} ${local} isn't CI's ${version} (${pin?.[0]}), so its findings can differ`];
 };

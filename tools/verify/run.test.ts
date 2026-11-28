@@ -10,6 +10,9 @@ const dir = mkdtempSync(join(tmpdir(), 'verify-run-'));
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
+// A scratch folder for the passes, so each run starts from none.
+process.env.VERIFY_PASSES = join(dir, 'passes');
+
 const marker = join(dir, 'ran');
 
 describe('verify', () => {

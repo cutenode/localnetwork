@@ -1,35 +1,11 @@
 // `pnpm verify:changed`: the verify scripts for what the branch and the working tree change, picked
 // as ci.yml's changes job picks CI's jobs: a script runs when one of its filters selects a changed file.
 import { spawnSync } from 'node:child_process';
-import { filterPaths, selected } from '../budgets/baseline.ts';
-import { type Verdict, steps, verify } from './run.ts';
-
-/** ci.yml's text job (typos and lychee, which verify:repo runs) has no filter: it runs on every change. */
-export const EVERY_CHANGE = 'every change';
-
-// The root verify's own steps, which the repo checks' policy and knip jobs run too. Each app's filter
-// stands in for its `pnpm -r`.
-const ROOT_STEPS = [...steps]
-	.flatMap(([script, commands]) => (script === 'verify' ? commands : []))
-	.filter((command) => !command.startsWith('pnpm -r '));
-
-const SCRIPTS = {
-	'pnpm -C apps/web verify': ['web'],
-	'pnpm -C apps/localtoolbox verify': ['localtoolbox'],
-	'pnpm -C packages/atstore verify': ['atstore'],
-	...Object.fromEntries(ROOT_STEPS.map((command) => [command, ['repo_checks']])),
-	// The workspace, the crates' READMEs (their doctests), the docs its tests read, and what dist plans from.
-	'pnpm verify:rust': ['locallibrary', 'locallibrary_readmes', 'locallibrary_md', 'locallibrary_dist'],
-	// Every change, which takes in repo_checks' files and repo_checks_md's.
-	'pnpm verify:repo': [EVERY_CHANGE]
-};
+import { selected } from '../budgets/baseline.ts';
+import { type Verdict, verify } from './run.ts';
+import { SCRIPTS, type Scripts, paths } from './scripts.ts';
 
 type Changed = { files: string[] } | { problem: string };
-
-/** Each script, with the filters that pick it. */
-type Scripts = Record<string, string[]>;
-
-const paths = (filter: string): string[] => (filter === EVERY_CHANGE ? ['**'] : filterPaths(filter));
 
 /** The scripts `files` call for, each with the first file that picked it. */
 export const picks = (files: string[], scripts: Scripts = SCRIPTS) =>

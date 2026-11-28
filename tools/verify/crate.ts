@@ -1,7 +1,8 @@
 // `pnpm verify:rust --package <crate>`: one crate's format, clippy and tests, with the workspace's
 // cargo shear and `pnpm policy`, so writing a plugin doesn't mean building the CLI and the player.
 // It ends by listing what the full `pnpm verify:rust` adds.
-import { type Verdict, steps as scripts, verify } from './run.ts';
+import { type Verdict, verify } from './run.ts';
+import { steps as scripts } from './scripts.ts';
 import { CRATE } from './tools.ts';
 
 /** The steps that check `crate` alone. */
