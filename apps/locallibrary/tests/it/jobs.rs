@@ -476,23 +476,34 @@ fn setup_names_drives_and_starts_the_library() {
     assert_eq!(group["drives"], json!(["Main", "Backup"]), "both drives are in Home");
 }
 
-/// A drive setup can't save into the library (its own library changed since) is named with the
-/// command that adds it, as a shell reads it back.
+/// A drive setup can't save into the library because it's behind the primary (the primary moved
+/// on after it was synced) is named with the sync that brings it up to date, by mount path and as
+/// a shell reads it back; and that command, run as printed, does.
 #[test]
 fn setup_names_the_sync_that_adds_a_drive_it_couldnt_save() {
     let env = Env::new();
     let main = demo_drive(&env.volumes, "REKORDBOX");
     let other = env.volumes.join("DJ's $USB");
-    copy_dir(&main, &other);
-    for (root, only) in [(&main, "Only on main"), (&other, "Only on the other")] {
-        let mut ed = rekordbox_pdb::PdbEditor::from_file(root.join(PDB)).unwrap();
-        ed.create_playlist(only, 0, false).unwrap();
-        ed.save(root.join(PDB)).unwrap();
-    }
-    let (out, err, code) = env.run(&["--yes", "setup", "--library", "Home", "--primary", path(&main)]);
+    std::fs::create_dir(&other).unwrap();
+    let (out, err, code) = env.run(&["--yes", "playlist", "new", path(&main), "Friday"]);
     assert_eq!(code, 0, "{out}\n{err}");
-    let sync = locallibrary::command_line::locallibrary(&["sync", "REKORDBOX", "DJ's $USB"]);
+    let (out, err, code) = env.run(&["--yes", "sync", "--from", path(&main), path(&other)]);
+    assert_eq!(code, 0, "{out}\n{err}");
+    let (out, err, code) = env.run(&["--yes", "playlist", "new", path(&main), "Saturday"]);
+    assert_eq!(code, 0, "{out}\n{err}");
+    let setup = ["--yes", "setup", path(&main), path(&other), "--library", "Home", "--primary", path(&main)];
+    let (out, err, code) = env.run(&setup);
+    assert_eq!(code, 0, "{out}\n{err}");
+    // By where each is mounted, as setup reads them.
+    let (main, other) = (dunce_canonicalize(&main), dunce_canonicalize(&other));
+    let sync = locallibrary::command_line::locallibrary(&["sync", path(&main), path(&other)]);
     assert!(out.contains(&format!("`{sync}` brings it up to date and adds it")), "{out}\n{err}");
+    let words = shlex::split(&sync).unwrap();
+    let args: Vec<&str> = words[1..].iter().map(String::as_str).collect();
+    let (out, err, code) = env.run(&[&["--yes"], &args[..]].concat());
+    assert_eq!(code, 0, "{sync}: {out}\n{err}");
+    let (lists, _, _) = env.run(&["playlist", "ls", path(&other)]);
+    assert!(lists.contains("Saturday"), "{lists}");
 }
 
 /// Regression: setup took the first drive a name matched, so with two drives answering to

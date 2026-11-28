@@ -673,7 +673,13 @@ fn prop_a_drive_compared_with_the_first_says_how_they_differ(tc: hegel::TestCase
     let sync = Fix::Host(HostAction::Sync(DriveAction { drive: "Backup".into() }));
     let newer = matches!(relation, Relation::LeftNewer | Relation::RightNewer);
     assert_eq!(fix.as_ref(), newer.then_some(&sync), "{relation:?}");
-    assert_eq!(message.contains("`locallibrary sync /Volumes/Main /Volumes/Backup`"), newer, "{message}");
+    // A guess is taken only when the command says so.
+    let guess = match compare::compare(&first, &other).confidence {
+        compare::Confidence::Low => " --allow-guess",
+        _ => "",
+    };
+    let named = format!("`locallibrary sync /Volumes/Main /Volumes/Backup{guess}`");
+    assert_eq!(message.contains(&named), newer, "{message}");
     assert!(message.contains("Main"), "{message}");
     let phrase = match relation {
         Relation::Identical => "same library as Main",

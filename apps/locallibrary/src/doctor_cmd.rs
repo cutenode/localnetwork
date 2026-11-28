@@ -240,7 +240,7 @@ pub(crate) fn reason(r: DuplicateReason) -> &'static str {
     }
 }
 
-fn duplicates(groups: &[DuplicateGroup], drive: &str) {
+fn duplicates(groups: &[DuplicateGroup], root: &str) {
     if groups.is_empty() {
         ok("no duplicates");
         return;
@@ -275,7 +275,7 @@ fn duplicates(groups: &[DuplicateGroup], drive: &str) {
     }
     crate::output::hint_at(
         "  ",
-        format!("`{}` replaces each with the copy marked keep", locallibrary(&["track", "dedupe", drive])),
+        format!("`{}` replaces each with the copy marked keep", locallibrary(&["track", "dedupe", root])),
     );
 }
 
@@ -292,7 +292,9 @@ pub(crate) fn problem(p: Problem) -> &'static str {
     }
 }
 
-fn missing(list: &[BrokenTrack], drive: &str, root: &std::path::Path) {
+/// `root` is where the drive is mounted, which the commands named give: two drives can have one
+/// name.
+fn missing(list: &[BrokenTrack], root: &str) {
     if list.is_empty() {
         ok("every track's audio, analysis and artwork is there");
         return;
@@ -308,7 +310,7 @@ fn missing(list: &[BrokenTrack], drive: &str, root: &std::path::Path) {
             "  ",
             format!(
                 "`{} --look-in DIR` finds moved files, and copies in DIR",
-                locallibrary(&["track", "relocate", drive])
+                locallibrary(&["track", "relocate", root])
             ),
         );
     }
@@ -318,8 +320,7 @@ fn missing(list: &[BrokenTrack], drive: &str, root: &std::path::Path) {
             "players show no waveform for those until rekordbox analyses them and they're exported again (pull the \
              drive first: an export replaces its history)",
         );
-        let collect =
-            locallibrary(&["playlist", "fill", &root.to_string_lossy(), "Not analysed", "--filter=-has:analysis"]);
+        let collect = locallibrary(&["playlist", "fill", root, "Not analysed", "--filter=-has:analysis"]);
         crate::output::hint_at("  ", format!("`{collect}` collects them in a playlist, to find them on the player"));
     }
     if list.iter().any(|b| b.problem == Problem::AnalysisElsewhere) {
@@ -327,17 +328,17 @@ fn missing(list: &[BrokenTrack], drive: &str, root: &std::path::Path) {
             "  ",
             format!(
                 "`{}` moves analysis where rekordbox puts it, which is where an XDJ-RX3 looks",
-                locallibrary(&["doctor", &root.to_string_lossy(), "--fix-analysis"])
+                locallibrary(&["doctor", root, "--fix-analysis"])
             ),
         );
     }
     if list.iter().any(|b| b.problem == Problem::MissingArtwork) {
         crate::output::hint_at(
             "  ",
-            format!("`{}` fills in artwork from the files' tags or cover.jpg", locallibrary(&["art", "auto", drive])),
+            format!("`{}` fills in artwork from the files' tags or cover.jpg", locallibrary(&["art", "auto", root])),
         );
         if plugins::host().is_ok_and(|p| !p.providers(Some(loclib_plugin::ProviderKind::Artwork)).is_empty()) {
-            crate::output::hint_at("  ", format!("`{}` finds covers online", locallibrary(&["art", "fetch", drive])));
+            crate::output::hint_at("  ", format!("`{}` finds covers online", locallibrary(&["art", "fetch", root])));
         }
     }
 }
@@ -345,11 +346,13 @@ fn missing(list: &[BrokenTrack], drive: &str, root: &std::path::Path) {
 pub fn render(r: &DoctorReport) {
     heading(&format!("{} {}", r.drive, dim(r.root.display())));
     say!("  {} tracks", r.tracks);
+    // The commands named give the drive by where it's mounted: two drives can have one name.
+    let root = r.root.to_string_lossy();
     if let Some(groups) = &r.duplicates {
-        duplicates(groups, &r.drive);
+        duplicates(groups, &root);
     }
     if let Some(list) = &r.missing {
-        missing(list, &r.drive, &r.root);
+        missing(list, &root);
     }
     if let Some(orphans) = &r.orphans {
         if orphans.is_empty() {
@@ -360,10 +363,7 @@ pub fn render(r: &DoctorReport) {
             capped(orphans, 15, |o| format!("{:<9}{}  {}", class_name(o.class), o.path, dim(bytes(o.size))));
             crate::output::hint_at(
                 "  ",
-                format!(
-                    "nothing uses them; delete them with: `{}`",
-                    locallibrary(&["doctor", &r.drive, "--fix-orphans"])
-                ),
+                format!("nothing uses them; delete them with: `{}`", locallibrary(&["doctor", &root, "--fix-orphans"])),
             );
         }
     }
@@ -377,7 +377,7 @@ pub fn render(r: &DoctorReport) {
                 "  ",
                 format!(
                     "`{}` collects them in a playlist, so players can find them",
-                    locallibrary(&["playlist", "unfiled", &r.drive])
+                    locallibrary(&["playlist", "unfiled", &root])
                 ),
             );
         }
@@ -395,7 +395,6 @@ pub fn render(r: &DoctorReport) {
                     drift.changed_tracks.len(),
                     drift.playlists.len()
                 );
-                let root = r.root.to_string_lossy();
                 let rebuild = |to: &str| locallibrary(&["convert", "--to", to, "--replace", &root]);
                 crate::output::hint_at(
                     "    ",
@@ -428,7 +427,7 @@ pub fn render(r: &DoctorReport) {
         }
     }
     if let Some(a) = &r.analysis {
-        analysis(a, &r.drive);
+        analysis(a, &root);
     }
     if let Some(c) = &r.compatibility {
         let fs = r.file_system.clone().unwrap_or_else(|| "file system".into());
@@ -470,7 +469,7 @@ fn key_relation(r: KeyOutcome) -> &'static str {
     }
 }
 
-fn analysis(a: &AnalysisReport, drive: &str) {
+fn analysis(a: &AnalysisReport, root: &str) {
     let fresh = if a.decoded > 0 { format!(", {} just now", a.decoded) } else { String::new() };
     heading(&format!("Analysis ({} track(s) analysed{fresh})", a.analyzed));
     if a.tempo.is_empty() {
@@ -495,7 +494,7 @@ fn analysis(a: &AnalysisReport, drive: &str) {
                 "    ",
                 format!(
                     "`{}` doubles or halves the beat grids of those half or double",
-                    locallibrary(&["doctor", drive, "--fix-tempo"])
+                    locallibrary(&["doctor", root, "--fix-tempo"])
                 ),
             );
         }

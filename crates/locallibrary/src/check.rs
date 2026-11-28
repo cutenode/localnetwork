@@ -334,16 +334,14 @@ pub fn check(devices: &[Device], store: Option<&Store>, opts: &CheckOptions, ctx
 
     let fat32: Vec<&String> =
         drives.iter().filter(|d| matches!(d.fs, Some(FsKind::Fat32 | FsKind::Fat16))).map(|d| &d.name).collect();
+    let first = drives.first().and_then(|d| d.side.as_ref().map(|s| (d, s)));
     for (n, d) in drives.iter().enumerate() {
         let root = d.device.root().to_path_buf();
         let mut mine = DriveItems { drive: d.name.clone(), root, items: std::mem::take(&mut items[n]) };
-        if let (Some(first), Some(side), true) = (drives.first(), &d.side, n > 0) {
-            match (packed_item(first, d), &first.side) {
-                (Some((level, message)), _) => mine.add("same_library", level, message),
-                (None, Some(first_side)) => {
-                    same_library_item(&first.name, first.device.root(), first_side, side, &mut mine)
-                }
-                (None, None) => {}
+        if let (Some((first, first_side)), Some(side), true) = (first, &d.side, n > 0) {
+            match packed_item(first, d) {
+                Some((level, message)) => mine.add("same_library", level, message),
+                None => same_library_item(&first.name, first.device.root(), first_side, side, &mut mine),
             }
         }
         if let Some(dbs) = &d.dbs {
@@ -380,11 +378,16 @@ pub fn check(devices: &[Device], store: Option<&Store>, opts: &CheckOptions, ctx
 }
 
 /// How the drive compares with the first (named `first_name`, mounted at `first_root`): a problem
-/// unless it's the same library, which a sync of the two fixes when one of them is newer.
+/// unless it's the same library, which a sync of the two fixes when one of them is newer. A sync
+/// takes a low-confidence verdict only when told to, so the command it names says so then.
 fn same_library_item(first_name: &str, first_root: &Path, first: &Side, side: &Side, item: &mut DriveItems) {
     let name = &item.drive;
-    let sync = locallibrary(&["sync", &first_root.to_string_lossy(), &item.root.to_string_lossy()]);
     let c = compare::compare(first, side);
+    let (from, to) = (first_root.to_string_lossy(), item.root.to_string_lossy());
+    let sync = match c.confidence {
+        compare::Confidence::Low => locallibrary(&["sync", &from, &to, "--allow-guess"]),
+        _ => locallibrary(&["sync", &from, &to]),
+    };
     let d = &c.diff;
     let changes = format!(
         "{} track(s) and {} playlist(s) differ",

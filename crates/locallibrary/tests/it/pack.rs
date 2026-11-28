@@ -242,10 +242,13 @@ fn packing_again_saves_what_players_recorded_first() {
     // Main moves on: check says the pack is out of date.
     common::export_new_track(&src_root, "New Artist", "Fresh Track");
     let src = Device::open_export(&src_root).unwrap();
+    // The drive packed from, then the drive packed, each by where it's mounted.
+    let pack =
+        locallibrary::command_line::locallibrary(&["pack", &common::path(src.root()), &common::path(club.root())]);
     let report = check::check(&[src, club], None, &CheckOptions::default(), &Ctx::silent()).unwrap();
     let item = report.items.iter().find(|i| i.drive == "Club" && i.check == "same_library").unwrap();
     assert_eq!(item.level, Level::Warning, "{}", item.message);
-    assert!(item.message.contains("locallibrary pack Main Club"), "{}", item.message);
+    assert!(item.message.contains(&format!("`{pack}`")), "{}", item.message);
 }
 
 #[test]

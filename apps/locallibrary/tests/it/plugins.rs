@@ -620,7 +620,11 @@ fn check_and_doctor_name_the_coverart_plugins_art_fetch() {
     let fix = files.map(|i| &i["fix"]).unwrap();
     assert_eq!(fix, &json!({ "name": "art.fetch", "params": { "drive": "USB", "tracks": [1] } }));
     let doctor = env.run(&["doctor", "USB", "--only", "missing"]);
-    for hint in ["`locallibrary art auto USB` fills in artwork", "`locallibrary art fetch USB` finds covers online"] {
+    let hints = [
+        format!("`locallibrary art auto {root}` fills in artwork"),
+        format!("`locallibrary art fetch {root}` finds covers online"),
+    ];
+    for hint in &hints {
         assert!(doctor.out.contains(hint) || doctor.err.contains(hint), "{hint}: {}{}", doctor.out, doctor.err);
     }
 }
@@ -666,7 +670,8 @@ fn prop_check_and_doctor_name_the_tracks_whose_artwork_is_gone(tc: hegel::TestCa
     let doctor = env.run(&["doctor", "USB", "--only", only]);
     let shown = format!("{}{}", doctor.out, doctor.err);
     let listed = only.contains("missing");
-    assert_eq!(shown.contains("`locallibrary art fetch USB` finds covers online"), listed && !gone.is_empty());
+    let fetch = locallibrary::command_line::locallibrary(&["art", "fetch", path(&usb)]);
+    assert_eq!(shown.contains(&format!("`{fetch}` finds covers online")), listed && !gone.is_empty());
     assert_eq!(shown.matches("no artwork ").count(), if listed { gone.len() } else { 0 }, "{said}: {shown}");
     assert_eq!(shown.contains("every track's audio, analysis and artwork is there"), listed && gone.is_empty());
     let report: Value = serde_json::from_str(&env.run(&["--json", "doctor", "USB", "--only", only]).out).unwrap();

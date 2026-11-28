@@ -24,10 +24,14 @@ fn doctor_reports_each_problem_with_what_fixes_it() {
     assert!(line(&out, "Duplicates (1 group(s))").starts_with("Duplicates"), "{out}");
     assert!(line(&out, "(same audio)").contains("Demo Track"), "{out}");
     assert!(line(&out, "keep").contains("1 playlist(s)"), "{out}");
-    assert!(out.contains("`locallibrary track dedupe Main` replaces each"), "{out}");
+    let root = locallibrary::command_line::word(path(&main));
+    assert!(out.contains(&format!("`locallibrary track dedupe {root}` replaces each")), "{out}");
     assert!(line(&out, "Orphaned files (16, 48 B)").starts_with("Orphaned"), "{out}");
     assert!(out.contains("forgotten 15.mp3") && !out.contains("forgotten 16.mp3"), "{out}");
-    assert!(out.contains("... and 1 more") && out.contains("locallibrary doctor Main --fix-orphans"), "{out}");
+    assert!(
+        out.contains("... and 1 more") && out.contains(&format!("locallibrary doctor {root} --fix-orphans")),
+        "{out}"
+    );
     assert!(out.contains("every track is in a playlist"), "{out}");
 
     std::fs::remove_file(main.join(TRACK_2)).unwrap();
@@ -38,7 +42,7 @@ fn doctor_reports_each_problem_with_what_fixes_it() {
     assert!(line(&out, "no analysis").contains("PIONEER/USBANLZ/P053"), "{out}");
     assert!(out.contains("no duplicates") && out.contains("no files of 4 GB or more"), "{out}");
     assert!(line(&out, "In no playlist (2)").starts_with("In no playlist"), "{out}");
-    assert!(out.contains("`locallibrary playlist unfiled Main` collects them"), "{out}");
+    assert!(out.contains(&format!("`locallibrary playlist unfiled {root}` collects them")), "{out}");
     assert!(!out.contains("Orphaned"), "only the sections asked for: {out}");
 
     // Placeholder audio doesn't decode.
@@ -150,8 +154,9 @@ fn the_commands_check_and_doctor_name_run_as_written() {
     assert!(env.ok(&["doctor", path(&drive), "--only", "drift"]).contains("export.pdb and OneLibrary agree"));
 }
 
-/// With two drives of one name, each command `check` names is for the drive it's about, by where
-/// it's mounted, and runs as printed; each drive has a heading of its own.
+/// With two drives of one name, one a copy of the other: each drive has a heading of its own, and
+/// the commands under it name that drive, by where it's mounted, and run as printed. (A sync
+/// naming both mount paths is `check::drive_states`'.)
 #[test]
 fn check_names_the_right_drive_of_two_with_one_name() {
     use locallibrary::command_line::locallibrary;
@@ -167,11 +172,15 @@ fn check_names_the_right_drive_of_two_with_one_name() {
     }
 
     let said = env.run(&["check", path(&main), path(&copy)]).out;
-    assert_eq!(said.lines().filter(|l| *l == "USB").count(), 2, "a heading each:\n{said}");
-    for root in [&main, &copy].map(|r| path(r)) {
+    // Each drive's part of the report, from its heading to the next.
+    let parts: Vec<&str> = said.split("\nUSB\n").collect();
+    assert!(said.starts_with("USB\n") && parts.len() == 2, "a heading each:\n{said}");
+    let (m, c) = (path(&main), path(&copy));
+    for (part, root, other) in [(parts[0], m, c), (parts[1], c, m)] {
         for command in [&["pull", root][..], &["art", "auto", root], &["art", "fetch", root]].map(locallibrary) {
-            assert!(said.contains(&format!("`{command}`")), "{command} isn't named:\n{said}");
+            assert!(part.contains(&format!("`{command}`")), "{command} isn't under its drive:\n{said}");
         }
+        assert!(!part.contains(&locallibrary(&["pull", other])), "the other drive's pull:\n{said}");
     }
     for command in said.split('`').skip(1).step_by(2).filter(|c| c.starts_with("locallibrary ")) {
         // Fetching covers goes online, and a placeholder names no drive.

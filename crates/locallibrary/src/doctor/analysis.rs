@@ -15,8 +15,8 @@ use crate::paths;
 use crate::query::TrackSelector;
 
 /// The edits that move the analysis of each track with [`super::Problem::AnalysisElsewhere`]: the
-/// track pointed at its own audio file again, which moves its analysis where rekordbox puts it
-/// ([`crate::edit::analysis_moved`]). A track whose file isn't on the drive, or that shares it
+/// track pointed at its own audio file again, which moves its analysis where rekordbox puts it, as
+/// any [`crate::edit::Edit::SetPath`] does. A track whose file isn't on the drive, or that shares it
 /// with another row, can't be pointed: it's left as it is, with a line saying why, as is a row
 /// only OneLibrary has elsewhere (the edit moves what the main database names). One whose `.DAT`
 /// isn't there has nothing to move: doctor reports its analysis missing.
