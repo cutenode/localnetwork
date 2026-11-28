@@ -893,11 +893,10 @@ pub fn setup(args: SetupArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
                     }
                     Err(locallibrary::Error::Cancelled) => return Err(locallibrary::Error::Cancelled.into()),
                     Err(e) => s.note(format!(
-                        "{} isn't in {} yet ({e}); `locallibrary sync {} {}` brings it up to date and adds it",
+                        "{} isn't in {} yet ({e}); `{}` brings it up to date and adds it",
                         label(d),
                         r.library,
-                        label(primary),
-                        label(d)
+                        locallibrary::command_line::locallibrary(&["sync", &label(primary), &label(d)])
                     )),
                 }
             }

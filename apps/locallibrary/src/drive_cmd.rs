@@ -679,6 +679,7 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             return Ok(out.applied(&plan, &r, Outcome::Applied, || show(&r)));
         }
         DriveCommand::Contact { drive, contact, playlist, dry_run } => {
+            let replay = locallibrary(&["edits", "replay", &drive]);
             let plan = api::drive_contact_plan(&api::SetContact { drive, contact, playlist }, ctx)?;
             if !out.json {
                 output::summary(&plan.summary, &plan.warnings);
@@ -690,9 +691,7 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             return Ok(out.applied(&plan, &r, Outcome::Applied, || {
                 ok(format!("wrote {}", r.file.display()));
                 if let Some(p) = &r.playlist {
-                    ok(format!(
-                        "added the playlist {p:?} (`locallibrary edits replay` puts it back after a rekordbox export)"
-                    ));
+                    ok(format!("added the playlist {p:?} (`{replay}` puts it back after a rekordbox export)"));
                 }
             }));
         }

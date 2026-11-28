@@ -88,7 +88,8 @@ fn contact_details_go_in_a_file_and_a_playlist_players_show_first() {
     assert!(!main.join("IF FOUND.txt").exists());
     let out = env.ok(&["--yes", "drive", "contact", path(&main), "sam@example.com", "--playlist"]);
     assert!(line(&out, "wrote").ends_with("IF FOUND.txt"), "{out}");
-    assert!(out.contains("`locallibrary edits replay` puts it back"), "{out}");
+    let replay = locallibrary::command_line::locallibrary(&["edits", "replay", path(&main)]);
+    assert!(out.contains(&format!("`{replay}` puts it back")), "{out}");
     assert!(std::fs::read_to_string(main.join("IF FOUND.txt")).unwrap().contains("sam@example.com"));
     assert!(env.ok(&["playlist", "ls", path(&main)]).contains("IF FOUND: sam@example.com"));
 }

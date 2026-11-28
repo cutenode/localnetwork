@@ -646,8 +646,9 @@ pub(crate) fn render_report(r: &EditReport, drive: &str) {
         }
     ));
     crate::output::hint(format!(
-        "Undo with `locallibrary undo {drive}`. rekordbox's next export replaces these changes; \
-             `locallibrary edits replay {drive}` makes them again."
+        "Undo with `{}`. rekordbox's next export replaces these changes; `{}` makes them again.",
+        locallibrary(&["undo", drive]),
+        locallibrary(&["edits", "replay", drive])
     ));
 }
 

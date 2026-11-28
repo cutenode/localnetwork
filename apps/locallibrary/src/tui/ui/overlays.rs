@@ -595,9 +595,9 @@ pub(super) fn draw_confirm(f: &mut Frame, app: &mut App, area: Rect) {
             lines.extend(blocked);
             lines.push(Line::raw(""));
             lines.push(Line::styled("The drive is backed up first: u takes this back.", dim()));
+            let replay = locallibrary::command_line::locallibrary(&["edits", "replay", &c.drive]);
             lines.push(Line::styled(
-                "rekordbox's next export to this drive replaces edits made here; \
-                 `locallibrary edits replay` makes them again.",
+                format!("rekordbox's next export to this drive replaces edits made here; `{replay}` makes them again."),
                 dim(),
             ));
         }

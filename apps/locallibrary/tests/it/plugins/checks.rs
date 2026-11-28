@@ -56,7 +56,7 @@ fn a_plugins_findings_are_in_check_and_doctor_with_their_fix() {
     assert_eq!(items, [expected]);
     let shown = env.run(&["check", "USB"]);
     assert_eq!(shown.code, code, "{}", shown.out);
-    let fixed = r#"fix with `locallibrary echo playlist "USB" --params '{"name":"Fixed"}'`"#;
+    let fixed = r#"fix with `locallibrary echo playlist USB --params '{"name":"Fixed"}'`"#;
     for said in ["echo.found", "two copies", fixed] {
         assert!(shown.out.contains(said), "{said}: {}", shown.out);
     }
@@ -345,7 +345,7 @@ fn prop_check_exits_on_a_plugins_problems_as_on_its_own(tc: TestCase) {
                     true => String::new(),
                     false => format!(" --params '{}'", params.to_string().replace('\'', r"'\''")),
                 };
-                fixes.push(format!("fix with `locallibrary echo playlist \"USB\"{quoted}`"));
+                fixes.push(format!("fix with `locallibrary echo playlist USB{quoted}`"));
                 finding["fix"] = json!({ "operation": "playlist", "params": params });
             }
             finding

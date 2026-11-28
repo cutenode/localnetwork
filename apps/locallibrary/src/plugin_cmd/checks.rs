@@ -103,5 +103,5 @@ pub fn fix_line(plugins: &Plugins, fix: &PluginFix, drive: &str) -> String {
         true => format!(" --params '{}'", json.replace('\'', r"'\''")),
         false => String::new(),
     };
-    format!("{run} {drive:?}{params}")
+    format!("{run} {}{params}", locallibrary::command_line::word(drive))
 }

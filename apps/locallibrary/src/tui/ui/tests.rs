@@ -1385,6 +1385,7 @@ fn a_confirmation_lists(tc: &hegel::TestCase, kind: u8) {
                 want.push(format!("− {} removed", plural(p.history_removed, "history list")));
             }
             want.push("The drive is backed up first: u takes this back.".into());
+            want.push("edits replay DEMO".into());
             Box::new(planned)
         }
         1 => {
