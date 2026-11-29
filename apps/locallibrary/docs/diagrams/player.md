@@ -333,6 +333,7 @@ What plays next. The picks (`a` and `q`, shown with `t`) come first, then the re
 flowchart TD
     enter["enter on a track: it plays, then the rest of the list<br/>it's in (with shuffle, in :, in a random order)"] --> playing["Playing"]
     picks["The picks: a adds to the end, q puts first,<br/>t shows them, shift ↑↓ moves, del takes out"]
+    playing -->|"a pick played: it folds into the<br/>panel's played row (enter opens it)"| picks
     saved["The next run on the same drive:<br/>the queue where it was, to 15 s"] -->|"space"| playing
     playing -->|"it ends, or n"| next{"What's next"}
     picks -->|"the first not played yet"| next
