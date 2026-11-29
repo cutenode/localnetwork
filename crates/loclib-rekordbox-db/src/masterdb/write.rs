@@ -66,6 +66,8 @@ use crate::{Error, Refusal, Result};
 
 mod cues;
 mod share;
+#[cfg(any(test, feature = "test-util"))]
+pub use share::FAIL_RENAMES;
 mod sync;
 
 pub use cues::{CueEntry, CuesBefore, cue_list_mismatches, cue_rows_at};
@@ -244,7 +246,7 @@ pub fn write<T>(target: &Target, edit: impl FnOnce(&mut Edit<'_>) -> Result<T>) 
     // finished (or cleared) before this one.
     let share = super::share_dir(master);
     let pending = beside(master, "locallibrary-pending");
-    share::resume(conn, &pending, &share)?;
+    share::resume(conn, &pending, &share, || closed(target).and_then(|()| alone(master)))?;
 
     // Rows already pointing nowhere (rekordbox leaves some) aren't this write's to answer for.
     let pointing_nowhere = dangling(conn).map_err(at)?;
@@ -310,7 +312,7 @@ pub fn write<T>(target: &Target, edit: impl FnOnce(&mut Edit<'_>) -> Result<T>) 
     }
     new.keep();
     sync_dir(master);
-    share::swap_in(replaced, &pending, &backup, &share_backup)?;
+    share::swap_in(replaced, &pending, &backup, &share_backup, count)?;
     if closed(target).and_then(|()| alone(master)).is_err() {
         return Err(Error::OpenedDuringSwap(backup));
     }

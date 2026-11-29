@@ -22,17 +22,19 @@
 //! Each save answers what it replaced ([`AnalysisBefore`]), which [`undo`] puts back as a new
 //! write with new stamps. Errors are the write path's: [`Error::Refused`] says why nothing was
 //! written, and [`loclib_rekordbox_db::Refusal::waits`] which refusals pass once rekordbox quits;
-//! [`Error::PartlyWritten`] that `master.db` was, but analysis files it lists are still beside
-//! theirs, which the next write puts in.
+//! a save whose analysis files couldn't all be put in place ([`Error::PartlyWritten`]) is saved all
+//! the same, since `master.db` has it: [`Saved::pending`] names the files, which the next write puts
+//! in.
 
 use rusqlite::OptionalExtension;
 use rusqlite::types::Value;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
 use std::path::PathBuf;
 
 use loclib_rekordbox_db::masterdb::write::{
-    self as masterdb_write, CueEntry, CuesBefore, Edit, FileBefore, Target, TrackBefore,
+    self as masterdb_write, CueEntry, CuesBefore, Edit, FileBefore, Target, TrackBefore, Written,
 };
 use loclib_rekordbox_db::{Error, Refusal, Result};
 
@@ -103,12 +105,16 @@ pub struct Saved {
     pub backup: Option<PathBuf>,
     /// `localUpdateCount` before and after.
     pub count: (i64, i64),
+    /// Analysis files whose new bytes are still beside them: `master.db` has the save, and the next
+    /// write puts them in first ([`Error::PartlyWritten`], which `warnings` says too).
+    pub pending: Vec<PathBuf>,
 }
 
 /// Writes `edit` to the track `track_id` (its `djmdContent.ID`) of the collection at `target`,
 /// as the module docs say.
 pub fn save(target: &Target, track_id: &str, edit: &CollectionAnalysis) -> Result<Saved> {
     let bands = edit.analysis.waveform.as_ref().map(analysis_edit::given_bands).transpose().map_err(invalid)?;
+    let made = RefCell::new(None);
     let written = masterdb_write::write(target, |e| {
         let t = track(e, track_id)?;
         let mut before = AnalysisBefore { track_id: track_id.to_string(), ..AnalysisBefore::default() };
@@ -163,10 +169,31 @@ pub fn save(target: &Target, track_id: &str, edit: &CollectionAnalysis) -> Resul
                 Err(e) => return Err(e),
             }
         }
+        made.replace(Some((before.clone(), warnings.clone())));
         Ok((before, warnings))
-    })?;
-    let (before, warnings) = written.value;
-    Ok(Saved { before, warnings, backup: written.backup, count: written.count })
+    });
+    saved(written, made.into_inner())
+}
+
+/// A write's answer as a [`Saved`], with `made` what its edit answered. One whose analysis files
+/// are still beside theirs ([`Error::PartlyWritten`]) is in `master.db` all the same, so it's
+/// saved, with what it replaced for undo, the error among its warnings and the files pending.
+fn saved(
+    written: Result<Written<(AnalysisBefore, Vec<String>)>>,
+    made: Option<(AnalysisBefore, Vec<String>)>,
+) -> Result<Saved> {
+    match (written, made) {
+        (Ok(w), _) => {
+            let (before, warnings) = w.value;
+            Ok(Saved { before, warnings, backup: w.backup, count: w.count, pending: Vec::new() })
+        }
+        (Err(Error::PartlyWritten { backup, share_backup, pending, count, source }), Some((before, mut warnings))) => {
+            let (b, p) = (backup.clone(), pending.clone());
+            warnings.push(Error::PartlyWritten { backup: b, share_backup, pending: p, count, source }.to_string());
+            Ok(Saved { before, warnings, backup: Some(backup), count, pending })
+        }
+        (Err(e), _) => Err(e),
+    }
 }
 
 /// Puts back what a [`save`] (or an undo) replaced, as a new write with new stamps: the files from
@@ -176,6 +203,7 @@ pub fn save(target: &Target, track_id: &str, edit: &CollectionAnalysis) -> Resul
 /// analysed again since is.
 pub fn undo(target: &Target, before: &AnalysisBefore) -> Result<Saved> {
     let id = before.track_id.as_str();
+    let made = RefCell::new(None);
     let written = masterdb_write::write(target, |e| {
         let track_now = before.left.track.as_ref().map(|t| e.track_values(id, &names(t))).transpose()?;
         let cues_now = before.left.cue_rows.as_ref().map(|_| e.cues_before(id)).transpose()?.map(|c| c.rows);
@@ -197,9 +225,10 @@ pub fn undo(target: &Target, before: &AnalysisBefore) -> Result<Saved> {
             now.cues = Some(e.restore_cues(cues)?);
             now.left.cue_rows = Some(e.cues_before(id)?.rows);
         }
-        Ok(now)
-    })?;
-    Ok(Saved { before: written.value, warnings: Vec::new(), backup: written.backup, count: written.count })
+        made.replace(Some((now.clone(), Vec::new())));
+        Ok((now, Vec::new()))
+    });
+    saved(written, made.into_inner())
 }
 
 /// Places `auto`'s cues on `t` among the cues it `has`, on the grid and phrases of its analysis

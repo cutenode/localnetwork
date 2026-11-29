@@ -101,6 +101,8 @@ pub enum Error {
         share_backup: PathBuf,
         /// The analysis files still to be renamed in.
         pending: Vec<PathBuf>,
+        /// `localUpdateCount` before the write, and after, as [`crate::masterdb::write::Written`] has it.
+        count: (i64, i64),
         /// What the system said renaming the first of them.
         source: io::Error,
     },

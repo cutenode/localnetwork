@@ -138,6 +138,33 @@ fn a_grid_key_and_cues_are_saved_and_undone() {
     assert_eq!(anlz::beat_grid(&lib.file("ANLZ0000.DAT")).unwrap(), later);
 }
 
+/// A save whose analysis file couldn't be renamed in is in master.db all the same: it's saved,
+/// says so and names the file, and keeps what it replaced, so undo (which puts the file in first)
+/// takes it back.
+#[test]
+fn a_save_whose_files_are_still_beside_theirs_can_be_undone() {
+    let lib = Lib::new();
+    let dat = lib.file("ANLZ0000.DAT");
+    let edit = CollectionAnalysis {
+        analysis: NewAnalysis { beats: Some(grid()), ..NewAnalysis::default() },
+        ..CollectionAnalysis::default()
+    };
+    masterdb_write::FAIL_RENAMES.set(true);
+    let saved = save(&lib.target, TRACK, &edit);
+    masterdb_write::FAIL_RENAMES.set(false);
+    let saved = saved.unwrap();
+    assert_eq!(saved.pending, [lib.share.join("ANLZ0000.DAT")]);
+    assert!(saved.warnings.iter().any(|w| w.contains("the next write puts them in")), "{:?}", saved.warnings);
+    assert_eq!(saved.before.files.len(), 1);
+    assert_eq!(lib.file("ANLZ0000.DAT"), dat);
+    assert_eq!(lib.query::<i64>(&format!("SELECT BPM FROM djmdContent WHERE ID = '{TRACK}'")), 12050);
+
+    undo(&lib.target, &saved.before).unwrap();
+    assert_eq!(lib.file("ANLZ0000.DAT"), dat);
+    assert_eq!(lib.query::<i64>(&format!("SELECT BPM FROM djmdContent WHERE ID = '{TRACK}'")), 12280);
+    assert!(!lib.share.join("ANLZ0000.DAT.locallibrary-new").exists());
+}
+
 /// Undo leaves a tempo, key or cue changed in rekordbox since the save, as it leaves a file
 /// analysed again: it writes nothing.
 #[test]

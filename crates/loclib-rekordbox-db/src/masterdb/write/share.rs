@@ -178,8 +178,9 @@ impl Edit<'_> {
     /// hash and size and stamped, the track's `AnalysisUpdated` bumped and stamped once in the
     /// write, and the file renamed in after `master.db`. Answers what it replaced, which
     /// [`Edit::restore_analysis_file`] puts back; `None` when it holds `bytes` already. Refused for
-    /// a file that isn't there, one replaced already in this write, and one whose `contentFile`
-    /// rows aren't the one rekordbox keeps, listing what it holds where it is.
+    /// a file that isn't there, one replaced already in this write, one whose `contentFile` rows
+    /// aren't the one rekordbox keeps, listing what it holds where it is, and one with new bytes
+    /// beside it that no write lists.
     pub fn replace_analysis_file(&mut self, track_id: &str, ext: &str, bytes: &[u8]) -> Result<Option<FileBefore>> {
         let (path, key, file) = self.analysis_file(track_id, ext)?;
         // Two tracks can spell one file in other cases, on a folder that ignores case.
@@ -207,6 +208,16 @@ impl Edit<'_> {
             true => Some(self.listed(track_id, &path, &file, &old, &old_md5)?),
             false => None,
         };
+        // A write lists each file before writing its new bytes, so new bytes no list names aren't
+        // a write's: they're left as they are, and said.
+        let new = PathBuf::from(format!("{}.locallibrary-new", file.display()));
+        if std::fs::symlink_metadata(&new).is_ok() {
+            return Err(Error::Refused(Refusal::Odd(format!(
+                "{} is there already, and no write of locallibrary's lists it, so it isn't one of them: remove it \
+                 once you know what it is, and save again",
+                new.display()
+            ))));
+        }
         let backup = paths::to_fs(self.share_backup, &key);
         // The key has at least three parts, so the backup is in a folder.
         let dir = backup.parent().unwrap_or(self.share_backup);
@@ -217,9 +228,19 @@ impl Edit<'_> {
         for made in backup.ancestors().take_while(|p| *p != backups) {
             sync_dir(made);
         }
-        // Only a file this write made is removed should it fail: one there already (another
-        // write's, or one a crash left) is refused, and left as it is.
-        let new = PathBuf::from(format!("{}.locallibrary-new", file.display()));
+        // Listed first: a write stopped from here on leaves only what the next one can tell. Only a
+        // file this write made is removed should it fail.
+        let entry = PendingFile {
+            track_id: track_id.to_string(),
+            path: path.clone(),
+            old_md5: old_md5.clone(),
+            md5: md5.clone(),
+        };
+        self.list_pending(Some(entry))?;
+        #[cfg(test)]
+        if let Some(hook) = BEFORE_NEW.get() {
+            hook(&new);
+        }
         write_new(&new, bytes)?;
         let new = Removed(new);
         let _ = std::fs::set_permissions(&new.0, meta.permissions());
@@ -244,20 +265,19 @@ impl Edit<'_> {
             md5: md5.clone(),
             size: bytes.len() as u64,
         });
-        self.list_pending()?;
         Ok(Some(FileBefore { track_id: track_id.to_string(), path, backup, md5: old_md5, after_md5: md5 }))
     }
 
-    /// Lists the files replaced so far beside `master.db` ([`Pending`]), on disk before it
-    /// answers. The list goes should the write fail before `master.db` is swapped in.
-    fn list_pending(&mut self) -> Result<()> {
+    /// Lists the files replaced so far beside `master.db` ([`Pending`]), and `adding`, on disk
+    /// before it answers. The list goes should the write fail before `master.db` is swapped in.
+    fn list_pending(&mut self, adding: Option<PendingFile>) -> Result<()> {
         let files = self.replaced.iter().map(|r| PendingFile {
             track_id: r.track_id.clone(),
             path: r.path.clone(),
             old_md5: r.old_md5.clone(),
             md5: r.md5.clone(),
         });
-        let list = serde_json::to_vec(&Pending { files: files.collect() }).expect("a list serialises");
+        let list = serde_json::to_vec(&Pending { files: files.chain(adding).collect() }).expect("a list serialises");
         let partial = PathBuf::from(format!("{}.partial", self.pending.display()));
         let _ = std::fs::remove_file(&partial);
         write_new(&partial, &list)?;
@@ -451,7 +471,13 @@ pub(super) fn keep(replaced: Vec<Replaced>) {
 /// list of them away (`pending`). Should a rename fail, `master.db` already lists the new bytes:
 /// they stay beside their files with the list, which the next write finishes ([`resume`]), and
 /// the error says so, with both backups.
-pub(super) fn swap_in(replaced: Vec<Replaced>, pending: &Path, backup: &Path, share_backup: &Path) -> Result<()> {
+pub(super) fn swap_in(
+    replaced: Vec<Replaced>,
+    pending: &Path,
+    backup: &Path,
+    share_backup: &Path,
+    count: (i64, i64),
+) -> Result<()> {
     // The list is there from the first file replaced.
     let listed = !replaced.is_empty();
     let mut left = replaced.into_iter();
@@ -465,6 +491,7 @@ pub(super) fn swap_in(replaced: Vec<Replaced>, pending: &Path, backup: &Path, sh
                 backup: backup.to_path_buf(),
                 share_backup: share_backup.to_path_buf(),
                 pending: files.collect(),
+                count,
                 source,
             });
         }
@@ -478,15 +505,21 @@ pub(super) fn swap_in(replaced: Vec<Replaced>, pending: &Path, backup: &Path, sh
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-util"))]
 thread_local! {
     /// Whether [`swap_in`]'s renames fail, for a test on this thread.
-    pub(super) static FAIL_RENAMES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub static FAIL_RENAMES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Run with where a file's new bytes go, just before they're written.
+    pub(super) static BEFORE_NEW: std::cell::Cell<Option<fn(&Path)>> = const { std::cell::Cell::new(None) };
 }
 
 /// Renames `new` over `file`.
 fn rename_in(new: &Path, file: &Path) -> std::io::Result<()> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-util"))]
     if FAIL_RENAMES.get() {
         return Err(std::io::Error::other("a test's rename"));
     }
@@ -522,8 +555,9 @@ struct PendingFile {
 ///   from its backup), so the new bytes beside it, if any, go;
 /// * anything else is refused, with what's there left as it is: someone has to look.
 ///
-/// Then the list goes.
-pub(super) fn resume(conn: &Connection, pending: &Path, share: &Path) -> Result<()> {
+/// Then the list goes. Nothing is renamed or removed unless `closed` (that rekordbox is still
+/// closed) says so right before.
+pub(super) fn resume(conn: &Connection, pending: &Path, share: &Path, closed: impl Fn() -> Result<()>) -> Result<()> {
     let list = match std::fs::read(pending) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         list => list.at(pending)?,
@@ -577,6 +611,9 @@ pub(super) fn resume(conn: &Connection, pending: &Path, share: &Path) -> Result<
             _ if ours && listed.is_some() && listed == held.as_ref() => (new, None),
             _ => return Err(disagree()),
         });
+    }
+    if steps.iter().any(|(new, _)| new.is_some()) {
+        closed()?;
     }
     for (new, into) in steps {
         match (new, into) {

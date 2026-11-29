@@ -1706,13 +1706,67 @@ fn a_new_file_there_already_is_left_alone() {
     let before = lib.bytes();
     std::fs::write(dir.join("ANLZ0000.EXT.locallibrary-new"), b"theirs").unwrap();
     let e = write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"new")).unwrap_err();
-    assert!(matches!(e, Error::Io { .. }), "{e}");
+    let said = matches!(&e, Error::Refused(Refusal::Odd(why)) if why.contains("no write of locallibrary's lists it"));
+    assert!(said, "{e}");
     assert_eq!(lib.bytes(), before);
     assert_eq!(
         files_in(&dir),
         named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext"), ("ANLZ0000.EXT.locallibrary-new", b"theirs")])
     );
     assert_eq!(std::fs::read_dir(&lib.target.backups).unwrap().count(), 0);
+}
+
+/// Each file is listed beside master.db before its new bytes are written, so a write stopped in
+/// between leaves only a list, which the next write clears.
+#[test]
+fn a_file_is_listed_before_its_new_bytes_are_written() {
+    thread_local! {
+        static SEEN: std::cell::RefCell<Option<(String, bool)>> = const { std::cell::RefCell::new(None) };
+    }
+    fn look(new: &Path) {
+        let share = new.ancestors().find(|d| d.ends_with("share")).unwrap();
+        let list = std::fs::read_to_string(share.with_file_name("master.db.locallibrary-pending")).unwrap_or_default();
+        SEEN.set(Some((list, new.exists())));
+    }
+    let (lib, dir) = analysed_lib();
+    share::BEFORE_NEW.set(Some(look));
+    let written = write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"new ext"));
+    share::BEFORE_NEW.set(None);
+    written.unwrap();
+    let (list, written_already) = SEEN.take().unwrap();
+    assert!(list.contains("ANLZ0000.EXT") && !written_already, "{list}");
+
+    // Stopped right there: the list, and no new bytes. master.db never had them, so they go.
+    let listed = lib.target.master_db.with_file_name("master.db.locallibrary-pending");
+    let (path, old) = (format!("/{ANALYSIS_DIR}/ANLZ0000.DAT"), share::md5_hex(b"dat"));
+    let entry = serde_json::json!({ "files": [{ "track_id": TRACK, "path": path, "old_md5": old, "md5": "beef" }] });
+    std::fs::write(&listed, entry.to_string()).unwrap();
+    write(&lib.target, |_| Ok(())).unwrap();
+    assert!(!listed.exists());
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"new ext")]));
+}
+
+/// The next write finishes a stopped one only while rekordbox is still closed, checked right
+/// before it renames anything.
+#[test]
+fn a_stopped_write_is_finished_only_while_rekordbox_is_closed() {
+    fn starts_later() -> Option<Running> {
+        Some(Running { rekordbox: RESUME_CALLS.fetch_add(1, Ordering::SeqCst) > 0, agent: false })
+    }
+    static RESUME_CALLS: AtomicUsize = AtomicUsize::new(0);
+    let (mut lib, dir) = analysed_lib();
+    share::FAIL_RENAMES.set(true);
+    let result = write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"new ext"));
+    share::FAIL_RENAMES.set(false);
+    assert!(matches!(result, Err(Error::PartlyWritten { .. })));
+    lib.target.running = starts_later;
+    let before = lib.bytes();
+    let e = write(&lib.target, |e| e.replace_analysis_file(TRACK, "DAT", b"new dat")).unwrap_err();
+    assert!(matches!(e, Error::Refused(Refusal::RekordboxRunning)), "{e}");
+    assert_eq!(lib.bytes(), before);
+    let left = [("ANLZ0000.DAT", &b"dat"[..]), ("ANLZ0000.EXT", b"ext"), ("ANLZ0000.EXT.locallibrary-new", b"new ext")];
+    assert_eq!(files_in(&dir), named(&left));
+    assert!(lib.target.master_db.with_file_name("master.db.locallibrary-pending").is_file());
 }
 
 /// A file that can't be renamed in once master.db has been swapped in fails the write saying
