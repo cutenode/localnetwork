@@ -2617,9 +2617,21 @@ fn plays_the_crate_and_the_matches() {
     assert!(app.queue.is_empty() && app.playing_queue(), "a pick, not a list");
     let up: Vec<&str> = app.crate_list.up_next().map(|t| t.track.title.as_str()).collect();
     assert_eq!(up, ["Not Here", "Tell You No Lie"]);
-    // The screen: what's playing, the picks with the next marked, the played one greyed.
+    // The screen: the played pick folded away (the deck says what's playing), the picks with the
+    // next marked and numbered in line.
     let s = super::super::ui::screen(&mut app, 160, 40);
-    assert!(s.contains("now Around the World") && s.contains("Not Here next"), "{s}");
+    assert!(s.contains("1 played") && s.contains(" 1 Not Here next") && s.contains(" 2 Tell You No Lie"), "{s}");
+    assert!(!s.contains("now Around the World"), "{s}");
+    // The selection went on to the pick after the one played; enter on the played row opens it.
+    assert_eq!(app.crate_pick().map(|i| app.crate_list.items[i].track.title.as_str()), Some("Tell You No Lie"));
+    app.crate_state.select(Some(0));
+    press(&mut app, "\n");
+    assert!(app.crate_open);
+    super::super::ui::screen(&mut app, 160, 40);
+    let queue = app.areas.crate_rows;
+    let opened = super::super::ui::screen(&mut app, 160, 40);
+    let row = opened.lines().nth(queue.y as usize + 1).unwrap_or_default();
+    assert!(row.contains("Around the World") && opened.contains("▾ 1 played"), "{opened}");
 
     app.focus = Focus::Tracks;
     press(&mut app, "ki");
@@ -2641,6 +2653,56 @@ fn plays_the_crate_and_the_matches() {
     // Hiding the panel takes the focus back to the tracks.
     press(&mut app, "i");
     assert_eq!(app.focus, Focus::Tracks);
+}
+
+/// With a pick played, the queue's first row stands for it: enter or a click opens and closes it,
+/// and moving or taking out a pick goes past what's folded away.
+#[test]
+fn the_queue_folds_its_played_picks() {
+    let (mut app, _dir) = app_with(library());
+    press(&mut app, "ajajajat");
+    app.focus = Focus::Crate;
+    let ids = |app: &App| app.crate_list.items.iter().map(|t| t.track.id).collect::<Vec<_>>();
+    let all = ids(&app);
+    assert_eq!(all.len(), 4);
+    app.crate_list.items[1].played = true;
+    // Folded: the played row, then the three still to play.
+    assert_eq!(app.crate_rows().len(), 4);
+    app.crate_state.select(Some(1));
+    assert_eq!(app.crate_pick(), Some(0));
+    // Down past the played pick folded away: one press, one pick shown.
+    app.on_key(KeyEvent::new(KeyCode::Down, KeyModifiers::SHIFT));
+    assert_eq!(ids(&app), [all[1], all[2], all[0], all[3]]);
+    assert_eq!(app.crate_pick(), Some(2), "the selection moved with it");
+    app.on_key(KeyEvent::new(KeyCode::Up, KeyModifiers::SHIFT));
+    assert_eq!(ids(&app), [all[1], all[0], all[2], all[3]]);
+    assert_eq!(app.crate_pick(), Some(1));
+    // Taken out, the selection goes on to the next pick shown.
+    press(&mut app, "\u{7f}");
+    assert_eq!(ids(&app), [all[1], all[2], all[3]]);
+    assert_eq!(app.crate_pick(), Some(1));
+    // Del on the played row takes nothing out; enter opens it, keeping the pick selected.
+    app.crate_state.select(Some(0));
+    press(&mut app, "\u{7f}");
+    assert_eq!(app.crate_list.len(), 3);
+    press(&mut app, "\n");
+    assert!(app.crate_open);
+    assert_eq!(app.crate_rows().len(), 4);
+    assert!(app.now.is_none(), "enter on the played row plays nothing");
+    // Open, enter on a pick plays it, and it joins the played ones where it is.
+    app.crate_state.select(Some(2));
+    press(&mut app, "\n");
+    assert_eq!(app.now.as_ref().map(|n| n.track.id), Some(all[2]));
+    assert_eq!(app.crate_rows().len(), 4);
+    // A click on the played row closes it, and another opens it.
+    app.crate_state.select(Some(0));
+    let s = super::super::ui::screen(&mut app, 120, 30);
+    assert!(s.contains("▾ 2 played"), "{s}");
+    let row = spot_in(&mut app, "2 played", |a| a.areas.crate_panel);
+    mouse(&mut app, LEFT, row);
+    assert!(!app.crate_open);
+    mouse(&mut app, LEFT, row);
+    assert!(app.crate_open);
 }
 
 /// The snapshots read again keep the one selected while it's there, the last when the list

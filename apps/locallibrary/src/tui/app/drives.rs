@@ -332,6 +332,7 @@ impl App {
         new.sets = self.loaded.as_mut().and_then(|l| l.sets.take());
         new.collabs = browse::Collabs::load(&self.store_root);
         self.crate_list.refresh(new.root(), &new.library);
+        self.fit_crate_selection();
         self.queue_changed();
         self.loaded = Some(new);
         self.first_open();

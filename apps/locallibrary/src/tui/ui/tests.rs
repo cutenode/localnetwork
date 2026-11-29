@@ -819,8 +819,44 @@ fn the_crate_says_how_to_fill_it() {
         "BACKUP",
         track,
     ));
-    let s = screen(&mut app, 160, 30);
-    assert!(s.contains("Hm next  DJ · BACKUP"), "{s}");
+    let s = screen(&mut app, 220, 30);
+    // Numbered first in line, marked next, from another drive.
+    assert!(s.contains(" 1 Hm next") && s.contains("DJ · BACKUP"), "{s}");
+}
+
+/// The queue's title counts what's up next, and says nothing of none; what the list plays on
+/// with fills the room the picks leave, in place of the playing track's own row.
+#[test]
+fn the_queue_fills_its_room_with_what_plays_next() {
+    let mut lib = library();
+    lib.tracks.extend((10..30).map(|i| track(i, "Saltmarsh", &format!("Tide {i}"))));
+    let (mut app, _dir) = app_with(lib);
+    press(&mut app, "\n");
+    assert!(!app.queue.is_empty(), "playing the list");
+    press(&mut app, "t");
+    let s = screen(&mut app, 120, 40);
+    assert!(s.contains("Queue ") && !s.contains("0 up next") && !s.contains("now "), "{s}");
+    assert!(s.contains("next from"), "{s}");
+    // Far more than three of the list's next tracks: as many as fit.
+    let shown = (10..30).filter(|i| s.contains(&format!("Tide {i} "))).count();
+    assert!(shown > 10, "{shown} of the list's tracks:\n{s}");
+    // A pick goes first, numbered, and the list still follows it.
+    press(&mut app, "ja");
+    let s = screen(&mut app, 120, 40);
+    assert!(s.contains("1 up next") && s.contains(" 1 Never Grow Old next") && s.contains("next from"), "{s}");
+    // With more picks than room, they keep a line for the list and its next track.
+    let l = app.loaded.as_ref().unwrap();
+    let (root, picks) = (l.root().to_path_buf(), l.library.tracks[4..24].to_vec());
+    app.crate_list.add(&root, "drive", picks);
+    let s = screen(&mut app, 120, 30);
+    assert!(s.contains("21 up next") && s.contains("next from"), "{s}");
+    if std::env::var_os("SHOW_SCREENS").is_some() {
+        println!("{}", screen(&mut app, 140, 30));
+        for t in &mut app.crate_list.items[..3] {
+            t.played = true;
+        }
+        println!("{}", screen(&mut app, 140, 30));
+    }
 }
 
 /// The selected track's panel: nothing selected, then a track whose file is missing, with

@@ -130,7 +130,7 @@ impl App {
         }
         match self.focus {
             Focus::Crate => {
-                let t = self.crate_list.items.get(self.crate_state.selected()?)?;
+                let t = self.crate_list.items.get(self.crate_pick()?)?;
                 Some((t.root.clone(), vec![t.track.clone()]))
             }
             Focus::Details => {
@@ -182,7 +182,7 @@ impl App {
 
     /// Enter in the queue: play the selected entry now. The picks before it stay to play.
     pub(super) fn play_pick(&mut self) {
-        let Some(t) = self.crate_state.selected().and_then(|i| self.crate_list.items.get(i)) else { return };
+        let Some(t) = self.crate_pick().and_then(|i| self.crate_list.items.get(i)) else { return };
         let next = Next::Pick(t.root.clone(), t.track.file_path.clone());
         if self.loaded.as_ref().is_some_and(|l| l.stale && l.root() == t.root) {
             self.toast("the drive was unplugged", Level::Error);
@@ -229,8 +229,13 @@ impl App {
         match next {
             Next::Pick(root, path) => {
                 if let Some(i) = self.crate_list.position(root, path) {
+                    let selected = self.crate_pick();
                     self.crate_list.items[i].played = true;
                     self.crate_list.playing = Some(self.crate_list.items[i].clone());
+                    // Played, it folds away: the selection goes on to the pick after it.
+                    if let Some(s) = selected {
+                        self.select_crate_near(s);
+                    }
                 }
             }
             Next::From { pos, .. } => {
@@ -243,6 +248,7 @@ impl App {
     /// What's queued changed (a pick, shuffle, repeat): a track opened ahead that no longer plays
     /// next is let go of, and the one that does is opened in its place.
     pub(in crate::tui) fn queue_changed(&mut self) {
+        self.fit_crate_selection();
         let next = self.next_up(true);
         if self.upcoming.as_ref().is_some_and(|u| Some(&u.next) != next.as_ref()) {
             self.drop_upcoming();
@@ -676,6 +682,7 @@ impl App {
             return self.seek_to(Duration::ZERO);
         }
         if let Some(p) = self.crate_list.playing.take() {
+            let selected = self.crate_pick();
             let at = self.crate_list.position(&p.root, &p.track.file_path);
             if let Some(i) = at {
                 self.crate_list.items[i].played = false;
@@ -692,6 +699,10 @@ impl App {
                     self.crate_list.items[i].played = true;
                 }
                 self.seek_to(Duration::ZERO);
+            }
+            match selected {
+                Some(i) => self.select_crate_near(i),
+                None => self.fit_crate_selection(),
             }
         } else if self.queue.pos == 0 {
             self.seek_to(Duration::ZERO);

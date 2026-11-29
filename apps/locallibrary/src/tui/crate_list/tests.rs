@@ -112,3 +112,26 @@ fn play_next_goes_before_the_rest_and_add_after() {
     assert_eq!(ids(&q), [2, 3, 4, 1]);
     assert_eq!(q.len(), 4);
 }
+
+#[test]
+fn rows_fold_the_played_picks_into_one() {
+    let root = Path::new("/Volumes/A");
+    let mut list = Crate::default();
+    assert!(list.rows(false).is_empty() && list.rows(true).is_empty());
+    list.add(root, "A", [track(1, "a", "One"), track(2, "b", "Two"), track(3, "c", "Three"), track(4, "d", "Four")]);
+    // Nothing played: no row for them, and each row is its entry.
+    let picks = |r: &[usize]| r.iter().map(|&i| Row::Pick(i)).collect::<Vec<_>>();
+    assert_eq!(list.rows(false), picks(&[0, 1, 2, 3]));
+    assert_eq!(list.rows(true), list.rows(false));
+    // Played ones, even moved among the rest, fold into the first row.
+    (list.items[0].played, list.items[2].played) = (true, true);
+    let folded = list.rows(false);
+    assert_eq!(folded, [Row::Played(2), Row::Pick(1), Row::Pick(3)]);
+    assert_eq!(list.rows(true), [Row::Played(2), Row::Pick(0), Row::Pick(1), Row::Pick(2), Row::Pick(3)]);
+    // The row nearest an entry: its own, else the next shown, else the last.
+    assert_eq!(Crate::row_near(&folded, 1), Some(1));
+    assert_eq!(Crate::row_near(&folded, 2), Some(2), "folded away: the next pick's row");
+    assert_eq!(Crate::row_near(&folded, 0), Some(1));
+    assert_eq!(Crate::row_near(&folded, 9), Some(2), "past the end: the last row");
+    assert_eq!(Crate::row_near(&[], 0), None);
+}

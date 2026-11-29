@@ -91,11 +91,13 @@ needs.
   puts them at the end; marked tracks go in together, in the list's order. They work in the track
   list and search results, the details' matches, the queue itself and player mode's "mixes into"
   (where `enter` is `q`). Picks play in the order they're queued, after the playing track and before
-  the rest of the list `enter` was pressed in, which the panel shows as "next from" with its next
-  few tracks. Starting another list replaces only that; shuffle and repeat are its own, and never
-  move a pick. Played picks stay, greyed, so the queue is a record of the set too. In the panel
-  `shift ↑↓` moves a track, `del` takes it out and `enter` plays a track now (the others stay to
-  play); the actions menu (`e`) saves it to the drive as a playlist (`w`) or clears it (`q`), and
+  the rest of the list `enter` was pressed in. The panel numbers the picks in the order they play,
+  then shows "next from" that list with as many of its next tracks as there's room for. Starting
+  another list replaces only that; shuffle and repeat are its own, and never move a pick. Played
+  picks stay, so the queue is a record of the set too: they fold into one row at the top ("12
+  played"), which `enter` or a click opens to show them greyed where they were, and closes again.
+  In the panel `shift ↑↓` moves a track past the others shown, `del` takes it out and `enter` plays
+  a track now (the others stay to play); the actions menu (`e`) saves it to the drive as a playlist (`w`) or clears it (`q`), and
   pack takes it onto another drive. **Fill** (in the palette, off until turned on): when the queue
   and the list both run out, the best match for the last track that hasn't played (as "mixes into"
   ranks them) goes on the end, marked *fill*, and plays. The queue, with what's played, is kept
@@ -495,7 +497,7 @@ Marks and the queue:
 | `m  insert` | mark / unmark the selected track (in the tree: a playlist or folder, to pack) |
 | `a` | add the marked (or selected) tracks to the end of the queue |
 | `t` | show / hide the queue (esc closes it) |
-| `enter` | in the queue: play that track now (the others stay to play) |
+| `enter` | in the queue: play that track now (the others stay to play); open or close the played ones |
 | `shift ↑↓` | move a track up / down the queue |
 | `del` | in the queue: take the track out |
 

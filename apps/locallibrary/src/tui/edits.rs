@@ -748,8 +748,7 @@ impl App {
         let tracks: Vec<usize> = match self.focus {
             Focus::Details => self.selected_match().into_iter().collect(),
             Focus::Crate => self
-                .crate_state
-                .selected()
+                .crate_pick()
                 .and_then(|i| self.crate_list.items.get(i))
                 .filter(|t| t.root == root)
                 .and_then(|t| l.index_of(&t.track.file_path))
