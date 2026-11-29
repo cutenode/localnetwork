@@ -1787,6 +1787,23 @@ fn files_replaced_together_count_as_one_analysis() {
     assert_eq!(lib.query::<String>(&track), format!("2 {}", UPDATE_COUNT + 3));
 }
 
+/// A test's write to rekordbox's own collection panics before anything is read or written,
+/// in core's and the app's tests too, which go around this crate's own check.
+#[test]
+fn a_test_never_writes_rekordboxs_own_collection() {
+    let lib = Lib::new(&writable(), false);
+    let pioneer = lib.dir.path().join("Pioneer");
+    let own = crate::masterdb::Place { master_db: lib.target.master_db.clone(), pioneer };
+    crate::masterdb::tests::PLACES.set(Some(vec![own]));
+    // SAFETY: nextest runs each test in a process of its own.
+    unsafe { std::env::remove_var(crate::masterdb::PATH_ENV) };
+    let before = lib.bytes();
+    let wrote = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write(&lib.target, |_| Ok(()))));
+    assert!(wrote.is_err());
+    assert_eq!(lib.bytes(), before);
+    assert!(!lib.target.backups.exists());
+}
+
 /// master.db that can't be renamed over keeps the analysis files' new bytes beside them and their
 /// list, with both backups, since master.db may be the new one after all: the next write, finding
 /// master.db the old one, clears them before its own edit.

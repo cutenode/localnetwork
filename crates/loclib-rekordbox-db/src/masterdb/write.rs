@@ -200,6 +200,10 @@ pub struct Written<T> {
 pub fn write<T>(target: &Target, edit: impl FnOnce(&mut Edit<'_>) -> Result<T>) -> Result<Written<T>> {
     #[cfg(test)]
     tests::not_rekordboxs_own(&target.master_db);
+    // Core's and the app's tests write through here too, where the line above isn't built.
+    if super::under_test() {
+        super::refuse_unnamed(&target.master_db, &super::own_collections());
+    }
     let master = target.master_db.as_path();
     closed(target)?;
     alone(master)?;
