@@ -1728,6 +1728,32 @@ fn a_file_that_cant_be_swapped_in_is_put_in_by_the_next_write() {
     assert!(!listed.exists());
 }
 
+/// master.db that can't be renamed over keeps the analysis files' new bytes beside them and their
+/// list, with both backups, since master.db may be the new one after all: the next write, finding
+/// master.db the old one, clears them before its own edit.
+#[test]
+fn a_master_db_that_cant_be_swapped_keeps_the_files_for_the_next_write() {
+    let (lib, dir) = analysed_lib();
+    let before = lib.bytes();
+    SWAP_FAILS.set(true);
+    let e = write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"new ext")).unwrap_err();
+    SWAP_FAILS.set(false);
+    let Error::SwapFailed { backup, .. } = &e else { panic!("{e}") };
+    assert_eq!(lib.bytes(), before);
+    assert!(PathBuf::from(format!("{}.share", backup.display())).join(ANALYSIS_DIR).join("ANLZ0000.EXT").is_file());
+    let listed = lib.target.master_db.with_file_name("master.db.locallibrary-pending");
+    assert!(listed.is_file());
+    assert_eq!(
+        files_in(&dir),
+        named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext"), ("ANLZ0000.EXT.locallibrary-new", b"new ext")])
+    );
+
+    // master.db is still the old one: the next write clears them, then makes its own edit.
+    write(&lib.target, |e| e.replace_analysis_file(TRACK, "DAT", b"new dat")).unwrap();
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"new dat"), ("ANLZ0000.EXT", b"ext")]));
+    assert!(!listed.exists());
+}
+
 /// What a write killed before its swap leaves (new files beside the old ones, and their list) is
 /// cleared by the next one, master.db never having listed them; a list that neither master.db
 /// nor the files agree with refuses writes until someone looks.
