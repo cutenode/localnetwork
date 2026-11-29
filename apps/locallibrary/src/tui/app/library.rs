@@ -377,14 +377,9 @@ impl App {
         });
     }
 
-    /// Open or close the played picks in the queue panel, the selection staying on its pick.
+    /// Open or close the played picks in the queue panel, from their row, which stays first.
     pub(in crate::tui) fn toggle_played(&mut self) {
-        let pick = self.crate_pick();
         self.crate_open = !self.crate_open;
-        match pick {
-            Some(i) => self.select_crate_near(i),
-            None => self.crate_state.select((!self.crate_list.is_empty()).then_some(0)),
-        }
     }
 
     /// Move the selected pick up (negative) or down past `delta` of the picks shown, so ones

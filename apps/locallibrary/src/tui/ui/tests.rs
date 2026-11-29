@@ -850,6 +850,10 @@ fn the_queue_fills_its_room_with_what_plays_next() {
     app.crate_list.add(&root, "drive", picks);
     let s = screen(&mut app, 120, 30);
     assert!(s.contains("21 up next") && s.contains("next from"), "{s}");
+    // A pick fill put there says so, in a column of its own.
+    app.crate_list.items[1].filled = true;
+    let s = screen(&mut app, 120, 30);
+    assert!(s.contains("fill "), "{s}");
     if std::env::var_os("SHOW_SCREENS").is_some() {
         println!("{}", screen(&mut app, 140, 30));
         for t in &mut app.crate_list.items[..3] {

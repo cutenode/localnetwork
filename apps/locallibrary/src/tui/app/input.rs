@@ -719,7 +719,9 @@ impl App {
             }
             (View::Library, Focus::Playlists) => self.open_playlist(),
             (View::Library, Focus::Details) => self.play_match(),
-            (View::Library, Focus::Crate) if self.crate_pick().is_none() => self.toggle_played(),
+            (View::Library, Focus::Crate) if self.crate_state.selected().is_some() && self.crate_pick().is_none() => {
+                self.toggle_played()
+            }
             (View::Library, Focus::Crate) => self.play_pick(),
             (View::Prepare, _) => crate::tui::prepare::run(self),
             (View::Drives, _) if self.drive_pane == DrivePane::Snapshots => self.restore_from_selected_snapshot(),

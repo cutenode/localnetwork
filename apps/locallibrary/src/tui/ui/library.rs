@@ -1080,12 +1080,9 @@ fn cell(spans: Vec<Span<'_>>, width: usize) -> Vec<Span<'_>> {
 }
 
 /// What the queue plays on with after its picks: "next from" and the list's name, then up to
-/// `room` lines of it in all, its next tracks in the queue's columns. Empty without a list.
+/// `room` lines of it in all (at least one), its next tracks in the queue's columns.
 fn next_from(app: &App, cols: &QueueColumns, room: usize) -> Vec<Line<'static>> {
     let q = &app.queue;
-    if q.is_empty() || room == 0 {
-        return Vec::new();
-    }
     let name = if q.name.is_empty() { q.drive.clone() } else { q.name.clone() };
     let mut lines = vec![Line::from(vec![Span::styled("next from ", faint()), Span::styled(name, dim())])];
     let mut after: Vec<usize> = q.order.iter().skip(q.pos + 1).copied().collect();
