@@ -25,8 +25,9 @@ const NEVER_CACHED = [
 	/\bhegel\b/,
 	// Fuzzing explores new inputs on each run too.
 	/\bcargo (\+\S+ )?fuzz|\bpnpm (-C \S+ )?fuzz\b/,
-	// What it checks against isn't in the tree: the base, the pull request, the published lexicons.
-	/HEAD\^|origin\/|merge-base|\bgh |lexicons:goat breaking/,
+	// What it checks against isn't in the tree: the base, the pull request, the published lexicons,
+	// the registry's advisories and releases.
+	/HEAD\^|origin\/|merge-base|\bgh |lexicons:goat breaking|^pnpm (audit|dedupe) /,
 	// It installs what later steps read into this worktree, which another worktree's pass can't stand for.
 	/^npm ci /,
 	// A verify script, whose own steps keep their passes.

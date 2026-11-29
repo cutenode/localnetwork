@@ -224,10 +224,19 @@ describe('run', () => {
 		expect(run(['drift', 'HEAD~1', 'body.md'])).toEqual({ lines: [], ok: true });
 	});
 
-	it.each([[[]], [['drift', 'HEAD']], [['check', 'HEAD', 'body.md']], [['drift', 'HEAD', 'body.md', 'extra']]])(
+	it("counts the working tree's edits, and with no body lists each diagram the body would name", () => {
+		writeFileSync('apps/app/src/a.ts', 'export {};\n');
+
+		expect(run(['drift', 'HEAD'])).toEqual({
+			lines: [reported('apps/app/README.md', 'one', 'apps/app/src/a.ts'), signIn('apps/app/src/a.ts')],
+			ok: false
+		});
+	});
+
+	it.each([[[]], [['drift']], [['check', 'HEAD', 'body.md']], [['drift', 'HEAD', 'body.md', 'extra']]])(
 		'prints its usage for %j',
 		(args) => {
-			expect(run(args)).toEqual({ lines: ['usage: cli.ts drift <base-ref> <body-file>'], ok: false });
+			expect(run(args)).toEqual({ lines: ['usage: cli.ts drift <base-ref> [<body-file>]'], ok: false });
 		}
 	);
 });

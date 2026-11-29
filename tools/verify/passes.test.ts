@@ -185,7 +185,10 @@ describe('a rerun', () => {
 		'pnpm -C apps/web fuzz',
 		'pnpm lexicons:goat breaking',
 		'node tools/readmes/cli.ts drift HEAD^1 body.md',
+		'pnpm exec commitlint --from origin/main --to HEAD --verbose',
 		'gh pr view 1',
+		'pnpm audit --prod',
+		'pnpm dedupe --check',
 		'npm ci --prefix apps/locallibrary/bombadil',
 		'pnpm verify:rust'
 	])('never skips %s', (command) => {
