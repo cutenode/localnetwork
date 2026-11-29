@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { crateSteps, verifyCrate } from './crate.ts';
-import { path } from './fakes.ts';
+import { copied, path, repo } from './fakes.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'verify-crate-'));
 
@@ -28,6 +28,10 @@ describe('crateSteps', () => {
 
 describe('verifyCrate', () => {
 	it("runs the crate's steps, then lists what the full verify:rust adds", () => {
+		// In a small repository with the file the tool check reads CI's pins from, so the run snapshots
+		// that and not this one.
+		repo(copied('.github/workflows/locallibrary-ci.yml'));
+
 		// A stand-in for the crate's steps, which would build it.
 		const { lines, ok } = verifyCrate('x', path({ cargo: '', docker: '' }), ['exit 0']);
 
