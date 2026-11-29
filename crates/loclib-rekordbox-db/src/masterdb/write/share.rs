@@ -65,7 +65,6 @@ pub struct FileBefore {
     pub md5: String,
     /// The MD5 of what the write put there instead: undo takes the backup back only while the file
     /// still holds that.
-    #[serde(default)]
     pub after_md5: String,
 }
 
@@ -255,6 +254,7 @@ impl Edit<'_> {
         let files = self.replaced.iter().map(|r| PendingFile {
             track_id: r.track_id.clone(),
             path: r.path.clone(),
+            old_md5: r.old_md5.clone(),
             md5: r.md5.clone(),
         });
         let list = serde_json::to_vec(&Pending { files: files.collect() }).expect("a list serialises");
@@ -497,8 +497,8 @@ fn rename_in(new: &Path, file: &Path) -> std::io::Result<()> {
 /// (`master.db.locallibrary-pending`) from the first one replaced until each is renamed in: what
 /// the next write finishes or clears should this one be stopped (killed, a power cut, a rename
 /// that failed) between swapping `master.db` in and renaming the last file. Each file by its track
-/// and its path as `master.db` names it, with the MD5 of its new bytes; where it is comes from
-/// the share folder, not from the list.
+/// and its path as `master.db` names it, with the MD5s of what it held and of its new bytes; where
+/// it is comes from the share folder, not from the list.
 #[derive(Debug, Serialize, Deserialize)]
 pub(super) struct Pending {
     files: Vec<PendingFile>,
@@ -508,13 +508,16 @@ pub(super) struct Pending {
 struct PendingFile {
     track_id: String,
     path: String,
+    /// What it held, which its backup holds: the only bytes it may hold to be renamed over.
+    old_md5: String,
     md5: String,
 }
 
 /// Finishes, or clears, what [`Pending`] at `pending` lists, before a write's edit, by what
 /// `master.db` (open as `conn`) and the files in `share` say. For each file:
 ///
-/// * `master.db` lists its new bytes, which are beside it: renamed in (the write got that far);
+/// * `master.db` lists its new bytes, which are beside it, and it holds what was backed up: renamed
+///   in (the write got that far);
 /// * `master.db` lists what it holds: the write never swapped `master.db` in (or it was put back
 ///   from its backup), so the new bytes beside it, if any, go;
 /// * anything else is refused, with what's there left as it is: someone has to look.
@@ -563,11 +566,13 @@ pub(super) fn resume(conn: &Connection, pending: &Path, share: &Path) -> Result<
             .map_err(sql)?
             .flatten();
         let (listed, held, beside) = (listed.as_ref(), md5_of(&file)?, md5_of(&new)?);
+        let backed_up = held.as_ref().is_none_or(|h| *h == f.old_md5 || *h == f.md5);
         let ours = beside.as_ref().is_none_or(|b| *b == f.md5);
         let new = beside.map(|_| new);
         steps.push(match () {
-            // master.db is in, the file not yet.
-            _ if ours && listed == Some(&f.md5) && new.is_some() => (new, Some(file)),
+            // master.db is in, the file not yet. It still holds what was backed up (or the new bytes
+            // already): anything else has no copy, and isn't renamed over.
+            _ if ours && listed == Some(&f.md5) && new.is_some() && backed_up => (new, Some(file)),
             // Both in already, or master.db never was: either way the file is what it lists.
             _ if ours && listed.is_some() && listed == held.as_ref() => (new, None),
             _ => return Err(disagree()),

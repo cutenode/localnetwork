@@ -1751,6 +1751,27 @@ fn a_file_that_cant_be_swapped_in_is_put_in_by_the_next_write() {
     assert!(!listed.exists());
 }
 
+/// A file changed after its write stopped short (master.db in, the file not) has no copy of what
+/// it holds now: the next write refuses to rename the new bytes over it, and leaves it all.
+#[test]
+fn a_file_changed_before_the_next_write_puts_it_in_is_kept() {
+    let (lib, dir) = analysed_lib();
+    share::FAIL_RENAMES.set(true);
+    let result = write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"new ext"));
+    share::FAIL_RENAMES.set(false);
+    assert!(matches!(result, Err(Error::PartlyWritten { .. })));
+    std::fs::write(dir.join("ANLZ0000.EXT"), b"theirs").unwrap();
+    let before = lib.bytes();
+    let e = write(&lib.target, |e| e.replace_analysis_file(TRACK, "DAT", b"new dat")).unwrap_err();
+    assert!(matches!(&e, Error::Refused(Refusal::Odd(why)) if why.contains("don't agree")), "{e}");
+    assert_eq!(lib.bytes(), before);
+    assert_eq!(
+        files_in(&dir),
+        named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"theirs"), ("ANLZ0000.EXT.locallibrary-new", b"new ext")])
+    );
+    assert!(lib.target.master_db.with_file_name("master.db.locallibrary-pending").is_file());
+}
+
 /// Two files replaced in one write stamp the track once: `AnalysisUpdated` up by one, and the
 /// track's stamp the write's last.
 #[test]
@@ -1801,7 +1822,8 @@ fn what_a_killed_write_left_is_cleared_or_refused() {
     let listed = lib.target.master_db.with_file_name("master.db.locallibrary-pending");
     let left = |md5: &str| {
         std::fs::write(dir.join("ANLZ0000.EXT.locallibrary-new"), b"new ext").unwrap();
-        let entry = serde_json::json!({ "files": [{ "track_id": TRACK, "path": format!("/{ANALYSIS_DIR}/ANLZ0000.EXT"), "md5": md5 }] });
+        let (path, old) = (format!("/{ANALYSIS_DIR}/ANLZ0000.EXT"), share::md5_hex(b"ext"));
+        let entry = serde_json::json!({ "files": [{ "track_id": TRACK, "path": path, "old_md5": old, "md5": md5 }] });
         std::fs::write(&listed, entry.to_string()).unwrap();
     };
     left(&share::md5_hex(b"new ext"));
@@ -1963,7 +1985,7 @@ fn a_list_left_is_cleared_when_in_and_refused_when_it_cant_be_told() {
     let (lib, dir) = analysed_lib();
     let listed = lib.target.master_db.with_file_name("master.db.locallibrary-pending");
     let list = |path: &str, md5: &str| {
-        let entry = serde_json::json!({ "files": [{ "track_id": TRACK, "path": path, "md5": md5 }] });
+        let entry = serde_json::json!({ "files": [{ "track_id": TRACK, "path": path, "old_md5": md5, "md5": md5 }] });
         std::fs::write(&listed, entry.to_string()).unwrap();
     };
     let ext = format!("/{ANALYSIS_DIR}/ANLZ0000.EXT");
