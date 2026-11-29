@@ -31,7 +31,8 @@ impl Env {
     }
 }
 
-/// A drive's speed: not measured at first, measured on asking, kept, and in both outputs.
+/// A drive's speed: not measured at first, with the command that measures it, measured on asking,
+/// kept, and in both outputs.
 #[test]
 fn drive_speed_measures_when_asked_and_remembers() {
     let env = Env::new();
@@ -39,6 +40,10 @@ fn drive_speed_measures_when_asked_and_remembers() {
     let drive = path(&root);
     let first = env.json(&["drive", "speed", drive]);
     assert!(first["speed"].is_null(), "{first}");
+    let unmeasured = env.locallibrary().args(["drive", "speed", drive]).output().unwrap();
+    let said = String::from_utf8_lossy(&unmeasured.stdout);
+    let measure = locallibrary::command_line::locallibrary(&["drive", "speed", "SPEEDY", "--measure"]);
+    assert!(said.contains(&format!("hasn't been measured: `{measure}`")), "{said}");
 
     let measured = env.json(&["drive", "speed", drive, "--measure"]);
     assert!(measured["speed"]["bytes_per_sec"].as_u64().unwrap() > 0, "{measured}");

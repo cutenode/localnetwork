@@ -617,7 +617,8 @@ tempo (BPM), how sure it is of each, its loudness, true peak and clipped runs, w
 recording from another (`identity`), or its MusicBrainz IDs: the recording's (`recording`) and the
 release's (`release`), each a bare lowercase UUID, and the artists' (`artists`), a list with one for each
 artist its credit names, in order, split as a published set splits them (at commas, semicolons and
-"feat."), with the ISRC they were looked up by (`isrc`) and the names the artists' go with
+"feat."), or one for each act with its collaborations split too (`A & B`, `A x B`, `A vs. B`,
+`A and B`), with the ISRC they were looked up by (`isrc`) and the names the artists' go with
 (`credits`). Doctor's analysis, the check before a set, ordering a set (`playlist order`),
 `analyze --apply` and the MusicBrainz IDs a set is published with read those from one analyzer
 each, the sound plugin's and the musicbrainz plugin's unless another does too: `locallibrary
@@ -661,11 +662,12 @@ services, and whether they're on.
 
 ## Keys
 
-A plugin's command or operation can have a key of its own in the player:
-`locallibrary plugin settings ID keys.NAME KEY` (or its field in the plugin's settings form),
-where `KEY` is one character, `ctrl-` and a letter, or `f1` to `f12`. The player's own keys
-always win: one it uses anywhere, or one already bound to another command, is refused, saying
-why.
+A plugin's command or operation can have a key of its own in the player, set like any action's on
+the player's Keys screen ("change the keys" in the palette) or in `keybinds.json`, where its id is
+`plugin.ID.NAME` (see [Your own keys](player.md#your-own-keys)). It works in every view, and a
+key another action has is offered as a swap or refused, as for the player's own. Earlier versions
+kept these keys in the plugin's settings, as `keys.NAME`; the player moves them into
+`keybinds.json` the first time it starts, and takes them out of the plugin's settings.
 
 ## Settings
 

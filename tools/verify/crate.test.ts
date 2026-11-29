@@ -1,6 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 import { crateSteps, verifyCrate } from './crate.ts';
 import { path } from './fakes.ts';
+
+const dir = mkdtempSync(join(tmpdir(), 'verify-crate-'));
+
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+// A scratch folder for the passes, so each run starts from none.
+process.env.VERIFY_PASSES = join(dir, 'passes');
 
 describe('crateSteps', () => {
 	it("runs each of cargo's steps on the crate alone", () => {

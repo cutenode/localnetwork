@@ -155,7 +155,6 @@ fn a_secret_setting_is_read_from_stdin_and_never_shown() {
     let said = out + &err;
     assert_eq!((code, said.contains("token is set"), said.contains("hunter2")), (0, true, false), "{said}");
     let (_, shown, _) = run(&["plugin", "settings", "echo"], "");
-    // Padded to the longest key: a command's key in the player (`keys.playlist`).
     let words = shown.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(words.contains("token set Token") && !shown.contains("hunter2"), "{shown}");
     let (_, json, _) = run(&["--json", "plugin", "info", "echo"], "");
@@ -198,7 +197,7 @@ fn a_secret_setting_is_read_from_stdin_and_never_shown() {
 /// command line, an empty one, or `--secret` for a setting that isn't one is refused. While
 /// whether one that's set is still set can't be known (its file damaged), it's shown as unknown,
 /// saying why.
-#[hegel::test(test_cases = 6, suppress_health_check = [hegel::HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 6)]
 fn prop_a_secret_reads_back_as_last_set_and_is_never_shown(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let env = with_a_secret();
@@ -360,8 +359,7 @@ fn plugins_are_listed_and_their_settings_kept() {
 
     let settings = env.ok(&["plugin", "settings", "echo"]);
     assert!(crate::support::line(&settings, "greeting ").ends_with("  hello  Greeting (default)"), "{settings}");
-    let key = crate::support::line(&settings, "keys.titles ");
-    assert!(key.ends_with("  not set  List the drive's tracks: its key in the player"), "{settings}");
+    assert!(!settings.contains("keys."), "the player's keys are in keybinds.json: {settings}");
     assert_eq!(
         env.exits(3, &["plugin", "settings", "echo", "greeting", "hi"]).lines().next(),
         Some("• set the echo plugin's greeting to hi")
@@ -612,15 +610,21 @@ fn check_and_doctor_name_the_coverart_plugins_art_fetch() {
     let v: Value = serde_json::from_str(&r.out).unwrap_or_else(|e| panic!("{e}: {}\n{}", r.out, r.err));
     let files = v["items"].as_array().unwrap().iter().find(|i| i["check"] == "files" && i["level"] == "warning");
     let message = files.and_then(|i| i["message"].as_str()).unwrap_or_else(|| panic!("{v}"));
-    let said = "; `locallibrary art auto \"USB\"` fills in art their files embed, and `locallibrary art fetch \"USB\"` finds covers online";
-    assert!(message.starts_with("1 track(s) have no artwork image: ") && message.ends_with(said), "{message}");
+    let root = locallibrary::command_line::word(path(&usb));
+    let said = format!(
+        "; `locallibrary art auto {root}` fills in art their files embed, and `locallibrary art fetch {root}` finds \
+         covers online"
+    );
+    assert!(message.starts_with("1 track(s) have no artwork image: ") && message.ends_with(&said), "{message}");
     // And fixed by fetching covers for that track, as the player offers it.
     let fix = files.map(|i| &i["fix"]).unwrap();
     assert_eq!(fix, &json!({ "name": "art.fetch", "params": { "drive": "USB", "tracks": [1] } }));
     let doctor = env.run(&["doctor", "USB", "--only", "missing"]);
-    for hint in
-        ["`locallibrary art auto \"USB\"` fills in artwork", "`locallibrary art fetch \"USB\"` finds covers online"]
-    {
+    let hints = [
+        format!("`locallibrary art auto {root}` fills in artwork"),
+        format!("`locallibrary art fetch {root}` finds covers online"),
+    ];
+    for hint in &hints {
         assert!(doctor.out.contains(hint) || doctor.err.contains(hint), "{hint}: {}{}", doctor.out, doctor.err);
     }
 }
@@ -629,7 +633,7 @@ fn check_and_doctor_name_the_coverart_plugins_art_fetch() {
 /// those, naming `art fetch` and fixing them by fetching covers for them; `doctor` lists them as
 /// having no artwork and names `art auto` and `art fetch`, or says every track's artwork is there;
 /// and it exits with problems when a track lacks its artwork or a check found a problem.
-#[hegel::test(test_cases = 5, suppress_health_check = [hegel::HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 5)]
 fn prop_check_and_doctor_name_the_tracks_whose_artwork_is_gone(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let env = env();
@@ -657,7 +661,8 @@ fn prop_check_and_doctor_name_the_tracks_whose_artwork_is_gone(tc: hegel::TestCa
                 message.starts_with(&format!("{} track(s) have no artwork image: ", gone.len())),
                 "{said}: {message}"
             );
-            assert!(message.ends_with("`locallibrary art fetch \"USB\"` finds covers online"), "{said}: {message}");
+            let fetch = locallibrary::command_line::locallibrary(&["art", "fetch", path(&usb)]);
+            assert!(message.ends_with(&format!("`{fetch}` finds covers online")), "{said}: {message}");
             assert_eq!(i["fix"], json!({ "name": "art.fetch", "params": { "drive": "USB", "tracks": gone } }));
         }
     }
@@ -665,7 +670,8 @@ fn prop_check_and_doctor_name_the_tracks_whose_artwork_is_gone(tc: hegel::TestCa
     let doctor = env.run(&["doctor", "USB", "--only", only]);
     let shown = format!("{}{}", doctor.out, doctor.err);
     let listed = only.contains("missing");
-    assert_eq!(shown.contains("`locallibrary art fetch \"USB\"` finds covers online"), listed && !gone.is_empty());
+    let fetch = locallibrary::command_line::locallibrary(&["art", "fetch", path(&usb)]);
+    assert_eq!(shown.contains(&format!("`{fetch}` finds covers online")), listed && !gone.is_empty());
     assert_eq!(shown.matches("no artwork ").count(), if listed { gone.len() } else { 0 }, "{said}: {shown}");
     assert_eq!(shown.contains("every track's audio, analysis and artwork is there"), listed && gone.is_empty());
     let report: Value = serde_json::from_str(&env.run(&["--json", "doctor", "USB", "--only", only]).out).unwrap();

@@ -70,7 +70,7 @@ fn syncing_shows_the_plan_then_what_it_copied() {
 /// For any My Tags on the demo drive's tracks (each tag on any of its two tracks): merging it
 /// into another library plans My Tags for the tracks that have one and creating each tag in
 /// exportExt.pdb, and nothing about My Tags when none is set.
-#[hegel::test(test_cases = 5, suppress_health_check = [hegel::HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 5)]
 fn prop_a_merge_plans_the_my_tags_its_source_has(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let env = Env::new();
@@ -116,7 +116,7 @@ fn merge_convert_and_clean_show_their_plan_and_how_to_undo() {
     assert!(plan.contains("  My Tags for 1 track(s)\n  create My Tag Genre/Deep in exportExt.pdb"), "{plan}");
     let done = env.ok(&["--yes", "merge", "A", "Other"]);
     assert!(done.contains("✓ added 2 track(s), 3 playlist(s), 2 playlist entries"), "{done}");
-    assert!(done.contains("  and My Tags on 1 track(s)\nundo with: locallibrary undo \"Other\" (backup "), "{done}");
+    assert!(done.contains("  and My Tags on 1 track(s)\nundo with: locallibrary undo Other (backup "), "{done}");
     let again = env.ok(&["merge", "A", "Other", "--playlists", "none"]);
     assert!(again.contains("nothing to merge: the target already has everything"), "{again}");
 
@@ -126,7 +126,7 @@ fn merge_convert_and_clean_show_their_plan_and_how_to_undo() {
     assert!(plan.contains("  My Tags on 1 track(s)"), "{plan}");
     let done = env.ok(&["--yes", "convert", "A", "--to", "onelibrary"]);
     assert!(done.contains("✓ converted 2 track(s), 1 playlist(s)"), "{done}");
-    assert!(done.contains("undo with: locallibrary undo \"A\" (backup "), "{done}");
+    assert!(done.contains("undo with: locallibrary undo A (backup "), "{done}");
     let rebuild = env.ok(&["convert", "A", "--to", "device-library", "--replace", "--dry-run"]);
     assert!(rebuild.starts_with("A: rebuild export.pdb from OneLibrary (exportLibrary.db)"), "{rebuild}");
     assert!(env.ok(&["drive", "info", "A"]).contains("databases   export.pdb and OneLibrary agree"));

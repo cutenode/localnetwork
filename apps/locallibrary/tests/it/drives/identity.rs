@@ -1,8 +1,8 @@
 //! Naming drives and keeping track of them: adopt, rename, roles, retiring, the logbook, the
 //! registry of known drives, copies and drives that lost their identity, and drive groups.
 
+use hegel::TestCase;
 use hegel::generators as gs;
-use hegel::{HealthCheck, TestCase};
 
 use crate::support::{Env, PDB, copy_dir, fixtures, line, path};
 
@@ -10,7 +10,7 @@ use crate::support::{Env, PDB, copy_dir, fixtures, line, path};
 /// unplugged: the registry says it's up to date, or how many snapshots behind it is and which one
 /// it holds. A blank name for a drive is refused. With the store gone, `drive groups` still puts
 /// both drives under their library, unnamed.
-#[hegel::test(test_cases = 4, suppress_health_check = [HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 4)]
 fn prop_a_drive_left_behind_says_by_how_much(tc: TestCase) {
     let env = Env::new();
     let main = env.pulled("Main");
@@ -134,7 +134,8 @@ fn a_drive_that_lost_its_identity_is_recognised_and_given_it_back() {
     let out = env.ok(&["drive", "recognise", path(&erased)]);
     assert!(out.contains("holds \"Main\" as of snapshot"), "{out}");
     assert!(out.contains("holds what Main held when last seen"), "{out}");
-    assert!(out.contains(&format!("`locallibrary drive adopt {} --as \"Main\"`", erased.display())), "{out}");
+    let adopt = locallibrary::command_line::locallibrary(&["drive", "adopt", path(&erased), "--as", "Main"]);
+    assert!(out.contains(&format!("`{adopt}`")), "{out}");
     let out = env.ok(&["drive", "adopt", path(&erased), "--as", "Main", "--dry-run"]);
     assert!(out.contains(&format!("give {} the identity of Main (", erased.display())), "{out}");
     assert!(!erased.join(".locallibrary").exists());
@@ -184,7 +185,7 @@ fn the_registry_says_how_far_behind_each_drive_is() {
     let later = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
     std::fs::File::options().write(true).open(main.join(PDB)).unwrap().set_modified(later).unwrap();
     let out = env.ok(&["status"]);
-    assert!(out.contains("rekordbox exported over 2 recorded edit(s): run `locallibrary refresh \"Main\"`"), "{out}");
+    assert!(out.contains("rekordbox exported over 2 recorded edit(s): run `locallibrary refresh Main`"), "{out}");
 }
 
 /// Times print on this computer's calendar, whatever day it is in UTC, and `--json` keeps UTC.

@@ -16,7 +16,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Basis, ProfileReport, credited_artists};
-use crate::model::{artist_credits, normalize};
+use crate::model::{artist_credits, collab_parts, normalize};
 use crate::store::Store;
 use crate::{Error, Result, fsutil};
 
@@ -210,6 +210,13 @@ pub struct ProfilePrefs {
     /// The DJ's genre spellings: genre text as tagged → genre as shown.
     #[serde(default)]
     pub genre_aliases: IndexMap<String, String>,
+    /// Collaborations kept as one act whoever is credited alone ("Above & Beyond"), here and in
+    /// the player's Browse ([`crate::model::CollabRule`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub artists_together: Vec<String>,
+    /// Collaborations split into their acts whoever is credited alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub artists_apart: Vec<String>,
     /// The DJ's own one-line description, instead of the generated one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headline: Option<String>,
@@ -359,6 +366,26 @@ impl ProfilePrefs {
                 return Err(Error::NotFound(format!("no genre alias for {from:?}")));
             }
         }
+        for (credit, together) in u.together.iter().map(|c| (c, true)).chain(u.apart.iter().map(|c| (c, false))) {
+            let credit = credit.trim();
+            if collab_parts(credit).len() < 2 {
+                return Err(Error::invalid(format!(
+                    "{credit:?} isn't a collaboration: it names one act (`A & B`, `A x B`, `A vs. B` and `A and B` are)"
+                )));
+            }
+            let n = normalize(credit);
+            self.artists_together.retain(|c| normalize(c) != n);
+            self.artists_apart.retain(|c| normalize(c) != n);
+            if together { &mut self.artists_together } else { &mut self.artists_apart }.push(credit.to_string());
+        }
+        for credit in &u.unsplit {
+            let (n, before) = (normalize(credit), self.artists_together.len() + self.artists_apart.len());
+            self.artists_together.retain(|c| normalize(c) != n);
+            self.artists_apart.retain(|c| normalize(c) != n);
+            if self.artists_together.len() + self.artists_apart.len() == before {
+                return Err(Error::NotFound(format!("{credit:?} isn't kept together or split")));
+            }
+        }
         if let Some(h) = &u.headline {
             let h = h.trim();
             self.headline = (!h.is_empty()).then(|| h.to_string());
@@ -401,6 +428,15 @@ pub struct PrefsUpdate {
     pub alias: IndexMap<String, String>,
     #[serde(default)]
     pub unalias: Vec<String>,
+    /// Collaborations to keep as one act whoever is credited alone.
+    #[serde(default)]
+    pub together: Vec<String>,
+    /// Collaborations to split into their acts whoever is credited alone.
+    #[serde(default)]
+    pub apart: Vec<String>,
+    /// Collaborations to split as the rule says again.
+    #[serde(default)]
+    pub unsplit: Vec<String>,
     /// The DJ's own headline (empty: back to the generated one).
     #[serde(default)]
     pub headline: Option<String>,
@@ -604,13 +640,6 @@ impl Round {
         out.iter().map(|u| u / units).collect()
     }
 
-    fn bpm(&self, x: f64) -> f64 {
-        match self.0 {
-            Precision::Rounded => x.round(),
-            Precision::Exact => (x * 10.0).round() / 10.0,
-        }
-    }
-
     fn count(&self, n: usize) -> Count {
         let n = n as u64;
         match self.0 {
@@ -626,30 +655,6 @@ impl Round {
                 Count::AtLeast { at_least: n / step * step }
             }
         }
-    }
-}
-
-/// The section whose numbers back a summary trait (a [`super::Tag`]'s id): the trait tells as
-/// much as the section does, so it's only shown with it. `None` for a trait it doesn't know.
-pub fn tag_section(id: &str) -> Option<Section> {
-    Some(match id {
-        "harmonic" | "smooth_tempo" | "genre_hopping" => Section::Mixing,
-        "focused" => Section::Genres,
-        "builds" => Section::Arc,
-        "fresh" | "digger" => Section::Era,
-        "rarely_repeats" => Section::Sets,
-        "signature" => Section::Signature,
-        "prepared" => Section::Prep,
-        "quantize_off" | "wide_tempo" => Section::Style,
-        _ => return None,
-    })
-}
-
-/// "Artist - Title" as artist and title, for a pinned name that isn't among the played tracks.
-fn split_name(name: &str) -> DocTrack {
-    match name.split_once(" - ") {
-        Some((a, t)) => DocTrack { artist: a.trim().to_string(), title: t.trim().to_string() },
-        None => DocTrack { artist: String::new(), title: name.trim().to_string() },
     }
 }
 
@@ -682,65 +687,12 @@ pub fn document(report: &ProfileReport, prefs: &ProfilePrefs) -> ProfileDocument
         style: None,
     };
 
-    if shows(Section::Summary) {
-        // The generated headline says only what the sections in the document say, counted as
-        // they count.
-        let count = |n| match r.count(n) {
-            Count::Exact { count } => count.to_string(),
-            Count::AtLeast { at_least } => format!("{at_least}+"),
-        };
-        let headline = prefs.headline.clone().unwrap_or_else(|| super::headline(report, shows, count));
-        d.headline = (!headline.is_empty()).then_some(headline);
-        // A trait is shown only with the section whose numbers back it.
-        d.tags = report
-            .summary
-            .tags
-            .iter()
-            .filter(|t| tag_section(t.id).is_some_and(shows))
-            .map(|t| t.label.clone())
-            .collect();
-    }
     let s = &report.sets;
     if shows(Section::Sets) && s.count > 0 {
         d.sets = Some(DocSets {
             count: r.count(s.count),
             since: s.oldest.map(|d| d.year()),
             median_tracks: s.median_tracks as u64,
-        });
-    }
-    if shows(Section::Tempo)
-        && let (Some(core), Some(median)) = (report.tempo.core, report.tempo.median)
-    {
-        d.tempo = Some(DocTempo { low: r.bpm(core.low), high: r.bpm(core.high), median: r.bpm(median) });
-    }
-    let a = &report.arc;
-    if shows(Section::Arc) && a.sets > 0 {
-        // The shape from the shares as published, so the two never disagree.
-        let s = r.shares(&[a.builds, a.steady, a.winds_down]);
-        let (builds, steady, winds_down) = (s[0], s[1], s[2]);
-        let shape = if builds >= 0.5 {
-            ArcShape::Builds
-        } else if steady >= 0.5 {
-            ArcShape::Steady
-        } else if winds_down >= 0.5 {
-            ArcShape::WindsDown
-        } else {
-            ArcShape::Varies
-        };
-        d.arc = Some(DocArc { shape, builds, steady, winds_down });
-    }
-    let m = &report.mixing;
-    if shows(Section::Mixing) && m.transitions > 0 {
-        d.mixing = Some(DocMixing {
-            harmonic: m.harmonic_share.map(|x| r.share(x)),
-            smooth_tempo: m.within_3pct.map(|x| r.share(x)),
-            genre_changes: m.genre_change_share.map(|x| r.share(x)),
-        });
-    }
-    if shows(Section::Keys) && report.keys.tracks > 0 {
-        d.keys = Some(DocKeys {
-            top: report.keys.top.iter().take(3).map(|k| k.name.clone()).collect(),
-            minor: report.keys.minor_share.map(|x| r.share(x)),
         });
     }
     if shows(Section::Energy)
@@ -760,12 +712,6 @@ pub fn document(report: &ProfileReport, prefs: &ProfilePrefs) -> ProfileDocument
                 .collect(),
         );
     }
-    if shows(Section::Labels) && !report.labels.top.is_empty() {
-        // A track has one label: the shares are parts of one whole, like genres'.
-        let top = &report.labels.top[..report.labels.top.len().min(5)];
-        let shares = r.shares(&top.iter().map(|l| l.share).collect::<Vec<_>>());
-        d.labels = Some(top.iter().zip(shares).map(|(l, share)| DocShare { name: l.name.clone(), share }).collect());
-    }
     if shows(Section::Artists) {
         let artists: Vec<DocShare> = report
             .artists
@@ -781,48 +727,11 @@ pub fn document(report: &ProfileReport, prefs: &ProfilePrefs) -> ProfileDocument
         d.era =
             Some(DocEra { median_year: report.era.median_year, recent: report.era.recent_share.map(|x| r.share(x)) });
     }
-    if shows(Section::Signature) {
-        let mut tracks: Vec<DocTrack> = Vec::new();
-        let played = &report.signature.played;
-        for pin in &prefs.pinned {
-            let p = played.iter().find(|p| normalize(&p.name) == normalize(pin));
-            let t = p
-                .map(|p| DocTrack { artist: p.artist.clone(), title: p.title.clone() })
-                .unwrap_or_else(|| split_name(pin));
-            if prefs.may_name(pin, &t.artist) && !p.is_some_and(|p| p.unnamed) && !tracks.contains(&t) {
-                tracks.push(t);
-            }
-        }
-        for p in &report.signature.tracks {
-            if tracks.len() >= report.options.top.max(prefs.pinned.len()) {
-                break;
-            }
-            let t = DocTrack { artist: p.artist.clone(), title: p.title.clone() };
-            if prefs.may_name(&p.name, &p.artist) && !p.unnamed && !tracks.contains(&t) {
-                tracks.push(t);
-            }
-        }
-        d.signature = (!tracks.is_empty()).then_some(tracks);
-    }
-    if shows(Section::Prep)
-        && let Some(p) = &report.prep
-    {
-        d.prep = Some(DocPrep {
-            hot_cues: r.share(p.hot_cue_share),
-            memory_cues: r.share(p.memory_cue_share),
-            loops: r.share(p.loop_share),
-        });
-    }
     if shows(Section::Collection) && report.collection.tracks > 0 {
         d.collection = Some(DocCollection {
             tracks: r.count(report.collection.tracks),
             playlists: r.count(report.collection.playlists),
         });
-    }
-    if shows(Section::Style)
-        && let Some(s) = &report.style
-    {
-        d.style = Some(s.values.iter().map(|v| (camel(&v.key), v.value.clone())).collect());
     }
     d
 }

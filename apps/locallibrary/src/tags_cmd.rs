@@ -218,6 +218,9 @@ fn render_report(r: &TagReport, drive: &str) {
     let tracks = if r.tracks_changed > 0 { format!(" ({} track(s))", r.tracks_changed) } else { String::new() };
     ok(format!("updated My Tags in {}{tracks}", files(&r.databases)));
     if let Some(b) = &r.backup {
-        crate::output::hint(format!("undo with: locallibrary undo {drive:?} (backup {b})"));
+        crate::output::hint(format!(
+            "undo with: {} (backup {b})",
+            locallibrary::command_line::locallibrary(&["undo", drive])
+        ));
     }
 }

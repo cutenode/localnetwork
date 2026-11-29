@@ -207,6 +207,13 @@ fn a_lossy_track_is_pointed_at_its_lossless_file_with_cues_and_grid_moved() {
     assert_eq!(rows, moved, "OneLibrary's cue rows move too");
     let dat = fs::read(paths::to_fs(&root, &paths::key(&lib.track(song).unwrap().analyze_path))).unwrap();
     assert_eq!(anlz::read_path(&dat).unwrap().as_deref(), Some("/Contents/Sound/Song.wav"));
+    // Its analysis moved to rekordbox's folder for the new path, where an XDJ-RX3 looks.
+    let folder = anlz::AnalysisFolder::of("/Contents/Sound/Song.wav");
+    for lib in [pdb::read_library(&root.join(paths::EXPORT_PDB)).unwrap(), common::plus_library(&root)] {
+        assert_eq!(lib.track(song).unwrap().analyze_path, format!("/{folder}/ANLZ0000.DAT"));
+    }
+    let old = &exported[2].0;
+    assert!(!paths::to_fs(&root, old).exists(), "{old} is left");
 
     // Recorded, so a replay after rekordbox exports the old row again does it again.
     let d = Device::open_export(&root).unwrap();
@@ -216,11 +223,14 @@ fn a_lossy_track_is_pointed_at_its_lossless_file_with_cues_and_grid_moved() {
         "{recorded:?}"
     );
     for (key, bytes) in &exported {
-        fs::write(paths::to_fs(&root, key), bytes).unwrap();
+        let file = paths::to_fs(&root, key);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, bytes).unwrap();
     }
     let (_, replayed) = common::replay(&root);
     assert_eq!(replayed.track(song).unwrap().file_path, "/Contents/Sound/Song.wav");
     assert_eq!(cues(&root, song), moved, "moved once, from where the export put them");
+    assert_eq!(replayed.track(song).unwrap().analyze_path, format!("/{folder}/ANLZ0000.DAT"), "to the same place");
 }
 
 /// Asked to, the old files go (into the backup first); a track already upgraded isn't again.
@@ -399,7 +409,7 @@ fn shifted_real_analysis_reads_back() {
 /// refused; cancelled at the end of any step before it matches prints, it stops. A file at the
 /// copy's name, of the copy's size, that can't be read leaves the track not upgraded, saying why,
 /// and the plan goes on.
-#[hegel::test(test_cases = 1, suppress_health_check = [hegel::HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 1)]
 fn prop_an_upgrade_plan_is_refused_stopped_or_says_why_not(_tc: hegel::TestCase) {
     use std::sync::atomic::{AtomicUsize, Ordering};
 

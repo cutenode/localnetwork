@@ -1,13 +1,13 @@
 //! A track's analysis files when it's pointed at another file: each one that names the old file
 //! is rewritten to name the new one (its times moved with the audio), whatever state the others
-//! are in.
+//! are in, and they move to rekordbox's folder for the new file.
 
 use crate::common;
 
 use std::fs;
 
+use hegel::TestCase;
 use hegel::generators as gs;
-use hegel::{HealthCheck, TestCase};
 use locallibrary::device::Device;
 use locallibrary::edit::{self, Edit, EditOptions};
 use locallibrary::progress::Ctx;
@@ -27,8 +27,9 @@ fn no_path() -> Vec<u8> {
 /// each drawn as it is, already naming the copy, not an analysis file, missing, a folder, or
 /// naming no file. One already naming it, or naming none, is left; one that isn't an analysis file is left with a warning, or, when the
 /// copy's times are later, refuses the edit (cues move everywhere or nowhere); a folder refuses it.
-/// A refused edit leaves the drive as it was.
-#[hegel::test(test_cases = 10, suppress_health_check = [HealthCheck::TooSlow])]
+/// A refused edit leaves the drive as it was. With a `.DAT`, they all move to rekordbox's folder
+/// for the copy, and none is left in the old one.
+#[hegel::test(test_cases = 10)]
 #[hegel::explicit_test_case(dat = 0u8, ext = 1u8, ex2 = 2u8, shift = false)]
 #[hegel::explicit_test_case(dat = 0u8, ext = 4u8, ex2 = 0u8, shift = false)]
 #[hegel::explicit_test_case(dat = 2u8, ext = 0u8, ex2 = 3u8, shift = true)]
@@ -86,10 +87,16 @@ fn prop_pointing_a_track_rewrites_the_analysis_files_that_name_its_old_file(tc: 
     let report = result.unwrap();
     let unrecognised = report.warnings.iter().filter(|w| w.contains("unrecognised analysis format")).count();
     assert_eq!(unrecognised, garbage, "{:?}", report.warnings);
+    let now_stem = paths::key(&common::library(&root).track(t.id).unwrap().analyze_path);
+    let now_stem = now_stem.strip_suffix(".DAT").unwrap().to_string();
+    assert_eq!(now_stem != stem, dat != 3, "moved only with a .DAT: {now_stem}");
     for (suffix, mode) in modes {
-        let key = format!("{stem}.{suffix}");
+        let key = format!("{now_stem}.{suffix}");
         let now = fs::read(paths::to_fs(&root, &key)).ok();
-        let was = before.files.get(&key);
+        let was = before.files.get(&format!("{stem}.{suffix}"));
+        if now_stem != stem {
+            assert!(!paths::to_fs(&root, &format!("{stem}.{suffix}")).exists(), "{stem}.{suffix} is left");
+        }
         match mode {
             0 | 1 => assert_eq!(
                 anlz::read_path(now.as_deref().unwrap()).unwrap().as_deref(),
@@ -109,7 +116,7 @@ fn prop_pointing_a_track_rewrites_the_analysis_files_that_name_its_old_file(tc: 
 /// new path and file name beside its other details (a title as long as it holds, less `room`
 /// characters, takes most of it), and then made; refused, it names the path and the drive is as
 /// it was.
-#[hegel::test(test_cases = 8, suppress_health_check = [HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 8)]
 #[hegel::explicit_test_case(room = 0usize, folder = 120usize)]
 #[hegel::explicit_test_case(room = 300usize, folder = 1usize)]
 fn prop_a_track_is_pointed_only_at_a_path_its_export_pdb_row_holds(tc: TestCase) {

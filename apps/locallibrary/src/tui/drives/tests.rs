@@ -46,8 +46,12 @@ fn a_checks_report_says_how_it_went_problems_first() {
         players(&["CDJ-2000NXS2"], PlayersFrom::Default),
         players(&[], PlayersFrom::None),
     ];
-    let item =
-        |level, message: &str| CheckItem { drive: "DNA".into(), finding: Finding::new(level, "x", message), fix: None };
+    let item = |level, message: &str| CheckItem {
+        drive: "DNA".into(),
+        root: Default::default(),
+        finding: Finding::new(level, "x", message),
+        fix: None,
+    };
     r.items = vec![item(CheckLevel::Info, "the export reads"), item(CheckLevel::Problem, "2 tracks missing")];
     r.unloadable = vec![Unloadable {
         drive: "DNA".into(),
@@ -287,6 +291,7 @@ fn prop_a_checks_report_lists_each_drive_problems_first(tc: hegel::TestCase) {
     r.items = (0..tc.draw(gs::integers::<usize>().max_value(6)))
         .map(|i| CheckItem {
             drive: pick(&tc),
+            root: Default::default(),
             finding: Finding::new(tc.draw(gs::sampled_from(&levels[..])), "x", format!("item {i}")),
             fix: None,
         })
@@ -478,7 +483,7 @@ fn acts_on_what_is_selected(app: &mut App, row: DriveRow, act: Act, known: bool,
 /// there is replaced only once that's agreed to; and what's written holds the tracks the list
 /// shows. A list of lists (Browse) isn't
 /// exported.
-#[hegel::test(test_cases = 20, suppress_health_check = [hegel::HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 20)]
 fn prop_an_export_writes_the_list_shown_where_asked(tc: hegel::TestCase) {
     use hegel::generators as gs;
     use locallibrary::sets::{EntryOrigin, SetEntry};
@@ -614,7 +619,7 @@ fn exports_the_list_shown(
 /// as a playlist first, named. A drive's other commands need a drive, a playlist to bring back
 /// is guessed from the one shown, rekordbox XML (the interop plugin's) takes the marked
 /// playlists, and a session is exported by its name.
-#[hegel::test(test_cases = 40, suppress_health_check = [hegel::HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 40)]
 fn prop_packing_and_the_drives_commands_offer_what_there_is(tc: hegel::TestCase) {
     use super::super::app::testing::{key, press};
     use hegel::generators as gs;
@@ -784,7 +789,7 @@ fn prop_a_check_says_which_players_it_was_for(tc: hegel::TestCase) {
 /// with what went on last time; onto the drive it's from, or none, it asks which drive (none
 /// plugged in here), and onto another it plans packing there, saying why it can't when that
 /// drive isn't one.
-#[hegel::test(test_cases = 30, suppress_health_check = [hegel::HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 30)]
 fn prop_packing_the_marked_playlists_goes_onto_another_drive(tc: hegel::TestCase) {
     use super::super::app::testing::key;
     use hegel::generators as gs;

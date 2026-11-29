@@ -429,7 +429,10 @@ fn render_report(r: &CueReport, drive: &str) {
         );
     }
     if let Some(b) = &r.backup {
-        crate::output::hint(format!("undo with: locallibrary undo {drive:?} (backup {b})"));
+        crate::output::hint(format!(
+            "undo with: {} (backup {b})",
+            locallibrary::command_line::locallibrary(&["undo", drive])
+        ));
     }
 }
 

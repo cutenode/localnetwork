@@ -11,6 +11,7 @@ use console::style;
 use locallibrary::api;
 use locallibrary::collection_export::CollectionExportOptions;
 use locallibrary::collection_export::CollectionExportPlan;
+use locallibrary::command_line::locallibrary;
 use locallibrary::op::Planned;
 use locallibrary::plugin::SourceExport;
 use locallibrary::progress::Ctx;
@@ -24,7 +25,8 @@ use crate::output::{self, Outcome, Output, bytes, dim, duration, heading, ok, wa
 #[command(
     after_help = "Reads rekordbox 6/7's master.db (~/Library/Pioneer/rekordbox on macOS, %APPDATA%\\Pioneer\\rekordbox \
 on Windows) from a decrypted copy in a temporary folder: nothing of rekordbox's is changed or locked, and rekordbox can \
-stay open. LOCALLIBRARY_MASTERDB names another master.db and LOCALLIBRARY_MASTERDB_KEY another key."
+stay open. LOCALLIBRARY_MASTERDB names another master.db and LOCALLIBRARY_MASTERDB_KEY another key. A debug build \
+reads only the master.db --db or LOCALLIBRARY_MASTERDB names."
 )]
 pub struct CollectionArgs {
     /// The master.db to read [default: rekordbox's on this computer]
@@ -152,7 +154,7 @@ pub fn run(args: CollectionArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx
             out.emit_paged(&c.library.playlists, |_| crate::render::playlist_tree(&c.library));
         }
         CollectionCommand::Export { drive, playlists, all, replace, dry_run, from, grants, options } => {
-            let export = CollectionExportOptions { playlists, all, replace, overwrite_archive: false };
+            let export = CollectionExportOptions { playlists, all, replace, overwrite_archive: false, queue: None };
             locallibrary::op::allow_measuring(out.will_decide(dry_run));
             let plan = match from {
                 Some(_) if req.db.is_some() || req.key.is_some() => {
@@ -285,9 +287,12 @@ fn write(
             bytes(report.copied_bytes),
             report.deleted
         ));
-        output::hint(format!("Save it in the store with: locallibrary pull {:?}", plan.target_root));
+        output::hint(format!(
+            "Save it in the store with: {}",
+            locallibrary(&["pull", &plan.target_root.to_string_lossy()])
+        ));
         if let Some(b) = &report.backup {
-            output::hint(format!("undo with: locallibrary undo {drive:?} (backup {b})"));
+            output::hint(format!("undo with: {} (backup {b})", locallibrary(&["undo", drive])));
         }
     }))
 }

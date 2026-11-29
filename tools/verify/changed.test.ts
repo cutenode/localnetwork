@@ -3,12 +3,15 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { EVERY_CHANGE, changedFiles, picks, verifyChanged } from './changed.ts';
-import { steps } from './run.ts';
+import { changedFiles, picks, verifyChanged } from './changed.ts';
+import { EVERY_CHANGE, steps } from './scripts.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'verify-changed-'));
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+// A scratch folder for the passes, so each run starts from none.
+process.env.VERIFY_PASSES = join(dir, 'passes');
 
 const commands = (files: string[]) => picks(files).map(({ command }) => command);
 

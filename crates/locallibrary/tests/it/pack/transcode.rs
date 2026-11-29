@@ -135,6 +135,26 @@ fn unplayable_lossless_tracks_are_packed_as_copies_the_players_play() {
     assert!(!club.state_dir().join("transcodes.json").exists());
 }
 
+/// A copy's analysis files go to rekordbox's folder for the copy's path, where an XDJ-RX3 looks,
+/// and both databases name them there; the master's analysis folder isn't packed.
+#[test]
+fn a_copy_s_analysis_is_where_rekordbox_puts_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let src_root = source(dir.path());
+    let mut src = Device::open_export(&src_root).unwrap();
+    src.adopt(None).unwrap();
+    let mut club = club(dir.path());
+    let plan = pack::plan(&src, &club, &options(&["CDJ-2000NXS"]), &Ctx::silent()).unwrap();
+    pack::apply(&plan, &src, &mut club, None, &Ctx::silent()).unwrap();
+    let folder = anlz::AnalysisFolder::of("/Contents/Artist/Album/Hi Res.aiff");
+    for lib in libraries(club.root()) {
+        let t = lib.tracks.iter().find(|t| t.title == "Hi Res.wav").unwrap();
+        assert_eq!(t.analyze_path, format!("/{folder}/ANLZ0000.DAT"));
+    }
+    assert!(club.root().join(paths::to_fs(club.root(), &format!("{folder}/ANLZ0000.EXT"))).is_file());
+    assert!(!club.root().join("PIONEER/USBANLZ/P0AA/00017700").exists(), "the master's analysis isn't packed");
+}
+
 /// A lossy file a player can't play is left as it is unless decoding it is asked for, and never
 /// encoded lossy again; FLAC asked for goes to AIFF on a player without FLAC.
 #[test]

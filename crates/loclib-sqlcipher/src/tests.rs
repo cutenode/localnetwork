@@ -49,6 +49,10 @@ fn a_wal_claiming_pages_it_does_not_hold_is_refused() {
     assert_eq!(wal_pages(&codec, &c, 4).unwrap().len(), 2);
     let err = wal_pages(&codec, &c, 3).unwrap_err().to_string();
     assert_eq!(err, "the WAL's last commit says the database has 6 pages, but only 4 exist");
+    // Decrypting counts the main file's pages, not its bytes.
+    let main = codec.encrypt(&plain_db(3)).unwrap();
+    let err = decrypt(&codec, &main, Some(&wal)).unwrap_err().to_string();
+    assert_eq!(err, "the WAL's last commit says the database has 6 pages, but only 4 exist");
 
     let wal = wal::tests::build(PAGE_SIZE, (1, 2), &[(5, 0, page(5)), (3, 3, page(3))]);
     let c = wal::committed(&wal, PAGE_SIZE).unwrap().unwrap();
@@ -109,4 +113,18 @@ fn errors_say_what_went_wrong() {
     let err = Error::NoRandomness(getrandom::Error::UNSUPPORTED).to_string();
     assert!(err.starts_with("no randomness available: "), "{err}");
     assert_eq!(Error::Malformed("short".into()).to_string(), "short");
+}
+
+/// Pages past the last commit's size are never decrypted, as SQLCipher never reads them: a
+/// damaged one there is left out rather than refusing the whole WAL.
+#[test]
+fn pages_past_the_last_commit_are_not_authenticated() {
+    let codec = codec();
+    let page = |n| codec.encrypt_page(n, &[7; PAGE_SIZE]).unwrap();
+    let mut damaged = page(5);
+    damaged[100] ^= 1;
+    let wal = wal::tests::build(PAGE_SIZE, (1, 2), &[(5, 0, damaged), (3, 3, page(3))]);
+    let c = wal::committed(&wal, PAGE_SIZE).unwrap().unwrap();
+    let kept: Vec<u32> = wal_pages(&codec, &c, 4).unwrap().into_iter().map(|(n, _)| n).collect();
+    assert_eq!(kept, [3]);
 }

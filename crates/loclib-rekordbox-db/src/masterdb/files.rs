@@ -1,8 +1,8 @@
 //! rekordbox's files on this computer, as a backup of them needs them (a plugin's
 //! `collection:files` reads, in loclib-plugin's types): where they are, whether rekordbox is running
 //! and which version it is, a copy of `master.db` made as rekordbox's own backup makes one, and
-//! what its tracks' files are. As everywhere in [`super`], `master.db` and its WAL are copied
-//! before anything reads them, and nothing is written to rekordbox's folders.
+//! what its tracks' files are. As everywhere in [`super`], `master.db` and its WAL are read into
+//! memory before anything reads them, and nothing is written to rekordbox's folders.
 
 use std::ffi::OsStr;
 use std::fs::File;
@@ -14,7 +14,8 @@ use rusqlite::types::Value;
 use rustc_hash::FxHashMap;
 
 use super::{
-    Db, agent_option, agent_options_path, default_path, in_cloud, int, open_copy, settings_path, share_dir, text,
+    Db, agent_option, agent_options_path, default_path, in_cloud, int, open_copy, open_db, settings_dir, share_dir,
+    text,
 };
 use crate::error::IoContext;
 use crate::onelibrary::cipher::{self, Codec};
@@ -22,14 +23,15 @@ use crate::{Error, Result};
 use loclib_sqlcipher::untrusted::distrust;
 
 /// Where rekordbox's files are: `master.db` where [`default_path`] finds it ([`super::PATH_ENV`]
-/// too), the folder it's in and the `share` folder there, and rekordbox's settings folder.
+/// too), the folder it's in and the `share` folder there, and rekordbox's settings folder where
+/// [`super::settings_dir`] finds it ([`super::SETTINGS_ENV`] too).
 pub fn locations() -> CollectionLocations {
     let master_db = default_path();
     CollectionLocations {
         data: master_db.as_deref().and_then(Path::parent).map(Path::to_path_buf),
         master_db_exists: master_db.as_deref().is_some_and(Path::is_file),
         share: master_db.as_deref().map(share_dir),
-        settings: settings_path().and_then(|p| p.parent().map(Path::to_path_buf)),
+        settings: settings_dir(),
         master_db,
     }
 }
@@ -43,6 +45,42 @@ pub fn status() -> CollectionStatus {
     CollectionStatus { running: app.is_some(), version }
 }
 
+/// Whether rekordbox and its agent are running, as [`running_now`] finds them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Running {
+    /// rekordbox itself.
+    pub rekordbox: bool,
+    /// Its agent (`rekordboxAgent`, or one of its helpers), which holds `master.db` open while it
+    /// runs and writes `agentRegistry` in it, and can outlive rekordbox by days.
+    pub agent: bool,
+}
+
+/// Whether rekordbox and its agent are running now; `None` when the processes can't all be listed
+/// (the list doesn't even hold this one).
+pub fn running_now() -> Option<Running> {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+    let mut system = System::new();
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    system.process(sysinfo::get_current_pid().ok()?)?;
+    let mut out = Running::default();
+    for p in system.processes().values() {
+        out.rekordbox |= is_rekordbox(p.name());
+        out.agent |= is_agent(p.name());
+    }
+    Some(out)
+}
+
+/// rekordbox's version on this computer, as [`status`] finds it.
+pub fn rekordbox_version() -> Option<String> {
+    status().version
+}
+
+/// Whether a process named `name` is rekordbox's agent (`rekordboxAgent`, `rekordboxAgent.exe`) or
+/// one of its helpers (`rekordboxAgent Helper (Renderer)`): it's an Electron app.
+pub(crate) fn is_agent(name: &OsStr) -> bool {
+    name.to_string_lossy().to_lowercase().starts_with("rekordboxagent")
+}
+
 /// rekordbox's process, when it's running, with where its program is when that can be read.
 fn running() -> Option<Option<PathBuf>> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
@@ -53,11 +91,11 @@ fn running() -> Option<Option<PathBuf>> {
     Some(found.exe().map(Path::to_path_buf))
 }
 
-/// Whether a process named `name` is rekordbox itself (`rekordbox`, `rekordbox.exe`), not its
-/// agent (`rekordboxAgent`) or a helper.
-fn is_rekordbox(name: &OsStr) -> bool {
-    let name = name.to_string_lossy().to_lowercase();
-    name == "rekordbox" || name == "rekordbox.exe"
+/// Whether a process named `name` is rekordbox (`rekordbox`, `rekordbox.exe`, or anything else
+/// named for it, a helper or a later version), not its agent (`rekordboxAgent`) or the agent's
+/// helpers. One taken for rekordbox that isn't only holds a write back.
+pub(crate) fn is_rekordbox(name: &OsStr) -> bool {
+    name.to_string_lossy().to_lowercase().starts_with("rekordbox") && !is_agent(name)
 }
 
 /// rekordbox's version: its app's (see [`app_version`]), else the one its agent last recorded in
@@ -107,8 +145,8 @@ const CREDENTIALS: &str = "registry_id = 'agentCredentials'";
 /// stays plain. The cloud agent's sign-in row (`agentCredentials`) is left out first, unless
 /// `with_credentials` (rekordbox's own backup keeps it). `into` is removed again when this fails.
 pub fn export(path: &Path, key: &str, with_credentials: bool, into: &Path) -> Result<CollectionCopy> {
-    let dir = tempfile::tempdir().map_err(|e| Error::Io { path: std::env::temp_dir(), source: e })?;
-    let (db, salt) = open_copy(path, key, dir.path(), true)?;
+    let dir = crate::scratch::folder()?;
+    let (db, salt) = open_copy(path, key, &dir, true)?;
     let credentials_removed = if with_credentials { 0 } else { db.remove_credentials()? };
     let (db_id, db_version) = (db.property("DBID")?, db.property("DBVersion")?);
     let rebuilt = dir.path().join("export.db");
@@ -127,7 +165,7 @@ pub fn export(path: &Path, key: &str, with_credentials: bool, into: &Path) -> Re
 
 /// Copies the database at `plain` to `out` (the file `into`), each page encrypted with `codec`
 /// when there is one, answering how many bytes it wrote.
-fn write_pages(plain: &Path, codec: Option<&Codec>, out: &mut File, into: &Path) -> Result<u64> {
+pub(super) fn write_pages(plain: &Path, codec: Option<&Codec>, out: &mut File, into: &Path) -> Result<u64> {
     let mut from = File::open(plain).at(plain)?;
     let Some(codec) = codec else { return std::io::copy(&mut from, out).at(into) };
     let len = from.metadata().at(plain)?.len();
@@ -176,8 +214,7 @@ impl Db<'_> {
 /// artist's and album's names as `djmdArtist` and `djmdAlbum` hold them, which rekordbox's own
 /// backup names its music folders after.
 pub fn tracks(path: &Path, key: &str, offset: u64, limit: u64) -> Result<CollectionTracks> {
-    let dir = tempfile::tempdir().map_err(|e| Error::Io { path: std::env::temp_dir(), source: e })?;
-    let (db, _) = open_copy(path, key, dir.path(), false)?;
+    let db = open_db(path, key)?;
     let total: i64 = db.conn.query_row("SELECT count(*) FROM djmdContent", [], |r| r.get(0)).map_err(|e| db.sql(e))?;
     let wanted = [
         "ID",

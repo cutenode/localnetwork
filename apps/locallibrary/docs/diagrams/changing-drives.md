@@ -410,6 +410,7 @@ The three commands that write a library from another one, and how they differ fr
 
 ```mermaid
 flowchart TD
+    queue["The player's queue from rekordbox's collection,<br/>exported to a folder here"] --> merge
     merge["merge: another library's tracks into this one"] --> present{"Target has the track?<br/>Same path and size, or artist, title, duration"}
     present -->|yes| keep["Keep the target's. The plan<br/>lists those that differ"]
     present -->|no| add["Copy audio, analysis, artwork,<br/>add a row to each database"]
@@ -421,7 +422,7 @@ flowchart TD
     pack["pack: some playlists onto another drive"] --> cut["Cut the databases down in memory"]
     cut --> saved["Save what players left on it in the store"]
     saved --> packed["If it holds a library, back up databases, analysis, artwork,<br/>not audio: undo needs --force if tracks were removed"]
-    packed --> transcode["Copy what differs. With --transcode:<br/>lossless copies the players can play"]
+    packed --> transcode["Copy what differs. With --transcode:<br/>lossless copies the players can play, each<br/>one's analysis in rekordbox's folder for it"]
     convert["convert: one database from the other"] --> rows["Add what it lacks,<br/>or rebuild with --replace"]
     rows --> backup["The one write routine, backed up first"]
 ```

@@ -91,7 +91,7 @@ fn status_says_where_each_drive_stands() {
 /// the drive edited on its own or not: `status` says it's up to date, behind the store, has
 /// changes the store hasn't or has diverged from it; and `compare` says the two are the same,
 /// that one is newer (saying to sync them) or that both changed (saying to pick one or merge).
-#[hegel::test(test_cases = 6, suppress_health_check = [hegel::HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 6)]
 fn prop_status_and_compare_say_which_side_moved(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let env = Env::new();
@@ -175,7 +175,8 @@ fn a_drive_says_when_its_two_databases_differ() {
     assert!(info.contains("    1 track(s) with different details"), "{info}");
     assert!(info.contains("    1 playlist(s) differ: Older Players"), "{info}");
     let hint = line(&info, "give each what the other has: locallibrary convert ");
-    assert!(hint.ends_with("A\" --to onelibrary, then --to device-library"), "{hint}");
+    let convert = locallibrary::command_line::locallibrary(&["convert", path(&a), "--to", "onelibrary"]);
+    assert!(hint.ends_with(&format!("{convert}, then --to device-library")), "{hint}");
     assert!(line(&env.ok(&["status"]), "A ").ends_with("export.pdb and OneLibrary differ (locallibrary drive info)"));
 
     // Following it leaves only the changed title: each database gains the other's track and

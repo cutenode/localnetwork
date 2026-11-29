@@ -304,6 +304,14 @@ databases, files of 4 GB or more, and how players read the drive. `track dedupe`
 duplicates and `track relocate` finds missing audio (see [Editing](editing.md#missing-files));
 `--fix-orphans` deletes audio under `Contents/`, analysis under `PIONEER/USBANLZ/`
 and images under `PIONEER/Artwork/` that no track in either database uses, after backing them up.
+Analysis outside rekordbox's folder for its track's file (one an older version moved) is listed
+too: an XDJ-RX3 looks only there, so it shows that track with no waveform, beat grid or cues.
+`--fix-analysis` moves it there and points both databases at it, changing nothing else, so it
+works on a drive exported from a collection on another computer and keeps the history players
+wrote. `track relocate`, `track upgrade` and `pack --transcode` move a track's analysis with its file.
+A track exported without analysis is listed as not analysed (not a problem by itself): no player
+shows its waveform until rekordbox analyses it and it's exported again, and `pull` first keeps the
+drive's history, which an export replaces.
 Files other than audio under `Contents/` are never touched. `--audio` adds audio files that don't
 open, are cut short or don't decode at the end (see [Before a set](sets.md#before-a-set)). `--only
 duplicates,unfiled` runs just those sections, `--all` lists every group and file instead of the

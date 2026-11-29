@@ -85,7 +85,7 @@ fn packs_chosen_playlists_and_updates_incrementally() {
 
 /// A playlist whose folder isn't in the database (a damaged or hand-edited export can hold one)
 /// isn't packed, nor are its tracks, unless it was chosen.
-#[hegel::test(test_cases = 4, suppress_health_check = [hegel::HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 4)]
 fn prop_a_playlist_whose_folder_is_gone_is_packed_only_when_chosen(tc: hegel::TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let src_root = common::bigger_drive(dir.path(), "Main");
@@ -242,10 +242,13 @@ fn packing_again_saves_what_players_recorded_first() {
     // Main moves on: check says the pack is out of date.
     common::export_new_track(&src_root, "New Artist", "Fresh Track");
     let src = Device::open_export(&src_root).unwrap();
+    // The drive packed from, then the drive packed, each by where it's mounted.
+    let pack =
+        locallibrary::command_line::locallibrary(&["pack", &common::path(src.root()), &common::path(club.root())]);
     let report = check::check(&[src, club], None, &CheckOptions::default(), &Ctx::silent()).unwrap();
     let item = report.items.iter().find(|i| i.drive == "Club" && i.check == "same_library").unwrap();
     assert_eq!(item.level, Level::Warning, "{}", item.message);
-    assert!(item.message.contains("locallibrary pack Main Club"), "{}", item.message);
+    assert!(item.message.contains(&format!("`{pack}`")), "{}", item.message);
 }
 
 #[test]

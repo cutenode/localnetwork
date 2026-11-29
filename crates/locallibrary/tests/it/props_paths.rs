@@ -44,6 +44,19 @@ const RESERVED: &[&str] = &[
     "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
 
+/// A component names locallibrary's own folder exactly when it's `.locallibrary` in letters a
+/// drive folds alike: upper-cased as Windows does, or lower-cased.
+#[hegel::test(test_cases = 500)]
+fn prop_the_state_folder_is_told_in_any_letter_case(tc: TestCase) {
+    let s = tc.draw(hegel::one_of!(
+        gs::text().alphabet(".locabryLOCABRYıİ").max_size(14),
+        gs::sampled_from(vec![".locallibrary", ".LOCALLIBRARY", ".LocalLibrary", ".locallıbrary", "locallibrary"])
+            .map(String::from),
+    ));
+    let folds = s.to_uppercase() == paths::STATE_DIR.to_uppercase() || s.to_lowercase() == paths::STATE_DIR;
+    assert_eq!(paths::is_state_dir(&s), folds, "{s:?}");
+}
+
 /// Normalising a key twice changes nothing, and a key never starts with `/` or holds a `\`.
 #[hegel::test(test_cases = 500)]
 fn prop_key_is_idempotent(tc: TestCase) {

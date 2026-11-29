@@ -45,7 +45,8 @@ pub fn track(tc: &TestCase, root: &Path, n: usize) -> u32 {
         key: (!key.is_empty()).then(|| key.into()),
         tempo: tc.draw(gs::integers::<u32>().min_value(60).max_value(180)) * 100,
         duration: 200,
-        analyze_path: format!("/PIONEER/USBANLZ/P0D{n:X}/0000D{n:03X}/ANLZ0000.DAT"),
+        // Where rekordbox puts it: the folder for its path.
+        analyze_path: format!("/{}/ANLZ0000.DAT", locallibrary::anlz::AnalysisFolder::of(&path)),
         date_added: "2026-09-30".into(),
         sample_rate: rate,
         sample_depth: depth,

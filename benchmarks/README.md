@@ -17,7 +17,7 @@ it merges into, so main's own growth never turns it red and it never edits these
 | `deps` | the names of the packages linked into the default CLI on Linux, whatever their version | `cargo tree`, in `.github/actions/release-budgets` | weekly, by hand, merge queue groups, and pull requests that change a manifest, the lockfile or the Rust that ships |
 | `size-x86_64-unknown-linux-gnu` | release binary and archive | `.github/actions/release-budgets` | the same |
 | `cli` | instructions of everyday commands on the 3,886-track fixture, less a run of `/bin/true` on the same runner: the loader and libc starting, which counts differently on different runners' CPUs. Each runs with only the environment it needs (`tools/budgets/cachegrind.sh`), since the environment's size moves the count by thousands, and with plugins' checks off, which `check` and `doctor` would otherwise hand the whole library to | the same | the same |
-| `tui-instructions` | instructions of a frame of the player's draw, for the same views, counted inside the frame test's `frame` alone, so not setting the player up or the audio before each frame. The draw still reads the clock for its animations, so these move by up to about 1,600 between runs of the same binary | the same, running the `tui` test | the same |
+| `tui-instructions` | instructions of a frame of the player's draw, for the same views, counted inside the frame test's `frame` alone, so not setting the player up or the audio before each frame. The draw still reads the clock for its animations, so these move by up to about 1,600 between runs of the same binary | the same, running the `tui` test, as a second job beside the dist build's (`job: release-frames`) | the same |
 | `tui-debug-instructions` | instructions of a frame of the player for the same views in the debug profile, which catch a regression and aren't what a user's frame costs. Counted as `tui-instructions` is | `tools/budgets/frame-instructions.sh`, on the `unit` test binary of the archive the `budgets` job runs | every pull request that runs the Linux jobs, and merge queue groups |
 | `web` | the website's JavaScript every page loads, the largest page's own on top of it, and all its CSS, uncompressed | `apps/web/scripts/bundle-sizes.ts`, after `pnpm test:build` in the `verify` job of `web-ci.yml` | pull requests and merge queue groups that change the website, and pushes to main |
 | `size-<other target>` | release binary and archive, recorded in the run's summary with no base to compare with | `locallibrary-scheduled.yml`'s `release-build` | weekly and by hand |
@@ -63,8 +63,14 @@ package name counts as 1, so a new crate takes `Budget-Raise: deps/locallibrary 
 Widening an allowance or dropping a metric takes a trailer naming it too (`+0` will do), which the
 `budgets` job checks with `tools/budgets/cli.ts raises`.
 
-Until 2026-11-30, a `budget-raise: <metric>: <why>` line in the pull request's body still allows any
-growth, for pull requests opened before trailers. Rerun the job after editing the body.
+A `Budget-Raise: <metric> +<amount>: <why>` line in the pull request's body counts the same as a
+trailer, with no end date: the budget jobs and the merge queue read the body from the API when they
+run. So after a budget-only failure, add the line the failure names to the body and use "Re-run
+failed jobs", which reruns only the budget jobs, with no push. A trailer keeps the raise in the
+history, and a body line keeps it only in the pull request.
+
+Until 2026-11-30, a `budget-raise: <metric>: <why>` line with no amount still allows any growth, for
+pull requests opened before trailers. From 2026-12-01 only the form with an amount counts.
 
 To run the check yourself, download a run's measurements and its base's:
 

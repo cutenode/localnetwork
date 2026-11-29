@@ -43,7 +43,7 @@ use crate::device::Device;
 use crate::doctor::Databases;
 use crate::harmony::{Camelot, Relation, tempo_gap};
 use crate::hash::Hash;
-use crate::model::{BpmRange, Library, Track, artist_credits, normalize};
+use crate::model::{BpmRange, CollabRule, Library, Track, normalize};
 use crate::paths;
 use crate::plays::{self, DriveHistory, HistoryList};
 use crate::progress::{Ctx, Event, Phase, WarningLimiter};
@@ -80,6 +80,12 @@ pub struct ProfileOptions {
     /// The DJ's genre spellings, e.g. `{"dnb": "Drum & Bass"}` (see [`ProfilePrefs`]).
     #[serde(default)]
     pub genre_aliases: IndexMap<String, String>,
+    /// Collaborations kept as one act, and ones split, whoever is credited alone (see
+    /// [`ProfilePrefs`]).
+    #[serde(default)]
+    pub artists_together: Vec<String>,
+    #[serde(default)]
+    pub artists_apart: Vec<String>,
 }
 
 fn default_min_set_tracks() -> usize {
@@ -103,6 +109,8 @@ impl Default for ProfileOptions {
             top: DEFAULT_TOP,
             analysis: true,
             genre_aliases: IndexMap::new(),
+            artists_together: Vec::new(),
+            artists_apart: Vec::new(),
         }
     }
 }
@@ -1232,6 +1240,10 @@ fn compute(b: &Builder<'_>, counted: Basis, too_short: usize, now: DateTime<Utc>
             tally(&mut l, &r.track.label);
         }
     }
+    // A collaboration counts for each act when one of them is credited alone ("A & B", "B x A"),
+    // and one that isn't ("Chase & Status") stays one act, unless the DJ says otherwise.
+    let rule =
+        CollabRule::new(owned.iter().map(|&i| recs[i].track.artist.as_str()), &o.artists_together, &o.artists_apart);
     for &i in &owned {
         let r = &recs[i];
         if !r.genres.is_empty() {
@@ -1240,7 +1252,7 @@ fn compute(b: &Builder<'_>, counted: Basis, too_short: usize, now: DateTime<Utc>
                 tally(&mut g, name);
             }
         }
-        let credits = artist_credits(&r.track.artist);
+        let credits = rule.credits(&r.track.artist);
         if !credits.is_empty() {
             a_known += 1;
             for name in &credits {
@@ -1477,27 +1489,23 @@ pub fn bpm_range(lo: f64, hi: f64) -> String {
     if lo == hi { format!("{lo:.0} BPM") } else { format!("{lo:.0}–{hi:.0} BPM") }
 }
 
-/// The generated headline, from the sections `shows` lets through: the main genres, the tempo
-/// range ([`bpm_range`]), and how many sets or sessions (or, without either, tracks in the
-/// collection), each count written by `count`.
-pub fn headline(r: &ProfileReport, shows: impl Fn(Section) -> bool, count: impl Fn(usize) -> String) -> String {
+/// The generated headline: the main genres, the tempo range ([`bpm_range`]), and how many sets or
+/// sessions (or, without either, tracks in the collection).
+fn headline(r: &ProfileReport) -> String {
     let mut parts = Vec::new();
     let genres: Vec<&str> = r.genres.top.iter().filter(|s| s.share >= 0.1).take(2).map(|s| s.name.as_str()).collect();
-    if !genres.is_empty() && shows(Section::Genres) {
+    if !genres.is_empty() {
         parts.push(crate::op::and_list(&genres));
     }
-    if let Some(core) = r.tempo.core
-        && shows(Section::Tempo)
-    {
+    if let Some(core) = r.tempo.core {
         parts.push(bpm_range(core.low, core.high));
     }
     let n = r.sets.count;
     match r.basis {
-        Basis::Collection if shows(Section::Collection) => parts.push(format!("{} tracks", count(r.collection.tracks))),
-        Basis::Plays | Basis::Sessions if shows(Section::Sets) => {
-            parts.push(format!("{} {}{}", count(n), r.basis.unit(), if n == 1 { "" } else { "s" }))
+        Basis::Collection => parts.push(format!("{} tracks", r.collection.tracks)),
+        Basis::Plays | Basis::Sessions => {
+            parts.push(format!("{n} {}{}", r.basis.unit(), if n == 1 { "" } else { "s" }))
         }
-        _ => {}
     }
     parts.join(" · ")
 }
@@ -1601,7 +1609,7 @@ fn summarise(r: &ProfileReport) -> Summary {
             tag("wide_tempo", "Wide pitch range".into(), format!("tempo range {} ({})", v.value_label, s.source));
         }
     }
-    Summary { headline: headline(r, |_| true, |n| n.to_string()), tags }
+    Summary { headline: headline(r), tags }
 }
 
 // ---------------------------------------------------------------------------------------------

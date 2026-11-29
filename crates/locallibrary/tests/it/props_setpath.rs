@@ -7,8 +7,8 @@ use crate::{common, drawn};
 
 use std::fs;
 
+use hegel::TestCase;
 use hegel::generators as gs;
-use hegel::{HealthCheck, TestCase};
 use locallibrary::device::Device;
 use locallibrary::edit::{self, Edit, EditOptions};
 use locallibrary::model::AudioFile;
@@ -24,7 +24,7 @@ fn entries(lib: &Library) -> Vec<(String, Vec<u32>)> {
     v
 }
 
-#[hegel::test(test_cases = 6, suppress_health_check = [HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 6)]
 fn prop_a_track_pointed_at_another_file_keeps_everything_else(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let (root, lib) = drawn::drive(&tc, dir.path(), "A");
@@ -92,10 +92,13 @@ fn prop_a_track_pointed_at_another_file_keeps_everything_else(tc: TestCase) {
     }
     // (The twelve-track export keeps some analysis files under `.PIONEER/`, which isn't
     // rekordbox's folder: those aren't the drive's analysis files, and aren't edited.)
-    let dat_key = paths::key(&t.analyze_path);
+    let now = after.track(t.id).unwrap();
+    let dat_key = paths::key(&now.analyze_path);
     if paths::classify(&dat_key) == Some(paths::FileClass::Analysis) {
         let dat = fs::read(paths::to_fs(&root, &dat_key)).unwrap();
         assert_eq!(anlz::read_path(&dat).unwrap().as_deref(), Some(pointed.as_str()), "the analysis names it");
+        let elsewhere = paths::analysis_elsewhere(&dat_key, &pointed);
+        assert_eq!(elsewhere, Some(false), "in rekordbox's folder for it: {}", now.analyze_path);
     }
     let journal = edit::journal::edits(&d).unwrap();
     assert!(journal.iter().any(|j| matches!(j, Edit::SetPath { path, .. } if *path == pointed)), "{journal:?}");

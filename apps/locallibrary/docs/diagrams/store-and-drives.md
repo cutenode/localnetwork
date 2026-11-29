@@ -65,7 +65,7 @@ flowchart TD
     hub --> yours["What you set<br/>settings.json, players.json, smart.json, sets.json, profile.json, mix.json"]
     hub --> registry["The registry<br/>drives.json"]
     hub --> worked["Worked out, kept to save time<br/>cache/, reports/, profile-document.json, flags.json"]
-    hub --> player["The player<br/>tui.json"]
+    hub --> player["The player<br/>tui.json, keybinds.json"]
     hub --> art["art embed's copies<br/>embed-backups/"]
     hub --> plugins["Plugins<br/>plugins/ID/work/, plugins/ID/data/, scratch/, settings.json, plugins/settings.json, suggested.json, seen.json"]
     hub --> accounts["Accounts<br/>atmosphere.json, accounts.json, and without a keychain atmosphere-session.json, secrets/"]
@@ -183,7 +183,7 @@ flowchart TD
     dest -->|"drive verify --from --repair"| drive["A damaged drive"]
     order["Order of a copy: files, then snapshots<br/>with all their files, then libraries.json"] -.-> folder
     order -.-> dest
-    leftout["Never copied: accounts, plugins' folders,<br/>mix.json, store-prefs.json, tui.json,<br/>embed-backups/, views.json, locks, caches, reports"] -.-> folder
+    leftout["Never copied: accounts, plugins' folders,<br/>mix.json, store-prefs.json, tui.json, keybinds.json,<br/>embed-backups/, views.json, locks, caches, reports"] -.-> folder
     leftout -.-> dest
 ```
 
@@ -319,7 +319,8 @@ What each health command reads, and what it adds up to.
 flowchart LR
     status["status"] --> lineage["Lineage, the registry,<br/>settings drift"]
     check["check"] --> db["Databases, files, history saved,<br/>what each player reads"]
-    doctor["doctor"] --> files["Duplicates, missing and orphaned<br/>files, drift, large files, --audio"]
+    doctor["doctor"] --> files["Duplicates, missing and orphaned<br/>files, analysis elsewhere, drift,<br/>large files, --audio"]
+    doctor --> unanalysed["Tracks never analysed,<br/>never a problem"]
     doctor -->|"--analyze"| opinions["Opinions on tempo, key<br/>and level, never a problem"]
     verify["drive verify"] --> bytes["Every byte against a snapshot<br/>or the hash cache"]
     fsck["drive fsck"] --> os["The OS's file system check"]

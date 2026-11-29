@@ -5,6 +5,7 @@
 
 use hegel::TestCase;
 use hegel::generators as gs;
+use locallibrary::command_line::word;
 use serde_json::{Value, json};
 
 use crate::support::{Env, Rpc, echo_plugin, path};
@@ -56,8 +57,9 @@ fn a_plugins_findings_are_in_check_and_doctor_with_their_fix() {
     assert_eq!(items, [expected]);
     let shown = env.run(&["check", "USB"]);
     assert_eq!(shown.code, code, "{}", shown.out);
-    let fixed = r#"fix with `locallibrary echo playlist "USB" --params '{"name":"Fixed"}'`"#;
-    for said in ["echo.found", "two copies", fixed] {
+    let usb = word(path(&env.volumes.join("USB")));
+    let fixed = format!(r#"fix with `locallibrary echo playlist {usb} --params '{{"name":"Fixed"}}'`"#);
+    for said in ["echo.found", "two copies", &fixed] {
         assert!(shown.out.contains(said), "{said}: {}", shown.out);
     }
     // The fix is the plugin's operation.
@@ -97,6 +99,22 @@ fn a_check_that_fails_or_takes_too_long_never_fails_the_check() {
     }
     find(&env, json!({ "wait": true }));
     assert_eq!(checked(&env).0[0]["message"], "took longer than 0.5s, so it was stopped");
+}
+
+/// With two drives of one name, a finding's fix names the drive it was found on, by where it's
+/// mounted.
+#[test]
+fn a_fix_names_its_drive_of_two_with_one_name() {
+    let env = env();
+    let (usb, other) = (env.volumes.join("USB"), env.demo("Other"));
+    env.ok(&["--yes", "drive", "adopt", path(&other), "--name", "USB"]);
+    let fix = json!({ "operation": "playlist", "params": {} });
+    find(&env, json!({ "findings": [{ "level": "warning", "message": "two copies", "fix": fix }] }));
+    let shown = env.run(&["check", path(&usb), path(&other)]).out;
+    for root in [&usb, &other] {
+        let fixed = format!("fix with `locallibrary echo playlist {}`", word(path(root)));
+        assert!(shown.contains(&fixed), "{fixed}: {shown}");
+    }
 }
 
 /// A guard's findings are among a plan's warnings, on the command line and over RPC; made
@@ -198,7 +216,7 @@ fn plugin_checks_lists_and_changes_them() {
 /// can block, a check put back can't be changed in the same breath on the command line (the
 /// sidecar puts it back first), only a time from a millisecond to an hour is taken, and a check
 /// is named as PLUGIN.CHECK: a change refused changes nothing.
-#[hegel::test(test_cases = 5, suppress_health_check = [hegel::HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 5)]
 fn prop_plugin_checks_lists_every_change_made(tc: TestCase) {
     let env = env();
     // Each check, whether it's a guard (run before a plan is applied), and whether it runs by default.
@@ -323,7 +341,7 @@ fn prop_plugin_checks_lists_every_change_made(tc: TestCase) {
 /// Whatever a plugin's check finds, `check` counts its problems and warnings with locallibrary's
 /// own, and exits 4 exactly when there's a problem among them all. A finding's fix is said as the
 /// command line that runs its plugin's operation, its params (any) quoted for the shell.
-#[hegel::test(test_cases = 5, suppress_health_check = [hegel::HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 5)]
 fn prop_check_exits_on_a_plugins_problems_as_on_its_own(tc: TestCase) {
     let env = env();
     let levels: Vec<&str> =
@@ -345,7 +363,8 @@ fn prop_check_exits_on_a_plugins_problems_as_on_its_own(tc: TestCase) {
                     true => String::new(),
                     false => format!(" --params '{}'", params.to_string().replace('\'', r"'\''")),
                 };
-                fixes.push(format!("fix with `locallibrary echo playlist \"USB\"{quoted}`"));
+                let usb = word(path(&env.volumes.join("USB")));
+                fixes.push(format!("fix with `locallibrary echo playlist {usb}{quoted}`"));
                 finding["fix"] = json!({ "operation": "playlist", "params": params });
             }
             finding

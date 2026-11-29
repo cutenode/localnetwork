@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use jacquard_oauth::authstore::ClientAuthStore;
 
 use super::*;
@@ -153,9 +155,21 @@ fn hosted_metadata_is_a_native_public_client() {
         m["scope"],
         "atproto blob:audio/* include:computer.localnetwork.locallibraryPublishing \
          repo:app.userinput.discussion?action=create \
+         repo:computer.localnetwork.locallibrary.keybinds?action=create&action=update \
          rpc?aud=*&lxm=computer.localnetwork.directory.requestIndex&lxm=computer.localnetwork.flags.getFlags"
     );
     assert!(client_metadata("http://locallibrary.example/c.json", &[]).is_err());
+}
+
+/// The document Local Network's web app hosts at [`CLIENT_ID`] is the one locallibrary writes:
+/// servers refuse a sign-in that asks for a scope it doesn't list.
+#[test]
+fn the_hosted_document_is_the_one_written() {
+    let hosted = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../apps/web/src/lib/tools/locallibrary/oauth-client-metadata.json");
+    let hosted: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(hosted).unwrap()).unwrap();
+    assert_eq!(hosted, client_metadata(CLIENT_ID, &[]).unwrap());
+    assert_eq!(check_document(&hosted, CLIENT_ID, &player_scopes()), Ok(()));
 }
 
 #[test]
@@ -1028,46 +1042,57 @@ fn prop_checking_and_signing_out_say_what_the_server_did(tc: hegel::TestCase) {
     let revocation: Option<u16> = tc.draw(gs::optional(gs::sampled_from(vec![200u16, 204, 500])));
     let known = tc.draw(gs::optional(gs::sampled_from(vec!["before.example.com".to_string()])));
 
-    let server = match says {
-        Says::Unreachable => "http://127.0.0.1:9".to_string(),
-        _ => serving(move |base, target| match target {
-            "GET /xrpc/com.atproto.server.getSession" => match says {
-                Says::Handle => {
-                    (200, String::new(), serde_json::json!({ "did": "did:plc:abc", "handle": "dj.example.com" }))
+    // One server for all the cases: a server per case would leave a thread behind each.
+    static SERVER: OnceLock<String> = OnceLock::new();
+    static ANSWERS: Mutex<(Says, Option<u16>)> = Mutex::new((Says::Handle, None));
+    *ANSWERS.lock().unwrap() = (says, revocation);
+    let url = SERVER.get_or_init(|| {
+        serving(|base, target| {
+            let (says, revocation) = *ANSWERS.lock().unwrap();
+            match target {
+                "GET /xrpc/com.atproto.server.getSession" => match says {
+                    Says::Handle => {
+                        (200, String::new(), serde_json::json!({ "did": "did:plc:abc", "handle": "dj.example.com" }))
+                    }
+                    Says::NoHandle => {
+                        (200, String::new(), serde_json::json!({ "did": "did:plc:abc", "handle": "handle.invalid" }))
+                    }
+                    Says::Unauthorized => {
+                        (401, String::new(), serde_json::json!({ "error": "AuthenticationRequired" }))
+                    }
+                    Says::TokenRefused => (
+                        401,
+                        "www-authenticate: DPoP error=\"invalid_token\"\r\n".to_string(),
+                        serde_json::json!({ "error": "invalid_token" }),
+                    ),
+                    Says::Down => (503, String::new(), serde_json::json!({ "error": "unavailable" })),
+                    Says::Expired => {
+                        (400, String::new(), serde_json::json!({ "error": "ExpiredToken", "message": "expired" }))
+                    }
+                    _ => (
+                        400,
+                        String::new(),
+                        serde_json::json!({ "error": "InvalidRequest", "message": "down for a bit" }),
+                    ),
+                },
+                "GET /.well-known/oauth-authorization-server" => {
+                    let mut metadata = authorization_server(base);
+                    if revocation.is_none() {
+                        metadata.as_object_mut().unwrap().remove("revocation_endpoint");
+                    }
+                    (200, String::new(), metadata)
                 }
-                Says::NoHandle => {
-                    (200, String::new(), serde_json::json!({ "did": "did:plc:abc", "handle": "handle.invalid" }))
-                }
-                Says::Unauthorized => (401, String::new(), serde_json::json!({ "error": "AuthenticationRequired" })),
-                Says::TokenRefused => (
-                    401,
-                    "www-authenticate: DPoP error=\"invalid_token\"\r\n".to_string(),
-                    serde_json::json!({ "error": "invalid_token" }),
-                ),
-                Says::Down => (503, String::new(), serde_json::json!({ "error": "unavailable" })),
-                Says::Expired => {
-                    (400, String::new(), serde_json::json!({ "error": "ExpiredToken", "message": "expired" }))
-                }
-                _ => {
-                    (400, String::new(), serde_json::json!({ "error": "InvalidRequest", "message": "down for a bit" }))
-                }
-            },
-            "GET /.well-known/oauth-authorization-server" => {
-                let mut metadata = authorization_server(base);
-                if revocation.is_none() {
-                    metadata.as_object_mut().unwrap().remove("revocation_endpoint");
-                }
-                (200, String::new(), metadata)
+                "POST /oauth/revoke" => (revocation.unwrap_or(404), String::new(), serde_json::json!({})),
+                "POST /oauth/token" => (503, String::new(), serde_json::json!({ "error": "unavailable" })),
+                _ => (404, String::new(), serde_json::json!({})),
             }
-            "POST /oauth/revoke" => (revocation.unwrap_or(404), String::new(), serde_json::json!({})),
-            "POST /oauth/token" => (503, String::new(), serde_json::json!({ "error": "unavailable" })),
-            _ => (404, String::new(), serde_json::json!({})),
-        }),
-    };
+        })
+    });
+    let server = if says == Says::Unreachable { "http://127.0.0.1:9" } else { url };
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let expires = if says == Says::Down { "2020-01-01T00:00:00.000Z" } else { "2099-01-01T00:00:00.000Z" };
-    signed_in_at(root, &server, expires);
+    signed_in_at(root, server, expires);
     if let Some(h) = &known {
         let mut file = AccountFile::load(root).unwrap();
         file.account.as_mut().unwrap().info.handle = Some(h.clone());
@@ -1124,11 +1149,14 @@ fn prop_only_a_sign_ins_own_redirect_counts(tc: hegel::TestCase) {
         "code=c&iss=https%3A%2F%2Fevil.example",
     ]));
     let dir = tempfile::tempdir().unwrap();
-    let auth = serving(|base, target| match target {
-        "GET /.well-known/oauth-authorization-server" => (200, String::new(), authorization_server(base)),
-        _ => (404, String::new(), serde_json::json!({})),
+    static AUTH: OnceLock<String> = OnceLock::new();
+    let auth = AUTH.get_or_init(|| {
+        serving(|base, target| match target {
+            "GET /.well-known/oauth-authorization-server" => (200, String::new(), authorization_server(base)),
+            _ => (404, String::new(), serde_json::json!({})),
+        })
     });
-    let id = waiting_at(dir.path(), "st4te", &auth, false);
+    let id = waiting_at(dir.path(), "st4te", auth, false);
     let query = match state {
         Some(s) => format!("{answer}&state={s}"),
         None => answer.to_string(),
@@ -1209,6 +1237,10 @@ fn signing_in_again_keeps_what_the_session_may_do() {
     assert_eq!(kept_scopes(&signed_in_with(&["atproto", REPORT_SCOPE])), kept);
     let both = [&publishing[..], &[REPORT_SCOPE]].concat();
     assert_eq!(kept_scopes(&signed_in_with(&both)), [publish_scopes(), vec![report()]].concat());
+    // The player's sign-in keeps publishing keys, and only that: it doesn't grow into publishing.
+    assert_eq!(kept_scopes(&signed_in_with(&["atproto", KEYBINDS_SCOPE])), player_scopes());
+    let keys_only: Vec<&str> = publishing.iter().copied().filter(|s| s.contains(lexicon::KEYBINDS)).collect();
+    assert_eq!(kept_scopes(&signed_in_with(&[&["atproto"][..], &keys_only].concat())), player_scopes());
     // locallibrary's document allows a sign-in that keeps them all.
     let doc = client_metadata(CLIENT_ID, &[]).unwrap();
     assert_eq!(check_document(&doc, CLIENT_ID, &kept_scopes(&signed_in_with(&both))), Ok(()));
@@ -1387,7 +1419,8 @@ fn prop_checking_stops_when_cancelled_or_unlockable(tc: TestCase) {
 }
 
 /// Signing in again asks for what the session may do now, whatever it was granted: publishing
-/// when it may write any record type, bug reports when it may file them, `atproto` always; the
+/// when it may write any record type but the player's keys, else the keys when it may write them,
+/// bug reports when it may file them, `atproto` always; the
 /// way on from a missing bug-report scope asks for that scope once, on top. locallibrary's
 /// document allows all of it.
 #[hegel::test(test_cases = 100)]
@@ -1397,9 +1430,12 @@ fn prop_signing_in_again_keeps_what_the_session_may_do(tc: TestCase) {
     let granted: Vec<String> = tc.draw(gs::subsequences(pool));
     let info = signed_in_with(&[&["atproto"][..], &granted.iter().map(String::as_str).collect::<Vec<_>>()].concat());
     let kept = kept_scopes(&info);
-    let publishes = lexicon::COLLECTIONS.iter().any(|c| missing_scope(&info, c).is_none());
+    let mut records = lexicon::COLLECTIONS.iter().filter(|c| **c != lexicon::KEYBINDS);
+    let publishes = records.any(|c| missing_scope(&info, c).is_none());
+    let keys = missing_scope(&info, lexicon::KEYBINDS).is_none();
     let reports = may_create(&info, lexicon::DISCUSSION);
     assert_eq!(kept.contains(&format!("include:{PUBLISH_SET}")), publishes, "{granted:?}");
+    assert_eq!(kept.contains(&KEYBINDS_SCOPE.to_string()), keys && !publishes, "{granted:?}");
     assert_eq!(kept.contains(&REPORT_SCOPE.to_string()), reports, "{granted:?}");
     assert_eq!(kept[0], "atproto");
     assert_eq!(check_document(&client_metadata(CLIENT_ID, &[]).unwrap(), CLIENT_ID, &kept), Ok(()));

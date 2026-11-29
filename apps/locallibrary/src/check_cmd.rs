@@ -59,18 +59,19 @@ pub(crate) fn item(i: &CheckItem) {
     if let (Some(Fix::Plugin(fix)), Ok(plugins)) = (&i.fix, crate::plugins::host()) {
         crate::output::hint_at(
             "                  ",
-            format!("fix with `{}`", crate::plugin_cmd::fix_line(plugins, fix, &i.drive)),
+            format!("fix with `{}`", crate::plugin_cmd::fix_line(plugins, fix, &i.root.to_string_lossy())),
         );
     }
 }
 
 pub(crate) fn render(r: &CheckReport, verbose: bool) {
+    // A heading for each drive, by where it's mounted: two can have one name.
     let mut drive = None;
     let mut unlisted = 0;
     for i in &r.items {
-        if drive != Some(&i.drive) {
+        if drive != Some(&i.root) {
             heading(&i.drive);
-            drive = Some(&i.drive);
+            drive = Some(&i.root);
             if let Some(p) = r.players.iter().find(|p| p.drive == i.drive).filter(|p| p.from != PlayersFrom::Given) {
                 let from = match (p.from, &p.library) {
                     (PlayersFrom::Library, Some(l)) => format!("remembered for {l}"),

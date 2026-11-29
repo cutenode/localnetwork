@@ -49,14 +49,14 @@ pub enum Msg {
     Sets(u64, Result<Vec<Set>, String>),
     /// A track's audio file opened (or not), for the play with this id.
     Opened(u64, Result<audio::OpenedFile, String>),
-    /// The output devices and the system's default, for the listing with this id (`d`).
+    /// The output devices and the system's default, for the listing with this id (outputs, in `:`).
     Outputs(u64, Result<audio::Listed, String>),
     /// An output opened in the background (or not), for the ask with this id, as it was asked
     /// for.
     Output(u64, OutputAsk, Result<OpenedOutput, String>),
     /// Something background work has to say (a report written, say).
     Note(String, Level),
-    /// A line of a plugin's log, for the messages (`!`) alone.
+    /// A line of a plugin's log, for the messages (in `:`) alone.
     Log(String),
     /// What a plugin tells the user.
     Notice(locallibrary::plugin::PluginNotice),
@@ -84,6 +84,9 @@ pub enum Msg {
     /// Signing in to (or out of) the Atmosphere account.
     #[cfg(feature = "account")]
     Account(crate::tui::account::AccountEvent),
+    /// News from the keys' worker threads.
+    #[cfg(feature = "account")]
+    Keys(crate::tui::keybinds::KeysEvent),
     /// A recorded set identified: which identification, and its result.
     Mix(u64, Box<Result<crate::tui::mix::Opened, String>>),
     /// The recordings on a drive, from which listing of it.
@@ -221,6 +224,7 @@ impl App {
             self.handle_msg(msg);
         }
         self.show_waiting();
+        self.next_cue_save();
         if !self.volumes_in_flight && self.last_volume_poll.elapsed() > Duration::from_secs(1) {
             self.last_volume_poll = Instant::now();
             self.volumes_in_flight = true;
@@ -265,8 +269,9 @@ impl App {
             self.analyzer.update(self.tap_reader.read(&a.tap, playing), a.tap.sample_rate(), &counts, dt);
         }
 
-        // Flash the visualiser in a cue's colour as the playhead crosses it (not when seeking past).
-        let pos_ms = self.position().as_secs_f64() * 1000.0;
+        // Flash the visualiser in a cue's colour as the playhead crosses it (not when seeking past),
+        // when it's heard.
+        let pos_ms = self.heard_ms();
         let prev = self.last_pos_ms;
         let crossed = self.now.as_ref().filter(|_| pos_ms > prev && pos_ms - prev < 500.0).and_then(|n| {
             n.analysis
@@ -455,13 +460,14 @@ impl App {
             }
             Msg::Indexed(generation, index) => {
                 if let Some(l) = self.loaded.as_mut().filter(|l| l.generation == generation) {
-                    let Index { ranks, groups } = *index;
+                    let Index { ranks, groups, collabs } = *index;
                     for (field, r) in ranks {
                         if !l.ranks.iter().any(|(f, _)| *f == field) {
                             l.ranks.push((field, r));
                         }
                     }
-                    for (c, g) in groups {
+                    // Artist as grouped before the DJ changed how a collaboration splits is stale.
+                    for (c, g) in groups.into_iter().filter(|(c, _)| *c != Category::Artist || collabs == l.collabs) {
                         l.groups.entry(c).or_insert(g);
                     }
                 }
@@ -523,6 +529,8 @@ impl App {
             Msg::Profile(generation, r) => self.profile.loaded(generation, *r),
             #[cfg(feature = "account")]
             Msg::Account(e) => crate::tui::account::on_event(self, e),
+            #[cfg(feature = "account")]
+            Msg::Keys(e) => self.on_keys_event(e),
             Msg::Mix(generation, r) => crate::tui::mix::loaded(self, generation, *r),
             Msg::MixSources(listing, root, sources) => {
                 if listing == self.mix.drive_listing {

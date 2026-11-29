@@ -10200,6 +10200,30 @@
           },
           "default": []
         },
+        "together": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Collaborations to keep as one act whoever is credited alone.",
+          "default": []
+        },
+        "apart": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Collaborations to split into their acts whoever is credited alone.",
+          "default": []
+        },
+        "unsplit": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Collaborations to split as the rule says again.",
+          "default": []
+        },
         "headline": {
           "type": [
             "string",
@@ -12038,12 +12062,47 @@
           "type": "boolean",
           "description": "Write to an archive or retired drive (see [`crate::fleet::check_target`]).",
           "default": false
+        },
+        "queue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueueExport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Export these tracks as one playlist instead of the collection's playlists (a queue\narranged in the player). Not with `playlists` or `all`.",
+          "default": null
         }
       },
       "description": "Which `master.db` to read, and how.",
       "required": [
         "drive"
       ]
+    },
+    "QueueExport": {
+      "type": "object",
+      "properties": {
+        "playlist": {
+          "type": "string",
+          "description": "The playlist's path on the target, like `Sets/2026-11-27`: the folders above it are made."
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "description": "The collection's track ids, in playlist order (a track queued twice is listed once)."
+        }
+      },
+      "required": [
+        "playlist",
+        "tracks"
+      ],
+      "description": "Tracks of the collection to export as one playlist of their own, in their order: a queue\narranged in the player, which the collection has no playlist for."
     },
     "BeginSignIn": {
       "type": "object",
@@ -13295,6 +13354,18 @@
           "type": "boolean",
           "description": "Write to an archive or retired drive (see [`crate::fleet::check_target`]).",
           "default": false
+        },
+        "queue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueueExport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Export these tracks as one playlist instead of the collection's playlists (a queue\narranged in the player). Not with `playlists` or `all`.",
+          "default": null
         }
       },
       "required": [
@@ -21554,7 +21625,13 @@
         "plugins": {
           "type": "object",
           "additionalProperties": true,
-          "description": "Each plugin's settings by its id, as it keeps them (`services.<name>` and `keys.<name>`\namong them).",
+          "description": "Each plugin's settings by its id, as it keeps them (`services.<name>` among them).",
+          "default": {}
+        },
+        "keybinds": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The keys set in the player ([`Keybinds`], `keybinds.json`), without when they last changed\nhere.",
           "default": {}
         }
       },
@@ -21567,7 +21644,8 @@
         "mix",
         "store",
         "plugin_host",
-        "plugins"
+        "plugins",
+        "keybinds"
       ],
       "description": "What [`export`] writes and [`merge`] reads. Each section is as the store keeps it, with empty\nmaps and lists left out."
     },
@@ -21605,7 +21683,7 @@
           "items": {
             "type": "string"
           },
-          "description": "The section, then each key down to the value: `[\"plugins\", \"sound\", \"keys.analyze\"]`."
+          "description": "The section, then each key down to the value: `[\"plugins\", \"sound\", \"services.watch\"]`."
         },
         "action": {
           "$ref": "#/$defs/SettingsFileAction"
@@ -22407,6 +22485,16 @@
           "type": "string",
           "const": "missing_artwork",
           "description": "The artwork image isn't on the drive."
+        },
+        {
+          "type": "string",
+          "const": "analysis_elsewhere",
+          "description": "The analysis files are outside rekordbox's folder for the track's audio file (as after a\nfile was moved by an older version), so players that read only export.pdb (an XDJ-RX3)\nshow no waveform, beat grid or cues. `locallibrary doctor --fix-analysis` moves them."
+        },
+        {
+          "type": "string",
+          "const": "not_analysed",
+          "description": "The track has no analysis (its audio is on the drive, its `analyze_path` empty): it was\nexported without being analysed, so no player shows a waveform, beat grid or cues for it\nuntil rekordbox analyses it and it's exported again. Not a problem by itself."
         }
       ]
     },
@@ -25464,6 +25552,21 @@
           },
           "description": "The DJ's genre spellings, e.g. `{\"dnb\": \"Drum & Bass\"}` (see [`ProfilePrefs`]).",
           "default": {}
+        },
+        "artists_together": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Collaborations kept as one act, and ones split, whoever is credited alone (see\n[`ProfilePrefs`]).",
+          "default": []
+        },
+        "artists_apart": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
         }
       },
       "required": [
@@ -25472,7 +25575,9 @@
         "min_set_tracks",
         "top",
         "analysis",
-        "genre_aliases"
+        "genre_aliases",
+        "artists_together",
+        "artists_apart"
       ]
     },
     "Basis": {
@@ -26491,6 +26596,20 @@
           },
           "description": "The DJ's genre spellings: genre text as tagged → genre as shown.",
           "default": {}
+        },
+        "artists_together": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Collaborations kept as one act whoever is credited alone (\"Above & Beyond\"), here and in\nthe player's Browse ([`crate::model::CollabRule`])."
+        },
+        "artists_apart": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Collaborations split into their acts whoever is credited alone."
         },
         "headline": {
           "type": [
@@ -31948,7 +32067,18 @@
           "items": {
             "type": "string"
           },
-          "description": "The playlists chosen; empty for the whole collection."
+          "description": "The playlists chosen (a queue's: the playlist it's written as); empty for the whole\ncollection."
+        },
+        "queue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueueExport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The queue exported instead of the collection's playlists."
         },
         "tracks": {
           "type": "integer",
