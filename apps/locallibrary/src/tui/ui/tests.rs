@@ -863,6 +863,34 @@ fn the_queue_fills_its_room_with_what_plays_next() {
     }
 }
 
+/// With a hundred picks and more up next, their places take another column, and every row keeps
+/// its title and key in line.
+#[test]
+fn the_queue_numbers_past_a_hundred_in_line() {
+    let (mut app, _dir) = app_with(library());
+    let root = app.loaded.as_ref().unwrap().root().to_path_buf();
+    let picks = (1..=120).map(|i| locallibrary::Track {
+        bpm: 128.0,
+        key: "11B".into(),
+        ..track(100 + i, "DJ", &format!("Pick {i}"))
+    });
+    app.crate_list.add(&root, "drive", picks);
+    press(&mut app, "t");
+    app.crate_state.select(Some(100));
+    let s = screen(&mut app, 160, 40);
+    let r = app.areas.crate_panel;
+    let row = |n: usize| {
+        let line =
+            s.lines().find(|l| l.contains(&format!(" Pick {n} "))).unwrap_or_else(|| panic!("no pick {n}:\n{s}"));
+        line.chars().skip(r.x as usize).take(r.width as usize).collect::<String>()
+    };
+    let (before, after) = (row(99), row(100));
+    assert!(before.contains(" 99 Pick 99 ") && after.contains("100 Pick 100 "), "{s}");
+    let at = |row: &str, text: &str| row.find(text).map(|i| row[..i].chars().count());
+    assert_eq!(at(&before, "Pick"), at(&after, "Pick"), "{s}");
+    assert!(before.ends_with("11B│") && after.ends_with("11B│"), "{s}");
+}
+
 /// The selected track's panel: nothing selected, then a track whose file is missing, with
 /// the playlists it's in once they're read.
 #[test]

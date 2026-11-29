@@ -934,7 +934,8 @@ fn draw_crate(f: &mut Frame, app: &mut App, area: Rect) {
     let inner = b.inner(area);
     f.render_widget(b, area);
     let rows = app.crate_rows();
-    let cols = QueueColumns::new(inner.width.saturating_sub(1), list.items.iter().any(|t| t.filled));
+    let filled = list.items.iter().any(|t| t.filled);
+    let cols = QueueColumns::new(inner.width.saturating_sub(1), filled, list.up_next().count());
     // The picks take the room they need, leaving "next from" a line and a track when there's one.
     let room = inner.height;
     let has_from = !app.queue.is_empty();
@@ -995,7 +996,8 @@ fn draw_crate(f: &mut Frame, app: &mut App, area: Rect) {
                     (false, true) => (faint(), faint()),
                     (false, false) => (text(), dim()),
                 };
-                let number = numbers[i].map_or_else(|| "   ".to_string(), |n| format!("{n:>2} "));
+                let digits = cols.number - 1;
+                let number = numbers[i].map_or_else(|| " ".repeat(cols.number), |n| format!("{n:>digits$} "));
                 let mut name = vec![Span::styled(t.title.clone(), title)];
                 if next == Some(i) {
                     name.push(Span::styled(" next", bold(theme::current().info)));
@@ -1028,6 +1030,8 @@ fn draw_crate(f: &mut Frame, app: &mut App, area: Rect) {
 
 /// The queue panel's columns: a pick's place, title and artist, then its tempo and key flush right.
 struct QueueColumns {
+    /// A place in line and the space after it: two digits, or as many as the last place has.
+    number: usize,
     title: usize,
     artist: usize,
     /// The width the "fill" mark takes, when a pick has it.
@@ -1035,17 +1039,18 @@ struct QueueColumns {
 }
 
 impl QueueColumns {
-    const NUMBER: usize = 3;
     /// Tempo and key: "128 11B".
     const RIGHT: usize = 7;
 
-    fn new(width: u16, filled: bool) -> QueueColumns {
+    /// Columns `width` wide for `up` picks up next.
+    fn new(width: u16, filled: bool, up: usize) -> QueueColumns {
+        let number = up.max(10).ilog10() as usize + 2;
         let fill = if filled { 5 } else { 0 };
-        let left = (width as usize).saturating_sub(Self::NUMBER + Self::RIGHT + fill + 1);
+        let left = (width as usize).saturating_sub(number + Self::RIGHT + fill + 1);
         // Narrow, the title has them all: the artist only shows with room for both.
         let artist = if left < 24 { 0 } else { (left - 2) / 3 };
         let title = left.saturating_sub(if artist > 0 { artist + 2 } else { 0 });
-        QueueColumns { title, artist, fill }
+        QueueColumns { number, title, artist, fill }
     }
 
     fn line<'a>(
@@ -1093,7 +1098,7 @@ fn next_from(app: &App, cols: &QueueColumns, room: usize) -> Vec<Line<'static>> 
         let t = q.track(i);
         let title = vec![Span::styled(t.title.clone(), dim())];
         let artist = vec![Span::styled(t.artist.clone(), faint())];
-        let line = cols.line(Span::raw(" ".repeat(QueueColumns::NUMBER)), title, artist, Vec::new());
+        let line = cols.line(Span::raw(" ".repeat(cols.number)), title, artist, Vec::new());
         lines.push(Line::from(line.spans.into_iter().map(owned).collect::<Vec<_>>()));
     }
     lines
