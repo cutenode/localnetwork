@@ -206,7 +206,10 @@ pub struct App {
     /// The library load whose edits were last looked at for replaying.
     replay_checked: u64,
     pub crate_list: Crate,
+    /// The queue panel's selected row (see [`Crate::rows`]).
     pub crate_state: ListState,
+    /// The played picks are shown in the queue panel, not folded into one row. For this run.
+    pub crate_open: bool,
     pub show_details: bool,
     pub show_crate: bool,
     /// The track list's rating column (hidden unless asked for, or sorted by).
@@ -497,6 +500,7 @@ impl App {
             replay_checked: 0,
             crate_list: Crate::default(),
             crate_state: ListState::default(),
+            crate_open: false,
             show_details: false,
             show_crate: false,
             show_ratings: false,

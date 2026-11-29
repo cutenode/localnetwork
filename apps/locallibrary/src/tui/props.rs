@@ -333,7 +333,7 @@ fn state(app: &mut App) {
     let within = |sel: Option<usize>, len: usize, what: &str| {
         assert!(sel.is_none_or(|s| s < len), "{what}: {sel:?} selected of {len}");
     };
-    within(app.crate_state.selected(), app.crate_list.len(), "crate");
+    within(app.crate_state.selected(), app.crate_rows().len(), "crate");
     within(app.drive_state.selected(), app.drives.len(), "drives");
     // Snapshots dropped to be read again (after a save) keep the selection until they're back.
     if app.history.is_some() {

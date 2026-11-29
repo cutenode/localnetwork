@@ -705,7 +705,7 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Library, &[], "", A::MarkAll, "mark everything shown, or clear the marks", "mark everything shown / clear the marks", G::Crate).words("select all, mark all"),
     key(S::Library, &[K::Ch('a')], "a", A::CrateAdd, "add to the queue", "add the marked (or selected) tracks to the end of the queue", G::Crate).label("add to queue").words("tag list, crate"),
     key(S::Library, &[K::Ch('t')], "t", A::CratePanel, "show or hide the queue", "show / hide the queue (esc closes it)", G::Crate).label("queue").words("tag list, crate"),
-    note(S::Library, "enter", "in the queue: play that track now (the others stay to play)", G::Crate),
+    note(S::Library, "enter", "in the queue: play that track now (the others stay to play); open or close the played ones", G::Crate),
     note(S::Library, "", "The drive is backed up before a change is written. A change that u takes back is made at once and says so; any other shows what it will do and asks first.", G::Changing),
     key(S::Library, &[K::Ch('e')], "e", A::Actions, "actions for the selection", "actions for the marked or selected tracks, the playlist shown and the queue, the likeliest first (enter runs it): rating, colour, add to a playlist, remove, new / rename / delete a playlist or folder, sort a playlist on the drive, plugins' operations", G::Changing).label("actions"),
     note(S::Library, "right-click", "the same, for what's under the pointer", G::Changing),
