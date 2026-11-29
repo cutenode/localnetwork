@@ -637,6 +637,14 @@ impl App {
         let device = Device::open(root).unwrap();
         let root = device.root().to_path_buf();
         app.install(root, Loaded::prepare(device, lib));
+        // Browse's menu counts each category as the background works it out: here at once, so
+        // what a test draws doesn't depend on when that comes.
+        if let Some(l) = &mut app.loaded {
+            for c in crate::tui::browse::Category::ALL {
+                l.ensure_groups(c);
+            }
+            l.rebuild_tree();
+        }
         app
     }
 }

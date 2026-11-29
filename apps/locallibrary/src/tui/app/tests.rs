@@ -4267,7 +4267,7 @@ fn the_sidebar_opens_on_browse_and_always_comes_back_to_it() {
     assert_eq!(row(&app), Some(NodeId::All), "All tracks selected");
     app.focus = Focus::Playlists;
     let s = super::super::ui::screen(&mut app, 140, 22);
-    for said in ["▸ Browse", "♫ All tracks", "▸ Playlists", "▸ Artist", "▸ Sets"] {
+    for said in ["▸ Browse", "♫ All tracks", "▸ Playlists", "▸ Artist", "▸ Date added"] {
         assert!(s.contains(said), "{said}:\n{s}");
     }
 

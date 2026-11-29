@@ -361,22 +361,26 @@ fn clip_start(s: &str, room: usize) -> String {
     std::iter::once('…').chain(out.into_iter().rev()).collect()
 }
 
-/// `text` in `style`, with where it credits `name` (see [`credits_in`]) in `lit`.
-fn lit_up(text: &str, name: Option<&str>, style: Style, lit: Style) -> Line<'static> {
+/// `text` in `style`, with where it credits `name` (see [`credits_in`]) in `lit`. Borrowed, as a
+/// row's cells are drawn every frame.
+fn lit_up<'a>(text: &'a str, name: Option<&str>, style: Style, lit: Style) -> Cell<'a> {
     let found = name.map(|n| credits_in(text, n)).unwrap_or_default();
+    if found.is_empty() {
+        return Cell::from(Span::styled(text, style));
+    }
     let mut spans = Vec::with_capacity(found.len() * 2 + 1);
     let mut at = 0;
     for r in found {
         if r.start > at {
-            spans.push(Span::styled(text[at..r.start].to_string(), style));
+            spans.push(Span::styled(&text[at..r.start], style));
         }
-        spans.push(Span::styled(text[r.clone()].to_string(), lit));
+        spans.push(Span::styled(&text[r.clone()], lit));
         at = r.end;
     }
-    if at < text.len() || spans.is_empty() {
-        spans.push(Span::styled(text[at..].to_string(), style));
+    if at < text.len() {
+        spans.push(Span::styled(&text[at..], style));
     }
-    Line::from(spans)
+    Cell::from(Line::from(spans))
 }
 
 pub(super) fn rating(r: u8) -> String {
@@ -743,13 +747,13 @@ fn draw_tracks(f: &mut Frame, app: &mut App, area: Rect) {
             cells.extend(narrow);
             for c in &cols {
                 cells.push(match c {
-                    Col::Title => Cell::from(lit_up(&tr.title, credited.as_deref(), title_style, lit)),
-                    Col::Artist => Cell::from(lit_up(
+                    Col::Title => lit_up(&tr.title, credited.as_deref(), title_style, lit),
+                    Col::Artist => lit_up(
                         &tr.artist,
                         credited.as_deref(),
                         fg(theme::mix(theme::current().text, theme::current().dim, 0.4)),
                         lit,
-                    )),
+                    ),
                     Col::Album => Cell::from(Span::styled(tr.album.as_str(), dim())),
                     Col::Genre => Cell::from(Span::styled(tr.genre.as_str(), dim())),
                     Col::Tags => {
