@@ -499,3 +499,71 @@ fn cues_on_a_track_without_a_grid_place_nothing() {
     let saved = save(&lib.target, TRACK, &edit).unwrap();
     assert!(saved.before.is_empty() && saved.warnings.is_empty(), "{:?}", saved.warnings);
 }
+
+/// Any save to a track with a grid (and, at times, phrases): a drawn grid, a key in any spelling
+/// the collection has or none, and auto cues of any style, overwriting or not. Saving it again
+/// writes nothing, and undoing it puts back the track's files byte for byte, its tempo, key and
+/// files' rows, and every cue row as it was but its stamps.
+#[hegel::test(test_cases = 25)]
+fn prop_a_save_undone_puts_the_track_back_and_a_second_save_writes_nothing(tc: hegel::TestCase) {
+    use anlz::{Mood, Phrase, PhraseKind, SongStructure};
+    use hegel::generators as gs;
+    let phrases = tc.draw(gs::booleans());
+    let keys = "INSERT INTO djmdKey (ID, ScaleName, Seq) VALUES ('2', '8A', 2), ('3', '12A', 3), ('4', 'Dbm', 4);";
+    let lib = Lib::with(keys, |dat, ext, _| {
+        *dat = anlz::write_beat_grid(dat, &grid()).unwrap();
+        if phrases {
+            let p = |kind, start_beat, end_beat| Phrase { kind, start_beat, end_beat, fill_beat: None };
+            let s = SongStructure {
+                mood: Mood::High,
+                phrases: vec![p(PhraseKind::Intro, 1, 17), p(PhraseKind::Chorus, 17, 49)],
+            };
+            *ext = anlz::write_song_structure(ext, Some(&s)).unwrap();
+        }
+    });
+    let first = tc.draw(gs::integers::<u32>().max_value(3000));
+    let bpm = tc.draw(gs::sampled_from(vec![87.0, 120.5, 128.0, 174.0]));
+    let count = tc.draw(gs::integers::<u32>().min_value(8).max_value(128));
+    let beats = (0..count)
+        .map(|i| Beat {
+            beat_number: (i % 4 + 1) as u16,
+            bpm,
+            time_ms: first + (f64::from(i) * 60_000.0 / bpm).round() as u32,
+        })
+        .collect();
+    let key = tc.draw(gs::sampled_from(vec![None, Some("Am"), Some("8A"), Some("12A"), Some("C#m"), Some("Dbm")]));
+    let cues = tc.draw(gs::booleans()).then(|| AutoCues {
+        style: tc.draw(gs::sampled_from(CueStyle::ALL.to_vec())),
+        overwrite: tc.draw(gs::booleans()),
+    });
+    let edit = CollectionAnalysis {
+        analysis: NewAnalysis { beats: Some(beats), ..NewAnalysis::default() },
+        key: key.map(String::from),
+        cues,
+    };
+    let names: String = lib.query("SELECT group_concat(name) FROM pragma_table_info('djmdCue')");
+    let columns: Vec<String> = names
+        .split(',')
+        .filter(|n| !["usn", "rb_local_usn", "created_at", "updated_at"].contains(n))
+        .map(|n| format!("quote({n})"))
+        .collect();
+    let state = |lib: &Lib| -> (Vec<u8>, Vec<u8>, String, String, String) {
+        let cue_rows = lib.query(&format!(
+            "SELECT IFNULL(group_concat({}, char(10)), '') FROM (SELECT * FROM djmdCue WHERE ContentID = '{TRACK}' ORDER BY ID)",
+            columns.join(" || '|' || ")
+        ));
+        let track = lib.query(&format!("SELECT BPM || ' ' || KeyID FROM djmdContent WHERE ID = '{TRACK}'"));
+        let files = lib.query("SELECT group_concat(ID || ':' || Hash || ':' || Size, ' ') FROM contentFile");
+        (lib.file("ANLZ0000.DAT"), lib.file("ANLZ0000.EXT"), track, files, cue_rows)
+    };
+    let before = state(&lib);
+
+    let saved = save(&lib.target, TRACK, &edit).unwrap();
+    let master = std::fs::read(&lib.target.master_db).unwrap();
+    let again = save(&lib.target, TRACK, &edit).unwrap();
+    assert!(again.before.is_empty() && again.backup.is_none(), "{:?}", again.before);
+    assert_eq!(std::fs::read(&lib.target.master_db).unwrap(), master);
+
+    undo(&lib.target, &saved.before).unwrap();
+    assert_eq!(state(&lib), before);
+}
