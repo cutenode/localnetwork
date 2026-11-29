@@ -908,22 +908,7 @@ impl<'c> Edit<'c> {
     /// [`Edit::update_track`], whatever the values ([`Edit::restore_track`] puts back what was
     /// stored, a `KeyID` with no row included).
     fn set_track(&mut self, id: &str, values: &[(&str, Value)]) -> Result<TrackBefore> {
-        self.track_uuid(id)?;
-        let mut seen = FxHashSet::default();
-        for (name, _) in values {
-            let lower = name.to_lowercase();
-            if !SETTABLE.contains(&lower.as_str()) || !seen.insert(lower) {
-                return Err(Error::Invalid(format!("djmdContent.{name} can't be set here")));
-            }
-        }
-        let mut before = Vec::with_capacity(values.len());
-        for (name, _) in values {
-            let v: Value = self
-                .conn
-                .query_row(&format!("SELECT \"{name}\" FROM djmdContent WHERE ID = ?1"), [id], |r| r.get(0))
-                .map_err(|e| self.sql(e))?;
-            before.push((name.to_string(), cues::to_json(&v)?));
-        }
+        let before = self.track_values(id, &values.iter().map(|(n, _)| *n).collect::<Vec<_>>())?;
         let stamp = self.stamp();
         let sets: String = values.iter().map(|(n, _)| format!("\"{n}\" = ?, ")).collect();
         let sql = format!("UPDATE djmdContent SET {sets}rb_local_usn = ?, updated_at = ? WHERE ID = ?");
@@ -931,7 +916,27 @@ impl<'c> Edit<'c> {
         params.extend([Value::Integer(stamp), Value::Text(self.now.clone()), Value::Text(id.to_string())]);
         self.conn.execute(&sql, rusqlite::params_from_iter(params)).map_err(|e| self.sql(e))?;
         self.touched.insert(id.to_string());
-        Ok(TrackBefore { track_id: id.to_string(), values: before })
+        Ok(before)
+    }
+
+    /// What the track `id` holds in `columns` of those [`Edit::update_track`] sets, each once, as
+    /// [`TrackBefore`] holds them.
+    pub fn track_values(&self, id: &str, columns: &[&str]) -> Result<TrackBefore> {
+        self.track_uuid(id)?;
+        let mut seen = FxHashSet::default();
+        let mut values = Vec::with_capacity(columns.len());
+        for name in columns {
+            let lower = name.to_lowercase();
+            if !SETTABLE.contains(&lower.as_str()) || !seen.insert(lower) {
+                return Err(Error::Invalid(format!("djmdContent.{name} can't be set here")));
+            }
+            let v: Value = self
+                .conn
+                .query_row(&format!("SELECT \"{name}\" FROM djmdContent WHERE ID = ?1"), [id], |r| r.get(0))
+                .map_err(|e| self.sql(e))?;
+            values.push((name.to_string(), cues::to_json(&v)?));
+        }
+        Ok(TrackBefore { track_id: id.to_string(), values })
     }
 }
 

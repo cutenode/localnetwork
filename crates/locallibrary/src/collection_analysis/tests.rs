@@ -133,6 +133,42 @@ fn a_grid_key_and_cues_are_saved_and_undone() {
     assert_eq!(row, "12280 1 3");
     assert_eq!(lib.query::<i64>(&format!("SELECT count(*) FROM djmdCue WHERE ContentID = '{TRACK}'")), 3);
     assert!(undone.count.0 == saved.count.1 && undone.count.1 > saved.count.1);
+    // And the undo undoes, as it left the track.
+    undo(&lib.target, &undone.before).unwrap();
+    assert_eq!(anlz::beat_grid(&lib.file("ANLZ0000.DAT")).unwrap(), later);
+}
+
+/// Undo leaves a tempo, key or cue changed in rekordbox since the save, as it leaves a file
+/// analysed again: it writes nothing.
+#[test]
+fn undo_leaves_what_rekordbox_changed_since() {
+    let changes = [
+        "UPDATE djmdContent SET BPM = 12800 WHERE ID = '84935471'",
+        "UPDATE djmdContent SET KeyID = '1' WHERE ID = '84935471'",
+        "UPDATE djmdCue SET Comment = 'mine' WHERE ID = 'c1'",
+    ];
+    for change in changes {
+        let lib = Lib::with("INSERT INTO djmdKey (ID, ScaleName, Seq) VALUES ('2', 'C#m', 2)", |_, _, _| {});
+        let later: Vec<Beat> = grid().into_iter().map(|b| Beat { time_ms: b.time_ms + 2000, ..b }).collect();
+        let edit = CollectionAnalysis {
+            analysis: NewAnalysis { beats: Some(later), ..NewAnalysis::default() },
+            key: Some("C#m".into()),
+            cues: Some(AutoCues { style: CueStyle::FirstCue, overwrite: false }),
+        };
+        let saved = save(&lib.target, TRACK, &edit).unwrap();
+        assert!(saved.before.track.is_some() && saved.before.cues.is_some());
+        masterdb_write::write(&lib.target, |e| {
+            e.conn().execute(change, []).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        let before = std::fs::read(&lib.target.master_db).unwrap();
+        let dat = lib.file("ANLZ0000.DAT");
+        let e = undo(&lib.target, &saved.before).unwrap_err();
+        assert!(matches!(&e, Error::Refused(Refusal::Odd(why)) if why.contains("aren't what the save left")), "{e}");
+        assert_eq!(std::fs::read(&lib.target.master_db).unwrap(), before, "{change}");
+        assert_eq!(lib.file("ANLZ0000.DAT"), dat, "{change}");
+    }
 }
 
 /// Auto cues add the cue they place and leave every cue the track had as rekordbox stored it,

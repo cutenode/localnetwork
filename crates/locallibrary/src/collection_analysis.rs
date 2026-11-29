@@ -34,7 +34,7 @@ use std::path::PathBuf;
 use loclib_rekordbox_db::masterdb::write::{
     self as masterdb_write, CueEntry, CuesBefore, Edit, FileBefore, Target, TrackBefore,
 };
-use loclib_rekordbox_db::{Error, Result};
+use loclib_rekordbox_db::{Error, Refusal, Result};
 
 use crate::analysis_edit::{self, NewAnalysis};
 use crate::anlz::{self, CuePoint, DEFAULT_HOT_CUE_RGB};
@@ -69,6 +69,19 @@ pub struct AnalysisBefore {
     pub track: Option<TrackBefore>,
     /// Its cues, when they were set.
     pub cues: Option<CuesBefore>,
+    /// What the save left in place of `track` and `cues`: undo puts those back only while the
+    /// track still holds these.
+    pub left: Left,
+}
+
+/// What a [`save`] left on a track besides its files, for [`undo`] to check first: a tempo, key or
+/// cue changed in rekordbox since would be thrown away.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Left {
+    /// The `BPM` and `KeyID` written, when they were.
+    pub track: Option<TrackBefore>,
+    /// The `djmdCue` rows written, as [`CuesBefore::rows`] holds them, when they were.
+    pub cue_rows: Option<Vec<Vec<(String, serde_json::Value)>>>,
 }
 
 impl AnalysisBefore {
@@ -131,6 +144,7 @@ pub fn save(target: &Target, track_id: &str, edit: &CollectionAnalysis) -> Resul
         values.retain(|(column, value)| stored(e, track_id, column).as_ref() != Some(value));
         if !values.is_empty() {
             before.track = Some(e.update_track(track_id, &values)?);
+            before.left.track = Some(e.track_values(track_id, &values.iter().map(|(c, _)| *c).collect::<Vec<_>>())?);
         }
 
         if let Some(auto) = edit.cues {
@@ -139,6 +153,7 @@ pub fn save(target: &Target, track_id: &str, edit: &CollectionAnalysis) -> Resul
             // refuse before writing anything.
             match place_cues(e, track_id, &t, &have, &files, auto) {
                 Ok((cues, said)) => {
+                    before.left.cue_rows = cues.is_some().then(|| e.cues_before(track_id)).transpose()?.map(|c| c.rows);
                     before.cues = cues;
                     warnings.extend(said);
                 }
@@ -156,18 +171,31 @@ pub fn save(target: &Target, track_id: &str, edit: &CollectionAnalysis) -> Resul
 
 /// Puts back what a [`save`] (or an undo) replaced, as a new write with new stamps: the files from
 /// their backups (which have to be kept), the track's `BPM` and `KeyID`, and its cues. Answers
-/// what that replaced in turn, which undoes the undo.
+/// what that replaced in turn, which undoes the undo. Refused, with nothing written, when the
+/// track's tempo, key or cues aren't what the save left (rekordbox changed them since), as a file
+/// analysed again since is.
 pub fn undo(target: &Target, before: &AnalysisBefore) -> Result<Saved> {
+    let id = before.track_id.as_str();
     let written = masterdb_write::write(target, |e| {
-        let mut now = AnalysisBefore { track_id: before.track_id.clone(), ..AnalysisBefore::default() };
+        let track_now = before.left.track.as_ref().map(|t| e.track_values(id, &names(t))).transpose()?;
+        let cues_now = before.left.cue_rows.as_ref().map(|_| e.cues_before(id)).transpose()?.map(|c| c.rows);
+        if track_now != before.left.track || cues_now != before.left.cue_rows {
+            return Err(Error::Refused(Refusal::Odd(format!(
+                "track {id}'s tempo, key or cues aren't what the save left: rekordbox changed them since, and undo \
+                 would throw that away"
+            ))));
+        }
+        let mut now = AnalysisBefore { track_id: id.to_string(), ..AnalysisBefore::default() };
         for file in &before.files {
             now.files.extend(e.restore_analysis_file(file)?);
         }
         if let Some(track) = &before.track {
             now.track = Some(e.restore_track(track)?);
+            now.left.track = Some(e.track_values(id, &names(track))?);
         }
         if let Some(cues) = &before.cues {
             now.cues = Some(e.restore_cues(cues)?);
+            now.left.cue_rows = Some(e.cues_before(id)?.rows);
         }
         Ok(now)
     })?;
@@ -219,6 +247,11 @@ fn place_cues(
         return Ok((None, warnings));
     }
     Ok((Some(e.set_cues(track_id, &entries(&placed))?), warnings))
+}
+
+/// The columns `t` holds.
+fn names(t: &TrackBefore) -> Vec<&str> {
+    t.values.iter().map(|(c, _)| c.as_str()).collect()
 }
 
 fn invalid(e: crate::Error) -> Error {
