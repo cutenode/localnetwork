@@ -1,0 +1,345 @@
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import { measurementKey, run } from './key.ts';
+
+const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
+
+const workflow = readFileSync('.github/workflows/locallibrary-ci.yml', 'utf8');
+
+describe('the key', () => {
+	const start = process.cwd();
+	let dir: string;
+
+	const git = (...args: string[]) =>
+		execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+			encoding: 'utf8'
+		}).trim();
+
+	const write = (path: string, text: string) => {
+		mkdirSync(dirname(path), { recursive: true });
+		writeFileSync(path, text);
+	};
+
+	const commit = (message: string) => {
+		git('add', '.');
+		git('commit', '-q', '--allow-empty', '-m', message);
+
+		return git('rev-parse', 'HEAD');
+	};
+
+	// A repository with this one's ci.yml, so the key reads the real filters, and a file of each kind.
+	beforeEach(() => {
+		dir = mkdtempSync(join(tmpdir(), 'key-'));
+		process.chdir(dir);
+		git('init', '-q');
+		write('.github/workflows/ci.yml', ci);
+		write('crates/loclib-audio/src/lib.rs', 'fn a() {}');
+		write('apps/web/src/app.ts', 'export {};');
+		commit('first');
+	});
+	afterEach(() => {
+		process.chdir(start);
+		rmSync(dir, { recursive: true });
+	});
+
+	const keyAfter = (path: string, text = 'changed') => {
+		write(path, text);
+
+		return measurementKey(commit(path), 'budgets', 'runner');
+	};
+
+	it('is the same for an empty commit, as a Budget-Raise commit of its own is', () => {
+		const before = measurementKey('HEAD', 'budgets', 'runner');
+
+		git('commit', '-q', '--allow-empty', '-m', 'chore: raise', '--trailer', 'Budget-Raise: cli/check +5: why');
+
+		expect(measurementKey('HEAD', 'budgets', 'runner')).toBe(before);
+		expect(before).toMatch(/^measured-budgets-[0-9a-f]{64}$/);
+	});
+
+	it.each([
+		['the website', 'apps/web/src/app.ts'],
+		['a guide', 'apps/locallibrary/docs/drives.md'],
+		["the budget tools' tests", 'tools/budgets/budgets.test.ts'],
+		['another tool', 'tools/queue/windows.ts'],
+		['another workflow', '.github/workflows/web-ci.yml']
+	])("doesn't change for a change to %s, which no measurement reads", (_, path) => {
+		const before = measurementKey('HEAD', 'budgets', 'runner');
+
+		expect(keyAfter(path)).toBe(before);
+	});
+
+	it.each([
+		['Rust code', 'crates/loclib-audio/src/lib.rs'],
+		['the lockfile', 'Cargo.lock'],
+		['the toolchain', 'rust-toolchain.toml'],
+		["cargo's config", '.cargo/config.toml'],
+		['the measuring script', 'tools/budgets/measure-release.sh'],
+		['the release action', '.github/actions/release-budgets/action.yml'],
+		['the apt packages action', '.github/actions/apt-packages/action.yml'],
+		['the workflow the jobs run in', '.github/workflows/locallibrary-ci.yml'],
+		['the workflow that calls them', '.github/workflows/ci.yml'],
+		['the frame test', 'apps/locallibrary/src/tui/frames/tests.rs'],
+		['the fixture the release commands run on', 'crates/locallibrary/tests/fixtures/rekordcrate/large/export.pdb'],
+		['Markdown a test reads', 'apps/locallibrary/docs/player.md'],
+		["a crate's README", 'crates/loclib-audio/README.md'],
+		['a budget', 'benchmarks/budgets/cli.json'],
+		['the Node version', '.node-version']
+	])('changes for a change to %s', (_, path) => {
+		const before = measurementKey('HEAD', 'budgets', 'runner');
+
+		expect(keyAfter(path, path.endsWith('/ci.yml') ? `${ci}\n# changed\n` : 'changed')).not.toBe(before);
+	});
+
+	it("changes when a file's mode does", () => {
+		write('tools/budgets/measure-archive.sh', 'echo');
+		const before = measurementKey(commit('script'), 'budgets', 'runner');
+
+		chmodSync('tools/budgets/measure-archive.sh', 0o755);
+
+		expect(measurementKey(commit('mode'), 'budgets', 'runner')).not.toBe(before);
+	});
+
+	it('changes with the runner, and is named for the measurement', () => {
+		const key = measurementKey('HEAD', 'budgets', 'image ubuntu24 1');
+
+		expect(measurementKey('HEAD', 'budgets', 'image ubuntu24 2')).not.toBe(key);
+		expect(measurementKey('HEAD', 'release-budgets', 'image ubuntu24 1')).toBe(
+			key.replace('measured-budgets-', 'measured-release-budgets-')
+		);
+	});
+
+	it('is printed for the step outputs', () => {
+		writeFileSync('runner.txt', 'runner');
+
+		expect(run(['key', 'HEAD', 'budgets', 'runner.txt'])).toEqual({
+			lines: [`key=${measurementKey('HEAD', 'budgets', 'runner')}`],
+			ok: true
+		});
+	});
+
+	it.each([[[]], [['key', 'HEAD', 'budgets']], [['baseline', 'HEAD', 'budgets', 'runner.txt']]])(
+		'%j prints how to use it',
+		(args) => {
+			expect(run(args)).toEqual({ lines: ['usage: cli.ts key <commit> <name> <runner-file>'], ok: false });
+		}
+	);
+});
+
+describe('runner.sh', () => {
+	const script = join(import.meta.dirname, 'runner.sh');
+	let bin: string;
+
+	// A rustc and a valgrind that print a version, and the image's variables. stderr is kept, for
+	// the error each failure names.
+	const env = (overrides: Record<string, string> = {}) => ({
+		PATH: `${bin}:/usr/bin:/bin`,
+		ImageOS: 'ubuntu24',
+		ImageVersion: '20261123.1',
+		...overrides
+	});
+
+	const tool = (name: string, body: string) => {
+		writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
+		chmodSync(join(bin, name), 0o755);
+	};
+
+	const runs = (args: string[], overrides?: Record<string, string>) =>
+		execFileSync(script, args, { encoding: 'utf8', env: env(overrides), stdio: ['ignore', 'pipe', 'pipe'] });
+
+	beforeEach(() => {
+		bin = mkdtempSync(join(tmpdir(), 'runner-'));
+		tool('rustc', 'printf "rustc 1.96.1\\nhost: x86_64-unknown-linux-gnu\\n"');
+		tool('valgrind', 'echo valgrind-3.22.0');
+	});
+	afterEach(() => {
+		rmSync(bin, { recursive: true });
+	});
+
+	it('names the image, the kernel, the toolchain and each tool', () => {
+		const kernel = execFileSync('uname', ['-r'], { encoding: 'utf8' }).trim();
+
+		expect(runs(['valgrind']).split('\n')).toEqual([
+			'image ubuntu24 20261123.1',
+			`kernel ${kernel}`,
+			'rustc 1.96.1',
+			'host: x86_64-unknown-linux-gnu',
+			'valgrind valgrind-3.22.0',
+			''
+		]);
+	});
+
+	it.each([
+		['a tool is missing', ['no-such-tool'], {}, 'no-such-tool: command not found'],
+		['the image is unknown', [], { ImageVersion: '' }, 'ImageVersion']
+	])('fails when %s', (_, args, overrides, message) => {
+		expect(() => runs(args, overrides)).toThrow(message);
+	});
+
+	it("fails when the toolchain can't say its version", () => {
+		tool('rustc', 'echo "rustc broke" >&2; exit 1');
+
+		expect(() => runs([])).toThrow('rustc broke');
+	});
+});
+
+// Which of a job's steps run, by their `if`s, for the forms these jobs use: strings, `steps.*` and
+// `github.*` names, ! == != && || and parentheses, and the status functions.
+type Step = { id?: string; if?: string; uses?: string; run?: string; with?: Record<string, string> };
+
+// Every value as a string, with true as 'true' and false as the empty string.
+const bool = (value: boolean) => (value ? 'true' : '');
+
+function holds(condition: string | undefined, names: Map<string, string>): boolean {
+	if (condition === undefined) return true;
+
+	const expression = condition.replace(/^\$\{\{([\s\S]*)\}\}$/, '$1');
+	const tokens = expression.match(/'[^']*'|==|!=|&&|\|\||!|\(|\)|[\w.-]+(?:\(\))?/g) ?? [];
+	let at = 0;
+
+	const atom = (): string => {
+		const token = tokens[at++] ?? '';
+
+		if (token === '(') {
+			const inner = or();
+
+			at++;
+
+			return inner;
+		}
+
+		if (token.startsWith("'")) return token.slice(1, -1);
+
+		if (token.endsWith('()')) return bool(['success()', 'always()'].includes(token));
+
+		return names.get(token) ?? '';
+	};
+
+	const compared = (): string => {
+		const left = atom();
+		const operator = tokens[at];
+
+		if (operator !== '==' && operator !== '!=') return left;
+
+		at++;
+		const same = left === atom();
+
+		return bool(operator === '==' ? same : !same);
+	};
+
+	const not = (): string => {
+		if (tokens[at] !== '!') return compared();
+
+		at++;
+
+		return bool(not() === '');
+	};
+
+	const and = (): string => {
+		let value = not();
+
+		while (tokens[at] === '&&') {
+			at++;
+			const right = not();
+
+			value = bool(value !== '' && right !== '');
+		}
+
+		return value;
+	};
+
+	const or = (): string => {
+		let value = and();
+
+		while (tokens[at] === '||') {
+			at++;
+			const right = and();
+
+			value = bool(value !== '' || right !== '');
+		}
+
+		return value;
+	};
+
+	return or() !== '';
+}
+
+describe('the budget jobs', () => {
+	// SAFETY: locallibrary-ci.yml is the repository's own workflow, which actionlint checks.
+	const jobs = (parse(workflow) as { jobs: Record<string, { steps: Step[] }> }).jobs;
+
+	const measures = ({ run: command = '', uses = '', with: inputs = {} }: Step) =>
+		command.includes('measure-archive.sh tests.tar.zst') ||
+		(uses.startsWith('actions/download-artifact') && inputs.name === 'tests') ||
+		(uses === './.github/actions/release-budgets' && inputs.root === undefined);
+
+	const judges = ({ run: command = '' }: Step) => /cli\.ts (check|raises|current|baseline) /.test(command);
+
+	const saves = ({ uses = '' }: Step) => uses.startsWith('actions/cache/save');
+
+	// The steps that run for `event` when the cache has a measurement (`hit`) or not, with no run
+	// having measured the base, so its steps run too.
+	const ran = (steps: Step[], event: string, hit: boolean) => {
+		const names = new Map([['github.event_name', event]]);
+
+		return steps.filter((step) => {
+			const runs = holds(step.if, names);
+
+			if (runs && step.id === 'measured') names.set('steps.measured.outputs.cache-hit', String(hit));
+
+			return runs;
+		});
+	};
+
+	describe.each(['budgets', 'release-budgets'])('%s', (name) => {
+		const steps = jobs[name]?.steps ?? [];
+		const measuring = steps.filter(measures);
+		const judging = steps.filter(judges);
+		const notice = steps.filter((step) => step.run?.includes('title=Measurement reused'));
+
+		it('has steps that measure and steps that judge', () => {
+			expect(measuring.length).toBeGreaterThan(0);
+			expect(judging.length).toBeGreaterThan(1);
+			expect(notice).toHaveLength(1);
+		});
+
+		it("measures on a pull request's miss, and saves what it measured before judging it", () => {
+			const missed = ran(steps, 'pull_request', false);
+			const save = steps.findIndex(saves);
+			const check = steps.findIndex((step) => step.run?.includes('cli.ts check'));
+
+			expect(missed).toEqual(steps.filter((step) => !notice.includes(step)));
+			expect(save).toBeGreaterThan(Math.max(...measuring.map((step) => steps.indexOf(step))));
+			expect(save).toBeLessThan(check);
+		});
+
+		it('judges again on a hit, and neither measures nor saves', () => {
+			const hit = ran(steps, 'pull_request', true);
+
+			expect(hit.filter(measures)).toEqual([]);
+			expect(hit.filter(saves)).toEqual([]);
+			expect(hit.filter(judges)).toEqual(judging);
+			expect(hit).toEqual(expect.arrayContaining(notice));
+		});
+
+		it.each(['merge_group', 'push'])('always measures on a %s, and never reads or saves the cache', (event) => {
+			const all = ran(steps, event, true);
+
+			expect(all.filter(measures)).toEqual(measuring);
+			expect(all.filter((step) => step.uses?.startsWith('actions/cache') || step.id === 'key')).toEqual([]);
+			expect(all).not.toEqual(expect.arrayContaining(notice));
+		});
+
+		it('saves under the key and path it restores from, and restores only that key', () => {
+			const restore = steps.find((step) => step.id === 'measured');
+			const save = steps.find(saves);
+
+			expect(restore?.with).toEqual({ path: 'target/budgets', key: '${{ steps.key.outputs.key }}' });
+			expect(save?.with).toEqual(restore?.with);
+		});
+	});
+});

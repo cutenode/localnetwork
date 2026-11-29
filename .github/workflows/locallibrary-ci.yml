@@ -223,7 +223,12 @@ jobs:
     if: inputs.linux || inputs.cache || inputs.budgets || inputs.coverage
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      # For the budgets job's key: the C some crates build comes from this image's compilers.
+      image: ${{ steps.image.outputs.image }}
     steps:
+      - id: image
+        run: echo "image=$ImageOS $ImageVersion" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -323,7 +328,8 @@ jobs:
   # commit sits on (HEAD^1), whose numbers the merge queue group that made it measured here; only
   # when none did is the base built here too. And that no allowance was widened without a
   # `Budget-Raise` trailer on one of its commits (or, from before trailers, a `budget-raise:` line in
-  # its body).
+  # its body). A pull request's run on inputs an earlier run of it measured judges those numbers
+  # without measuring.
   budgets:
     needs: build
     if: inputs.linux || inputs.budgets
@@ -371,10 +377,39 @@ jobs:
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
           tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # A measurement an earlier run of this pull request made of the same inputs, which this run
+      # judges again instead of measuring (see benchmarks/README.md). Only a pull request reuses one:
+      # a merge queue group and a push to main always measure, since main's numbers come from them.
+      - if: github.event_name == 'pull_request'
+        id: key
+        env:
+          BUILD_IMAGE: ${{ needs.build.outputs.image }}
+        run: |
+          tools/budgets/runner.sh valgrind strace > "$RUNNER_TEMP/runner.txt"
+          echo "build ${BUILD_IMAGE:?}" >> "$RUNNER_TEMP/runner.txt"
+          node tools/budgets/cli.ts key HEAD budgets "$RUNNER_TEMP/runner.txt" >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'pull_request'
+        id: measured
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/budgets
+          key: ${{ steps.key.outputs.key }}
+      - if: steps.measured.outputs.cache-hit == 'true'
+        env:
+          KEY: ${{ steps.key.outputs.key }}
+        run: echo "::notice title=Measurement reused::An earlier run of this pull request measured the same inputs ($KEY). To measure again, delete it with gh cache delete $KEY and rerun."
+      - if: steps.measured.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tests
-      - run: tools/budgets/measure-archive.sh tests.tar.zst "$PWD/target/budgets"
+      - if: steps.measured.outputs.cache-hit != 'true'
+        run: tools/budgets/measure-archive.sh tests.tar.zst "$PWD/target/budgets"
+      # Before the check, so a run that fails only the check leaves its numbers to the next one.
+      - if: github.event_name == 'pull_request' && steps.measured.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/budgets
+          key: ${{ steps.key.outputs.key }}
       - if: github.event_name == 'pull_request'
         id: baseline
         env:
@@ -425,6 +460,7 @@ jobs:
   # together over main's tip as its run started. The base's numbers come from the run that measured
   # that commit, or of the nearest one before it that changed nothing these measure: a group's head
   # becomes main, so the queue's runs measure main. Only when no run did is the base built here too.
+  # A pull request's run on inputs an earlier run of it measured judges those numbers without a build.
   # Changes to tests alone are caught by locallibrary-bench.yml's weekly run of the same.
   # Its two release builds, dist's for the CLI and the release profile's for the frame test, run as
   # two jobs side by side, each with its own areas (benchmarks/budgets/, `job`) and artifact.
@@ -473,10 +509,38 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           NUMBER: ${{ github.event.pull_request.number }}
         run: node tools/budgets/cli.ts current HEAD^1 "origin/$BASE_REF" "$GITHUB_REPOSITORY" "$NUMBER"
-      - uses: ./.github/actions/release-budgets
+      # As in the budgets job. The action installs these too; the key needs valgrind's version first.
+      - if: github.event_name == 'pull_request'
+        uses: ./.github/actions/apt-packages
+        with:
+          packages: libasound2-dev valgrind
+      - if: github.event_name == 'pull_request'
+        id: key
+        env:
+          ARTIFACT: ${{ matrix.artifact }}
+        run: |
+          tools/budgets/runner.sh valgrind > "$RUNNER_TEMP/runner.txt"
+          node tools/budgets/cli.ts key HEAD "$ARTIFACT" "$RUNNER_TEMP/runner.txt" >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'pull_request'
+        id: measured
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/budgets
+          key: ${{ steps.key.outputs.key }}
+      - if: steps.measured.outputs.cache-hit == 'true'
+        env:
+          KEY: ${{ steps.key.outputs.key }}
+        run: echo "::notice title=Measurement reused::An earlier run of this pull request measured the same inputs ($KEY). To measure again, delete it with gh cache delete $KEY and rerun."
+      - if: steps.measured.outputs.cache-hit != 'true'
+        uses: ./.github/actions/release-budgets
         with:
           out: ${{ github.workspace }}/target/budgets
           part: ${{ matrix.part }}
+      - if: github.event_name == 'pull_request' && steps.measured.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/budgets
+          key: ${{ steps.key.outputs.key }}
       # A merge queue group's base, how many pull requests it adds to it, and their commits' Budget-Raise
       # trailers and bodies, or a pull request's base, trailers and body.
       - id: base

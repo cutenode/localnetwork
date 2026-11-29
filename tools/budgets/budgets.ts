@@ -8,6 +8,8 @@
 //       queue group holds) and the raises <raises-file> declares for it; with no <raises-file>, none
 //   node tools/budgets/cli.ts baseline <sha> <filter> <artifact> <dir>
 //       see baseline.ts
+//   node tools/budgets/cli.ts key <commit> <name> <runner-file>
+//       see key.ts
 //   node tools/budgets/cli.ts noise <job> <dir> <dir>...
 //       fails on a metric whose measurements of one commit, one per <dir>, spread over half its
 //       allowance, which then can't tell a change from noise
