@@ -22,6 +22,9 @@ const ROOT_STEPS = [...steps]
 /** Each script, with the filters that pick it. */
 export type Scripts = Record<string, string[]>;
 
+/** The diagrams job's check, which changed.ts gives the pull request's body when there's one. */
+export const DRIFT = 'node tools/readmes/cli.ts drift origin/main';
+
 export const SCRIPTS = {
 	'pnpm -C apps/web verify': ['web'],
 	'pnpm -C apps/localtoolbox verify': ['localtoolbox'],
@@ -30,7 +33,13 @@ export const SCRIPTS = {
 	// The workspace, the crates' READMEs (their doctests), the docs its tests read, and what dist plans from.
 	'pnpm verify:rust': ['locallibrary', 'locallibrary_readmes', 'locallibrary_md', 'locallibrary_dist'],
 	// Every change, which takes in repo_checks' files and repo_checks_md's.
-	'pnpm verify:repo': [EVERY_CHANGE]
+	'pnpm verify:repo': [EVERY_CHANGE],
+	// npm-advisories.yml, for a change to the lockfile or the advisories it ignores.
+	'pnpm audit --prod': ['npm_advisories'],
+	'pnpm dedupe --check': ['npm_advisories'],
+	// repo-checks.yml's diagrams and commits jobs, which run on every pull request.
+	[DRIFT]: [EVERY_CHANGE],
+	'pnpm exec commitlint --from origin/main --to HEAD --verbose': [EVERY_CHANGE]
 } satisfies Scripts;
 
 /** The globs `filter` selects files by. */

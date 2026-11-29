@@ -1,9 +1,12 @@
-// `pnpm verify:changed`: the verify scripts for what the branch and the working tree change, picked
-// as ci.yml's changes job picks CI's jobs: a script runs when one of its filters selects a changed file.
+// `pnpm verify:changed [--body <file>]`: the verify scripts for what the branch and the working tree
+// change, picked as ci.yml's changes job picks CI's jobs: a script runs when one of its filters selects
+// a changed file. With them come the checks CI runs of the pull request itself: the advisories and
+// duplicates when the lockfile changes, the commit messages, and the diagrams, which read the pull
+// request's body from <file> (without one, every diagram it would have to name fails).
 import { spawnSync } from 'node:child_process';
 import { selected } from '../budgets/baseline.ts';
 import { type Verdict, verify } from './run.ts';
-import { SCRIPTS, type Scripts, paths } from './scripts.ts';
+import { DRIFT, SCRIPTS, type Scripts, paths } from './scripts.ts';
 
 type Changed = { files: string[] } | { problem: string };
 
@@ -35,15 +38,21 @@ export const changedFiles = (cwd: string): Changed => {
 	return { files: [...new Set(listed.flatMap(({ stdout }) => stdout.split('\0').filter(Boolean)))] };
 };
 
-/** Runs the scripts the changed files call for, and says which file picked each one. */
-export const verifyChanged = (changed: Changed, scripts: Scripts = SCRIPTS): Verdict => {
+/** Runs the scripts the changed files call for, the drift check with `body` if given, and says which file picked each one. */
+export const verifyChanged = (changed: Changed, body?: string, scripts: Scripts = SCRIPTS): Verdict => {
 	if ('problem' in changed) return { lines: [changed.problem], ok: false };
 
 	const picked = picks(changed.files, scripts);
 
 	if (picked.length === 0) return { lines: ['Nothing changed from origin/main: nothing to verify'], ok: true };
 
-	const { lines, ok } = verify('verify:changed', new Map([['verify:changed', picked.map(({ command }) => command)]]));
+	// Double quotes, which cmd.exe reads too.
+	const withBody = (command: string) => (command === DRIFT && body !== undefined ? `${DRIFT} "${body}"` : command);
+
+	const { lines, ok } = verify(
+		'verify:changed',
+		new Map([['verify:changed', picked.map(({ command }) => withBody(command))]])
+	);
 
 	return { lines: [...picked.map(({ command, file }) => `${command}: picked by ${file}`), ...lines], ok };
 };

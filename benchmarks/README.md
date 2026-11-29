@@ -39,9 +39,8 @@ measured the base, the job measures it too and says so in a notice.
 
 A pull request's merge commit has to sit on a base with its branch's current `tools/budgets/`
 (`tools/budgets/cli.ts current`), or the job fails before measuring: GitHub's merge commit can be
-on an old base, which would check with old tooling. Close and reopen the pull request once
-`gh api repos/<owner>/<repo>/pulls/<number> --jq .merge_commit_sha` prints a merge commit on the
-current base (the message gives the command), and update the branch only if that doesn't happen.
+on an old base, which would check with old tooling. [What CI runs](../.github/CONTRIBUTING.md#what-ci-runs)
+says how to get a new one (the message gives the command).
 
 A merge queue group runs `release-budgets` on its pull request and the ones ahead of it in the
 queue together, against main's tip as the group's run started, and allows each of them its
