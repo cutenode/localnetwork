@@ -1508,6 +1508,7 @@ fn a_refused_write_leaves_the_files() {
     assert_eq!(lib.bytes(), before);
     assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext")]));
     assert_eq!(std::fs::read_dir(&lib.target.backups).unwrap().count(), 0);
+    assert!(!lib.target.master_db.with_file_name("master.db.locallibrary-pending").exists());
 }
 
 /// A file changed underneath (rekordbox analysed it again) stops the swap, and the change stays.
@@ -1532,6 +1533,7 @@ fn a_file_changed_underneath_is_kept() {
 #[test]
 fn analysis_files_that_cant_be_replaced() {
     let (lib, dir) = analysed_lib();
+    std::fs::write(dir.join("ANLZ0000.3EX"), b"3ex").unwrap();
     let before = lib.bytes();
     let invalid: &[(&str, &str)] = &[
         // No analysis path: rekordbox hasn't analysed it.
@@ -1559,17 +1561,36 @@ fn analysis_files_that_cant_be_replaced() {
     })
     .unwrap_err();
     assert!(matches!(e, Error::Refused(Refusal::Odd(_))), "{e}");
-    // A path out of the share folder.
-    let e = write(&lib.target, |e| {
-        let sql =
-            format!("UPDATE djmdContent SET AnalysisDataPath = '/PIONEER/USBANLZ/../../x.DAT' WHERE ID = '{TRACK}'");
-        e.conn().execute(&sql, []).unwrap();
-        e.replace_analysis_file(TRACK, "DAT", b"x")
-    })
-    .unwrap_err();
-    assert!(matches!(e, Error::Refused(Refusal::Odd(_))), "{e}");
+    // A .3EX there isn't replaced, whatever it holds.
+    let e = write(&lib.target, |e| e.replace_analysis_file(TRACK, "3EX", b"x")).unwrap_err();
+    assert!(e.to_string().contains("isn't an analysis file"), "{e}");
+    // A path out of the share folder's PIONEER/USBANLZ, or not a .DAT, though its row lists it as
+    // rekordbox lists one: a file there is left as it is.
+    let artwork = lib.target.master_db.parent().unwrap().join("share/PIONEER/Artwork/0000875E");
+    std::fs::create_dir_all(&artwork).unwrap();
+    std::fs::write(artwork.join("ANLZ0000.DAT"), b"dat").unwrap();
+    for path in [
+        "/PIONEER/USBANLZ/../../x.DAT",
+        "/PIONEER/USBANLZ/../USBANLZ/P016/0000875E/ANLZ0000.DAT",
+        "/PIONEER/Artwork/0000875E/ANLZ0000.DAT",
+        "/PIONEER/USBANLZ/P016/0000875E/ANLZ0000.EXT",
+    ] {
+        let e = write(&lib.target, |e| {
+            let sql = format!(
+                "UPDATE djmdContent SET AnalysisDataPath = '{path}' WHERE ID = '{TRACK}';
+                 UPDATE contentFile SET Path = '{path}' WHERE ID = 'f1';"
+            );
+            e.conn().execute_batch(&sql).unwrap();
+            e.replace_analysis_file(TRACK, "DAT", b"x")
+        })
+        .unwrap_err();
+        let outside = matches!(&e, Error::Refused(Refusal::Odd(why)) if why.contains("isn't a .DAT in the share"));
+        assert!(outside, "{path}: {e}");
+    }
+    assert_eq!(std::fs::read(artwork.join("ANLZ0000.DAT")).unwrap(), b"dat");
     assert_eq!(lib.bytes(), before);
-    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext")]));
+    let files = [("ANLZ0000.3EX", &b"3ex"[..]), ("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext")];
+    assert_eq!(files_in(&dir), named(&files));
     assert_eq!(std::fs::read_dir(&lib.target.backups).unwrap().count(), 0);
 }
 
@@ -1659,6 +1680,7 @@ fn files_that_dont_agree_with_their_rows_are_refused() {
     assert!(e.to_string().contains("doesn't read back"), "{e}");
     assert_eq!(lib.bytes(), before);
     assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext")]));
+    assert!(!lib.target.master_db.with_file_name("master.db.locallibrary-pending").exists());
 }
 
 /// A collection without `contentFile` (as an older rekordbox's) has its files replaced without
@@ -1690,6 +1712,7 @@ fn a_new_file_there_already_is_left_alone() {
         files_in(&dir),
         named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext"), ("ANLZ0000.EXT.locallibrary-new", b"theirs")])
     );
+    assert_eq!(std::fs::read_dir(&lib.target.backups).unwrap().count(), 0);
 }
 
 /// A file that can't be renamed in once master.db has been swapped in fails the write saying
@@ -1726,6 +1749,21 @@ fn a_file_that_cant_be_swapped_in_is_put_in_by_the_next_write() {
     write(&lib.target, |e| e.replace_analysis_file(TRACK, "DAT", b"newer dat")).unwrap();
     assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"newer dat"), ("ANLZ0000.EXT", b"new ext")]));
     assert!(!listed.exists());
+}
+
+/// Two files replaced in one write stamp the track once: `AnalysisUpdated` up by one, and the
+/// track's stamp the write's last.
+#[test]
+fn files_replaced_together_count_as_one_analysis() {
+    let (lib, _dir) = analysed_lib();
+    let written = write(&lib.target, |e| {
+        e.replace_analysis_file(TRACK, "EXT", b"new ext")?;
+        e.replace_analysis_file(TRACK, "DAT", b"new dat")
+    })
+    .unwrap();
+    assert_eq!(written.count, (UPDATE_COUNT, UPDATE_COUNT + 3));
+    let track = format!("SELECT AnalysisUpdated || ' ' || rb_local_usn FROM djmdContent WHERE ID = '{TRACK}'");
+    assert_eq!(lib.query::<String>(&track), format!("2 {}", UPDATE_COUNT + 3));
 }
 
 /// master.db that can't be renamed over keeps the analysis files' new bytes beside them and their

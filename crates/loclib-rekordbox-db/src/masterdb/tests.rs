@@ -1777,11 +1777,17 @@ fn analysis_files_a_track_moved_off_arent_syncing() {
         "UPDATE djmdContent SET AnalysisDataPath = '/PIONEER/USBANLZ/P016/0000875E/ANLZ0001.DAT' WHERE ID = '84935471';
          INSERT INTO contentFile (ID, ContentID, Path, Size) VALUES
              ('f2', '84935471', '/PIONEER/USBANLZ/P016/0000875E/ANLZ0001.DAT', 4),
-             ('f3', '84935471', '/PIONEER/USBANLZ/P016/0000875E/ANLZ0000.EXT', 9);",
+             ('f3', '84935471', '/PIONEER/USBANLZ/P016/0000875E/ANLZ0000.EXT', 9),
+             ('f4', '84935471', '/PIONEER/Artwork/00001/a1.jpg', 5),
+             ('f5', '205356547', '/PIONEER/USBANLZ/P001/00000001/ANLZ0000.DAT', 4);",
     );
     let c = open(&write(&rb, &f.encrypted(DEFAULT_KEY)), DEFAULT_KEY).unwrap();
     for old in ["/PIONEER/USBANLZ/P016/0000875E/ANLZ0000.DAT", "/PIONEER/USBANLZ/P016/0000875E/ANLZ0000.EXT"] {
         assert!(!c.still_syncing(old), "{old}");
+    }
+    // Its artwork isn't an analysis file, and a track with no analysis path has none to move off.
+    for other in ["/PIONEER/Artwork/00001/a1.jpg", "/PIONEER/USBANLZ/P001/00000001/ANLZ0000.DAT"] {
+        assert!(c.still_syncing(other), "{other}");
     }
     // The track's own files still are, until they're here whole.
     let dat = "/PIONEER/USBANLZ/P016/0000875E/ANLZ0001.DAT";
