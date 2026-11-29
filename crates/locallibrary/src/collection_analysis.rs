@@ -127,6 +127,8 @@ pub fn save(target: &Target, track_id: &str, edit: &CollectionAnalysis) -> Resul
         if let Some(name) = &edit.key {
             values.push(("KeyID", Value::Text(key_id(e, track_id, name)?)));
         }
+        // Only what differs from what the track has: a value written again is a change all the same.
+        values.retain(|(column, value)| stored(e, track_id, column).as_ref() != Some(value));
         if !values.is_empty() {
             before.track = Some(e.update_track(track_id, &values)?);
         }
@@ -245,6 +247,13 @@ fn track(e: &Edit<'_>, id: &str) -> Result<Track> {
         analyze_path,
         ..Track::default()
     })
+}
+
+/// What track `id` holds in `column` of `djmdContent` (`BPM` or `KeyID`); `None` when that can't be
+/// read, which is then written as given.
+fn stored(e: &Edit<'_>, id: &str, column: &str) -> Option<Value> {
+    let sql = format!("SELECT {column} FROM djmdContent WHERE ID = ?1");
+    e.conn().query_row(&sql, [id], |r| r.get(0)).ok()
 }
 
 /// How a key's name is spelled: Camelot or Open Key (`8A`, `1m`), `min`/`maj` (`Amin`), or a note

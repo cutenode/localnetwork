@@ -459,13 +459,14 @@ fn a_track_without_files_or_bands_cant_be_saved() {
     assert_eq!(std::fs::read(&lib.target.master_db).unwrap(), before);
 }
 
-/// A save that changes nothing says so, and undoing it changes nothing either; cues placed where
-/// the track has them already aren't written again.
+/// A save that changes nothing says so and writes nothing (no backup, master.db as it was), and
+/// undoing it changes nothing either; a tempo, key or cues the track has already aren't written
+/// again.
 #[test]
 fn a_save_that_changes_nothing_is_empty() {
     let lib = Lib::new();
     let saved = save(&lib.target, TRACK, &CollectionAnalysis::default()).unwrap();
-    assert!(saved.before.is_empty());
+    assert!(saved.before.is_empty() && saved.backup.is_none());
     let undone = undo(&lib.target, &saved.before).unwrap();
     assert!(undone.before.is_empty());
 
@@ -473,13 +474,18 @@ fn a_save_that_changes_nothing_is_empty() {
     let later: Vec<Beat> = grid().into_iter().map(|b| Beat { time_ms: b.time_ms + 2000, ..b }).collect();
     let cues = CollectionAnalysis {
         analysis: NewAnalysis { beats: Some(later), ..NewAnalysis::default() },
+        // The key the track has already: only its tempo changes.
+        key: Some("Am".into()),
         cues: Some(AutoCues { style: CueStyle::FirstCue, overwrite: false }),
-        ..CollectionAnalysis::default()
     };
     let first = save(&lib.target, TRACK, &cues).unwrap();
     assert!(!first.before.is_empty() && first.before.cues.is_some());
+    let set: Vec<&str> = first.before.track.iter().flat_map(|t| &t.values).map(|(n, _)| n.as_str()).collect();
+    assert_eq!(set, ["BPM"]);
+    let master = std::fs::read(&lib.target.master_db).unwrap();
     let again = save(&lib.target, TRACK, &cues).unwrap();
-    assert_eq!(again.before.cues, None);
+    assert!(again.before.is_empty() && again.backup.is_none(), "{:?}", again.before);
+    assert_eq!(std::fs::read(&lib.target.master_db).unwrap(), master);
 }
 
 /// Cues for a track whose files have no beat grid place nothing, and the save changes nothing.
