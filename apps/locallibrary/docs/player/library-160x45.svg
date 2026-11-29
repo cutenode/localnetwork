@@ -79,65 +79,62 @@
 <text x="1431" y="104" fill="#5cd6ff">│</text>
 <text x="0" y="122" fill="#5c5c74">│</text>
 <text x="18" y="122" fill="#9e70ff">▸</text>
-<text x="36 45 54 63 72 81 90 99 108" y="122" fill="#9e70ff" font-weight="bold">Playlists</text>
-<text x="324" y="122" fill="#78788e">0</text>
+<text x="36 45 54 63 72 81" y="122" fill="#9e70ff" font-weight="bold">Artist</text>
+<text x="324" y="122" fill="#78788e">1</text>
 <text x="333" y="122" fill="#5c5c74">│</text>
 <text x="342" y="122" fill="#5cd6ff">│</text>
 <text x="1431" y="122" fill="#5cd6ff">│</text>
 <text x="0" y="140" fill="#5c5c74">│</text>
 <text x="18" y="140" fill="#9e70ff">▸</text>
-<text x="36 45 54 63 72 81" y="140" fill="#9e70ff" font-weight="bold">Artist</text>
+<text x="36 45 54 63 72" y="140" fill="#9e70ff" font-weight="bold">Album</text>
 <text x="324" y="140" fill="#78788e">1</text>
 <text x="333" y="140" fill="#5c5c74">│</text>
 <text x="342" y="140" fill="#5cd6ff">│</text>
 <text x="1431" y="140" fill="#5cd6ff">│</text>
 <text x="0" y="158" fill="#5c5c74">│</text>
 <text x="18" y="158" fill="#9e70ff">▸</text>
-<text x="36 45 54 63 72" y="158" fill="#9e70ff" font-weight="bold">Album</text>
+<text x="36 45 54 63 72" y="158" fill="#9e70ff" font-weight="bold">Genre</text>
 <text x="324" y="158" fill="#78788e">1</text>
 <text x="333" y="158" fill="#5c5c74">│</text>
 <text x="342" y="158" fill="#5cd6ff">│</text>
 <text x="1431" y="158" fill="#5cd6ff">│</text>
 <text x="0" y="176" fill="#5c5c74">│</text>
 <text x="18" y="176" fill="#9e70ff">▸</text>
-<text x="36 45 54 63 72" y="176" fill="#9e70ff" font-weight="bold">Genre</text>
+<text x="36 45 54" y="176" fill="#9e70ff" font-weight="bold">Key</text>
 <text x="324" y="176" fill="#78788e">1</text>
 <text x="333" y="176" fill="#5c5c74">│</text>
 <text x="342" y="176" fill="#5cd6ff">│</text>
 <text x="1431" y="176" fill="#5cd6ff">│</text>
 <text x="0" y="194" fill="#5c5c74">│</text>
 <text x="18" y="194" fill="#9e70ff">▸</text>
-<text x="36 45 54" y="194" fill="#9e70ff" font-weight="bold">Key</text>
-<text x="324" y="194" fill="#78788e">1</text>
+<text x="36 45 54" y="194" fill="#9e70ff" font-weight="bold">BPM</text>
+<text x="324" y="194" fill="#78788e">2</text>
 <text x="333" y="194" fill="#5c5c74">│</text>
 <text x="342" y="194" fill="#5cd6ff">│</text>
 <text x="1431" y="194" fill="#5cd6ff">│</text>
 <text x="0" y="212" fill="#5c5c74">│</text>
 <text x="18" y="212" fill="#9e70ff">▸</text>
-<text x="36 45 54" y="212" fill="#9e70ff" font-weight="bold">BPM</text>
-<text x="324" y="212" fill="#78788e">2</text>
+<text x="36 45 54 63 72 81" y="212" fill="#9e70ff" font-weight="bold">Rating</text>
+<text x="324" y="212" fill="#78788e">1</text>
 <text x="333" y="212" fill="#5c5c74">│</text>
 <text x="342" y="212" fill="#5cd6ff">│</text>
 <text x="1431" y="212" fill="#5cd6ff">│</text>
 <text x="0" y="230" fill="#5c5c74">│</text>
 <text x="18" y="230" fill="#9e70ff">▸</text>
-<text x="36 45 54 63 72 81" y="230" fill="#9e70ff" font-weight="bold">Rating</text>
+<text x="36 45 54 63 72 81" y="230" fill="#9e70ff" font-weight="bold">Colour</text>
 <text x="324" y="230" fill="#78788e">1</text>
 <text x="333" y="230" fill="#5c5c74">│</text>
 <text x="342" y="230" fill="#5cd6ff">│</text>
 <text x="1431" y="230" fill="#5cd6ff">│</text>
 <text x="0" y="248" fill="#5c5c74">│</text>
 <text x="18" y="248" fill="#9e70ff">▸</text>
-<text x="36 45 54 63 72 81" y="248" fill="#9e70ff" font-weight="bold">Colour</text>
+<text x="36 45 54 63" y="248" fill="#9e70ff" font-weight="bold">Date</text>
+<text x="81 90 99 108 117" y="248" fill="#9e70ff" font-weight="bold">added</text>
 <text x="324" y="248" fill="#78788e">1</text>
 <text x="333" y="248" fill="#5c5c74">│</text>
 <text x="342" y="248" fill="#5cd6ff">│</text>
 <text x="1431" y="248" fill="#5cd6ff">│</text>
 <text x="0" y="266" fill="#5c5c74">│</text>
-<text x="18" y="266" fill="#9e70ff">▸</text>
-<text x="36 45 54 63" y="266" fill="#9e70ff" font-weight="bold">Date</text>
-<text x="81 90 99 108 117" y="266" fill="#9e70ff" font-weight="bold">added</text>
-<text x="324" y="266" fill="#78788e">1</text>
 <text x="333" y="266" fill="#5c5c74">│</text>
 <text x="342" y="266" fill="#5cd6ff">│</text>
 <text x="1431" y="266" fill="#5cd6ff">│</text>

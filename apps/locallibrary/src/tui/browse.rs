@@ -462,9 +462,9 @@ pub fn stars(r: u8) -> String {
 
 /// The rows of the sidebar when it lists `level`: the menu (`Browse`) holds All tracks, the
 /// playlists and each category; `Playlists` the top of the playlist tree, a folder what's in it,
-/// and a category its values. `groups` holds the categories' values worked out so far: a
-/// category known to have none is left out of the menu, and one not worked out yet shows no
-/// count.
+/// and a category its values. Each row in the menu counts the rows it lists. `groups` holds the
+/// categories' values worked out so far: a category known to have none is left out of the menu
+/// (as are the playlists on a drive with none), and one not worked out yet shows no count.
 /// `kids` is the library's [`children`], worked out once.
 pub fn tree(lib: &Library, level: &NodeId, groups: &FxHashMap<Category, Vec<Group>>, kids: &Children) -> Vec<Node> {
     let node = |id, name: &str, folder, count| Node { id, name: name.to_string(), folder, count };
@@ -491,11 +491,11 @@ pub fn tree(lib: &Library, level: &NodeId, groups: &FxHashMap<Category, Vec<Grou
                 .collect()
         }
         NodeId::Browse | NodeId::All | NodeId::Group(..) => {
-            let lists = lib.playlists.iter().filter(|p| !p.is_folder).count();
-            let mut out = vec![
-                node(NodeId::All, "All tracks", false, Some(lib.tracks.len())),
-                node(NodeId::Playlists, "Playlists", true, Some(lists)),
-            ];
+            let mut out = vec![node(NodeId::All, "All tracks", false, Some(lib.tracks.len()))];
+            let top = kids.get(&None).map_or(0, Vec::len);
+            if top > 0 {
+                out.push(node(NodeId::Playlists, "Playlists", true, Some(top)));
+            }
             for cat in Category::ALL {
                 let count = groups.get(&cat).map(Vec::len);
                 if count != Some(0) {

@@ -411,6 +411,8 @@ impl App {
                     && missing.len() == l.library.tracks.len()
                 {
                     l.set_missing(missing);
+                    // Problems can drop out of the menu: the cursor stays on the row it was on.
+                    self.retree();
                 }
             }
             Msg::MyTags(generation, r) => {

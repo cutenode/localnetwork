@@ -297,11 +297,12 @@ impl Loaded {
         self.tree.iter().position(|n| &n.id == id)
     }
 
+    /// The files check came back: Problems counts the missing files too. The caller lists the
+    /// sidebar again (`App::retree`), keeping its cursor.
     pub(super) fn set_missing(&mut self, missing: Vec<bool>) {
         self.problems.missing = Some(missing);
         self.groups.remove(&Category::Problems);
         self.ensure_groups(Category::Problems);
-        self.rebuild_tree();
     }
 }
 

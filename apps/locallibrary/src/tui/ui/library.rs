@@ -32,7 +32,7 @@ pub(super) fn accordion<T: PartialEq>(panes: &[T], open: T) -> Vec<Constraint> {
     panes.iter().map(|p| if *p == open { Constraint::Min(0) } else { Constraint::Length(1) }).collect()
 }
 
-/// The sidebar (drives and the tree), the track list, and the details and crate panels when
+/// The sidebar (drives and the Browse menu), the track list, and the details and crate panels when
 /// they're open: beside the list on wide terminals, in place of the sidebar on narrow ones
 /// (the sidebar comes back while it has focus). With less room see [`Density`]: panes stacked in
 /// a column collapse, and at the last only one pane has the room.
@@ -257,24 +257,20 @@ fn draw_playlists(f: &mut Frame, app: &mut App, area: Rect) {
             Span::styled("Pick a playlist", bold(theme::current().warning)),
             Span::raw(" "),
         ]),
-        Some(l) if l.stale => {
-            let mut spans = pane_start(focused);
-            spans.extend([
-                Span::styled(l.node_title(&l.level), bold(theme::current().dim)),
-                Span::styled(" unplugged ", bold(theme::current().critical)),
-            ]);
-            Line::from(spans)
-        }
         Some(l) => {
             // Where the sidebar is, from its menu (Browse › Artist, Browse › Playlists › Sets),
-            // the end kept when it's long, and how many it lists there.
+            // the end kept when it's long, and how many it lists there (or that it's unplugged).
             let mut spans = pane_start(focused);
-            let count = (l.level != NodeId::Browse).then(|| format!(" {} ", compact(l.tree.len())));
-            let count = count.unwrap_or_else(|| " ".into());
+            let (title, tail) = if l.stale {
+                (bold(theme::current().dim), Span::styled(" unplugged ", bold(theme::current().critical)))
+            } else {
+                let count = (l.level != NodeId::Browse).then(|| format!(" {} ", compact(l.tree.len())));
+                (title_style(focused), Span::styled(count.unwrap_or_else(|| " ".into()), faint()))
+            };
             let room =
-                (area.width as usize).saturating_sub(3 + spans.iter().map(Span::width).sum::<usize>() + count.len());
-            spans.push(Span::styled(clip_start(&l.sidebar_title(), room), title_style(focused)));
-            spans.push(Span::styled(count, faint()));
+                (area.width as usize).saturating_sub(3 + spans.iter().map(Span::width).sum::<usize>() + tail.width());
+            spans.push(Span::styled(clip_start(&l.sidebar_title(), room), title));
+            spans.push(tail);
             Line::from(spans)
         }
         None => pane_title("Browse", focused),
@@ -291,6 +287,11 @@ fn draw_playlists(f: &mut Frame, app: &mut App, area: Rect) {
         f.render_widget(Paragraph::new(Line::styled(said, dim())).block(b), area);
         return;
     };
+    if l.tree.is_empty() {
+        // A category that came up empty (My Tags not read yet, a reload): the way back.
+        f.render_widget(Paragraph::new(Line::styled("nothing here (esc goes back)", dim())).block(b), area);
+        return;
+    }
     // Only the rows on screen: an open category can hold thousands of values.
     let page = area.height.saturating_sub(2) as usize;
     let len = l.tree.len();

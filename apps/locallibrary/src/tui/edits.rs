@@ -141,7 +141,7 @@ pub enum Action {
 pub enum Selected {
     #[default]
     Tracks,
-    /// A playlist or folder in the tree.
+    /// A playlist or folder in the sidebar.
     List,
     Crate,
 }
@@ -157,7 +157,7 @@ pub struct Target {
     pub what: String,
     /// The playlist shown in the track list, by path.
     pub list: Option<String>,
-    /// The playlist or folder selected in the tree (the one shown, from elsewhere), by path.
+    /// The playlist or folder selected in the sidebar (the one shown, from elsewhere), by path.
     pub node: Option<(String, bool)>,
     /// The folder new playlists go in, by path ("" for the top level).
     pub folder: String,
@@ -538,11 +538,14 @@ pub enum Modal {
     Jobs(ListState),
 }
 
-/// Choosing the playlist to add tracks to, in the sidebar tree.
+/// Choosing the playlist to add tracks to, in the sidebar.
 pub struct Pick {
     pub target: Target,
     /// Where focus goes back to afterwards.
     pub focus: Focus,
+    /// What the sidebar listed and the row selected there, to go back to afterwards (none:
+    /// leave it where the pick ends).
+    pub sidebar: Option<(NodeId, Option<usize>)>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1025,7 +1028,8 @@ impl App {
             Action::Rate(n) => self.plan_edits(t.root.clone(), vec![set_rating(&t.tracks, n)]),
             Action::Colour(c) => self.plan_edits(t.root.clone(), vec![set_colour(&t.tracks, c)]),
             Action::AddToPlaylist => {
-                self.picking = Some(Pick { focus: self.focus, target: t });
+                let sidebar = self.loaded.as_ref().map(|l| (l.level.clone(), self.playlist_state.selected()));
+                self.picking = Some(Pick { focus: self.focus, target: t, sidebar });
                 self.focus = Focus::Playlists;
                 // Picked from the playlists: the sidebar lists them, or the folder it's in.
                 if self.loaded.as_ref().is_some_and(|l| !matches!(l.level, NodeId::Playlists | NodeId::Playlist(_))) {
@@ -1214,7 +1218,7 @@ impl App {
         }
     }
 
-    /// Keys while picking a playlist in the tree. Returns whether the key was used up: moving
+    /// Keys while picking a playlist in the sidebar. Returns whether the key was used up: moving
     /// about, pause, the volume, seeking and the help still work (the help runs nothing from
     /// here), nothing else does until the pick is made or dropped.
     pub(super) fn on_pick_key(&mut self, key: KeyEvent) -> bool {
@@ -1225,9 +1229,7 @@ impl App {
                 true
             }
             Some(Act::Escape) => {
-                if let Some(p) = self.picking.take() {
-                    self.focus = p.focus;
-                }
+                self.end_pick();
                 self.toast("nothing added", Level::Info);
                 true
             }
@@ -1264,9 +1266,21 @@ impl App {
             return;
         };
         let path = l.library.playlist_path(pid);
-        let Some(p) = self.picking.take() else { return };
-        self.focus = p.focus;
+        let Some(p) = self.end_pick() else { return };
         self.plan_edits(p.target.root.clone(), vec![add_to(&path, &p.target.tracks)]);
+    }
+
+    /// Stop picking, with focus and the sidebar back where they were before it.
+    fn end_pick(&mut self) -> Option<Pick> {
+        let p = self.picking.take()?;
+        self.focus = p.focus;
+        if let Some((level, row)) = &p.sidebar
+            && let Some(l) = &mut self.loaded
+        {
+            l.open(level);
+            self.select_in_sidebar(row.unwrap_or(0));
+        }
+        Some(p)
     }
 
     // -----------------------------------------------------------------------------------------

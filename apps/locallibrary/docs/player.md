@@ -312,7 +312,7 @@ needs.
   countdown.
 - **Changing the drive** (opt-in): `e`, or right-click, opens actions for the marked or selected
   tracks, the playlist shown and the queue: set the rating or colour, give them a My Tag, add them
-  to a playlist (picked in the tree), remove them from the playlist, create, rename or delete a
+  to a playlist (picked in the sidebar), remove them from the playlist, create, rename or delete a
   playlist or folder, sort a playlist on the drive the way the list is sorted, save the queue, bring
   a playlist back from a snapshot, or replay recorded edits. A My Tag (`t` in the menu) is one the
   drive has or a new `Category/Tag`, and the same item takes off one the tracks all have. My Tags
@@ -344,8 +344,8 @@ needs.
   checklist of `locallibrary check` against the player models remembered for it, and **set prep**
   checks it with the other mounted drives of its library, with the results in a panel. **Sync**
   copies the newest drive of its group over the others plugged in, or says why none is newest.
-  **Pack** puts the marked playlists (`m` in the tree), the playlist shown or the queue (saved as a
-  playlist first) from the drive open in the library onto it, for a set. **Restore** brings back a
+  **Pack** puts the marked playlists (`m` in the sidebar), the playlist shown or the queue (saved as
+  a playlist first) from the drive open in the library onto it, for a set. **Restore** brings back a
   playlist or folder from a snapshot picked from its library's. **Replay** makes recorded edits
   again, **undo** takes its last change back (`u` undoes the last change made this run, on whichever
   drive it was made to, which may not be the selected one), and **eject** unmounts it and powers it
@@ -499,7 +499,7 @@ Marks and the queue:
 
 | Keys | |
 | --- | --- |
-| `m  insert` | mark / unmark the selected track (in the tree: a playlist or folder, to pack) |
+| `m  insert` | mark / unmark the selected track (in the sidebar: a playlist or folder, to pack) |
 | `a` | add the marked (or selected) tracks to the end of the queue |
 | `t` | show / hide the queue (esc closes it) |
 | `enter` | in the queue: play that track now (the others stay to play); open or close the played ones |
@@ -644,7 +644,7 @@ Moving about:
 | `pgup  pgdn` | a page up / down |
 | `home  end` | the first / last row |
 | `tab` | next pane (shift-tab: back) |
-| `esc` | back one step: leave player mode, stop a change before it writes, hide an error, clear the search, close the details or the queue, then clear the marks (twice); with nothing left, twice quits |
+| `esc` | back one step: go back a level in the sidebar, leave player mode, stop a change before it writes, hide an error, clear the search, close the details or the queue, then clear the marks (twice); with nothing left, twice quits |
 
 The player:
 

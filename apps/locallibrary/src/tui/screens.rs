@@ -125,17 +125,17 @@ fn library() {
     check(
         &mut app,
         "the library",
-        &["Drives", "Playlists", "All tracks", "Title", "BPM", "Key", &first, "Nothing playing", "enter play"],
+        &["Drives", "▸ Artist", "All tracks", "Title", "BPM", "Key", &first, "Nothing playing", "enter play"],
         &["Album", "Pick a track and press enter."],
     );
-    // With the details and the crate open, and focus in the tree.
+    // With the details and the crate open, and focus in the sidebar.
     key(&mut app, KeyCode::Char('a'));
     key(&mut app, KeyCode::Char('i'));
     key(&mut app, KeyCode::Char('t'));
-    check(&mut app, "the library's side panels", &["Queue", "Track"], &["Loopmasters", "mixes into", "Playlists"]);
+    check(&mut app, "the library's side panels", &["Queue", "Track"], &["Loopmasters", "mixes into", "▸ Artist"]);
     app.focus = Focus::Playlists;
     app.toast = None;
-    check(&mut app, "the playlist tree", &["Playlists", "▸ Browse", "enter open"], &[]);
+    check(&mut app, "the sidebar's menu", &["▸ Artist", "▸ Browse", "enter open"], &["esc back"]);
 }
 
 /// Browse › Sets, and a set: its tracks on the drive, and how many of it aren't.

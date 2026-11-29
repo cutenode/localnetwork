@@ -209,6 +209,36 @@ fn the_sidebar_opens_on_the_menu_and_lists_one_level_at_a_time() {
     assert_eq!((names(&sets), sets[0].count), (vec!["Friday".to_string()], Some(3)));
 }
 
+/// The menu counts the playlists as what enter lists there, folders and all, and leaves them
+/// out when the drive has none.
+#[test]
+fn the_menu_counts_the_playlists_it_lists() {
+    let list = |id, parent, folder| Playlist {
+        id,
+        parent_id: parent,
+        name: format!("P{id}"),
+        is_folder: folder,
+        sort_order: 0,
+        track_ids: Vec::new(),
+    };
+    let (sets, warmups) = (Some(1), Some(2));
+    let playlists = vec![
+        list(1, None, true),
+        list(2, None, true),
+        list(3, sets, false),
+        list(4, sets, false),
+        list(5, warmups, false),
+        list(6, warmups, false),
+        list(7, warmups, false),
+    ];
+    let lib = Library { playlists, ..library() };
+    let none = FxHashMap::default();
+    let row = |lib: &Library| tree(lib, &NodeId::Browse, &none).into_iter().find(|n| n.id == NodeId::Playlists);
+    assert_eq!(row(&lib).and_then(|n| n.count), Some(2), "Sets and Warmups, not their 5 playlists");
+    assert_eq!(tree(&lib, &NodeId::Playlists, &none).len(), 2);
+    assert!(row(&Library { playlists: Vec::new(), ..library() }).is_none(), "no playlists, no row");
+}
+
 #[test]
 fn each_list_is_one_level_down_and_esc_goes_back_up_to_the_menu() {
     let lib = library();
@@ -667,8 +697,8 @@ fn prop_the_menu_lists_its_categories_and_each_its_values(tc: hegel::TestCase) {
         .iter()
         .map(|&c| (c, groups(&lib, c, &ids, &Problems::default(), None, &[], &Collabs::default())))
         .collect();
-    let lists = lib.playlists.iter().filter(|p| !p.is_folder).count();
-    let mut want = vec![("All tracks".to_string(), Some(lib.tracks.len())), ("Playlists".to_string(), Some(lists))];
+    let top = tree(&lib, &NodeId::Playlists, &all).len();
+    let mut want = vec![("All tracks".to_string(), Some(lib.tracks.len())), ("Playlists".to_string(), Some(top))];
     for c in Category::ALL {
         let Some(gs) = all.get(&c).filter(|g| !g.is_empty()) else { continue };
         want.push((c.name().to_string(), Some(gs.len())));

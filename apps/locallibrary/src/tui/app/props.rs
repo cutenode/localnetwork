@@ -599,7 +599,7 @@ fn prop_background_results_land_where_they_belong(tc: TestCase) {
                 assert_eq!(app.toast.is_some(), error);
             }
             16 => {
-                // The drive read again: what's open in the tree and the track selected stay.
+                // The drive read again: what the sidebar lists and the track selected stay.
                 let l = app.loaded.as_mut().unwrap();
                 l.open(&NodeId::Playlist(1));
                 let lib = (*l.library).clone();
@@ -610,6 +610,7 @@ fn prop_background_results_land_where_they_belong(tc: TestCase) {
                 app.handle_msg(Msg::Library(app.load, root.clone(), Ok(Box::new(fresh))));
                 let l = app.loaded.as_ref().unwrap();
                 assert_eq!((app.selected_track(), l.tree.len()), (selected, tree), "the view kept");
+                assert_eq!(l.level, NodeId::Playlist(1), "the folder still listed");
                 (stale, generation) = (false, l.generation);
             }
             17 => {
@@ -1776,7 +1777,7 @@ fn prop_a_click_does_what_it_points_at(tc: TestCase) {
                 // Picking a playlist, a click on the tracks picks nothing.
                 app.track_state.select(Some(0));
                 let target = app.target().unwrap();
-                app.picking = Some(Pick { target, focus: Focus::Tracks });
+                app.picking = Some(Pick { target, focus: Focus::Tracks, sidebar: None });
                 app.focus = Focus::Playlists;
                 let r = a.tracks;
                 mouse(&mut app, LEFT, (r.x + 3, r.y + 2));

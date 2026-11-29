@@ -896,7 +896,8 @@ fn prop_the_menu_asks_for_names_from_where_it_is(tc: hegel::TestCase) {
 /// Picking a playlist to add tracks to, from the playlists: the moving and playback keys still
 /// work, others do nothing; enter lists what's in a folder, and on a playlist plans adding the
 /// tracks to it, focus going back where it was; esc goes back out of a folder, and at the top
-/// drops it, saying nothing was added. A job under way makes a plan wait its turn.
+/// drops it, saying nothing was added. Either way the sidebar goes back to what it listed, on
+/// its row. A job under way makes a plan wait its turn.
 #[hegel::test(test_cases = 200)]
 fn prop_picking_a_playlist_takes_a_playlist(tc: hegel::TestCase) {
     use hegel::generators as gs;
@@ -908,10 +909,19 @@ fn prop_picking_a_playlist_takes_a_playlist(tc: hegel::TestCase) {
     app.track_state.select(Some(0));
     let from = if tc.draw(gs::booleans()) { Focus::Tracks } else { Focus::Details };
     app.focus = from;
+    // Started from anywhere in the sidebar: the menu, a category, the playlists or a folder.
+    let start = [NodeId::Browse, NodeId::Category(Category::Key), NodeId::Playlists, NodeId::Playlist(1)];
+    let start = tc.draw(gs::sampled_from(&start[..]));
+    app.loaded.as_mut().unwrap().open(&start);
+    let rows = app.loaded.as_ref().unwrap().tree.len();
+    app.playlist_state.select(Some(tc.draw(gs::integers::<usize>().max_value(rows - 1))));
+    let sidebar = |app: &App| (app.loaded.as_ref().unwrap().level.clone(), app.playlist_state.selected());
+    let before = sidebar(&app);
     let target = app.target().unwrap();
     app.run_action(Action::AddToPlaylist, target);
     assert_eq!(app.focus, Focus::Playlists);
-    assert_eq!(app.loaded.as_ref().unwrap().level, NodeId::Playlists);
+    let picks_in = if matches!(start, NodeId::Playlist(_)) { start.clone() } else { NodeId::Playlists };
+    assert_eq!(app.loaded.as_ref().unwrap().level, picks_in);
     for _ in 0..tc.draw(gs::integers::<usize>().max_value(8)) {
         let rows = app.loaded.as_ref().unwrap().tree.len();
         let row = tc.draw(gs::integers::<usize>().max_value(rows - 1));
@@ -929,6 +939,7 @@ fn prop_picking_a_playlist_takes_a_playlist(tc: hegel::TestCase) {
                     continue;
                 }
                 assert!(app.picking.is_none() && app.focus == from && last_message(&app) == "nothing added");
+                assert_eq!(sidebar(&app), before, "the sidebar back where it was");
                 return;
             }
             1 => {
@@ -947,6 +958,7 @@ fn prop_picking_a_playlist_takes_a_playlist(tc: hegel::TestCase) {
                     _ if folder => assert_eq!(app.loaded.as_ref().unwrap().level, node, "{node:?} opened"),
                     NodeId::Playlist(_) => {
                         assert!(app.picking.is_none() && app.focus == from);
+                        assert_eq!(sidebar(&app), before, "the sidebar back where it was");
                         if busy {
                             assert_eq!(last_message(&app), "wait for checking dna to finish");
                         } else {

@@ -513,9 +513,12 @@ impl App {
     }
 
     /// Esc: the view's own (closing the document, going back a pane, stopping an identification)
-    /// first; then staying when asked to quit after a write, leaving full screen, asking to stop
-    /// the job under way, hiding errors, clearing the search, closing the pane with focus, and
-    /// (pressed twice) the marks. Returns whether it closed anything.
+    /// first; then staying when asked to quit after a write, going back a level in the sidebar,
+    /// leaving player mode, leaving the pads, asking to stop the job under way, hiding errors,
+    /// clearing the search, closing the pane with focus, and (pressed twice) the marks. The
+    /// sidebar comes before player mode so esc steps back through Browse over the deck, and
+    /// before a job or an error so stepping back never asks to stop one. Returns whether it
+    /// closed anything.
     fn escape(&mut self) -> bool {
         if (self.view == View::Profile && crate::tui::profile::escape(self))
             || (self.view == View::Mixes && crate::tui::mix::escape(self))
@@ -792,7 +795,7 @@ impl App {
     }
 
     /// Select row `row` of the sidebar just listed, from its top (none when it has no rows).
-    fn select_in_sidebar(&mut self, row: usize) {
+    pub(in crate::tui) fn select_in_sidebar(&mut self, row: usize) {
         let rows = self.loaded.as_ref().map_or(0, |l| l.tree.len());
         self.playlist_state.select((rows > 0).then(|| row.min(rows - 1)));
         *self.playlist_state.offset_mut() = 0;

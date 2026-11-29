@@ -476,6 +476,27 @@ fn notices_unplugging_and_missing_files() {
     assert!(m.items.iter().find(|i| i.action == Action::RatingMenu).unwrap().unavailable.is_some());
 }
 
+/// On a drive with no missing files and no copies, the files check takes Problems out of the
+/// menu: the cursor that was on it stays on a row, the one above.
+#[test]
+fn the_files_check_keeps_the_sidebars_cursor_on_a_row() {
+    let mut lib = library();
+    lib.tracks.truncate(3);
+    let (mut app, _dir) = app_with(lib);
+    // Before the check, Problems isn't worked out: listed, with no count.
+    let l = app.loaded.as_mut().unwrap();
+    l.groups.remove(&Category::Problems);
+    l.rebuild_tree();
+    let last = l.tree.len() - 1;
+    assert_eq!(app.loaded.as_ref().unwrap().tree[last].id, NodeId::Category(Category::Problems));
+    app.playlist_state.select(Some(last));
+    let generation = app.loaded.as_ref().unwrap().generation;
+    app.handle_msg(Msg::Missing(generation, vec![false; 3]));
+    let l = app.loaded.as_ref().unwrap();
+    assert_eq!(l.tree.len(), last, "Problems left out");
+    assert_eq!(app.playlist_state.selected(), Some(last - 1), "on the row above it");
+}
+
 #[test]
 fn tag_filters_read_the_drives_my_tags() {
     let (_dir, root) = demo_drive();
@@ -4441,9 +4462,6 @@ fn the_sidebar_opens_on_browse_and_always_comes_back_to_it() {
     assert_eq!(app.visible.len(), 6, "own tracks, collaborations, a remix made and one remixed");
     let s = super::super::ui::screen(&mut app, 140, 22);
     assert!(s.contains("Artist ") && s.contains("Afterglow (Mira Vale Remix)"), "{s}");
-    if std::env::var_os("SHOW_SCREENS").is_some() {
-        println!("{s}");
-    }
     // The name is drawn apart where it credits them: in the title of the remix they made.
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(140, 22)).unwrap();
     terminal.draw(|f| super::super::ui::draw(f, &mut app)).unwrap();
@@ -4457,7 +4475,7 @@ fn the_sidebar_opens_on_browse_and_always_comes_back_to_it() {
     let (title, name) = (buf[(at("Afterglow"), line)].style(), buf[(at("Mira Vale Remix"), line)].style());
     assert_ne!(title, name, "Mira Vale lit in the title");
 
-    // Esc from the tracks' sidebar: back to the artists on Mira Vale, then the menu on Artist.
+    // Esc in the artists: the menu, on Artist.
     app.focus = Focus::Playlists;
     key(&mut app, KeyCode::Esc);
     assert_eq!((level(&app), row(&app)), (NodeId::Browse, Some(NodeId::Category(Category::Artist))));
@@ -4489,33 +4507,18 @@ fn the_sidebar_opens_on_browse_and_always_comes_back_to_it() {
     let title = app.areas.playlists;
     mouse(&mut app, LEFT, (title.x + 4, title.y));
     assert_eq!(level(&app), NodeId::Browse);
-
-    if std::env::var_os("SHOW_SCREENS").is_some() {
-        app.show_crate = true;
-        app.loaded.as_mut().unwrap().node = NodeId::All;
-        app.refresh_visible();
-        app.focus = Focus::Playlists;
-        for (w, h) in [(140, 22), (140, 34)] {
-            println!("{}", super::super::ui::screen(&mut app, w, h));
-        }
-        select_tree(&mut app, NodeId::Category(Category::Artist));
-        select_tree(&mut app, mira);
-        app.focus = Focus::Playlists;
-        for (w, h) in [(140, 22), (140, 34)] {
-            println!("{}", super::super::ui::screen(&mut app, w, h));
-        }
-    }
 }
 
 /// A list remembered from before the sidebar opened on its menu (Browse › Artist › a value, a
 /// playlist in a folder) opens again in its place, with the sidebar listing what it's in.
 #[test]
 fn a_list_remembered_before_the_menu_opens_in_its_place() {
-    for (saved, level) in [
-        (SavedNode::Group { category: Category::Key, key: "8A".into() }, NodeId::Category(Category::Key)),
-        (SavedNode::Playlist { path: "Sets/Friday".into() }, NodeId::Playlist(1)),
-        (SavedNode::Category { category: Category::Key }, NodeId::Browse),
-        (SavedNode::Browse, NodeId::Browse),
+    let key = NodeId::Group(Category::Key, "8A".into());
+    for (saved, level, row) in [
+        (SavedNode::Group { category: Category::Key, key: "8A".into() }, NodeId::Category(Category::Key), key),
+        (SavedNode::Playlist { path: "Sets/Friday".into() }, NodeId::Playlist(1), NodeId::Playlist(2)),
+        (SavedNode::Category { category: Category::Key }, NodeId::Browse, NodeId::All),
+        (SavedNode::Browse, NodeId::Browse, NodeId::All),
     ] {
         let json = serde_json::to_string(&saved).unwrap();
         let read: SavedNode = serde_json::from_str(&json).unwrap();
@@ -4528,6 +4531,6 @@ fn a_list_remembered_before_the_menu_opens_in_its_place() {
         app.handle_msg(Msg::Library(app.load, root, Ok(Box::new(fresh))));
         let l = app.loaded.as_ref().unwrap();
         assert_eq!(l.level, level, "{json}");
-        assert_eq!(app.playlist_state.selected(), l.tree_position(&l.node).or(Some(0)), "{json}");
+        assert_eq!(app.playlist_state.selected().map(|i| &l.tree[i].id), Some(&row), "{json}");
     }
 }
