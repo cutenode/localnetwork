@@ -15,8 +15,9 @@
 //!   the one most of the collection has, and its `AnalysisUpdated` goes up.
 //! * Auto cues ([`crate::cue_edit::auto`]) are placed on the new grid and phrases among the cues
 //!   the collection has (`djmdCue`), and written as the cue writer writes a cue list
-//!   ([`loclib_rekordbox_db::masterdb::write::Edit::set_cues`]): rekordbox 7 keeps a collection's cues there, not in
-//!   the analysis files.
+//!   ([`loclib_rekordbox_db::masterdb::write::Edit::set_cues`]): only the cues placed are written,
+//!   and every other row stays as rekordbox stored it. rekordbox 7 keeps a collection's cues
+//!   there, not in the analysis files.
 //!
 //! Each save answers what it replaced ([`AnalysisBefore`]), which [`undo`] puts back as a new
 //! write with new stamps. Errors are the write path's: [`Error::Refused`] says why nothing was
@@ -33,7 +34,6 @@ use std::path::PathBuf;
 use loclib_rekordbox_db::masterdb::write::{
     self as masterdb_write, CueEntry, CuesBefore, Edit, FileBefore, Target, TrackBefore,
 };
-use loclib_rekordbox_db::onelibrary::hot_cue_from_kind;
 use loclib_rekordbox_db::{Error, Result};
 
 use crate::analysis_edit::{self, NewAnalysis};
@@ -298,45 +298,23 @@ fn key_id(e: &Edit<'_>, track: &str, name: &str) -> Result<String> {
         })
 }
 
-/// The track's cues as the collection has them (`djmdCue`).
+/// The track's cues as the collection has them (`djmdCue`), read as the cue writer reads them: a
+/// cue placing leaves as it is goes back to it as its row reads, and its row isn't touched.
 fn cues(e: &Edit<'_>, id: &str) -> Result<Vec<CuePoint>> {
-    let sql = "SELECT InMsec, OutMsec, Kind, ColorTableIndex, IFNULL(Comment, ''), IFNULL(ActiveLoop, 0) \
-               FROM djmdCue WHERE ContentID = ?1 AND IFNULL(rb_local_deleted, 0) = 0 ORDER BY rowid";
-    let sql_err = |e: rusqlite::Error| Error::OneLibrary(e.to_string());
-    let mut stmt = e.conn().prepare(sql).map_err(sql_err)?;
-    let rows = stmt
-        .query_map([id], |r| {
-            Ok((
-                r.get::<_, Option<i64>>(0)?.unwrap_or(0),
-                r.get::<_, Option<i64>>(1)?.unwrap_or(-1),
-                r.get::<_, Option<i64>>(2)?.unwrap_or(0),
-                r.get::<_, Option<i64>>(3)?,
-                r.get::<_, String>(4)?,
-                r.get::<_, i64>(5)?,
-            ))
-        })
-        .map_err(sql_err)?;
-    let mut out = Vec::new();
-    for row in rows {
-        let (start, end, kind, color, comment, active) = row.map_err(sql_err)?;
-        let hot_cue = hot_cue_from_kind(kind);
-        let start = u32::try_from(start.max(0)).unwrap_or(u32::MAX);
-        let code = hot_cue.and(color).and_then(|c| u8::try_from(c).ok()).filter(|c| (1..=62).contains(c));
-        out.push(CuePoint {
-            hot_cue,
-            start_ms: start,
-            end_ms: u32::try_from(end).ok().filter(|e| *e > start),
-            comment,
-            color_code: code.unwrap_or(0),
-            color_rgb: match hot_cue {
-                Some(_) => code.and_then(anlz::hot_cue_palette).unwrap_or(DEFAULT_HOT_CUE_RGB),
-                None => [0; 3],
-            },
-            active_loop: active != 0,
-            ..CuePoint::default()
-        });
-    }
-    Ok(out)
+    let point = |c: CueEntry| CuePoint {
+        hot_cue: c.hot_cue,
+        start_ms: c.start_ms,
+        end_ms: c.end_ms,
+        comment: c.comment,
+        color_code: c.color.unwrap_or(0),
+        color_rgb: match c.hot_cue {
+            Some(_) => c.color.and_then(anlz::hot_cue_palette).unwrap_or(DEFAULT_HOT_CUE_RGB),
+            None => [0; 3],
+        },
+        active_loop: c.active_loop,
+        ..CuePoint::default()
+    };
+    Ok(e.cue_entries(id)?.into_iter().map(point).collect())
 }
 
 /// A cue as the cue writer takes it.

@@ -135,6 +135,41 @@ fn a_grid_key_and_cues_are_saved_and_undone() {
     assert!(undone.count.0 == saved.count.1 && undone.count.1 > saved.count.1);
 }
 
+/// Auto cues add the cue they place and leave every cue the track had as rekordbox stored it,
+/// column for column: its ID and stamps, its colour, a loop's stored length and sub-millisecond
+/// position, and an active loop.
+#[test]
+fn auto_cues_add_their_own_and_leave_the_others_as_stored() {
+    let lib = Lib::with(
+        "UPDATE djmdCue SET Color = 255, BeatLoopSize = 524289, CueMicrosec = 927, ActiveLoop = 1, \
+             created_at = '2026-04-21 10:00:00.000 +00:00' WHERE ID = 'c3';
+         UPDATE djmdCue SET Color = 255, CueMicrosec = 412 WHERE ID = 'c1';",
+        |_, _, _| {},
+    );
+    let rows = |lib: &Lib| -> String {
+        let names: String = lib.query("SELECT group_concat(name) FROM pragma_table_info('djmdCue')");
+        let names = names.split(',').map(|n| format!("quote({n})")).collect::<Vec<_>>().join(" || '|' || ");
+        lib.query(&format!(
+            "SELECT group_concat({names}, char(10)) FROM (SELECT * FROM djmdCue WHERE ID IN ('c1', 'c2', 'c3') ORDER BY ID)"
+        ))
+    };
+    let before = rows(&lib);
+    // Its first downbeat over a bar past the memory cue at 0.5 s, so the style places its own.
+    let later: Vec<Beat> = grid().into_iter().map(|b| Beat { time_ms: b.time_ms + 2000, ..b }).collect();
+    let edit = CollectionAnalysis {
+        analysis: NewAnalysis { beats: Some(later), ..NewAnalysis::default() },
+        cues: Some(AutoCues { style: CueStyle::FirstCue, overwrite: false }),
+        ..CollectionAnalysis::default()
+    };
+    save(&lib.target, TRACK, &edit).unwrap();
+    assert_eq!(rows(&lib), before);
+    let added: String = lib.query(&format!(
+        "SELECT group_concat(Kind || ':' || InMsec || ':' || Comment) FROM djmdCue \
+         WHERE ContentID = '{TRACK}' AND ID NOT IN ('c1', 'c2', 'c3')"
+    ));
+    assert_eq!(added, "0:3000:1.1Bars");
+}
+
 #[test]
 fn what_cant_be_saved_changes_nothing() {
     let lib = Lib::new();
