@@ -1,16 +1,18 @@
 // Per-crate coverage floors for the Rust workspace, beside the workspace-wide thresholds in
 // .cargo/config.toml: a small crate can lose most of its coverage while the workspace's total holds.
 // They're a report, not a gate: main's merges move them, so a pull request is held to the coverage
-// of the lines it changes instead (.github/actions/patch-coverage, tools/coverage/patch.json).
+// of the lines it changes instead (`patch`, which patch.ts says more of).
 //
 //   node tools/coverage/cli.ts report <coverage.json>   warns of a crate under its floor, or with none
 //   node tools/coverage/cli.ts ratchet <coverage.json>  raises the floors of the crates the run measured to
 //                                                       just under its numbers, and keeps the rest
+//   node tools/coverage/cli.ts patch <lcov.info> ...    the lines the branch changes, against patch.json
 //
 // <coverage.json> is cargo-llvm-cov's JSON summary (`cargo coverage --json --summary-only`), which
 // locallibrary-ci.yml's coverage job writes. A crate is the folder of its manifest: apps/<name>,
 // crates/<name>, plugins/<name> or vendor/<name>. Floors are in tools/coverage/floors.json.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { patch } from './patch.ts';
 
 export const METRICS = ['lines', 'functions', 'regions'] as const;
 
@@ -127,7 +129,11 @@ const readJson = <T>(path: string) => JSON.parse(readFileSync(path, 'utf8')) as 
 export type Outcome = { lines: string[]; ok: boolean };
 
 /** Runs a command and gives the lines to print and whether it passed. */
-export function run([command, report, ...extra]: string[]): Outcome {
+export function run(args: string[]): Outcome {
+	const [command, report, ...extra] = args;
+
+	if (command === 'patch') return patch(args.slice(1));
+
 	if (report === undefined || extra.length > 0 || (command !== 'report' && command !== 'ratchet')) {
 		return { lines: ['usage: cli.ts report|ratchet <coverage.json>'], ok: false };
 	}
