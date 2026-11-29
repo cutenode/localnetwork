@@ -1,69 +1,22 @@
-import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { git, repo } from './fakes.ts';
 import { verify } from './run.ts';
 import { steps } from './scripts.ts';
 
 // The passes go where they do outside the tests: the scratch repository's git common dir.
 delete process.env.VERIFY_PASSES;
 
+// And a pass counts, as it does without --all, which sets this for the run these tests may be in.
+delete process.env.VERIFY_ALL;
+
 const dir = mkdtempSync(join(tmpdir(), 'verify-passes-'));
 
-const start = process.cwd();
-
-afterEach(() => {
-	process.chdir(start);
-	vi.useRealTimers();
-});
+afterEach(() => vi.useRealTimers());
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
-
-const git = (cwd: string, args: string[], input?: string) =>
-	execFileSync('git', args, { cwd, input, encoding: 'utf8' });
-
-// ci.yml's changes job, with each filter the verify scripts use: the website's selects apps/web.
-const FILTERS = [
-	'localtoolbox',
-	'atstore',
-	'repo_checks',
-	'locallibrary',
-	'locallibrary_readmes',
-	'locallibrary_md',
-	'locallibrary_dist'
-];
-
-const CI = `jobs:
-  changes:
-    steps:
-      - id: filter
-        with:
-          filters: |
-            web:
-              - 'apps/web/**'
-${FILTERS.map((filter) => `            ${filter}:\n              - '${filter}/**'\n`).join('')}`;
-
-/** A repository with one commit of `files` and ci.yml, as the working directory. fast-import writes the commit as the stream says, with no identity or signing of the machine's own. */
-const repo = (files: Record<string, string> = {}) => {
-	const root = mkdtempSync(join(dir, 'repo-'));
-	const all = { '.github/workflows/ci.yml': CI, ...files };
-
-	const blobs = Object.entries(all).map(
-		([path, text]) => `M 644 inline ${path}\ndata ${Buffer.byteLength(text)}\n${text}\n`
-	);
-
-	git(root, ['init', '-q', '-b', 'main']);
-	git(
-		root,
-		['fast-import', '--quiet'],
-		`commit refs/heads/main\ncommitter t <t@t> 0 +0000\ndata 0\n${blobs.join('')}\n`
-	);
-	git(root, ['reset', '-q', '--hard']);
-	process.chdir(root);
-
-	return root;
-};
 
 /** A PATH whose `name` appends its arguments to `log` and exits as `<log>.exit` says (0 without it). */
 const logging = (log: string, ...names: string[]) => {

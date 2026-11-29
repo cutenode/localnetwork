@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { changedFiles, picks, verifyChanged } from './changed.ts';
+import { copied, repo as checkout } from './fakes.ts';
 import { EVERY_CHANGE, steps } from './scripts.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'verify-changed-'));
@@ -102,6 +103,10 @@ describe('verifyChanged', () => {
 	const marker = join(dir, 'ran');
 
 	it('runs only the scripts the changes picked, and says what picked them', () => {
+		// In a small repository with the filters that pick the scripts, so the run snapshots that and not
+		// this one.
+		checkout(copied('.github/workflows/ci.yml'));
+
 		const scripts = {
 			'exit 1': ['web'],
 			[`echo > "${marker}"`]: ['localtoolbox'],
