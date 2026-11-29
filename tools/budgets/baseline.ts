@@ -19,12 +19,12 @@ export function filterPaths(filter: string): string[] {
 	};
 
 	const filters = workflow.jobs.changes.steps.flatMap((step) => (step.id === 'filter' ? [step.with.filters] : []));
-	// SAFETY: the filter step's `filters` is a YAML map of filter names to lists of globs.
-	const paths = (parse(filters.join('\n')) as Record<string, string[] | undefined>)[filter];
+	// SAFETY: the filter step's `filters` is a YAML map of filter names to lists of globs, and of other filters' lists.
+	const paths = (parse(filters.join('\n')) as Record<string, (string | string[])[] | undefined>)[filter];
 
 	if (paths === undefined) throw new Error(`ci.yml has no ${filter} paths filter`);
 
-	return paths;
+	return paths.flat();
 }
 
 /** Whether `paths` select a file: it matches a glob and none of the `!` ones, as with `some-with-excludes`. Compiled once, for many files. */
