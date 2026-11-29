@@ -82,6 +82,7 @@ jobs:
       deny: false
       release: false
       budgets: false
+      coverage: false
       dist: false
       windows: true
       macos: true

@@ -32,7 +32,11 @@ on:
         type: boolean
         required: true
       budgets:
-        description: Whether to measure the budgets job's numbers alone, for a merge queue group that changed the workspace, so pull requests have their base's.
+        description: Whether to run the budgets job (ci.yml's locallibrary_budgets paths), alone for a pull request that only changed its tools, or for a merge queue group, so pull requests have their base's numbers.
+        type: boolean
+        required: true
+      coverage:
+        description: Whether to run the tests and the coverage job, alone for a pull request that only changed its tools (ci.yml's locallibrary_coverage paths).
         type: boolean
         required: true
       dist:
@@ -216,7 +220,7 @@ jobs:
   # .cargo/config.toml. On a push to main that changed what the caches are keyed on (`cache`), it
   # only builds, for its cache.
   build:
-    if: inputs.linux || inputs.cache || inputs.budgets
+    if: inputs.linux || inputs.cache || inputs.budgets || inputs.coverage
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -242,7 +246,7 @@ jobs:
 
   test:
     needs: build
-    if: inputs.linux
+    if: inputs.linux || inputs.coverage
     strategy:
       fail-fast: false
       matrix:
@@ -376,7 +380,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: node tools/budgets/cli.ts baseline "$(git rev-parse HEAD^1)" locallibrary budgets target/budgets-base >> "$GITHUB_OUTPUT"
+        run: node tools/budgets/cli.ts baseline "$(git rev-parse HEAD^1)" locallibrary_budgets budgets target/budgets-base >> "$GITHUB_OUTPUT"
       # In this checkout, as a byte count includes the length of the paths it reads, with this
       # commit's scripts.
       - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true'

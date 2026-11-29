@@ -219,6 +219,10 @@ ci_only(path) if startswith(path, ".github/actions/")
 
 ci_only("tools/coverage/patch.json")
 
+ci_only(path) if startswith(path, "tools/budgets/")
+
+ci_only(path) if startswith(path, "benchmarks/budgets/")
+
 # A job with no glob runs on every push.
 pushed(job, _) if not job.glob
 

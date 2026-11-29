@@ -22,6 +22,11 @@ describe('filterPaths', () => {
 		expect(filterPaths('locallibrary_release')).toContain('Cargo.lock');
 		expect(filterPaths('locallibrary')).toContain('crates/**');
 	});
+	it('takes in the filters one is made of', () => {
+		expect(filterPaths('locallibrary_budgets')).toEqual(
+			expect.arrayContaining([...filterPaths('locallibrary'), 'tools/budgets/**'])
+		);
+	});
 	it('throws for a filter ci.yml lacks', () => {
 		expect(() => filterPaths('no_such_filter')).toThrow('ci.yml has no no_such_filter paths filter');
 	});
