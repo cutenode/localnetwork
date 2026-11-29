@@ -603,8 +603,8 @@ impl App {
         } else if !self.show_crate && self.focus == Focus::Crate {
             self.focus = Focus::Tracks;
         }
-        if self.crate_state.selected().is_none() && !self.crate_list.is_empty() {
-            self.crate_state.select(Some(0));
+        if self.crate_state.selected().is_none() {
+            self.select_crate_start();
         }
     }
 

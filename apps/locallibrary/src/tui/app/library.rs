@@ -366,6 +366,27 @@ impl App {
         self.crate_state.select(Crate::row_near(&self.crate_rows(), i));
     }
 
+    /// Select the queue's first pick still to play, else its first row (the played picks').
+    pub(in crate::tui) fn select_crate_start(&mut self) {
+        let rows = self.crate_rows();
+        let up = rows.iter().position(|r| matches!(r, Row::Pick(i) if !self.crate_list.items[*i].played));
+        self.crate_state.select(up.or((!rows.is_empty()).then_some(0)));
+    }
+
+    /// Change the queue's entries with `change`, keeping the selection on the pick it was on
+    /// wherever that went, as entries before it come and go (and the played picks' row with
+    /// them). A pick taken out leaves the selection on a row the queue still has.
+    pub(in crate::tui) fn keep_crate_pick<R>(&mut self, change: impl FnOnce(&mut Crate) -> R) -> R {
+        let pick = self.crate_pick().map(|i| &self.crate_list.items[i]);
+        let pick = pick.map(|t| (t.root.clone(), t.track.file_path.clone()));
+        let out = change(&mut self.crate_list);
+        match pick.and_then(|(root, path)| self.crate_list.position(&root, &path)) {
+            Some(i) => self.select_crate_near(i),
+            None => self.fit_crate_selection(),
+        }
+        out
+    }
+
     /// Keep the queue's selection on a row it has, after picks were played, added or taken out.
     pub(in crate::tui) fn fit_crate_selection(&mut self) {
         let len = self.crate_rows().len();

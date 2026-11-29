@@ -2705,6 +2705,106 @@ fn the_queue_folds_its_played_picks() {
     assert!(app.crate_open);
 }
 
+/// The queue's selected pick, by its file.
+fn crate_picked(app: &App) -> Option<String> {
+    app.crate_pick().map(|i| app.crate_list.items[i].track.file_path.clone())
+}
+
+/// The queue's picks, by their files.
+fn crate_files(app: &App) -> Vec<String> {
+    app.crate_list.items.iter().map(|t| t.track.file_path.clone()).collect()
+}
+
+/// A pick selected as it plays gives the selection to the pick after it, and back takes it to
+/// the one selected then, as the played picks' row comes and goes.
+#[test]
+fn the_queue_selection_follows_plays_and_back() {
+    let (mut app, _dir) = app_with(library());
+    press(&mut app, "ajajaj\n");
+    assert!(!app.queue.is_empty(), "playing the list");
+    app.focus = Focus::Crate;
+    let picks = crate_files(&app);
+    // Nothing played yet: the played row comes in above the picks as the second one plays.
+    app.crate_state.select(Some(1));
+    press(&mut app, "\n");
+    assert_eq!(app.crate_rows().len(), 3);
+    assert_eq!(crate_picked(&app), Some(picks[2].clone()), "on to the pick after it");
+    // Back: the pick plays next again and the played row goes, the selection kept on its pick.
+    app.crate_state.select(Some(1));
+    assert_eq!(crate_picked(&app), Some(picks[0].clone()));
+    app.previous();
+    assert!(app.crate_list.playing.is_none() && app.crate_rows().len() == 3);
+    assert_eq!(crate_picked(&app), Some(picks[0].clone()));
+}
+
+/// The selection stays on its pick as a played one is queued again and as the drive is read again
+/// without a played one, both taking the played picks' row away.
+#[test]
+fn the_queue_selection_stays_as_picks_come_and_go() {
+    let (mut app, dir) = app_with(library());
+    press(&mut app, "ajaja");
+    app.focus = Focus::Crate;
+    let picks = crate_files(&app);
+    app.crate_state.select(Some(0));
+    press(&mut app, "\n");
+    // Rows: the played one, then the second and third picks. The third stays selected as the
+    // first is queued again from the track list.
+    app.crate_state.select(Some(2));
+    app.focus = Focus::Tracks;
+    app.track_state.select(Some(0));
+    press(&mut app, "a");
+    assert_eq!(crate_files(&app), [picks[1].clone(), picks[2].clone(), picks[0].clone()]);
+    assert_eq!(crate_picked(&app), Some(picks[2].clone()));
+    // The second plays, then the drive comes back without it: the third stays selected.
+    app.focus = Focus::Crate;
+    app.crate_state.select(Some(0));
+    press(&mut app, "\n");
+    app.crate_state.select(Some(1));
+    assert_eq!((app.crate_rows().len(), crate_picked(&app)), (3, Some(picks[2].clone())));
+    let mut lib = library();
+    lib.tracks.retain(|t| t.file_path != picks[1]);
+    let root = app.loaded.as_ref().unwrap().root().to_path_buf();
+    app.install(root, Loaded::prepare(Device::open(dir.path()).unwrap(), lib));
+    assert_eq!(crate_files(&app), [picks[2].clone(), picks[0].clone()]);
+    assert_eq!(crate_picked(&app), Some(picks[2].clone()));
+}
+
+/// The next run selects the first pick still to play, past the played ones' row, so enter plays
+/// it; with every pick played, the played row.
+#[test]
+fn the_queue_starts_on_what_is_up_next() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("store");
+    std::fs::create_dir(dir.path().join("drive")).unwrap();
+    let mut app = App::with_library(&dir.path().join("drive"), library());
+    app.store_root = store.clone();
+    press(&mut app, "ajajat");
+    app.focus = Focus::Crate;
+    let picks = crate_files(&app);
+    app.crate_state.select(Some(0));
+    press(&mut app, "\n");
+    app.save_state();
+    let saved = state::load(&store).unwrap();
+    let mut next = App::blank(store.clone(), None);
+    next.apply_saved(&saved, true);
+    assert_eq!(next.crate_rows().len(), 3);
+    assert_eq!(crate_picked(&next), Some(picks[1].clone()));
+    // Played through: the played row, and enter opens it.
+    let mut done = App::blank(store, None);
+    let mut saved = saved;
+    saved.crate_list.iter_mut().for_each(|t| t.played = true);
+    done.apply_saved(&saved, true);
+    assert_eq!((done.crate_state.selected(), crate_picked(&done)), (Some(0), None));
+    // Queued to an empty selection, and the panel shown with none, it's the first up next too.
+    app.crate_state.select(None);
+    app.focus = Focus::Tracks;
+    press(&mut app, "ka");
+    assert_eq!(crate_picked(&app), Some(picks[1].clone()));
+    app.crate_state.select(None);
+    press(&mut app, "tt");
+    assert_eq!(crate_picked(&app), Some(picks[1].clone()));
+}
+
 /// The snapshots read again keep the one selected while it's there, the last when the list
 /// got shorter, and none of none; the first once there are some again.
 #[test]

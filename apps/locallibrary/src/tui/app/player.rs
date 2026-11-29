@@ -159,10 +159,10 @@ impl App {
     pub(in crate::tui) fn queue_tracks(&mut self, root: &Path, tracks: Vec<Track>, next: bool) {
         let (n, drive) = (tracks.len(), self.drive_label(root));
         let name = tracks.first().filter(|_| n == 1).map(Track::display_name);
-        let added = match next {
-            true => self.crate_list.play_next(root, &drive, tracks),
-            false => self.crate_list.add(root, &drive, tracks),
-        };
+        let added = self.keep_crate_pick(|list| match next {
+            true => list.play_next(root, &drive, tracks),
+            false => list.add(root, &drive, tracks),
+        });
         self.queue_changed();
         let up = self.crate_list.up_next().count();
         let tracks = |a| crate::output::plural(a, "track");
@@ -175,8 +175,8 @@ impl App {
             (false, None, a, d) => format!("queued {} ({d} already up next)", tracks(a)),
         };
         self.toast(msg, Level::Info);
-        if self.crate_state.selected().is_none() && !self.crate_list.is_empty() {
-            self.crate_state.select(Some(0));
+        if self.crate_state.selected().is_none() {
+            self.select_crate_start();
         }
     }
 
