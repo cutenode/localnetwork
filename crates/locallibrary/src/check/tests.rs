@@ -9,10 +9,16 @@ type Items = Vec<(Level, String)>;
 /// The `players` items, and the `formats` items.
 fn verdicts(players: &[&str], layout: &Layout, audio: &DriveAudio) -> (Items, Items) {
     let (mut players_items, mut formats) = (Vec::new(), Vec::new());
-    player_items(&models(players), layout, audio, &mut |check, level, message| match check {
-        "players" => players_items.push((level, message)),
-        _ => formats.push((level, message)),
-    });
+    player_items(
+        &models(players),
+        layout,
+        audio,
+        Path::new("/Volumes/USB"),
+        &mut |check, level, message| match check {
+            "players" => players_items.push((level, message)),
+            _ => formats.push((level, message)),
+        },
+    );
     (players_items, formats)
 }
 
@@ -656,9 +662,9 @@ fn prop_a_drive_compared_with_the_first_says_how_they_differ(tc: hegel::TestCase
     let mut second = tracks(0..overlap);
     second.extend(tracks(10..10 + extra));
     let other = side("Backup", second, if same_fp { 1 } else { 2 });
-    let mut found = DriveItems { drive: "Backup".into(), items: Vec::new() };
-    same_library_item("Main", &first, &other, &mut found);
-    let [CheckItem { drive, finding, fix }] = found.items.as_slice() else { panic!("{:?}", found.items) };
+    let mut found = DriveItems { drive: "Backup".into(), root: "/Volumes/Backup".into(), items: Vec::new() };
+    same_library_item("Main", std::path::Path::new("/Volumes/Main"), &first, &other, &mut found);
+    let [CheckItem { drive, finding, fix, .. }] = found.items.as_slice() else { panic!("{:?}", found.items) };
     let (check, level, message) = (&finding.check, &finding.level, &finding.message);
     assert_eq!((check.as_str(), drive.as_str()), ("same_library", "Backup"));
     let relation = compare::compare(&first, &other).relation;
@@ -667,6 +673,13 @@ fn prop_a_drive_compared_with_the_first_says_how_they_differ(tc: hegel::TestCase
     let sync = Fix::Host(HostAction::Sync(DriveAction { drive: "Backup".into() }));
     let newer = matches!(relation, Relation::LeftNewer | Relation::RightNewer);
     assert_eq!(fix.as_ref(), newer.then_some(&sync), "{relation:?}");
+    // A guess is taken only when the command says so.
+    let guess = match compare::compare(&first, &other).confidence {
+        compare::Confidence::Low => " --allow-guess",
+        _ => "",
+    };
+    let named = format!("`locallibrary sync /Volumes/Main /Volumes/Backup{guess}`");
+    assert_eq!(message.contains(&named), newer, "{message}");
     assert!(message.contains("Main"), "{message}");
     let phrase = match relation {
         Relation::Identical => "same library as Main",
@@ -716,7 +729,7 @@ fn prop_each_model_is_told_the_database_it_lacks(tc: hegel::TestCase) {
             assert_eq!(*level, if spec.inferred { Level::Warning } else { Level::Problem }, "{message}");
             assert_eq!(message.contains(": probably "), spec.inferred, "{message}");
             let add = if m.onelibrary_only() { "--to onelibrary" } else { "--to device-library" };
-            assert!(message.ends_with(&format!("`locallibrary convert {add}` adds it")), "{message}");
+            assert!(message.ends_with(&format!("`locallibrary convert {add} /Volumes/USB` adds it")), "{message}");
         }
     }
 }

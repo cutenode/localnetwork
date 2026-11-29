@@ -356,6 +356,34 @@ impl FakeTools {
     }
 }
 
+/// `line`'s words as PowerShell reads words bare, in double quotes with nothing in them that
+/// expands, or in single quotes, where two quotes in a row (curly ones too) read as the second.
+pub fn powershell_words(line: &str) -> Vec<String> {
+    let single = |c: &char| crate::windows::SINGLE_QUOTES.contains(c);
+    let (mut words, mut word, mut chars) = (Vec::new(), None::<String>, line.chars().peekable());
+    while let Some(c) = chars.next() {
+        match c {
+            ' ' => words.extend(word.take()),
+            '"' => word.get_or_insert_default().extend(chars.by_ref().take_while(|c| *c != '"')),
+            c if single(&c) => {
+                let word = word.get_or_insert_default();
+                loop {
+                    match chars.next().unwrap_or_else(|| panic!("{line} leaves a quote open")) {
+                        q if single(&q) => match chars.next_if(single) {
+                            Some(q) => word.push(q),
+                            None => break,
+                        },
+                        c => word.push(c),
+                    }
+                }
+            }
+            c => word.get_or_insert_default().push(c),
+        }
+    }
+    words.extend(word);
+    words
+}
+
 #[cfg(unix)]
 impl Drop for FakeTools {
     fn drop(&mut self) {

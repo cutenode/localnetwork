@@ -7,6 +7,7 @@ use std::fs;
 use std::path::Path;
 
 use locallibrary::check::{self, CheckOptions, CheckReport, Level};
+use locallibrary::command_line;
 use locallibrary::device::Device;
 use locallibrary::paths;
 use locallibrary::plugin::Fix;
@@ -39,7 +40,8 @@ fn every_drive_is_compared_with_the_first() {
     let r = check(&[a.root(), b.root(), &other]);
     let (level, message) = item(&r, "B", "same_library");
     assert_eq!(level, Level::Problem);
-    assert_eq!(message, "newer than A (1 track(s) and 0 playlist(s) differ); sync the drives");
+    let sync = command_line::locallibrary(&["sync", &common::path(a.root()), &common::path(b.root())]);
+    assert_eq!(message, format!("newer than A (1 track(s) and 0 playlist(s) differ); `{sync}` brings A up to date"));
     assert_eq!(item(&r, "Other", "same_library"), (Level::Problem, "holds a different library from A".into()));
     // A sync fixes the newer drive; nothing syncs another library.
     let fix = |drive: &str| r.items.iter().find(|i| i.drive == drive && i.check == "same_library").unwrap().fix.clone();
@@ -90,9 +92,8 @@ fn artwork_missing_on_the_drive_is_a_warning() {
     let (level, message) = item(&check(&[&root]), "A", "files");
     assert_eq!(level, Level::Warning);
     let track = Device::open(&root).unwrap().library().unwrap().track(1).unwrap().display_name();
-    let want = format!(
-        "1 track(s) have no artwork image: {track}; `locallibrary art auto \"A\"` fills in art their files embed"
-    );
+    let auto = command_line::locallibrary(&["art", "auto", &common::path(Device::open(&root).unwrap().root())]);
+    let want = format!("1 track(s) have no artwork image: {track}; `{auto}` fills in art their files embed");
     assert_eq!(message, want);
     // Nothing fetches it: no plugin finds cover art.
     assert!(check(&[&root]).items.iter().all(|i| i.fix.is_none()));

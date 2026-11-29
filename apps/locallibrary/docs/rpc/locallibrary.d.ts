@@ -1725,6 +1725,12 @@ export type PrefsUpdate = {
   unhide_artist?: string[];
   alias?: { [key: string]: string };
   unalias?: string[];
+  /** Collaborations to keep as one act whoever is credited alone. */
+  together?: string[];
+  /** Collaborations to split into their acts whoever is credited alone. */
+  apart?: string[];
+  /** Collaborations to split as the rule says again. */
+  unsplit?: string[];
   /** The DJ's own headline (empty: back to the generated one). */
   headline?: string | null;
 };
@@ -2412,6 +2418,22 @@ export type CollectionExportRequest = {
   replace?: boolean;
   /** Write to an archive or retired drive (see [`crate::fleet::check_target`]). */
   overwrite_archive?: boolean;
+  /**
+   * Export these tracks as one playlist instead of the collection's playlists (a queue
+   * arranged in the player). Not with `playlists` or `all`.
+   */
+  queue?: QueueExport | null;
+};
+
+/**
+ * Tracks of the collection to export as one playlist of their own, in their order: a queue
+ * arranged in the player, which the collection has no playlist for.
+ */
+export type QueueExport = {
+  /** The playlist's path on the target, like `Sets/2026-11-27`: the folders above it are made. */
+  playlist: string;
+  /** The collection's track ids, in playlist order (a track queued twice is listed once). */
+  tracks: number[];
 };
 
 export type BeginSignIn = {
@@ -2925,6 +2947,11 @@ export type SourceExport = {
   replace?: boolean;
   /** Write to an archive or retired drive (see [`crate::fleet::check_target`]). */
   overwrite_archive?: boolean;
+  /**
+   * Export these tracks as one playlist instead of the collection's playlists (a queue
+   * arranged in the player). Not with `playlists` or `all`.
+   */
+  queue?: QueueExport | null;
 };
 
 /** What `initialize` answers. */
@@ -5564,11 +5591,13 @@ export type SettingsExport = {
    * provider's candidate is picked, and whether each check runs.
    */
   plugin_host: { [key: string]: unknown };
-  /**
-   * Each plugin's settings by its id, as it keeps them (`services.<name>` and `keys.<name>`
-   * among them).
-   */
+  /** Each plugin's settings by its id, as it keeps them (`services.<name>` among them). */
   plugins: { [key: string]: unknown };
+  /**
+   * The keys set in the player ([`Keybinds`], `keybinds.json`), without when they last changed
+   * here.
+   */
+  keybinds: { [key: string]: unknown };
 };
 
 /**
@@ -5584,7 +5613,7 @@ export type ImportSettingsFilePlan = {
 
 /** One of the file's values that isn't as it is here. */
 export type SettingsFileChange = {
-  /** The section, then each key down to the value: `["plugins", "sound", "keys.analyze"]`. */
+  /** The section, then each key down to the value: `["plugins", "sound", "services.watch"]`. */
   path: string[];
   action: SettingsFileAction;
   /** The value here (`None`: not set). */
@@ -5812,7 +5841,19 @@ export type DoctorProblem =
   /** The analysis file (`.DAT`: beat grid, cues, waveform) isn't on the drive. */
   | "missing_analysis"
   /** The artwork image isn't on the drive. */
-  | "missing_artwork";
+  | "missing_artwork"
+  /**
+   * The analysis files are outside rekordbox's folder for the track's audio file (as after a
+   * file was moved by an older version), so players that read only export.pdb (an XDJ-RX3)
+   * show no waveform, beat grid or cues. `locallibrary doctor --fix-analysis` moves them.
+   */
+  | "analysis_elsewhere"
+  /**
+   * The track has no analysis (its audio is on the drive, its `analyze_path` empty): it was
+   * exported without being analysed, so no player shows a waveform, beat grid or cues for it
+   * until rekordbox analyses it and it's exported again. Not a problem by itself.
+   */
+  | "not_analysed";
 
 export type OrphanFile = {
   /** Drive key. */
@@ -6858,6 +6899,12 @@ export type ProfileOptions = {
   analysis: boolean;
   /** The DJ's genre spellings, e.g. `{"dnb": "Drum & Bass"}` (see [`ProfilePrefs`]). */
   genre_aliases: { [key: string]: string };
+  /**
+   * Collaborations kept as one act, and ones split, whoever is credited alone (see
+   * [`ProfilePrefs`]).
+   */
+  artists_together: string[];
+  artists_apart: string[];
 };
 
 /**
@@ -7148,6 +7195,13 @@ export type ProfilePrefs = {
   hidden_artists: string[];
   /** The DJ's genre spellings: genre text as tagged → genre as shown. */
   genre_aliases: { [key: string]: string };
+  /**
+   * Collaborations kept as one act whoever is credited alone ("Above & Beyond"), here and in
+   * the player's Browse ([`crate::model::CollabRule`]).
+   */
+  artists_together?: string[];
+  /** Collaborations split into their acts whoever is credited alone. */
+  artists_apart?: string[];
   /** The DJ's own one-line description, instead of the generated one. */
   headline?: string | null;
 };
@@ -8782,8 +8836,13 @@ export type CollectionExportPlan = {
   source?: string | null;
   target: string;
   target_root: string;
-  /** The playlists chosen; empty for the whole collection. */
+  /**
+   * The playlists chosen (a queue's: the playlist it's written as); empty for the whole
+   * collection.
+   */
   playlists: string[];
+  /** The queue exported instead of the collection's playlists. */
+  queue?: QueueExport | null;
   tracks: number;
   /** Playlists exported (not counting folders). */
   playlist_count: number;

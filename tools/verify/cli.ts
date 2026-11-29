@@ -1,5 +1,6 @@
-// `node tools/verify/cli.ts <script> [--package <crate>]`, which the root's verify scripts are:
-// run.ts, changed.ts and crate.ts say what they do.
+// `node tools/verify/cli.ts <script> [--package <crate>] [--all]`, which the root's verify scripts
+// are: run.ts, changed.ts and crate.ts say what they do. --all runs the steps that passed earlier on
+// the same inputs too, in the verify scripts a step runs as well.
 import { parseArgs } from 'node:util';
 import { changedFiles, verifyChanged } from './changed.ts';
 import { verifyCrate } from './crate.ts';
@@ -9,7 +10,10 @@ const result = (): Verdict => {
 	let parsed;
 
 	try {
-		parsed = parseArgs({ options: { package: { type: 'string', short: 'p' } }, allowPositionals: true });
+		parsed = parseArgs({
+			options: { package: { type: 'string', short: 'p' }, all: { type: 'boolean' } },
+			allowPositionals: true
+		});
 	} catch (error) {
 		return { lines: [error instanceof Error ? error.message : String(error)], ok: false };
 	}
@@ -18,6 +22,9 @@ const result = (): Verdict => {
 		positionals: [script = ''],
 		values
 	} = parsed;
+
+	// Through the environment, so the verify scripts its steps run see it too.
+	if (values.all === true) process.env.VERIFY_ALL = '1';
 
 	if (values.package !== undefined)
 		return script === 'verify:rust'

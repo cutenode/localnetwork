@@ -64,6 +64,7 @@ jobs:
       locallibrary_deny: ${{ steps.scope.outputs.locallibrary_deny }}
       locallibrary_release: ${{ steps.scope.outputs.locallibrary_release }}
       locallibrary_budgets: ${{ steps.scope.outputs.locallibrary_budgets }}
+      locallibrary_coverage: ${{ steps.scope.outputs.locallibrary_coverage }}
       locallibrary_dist: ${{ steps.scope.outputs.locallibrary_dist }}
       locallibrary_windows: ${{ steps.scope.outputs.locallibrary_windows }}
       locallibrary_macos: ${{ steps.scope.outputs.locallibrary_macos }}
@@ -124,18 +125,22 @@ jobs:
             # alone skip it (the crates' READMEs, which are their crate docs and doctests, run
             # locallibrary_readmes' jobs), and so do the files only Bombadil (the bombadil filter)
             # or atstore (the icon) reads. Of the shared tokens and lexicons, only what the Rust code
-            # reads.
-            locallibrary:
+            # reads. What only the budgets or coverage jobs read is in their own filters below.
+            locallibrary: &locallibrary
               - 'apps/locallibrary/**'
               - 'crates/**'
               # The widgets' Storybook captures, which src/tui/ui/tests/stories.rs checks are what it draws.
               - 'apps/web/src/lib/tui/captures/**'
+              # The client document the web app hosts, which src/atmosphere/tests.rs checks is the one it writes.
+              - 'apps/web/src/lib/tools/locallibrary/oauth-client-metadata.json'
               - 'plugins/**'
               - 'vendor/**'
               - 'fuzz/**'
               - 'packages/tokens/colors.json'
               - 'packages/tokens/colors.schema.json'
               - 'packages/tokens/mix.json'
+              # The permission set the mock PDS grants from (crates/locallibrary/tests/support/mock_pds.rs).
+              - 'lexicons/computer/localnetwork/locallibraryPublishing.json'
               - 'lexicons/computer/localnetwork/locallibrary/**'
               - 'lexicons/computer/localnetwork/dj/**'
               - 'lexicons/community/lexicon/location/address.json'
@@ -150,17 +155,10 @@ jobs:
               - '.cargo/**'
               - '.config/nextest.toml'
               - 'hegel.toml'
-              - 'tools/budgets/**'
-              - 'tools/coverage/**'
-              - 'benchmarks/**'
+              # Line endings: tests compare files byte for byte on Windows.
+              - '.gitattributes'
               - '.github/workflows/locallibrary-ci.yml'
-              - '.github/actions/pr-comment/**'
               - '.github/actions/apt-packages/**'
-              - '.github/actions/release-budgets/**'
-              - '.github/actions/fuzz*/**'
-              - '.github/actions/patch-coverage/**'
-              # The budgets and coverage jobs run tools/*/cli.ts on this Node.
-              - '.node-version'
               # What the tests read from other tools' folders: the bug report form, and the
               # token-exchange services the account plugins name.
               - '.github/ISSUE_TEMPLATE/locallibrary-bug.yml'
@@ -168,19 +166,38 @@ jobs:
               - '!**/*.md'
               - '!apps/locallibrary/bombadil/**'
               - '!apps/locallibrary/assets/icon.svg'
+            # The budgets job: the workspace, and the tools and budgets that measure and check it, which
+            # no other Rust job reads. tools/budgets/baseline.ts reads this list too.
+            locallibrary_budgets:
+              - *locallibrary
+              - 'tools/budgets/**'
+              - 'benchmarks/budgets/**'
+              # tools/budgets/cli.ts runs on it, as the coverage job's tools do.
+              - '.node-version'
+              - '!tools/budgets/{*.test.ts,creep.ts,points.sh}'
+            # The coverage job, on top of the workspace: its floors and the tools that check them.
+            locallibrary_coverage:
+              - 'tools/coverage/**'
+              - '.github/actions/patch-coverage/**'
+              - '.node-version'
+              - '!tools/coverage/*.{test.ts,schema.json}'
+              - '!**/*.md'
             locallibrary_readmes:
               - 'crates/*/README.md'
             # The Markdown the tests read, which locallibrary's `!**/*.md` leaves out: player.md's key
-            # tables are the keymap's, and plugins.md and how-it-works.md list every shipped plugin.
+            # tables are the keymap's, plugins.md and how-it-works.md list every shipped plugin, and
+            # loclib-plugin's README its reads.
             locallibrary_md:
               - 'apps/locallibrary/docs/player.md'
               - 'apps/locallibrary/docs/plugins.md'
               - 'apps/locallibrary/docs/how-it-works.md'
+              - 'crates/loclib-plugin/README.md'
             # What moves the release binary's size, a frame's instructions and the packages the CLI
-            # links (release-budgets): the manifests and lockfile, and the Rust that ships, and the
-            # tool that measures them. tools/budgets/baseline.ts reads this list too, for the
-            # commits a base's numbers carry over to. Test files are left out, the
-            # frame test's own included: the weekly locallibrary-bench.yml run measures those.
+            # links (release-budgets): the manifests and lockfile, the Rust that ships and what its
+            # builds compile in, and the tool that measures them. tools/budgets/baseline.ts reads this
+            # list too, for the commits a base's numbers carry over to. Test files are left out, the
+            # frame test's own included: the weekly locallibrary-bench.yml run measures those. So are
+            # the flags, whose names alone are compiled in.
             locallibrary_release:
               - 'Cargo.lock'
               - '**/Cargo.toml'
@@ -189,11 +206,25 @@ jobs:
               - 'crates/*/src/**'
               - 'plugins/*/src/**'
               - 'vendor/*/src/**'
+              - '.cargo/config.toml'
+              - '{apps/locallibrary,crates/*}/build.rs'
+              - 'apps/locallibrary/docs/rpc/schema.json'
+              - 'plugins/*/locallibrary-plugin.toml'
+              - 'plugins/accounts/**'
+              - 'lexicons/computer/localnetwork/{locallibrary,dj}/**'
+              - 'lexicons/community/lexicon/location/address.json'
+              - 'lexicons/app/userinput/discussion.json'
+              - 'lexicons/com/atproto/repo/strongRef.json'
               - 'benchmarks/budgets/**'
               - '.github/actions/release-budgets/**'
+              - '.github/actions/apt-packages/**'
               - 'tools/budgets/**'
+              - '.node-version'
               - '.github/workflows/locallibrary-ci.yml'
+              - '!fuzz/**'
+              - '!tools/budgets/{*.test.ts,creep.ts,points.sh}'
               - '!**/{tests,testing,test_util,screens,props}.rs'
+              - '!crates/loclib-plugin/src/test_util/**'
               - '!**/tests/**'
               - '!**/*.md'
             # What cargo-deny and `cargo notices` read.
@@ -231,6 +262,8 @@ jobs:
               - '.cargo/config.toml'
               - '.github/actions/fuzz*/**'
               - 'tools/fuzz/**'
+              # tools/fuzz/cli.ts runs on it.
+              - '.node-version'
               - '.github/workflows/locallibrary-ci.yml'
               - '!**/{tests,testing,test_util,screens,props}.rs'
               - '!**/tests/**/*.rs'
@@ -258,25 +291,24 @@ jobs:
               - 'rust-toolchain.toml'
               - '.cargo/**'
               - '.github/workflows/locallibrary-ci.yml'
-            # The web app, and what its Docker image copies in from outside apps/web: the shared
-            # tokens, and the tools' READMEs, docs and changelogs for their pages (see .dockerignore).
-            # Its tests also read its bug report form and the link matrix, and `pnpm check`
-            # type-checks the root's tools/ (its tsconfig includes them).
+            # The web app, and what it reads from outside apps/web: the shared tokens, and the README,
+            # docs and changelog of the tools its pages show (the globs in src/lib/tools/). Its tests
+            # also read its bug report form and the link matrix, and the budget check runs
+            # tools/budgets.
             web: &web
               - 'apps/web/**'
-              - 'tools/budgets/**'
+              - 'tools/budgets/*.ts'
+              - '!tools/budgets/*.test.ts'
               - 'benchmarks/budgets/web.json'
-              - 'apps/*/README.md'
+              - 'apps/locallibrary/README.md'
+              - 'apps/locallibrary/CHANGELOG.md'
               - 'apps/*/docs/*.md'
-              - 'apps/*/CHANGELOG.md'
               - 'README.md'
               - '.github/CONTRIBUTING.md'
               - '.github/SECURITY.md'
               - '.github/labels.yml'
               - '.github/ISSUE_TEMPLATE/web-bug.yml'
-              - 'docs/link-matrix.md'
               - 'docs/link-matrix/**'
-              - 'tools/**/*.ts'
               - 'packages/tokens/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
@@ -290,31 +322,24 @@ jobs:
               - '.oxfmtrc.json'
               - 'tools/oxlint/**'
               - '.github/workflows/web-ci.yml'
-              - '.github/actions/main-artifact/**'
-              - '.github/actions/size-report/**'
-              - '.github/actions/pr-comment/**'
               - '.github/actions/patch-coverage/**'
               - 'tools/coverage/patch.json'
             # The integration tests (`pnpm test:coverage`, every vitest project but the build's): all
-            # of the above but the Markdown and labels that the tool pages, src/lib/tools/docs.test.ts
-            # and features.test.ts read, which verify covers, the lint and format configs and
-            # the root's tools, which only verify reads (patch.json stays, for the patch coverage),
+            # of the above but what verify's unit tests cover (the Markdown, the labels, the bug report
+            # form and the link matrix) or only verify reads (the lint and format configs, the budgets),
             # and what only the e2e tests, Lighthouse and the Docker image use.
             web_integration:
               - *web
-              - '!apps/*/README.md'
-              - '!apps/*/docs/*.md'
-              - '!apps/web/docs/features/**'
-              - '!apps/*/CHANGELOG.md'
+              - '!apps/*/{README,CHANGELOG}.md'
+              - '!apps/*/docs/**'
               - '!README.md'
-              - '!.github/CONTRIBUTING.md'
-              - '!.github/SECURITY.md'
-              - '!.github/labels.yml'
-              - '!.oxlintrc.json'
+              - '!.github/{CONTRIBUTING.md,SECURITY.md,labels.yml,ISSUE_TEMPLATE/**}'
+              - '!docs/link-matrix/**'
+              - '!{apps/web/,}.oxlintrc.json'
               - '!.oxfmtrc.json'
-              - '!tools/budgets/**'
-              - '!tools/oxlint/**'
-              - '!tools/**/*.ts'
+              - '!tools/{budgets,oxlint}/**'
+              - '!benchmarks/**'
+              - '!apps/web/{fuzz,lighthouse}/**'
               - '!.dockerignore'
               - '!apps/web/Dockerfile'
               - '!apps/web/tests/docker.test.ts'
@@ -322,13 +347,15 @@ jobs:
               - '!apps/web/playwright.config.ts'
               - '!apps/web/lighthouserc.cjs'
             # What the e2e tests run: the app as `pnpm dev` serves it, on the dev network and seed
-            # data, and the tools' READMEs, which the home page's tool cards are made from. Left out:
-            # the unit, integration and build tests, stories and Storybook (locallibrary's terminal
-            # widgets' among them, src/lib/tui), the README's features, and what only Lighthouse and
-            # the Docker image read.
+            # data, and the guides they open (app.e2e.ts follows locallibrary's install guide, whose
+            # neighbours are in the order its README links them). Left out: the unit, integration and
+            # build tests, stories and Storybook (locallibrary's terminal widgets' among them,
+            # src/lib/tui), the app's own docs, and what only Lighthouse and the Docker image read.
+            # Vite's config loads .storybook/stub-players.ts and tui-browser.ts.
             web_e2e:
               - 'apps/web/**'
-              - 'apps/*/README.md'
+              - 'apps/locallibrary/{README.md,docs/install.md}'
+              - added|deleted|renamed: 'apps/*/docs/*.md'
               - 'packages/tokens/**'
               - 'lexicons/**'
               - 'flags/**'
@@ -338,12 +365,11 @@ jobs:
               - 'patches/**'
               - '.node-version'
               - '.github/workflows/web-ci.yml'
-              - '!apps/web/README.md'
-              - '!apps/web/docs/features/**'
+              - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
               - '!apps/web/**/*.mdx'
-              - '!apps/web/.storybook/**'
+              - '!apps/web/.storybook/!(stub-players.ts|tui-browser.ts)'
               - '!apps/web/src/lib/tui/**'
               - '!apps/web/tests/integration/**'
               - '!apps/web/Dockerfile'
@@ -351,13 +377,14 @@ jobs:
               - '!apps/web/lighthouserc.cjs'
             # What the Docker image is built from (.dockerignore lets in only these) and the test
             # that starts it (tests/docker.test.ts), which runs the dev network from the workspace.
-            # Left out: the app's other tests, stories (src/lib/tui is only stories) and the configs only
-            # they read.
+            # Left out: the app's other tests, stories (src/lib/tui is only stories), its docs and the
+            # configs only they read. The guides' text is bundled as it is, so only which there are
+            # can break the build, and only install.md's the test, which opens it.
             web_docker:
               - 'apps/web/**'
-              - 'apps/*/README.md'
-              - 'apps/*/docs/*.md'
-              - 'apps/*/CHANGELOG.md'
+              - 'apps/locallibrary/docs/install.md'
+              - added|deleted|renamed: 'apps/{locallibrary/{README,CHANGELOG},*/docs/*}.md'
+              - '.node-version'
               - 'packages/tokens/**'
               - 'lexicons/**'
               - 'flags/**'
@@ -367,26 +394,29 @@ jobs:
               - 'patches/**'
               - '.dockerignore'
               - '.github/workflows/web-ci.yml'
+              - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/{src,scripts}/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
               - '!apps/web/**/*.mdx'
-              - '!apps/web/.storybook/**'
+              - '!apps/web/.storybook/!(stub-players.ts|tui-browser.ts)'
               - '!apps/web/src/lib/tui/**'
               - '!apps/web/tests/{e2e,integration}/**'
               - '!apps/web/tests/{build.test,sign-in}.ts'
               - '!apps/web/playwright.config.ts'
               - '!apps/web/lighthouserc.cjs'
-            # What the pages Lighthouse measures are built and served from: the app's code, static
-            # files and Lua (HappyView answers the directory's queries), the dev network and seed
-            # data it measures them on, its build and Lighthouse config, the dependencies, and the
-            # README and guides of the one tool page lighthouse/pages.json marks `pr` (add a tool here
-            # when its page is marked). Left out: the app's tests and the helpers and fixture only
+            # What the pages Lighthouse measures are built and served from: the app's code, messages
+            # and Lua (HappyView answers the directory's queries), the dev network and seed
+            # data it measures them on, its build and Lighthouse config, the dependencies, and which
+            # guides the tools have, whose titles the tool pages list. A guide's text is on no page
+            # lighthouse/pages.json marks `pr`. Left out: the app's tests and the helpers and fixture only
             # they import (src/lib/server/testing, src/lib/testing, the mix fixture), stories and
             # Storybook docs (src/lib/tui is only stories), and everything outside these paths (tests/, .storybook/, the lint and
             # format configs, the website's README, the Dockerfile).
             web_lighthouse:
               - 'apps/web/src/**'
               - 'apps/web/static/**'
+              - 'apps/web/{messages,project.inlang}/**'
+              - 'apps/web/.storybook/{stub-players,tui-browser}.ts'
               - 'apps/web/lua/**'
               - 'apps/web/scripts/**'
               - 'apps/web/package.json'
@@ -394,8 +424,7 @@ jobs:
               - 'apps/web/tsconfig.json'
               - 'apps/web/lighthouserc.cjs'
               - 'apps/web/lighthouse/**'
-              - 'apps/locallibrary/README.md'
-              - 'apps/locallibrary/docs/*.md'
+              - added|deleted|renamed: 'apps/*/docs/*.md'
               - 'packages/tokens/**'
               - 'lexicons/**'
               - 'flags/**'
@@ -410,7 +439,8 @@ jobs:
               - '!apps/web/**/*.stories.svelte'
               - '!apps/web/**/*.mdx'
               - '!apps/web/src/lib/server/testing/**'
-              - '!apps/web/src/lib/testing/**'
+              # Vite's config imports its viewports.ts.
+              - '!apps/web/src/lib/testing/{!(viewports.ts),*/**}'
               - '!apps/web/src/lib/mix/fixtures/**'
               - '!apps/web/src/lib/tui/**'
             localtoolbox:
@@ -455,7 +485,13 @@ jobs:
             # vendored PDB reader too.
             mix_report:
               - 'apps/locallibrary/src/**'
-              - 'apps/locallibrary/Cargo.toml'
+              - 'apps/locallibrary/{Cargo.toml,build.rs}'
+              # What a debug build compiles in.
+              - 'flags/catalog/**'
+              - 'lexicons/computer/localnetwork/{locallibrary,dj}/**'
+              - 'lexicons/community/lexicon/location/address.json'
+              - 'lexicons/app/userinput/discussion.json'
+              - 'lexicons/com/atproto/repo/strongRef.json'
               - 'crates/**'
               - 'plugins/**'
               - 'vendor/**'
@@ -470,7 +506,10 @@ jobs:
               - 'packages/tokens/mix.json'
               - '.github/workflows/mix-report.yml'
               - '!**/*.md'
-              - '!**/tests.rs'
+              # Not the tests' fixtures: the demo tracks it runs on are among them.
+              - '!**/{tests,testing,test_util,screens,props}.rs'
+              - '!**/tests/{*.rs,it/**,support/**}'
+              - '!**/benches/**'
             # The lockfile and the advisories' ignore list (auditConfig in pnpm-workspace.yaml).
             npm_advisories:
               - 'pnpm-lock.yaml'
@@ -598,13 +637,15 @@ jobs:
           set_if() { if "${@:2}"; then out[$1]=true; else out[$1]=false; fi; }
           for name in locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_deny locallibrary_release \
             locallibrary_dist locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_commands locallibrary_fuzz \
-            locallibrary_crates web_verify web_integration web_e2e web_lighthouse web_docker localtoolbox atstore mix_report \
-            npm_advisories workflow_lint repo_checks_policy repo_checks_lexicons \
+            locallibrary_crates locallibrary_budgets locallibrary_coverage web_verify web_integration web_e2e web_lighthouse \
+            web_docker localtoolbox atstore mix_report npm_advisories workflow_lint repo_checks_policy repo_checks_lexicons \
             repo_checks_diagrams repo_checks_bombadil repo_checks_text repo_checks_commits dependency_review; do
             out[$name]=false
           done
           if [ "$linux" = true ] && [ "$EVENT" = pull_request ]; then
             if changed locallibrary || changed locallibrary_md; then out[locallibrary_linux]=true; fi
+            set_if locallibrary_budgets changed locallibrary_budgets
+            set_if locallibrary_coverage changed locallibrary_coverage
             set_if locallibrary_docs changed locallibrary_readmes
             set_if locallibrary_deny changed locallibrary_deny
             set_if locallibrary_release changed locallibrary_release
@@ -642,7 +683,7 @@ jobs:
           # don't depend on the runner's speed. Integration, e2e and Docker stay on pull requests.
           if [ "$EVENT" = merge_group ]; then
             set_if locallibrary_release changed locallibrary_release
-            set_if locallibrary_budgets changed locallibrary
+            set_if locallibrary_budgets changed locallibrary_budgets
             set_if web_lighthouse changed web_lighthouse
             set_if web_verify changed web
             set_if localtoolbox changed localtoolbox
@@ -676,7 +717,8 @@ jobs:
 
           any() { local name; for name; do [ "${out[$name]}" = true ] && return 0; done; return 1; }
           set_if locallibrary any locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_deny locallibrary_release \
-            locallibrary_budgets locallibrary_dist locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_crates locallibrary_fuzz
+            locallibrary_budgets locallibrary_coverage locallibrary_dist locallibrary_windows locallibrary_macos \
+            locallibrary_semver locallibrary_commands locallibrary_fuzz locallibrary_crates
           set_if web any web_verify web_integration web_e2e web_lighthouse web_docker
           set_if repo_checks any repo_checks_policy repo_checks_lexicons repo_checks_bombadil \
             repo_checks_text repo_checks_commits repo_checks_diagrams
@@ -749,6 +791,7 @@ jobs:
       deny: ${{ needs.changes.outputs.locallibrary_deny == 'true' }}
       release: ${{ needs.changes.outputs.locallibrary_release == 'true' }}
       budgets: ${{ needs.changes.outputs.locallibrary_budgets == 'true' }}
+      coverage: ${{ needs.changes.outputs.locallibrary_coverage == 'true' }}
       dist: ${{ needs.changes.outputs.locallibrary_dist == 'true' }}
       windows: ${{ needs.changes.outputs.locallibrary_windows == 'true' }}
       macos: ${{ needs.changes.outputs.locallibrary_macos == 'true' }}

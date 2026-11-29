@@ -86,8 +86,8 @@ pub struct Saved {
     /// What to warn of (cues left off a moved grid, an extended grid dropped...).
     pub warnings: Vec<String>,
     /// The backup of `master.db` as it was right before; the analysis files' backups are in
-    /// `<backup>.share`.
-    pub backup: PathBuf,
+    /// `<backup>.share`. `None` when the save changed nothing, so nothing was written.
+    pub backup: Option<PathBuf>,
     /// `localUpdateCount` before and after.
     pub count: (i64, i64),
 }

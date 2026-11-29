@@ -451,7 +451,8 @@ fn prop_edits_print_their_plan_and_do_what_it_says(tc: TestCase) {
                         .iter()
                         .find(|w| std::path::Path::new(w).file_name() == Some(std::ffi::OsStr::new(d.name)))
                         .unwrap();
-                    assert!(applied.out.contains(&format!("locallibrary undo {drive}")), "{said}");
+                    let undo = locallibrary::command_line::locallibrary(&["undo", drive]);
+                    assert!(applied.out.contains(&undo), "{said}");
                 }
             }
             // What the plan said, by the drive's listings.

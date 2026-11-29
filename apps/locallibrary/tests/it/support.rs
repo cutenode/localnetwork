@@ -49,6 +49,15 @@ pub fn path(p: &Path) -> &str {
     p.to_str().unwrap()
 }
 
+/// The words of a command a message names, as the shell it's written for reads them (PowerShell
+/// on Windows).
+pub fn shell_words(command: &str) -> Vec<String> {
+    match cfg!(windows) {
+        true => loclib_format::test_util::powershell_words(command),
+        false => shlex::split(command).unwrap_or_else(|| panic!("{command} doesn't split")),
+    }
+}
+
 /// The line of `out` holding `needle`.
 pub fn line<'a>(out: &'a str, needle: &str) -> &'a str {
     out.lines().find(|l| l.contains(needle)).unwrap_or_else(|| panic!("no {needle:?} in:\n{out}"))
@@ -178,7 +187,7 @@ impl Env {
             "version": 1,
             "my_settings": { "base": { "quantize": "off" } },
             "player": { "theme": "themes.night" },
-            "plugins": { "sound": { "keys.analyze": "a" } }
+            "plugins": { "sound": {} }
         });
         std::fs::write(env.home("settings.json"), settings.to_string()).unwrap();
         env

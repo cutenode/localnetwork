@@ -257,7 +257,7 @@ How locallibrary is put together, drawn from its code.
 - [Changing drives](docs/diagrams/changing-drives.md): plans, the write routine, syncs, undo, edits and jobs
 - [The store and drives](docs/diagrams/store-and-drives.md): what's in the store and on a drive, pull, push, copies, browsing and checks
 - [Library data](docs/diagrams/data.md): reading a library, My Settings, sets, mixes and the DJ profile
-- [The player](docs/diagrams/player.md): first run, views, panes, jobs, threads, playback and what it remembers
+- [The player](docs/diagrams/player.md): first run, views, panes, jobs, threads, playback, the queue, deck controls, plugins, dialogs waiting their turn and what it remembers
 - [Plugins](docs/diagrams/plugins.md): loading, hooks, what a plugin can reach, events and services
 - [The sidecar](docs/diagrams/sidecar.md): its lifecycle, requests, plans, every method and its contract
 - [Accounts](docs/diagrams/accounts.md): the DJ account, token exchange, keys and access
@@ -510,7 +510,7 @@ flowchart TD
     hub --> plays["plays<br/>lists, stats, export, import"]
     hub --> sets["sets<br/>list, show, new, edit, delete, suggest, export, played, playlist, publish"]
     hub --> mix["mix<br/>which tracks a recording plays"]
-    hub --> profile["profile<br/>show, document, publish, sections, include, exclude, default-sections, pin, unpin, hide, unhide, alias, headline, precision, prefs, reset"]
+    hub --> profile["profile<br/>show, document, publish, sections, include, exclude, default-sections, pin, unpin, hide, unhide, alias, collab, headline, precision, prefs, reset"]
     hub --> players["players<br/>show, set, clear, models"]
     plays ~~~ profile
     sets ~~~ players

@@ -127,6 +127,18 @@ impl OneLibrary {
         Ok(())
     }
 
+    /// Point track `id` at its analysis files at `analyze_path` (the `.DAT`'s device path), as
+    /// when they moved to rekordbox's place for its audio file's path.
+    pub fn set_track_analysis(&mut self, id: u32, analyze_path: &str) -> Result<()> {
+        let n = self
+            .conn
+            .execute("UPDATE content SET analysisDataFilePath = ?1 WHERE content_id = ?2", params![analyze_path, id])?;
+        if n != 1 {
+            return Err(Error::NotFound(format!("track #{id} in exportLibrary.db")));
+        }
+        Ok(())
+    }
+
     /// Change tracks' details. Artists, albums, genres, labels and keys are found or created by
     /// name (an empty name clears the field); rows the tracks used before and nothing uses any
     /// more are removed.

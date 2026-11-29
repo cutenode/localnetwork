@@ -116,7 +116,7 @@ impl App {
         self.next_pick = ListState::default().with_selected(any.then_some(0));
     }
 
-    /// The tracks `q n` and `q a` queue, and the drive they're on: in player mode the pick among
+    /// The tracks `q` and `a` queue, and the drive they're on: in player mode the pick among
     /// what mixes into the playing track; in the library the marked tracks (in the list's order)
     /// or the selected one, the selected match, or the queue's selected entry.
     pub(super) fn picked_tracks(&self) -> Option<(PathBuf, Vec<Track>)> {
@@ -146,9 +146,9 @@ impl App {
         }
     }
 
-    /// `q n` (`next`) or `q a`: queue the tracks picked (see `picked_tracks`) to play next, before
+    /// `q` (`next`) or `a`: queue the tracks picked (see `picked_tracks`) to play next, before
     /// the other picks, or after them.
-    pub(super) fn queue_picked(&mut self, next: bool) {
+    pub(in crate::tui) fn queue_picked(&mut self, next: bool) {
         match self.picked_tracks() {
             Some((root, tracks)) => self.queue_tracks(&root, tracks, next),
             None => self.toast("select a track to queue", Level::Info),
@@ -833,6 +833,11 @@ impl App {
     }
 
     /// Jump to `ms` into the playing track, flashing the visualiser in a cue's colour.
+    /// Flash the deck in a cue's colour, as crossing it does.
+    pub(in crate::tui) fn flash_cue(&mut self, color: [u8; 3]) {
+        self.flash = Some((color, Instant::now()));
+    }
+
     pub(in crate::tui) fn jump(&mut self, ms: f64, color: Option<[u8; 3]>) {
         let keep_time = self.snap() == crate::tui::deck::Snap::Phase;
         self.seek(Duration::from_micros((ms.max(0.0) * 1000.0).round() as u64), keep_time);

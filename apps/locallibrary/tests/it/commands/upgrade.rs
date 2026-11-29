@@ -31,6 +31,9 @@ fn track_upgrade_points_an_mp3_at_its_lossless_file() {
         "{out}"
     );
     assert!(album.join("Demo Track 1.wav").is_file() && !album.join("Demo Track 1.mp3").exists());
+    // `refresh` makes recorded edits again after rekordbox exports over them.
+    let refresh = locallibrary::command_line::locallibrary(&["refresh", d]);
+    assert!(out.contains(&format!("`{refresh}` makes it again after rekordbox exports")), "{out}");
     let v = env.json(&["track", "upgrade", d, "--from", path(&music)]);
     assert_eq!(v["outcome"], "nothing_to_do", "{v}");
 }

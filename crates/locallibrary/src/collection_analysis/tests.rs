@@ -1,4 +1,4 @@
-use loclib_rekordbox_db::masterdb::write::Target;
+use loclib_rekordbox_db::masterdb::write::{Target, VERSIONS};
 use loclib_rekordbox_db::masterdb::{DEFAULT_KEY, files::Running};
 use loclib_rekordbox_db::test_util::{ANALYSIS_DIR, UPDATE_COUNT, analysed, codec, plain, scratch_db};
 use loclib_rekordbox_db::{Error, Refusal};
@@ -9,8 +9,12 @@ use crate::cue_edit::CueStyle;
 
 const TRACK: &str = "84935471";
 
-fn closed() -> Running {
-    Running::default()
+fn closed() -> Option<Running> {
+    Some(Running::default())
+}
+
+fn measured_version() -> Option<String> {
+    Some(VERSIONS[0].into())
 }
 
 /// [`analysed`]'s collection, encrypted, in a temporary folder, with its track's `.DAT` and `.EXT`
@@ -44,7 +48,11 @@ impl Lib {
         bytes[18..20].copy_from_slice(&[2, 2]);
         std::fs::write(rekordbox.join("master.db"), codec(DEFAULT_KEY).encrypt(&bytes).unwrap()).unwrap();
         let log = dir.path().join("log.log");
-        std::fs::write(&log, "[261126T012213.828-0600] I/sync mode: null => standalone\n").unwrap();
+        std::fs::write(
+            &log,
+            "  rekordboxAgent/3.1.4 (darwin_arm64; 27.0.0)\n[261126T012213.828-0600] I/sync mode: null => standalone\n",
+        )
+        .unwrap();
         let share = rekordbox.join("share").join(ANALYSIS_DIR);
         std::fs::create_dir_all(&share).unwrap();
         std::fs::write(share.join("ANLZ0000.DAT"), dat).unwrap();
@@ -59,6 +67,7 @@ impl Lib {
             agent_log: Some(log),
             work: None,
             running: closed,
+            version: measured_version,
         };
         Lib { _dir: dir, target, share }
     }
@@ -161,8 +170,8 @@ fn what_cant_be_saved_changes_nothing() {
 
 #[test]
 fn rekordbox_open_is_a_refusal_that_waits() {
-    fn open() -> Running {
-        Running { rekordbox: true, agent: false }
+    fn open() -> Option<Running> {
+        Some(Running { rekordbox: true, agent: false })
     }
     let mut lib = Lib::new();
     lib.target.running = open;

@@ -160,9 +160,15 @@ pub(crate) fn supports(fs: Filesystem) -> Result<()> {
     Ok(())
 }
 
-/// `s` as a PowerShell string that takes it as it is.
+/// What PowerShell reads as a single quote.
+pub(crate) const SINGLE_QUOTES: [char; 5] = ['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'];
+
+/// `s` as a PowerShell string that takes it as it is. PowerShell ends a single-quoted string at
+/// curly single quotes too, so each of those is doubled as `'` is.
 pub fn quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "''"))
+    let doubled: String =
+        s.chars().flat_map(|c| std::iter::repeat_n(c, if SINGLE_QUOTES.contains(&c) { 2 } else { 1 })).collect();
+    format!("'{doubled}'")
 }
 
 /// Repartition (one MBR partition) and create exFAT; print the new partition as JSON. For a

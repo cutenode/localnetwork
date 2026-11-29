@@ -21,8 +21,9 @@ fn setup_says_what_it_leaves_out_and_why() {
     let setup = ["--yes", "setup", "--library", "Home", "--primary", "Club", "--player-name", "REKORDBOX=Main"];
     let out = env.ok(&setup);
     assert!(out.contains("- roles: Club primary, REKORDBOX backup\n"), "{out}");
-    assert!(out.contains("  REKORDBOX isn't in Home yet ("), "{out}");
-    assert!(out.contains("`locallibrary sync Club REKORDBOX` brings it up to date"), "{out}");
+    // Another library: no sync brings it into Home, so the pull's own refusal says what to do.
+    assert!(out.contains("  REKORDBOX isn't in Home yet: the drive's library has diverged"), "{out}");
+    assert!(!out.contains("brings it up to date and adds it"), "{out}");
     assert!(out.contains("  Club has no My Settings files to import\n"), "{out}");
     assert!(out.contains("Device Names\n  REKORDBOX has no OneLibrary database"), "{out}");
     assert!(!demo.join("PIONEER/rekordbox/exportLibrary.db").exists());

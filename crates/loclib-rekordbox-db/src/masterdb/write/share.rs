@@ -222,7 +222,7 @@ impl Edit<'_> {
         // write's, or one a crash left) is refused, and left as it is.
         let new = PathBuf::from(format!("{}.locallibrary-new", file.display()));
         write_new(&new, bytes)?;
-        let new = Removed::new(new);
+        let new = Removed(new);
         let _ = std::fs::set_permissions(&new.0, meta.permissions());
 
         if let Some(id) = &row {
@@ -264,7 +264,7 @@ impl Edit<'_> {
         std::fs::rename(&partial, self.pending).at(self.pending)?;
         sync_dir(self.pending);
         if self.listed.is_none() {
-            self.listed = Some(Removed::new(self.pending.to_path_buf()));
+            self.listed = Some(Removed(self.pending.to_path_buf()));
         }
         Ok(())
     }
@@ -382,7 +382,7 @@ fn not_plain(file: &Path) -> Error {
 /// there already, which is left as it is; one it made and couldn't finish is removed.
 fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
     let mut out = File::create_new(path).at(path)?;
-    let made = Removed::new(path.to_path_buf());
+    let made = Removed(path.to_path_buf());
     out.write_all(bytes).and_then(|()| out.sync_all()).at(path)?;
     made.keep();
     Ok(())
@@ -437,6 +437,14 @@ pub(super) fn unchanged(replaced: &[Replaced]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Keeps each file's new bytes beside it, for the next write to rename in or clear ([`resume`]),
+/// when `master.db` couldn't be renamed and may or may not be the new one.
+pub(super) fn keep(replaced: Vec<Replaced>) {
+    for r in replaced {
+        r.new.keep();
+    }
 }
 
 /// Renames each file's new bytes over it, once `master.db` has been swapped in, then takes the
