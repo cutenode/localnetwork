@@ -16,6 +16,7 @@ use ratatui::widgets::{
 use crate::output::{bytes, clock};
 use crate::tui::app::{App, COLLECTION_NAME, Focus};
 use crate::tui::browse::{Category, NodeId, credits_in, sort_label, stars};
+use crate::tui::crate_list::Row as QueueRow;
 use crate::tui::icons;
 use crate::tui::keymap::{self, Act};
 use crate::tui::keys::{Camelot, Notation, Relation};
@@ -968,19 +969,19 @@ fn draw_track_details(f: &mut Frame, app: &mut App, area: Rect) {
     }
 }
 
-/// The queue panel (the crate): what's playing, the picks in the order they play (played ones
-/// greyed, filled ones marked), then the list it plays on with and that list's next few tracks.
+/// The queue panel (the crate): a row for the picks played, folded until it's opened, then the
+/// picks still to play, numbered in the order they play (filled ones marked); then the list it
+/// plays on with, and as many of that list's next tracks as there's room for.
 fn draw_crate(f: &mut Frame, app: &mut App, area: Rect) {
     let focused = app.focus == Focus::Crate;
     let list = &app.crate_list;
     let up = list.up_next().count();
     let mut heading = pane_start(focused);
-    heading.extend([
-        Span::styled("Queue", if focused { bold(theme::current().info) } else { bold(theme::current().dim) }),
-        Span::styled(format!(" {up} up next "), faint()),
-    ]);
+    heading.push(Span::styled("Queue", if focused { bold(theme::current().info) } else { bold(theme::current().dim) }));
     if up > 0 {
-        heading.push(Span::styled(format!("{} ", clock(list.up_next_secs() as f64)), faint()));
+        heading.push(Span::styled(format!(" {up} up next {} ", clock(list.up_next_secs() as f64)), faint()));
+    } else {
+        heading.push(Span::raw(" "));
     }
     if area.height <= 1 {
         return title_row(f, Line::from(heading), focused, area);
@@ -988,28 +989,22 @@ fn draw_crate(f: &mut Frame, app: &mut App, area: Rect) {
     let b = block(Line::from(heading), focused);
     let inner = b.inner(area);
     f.render_widget(b, area);
-    let playing = app.now.as_ref().map(|n| {
-        Line::from(vec![
-            Span::styled("now ", faint()),
-            Span::styled(n.track.title.clone(), bold(theme::current().accent)),
-            Span::styled(format!("  {}", n.track.artist), dim()),
-        ])
-    });
-    let from = next_from(app);
-    let head = u16::from(playing.is_some()).min(inner.height);
-    let room = inner.height - head;
-    let tail = match &from {
-        Some(lines) if room >= lines.len() as u16 + 3 => lines.len() as u16,
-        Some(_) if room >= 4 => 1,
-        _ => 0,
-    };
-    let [now_area, rows, from_area] =
-        Layout::vertical([Constraint::Length(head), Constraint::Min(0), Constraint::Length(tail)]).areas(inner);
-    if let Some(line) = playing {
-        f.render_widget(Paragraph::new(line), now_area);
-    }
-    if let Some(lines) = from {
-        f.render_widget(Paragraph::new(lines.into_iter().take(tail as usize).collect::<Vec<_>>()), from_area);
+    let rows = app.crate_rows();
+    let filled = list.items.iter().any(|t| t.filled);
+    let cols = QueueColumns::new(inner.width.saturating_sub(1), filled, list.up_next().count());
+    // The picks take the room they need, leaving "next from" a line and a track when there's one.
+    let room = inner.height;
+    let has_from = !app.queue.is_empty();
+    let keep = if has_from && room >= 4 { 3 } else { 0 };
+    let want = if list.is_empty() { 2 } else { rows.len() as u16 };
+    let picks_h = want.min(room - keep);
+    let [picks_area, from_area] = Layout::vertical([Constraint::Length(picks_h), Constraint::Min(0)]).areas(inner);
+    if has_from && from_area.height >= 2 {
+        let lines = next_from(app, &cols, from_area.height as usize - 1);
+        let [_, from_area] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(from_area);
+        // In line with the picks, past where the selected one's marked.
+        let [_, from_area] = Layout::horizontal([Constraint::Length(1), Constraint::Min(0)]).areas(from_area);
+        f.render_widget(Paragraph::new(lines), from_area);
     }
     if list.is_empty() {
         let scopes = keymap::scopes(app);
@@ -1027,77 +1022,144 @@ fn draw_crate(f: &mut Frame, app: &mut App, area: Rect) {
             said.push(Span::styled(".", dim()));
         }
         let p = Paragraph::new(vec![Line::from(said)]).wrap(Wrap { trim: true });
-        f.render_widget(p, rows);
+        f.render_widget(p, picks_area);
         return;
     }
-    app.areas.crate_rows = rows;
+    app.areas.crate_rows = picks_area;
     let root = app.loaded.as_ref().map(|l| l.root().to_path_buf());
     let next = list.items.iter().position(|t| !t.played);
-    let w = rows.width.saturating_sub(1);
-    let items: Vec<ListItem> = list
-        .items
-        .iter()
-        .enumerate()
-        .map(|(n, item)| {
-            let t = &item.track;
-            let (title, artist) = match (list.is_playing(n), item.played) {
-                (true, _) => (bold(theme::current().accent), dim()),
-                (false, true) => (faint(), faint()),
-                (false, false) => (text(), dim()),
-            };
-            let mut left = vec![Span::styled(format!("{:>2} ", n + 1), faint()), Span::styled(t.title.clone(), title)];
-            if next == Some(n) {
-                left.push(Span::styled(" next", bold(theme::current().info)));
+    // Each pick still to play by its place in line.
+    let mut place = 0;
+    let numbers: Vec<Option<usize>> = (list.items.iter())
+        .map(|t| {
+            (!t.played).then(|| {
+                place += 1;
+                place
+            })
+        })
+        .collect();
+    let items: Vec<ListItem> = (rows.iter())
+        .map(|&row| match row {
+            QueueRow::Played(n) => {
+                let fold = if app.crate_open { icons::OPEN.get() } else { icons::CLOSED.get() };
+                ListItem::new(Line::styled(format!("{fold} {n} played"), faint()))
             }
-            left.push(Span::styled(format!("  {}", t.artist), artist));
-            if root.as_ref() != Some(&item.root) {
-                left.push(Span::styled(format!(" · {}", item.drive), faint()));
+            QueueRow::Pick(i) => {
+                let item = &list.items[i];
+                let t = &item.track;
+                let (title, artist) = match (list.is_playing(i), item.played) {
+                    (true, _) => (bold(theme::current().accent), dim()),
+                    (false, true) => (faint(), faint()),
+                    (false, false) => (text(), dim()),
+                };
+                let digits = cols.number - 1;
+                let number = numbers[i].map_or_else(|| " ".repeat(cols.number), |n| format!("{n:>digits$} "));
+                let mut name = vec![Span::styled(t.title.clone(), title)];
+                if next == Some(i) {
+                    name.push(Span::styled(" next", bold(theme::current().info)));
+                }
+                let mut by = vec![Span::styled(t.artist.clone(), artist)];
+                if root.as_ref() != Some(&item.root) {
+                    by.push(Span::styled(format!(" · {}", item.drive), faint()));
+                }
+                let (bpm, key) = match item.played {
+                    true => (faint(), faint()),
+                    false => (fg(theme::current().warning), fg(theme::current().info)),
+                };
+                let mut right = Vec::new();
+                if cols.fill > 0 {
+                    right.push(Span::styled(if item.filled { "fill " } else { "     " }, faint()));
+                }
+                let tempo = if t.bpm > 0.0 { format!("{:>3.0} ", t.bpm) } else { "    ".to_string() };
+                right.push(Span::styled(tempo, bpm));
+                right.push(Span::styled(format!("{:<3}", t.key), key));
+                ListItem::new(cols.line(Span::styled(number, faint()), name, by, right))
             }
-            let mut right = Vec::new();
-            if item.filled {
-                right.push(Span::styled("fill ", faint()));
-            }
-            let (bpm, key) = match item.played {
-                true => (faint(), faint()),
-                false => (fg(theme::current().warning), fg(theme::current().info)),
-            };
-            if t.bpm > 0.0 {
-                right.push(Span::styled(format!("{:.0} ", t.bpm), bpm));
-            }
-            right.push(Span::styled(format!("{:<3}", t.key), key));
-            let lw: usize = left.iter().map(Span::width).sum::<usize>();
-            let rw: usize = right.iter().map(Span::width).sum::<usize>();
-            let left = fit(left, (w as usize).saturating_sub(rw + 1).max(lw.min(8)));
-            ListItem::new(spread(left, right, w))
         })
         .collect();
     let list = List::new(items)
         .highlight_style(if focused { theme::selected() } else { theme::unfocused() })
         .highlight_symbol(Span::styled(icons::SELECTED.get(), fg(theme::current().accent)));
-    app.crate_state.fit(rows.height as usize, app.crate_list.len());
-    f.render_stateful_widget(list, rows, &mut app.crate_state);
+    app.crate_state.fit(picks_area.height as usize, rows.len());
+    f.render_stateful_widget(list, picks_area, &mut app.crate_state);
 }
 
-/// What the queue plays on with after its picks: "next from" and the list's name, then its next
-/// few tracks. None without a list.
-fn next_from(app: &App) -> Option<Vec<Line<'static>>> {
-    let q = &app.queue;
-    if q.is_empty() {
-        return None;
+/// The queue panel's columns: a pick's place, title and artist, then its tempo and key flush right.
+struct QueueColumns {
+    /// A place in line and the space after it: two digits, or as many as the last place has.
+    number: usize,
+    title: usize,
+    artist: usize,
+    /// The width the "fill" mark takes, when a pick has it.
+    fill: usize,
+}
+
+impl QueueColumns {
+    /// Tempo and key: "128 11B".
+    const RIGHT: usize = 7;
+
+    /// Columns `width` wide for `up` picks up next.
+    fn new(width: u16, filled: bool, up: usize) -> QueueColumns {
+        let number = up.max(10).ilog10() as usize + 2;
+        let fill = if filled { 5 } else { 0 };
+        let left = (width as usize).saturating_sub(number + Self::RIGHT + fill + 1);
+        // Narrow, the title has them all: the artist only shows with room for both.
+        let artist = if left < 24 { 0 } else { (left - 2) / 3 };
+        let title = left.saturating_sub(if artist > 0 { artist + 2 } else { 0 });
+        QueueColumns { number, title, artist, fill }
     }
+
+    fn line<'a>(
+        &self,
+        number: Span<'a>,
+        title: Vec<Span<'a>>,
+        artist: Vec<Span<'a>>,
+        right: Vec<Span<'a>>,
+    ) -> Line<'a> {
+        let mut spans = vec![number];
+        spans.extend(cell(title, self.title));
+        if self.artist > 0 {
+            spans.push(Span::raw("  "));
+            spans.extend(cell(artist, self.artist));
+        }
+        if !right.is_empty() {
+            spans.push(Span::raw(" "));
+            spans.extend(right);
+        }
+        Line::from(spans)
+    }
+}
+
+/// `spans` in exactly `width` columns: cut short with an ellipsis, or padded.
+fn cell(spans: Vec<Span<'_>>, width: usize) -> Vec<Span<'_>> {
+    let mut out = fit(spans, width);
+    let used: usize = out.iter().map(Span::width).sum();
+    if used < width {
+        out.push(Span::raw(" ".repeat(width - used)));
+    }
+    out
+}
+
+/// What the queue plays on with after its picks: "next from" and the list's name, then up to
+/// `room` lines of it in all (at least one), its next tracks in the queue's columns.
+fn next_from(app: &App, cols: &QueueColumns, room: usize) -> Vec<Line<'static>> {
+    let q = &app.queue;
     let name = if q.name.is_empty() { q.drive.clone() } else { q.name.clone() };
     let mut lines = vec![Line::from(vec![Span::styled("next from ", faint()), Span::styled(name, dim())])];
     let mut after: Vec<usize> = q.order.iter().skip(q.pos + 1).copied().collect();
     if app.repeat == crate::tui::app::Repeat::All {
         after.extend(q.order.iter().take(q.pos + 1));
     }
-    for &i in after.iter().take(3) {
+    for &i in after.iter().take(room - 1) {
         let t = q.track(i);
-        lines.push(Line::from(vec![
-            Span::styled("   ", faint()),
-            Span::styled(t.title.clone(), dim()),
-            Span::styled(format!("  {}", t.artist), faint()),
-        ]));
+        let title = vec![Span::styled(t.title.clone(), dim())];
+        let artist = vec![Span::styled(t.artist.clone(), faint())];
+        let line = cols.line(Span::raw(" ".repeat(cols.number)), title, artist, Vec::new());
+        lines.push(Line::from(line.spans.into_iter().map(owned).collect::<Vec<_>>()));
     }
-    Some(lines)
+    lines
+}
+
+fn owned(s: Span<'_>) -> Span<'static> {
+    Span::styled(s.content.into_owned(), s.style)
 }

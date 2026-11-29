@@ -218,7 +218,11 @@ impl App {
                         return;
                     }
                     self.point_at(f);
-                    if let Some(i) = self.click_row(f, m.row)
+                    let clicked = self.click_row(f, m.row);
+                    if clicked.is_some() && f == Focus::Crate && self.crate_pick().is_none() {
+                        // The played picks' row opens and closes them at a click.
+                        self.toggle_played();
+                    } else if let Some(i) = clicked
                         && again(self, (self.view, Some(f), i))
                     {
                         if self.picking.is_some() { self.pick() } else { self.activate() }

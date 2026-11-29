@@ -612,8 +612,8 @@ impl App {
         } else if !self.show_crate && self.focus == Focus::Crate {
             self.focus = Focus::Tracks;
         }
-        if self.crate_state.selected().is_none() && !self.crate_list.is_empty() {
-            self.crate_state.select(Some(0));
+        if self.crate_state.selected().is_none() {
+            self.select_crate_start();
         }
     }
 
@@ -728,6 +728,9 @@ impl App {
             }
             (View::Library, Focus::Playlists) => self.open_playlist(),
             (View::Library, Focus::Details) => self.play_match(),
+            (View::Library, Focus::Crate) if self.crate_state.selected().is_some() && self.crate_pick().is_none() => {
+                self.toggle_played()
+            }
             (View::Library, Focus::Crate) => self.play_pick(),
             (View::Prepare, _) => crate::tui::prepare::run(self),
             (View::Drives, _) if self.drive_pane == DrivePane::Snapshots => self.restore_from_selected_snapshot(),
@@ -832,7 +835,7 @@ impl App {
             (View::Library, Focus::Details) => {
                 self.details.as_ref().filter(|_| self.details_current()).map_or(0, |d| d.matches.items.len())
             }
-            (View::Library, Focus::Crate) => self.crate_list.len(),
+            (View::Library, Focus::Crate) => self.crate_rows().len(),
             (View::Prepare, _) => crate::tui::prepare::len(),
             (View::Drives, _) if self.drive_pane == DrivePane::Snapshots => self.history_rows(),
             (View::Drives, _) if self.drive_pane == DrivePane::History => self.played_lists().len(),

@@ -12,6 +12,7 @@ use locallibrary::query::{Filter, SortField};
 use locallibrary::{Device, Store, Track};
 
 use crate::tui::browse::{self, Category, NodeId};
+use crate::tui::crate_list::{Crate, Row};
 use crate::tui::edits::{Action, Menu};
 
 use super::*;
@@ -359,19 +360,82 @@ impl App {
         self.queue_tracks(root, tracks, false);
     }
 
-    pub(super) fn shift_crate(&mut self, delta: isize) {
-        if let Some(i) = self.crate_state.selected() {
-            let to = self.crate_list.shift(i, delta);
-            self.crate_state.select(Some(to));
-            self.queue_changed();
+    /// The queue panel's rows, as [`Crate::rows`] gives them with the played picks open or not.
+    pub(in crate::tui) fn crate_rows(&self) -> Vec<Row> {
+        self.crate_list.rows(self.crate_open)
+    }
+
+    /// The entry of the queue's selected row; none on the played picks' row.
+    pub(in crate::tui) fn crate_pick(&self) -> Option<usize> {
+        match self.crate_rows().get(self.crate_state.selected()?)? {
+            Row::Pick(i) => Some(*i),
+            Row::Played(_) => None,
         }
     }
 
+    /// Select entry `i`'s row in the queue, or the nearest shown (see [`Crate::row_near`]).
+    pub(in crate::tui) fn select_crate_near(&mut self, i: usize) {
+        self.crate_state.select(Crate::row_near(&self.crate_rows(), i));
+    }
+
+    /// Select the queue's first pick still to play, else its first row (the played picks').
+    pub(in crate::tui) fn select_crate_start(&mut self) {
+        let rows = self.crate_rows();
+        let up = rows.iter().position(|r| matches!(r, Row::Pick(i) if !self.crate_list.items[*i].played));
+        self.crate_state.select(up.or((!rows.is_empty()).then_some(0)));
+    }
+
+    /// Change the queue's entries with `change`, keeping the selection on the pick it was on
+    /// wherever that went, as entries before it come and go (and the played picks' row with
+    /// them). A pick taken out leaves the selection on a row the queue still has.
+    pub(in crate::tui) fn keep_crate_pick<R>(&mut self, change: impl FnOnce(&mut Crate) -> R) -> R {
+        let pick = self.crate_pick().map(|i| &self.crate_list.items[i]);
+        let pick = pick.map(|t| (t.root.clone(), t.track.file_path.clone()));
+        let out = change(&mut self.crate_list);
+        match pick.and_then(|(root, path)| self.crate_list.position(&root, &path)) {
+            Some(i) => self.select_crate_near(i),
+            None => self.fit_crate_selection(),
+        }
+        out
+    }
+
+    /// Keep the queue's selection on a row it has, after picks were played, added or taken out.
+    pub(in crate::tui) fn fit_crate_selection(&mut self) {
+        let len = self.crate_rows().len();
+        let sel = self.crate_state.selected();
+        self.crate_state.select(match sel {
+            _ if len == 0 => None,
+            Some(r) => Some(r.min(len - 1)),
+            None => None,
+        });
+    }
+
+    /// Open or close the played picks in the queue panel, from their row, which stays first.
+    pub(in crate::tui) fn toggle_played(&mut self) {
+        self.crate_open = !self.crate_open;
+    }
+
+    /// Move the selected pick up (negative) or down past `delta` of the picks shown, so ones
+    /// folded away don't take a press.
+    pub(super) fn shift_crate(&mut self, delta: isize) {
+        let Some(i) = self.crate_pick() else { return };
+        let shown: Vec<usize> = (self.crate_rows().into_iter())
+            .filter_map(|r| match r {
+                Row::Pick(j) => Some(j),
+                Row::Played(_) => None,
+            })
+            .collect();
+        let Some(at) = shown.iter().position(|&j| j == i) else { return };
+        let to_at = (at as isize + delta).clamp(0, shown.len() as isize - 1) as usize;
+        let to = self.crate_list.shift(i, shown[to_at] as isize - i as isize);
+        self.select_crate_near(to);
+        self.queue_changed();
+    }
+
     pub(super) fn remove_from_crate(&mut self) {
-        let Some(i) = self.crate_state.selected() else { return };
+        let Some(i) = self.crate_pick() else { return };
         if self.crate_list.remove(i).is_some() {
-            let len = self.crate_list.len();
-            self.crate_state.select(if len == 0 { None } else { Some(i.min(len - 1)) });
+            self.select_crate_near(i);
             self.queue_changed();
         }
     }

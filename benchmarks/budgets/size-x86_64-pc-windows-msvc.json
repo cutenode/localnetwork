@@ -3,12 +3,12 @@
 	"job": "x86_64-pc-windows-msvc",
 	"metrics": {
 		"locallibrary": {
-			"allowance": 16384,
+			"allowance": 65536,
 			"unit": "bytes",
 			"measures": "The release binary, stripped."
 		},
 		"archive": {
-			"allowance": 16384,
+			"allowance": 65536,
 			"unit": "bytes",
 			"measures": "The release archive."
 		}

@@ -278,7 +278,7 @@ test.describe('public pages', () => {
 		if (await guides.isVisible()) await guides.click();
 		await page
 			.getByRole('navigation', { name: 'Guides' })
-			.getByRole('link', { name: 'Installing locallibrary' })
+			.getByRole('link', { name: 'Installing locallibrary', exact: true })
 			.click();
 		await expect(page.getByRole('heading', { level: 1, name: 'Installing locallibrary' })).toBeVisible();
 		await expect(

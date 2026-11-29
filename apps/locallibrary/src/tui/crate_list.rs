@@ -1,6 +1,6 @@
 //! The crate, which is the queue: as on a CDJ (its TAG LIST), tracks picked while browsing. What's
 //! picked plays in order after the playing track, before the rest of the list `enter` was pressed
-//! in (`Queue`, "next from"). Played tracks stay, greyed, until they're taken out. Kept between
+//! in (`Queue`, "next from"). Played tracks stay until they're taken out, folded into one row of the panel. Kept between
 //! runs, saved to the drive as a playlist and packed onto a drive.
 
 use std::path::{Path, PathBuf};
@@ -27,6 +27,15 @@ impl CrateTrack {
     pub fn is(&self, root: &Path, file_path: &str) -> bool {
         self.root == root && self.track.file_path == file_path
     }
+}
+
+/// A row of the queue panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Row {
+    /// The picks played, folded into one row (with how many) that opens and closes them.
+    Played(usize),
+    /// Entry `i`.
+    Pick(usize),
 }
 
 #[derive(Default)]
@@ -63,6 +72,21 @@ impl Crate {
     /// The picks still to play, in the order they play.
     pub fn up_next(&self) -> impl Iterator<Item = &CrateTrack> {
         self.items.iter().filter(|t| !t.played)
+    }
+
+    /// The panel's rows: with any played, a row for them first; then every entry in order when
+    /// the played ones are `open`, else only those still to play.
+    pub fn rows(&self, open: bool) -> Vec<Row> {
+        let played = self.items.iter().filter(|t| t.played).count();
+        let shown = self.items.iter().enumerate().filter(|(_, t)| open || !t.played).map(|(i, _)| Row::Pick(i));
+        (played > 0).then_some(Row::Played(played)).into_iter().chain(shown).collect()
+    }
+
+    /// The row nearest entry `i` among `rows`: its own, else the next one shown after it, else
+    /// the last row.
+    pub fn row_near(rows: &[Row], i: usize) -> Option<usize> {
+        let at = rows.iter().position(|r| matches!(r, Row::Pick(j) if *j >= i));
+        at.or_else(|| rows.len().checked_sub(1))
     }
 
     /// Add tracks from the drive at `root` to the end, skipping ones still to play. One that's

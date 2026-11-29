@@ -72,6 +72,27 @@ describe('problems', () => {
 		expect(problems(rows(undefined, { binary: 9000 }), 1, none)).toEqual([]);
 		expect(problems(rows({ binary: 1 }, {}), 1, none)).toEqual(['size/binary: not measured']);
 	});
+	it("rounds a release size's raise up to a whole 16 KiB, so a later merge of main needs no second one", () => {
+		const trailer = (head: number) =>
+			problems(
+				compared('size-x86_64-unknown-linux-gnu', budget(), { binary: 1000 }, { binary: head }),
+				1,
+				none
+			)[0]?.split('`')[1];
+
+		expect(trailer(1010 + 16_384)).toBe('Budget-Raise: size-x86_64-unknown-linux-gnu/binary +16384: <why>');
+		expect(trailer(1010 + 16_385)).toBe('Budget-Raise: size-x86_64-unknown-linux-gnu/binary +32768: <why>');
+	});
+	it("suggests the exact raise for a frame's allocated bytes", () => {
+		const frame: Budget = {
+			...budget(),
+			metrics: { 'library.bytes': { allowance: 0, unit: 'bytes', measures: 'Bytes allocated by a frame.' } }
+		};
+
+		expect(problems(compared('tui', frame, { 'library.bytes': 10 }, { 'library.bytes': 13 }), 1, none)).toEqual([
+			"tui/library.bytes: 3 bytes more than its base, 3 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: tui/library.bytes +3: <why>`"
+		]);
+	});
 	it('names the packages a list gained', () => {
 		const grown = compared('deps', names, { cli: ['a'] }, { cli: ['a', 'b', 'c'] });
 		expect(problems(grown, 1, none)).toEqual([
