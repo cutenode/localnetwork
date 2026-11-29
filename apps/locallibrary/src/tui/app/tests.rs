@@ -4314,6 +4314,13 @@ fn the_sidebar_opens_on_browse_and_always_comes_back_to_it() {
     assert_eq!((app.view, app.focus, level(&app)), (View::Library, Focus::Playlists, NodeId::Browse));
     assert_eq!(row(&app), Some(NodeId::Playlists), "on the row the playlist is under");
 
+    // Over player mode, it opens Browse there.
+    app.deck_layout = true;
+    app.perform(Act::BrowseMenu, None);
+    assert!(app.browsing && !app.deck_showing(), "the sidebar over the deck");
+    app.deck_layout = false;
+    app.browsing = false;
+
     // Into Sets again, then a click on the sidebar's title.
     select_tree(&mut app, NodeId::Playlist(1));
     super::super::ui::screen(&mut app, 140, 22);

@@ -447,8 +447,7 @@ impl App {
         // A folder or category that's gone lists the menu.
         let lists = |id: &NodeId| match id {
             NodeId::Playlist(id) => l.library.playlist(*id).is_some_and(|p| p.is_folder),
-            NodeId::Browse | NodeId::Playlists | NodeId::Category(_) => true,
-            NodeId::All | NodeId::Group(..) => false,
+            other => matches!(other, NodeId::Browse | NodeId::Playlists | NodeId::Category(_)),
         };
         l.level = l.find_node(&k.level).filter(lists).unwrap_or(NodeId::Browse);
         l.rebuild_tree();

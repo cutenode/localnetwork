@@ -639,12 +639,11 @@ impl App {
         app.install(root, Loaded::prepare(device, lib));
         // Browse's menu counts each category as the background works it out: here at once, so
         // what a test draws doesn't depend on when that comes.
-        if let Some(l) = &mut app.loaded {
-            for c in crate::tui::browse::Category::ALL {
-                l.ensure_groups(c);
-            }
-            l.rebuild_tree();
+        let l = app.loaded.as_mut().unwrap();
+        for c in crate::tui::browse::Category::ALL {
+            l.ensure_groups(c);
         }
+        l.rebuild_tree();
         app
     }
 }
