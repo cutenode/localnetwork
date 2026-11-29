@@ -1540,10 +1540,9 @@ fn prop_the_library_says_what_is_going_on(tc: hegel::TestCase) {
     // Browse open, a category's values under it.
     if tc.draw(gs::booleans()) {
         let l = app.loaded.as_mut().unwrap();
-        l.toggle(&NodeId::Browse);
-        l.toggle(&NodeId::Category(Category::Artist));
+        l.open(&NodeId::Category(Category::Artist));
         let label = l.group(Category::Artist, "daft punk").unwrap().label.clone();
-        want.push(format!("· {label}"));
+        want.push(format!("{label} "));
     }
     // Nothing playing, the last run's queue ready to carry on with.
     if !picking && tc.draw(gs::booleans()) {

@@ -470,6 +470,8 @@ impl App {
                     for (c, g) in groups.into_iter().filter(|(c, _)| *c != Category::Artist || collabs == l.collabs) {
                         l.groups.entry(c).or_insert(g);
                     }
+                    // The menu counts each category's values now they're known.
+                    self.retree();
                 }
             }
             Msg::Opened(id, r) => self.opened(id, r),

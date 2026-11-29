@@ -893,10 +893,10 @@ fn prop_the_menu_asks_for_names_from_where_it_is(tc: hegel::TestCase) {
     assert_eq!(prompt, want);
 }
 
-/// Picking a playlist to add tracks to: the moving and playback keys still work, others do
-/// nothing; enter opens or closes a folder, asks again on a row that isn't a playlist, and on a
-/// playlist plans adding the tracks to it, focus going back where it was; esc drops it, saying
-/// nothing was added. A job under way makes a plan wait its turn.
+/// Picking a playlist to add tracks to, from the playlists: the moving and playback keys still
+/// work, others do nothing; enter lists what's in a folder, and on a playlist plans adding the
+/// tracks to it, focus going back where it was; esc goes back out of a folder, and at the top
+/// drops it, saying nothing was added. A job under way makes a plan wait its turn.
 #[hegel::test(test_cases = 200)]
 fn prop_picking_a_playlist_takes_a_playlist(tc: hegel::TestCase) {
     use hegel::generators as gs;
@@ -911,16 +911,23 @@ fn prop_picking_a_playlist_takes_a_playlist(tc: hegel::TestCase) {
     let target = app.target().unwrap();
     app.run_action(Action::AddToPlaylist, target);
     assert_eq!(app.focus, Focus::Playlists);
+    assert_eq!(app.loaded.as_ref().unwrap().level, NodeId::Playlists);
     for _ in 0..tc.draw(gs::integers::<usize>().max_value(8)) {
         let rows = app.loaded.as_ref().unwrap().tree.len();
         let row = tc.draw(gs::integers::<usize>().max_value(rows - 1));
         app.playlist_state.select(Some(row));
         let node = app.loaded.as_ref().unwrap().tree[row].id.clone();
         let folder = app.loaded.as_ref().unwrap().tree[row].folder;
-        let before = app.loaded.as_ref().unwrap().tree.len();
         match tc.draw(gs::integers::<u8>().max_value(3)) {
             0 => {
+                let level = app.loaded.as_ref().unwrap().level.clone();
                 press(&mut app, "\u{1b}");
+                if let NodeId::Playlist(id) = level {
+                    let up = app.loaded.as_ref().unwrap();
+                    assert!(app.picking.is_some(), "esc in a folder goes back out of it");
+                    assert_eq!(up.tree_position(&NodeId::Playlist(id)), app.playlist_state.selected());
+                    continue;
+                }
                 assert!(app.picking.is_none() && app.focus == from && last_message(&app) == "nothing added");
                 return;
             }
@@ -937,9 +944,7 @@ fn prop_picking_a_playlist_takes_a_playlist(tc: hegel::TestCase) {
             _ => {
                 press(&mut app, "\n");
                 match node {
-                    _ if folder => {
-                        assert_ne!(app.loaded.as_ref().unwrap().tree.len(), before, "{node:?} opened or closed")
-                    }
+                    _ if folder => assert_eq!(app.loaded.as_ref().unwrap().level, node, "{node:?} opened"),
                     NodeId::Playlist(_) => {
                         assert!(app.picking.is_none() && app.focus == from);
                         if busy {

@@ -346,6 +346,8 @@ pub enum Act {
     ArtHalfblocks(bool),
     /// Forget what's been played this session.
     ResetPlayed,
+    /// Back to the sidebar's menu: all tracks, the playlists and the categories.
+    BrowseMenu,
     /// Zoom in (true) or out.
     Zoom(bool),
     // Moving about
@@ -692,8 +694,9 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Library, &[K::Ch('/')], "/", A::Search, "search or filter the tracks", "search title, artist, album, genre, label, key, comment and path as you type", G::Browsing).label("search"),
     note(S::Library, "", "or filter: bpm:120-128 key:8A~ rating:>=4 -genre:house tag:Deep", G::Browsing),
     note(S::Library, "", "in the box: ↑↓ and pgup pgdn move the list, enter keeps it, esc clears it, ctrl-u empties it, ctrl-w deletes a word, tab searches the whole drive or the list shown", G::Browsing),
-    note(S::Library, "Browse", "at the top of the tree: by artist, album, genre, key, BPM, rating, colour, date added, My Tags, sets, history, problems", G::Browsing),
+    note(S::Library, "Browse", "the sidebar's menu: all tracks, the playlists, and by artist, album, genre, key, BPM, rating, colour, date added, My Tags, sets, history, problems; enter opens one, esc goes back", G::Browsing),
     key(S::Library, &[], "", A::OpenFolder, "open a folder holding an export", "open a folder holding a rekordbox export, by its path", G::Browsing).label("open…").words("open an export, load a folder"),
+    key(S::Global, &[], "", A::BrowseMenu, "browse the drive", "back to the sidebar's menu: all tracks, the playlists, and the drive by artist, album, genre, key and the rest (esc in the sidebar goes back a step; clicking its title goes back here)", G::Browsing).words("browse, menu, categories, artist, album, genre, playlists, back"),
     key(S::Library, &[], "", A::ResetPlayed, "forget what's been played", "bring back the tracks dimmed as played since starting", G::Browsing).words("unplayed, forget played"),
     key(S::Library, &[], "", A::Sort, "sort by the next column", "sort by the next column / the other way (or click a header)", G::Browsing).label("sort").words("sort by, order"),
     key(S::Library, &[], "", A::SortReverse, "sort the other way", "", G::Browsing).words("reverse sort, descending"),

@@ -1078,6 +1078,7 @@ fn prop_the_search_shows_what_holds_the_words(tc: TestCase) {
     let lib = small_library(&tc);
     let (mut app, _dir) = super::app::testing::app_with(lib.clone());
     if tc.draw(gs::booleans()) {
+        app.loaded.as_mut().unwrap().reveal(&NodeId::Playlist(1));
         let at = app.loaded.as_ref().unwrap().tree_position(&NodeId::Playlist(1));
         app.focus = Focus::Playlists;
         app.playlist_state.select(at);
@@ -1300,7 +1301,8 @@ fn prop_edits_write_what_they_say(tc: TestCase) {
             let l = app.loaded.as_ref().unwrap();
             let id = l.library.playlists.iter().find(|p| l.library.playlist_path(p.id) == name).unwrap().id;
             app.focus = Focus::Playlists;
-            app.playlist_state.select(l.tree_position(&NodeId::Playlist(id)));
+            app.loaded.as_mut().unwrap().reveal(&NodeId::Playlist(id));
+            app.playlist_state.select(app.loaded.as_ref().unwrap().tree_position(&NodeId::Playlist(id)));
         };
         let mut want = model.clone();
         let path = |i: usize| app.loaded.as_ref().unwrap().library.tracks[i].file_path.clone();
@@ -1338,7 +1340,8 @@ fn prop_edits_write_what_they_say(tc: TestCase) {
                 assert!(app.picking.is_some(), "p picks a playlist");
                 let l = app.loaded.as_ref().unwrap();
                 let id = l.library.playlists.iter().find(|p| l.library.playlist_path(p.id) == name).unwrap().id;
-                app.playlist_state.select(l.tree_position(&NodeId::Playlist(id)));
+                app.loaded.as_mut().unwrap().reveal(&NodeId::Playlist(id));
+                app.playlist_state.select(app.loaded.as_ref().unwrap().tree_position(&NodeId::Playlist(id)));
                 app.on_key(key_event("<enter>"));
             }
             Edit::Rename(list, to) => {
@@ -1406,6 +1409,7 @@ fn prop_edits_write_what_they_say(tc: TestCase) {
         }
         app.on_key(key_event("<esc>"));
         // Back to every track, for the next edit.
+        app.browse_menu();
         let all = app.loaded.as_ref().unwrap().tree_position(&NodeId::All);
         (app.focus, app.playlist_state) = (Focus::Playlists, ratatui::widgets::ListState::default().with_selected(all));
         app.on_key(key_event("<enter>"));
@@ -1448,7 +1452,8 @@ fn prop_exports_hold_the_list_shown(tc: TestCase) {
             let l = app.loaded.as_ref().unwrap();
             let id = l.library.playlists.iter().find(|p| p.name == "Exported").unwrap().id;
             app.focus = Focus::Playlists;
-            app.playlist_state.select(l.tree_position(&NodeId::Playlist(id)));
+            app.loaded.as_mut().unwrap().reveal(&NodeId::Playlist(id));
+            app.playlist_state.select(app.loaded.as_ref().unwrap().tree_position(&NodeId::Playlist(id)));
             app.on_key(key_event("<enter>"));
             order.iter().map(|&i| &tracks[i]).collect()
         }
@@ -1986,6 +1991,8 @@ fn prop_packing_puts_the_set_on_the_other_drive(tc: TestCase) {
 
     let l = app.loaded.as_ref().unwrap();
     let id = l.library.playlists.iter().find(|p| p.name == "Set").unwrap().id;
+    app.loaded.as_mut().unwrap().reveal(&NodeId::Playlist(id));
+    let l = app.loaded.as_ref().unwrap();
     let row = l.tree_position(&NodeId::Playlist(id));
     let name = match tc.draw(gs::integers::<u8>().max_value(2)) {
         // The playlist shown.

@@ -1028,6 +1028,10 @@ impl App {
             Action::AddToPlaylist => {
                 self.picking = Some(Pick { focus: self.focus, target: t });
                 self.focus = Focus::Playlists;
+                // Picked from the playlists: the sidebar lists them, or the folder it's in.
+                if self.loaded.as_ref().is_some_and(|l| !matches!(l.level, NodeId::Playlists | NodeId::Playlist(_))) {
+                    self.open_level(&NodeId::Playlists);
+                }
             }
             Action::NewPlaylistWith => {
                 let label = format!("New playlist with {}", t.what);
@@ -1216,6 +1220,11 @@ impl App {
     /// here), nothing else does until the pick is made or dropped.
     pub(super) fn on_pick_key(&mut self, key: KeyEvent) -> bool {
         match keymap::dialog_act(&dialogs::PICKING, &key) {
+            // In a folder, esc goes up to the one it's in; at the top it stops picking.
+            Some(Act::Escape) if self.loaded.as_ref().is_some_and(|l| matches!(l.level, NodeId::Playlist(_))) => {
+                self.tree_up();
+                true
+            }
             Some(Act::Escape) => {
                 if let Some(p) = self.picking.take() {
                     self.focus = p.focus;
@@ -1242,13 +1251,13 @@ impl App {
         }
     }
 
-    /// Enter in the tree while picking: a playlist is the pick; folders open and close.
+    /// Enter in the sidebar while picking: a playlist is the pick; a folder lists what's in it.
     pub(super) fn pick(&mut self) {
-        let Some(l) = &mut self.loaded else { return };
+        let Some(l) = &self.loaded else { return };
         let Some(node) = self.playlist_state.selected().and_then(|i| l.tree.get(i)) else { return };
         let id = node.id.clone();
         if node.folder {
-            l.toggle(&id);
+            self.open_level(&id);
             return;
         }
         let NodeId::Playlist(pid) = id else {

@@ -125,6 +125,7 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         Act::Tag => s("library.my-tag"),
         Act::OpenFolder => s("library.open-folder"),
         Act::ResetPlayed => s("library.forget-played"),
+        Act::BrowseMenu => s("library.browse-menu"),
         Act::Remove => s("library.remove"),
         Act::CrateAdd => s("queue.add"),
         Act::CratePanel => s("queue.show"),

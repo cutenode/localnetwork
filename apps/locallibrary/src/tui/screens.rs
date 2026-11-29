@@ -154,9 +154,8 @@ fn sets() {
         app.playlist_state.select(app.loaded.as_ref().unwrap().tree_position(&id));
         key(app, KeyCode::Enter);
     };
-    open(&mut app, NodeId::Browse);
     open(&mut app, NodeId::Category(Category::Sets));
-    check(&mut app, "the sets", &["▾ Sets"], &["· 2026-10-03 Friday at"]);
+    check(&mut app, "the sets", &["Sets 1"], &["2026-10-03 Friday at"]);
     open(&mut app, NodeId::Group(Category::Sets, "3m2friday2222".into()));
     check(
         &mut app,

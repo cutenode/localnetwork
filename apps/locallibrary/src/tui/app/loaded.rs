@@ -1,6 +1,6 @@
 //! A drive's library as the player holds it, and what's read for a track on it.
 
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -57,8 +57,12 @@ pub struct Loaded {
     by_path: FxHashMap<String, usize>,
     /// Every playlist's path, by id.
     paths: FxHashMap<u32, String>,
+    /// What's in each folder, for the sidebar.
+    kids: browse::Children,
     pub(super) haystack: Vec<String>,
-    pub(super) expanded: FxHashSet<NodeId>,
+    /// What the sidebar lists: the menu, the playlists, a folder or a category (see
+    /// [`browse::tree`]).
+    pub level: NodeId,
     pub tree: Vec<Node>,
     /// The list in the track pane: all tracks, a playlist, or one value of a category.
     pub node: NodeId,
@@ -90,6 +94,7 @@ impl Loaded {
         let by_path = library.tracks.iter().enumerate().map(|(i, t)| (t.file_path.clone(), i)).collect();
         let haystack = library.tracks.iter().map(browse::haystack).collect();
         let paths = browse::playlist_paths(&library);
+        let kids = browse::children(&library);
         let (copy_of, copies) = browse::duplicates(&library);
         let mut l = Loaded {
             device,
@@ -98,8 +103,9 @@ impl Loaded {
             by_id,
             by_path,
             paths,
+            kids,
             haystack,
-            expanded: FxHashSet::default(),
+            level: NodeId::Browse,
             tree: Vec::new(),
             node: NodeId::All,
             groups: FxHashMap::default(),
@@ -118,12 +124,10 @@ impl Loaded {
     }
 
     pub fn rebuild_tree(&mut self) {
-        if self.expanded.contains(&NodeId::Browse) {
-            for c in Category::ALL {
-                self.ensure_groups(c);
-            }
+        if let NodeId::Category(c) = self.level {
+            self.ensure_groups(c);
         }
-        self.tree = browse::tree(&self.library, &self.expanded, &self.groups);
+        self.tree = browse::tree(&self.library, &self.level, &self.groups, &self.kids);
     }
 
     pub(super) fn ensure_groups(&mut self, c: Category) {
@@ -161,12 +165,19 @@ impl Loaded {
         self.sets.is_none() && matches!(self.node, NodeId::Group(Category::Sets, _))
     }
 
-    /// Open or close a folder (or Browse, or a category).
-    pub fn toggle(&mut self, id: &NodeId) {
-        if !self.expanded.remove(id) {
-            self.expanded.insert(id.clone());
-        }
+    /// List what's in a folder, the playlists or a category in the sidebar.
+    pub fn open(&mut self, id: &NodeId) {
+        self.level = id.clone();
         self.rebuild_tree();
+    }
+
+    /// List what the one shown is in (esc), returning the one that was shown, to select: none
+    /// at the menu.
+    pub fn up(&mut self) -> Option<NodeId> {
+        let above = browse::up(&self.library, &self.level)?;
+        let was = std::mem::replace(&mut self.level, above);
+        self.rebuild_tree();
+        Some(was)
     }
 
     pub fn rank(&mut self, field: SortField) -> &[u32] {
@@ -223,11 +234,22 @@ impl Loaded {
             NodeId::All => "All tracks".into(),
             NodeId::Playlist(id) => self.playlist_path(*id).replace('/', " › "),
             NodeId::Browse => "Browse".into(),
+            NodeId::Playlists => "Playlists".into(),
             NodeId::Category(c) => c.name().into(),
             NodeId::Group(c, key) => {
                 let label = self.grouped(*c, key).map(|g| g.label.trim());
                 format!("{} › {}", c.name(), label.unwrap_or(key))
             }
+        }
+    }
+
+    /// Where the sidebar is, from its menu: `Browse`, `Browse › Artist`, `Browse › Playlists ›
+    /// Sets`.
+    pub fn sidebar_title(&self) -> String {
+        match &self.level {
+            NodeId::Playlist(id) => format!("Browse › Playlists › {}", self.node_title(&NodeId::Playlist(*id))),
+            NodeId::Browse | NodeId::All | NodeId::Group(..) => "Browse".into(),
+            other => format!("Browse › {}", self.node_title(other)),
         }
     }
 
@@ -244,6 +266,7 @@ impl Loaded {
         match id {
             NodeId::All => SavedNode::All,
             NodeId::Browse => SavedNode::Browse,
+            NodeId::Playlists => SavedNode::Playlists,
             NodeId::Playlist(id) => SavedNode::Playlist { path: self.playlist_path(*id) },
             NodeId::Category(c) => SavedNode::Category { category: *c },
             NodeId::Group(c, key) => SavedNode::Group { category: *c, key: key.clone() },
@@ -255,6 +278,7 @@ impl Loaded {
         Some(match s {
             SavedNode::All => NodeId::All,
             SavedNode::Browse => NodeId::Browse,
+            SavedNode::Playlists => NodeId::Playlists,
             SavedNode::Category { category } => NodeId::Category(*category),
             SavedNode::Group { category, key } => NodeId::Group(*category, key.clone()),
             SavedNode::Playlist { path } => {
@@ -263,26 +287,9 @@ impl Loaded {
         })
     }
 
-    /// Open the folders above a node so it shows in the tree.
+    /// List the node's own list in the sidebar, so it shows there.
     pub fn reveal(&mut self, id: &NodeId) {
-        match id {
-            NodeId::Playlist(pid) => {
-                let mut cur = self.library.playlist(*pid).and_then(|p| p.parent_id);
-                for _ in 0..64 {
-                    let Some(f) = cur else { break };
-                    self.expanded.insert(NodeId::Playlist(f));
-                    cur = self.library.playlist(f).and_then(|p| p.parent_id);
-                }
-            }
-            NodeId::Category(_) => {
-                self.expanded.insert(NodeId::Browse);
-            }
-            NodeId::Group(c, _) => {
-                self.expanded.insert(NodeId::Browse);
-                self.expanded.insert(NodeId::Category(*c));
-            }
-            NodeId::All | NodeId::Browse => {}
-        }
+        self.level = browse::level_of(&self.library, id);
         self.rebuild_tree();
     }
 
@@ -293,6 +300,7 @@ impl Loaded {
     pub(super) fn set_missing(&mut self, missing: Vec<bool>) {
         self.problems.missing = Some(missing);
         self.groups.remove(&Category::Problems);
+        self.ensure_groups(Category::Problems);
         self.rebuild_tree();
     }
 }

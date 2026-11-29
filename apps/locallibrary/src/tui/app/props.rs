@@ -37,9 +37,10 @@ fn browsing(tc: &TestCase) -> (App, tempfile::TempDir) {
     (app, dir)
 }
 
-/// Every node the tree can show: the lists, Browse, every category and every value of one.
+/// Every node the sidebar can show: the lists, the playlists, every category and every value of
+/// one.
 fn every_node(l: &mut Loaded) -> Vec<NodeId> {
-    let mut v = vec![NodeId::All, NodeId::Browse];
+    let mut v = vec![NodeId::All, NodeId::Playlists];
     v.extend(l.library.playlists.iter().map(|p| NodeId::Playlist(p.id)));
     for c in Category::ALL {
         v.push(NodeId::Category(c));
@@ -49,36 +50,45 @@ fn every_node(l: &mut Loaded) -> Vec<NodeId> {
     v
 }
 
-fn names(l: &Loaded) -> Vec<(String, usize, bool)> {
-    l.tree.iter().map(|n| (n.name.clone(), n.depth, n.expanded)).collect()
+fn names(l: &Loaded) -> Vec<(NodeId, String, Option<usize>)> {
+    l.tree.iter().map(|n| (n.id.clone(), n.name.clone(), n.count)).collect()
 }
 
-/// Opening and closing folders, Browse and its categories, in any order, and revealing any
-/// node: opening and closing one again leaves the tree as it was; a node revealed shows in the
-/// tree; every node shown is remembered as itself, titled as its path or category and value, and
-/// lists its own tracks.
+/// Opening folders, the playlists and categories, going back up and revealing any node, in any
+/// order: opening one and going back up lists what was listed, unless it was a level of its own;
+/// a node revealed shows in the sidebar; esc from anywhere comes back to the menu; every node
+/// shown is remembered as itself, titled as its path or category and value, and lists its own
+/// tracks.
 #[hegel::test(test_cases = 100)]
-fn prop_the_tree_opens_reveals_and_remembers_any_node(tc: TestCase) {
+fn prop_the_sidebar_opens_reveals_and_remembers_any_node(tc: TestCase) {
     let (mut app, _dir) = browsing(&tc);
     let l = app.loaded.as_mut().unwrap();
     let nodes = every_node(l);
     for _ in 0..tc.draw(gs::integers::<usize>().max_value(12)) {
         let id = tc.draw(gs::sampled_from(&nodes[..]));
-        if tc.draw(gs::booleans()) {
+        let folder = match &id {
+            NodeId::Playlist(p) => l.library.playlist(*p).is_some_and(|p| p.is_folder),
+            NodeId::Playlists | NodeId::Category(_) => true,
+            _ => false,
+        };
+        if folder && tc.draw(gs::booleans()) {
+            // Listed where it is, opened, then esc: back where it was, on its row.
+            l.reveal(&id);
             let before = names(l);
-            l.toggle(&id);
-            l.toggle(&id);
+            l.open(&id);
+            assert_eq!(l.level, id);
+            assert_eq!(l.up(), Some(id.clone()));
             assert_eq!(names(l), before, "{id:?} opened and closed again");
-            l.toggle(&id);
+            l.open(&id);
         } else {
             l.reveal(&id);
             let empty = match &id {
                 NodeId::Category(c) => l.groups[c].is_empty(),
                 _ => false,
             };
-            assert!(empty || l.tree_position(&id).is_some(), "{id:?} revealed, not in the tree");
+            assert!(empty || l.tree_position(&id).is_some(), "{id:?} revealed, not in the sidebar");
         }
-        let shown: Vec<(NodeId, usize, String)> =
+        let shown: Vec<(NodeId, Option<usize>, String)> =
             l.tree.iter().map(|n| (n.id.clone(), n.count, n.name.clone())).collect();
         for (id, count, name) in shown {
             let found = l.find_node(&l.save_node(&id)).expect("remembered");
@@ -93,13 +103,20 @@ fn prop_the_tree_opens_reveals_and_remembers_any_node(tc: TestCase) {
                     assert_eq!(title, format!("{} › {}", c.name(), g.label.trim()));
                     l.node = id.clone();
                     assert_eq!((l.base(), l.left_out()), (g.tracks.clone(), g.left_out));
-                    assert_eq!(l.group(*c, key).map(|g| g.tracks.len()), Some(count));
+                    assert_eq!(l.group(*c, key).map(|g| g.tracks.len()), count);
                 }
                 NodeId::Playlist(id) => assert_eq!(title, l.playlist_path(*id).replace('/', " › ")),
                 NodeId::Category(c) => assert_eq!(title, c.name()),
-                NodeId::All | NodeId::Browse => assert_eq!(title, name),
+                NodeId::All | NodeId::Browse | NodeId::Playlists => assert_eq!(title, name),
             }
         }
+        // However deep, esc comes back to the menu.
+        let mut steps = 0;
+        while l.up().is_some() {
+            steps += 1;
+            assert!(steps <= l.library.playlists.len() + 2, "esc goes round");
+        }
+        assert_eq!(l.level, NodeId::Browse);
     }
 }
 
@@ -584,7 +601,7 @@ fn prop_background_results_land_where_they_belong(tc: TestCase) {
             16 => {
                 // The drive read again: what's open in the tree and the track selected stay.
                 let l = app.loaded.as_mut().unwrap();
-                l.toggle(&NodeId::Playlist(1));
+                l.open(&NodeId::Playlist(1));
                 let lib = (*l.library).clone();
                 let rows = app.visible.len();
                 app.track_state.select((rows > 1).then_some(1));
@@ -1828,22 +1845,25 @@ fn prop_a_click_does_what_it_points_at(tc: TestCase) {
             3 => {
                 let (r, offset, n) =
                     (a.playlists, app.playlist_state.offset(), app.loaded.as_ref().unwrap().tree.len());
+                if n == 0 {
+                    continue;
+                }
                 let k = tc.draw(gs::integers::<usize>().max_value((n - 1).min(r.height as usize - 3)));
                 let at = (r.x + 3, r.y + 1 + k as u16);
                 mouse(&mut app, LEFT, at);
                 assert_eq!((app.focus, app.playlist_state.selected()), (Focus::Playlists, Some(offset + k)));
                 if tc.draw(gs::booleans()) {
-                    let (folder, rows) = {
+                    let (folder, id) = {
                         let l = app.loaded.as_ref().unwrap();
-                        (l.tree[offset + k].folder, l.tree.len())
+                        (l.tree[offset + k].folder, l.tree[offset + k].id.clone())
                     };
                     quick_again(&mut app);
                     mouse(&mut app, LEFT, at);
                     let l = app.loaded.as_ref().unwrap();
                     if folder {
-                        assert_ne!(l.tree.len(), rows, "a folder opened or closed");
+                        assert_eq!(l.level, id, "the folder listed");
                     } else {
-                        assert_eq!((app.focus, &l.node), (Focus::Tracks, &l.tree[offset + k].id), "the list opened");
+                        assert_eq!((app.focus, &l.node), (Focus::Tracks, &id), "the list opened");
                     }
                 }
             }

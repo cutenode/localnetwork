@@ -1,5 +1,6 @@
-//! Browsing a library: the sidebar tree (the playlists, plus CDJ-style categories under Browse),
-//! the track list's sort order, and which of its two modes the search box is in.
+//! Browsing a library: the sidebar (a CDJ's top menu: all tracks, the playlists and the
+//! categories, each opening in its place), the track list's sort order, and which of its two
+//! modes the search box is in.
 
 use locallibrary::fields::TrackValues;
 use locallibrary::harmony::{self, Camelot};
@@ -8,7 +9,7 @@ use locallibrary::query::{FieldName, SortField, SortKey, compare_values};
 use locallibrary::sets::Set;
 use locallibrary::tags::TagsByTrack;
 use locallibrary::{Library, Playlist, Track, paths};
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 
@@ -79,8 +80,10 @@ pub enum NodeId {
     All,
     /// A playlist or folder.
     Playlist(u32),
-    /// The folder holding the categories.
+    /// The menu the sidebar opens on: all tracks, the playlists and the categories.
     Browse,
+    /// The drive's playlists and folders at the top of its tree.
+    Playlists,
     Category(Category),
     /// One value of a category (an artist, a key, a BPM band, a set...), by its key.
     Group(Category, String),
@@ -89,11 +92,9 @@ pub enum NodeId {
 pub struct Node {
     pub id: NodeId,
     pub name: String,
-    pub depth: usize,
     pub folder: bool,
-    pub expanded: bool,
-    /// Tracks in a list, children of a folder.
-    pub count: usize,
+    /// Tracks in a list, what a folder holds; none while a category's values aren't worked out.
+    pub count: Option<usize>,
 }
 
 /// A node as remembered between reloads and runs: playlists by path, since ids change when a
@@ -103,6 +104,7 @@ pub struct Node {
 pub enum SavedNode {
     All,
     Browse,
+    Playlists,
     Playlist { path: String },
     Category { category: Category },
     Group { category: Category, key: String },
@@ -458,64 +460,157 @@ pub fn stars(r: u8) -> String {
     (0..5).map(|i| if i < r { icons::STAR.get() } else { "·" }).collect()
 }
 
-/// The sidebar: All tracks, the Browse folder with its categories (and their values when
-/// expanded), then the playlist tree. `groups` holds every category's groups once Browse is
-/// open; categories with nothing in them are left out.
-pub fn tree(lib: &Library, expanded: &FxHashSet<NodeId>, groups: &FxHashMap<Category, Vec<Group>>) -> Vec<Node> {
-    let node = |id, name: &str, depth, folder, count| {
-        let expanded = folder && expanded.contains(&id);
-        Node { id, name: name.to_string(), depth, folder, expanded, count }
-    };
-    let mut out = vec![node(NodeId::All, "All tracks", 0, false, lib.tracks.len())];
-    let browse = node(NodeId::Browse, "Browse", 0, true, Category::ALL.len());
-    let open = browse.expanded;
-    out.push(browse);
-    if open {
-        for cat in Category::ALL {
-            let Some(gs) = groups.get(&cat).filter(|g| !g.is_empty()) else { continue };
-            let c = node(NodeId::Category(cat), cat.name(), 1, true, gs.len());
-            let open = c.expanded;
-            out.push(c);
-            if open {
-                for g in gs {
-                    out.push(node(NodeId::Group(cat, g.key.clone()), &g.label, 2, false, g.tracks.len()));
+/// The rows of the sidebar when it lists `level`: the menu (`Browse`) holds All tracks, the
+/// playlists and each category; `Playlists` the top of the playlist tree, a folder what's in it,
+/// and a category its values. `groups` holds the categories' values worked out so far: a
+/// category known to have none is left out of the menu, and one not worked out yet shows no
+/// count.
+/// `kids` is the library's [`children`], worked out once.
+pub fn tree(lib: &Library, level: &NodeId, groups: &FxHashMap<Category, Vec<Group>>, kids: &Children) -> Vec<Node> {
+    let node = |id, name: &str, folder, count| Node { id, name: name.to_string(), folder, count };
+    match level {
+        NodeId::Category(c) => groups
+            .get(c)
+            .into_iter()
+            .flatten()
+            .map(|g| node(NodeId::Group(*c, g.key.clone()), &g.label, false, Some(g.tracks.len())))
+            .collect(),
+        NodeId::Playlists | NodeId::Playlist(_) => {
+            let parent = match level {
+                NodeId::Playlist(f) => Some(*f),
+                _ => None,
+            };
+            kids.get(&parent)
+                .into_iter()
+                .flatten()
+                .map(|&i| {
+                    let p = &lib.playlists[i];
+                    let count = if p.is_folder { kids.get(&Some(p.id)).map_or(0, Vec::len) } else { p.track_ids.len() };
+                    node(NodeId::Playlist(p.id), &p.name, p.is_folder, Some(count))
+                })
+                .collect()
+        }
+        NodeId::Browse | NodeId::All | NodeId::Group(..) => {
+            let lists = lib.playlists.iter().filter(|p| !p.is_folder).count();
+            let mut out = vec![
+                node(NodeId::All, "All tracks", false, Some(lib.tracks.len())),
+                node(NodeId::Playlists, "Playlists", true, Some(lists)),
+            ];
+            for cat in Category::ALL {
+                let count = groups.get(&cat).map(Vec::len);
+                if count != Some(0) {
+                    out.push(node(NodeId::Category(cat), cat.name(), true, count));
                 }
             }
+            out
         }
     }
-    // Each folder's children, in display order (as `Library::children` gives them), found in one
-    // pass: asking the library for each folder's scans every playlist each time. One whose folder
-    // isn't there is at the top level.
-    let ids: FxHashSet<u32> = lib.playlists.iter().map(|p| p.id).collect();
-    let mut children: FxHashMap<Option<u32>, Vec<&Playlist>> = FxHashMap::default();
+}
+
+/// Each folder's playlists and folders (`None`: the top of the tree), in display order (as
+/// `Library::children` gives them), found in one pass: asking the library for each folder's
+/// scans every playlist each time. One whose folder isn't there, or that's inside itself (a
+/// corrupt database), is at the top.
+pub fn children(lib: &Library) -> Children {
+    let parents = parents(lib);
+    let mut kids = Children::default();
+    for (i, p) in lib.playlists.iter().enumerate() {
+        kids.entry(folder_of(&parents, p.id)).or_default().push(i);
+    }
+    for v in kids.values_mut() {
+        v.sort_by_key(|&i| (lib.playlists[i].sort_order, lib.playlists[i].id));
+    }
+    kids
+}
+
+/// What's in each folder (`None`: the top of the tree), as indexes into the library's playlists.
+pub type Children = FxHashMap<Option<u32>, Vec<usize>>;
+
+/// Each playlist's parent, and whether it's a folder, by id (the first of a repeated id, as
+/// `Library::playlist` has it).
+fn parents(lib: &Library) -> FxHashMap<u32, (Option<u32>, bool)> {
+    let mut out = FxHashMap::default();
     for p in &lib.playlists {
-        children.entry(p.parent_id.filter(|id| ids.contains(id))).or_default().push(p);
+        out.entry(p.id).or_insert((p.parent_id, p.is_folder));
     }
-    for v in children.values_mut() {
-        v.sort_by_key(|p| (p.sort_order, p.id));
-    }
-    type Children<'a> = FxHashMap<Option<u32>, Vec<&'a Playlist>>;
-    fn walk(kids: &Children, parent: Option<u32>, depth: usize, expanded: &FxHashSet<NodeId>, out: &mut Vec<Node>) {
-        if depth > 32 {
-            return; // cyclic tree in a corrupt database
+    out
+}
+
+/// The folder playlist `id` is listed in: its own, unless that isn't there (or isn't a folder),
+/// or the folders above it come back round to it.
+fn folder_of(parents: &FxHashMap<u32, (Option<u32>, bool)>, id: u32) -> Option<u32> {
+    let folder = parents.get(&id)?.0.filter(|f| parents.get(f).is_some_and(|&(_, folder)| folder))?;
+    let mut above = Some(folder);
+    for _ in 0..parents.len() {
+        match above {
+            Some(a) if a == id => return None,
+            Some(a) => above = parents.get(&a).and_then(|&(p, _)| p),
+            None => break,
         }
-        for p in kids.get(&parent).into_iter().flatten() {
-            let open = p.is_folder && expanded.contains(&NodeId::Playlist(p.id));
-            let count = if p.is_folder { kids.get(&Some(p.id)).map_or(0, Vec::len) } else { p.track_ids.len() };
-            out.push(Node {
-                id: NodeId::Playlist(p.id),
-                name: p.name.clone(),
-                depth,
-                folder: p.is_folder,
-                expanded: open,
-                count,
-            });
-            if open {
-                walk(kids, Some(p.id), depth + 1, expanded, out);
+    }
+    Some(folder)
+}
+
+/// The list the sidebar shows `id` in: the menu holds All tracks, the playlists and the
+/// categories; a playlist is in its folder (or at the top of the tree, see [`children`]), a value
+/// in its category.
+pub fn level_of(lib: &Library, id: &NodeId) -> NodeId {
+    match id {
+        NodeId::Playlist(p) => folder_of(&parents(lib), *p).map_or(NodeId::Playlists, NodeId::Playlist),
+        NodeId::Group(c, _) => NodeId::Category(*c),
+        NodeId::All | NodeId::Browse | NodeId::Playlists | NodeId::Category(_) => NodeId::Browse,
+    }
+}
+
+/// The list above `level` (esc), none at the menu.
+pub fn up(lib: &Library, level: &NodeId) -> Option<NodeId> {
+    match level {
+        NodeId::Browse | NodeId::All | NodeId::Group(..) => None,
+        other => Some(level_of(lib, other)),
+    }
+}
+
+/// The row of the menu a node is under: All tracks, Playlists, or its category.
+pub fn menu_row(id: &NodeId) -> NodeId {
+    match id {
+        NodeId::Playlist(_) | NodeId::Playlists => NodeId::Playlists,
+        NodeId::Group(c, _) | NodeId::Category(c) => NodeId::Category(*c),
+        NodeId::All | NodeId::Browse => NodeId::All,
+    }
+}
+
+/// Where `name` is credited in `text`, as byte ranges: each whole-word match, ignoring case
+/// (Browse › Artist shows why a track is in an artist's folder: "Afterglow (Mira Vale Remix)",
+/// "Kestrel x Mira Vale"). None for an empty name.
+pub fn credits_in(text: &str, name: &str) -> Vec<std::ops::Range<usize>> {
+    let name: Vec<char> = name.trim().chars().flat_map(char::to_lowercase).collect();
+    if name.is_empty() {
+        return Vec::new();
+    }
+    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let mut out = Vec::new();
+    let mut after = 0;
+    for (i, _) in text.char_indices() {
+        if i < after || word(text[..i].chars().next_back()) {
+            continue;
+        }
+        let mut rest = text[i..].char_indices().flat_map(|(j, c)| c.to_lowercase().map(move |l| (j, c, l)));
+        let mut end = None;
+        for (k, want) in name.iter().enumerate() {
+            match rest.next() {
+                Some((j, c, l)) if l == *want => {
+                    if k + 1 == name.len() {
+                        end = Some(i + j + c.len_utf8());
+                    }
+                }
+                _ => break,
             }
         }
+        if let Some(end) = end.filter(|&e| !word(text[e..].chars().next())) {
+            out.push(i..end);
+            after = end;
+        }
     }
-    walk(&children, None, 0, expanded, &mut out);
     out
 }
 

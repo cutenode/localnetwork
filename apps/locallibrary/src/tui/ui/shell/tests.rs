@@ -275,7 +275,7 @@ fn focus_reads_without_colour() {
     theme::set_test_mode(Some(Mode::Plain));
     let (mut app, _dir) = app_with(library());
     app.track_state.select(Some(0));
-    let titles = [(Focus::Drives, "▸ Drives"), (Focus::Playlists, "▸ Playlists"), (Focus::Tracks, "▸ All tracks")];
+    let titles = [(Focus::Drives, "▸ Drives"), (Focus::Playlists, "▸ Browse"), (Focus::Tracks, "▸ All tracks")];
     for (pane, title) in titles {
         tab_to(&mut app, pane);
         let s = screen(&mut app, 160, 45);
