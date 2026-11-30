@@ -39,7 +39,7 @@ impl App {
         self.mix.set_recent(&s.mixes);
         self.mix.folders = s.mix_folders.clone();
         self.crate_list.items = s.crate_list.iter().map(crate_track).collect();
-        self.crate_state.select((!self.crate_list.is_empty()).then_some(0));
+        self.select_crate_start();
         self.fill = s.fill;
         self.restore_queue = s.queue.clone();
         // The pick it was on carries on with space, from where it was.
