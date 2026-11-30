@@ -32,6 +32,10 @@ Host github.com
 
 A push that fails after the hook passed lost its connection: push again, and don't skip the hook.
 
+Push when the machine is quiet. The website's pre-push hook takes about 150 s on its own, and with other heavy jobs running its tests can time out.
+
+Keep worktrees outside the checkout (`git worktree add ../localnetwork-<name> -b <branch> origin/main`). One nested inside it reads the outer checkout's `.cargo/config.toml` too, since cargo merges every parent folder's, so a branch that changes a cargo alias may not build there. Under an ignored folder (`.claude/`, say), oxfmt and ast-grep skip its files. Push a branch by its name from the checkout that has it: `git push origin <sha>:refs/heads/<branch>` gives lefthook no files to check, so it skips every pre-push job.
+
 `rust-toolchain.toml` pins the Rust toolchain (1.96.1). rustup installs it the first time you run cargo in the checkout. A Rust that doesn't come from rustup (Homebrew's, say) ignores the file, and its clippy may disagree with CI's.
 
 The rest depends on what you touch. CI pins each version below, and an older one may report different findings. The cargo tools install quickest with [cargo-binstall](https://github.com/cargo-bins/cargo-binstall) (`brew install cargo-binstall`); `cargo install --locked` builds them instead.
@@ -78,12 +82,15 @@ pnpm verify          # the TypeScript apps, the root's own TypeScript (pnpm *:to
 pnpm verify:rust     # the Rust workspace, as locallibrary-ci.yml's lint and test jobs check it
 pnpm verify:repo     # the repository's own conventions (see NEW_PROJECT.md); needs Docker running
 pnpm verify:changed  # only the ones the branch's changes call for, committed or not, as ci.yml's filters pick CI's jobs
+pnpm verify:changed --body body.md  # with the pull request's body, for the diagrams' drift check
 pnpm verify:rust --package <crate>  # one crate's fmt, clippy and tests, with cargo shear and pnpm policy
 ```
 
 Each runs its steps in `tools/verify/steps.json` one after another, goes on past a failure, and ends with a line for each step: passed, failed or skipped, how long it took, and the command that reruns it alone.
 
-A step that passed on the same inputs in the last 24 hours isn't run again, so a rerun after a failure runs only what failed and what your edits since then reach. Its summary line says `earlier` and when it passed. A step's inputs are its command, the files its script's ci.yml filters select from the working tree (unstaged and new files included), the versions of the tools it needs from [Setup](#setup), and `CI`, `LOCALLIBRARY_MASTERDB` and `NEXTEST_PROFILE`. The passes are kept in `verify/passed` in the clone's git common dir (`git rev-parse --git-common-dir`), so every worktree shares them. Some steps always run: nextest runs that include Hegel's properties, and fuzzing, since each run explores new inputs; checks against something outside the tree (the base, the pull request, the published lexicons); `npm ci`, which installs into this worktree; and a verify script run as a step, whose own steps keep their passes. `--all` (`pnpm verify:rust --all`) runs every step anyway.
+`verify:changed` also runs what CI checks of the pull request itself: the commit messages, the diagrams' drift check (below), and `pnpm audit --prod` and `pnpm dedupe --check` when the lockfile or the advisories' ignore list changes. Without `--body`, the drift check lists every diagram whose sources changed.
+
+A step that passed on the same inputs in the last 24 hours isn't run again, so a rerun after a failure runs only what failed and what your edits since then reach. Its summary line says `earlier` and when it passed. A step's inputs are its command, the files its script's ci.yml filters select from the working tree (unstaged and new files included), the versions of the tools it needs from [Setup](#setup), and `CI`, `LOCALLIBRARY_MASTERDB` and `NEXTEST_PROFILE`. The passes are kept in `verify/passed` in the clone's git common dir (`git rev-parse --git-common-dir`), so every worktree shares them. Some steps always run: nextest runs that include Hegel's properties, and fuzzing, since each run explores new inputs; checks against something outside the tree (the base, the pull request, the published lexicons, the registry's advisories); `npm ci`, which installs into this worktree; and a verify script run as a step, whose own steps keep their passes. `--all` (`pnpm verify:rust --all`) runs every step anyway.
 
 With `VERIFY_NEXTEST_RERUN=1`, nextest records its runs in its experimental record store, and after a `cargo nextest run` step fails, the next run of it on the same inputs runs only the tests that failed or didn't finish. Tests that passed aren't run again, Hegel's included, until a rerun passes and the next run is a whole one.
 
@@ -115,7 +122,7 @@ cargo notices                 # the third-party notices, which fail on a licence
 node tools/crates-io/cli.ts check  # on pull requests that change a Cargo.toml: every loclib crate's name is free on crates.io, or ours
 ```
 
-CI also sets `CI`, which makes Hegel try the same inputs on every run, `NEXTEST_PROFILE=ci`, and `LOCALLIBRARY_REQUIRE_SQLCIPHER=1`, which fails the SQLCipher tests that otherwise skip without it. Set all three to match it.
+CI also sets `CI`, which makes Hegel try the same inputs on every run, `NEXTEST_PROFILE=ci`, and `LOCALLIBRARY_REQUIRE_SQLCIPHER=1`, which fails the SQLCipher tests that otherwise skip without it. Set all three to match it, at least once before you call a branch ready: Playwright retries and reports differently with `CI` set, so a branch that passes only without it can still fail in CI.
 
 And the rest:
 
@@ -142,7 +149,7 @@ Each Mermaid diagram in an app's README and `docs/diagrams/` names the files it 
 diagrams-checked: apps/web/docs/diagrams/accounts.md#scope-fallback: only the log message changed
 ```
 
-A line covers only the diagram it names, or the diagrams under that heading when it has more than one. A line with the file and no heading, as in `diagrams-checked: apps/web/docs/diagrams/accounts.md: <why>`, covers every diagram in that file. Rerun the job after editing the body. To check a branch first, with the body in a file:
+A line covers only the diagram it names, or the diagrams under that heading when it has more than one. A line with the file and no heading, as in `diagrams-checked: apps/web/docs/diagrams/accounts.md: <why>`, covers every diagram in that file. Rerun the job after editing the body. To check a branch first, edits not yet committed included, with the body in a file:
 
 ```bash
 node tools/readmes/cli.ts drift origin/main body.md
@@ -165,6 +172,8 @@ CI (`ci.yml`) runs a tool's checks only when its files (or the shared ones) chan
 
 Pull requests run on Linux, with a clippy check of the Windows code cross-compiled there, and locallibrary's Windows checks when its code changed. Its macOS checks run in the merge queue: once a pull request is approved and passing, add it to the queue, which runs them on it together with the pull requests ahead of it and merges it when they pass. The queue runs the Windows checks again unless your last run passed them on the same files. A merge queue group also measures locallibrary's budgets and builds and measures its release, and runs the website's verify and Lighthouse jobs, the extension's and atstore's checks, the workflow lint, the policies, Bombadil's type check, the spelling and links, and CodeQL. The rest stays on pull requests: the Linux Rust jobs (tests, coverage, fuzzing, docs, cargo-deny), the website's integration, e2e and Docker tests, the lexicons, the commit messages, the diagrams, and dependency review. To run macOS on a pull request first, add the `all-os` label and re-run CI. A push to `main` runs only what pull requests use from it: the coverage and sizes they're compared with, the caches, and CodeQL.
 
+A pull request's checks run on its merge commit (`refs/pull/<n>/merge`), and GitHub doesn't remake it when main moves, so re-running a job tests the base it was made on. Patch coverage, the diagrams and the budgets all compare with that commit's first parent (`HEAD^1`). To test against a newer main, wait until `gh api repos/cutenode/localnetwork/pulls/<n> --jq .merge_commit_sha` prints a merge commit whose first parent has the main commit you need, then close and reopen the pull request. Update the branch only if that doesn't happen.
+
 The slow suites run weekly in the `*-scheduled.yml` workflows, each skipping the week when nothing it tests changed since its last run that passed, and you can start them on any branch from the Actions tab. A weekly run that fails, or passes with something worth a look (a drop in fuzz coverage), opens an issue labelled `scheduled-failure`, and the next weekly run that passes with nothing to say closes it.
 
 On a pull request, each tool's workflow keeps one comment up to date with its coverage: the Rust workspace's, with the Hegel property tests' alone beside it and the fuzz targets' the change reaches, and the website's and the extension's against `main`, with each changed file's. The website's and the extension's comments also show how the change moves what they ship against `main`: the website's client JavaScript and CSS, and the extension's zip. A pull request from a fork can't be commented on, so it finds the same in the run's summary. The website's Lighthouse scores are in the run's summary too, when the change touches what its pages are built from.
@@ -183,7 +192,7 @@ A new check, or a stricter setting on one, would turn every open pull request it
 
 Besides each check passing, a pull request has to stay within these:
 
-- Coverage: each project has thresholds for its total coverage: the Rust workspace's in the `cargo coverage` alias (`.cargo/config.toml`), the apps' in their Vitest configs, and the root's in `vitest.config.ts`. When coverage goes up, raise them to just under the new numbers in the same pull request. Each project also holds the lines a pull request adds or changes to the share `tools/coverage/patch.json` sets (all of them), by [diff-cover](https://github.com/Bachmann1234/diff_cover) over its lcov report (`.github/actions/patch-coverage`), with the changed files' coverage in the run's summary. Code compiled only for another platform isn't in a Linux report, so it doesn't count. A file no test can reach goes in that file's `exclude`, with the reason in the pull request that adds it. The Rust workspace's per-crate floors (`tools/coverage/floors.json`) only warn, since main's merges move them.
+- Coverage: each project has thresholds for its total coverage: the Rust workspace's in the `cargo coverage` alias (`.cargo/config.toml`), the apps' in their Vitest configs, and the root's in `vitest.config.ts`. When coverage goes up, raise them to just under the new numbers in the same pull request. Each project also holds the lines a pull request adds or changes to the share `tools/coverage/patch.json` sets (all of them), by [diff-cover](https://github.com/Bachmann1234/diff_cover) over its lcov report (`.github/actions/patch-coverage`), with the changed files' coverage in the run's summary. To check before you push, run the same diff-cover over the branch and your uncommitted edits with `node tools/coverage/cli.ts patch <lcov.info> --root <project folder>`, which needs pipx or uv (`brew install uv`). Code compiled only for another platform isn't in a Linux report, so it doesn't count. A file no test can reach goes in that file's `exclude`, with the reason in the pull request that adds it. The Rust workspace's per-crate floors (`tools/coverage/floors.json`) only warn, since main's merges move them.
 - Budgets: locallibrary's performance budgets and the website's sizes (the JavaScript every page loads, the largest page's own, and the CSS) are in [benchmarks/README.md](../benchmarks/README.md). Each holds a pull request to how much it grows the number over the commit it merges into, and a merge queue group to how much its pull requests grow it together, so main's growth never turns a pull request red and no pull request edits a committed number. To grow one on purpose, add a commit with a `Budget-Raise: <area>/<metric> +<amount>: <why>` trailer; the failure gives the exact line.
 - Flags: a release flag in `flags/` has a `removeBy` date, and the website's tests fail once it passes ([flags/README.md](../flags/README.md)). Remove the flag, or move the date in a pull request that says why.
 - Changelog: a locallibrary change people will notice adds its changelog line in `apps/locallibrary/changes/`, in a file named after the branch without `bnb/` ([changes/README.md](../apps/locallibrary/changes/README.md)). No check sees it, so the template asks.
@@ -227,7 +236,7 @@ pmset -g log | grep -E 'Entering Sleep|Wake from'
 A test that passes and fails on the same code gets its cause fixed. Don't raise its timeout or add retries.
 
 - Fix the cause: fake timers instead of real waits, waiting on what the test needs instead of a delay, and fixed fixtures and seeds.
-- Confirm the fix with repeated runs: `pnpm -C apps/<app> exec vitest run --repeats=20 <file>`, `pnpm -C apps/web exec playwright test --repeat-each=20 <file>`, or `cargo nextest run --workspace --locked --retries 0 --stress-count 50 -E 'test(<name>)'`.
+- Confirm the fix with repeated runs: `pnpm -C apps/<app> exec vitest run --repeats=20 <file>`, `pnpm -C apps/web exec playwright test --repeat-each=20 <file>`, or `cargo nextest run --workspace --locked --retries 0 --stress-count 50 -E 'test(<name>)'`. nextest's stress run can exit 0 after failed runs when the last one passed, so count its `FAIL` lines instead of trusting the exit code.
 - Rerun a failure alone before blaming the machine's load.
 - If it can't be fixed in the same pull request, open an issue with the failing run.
 
@@ -239,11 +248,13 @@ The tooling already does some of this: localtoolbox's tests run shuffled and rep
 - Link the issue it's for, as in [Issues and planning](#issues-and-planning). The PR issue check fails otherwise; pull requests from bots skip it.
 - Keep each pull request to one concern, and fill in the template.
 - For UI changes, add before and after screenshots at 390 and 1280 px wide, in light and dark.
-- Break each new test once, to check it fails when the code it covers is wrong.
+- Break each new test once, to check it fails when the code it covers is wrong: change that code, rebuild, and check the log shows that test's own assertion failing (a compile error or another test's failure doesn't count). Then put the code back byte for byte (`git diff` shows nothing of the break), and touch it if your tool kept the old file's time, so the next build compiles it again. For Rust, `cargo mutants --in-diff <file>` with the branch's diff (`git diff origin/main... > <file>`) breaks every changed line for you.
 - Keep the docs true in the same pull request: the READMEs, the Mermaid diagrams, the glossaries ([GLOSSARY.md](../GLOSSARY.md) and the apps' own), the personas in [PERSONAS.md](../PERSONAS.md) and the decisions in [docs/adr/](../docs/adr/). A persona's Builds on, Uses, Status, Areas (its pull request labels) and Flags live in the table under its heading: edit that, and `node tools/personas/cli.ts write` (or the pre-commit hook) rewrites the matrix and the personas by area at the top, which the tools' tests check. `node tools/personas/cli.ts pick <label...>` and `show <persona>` set up a review as a persona ([how](../PERSONAS.md#reviewing-a-change-as-a-persona)).
 - Write each commit's subject as a [Conventional Commit](https://www.conventionalcommits.org), `type(scope): summary`. CI checks every commit a pull request adds with commitlint (`commitlint.config.js`), and the `commit-msg` hook checks yours as you commit.
 - A pull request merges once "CI passed" and "PR issue passed" pass and a code owner ([CODEOWNERS](CODEOWNERS)) has approved its last push. Every push dismisses the approvals, so push the fixes from a review together. Pull requests merge with a merge commit; squash and rebase merges are off.
 - Bring changes in by merging, never by rebasing or force-pushing, which throw away the reviews and CI results the pull request has.
+
+Maintainers: before a pull request goes in the queue, check that CI's own run on its head commit finished green (`gh run list --commit <sha> --workflow ci.yml`), not only that its checks show passing. Then add it with `gh pr merge <n> --match-head-commit <sha>`, which refuses if anything was pushed since.
 
 Labels are added automatically from the files a pull request changes (one file per label in [labeler/](labeler/), and the labels each crate and plugin names in its `Cargo.toml`): one for each tool (`web`, `locallibrary`, `localtoolbox`, `lexicons`, `atstore`), one for each area inside a tool (`web: epk`, `locallibrary: player`), and `ci`, `tooling`, `security`, `performance`, `accessibility` and `dependencies`. `tests` and `documentation` go on a pull request that changes only tests or only docs. `pr-labels.yml` builds that config from the base branch, so a pull request's new label file or crate `labels` take effect after it merges. A stacked pull request's base is the branch below it. [CODEOWNERS](CODEOWNERS) names one owner for the whole repository, who reviews every pull request.
 
@@ -256,6 +267,8 @@ A change too big for one review can be a stack: pull requests that each build on
 - When the bottom pull request merges, let GitHub retarget the next one to `main`, and don't delete the merged branch yourself, which closes the pull requests on top of it.
 
 ### Merging main
+
+Merge main only when GitHub says the pull request has a conflict. CI and the merge queue test it against the latest main anyway, and while other pull requests keep landing, a branch that merges main before every push never settles, since each merge restarts its checks. Otherwise push the head the checks passed on. `git merge-tree --write-tree HEAD origin/main` exits 0 when it would merge cleanly.
 
 Main renamed a few things a branch from before them may still use: every `#[hegel::test]` function is named `prop_*` (the `hegel-test-name` rule in `tools/ast-grep/` refuses a commit otherwise, the merge's included), the web modules only some pages load have `.page-only` in their file names, and the web README's Features bullets moved into `apps/web/docs/features/`. Merge main into such a branch without committing, and run the tool before you commit:
 

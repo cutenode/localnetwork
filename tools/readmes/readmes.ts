@@ -4,7 +4,10 @@
 // describes fails here. mermaid.test.ts parses the blocks. A pull request that changes a source but
 // not its diagram says why the diagram still holds, which `drift` checks on each one in CI:
 //
-//   node tools/readmes/cli.ts drift <base-ref> <body-file>
+//   node tools/readmes/cli.ts drift <base-ref> [<body-file>]
+//
+// It compares the working tree with where it left <base-ref>, so uncommitted edits count too. With no
+// body, it lists every diagram the body would have to name.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
@@ -116,21 +119,22 @@ export function unchecked(diagrams: Diagram[], changed: string[], body: string):
 	});
 }
 
-/** `unchecked` for every app's diagrams, the changes since `base`, and the body in `bodyFile`. */
-function drift(base: string, bodyFile: string): string[] {
+/** `unchecked` for every app's diagrams, the changes since `base`, and the body in `bodyFile`, if any. */
+function drift(base: string, bodyFile?: string): string[] {
 	const apps = readdirSync('apps', { withFileTypes: true }).filter((entry) => entry.isDirectory());
 	const files = apps.flatMap(({ name }) => diagramFiles(`apps/${name}`).map((file) => `apps/${name}/${file}`));
 	const diagrams = files.flatMap((file) => diagramsIn(file, readFileSync(file, 'utf8')));
 	// Without renames, so a source moved away counts as changed under the path a diagram names.
-	const diff = execFileSync('git', ['diff', '--name-only', '--no-renames', `${base}...HEAD`], { encoding: 'utf8' });
+	const diff = execFileSync('git', ['diff', '--name-only', '--no-renames', '--merge-base', base], { encoding: 'utf8' });
+	const body = bodyFile === undefined ? '' : readFileSync(bodyFile, 'utf8');
 
-	return unchecked(diagrams, diff.split('\n').filter(Boolean), readFileSync(bodyFile, 'utf8'));
+	return unchecked(diagrams, diff.split('\n').filter(Boolean), body);
 }
 
 /** Runs a command and gives the lines to print and whether it passed. */
 export function run([command, base, bodyFile, ...extra]: string[]) {
-	if (command !== 'drift' || base === undefined || bodyFile === undefined || extra.length > 0) {
-		return { lines: ['usage: cli.ts drift <base-ref> <body-file>'], ok: false };
+	if (command !== 'drift' || base === undefined || extra.length > 0) {
+		return { lines: ['usage: cli.ts drift <base-ref> [<body-file>]'], ok: false };
 	}
 
 	const lines = drift(base, bodyFile);

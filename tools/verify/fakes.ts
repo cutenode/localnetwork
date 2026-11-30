@@ -46,7 +46,8 @@ const FILTERS = [
 	'locallibrary',
 	'locallibrary_readmes',
 	'locallibrary_md',
-	'locallibrary_dist'
+	'locallibrary_dist',
+	'npm_advisories'
 ];
 
 const CI = `jobs:
