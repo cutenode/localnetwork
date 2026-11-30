@@ -205,7 +205,7 @@ gh workflow run locallibrary-scheduled.yml --ref <branch>
 | Rust mutation testing | `cargo mutants -p <crate>` | a copy of the workspace to build in, up to 2 GB of memory; 10 to 80 minutes a shard, eight shards | `locallibrary-scheduled.yml` |
 | localtoolbox mutation testing | `pnpm -C apps/localtoolbox test:mutation` | every core; about an hour on 14 cores. In CI it took 3.5 hours when it last passed, and has hit the job's 4-hour limit since ([#407](https://github.com/cutenode/localnetwork/issues/407)) | `localtoolbox-scheduled.yml` |
 | Lighthouse on every page | `pnpm -C apps/web test:lighthouse:full` | Docker; 25 to 30 minutes a form factor in CI | `web-scheduled.yml` |
-| Disk-image tests | `LOCALLIBRARY_DISK_IMAGE_TESTS=1 cargo nextest run -p locallibrary-core --lib --locked -E 'test(/^format::disk_image::/)'`, on Linux with `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER='sudo --preserve-env'` to mount them as root | makes and mounts small disk images; about 10 minutes in CI | `locallibrary-scheduled.yml` |
+| Disk-image tests | `LOCALLIBRARY_DISK_IMAGE_TESTS=1 cargo nextest run -p locallibrary-core --lib --locked -E 'test(/^format::disk_image::/)'`, on Linux with `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER='sudo --preserve-env'` to mount them as root. CI runs them on Windows against a VHD, and on macOS and Linux at the end of Bombadil | makes and mounts small disk images; about 10 minutes in CI | `locallibrary-scheduled.yml` |
 | e2e in every browser | `pnpm -C apps/web exec playwright install chromium firefox webkit`, then `pnpm -C apps/web test:e2e` | Docker; 15 to 40 minutes in CI | `web-scheduled.yml` |
 
 ### Long runs on macOS
@@ -240,7 +240,7 @@ The tooling already does some of this: localtoolbox's tests run shuffled and rep
 - Keep each pull request to one concern, and fill in the template.
 - For UI changes, add before and after screenshots at 390 and 1280 px wide, in light and dark.
 - Break each new test once, to check it fails when the code it covers is wrong.
-- Keep the docs true in the same pull request: the READMEs, the Mermaid diagrams, the glossaries ([GLOSSARY.md](../GLOSSARY.md) and the apps' own) and the decisions in [docs/adr/](../docs/adr/).
+- Keep the docs true in the same pull request: the READMEs, the Mermaid diagrams, the glossaries ([GLOSSARY.md](../GLOSSARY.md) and the apps' own), the personas in [PERSONAS.md](../PERSONAS.md) and the decisions in [docs/adr/](../docs/adr/). A persona's Builds on, Uses, Status, Areas (its pull request labels) and Flags live in the table under its heading: edit that, and `node tools/personas/cli.ts write` (or the pre-commit hook) rewrites the matrix and the personas by area at the top, which the tools' tests check. `node tools/personas/cli.ts pick <label...>` and `show <persona>` set up a review as a persona ([how](../PERSONAS.md#reviewing-a-change-as-a-persona)).
 - Write each commit's subject as a [Conventional Commit](https://www.conventionalcommits.org), `type(scope): summary`. CI checks every commit a pull request adds with commitlint (`commitlint.config.js`), and the `commit-msg` hook checks yours as you commit.
 - A pull request merges once "CI passed" and "PR issue passed" pass and a code owner ([CODEOWNERS](CODEOWNERS)) has approved its last push. Every push dismisses the approvals, so push the fixes from a review together. Pull requests merge with a merge commit; squash and rebase merges are off.
 - Bring changes in by merging, never by rebasing or force-pushing, which throw away the reviews and CI results the pull request has.

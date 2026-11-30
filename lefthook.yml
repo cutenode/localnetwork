@@ -57,6 +57,16 @@ pre-commit:
               - 'commitlint.config.js'
               - 'apps/locallibrary/bombadil/*.{ts,mjs}'
             run: pnpm exec oxlint {staged_files}
+          # PERSONAS.md's matrix and personas by area, written from its persona tables
+          # (tools/personas/personas.ts). It fails the commit on a table they can't be written from,
+          # which includes a label or flag file a table names being renamed or deleted.
+          - name: personas matrix
+            glob:
+              - 'PERSONAS.md'
+              - '.github/labeler/*.yml'
+              - 'flags/catalog/*.json'
+            run: node tools/personas/cli.ts write
+            stage_fixed: true
           # Skipped without ShellCheck (`brew install shellcheck`); CI runs it on every script (repo-checks.yml).
           - name: shellcheck
             glob: '*.sh'

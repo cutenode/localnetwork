@@ -123,12 +123,12 @@ One thing someone can do for a performer or a party, like editing its page, answ
 _Avoid_: permission (that's staff), right
 
 **Role**:
-A named starting set of capabilities, like member, manager, host, cohost or door. A person's capabilities can be adjusted after a role is given.
+A named starting set of capabilities. Performers have members and managers, parties have hosts, cohosts and door staff, and venues have owners and booking managers. A person's capabilities can be adjusted after a role is given.
 _Avoid_: permission level, rank
 
 **Member**:
 A DJ who plays in an act and is credited with it. Members get a set of capabilities.
-_Avoid_: manager (when they also play), owner
+_Avoid_: manager (when they also play), owner (that's a venue role)
 
 **People**:
 Everyone in an act, party or venue, each shown with their role. It's also the name of the panel where they're managed.
@@ -139,16 +139,16 @@ Asking one named person to join an act, party or venue with a role. They accept 
 _Avoid_: add, request
 
 **Invite link**:
-A link anyone who has it can use to ask to join with the role chosen when it was made, member unless the maker picks another. It works until it expires, after 7 days unless the maker picks otherwise, or is revoked. An owner still approves each person it brings.
+A link anyone who has it can use to ask to join with the role chosen when it was made, member unless the maker picks another. It works until it expires, after 7 days unless the maker picks otherwise, or is revoked. Someone who can manage its people still approves each person it brings.
 _Avoid_: join link, share link
 
 **Join request**:
-Someone asking on their own to join an act, party or venue. An owner approves or declines it. Whoever joins, by any route, chooses whether to stay hidden and can change that later; owners can't unhide them.
+Someone asking on their own to join an act, party or venue. Someone who can manage its people approves or declines it. Whoever joins, by any route, chooses whether to stay hidden and can change that later; the people managing it can't unhide them.
 _Avoid_: application, membership request
 
 **Manager**:
 Someone who works for a performer without playing as it, such as a manager or agent. Managers get a set of capabilities, never the credit. In a booking, the performer and their managers are separate sides of the thread.
-_Avoid_: owner, admin, agent (as a separate role)
+_Avoid_: owner (that's a venue role), admin, agent (as a separate role)
 
 **Promoter**:
 A profile with the promoter sections turned on: the cities they book in, the parties they run, and the venues they work with. Anyone can send a booking inquiry; promoters are who press kits can be shared with as a group.
@@ -175,7 +175,7 @@ One night: a date, a venue, often a party, and a lineup of credits. Public event
 _Avoid_: gig, party (the party is the series)
 
 **Night**:
-An evening and everything after it until 6:00 the next morning, or the later time the venue sets, on the venue's clock. A night is dated by the evening it starts, so a set at 2:00 on Sunday is part of Saturday night.
+An evening and everything after it until 6:00 the next morning, or the later time the venue sets (planned: [venue-time.ts](apps/web/src/lib/server/venue-time.ts#L84) doesn't take one yet), on the venue's clock. A night is dated by the evening it starts, so a set at 2:00 on Sunday is part of Saturday night.
 _Avoid_: day, date (when meaning the night)
 
 **Host picture**:
