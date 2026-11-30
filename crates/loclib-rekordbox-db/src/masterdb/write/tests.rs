@@ -2095,3 +2095,261 @@ fn a_file_that_cant_be_opened_is_refused_before_the_swap() {
     assert!(matches!(&e, Error::Refused(Refusal::Odd(why)) if why.contains("opened to write")), "{e}");
     assert_eq!(lib.bytes(), before);
 }
+
+thread_local! {
+    /// How many times a property's write has asked whether rekordbox runs.
+    static ASKED: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Closed, until the write's last check before the swap (its second question).
+fn opens_before_the_swap() -> Option<Running> {
+    ASKED.set(ASKED.get() + 1);
+    Some(Running { rekordbox: ASKED.get() > 1, agent: false })
+}
+
+/// Whatever stops a write of analysis files (a file changed underneath, a row that disagrees, new
+/// bytes no write lists, rekordbox starting, a file or master.db that can't be renamed over), the
+/// next write leaves each file whole and as master.db lists it: the new bytes once master.db took
+/// them, the old ones otherwise, nothing of a write's left beside them, and no list. A write that
+/// went in is undone file by file.
+#[hegel::test(test_cases = 15)]
+fn prop_a_stopped_analysis_write_ends_whole_after_the_next_write(tc: TestCase) {
+    let exts = tc.draw(gs::sampled_from(vec![vec!["DAT"], vec!["EXT"], vec!["DAT", "EXT"], vec!["EXT", "DAT"]]));
+    let new: Vec<Vec<u8>> =
+        exts.iter().map(|_| tc.draw(gs::vecs(gs::integers::<u8>()).min_size(1).max_size(8))).collect();
+    for stop in 0..=6 {
+        stopped_write_ends_whole(&exts, &new, stop);
+    }
+}
+
+/// One case of [`prop_a_stopped_analysis_write_ends_whole_after_the_next_write`]: `new` written to
+/// `exts`, stopped as `stop` says (0 not at all).
+fn stopped_write_ends_whole(exts: &[&str], new: &[Vec<u8>], stop: u8) {
+    let (mut lib, dir) = analysed_lib();
+    let old = |ext: &str| if ext == "DAT" { b"dat".to_vec() } else { b"ext".to_vec() };
+    let foreign = dir.join("ANLZ0000.EXT.locallibrary-new");
+    if stop == 3 {
+        std::fs::write(&foreign, b"theirs").unwrap();
+    }
+    ASKED.set(0);
+    if stop == 4 {
+        lib.target.running = opens_before_the_swap;
+    }
+    share::FAIL_RENAMES.set(stop == 5);
+    SWAP_FAILS.set(stop == 6);
+    let master_before = lib.bytes();
+    let result = write(&lib.target, |e| {
+        let mut replaced = Vec::new();
+        for (ext, bytes) in exts.iter().zip(new) {
+            replaced.extend(e.replace_analysis_file(TRACK, ext, bytes)?);
+        }
+        if let Some(first) = replaced.first() {
+            let file = dir.join(first.path.rsplit('/').next().unwrap());
+            match stop {
+                1 => std::fs::write(file, b"rekordbox's").unwrap(),
+                2 => {
+                    e.conn().execute("UPDATE contentFile SET Size = 1 WHERE ContentID = ?1", [TRACK]).unwrap();
+                }
+                _ => {}
+            }
+        }
+        Ok(replaced)
+    });
+    share::FAIL_RENAMES.set(false);
+    SWAP_FAILS.set(false);
+    lib.target.running = closed;
+    let went_in = matches!(result, Ok(_) | Err(Error::PartlyWritten { .. }));
+    if !went_in && !matches!(result, Err(Error::SwapFailed { .. })) {
+        assert_eq!(lib.bytes(), master_before, "{result:?}");
+    }
+
+    // The next write finishes or clears what this one left.
+    write(&lib.target, |_| Ok(())).unwrap();
+    assert!(!lib.target.master_db.with_file_name("master.db.locallibrary-pending").exists());
+    let changed_underneath = stop == 1 && !went_in;
+    for (i, ext) in ["DAT", "EXT"].into_iter().enumerate() {
+        let held = std::fs::read(dir.join(format!("ANLZ0000.{ext}"))).unwrap();
+        let given = exts.iter().position(|x| *x == ext).map(|j| &new[j]);
+        let want = match given {
+            Some(bytes) if went_in => bytes.clone(),
+            _ => old(ext),
+        };
+        if !(changed_underneath && held == b"rekordbox's") {
+            assert_eq!(held, want, "{ext} after {result:?}");
+            let listed = lib.query::<String>(&format!("SELECT Hash FROM contentFile WHERE ID = 'f{}'", i + 1));
+            assert_eq!(listed, share::md5_hex(&held), "{ext}'s row");
+        }
+        let beside = dir.join(format!("ANLZ0000.{ext}.locallibrary-new"));
+        assert_eq!(beside.exists(), stop == 3 && ext == "EXT", "{ext}: new bytes left beside it");
+    }
+    if stop == 3 {
+        assert_eq!(std::fs::read(&foreign).unwrap(), b"theirs");
+    }
+
+    // A write that went in whole is undone file by file.
+    if let Ok(written) = result {
+        for before in &written.value {
+            write(&lib.target, |e| e.restore_analysis_file(before)).unwrap();
+        }
+        for ext in ["DAT", "EXT"] {
+            assert_eq!(std::fs::read(dir.join(format!("ANLZ0000.{ext}"))).unwrap(), old(ext));
+        }
+    }
+}
+
+/// Every way a write of an analysis file, or its undo, is refused leaves master.db, the share
+/// folder and the backups as they were, and lists nothing.
+#[hegel::test(test_cases = 5)]
+fn prop_a_refused_analysis_write_leaves_everything_as_it_was(tc: TestCase) {
+    let ext = tc.draw(gs::sampled_from(vec!["DAT", "EXT"]));
+    let bytes = tc.draw(gs::vecs(gs::integers::<u8>()).min_size(4).max_size(8));
+    for kind in 0..20 {
+        refused_write_leaves_everything(ext, &bytes, kind);
+    }
+}
+
+/// One case of [`prop_a_refused_analysis_write_leaves_everything_as_it_was`]: refusal `kind` of
+/// writing `bytes` to the track's `ext`. From 17 on, it's what an earlier write left listed that's
+/// refused.
+fn refused_write_leaves_everything(ext: &str, bytes: &[u8], kind: u8) {
+    // The read-only check runs on Windows too, where this test can't make a file read-only alike.
+    if kind == 15 && !cfg!(unix) {
+        return;
+    }
+    let (lib, dir) = match kind {
+        // A collection without contentFile, with the files there all the same.
+        19 => {
+            let lib = Lib::new(&writable(), false);
+            let dir = lib.target.master_db.parent().unwrap().join("share").join(ANALYSIS_DIR);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("ANLZ0000.DAT"), b"dat").unwrap();
+            std::fs::write(dir.join("ANLZ0000.EXT"), b"ext").unwrap();
+            (lib, dir)
+        }
+        _ => analysed_lib(),
+    };
+    let file = dir.join(format!("ANLZ0000.{ext}"));
+    let path = format!("/{ANALYSIS_DIR}/ANLZ0000.{ext}");
+    let row = if ext == "DAT" { "f1" } else { "f2" };
+    let listed = lib.target.master_db.with_file_name("master.db.locallibrary-pending");
+    let sql = |e: &mut Edit<'_>, sql: &str| e.conn().execute_batch(sql).unwrap();
+    // Undo's refusals start from a write that went in.
+    let before = (11..=14)
+        .contains(&kind)
+        .then(|| write(&lib.target, |e| e.replace_analysis_file(TRACK, ext, bytes)).unwrap().value.unwrap());
+    match kind {
+        3 => std::fs::remove_file(&file).unwrap(),
+        4 => {
+            std::fs::remove_file(&file).unwrap();
+            std::fs::create_dir(&file).unwrap();
+        }
+        12 => std::fs::write(&file, b"rekordbox's").unwrap(),
+        14 => std::fs::write(&before.as_ref().unwrap().backup, b"tampered").unwrap(),
+        15 => {
+            let mut readonly = std::fs::metadata(&file).unwrap().permissions();
+            readonly.set_readonly(true);
+            std::fs::set_permissions(&file, readonly).unwrap();
+        }
+        17 => {
+            let entry =
+                serde_json::json!({ "files": [{ "track_id": TRACK, "path": path, "old_md5": "a", "md5": "b" }] });
+            std::fs::write(&listed, entry.to_string()).unwrap();
+            // New bytes beside it that the list doesn't name.
+            std::fs::write(PathBuf::from(format!("{}.locallibrary-new", file.display())), b"other").unwrap();
+        }
+        18 => std::fs::write(&listed, b"not a list").unwrap(),
+        19 => std::fs::write(&listed, serde_json::json!({ "files": [] }).to_string()).unwrap(),
+        _ => {}
+    }
+    let master = lib.bytes();
+    let files = files_in(&dir);
+    let backups = || walk(&lib.target.backups).len();
+    let backups_before = backups();
+    let result = write(&lib.target, |e| match kind {
+        0 => e.replace_analysis_file(TRACK, "3EX", bytes),
+        1 => e.replace_analysis_file("205356547", ext, bytes),
+        2 => {
+            let at = format!("UPDATE djmdContent SET AnalysisDataPath = '/PIONEER/Artwork/x.DAT' WHERE ID = '{TRACK}'");
+            sql(e, &at);
+            e.replace_analysis_file(TRACK, ext, bytes)
+        }
+        5 => {
+            e.replace_analysis_file(TRACK, ext, bytes)?;
+            e.replace_analysis_file(TRACK, &ext.to_lowercase(), bytes)
+        }
+        6 => {
+            let twice = format!(
+                "INSERT INTO contentFile (ID, ContentID, Path, Hash, Size) SELECT 'f9', ContentID, Path, Hash, Size FROM \
+                 contentFile WHERE ID = '{row}'"
+            );
+            sql(e, &twice);
+            e.replace_analysis_file(TRACK, ext, bytes)
+        }
+        7 => {
+            sql(e, &format!("UPDATE contentFile SET Size = 99 WHERE ID = '{row}'"));
+            e.replace_analysis_file(TRACK, ext, bytes)
+        }
+        8 => {
+            sql(e, &format!("UPDATE contentFile SET rb_local_path = '/elsewhere{path}' WHERE ID = '{row}'"));
+            e.replace_analysis_file(TRACK, ext, bytes)
+        }
+        9 => {
+            let replaced = e.replace_analysis_file(TRACK, ext, bytes);
+            std::fs::write(PathBuf::from(format!("{}.locallibrary-new", file.display())), b"other").unwrap();
+            replaced
+        }
+        10 => {
+            let replaced = e.replace_analysis_file(TRACK, ext, bytes);
+            let backup = walk(&lib.target.backups).into_iter().find(|p| p.ends_with(format!("ANLZ0000.{ext}")));
+            std::fs::write(backup.unwrap(), b"other").unwrap();
+            replaced
+        }
+        11 => {
+            let moved = format!(
+                "UPDATE djmdContent SET AnalysisDataPath = '/{ANALYSIS_DIR}/ANLZ0001.DAT' WHERE ID = '{TRACK}'"
+            );
+            sql(e, &moved);
+            e.restore_analysis_file(before.as_ref().unwrap())
+        }
+        12 | 14 => e.restore_analysis_file(before.as_ref().unwrap()),
+        13 => {
+            let mut outside = before.clone().unwrap();
+            outside.backup = lib.dir.path().join("work");
+            e.restore_analysis_file(&outside)
+        }
+        16 => {
+            let replaced = e.replace_analysis_file(TRACK, ext, bytes);
+            std::fs::remove_file(&file).unwrap();
+            std::fs::create_dir(&file).unwrap();
+            replaced
+        }
+        17..=19 => Ok(None),
+        _ => e.replace_analysis_file(TRACK, ext, bytes),
+    });
+    if kind == 15 {
+        let mut writable = std::fs::metadata(&file).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        writable.set_readonly(false);
+        std::fs::set_permissions(&file, writable).unwrap();
+    }
+    assert!(result.is_err(), "kind {kind}: {result:?}");
+    assert_eq!(lib.bytes(), master, "kind {kind}");
+    let mut now = files_in(&dir);
+    if kind == 16 {
+        // What stood in for the file is put back as it was: a test's folder, now.
+        now.retain(|(name, _)| !name.ends_with(ext));
+        let mut was = files.clone();
+        was.retain(|(name, _)| !name.ends_with(ext));
+        assert_eq!(now, was, "kind {kind}");
+    } else {
+        assert_eq!(now, files, "kind {kind}");
+    }
+    assert_eq!(backups(), backups_before, "kind {kind}");
+    assert_eq!(listed.exists(), kind >= 17, "kind {kind}");
+}
+
+/// Every file under `dir`, none when it isn't there.
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    entries.flatten().flat_map(|e| if e.path().is_dir() { walk(&e.path()) } else { vec![e.path()] }).collect()
+}

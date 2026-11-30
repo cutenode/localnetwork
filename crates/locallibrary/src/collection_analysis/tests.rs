@@ -630,3 +630,71 @@ fn prop_a_save_undone_puts_the_track_back_and_a_second_save_writes_nothing(tc: h
     undo(&lib.target, &saved.before).unwrap();
     assert_eq!(state(&lib), before);
 }
+
+/// A save or undo the collection can't take writes nothing, whatever grid it brings; one whose
+/// cues can't be placed saves the rest and says so; one whose files couldn't be renamed in is saved,
+/// pending, and undone.
+#[hegel::test(test_cases = 5)]
+fn prop_a_save_refused_writes_nothing_and_a_partial_one_is_saved(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let shift = tc.draw(gs::integers::<u32>().max_value(2000));
+    let beats: Vec<Beat> = grid().into_iter().map(|b| Beat { time_ms: b.time_ms + shift, ..b }).collect();
+    for kind in 0..7 {
+        save_refused_or_partial(&beats, kind);
+    }
+}
+
+/// One case of [`prop_a_save_refused_writes_nothing_and_a_partial_one_is_saved`].
+fn save_refused_or_partial(beats: &[Beat], kind: u8) {
+    let lib = Lib::new();
+    let grid = || NewAnalysis { beats: Some(beats.to_vec()), ..NewAnalysis::default() };
+    let cues = Some(AutoCues { style: CueStyle::FirstCue, overwrite: false });
+    if matches!(kind, 3 | 4) {
+        std::fs::remove_file(lib.share.join("ANLZ0000.DAT")).unwrap();
+    }
+    let (track, edit) = match kind {
+        0 => (TRACK, CollectionAnalysis { analysis: grid(), key: Some("H#m".into()), ..CollectionAnalysis::default() }),
+        1 => (TRACK, CollectionAnalysis { analysis: grid(), key: Some("C".into()), ..CollectionAnalysis::default() }),
+        2 => ("999", CollectionAnalysis { analysis: grid(), ..CollectionAnalysis::default() }),
+        3 => (TRACK, CollectionAnalysis { cues, ..CollectionAnalysis::default() }),
+        4 => (TRACK, CollectionAnalysis { key: Some("8A".into()), cues, ..CollectionAnalysis::default() }),
+        _ => (TRACK, CollectionAnalysis { analysis: grid(), ..CollectionAnalysis::default() }),
+    };
+    let master = std::fs::read(&lib.target.master_db).unwrap();
+    let files = |lib: &Lib| std::fs::read_dir(&lib.share).unwrap().flatten().count();
+    let before = files(&lib);
+    match kind {
+        0..=3 => {
+            let e = save(&lib.target, track, &edit).unwrap_err();
+            assert!(matches!(e, Error::Invalid(_) | Error::NotFound(_)), "kind {kind}: {e}");
+            assert_eq!(std::fs::read(&lib.target.master_db).unwrap(), master, "kind {kind}");
+        }
+        4 => {
+            let saved = save(&lib.target, track, &edit).unwrap();
+            assert!(saved.warnings.iter().any(|w| w.contains("weren't placed")), "{:?}", saved.warnings);
+            assert!(saved.before.cues.is_none());
+        }
+        5 => {
+            let saved = save(&lib.target, track, &edit).unwrap();
+            masterdb_write::write(&lib.target, |e| {
+                e.conn().execute(&format!("UPDATE djmdContent SET BPM = 1 WHERE ID = '{TRACK}'"), []).unwrap();
+                Ok(())
+            })
+            .unwrap();
+            let master = std::fs::read(&lib.target.master_db).unwrap();
+            assert!(matches!(undo(&lib.target, &saved.before), Err(Error::Refused(Refusal::Odd(_)))));
+            assert_eq!(std::fs::read(&lib.target.master_db).unwrap(), master);
+        }
+        _ => {
+            let dat = lib.file("ANLZ0000.DAT");
+            masterdb_write::FAIL_RENAMES.set(true);
+            let saved = save(&lib.target, track, &edit);
+            masterdb_write::FAIL_RENAMES.set(false);
+            let saved = saved.unwrap();
+            assert_eq!(saved.pending.len(), 1);
+            undo(&lib.target, &saved.before).unwrap();
+            assert_eq!(lib.file("ANLZ0000.DAT"), dat);
+        }
+    }
+    assert_eq!(files(&lib), before, "kind {kind}: files left in the share folder");
+}
