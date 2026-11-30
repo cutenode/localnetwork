@@ -216,6 +216,11 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 		["the tools' own tests", modified('tools/budgets/budgets.test.ts', 'tools/coverage/coverage.test.ts'), [POLICY]],
 		["another tool's code", modified('tools/queue/windows.ts'), [POLICY]],
 		[
+			'what a reused measurement is keyed on',
+			modified('tools/budgets/key.ts', 'tools/budgets/runner.sh'),
+			['locallibrary_budgets', 'locallibrary_release', 'web_verify', POLICY]
+		],
+		[
 			'the permission set the mock PDS reads',
 			modified('lexicons/computer/localnetwork/locallibraryPublishing.json'),
 			[...RUST, ...WEB_CODE, 'repo_checks_lexicons', POLICY]

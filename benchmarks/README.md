@@ -71,6 +71,23 @@ run. So after a budget-only failure, add the line the failure names to the body 
 failed jobs", which reruns only the budget jobs, with no push. A trailer keeps the raise in the
 history, and a body line keeps it only in the pull request.
 
+A pull request's run doesn't measure what an earlier run of it already measured, so an empty
+`Budget-Raise` commit or a rerun after a body edit takes minutes, not a release build. The `budgets`
+and `release-budgets` jobs save their measurement in the Actions cache under a key
+(`tools/budgets/key.ts`) of every file the measurement reads, by path, mode and content: what the
+`locallibrary_budgets`, `locallibrary_release`, `locallibrary_md`, `locallibrary_readmes` and `ci`
+filters select. The key also covers the runner (`tools/budgets/runner.sh`): its image, kernel,
+Rust toolchain and valgrind and strace versions, and for `budgets` the image the test archive was
+built on. A run with the same key restores those numbers and skips the build and the measurement.
+Judging always runs fresh: the base's numbers, the trailers, the body and the allowances. A miss
+measures as before. Merge queue groups and pushes to main always measure, since main's numbers come
+from them, and only pull requests save to the cache, so a pull request reads only its own.
+
+The key leaves out the runner's CPU, since a fresh run lands on any runner and its base was measured
+on another anyway. So a rerun on the same inputs gets the same numbers back, not a new draw. To
+measure again, delete the entry the run's notice names with `gh cache delete <key>`. The website's
+sizes aren't reused: they come from the build `pnpm test:build` checks either way.
+
 Until 2026-11-30, a `budget-raise: <metric>: <why>` line with no amount still allows any growth, for
 pull requests opened before trailers. From 2026-12-01 only the form with an amount counts.
 
