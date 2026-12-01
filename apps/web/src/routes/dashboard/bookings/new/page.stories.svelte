@@ -25,6 +25,7 @@
 		sections: Promise.resolve(null),
 		projects: Promise.resolve([]),
 		to: { uri: 'at://did:plc:neon/computer.localnetwork.profile/self', name: 'Neon', avatarUrl: null, place: 'Berlin, DE', href: '/@neon.test', dj: true },
+		promoting: true,
 		values: { ...inquiryDefaults, currency: 'EUR' },
 		show: null,
 		asks: ['Fee: Established · €600–€1,500.'],
@@ -58,4 +59,16 @@
 	}}
 >
 	<Page data={act} params={{}} form={null} />
+</Story>
+
+<Story
+	name="From someone who doesn't promote"
+	asChild
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(canvas.getByText('Only promoters send inquiries')).toBeVisible();
+		await expect(canvas.queryByRole('button', { name: 'Send inquiry' })).toBeNull();
+	}}
+>
+	<Page data={{ ...dj, promoting: false }} params={{}} form={null} />
 </Story>

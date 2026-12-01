@@ -1,6 +1,6 @@
 import { isRedirect } from '@sveltejs/kit';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { ADMIN, NO_SPACES, pressKitServices, PROMOTER } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, NO_SPACES, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { ProjectView } from '#lib/types.ts';
 import { actions, load } from './+page.server.ts';
@@ -13,6 +13,8 @@ let saved: ProjectView;
 
 beforeEach(async () => {
 	f = await pressKitServices();
+	await f.t.turnOn(PROMOTER, 'promoter');
+	await f.t.turnOn(NO_SPACES, 'promoter');
 	saved = await f.t.projectAdmin.create({
 		actor: await f.t.viewer(ADMIN),
 		profile: { ...f.project.profile, name: 'Low Orbit' }
@@ -100,6 +102,10 @@ it("says a show that isn't planned isn't found, and why an account without space
 		status: 400,
 		body: { message: "Your PDS doesn't support atproto spaces yet, so the private planner isn't available" }
 	});
+});
+
+it("sends someone who doesn't promote to the planner page, which says how to turn it on", async () => {
+	expect(await redirectOf(opened('new', STRANGER))).toMatchObject({ status: 303, location: '/dashboard/planner' });
 });
 
 it('lets an unexpected failure through as it is', async () => {

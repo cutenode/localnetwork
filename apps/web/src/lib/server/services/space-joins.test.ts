@@ -1,4 +1,5 @@
 import { XRPCError } from '@atproto/api';
+import * as fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
 import { ForbiddenError, NotFoundError, UserError } from '../core';
@@ -463,6 +464,105 @@ describe('SpaceJoins', () => {
 			// The links run out after 7 days, the invite after 30.
 			vi.setSystemTime(Date.now() + 8 * DAY_MS);
 			await joins.invite(ada, space, { did: CY, role: 'door' });
+		});
+	});
+
+	describe('into an act', () => {
+		let act: string;
+
+		beforeEach(async () => {
+			await t.turnOn(ADA, 'performer');
+			act = await t.sharedSpaces.create(await t.viewer(ADA), 'performer');
+		});
+
+		const inAct = async () => (await t.sharedSpaces.people(act, await t.viewer(ADA))).map((view) => view.did);
+		const kept = (collection: string, rkey: string) => t.net.spaceRecords.get(`${act}|${ROOT}|${collection}|${rkey}`);
+
+		it('takes a member only once their own profile has the DJ sections on, keeping the invite until then', async () => {
+			await t.spaceJoins.invite(await t.viewer(ADA), act, { did: BO, role: 'member' });
+			await t.turnOn(BO, 'promoter');
+
+			await expect(t.spaceJoins.accept(await t.viewer(BO), act, { hidden: false })).rejects.toThrow(
+				"Only DJs can be an act's members. Turn on I play out as a DJ in your profile first."
+			);
+			expect(await inAct()).toEqual([ADA]);
+			expect(kept(COLLECTION.invite, BO)).toBeDefined();
+
+			await t.turnOn(BO, 'performer');
+			await t.spaceJoins.accept(await t.viewer(BO), act, { hidden: false });
+
+			expect(await inAct()).toEqual([ADA, BO]);
+		});
+
+		it('turns down a member who joins by link without the DJ sections, and takes them once they turn them on', async () => {
+			const { token } = await t.spaceJoins.createLink(await t.viewer(ADA), act, { role: 'member' });
+
+			await expect(t.spaceJoins.joinByLink(await t.viewer(BO), token, { hidden: false })).rejects.toThrow(
+				'Turn on I play out as a DJ'
+			);
+			expect(await inAct()).toEqual([ADA]);
+
+			await t.turnOn(BO, 'performer');
+			await t.spaceJoins.joinByLink(await t.viewer(BO), token, { hidden: false });
+
+			expect(await inAct()).toEqual([ADA, BO]);
+		});
+
+		it('tells whoever approves a request that only DJs are members, and lets the same person in as a manager', async () => {
+			await t.spaceJoins.requestToJoin(await t.viewer(BO), act, { hidden: false });
+
+			await expect(t.spaceJoins.approve(await t.viewer(ADA), act, BO, 'member')).rejects.toThrow(
+				"Only DJs can be an act's members, and they haven't turned on I play out as a DJ in their profile."
+			);
+			expect(kept(COLLECTION.joinRequest, BO)).toBeDefined();
+
+			await t.spaceJoins.approve(await t.viewer(ADA), act, BO, 'manager');
+
+			expect(kept(COLLECTION.person, BO)?.value).toMatchObject({ role: 'manager', via: 'request' });
+		});
+
+		it('never lets anyone without the DJ sections in as a member, however they come, and takes anyone as a manager', async () => {
+			const ways = ['invite', 'link', 'request'] as const;
+			let n = 0;
+
+			await fc.assert(
+				fc.asyncProperty(
+					fc.constantFrom(...ways),
+					fc.constantFrom('member', 'manager'),
+					fc.subarray(['performer', 'promoter'] as const),
+					async (way, role, sections) => {
+						// A new joiner each run, so one run's profile or invite never decides the next.
+						n += 1;
+						const did = `did:plc:joiner${n}`;
+						const ada = await t.viewer(ADA);
+						const joiner = await t.viewer(did);
+
+						if (sections.length) await t.turnOn(did, ...sections);
+
+						const joining =
+							way === 'invite'
+								? t.spaceJoins
+										.invite(ada, act, { did, role })
+										.then(() => t.spaceJoins.accept(joiner, act, { hidden: false }))
+								: way === 'link'
+									? t.spaceJoins
+											.createLink(ada, act, { role })
+											.then(({ token }) => t.spaceJoins.joinByLink(joiner, token, { hidden: false }))
+									: t.spaceJoins
+											.requestToJoin(joiner, act, { hidden: false })
+											.then(() => t.spaceJoins.approve(ada, act, did, role));
+
+						const joined = await joining.then(
+							() => true,
+							() => false
+						);
+
+						expect(joined).toBe(role === 'manager' || sections.includes('performer'));
+						expect((await inAct()).includes(did)).toBe(joined);
+					}
+				),
+				{ numRuns: 25 }
+			);
 		});
 	});
 

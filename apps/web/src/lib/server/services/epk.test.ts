@@ -33,6 +33,8 @@ describe('EpkService', () => {
 
 	beforeEach(async () => {
 		f = await pressKitServices();
+
+		for (const sender of [PROMOTER, FRIEND]) await f.t.turnOn(sender, 'promoter');
 	});
 	afterEach(async () => {
 		await f.t.audit.idle();
@@ -650,6 +652,8 @@ describe('EpkService reads', () => {
 
 	beforeEach(async () => {
 		f = await pressKitServices();
+
+		for (const sender of [PROMOTER, FRIEND]) await f.t.turnOn(sender, 'promoter');
 	});
 	afterEach(async () => {
 		await f.t.audit.idle();

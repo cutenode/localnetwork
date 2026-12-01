@@ -32,8 +32,12 @@ import type { BookingThreadRow } from '../db/schema';
 import { unlessOffline } from '../happyview/offline';
 import { isFresh } from '../notifications/notifier';
 import type { BookingPerformers } from './booking-performers';
+import type { ProfileService } from './profiles';
 import { spaceWriter } from './own-repo';
 import { actorRole } from './requests';
+
+/** What someone without the promoter sections is told when they try to send an inquiry. */
+const INQUIRY_REFUSAL = 'Only promoters send inquiries. Turn on I put on shows in your profile first.';
 
 type EventKind = 'inquiry' | 'message' | 'status';
 
@@ -157,13 +161,15 @@ function announcedShow(uri: string | undefined): BookingShowLinks['announcedShow
 export class BookingService {
 	constructor(
 		private readonly core: Core,
-		private readonly performers: BookingPerformers
+		private readonly performers: BookingPerformers,
+		private readonly profiles: Pick<ProfileService, 'requireSection'>
 	) {}
 
 	/**
 	 * Opens a thread with the act or listed DJ `projectUri` names (BookingPerformers.forInquiry). `plannerShow` is the
 	 * key of the actor's planner show it starts from, which the caller has read back from their planner: the inquiry
-	 * names it only under the actor's own planner space.
+	 * names it only under the actor's own planner space. Only a promoter (their profile has the promoter sections on)
+	 * sends one, whether or not they hold a party's bookings.send: the thread's promoter is always the person.
 	 */
 	async start(input: {
 		actor: Viewer;
@@ -173,6 +179,7 @@ export class BookingService {
 		plannerShow?: string;
 	}): Promise<string> {
 		const { actor } = input;
+		await this.profiles.requireSection(actor.did, 'promoter', INQUIRY_REFUSAL);
 		const performer = await this.performers.forInquiry(input.projectUri, actor.did);
 		const message = input.message.trim();
 

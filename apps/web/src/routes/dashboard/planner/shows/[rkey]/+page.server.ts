@@ -4,6 +4,7 @@ import { parseShow } from '#lib/server/forms/show.ts';
 import { act, all, requireViewer, stringValues } from '#lib/server/http.ts';
 import { plannedPerformers } from '#lib/server/planner-page.ts';
 import type { Slot } from '#lib/server/services/planner.ts';
+import { SectionOffError } from '#lib/server/services/profiles.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals, url }) => {
@@ -22,6 +23,9 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 
 		return { show, isNew, saves, performers, bookings };
 	} catch (cause) {
+		// The planner says how to turn the promoter sections on, where someone without them can't plan.
+		if (cause instanceof SectionOffError) redirect(303, '/dashboard/planner');
+
 		if (cause instanceof UserError) error(cause.status, cause.message);
 		throw cause;
 	}

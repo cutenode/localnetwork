@@ -34,6 +34,7 @@ describe('EventService', () => {
 		vi.useFakeTimers({ toFake: ['Date'] });
 		vi.setSystemTime(new Date('2026-11-13T12:00:00Z'));
 		t = await createTestServices({ admins: [ADMIN] });
+		await t.turnOn(HOST, 'performer');
 		const admin = await t.viewer(ADMIN);
 		host = await t.viewer(HOST);
 		party = await t.parties.start(host, { basics: { name: 'Night Shift' }, avatar: 'keep', publish: true });

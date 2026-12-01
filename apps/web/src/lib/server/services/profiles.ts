@@ -13,9 +13,10 @@ import type {
 	Viewer
 } from '#lib/types.ts';
 import { RecordValidationError, validateRecord } from '../atproto/lexicons';
-import { type Core, UserError } from '../core';
+import { type Core, ForbiddenError, UserError } from '../core';
 import { nowIso } from '../db';
 import { editedLangs, sectionsText } from '../langs';
+import type { Section } from '../forms/profile';
 import type { Upload } from '../forms/project';
 import type { IndexedRepo } from '../happyview/indexed';
 import { AVATAR_TYPES } from '../images';
@@ -23,6 +24,18 @@ import { writeOwn } from './own-repo';
 import { actorRole } from './requests';
 
 const REAUTH = 'Sign in again to save your profile';
+
+/**
+ * Refused because the account's own profile doesn't have a section on: only a DJ (the performer sections) can be an
+ * act's member, and only a promoter can send an inquiry or keep a planner. Pages that offer the action show how to
+ * turn it on instead.
+ */
+export class SectionOffError extends ForbiddenError {
+	constructor(message: string) {
+		super(message);
+		this.name = 'SectionOffError';
+	}
+}
 
 export const profileUri = (did: string) => `at://${did}/${COLLECTION.profile}/self`;
 
@@ -89,6 +102,19 @@ export class ProfileService {
 			: await this.repos.getRecord(did, COLLECTION.profile, 'self', { strict: true });
 
 		return found && this.toView(did, found.uri, found.cid, found.value);
+	}
+
+	/** Whether `did`'s profile has `section` on, as the directory has it, which saving a profile waits for. */
+	async hasSection(did: string, section: Section): Promise<boolean> {
+		return !!(await this.get(did))?.record[section];
+	}
+
+	/** Refuses `did` with `refusal` unless their profile has `section` on (see SectionOffError). */
+	async requireSection(did: string, section: Section, refusal: string): Promise<void> {
+		if (await this.hasSection(did, section)) return;
+		this.core.logger.info('refused: their profile has a section off', { did, section });
+
+		throw new SectionOffError(refusal);
 	}
 
 	/** The profiles the directory has of `dids` it can show, by DID, in as few lookups as it takes. */

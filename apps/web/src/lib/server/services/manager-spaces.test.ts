@@ -28,6 +28,7 @@ describe('ManagerSpaces', () => {
 
 	beforeEach(async () => {
 		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, PROMOTER, OLD, NEW] });
+		await t.turnOn(PROMOTER, 'promoter');
 
 		project = await t.projectAdmin.create({
 			actor: await t.viewer(ADMIN),

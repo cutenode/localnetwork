@@ -22,6 +22,7 @@ describe('SharedSpaces', () => {
 
 	beforeEach(async () => {
 		t = await createTestServices({ admins: [ADMIN] });
+		await t.turnOn(ADA, 'performer');
 	});
 	afterEach(async () => {
 		vi.restoreAllMocks();
@@ -463,6 +464,52 @@ describe('SharedSpaces', () => {
 			expect(await audited('space.create')).toEqual([
 				{ actor: ADA, actorRole: 'member', subject: space, details: { person: ADA, role: 'member' } }
 			]);
+		});
+
+		it('lets only a DJ start one, and starts nothing for anyone else', async () => {
+			await t.turnOn(BO, 'promoter');
+
+			await expect(t.sharedSpaces.createAct(await t.viewer(BO), { slug: 'crew', form: 'duo', basics })).rejects.toThrow(
+				"Only DJs can be an act's members. Turn on I play out as a DJ in your profile first."
+			);
+			expect(await t.performerRegistry.bySlug('crew')).toBeNull();
+		});
+
+		it('makes someone a member only once they are a DJ, whether staff add them or their role changes', async () => {
+			const space = await start();
+			const admin = await t.viewer(ADMIN);
+
+			await expect(t.sharedSpaces.addPerson(admin, space, { did: BO, role: 'member' })).rejects.toThrow(
+				"they haven't turned on I play out as a DJ"
+			);
+			await t.sharedSpaces.addPerson(admin, space, { did: BO, role: 'manager' });
+			await expect(t.sharedSpaces.updatePerson(await t.viewer(ADA), space, BO, { role: 'member' })).rejects.toThrow(
+				"they haven't turned on I play out as a DJ"
+			);
+			expect(person(space, BO)).toMatchObject({ role: 'manager' });
+
+			await t.turnOn(BO, 'performer');
+			await t.sharedSpaces.updatePerson(await t.viewer(ADA), space, BO, { role: 'member' });
+
+			expect(person(space, BO)).toMatchObject({ role: 'member' });
+		});
+
+		it('keeps a member who has since turned the DJ sections off, through changes that leave their role alone', async () => {
+			const space = await start();
+			await t.net.client(ADA).putRecord({
+				collection: COLLECTION.profile,
+				rkey: 'self',
+				record: {
+					$type: COLLECTION.profile,
+					basics: { name: 'Ada' },
+					createdAt: '2026-11-01T00:00:00.000Z',
+					updatedAt: '2026-11-01T00:00:00.000Z'
+				}
+			});
+
+			await t.sharedSpaces.setHidden(await t.viewer(ADA), space, ADA, true);
+
+			expect(person(space, ADA)).toMatchObject({ role: 'member', hidden: true });
 		});
 
 		it('refuses an address another act has, even when two ask at once, and one that is not an address', async () => {

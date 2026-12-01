@@ -31,6 +31,7 @@ const keyOf = (space: string) => space.slice(space.lastIndexOf('/') + 1);
 beforeEach(async () => {
 	t = await createTestServices({ admins: [ADMIN] });
 	const admin = await t.viewer(ADMIN);
+	await t.turnOn(DJ, 'performer');
 	venue = await t.venues.add(admin, { name: 'Tresor', address: { country: 'DE', locality: 'Berlin' } });
 	await t.sharedSpaces.addPerson(admin, venue.space, { did: OWNER, role: 'owner' });
 	await t.sharedSpaces.addPerson(admin, venue.space, { did: BOOKER, role: 'booker' });
