@@ -12,6 +12,7 @@ describe('deleting what the root wrote on your behalf, on a real atproto spaces 
 
 	beforeAll(async () => {
 		net = await TestNetwork.create(['ada', 'neon', 'lee', 'kai'], { admins: ['ada'] });
+		await net.turnOn('lee', 'promoter');
 
 		// Lee and Kai's PDS can't write to spaces, so the root files what they send.
 		for (const name of ['lee', 'kai']) {
