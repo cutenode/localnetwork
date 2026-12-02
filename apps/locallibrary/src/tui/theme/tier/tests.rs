@@ -25,6 +25,28 @@ fn the_environment_says_what_a_terminal_that_did_not_answer_can_draw() {
     assert_eq!(tier(&[("TERM", "vt100")]), Tier::Colors16);
 }
 
+/// The probe's test clears TERMINAL_VARS, so a variable read here and missing there would let the
+/// developer's terminal decide that test again.
+#[test]
+fn terminal_vars_are_every_variable_it_reads_but_term() {
+    let asked = std::cell::RefCell::new(Vec::new());
+    // Terminal.app with an old build reaches every check: no COLORTERM, a version to parse, then
+    // kitty, Windows Terminal and TERM.
+    from_env(|name| {
+        asked.borrow_mut().push(name.to_owned());
+        match name {
+            "TERM_PROGRAM" => Some("Apple_Terminal".to_owned()),
+            "TERM_PROGRAM_VERSION" => Some("1".to_owned()),
+            _ => None,
+        }
+    });
+    let mut read: Vec<String> = asked.into_inner().into_iter().filter(|name| name != "TERM").collect();
+    read.sort();
+    let mut listed: Vec<String> = TERMINAL_VARS.iter().map(|name| (*name).to_owned()).collect();
+    listed.sort();
+    assert_eq!(read, listed);
+}
+
 /// Terminal.app sets no COLORTERM: its build says which macOS it came with.
 #[test]
 fn terminal_app_draws_truecolor_from_macos_26() {
