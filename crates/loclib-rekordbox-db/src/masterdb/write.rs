@@ -41,6 +41,11 @@
 //! before the swap, and each track whose cues it wrote has its `djmdCue` rows and its `contentCue`
 //! list agreeing after it. What an edit does through [`Edit::conn`] is checked only that far.
 //!
+//! A track's analysis files in rekordbox's `share` folder are written with the same write
+//! ([`Edit::replace_analysis_file`]): each is backed up beside `master.db`'s backup, its new bytes
+//! put beside it, its `contentFile` row given the new hash and size in the same transaction, and the
+//! new files renamed in once `master.db` has been swapped in (see the `share` module).
+//!
 //! Undo moves forward: each edit answers what it replaced ([`CuesBefore`], [`TrackBefore`]), which
 //! a later write puts back as a new change, with new stamps. Restoring a backup whole would take
 //! `localUpdateCount` back, so it's only for a damaged file.
@@ -60,9 +65,13 @@ use crate::onelibrary::cipher::{self, Codec};
 use crate::{Error, Refusal, Result};
 
 mod cues;
+mod share;
+#[cfg(any(test, feature = "test-util"))]
+pub use share::FAIL_RENAMES;
 mod sync;
 
 pub use cues::{CueEntry, CuesBefore, cue_list_mismatches, cue_rows_at};
+pub use share::FileBefore;
 pub use sync::sync_on;
 
 /// The rekordbox versions a write lays the collection out for: 7.2.18, watched setting a hot cue
@@ -193,6 +202,10 @@ pub struct Written<T> {
 pub fn write<T>(target: &Target, edit: impl FnOnce(&mut Edit<'_>) -> Result<T>) -> Result<Written<T>> {
     #[cfg(test)]
     tests::not_rekordboxs_own(&target.master_db);
+    // Core's and the app's tests write through here too, where the line above isn't built.
+    if super::under_test() {
+        super::refuse_unnamed(&target.master_db, &super::own_collections());
+    }
     let master = target.master_db.as_path();
     closed(target)?;
     alone(master)?;
@@ -210,6 +223,8 @@ pub fn write<T>(target: &Target, edit: impl FnOnce(&mut Edit<'_>) -> Result<T>) 
         None => crate::scratch::folder()?,
     };
     let backup = Removed(backup(master, &target.backups, &before)?);
+    // Analysis files the edit replaces are backed up in a folder named after master.db's backup.
+    let share_backup = share::RemovedDir::new(PathBuf::from(format!("{}.share", backup.0.display())));
 
     // The backup read back is the working copy: what's edited is what was backed up.
     let (db, salt) = open_copy(&backup.0, &target.key, &work, true)?;
@@ -227,6 +242,11 @@ pub fn write<T>(target: &Target, edit: impl FnOnce(&mut Edit<'_>) -> Result<T>) 
         return Err(Error::Refused(Refusal::CloudSync(why)));
     }
     unchanged(master, &before)?;
+    // An earlier write stopped after swapping master.db in, before its analysis files were in:
+    // finished (or cleared) before this one.
+    let share = super::share_dir(master);
+    let pending = beside(master, "locallibrary-pending");
+    share::resume(conn, &pending, &share, || closed(target).and_then(|()| alone(master)))?;
 
     // Rows already pointing nowhere (rekordbox leaves some) aren't this write's to answer for.
     let pointing_nowhere = dangling(conn).map_err(at)?;
@@ -234,10 +254,11 @@ pub fn write<T>(target: &Target, edit: impl FnOnce(&mut Edit<'_>) -> Result<T>) 
     let changes = |c: &Connection| c.query_row("SELECT total_changes()", [], |r| r.get::<_, i64>(0));
     let changed_before = changes(conn).map_err(at)?;
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate).map_err(at)?;
-    let mut e = Edit::new(&tx, &backup.0)?;
+    let mut e = Edit::new(&tx, &backup.0, &share, &share_backup.0, &pending)?;
     let value = edit(&mut e)?;
     let count = e.finish()?;
     let (touched, cue_tracks) = (std::mem::take(&mut e.touched), std::mem::take(&mut e.cue_tracks));
+    let (replaced, listed) = (std::mem::take(&mut e.replaced), e.listed.take());
     drop(e);
     tx.commit().map_err(at)?;
     // An edit that changed nothing is no write: the backup goes with the working copy.
@@ -245,6 +266,7 @@ pub fn write<T>(target: &Target, edit: impl FnOnce(&mut Edit<'_>) -> Result<T>) 
         return Ok(Written { value, backup: None, count });
     }
     check(conn, count, &pointing_nowhere, &touched, &cue_tracks)
+        .and_then(|()| share::check(conn, &replaced))
         .map_err(|why| Error::Refused(Refusal::Odd(format!("the edited copy {why}"))))?;
     // A plain collection's working copy has a WAL: everything goes into the file that's copied.
     conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())).map_err(at)?;
@@ -269,19 +291,28 @@ pub fn write<T>(target: &Target, edit: impl FnOnce(&mut Edit<'_>) -> Result<T>) 
     }
     read_back(&new.0, &target.key, work.path(), count.1, &plain, codec.is_some())?;
 
-    // The hash takes longest, so it goes before the checks that rekordbox is still closed, which
+    // The hashes take longest, so they go before the checks that rekordbox is still closed, which
     // go right before the rename.
     unchanged(master, &before)?;
+    share::unchanged(&replaced)?;
     closed(target)?;
     alone(master)?;
-    // From here the backup stays, whatever happens to the rename.
+    // From here the backups stay, whatever happens to the rename, and so do the analysis files'
+    // new bytes and the list of them: should master.db be the new one after all, the next write
+    // renames them in, and otherwise it clears them.
     let backup = backup.keep();
+    let share_backup = share_backup.keep();
+    if let Some(listed) = listed {
+        listed.keep();
+    }
     if let Err(source) = rename(&new.0, master) {
         let new = new.keep();
+        share::keep(replaced);
         return Err(Error::SwapFailed { master_db: master.to_path_buf(), new, backup, source });
     }
     new.keep();
     sync_dir(master);
+    share::swap_in(replaced, &pending, &backup, &share_backup, count)?;
     if closed(target).and_then(|()| alone(master)).is_err() {
         return Err(Error::OpenedDuringSwap(backup));
     }
@@ -744,10 +775,26 @@ pub struct Edit<'c> {
     /// Tracks whose rows were changed, and those whose cue lists were.
     touched: FxHashSet<String>,
     cue_tracks: FxHashSet<String>,
+    /// rekordbox's `share` folder, and where the analysis files replaced there are backed up.
+    share: &'c Path,
+    share_backup: &'c Path,
+    /// The analysis files replaced, waiting to be renamed in, and the tracks they're of.
+    replaced: Vec<share::Replaced>,
+    analysed: Vec<String>,
+    /// Where the files replaced are listed until they're in ([`share::Pending`]), and that list,
+    /// once there is one.
+    pending: &'c Path,
+    listed: Option<Removed>,
 }
 
 impl<'c> Edit<'c> {
-    fn new(conn: &'c Connection, path: &'c Path) -> Result<Edit<'c>> {
+    fn new(
+        conn: &'c Connection,
+        path: &'c Path,
+        share: &'c Path,
+        share_backup: &'c Path,
+        pending: &'c Path,
+    ) -> Result<Edit<'c>> {
         let sql = |e: rusqlite::Error| Error::parse(path, e);
         let Some(was) = Stamp::count(conn).map_err(sql)? else {
             let why = "its agentRegistry has no single localUpdateCount, which rekordbox counts every change with";
@@ -764,6 +811,12 @@ impl<'c> Edit<'c> {
             now,
             touched: FxHashSet::default(),
             cue_tracks: FxHashSet::default(),
+            share,
+            share_backup,
+            replaced: Vec::new(),
+            analysed: Vec::new(),
+            pending,
+            listed: None,
         })
     }
 
@@ -790,6 +843,7 @@ impl<'c> Edit<'c> {
     /// a stamp is raised to it). A count kept as text in `str_1` is raised there too. Answers it
     /// before and after.
     fn finish(&mut self) -> Result<(i64, i64)> {
+        self.bump_analysed()?;
         let count = self.stamp.next - 1;
         if count != self.stamp.was {
             self.conn
@@ -856,22 +910,7 @@ impl<'c> Edit<'c> {
     /// [`Edit::update_track`], whatever the values ([`Edit::restore_track`] puts back what was
     /// stored, a `KeyID` with no row included).
     fn set_track(&mut self, id: &str, values: &[(&str, Value)]) -> Result<TrackBefore> {
-        self.track_uuid(id)?;
-        let mut seen = FxHashSet::default();
-        for (name, _) in values {
-            let lower = name.to_lowercase();
-            if !SETTABLE.contains(&lower.as_str()) || !seen.insert(lower) {
-                return Err(Error::Invalid(format!("djmdContent.{name} can't be set here")));
-            }
-        }
-        let mut before = Vec::with_capacity(values.len());
-        for (name, _) in values {
-            let v: Value = self
-                .conn
-                .query_row(&format!("SELECT \"{name}\" FROM djmdContent WHERE ID = ?1"), [id], |r| r.get(0))
-                .map_err(|e| self.sql(e))?;
-            before.push((name.to_string(), cues::to_json(&v)?));
-        }
+        let before = self.track_values(id, &values.iter().map(|(n, _)| *n).collect::<Vec<_>>())?;
         let stamp = self.stamp();
         let sets: String = values.iter().map(|(n, _)| format!("\"{n}\" = ?, ")).collect();
         let sql = format!("UPDATE djmdContent SET {sets}rb_local_usn = ?, updated_at = ? WHERE ID = ?");
@@ -879,7 +918,27 @@ impl<'c> Edit<'c> {
         params.extend([Value::Integer(stamp), Value::Text(self.now.clone()), Value::Text(id.to_string())]);
         self.conn.execute(&sql, rusqlite::params_from_iter(params)).map_err(|e| self.sql(e))?;
         self.touched.insert(id.to_string());
-        Ok(TrackBefore { track_id: id.to_string(), values: before })
+        Ok(before)
+    }
+
+    /// What the track `id` holds in `columns` of those [`Edit::update_track`] sets, each once, as
+    /// [`TrackBefore`] holds them.
+    pub fn track_values(&self, id: &str, columns: &[&str]) -> Result<TrackBefore> {
+        self.track_uuid(id)?;
+        let mut seen = FxHashSet::default();
+        let mut values = Vec::with_capacity(columns.len());
+        for name in columns {
+            let lower = name.to_lowercase();
+            if !SETTABLE.contains(&lower.as_str()) || !seen.insert(lower) {
+                return Err(Error::Invalid(format!("djmdContent.{name} can't be set here")));
+            }
+            let v: Value = self
+                .conn
+                .query_row(&format!("SELECT \"{name}\" FROM djmdContent WHERE ID = ?1"), [id], |r| r.get(0))
+                .map_err(|e| self.sql(e))?;
+            values.push((name.to_string(), cues::to_json(&v)?));
+        }
+        Ok(TrackBefore { track_id: id.to_string(), values })
     }
 }
 

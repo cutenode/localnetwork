@@ -7,7 +7,7 @@ use loclib_model::analysis::{Cue, hot_cue_palette};
 
 use super::*;
 use crate::masterdb::{DEFAULT_KEY, open};
-use crate::test_util::{Fixture, UPDATE_COUNT, codec, scratch_db, writable};
+use crate::test_util::{ANALYSIS_DIR, Fixture, UPDATE_COUNT, analysed, codec, scratch_db, writable};
 
 thread_local! {
     /// Run on the new file just before it's read back.
@@ -1420,4 +1420,936 @@ fn a_loop_made_active_and_a_colour_changed_stay_in_their_rows() {
     assert_eq!(differ(&before["c3"], &after["c3"]), ["ActiveLoop", "updated_at"]);
     assert_eq!(differ(&before["c1"], &after["c1"]), ["ColorTableIndex", "updated_at"]);
     assert_eq!((get("c3", "ActiveLoop"), get("c1", "ColorTableIndex")), (1.into(), 5.into()));
+}
+
+/// [`analysed`], encrypted, with [`TRACK`]'s `.DAT` and `.EXT` in the share folder; and that
+/// folder.
+fn analysed_lib() -> (Lib, PathBuf) {
+    let lib = Lib::new(&analysed(&[("DAT", b"dat"), ("EXT", b"ext")]), false);
+    let dir = lib.target.master_db.parent().unwrap().join("share").join(ANALYSIS_DIR);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("ANLZ0000.DAT"), b"dat").unwrap();
+    std::fs::write(dir.join("ANLZ0000.EXT"), b"ext").unwrap();
+    (lib, dir)
+}
+
+/// The files in `dir`, by name, with what they hold.
+fn files_in(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut out: Vec<(String, Vec<u8>)> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap())
+        .map(|e| (e.file_name().to_string_lossy().into_owned(), std::fs::read(e.path()).unwrap_or_default()))
+        .collect();
+    out.sort();
+    out
+}
+
+fn named(files: &[(&str, &[u8])]) -> Vec<(String, Vec<u8>)> {
+    files.iter().map(|(n, b)| (n.to_string(), b.to_vec())).collect()
+}
+
+#[test]
+fn analysis_files_are_backed_up_replaced_and_listed() {
+    let (lib, dir) = analysed_lib();
+    let written = write(&lib.target, |e| {
+        assert_eq!(e.read_analysis_file(TRACK, "ext")?, Some(b"ext".to_vec()));
+        assert_eq!(e.read_analysis_file(TRACK, "2EX")?, None);
+        let ext = e.replace_analysis_file(TRACK, "EXT", b"new ext")?;
+        let dat = e.replace_analysis_file(TRACK, "DAT", b"dat")?;
+        Ok((ext, dat))
+    })
+    .unwrap();
+    let (ext, dat) = written.value;
+    // A file holding the bytes already isn't replaced.
+    assert_eq!(dat, None);
+    let ext = ext.unwrap();
+    assert_eq!(ext.path, "/PIONEER/USBANLZ/P016/0000875E/ANLZ0000.EXT");
+    assert_eq!(ext.md5, share::md5_hex(b"ext"));
+    // The backup sits beside master.db's, holding what the file held.
+    assert_eq!(ext.backup, PathBuf::from(format!("{}.share{}", written.backup.unwrap().display(), ext.path)));
+    assert_eq!(std::fs::read(&ext.backup).unwrap(), b"ext");
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"new ext")]));
+
+    // The file's row has its new hash and size, then the track is stamped, its AnalysisUpdated up
+    // by one; the counter ends at the last stamp.
+    assert_eq!(written.count, (UPDATE_COUNT, UPDATE_COUNT + 2));
+    let row = lib.query::<String>("SELECT Hash || ' ' || Size || ' ' || rb_local_usn FROM contentFile WHERE ID = 'f2'");
+    assert_eq!(row, format!("{} 7 {}", share::md5_hex(b"new ext"), UPDATE_COUNT + 1));
+    assert_eq!(lib.query::<i64>("SELECT rb_local_usn FROM contentFile WHERE ID = 'f1'"), 74001);
+    let track = format!("SELECT AnalysisUpdated || ' ' || rb_local_usn FROM djmdContent WHERE ID = '{TRACK}'");
+    assert_eq!(lib.query::<String>(&track), format!("2 {}", UPDATE_COUNT + 2));
+    // The reader doesn't take the file to be still syncing.
+    let c = open(&lib.target.master_db, DEFAULT_KEY).unwrap();
+    assert!(!c.still_syncing(&ext.path));
+
+    // Undo puts the old bytes back as a new change.
+    let undone = write(&lib.target, |e| e.restore_analysis_file(&ext)).unwrap();
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext")]));
+    assert_eq!(undone.count, (UPDATE_COUNT + 2, UPDATE_COUNT + 4));
+    assert_eq!(lib.query::<String>(&track), format!("3 {}", UPDATE_COUNT + 4));
+    let hash = lib.query::<String>("SELECT Hash FROM contentFile WHERE ID = 'f2'");
+    assert_eq!(hash, share::md5_hex(b"ext"));
+    assert_eq!(std::fs::read(&undone.value.unwrap().backup).unwrap(), b"new ext");
+}
+
+/// A write refused at the last moment leaves the files as they were, and nothing beside them or
+/// in the backups.
+#[test]
+fn a_refused_write_leaves_the_files() {
+    fn starts_later() -> Option<Running> {
+        Some(Running { rekordbox: SHARE_CALLS.fetch_add(1, Ordering::SeqCst) > 0, agent: false })
+    }
+    static SHARE_CALLS: AtomicUsize = AtomicUsize::new(0);
+    let (mut lib, dir) = analysed_lib();
+    lib.target.running = starts_later;
+    let before = lib.bytes();
+    let e = write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"new")).unwrap_err();
+    assert!(matches!(e, Error::Refused(Refusal::RekordboxRunning)), "{e}");
+    assert_eq!(lib.bytes(), before);
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext")]));
+    assert_eq!(std::fs::read_dir(&lib.target.backups).unwrap().count(), 0);
+    assert!(!lib.target.master_db.with_file_name("master.db.locallibrary-pending").exists());
+}
+
+/// A file changed underneath (rekordbox analysed it again) stops the swap, and the change stays.
+#[test]
+fn a_file_changed_underneath_is_kept() {
+    let (lib, dir) = analysed_lib();
+    let before = lib.bytes();
+    let e = write(&lib.target, |e| {
+        let replaced = e.replace_analysis_file(TRACK, "EXT", b"new");
+        std::fs::write(dir.join("ANLZ0000.EXT"), b"rekordbox's").unwrap();
+        replaced
+    })
+    .unwrap_err();
+    assert!(matches!(e, Error::Refused(Refusal::Changed)), "{e}");
+    assert_eq!(lib.bytes(), before);
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"rekordbox's")]));
+    assert_eq!(std::fs::read_dir(&lib.target.backups).unwrap().count(), 0);
+}
+
+/// Only a track's own analysis files, that are there and listed as rekordbox lists them, are
+/// replaced.
+#[test]
+fn analysis_files_that_cant_be_replaced() {
+    let (lib, dir) = analysed_lib();
+    std::fs::write(dir.join("ANLZ0000.3EX"), b"3ex").unwrap();
+    let before = lib.bytes();
+    let invalid: &[(&str, &str)] = &[
+        // No analysis path: rekordbox hasn't analysed it.
+        ("205356547", "DAT"),
+        // Not a file replaced here.
+        (TRACK, "3EX"),
+        (TRACK, "../x"),
+        // Not there.
+        (TRACK, "2EX"),
+    ];
+    for (track, ext) in invalid {
+        let e = write(&lib.target, |e| e.replace_analysis_file(track, ext, b"x")).unwrap_err();
+        assert!(matches!(e, Error::Invalid(_)), "{track} {ext}: {e}");
+    }
+    let e = write(&lib.target, |e| {
+        e.replace_analysis_file(TRACK, "EXT", b"x")?;
+        e.replace_analysis_file(TRACK, "ext", b"y")
+    })
+    .unwrap_err();
+    assert!(matches!(e, Error::Invalid(_)), "twice: {e}");
+    // A file without its contentFile row.
+    let e = write(&lib.target, |e| {
+        e.conn().execute("DELETE FROM contentFile WHERE ID = 'f2'", []).unwrap();
+        e.replace_analysis_file(TRACK, "EXT", b"x")
+    })
+    .unwrap_err();
+    assert!(matches!(e, Error::Refused(Refusal::Odd(_))), "{e}");
+    // A .3EX there isn't replaced, whatever it holds.
+    let e = write(&lib.target, |e| e.replace_analysis_file(TRACK, "3EX", b"x")).unwrap_err();
+    assert!(e.to_string().contains("isn't an analysis file"), "{e}");
+    // A path out of the share folder's PIONEER/USBANLZ, or not a .DAT, though its row lists it as
+    // rekordbox lists one: a file there is left as it is.
+    let artwork = lib.target.master_db.parent().unwrap().join("share/PIONEER/Artwork/0000875E");
+    std::fs::create_dir_all(&artwork).unwrap();
+    std::fs::write(artwork.join("ANLZ0000.DAT"), b"dat").unwrap();
+    for path in [
+        "/PIONEER/USBANLZ/../../x.DAT",
+        "/PIONEER/USBANLZ/../USBANLZ/P016/0000875E/ANLZ0000.DAT",
+        "/PIONEER/Artwork/0000875E/ANLZ0000.DAT",
+        "/PIONEER/USBANLZ/P016/0000875E/ANLZ0000.EXT",
+    ] {
+        let e = write(&lib.target, |e| {
+            let sql = format!(
+                "UPDATE djmdContent SET AnalysisDataPath = '{path}' WHERE ID = '{TRACK}';
+                 UPDATE contentFile SET Path = '{path}' WHERE ID = 'f1';"
+            );
+            e.conn().execute_batch(&sql).unwrap();
+            e.replace_analysis_file(TRACK, "DAT", b"x")
+        })
+        .unwrap_err();
+        let outside = matches!(&e, Error::Refused(Refusal::Odd(why)) if why.contains("isn't a .DAT in the share"));
+        assert!(outside, "{path}: {e}");
+    }
+    assert_eq!(std::fs::read(artwork.join("ANLZ0000.DAT")).unwrap(), b"dat");
+    assert_eq!(lib.bytes(), before);
+    let files = [("ANLZ0000.3EX", &b"3ex"[..]), ("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext")];
+    assert_eq!(files_in(&dir), named(&files));
+    assert_eq!(std::fs::read_dir(&lib.target.backups).unwrap().count(), 0);
+}
+
+/// Undo puts back only a backup from the collection's own backups folder, into the file it was
+/// taken from: not after rekordbox has analysed the track again into other files.
+#[test]
+fn undo_takes_only_its_own_backups_into_the_same_file() {
+    let (lib, dir) = analysed_lib();
+    let ext = write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"new ext")).unwrap().value.unwrap();
+    let before = lib.bytes();
+
+    let elsewhere = lib.target.master_db.parent().unwrap().join("elsewhere.EXT");
+    std::fs::write(&elsewhere, b"ext").unwrap();
+    let forged = FileBefore { backup: elsewhere, ..ext.clone() };
+    let e = write(&lib.target, |e| e.restore_analysis_file(&forged)).unwrap_err();
+    assert!(matches!(e, Error::Invalid(_)), "{e}");
+
+    let moved = format!(
+        "UPDATE djmdContent SET AnalysisDataPath = '/PIONEER/USBANLZ/P099/X/ANLZ0000.DAT' WHERE ID = '{TRACK}'"
+    );
+    let e = write(&lib.target, |e| {
+        e.conn().execute(&moved, []).unwrap();
+        e.restore_analysis_file(&ext)
+    })
+    .unwrap_err();
+    assert!(matches!(e, Error::Invalid(_)), "{e}");
+
+    // A backup that no longer holds what was backed up.
+    std::fs::write(&ext.backup, b"not ext").unwrap();
+    let e = write(&lib.target, |e| e.restore_analysis_file(&ext)).unwrap_err();
+    assert!(matches!(e, Error::Invalid(_)), "{e}");
+
+    assert_eq!(lib.bytes(), before);
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"new ext")]));
+}
+
+/// What isn't a plain file in the share folder where a track's analysis file goes, or can't be
+/// looked at, is refused, and left as it is.
+#[cfg(unix)]
+#[test]
+fn analysis_files_that_arent_plain_files_in_the_share_folder() {
+    let (lib, dir) = analysed_lib();
+    let before = lib.bytes();
+    let odd = |e: Error| assert!(matches!(e, Error::Refused(Refusal::Odd(_))), "{e}");
+    // A folder where a file would be.
+    std::fs::create_dir(dir.join("ANLZ0000.2EX")).unwrap();
+    odd(write(&lib.target, |e| e.read_analysis_file(TRACK, "2EX")).unwrap_err());
+    odd(write(&lib.target, |e| e.replace_analysis_file(TRACK, "2EX", b"x")).unwrap_err());
+
+    // A file reached through a link out of the share folder.
+    let usbanlz = lib.target.master_db.parent().unwrap().join("share/PIONEER/USBANLZ");
+    let elsewhere = lib.dir.path().join("P016");
+    std::fs::rename(usbanlz.join("P016"), &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, usbanlz.join("P016")).unwrap();
+    odd(write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"x")).unwrap_err());
+    assert_eq!(std::fs::read(elsewhere.join("0000875E/ANLZ0000.EXT")).unwrap(), b"ext");
+
+    // A file where a folder would be: the path can't be looked at.
+    std::fs::remove_file(usbanlz.join("P016")).unwrap();
+    std::fs::write(usbanlz.join("P016"), b"").unwrap();
+    let io = |e: Error| assert!(matches!(e, Error::Io { .. }), "{e}");
+    io(write(&lib.target, |e| e.read_analysis_file(TRACK, "EXT")).unwrap_err());
+    io(write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"x")).unwrap_err());
+    assert_eq!(lib.bytes(), before);
+    assert_eq!(std::fs::read_dir(&lib.target.backups).unwrap().count(), 0);
+}
+
+/// An edited copy whose `contentFile` row disagrees with the file written, or a new file that
+/// doesn't read back, refuses the write: the files stay, and nothing is left beside them.
+#[test]
+fn files_that_dont_agree_with_their_rows_are_refused() {
+    let (lib, dir) = analysed_lib();
+    let before = lib.bytes();
+    let e = write(&lib.target, |e| {
+        let replaced = e.replace_analysis_file(TRACK, "EXT", b"new ext");
+        e.conn().execute("UPDATE contentFile SET Size = 1 WHERE ID = 'f2'", []).unwrap();
+        replaced
+    })
+    .unwrap_err();
+    assert!(e.to_string().contains("contentFile row disagreeing"), "{e}");
+    let e = write(&lib.target, |e| {
+        let replaced = e.replace_analysis_file(TRACK, "EXT", b"new ext");
+        std::fs::write(dir.join("ANLZ0000.EXT.locallibrary-new"), b"other").unwrap();
+        replaced
+    })
+    .unwrap_err();
+    assert!(e.to_string().contains("doesn't read back"), "{e}");
+    assert_eq!(lib.bytes(), before);
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext")]));
+    assert!(!lib.target.master_db.with_file_name("master.db.locallibrary-pending").exists());
+}
+
+/// A collection without `contentFile` (as an older rekordbox's) has its files replaced without
+/// rows to give their hashes.
+#[test]
+fn files_are_replaced_in_a_collection_without_their_rows() {
+    let (lib, dir) = analysed_lib();
+    let written = write(&lib.target, |e| {
+        e.conn().execute_batch("DROP TABLE contentFile").unwrap();
+        e.replace_analysis_file(TRACK, "EXT", b"new ext")
+    })
+    .unwrap();
+    assert!(written.value.is_some());
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"new ext")]));
+    let track = format!("SELECT AnalysisUpdated FROM djmdContent WHERE ID = '{TRACK}'");
+    assert_eq!(lib.query::<String>(&track), "2");
+}
+
+/// A new file left beside one (by a crash, or another write) refuses the write, and stays.
+#[test]
+fn a_new_file_there_already_is_left_alone() {
+    let (lib, dir) = analysed_lib();
+    let before = lib.bytes();
+    std::fs::write(dir.join("ANLZ0000.EXT.locallibrary-new"), b"theirs").unwrap();
+    let e = write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"new")).unwrap_err();
+    let said = matches!(&e, Error::Refused(Refusal::Odd(why)) if why.contains("no write of locallibrary's lists it"));
+    assert!(said, "{e}");
+    assert_eq!(lib.bytes(), before);
+    assert_eq!(
+        files_in(&dir),
+        named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext"), ("ANLZ0000.EXT.locallibrary-new", b"theirs")])
+    );
+    assert_eq!(std::fs::read_dir(&lib.target.backups).unwrap().count(), 0);
+}
+
+/// Each file is listed beside master.db before its new bytes are written, so a write stopped in
+/// between leaves only a list, which the next write clears.
+#[test]
+fn a_file_is_listed_before_its_new_bytes_are_written() {
+    thread_local! {
+        static SEEN: std::cell::RefCell<Option<(String, bool)>> = const { std::cell::RefCell::new(None) };
+    }
+    fn look(new: &Path) {
+        let share = new.ancestors().find(|d| d.ends_with("share")).unwrap();
+        let list = std::fs::read_to_string(share.with_file_name("master.db.locallibrary-pending")).unwrap_or_default();
+        SEEN.set(Some((list, new.exists())));
+    }
+    let (lib, dir) = analysed_lib();
+    share::BEFORE_NEW.set(Some(look));
+    let written = write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"new ext"));
+    share::BEFORE_NEW.set(None);
+    written.unwrap();
+    let (list, written_already) = SEEN.take().unwrap();
+    assert!(list.contains("ANLZ0000.EXT") && !written_already, "{list}");
+
+    // Stopped right there: the list, and no new bytes. master.db never had them, so they go.
+    let listed = lib.target.master_db.with_file_name("master.db.locallibrary-pending");
+    let (path, old) = (format!("/{ANALYSIS_DIR}/ANLZ0000.DAT"), share::md5_hex(b"dat"));
+    let entry = serde_json::json!({ "files": [{ "track_id": TRACK, "path": path, "old_md5": old, "md5": "beef" }] });
+    std::fs::write(&listed, entry.to_string()).unwrap();
+    write(&lib.target, |_| Ok(())).unwrap();
+    assert!(!listed.exists());
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"new ext")]));
+}
+
+/// The next write finishes a stopped one only while rekordbox is still closed, checked right
+/// before it renames anything.
+#[test]
+fn a_stopped_write_is_finished_only_while_rekordbox_is_closed() {
+    fn starts_later() -> Option<Running> {
+        Some(Running { rekordbox: RESUME_CALLS.fetch_add(1, Ordering::SeqCst) > 0, agent: false })
+    }
+    static RESUME_CALLS: AtomicUsize = AtomicUsize::new(0);
+    let (mut lib, dir) = analysed_lib();
+    share::FAIL_RENAMES.set(true);
+    let result = write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"new ext"));
+    share::FAIL_RENAMES.set(false);
+    assert!(matches!(result, Err(Error::PartlyWritten { .. })));
+    lib.target.running = starts_later;
+    let before = lib.bytes();
+    let e = write(&lib.target, |e| e.replace_analysis_file(TRACK, "DAT", b"new dat")).unwrap_err();
+    assert!(matches!(e, Error::Refused(Refusal::RekordboxRunning)), "{e}");
+    assert_eq!(lib.bytes(), before);
+    let left = [("ANLZ0000.DAT", &b"dat"[..]), ("ANLZ0000.EXT", b"ext"), ("ANLZ0000.EXT.locallibrary-new", b"new ext")];
+    assert_eq!(files_in(&dir), named(&left));
+    assert!(lib.target.master_db.with_file_name("master.db.locallibrary-pending").is_file());
+}
+
+/// A file that can't be renamed in once master.db has been swapped in fails the write saying
+/// master.db was written: its new bytes stay beside it, listed beside master.db, and master.db's
+/// backup and the files' backups are kept. The next write puts the file in before its own edit.
+#[test]
+fn a_file_that_cant_be_swapped_in_is_put_in_by_the_next_write() {
+    let (lib, dir) = analysed_lib();
+    share::FAIL_RENAMES.set(true);
+    let result = write(&lib.target, |e| {
+        e.replace_analysis_file(TRACK, "EXT", b"new ext")?;
+        e.replace_analysis_file(TRACK, "DAT", b"new dat")
+    });
+    share::FAIL_RENAMES.set(false);
+    let e = result.unwrap_err();
+    let Error::PartlyWritten { backup, share_backup, pending, .. } = &e else { panic!("{e}") };
+    assert!(e.to_string().contains("was written"), "{e}");
+    assert_eq!(pending, &[dir.join("ANLZ0000.EXT"), dir.join("ANLZ0000.DAT")]);
+    assert_eq!(std::fs::read(share_backup.join(ANALYSIS_DIR).join("ANLZ0000.EXT")).unwrap(), b"ext");
+    assert!(backup.is_file());
+    assert_eq!(
+        files_in(&dir),
+        named(&[
+            ("ANLZ0000.DAT", b"dat"),
+            ("ANLZ0000.DAT.locallibrary-new", b"new dat"),
+            ("ANLZ0000.EXT", b"ext"),
+            ("ANLZ0000.EXT.locallibrary-new", b"new ext"),
+        ])
+    );
+    let listed = lib.target.master_db.with_file_name("master.db.locallibrary-pending");
+    assert!(listed.is_file());
+
+    // The next write, of anything, puts them in first.
+    write(&lib.target, |e| e.replace_analysis_file(TRACK, "DAT", b"newer dat")).unwrap();
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"newer dat"), ("ANLZ0000.EXT", b"new ext")]));
+    assert!(!listed.exists());
+}
+
+/// A file changed after its write stopped short (master.db in, the file not) has no copy of what
+/// it holds now: the next write refuses to rename the new bytes over it, and leaves it all.
+#[test]
+fn a_file_changed_before_the_next_write_puts_it_in_is_kept() {
+    let (lib, dir) = analysed_lib();
+    share::FAIL_RENAMES.set(true);
+    let result = write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"new ext"));
+    share::FAIL_RENAMES.set(false);
+    assert!(matches!(result, Err(Error::PartlyWritten { .. })));
+    std::fs::write(dir.join("ANLZ0000.EXT"), b"theirs").unwrap();
+    let before = lib.bytes();
+    let e = write(&lib.target, |e| e.replace_analysis_file(TRACK, "DAT", b"new dat")).unwrap_err();
+    assert!(matches!(&e, Error::Refused(Refusal::Odd(why)) if why.contains("don't agree")), "{e}");
+    assert_eq!(lib.bytes(), before);
+    assert_eq!(
+        files_in(&dir),
+        named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"theirs"), ("ANLZ0000.EXT.locallibrary-new", b"new ext")])
+    );
+    assert!(lib.target.master_db.with_file_name("master.db.locallibrary-pending").is_file());
+}
+
+/// Two files replaced in one write stamp the track once: `AnalysisUpdated` up by one, and the
+/// track's stamp the write's last.
+#[test]
+fn files_replaced_together_count_as_one_analysis() {
+    let (lib, _dir) = analysed_lib();
+    let written = write(&lib.target, |e| {
+        e.replace_analysis_file(TRACK, "EXT", b"new ext")?;
+        e.replace_analysis_file(TRACK, "DAT", b"new dat")
+    })
+    .unwrap();
+    assert_eq!(written.count, (UPDATE_COUNT, UPDATE_COUNT + 3));
+    let track = format!("SELECT AnalysisUpdated || ' ' || rb_local_usn FROM djmdContent WHERE ID = '{TRACK}'");
+    assert_eq!(lib.query::<String>(&track), format!("2 {}", UPDATE_COUNT + 3));
+}
+
+/// A test's write to rekordbox's own collection panics before anything is read or written,
+/// in core's and the app's tests too, which go around this crate's own check.
+#[test]
+fn a_test_never_writes_rekordboxs_own_collection() {
+    let lib = Lib::new(&writable(), false);
+    let pioneer = lib.dir.path().join("Pioneer");
+    let own = crate::masterdb::Place { master_db: lib.target.master_db.clone(), pioneer };
+    crate::masterdb::tests::PLACES.set(Some(vec![own]));
+    // SAFETY: nextest runs each test in a process of its own.
+    unsafe { std::env::remove_var(crate::masterdb::PATH_ENV) };
+    let before = lib.bytes();
+    let wrote = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write(&lib.target, |_| Ok(()))));
+    assert!(wrote.is_err());
+    assert_eq!(lib.bytes(), before);
+    assert!(!lib.target.backups.exists());
+}
+
+/// master.db that can't be renamed over keeps the analysis files' new bytes beside them and their
+/// list, with both backups, since master.db may be the new one after all: the next write, finding
+/// master.db the old one, clears them before its own edit.
+#[test]
+fn a_master_db_that_cant_be_swapped_keeps_the_files_for_the_next_write() {
+    let (lib, dir) = analysed_lib();
+    let before = lib.bytes();
+    SWAP_FAILS.set(true);
+    let e = write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"new ext")).unwrap_err();
+    SWAP_FAILS.set(false);
+    let Error::SwapFailed { backup, .. } = &e else { panic!("{e}") };
+    assert_eq!(lib.bytes(), before);
+    assert!(PathBuf::from(format!("{}.share", backup.display())).join(ANALYSIS_DIR).join("ANLZ0000.EXT").is_file());
+    let listed = lib.target.master_db.with_file_name("master.db.locallibrary-pending");
+    assert!(listed.is_file());
+    assert_eq!(
+        files_in(&dir),
+        named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext"), ("ANLZ0000.EXT.locallibrary-new", b"new ext")])
+    );
+
+    // master.db is still the old one: the next write clears them, then makes its own edit.
+    write(&lib.target, |e| e.replace_analysis_file(TRACK, "DAT", b"new dat")).unwrap();
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"new dat"), ("ANLZ0000.EXT", b"ext")]));
+    assert!(!listed.exists());
+}
+
+/// What a write killed before its swap leaves (new files beside the old ones, and their list) is
+/// cleared by the next one, master.db never having listed them; a list that neither master.db
+/// nor the files agree with refuses writes until someone looks.
+#[test]
+fn what_a_killed_write_left_is_cleared_or_refused() {
+    let (lib, dir) = analysed_lib();
+    let listed = lib.target.master_db.with_file_name("master.db.locallibrary-pending");
+    let left = |md5: &str| {
+        std::fs::write(dir.join("ANLZ0000.EXT.locallibrary-new"), b"new ext").unwrap();
+        let (path, old) = (format!("/{ANALYSIS_DIR}/ANLZ0000.EXT"), share::md5_hex(b"ext"));
+        let entry = serde_json::json!({ "files": [{ "track_id": TRACK, "path": path, "old_md5": old, "md5": md5 }] });
+        std::fs::write(&listed, entry.to_string()).unwrap();
+    };
+    left(&share::md5_hex(b"new ext"));
+    write(&lib.target, |e| e.replace_analysis_file(TRACK, "DAT", b"new dat")).unwrap();
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"new dat"), ("ANLZ0000.EXT", b"ext")]));
+    assert!(!listed.exists());
+
+    let before = lib.bytes();
+    left("0123456789abcdef0123456789abcdef");
+    let e = write(&lib.target, |e| e.replace_analysis_file(TRACK, "DAT", b"newer dat")).unwrap_err();
+    assert!(matches!(&e, Error::Refused(Refusal::Odd(why)) if why.contains("locallibrary-pending")), "{e}");
+    assert_eq!(lib.bytes(), before);
+    assert!(listed.exists() && dir.join("ANLZ0000.EXT.locallibrary-new").exists());
+}
+
+/// A file that can't be replaced where it is (read-only) is refused before master.db is swapped.
+#[cfg(unix)]
+#[test]
+fn a_read_only_file_is_refused_before_the_swap() {
+    use std::os::unix::fs::PermissionsExt;
+    let (lib, dir) = analysed_lib();
+    let before = lib.bytes();
+    let ext = dir.join("ANLZ0000.EXT");
+    let e = write(&lib.target, |e| {
+        let replaced = e.replace_analysis_file(TRACK, "EXT", b"new ext");
+        std::fs::set_permissions(&ext, std::fs::Permissions::from_mode(0o444)).unwrap();
+        replaced
+    })
+    .unwrap_err();
+    std::fs::set_permissions(&ext, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(matches!(&e, Error::Refused(Refusal::Odd(why)) if why.contains("read-only")), "{e}");
+    assert_eq!(lib.bytes(), before);
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext")]));
+    assert!(!lib.target.master_db.with_file_name("master.db.locallibrary-pending").exists());
+}
+
+/// A file that isn't what its contentFile row lists (half synced, or changed outside rekordbox),
+/// or whose row says it's somewhere else on this computer, isn't replaced.
+#[test]
+fn a_file_its_row_doesnt_list_is_refused() {
+    let (lib, dir) = analysed_lib();
+    let before = lib.bytes();
+    let other = lib.target.master_db.parent().unwrap().join("other.EXT");
+    std::fs::write(&other, b"ext").unwrap();
+    let here = dir.join("ANLZ0000.EXT");
+    let odd = [
+        "UPDATE contentFile SET Hash = 'd41d8cd98f00b204e9800998ecf8427e' WHERE ID = 'f2'".to_string(),
+        "UPDATE contentFile SET Size = 4 WHERE ID = 'f2'".to_string(),
+        format!("UPDATE contentFile SET rb_local_path = '{}' WHERE ID = 'f2'", other.display()),
+        format!("UPDATE contentFile SET rb_local_path = '{}' WHERE ID = 'f2'", dir.join("gone.EXT").display()),
+    ];
+    for sql in &odd {
+        let e = write(&lib.target, |e| {
+            e.conn().execute(sql, []).unwrap();
+            e.replace_analysis_file(TRACK, "EXT", b"new")
+        })
+        .unwrap_err();
+        assert!(matches!(&e, Error::Refused(Refusal::Odd(why)) if why.contains("ANLZ0000.EXT")), "{sql}: {e}");
+    }
+    assert_eq!(lib.bytes(), before);
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext")]));
+    assert_eq!(std::fs::read_dir(&lib.target.backups).unwrap().count(), 0);
+
+    // Its own path, as rekordbox gives it, is fine.
+    let sql = format!("UPDATE contentFile SET rb_local_path = '{}' WHERE ID = 'f2'", here.display());
+    write(&lib.target, |e| {
+        e.conn().execute(&sql, []).unwrap();
+        e.replace_analysis_file(TRACK, "EXT", b"new")
+    })
+    .unwrap();
+    assert_eq!(std::fs::read(&here).unwrap(), b"new");
+}
+
+/// Undo leaves a file rekordbox analysed again since the save, which keeps its path and row and
+/// gets new bytes and a new hash: putting the backup back would throw that analysis away.
+#[test]
+fn undo_leaves_a_file_analysed_again_in_place() {
+    let (lib, dir) = analysed_lib();
+    let ext = write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"new ext")).unwrap().value.unwrap();
+    assert_eq!(ext.after_md5, share::md5_hex(b"new ext"));
+    // rekordbox analyses it again: the file and its row change, the path doesn't.
+    std::fs::write(dir.join("ANLZ0000.EXT"), b"rekordbox's").unwrap();
+    let again =
+        format!("UPDATE contentFile SET Hash = '{}', Size = 11 WHERE ID = 'f2'", share::md5_hex(b"rekordbox's"));
+    let e = write(&lib.target, |e| {
+        e.conn().execute(&again, []).unwrap();
+        e.restore_analysis_file(&ext)
+    })
+    .unwrap_err();
+    assert!(matches!(&e, Error::Refused(Refusal::Odd(why)) if why.contains("analysed it again")), "{e}");
+    assert_eq!(std::fs::read(dir.join("ANLZ0000.EXT")).unwrap(), b"rekordbox's");
+}
+
+/// Analysis paths that name a file only by Windows rewriting them (a trailing dot or space) are
+/// refused, and so is one file named twice in one write by two tracks spelling it in other cases.
+#[test]
+fn analysis_paths_windows_rewrites_or_case_folds_together() {
+    let (lib, dir) = analysed_lib();
+    let before = lib.bytes();
+    for odd in ["/PIONEER/USBANLZ/P016./0000875E/ANLZ0000.DAT", "/PIONEER/USBANLZ/P016/0000875E /ANLZ0000.DAT"] {
+        let e = write(&lib.target, |e| {
+            let sql = format!("UPDATE djmdContent SET AnalysisDataPath = '{odd}' WHERE ID = '{TRACK}'");
+            e.conn().execute(&sql, []).unwrap();
+            e.read_analysis_file(TRACK, "DAT")
+        })
+        .unwrap_err();
+        assert!(matches!(e, Error::Refused(Refusal::Odd(_))), "{odd}: {e}");
+    }
+    let e = write(&lib.target, |e| {
+        let folded = format!("/{}/ANLZ0000.DAT", ANALYSIS_DIR.to_lowercase());
+        let sql = format!("UPDATE djmdContent SET AnalysisDataPath = '{folded}' WHERE ID = '205356547'");
+        e.conn().execute(&sql, []).unwrap();
+        e.replace_analysis_file(TRACK, "EXT", b"x")?;
+        e.replace_analysis_file("205356547", "EXT", b"y")
+    })
+    .unwrap_err();
+    assert!(matches!(&e, Error::Invalid(why) if why.contains("twice")), "{e}");
+    assert_eq!(lib.bytes(), before);
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext")]));
+}
+
+/// Reading a track's analysis file doesn't follow a folder linked out of the share folder.
+#[cfg(unix)]
+#[test]
+fn analysis_files_are_read_only_from_the_share_folder() {
+    let (lib, dir) = analysed_lib();
+    let outside = lib.target.master_db.parent().unwrap().join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    std::fs::write(outside.join("ANLZ0000.DAT"), b"not rekordbox's").unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    std::os::unix::fs::symlink(&outside, &dir).unwrap();
+    let e = write(&lib.target, |e| e.read_analysis_file(TRACK, "DAT")).unwrap_err();
+    assert!(matches!(e, Error::Refused(Refusal::Odd(_))), "{e}");
+}
+
+/// A backup of a file that doesn't read back as what the file held stops the swap: it would be
+/// all that could put the file back.
+#[test]
+fn a_backup_that_doesnt_read_back_stops_the_write() {
+    let (lib, dir) = analysed_lib();
+    let before = lib.bytes();
+    let e = write(&lib.target, |e| {
+        let replaced = e.replace_analysis_file(TRACK, "EXT", b"new")?.unwrap();
+        std::fs::write(&replaced.backup, b"exx").unwrap();
+        Ok(replaced)
+    })
+    .unwrap_err();
+    assert!(matches!(&e, Error::Refused(Refusal::Odd(why)) if why.contains("backup")), "{e}");
+    assert_eq!(lib.bytes(), before);
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"dat"), ("ANLZ0000.EXT", b"ext")]));
+    assert_eq!(std::fs::read_dir(&lib.target.backups).unwrap().count(), 0);
+}
+
+/// A list left beside master.db whose file is in already (renamed, its new bytes gone) is cleared;
+/// one naming a path out of the share folder, or in a collection with no contentFile rows to tell
+/// by, refuses the write.
+#[test]
+fn a_list_left_is_cleared_when_in_and_refused_when_it_cant_be_told() {
+    let (lib, dir) = analysed_lib();
+    let listed = lib.target.master_db.with_file_name("master.db.locallibrary-pending");
+    let list = |path: &str, md5: &str| {
+        let entry = serde_json::json!({ "files": [{ "track_id": TRACK, "path": path, "old_md5": md5, "md5": md5 }] });
+        std::fs::write(&listed, entry.to_string()).unwrap();
+    };
+    let ext = format!("/{ANALYSIS_DIR}/ANLZ0000.EXT");
+    list(&ext, &share::md5_hex(b"ext"));
+    write(&lib.target, |e| e.replace_analysis_file(TRACK, "DAT", b"new dat")).unwrap();
+    assert!(!listed.exists());
+    assert_eq!(files_in(&dir), named(&[("ANLZ0000.DAT", b"new dat"), ("ANLZ0000.EXT", b"ext")]));
+
+    let before = lib.bytes();
+    list("/PIONEER/USBANLZ/../../x.EXT", &share::md5_hex(b"ext"));
+    let e = write(&lib.target, |e| e.replace_analysis_file(TRACK, "DAT", b"newer")).unwrap_err();
+    assert!(matches!(&e, Error::Refused(Refusal::Odd(why)) if why.contains("x.EXT")), "{e}");
+    assert_eq!(lib.bytes(), before);
+
+    let plain = Lib::new(&writable(), false);
+    let listed = plain.target.master_db.with_file_name("master.db.locallibrary-pending");
+    std::fs::write(&listed, serde_json::json!({ "files": [] }).to_string()).unwrap();
+    let e = write(&plain.target, |_| Ok(())).unwrap_err();
+    assert!(matches!(&e, Error::Refused(Refusal::Odd(why)) if why.contains("no contentFile")), "{e}");
+}
+
+/// A file that can't be opened to write where it is (here a folder now) is refused before
+/// master.db is swapped.
+#[test]
+fn a_file_that_cant_be_opened_is_refused_before_the_swap() {
+    let (lib, dir) = analysed_lib();
+    let before = lib.bytes();
+    let ext = dir.join("ANLZ0000.EXT");
+    let e = write(&lib.target, |e| {
+        let replaced = e.replace_analysis_file(TRACK, "EXT", b"new ext");
+        std::fs::remove_file(&ext).unwrap();
+        std::fs::create_dir(&ext).unwrap();
+        replaced
+    })
+    .unwrap_err();
+    assert!(matches!(&e, Error::Refused(Refusal::Odd(why)) if why.contains("opened to write")), "{e}");
+    assert_eq!(lib.bytes(), before);
+}
+
+thread_local! {
+    /// How many times a property's write has asked whether rekordbox runs.
+    static ASKED: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Closed, until the write's last check before the swap (its second question).
+fn opens_before_the_swap() -> Option<Running> {
+    ASKED.set(ASKED.get() + 1);
+    Some(Running { rekordbox: ASKED.get() > 1, agent: false })
+}
+
+/// Whatever stops a write of analysis files (a file changed underneath, a row that disagrees, new
+/// bytes no write lists, rekordbox starting, a file or master.db that can't be renamed over), the
+/// next write leaves each file whole and as master.db lists it: the new bytes once master.db took
+/// them, the old ones otherwise, nothing of a write's left beside them, and no list. A write that
+/// went in is undone file by file.
+#[hegel::test(test_cases = 15)]
+fn prop_a_stopped_analysis_write_ends_whole_after_the_next_write(tc: TestCase) {
+    let exts = tc.draw(gs::sampled_from(vec![vec!["DAT"], vec!["EXT"], vec!["DAT", "EXT"], vec!["EXT", "DAT"]]));
+    let new: Vec<Vec<u8>> =
+        exts.iter().map(|_| tc.draw(gs::vecs(gs::integers::<u8>()).min_size(1).max_size(8))).collect();
+    for stop in 0..=6 {
+        stopped_write_ends_whole(&exts, &new, stop);
+    }
+}
+
+/// One case of [`prop_a_stopped_analysis_write_ends_whole_after_the_next_write`]: `new` written to
+/// `exts`, stopped as `stop` says (0 not at all).
+fn stopped_write_ends_whole(exts: &[&str], new: &[Vec<u8>], stop: u8) {
+    let (mut lib, dir) = analysed_lib();
+    let old = |ext: &str| if ext == "DAT" { b"dat".to_vec() } else { b"ext".to_vec() };
+    let foreign = dir.join("ANLZ0000.EXT.locallibrary-new");
+    if stop == 3 {
+        std::fs::write(&foreign, b"theirs").unwrap();
+    }
+    ASKED.set(0);
+    if stop == 4 {
+        lib.target.running = opens_before_the_swap;
+    }
+    share::FAIL_RENAMES.set(stop == 5);
+    SWAP_FAILS.set(stop == 6);
+    let master_before = lib.bytes();
+    let result = write(&lib.target, |e| {
+        let mut replaced = Vec::new();
+        for (ext, bytes) in exts.iter().zip(new) {
+            replaced.extend(e.replace_analysis_file(TRACK, ext, bytes)?);
+        }
+        if let Some(first) = replaced.first() {
+            let file = dir.join(first.path.rsplit('/').next().unwrap());
+            match stop {
+                1 => std::fs::write(file, b"rekordbox's").unwrap(),
+                2 => {
+                    e.conn().execute("UPDATE contentFile SET Size = 1 WHERE ContentID = ?1", [TRACK]).unwrap();
+                }
+                _ => {}
+            }
+        }
+        Ok(replaced)
+    });
+    share::FAIL_RENAMES.set(false);
+    SWAP_FAILS.set(false);
+    lib.target.running = closed;
+    let went_in = matches!(result, Ok(_) | Err(Error::PartlyWritten { .. }));
+    if !went_in && !matches!(result, Err(Error::SwapFailed { .. })) {
+        assert_eq!(lib.bytes(), master_before, "{result:?}");
+    }
+
+    // The next write finishes or clears what this one left.
+    write(&lib.target, |_| Ok(())).unwrap();
+    assert!(!lib.target.master_db.with_file_name("master.db.locallibrary-pending").exists());
+    let changed_underneath = stop == 1 && !went_in;
+    for (i, ext) in ["DAT", "EXT"].into_iter().enumerate() {
+        let held = std::fs::read(dir.join(format!("ANLZ0000.{ext}"))).unwrap();
+        let given = exts.iter().position(|x| *x == ext).map(|j| &new[j]);
+        let want = match given {
+            Some(bytes) if went_in => bytes.clone(),
+            _ => old(ext),
+        };
+        if !(changed_underneath && held == b"rekordbox's") {
+            assert_eq!(held, want, "{ext} after {result:?}");
+            let listed = lib.query::<String>(&format!("SELECT Hash FROM contentFile WHERE ID = 'f{}'", i + 1));
+            assert_eq!(listed, share::md5_hex(&held), "{ext}'s row");
+        }
+        let beside = dir.join(format!("ANLZ0000.{ext}.locallibrary-new"));
+        assert_eq!(beside.exists(), stop == 3 && ext == "EXT", "{ext}: new bytes left beside it");
+    }
+    if stop == 3 {
+        assert_eq!(std::fs::read(&foreign).unwrap(), b"theirs");
+    }
+
+    // A write that went in whole is undone file by file.
+    if let Ok(written) = result {
+        for before in &written.value {
+            write(&lib.target, |e| e.restore_analysis_file(before)).unwrap();
+        }
+        for ext in ["DAT", "EXT"] {
+            assert_eq!(std::fs::read(dir.join(format!("ANLZ0000.{ext}"))).unwrap(), old(ext));
+        }
+    }
+}
+
+/// Every way a write of an analysis file, or its undo, is refused leaves master.db, the share
+/// folder and the backups as they were, and lists nothing.
+#[hegel::test(test_cases = 5)]
+fn prop_a_refused_analysis_write_leaves_everything_as_it_was(tc: TestCase) {
+    let ext = tc.draw(gs::sampled_from(vec!["DAT", "EXT"]));
+    let bytes = tc.draw(gs::vecs(gs::integers::<u8>()).min_size(4).max_size(8));
+    for kind in 0..20 {
+        refused_write_leaves_everything(ext, &bytes, kind);
+    }
+}
+
+/// One case of [`prop_a_refused_analysis_write_leaves_everything_as_it_was`]: refusal `kind` of
+/// writing `bytes` to the track's `ext`. From 17 on, it's what an earlier write left listed that's
+/// refused.
+fn refused_write_leaves_everything(ext: &str, bytes: &[u8], kind: u8) {
+    // The read-only check runs on Windows too, where this test can't make a file read-only alike.
+    if kind == 15 && !cfg!(unix) {
+        return;
+    }
+    let (lib, dir) = match kind {
+        // A collection without contentFile, with the files there all the same.
+        19 => {
+            let lib = Lib::new(&writable(), false);
+            let dir = lib.target.master_db.parent().unwrap().join("share").join(ANALYSIS_DIR);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("ANLZ0000.DAT"), b"dat").unwrap();
+            std::fs::write(dir.join("ANLZ0000.EXT"), b"ext").unwrap();
+            (lib, dir)
+        }
+        _ => analysed_lib(),
+    };
+    let file = dir.join(format!("ANLZ0000.{ext}"));
+    let path = format!("/{ANALYSIS_DIR}/ANLZ0000.{ext}");
+    let row = if ext == "DAT" { "f1" } else { "f2" };
+    let listed = lib.target.master_db.with_file_name("master.db.locallibrary-pending");
+    let sql = |e: &mut Edit<'_>, sql: &str| e.conn().execute_batch(sql).unwrap();
+    // Undo's refusals start from a write that went in.
+    let before = (11..=14)
+        .contains(&kind)
+        .then(|| write(&lib.target, |e| e.replace_analysis_file(TRACK, ext, bytes)).unwrap().value.unwrap());
+    match kind {
+        3 => std::fs::remove_file(&file).unwrap(),
+        4 => {
+            std::fs::remove_file(&file).unwrap();
+            std::fs::create_dir(&file).unwrap();
+        }
+        12 => std::fs::write(&file, b"rekordbox's").unwrap(),
+        14 => std::fs::write(&before.as_ref().unwrap().backup, b"tampered").unwrap(),
+        15 => {
+            let mut readonly = std::fs::metadata(&file).unwrap().permissions();
+            readonly.set_readonly(true);
+            std::fs::set_permissions(&file, readonly).unwrap();
+        }
+        17 => {
+            let entry =
+                serde_json::json!({ "files": [{ "track_id": TRACK, "path": path, "old_md5": "a", "md5": "b" }] });
+            std::fs::write(&listed, entry.to_string()).unwrap();
+            // New bytes beside it that the list doesn't name.
+            std::fs::write(PathBuf::from(format!("{}.locallibrary-new", file.display())), b"other").unwrap();
+        }
+        18 => std::fs::write(&listed, b"not a list").unwrap(),
+        19 => std::fs::write(&listed, serde_json::json!({ "files": [] }).to_string()).unwrap(),
+        _ => {}
+    }
+    let master = lib.bytes();
+    let files = files_in(&dir);
+    let backups = || walk(&lib.target.backups).len();
+    let backups_before = backups();
+    let result = write(&lib.target, |e| match kind {
+        0 => e.replace_analysis_file(TRACK, "3EX", bytes),
+        1 => e.replace_analysis_file("205356547", ext, bytes),
+        2 => {
+            let at = format!("UPDATE djmdContent SET AnalysisDataPath = '/PIONEER/Artwork/x.DAT' WHERE ID = '{TRACK}'");
+            sql(e, &at);
+            e.replace_analysis_file(TRACK, ext, bytes)
+        }
+        5 => {
+            e.replace_analysis_file(TRACK, ext, bytes)?;
+            e.replace_analysis_file(TRACK, &ext.to_lowercase(), bytes)
+        }
+        6 => {
+            let twice = format!(
+                "INSERT INTO contentFile (ID, ContentID, Path, Hash, Size) SELECT 'f9', ContentID, Path, Hash, Size FROM \
+                 contentFile WHERE ID = '{row}'"
+            );
+            sql(e, &twice);
+            e.replace_analysis_file(TRACK, ext, bytes)
+        }
+        7 => {
+            sql(e, &format!("UPDATE contentFile SET Size = 99 WHERE ID = '{row}'"));
+            e.replace_analysis_file(TRACK, ext, bytes)
+        }
+        8 => {
+            sql(e, &format!("UPDATE contentFile SET rb_local_path = '/elsewhere{path}' WHERE ID = '{row}'"));
+            e.replace_analysis_file(TRACK, ext, bytes)
+        }
+        9 => {
+            let replaced = e.replace_analysis_file(TRACK, ext, bytes);
+            std::fs::write(PathBuf::from(format!("{}.locallibrary-new", file.display())), b"other").unwrap();
+            replaced
+        }
+        10 => {
+            let replaced = e.replace_analysis_file(TRACK, ext, bytes);
+            let backup = walk(&lib.target.backups).into_iter().find(|p| p.ends_with(format!("ANLZ0000.{ext}")));
+            std::fs::write(backup.unwrap(), b"other").unwrap();
+            replaced
+        }
+        11 => {
+            let moved = format!(
+                "UPDATE djmdContent SET AnalysisDataPath = '/{ANALYSIS_DIR}/ANLZ0001.DAT' WHERE ID = '{TRACK}'"
+            );
+            sql(e, &moved);
+            e.restore_analysis_file(before.as_ref().unwrap())
+        }
+        12 | 14 => e.restore_analysis_file(before.as_ref().unwrap()),
+        13 => {
+            let mut outside = before.clone().unwrap();
+            outside.backup = lib.dir.path().join("work");
+            e.restore_analysis_file(&outside)
+        }
+        16 => {
+            let replaced = e.replace_analysis_file(TRACK, ext, bytes);
+            std::fs::remove_file(&file).unwrap();
+            std::fs::create_dir(&file).unwrap();
+            replaced
+        }
+        17..=19 => Ok(None),
+        _ => e.replace_analysis_file(TRACK, ext, bytes),
+    });
+    if kind == 15 {
+        let mut writable = std::fs::metadata(&file).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        writable.set_readonly(false);
+        std::fs::set_permissions(&file, writable).unwrap();
+    }
+    assert!(result.is_err(), "kind {kind}: {result:?}");
+    assert_eq!(lib.bytes(), master, "kind {kind}");
+    let mut now = files_in(&dir);
+    if kind == 16 {
+        // What stood in for the file is put back as it was: a test's folder, now.
+        now.retain(|(name, _)| !name.ends_with(ext));
+        let mut was = files.clone();
+        was.retain(|(name, _)| !name.ends_with(ext));
+        assert_eq!(now, was, "kind {kind}");
+    } else {
+        assert_eq!(now, files, "kind {kind}");
+    }
+    assert_eq!(backups(), backups_before, "kind {kind}");
+    assert_eq!(listed.exists(), kind >= 17, "kind {kind}");
+}
+
+/// Every file under `dir`, none when it isn't there.
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    entries.flatten().flat_map(|e| if e.path().is_dir() { walk(&e.path()) } else { vec![e.path()] }).collect()
 }

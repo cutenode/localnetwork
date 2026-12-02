@@ -85,6 +85,27 @@ pub enum Error {
          collection (the backup from before is {})", .0.display()
     )]
     OpenedDuringSwap(PathBuf),
+
+    /// `master.db` was written, but analysis files it now lists anew couldn't be renamed in: their
+    /// new bytes are kept beside them (`.locallibrary-new`), listed beside `master.db`, and the
+    /// next write puts them in first. Both backups are kept too.
+    #[error(
+        "the collection was written, but {} of its analysis files couldn't be put in place ({source}): their new \
+         bytes are kept beside them, and the next write puts them in. To take the write back instead, restore {} \
+         and the files in {}", pending.len(), backup.display(), share_backup.display()
+    )]
+    PartlyWritten {
+        /// The backup of `master.db` from right before.
+        backup: PathBuf,
+        /// The backups of the analysis files the write replaced.
+        share_backup: PathBuf,
+        /// The analysis files still to be renamed in.
+        pending: Vec<PathBuf>,
+        /// `localUpdateCount` before the write, and after, as [`crate::masterdb::write::Written`] has it.
+        count: (i64, i64),
+        /// What the system said renaming the first of them.
+        source: io::Error,
+    },
 }
 
 /// Why a write of rekordbox's collection (`master.db`) wasn't made. Nothing was written.
