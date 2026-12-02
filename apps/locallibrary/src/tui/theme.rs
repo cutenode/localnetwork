@@ -23,6 +23,8 @@ use ratatui::text::Span;
 use ratatui::widgets::BorderType;
 
 use self::fit::{DARK_PAGE, Fit, LIGHT_PAGE, MARK, legible, resolve};
+#[cfg(all(test, unix))]
+pub use self::tier::TERMINAL_VARS;
 pub use self::tier::Tier;
 use self::tier::{ansi16, from_env, xterm256};
 use super::icons;

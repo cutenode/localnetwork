@@ -38,6 +38,12 @@ impl Tier {
 /// no COLORTERM, and macOS 15's is 455.
 const APPLE_TERMINAL_TRUECOLOR: u32 = 460;
 
+/// Every variable `from_env` reads apart from `TERM`, which a test that asks a real terminal clears so
+/// the developer's own terminal can't answer for it.
+#[cfg(test)]
+pub const TERMINAL_VARS: [&str; 5] =
+    ["COLORTERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "KITTY_WINDOW_ID", "WT_SESSION"];
+
 /// What the environment says of a terminal that didn't say itself: 24-bit colour if `COLORTERM`
 /// says so or it's a terminal known to draw it, else 256 colours if `TERM` says so or there's no
 /// `TERM` (Windows), else 16.
