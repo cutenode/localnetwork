@@ -27,6 +27,7 @@
 		"merge:main": "node tools/merge-main/cli.ts"
 	},
 	"devDependencies": {
+		"@actions/expressions": "0.3.62",
 		"@ast-grep/cli": "^0.51.0",
 		"@commitlint/cli": "^21.2.4",
 		"@commitlint/config-conventional": "^21.2.4",

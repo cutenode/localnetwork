@@ -1,0 +1,38 @@
+name: Passed
+description: >-
+  The last step of a leaf job ci.yml can skip (tools/queue/passes.ts): saves a few-byte marker in the
+  Actions cache under the key ci.yml's changes job made of the job's inputs, so the pull request's
+  next run on the same inputs skips the job. Only on the runner image the key was made on: a job that
+  landed on another saves nothing.
+
+inputs:
+  passes:
+    description: The changes job's `passes` output, the runner image and each leaf job's key as JSON, which only a pull request's run has.
+    required: true
+  name:
+    description: The job's name in it, the changes job's output that starts the job.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      env:
+        PASSES: ${{ inputs.passes }}
+        NAME: ${{ inputs.name }}
+      run: |
+        image=$(jq -r .image <<< "$PASSES")
+        if [ "$image" != "image $ImageOS $ImageVersion" ]; then
+          echo "::notice title=Pass not saved::This job ran on image $ImageOS $ImageVersion, and its key is for $image."
+          exit 0
+        fi
+        mkdir -p "$RUNNER_TEMP/passed"
+        echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$RUNNER_TEMP/passed/run"
+        jq -r --arg name "$NAME" '"key=\(.[$name] // error("no key for \($name)"))"' <<< "$PASSES" >> "$GITHUB_OUTPUT"
+    # The path is part of the cache's version, so it's the one the changes job looks markers up with.
+    - if: steps.key.outputs.key != ''
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/passed
+        key: ${{ steps.key.outputs.key }}

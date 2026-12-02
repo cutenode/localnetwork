@@ -90,6 +90,9 @@ jobs:
       commands: false
       fuzz: false
       crates: false
+      lint: false
+      clippy-windows: false
+      msrv: false
       group-base: ''
 
   # Each set of apt packages a workflow installs (.github/actions/apt-packages), restored or saved

@@ -48,7 +48,12 @@ jobs:
   # the runners to the pull requests about to merge, and `draft` tells passed it skipped the work.
   changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # A pull request's run installs the root's packages for its pass keys, from the registry: no
+    # store cache, since setup-node's is keyed on the lockfile alone and a root-only store saved
+    # under it would leave every app job a partial one, and a cache of its own could only be saved
+    # by pull requests, one copy each. Room for a slow registry, as every other job installing waits
+    # on it too.
+    timeout-minutes: 10
     permissions:
       # Cancelling a merge queue group's runs once the group is gone.
       actions: write
@@ -72,6 +77,9 @@ jobs:
       locallibrary_commands: ${{ steps.scope.outputs.locallibrary_commands }}
       locallibrary_fuzz: ${{ steps.scope.outputs.locallibrary_fuzz }}
       locallibrary_crates: ${{ steps.scope.outputs.locallibrary_crates }}
+      locallibrary_lint: ${{ steps.scope.outputs.locallibrary_lint }}
+      locallibrary_clippy_windows: ${{ steps.scope.outputs.locallibrary_clippy_windows }}
+      locallibrary_msrv: ${{ steps.scope.outputs.locallibrary_msrv }}
       web: ${{ steps.scope.outputs.web }}
       web_verify: ${{ steps.scope.outputs.web_verify }}
       web_integration: ${{ steps.scope.outputs.web_integration }}
@@ -85,6 +93,7 @@ jobs:
       workflow_lint: ${{ steps.scope.outputs.workflow_lint }}
       repo_checks: ${{ steps.scope.outputs.repo_checks }}
       repo_checks_policy: ${{ steps.scope.outputs.repo_checks_policy }}
+      repo_checks_knip: ${{ steps.scope.outputs.repo_checks_knip }}
       repo_checks_lexicons: ${{ steps.scope.outputs.repo_checks_lexicons }}
       repo_checks_diagrams: ${{ steps.scope.outputs.repo_checks_diagrams }}
       repo_checks_bombadil: ${{ steps.scope.outputs.repo_checks_bombadil }}
@@ -96,12 +105,12 @@ jobs:
       codeql_base: ${{ steps.scope.outputs.codeql_base }}
       draft: ${{ steps.scope.outputs.draft }}
       group_base: ${{ steps.main.outputs.sha }}
+      passes: ${{ steps.keys.outputs.passes }}
     steps:
-      # A pull request's files come from the API. A push is diffed against the last commit this
-      # workflow passed on, so what a failed run didn't check runs on the next push, and a merge
-      # queue group against the commit it goes on top of.
-      - if: github.event_name != 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # A pull request's files come from the API, and its checkout is for its pass keys below. A
+      # push is diffed against the last commit this workflow passed on, so what a failed run didn't
+      # check runs on the next push, and a merge queue group against the commit it goes on top of.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - if: github.event_name != 'pull_request'
@@ -599,8 +608,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: gh api "repos/$GH_REPO/commits/main" --jq '"sha=\(.sha)"' >> "$GITHUB_OUTPUT"
       # Whether the group's pull request passed its Windows jobs on the same files, so the group can
-      # skip them (tools/queue/windows.ts). Only `true` skips them.
-      - if: github.event_name == 'merge_group'
+      # skip them (tools/queue/windows.ts). Only `true` skips them. A pull request's pass keys below
+      # need Node too.
+      - if: github.event_name == 'merge_group' || (github.event_name == 'pull_request' && steps.pr.outputs.draft != 'true')
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
@@ -610,6 +620,70 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WORKFLOWS_CHANGED: ${{ steps.filter.outputs.workflow_lint }}
         run: node tools/queue/cli.ts >> "$GITHUB_OUTPUT"
+      # The leaf jobs an earlier run of this pull request passed on the same inputs, which the scope
+      # step skips (tools/queue/passes.ts says which jobs, what a key covers, and what never skips).
+      # Each of them saves its pass under the key printed here (.github/actions/passed). Only a pull
+      # request's run: a merge queue group and a push to main run all they pick. The keys need only
+      # picomatch and yaml, so the root's packages go in without their install scripts.
+      - if: github.event_name == 'pull_request' && steps.pr.outputs.draft != 'true'
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - if: github.event_name == 'pull_request' && steps.pr.outputs.draft != 'true'
+        id: keys
+        run: |
+          pnpm install --frozen-lockfile --filter localnetwork-monorepo --ignore-scripts
+          echo "image $ImageOS $ImageVersion" > "$RUNNER_TEMP/runner.txt"
+          node tools/queue/cli.ts passes HEAD "$RUNNER_TEMP/runner.txt" >> "$GITHUB_OUTPUT"
+      # Whether each key has a marker, without restoring it. The path is the one the markers are saved
+      # from, which the cache's version is made of.
+      - if: steps.keys.outputs.passes != ''
+        id: passed_workflow_lint
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/passed
+          key: ${{ fromJSON(steps.keys.outputs.passes).workflow_lint }}
+          lookup-only: true
+      - if: steps.keys.outputs.passes != ''
+        id: passed_mix_report
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/passed
+          key: ${{ fromJSON(steps.keys.outputs.passes).mix_report }}
+          lookup-only: true
+      - if: steps.keys.outputs.passes != ''
+        id: passed_repo_checks_bombadil
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/passed
+          key: ${{ fromJSON(steps.keys.outputs.passes).repo_checks_bombadil }}
+          lookup-only: true
+      - if: steps.keys.outputs.passes != ''
+        id: passed_repo_checks_knip
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/passed
+          key: ${{ fromJSON(steps.keys.outputs.passes).repo_checks_knip }}
+          lookup-only: true
+      - if: steps.keys.outputs.passes != ''
+        id: passed_locallibrary_lint
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/passed
+          key: ${{ fromJSON(steps.keys.outputs.passes).locallibrary_lint }}
+          lookup-only: true
+      - if: steps.keys.outputs.passes != ''
+        id: passed_locallibrary_clippy_windows
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/passed
+          key: ${{ fromJSON(steps.keys.outputs.passes).locallibrary_clippy_windows }}
+          lookup-only: true
+      - if: steps.keys.outputs.passes != ''
+        id: passed_locallibrary_msrv
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/passed
+          key: ${{ fromJSON(steps.keys.outputs.passes).locallibrary_msrv }}
+          lookup-only: true
       # Which jobs run. Everything runs for a pull request too big for the API's file list (it lists
       # at most 3000), and for a change to this workflow, on the OSes the event runs (see the top of
       # the file). A draft runs nothing.
@@ -623,6 +697,7 @@ jobs:
           BASE: ${{ github.base_ref }}
           LAST_PASSED: ${{ steps.base.outputs.sha }}
           WINDOWS_TESTED: ${{ steps.windows.outputs.tested }}
+          STEPS: ${{ toJSON(steps) }}
         run: |
           matched() { [ "$(jq -r --arg f "$1" '.[$f] // "false"' <<< "$FILTER")" = true ]; }
           all=false
@@ -716,11 +791,32 @@ jobs:
           fi
 
           any() { local name; for name; do [ "${out[$name]}" = true ] && return 0; done; return 1; }
-          set_if locallibrary any locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_deny locallibrary_release \
-            locallibrary_budgets locallibrary_coverage locallibrary_dist locallibrary_windows locallibrary_macos \
-            locallibrary_semver locallibrary_commands locallibrary_fuzz locallibrary_crates
+          # lint, clippy for Windows and msrv run on the switches above, and knip on the policy's, but
+          # each gets one of its own, which a pass below can turn off.
+          set_if locallibrary_lint any locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_dist locallibrary_crates
+          set_if locallibrary_clippy_windows any locallibrary_linux
+          set_if locallibrary_msrv any locallibrary_linux locallibrary_cache
+          set_if repo_checks_knip any repo_checks_policy
+          # A leaf job an earlier run of this pull request passed on the same inputs (the passed_ steps
+          # found its marker) doesn't run again. Not with `all`: a pull request that changes this
+          # workflow can narrow the filters the keys are made from. lint saves its pass only when it
+          # has nothing but the workspace's checks to run, so only then does a pass skip it.
+          if [ "$all" = false ]; then
+            while read -r name key; do
+              if [ "${out[$name]}" != true ]; then continue; fi
+              if [ "$name" = locallibrary_lint ] && any locallibrary_commands locallibrary_dist locallibrary_crates; then continue; fi
+              out[$name]=false
+              echo "::notice title=Passed earlier::$name passed on the same inputs in an earlier run of this pull request ($key). To run it again, delete that with gh cache delete $key and re-run."
+            done < <(jq -r '(.keys.outputs.passes // "{}" | fromjson) as $keys | to_entries[]
+              | select((.key | startswith("passed_")) and .value.outputs["cache-hit"] == "true")
+              | (.key | ltrimstr("passed_")) as $name | "\($name) \($keys[$name])"' <<< "$STEPS")
+          fi
+          # A call starts when one of its jobs has something to do.
+          set_if locallibrary any locallibrary_linux locallibrary_lint locallibrary_clippy_windows locallibrary_msrv \
+            locallibrary_cache locallibrary_deny locallibrary_release locallibrary_budgets locallibrary_coverage \
+            locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_fuzz
           set_if web any web_verify web_integration web_e2e web_lighthouse web_docker
-          set_if repo_checks any repo_checks_policy repo_checks_lexicons repo_checks_bombadil \
+          set_if repo_checks any repo_checks_policy repo_checks_knip repo_checks_lexicons repo_checks_bombadil \
             repo_checks_text repo_checks_commits repo_checks_diagrams
 
           # CodeQL, every language, on every event but a draft's and a pull request's into another
@@ -799,7 +895,11 @@ jobs:
       commands: ${{ needs.changes.outputs.locallibrary_commands == 'true' }}
       fuzz: ${{ needs.changes.outputs.locallibrary_fuzz == 'true' }}
       crates: ${{ needs.changes.outputs.locallibrary_crates == 'true' }}
+      lint: ${{ needs.changes.outputs.locallibrary_lint == 'true' }}
+      clippy-windows: ${{ needs.changes.outputs.locallibrary_clippy_windows == 'true' }}
+      msrv: ${{ needs.changes.outputs.locallibrary_msrv == 'true' }}
       group-base: ${{ needs.changes.outputs.group_base }}
+      passes: ${{ needs.changes.outputs.passes }}
 
   web:
     needs: changes
@@ -837,6 +937,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mix_report == 'true'
     uses: ./.github/workflows/mix-report.yml
+    with:
+      passes: ${{ needs.changes.outputs.passes }}
 
   npm-advisories:
     needs: changes
@@ -847,6 +949,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.workflow_lint == 'true'
     uses: ./.github/workflows/workflow-lint.yml
+    with:
+      passes: ${{ needs.changes.outputs.passes }}
 
   repo-checks:
     needs: changes
@@ -858,11 +962,13 @@ jobs:
     uses: ./.github/workflows/repo-checks.yml
     with:
       policy: ${{ needs.changes.outputs.repo_checks_policy == 'true' }}
+      knip: ${{ needs.changes.outputs.repo_checks_knip == 'true' }}
       lexicons: ${{ needs.changes.outputs.repo_checks_lexicons == 'true' }}
       bombadil: ${{ needs.changes.outputs.repo_checks_bombadil == 'true' }}
       text: ${{ needs.changes.outputs.repo_checks_text == 'true' }}
       commits: ${{ needs.changes.outputs.repo_checks_commits == 'true' }}
       diagrams: ${{ needs.changes.outputs.repo_checks_diagrams == 'true' }}
+      passes: ${{ needs.changes.outputs.passes }}
 
   dependency-review:
     needs: changes
