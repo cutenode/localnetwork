@@ -41,6 +41,7 @@ describe('LegacyEpks', () => {
 
 	beforeEach(async () => {
 		f = await pressKitServices();
+		await f.t.turnOn(PROMOTER, 'promoter');
 		const wide = await f.photo(DJ, 'wide');
 		const secret = await f.photo(DJ, 'secret');
 

@@ -9,6 +9,7 @@ import { plannerSpace } from '../atproto/spaces';
 import { type Core, UserError } from '../core';
 import { nowIso } from '../db';
 import { editedLangs } from '../langs';
+import type { ProfileService } from './profiles';
 import { actorRole } from './requests';
 
 export type Slot = { project: string; slot?: string; status?: 'considering' | 'contacted' | 'confirmed' };
@@ -25,20 +26,29 @@ type PlannerRecords = {
 	};
 };
 
+/** What someone without the promoter sections is told when they try to use a planner. */
+const PLANNER_REFUSAL = 'The planner is for promoters. Turn on I put on shows in your profile first.';
+
 /** One save per project: overlapping saves write the same record instead of each minting a key. */
 const saveRkey = (projectUri: string) => createHash('sha256').update(projectUri).digest('hex');
 
 /**
  * A promoter's private planner, stored in a personal space under their own
  * DID (like bookmarks). Only their OAuth session can read or write it; the
- * app keeps no copy.
+ * app keeps no copy. Only a promoter (their profile has the promoter sections
+ * on) can make or use one.
  */
 export class PlannerService {
 	private readonly ensured = new Set<string>();
 
-	constructor(private readonly core: Core) {}
+	constructor(
+		private readonly core: Core,
+		private readonly profiles: Pick<ProfileService, 'requireSection'>
+	) {}
 
 	async client(actor: Viewer): Promise<RepoClient> {
+		await this.profiles.requireSection(actor.did, 'promoter', PLANNER_REFUSAL);
+
 		if (!actor.spacesCapable) {
 			throw new UserError("Your PDS doesn't support atproto spaces yet, so the private planner isn't available");
 		}

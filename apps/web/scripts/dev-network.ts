@@ -36,6 +36,7 @@ import {
 	DEMO_CLAIMS,
 	DEMO_DJ_PROFILE,
 	DEMO_PROFILE,
+	DEMO_PROMOTER_PROFILE,
 	DEMO_DJ_SETS,
 	DEMO_DJS,
 	DEMO_EPKS,
@@ -86,7 +87,12 @@ const ACCOUNTS = [
 		displayName: 'Neon',
 		note: 'DJ with a profile; manages Neon Tide and Saffron Social, has three sets and four shows, and made a press kit that moves to the root on their first visit'
 	},
-	{ handle: 'pat.test', password: 'pat-pass', displayName: 'Pat', note: "promoter; follows both of neon's projects" },
+	{
+		handle: 'pat.test',
+		password: 'pat-pass',
+		displayName: 'Pat',
+		note: "promoter with a profile; follows both of neon's projects"
+	},
 	...DEMO_DJS.map((dj) => ({
 		handle: dj.handle,
 		password: dj.password,
@@ -206,6 +212,16 @@ async function main() {
 		collection: COLLECTION.profile,
 		rkey: 'self',
 		record: validateRecord(COLLECTION.profile, { ...DEMO_PROFILE, createdAt: profiled, updatedAt: profiled })
+	});
+
+	// pat.test's profile, a promoter's, so they can send inquiries and plan.
+	const pat = new AtpAgent({ service: pds.url });
+	await pat.login({ identifier: 'pat.test', password: 'pat-pass' });
+	await pat.com.atproto.repo.putRecord({
+		repo: dids['pat.test'],
+		collection: COLLECTION.profile,
+		rkey: 'self',
+		record: validateRecord(COLLECTION.profile, { ...DEMO_PROMOTER_PROFILE, createdAt: profiled, updatedAt: profiled })
 	});
 
 	// kestrel.test's profile, and the root's listing of them in Find DJs, as staff would list them.
@@ -425,6 +441,7 @@ async function main() {
 		{ collection: COLLECTION.djProfile, did: dids['neon.test'] },
 		{ collection: COLLECTION.profile, did: dids['neon.test'] },
 		{ collection: COLLECTION.profile, did: dids[DEMO_LISTED_DJ.handle] },
+		{ collection: COLLECTION.profile, did: dids['pat.test'] },
 		{ collection: COLLECTION.listingProfile, did: root.did },
 		...djs.map(({ handle }) => ({ collection: COLLECTION.djSet, did: dids[handle] })),
 		{ collection: COLLECTION.epk, did: root.did },

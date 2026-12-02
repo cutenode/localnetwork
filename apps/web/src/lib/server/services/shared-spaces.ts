@@ -28,6 +28,7 @@ import { savedChanges } from './diff';
 import { indexEvent, indexVenueApproval } from './event-index';
 import { indexParty, PARTY_KEY } from './party-index';
 import { indexVenue, VENUE_KEY } from './venue-index';
+import type { ProfileService } from './profiles';
 import { actorRole } from './requests';
 import { reconcileMembers } from './space-members';
 
@@ -104,6 +105,12 @@ export type OpenOffer = { collection: string; rkey: string; staff: boolean };
  */
 const OFFER_DELETE_BATCH = 100;
 
+/** What making someone without the performer sections an act's member tells them, or whoever was adding them. */
+const MEMBER_REFUSAL = {
+	self: "Only DJs can be an act's members. Turn on I play out as a DJ in your profile first.",
+	other: "Only DJs can be an act's members, and they haven't turned on I play out as a DJ in their profile."
+};
+
 export const isExpired = (expiresAt: string | null | undefined) => !!expiresAt && Date.parse(expiresAt) <= Date.now();
 
 export type SharedSpaceView = { uri: string; kind: SpaceKind; listed: boolean; createdBy: string; createdAt: string };
@@ -168,7 +175,8 @@ export class SharedSpaces {
 
 	constructor(
 		private readonly core: Core,
-		private readonly listings: ListingWriter
+		private readonly listings: ListingWriter,
+		private readonly profiles: Pick<ProfileService, 'requireSection'>
 	) {}
 
 	/**
@@ -187,6 +195,8 @@ export class SharedSpaces {
 		const space = sharedSpace(root.did, kind, skey);
 		const now = nowIso();
 		const role = CREATOR_ROLE[kind];
+
+		if (joins) await this.assertMayHold(kind, actor.did, role, undefined, actor.did);
 
 		const person: PersonRecord = {
 			subject: actor.did,
@@ -426,7 +436,7 @@ export class SharedSpaces {
 				updatedAt: now
 			};
 
-			await this.writePerson(live, person);
+			await this.writePerson(live, person, actor.did);
 			await this.record(actor, actorRole(actor), 'people.add', space, `Added ${await this.name(input.did)}`, {
 				person: input.did,
 				role: person.role,
@@ -468,7 +478,7 @@ export class SharedSpaces {
 				{ field: 'capabilities', before: person.capabilities.join(' '), after: capabilities.join(' ') }
 			].filter((change) => change.before !== change.after);
 
-			await this.writePerson(live, updated);
+			await this.writePerson(live, updated, actor.did);
 			await this.record(
 				actor,
 				actingAs,
@@ -524,7 +534,7 @@ export class SharedSpaces {
 			const person = this.personIn(live, did);
 
 			if (person.hidden === hidden) return;
-			await this.writePerson(live, { ...person, hidden, updatedAt: nowIso() });
+			await this.writePerson(live, { ...person, hidden, updatedAt: nowIso() }, actor.did);
 			await this.record(
 				actor,
 				actor.did === did ? 'member' : actorRole(actor),
@@ -888,8 +898,13 @@ export class SharedSpaces {
 		return true;
 	}
 
-	/** Writes `person`, then drops the invites and links they made if they can no longer add people. */
-	private async writePerson(live: LiveSpace, person: PersonRecord): Promise<void> {
+	/**
+	 * Writes `person` for `by` (whoever made the change), then drops the invites and links they made if they can no
+	 * longer add people.
+	 */
+	private async writePerson(live: LiveSpace, person: PersonRecord, by: string): Promise<void> {
+		await this.assertMayHold(live.kind, person.subject, person.role, live.people.get(person.subject), by);
+
 		const loses =
 			hasCapability(live.kind, live.people.get(person.subject), 'people.manage') &&
 			!hasCapability(live.kind, person, 'people.manage');
@@ -900,11 +915,30 @@ export class SharedSpaces {
 	}
 
 	/**
-	 * Adds `person` to the space in one batch with `writes`, like deleting the invite they accepted, so either both
-	 * happen or neither does.
+	 * Adds `person` to the space for `by` (them, or whoever let them in) in one batch with `writes`, like deleting the
+	 * invite they accepted, so either both happen or neither does.
 	 */
-	async admit(live: LiveSpace, person: PersonRecord, writes: RepoWrite[]): Promise<void> {
+	async admit(live: LiveSpace, person: PersonRecord, writes: RepoWrite[], by: string): Promise<void> {
+		await this.assertMayHold(live.kind, person.subject, person.role, undefined, by);
 		await this.commit(live, person.subject, person, writes);
+	}
+
+	/**
+	 * Refuses making `did` a performer space's member unless their own profile has the performer sections on, since a
+	 * member is a DJ who plays in the act (GLOSSARY.md). Someone who's a member already stays one, and every other role
+	 * takes anyone. `by` picks whether the refusal speaks to them or to whoever was adding them.
+	 */
+	private async assertMayHold(
+		kind: SpaceKind,
+		did: string,
+		role: string,
+		before: PersonRecord | undefined,
+		by: string
+	): Promise<void> {
+		const becomesMember = kind === 'performer' && role === 'member' && before?.role !== role;
+
+		if (!becomesMember) return;
+		await this.profiles.requireSection(did, 'performer', by === did ? MEMBER_REFUSAL.self : MEMBER_REFUSAL.other);
 	}
 
 	/** Takes `did` out, then the invites and links they made, which no longer stand. */

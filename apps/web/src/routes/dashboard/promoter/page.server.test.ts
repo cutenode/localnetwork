@@ -8,6 +8,8 @@ let f: Awaited<ReturnType<typeof pressKitServices>>;
 
 beforeEach(async () => {
 	f = await pressKitServices();
+	await f.t.turnOn(PROMOTER, 'promoter');
+	await f.t.turnOn(NO_SPACES, 'promoter');
 });
 
 afterEach(async () => {

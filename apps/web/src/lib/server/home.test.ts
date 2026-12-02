@@ -13,6 +13,7 @@ const NOW = Date.parse('2026-11-06T12:00:00Z');
 
 beforeEach(async () => {
 	f = await pressKitServices();
+	await f.t.turnOn(PROMOTER, 'promoter');
 });
 
 afterEach(async () => {

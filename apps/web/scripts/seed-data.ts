@@ -314,6 +314,12 @@ export const DEMO_PROFILE: Omit<ProfileRecord, 'createdAt' | 'updatedAt'> = {
 	}
 };
 
+/** pat.test's Local Network profile: a promoter, which sending inquiries and keeping a planner need. */
+export const DEMO_PROMOTER_PROFILE: Omit<ProfileRecord, 'createdAt' | 'updatedAt'> = {
+	basics: { name: 'Pat', location: { city: 'Berlin', region: 'Berlin', country: 'DE', ...at(52.52, 13.405) } },
+	promoter: { cities: [{ city: 'Berlin', country: 'DE' }] }
+};
+
 /** `tracks` in play order, starting `every` seconds apart when the set was recorded. */
 const played = (tracks: object[], every?: number) =>
 	tracks.map((track, i) => (every ? { ...track, startSeconds: i * every } : track));

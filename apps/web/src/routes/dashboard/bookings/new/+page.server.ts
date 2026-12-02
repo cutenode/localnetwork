@@ -75,11 +75,16 @@ async function recipient(locals: App.Locals, viewer: Viewer, url: URL) {
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const viewer = requireViewer(locals, url);
-	const { performer, ...to } = await recipient(locals, viewer, url);
+
+	const [{ performer, ...to }, promoting] = await Promise.all([
+		recipient(locals, viewer, url),
+		// Only a promoter sends one, so anyone else is shown how to turn that on instead of the form.
+		locals.app.profiles.hasSection(viewer.did, 'promoter')
+	]);
 
 	// From the planner, the show's details go in; from the matcher, only its date, with the budget in the performer's
 	// currency.
-	const show = await plannerShow(locals, viewer, url.searchParams.get('show') ?? '');
+	const show = promoting ? await plannerShow(locals, viewer, url.searchParams.get('show') ?? '') : null;
 
 	const values = show
 		? inquiryValues(show.details)
@@ -91,6 +96,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 	return {
 		to,
+		promoting,
 		values,
 		show: show && { rkey: show.rkey, title: show.details.title },
 		// What the performer asks for, shown beside the budget so the offer can match it. Worded here, so the form's

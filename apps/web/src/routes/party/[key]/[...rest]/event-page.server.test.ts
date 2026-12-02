@@ -231,6 +231,8 @@ it("keeps a draft to the party's people and staff, and opens its editor for thos
 });
 
 it('names its lineup by handle and act, with set times on the venue clock', async () => {
+	await t.turnOn(HOST, 'performer');
+
 	const act = await t.sharedSpaces.createAct(await t.viewer(HOST), {
 		slug: 'crew',
 		form: 'duo',
@@ -276,6 +278,8 @@ it('names its lineup by handle and act, with set times on the venue clock', asyn
 it('saves the event over the version it opened on, publishes a draft, and goes back to its view', async () => {
 	const rkey = await make({ publish: false });
 	const path = `/party/${key}/${rkey}/winter-opening?edit`;
+
+	await t.turnOn(HOST, 'performer');
 
 	const act = await t.sharedSpaces.createAct(await t.viewer(HOST), {
 		slug: 'crew',

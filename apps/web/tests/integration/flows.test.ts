@@ -55,6 +55,8 @@ describe('Local Network on a real atproto spaces network', () => {
 			admins: ['ada'],
 			oauth: ['remy', 'fan']
 		});
+
+		for (const promoter of ['lee', 'remy']) await net.turnOn(promoter, 'promoter');
 	});
 	afterAll(async () => {
 		await net?.close();

@@ -213,7 +213,7 @@ The roles the site itself knows, and how someone gets each.
 flowchart TD
   Visitor["Visitor"] -- "signs in" --> Account["Signed-in account"]
   Account -- "create or claim approved,<br/>or an admin adds them" --> Manager["Manager of a performer:<br/>on its managers list, at most 10"]
-  Account -- "sends an inquiry" --> Asker["Promoter side of a thread"]
+  Account -- "promoter sections on,<br/>sends an inquiry" --> Asker["Promoter side of a thread"]
   Account -- "grant" --> Reader["Reader of a press kit's private part"]
   Account -- "staff.role from an admin" --> Mod["Moderator: reviews requests,<br/>hides performers, lists DJs,<br/>changes who's in a space,<br/>reads the audit log, and flags or<br/>flag groups if an admin grants them"]
   Account -- "staff.role, or ADMIN_DIDS" --> Admin["Admin: all that, plus flags, flag groups,<br/>direct edits, staff, verifications, System page"]
@@ -223,11 +223,11 @@ Source: [`src/lib/server/services/staff.ts`](../../src/lib/server/services/staff
 
 ## Capabilities by role
 
-The starting capabilities of each role in a performer, party or venue space. `page.edit`, `presskits.manage`, `shows.manage` and `events.manage` also make someone a writing member. Only the staff console, a venue's claim, settings and events pages, a party's page and its events use these roles so far: the party page shows its hosts and cohosts and lets those with page.edit edit it, events.manage makes and changes the party's events, and venue.approve confirms the events naming a venue. The venue's `booker` reads Booking manager wherever the site shows it.
+The starting capabilities of each role in a performer, party or venue space. `page.edit`, `presskits.manage`, `shows.manage` and `events.manage` also make someone a writing member. Only the staff console, a venue's claim, settings and events pages, a party's page and its events use these roles so far: the party page shows its hosts and cohosts and lets those with page.edit edit it, events.manage makes and changes the party's events, and venue.approve confirms the events naming a venue. The venue's `booker` reads Booking manager wherever the site shows it. A performer space's member needs their own profile's performer sections on; no other role needs a section. A party's `bookings.send` isn't used yet, and a thread's promoter is always the person who sent it.
 
 ```mermaid
 flowchart LR
-  Performer["performer space"] --> PM["member, listed:<br/>page.edit, people.manage, listing.request,<br/>presskits.manage, bookings.answer, shows.manage"]
+  Performer["performer space"] --> PM["member, listed, a DJ only:<br/>page.edit, people.manage, listing.request,<br/>presskits.manage, bookings.answer, shows.manage"]
   Performer --> PManager["manager, in the listing's managers:<br/>page.edit, listing.request, presskits.manage,<br/>bookings.answer, shows.manage"]
   Party["party space"] --> H["host, listed:<br/>page.edit, people.manage, listing.request, events.manage,<br/>bookings.send, guests.manage, guests.checkin"]
   Party --> C["cohost, listed:<br/>all of host's but people.manage"]

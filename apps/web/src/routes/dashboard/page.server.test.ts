@@ -41,13 +41,16 @@ async function overview(did: string, { app: given = f.t, as = {} }: { app?: obje
 }
 
 /** The promoter asks Neon Tide about `title`. Returns the thread's space. */
-const inquire = async (title: string) =>
-	f.t.bookings.start({
+const inquire = async (title: string) => {
+	await f.t.turnOn(PROMOTER, 'promoter');
+
+	return f.t.bookings.start({
 		actor: await f.t.viewer(PROMOTER),
 		projectUri: f.project.uri,
 		show: { title },
 		message: 'Free?'
 	});
+};
 
 /** Saves `did`'s profile with only a performer section. */
 const performerProfile = async (did: string) =>
@@ -71,6 +74,7 @@ it('counts what waits on the viewer, and says what is with others', async () => 
 
 it("says which requests are with staff, and which nights are next from the account's planner", async () => {
 	const promoter = await f.t.viewer(PROMOTER);
+	await f.t.turnOn(PROMOTER, 'promoter');
 	await f.t.requests.submit({ actor: promoter, kind: 'create', profile: { ...f.project.profile, name: 'New Act' } });
 	await f.t.planner.saveShow(promoter, {
 		details: { title: 'Winter Social', date: '2099-12-12T22:00:00.000Z' },
@@ -191,7 +195,11 @@ it('streams what a slow directory holds up, and keeps booking threads while it i
 
 	const app = {
 		...f.t,
-		bookings: new BookingService(f.t.core, new BookingPerformers(f.t.core, projects, profiles, f.t.djListings)),
+		bookings: new BookingService(
+			f.t.core,
+			new BookingPerformers(f.t.core, projects, profiles, f.t.djListings),
+			profiles
+		),
 		projects,
 		profiles
 	};
