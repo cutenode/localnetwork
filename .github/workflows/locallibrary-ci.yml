@@ -577,10 +577,13 @@ jobs:
         run: |
           echo "::notice::No run measured ${BASE:0:9} or a commit before it that changed none of what this measures, so this job measures it too"
           git worktree add "$RUNNER_TEMP/base" "$BASE"
+      # Counted once: a base from before LOC-1187 counts its frames differently from run to run, and
+      # only the head is held to counting the same twice.
       - if: steps.baseline.outputs.found != 'true'
         uses: ./.github/actions/release-budgets
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
+          FRAME_RUNS: 1
         with:
           root: ${{ runner.temp }}/base
           out: ${{ github.workspace }}/target/budgets-base

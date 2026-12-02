@@ -2453,3 +2453,18 @@ fn an_action_with_no_key_is_named_for_the_palette() {
     }
     assert!(!s.contains("from e"), "{s}");
 }
+
+/// A time the screen shows is formatted once, in the time zone, and drawn from then on as it
+/// was, so a frame doesn't read the clock and the zone for it (LOC-1187); letting go makes it again.
+#[test]
+fn a_shown_time_is_made_once() {
+    let at = chrono::DateTime::UNIX_EPOCH + chrono::Duration::milliseconds(1_500);
+    let shown = shown_time(at, "%Y-%m-%d %H:%M:%S%.3f");
+    assert_eq!(*shown, local_time(at, "%Y-%m-%d %H:%M:%S%.3f").to_string());
+    assert!(std::rc::Rc::ptr_eq(&shown, &shown_time(at, "%Y-%m-%d %H:%M:%S%.3f")), "made again");
+    let later = at + chrono::Duration::milliseconds(1);
+    assert_eq!(*shown_time(later, "%Y-%m-%d %H:%M:%S%.3f"), local_time(later, "%Y-%m-%d %H:%M:%S%.3f").to_string());
+    assert_eq!(*shown_time(at, "%Y-%m-%d"), local_time(at, "%Y-%m-%d").to_string());
+    forget_shown_times();
+    assert!(!std::rc::Rc::ptr_eq(&shown, &shown_time(at, "%Y-%m-%d %H:%M:%S%.3f")), "kept once let go");
+}

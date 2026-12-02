@@ -1828,6 +1828,21 @@ fn one_volume_poll_at_a_time() {
     assert!(app.volumes_in_flight && app.last_volume_poll > due);
 }
 
+/// The times the screen shows are made again with each poll of the volumes, once a second, so a
+/// new time zone shows then.
+#[test]
+fn the_volume_poll_lets_the_shown_times_go() {
+    use crate::tui::ui::shown_time;
+    let (mut app, _dir) = app_with(library());
+    let at = chrono::DateTime::UNIX_EPOCH;
+    let shown = shown_time(at, "%Y-%m-%d");
+    app.tick();
+    assert!(std::rc::Rc::ptr_eq(&shown, &shown_time(at, "%Y-%m-%d")), "let go before a poll");
+    app.last_volume_poll = Instant::now() - Duration::from_secs(5);
+    app.tick();
+    assert!(!std::rc::Rc::ptr_eq(&shown, &shown_time(at, "%Y-%m-%d")), "kept past a poll");
+}
+
 /// A poll of the volumes that keeps failing is said once, not every second, until one works.
 #[test]
 fn a_failing_volume_poll_is_said_once() {
