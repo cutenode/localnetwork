@@ -176,8 +176,9 @@ icons! {
     BUSY: "\u{f021}" "⟳" "*",
     /// The whole library.
     MUSIC: "\u{f001}" "♫" "*",
-    /// A folder that's open, and one that's closed.
+    /// The queue unfolded.
     OPEN: "\u{f0d7}" "▾" "v",
+    /// A folder, the playlists, a category: what opens in the sidebar. And the queue folded.
     CLOSED: "\u{f0da}" "▸" ">",
     LOGO: "\u{f192}" "◉" "@",
     /// A playlist, a list's point.

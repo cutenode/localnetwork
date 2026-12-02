@@ -15,7 +15,7 @@ use ratatui::widgets::{
 
 use crate::output::{bytes, clock};
 use crate::tui::app::{App, COLLECTION_NAME, Focus};
-use crate::tui::browse::{NodeId, sort_label, stars};
+use crate::tui::browse::{Category, NodeId, credits_in, sort_label, stars};
 use crate::tui::crate_list::Row as QueueRow;
 use crate::tui::icons;
 use crate::tui::keymap::{self, Act};
@@ -32,7 +32,7 @@ pub(super) fn accordion<T: PartialEq>(panes: &[T], open: T) -> Vec<Constraint> {
     panes.iter().map(|p| if *p == open { Constraint::Min(0) } else { Constraint::Length(1) }).collect()
 }
 
-/// The sidebar (drives and the tree), the track list, and the details and crate panels when
+/// The sidebar (drives and the Browse menu), the track list, and the details and crate panels when
 /// they're open: beside the list on wide terminals, in place of the sidebar on narrow ones
 /// (the sidebar comes back while it has focus). With less room see [`Density`]: panes stacked in
 /// a column collapse, and at the last only one pane has the room.
@@ -257,15 +257,23 @@ fn draw_playlists(f: &mut Frame, app: &mut App, area: Rect) {
             Span::styled("Pick a playlist", bold(theme::current().warning)),
             Span::raw(" "),
         ]),
-        Some(l) if l.stale => {
+        Some(l) => {
+            // Where the sidebar is, from its menu (Browse › Artist, Browse › Playlists › Sets),
+            // the end kept when it's long, and how many it lists there (or that it's unplugged).
             let mut spans = pane_start(focused);
-            spans.extend([
-                Span::styled("Playlists", bold(theme::current().dim)),
-                Span::styled(" unplugged ", bold(theme::current().critical)),
-            ]);
+            let (title, tail) = if l.stale {
+                (bold(theme::current().dim), Span::styled(" unplugged ", bold(theme::current().critical)))
+            } else {
+                let count = (l.level != NodeId::Browse).then(|| format!(" {} ", compact(l.tree.len())));
+                (title_style(focused), Span::styled(count.unwrap_or_else(|| " ".into()), faint()))
+            };
+            let room =
+                (area.width as usize).saturating_sub(3 + spans.iter().map(Span::width).sum::<usize>() + tail.width());
+            spans.push(Span::styled(clip_start(&l.sidebar_title(), room), title));
+            spans.push(tail);
             Line::from(spans)
         }
-        _ => pane_title("Playlists", focused),
+        None => pane_title("Browse", focused),
     };
     if area.height <= 1 {
         return title_row(f, heading, focused, area);
@@ -279,6 +287,11 @@ fn draw_playlists(f: &mut Frame, app: &mut App, area: Rect) {
         f.render_widget(Paragraph::new(Line::styled(said, dim())).block(b), area);
         return;
     };
+    if l.tree.is_empty() {
+        // A category that came up empty (My Tags not read yet, a reload): the way back.
+        f.render_widget(Paragraph::new(Line::styled("nothing here (esc goes back)", dim())).block(b), area);
+        return;
+    }
     // Only the rows on screen: an open category can hold thousands of values.
     let page = area.height.saturating_sub(2) as usize;
     let len = l.tree.len();
@@ -288,19 +301,15 @@ fn draw_playlists(f: &mut Frame, app: &mut App, area: Rect) {
     let items: Vec<ListItem> = l.tree[offset..(offset + page).min(len)]
         .iter()
         .map(|n| {
-            let indent = "  ".repeat(n.depth);
-            let virtual_folder = matches!(n.id, NodeId::Browse | NodeId::Category(_));
-            let (icon, icon_style) = match (&n.id, n.folder, n.expanded) {
-                (NodeId::All, _, _) => (icons::MUSIC.spaced(), fg(theme::current().accent)),
-                (_, true, true) => (
-                    icons::OPEN.spaced(),
-                    fg(if virtual_folder { theme::current().secondary } else { theme::current().info }),
-                ),
-                (_, true, false) => (
+            let virtual_folder = matches!(n.id, NodeId::Playlists | NodeId::Category(_));
+            let (icon, icon_style) = match (&n.id, n.folder) {
+                (NodeId::All, _) => (icons::MUSIC.spaced(), fg(theme::current().accent)),
+                (_, true) => (
                     icons::CLOSED.spaced(),
                     fg(if virtual_folder { theme::current().secondary } else { theme::current().info }),
                 ),
-                (NodeId::Group(..), false, _) => ("· ", faint()),
+                // A category's values are its rows, with nothing to tell apart.
+                (NodeId::Group(..), false) => ("", faint()),
                 _ => (icons::BULLET.spaced(), faint()),
             };
             let current = !n.folder && n.id == l.node;
@@ -320,10 +329,9 @@ fn draw_playlists(f: &mut Frame, app: &mut App, area: Rect) {
             let (icon, icon_style) =
                 if marked { (icons::CHECK.spaced(), bold(theme::current().accent)) } else { (icon, icon_style) };
             // A long name ("Ahadadream & Sam Interface") is cut short so its count still shows.
-            let count = compact(n.count);
-            let room = (inner_w as usize).saturating_sub(indent.len() + Span::raw(icon).width() + count.len() + 1);
-            let left =
-                vec![Span::raw(indent), Span::styled(icon, icon_style), Span::styled(clip(&n.name, room), name_style)];
+            let count = n.count.map(compact).unwrap_or_default();
+            let room = (inner_w as usize).saturating_sub(Span::raw(icon).width() + count.len() + 1);
+            let left = vec![Span::styled(icon, icon_style), Span::styled(clip(&n.name, room), name_style)];
             let right = vec![Span::styled(count, faint())];
             ListItem::new(spread(left, right, inner_w))
         })
@@ -334,6 +342,47 @@ fn draw_playlists(f: &mut Frame, app: &mut App, area: Rect) {
         .highlight_symbol(Span::styled(icons::SELECTED.get(), fg(theme::current().accent)));
     let mut window = ListState::default().with_selected(sel.map(|s| s.saturating_sub(offset)));
     f.render_stateful_widget(list, area, &mut window);
+}
+
+/// `s` cut to `room` columns from its start, so its end shows: `… › Sets › 2026`.
+fn clip_start(s: &str, room: usize) -> String {
+    use unicode_width::UnicodeWidthStr;
+    if s.width() <= room {
+        return s.to_string();
+    }
+    let mut out: Vec<char> = Vec::new();
+    let mut w = 1;
+    for c in s.chars().rev() {
+        let cw = unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
+        if w + cw > room {
+            break;
+        }
+        w += cw;
+        out.push(c);
+    }
+    std::iter::once('…').chain(out.into_iter().rev()).collect()
+}
+
+/// `text` in `style`, with where it credits `name` (see [`credits_in`]) in `lit`. Borrowed, as a
+/// row's cells are drawn every frame.
+fn lit_up<'a>(text: &'a str, name: Option<&str>, style: Style, lit: Style) -> Cell<'a> {
+    let found = name.map(|n| credits_in(text, n)).unwrap_or_default();
+    if found.is_empty() {
+        return Cell::from(Span::styled(text, style));
+    }
+    let mut spans = Vec::with_capacity(found.len() * 2 + 1);
+    let mut at = 0;
+    for r in found {
+        if r.start > at {
+            spans.push(Span::styled(&text[at..r.start], style));
+        }
+        spans.push(Span::styled(&text[r.clone()], lit));
+        at = r.end;
+    }
+    if at < text.len() {
+        spans.push(Span::styled(&text[at..], style));
+    }
+    Cell::from(Line::from(spans))
 }
 
 pub(super) fn rating(r: u8) -> String {
@@ -659,6 +708,12 @@ fn draw_tracks(f: &mut Frame, app: &mut App, area: Rect) {
     let mix_style = if theme::flat() { Modifier::UNDERLINED } else { Modifier::empty() };
     let (notation, key_palette) = (app.deck.notation, app.deck.key_palette);
     let played = &app.played_tracks;
+    // In an artist's folder, the artist's name shows where each track credits them.
+    let credited = match &l.node {
+        NodeId::Group(Category::Artist, key) => l.grouped(Category::Artist, key).map(|g| g.label.trim().to_string()),
+        _ => None,
+    };
+    let lit = bold(theme::current().secondary);
 
     let rows: Vec<Row> = window
         .iter()
@@ -694,11 +749,13 @@ fn draw_tracks(f: &mut Frame, app: &mut App, area: Rect) {
             cells.extend(narrow);
             for c in &cols {
                 cells.push(match c {
-                    Col::Title => Cell::from(Span::styled(tr.title.as_str(), title_style)),
-                    Col::Artist => Cell::from(Span::styled(
-                        tr.artist.as_str(),
+                    Col::Title => lit_up(&tr.title, credited.as_deref(), title_style, lit),
+                    Col::Artist => lit_up(
+                        &tr.artist,
+                        credited.as_deref(),
                         fg(theme::mix(theme::current().text, theme::current().dim, 0.4)),
-                    )),
+                        lit,
+                    ),
                     Col::Album => Cell::from(Span::styled(tr.album.as_str(), dim())),
                     Col::Genre => Cell::from(Span::styled(tr.genre.as_str(), dim())),
                     Col::Tags => {

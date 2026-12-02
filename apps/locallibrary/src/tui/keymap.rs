@@ -346,6 +346,8 @@ pub enum Act {
     ArtHalfblocks(bool),
     /// Forget what's been played this session.
     ResetPlayed,
+    /// Back to the sidebar's menu: all tracks, the playlists and the categories.
+    BrowseMenu,
     /// Zoom in (true) or out.
     Zoom(bool),
     // Moving about
@@ -668,6 +670,7 @@ pub static KEYMAP: &[Binding] = &[
     tip(S::Tree, "", A::Actions, 8),
     tip(S::Tree, "", A::Remove, 6).label("delete"),
     tip(S::Tree, "", A::Search, 6),
+    tip(S::Tree, "", A::Escape, 5).label("back"),
     tip(S::Tree, "", A::Focus(false), 3),
     tip(S::Details, "", A::Activate, 9).label("play"),
     tip(S::Details, "", A::Actions, 8),
@@ -692,8 +695,9 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Library, &[K::Ch('/')], "/", A::Search, "search or filter the tracks", "search title, artist, album, genre, label, key, comment and path as you type", G::Browsing).label("search"),
     note(S::Library, "", "or filter: bpm:120-128 key:8A~ rating:>=4 -genre:house tag:Deep", G::Browsing),
     note(S::Library, "", "in the box: ↑↓ and pgup pgdn move the list, enter keeps it, esc clears it, ctrl-u empties it, ctrl-w deletes a word, tab searches the whole drive or the list shown", G::Browsing),
-    note(S::Library, "Browse", "at the top of the tree: by artist, album, genre, key, BPM, rating, colour, date added, My Tags, sets, history, problems", G::Browsing),
+    note(S::Library, "Browse", "the sidebar's menu: all tracks, the playlists, and by artist, album, genre, key, BPM, rating, colour, date added, My Tags, sets, history, problems; enter opens one, esc goes back", G::Browsing),
     key(S::Library, &[], "", A::OpenFolder, "open a folder holding an export", "open a folder holding a rekordbox export, by its path", G::Browsing).label("open…").words("open an export, load a folder"),
+    key(S::Global, &[], "", A::BrowseMenu, "browse the drive", "back to the sidebar's menu: all tracks, the playlists, and the drive by artist, album, genre, key and the rest (esc in the sidebar goes back a step; clicking its title goes back here)", G::Browsing).words("browse, menu, categories, artist, album, genre, playlists, back"),
     key(S::Library, &[], "", A::ResetPlayed, "forget what's been played", "bring back the tracks dimmed as played since starting", G::Browsing).words("unplayed, forget played"),
     key(S::Library, &[], "", A::Sort, "sort by the next column", "sort by the next column / the other way (or click a header)", G::Browsing).label("sort").words("sort by, order"),
     key(S::Library, &[], "", A::SortReverse, "sort the other way", "", G::Browsing).words("reverse sort, descending"),
@@ -701,7 +705,7 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Library, &[], "", A::TagsColumn, "show or hide the My Tags column", "show / hide the My Tags column", G::Browsing),
     note(S::Library, "", "green keys mix with the playing track, or the selected one (⇄ its key)", G::Browsing),
     key(S::Library, &[K::Ch('i')], "i", A::Details, "show or hide the track's details", "the selected track: details, playlists, what mixes into it (esc closes it)", G::Browsing).label("info").words("info"),
-    key(S::Library, &[K::Ch('m'), K::Code(C::Insert)], "m  insert", A::Mark, "mark or unmark the track", "mark / unmark the selected track (in the tree: a playlist or folder, to pack)", G::Crate).label("mark"),
+    key(S::Library, &[K::Ch('m'), K::Code(C::Insert)], "m  insert", A::Mark, "mark or unmark the track", "mark / unmark the selected track (in the sidebar: a playlist or folder, to pack)", G::Crate).label("mark"),
     key(S::Library, &[], "", A::MarkAll, "mark everything shown, or clear the marks", "mark everything shown / clear the marks", G::Crate).words("select all, mark all"),
     key(S::Library, &[K::Ch('a')], "a", A::CrateAdd, "add to the queue", "add the marked (or selected) tracks to the end of the queue", G::Crate).label("add to queue").words("tag list, crate"),
     key(S::Library, &[K::Ch('t')], "t", A::CratePanel, "show or hide the queue", "show / hide the queue (esc closes it)", G::Crate).label("queue").words("tag list, crate"),
@@ -841,7 +845,7 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Global, &[K::Code(C::End)], "", A::End(1), "", "", G::Moving),
     key(S::Global, &[K::Code(C::Tab)], "tab", A::Focus(false), "", "next pane (shift-tab: back)", G::Moving).label("next pane"),
     key(S::Global, &[K::Code(C::BackTab)], "", A::Focus(true), "", "", G::Moving),
-    key(S::Global, &[K::Code(C::Esc)], "esc", A::Escape, "", "back one step: leave player mode, stop a change before it writes, hide an error, clear the search, close the details or the queue, then clear the marks (twice); with nothing left, twice quits", G::Moving).label("close"),
+    key(S::Global, &[K::Code(C::Esc)], "esc", A::Escape, "", "back one step: go back a level in the sidebar, leave player mode, stop a change before it writes, hide an error, clear the search, close the details or the queue, then clear the marks (twice); with nothing left, twice quits", G::Moving).label("close"),
     key(S::Global, &[K::Code(C::F(5))], "f5", A::Refresh, "refresh: read the drive and the view again", "read again: the drive, the drives' status, the snapshots, the profile, the recordings", G::Player).label("refresh"),
     key(S::Global, &[K::Ch('q')], "q", A::QueueNext, "play next", "play the marked (or selected) tracks next, before the other picks (in player mode, the match picked)", G::Playback).label("play next"),
     key(S::Global, &[K::Ch('1')], "1", A::ShowView(View::Library), "go to Library", "Library (in player mode the digits are hot cues)", G::Player),
