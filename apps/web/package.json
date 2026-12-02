@@ -144,7 +144,7 @@
 		"vitest": "^5.0.3",
 		"vitest-browser-svelte": "^3.1.0",
 		"wasmoon": "^1.16.0",
-		"ws": "^8.22.0"
+		"ws": "^8.23.1"
 	},
 	"engines": {
 		"node": "^24.12.0"
