@@ -2,12 +2,15 @@
 // changed, as GitHub lists them, and the outputs that start the jobs they can fail. The rows are
 // samples, at least one for each output: they don't hold every entry of every filter.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { data, Evaluator, Lexer, Parser } from '@actions/expressions';
+import { truthy } from '@actions/expressions/result';
 import picomatch from 'picomatch';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { LEAVES } from './passes.ts';
 
 /** A filter's entries: globs, other filters' lists, and globs of files changed in certain ways. */
 type Entry = string | Record<string, string> | Entry[];
@@ -88,7 +91,10 @@ describe("the changes job's outputs", () => {
 			([name, value]) => value !== `\${{ steps.scope.outputs.${name} }}`
 		);
 
-		expect(others).toEqual([['group_base', '${{ steps.main.outputs.sha }}']]);
+		expect(others).toEqual([
+			['group_base', '${{ steps.main.outputs.sha }}'],
+			['passes', '${{ steps.keys.outputs.passes }}']
+		]);
 	});
 
 	it('are the ones the rest of ci.yml reads', () => {
@@ -104,51 +110,92 @@ describe("the changes job's outputs", () => {
 		);
 
 		const wrong = inputs.filter(
-			([name, value]) => !name.endsWith('_group_base') && value !== `\${{ needs.changes.outputs.${name} == 'true' }}`
+			([name, value]) =>
+				!name.endsWith('_group_base') &&
+				!name.endsWith('_passes') &&
+				value !== `\${{ needs.changes.outputs.${name} == 'true' }}`
 		);
 
 		expect(wrong).toEqual([]);
 	});
 });
 
-describe.skipIf(bash < 4)('what a pull request runs', () => {
-	let dir: string;
+/** Each filter's outcome for `files`, as the filter step's outputs give them. */
+const matching = (files: [string, string][]) =>
+	Object.fromEntries(Object.entries(filters).map(([name, entries]) => [name, String(takes(entries, files))]));
 
-	beforeEach(() => {
-		dir = mkdtempSync(join(tmpdir(), 'jobs-'));
-	});
-	afterEach(() => {
-		rmSync(dir, { recursive: true });
-	});
+/** A step's outputs and outcome, as the steps context holds them. */
+type StepResult = { outputs: Record<string, string>; outcome: string };
 
-	const runs = (files: [string, string][], event = 'pull_request') => {
-		const output = join(dir, 'output');
-		const matched = Object.entries(filters).map(([name, entries]) => [name, String(takes(entries, files))]);
+/** The scope step's outputs for `files` changed on `event`, with `steps` the steps context before it. */
+function scope(
+	files: [string, string][],
+	event: string,
+	steps: Record<string, StepResult> = {}
+): Record<string, string> {
+	const dir = mkdtempSync(join(tmpdir(), 'jobs-'));
+	const output = join(dir, 'output');
 
+	try {
 		execFileSync('bash', ['-eo', 'pipefail', '-c', script], {
 			env: {
 				...process.env,
 				GITHUB_OUTPUT: output,
 				EVENT: event,
 				CHANGED_FILES: String(files.length),
-				FILTER: JSON.stringify(Object.fromEntries(matched)),
+				FILTER: JSON.stringify(matching(files)),
 				DRAFT: '',
 				ALL_OS: '',
 				BASE: 'main',
 				LAST_PASSED: '',
-				WINDOWS_TESTED: ''
+				WINDOWS_TESTED: '',
+				STEPS: JSON.stringify(steps)
 			}
 		});
 
-		const on = readFileSync(output, 'utf8')
+		const lines = readFileSync(output, 'utf8')
 			.split('\n')
-			.flatMap((line) => (line.endsWith('=true') ? [line.slice(0, -'=true'.length)] : []));
+			.filter((line) => line.includes('='));
 
-		// A call none of whose jobs are on takes no runner, and one with a job on has to start.
-		const started = CALLS.filter((call) => on.some((name) => name.startsWith(`${call}_`)));
+		return Object.fromEntries(
+			lines.map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)])
+		);
+	} finally {
+		rmSync(dir, { recursive: true });
+	}
+}
+
+// The jobs with a switch of their own beside the switches they run on, so a pass can turn them off
+// (passes.ts), and the switches they run on, and the ones that only pick lint's steps.
+const OWN = {
+	locallibrary_lint: [
+		'locallibrary_linux',
+		'locallibrary_docs',
+		'locallibrary_cache',
+		'locallibrary_dist',
+		'locallibrary_crates'
+	],
+	locallibrary_clippy_windows: ['locallibrary_linux'],
+	locallibrary_msrv: ['locallibrary_linux', 'locallibrary_cache'],
+	repo_checks_knip: [POLICY]
+} satisfies Record<string, string[]>;
+
+const LINT_STEPS = new Set(['locallibrary_docs', 'locallibrary_dist', 'locallibrary_crates', 'locallibrary_commands']);
+
+describe.skipIf(bash < 4)('what a pull request runs', () => {
+	const runs = (files: [string, string][], event = 'pull_request') => {
+		const on = Object.entries(scope(files, event)).flatMap(([name, value]) => (value === 'true' ? [name] : []));
+
+		// A call none of whose jobs are on takes no runner, and one with a job on has to start. The
+		// switches that only pick lint's steps start nothing alone.
+		const started = CALLS.filter((call) => on.some((name) => name.startsWith(`${call}_`) && !LINT_STEPS.has(name)));
 		expect(on.filter((name) => CALLS.includes(name)).toSorted()).toEqual(started.toSorted());
 
-		return on.filter((name) => ![...ALWAYS, ...CALLS].includes(name)).toSorted();
+		// With no pass found, a job with a switch of its own runs when one it runs on does.
+		for (const [own, parents] of Object.entries(OWN))
+			expect(on.includes(own), own).toBe(parents.some((name) => on.includes(name)));
+
+		return on.filter((name) => ![...ALWAYS, ...CALLS, ...Object.keys(OWN)].includes(name)).toSorted();
 	};
 
 	it.each([
@@ -299,7 +346,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 	// A pull request's own filters pick its jobs, so one that narrowed a filter could skip what it broke.
 	it('runs everything on Linux for a change to ci.yml, even when its filters match nothing else', () => {
 		const on = runs(modified('.github/workflows/ci.yml'));
-		const linux = DECIDED.filter((name) => !/_(cache|windows|macos)$/.test(name));
+		const linux = DECIDED.filter((name) => !/_(cache|windows|macos)$/.test(name) && !(name in OWN));
 
 		expect(on).toEqual(linux.filter((name) => !ALWAYS.includes(name)).toSorted());
 	});
@@ -319,5 +366,318 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 			'locallibrary_release',
 			POLICY
 		]);
+	});
+});
+
+/** A value in a workflow's contexts, as JSON. */
+type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+
+type Contexts = Record<string, Json>;
+
+/** A job or step as the simulation below reads it. */
+type Node = {
+	id?: string;
+	if?: string;
+	needs?: string | string[];
+	uses?: string;
+	with?: Record<string, string | boolean>;
+	steps?: Node[];
+	outputs?: Record<string, string>;
+};
+
+// SAFETY: the repository's own workflows, whose shape tools/policy/workflows.rego checks.
+const workflow = (path: string) => parse(readFileSync(path, 'utf8')) as { jobs: Record<string, Node> };
+
+const { jobs: ciJobs } = workflow('.github/workflows/ci.yml');
+
+// The status functions. Every job a job needs passed or was skipped here, so only success() and
+// always() hold.
+const STATUS = new Map(
+	['success', 'always', 'cancelled', 'failure'].map((name) => [
+		name,
+		{ name, minArgs: 0, maxArgs: 0, call: () => new data.BooleanData(name === 'success' || name === 'always') }
+	])
+);
+
+/** What an expression, bare as an `if:` or in `${{ }}`, comes to with `contexts`, as GitHub evaluates it. */
+function evaluated(expression: string, contexts: Contexts) {
+	const bare = /^\$\{\{([\s\S]*)\}\}$/.exec(expression.trim())?.[1] ?? expression;
+	const tree = new Parser(new Lexer(bare).lex().tokens, Object.keys(contexts), [...STATUS.values()]).parse();
+	// SAFETY: the reviver turns each JSON object into a dictionary, the top one included.
+	const context = JSON.parse(JSON.stringify(contexts), data.reviver) as data.Dictionary;
+
+	return new Evaluator(tree, context, STATUS).evaluate();
+}
+
+const holds = (condition: string | undefined, contexts: Contexts) =>
+	condition === undefined || truthy(evaluated(condition, contexts));
+
+/** An input or `with:` value: an expression's result, or the value as it's written. */
+function given(value: string | boolean | undefined, contexts: Contexts): Json {
+	if (value === undefined || value === true || value === false || !value.startsWith('${{')) return value ?? null;
+
+	// SAFETY: data.replacer writes an expression's result as the JSON it stands for.
+	return JSON.parse(JSON.stringify(evaluated(value, contexts), data.replacer)) as Json;
+}
+
+// A job with no status function in its `if:` also needs every job it needs to have passed.
+const statusFree = (condition = '') => !/\b(success|always|cancelled|failure)\(/.test(condition);
+
+type Event = 'pull_request' | 'merge_group' | 'push';
+
+/** What a run does with `files` changed on `event`, when the leaf jobs in `found` have a pass marker. */
+function simulate(event: Event, files: [string, string][], found: string[] = []) {
+	const github = {
+		event_name: event,
+		base_ref: event === 'pull_request' ? 'main' : '',
+		event: { pull_request: event === 'pull_request' ? { changed_files: files.length, number: 1 } : null }
+	};
+
+	const runner = { temp: '/runner/temp' };
+	const keys = Object.fromEntries(Object.keys(LEAVES).map((name) => [name, `passed-${name}-key`]));
+
+	const made = new Map([
+		['filter', matching(files)],
+		['pr', { draft: 'false', all_os: 'false' }],
+		['keys', { passes: JSON.stringify({ image: 'image ubuntu24 1', ...keys }) }]
+	]);
+
+	const steps: Record<string, StepResult> = {};
+	const lookups: { name: string; key: Json; lookupOnly: Json }[] = [];
+
+	// The changes job's steps up to the scope step, and the scope step itself.
+	for (const each of ciJobs.changes?.steps ?? []) {
+		const id = each.id ?? '';
+
+		if (id === 'scope') {
+			steps[id] = { outputs: scope(files, event, steps), outcome: 'success' };
+			break;
+		}
+
+		if (!holds(each.if, { github, steps, runner })) {
+			if (id !== '') steps[id] = { outputs: {}, outcome: 'skipped' };
+			continue;
+		}
+
+		const leaf = id.startsWith('passed_') ? id.slice('passed_'.length) : undefined;
+
+		if (leaf !== undefined) {
+			const key = given(each.with?.key, { github, steps, runner });
+
+			lookups.push({ name: leaf, key, lookupOnly: each.with?.['lookup-only'] ?? null });
+		}
+
+		const outputs = leaf === undefined ? (made.get(id) ?? {}) : { 'cache-hit': String(found.includes(leaf)) };
+
+		if (id !== '') steps[id] = { outputs, outcome: 'success' };
+	}
+
+	const outputs = Object.fromEntries(
+		Object.entries(ciJobs.changes?.outputs ?? {}).map(([name, value]) => [
+			name,
+			evaluated(value, { steps }).coerceString()
+		])
+	);
+
+	const needs = new Map([['changes', { result: 'success' }]]);
+	const ran: string[] = [];
+	const saved: string[] = [];
+
+	// Each call, and each of its workflow's jobs, as all of them pass when they run. A call none of
+	// whose jobs run counts as skipped: GitHub doesn't document what it reports for one, and skipped
+	// is what fails CI passed when the changes job said the call has work.
+	for (const [call, job] of Object.entries(ciJobs)) {
+		if (call === 'changes' || call === 'passed') continue;
+
+		const contexts = { github, needs: { changes: { outputs, result: 'success' } } };
+
+		const inputs = Object.fromEntries(
+			Object.entries(job.with ?? {}).map(([name, value]) => [name, given(value, contexts)])
+		);
+
+		const results = new Map<string, { result: string }>();
+
+		for (const [id, inner] of holds(job.if, contexts) ? Object.entries(workflow(job.uses?.slice(2) ?? '').jobs) : []) {
+			const needed = [inner.needs ?? []].flat();
+
+			const done = {
+				github,
+				inputs,
+				needs: Object.fromEntries(
+					needed.map((name) => [name, { result: results.get(name)?.result ?? 'skipped', outputs: {} }])
+				)
+			};
+
+			const runs =
+				holds(inner.if, done) &&
+				(!statusFree(inner.if) || needed.every((name) => results.get(name)?.result === 'success'));
+
+			results.set(id, { result: runs ? 'success' : 'skipped' });
+
+			if (!runs) continue;
+
+			ran.push(`${call}/${id}`);
+
+			for (const each of inner.steps ?? []) {
+				if (each.uses === './.github/actions/passed' && holds(each.if, { github, inputs }))
+					saved.push(String(each.with?.name));
+			}
+		}
+
+		needs.set(call, { result: ran.some((name) => name.startsWith(`${call}/`)) ? 'success' : 'skipped' });
+	}
+
+	const failed = holds(ciJobs.passed?.if, {
+		github,
+		needs: { ...Object.fromEntries(needs), changes: { outputs, result: 'success' } }
+	});
+
+	return { lookups, lookedUp: lookups.map(({ name }) => name).toSorted(), ran, saved: saved.toSorted(), failed };
+}
+
+// The jobs that save a pass, by the changes job's output that starts each.
+const LEAF_JOBS = {
+	workflow_lint: 'workflow-lint/lint',
+	mix_report: 'mix-report/fixture',
+	repo_checks_bombadil: 'repo-checks/bombadil',
+	repo_checks_knip: 'repo-checks/knip',
+	locallibrary_lint: 'locallibrary/lint',
+	locallibrary_clippy_windows: 'locallibrary/clippy-windows',
+	locallibrary_msrv: 'locallibrary/msrv'
+} satisfies Record<keyof typeof LEAVES, string>;
+
+const LEAF_NAMES = Object.keys(LEAF_JOBS).toSorted();
+
+// Never skipped by a pass: what reads the base, the pull request, the network or the time, the
+// jobs that explore new inputs on each run, and what others need (passes.ts).
+const NEVER = new Set([
+	'locallibrary_linux',
+	'locallibrary_budgets',
+	'locallibrary_coverage',
+	'locallibrary_release',
+	'locallibrary_deny',
+	'locallibrary_semver',
+	'locallibrary_fuzz',
+	'locallibrary_windows',
+	'locallibrary_macos',
+	'web_verify',
+	'web_integration',
+	'web_e2e',
+	'web_lighthouse',
+	'web_docker',
+	'localtoolbox',
+	'atstore',
+	'npm_advisories',
+	'repo_checks_policy',
+	'repo_checks_lexicons',
+	'repo_checks_diagrams',
+	'repo_checks_text',
+	'repo_checks_commits',
+	'dependency_review',
+	'codeql'
+]);
+
+// Rust code, which the mix report, the policies and knip read too, a workflow, and Bombadil's specs:
+// every leaf job has work.
+const EVERY_LEAF = modified(
+	'crates/loclib-audio/src/lib.rs',
+	'.github/workflows/labels.yml',
+	'apps/locallibrary/bombadil/lib.mjs'
+);
+
+describe.skipIf(bash < 4)('a pass an earlier run of the pull request saved', () => {
+	it('is looked up for the leaf jobs only, each by its own key', () => {
+		const { lookups, lookedUp } = simulate('pull_request', EVERY_LEAF);
+
+		expect(lookedUp).toEqual(LEAF_NAMES);
+		// Each its own job's key, without restoring anything.
+		expect(lookups).toEqual(lookups.map(({ name }) => ({ name, key: `passed-${name}-key`, lookupOnly: true })));
+		expect(lookedUp.filter((name) => NEVER.has(name))).toEqual([]);
+		expect(Object.keys(LEAVES).toSorted()).toEqual(LEAF_NAMES);
+	});
+
+	it('is saved by the leaf jobs only', () => {
+		const savers = readdirSync('.github/workflows').flatMap((file) =>
+			Object.entries(workflow(`.github/workflows/${file}`).jobs).flatMap(([id, job]) =>
+				(job.steps ?? []).flatMap((each) =>
+					each.uses === './.github/actions/passed'
+						? [[String(each.with?.name), `${file.replace(/(-ci)?\.yml$/, '')}/${id}`]]
+						: []
+				)
+			)
+		);
+
+		expect(Object.fromEntries(savers)).toEqual(LEAF_JOBS);
+	});
+
+	it('is missing: each leaf job runs and saves its pass, and CI passed passes', () => {
+		const { ran, saved, failed } = simulate('pull_request', EVERY_LEAF);
+
+		expect(ran).toEqual(expect.arrayContaining(Object.values(LEAF_JOBS)));
+		expect(saved).toEqual(LEAF_NAMES);
+		expect(failed).toBe(false);
+	});
+
+	it('is found: each leaf job is skipped, the rest still run, and CI passed passes', () => {
+		const { ran, saved, failed } = simulate('pull_request', EVERY_LEAF, LEAF_NAMES);
+
+		expect(ran.filter((name) => Object.values(LEAF_JOBS).includes(name))).toEqual([]);
+		expect(ran).toEqual(expect.arrayContaining(['locallibrary/build', 'locallibrary/test', 'repo-checks/policy']));
+		expect(saved).toEqual([]);
+		expect(failed).toBe(false);
+	});
+
+	it.each([
+		[
+			"a crate's README, lint's only work",
+			modified('crates/loclib-audio/README.md'),
+			['locallibrary_lint'],
+			'locallibrary/'
+		],
+		['a workflow, the workflow lint', modified('.github/workflows/labels.yml'), ['workflow_lint'], 'workflow-lint/']
+	])('is found for %s: the call starts no runner, and CI passed passes', (_, files, found, call) => {
+		const without = simulate('pull_request', files);
+		const { ran, failed } = simulate('pull_request', files, found);
+
+		expect(without.ran.filter((name) => name.startsWith(call))).not.toEqual([]);
+		expect(ran.filter((name) => name.startsWith(call))).toEqual([]);
+		expect(failed).toBe(false);
+	});
+
+	it("doesn't skip lint when it has more than the workspace's checks, which it saves no pass for", () => {
+		const { ran, saved } = simulate('pull_request', modified('apps/locallibrary/src/main.rs'), LEAF_NAMES);
+
+		expect(ran).toContain('locallibrary/lint');
+		expect(ran).not.toContain('locallibrary/msrv');
+		expect(saved).toEqual([]);
+	});
+
+	it("doesn't skip anything when the pull request changes ci.yml, whose filters the keys come from", () => {
+		const { ran } = simulate(
+			'pull_request',
+			modified('.github/workflows/ci.yml', ...EVERY_LEAF.map(([, file]) => file)),
+			LEAF_NAMES
+		);
+
+		expect(ran).toEqual(expect.arrayContaining(Object.values(LEAF_JOBS)));
+	});
+
+	it.each<Event>(['merge_group', 'push'])('is neither looked up nor saved on a %s', (event) => {
+		const { lookedUp, saved, failed } = simulate(event, EVERY_LEAF, LEAF_NAMES);
+
+		expect(lookedUp).toEqual([]);
+		expect(saved).toEqual([]);
+		expect(failed).toBe(false);
+	});
+
+	it('is neither looked up nor saved on a draft', () => {
+		const keys = ciJobs.changes?.steps?.find((each) => each.id === 'keys');
+
+		expect(
+			holds(keys?.if, { github: { event_name: 'pull_request' }, steps: { pr: { outputs: { draft: 'true' } } } })
+		).toBe(false);
+		expect(
+			holds(keys?.if, { github: { event_name: 'pull_request' }, steps: { pr: { outputs: { draft: 'false' } } } })
+		).toBe(true);
 	});
 });

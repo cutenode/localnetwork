@@ -372,6 +372,17 @@ test_windows_skip if {
 		with workflows.reports as reports
 }
 
+# The pull request's pass keys come from the same command line and skip nothing in a merge queue group.
+test_pass_keys_need_no_filter if {
+	keys := {"run": "node tools/queue/cli.ts passes HEAD runner.txt >> \"$GITHUB_OUTPUT\""}
+	count(workflows.deny) == 0 with input as with_ci(json.patch(ci, [
+		{"op": "replace", "path": "/jobs/changes/steps/1/with/filters", "value": "run:\n  - 'apps/**'\n  - 'packages/**'\nworkflow_lint:\n  - '.github/workflows/**'\n  - '.github/actions/**'\n"},
+		{"op": "add", "path": "/jobs/changes/steps/-", "value": {"run": "node tools/queue/cli.ts >> \"$GITHUB_OUTPUT\"", "env": from_filter}},
+		{"op": "add", "path": "/jobs/changes/steps/-", "value": keys},
+	]))
+		with workflows.reports as reports
+}
+
 install(tools) := {"true": ["workflow_dispatch"], "jobs": {"lint": {"steps": [
 	{"uses": "taiki-e/install-action@0000000000000000000000000000000000000000", "with": {"tool": tools}},
 ]}}}
