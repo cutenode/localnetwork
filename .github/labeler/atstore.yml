@@ -1,3 +1,8 @@
+# Area: The package that makes each tool's AT Store listing pictures: a square icon, a 16:9 hero
+# and four screenshots of the real tool, checked against the store's listing lexicon. It also
+# writes the screenshots the website's tool pages show. For contributors listing a tool on the AT
+# Store or updating its screenshots ([README](packages/atstore/README.md),
+# [src](packages/atstore/src)).
 "atstore":
   - changed-files:
       - any-glob-to-any-file:

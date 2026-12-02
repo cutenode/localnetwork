@@ -1,3 +1,10 @@
+# Area: Booking inquiries and the private threads they open, where a promoter and a DJ or act work
+# out a show and move it from open through negotiating to confirmed, declined or cancelled. Also the
+# dashboard's bookings list, its promoter page, and the calendar of nights ahead (behind a flag).
+# For promoters, DJs, act members and managers
+# ([booking inquiries](apps/web/docs/features/promoters/booking-inquiries.md),
+# [ADR 0008](docs/adr/0008-booking-status-follows-the-rules-not-record-dates.md),
+# [bookings.page-only.ts](apps/web/src/lib/bookings.page-only.ts)).
 "web: bookings":
   - changed-files:
       - any-glob-to-any-file:

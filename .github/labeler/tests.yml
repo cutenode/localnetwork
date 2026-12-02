@@ -1,3 +1,9 @@
+# Area: Tests, fixtures and test harnesses: test folders and snapshots, test and e2e files, the
+# Vitest, Playwright and nextest configs, mutation testing, fuzzing, Lighthouse and Bombadil. The
+# label goes on only when every file a pull request changes is one of these. For contributors
+# adding or fixing tests ([CONTRIBUTING](.github/CONTRIBUTING.md#checks),
+# [labels.yml](.github/labels.yml)).
+#
 # Only when every file a pull request changes is one.
 "tests":
   - changed-files:

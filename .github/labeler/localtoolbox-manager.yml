@@ -1,3 +1,8 @@
+# Area: The Manager tool in localtoolbox: a list of tracks added from a SoundCloud playlist, Likes
+# page, track page or the session queue, grouped by where each one downloads (SoundCloud's own
+# file, Hypeddit, Bandcamp and so on), with search shortcuts for tracks with no link. For DJs
+# working out what they still have to get ([downloads.md](apps/localtoolbox/docs/downloads.md),
+# [manager](apps/localtoolbox/src/tools/manager)).
 "localtoolbox: manager":
   - changed-files:
       - any-glob-to-any-file:

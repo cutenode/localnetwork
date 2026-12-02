@@ -1,3 +1,8 @@
+# Area: What localtoolbox runs on SoundCloud's own pages. It reads the tracks a page has loaded for
+# the tools, paints Downloaded and nodl pills and a queue button on cover art, and can replace
+# SoundCloud's download buttons with the extension's. For DJs browsing SoundCloud with the
+# extension on ([marks.md](apps/localtoolbox/docs/marks.md),
+# [content.ts](apps/localtoolbox/content.ts)).
 "localtoolbox: content script":
   - changed-files:
       - any-glob-to-any-file:

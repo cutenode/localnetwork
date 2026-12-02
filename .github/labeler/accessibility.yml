@@ -1,3 +1,8 @@
+# Area: Contrast, keyboard use and screen readers. For now the label goes on a pull request
+# only when it changes a file named a11y*.ts or a11y*.mjs, which today means localtoolbox's
+# accessibility audit and its test. For contributors keeping the tools usable by keyboard and
+# screen reader ([a11y.ts](apps/localtoolbox/test/helpers/a11y.ts),
+# [a11y.test.ts](apps/localtoolbox/test/a11y.test.ts)).
 "accessibility":
   - changed-files:
       - any-glob-to-any-file:

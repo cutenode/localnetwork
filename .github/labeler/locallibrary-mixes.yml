@@ -1,3 +1,8 @@
+# Area: Finding the tracks a recorded set plays. Give `mix` a recording, or the Audacity project it
+# was edited in, and it lists which of the drive's tracks come in when, at what speed and with or
+# without key lock, with a report showing the mix's waveform. For DJs who record their sets and
+# want the tracklist ([mixes](apps/locallibrary/docs/sets.md#mixes),
+# [loclib-mixid](crates/loclib-mixid/README.md)).
 "locallibrary: mixes":
   - changed-files:
       - any-glob-to-any-file:

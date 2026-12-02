@@ -1,3 +1,8 @@
+# Area: Markdown and MDX files anywhere in the repo, the apps' docs folders and the LICENSE. The
+# label goes on only when every file a pull request changes is one of these, so code with its docs
+# doesn't get it. For contributors writing the READMEs, glossaries, guides and decisions
+# ([CONTRIBUTING](.github/CONTRIBUTING.md#pull-requests), [labels.yml](.github/labels.yml)).
+#
 # Only when every file a pull request changes is one.
 "documentation":
   - changed-files:

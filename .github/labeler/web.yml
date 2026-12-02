@@ -1,3 +1,7 @@
+# Area: The whole website at localnetwork.computer: anything under apps/web, plus the design tokens
+# it shares with localtoolbox, the flag catalog and the link matrix. The narrower web labels say
+# which part a change touches. For contributors working on the website
+# ([README](apps/web/README.md), [link matrix](docs/link-matrix.md)).
 "web":
   - changed-files:
       - any-glob-to-any-file:

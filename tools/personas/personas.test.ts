@@ -6,7 +6,8 @@ import {
 	ASK,
 	AREAS_END,
 	AREAS_START,
-	byArea,
+	type Area,
+	areasTable,
 	END,
 	matrix,
 	type Names,
@@ -51,11 +52,18 @@ const two = file(
 	})
 );
 
+// An area with `globs`, none of them unclaimed.
+const area = (label: string, description = `What ${label} covers.`, ...globs: string[]): Area => ({
+	label,
+	description,
+	globs: globs.map((glob) => ({ glob, unclaimed: false, found: true }))
+});
+
 const names: Names = {
 	areas: new Map([
-		['web', 'web'],
-		['web-bookings', 'web: bookings'],
-		['web-ui', 'web: ui']
+		['web', area('web', 'The website.', 'site/**')],
+		['web-bookings', area('web: bookings')],
+		['web-ui', area('web: ui')]
 	]),
 	flags: new Set(['spacePages', 'socialHome'])
 };
@@ -320,18 +328,60 @@ describe('matrix', () => {
 	});
 });
 
-describe('byArea', () => {
-	it('lists each area once, sorted, with the personas that list it in file order', () => {
-		expect(byArea(personasIn(two, names).personas).split('\n')).toEqual([
-			'| Area         | Personas                                     |',
-			'| ------------ | -------------------------------------------- |',
-			'| web          | [Visitor](#visitor), [Signed in](#signed-in) |',
-			'| web-bookings | [Signed in](#signed-in)                      |'
+describe('areasTable', () => {
+	it('lists every area, sorted, with its label, what it covers, its paths and the personas that list it', () => {
+		expect(areasTable(personasIn(two, names).personas, names).split('\n')).toEqual([
+			'| Area | Label | Covers | Paths | Personas |',
+			'| --- | --- | --- | --- | --- |',
+			'| web | web | The website. | [`site/`](site/) | [Visitor](#visitor), [Signed in](#signed-in) |',
+			'| web-bookings | web: bookings | What web: bookings covers. |  | [Signed in](#signed-in) |',
+			'| web-ui | web: ui | What web: ui covers. |  |  |'
 		]);
 	});
 
-	it('is only a header when no persona lists an area', () => {
-		expect(byArea(personasIn(file(persona('A')), names).personas)).toBe('| Area | Personas |\n| ---- | -------- |');
+	const pathsOf = (...globs: Area['globs']) =>
+		areasTable([], { areas: new Map([['a', { label: 'a', description: 'A.', globs }]]), flags: new Set() })
+			.split('\n')[2]
+			.split(' | ')[3];
+
+	const plain = (...globs: string[]) => pathsOf(...globs.map((glob) => ({ glob, unclaimed: false, found: true })));
+
+	it('groups globs by the folder each starts in, linking it, in the order they come', () => {
+		expect(plain('site/src/lib/bookings.*', 'site/**', 'site/src/lib/x.ts', 'site/src/lib/y/**')).toBe(
+			'[`site/src/lib/`](site/src/lib/): `bookings.*`, `x.ts`<br>[`site/`](site/)<br>[`site/src/lib/y/`](site/src/lib/y/)'
+		);
+	});
+
+	it.each([
+		[['package.json', '**/kit*.ts'], '`package.json`, `**/kit*.ts`'],
+		[
+			['kits/*/package.json', 'kits/x/{src,tests}/**'],
+			'[`kits/`](kits/): `*/package.json`<br>[`kits/x/`](kits/x/): `{src,tests}/**`'
+		],
+		[
+			['crates/a/**', '!crates/a/src/{b,c}.rs'],
+			'[`crates/a/`](crates/a/)<br>[`crates/a/src/`](crates/a/src/): `!{b,c}.rs`'
+		]
+	])('shows %j as %j', (globs, expected) => {
+		expect(plain(...globs)).toBe(expected);
+	});
+
+	it("links no folder that isn't in the repository", () => {
+		expect(
+			pathsOf(
+				{ glob: 'gone/**', unclaimed: false, found: false },
+				{ glob: 'gone/x.ts', unclaimed: false, found: false }
+			)
+		).toBe('`gone/`: `**`, `x.ts`');
+	});
+
+	it("marks a catch-all's unclaimed files", () => {
+		expect(
+			pathsOf(
+				{ glob: 'crates/a/**', unclaimed: true, found: true },
+				{ glob: 'third-party/**', unclaimed: false, found: true }
+			)
+		).toBe('[`crates/a/`](crates/a/): `**` unclaimed<br>[`third-party/`](third-party/)');
 	});
 });
 
@@ -369,24 +419,34 @@ describe('rebuild', () => {
 		const { markdown, problems: found, stale } = rebuild(two, names);
 
 		expect(found).toEqual([]);
-		expect(stale).toEqual(['matrix', 'personas by area']);
+		expect(stale).toEqual(['matrix', 'areas']);
 		expect(markdown).toBe(
 			two
 				.replace(`${START}\n`, `${START}\n\n${matrix(personas)}\n\n`)
-				.replace(`${AREAS_START}\n`, `${AREAS_START}\n\n${byArea(personas)}\n\n`)
+				.replace(`${AREAS_START}\n`, `${AREAS_START}\n\n${areasTable(personas, names)}\n\n`)
 		);
 		expect(rebuild(markdown, names)).toEqual({ markdown, problems: [], stale: [] });
 	});
 
 	it('names only the block that changed', () => {
 		const { markdown } = rebuild(two, names);
-		const edited = markdown.replace('| web-bookings |', '| web-booking  |');
+		const edited = markdown.replace('| web-bookings |', '| web-booking |');
 
-		expect(rebuild(edited, names)).toEqual({ markdown, problems: [], stale: ['personas by area'] });
+		expect(rebuild(edited, names)).toEqual({ markdown, problems: [], stale: ['areas'] });
+	});
+
+	it("fails an area that doesn't say what it covers, and writes nothing", () => {
+		const unsaid: Names = { ...names, areas: new Map([...names.areas, ['web-epk', area('web: epk', '')]]) };
+
+		expect(rebuild(two, unsaid)).toEqual({
+			markdown: two,
+			problems: [".github/labeler/web-epk.yml doesn't say what it covers: start it with a # Area: comment"],
+			stale: []
+		});
 	});
 
 	const matrixGone = `no matrix block: put ${START} and ${END} where it goes`;
-	const areasGone = `no personas by area block: put ${AREAS_START} and ${AREAS_END} where it goes`;
+	const areasGone = `no areas block: put ${AREAS_START} and ${AREAS_END} where it goes`;
 
 	it.each([
 		['no matrix markers', two.replace(`${START}\n${END}\n`, ''), matrixGone],
@@ -414,11 +474,17 @@ describe('rebuild', () => {
 });
 
 describe('namesIn', () => {
-	it("reads the repository's labels and flags", () => {
+	it("reads the repository's labels, what each covers, the crates that name them, and the flags", () => {
 		const { areas, flags } = namesIn(repo);
 
-		expect(areas.get('web-bookings')).toBe('web: bookings');
-		expect(areas.get('localtoolbox-playlist-to-text')).toBe('localtoolbox: playlist to text');
+		expect(areas.get('web-bookings')?.label).toBe('web: bookings');
+		expect(areas.get('localtoolbox-playlist-to-text')?.label).toBe('localtoolbox: playlist to text');
+		expect([...areas.values()].filter(({ description }) => description === '')).toEqual([]);
+		expect(areas.get('locallibrary-drives')?.globs).toContainEqual({
+			glob: 'crates/loclib-disk/**',
+			unclaimed: false,
+			found: true
+		});
 		expect(flags.has('spacePages')).toBe(true);
 	});
 });
@@ -432,9 +498,24 @@ describe('run', () => {
 		process.chdir(dir);
 		mkdirSync('.github/labeler', { recursive: true });
 		mkdirSync('flags/catalog', { recursive: true });
-		writeFileSync('.github/labeler/web.yml', '"web":\n  - changed-files:\n');
-		writeFileSync('.github/labeler/web-bookings.yml', '# Bookings.\n"web: bookings":\n  - changed-files:\n');
-		writeFileSync('.github/labeler/unlabelled.yml', '# Not written yet.\n');
+		writeFileSync('.github/labeler/web.yml', '# Area: The website.\n"web":\n  - changed-files:\n');
+		writeFileSync(
+			'.github/labeler/web-bookings.yml',
+			[
+				'# Area: Booking inquiries',
+				'# and their threads.',
+				'#',
+				'# Calendars too.',
+				'"web: bookings":',
+				'  - changed-files:',
+				'      - unclaimed-files-in:',
+				'          - "site/src/**"',
+				'      - any-glob-to-any-file:',
+				'          - "site/src/lib/bookings.*"',
+				''
+			].join('\n')
+		);
+		writeFileSync('.github/labeler/unlabelled.yml', '# Area: Not written yet.\n');
 		writeFileSync('flags/catalog/spacePages.json', '{}\n');
 	});
 	afterEach(() => {
@@ -442,34 +523,77 @@ describe('run', () => {
 		rmSync(dir, { recursive: true });
 	});
 
-	it('reads each area by its file name, with its label or else that name, and each flag', () => {
+	it('reads each area by its file name, with its label or else that name, what it covers and its globs', () => {
 		expect(namesIn('.')).toEqual({
 			areas: new Map([
-				['unlabelled', 'unlabelled'],
-				['web-bookings', 'web: bookings'],
-				['web', 'web']
+				['unlabelled', area('unlabelled', 'Not written yet.')],
+				[
+					'web-bookings',
+					{
+						label: 'web: bookings',
+						description: 'Booking inquiries and their threads.',
+						globs: [
+							{ glob: 'site/src/**', unclaimed: true, found: false },
+							{ glob: 'site/src/lib/bookings.*', unclaimed: false, found: false }
+						]
+					}
+				],
+				['web', area('web', 'The website.')]
 			]),
 			flags: new Set(['spacePages'])
 		});
+	});
+
+	it('adds the folder of each crate in the Cargo workspace that names an area in its Cargo.toml', () => {
+		const crate = (folder: string, labels: string) => {
+			mkdirSync(folder, { recursive: true });
+			writeFileSync(join(folder, 'Cargo.toml'), `[package.metadata.localnetwork]\nlabels = ${labels}\n`);
+		};
+
+		writeFileSync('Cargo.toml', '[workspace]\nmembers = ["app", "crates/*"]\n');
+		crate('app', '["web"]');
+		crate('crates/one', '["web: bookings", "web"]');
+		crate('crates/two', '[]');
+		mkdirSync('crates/no-manifest');
+
+		const { areas } = namesIn('.');
+
+		expect(areas.get('web')?.globs).toEqual([
+			{ glob: 'app/**', unclaimed: false, found: true },
+			{ glob: 'crates/one/**', unclaimed: false, found: true }
+		]);
+		expect(areas.get('web-bookings')?.globs).toEqual([
+			{ glob: 'site/src/**', unclaimed: true, found: false },
+			{ glob: 'site/src/lib/bookings.*', unclaimed: false, found: false },
+			{ glob: 'crates/one/**', unclaimed: false, found: true }
+		]);
 	});
 
 	it('check fails on stale blocks and names the fix, which write makes', () => {
 		writeFileSync('PERSONAS.md', two);
 
 		expect(run(['check'])).toEqual({
-			lines: [
-				'PERSONAS.md: the matrix and the personas by area are out of date: run `node tools/personas/cli.ts write`'
-			],
+			lines: ['PERSONAS.md: the matrix and the areas are out of date: run `node tools/personas/cli.ts write`'],
 			ok: false
 		});
 		expect(readFileSync('PERSONAS.md', 'utf8')).toBe(two);
-		expect(run(['write'])).toEqual({ lines: ['PERSONAS.md: wrote the matrix and the personas by area'], ok: true });
+		expect(run(['write'])).toEqual({ lines: ['PERSONAS.md: wrote the matrix and the areas'], ok: true });
 		expect(run(['check'])).toEqual({ lines: [], ok: true });
 		expect(run(['write'])).toEqual({ lines: [], ok: true });
 	});
 
+	it("check fails on an area's file that doesn't say what it covers", () => {
+		writeFileSync('PERSONAS.md', two);
+		writeFileSync('.github/labeler/web-ui.yml', '# Shared pieces.\n"web: ui":\n  - changed-files:\n');
+
+		expect(run(['check'])).toEqual({
+			lines: ["PERSONAS.md: .github/labeler/web-ui.yml doesn't say what it covers: start it with a # Area: comment"],
+			ok: false
+		});
+	});
+
 	it('check fails on one stale block, naming it', () => {
-		writeFileSync('PERSONAS.md', rebuild(two, names).markdown.replace('| yes       |', '| no        |'));
+		writeFileSync('PERSONAS.md', rebuild(two, namesIn('.')).markdown.replace('| yes       |', '| no        |'));
 
 		expect(run(['check'])).toEqual({
 			lines: ['PERSONAS.md: the matrix is out of date: run `node tools/personas/cli.ts write`'],

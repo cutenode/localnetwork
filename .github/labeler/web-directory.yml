@@ -1,3 +1,10 @@
+# Area: Finding performers: the home page, Find DJs search by genre, distance, fee and slot, the
+# show matcher's ranked shortlist, and the charts of the tracks and artists DJs support. Also
+# follows, and the genres, places and HappyView queries behind them. For signed-out visitors and
+# promoters looking for DJs, and DJs and acts who want to be found
+# ([Find DJs](apps/web/docs/features/promoters/find-djs.md),
+# [show matcher](apps/web/docs/features/promoters/show-matcher.md),
+# [charts](apps/web/docs/features/artists-and-charts/charts.md)).
 "web: directory":
   - changed-files:
       - any-glob-to-any-file:

@@ -1,7 +1,8 @@
 // PERSONAS.md's generated blocks, built from the table under each persona's heading, and what a review
 // agent gets to read. The tables are the truth: each says what the persona builds on, which tools it
-// uses, its status, the PR labels (areas) and flags it cares about, and the matrix and "Personas by
-// area" at the top are written from them between marker comments. A heading with no table (a group of
+// uses, its status, the PR labels (areas) and flags it cares about, and the matrix and the areas at
+// the top are written from them between marker comments. The areas table also lists every label in
+// .github/labeler/, with what its file's `# Area:` comment says it covers and the paths it matches. A heading with no table (a group of
 // personas) isn't a persona. Each persona also says what it asks of a change, as Blocks: or Note: bullets.
 //
 //   node tools/personas/cli.ts write             # writes both blocks
@@ -10,7 +11,7 @@
 //   node tools/personas/cli.ts show <persona>    # a persona, what it builds on, and how to review as it
 //
 // personas.test.ts checks the repository's own PERSONAS.md, so CI fails on a stale block.
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { anchor } from '../readmes/readmes.ts';
 
@@ -37,7 +38,8 @@ export const ROOTS = ['(base)', NONE];
 
 /**
  * Where the names an Areas or Flags cell can hold come from: one file each in `folder`, named for it.
- * Areas are the labels actions/labeler puts on a pull request (tools/labeler/labeler.ts).
+ * Areas are the labels actions/labeler puts on a pull request (tools/labeler/labeler.ts), and each
+ * file starts with what its area covers: a line `# Area: ` and the comment lines right under it.
  */
 export const AREAS = { column: 'Areas', folder: '.github/labeler', extension: '.yml' };
 
@@ -56,9 +58,9 @@ export const START = '<!-- personas matrix: written by `node tools/personas/cli.
 export const END = '<!-- end of personas matrix -->';
 
 export const AREAS_START =
-	'<!-- personas by area: written by `node tools/personas/cli.ts write` from the tables below -->';
+	'<!-- areas: written by `node tools/personas/cli.ts write` from .github/labeler/ and the tables below -->';
 
-export const AREAS_END = '<!-- end of personas by area -->';
+export const AREAS_END = '<!-- end of areas -->';
 
 export const USAGE = 'usage: cli.ts check|write|pick <label...>|show <persona>';
 
@@ -88,8 +90,17 @@ export type Persona = {
 	section: string;
 };
 
-/** What Areas and Flags can name: each area's label as GitHub shows it, by its file's name, and the flag keys. */
-export type Names = { areas: Map<string, string>; flags: Set<string> };
+/**
+ * A glob that puts an area's label on a pull request, whether it's a catch-all's `unclaimed-files-in`,
+ * and whether the folder it starts in is in the repository, so the areas table can link it.
+ */
+export type Glob = { glob: string; unclaimed: boolean; found: boolean };
+
+/** An area: its label as GitHub shows it, what its `# Area:` comment says it covers, and its globs. */
+export type Area = { label: string; description: string; globs: Glob[] };
+
+/** What Areas and Flags can name: each area by its file's name, and the flag keys. */
+export type Names = { areas: Map<string, Area>; flags: Set<string> };
 
 // What a Builds on cell links to, and why any part of it can't be read.
 type Parents = { parents: string[]; problems: string[] };
@@ -107,8 +118,18 @@ type Result = { lines: string[]; ok: boolean };
 // Any header that starts like a persona's counts, so an old or broken one is told how to look.
 const TABLE = /^(#{3,4}) (.+)\n\n(\| Builds on \|.*)\n\|[-| ]+\|\n(.*)$/gm;
 
-// The line an area's file names its label on, as tools/labeler/labeler.ts reads it.
+// The line an area's file names its label on, and its matches and globs, as tools/labeler/labeler.ts reads them.
 const LABEL = /^"([^"]+)":$/m;
+
+const GLOB = /^ {6}- ([a-z-]+):$|^ {10}- "([^"]*)"$/gm;
+
+// What an area covers: `# Area: ` and the comment lines right under it, up to a bare `#` or the label.
+const DESCRIPTION = /^# Area: (.+(?:\n# \S.*)*)/m;
+
+// A Cargo.toml's workspace members, or the area labels a crate or plugin names in it.
+const MEMBERS = /^members = (\[.*\])$/m;
+
+const CRATE_LABELS = /^labels = (\[.*\])$/m;
 
 const cells = (row: string) =>
 	row
@@ -290,15 +311,70 @@ function inherit(personas: Persona[]): string[] {
 	return problems;
 }
 
-/** The area labels and flag keys in the repository at `root`, from the files in AREAS' and FLAGS' folders. */
+// The JSON array `pattern` finds in `text`, or none.
+const arrayIn = (pattern: RegExp, text: string): string[] => JSON.parse(pattern.exec(text)?.[1] ?? '[]');
+
+// Each crate and plugin in the Cargo workspace at `root`, as its folder's `**`, with the area labels its
+// Cargo.toml names. tools/labeler/labeler.ts reads the same labels through cargo metadata, which this
+// reads the files for instead, so the tools' tests don't need cargo.
+function crates(root: string): [string, string[]][] {
+	const manifest = (folder: string) => {
+		const file = join(root, folder, 'Cargo.toml');
+
+		return existsSync(file) ? readFileSync(file, 'utf8') : '';
+	};
+
+	return arrayIn(MEMBERS, manifest('.'))
+		.flatMap((member) =>
+			member.endsWith('/*')
+				? readdirSync(join(root, member.slice(0, -2))).map((folder) => `${member.slice(0, -1)}${folder}`)
+				: [member]
+		)
+		.map((folder) => [`${folder}/**`, arrayIn(CRATE_LABELS, manifest(folder))]);
+}
+
+// The folder a glob starts in, before its first wildcard and less any `!`, as folderOf in
+// tools/labeler/labeler.ts has it: `apps/web/src/` for `!apps/web/src/**/x.ts`, and '' at the root.
+const folderOf = (glob: string) => {
+	const path = glob.replace(/^!/, '');
+
+	return path.slice(0, path.search(/[*?[{]|$/)).replace(/[^/]*$/, '');
+};
+
+// An area's file read: its label or else `name`, what it covers, and its globs in file order.
+function areaIn(root: string, name: string, text: string): Area {
+	let match = '';
+
+	const globs = [...text.matchAll(GLOB)].flatMap(([, key, glob]) => {
+		if (key) {
+			match = key;
+
+			return [];
+		}
+
+		return [{ glob, unclaimed: match === 'unclaimed-files-in', found: existsSync(join(root, folderOf(glob))) }];
+	});
+
+	return {
+		label: LABEL.exec(text)?.[1] ?? name,
+		description: DESCRIPTION.exec(text)?.[1].replaceAll('\n# ', ' ') ?? '',
+		globs
+	};
+}
+
+/** The areas and flag keys in the repository at `root`, from the files in AREAS' and FLAGS' folders. */
 export function namesIn(root: string): Names {
 	const files = ({ folder }: typeof AREAS) => readdirSync(join(root, folder));
+	const owned = crates(root);
 
-	const areas = files(AREAS).map((file): [string, string] => {
-		const name = basename(file, extname(file));
-		const label = LABEL.exec(readFileSync(join(root, AREAS.folder, file), 'utf8'))?.[1];
+	const areas = files(AREAS).map((file): [string, Area] => {
+		const area = areaIn(root, basename(file, extname(file)), readFileSync(join(root, AREAS.folder, file), 'utf8'));
 
-		return [name, label ?? name];
+		const fromCrates = owned.flatMap(([glob, labels]) =>
+			labels.includes(area.label) ? [{ glob, unclaimed: false, found: true }] : []
+		);
+
+		return [basename(file, extname(file)), { ...area, globs: [...area.globs, ...fromCrates] }];
 	});
 
 	return { areas: new Map(areas), flags: new Set(files(FLAGS).map((file) => basename(file, extname(file)))) };
@@ -369,12 +445,16 @@ export function personasIn(markdown: string, names: Names): Read {
 	return { personas, problems: [...new Set([...problems, ...cycles(personas)])] };
 }
 
-// `rows` under `columns` as a Markdown table, its columns padded to line up.
-function table(columns: string[], rows: string[][]): string {
-	const widths = columns.map((column, index) => Math.max(column.length, ...rows.map((row) => row[index].length)));
+// `rows` under `columns` as a Markdown table, its columns padded to line up unless `pad` is false, for
+// cells too long to pad every row to.
+function table(columns: string[], rows: string[][], pad = true): string {
+	const widths = columns.map((column, index) =>
+		pad ? Math.max(column.length, ...rows.map((row) => row[index].length)) : 0
+	);
+
 	const line = (row: string[]) => `| ${row.map((cell, index) => cell.padEnd(widths[index])).join(' | ')} |`;
 
-	return [line(columns), line(widths.map((width) => '-'.repeat(width))), ...rows.map(line)].join('\n');
+	return [line(columns), line(widths.map((width) => '-'.repeat(Math.max(width, 3)))), ...rows.map(line)].join('\n');
 }
 
 /** The matrix for `personas`, as Markdown with its columns padded to line up. */
@@ -390,23 +470,51 @@ export function matrix(personas: Persona[]): string {
 	);
 }
 
-/** Each area a persona lists, sorted, with the personas that list it, as Markdown. */
-export function byArea(personas: Persona[]): string {
-	const areas = [...new Set(personas.flatMap((persona) => persona.areas))].toSorted();
+// An area's globs, grouped by the folder each starts in, the folder linked when it's in the repository
+// and then what it matches there. A folder's `**` is the folder alone, and the root is no folder.
+function paths(globs: Glob[]): string {
+	const groups = new Map<string, { found: boolean; rests: string[] }>();
 
+	for (const { glob, unclaimed, found } of globs) {
+		const folder = folderOf(glob);
+		const negated = glob.startsWith('!') ? '!' : '';
+		const rest = `\`${negated}${glob.slice(negated.length + folder.length)}\`${unclaimed ? ' unclaimed' : ''}`;
+		groups.set(folder, { found, rests: [...(groups.get(folder)?.rests ?? []), rest] });
+	}
+
+	return [...groups]
+		.map(([folder, { found, rests }]) => {
+			const what = rests.join(', ');
+			const name = found ? `[\`${folder}\`](${folder})` : `\`${folder}\``;
+
+			if (folder === '') return what;
+
+			return what === '`**`' ? name : `${name}: ${what}`;
+		})
+		.join('<br>');
+}
+
+/** Every area by its file's name, sorted, with its label, what it covers, its paths and the personas that list it. */
+export function areasTable(personas: Persona[], { areas }: Names): string {
 	return table(
-		['Area', 'Personas'],
-		areas.map((area) => [
-			area,
-			personas.flatMap((persona) => (persona.areas.includes(area) ? [link(persona)] : [])).join(', ')
-		])
+		['Area', 'Label', 'Covers', 'Paths', 'Personas'],
+		[...areas]
+			.toSorted(([a], [b]) => a.localeCompare(b))
+			.map(([name, { label, description, globs }]) => [
+				name,
+				label,
+				description,
+				paths(globs),
+				personas.flatMap((persona) => (persona.areas.includes(name) ? [link(persona)] : [])).join(', ')
+			]),
+		false
 	);
 }
 
 /** The personas whose Areas hold any of `labels`, each an area's file name or its label, in file order. */
 export function pick(personas: Persona[], labels: string[], names: Names): Persona[] {
 	const wanted = new Set(
-		[...names.areas].flatMap(([name, label]) => (labels.includes(name) || labels.includes(label) ? [name] : []))
+		[...names.areas].flatMap(([name, { label }]) => (labels.includes(name) || labels.includes(label) ? [name] : []))
 	);
 
 	return personas.filter((persona) => persona.areas.some((area) => wanted.has(area)));
@@ -415,7 +523,7 @@ export function pick(personas: Persona[], labels: string[], names: Names): Perso
 /** The blocks `write` fills in, each between its two markers. */
 const BLOCKS = [
 	{ what: 'matrix', start: START, end: END, write: matrix },
-	{ what: 'personas by area', start: AREAS_START, end: AREAS_END, write: byArea }
+	{ what: 'areas', start: AREAS_START, end: AREAS_END, write: areasTable }
 ];
 
 /** `markdown` with its blocks written from its tables and the ones that changed, or what stops that. */
@@ -431,6 +539,14 @@ export function rebuild(markdown: string, names: Names): Rebuilt {
 
 	if (personas.length === 0) problems.push('no persona tables');
 
+	for (const [name, { description }] of names.areas) {
+		if (description === '') {
+			problems.push(
+				`${AREAS.folder}/${name}${AREAS.extension} doesn't say what it covers: start it with a # Area: comment`
+			);
+		}
+	}
+
 	if (problems.length > 0) return { markdown, problems, stale: [] };
 
 	let written = markdown;
@@ -440,7 +556,7 @@ export function rebuild(markdown: string, names: Names): Rebuilt {
 		const from = written.indexOf(start) + start.length;
 		const to = written.indexOf(end);
 		// Blank lines around the table, so Markdown doesn't read it as part of the comments.
-		const block = `\n\n${write(personas)}\n\n`;
+		const block = `\n\n${write(personas, names)}\n\n`;
 
 		if (written.slice(from, to) !== block) stale.push(what);
 

@@ -1,3 +1,10 @@
+# Area: Mixes and their tracklists: a mix report exported from locallibrary, shown on the mix's page
+# with its waveform, tempo, key moves and every transition, and a page that previews an export
+# without uploading it. Also recordings and the audio the site streams for them. For DJs and act
+# members who publish mixes, and signed-out visitors who listen
+# ([mix tracklists](apps/web/docs/features/djs/mix-tracklists.md),
+# [set player](apps/web/docs/features/djs/set-player.md),
+# [README](apps/web/README.md#mix-tracklists)).
 "web: mixes":
   - changed-files:
       - any-glob-to-any-file:

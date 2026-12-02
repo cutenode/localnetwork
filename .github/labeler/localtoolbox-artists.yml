@@ -1,3 +1,7 @@
+# Area: The artists tool in localtoolbox: a list of the uploaders behind your tracks, added from
+# the page in front, the Manager's list or the session queue, with the socials and bio links their
+# SoundCloud profile shows. For DJs who want to follow, ask or credit the artists they play
+# ([artists.md](apps/localtoolbox/docs/artists.md), [artists](apps/localtoolbox/src/tools/artists)).
 "localtoolbox: artists":
   - changed-files:
       - any-glob-to-any-file:

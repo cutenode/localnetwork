@@ -1,3 +1,9 @@
+# Area: Shipping locallibrary: the workflow that builds archives, shell and PowerShell installers
+# and a Homebrew formula when a version tag is pushed, macOS signing and notarization, the
+# changelog and third-party notices. There's no release yet, and the Homebrew tap and signing
+# certificate don't exist yet. For DJs installing it and maintainers cutting releases
+# ([Releasing](apps/locallibrary/CONTRIBUTING.md#releasing),
+# [install](apps/locallibrary/docs/install.md)).
 "locallibrary: release":
   - changed-files:
       - any-glob-to-any-file:

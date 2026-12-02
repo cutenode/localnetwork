@@ -1,3 +1,8 @@
+# Area: The terminal player that opens when you run `locallibrary` on its own: browsing the
+# library the way a CDJ shows it, listening, cues, loops and a queue, with rekordbox's waveforms
+# drawn in the terminal. Also its random-key tests and the captures of its widgets the website
+# shows. For DJs who browse and prepare tracks in a terminal
+# ([player](apps/locallibrary/docs/player.md), [loclib-waveform](crates/loclib-waveform/README.md)).
 "locallibrary: player":
   - changed-files:
       - any-glob-to-any-file:

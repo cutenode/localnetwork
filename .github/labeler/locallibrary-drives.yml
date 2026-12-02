@@ -1,3 +1,8 @@
+# Area: Keeping a library's USB drives and SD cards in step: syncing, packing drives for a set,
+# checking, exporting, formatting, ejecting and repairing them, and the store on the computer that
+# keeps snapshots of every drive, backups and off-site copies, and saves drives as they're plugged
+# in. For DJs who carry their rekordbox library on more than one drive
+# ([drives](apps/locallibrary/docs/drives.md), [store](apps/locallibrary/docs/store.md)).
 "locallibrary: drives":
   - changed-files:
       - any-glob-to-any-file:

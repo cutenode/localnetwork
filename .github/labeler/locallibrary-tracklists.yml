@@ -1,3 +1,9 @@
+# Area: Making a playlist on a drive from a tracklist made elsewhere (an M3U, a CSV or streaming
+# export, rekordbox text or XML, or pasted "Artist - Title" lines) by finding its tracks in the
+# library, and reading rekordbox XML collections to build drives from. For DJs bringing playlists
+# in from other apps or web pages
+# ([editing](apps/locallibrary/docs/editing.md#editing-playlists-and-tracks),
+# [loclib-tracklist](crates/loclib-tracklist/README.md)).
 "locallibrary: tracklists":
   - changed-files:
       - any-glob-to-any-file:

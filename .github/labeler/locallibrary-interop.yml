@@ -1,3 +1,8 @@
+# Area: Taking a rekordbox library to other DJ software: writing it for Traktor, Serato and Engine
+# DJ or as rekordbox XML, and reading a Traktor collection back to build drives from. For DJs who
+# play on more than one platform or are moving between them
+# ([other DJ software](apps/locallibrary/docs/other-software.md),
+# [loclib-interop](crates/loclib-interop/README.md)).
 "locallibrary: interop":
   - changed-files:
       - any-glob-to-any-file:

@@ -1,3 +1,9 @@
+# Area: The inbox, with a row for each booking thread that has a new inquiry, message or status
+# change, and the same items by email or Bluesky DM (behind the inboxEmail and inboxDm flags),
+# chosen in Account and confirmed by a link. Also unsubscribing. The other kinds of item the
+# glossary lists are planned. For promoters, DJs, act members and managers in a booking
+# ([inbox](apps/web/docs/features/dashboard/inbox.md),
+# [glossary: Inbox](GLOSSARY.md#people-and-acts)).
 "web: notifications":
   - changed-files:
       - any-glob-to-any-file:

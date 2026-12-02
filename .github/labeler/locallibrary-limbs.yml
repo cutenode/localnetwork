@@ -1,3 +1,8 @@
+# Area: Copying a library's snapshots from one computer's store to another over the network
+# (`store serve` and `store fetch`), and the record of every drive you own, mounted or not. Head
+# and limb mode, where one installation controls others, is planned. For DJs with their library
+# on more than one computer ([store](apps/locallibrary/docs/store.md#from-another-computer),
+# [peers](crates/locallibrary/src/peers/mod.rs)).
 "locallibrary: limbs":
   - changed-files:
       - any-glob-to-any-file:

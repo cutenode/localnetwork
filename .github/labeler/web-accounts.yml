@@ -1,3 +1,10 @@
+# Area: Signing in with an Atmosphere account, making one at a host, and signing out. Also the
+# dashboard's Overview with its onboarding checklist, the Account pages for your activity and the
+# data the root holds for you, and the token exchange locallibrary plugins sign in to Mixcloud,
+# SoundCloud and Google through. For signed-out visitors signing in and every signed-in person
+# ([how signing in works](apps/web/docs/features/signing-in/how-signing-in-works.md),
+# [account](apps/web/docs/features/dashboard/account.md),
+# [sign-in.ts](apps/web/src/lib/sign-in.ts)).
 "web: accounts":
   - changed-files:
       - any-glob-to-any-file:

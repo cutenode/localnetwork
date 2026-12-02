@@ -1,3 +1,7 @@
+# Area: How the repo is set up and checked: root config (the workspace, lint, format, spelling and
+# toolchain files), the scripts in tools/, patches, git hooks, the label rules and issue forms, and
+# each app's package.json and build config. For contributors changing how the repo builds, checks
+# or labels itself ([CONTRIBUTING](.github/CONTRIBUTING.md#checks), [tools](tools)).
 "tooling":
   - changed-files:
       - any-glob-to-any-file:
