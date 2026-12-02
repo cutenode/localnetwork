@@ -83,8 +83,12 @@ A person's page on the site. Every account has exactly one, and it's who others 
 _Avoid_: account (when meaning what others see), user page, DJ page
 
 **Atmosphere account**:
-An AT Protocol account, at Bluesky or any other host, that someone signs in with. An act, party or venue can link one of its own.
+An AT Protocol account, at Bluesky or any other host, that someone signs in with. An Atmosphere group is one too, though its people sign in with their own.
 _Avoid_: Bluesky account (it may be hosted elsewhere), PDS account
+
+**Atmosphere group**:
+An Atmosphere account several people run, on a group host. Each act and party is one, and so is a venue once an owner is confirmed. Its people sign in with their own accounts, and its roles say what each can do.
+_Avoid_: group (on its own, for the account), group account, team
 
 **Follow**:
 Choosing to see what a profile, act, party or venue does in your feed. Each of them shows who follows it and who it follows.
@@ -103,7 +107,7 @@ A name a DJ plays under, kept on their profile. A DJ can make an alias its own a
 _Avoid_: stage name, one-member act
 
 **Act**:
-A name DJs play under other than their own: a duo, group or collective, or an alias a DJ has made its own act. Starting an act offers duo, group and collective; an alias act only comes from a profile. A DJ playing under their own name, or an alias they haven't made an act, is just their profile. Members are public unless one chooses to hide; then only the act's other members, promoters granted its press kits, and staff can see they're in it. Two acts can share a name; an act that links its own account has that account's handle, which is unique.
+A name DJs play under other than their own: a duo, group or collective, or an alias a DJ has made its own act. Starting an act offers duo, group and collective; an alias act only comes from a profile. A DJ playing under their own name, or an alias they haven't made an act, is just their profile. Members are public unless one chooses to hide; then they're hidden from everyone but the act's group, promoters granted its press kits, and staff. Everyone in the act's group can see who's in it. Two acts can share a name; an act's handle is unique.
 _Avoid_: project, side project, artist
 
 **Performer**:
@@ -119,15 +123,15 @@ One piece of what a profile, act, party or venue shows, like performer details, 
 _Avoid_: module, facet, field group
 
 **Capability**:
-One thing someone can do for a performer or a party, like editing its page, answering bookings, or checking guests in. Everything people can do for a performer or party is a capability.
+One thing someone can do for a performer or a party, like editing its page, answering bookings, or checking guests in. Everything people can do for a performer or party is a capability, and the site only ever checks capabilities, never role names.
 _Avoid_: permission (that's staff), right
 
 **Role**:
-A named starting set of capabilities, like member, manager, host, cohost or door. A person's capabilities can be adjusted after a role is given.
+A named set of capabilities, like member, manager, host, cohost or door, kept as a role in the Atmosphere group. A person can hold several, and their capabilities are everything their roles hold. Someone who needs a different set gets a role of their own.
 _Avoid_: permission level, rank
 
 **Member**:
-A DJ who plays in an act and is credited with it. Members get a set of capabilities.
+A DJ who plays in an act and is credited with it. Members get a set of capabilities. An Atmosphere group calls everyone in it a member, managers included, so say which is meant.
 _Avoid_: manager (when they also play), owner
 
 **People**:
@@ -163,7 +167,7 @@ Someone who has RSVP'd to an event, whether going, interested, can't go, waitlis
 _Avoid_: attendee, ticket holder
 
 **Venue**:
-A real place events happen, shared by everyone who links to it. There's one venue per place: anyone can suggest two venues are the same place, the owners of both get a window to object, and staff merge them into the older one. Promoters say how they relate to each venue they work with: owner, booking manager, resident or regular promoter, staff, or something else in their own words. Owners are confirmed by staff. Each venue chooses **Anyone can list**, where events naming it show right away as **Waiting for the venue** until an owner confirms them, or **Venue approves**, where they show only once **Confirmed**. Owners can block profiles, acts and parties from listing events there, claiming a relationship to it, or naming it in booking inquiries. A block is a public record, like a Bluesky block, and silent: nobody tells the blocked side, and the site only ever shows its event waiting for the venue.
+A real place events happen, shared by everyone who links to it. There's one venue per place: anyone can suggest two venues are the same place, the owners of both get a window to object, and staff merge them into the claimed one, or the older one when both or neither are claimed. When both have owners, the newer one's owners confirm the merge first. Promoters say how they relate to each venue they work with: owner, booking manager, resident or regular promoter, staff, or something else in their own words. Owners are confirmed by staff, and a venue becomes an Atmosphere group once its first owner is. Each venue chooses **Anyone can list**, where events naming it show right away as **Waiting for the venue** until an owner confirms them, or **Venue approves**, where they show only once **Confirmed**. Owners can block profiles, acts and parties from listing events there, claiming a relationship to it, or naming it in booking inquiries. A block is a public record, like a Bluesky block, and silent: nobody tells the blocked side, and the site only ever shows its event waiting for the venue.
 _Avoid_: club, location (when meaning the place itself), booker, unconfirmed, pending
 
 **Inbox**:
@@ -255,7 +259,7 @@ _Avoid_: song, tune, recording (a recording is a set's audio)
 ## Behind the site
 
 **Root account**:
-The site's own account. It holds what several people share, and writes for people who can't write for themselves.
+The site's own account. It holds the directory's listings and what an act's or party's own people mustn't read, like booking details, and writes for people who can't write for themselves.
 _Avoid_: site account, service account, admin account
 
 **Space**:

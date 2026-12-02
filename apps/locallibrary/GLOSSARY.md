@@ -146,7 +146,8 @@ _Avoid_: service, provider, platform
 
 **DJ account**:
 The one Atmosphere account a vault publishes its DJ profile, sets and settings to, and files bug
-reports from. Other Atmosphere accounts in the vault are only for plugins.
+reports from. A set played as an act is handed to the website, which publishes it as the act.
+Other Atmosphere accounts in the vault are only for plugins.
 _Avoid_: main account, primary account, default account, your account
 
 **Default account**:
