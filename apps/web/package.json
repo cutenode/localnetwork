@@ -82,6 +82,7 @@
 		"bowser": "^2.14.1",
 		"evlog": "^2.34.0",
 		"image-size": "^2.0.4",
+		"ipaddr.js": "^2.5.0",
 		"kysely": "^0.29.6",
 		"lru-cache": "^11.5.3",
 		"p-queue": "^9.3.3",
