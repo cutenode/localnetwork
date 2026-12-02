@@ -1,0 +1,17 @@
+# Chromium copies a screenshot through the page's frame sink in viz, and fails it with "Unable to
+# capture screenshot" when a new page hasn't made one yet: atstore's icon test hit that on the
+# first page of a fresh browser (LOC-1193, microsoft/playwright#44327). render.ts's `screenshot`
+# waits for an animation frame first, which runs only once the sink exists, so atstore takes every
+# screenshot through it.
+id: atstore-screenshot-connected
+language: TypeScript
+severity: error
+message: This screenshot can come before the page's compositor is connected.
+note: Use `screenshot(page, options)` from packages/atstore/src/render.ts.
+files:
+  - 'packages/atstore/**/*.ts'
+ignores:
+  # The helper itself.
+  - 'packages/atstore/src/render.ts'
+rule:
+  pattern: $PAGE.screenshot($$$)

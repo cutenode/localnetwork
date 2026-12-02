@@ -2,7 +2,7 @@
 // the pictures look like the rest of Local Network.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import type { Browser } from 'playwright';
+import type { Browser, Page, PageScreenshotOptions } from 'playwright';
 import type { Frame, Listing } from './types.ts';
 
 /** The icon's side. The AT Store crops icons to a square and rounds the corners itself. */
@@ -21,6 +21,20 @@ const font = (file: string) => dataUrl('font/woff2', readFileSync(require.resolv
 const escape = (text: string) =>
 	text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
+/**
+ * A screenshot of `page` once its compositor is connected. Chromium copies the screenshot through
+ * the page's frame sink in viz and fails with "Unable to capture screenshot" when a new page
+ * hasn't made one yet (LOC-1193, https://github.com/microsoft/playwright/issues/44327). Under
+ * Playwright's launch switches, an animation frame runs only on a begin frame from that sink, so
+ * after one the sink exists, and a copy waits for its next frame.
+ */
+export async function screenshot(page: Page, options?: PageScreenshotOptions): Promise<Buffer> {
+	// An expression rather than a function, as in snap.
+	await page.evaluate('new Promise((connected) => requestAnimationFrame(connected))');
+
+	return page.screenshot(options);
+}
+
 /** A PNG of `html`, laid out in a window `width` by `height` CSS pixels and drawn at `scale`. */
 export async function snap(browser: Browser, html: string, width: number, height: number, scale = 1): Promise<Buffer> {
 	const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
@@ -30,7 +44,7 @@ export async function snap(browser: Browser, html: string, width: number, height
 		// An expression rather than a function: it runs in the page, where this process's coverage can't count a function.
 		await page.evaluate('document.fonts.ready');
 
-		return await page.screenshot({ type: 'png' });
+		return await screenshot(page, { type: 'png' });
 	} finally {
 		await page.close();
 	}
