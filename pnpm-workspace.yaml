@@ -90,6 +90,11 @@ auditConfig:
     # from users. evlog only loads vite from its evlog/vite entry, which the server doesn't import.
     # Drop this once a fixed picomatch ships.
     - GHSA-fc5q-39xc-vjpf
+    # tar 7.5.22 and later 7.x hang UnpackSync after a failing entry; only 8.0, a new API, has the
+    # fix. tar reaches only dev tooling, and neither path extracts synchronously: cmake-js (under
+    # @jazzer.js/fuzzer) calls the async tar.extract on Node's header download, and @yarnpkg/core
+    # (under @lavamoat/harden) only uses tar.Parser. Drop this once both take tar 8.
+    - GHSA-25mm-r35j-6hgm
 # Avoid installing packages published in last 3 days (in minutes).
 minimumReleaseAge: 4320
 # The spaces alpha the root account's PDS moved to, which refuses the older builds' space URIs. Drop
