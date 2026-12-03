@@ -449,7 +449,7 @@ fn render_report(r: &CueReport, drive: &str) {
         match w.written {
             0 => warn(format!(
                 "waiting: {} edit(s) of rekordbox's collection are kept in the store and written once rekordbox and \
-                 its agent have quit (W in the player, or `locallibrary collection apply`){}",
+                 its agent have quit (from the player's palette, or `locallibrary collection apply`){}",
                 w.waiting,
                 w.why.as_deref().map(|y| format!("\n  {y}")).unwrap_or_default()
             )),

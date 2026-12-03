@@ -106,7 +106,7 @@ fn the_status_line_says_what_waits_and_what_is_held() {
     assert!(s.contains("3 cue edits waiting for rekordbox's agent to quit"), "{s}");
 
     app.looked_at_collection(Looked { write: Ok(CollectionWrite { waiting: 2, ..Default::default() }) });
-    assert_eq!(app.collection_waiting().as_deref(), Some("2 cue edits waiting: W writes them"));
+    assert_eq!(app.collection_waiting().as_deref(), Some("2 cue edits waiting: write them from the palette"));
 
     let held = vec!["rename or recolour hot cue A on 1 track(s) on Daft Punk - One More Time: changed".to_string()];
     app.looked_at_collection(Looked { write: Ok(CollectionWrite { waiting: 1, held, ..Default::default() }) });
@@ -157,7 +157,7 @@ fn says_what_a_collection_write_came_to() {
     let kept = serde_json::json!({ "collection": { "written": 0, "waiting": 2, "why": "rekordbox is open" } });
     assert_eq!(
         applied("cues", kept),
-        ("kept: 2 cue edits waiting for rekordbox and its agent to quit, then W writes them".into(), 2)
+        ("kept: 2 cue edits waiting for rekordbox and its agent to quit, then write them from the palette".into(), 2)
     );
     let undone = serde_json::json!({ "dropped": false, "write": { "written": 1, "waiting": 0 } });
     assert_eq!(

@@ -55,7 +55,7 @@ isn't written yet, and an edit that sets one is refused.
 
 What's written is what the plan showed. Made while rekordbox or its agent runs, an edit waits in
 the store with the cue rows it was planned on, and nothing writes it on its own: `collection
-apply` (or `W` in the player) shows everything waiting, older edits included, and writes it once
+apply` (or writing them from the player's palette) shows everything waiting, older edits included, and writes it once
 that's confirmed. A track whose cues rekordbox changed since (any column of any of its cue rows), or
 whose beat grid it analysed again for an edit placed by beat, is held back and never written over:
 the rest of the edit is written, and `collection staged` says what changed on each held track.

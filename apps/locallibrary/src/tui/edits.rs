@@ -1714,7 +1714,7 @@ impl App {
                 let mut msg = match (report["dropped"].as_bool() == Some(true), write.written) {
                     (true, _) => "dropped the waiting cue edit: it was never written".to_string(),
                     (false, 0) if write.why.is_some() => format!(
-                        "kept: {} waiting for rekordbox and its agent to quit, then W writes them",
+                        "kept: {} waiting for rekordbox and its agent to quit, then write them from the palette",
                         plural(write.waiting, "cue edit")
                     ),
                     (false, 0) if undo => "nothing put back in rekordbox's collection".into(),

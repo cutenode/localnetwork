@@ -2,7 +2,8 @@
 //! cue edits made while rekordbox or its agent runs wait in the store, shown on the deck as if
 //! written. The player never writes them by itself: every few seconds while the collection is
 //! open it looks at what's waiting and whether rekordbox has quit, and the status line says so.
-//! `W` shows everything waiting and writes it once that's confirmed. `u` takes the latest edit
+//! Writing them, from the palette (`:`), shows everything waiting first, and writes it once
+//! that's confirmed. `u` takes the latest edit
 //! back, as a new change.
 
 use std::path::Path;
@@ -105,13 +106,14 @@ impl App {
         let when = match &w.why {
             Some(y) if y.starts_with("rekordbox's agent") => "waiting for rekordbox's agent to quit",
             Some(_) => "waiting for rekordbox to quit",
-            None if w.held.is_empty() => "waiting: W writes them",
+            None if w.held.is_empty() => "waiting: write them from the palette",
             None => "waiting",
         };
         Some(format!("{} {when}{held}", plural(w.waiting, "cue edit")))
     }
 
-    /// `W` on the collection: show every cue edit waiting, and write them once that's confirmed.
+    /// Writing the collection (from the palette): show every cue edit waiting, and write them once
+    /// that's confirmed.
     pub(in crate::tui) fn write_collection(&mut self) {
         let Some(db) = self.collection_db.clone() else { return };
         let store_root = self.store_root.clone();

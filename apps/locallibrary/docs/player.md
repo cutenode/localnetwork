@@ -72,7 +72,8 @@ needs.
   edits only: they're written to `master.db` once rekordbox and its agent have both quit, over a
   backup kept in the store. Made while either runs, they wait in the store and show on the deck at
   once; the status line says how many wait and whether rekordbox has quit. The player never writes
-  them by itself: `W` shows every edit waiting and writes them once that's confirmed. A track
+  them by itself: writing them, from the palette (`:`), shows every edit waiting first and writes
+  them once that's confirmed. A track
   rekordbox changed since is held back, not written over: the deck shows rekordbox's cues for it and
   the status line counts it (`collection staged` says what changed). `u` takes the latest back as a
   new change (one still waiting is just dropped). Nothing is written while Cloud Library Sync is on,

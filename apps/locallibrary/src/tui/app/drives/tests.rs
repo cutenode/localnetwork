@@ -436,7 +436,7 @@ fn cue_edits_waiting_for_rekordbox_show_and_are_counted_until_written() {
     app.looked_at_collection(super::super::collection_writes::Looked { write });
     assert_eq!(app.collection_waiting().as_deref(), Some("1 cue edit waiting for rekordbox to quit"));
 
-    // Once written (W, or the CLI), nothing waits.
+    // Once written (from the palette, or the CLI), nothing waits.
     let write = Ok(CollectionWrite::default());
     app.looked_at_collection(super::super::collection_writes::Looked { write });
     assert_eq!(app.collection_waiting(), None);
