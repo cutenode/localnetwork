@@ -222,9 +222,9 @@ impl Operation for CuePlan {
             }
             let store = collection_write::store_for(store)?;
             let write = collection_write::make_now(&store, &plan.root, &plan.collection_key, edit.clone(), ctx)?;
-            let tracks_changed = if write.written > 0 { plan.tracks.len() } else { 0 };
             return Ok(CueReport {
-                tracks_changed,
+                // Every track written now, a waiting edit's too; none of this edit's held ones.
+                tracks_changed: write.tracks,
                 backup: write.backup.as_ref().map(|b| b.display().to_string()),
                 collection: Some(write),
                 ..Default::default()

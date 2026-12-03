@@ -759,7 +759,8 @@ fn prune_backups(store: &Store, db: &Path) -> Result<()> {
 
 /// Stage `edit` and write what's waiting: the edit (and any waiting before it) is written now,
 /// or waits for rekordbox and its agent to quit. Refused otherwise (Cloud Library Sync, a damaged
-/// file, its tracks changed since it was planned), the edit is dropped.
+/// file), the edit is dropped; a track of it rekordbox changed since it was planned is held back,
+/// still waiting, and said in `held`.
 pub(crate) fn make_now(
     store: &Store,
     db: &Path,

@@ -1337,3 +1337,19 @@ fn a_cue_edit_is_refused_while_rekordbox_keeps_writing() {
     assert!(matches!(&e, crate::Error::Conflict(why) if why.contains("kept writing")), "{e}");
     assert!(staged(&lib.store, &lib.db).unwrap().is_empty());
 }
+
+/// A cue edit of two tracks, one of which rekordbox changed between the plan and the write: that
+/// one is held, and the report counts only the other.
+#[test]
+fn a_track_held_at_its_write_is_not_counted_as_changed() {
+    let lib = Lib::new(&writable());
+    lib.apply(&[OTHER], CueOp::Set(set_cue(Some(0), 1000)));
+    let mut both = lib.edit(CueOp::Delete { cue: crate::cue_edit::CueRef::All });
+    both.tracks.ids.push(OTHER);
+    let plan = api::cues_plan(&both, &Ctx::silent()).unwrap();
+    MEANWHILE.set(Some(|db| rekordbox_at(db, "UPDATE djmdCue SET Comment = 'rekordbox' WHERE ID = 'c1'")));
+    let report = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    let w = report.collection.unwrap();
+    assert_eq!((w.written, w.held.len()), (1, 1), "{w:?}");
+    assert_eq!(report.tracks_changed, 1, "the other track only");
+}
