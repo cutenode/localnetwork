@@ -37,7 +37,9 @@ should rekordbox change its key, `LOCALLIBRARY_MASTERDB_KEY` gives the new one.
 ```bash
 locallibrary cues set collection --track 84935471 --hot B --at 1:02.5 --name Drop
 locallibrary cues rm collection --track 84935471 --hot B
-locallibrary collection apply        # write the edits waiting for rekordbox to quit
+locallibrary collection staged       # what waits, and what's held back
+locallibrary collection apply        # write what waits, after showing all of it
+locallibrary collection drop 1f3c    # drop one waiting edit
 locallibrary collection undo         # take back the latest, as a new change
 locallibrary collection repair --create-missing --dry-run
 ```
@@ -46,19 +48,42 @@ Cue edits are the one thing written to `master.db`. `collection` in place of a d
 set`, `rename`, `colour`, `rm`, `auto` and `copy` edit the collection's tracks (ids as `collection
 tracks --json` gives them). An edit is written only once rekordbox and its agent (`rekordboxAgent`,
 which can outlive rekordbox) have both quit, and only over a fresh backup of `master.db` kept in
-the store (`collection/backups`, the latest 10). It's laid out as rekordbox lays out its own cue
-edits: the cue rows, the track's cue list (`contentCue`) and its `CueUpdated`, stamped from
-`localUpdateCount`. A cue the edit leaves alone keeps its row. Made while rekordbox or its agent
-runs, an edit waits in the store; the player writes what's waiting once both have quit, or
-`collection apply` does. Nothing is written while Cloud Library Sync is on, or might be: what a
-synced write has to change hasn't been worked out, and the refusal says what made it look on. An
-edit made with sync on is refused there and then, even while rekordbox runs, rather than kept to
-wait.
+the store (`collection/backups`, the latest 10 of each collection). It's laid out as rekordbox lays
+out its own cue edits: the cue rows, the track's cue list (`contentCue`) and its `CueUpdated`,
+stamped from `localUpdateCount`. A cue the edit leaves alone keeps its row. A memory cue's colour
+isn't written yet, and an edit that sets one is refused.
+
+What's written is what the plan showed. Made while rekordbox or its agent runs, an edit waits in
+the store with the cue rows it was planned on, and nothing writes it on its own: `collection
+apply` (or `W` in the player) shows everything waiting, older edits included, and writes it once
+that's confirmed. A track whose cues rekordbox changed since (any column of any of its cue rows), or
+whose beat grid it analysed again for an edit placed by beat, is held back and never written over:
+the rest of the edit is written, and `collection staged` says what changed on each held track.
+A held edit stays until it's dropped (`collection drop`, or `collection undo` for the latest), so
+plan it again on what rekordbox has now. An edit confirmed with rekordbox closed whose tracks
+changed since its plan is refused as stale. Nothing is written while Cloud Library Sync is on, or
+might be: what a synced write has to change hasn't been worked out, and the refusal says what made
+it look on. An edit made with sync on is refused there and then, even while rekordbox runs, rather
+than kept to wait.
+
+A copy places each cue on the same beat of the target's own grid (bar, beat and how far into it),
+so another file of the same recording that starts elsewhere gets its cues on the beat; by time,
+said, when either track has no grid. A track rekordbox analysed whose grid can't be read (still
+downloading, or a damaged file) is said, not taken for one with no grid.
 
 `collection undo` takes back the latest edit as a new change with new stamps (the count only
-rises), leaving a track whose cues changed in rekordbox since; one still waiting is dropped.
-`collection repair` rewrites each track's cue list where it disagrees with its cue rows, as older
-scripts left them; `--create-missing` gives one to tracks with cues and none.
+rises), with rekordbox closed. A track whose cue rows changed since (any column, in rekordbox or by
+another edit from here) is left as it is, and when that leaves nothing to put back nothing is
+written. One still waiting is dropped. `collection repair` rewrites each track's cue list from its
+cue rows, showing what changes in each; lists rekordbox left stale are normal and harmless, as
+rekordbox shows the rows, so it's only for tidying, and `collection undo` puts the lists back.
+`--create-missing` gives one to tracks with cues and none.
+
+A write killed between swapping `master.db` and noting it in the store is finished by the next
+one, which reads `master.db` to tell whether the swap happened: the edit is never written twice,
+and what it replaced stays there for undo. To put a backup back by hand, quit rekordbox and its
+agent, copy the backup over `master.db`, and delete `master.db-wal` and `master.db-shm` beside it
+if they're there. A backup is a full copy of `master.db`, on the same disk.
 
 ### Exporting it without rekordbox
 
