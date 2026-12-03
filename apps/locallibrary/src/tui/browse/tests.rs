@@ -1,7 +1,13 @@
 use locallibrary::sets::{EntryOrigin, SetEntry};
+use rustc_hash::FxHashSet;
 
 use super::super::app::testing::{library, set, track};
 use super::*;
+
+/// The sidebar's rows for `level`, as [`super::tree`] lists them.
+fn tree(lib: &Library, level: &NodeId, groups: &FxHashMap<Category, Vec<Group>>) -> Vec<Node> {
+    super::tree(lib, level, groups, &children(lib))
+}
 
 fn by_id(lib: &Library) -> FxHashMap<u32, usize> {
     lib.tracks.iter().enumerate().map(|(i, t)| (t.id, i)).collect()
@@ -147,58 +153,126 @@ fn sets_hold_their_tracks_on_the_drive_newest_first() {
             groups(&lib, Category::History, &ids, &Problems::default(), None, &sets, &Collabs::default()),
         ),
     ]);
-    let t = tree(&lib, &FxHashSet::from_iter([NodeId::Browse, NodeId::Category(Category::Sets)]), &all);
-    let names: Vec<String> = t.iter().map(|n| format!("{}{} {}", "-".repeat(n.depth), n.name, n.count)).collect();
+    let count = |t: &[Node]| t.iter().map(|n| format!("{} {}", n.name, n.count.unwrap_or(0))).collect::<Vec<_>>();
+    let menu = tree(&lib, &NodeId::Browse, &all);
+    let at = menu.iter().position(|n| n.id == NodeId::Category(Category::Sets)).unwrap();
+    assert_eq!(count(&menu)[at..at + 2], ["Sets 3", "History 1"]);
     assert_eq!(
-        names[2..7],
-        [
-            "-Sets 3",
-            "--2026-10-03 Friday at the Warehouse 2",
-            "--2026-10-03 1",
-            "--2026-09-12 Corsica Studios 1",
-            "-History 1"
-        ]
+        count(&tree(&lib, &NodeId::Category(Category::Sets), &all)),
+        ["2026-10-03 Friday at the Warehouse 2", "2026-10-03 1", "2026-09-12 Corsica Studios 1"]
     );
     // No store, or no sets in it: nothing to show.
     assert!(groups(&lib, Category::Sets, &ids, &Problems::default(), None, &[], &Collabs::default()).is_empty());
 }
 
 #[test]
-fn tree_shows_categories_under_browse_and_the_playlists() {
+fn the_sidebar_opens_on_the_menu_and_lists_one_level_at_a_time() {
     let lib = library();
     let ids = by_id(&lib);
     let all: FxHashMap<Category, Vec<Group>> = Category::ALL
         .iter()
         .map(|&c| (c, groups(&lib, c, &ids, &Problems::default(), None, &[], &Collabs::default())))
         .collect();
-    let names = |t: &[Node]| t.iter().map(|n| format!("{}{}", "-".repeat(n.depth), n.name)).collect::<Vec<_>>();
-    let closed = tree(&lib, &FxHashSet::default(), &all);
-    assert_eq!(names(&closed), ["All tracks", "Browse", "Sets"]);
-    let open = FxHashSet::from_iter([NodeId::Browse, NodeId::Category(Category::Key), NodeId::Playlist(1)]);
-    let t = tree(&lib, &open, &all);
+    let names = |t: &[Node]| t.iter().map(|n| n.name.clone()).collect::<Vec<_>>();
+    let menu = tree(&lib, &NodeId::Browse, &all);
     assert_eq!(
-        names(&t),
+        names(&menu),
         [
             "All tracks",
-            "Browse",
-            "-Artist",
-            "-Album",
-            "-Genre",
-            "-Key",
-            "--3B  Db",
-            "--8A  Am",
-            "-BPM",
-            "-Rating",
-            "-Colour",
-            "-Date added",
-            "-History",
-            "Sets",
-            "-Friday",
+            "Playlists",
+            "Artist",
+            "Album",
+            "Genre",
+            "Key",
+            "BPM",
+            "Rating",
+            "Colour",
+            "Date added",
+            "History"
         ],
-        "Problems has nothing in it without a check"
+        "a category with nothing in it is left out: Problems without a check, My Tags and Sets unread"
     );
-    assert_eq!(t[7].id, NodeId::Group(Category::Key, "8A".into()));
-    assert_eq!((t[7].count, t[14].count), (3, 3));
+    assert_eq!((menu[0].count, menu[1].count, menu[5].count), (Some(4), Some(1), Some(2)));
+    assert!(menu[1..].iter().all(|n| n.folder) && !menu[0].folder);
+    // A category not worked out yet is there, with no count.
+    let some = FxHashMap::from_iter([(Category::Key, all[&Category::Key].clone())]);
+    let t = tree(&lib, &NodeId::Browse, &some);
+    assert_eq!(t.len(), 2 + Category::ALL.len());
+    assert_eq!(t.iter().find(|n| n.id == NodeId::Category(Category::Genre)).unwrap().count, None);
+    // A category lists its values; the playlists their top; a folder what's in it.
+    let keys = tree(&lib, &NodeId::Category(Category::Key), &all);
+    assert_eq!(names(&keys), ["3B  Db", "8A  Am"]);
+    assert_eq!((keys[1].id.clone(), keys[1].count), (NodeId::Group(Category::Key, "8A".into()), Some(3)));
+    let top = tree(&lib, &NodeId::Playlists, &all);
+    assert_eq!((names(&top), top[0].folder, top[0].count), (vec!["Sets".to_string()], true, Some(1)));
+    let sets = tree(&lib, &top[0].id, &all);
+    assert_eq!((names(&sets), sets[0].count), (vec!["Friday".to_string()], Some(3)));
+}
+
+/// The menu counts the playlists as what enter lists there, folders and all, and leaves them
+/// out when the drive has none.
+#[test]
+fn the_menu_counts_the_playlists_it_lists() {
+    let list = |id, parent, folder| Playlist {
+        id,
+        parent_id: parent,
+        name: format!("P{id}"),
+        is_folder: folder,
+        sort_order: 0,
+        track_ids: Vec::new(),
+    };
+    let (sets, warmups) = (Some(1), Some(2));
+    let playlists = vec![
+        list(1, None, true),
+        list(2, None, true),
+        list(3, sets, false),
+        list(4, sets, false),
+        list(5, warmups, false),
+        list(6, warmups, false),
+        list(7, warmups, false),
+    ];
+    let lib = Library { playlists, ..library() };
+    let none = FxHashMap::default();
+    let row = |lib: &Library| tree(lib, &NodeId::Browse, &none).into_iter().find(|n| n.id == NodeId::Playlists);
+    assert_eq!(row(&lib).and_then(|n| n.count), Some(2), "Sets and Warmups, not their 5 playlists");
+    assert_eq!(tree(&lib, &NodeId::Playlists, &none).len(), 2);
+    assert!(row(&Library { playlists: Vec::new(), ..library() }).is_none(), "no playlists, no row");
+}
+
+#[test]
+fn each_list_is_one_level_down_and_esc_goes_back_up_to_the_menu() {
+    let lib = library();
+    let friday = NodeId::Playlist(2);
+    assert_eq!(level_of(&lib, &friday), NodeId::Playlist(1), "in its folder");
+    assert_eq!(level_of(&lib, &NodeId::Playlist(1)), NodeId::Playlists, "at the top of the tree");
+    assert_eq!(level_of(&lib, &NodeId::Group(Category::Key, "8A".into())), NodeId::Category(Category::Key));
+    for id in [NodeId::All, NodeId::Playlists, NodeId::Category(Category::Artist)] {
+        assert_eq!(level_of(&lib, &id), NodeId::Browse, "{id:?}");
+    }
+    let mut at = NodeId::Playlist(1);
+    let mut path = Vec::new();
+    while let Some(next) = up(&lib, &at) {
+        path.push(next.clone());
+        at = next;
+    }
+    assert_eq!(path, [NodeId::Playlists, NodeId::Browse]);
+    assert_eq!(up(&lib, &NodeId::Category(Category::Genre)), Some(NodeId::Browse));
+    assert_eq!(menu_row(&friday), NodeId::Playlists);
+    assert_eq!(menu_row(&NodeId::Group(Category::Artist, "x".into())), NodeId::Category(Category::Artist));
+    assert_eq!(menu_row(&NodeId::All), NodeId::All);
+}
+
+#[test]
+fn an_artists_name_is_found_where_a_track_credits_them() {
+    let at =
+        |text: &str, name: &str| credits_in(text, name).into_iter().map(|r| text[r].to_string()).collect::<Vec<_>>();
+    assert_eq!(at("Afterglow (Mira Vale Remix)", "Mira Vale"), ["Mira Vale"]);
+    assert_eq!(at("Kestrel x MIRA VALE", "Mira Vale"), ["MIRA VALE"]);
+    assert_eq!(at("Ossian & Hale", "Ossian"), ["Ossian"]);
+    assert!(at("Kestrelle", "Kestrel").is_empty(), "only whole words");
+    assert!(at("Ossian", "").is_empty());
+    assert_eq!(at("Björk & björk", "BJÖRK"), ["Björk", "björk"]);
+    assert_eq!(at("İstanbul Dub", "i̇stanbul"), ["İstanbul"], "a letter that lowercases to two");
 }
 
 #[test]
@@ -312,8 +386,8 @@ fn every_column_sorts_as_the_library_does_and_on_the_drive() {
     }
 }
 
-/// A corrupt database whose folders hold each other: the tree and the playlists' paths
-/// still come out, rather than going round forever.
+/// A corrupt database whose folders hold each other: the sidebar lists them at the top, esc
+/// comes out of them, and the playlists' paths still come out, rather than going round forever.
 #[test]
 fn a_tree_that_loops_still_lists() {
     let folder = |id, parent| Playlist {
@@ -325,10 +399,12 @@ fn a_tree_that_loops_still_lists() {
         track_ids: Vec::new(),
     };
     let lib = Library { playlists: vec![folder(1, None), folder(2, Some(1)), folder(1, Some(2))], ..library() };
-    let expanded: FxHashSet<NodeId> = [NodeId::Playlist(1), NodeId::Playlist(2)].into_iter().collect();
-    let t = tree(&lib, &expanded, &FxHashMap::default());
-    assert!(t.len() > 2, "{} rows", t.len());
+    let none = FxHashMap::default();
+    assert_eq!(tree(&lib, &NodeId::Playlists, &none).len(), 2, "each row with the id 1, as the first has it");
+    assert_eq!(tree(&lib, &NodeId::Playlist(1), &none).len(), 1, "with the one inside it");
     let looped = Library { playlists: vec![folder(1, Some(2)), folder(2, Some(1))], ..library() };
+    assert_eq!(tree(&looped, &NodeId::Playlists, &none).len(), 2, "folders in a loop are at the top");
+    assert_eq!(up(&looped, &NodeId::Playlist(1)), Some(NodeId::Playlists), "and esc comes out");
     let paths = playlist_paths(&looped);
     assert!(paths[&1].starts_with("F") && paths[&1].ends_with("F1"), "{}", paths[&1]);
 }
@@ -351,37 +427,42 @@ fn any_playlists(tc: &hegel::TestCase) -> Vec<Playlist> {
         .collect()
 }
 
-/// The tree lists the playlists as the library orders them: a folder's children (in their
-/// order) straight after it, one deeper, when it's open; and each path is the library's.
+/// Each playlist is listed once, in the list `level_of` says it's in, in the library's order
+/// there; esc from any folder comes back to the menu, through the folders above it; and each path
+/// is the library's.
 #[hegel::test(test_cases = 300)]
-fn prop_the_tree_and_its_paths_come_from_the_library(tc: hegel::TestCase) {
-    use hegel::generators as gs;
+fn prop_the_playlists_list_one_level_at_a_time(tc: hegel::TestCase) {
     let lib = Library { playlists: any_playlists(&tc), ..library() };
-    let mut open = FxHashSet::default();
-    for p in &lib.playlists {
-        if tc.draw(gs::booleans()) {
-            open.insert(NodeId::Playlist(p.id));
+    let none = FxHashMap::default();
+    let mut seen: Vec<u32> = Vec::new();
+    let folders = lib.playlists.iter().filter(|p| p.is_folder).map(|p| NodeId::Playlist(p.id));
+    for level in std::iter::once(NodeId::Playlists).chain(folders) {
+        let t = tree(&lib, &level, &none);
+        let ids: Vec<u32> = (t.iter())
+            .map(|n| match n.id {
+                NodeId::Playlist(id) => id,
+                _ => panic!("{:?} among the playlists", n.id),
+            })
+            .collect();
+        for &id in &ids {
+            assert_eq!(level_of(&lib, &NodeId::Playlist(id)), level, "{id}");
         }
-    }
-    fn walk(lib: &Library, parent: Option<u32>, depth: usize, open: &FxHashSet<NodeId>, out: &mut Vec<(u32, usize)>) {
-        for p in lib.children(parent) {
-            out.push((p.id, depth));
-            if p.is_folder && open.contains(&NodeId::Playlist(p.id)) && depth < 32 {
-                walk(lib, Some(p.id), depth + 1, open, out);
-            }
+        let order: Vec<(u32, u32)> = (ids.iter()).map(|&id| (lib.playlist(id).unwrap().sort_order, id)).collect();
+        assert!(order.is_sorted(), "{order:?}");
+        seen.extend(ids);
+        // Back up: the folders above, then the playlists, then the menu.
+        let mut at = level.clone();
+        let mut steps = 0;
+        while let Some(next) = up(&lib, &at) {
+            at = next;
+            steps += 1;
+            assert!(steps <= lib.playlists.len() + 2, "esc from {level:?} goes round");
         }
+        assert_eq!(at, NodeId::Browse);
     }
-    let mut want = Vec::new();
-    walk(&lib, None, 0, &open, &mut want);
-    let t = tree(&lib, &open, &FxHashMap::default());
-    assert_eq!((&t[0].id, &t[1].id), (&NodeId::All, &NodeId::Browse));
-    let got: Vec<(u32, usize)> = (t[2..].iter())
-        .map(|n| match n.id {
-            NodeId::Playlist(id) => (id, n.depth),
-            _ => panic!("{:?} among the playlists", n.id),
-        })
-        .collect();
-    assert_eq!(got, want);
+    let every: Vec<u32> = lib.playlists.iter().map(|p| p.id).collect();
+    seen.sort();
+    assert_eq!(seen, every, "each playlist listed once");
     let paths = playlist_paths(&lib);
     for p in &lib.playlists {
         if lib.playlist_names(p.id).len() <= 32 {
@@ -606,39 +687,30 @@ fn prop_the_other_categories_list_what_they_hold(tc: hegel::TestCase) {
     }
 }
 
-/// With Browse open, the tree lists each category that has values, one deeper, named and
-/// counted, and the values of each category open under it, counted by their tracks; closed,
-/// none of them. The playlists follow either way.
+/// The menu lists All tracks, the playlists, and each category that has values, named and
+/// counted; a category lists its values, counted by their tracks.
 #[hegel::test(test_cases = 200)]
-fn prop_browse_lists_its_categories_and_their_values(tc: hegel::TestCase) {
-    use hegel::generators as gs;
+fn prop_the_menu_lists_its_categories_and_each_its_values(tc: hegel::TestCase) {
     let lib = Library { tracks: super::super::app::testing::any_tracks(&tc, 6), ..library() };
     let ids = by_id(&lib);
     let all: FxHashMap<Category, Vec<Group>> = Category::ALL
         .iter()
         .map(|&c| (c, groups(&lib, c, &ids, &Problems::default(), None, &[], &Collabs::default())))
         .collect();
-    let mut open = FxHashSet::default();
-    if tc.draw(gs::booleans()) {
-        open.insert(NodeId::Browse);
-    }
+    let top = tree(&lib, &NodeId::Playlists, &all).len();
+    let mut want = vec![("All tracks".to_string(), Some(lib.tracks.len())), ("Playlists".to_string(), Some(top))];
     for c in Category::ALL {
-        if tc.draw(gs::booleans()) {
-            open.insert(NodeId::Category(c));
-        }
-    }
-    let mut want = vec![("All tracks".to_string(), 0, lib.tracks.len()), ("Browse".to_string(), 0, 12)];
-    for c in Category::ALL.into_iter().filter(|_| open.contains(&NodeId::Browse)) {
         let Some(gs) = all.get(&c).filter(|g| !g.is_empty()) else { continue };
-        want.push((c.name().to_string(), 1, gs.len()));
-        if open.contains(&NodeId::Category(c)) {
-            want.extend(gs.iter().map(|g| (g.label.clone(), 2, g.tracks.len())));
-        }
+        want.push((c.name().to_string(), Some(gs.len())));
+        let values = tree(&lib, &NodeId::Category(c), &all);
+        let got: Vec<(NodeId, String, Option<usize>, bool)> =
+            values.iter().map(|n| (n.id.clone(), n.name.clone(), n.count, n.folder)).collect();
+        let each = gs.iter().map(|g| (NodeId::Group(c, g.key.clone()), g.label.clone(), Some(g.tracks.len()), false));
+        assert_eq!(got, each.collect::<Vec<_>>());
     }
-    let t = tree(&lib, &open, &all);
-    let got: Vec<(String, usize, usize)> = t.iter().map(|n| (n.name.clone(), n.depth, n.count)).collect();
-    assert_eq!(got[..want.len()], want[..]);
-    assert!(t[want.len()..].iter().all(|n| matches!(n.id, NodeId::Playlist(_))), "then the playlists");
+    let menu = tree(&lib, &NodeId::Browse, &all);
+    let got: Vec<(String, Option<usize>)> = menu.iter().map(|n| (n.name.clone(), n.count)).collect();
+    assert_eq!(got, want);
     let names: FxHashSet<&str> = Category::ALL.iter().map(|c| c.name()).collect();
     assert_eq!(names.len(), Category::ALL.len(), "each category has a name of its own");
 }
@@ -677,10 +749,10 @@ fn prop_quotes_hold_words_together(tc: hegel::TestCase) {
     assert_eq!((s.words, s.not, s.rest), (vec![alternatives], Vec::<Vec<String>>::new(), String::new()));
 }
 
-/// Folders nested deeper than a database could mean (a corrupt one, nesting without end) are
-/// listed down to 32 deep and no further.
+/// Folders nested as deep as a database can hold (a corrupt one, nesting without end) each
+/// list the one inside them, and esc from the deepest comes back out through every one.
 #[hegel::test(test_cases = 50)]
-fn prop_the_tree_stops_32_folders_deep(tc: hegel::TestCase) {
+fn prop_folders_nest_any_depth_one_level_at_a_time(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let n = tc.draw(gs::integers::<u32>().min_value(1).max_value(45));
     let playlists: Vec<Playlist> = (1..=n)
@@ -694,8 +766,15 @@ fn prop_the_tree_stops_32_folders_deep(tc: hegel::TestCase) {
         })
         .collect();
     let lib = Library { playlists, ..library() };
-    let open: FxHashSet<NodeId> = (1..=n).map(NodeId::Playlist).collect();
-    let t = tree(&lib, &open, &FxHashMap::default());
-    let depths: Vec<usize> = t[2..].iter().map(|n| n.depth).collect();
-    assert_eq!(depths, (0..(n as usize).min(33)).collect::<Vec<_>>());
+    for id in 1..n {
+        let t = tree(&lib, &NodeId::Playlist(id), &FxHashMap::default());
+        assert_eq!(t.iter().map(|n| n.id.clone()).collect::<Vec<_>>(), [NodeId::Playlist(id + 1)]);
+    }
+    let mut at = NodeId::Playlist(n);
+    let mut out = 0;
+    while let Some(next) = up(&lib, &at) {
+        at = next;
+        out += 1;
+    }
+    assert_eq!(out, n as usize + 1, "each folder, the playlists, then the menu");
 }

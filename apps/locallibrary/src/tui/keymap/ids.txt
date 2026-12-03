@@ -162,4 +162,5 @@ keys.reset-all KeysReset
 keys.azerty KeysPreset(Azerty)
 deck.delete-hot-cue DeleteCues
 deck.set-hot-cue SetHotCue
+library.browse-menu BrowseMenu
 library.write-collection WriteCollection

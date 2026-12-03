@@ -60,10 +60,7 @@ describe('drawing', () => {
 	});
 
 	it('draws the hero at 16:9', async () => {
-		const page = await browser.newPage();
-		await page.setContent('<body style="margin:0;background:#123456;width:200px;height:100px"></body>');
-		const screenshot = await page.screenshot();
-		await page.close();
+		const screenshot = await snap(browser, '<body style="margin:0;background:#123456"></body>', 200, 100);
 
 		const png = await renderHero(browser, listing({ kind: 'browser', url: 'localnetwork.computer' }), svg, [
 			screenshot

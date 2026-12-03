@@ -414,6 +414,8 @@ impl App {
                     && missing.len() == l.library.tracks.len()
                 {
                     l.set_missing(missing);
+                    // Problems can drop out of the menu: the cursor stays on the row it was on.
+                    self.retree();
                 }
             }
             Msg::MyTags(generation, r) => {
@@ -473,6 +475,8 @@ impl App {
                     for (c, g) in groups.into_iter().filter(|(c, _)| *c != Category::Artist || collabs == l.collabs) {
                         l.groups.entry(c).or_insert(g);
                     }
+                    // The menu counts each category's values now they're known.
+                    self.retree();
                 }
             }
             Msg::Opened(id, r) => self.opened(id, r),

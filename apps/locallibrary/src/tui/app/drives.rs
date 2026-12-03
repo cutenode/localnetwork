@@ -65,7 +65,7 @@ fn copy_of_collection(root: &Path, db: &Path) -> Option<chrono::DateTime<chrono:
 /// The view to come back to when the open drive is read again (after an edit, say).
 struct ViewKeep {
     node: SavedNode,
-    expanded: Vec<SavedNode>,
+    level: SavedNode,
     tree_row: Option<SavedNode>,
     track: Option<String>,
     row: usize,
@@ -347,9 +347,11 @@ impl App {
                 self.marks.clear();
                 let restore = self.restore.take().filter(|(r, _)| *r == root).map(|(_, n)| n);
                 let Some(l) = &mut self.loaded else { return };
+                // A list remembered from before the menu (Browse › Artist › …) opens in its place
+                // the same: the sidebar lists what it's in.
                 if let Some(id) = restore
                     .and_then(|n| l.find_node(&n))
-                    .filter(|id| !matches!(id, NodeId::Browse | NodeId::Category(_)))
+                    .filter(|id| !matches!(id, NodeId::Browse | NodeId::Playlists | NodeId::Category(_)))
                 {
                     l.reveal(&id);
                     l.node = id;
@@ -434,7 +436,7 @@ impl App {
         let selected = self.track_state.selected();
         ViewKeep {
             node: l.save_node(&l.node),
-            expanded: l.expanded.iter().map(|id| l.save_node(id)).collect(),
+            level: l.save_node(&l.level),
             tree_row: self.playlist_state.selected().and_then(|i| l.tree.get(i)).map(|n| l.save_node(&n.id)),
             track: selected.and_then(|s| self.visible.get(s)).map(|&i| l.library.tracks[i].file_path.clone()),
             row: selected.unwrap_or(0),
@@ -444,16 +446,18 @@ impl App {
 
     fn restore_view(&mut self, k: ViewKeep) {
         let Some(l) = &mut self.loaded else { return };
-        for s in &k.expanded {
-            if let Some(id) = l.find_node(s) {
-                l.expanded.insert(id);
-            }
-        }
         l.node = l.find_node(&k.node).unwrap_or(NodeId::All);
+        // A folder or category that's gone lists the menu.
+        let lists = |id: &NodeId| match id {
+            NodeId::Playlist(id) => l.library.playlist(*id).is_some_and(|p| p.is_folder),
+            other => matches!(other, NodeId::Browse | NodeId::Playlists | NodeId::Category(_)),
+        };
+        l.level = l.find_node(&k.level).filter(lists).unwrap_or(NodeId::Browse);
         l.rebuild_tree();
         let row = k.tree_row.and_then(|s| l.find_node(&s)).and_then(|id| l.tree_position(&id));
         let rows = l.tree.len();
-        self.playlist_state.select(Some(row.unwrap_or(self.playlist_state.selected().unwrap_or(0).min(rows - 1))));
+        let row = row.or_else(|| (rows > 0).then(|| self.playlist_state.selected().unwrap_or(0).min(rows - 1)));
+        self.playlist_state.select(row);
         self.marks.retain(|p| l.index_of(p).is_some());
         let target = k.track.and_then(|p| l.index_of(&p));
         self.visible.clear();

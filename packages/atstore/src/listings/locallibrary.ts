@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import type { Browser } from 'playwright';
 import { fixtureDrive } from '../../../../apps/locallibrary/bombadil/lib.mjs';
 import { lock } from '../lock.ts';
+import { screenshot } from '../render.ts';
 import { ROOT, run } from '../run.ts';
 import { ownedOrAbsent } from '../owned.ts';
 import { ejectLeftovers, mountSticks } from '../sticks.ts';
@@ -117,7 +118,7 @@ async function report(browser: Browser, html: string): Promise<Capture[]> {
 		const page = await browser.newPage({ ...options, colorScheme: 'dark' });
 		await page.goto(pathToFileURL(html).href, { waitUntil: 'load' });
 		await page.locator('#deck').evaluate((deck) => window.scrollBy(0, deck.getBoundingClientRect().top - 16));
-		captures.push({ file: `report${suffix}.png`, bytes: await page.screenshot({ type: 'png' }) });
+		captures.push({ file: `report${suffix}.png`, bytes: await screenshot(page, { type: 'png' }) });
 		await page.close();
 	}
 

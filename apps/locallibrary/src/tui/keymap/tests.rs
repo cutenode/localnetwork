@@ -461,6 +461,7 @@ fn reached(act: Act) -> Reached {
         | Act::Visualiser
         | Act::DeckLayout
         | Act::ResetPlayed
+        | Act::BrowseMenu
         | Act::Zoom(_)
         | Act::Search
         | Act::Sort

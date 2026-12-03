@@ -196,6 +196,7 @@
 						"keys.azerty",
 						"deck.delete-hot-cue",
 						"deck.set-hot-cue",
+						"library.browse-menu",
 						"library.write-collection"
 					]
 				},

@@ -1,0 +1,13 @@
+id: atstore-screenshot-connected
+valid:
+  - |
+    const png = await screenshot(page, { type: 'png' });
+  - |
+    const shot = await snap(browser, html, 100, 50);
+invalid:
+  - |
+    const png = await page.screenshot({ type: 'png' });
+  - |
+    const phone = await alone.screenshot({ type: 'png', omitBackground: true });
+  - |
+    const shot = await page.screenshot();

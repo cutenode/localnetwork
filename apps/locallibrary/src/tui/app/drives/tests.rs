@@ -64,8 +64,10 @@ fn with_no_drive_the_collection_opens_read_only_with_its_files_where_they_are() 
     assert_eq!(l.library.tracks.len(), 2);
     let anlz = l.library.tracks.iter().find(|t| t.title == "Here").unwrap().analyze_path.clone();
     assert_eq!(PathBuf::from(anlz), dir.path().join("rekordbox/share/PIONEER/USBANLZ/P001/00000001/ANLZ0000.DAT"));
-    assert!(l.tree.iter().any(|n| n.name == "Shows"), "its folders and playlists are the tree");
     assert_eq!(app.drive_label(l.root()), COLLECTION_NAME);
+    let mut playlists = Loaded::prepare(Device::open(l.root()).unwrap(), (*l.library).clone());
+    playlists.open(&NodeId::Playlists);
+    assert!(playlists.tree.iter().any(|n| n.name == "Shows"), "its folders and playlists are the playlists");
     assert_eq!((app.source_rows(), app.source_row()), (1, Some(0)));
 
     // Its audio is found where the collection says it is.

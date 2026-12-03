@@ -8,6 +8,7 @@ import {
 	act,
 	all,
 	cacheBriefly,
+	clientAddressSeen,
 	clientIp,
 	guardArea,
 	isUnlisted,
@@ -293,6 +294,93 @@ describe('guards', () => {
 			})
 		).toBe('unknown');
 	});
+});
+
+describe('clientIp', () => {
+	const ip = (address: string) => clientIp({ getClientAddress: () => address });
+
+	it('keys an IPv6 caller by its /64, so one network gets one bucket', () => {
+		expect(ip('2001:db8:1:2:aaaa:bbbb:cccc:dddd')).toBe('2001:db8:1:2::/64');
+		expect(ip('2001:db8:1:2::1')).toBe(ip('2001:db8:1:2:ffff:ffff:ffff:ffff'));
+		expect(ip('2001:db8:1:3::1')).not.toBe(ip('2001:db8:1:2::1'));
+		expect(ip('fe80::1%eth0')).toBe('fe80::/64');
+	});
+
+	it('keys an IPv4 caller by its address, written one way', () => {
+		expect(ip('203.0.113.7')).toBe('203.0.113.7');
+		expect(ip('::ffff:203.0.113.7')).toBe('203.0.113.7');
+		expect(ip('203.0.113.7')).not.toBe(ip('203.0.113.8'));
+	});
+
+	it.each(['1.2.3.4:80', '[2001:db8::1]', '1.2.3.4, 5.6.7.8', '1.2.3.999', '', 'not-an-address'])(
+		'keys %j, which is no address, as unknown, so every such caller shares one bucket',
+		(value) => {
+			expect(ip(value)).toBe('unknown');
+		}
+	);
+});
+
+describe('clientAddressSeen', () => {
+	const seen = (headers: Record<string, string>, address: () => string) =>
+		clientAddressSeen({ request: new Request('https://localnetwork.test/', { headers }), getClientAddress: address });
+
+	it('names each header that agrees with the key and counts the X-Forwarded-For entries, without any address', () => {
+		const fields = seen(
+			{
+				'x-forwarded-for': '198.51.100.1, 203.0.113.7',
+				'x-real-ip': '198.51.100.1',
+				'cf-connecting-ip': '198.51.100.1'
+			},
+			() => '198.51.100.1'
+		);
+
+		expect(fields).toEqual({
+			keyedBy: 'ipv4',
+			sameAs: ['x-real-ip', 'cf-connecting-ip', 'x-forwarded-for first'],
+			forwardedHops: 2
+		});
+		expect(JSON.stringify(fields)).not.toMatch(/198\.51|203\.0/);
+	});
+
+	it("shows a key that names a proxy rather than the visitor: Cloudflare's header disagrees", () => {
+		expect(
+			seen(
+				{
+					'x-forwarded-for': '198.51.100.1, 162.158.0.1',
+					'x-real-ip': '162.158.0.1',
+					'cf-connecting-ip': '198.51.100.1'
+				},
+				() => '162.158.0.1'
+			)
+		).toEqual({ keyedBy: 'ipv4', sameAs: ['x-real-ip', 'x-forwarded-for last'], forwardedHops: 2 });
+	});
+
+	it('compares IPv6 addresses by their /64', () => {
+		expect(seen({ 'x-real-ip': '2001:db8::2' }, () => '2001:db8::1')).toEqual({
+			keyedBy: 'ipv6 /64',
+			sameAs: ['x-real-ip'],
+			forwardedHops: 0
+		});
+	});
+
+	it('says when the proxy sent none of the headers and nothing could be keyed', () => {
+		expect(
+			seen({}, () => {
+				throw new Error('Address header was specified but is absent from request');
+			})
+		).toEqual({ keyedBy: 'nothing', sameAs: [], forwardedHops: 0 });
+	});
+
+	it.each(['1.2.3.4:80', '[2001:db8::1]', '1.2.3.4, 5.6.7.8', '1.2.3.999', ''])(
+		'says the key was unparsed when the header held %j, and no header agrees with it',
+		(value) => {
+			expect(seen({ 'x-real-ip': value, 'x-forwarded-for': 'junk, 1.2.3.999' }, () => value)).toEqual({
+				keyedBy: 'unparsed',
+				sameAs: [],
+				forwardedHops: 2
+			});
+		}
+	);
 });
 
 describe('cacheBriefly', () => {

@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from 'playwright';
+import { screenshot } from '../render.ts';
 import { ROOT, run } from '../run.ts';
 import type { Capture, Listing } from '../types.ts';
 import { MARKS, marksPage, marksStorage } from './localtoolbox-marks.ts';
@@ -120,7 +121,7 @@ async function shot(page: Page, name: string): Promise<Popup> {
 	// The panels' entrance transitions, over.
 	await page.waitForTimeout(800);
 	const height = Math.min(POPUP.height, await page.locator('#app').evaluate((app) => app.scrollHeight));
-	const png = await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: POPUP.width, height } });
+	const png = await screenshot(page, { type: 'png', clip: { x: 0, y: 0, width: POPUP.width, height } });
 
 	return { name, png, height };
 }
@@ -219,10 +220,10 @@ async function framed(browser: Browser, shots: Popup[]): Promise<Capture[]> {
 		for (const { name, png, height } of shots) {
 			const src = `data:image/png;base64,${png.toString('base64')}`;
 			await page.locator('#popup').evaluate(draw, { src, width: POPUP.width, height, style: over });
-			captures.push({ file: `${name}.png`, bytes: await page.screenshot({ type: 'png' }) });
+			captures.push({ file: `${name}.png`, bytes: await screenshot(page, { type: 'png' }) });
 
 			await alone.locator('#popup').evaluate(draw, { src, width: POPUP.width, height, style: BUBBLE });
-			const phone = await alone.screenshot({ type: 'png', omitBackground: true });
+			const phone = await screenshot(alone, { type: 'png', omitBackground: true });
 			captures.push({ file: `${name}-phone.png`, bytes: phone });
 		}
 
@@ -254,7 +255,7 @@ async function marks(browser: Browser, file: string, { clip, ...options }: Windo
 
 		return {
 			file,
-			bytes: await page.screenshot({ type: 'png', clip: clip && { x: x - 24, y, ...clip } })
+			bytes: await screenshot(page, { type: 'png', clip: clip && { x: x - 24, y, ...clip } })
 		};
 	} finally {
 		await ctx.close();
