@@ -1308,3 +1308,32 @@ fn a_look_counts_what_waits() {
     TEST_TARGET.with(|t| *t.borrow_mut() = None);
     assert_eq!(look(&lib.store, &lib.db).unwrap().waiting, 1);
 }
+
+/// rekordbox writing its collection between the plan's read of the cues and its read of the rows
+/// they're written over: the edit is planned again on what rekordbox wrote, so rekordbox's change
+/// stays.
+#[test]
+fn a_cue_edit_is_planned_on_one_read_of_the_collection() {
+    let lib = Lib::new(&writable());
+    api::BETWEEN_READS.set(Some(|db| rekordbox_at(db, "UPDATE djmdCue SET InMsec = 1100 WHERE ID = 'c1'")));
+    let report = lib.set(2, 3000);
+    assert_eq!(report.collection.unwrap().written, 1);
+    let cues: Vec<(Option<u8>, u32)> = lib.cues_of(TRACK).into_iter().map(|(h, ms, _)| (h, ms)).collect();
+    assert!(cues.contains(&(Some(0), 1100)) && cues.contains(&(Some(2), 3000)), "{cues:?}");
+}
+
+/// A collection rekordbox keeps writing while the edit is planned refuses it, with nothing staged.
+#[test]
+fn a_cue_edit_is_refused_while_rekordbox_keeps_writing() {
+    fn writes(db: &Path) {
+        rekordbox_at(db, "UPDATE djmdCue SET InMsec = InMsec + 1 WHERE ID = 'c1'");
+        api::BETWEEN_READS.set(Some(writes));
+    }
+    let lib = Lib::new(&writable());
+    api::BETWEEN_READS.set(Some(writes));
+    let set = set_cue(Some(2), 3000);
+    let e = api::cues_plan(&lib.edit(CueOp::Set(set)), &Ctx::silent()).unwrap_err();
+    api::BETWEEN_READS.set(None);
+    assert!(matches!(&e, crate::Error::Conflict(why) if why.contains("kept writing")), "{e}");
+    assert!(staged(&lib.store, &lib.db).unwrap().is_empty());
+}

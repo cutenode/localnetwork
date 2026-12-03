@@ -82,10 +82,40 @@ fn edit_of(req: &EditCues) -> Result<(Device, Vec<u32>, CueEdit)> {
 }
 
 /// A cue edit of rekordbox's collection: the selected tracks among its own (selected by their
-/// paths on this computer, as the player has them).
+/// paths on this computer, as the player has them). The plan reads master.db twice (its cues,
+/// then the rows they're written over), so both have to be of one collection: planned again
+/// should rekordbox have written it in between.
 fn collection_plan(req: &EditCues, c: &super::CollectionRef) -> Result<Planned<CuePlan>> {
     let path = collection_write::canonical(&super::collection_path(c.db.as_deref())?);
     let key = masterdb::resolve_key(c.key.as_deref());
+    for _ in 0..3 {
+        let before = on_disk(&path);
+        let planned = collection_plan_once(req, &path, &key)?;
+        if on_disk(&path) == before {
+            return Ok(planned);
+        }
+    }
+    Err(Error::Conflict(format!(
+        "rekordbox kept writing {} while the cue edit was planned: try again once it's idle",
+        path.display()
+    )))
+}
+
+/// `master.db` and its WAL as they are on disk: their sizes and when each was last written.
+fn on_disk(path: &std::path::Path) -> [Option<(u64, Option<std::time::SystemTime>)>; 2] {
+    let wal = std::path::PathBuf::from(format!("{}-wal", path.display()));
+    [path, wal.as_path()].map(|p| std::fs::metadata(p).ok().map(|m| (m.len(), m.modified().ok())))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Run between [`collection_plan_once`]'s two reads of master.db, for a test on this thread.
+    pub(crate) static BETWEEN_READS: std::cell::Cell<Option<fn(&std::path::Path)>> = const { std::cell::Cell::new(None) };
+}
+
+/// One try at [`collection_plan`].
+fn collection_plan_once(req: &EditCues, path: &std::path::Path, key: &str) -> Result<Planned<CuePlan>> {
+    let (path, key) = (path.to_path_buf(), key.to_string());
     let mut collection = masterdb::open(&path, &key)?;
     // Planned on the cues as they'll be once what's waiting is written (its held tracks aside).
     let store = super::store_root().and_then(|r| Store::open_existing(r).ok().flatten());
@@ -124,6 +154,10 @@ fn collection_plan(req: &EditCues, c: &super::CollectionRef) -> Result<Planned<C
         .filter_map(|id| collection.content_ids.get(id).map(String::as_str))
         .filter(|id| !left_by.contains_key(*id))
         .collect();
+    #[cfg(test)]
+    if let Some(hook) = BETWEEN_READS.take() {
+        hook(&path);
+    }
     let mut bases: FxHashMap<String, Base> = mw::cue_rows_at(&path, &key, &content)?
         .into_iter()
         .map(|c| (c.track_id, Base::Rows { rows: c.rows }))
