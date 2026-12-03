@@ -401,10 +401,14 @@ class Engine {
 	/** Script bodies that loaded the way HappyView checks one on upload. */
 	private readonly uploadable = new Set<string>();
 	/**
-	 * Each script body as UTF-8 in Lua's memory, copied in on its first run: copying a bundled script (all of its
-	 * libraries included) on every run took about a third of a parity test's time under coverage.
+	 * Each script compiled, as Lua bytecode in Lua's memory, by name and body from its first run. Every run still gets a
+	 * fresh state as in HappyView, but loads the chunk instead of parsing the source again, which was about a third of
+	 * each run's time.
 	 */
-	private readonly buffers = new Map<string, { pointer: number; size: number }>();
+	private readonly chunks = new Map<string, { pointer: number; size: number }>();
+	/** Collects what lua_dump writes, into `dumped`. */
+	private readonly writer: number;
+	private dumped: Uint8Array[] = [];
 
 	constructor(private readonly lua: LuaWasm) {
 		this.hook = lua.module.addFunction((L: LuaState) => {
@@ -416,6 +420,12 @@ class Engine {
 			lua.lua_pushstring(L, 'script exceeded execution limit');
 			lua.lua_error(L);
 		}, 'vii');
+
+		this.writer = lua.module.addFunction((_L: LuaState, pointer: number, size: number) => {
+			this.dumped.push(lua.module.HEAPU8.slice(pointer, pointer + size));
+
+			return 0;
+		}, 'iiiii');
 
 		const log = this.cFunction('log', (L) => {
 			this.current().logs.push(lua.luaL_checklstring(L, 1, null));
@@ -624,19 +634,15 @@ class Engine {
 	private load(L: LuaState, name: string, body: string): void {
 		const { lua } = this;
 		const run = this.current();
-
-		const buffer = this.buffers.get(body) ?? {
-			pointer: lua.module.stringToNewUTF8(body),
-			size: lua.module.lengthBytesUTF8(body)
-		};
-
-		this.buffers.set(body, buffer);
+		const key = `${name}\n${body}`;
+		const chunk = this.chunks.get(key);
 		lua.lua_sethook(L, this.hook, LuaEventMasks.Count, HOOK_INTERVAL);
 
-		const loaded =
-			lua.luaL_loadbufferx(L, buffer.pointer, buffer.size, `=${name}`, null) === LuaReturn.Ok
-				? this.call(L, 0, 0)
-				: lua.lua_tolstring(L, -1, null);
+		const compiled = chunk
+			? lua.luaL_loadbufferx(L, chunk.pointer, chunk.size, `=${name}`, 'b')
+			: this.compile(L, name, body, key);
+
+		const loaded = compiled === LuaReturn.Ok ? this.call(L, 0, 0) : lua.lua_tolstring(L, -1, null);
 
 		if (loaded !== undefined) throw new ScriptError(run.tripped ? 'timeout' : 'syntax', loaded);
 		run.ticks = 0;
@@ -644,6 +650,28 @@ class Engine {
 
 		if (lua.lua_getglobal(L, 'handle') !== LuaType.Function) {
 			throw new ScriptError('missing_handle', 'script does not define a handle() function');
+		}
+	}
+
+	/** Compiles `body` onto the stack from its source, and keeps the chunk under `key` for later runs when it compiles. */
+	private compile(L: LuaState, name: string, body: string, key: string): LuaReturn {
+		const { lua } = this;
+		const source = lua.module.stringToNewUTF8(body);
+
+		try {
+			const status = lua.luaL_loadbufferx(L, source, lua.module.lengthBytesUTF8(body), `=${name}`, null);
+
+			if (status !== LuaReturn.Ok) return status;
+			this.dumped = [];
+			lua.lua_dump(L, this.writer, null, 0);
+			const bytes = Buffer.concat(this.dumped);
+			const pointer = lua.module._malloc(bytes.length);
+			lua.module.HEAPU8.set(bytes, pointer);
+			this.chunks.set(key, { pointer, size: bytes.length });
+
+			return status;
+		} finally {
+			lua.module._free(source);
 		}
 	}
 
@@ -1103,6 +1131,10 @@ function database(): Database {
 		}
 	};
 }
+
+// A process's first schema takes Postgres about 45 ms to make and the next ones about 7, so the first is made as a test
+// file imports this, rather than on the clock of whichever test queries first.
+await database().query('SELECT 1', []);
 
 /** POST /admin/backfill's body, for one collection: up to 500 accounts in `dids`, and `did` added to them. */
 const BACKFILL = z.object({

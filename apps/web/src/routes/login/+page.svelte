@@ -30,7 +30,7 @@
 	{/if}
 	<input type="hidden" name="next" value={data.next} />
 	<div class="flex flex-col gap-1.5">
-		<HandleInput value={form?.handle ?? ''} invalid={!!form?.error} describedby={form?.error ? 'handle-error' : undefined} />
+		<HandleInput at autocomplete="username" required value={form?.handle ?? ''} invalid={!!form?.error} describedby={form?.error ? 'handle-error' : undefined} />
 		{#if form?.error}<p id="handle-error" class="text-label text-critical">{form.error}</p>{/if}
 	</div>
 	<button class="btn-primary w-full">Sign in</button>

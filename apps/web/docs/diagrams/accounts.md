@@ -148,7 +148,7 @@ flowchart TD
   Resolve --> Print["scrypt fingerprint of ROOT_PASSWORD"]
   Print --> Saved["root_session in kv, with the<br/>same fingerprint and DID?"]
   Saved -- "yes" --> Resume["Resume it"]
-  Saved -- "no, or it won't resume" --> Login["Sign in with the password"]
+  Saved -- "no, or it won't resume" --> Login["Sign in with the password at ROOT_SERVICE,<br/>else the PDS the DID document names"]
   Resume --> Client["One root client for the process:<br/>writes, delegation tokens, chat"]
   Login --> Client
   Client -- "session created or refreshed" --> Store["Written to kv"]

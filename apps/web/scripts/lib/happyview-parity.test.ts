@@ -59,7 +59,7 @@ async function indexed(): Promise<FakeHappyView> {
  * A client for `hv` that also takes the lexicon and script uploads, which FakeHappyView doesn't serve: it reports none
  * stored and accepts each, since it already runs the bundle.
  */
-function client(hv: FakeHappyView): HappyViewClient {
+function client(hv: Pick<FakeHappyView, 'fetch'>): HappyViewClient {
 	const fetch: typeof globalThis.fetch = async (input, init) => {
 		const request = new Request(input, init);
 		const path = new URL(request.url).pathname;
@@ -74,13 +74,33 @@ function client(hv: FakeHappyView): HappyViewClient {
 	return new HappyViewClient({ url: 'http://happyview.test', apiKey: 'hv_test', fetch });
 }
 
+/**
+ * `hv`, answering a query it has answered before with the same answer instead of running it again. For the old
+ * instance, which no test changes and every comparison asks the same queries: running them again was half the work.
+ */
+function remembered(hv: FakeHappyView): Pick<FakeHappyView, 'fetch'> {
+	const answers = new Map<string, Promise<Response>>();
+
+	return {
+		fetch: async (input, init) => {
+			const request = new Request(input, init);
+
+			if (request.method !== 'GET') return hv.fetch(request);
+			const answer = answers.get(request.url) ?? hv.fetch(request);
+			answers.set(request.url, answer);
+
+			return (await answer).clone();
+		}
+	};
+}
+
 describe('happyview parity', () => {
 	/** The old instance and what to ask it, which no test changes, so they're made once for every test. */
 	let old: HappyViewClient;
 	let cases: ParityCase[];
 
 	beforeAll(async () => {
-		old = client(await indexed());
+		old = client(remembered(await indexed()));
 		cases = await parityCases(old, ROOT, collections);
 	});
 

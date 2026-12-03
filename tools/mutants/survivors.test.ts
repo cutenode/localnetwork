@@ -214,6 +214,20 @@ describe('again', () => {
 		expect(chosen([post(body)])).toEqual([named(line)]);
 	});
 
+	it('follows each file listed on its own, whatever another file listed with it went through', () => {
+		const other = 'crates/loclib-analysis/src/other.rs';
+		const inOther = (name: string) => name.replace(FILE, other);
+
+		write(other, `${numbered(40).join('\n')}\n`);
+		git('add', other);
+
+		const body = listing([named(35), inOther(named(35))], commit());
+
+		source(numbered(40).toSpliced(4, 0, 'new', 'new'));
+
+		expect(chosen([post(body)], [...everywhere, ...everywhere.map(inOther)])).toEqual([named(37), inOther(named(35))]);
+	});
+
 	it('chooses the change anywhere in the file once its own line has changed', () => {
 		const body = listing([named(35)]);
 

@@ -37,14 +37,21 @@ const NEVER_CACHED = [
 /** Whether a pass of `command` may stand for a later run on the same key. */
 export const cacheable = (command: string): boolean => !NEVER_CACHED.some((pattern) => pattern.test(command));
 
+// The git common dir of each folder a run is in, looked up once rather than for every step's pass.
+const commonDirs = new Map<string, string>();
+
+const commonDir = (cwd = process.cwd()) => {
+	const found =
+		commonDirs.get(cwd) ??
+		execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
+
+	commonDirs.set(cwd, found);
+
+	return found;
+};
+
 // VERIFY_PASSES moves them, which the tests use to start from none.
-const folder = () =>
-	process.env.VERIFY_PASSES ??
-	join(
-		execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim(),
-		'verify',
-		'passed'
-	);
+const folder = () => process.env.VERIFY_PASSES ?? join(commonDir(), 'verify', 'passed');
 
 /** The pass kept for `key`, unless it's a day old. */
 export const earlier = (key: string): Pass | undefined => {

@@ -2,8 +2,10 @@ import { page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { Place } from '#lib/places.ts';
-import { servePlaces as serve } from '#lib/testing/places.ts';
+import { serveSearch } from '#lib/testing/search.ts';
 import NearInput from './NearInput.svelte';
+
+const serve = (answers: Record<string, Place[]>) => serveSearch('places', answers);
 
 const leipzig: Place = {
 	label: 'Leipzig, Germany',

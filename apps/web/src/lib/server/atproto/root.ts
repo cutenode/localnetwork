@@ -107,7 +107,14 @@ export class RootAccount {
 		}
 
 		if (!resumed) {
-			await agent.login({ identifier: did, password: this.options.password });
+			try {
+				await agent.login({ identifier: did, password: this.options.password });
+			} catch (error) {
+				// A PDS's "Invalid identifier or password" doesn't say which PDS refused. Once the root account moves to
+				// another PDS, it signs in there, with the password it has there.
+				logger.warn('root account could not sign in', { did, service, err: error });
+				throw error;
+			}
 		}
 
 		if (agent.did !== did) throw new Error(`Root session DID ${agent.did} does not match ${did}`);

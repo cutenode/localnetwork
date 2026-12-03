@@ -1,4 +1,4 @@
-/** An account the sign-in typeahead suggests. */
+/** An account an account field's typeahead suggests. */
 export type ActorSuggestion = { did: string; handle: string; displayName?: string; avatar?: string };
 
 /** The body `/api/actors` answers with. */

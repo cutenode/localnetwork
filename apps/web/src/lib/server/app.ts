@@ -1,5 +1,6 @@
 import type { SpaceKind } from '#lib/capabilities.ts';
 import type { NotificationChannel, Viewer } from '#lib/types.ts';
+import pkg from '../../../package.json' with { type: 'json' };
 import { ActorSearch } from './actor-search';
 import { AccountStatuses, repoStatusLookup } from './atproto/account-status';
 import { SpaceCredentialManager } from './atproto/credentials';
@@ -380,11 +381,14 @@ export async function createApp(options: CreateAppOptions) {
 
 	const sessions = new WebSessions(db, config.sessionDays);
 
+	// How this server names itself to the services it asks, with the project's address as the contact.
+	const userAgent = `localnetwork/${pkg.version} (+https://localnetwork.computer)`;
+
 	const geocoder = new Geocoder({
 		db,
 		logger: logger.child({ component: 'geocode' }),
 		provider: config.geocoder,
-		userAgent: `LocalNetwork/1.0 (+${config.publicUrl})`
+		userAgent
 	});
 
 	const backups = config.backup
@@ -397,7 +401,8 @@ export async function createApp(options: CreateAppOptions) {
 
 	const actorSearch = new ActorSearch({
 		logger: logger.child({ component: 'actor-search' }),
-		provider: config.actorSearch
+		service: config.actorSearch,
+		userAgent
 	});
 
 	const timers: NodeJS.Timeout[] = [];
