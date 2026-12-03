@@ -239,10 +239,8 @@ fn target(store: &Store, db: &Path, key: &str) -> Target {
                 t.version = || Some(mw::VERSIONS[0].to_string());
             }
         });
-        // No test of this crate writes rekordbox's own collection: the write path's own guard is
-        // built only into that crate's tests.
-        let own = masterdb::default_path().filter(|_| std::env::var_os(masterdb::PATH_ENV).is_none());
-        assert!(own.as_deref() != Some(db), "a test tried to write rekordbox's own collection");
+        // No test of this crate writes into rekordbox's own folder. The write path itself refuses
+        // rekordbox's own master.db under test, wherever it is.
         let home = directories::BaseDirs::new().map(|b| b.home_dir().join("Library/Pioneer"));
         assert!(!home.is_some_and(|h| db.starts_with(h)), "a test tried to write {}", db.display());
     }

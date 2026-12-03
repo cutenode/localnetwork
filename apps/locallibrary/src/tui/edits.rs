@@ -1732,6 +1732,9 @@ impl App {
                 }
                 if let Some(w) = write.warnings.first() {
                     msg.push_str(&format!(" · {w}"));
+                    if write.warnings.len() > 1 {
+                        msg.push_str(&format!(" (and {} more)", write.warnings.len() - 1));
+                    }
                 }
                 self.toast(msg, Level::Info);
                 if write.written > 0 && self.loaded.as_ref().is_some_and(|l| l.is_collection()) {

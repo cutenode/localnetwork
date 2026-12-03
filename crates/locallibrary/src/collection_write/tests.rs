@@ -1218,6 +1218,8 @@ fn an_undo_applied_twice_is_stale_and_a_refused_one_leaves_nothing() {
     lib.set(3, 4000);
     let plan = undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap();
     plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    // The latest edit is taken back, and only it: the cues as the first left them.
+    assert_eq!(lib.cues(), [(None, 500), (Some(0), 1000), (Some(1), 2000), (Some(2), 3000)]);
     let e = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap_err();
     assert!(e.to_string().contains("undone meanwhile"), "{e}");
 

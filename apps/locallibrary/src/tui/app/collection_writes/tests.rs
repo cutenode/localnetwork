@@ -100,7 +100,7 @@ fn waiting_edits_show_and_a_look_never_writes_them() {
 #[test]
 fn the_status_line_says_what_waits_and_what_is_held() {
     let (mut app, _dir, _db) = opened_with(Vec::new());
-    let why = Some("rekordbox's agent is running: its collection is written only once it has quit".to_string());
+    let why = Some(loclib_rekordbox_db::Refusal::AgentRunning.to_string());
     app.looked_at_collection(Looked { write: Ok(CollectionWrite { waiting: 3, why, ..Default::default() }) });
     let s = crate::tui::ui::screen(&mut app, 160, 30);
     assert!(s.contains("3 cue edits waiting for rekordbox's agent to quit"), "{s}");
@@ -178,6 +178,11 @@ fn says_what_a_collection_write_came_to() {
     );
     let nothing = serde_json::json!({ "dropped": false, "write": { "written": 0, "warnings": ["undo: x: left"] } });
     assert_eq!(applied("collection.undo", nothing).0, "nothing put back in rekordbox's collection · undo: x: left");
+    let two = serde_json::json!({ "dropped": false, "write": { "written": 0, "warnings": ["undo: x: left", "undo: z: left"] } });
+    assert_eq!(
+        applied("collection.undo", two).0,
+        "nothing put back in rekordbox's collection · undo: x: left (and 1 more)"
+    );
     let held = serde_json::json!({ "written": 0, "waiting": 1, "held": ["x on y: changed"] });
     assert_eq!(
         applied("collection.apply", held).0,
