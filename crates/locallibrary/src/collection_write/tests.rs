@@ -1376,3 +1376,208 @@ fn a_repair_cut_short_after_the_swap_is_finished_by_the_next() {
     undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap().apply(Some(&lib.store), &Ctx::silent()).unwrap();
     assert_eq!(lists(&lib), None);
 }
+
+/// Edits waiting while rekordbox runs, then rekordbox changing a track they touch (before the
+/// write, or during it), then the write cut short anywhere or not: whatever the order, rekordbox's
+/// change stays, the tracks it didn't touch are written as shown, each written edit is remembered
+/// once, nothing is left half done, and undoing everything leaves rekordbox's change too.
+#[hegel::test(test_cases = 8)]
+fn prop_waiting_edits_never_write_over_rekordbox_and_finish_once(tc: hegel::TestCase) {
+    use crate::cue_edit::{CueRef, UpdateCue};
+    use hegel::generators as gs;
+
+    // A case that failed can leave its hooks set on this thread: none carries over.
+    MEANWHILE.set(None);
+    CUT.set(None);
+    api::BETWEEN_READS.set(None);
+    let lib = Lib::new(&writable());
+    RUNNING.with(|r| r.store(true, Ordering::Relaxed));
+    // rekordbox may also write while the first edit is planned: it's planned again on that.
+    let between = tc.draw(gs::booleans());
+    if between {
+        api::BETWEEN_READS.set(Some(|db| rekordbox_at(db, "UPDATE djmdCue SET Comment = 'between' WHERE ID = 'c3'")));
+    }
+    let edits = tc.draw(gs::integers::<usize>().min_value(1).max_value(4));
+    for _ in 0..edits {
+        let (tracks, op) = match tc.draw(gs::integers::<u8>().max_value(4)) {
+            0 => (vec![TRACK], rename_a(&format!("ours {}", tc.draw(gs::integers::<u8>().max_value(9))))),
+            1 => {
+                (vec![TRACK], CueOp::Set(set_cue(Some(tc.draw(gs::integers::<u8>().min_value(2).max_value(5))), 3000)))
+            }
+            2 => (vec![TRACK, OTHER], CueOp::Delete { cue: CueRef::All }),
+            3 => (vec![OTHER], CueOp::Set(set_cue(Some(0), 1000))),
+            _ => (
+                vec![TRACK],
+                CueOp::Update(UpdateCue { cue: CueRef::Hot(HotCue(1)), name: Some("loop".into()), color: None }),
+            ),
+        };
+        let mut req = lib.edit(op);
+        req.tracks.ids = tracks;
+        // An edit with nothing to do on a track (no such cue) is refused when planned.
+        if let Ok(plan) = api::cues_plan(&req, &Ctx::silent()) {
+            plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+        }
+    }
+    let waiting = staged(&lib.store, &lib.db).unwrap();
+    if waiting.is_empty() {
+        return;
+    }
+    let touches = |id: u32| waiting.iter().any(|s| s.edit.tracks.iter().any(|t| t.id == id.to_string()));
+    // rekordbox changes the memory cue at 0.5 s: before the write, during it, or not at all.
+    let when = tc.draw(gs::integers::<u8>().max_value(2));
+    match when {
+        0 => lib.rekordbox("UPDATE djmdCue SET Comment = 'rekordbox' WHERE ID = 'c2'"),
+        1 => MEANWHILE.set(Some(|db| rekordbox_at(db, "UPDATE djmdCue SET Comment = 'rekordbox' WHERE ID = 'c2'"))),
+        _ => {}
+    }
+    RUNNING.with(|r| r.store(false, Ordering::Relaxed));
+    let other_shown = lib.shown().into_iter().find(|(id, _)| *id == OTHER);
+    let cut = tc.draw(gs::sampled_from(vec![None, Some(Cut::BeforeSwap), Some(Cut::AfterSwap)]));
+    CUT.set(cut);
+    let r = lib.reference();
+    let first = api::collection_apply_plan(&lib.store, &r).and_then(|p| p.apply(Some(&lib.store), &Ctx::silent()));
+    CUT.set(None);
+    MEANWHILE.set(None);
+    // After a cut, the next write finishes the cut one first: a plan made before that is stale.
+    let apply = || api::collection_apply_plan(&lib.store, &r)?.apply(Some(&lib.store), &Ctx::silent());
+    let w = match apply() {
+        Err(crate::Error::StalePlan(_)) if cut.is_some() => apply(),
+        other => other,
+    }
+    .unwrap();
+    assert!(first.is_ok() || cut.is_some(), "{first:?}");
+    assert!(!writing_path(&lib.store, &canonical(&lib.db)).exists(), "nothing half done");
+
+    // rekordbox's change stays: every edit of the track it changed is held, never written over.
+    let changed = when < 2 && touches(TRACK);
+    if when < 2 {
+        assert!(lib.cues_of(TRACK).iter().any(|(h, ms, c)| (*h, *ms, c.as_str()) == (None, 500, "rekordbox")));
+    }
+    let held = api::collection_staged(&lib.store, &r).unwrap();
+    assert_eq!(held.is_empty(), !changed, "{held:?}");
+    for s in &held {
+        assert!(s.edit.tracks.iter().all(|t| t.held.is_some() || t.id != TRACK.to_string()), "{held:?}");
+    }
+    // The track rekordbox didn't touch is written as it was shown.
+    if waiting.iter().all(|s| s.edit.tracks.len() == 1) {
+        assert_eq!(lib.shown().into_iter().find(|(id, _)| *id == OTHER), other_shown, "{w:?}");
+    }
+    // Each edit is remembered once.
+    let done = written(&lib.store, &lib.db).unwrap();
+    let mut ids: Vec<&str> = done.iter().map(|d| d.id.as_str()).collect();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), done.len(), "an edit remembered twice");
+
+    // What's held is dropped, by the start of its id; one that isn't there is said.
+    for s in &held {
+        assert_eq!(
+            api::collection_drop(&lib.store, &r, &s.id[..s.id.len() - 1], &Ctx::silent()).unwrap(),
+            s.edit.describe()
+        );
+    }
+    assert!(matches!(api::collection_drop(&lib.store, &r, "none", &Ctx::silent()), Err(crate::Error::NotFound(_))));
+    assert!(api::collection_staged(&lib.store, &r).unwrap().is_empty());
+
+    // Everything undone, newest first: rekordbox's change is left as it is.
+    for _ in 0..10 {
+        let plan = api::collection_undo_plan(&lib.store, &r).unwrap();
+        if plan.noop {
+            break;
+        }
+        plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    }
+    if when < 2 {
+        assert!(lib.cues_of(TRACK).iter().any(|(h, ms, c)| (*h, *ms, c.as_str()) == (None, 500, "rekordbox")));
+    }
+    // And what rekordbox wrote while the first edit was planned stays too: that edit was planned on it.
+    if between {
+        assert!(lib.cues_of(TRACK).iter().any(|(h, ms, c)| (*h, *ms, c.as_str()) == (Some(1), 2000, "between")));
+    }
+}
+
+/// Rows are the same in any order and different when any column, row or list entry differs, and
+/// what changed is said by the cue and column; a list made from the rows is the same cues.
+#[hegel::test(test_cases = 40)]
+fn prop_rows_and_lists_compare_by_every_column_in_any_order(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    thread_local! {
+        static ROWS: std::cell::RefCell<Vec<Row>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    if ROWS.with_borrow(Vec::is_empty) {
+        let lib = Lib::new(&writable());
+        let rows = mw::cue_rows_at(&lib.db, DEFAULT_KEY, &[&TRACK.to_string()]).unwrap().remove(0).rows;
+        ROWS.set(rows);
+    }
+    let rows = ROWS.with_borrow(Clone::clone);
+    let mut shuffled = rows.clone();
+    for i in (1..shuffled.len()).rev() {
+        let j = tc.draw(gs::integers::<usize>().max_value(i));
+        shuffled.swap(i, j);
+    }
+    assert!(same_rows(&rows, &shuffled) && changes(&rows, &shuffled).is_none());
+
+    let column = |r: &Row, n: &str| r.iter().position(|(c, _)| c == n).unwrap();
+    let i = tc.draw(gs::integers::<usize>().max_value(rows.len() - 1));
+    let mut now = rows.clone();
+    let said = match tc.draw(gs::integers::<u8>().max_value(2)) {
+        0 => {
+            let name = tc.draw(gs::sampled_from(vec!["Comment", "InMsec", "Color", "BeatLoopSize"]));
+            let c = column(&now[i], name);
+            now[i][c].1 = serde_json::json!("changed");
+            format!("changed ({name})")
+        }
+        1 => {
+            now.remove(i);
+            "deleted".to_string()
+        }
+        _ => {
+            let mut added = rows[i].clone();
+            let c = column(&added, "ID");
+            added[c].1 = serde_json::json!("new");
+            now.push(added);
+            "added".to_string()
+        }
+    };
+    assert!(!same_rows(&rows, &now));
+    let told = changes(&rows, &now).unwrap();
+    assert!(told.contains(&said), "{told} should say {said}");
+
+    // A list made from the rows: the same cues, stamps aside; one entry off, gone or extra is said.
+    let dead =
+        |r: &Row| r.iter().find(|(c, _)| c == "rb_local_deleted").and_then(|(_, v)| v.as_i64()).unwrap_or(0) != 0;
+    assert!(!rows.iter().any(dead), "the fixture's cues are live");
+    let live = rows.len();
+    assert_eq!(list_changes(&rows, None), [format!("no list yet: one of {live} cue(s) is made")]);
+    let list = |entries: &[Row]| -> Row {
+        let maps: Vec<serde_json::Map<String, serde_json::Value>> =
+            entries.iter().map(|r| r.iter().cloned().collect()).collect();
+        vec![("Cues".to_string(), serde_json::Value::String(serde_json::to_string(&maps).unwrap()))]
+    };
+    let mut entries = rows.clone();
+    for e in &mut entries {
+        let c = column(e, "updated_at");
+        e[c].1 = serde_json::json!("stamped again");
+    }
+    assert_eq!(list_changes(&rows, Some(&list(&entries))), ["the same cues, written again as the rows make them"]);
+    let said = match tc.draw(gs::integers::<u8>().max_value(2)) {
+        0 => {
+            let c = column(&entries[i], "Comment");
+            entries[i][c].1 = serde_json::json!("off");
+            "Comment as the row has it"
+        }
+        1 => {
+            entries.remove(i);
+            "added to the list"
+        }
+        _ => {
+            let mut extra = rows[i].clone();
+            let c = column(&extra, "ID");
+            extra[c].1 = serde_json::json!("gone");
+            entries.push(extra);
+            "taken off the list"
+        }
+    };
+    let told = list_changes(&rows, Some(&list(&entries)));
+    assert!(told.iter().any(|t| t.contains(said)), "{told:?} should say {said}");
+}

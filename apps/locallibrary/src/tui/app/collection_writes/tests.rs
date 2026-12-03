@@ -194,3 +194,62 @@ fn says_what_a_collection_write_came_to() {
 fn key() -> String {
     collection_write::key_id(&loclib_rekordbox_db::masterdb::resolve_key(None))
 }
+
+/// Whatever a look or a write of the collection came to, the status line and the toast say it:
+/// how many wait and why, the tracks held back, and every warning (the first, and how many more).
+#[hegel::test(test_cases = 40)]
+fn prop_the_status_line_and_the_toast_say_what_a_write_came_to(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let (mut app, _dir, _db) = opened_with(Vec::new());
+    let count = |tc: &hegel::TestCase| tc.draw(gs::integers::<usize>().max_value(3));
+    let why = tc.draw(gs::sampled_from(vec![
+        None,
+        Some(loclib_rekordbox_db::Refusal::RekordboxRunning.to_string()),
+        Some(loclib_rekordbox_db::Refusal::AgentRunning.to_string()),
+    ]));
+    let w = CollectionWrite {
+        written: count(&tc),
+        tracks: count(&tc),
+        waiting: count(&tc),
+        why: why.clone(),
+        held: (0..count(&tc)).map(|i| format!("an edit on track {i}: changed")).collect(),
+        warnings: (0..count(&tc)).map(|i| format!("undo: track {i}: left")).collect(),
+        ..Default::default()
+    };
+
+    // A look: the status line.
+    app.collection_writes.in_flight = true;
+    app.looked_at_collection(Looked { write: Ok(w.clone()) });
+    match app.collection_waiting() {
+        None => assert_eq!(w.waiting, 0),
+        Some(line) => {
+            assert!(line.starts_with(&plural(w.waiting, "cue edit")), "{line}");
+            assert_eq!(line.contains("not written: changed in rekordbox"), !w.held.is_empty(), "{line}");
+            let agent = why.as_deref().is_some_and(|y| y.starts_with("rekordbox's agent"));
+            assert_eq!(line.contains("rekordbox's agent to quit"), agent, "{line}");
+            assert_eq!(line.contains("from the palette"), why.is_none() && w.held.is_empty(), "{line}");
+        }
+    }
+    // A look that failed goes to the log (looks come every few seconds, too often for a toast), and
+    // doesn't stop the next.
+    app.looked_at_collection(Looked { write: Err("unreadable".into()) });
+    assert!(!app.collection_writes.in_flight);
+    assert!(app.log.iter().any(|(m, l, _)| m.ends_with(": unreadable") && *l == Level::Error), "{:?}", app.log);
+
+    // A write or an undo: the toast.
+    let write = serde_json::to_value(&w).unwrap();
+    let dropped = tc.draw(gs::booleans());
+    let (operation, report) = match tc.draw(gs::integers::<u8>().max_value(2)) {
+        0 => ("cues", serde_json::json!({ "collection": write })),
+        1 => ("collection.apply", write),
+        _ => ("collection.undo", serde_json::json!({ "dropped": dropped, "write": write })),
+    };
+    let result = Ok(Box::new(Applied { operation: operation.into(), report }));
+    app.handle_msg(Msg::Applied { job: 1, root: collection_root(), result });
+    let said = last_message(&app).to_string();
+    assert_eq!(said.contains("not written: changed in rekordbox"), !w.held.is_empty(), "{said}");
+    assert_eq!(said.contains("undo: track 0: left"), !w.warnings.is_empty(), "{said}");
+    let more = w.warnings.len().saturating_sub(1);
+    assert_eq!(said.contains(&format!("(and {more} more)")), more > 0, "{said}");
+    assert_eq!(app.collection_writes.waiting, w.waiting);
+}
