@@ -11,6 +11,7 @@ export const GET: RequestHandler = async (event) => {
 	const q = event.url.searchParams.get('q') ?? '';
 
 	return json({ actors: await app.actorSearch.search(q, { signedIn: viewer !== null }) } satisfies ActorsResponse, {
-		headers: { 'cache-control': 'private, max-age=300' }
+		// Signed-out visitors get fewer accounts, so a browser that signs out mustn't reuse a signed-in answer.
+		headers: { 'cache-control': 'private, max-age=300', vary: 'cookie' }
 	});
 };

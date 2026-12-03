@@ -61,6 +61,8 @@ it('suggests accounts from tern, cached privately, and never one Bluesky took do
 	const response = await callRoute(GET, { app: app(tern), url: '/api/actors?q=ne', viewer: ada });
 
 	expect(response.headers.get('cache-control')).toBe('private, max-age=300');
+	// The answer depends on whether the viewer is signed in, so the browser's cache keys on the session cookie.
+	expect(response.headers.get('vary')).toBe('cookie');
 	expect(await response.json()).toEqual({
 		actors: [
 			{ did: 'did:plc:neon', handle: 'neontide.test', displayName: 'Neon Tide' },
