@@ -92,9 +92,9 @@ function moves(root: string, commit: string): Map<string, string> {
 	);
 }
 
-/** Where `line` of `commit`'s `file`, called `now` in the checkout at `root`, is there, or nowhere when it's one of those changed since. */
-function lineNow(root: string, commit: string, file: string, now: string, line: number): number | undefined {
-	const hunks = diff(root, '-U0', commit, '--', file, now)
+/** The hunks that changed `commit`'s `file`, called `now` in the checkout at `root`. */
+const hunksSince = (root: string, commit: string, file: string, now: string) =>
+	diff(root, '-U0', commit, '--', file, now)
 		.split('\n')
 		.flatMap((text) => {
 			const [matched, start, removed = '1', added = '1'] = HUNK.exec(text) ?? [];
@@ -102,6 +102,8 @@ function lineNow(root: string, commit: string, file: string, now: string, line: 
 			return matched === undefined ? [] : [{ start: Number(start), removed: Number(removed), added: Number(added) }];
 		});
 
+/** Where `line` is now in a file that `hunks` changed, or nowhere when it's one of those changed. */
+function lineNow(hunks: ReturnType<typeof hunksSince>, line: number): number | undefined {
 	// A hunk that removes nothing adds its lines after `start`.
 	const above = hunks.filter(({ start, removed }) => line >= start + Math.max(removed, 1));
 	const changed = hunks.some(({ start, removed }) => line >= start && line < start + removed);
@@ -123,6 +125,8 @@ export function again(posts: Post[], names: string[], root: string): string[] {
 
 	const all = names.map(parsed);
 	const moved = new Map<string, Map<string, string>>();
+	// Each file's hunks since a commit, which every survivor listed in it shares.
+	const changes = new Map<string, ReturnType<typeof hunksSince>>();
 
 	const placed = (commit: string, survivor: string) => {
 		const { file: was, line, column, change } = parsed(survivor);
@@ -130,7 +134,12 @@ export function again(posts: Post[], names: string[], root: string): string[] {
 		if (!moved.has(commit)) moved.set(commit, moves(root, commit));
 
 		const file = moved.get(commit)?.get(was) ?? was;
-		const now = lineNow(root, commit, was, file, line);
+		const key = `${commit}\0${was}`;
+		const hunks = changes.get(key) ?? hunksSince(root, commit, was, file);
+
+		changes.set(key, hunks);
+
+		const now = lineNow(hunks, line);
 		const here = all.filter((mutant) => mutant.file === file);
 
 		if (now === undefined) return here.filter((mutant) => mutant.change === change);
