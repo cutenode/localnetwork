@@ -40,6 +40,8 @@ describe('BookingService', () => {
 
 	beforeEach(async () => {
 		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, MOD, DJ, PROMOTER, OUTSIDER] });
+
+		for (const sender of [PROMOTER, LEGACY]) await t.turnOn(sender, 'promoter');
 	});
 	afterEach(async () => {
 		vi.restoreAllMocks();
@@ -102,6 +104,33 @@ describe('BookingService', () => {
 			t.bookings.message({ actor: promoter, space: bookingSpace(ROOT, 'gone'), text: 'hello?' })
 		).rejects.toThrow(NotFoundError);
 		expect(await t.bookings.bySkey('gone')).toBeNull();
+	});
+
+	it('takes an inquiry only from a promoter, opening nothing for anyone else', async () => {
+		const project = await bookable();
+		const spacesBefore = t.net.spaces.size;
+		await t.turnOn(OUTSIDER, 'performer');
+
+		await expect(
+			t.bookings.start({
+				actor: await t.viewer(OUTSIDER),
+				projectUri: project.uri,
+				show: { title: 'Night' },
+				message: 'Free?'
+			})
+		).rejects.toThrow('Only promoters send inquiries. Turn on I put on shows in your profile first.');
+		expect(await t.bookings.threadsFor(DJ)).toEqual([]);
+		expect(t.net.spaces.size).toBe(spacesBefore);
+
+		await t.turnOn(OUTSIDER, 'promoter');
+		await t.bookings.start({
+			actor: await t.viewer(OUTSIDER),
+			projectUri: project.uri,
+			show: { title: 'Night' },
+			message: 'Free?'
+		});
+
+		expect(await t.bookings.threadsFor(DJ)).toHaveLength(1);
 	});
 
 	it('writes for a promoter without spaces and names them on every record it writes for them', async () => {
@@ -662,6 +691,8 @@ describe('BookingService', () => {
 		await expect(
 			t.bookings.start({ actor: promoter, projectUri: unclaimed.uri, show: { title: 'x' }, message: 'hi' })
 		).rejects.toThrow(/claimed/);
+		// A manager who also promotes still can't ask their own project.
+		await t.turnOn(DJ, 'promoter');
 		await expect(
 			t.bookings.start({ actor: await t.viewer(DJ), projectUri: project.uri, show: { title: 'x' }, message: 'hi' })
 		).rejects.toThrow(/own project/);
@@ -1254,6 +1285,7 @@ describe('BookingService', () => {
 			await expect(ask()).rejects.toThrow(NotFoundError);
 
 			await listDj();
+			await t.turnOn(DJ, 'promoter');
 			await expect(ask(DJ)).rejects.toThrow("You can't send an inquiry to yourself");
 			expect(await t.bookings.threadsFor(DJ)).toEqual([]);
 		});

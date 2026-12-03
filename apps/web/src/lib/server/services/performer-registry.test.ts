@@ -24,6 +24,7 @@ describe('PerformerService', () => {
 
 	beforeEach(async () => {
 		t = await createTestServices({ admins: [ADMIN] });
+		await t.turnOn(ADA, 'performer');
 	});
 	afterEach(async () => {
 		await t.audit.idle();

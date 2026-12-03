@@ -28,6 +28,7 @@ describe('PlannerService', () => {
 	beforeEach(async () => {
 		t = await createTestServices({ admins: [ADMIN], capable: [PROMOTER] });
 		promoter = await t.viewer(PROMOTER);
+		await t.turnOn(PROMOTER, 'promoter');
 	});
 	afterEach(async () => {
 		vi.useRealTimers();
@@ -35,8 +36,24 @@ describe('PlannerService', () => {
 		await t.db.destroy();
 	});
 
+	it('is only for promoters, and writes nothing for anyone else', async () => {
+		t.capable.add(ADMIN);
+		const admin = await t.viewer(ADMIN);
+		const refusal = 'The planner is for promoters. Turn on I put on shows in your profile first.';
+
+		await expect(t.planner.save(admin, project('3first'))).rejects.toThrow(refusal);
+		await expect(t.planner.shows(admin)).rejects.toThrow(refusal);
+		expect(t.net.spaces.has(plannerSpace(ADMIN))).toBe(false);
+
+		await t.turnOn(ADMIN, 'promoter');
+		await t.planner.save(admin, project('3first'));
+
+		expect((await t.planner.saves(admin)).map((save) => save.project)).toEqual([project('3first')]);
+	});
+
 	it('asks an account whose session lapsed to sign in again', async () => {
 		const lapsed = { ...(await t.viewer('did:plc:lapsed')), spacesCapable: true };
+		await t.turnOn(lapsed.did, 'promoter');
 
 		await expect(t.planner.saves(lapsed)).rejects.toMatchObject({
 			message: 'Sign in again to use your planner',
@@ -47,7 +64,7 @@ describe('PlannerService', () => {
 	it('reads a planner space made in an earlier run without making it again', async () => {
 		await t.planner.save(promoter, project('3kept'));
 
-		const restarted = new PlannerService(t.core);
+		const restarted = new PlannerService(t.core, t.profiles);
 
 		expect((await restarted.saves(promoter)).map((save) => save.project)).toEqual([project('3kept')]);
 	});
@@ -138,6 +155,7 @@ describe('PlannerService', () => {
 		await t.planner.deleteShow(promoter, rkey);
 		await t.planner.unsave(promoter, project.uri);
 		expect(await t.planner.saves(promoter)).toEqual([]);
+		await t.turnOn(LEGACY, 'promoter');
 		await expect(t.planner.saves(await t.viewer(LEGACY))).rejects.toThrow(/spaces/);
 	});
 

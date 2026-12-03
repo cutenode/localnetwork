@@ -5,6 +5,7 @@
 	import FormActions from '#lib/components/form/FormActions.svelte';
 	import GenreInput from '#lib/components/GenreInput.svelte';
 	import PlacePicker from '#lib/components/PlacePicker.svelte';
+	import PromotersOnly from '#lib/components/PromotersOnly.svelte';
 	import { draftKey, FormDraft } from '#lib/form-draft.page-only.svelte.ts';
 	import { formFields } from '#lib/form-fields.svelte.ts';
 	import { FEE_TIERS, SET_TYPES } from '#lib/taxonomy/options.ts';
@@ -36,9 +37,12 @@
 				{#if data.to.place}<p class="text-small text-fg-muted">{data.to.place}</p>{/if}
 			</div>
 		</div>
-		<p class="text-body text-fg-muted">This opens a private thread with {data.to.dj ? data.to.name : "the project's managers"}. The details below go first, so they can answer quickly.</p>
+		{#if data.promoting}<p class="text-body text-fg-muted">This opens a private thread with {data.to.dj ? data.to.name : "the project's managers"}. The details below go first, so they can answer quickly.</p>{/if}
 		{#if data.show}<p class="text-small text-fg-muted">Filled in from <a class="link" href="/dashboard/planner/shows/{data.show.rkey}">{data.show.title}</a> in your planner.</p>{/if}
 	</header>
+	{#if !data.promoting}
+		<PromotersOnly title="Only promoters send inquiries" />
+	{:else}
 	<form
 		method="POST"
 		class="flex flex-col gap-5"
@@ -97,4 +101,5 @@
 			<button class="btn-primary" disabled={sending}>{sending ? 'Sending…' : 'Send inquiry'}</button>
 		</FormActions>
 	</form>
+	{/if}
 </div>

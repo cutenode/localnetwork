@@ -59,6 +59,7 @@ it('shows an active project to someone signed out, streaming its shows and follo
 
 it('tells a viewer the project is in their planner, that they follow it, and about their open claim', async () => {
 	const friend = await f.t.viewer(FRIEND);
+	await f.t.turnOn(FRIEND, 'promoter');
 
 	await f.t.planner.save(friend, f.project.uri);
 	await f.t.follows.follow(friend, f.project);
@@ -79,6 +80,8 @@ it('tells a viewer the project is in their planner, that they follow it, and abo
 
 it('shows a manager the changes they have waiting for review, and the booking details', async () => {
 	const dj = await f.t.viewer(DJ);
+	// A manager who also books, so their planner is read.
+	await f.t.turnOn(DJ, 'promoter');
 
 	await f.t.requests.submit({
 		actor: dj,
@@ -166,6 +169,7 @@ it('hides the project once none of its managers is active, saying it was deleted
 
 it("saves the project to the viewer's planner, and takes it out again", async () => {
 	const friend = await f.t.viewer(FRIEND);
+	await f.t.turnOn(FRIEND, 'promoter');
 
 	expect(await post('save', friend)).toEqual({ success: 'Saved to your planner' });
 	expect((await f.t.planner.saves(friend)).map((save) => save.project)).toEqual([f.project.uri]);

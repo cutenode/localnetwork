@@ -63,3 +63,7 @@ Before the locallibrary release: navigation and linking for the pages that exist
 ## Amended (names)
 
 Act, party and venue pages are addressed by their space key with a decorative name, or by a linked account's handle, not by a unique slug: see [0016](0016-names-repeat-keys-and-handles-identify.md).
+
+## Amended (groups)
+
+Acts, parties and claimed venues are Atmosphere groups ([0022](0022-acts-parties-and-venues-are-atmosphere-groups.md)). The switcher lists the groups someone is in, and acting as one goes through Local Network's shared session with it, after a capability check. Every act and party has an account of its own, a group on Local Network's host or one it brings, and 0022 holds the key custody answer the design doc above was for. Approving community photos asks for a capability, and Following reads the group's own repo. Pages are addressed as 0022 says.

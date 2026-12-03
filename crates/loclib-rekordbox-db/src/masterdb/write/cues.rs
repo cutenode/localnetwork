@@ -307,6 +307,12 @@ impl Edit<'_> {
         cues_of(self.conn, track_id)
     }
 
+    /// Track `track_id`'s cues as [`Edit::set_cues`] reads its rows, in the order stored: given
+    /// back to it, each one leaves its row as it is.
+    pub fn cue_entries(&self, track_id: &str) -> Result<Vec<CueEntry>> {
+        Ok(self.cue_rows(track_id)?.into_iter().map(|r| r.reads).collect())
+    }
+
     /// Track `track_id`'s `djmdCue` rows rekordbox hasn't deleted, in the order stored.
     fn cue_rows(&self, track_id: &str) -> Result<Vec<Row>> {
         let sql =

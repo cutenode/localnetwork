@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { NO_SPACES, pressKitServices, PROMOTER } from '#lib/server/testing/press-kits.ts';
+import { NO_SPACES, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { callRoute } from '#lib/testing/route-event.ts';
 import { actions, load } from './+page.server.ts';
 
@@ -7,6 +7,8 @@ let f: Awaited<ReturnType<typeof pressKitServices>>;
 
 beforeEach(async () => {
 	f = await pressKitServices();
+	await f.t.turnOn(PROMOTER, 'promoter');
+	await f.t.turnOn(NO_SPACES, 'promoter');
 });
 
 afterEach(async () => {
@@ -36,6 +38,12 @@ it('loads the saved performers and planned shows, with the performers they name'
 		shows: [{ rkey, details: { title: 'Rooftop Rave' } }],
 		performers: { [f.project.uri]: { href: `/projects/${f.project.slug}`, inquiry: `project=${f.project.slug}` } }
 	});
+});
+
+it("shows someone who doesn't promote how to turn it on instead of a planner", async () => {
+	const data = await callRoute(load, { app: f.t, viewer: await f.t.viewer(STRANGER), url: '/dashboard/planner' });
+
+	expect(data).toMatchObject({ available: false, promotersOnly: true, saves: [], shows: [] });
 });
 
 it('sends someone signed out to sign in', async () => {

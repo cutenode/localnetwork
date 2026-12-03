@@ -347,7 +347,10 @@ fn probe_alone() {
 fn probe_alone_command(env: &[(&str, &str)]) -> Command {
     let mut command = Command::new(std::env::current_exe().unwrap());
     command.args(["tui::terminal::tests::probe_alone", "--exact", "--nocapture"]);
-    command.env_remove("COLORTERM").env_remove("LOCALLIBRARY_THEME").env_remove("LOCALLIBRARY_COLOR");
+    for name in theme::TERMINAL_VARS {
+        command.env_remove(name);
+    }
+    command.env_remove("LOCALLIBRARY_THEME").env_remove("LOCALLIBRARY_COLOR");
     command.env("LOCALLIBRARY_TEST_PROBE", "1").env("TERM", "xterm").envs(env.iter().copied());
     command
 }

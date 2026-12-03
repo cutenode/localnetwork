@@ -47,7 +47,7 @@ needs.
 
 - **Library**: what you can open (with rekordbox on this computer, the pane is called Sources and
   **rekordbox collection** comes first; then the mounted drives, hot-plugged ones appearing on
-  their own, and an unplugged one marked), the playlist tree with folders, and the track list with
+  their own, and an unplugged one marked), Browse, and the track list with
   BPM, key and rekordbox's track colours (the palette adds the rating and
   [My Tags](editing.md#my-tags) columns). Keys that mix with the playing track, or with nothing
   playing the selected one, show green with how they mix beside them: `=` the same key, `±` a step
@@ -55,10 +55,15 @@ needs.
   tempo is from it: the player has one deck, so the track playing is the master. Tracks heard for
   30 seconds since the player started are dimmed, and "forget what's been played" in the palette
   brings them back. Each row has its cover's two main colours, read as the row comes on screen.
-  **Browse**, at the top of the tree, groups the drive like a CDJ's top menu:
-  by artist, album, genre, key, BPM (5-BPM bands), rating, colour, month added, My Tag, the sets in
-  the store (newest first, each with its tracks on this drive in the order played, and a count of
-  the rest), the history lists players recorded, and problems. A track is under each artist it
+  **Browse** is a CDJ's top menu, the sidebar a drive opens on with All tracks shown: All tracks,
+  the playlists, and the drive by artist, album, genre, key, BPM (5-BPM bands), rating, colour,
+  month added, My Tag, the sets in the store (newest first, each with its tracks on this drive in
+  the order played, and a count of the rest), the history lists players recorded, and problems.
+  `enter` on one lists what's in it in the sidebar (a folder of playlists the same, a folder at a
+  time), and its title says where it is (`Browse › Artist`). `esc` in the sidebar goes back a
+  step, and "browse the drive" in the palette, or a click on the sidebar's title, goes straight
+  back to the menu. In an artist's tracks, the artist's name is lit where each credits them. A
+  track is under each artist it
   credits and each remixer (its Remixer, else its title's "(… Remix)", Edit, Bootleg, Flip or
   Rework): "Ninajirachi & Porter Robinson" and "Language (Porter Robinson Remix)" are both under
   Porter Robinson. A collaboration (`A & B`, `A x B`, `A vs. B`, `A and B`) splits when one of its
@@ -307,7 +312,7 @@ needs.
   countdown.
 - **Changing the drive** (opt-in): `e`, or right-click, opens actions for the marked or selected
   tracks, the playlist shown and the queue: set the rating or colour, give them a My Tag, add them
-  to a playlist (picked in the tree), remove them from the playlist, create, rename or delete a
+  to a playlist (picked in the sidebar), remove them from the playlist, create, rename or delete a
   playlist or folder, sort a playlist on the drive the way the list is sorted, save the queue, bring
   a playlist back from a snapshot, or replay recorded edits. A My Tag (`t` in the menu) is one the
   drive has or a new `Category/Tag`, and the same item takes off one the tracks all have. My Tags
@@ -339,8 +344,8 @@ needs.
   checklist of `locallibrary check` against the player models remembered for it, and **set prep**
   checks it with the other mounted drives of its library, with the results in a panel. **Sync**
   copies the newest drive of its group over the others plugged in, or says why none is newest.
-  **Pack** puts the marked playlists (`m` in the tree), the playlist shown or the queue (saved as a
-  playlist first) from the drive open in the library onto it, for a set. **Restore** brings back a
+  **Pack** puts the marked playlists (`m` in the sidebar), the playlist shown or the queue (saved as
+  a playlist first) from the drive open in the library onto it, for a set. **Restore** brings back a
   playlist or folder from a snapshot picked from its library's. **Replay** makes recorded edits
   again, **undo** takes its last change back (`u` undoes the last change made this run, on whichever
   drive it was made to, which may not be the selected one), and **eject** unmounts it and powers it
@@ -486,7 +491,7 @@ Browsing:
 | `/` | search title, artist, album, genre, label, key, comment and path as you type |
 |  | or filter: bpm:120-128 key:8A~ rating:>=4 -genre:house tag:Deep |
 |  | in the box: ↑↓ and pgup pgdn move the list, enter keeps it, esc clears it, ctrl-u empties it, ctrl-w deletes a word, tab searches the whole drive or the list shown |
-| `Browse` | at the top of the tree: by artist, album, genre, key, BPM, rating, colour, date added, My Tags, sets, history, problems |
+| `Browse` | the sidebar's menu: all tracks, the playlists, and by artist, album, genre, key, BPM, rating, colour, date added, My Tags, sets, history, problems; enter opens one, esc goes back |
 |  | green keys mix with the playing track, or the selected one (⇄ its key) |
 | `i` | the selected track: details, playlists, what mixes into it (esc closes it) |
 
@@ -494,7 +499,7 @@ Marks and the queue:
 
 | Keys | |
 | --- | --- |
-| `m  insert` | mark / unmark the selected track (in the tree: a playlist or folder, to pack) |
+| `m  insert` | mark / unmark the selected track (in the sidebar: a playlist or folder, to pack) |
 | `a` | add the marked (or selected) tracks to the end of the queue |
 | `t` | show / hide the queue (esc closes it) |
 | `enter` | in the queue: play that track now (the others stay to play); open or close the played ones |
@@ -639,7 +644,7 @@ Moving about:
 | `pgup  pgdn` | a page up / down |
 | `home  end` | the first / last row |
 | `tab` | next pane (shift-tab: back) |
-| `esc` | back one step: leave player mode, stop a change before it writes, hide an error, clear the search, close the details or the queue, then clear the marks (twice); with nothing left, twice quits |
+| `esc` | back one step: go back a level in the sidebar, leave player mode, stop a change before it writes, hide an error, clear the search, close the details or the queue, then clear the marks (twice); with nothing left, twice quits |
 
 The player:
 
@@ -697,6 +702,7 @@ By name, in :
 | `:` | zoom the detail waveform out / in |
 | `:` | messages: everything the status line said since starting |
 | `:` | change any key, or give an action one: pick it and press the new key |
+| `:` | back to the sidebar's menu: all tracks, the playlists, and the drive by artist, album, genre, key and the rest (esc in the sidebar goes back a step; clicking its title goes back here) |
 
 [//]: # (End of the key tables.)
 

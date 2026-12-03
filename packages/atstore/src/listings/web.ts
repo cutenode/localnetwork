@@ -2,6 +2,7 @@
 // accounts and projects (apps/web/scripts/dev-network.ts, which needs Docker for HappyView), on
 // ports apart from `pnpm dev`'s, the end-to-end tests' and Lighthouse's so it can run beside them.
 import { join } from 'node:path';
+import { screenshot } from '../render.ts';
 import { ROOT, run, start } from '../run.ts';
 import type { Capture, Listing } from '../types.ts';
 
@@ -63,7 +64,7 @@ export const web: Listing = {
 				if (!response?.ok()) throw new Error(`${path} answered ${response?.status()}`);
 
 				await page.evaluate(() => document.fonts.ready);
-				shots.push({ file: `${name}.png`, bytes: await page.screenshot({ type: 'png' }) });
+				shots.push({ file: `${name}.png`, bytes: await screenshot(page, { type: 'png' }) });
 			}
 
 			return shots;

@@ -10,6 +10,7 @@ import { grantsPublicRecords, grantsSpaces, type OptionalScope } from '../../src
 import { AgentRepoClient, type RepoClient } from '../../src/lib/server/atproto/repo-client.ts';
 import { type App, createApp, type CreateAppOptions } from '../../src/lib/server/app.ts';
 import { loadConfig } from '../../src/lib/server/config.ts';
+import type { Section } from '../../src/lib/server/forms/profile.ts';
 import { silentLogger } from '../../src/lib/server/logger.ts';
 import type { Viewer } from '../../src/lib/types.ts';
 
@@ -177,6 +178,27 @@ export class TestNetwork {
 		if (!viewer) throw new Error(`${name} has to sign in again`);
 
 		return viewer;
+	}
+
+	/**
+	 * Turns `sections` on in `name`'s profile through the profile form's save, which waits for HappyView to serve it,
+	 * making one with only a name when they have none: only a DJ joins an act as its member, and only a promoter sends
+	 * inquiries or plans.
+	 */
+	async turnOn(name: string, ...sections: Section[]): Promise<void> {
+		const viewer = await this.viewer(name);
+		const existing = await this.app.profiles.get(viewer.did);
+		const { avatar: _, ...basics } = existing?.record.basics ?? { name };
+		const on = (section: Section) => existing?.record[section] ?? (sections.includes(section) ? {} : undefined);
+
+		await this.app.profiles.save(viewer, {
+			basics,
+			performer: on('performer'),
+			promoter: on('promoter'),
+			takesInquiries: existing?.record.takesInquiries,
+			avatar: 'keep',
+			swap: existing?.cid ?? null
+		});
 	}
 
 	/** Lets the PDS finish background work (notifications), then syncs every space. */

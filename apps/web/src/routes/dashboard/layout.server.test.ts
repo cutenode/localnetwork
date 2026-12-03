@@ -36,6 +36,8 @@ const opened = async (did: string, { app = {}, skey }: { app?: object; skey?: st
 
 /** The promoter asks Neon Tide about a show, which tells its managers. Returns the thread's key. */
 async function inquiry() {
+	await f.t.turnOn(PROMOTER, 'promoter');
+
 	const space = await f.t.bookings.start({
 		actor: await f.t.viewer(PROMOTER),
 		projectUri: f.project.uri,
@@ -103,7 +105,11 @@ it('counts what waits on the account while the directory is down', async () => {
 	const data = await opened(DJ, {
 		app: {
 			projects,
-			bookings: new BookingService(f.t.core, new BookingPerformers(f.t.core, projects, profiles, f.t.djListings)),
+			bookings: new BookingService(
+				f.t.core,
+				new BookingPerformers(f.t.core, projects, profiles, f.t.djListings),
+				profiles
+			),
 			profiles
 		}
 	});

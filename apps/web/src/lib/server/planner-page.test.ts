@@ -16,6 +16,7 @@ describe('loadPlanner', () => {
 
 	beforeEach(async () => {
 		t = await createTestServices({ admins: [ADMIN], capable: [PROMOTER, DJ] });
+		await t.turnOn(PROMOTER, 'promoter');
 	});
 	afterEach(async () => {
 		await t.audit.idle();

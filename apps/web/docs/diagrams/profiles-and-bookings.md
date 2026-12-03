@@ -126,13 +126,15 @@ Source: [`src/routes/djs/+page.server.ts`](../../src/routes/djs/+page.server.ts)
 
 ## Planner flow
 
-The promoter's private planner. The space is under their own DID, so it needs a PDS with spaces.
+The promoter's private planner. Only a profile with the promoter sections on has one, and the space is under their own DID, so it needs a PDS with spaces.
 
 ```mermaid
 flowchart TD
-  Save["Save on a performer's page"] --> Client{"spacesCapable,<br/>with a session?"}
-  Night["/match: Save show to planner"] --> Client
-  Show["/dashboard/planner/shows/[rkey]"] --> Client
+  Save["Save on a performer's page"] --> Promoter{"Their profile has<br/>I put on shows on?"}
+  Night["/match: Save show to planner"] --> Promoter
+  Show["/dashboard/planner/shows/[rkey]"] --> Promoter
+  Promoter -- "no" --> TurnOn["Link to their profile to turn it on;<br/>a planned show sends them to /dashboard/planner"]
+  Promoter -- "yes" --> Client{"spacesCapable,<br/>with a session?"}
   Show --> Inquire["Inquire from a planned show,<br/>filled in from its details"]
   Inquire --> Named["The inquiry names the planner show,<br/>read back from their own planner"]
   Show --> Booked["Opens the booking for an act<br/>already asked from this show"]
@@ -140,7 +142,8 @@ flowchart TD
   Client -- "yes" --> Ensure["Create the planner space if it's missing"]
   Ensure --> Records["planner.save and planner.show<br/>in their own repo"]
   Records --> Audit["Audit planner.*"]
-  Page["/dashboard/planner"] --> Read["Reads them with their session"]
+  Page["/dashboard/planner"] --> Promoter
+  Client -- "yes, for the page" --> Read["Reads them with their session"]
   Read --> Names["Names performers from HappyView"]
 ```
 
@@ -148,7 +151,7 @@ Source: [`src/lib/server/services/planner.ts`](../../src/lib/server/services/pla
 
 ## Booking inquiry
 
-Opening a booking thread, with an act or a DJ Find DJs lists who turned on Take inquiries. It reads an act from the root's own repo, so a new manager is already in the thread. A DJ answers for themself, as the thread's performer.
+Opening a booking thread, with an act or a DJ Find DJs lists who turned on Take inquiries. Only a promoter sends one: a sender whose profile doesn't have I put on shows on is refused before anything is written, and the form shows them a link to their profile instead. It reads an act from the root's own repo, so a new manager is already in the thread. A DJ answers for themself, as the thread's performer.
 
 ```mermaid
 sequenceDiagram
@@ -159,6 +162,10 @@ sequenceDiagram
   participant S as Thread's space
   participant D as SQLite
   B->>A: Send the inquiry
+  A->>H: The promoter's profile
+  alt I put on shows is off
+    A-->>B: Refused: turn it on first
+  end
   alt An act
     A->>R: Its project record
   else A listed DJ

@@ -35,6 +35,7 @@ const fromShow = {
 	sections: Promise.resolve(null),
 	projects: Promise.resolve([]),
 	to: act,
+	promoting: true,
 	values: inquiryValues({ title: 'Rooftop Rave', date: '2026-12-12T23:30:00.000Z', venue: 'The Lot', capacity: 300 }),
 	show: { rkey: '3kshow', title: 'Rooftop Rave' },
 	asks: [],
@@ -128,4 +129,14 @@ it('tells a promoter writing to a listed DJ that the thread is with them, and go
 	await expect.element(page.getByText('This opens a private thread with Neon.', { exact: false })).toBeInTheDocument();
 	await expect.element(page.getByText("the project's managers", { exact: false })).not.toBeInTheDocument();
 	await expect.element(page.getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', '/@neon.test');
+});
+
+it('shows someone who does not promote how to turn it on, instead of the form', async () => {
+	await render(Page, { params: {}, data: { ...fromShow, promoting: false, show: null }, form: null });
+
+	await expect.element(page.getByText('Only promoters send inquiries')).toBeInTheDocument();
+	await expect
+		.element(page.getByRole('link', { name: 'Edit your profile' }))
+		.toHaveAttribute('href', '/dashboard/profile#section-promoter');
+	await expect.element(page.getByRole('button', { name: 'Send inquiry' })).not.toBeInTheDocument();
 });

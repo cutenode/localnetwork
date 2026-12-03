@@ -111,7 +111,7 @@ Source: [`src/hooks.server.ts`](../../src/hooks.server.ts), [`src/lib/server/htt
 
 ## Rate limits
 
-Every token bucket the app sets. They're held in memory, so a restart resets them.
+Every token bucket the app sets. They're held in memory, so a restart resets them. "Per address" is the X-Real-IP header Railway's edge sets (the Dockerfile's `ADDRESS_HEADER`), with an IPv6 address counted by its /64.
 
 ```mermaid
 flowchart LR
@@ -188,9 +188,9 @@ flowchart LR
   Account --> Yours["/activity, /notifications,<br/>/data, /data/[kind]"]
   Account --> Req["/requests, /requests/[rkey]<br/>the requester or staff"]
   Dash -- "308 from /activity, /data,<br/>/requests, /inbox/settings" --> Account
-  Dash --> Book["/bookings, /bookings/new,<br/>/bookings/[skey] for participants"]
+  Dash --> Book["/bookings, /bookings/new<br/>(sends once promoting is on),<br/>/bookings/[skey] for participants"]
   Dash --> Promoter["/promoter, in the sidebar<br/>once promoting is on"]
-  Dash --> Plan["/planner, /planner/shows/[rkey]<br/>needs spaces"]
+  Dash --> Plan["/planner, /planner/shows/[rkey]<br/>needs promoting on, and spaces"]
   Dash --> Claim["/claim/[slug], /projects/new,<br/>/venues/[key]/claim, /settings<br/>and /events (peopleSpaces)"]
   Dash --> Access["/access/[slug]/[rkey]"]
   Dash --> Manage["/projects/[slug]<br/>the performer's managers"]

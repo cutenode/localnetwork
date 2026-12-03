@@ -29,6 +29,7 @@ describe('ListingWriter', () => {
 			flagOverrides: { spacePages: true }
 		});
 		space = await t.sharedSpaces.create(await t.viewer(ADA), 'party');
+		await t.turnOn(ADA, 'performer');
 	});
 	afterEach(async () => {
 		vi.restoreAllMocks();
@@ -347,6 +348,7 @@ describe("an act's listing", () => {
 
 	beforeEach(async () => {
 		t = await createTestServices({ admins: [ADMIN], flagOverrides: { spacePages: true } });
+		await t.turnOn(ADA, 'performer');
 	});
 	afterEach(async () => {
 		await t.audit.idle();

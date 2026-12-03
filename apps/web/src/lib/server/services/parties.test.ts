@@ -24,6 +24,7 @@ describe('PartyService', () => {
 
 	beforeEach(async () => {
 		t = await createTestServices({ admins: [ADMIN], flagOverrides: { spacePages: true } });
+		await t.turnOn(ADA, 'performer');
 	});
 	afterEach(async () => {
 		await t.audit.idle();

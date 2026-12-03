@@ -10,6 +10,7 @@ describe('booking status from a modified client on a real atproto spaces network
 
 	beforeAll(async () => {
 		net = await TestNetwork.create(['ada', 'neon', 'pat'], { admins: ['ada'] });
+		await net.turnOn('pat', 'promoter');
 
 		const project = await net.app.projectAdmin.create({
 			actor: await net.viewer('ada'),

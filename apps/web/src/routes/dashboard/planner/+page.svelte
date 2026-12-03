@@ -4,6 +4,7 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import PerformerCard from '#lib/components/PerformerCard.svelte';
+	import PromotersOnly from '#lib/components/PromotersOnly.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { formatShowDate } from '#lib/format.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -24,7 +25,9 @@
 	</div>
 	<FormMessage {form} />
 
-	{#if !data.available}
+	{#if 'promotersOnly' in data && data.promotersOnly}
+		<PromotersOnly title="The planner is for promoters" />
+	{:else if !data.available}
 		<EmptyState title="Planner unavailable" body={'problem' in data && data.problem ? data.problem : "Your PDS doesn't support atproto spaces yet."} />
 	{:else}
 		<section aria-labelledby="shows" class="flex flex-col gap-5">

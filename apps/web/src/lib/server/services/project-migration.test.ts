@@ -37,6 +37,7 @@ let t: Awaited<ReturnType<typeof createTestServices>>;
 
 beforeEach(async () => {
 	t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, SOLO, PROMOTER] });
+	await t.turnOn(PROMOTER, 'promoter');
 
 	for (const [did, handle] of [
 		[SOLO, 'solo.test'],
@@ -347,6 +348,7 @@ describe('what moves with a project', () => {
 
 	it('is blocked by an act that already has its slug', async () => {
 		const project = await publish(profile('Saffron Social', 'duo'), { managers: [MEMBER] });
+		await t.turnOn(SOLO, 'performer');
 
 		const space = await t.sharedSpaces.createAct(await t.viewer(SOLO), {
 			slug: 'saffron-social',

@@ -321,7 +321,7 @@ fn the_footer_follows_the_search_and_picking() {
     app.track_state.select(Some(0));
     let mut target = app.target().expect("a track selected");
     target.what = "Around the World".into();
-    app.picking = Some(super::super::edits::Pick { target, focus: Focus::Tracks });
+    app.picking = Some(super::super::edits::Pick { target, focus: Focus::Tracks, sidebar: None });
     assert!(foot(&mut app).contains("Add Around the World to which playlist?"));
     let s = screen(&mut app, 120, 20);
     assert!(s.contains("Pick a playlist"), "{s}");
@@ -799,11 +799,25 @@ fn the_track_list_says_how_its_searched_and_sorted() {
     app.query.clear();
     assert!(screen(&mut app, 200, 30).contains("Nothing in this list."));
 
-    // Unplugged, the drive's lists say so.
+    // Unplugged, the drive's lists say so, the sidebar from its menu as when plugged in.
     app.loaded.as_mut().unwrap().stale = true;
     app.focus = Focus::Playlists;
+    app.loaded.as_mut().unwrap().open(&super::super::browse::NodeId::Playlist(1));
     let s = screen(&mut app, 200, 30);
     assert_eq!(s.matches("unplugged").count(), 2, "{s}");
+    assert!(s.contains("› Playlists › Sets unplugged"), "{s}");
+}
+
+/// A level with nothing in it (Sets with no store) says how to go back.
+#[test]
+fn an_empty_level_says_how_to_go_back() {
+    use super::super::browse::{Category, NodeId};
+    let (mut app, _dir) = app_with(library());
+    app.focus = Focus::Playlists;
+    app.loaded.as_mut().unwrap().open(&NodeId::Category(Category::Sets));
+    let s = screen(&mut app, 120, 24);
+    assert!(s.contains("Browse › Sets 0") && s.contains("nothing here (esc goes back)"), "{s}");
+    assert!(s.contains("esc back"), "the footer says so too:\n{s}");
 }
 
 /// The crate says how to fill it, and names the drive of a track from another one.
@@ -1581,7 +1595,7 @@ fn prop_the_library_says_what_is_going_on(tc: hegel::TestCase) {
         let target = app.target().unwrap();
         want.push(format!("Add {} to which playlist?", target.what));
         want.push("Pick a playlist".into());
-        app.picking = Some(Pick { target, focus: Focus::Tracks });
+        app.picking = Some(Pick { target, focus: Focus::Tracks, sidebar: None });
     }
     if tc.draw(gs::booleans()) {
         app.loaded.as_mut().unwrap().stale = true;
@@ -1608,10 +1622,9 @@ fn prop_the_library_says_what_is_going_on(tc: hegel::TestCase) {
     // Browse open, a category's values under it.
     if tc.draw(gs::booleans()) {
         let l = app.loaded.as_mut().unwrap();
-        l.toggle(&NodeId::Browse);
-        l.toggle(&NodeId::Category(Category::Artist));
+        l.open(&NodeId::Category(Category::Artist));
         let label = l.group(Category::Artist, "daft punk").unwrap().label.clone();
-        want.push(format!("· {label}"));
+        want.push(format!("{label} "));
     }
     // Nothing playing, the last run's queue ready to carry on with.
     if !picking && tc.draw(gs::booleans()) {

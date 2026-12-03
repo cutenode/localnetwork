@@ -6,7 +6,7 @@ import type { AccountService } from './services/accounts';
 import { profileDid, takesInquiries } from './services/booking-performers';
 import type { DjListings } from './services/dj-listings';
 import type { PlannerService } from './services/planner';
-import type { ProfileService } from './services/profiles';
+import { type ProfileService, SectionOffError } from './services/profiles';
 import type { ProjectService } from './services/projects';
 
 /** A performer as the planner shows it: their card, and what the inquiry form takes to reach them, or null when nobody can be asked. */
@@ -55,7 +55,8 @@ export async function plannedPerformers(app: PlannerApp, uris: string[]): Promis
 
 /**
  * The viewer's planner, for the planner page and a promoter's overview: saved performers and planned shows, with the
- * performers they name. Unavailable, with what went wrong, when the account's server has no spaces or doesn't answer.
+ * performers they name. Unavailable, with what went wrong, when the account's server has no spaces or doesn't answer,
+ * or `promotersOnly` when their profile doesn't have the promoter sections on.
  */
 export async function loadPlanner(locals: Locals, viewer: Viewer) {
 	const none: Record<string, PlannedPerformer> = {};
@@ -71,14 +72,17 @@ export async function loadPlanner(locals: Locals, viewer: Viewer) {
 
 		return { available: true as const, saves, shows, performers };
 	} catch (error) {
-		locals.log.warn('planner unavailable', { err: error });
+		const promotersOnly = error instanceof SectionOffError;
+
+		if (!promotersOnly) locals.log.warn('planner unavailable', { err: error });
 
 		return {
 			available: false as const,
 			saves: [],
 			shows: [],
 			performers: none,
-			problem: error instanceof UserError ? error.message : 'Your PDS did not respond'
+			problem: error instanceof UserError ? error.message : 'Your PDS did not respond',
+			promotersOnly
 		};
 	}
 }
