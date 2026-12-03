@@ -1,3 +1,7 @@
+# Area: Lockfile changes: pnpm-lock.yaml, Cargo.lock or any package-lock.json, which is what
+# adding, removing or bumping a dependency touches. Dependabot puts it on its own pull requests
+# too. For contributors reviewing what a pull request pulls in
+# ([dependabot.yml](.github/dependabot.yml), [labels.yml](.github/labels.yml)).
 "dependencies":
   - changed-files:
       - any-glob-to-any-file:

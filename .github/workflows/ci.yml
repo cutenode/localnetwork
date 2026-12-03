@@ -541,13 +541,15 @@ jobs:
               - added|deleted|renamed: '**'
             # The Markdown the tools' tests and policies check: the diagrams and Mermaid in the apps'
             # READMEs and diagram pages, the crate READMEs that are their crates' docs, the pull
-            # request template the PR issue check has to pass, and CONTRIBUTING's commands.
+            # request template the PR issue check has to pass, CONTRIBUTING's commands, and PERSONAS.md,
+            # whose matrix has to match its tables.
             repo_checks_md:
               - 'apps/*/README.md'
               - 'apps/*/docs/diagrams/*.md'
               - 'crates/*/README.md'
               - '.github/pull_request_template.md'
               - '.github/CONTRIBUTING.md'
+              - 'PERSONAS.md'
             repo_checks_lexicons:
               - 'lexicons/**'
               - 'package.json'

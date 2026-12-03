@@ -1,3 +1,7 @@
+# Area: The security policy and the supply chain checks: CodeQL, zizmor's workflow audit, OpenSSF
+# Scorecard, dependency review, npm advisories, cargo-deny's deny.toml and the OSV scanner config.
+# For contributors hardening the repo, and anyone reporting a vulnerability
+# ([SECURITY.md](.github/SECURITY.md), [codeql.yml](.github/workflows/codeql.yml)).
 "security":
   - changed-files:
       - any-glob-to-any-file:

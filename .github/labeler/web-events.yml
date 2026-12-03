@@ -1,3 +1,10 @@
+# Area: Venues, parties, events and their guests, and the Shows near you listing. Covers RSVPs,
+# private events that open from a link, announcing a show, and venue claims, settings, blocks and
+# approvals, much of it behind the spacePages and peopleSpaces flags. For signed-out visitors and
+# guests finding a night, party hosts and cohosts, and venue owners and booking managers
+# ([shows near you](apps/web/docs/features/fans/shows.md),
+# [ADR 0014](docs/adr/0014-venue-blocks-are-silent.md),
+# [ADR 0015](docs/adr/0015-private-events-open-from-a-link-token.md)).
 "web: events":
   - changed-files:
       - any-glob-to-any-file:

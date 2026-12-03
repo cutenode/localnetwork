@@ -1,3 +1,9 @@
+# Area: The server under the website: atproto clients, spaces and the syncer that copies them,
+# HappyView and its Lua scripts, the SQLite database and its backups, config, logging, rate limits,
+# page metadata and the XRPC endpoints. For contributors working on the backend
+# ([README: Sync](apps/web/README.md#sync),
+# [README: Directory](apps/web/README.md#directory),
+# [ADR 0009](docs/adr/0009-synced-records-queue-for-projection.md)).
 "web: server":
   - changed-files:
       - any-glob-to-any-file:

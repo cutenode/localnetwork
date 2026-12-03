@@ -1,3 +1,8 @@
+# Area: A second opinion on the tempo, key and loudness rekordbox stored for each track, worked out
+# from the audio by the sound plugin, and `analysis bench`, which scores the analyzers against
+# annotated datasets. Also the analysis behind the player's spectrum and scope. For DJs who want to
+# catch a wrong BPM or key before a set, and contributors working on analyzers
+# ([loclib-analysis](crates/loclib-analysis/README.md), [sound plugin](plugins/sound/src/lib.rs)).
 "locallibrary: analysis":
   - changed-files:
       - any-glob-to-any-file:

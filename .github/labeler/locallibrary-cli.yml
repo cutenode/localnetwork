@@ -1,3 +1,9 @@
+# Area: The `locallibrary` command line: its commands and help, their output, exit status and
+# `--json`, and the tests that run them, leaving out the player and the sidecar. A feature's
+# command also counts in that feature's area. For DJs who run locallibrary in a terminal and
+# scripts that read its JSON ([commands](apps/locallibrary/docs/commands.md),
+# [main.rs](apps/locallibrary/src/main.rs)).
+#
 # The CLI's code but the player's and the sidecar's. A feature's command is part of the cli and its
 # feature's area both, so this lists what it leaves out instead of leaving out every other area's.
 "locallibrary: cli":

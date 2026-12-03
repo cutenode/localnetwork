@@ -1,3 +1,8 @@
+# Area: `locallibrary rpc`, which a desktop app starts and talks to in JSON-RPC over stdin and
+# stdout, and the `api` module behind it, where every operation is a request and a response and a
+# change comes as a plan to show and then apply. For developers building a GUI on locallibrary,
+# and the DJs who'd use one ([sidecar](apps/locallibrary/docs/sidecar.md),
+# [api.rs](crates/locallibrary/src/api.rs)).
 "locallibrary: sidecar":
   - changed-files:
       - any-glob-to-any-file:
