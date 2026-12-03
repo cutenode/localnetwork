@@ -3,8 +3,9 @@ import { COLLECTION } from '#lib/nsid.ts';
 import type { VenueRecord, Viewer } from '#lib/types.ts';
 import { RecordValidationError, validateRecord } from '../atproto/lexicons';
 import { parseSpaceUri } from '../atproto/spaces';
+import { RateLimiter } from '../rate-limit';
 import { createTestServices, ROOT } from '../testing/core';
-import type { VenueInput } from './venues';
+import { type VenueInput, VenueService } from './venues';
 
 const ADMIN = 'did:plc:admin';
 
@@ -134,8 +135,12 @@ describe('VenueService', () => {
 	});
 
 	it('limits how many venues one account adds at a time', async () => {
-		for (let i = 0; i < 30; i++) await t.venues.add(ada, { name: `Club ${i}`, address: BERLIN });
+		// The limit refills as time passes, so its clock stands still here: 30 adds on a busy machine took over 2 seconds,
+		// long enough to refill one more.
+		const venues = new VenueService(t.core, t.sharedSpaces, new RateLimiter(30, 30 / 60, () => 0));
 
-		await expect(t.venues.add(ada, { name: 'One more', address: BERLIN })).rejects.toMatchObject({ status: 429 });
+		for (let i = 0; i < 30; i++) await venues.add(ada, { name: `Club ${i}`, address: BERLIN });
+
+		await expect(venues.add(ada, { name: 'One more', address: BERLIN })).rejects.toMatchObject({ status: 429 });
 	});
 });
