@@ -447,22 +447,17 @@ enum Expect<'a> {
 fn write_waiting(store: &Store, db: &Path, key: &str, expect: Expect<'_>, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
     let _lock = lock(store, ctx)?;
     recover(store, db, key)?;
-    let mut all = all_staged(store)?;
-    // Edits for a collection that's gone (moved, or a copy deleted) would only fire should
-    // something name that path again.
+    let all = all_staged(store)?;
+    // Edits for a collection that isn't there now stay waiting: its volume may only be unmounted.
+    // They're written once it's back, or dropped with `collection drop`.
     let mut notes = Vec::new();
-    let mut gone: Vec<PathBuf> = all.iter().map(|s| s.db.clone()).filter(|d| !d.exists()).collect();
-    gone.sort();
-    gone.dedup();
-    for g in &gone {
-        let n = all.iter().filter(|s| &s.db == g).count();
-        notes.push(format!("dropped {n} cue edit(s) waiting for {}: it no longer exists", g.display()));
+    let mut away: Vec<&Path> = all.iter().map(|s| s.db.as_path()).filter(|d| !d.exists()).collect();
+    away.sort();
+    away.dedup();
+    for a in away {
+        let n = all.iter().filter(|s| s.db == a).count();
+        notes.push(format!("{n} cue edit(s) wait for {}, which isn't there now", a.display()));
     }
-    if !gone.is_empty() {
-        all.retain(|s| !gone.contains(&s.db));
-        save(&staged_path(store), &all)?;
-    }
-    let all = all;
     let id = key_id(key);
     let ours = |s: &Staged| s.db == db && s.key == id;
     let other_key = all.iter().filter(|s| s.db == db && s.key != id).count();

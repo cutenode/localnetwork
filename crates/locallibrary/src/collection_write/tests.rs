@@ -935,10 +935,10 @@ fn a_collection_is_known_by_its_canonical_path() {
     assert_eq!(flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap().written, 1);
 }
 
-/// An edit made with another key waits for it, said, and edits of a collection that's gone are
-/// dropped, said.
+/// An edit made with another key waits for it, said, and so do edits of a collection that isn't
+/// there now (its volume unmounted, say), until it's back or they're dropped.
 #[test]
-fn edits_wait_for_their_own_key_and_go_with_their_collection() {
+fn edits_wait_for_their_own_key_and_for_their_collection() {
     let lib = Lib::new(&writable());
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
     lib.set(2, 3000);
@@ -954,8 +954,10 @@ fn edits_wait_for_their_own_key_and_go_with_their_collection() {
     let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.waiting), (0, 1), "{w:?}");
     assert!(w.warnings.iter().any(|n| n.contains("made with another key")), "{:?}", w.warnings);
-    assert!(w.warnings.iter().any(|n| n.contains("moved/master.db: it no longer exists")), "{:?}", w.warnings);
-    assert_eq!(all_staged(&lib.store).unwrap().len(), 1);
+    assert!(w.warnings.iter().any(|n| n.contains("moved/master.db, which isn't there now")), "{:?}", w.warnings);
+    let moved = lib.db.parent().unwrap().join("moved/master.db");
+    assert_eq!(staged(&lib.store, &moved).unwrap().iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["gone"]);
+    assert_eq!(all_staged(&lib.store).unwrap().len(), 2);
     assert_ne!(key_id(DEFAULT_KEY), key_id("another key"));
     assert!(!std::fs::read_to_string(staged_path(&lib.store)).unwrap().contains(DEFAULT_KEY));
 }
