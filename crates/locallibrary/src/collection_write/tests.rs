@@ -762,6 +762,26 @@ fn an_undo_of_nothing_does_nothing_and_one_written_meanwhile_is_stale() {
     assert!(e.to_string().contains("written meanwhile"), "{e}");
 }
 
+/// A cue edit that changes nothing is neither written nor kept waiting, whether rekordbox runs or
+/// not: no backup, nothing in the written log, master.db as it was.
+#[test]
+fn a_cue_edit_that_changes_nothing_writes_and_keeps_nothing() {
+    let lib = Lib::new(&writable());
+    let was = std::fs::read(&lib.db).unwrap();
+    let (_, _, name) = lib.cues_of(TRACK).into_iter().find(|c| c.0 == Some(0)).unwrap();
+    for running in [false, true] {
+        RUNNING.with(|r| r.store(running, Ordering::Relaxed));
+        let plan = api::cues_plan(&lib.edit(rename_a(&name)), &Ctx::silent()).unwrap();
+        assert!(plan.noop, "running: {running}");
+        let r = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+        assert_eq!((r.tracks_changed, r.collection, r.backup), (0, None, None), "running: {running}");
+    }
+    assert_eq!(std::fs::read(&lib.db).unwrap(), was);
+    assert!(staged(&lib.store, &lib.db).unwrap().is_empty());
+    assert!(written(&lib.store, &lib.db).unwrap().is_empty());
+    assert_eq!(lib.backups(), Vec::<String>::new());
+}
+
 /// Writing needs a store for its backups: the one named when none is given.
 #[test]
 fn a_write_keeps_its_backups_in_the_store_named() {
