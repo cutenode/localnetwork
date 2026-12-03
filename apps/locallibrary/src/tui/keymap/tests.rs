@@ -513,7 +513,8 @@ fn reached(act: Act) -> Reached {
         | Act::KeysReset
         | Act::KeysPreset(_)
         | Act::SetHotCue
-        | Act::DeleteCues => Named,
+        | Act::DeleteCues
+        | Act::WriteCollection => Named,
     }
 }
 

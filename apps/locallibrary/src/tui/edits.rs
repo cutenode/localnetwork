@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use locallibrary::api::{self, EditRequest};
 use locallibrary::collection_export::{CollectionExportOptions, CollectionExportPlan};
+use locallibrary::collection_write::CollectionWrite;
 use locallibrary::cue_edit::CuePlan;
 use locallibrary::edit::{Edit, EditOptions, EditPlan};
 use locallibrary::model::TrackColor;
@@ -1697,31 +1698,45 @@ impl App {
                 let (_, command) = super::plugins::planned_command(&operation).expect("checked above");
                 self.show_planned_answer(command, report);
             }
-            Ok(Applied { operation, report }) if operation == "collection.undo" || !report["collection"].is_null() => {
-                let write = if operation == "collection.undo" { &report["write"] } else { &report["collection"] };
-                let waiting = write["waiting"].as_u64().unwrap_or(0) as usize;
-                self.collection_writes.waiting = waiting;
-                self.collection_writes.why = write["why"].as_str().map(str::to_string);
+            Ok(Applied { operation, report })
+                if matches!(operation.as_str(), "collection.undo" | "collection.apply")
+                    || !report["collection"].is_null() =>
+            {
+                let write = match operation.as_str() {
+                    "collection.undo" => &report["write"],
+                    "collection.apply" => &report,
+                    _ => &report["collection"],
+                };
+                let write: CollectionWrite = serde_json::from_value(write.clone()).unwrap_or_default();
+                self.collection_writes.left(&write);
                 self.collection_writes.changed();
-                let msg = match (report["dropped"].as_bool() == Some(true), write["written"].as_u64().unwrap_or(0)) {
+                let undo = operation == "collection.undo";
+                let mut msg = match (report["dropped"].as_bool() == Some(true), write.written) {
                     (true, _) => "dropped the waiting cue edit: it was never written".to_string(),
-                    (false, 0) => format!(
-                        "kept: {} waiting for rekordbox and its agent to quit, then written to its collection",
-                        plural(waiting, "cue edit")
+                    (false, 0) if write.why.is_some() => format!(
+                        "kept: {} waiting for rekordbox and its agent to quit, then W writes them",
+                        plural(write.waiting, "cue edit")
                     ),
-                    (false, _) if operation == "collection.undo" => {
+                    (false, 0) if undo => "nothing put back in rekordbox's collection".into(),
+                    (false, 0) => "nothing written to rekordbox's collection".into(),
+                    (false, _) if undo => {
                         "undone in rekordbox's collection: the cues as they were, written as a new change".into()
                     }
-                    (false, n) => {
-                        format!("wrote {} to rekordbox's collection{UNDO_HINT}", plural(n as usize, "cue edit"))
-                    }
+                    (false, n) => format!("wrote {} to rekordbox's collection{UNDO_HINT}", plural(n, "cue edit")),
                 };
-                let warning = write["warnings"].as_array().and_then(|w| w.first()).and_then(|w| w.as_str());
-                let msg = match warning {
-                    Some(w) => format!("{msg} · {w}"),
-                    None => msg,
-                };
+                if !write.held.is_empty() {
+                    msg.push_str(&format!(
+                        " · {} not written: changed in rekordbox",
+                        plural(write.held.len(), "track")
+                    ));
+                }
+                if let Some(w) = write.warnings.first() {
+                    msg.push_str(&format!(" · {w}"));
+                }
                 self.toast(msg, Level::Info);
+                if write.written > 0 && self.loaded.as_ref().is_some_and(|l| l.is_collection()) {
+                    self.load_collection();
+                }
             }
             Ok(Applied { operation, report }) if operation == "undo" => {
                 let when = report["created"].as_str().and_then(|t| t.get(..16)).unwrap_or("").replace('T', " ");

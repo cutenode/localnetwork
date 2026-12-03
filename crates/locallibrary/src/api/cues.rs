@@ -6,13 +6,15 @@ use serde::Deserialize;
 
 use super::{LibraryCache, LibraryRef, TrackSelector, resolve_drive};
 use crate::collection_write;
+use crate::cue_edit::collection::Base;
 use crate::cue_edit::{self, AutoCues, CueEdit, CuePlan, CueRef, CueReport, SetCue, TrackCues, UpdateCue};
 use crate::device::Device;
 use crate::op::{Operation, Planned, Probe, Touched};
 use crate::progress::Ctx;
 use crate::store::Store;
 use crate::{Error, Result};
-use loclib_rekordbox_db::masterdb;
+use loclib_rekordbox_db::masterdb::{self, write as mw};
+use rustc_hash::FxHashMap;
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct ListCues {
@@ -82,19 +84,22 @@ fn edit_of(req: &EditCues) -> Result<(Device, Vec<u32>, CueEdit)> {
 /// A cue edit of rekordbox's collection: the selected tracks among its own (selected by their
 /// paths on this computer, as the player has them).
 fn collection_plan(req: &EditCues, c: &super::CollectionRef) -> Result<Planned<CuePlan>> {
-    let path = super::collection_path(c.db.as_deref())?;
-    let mut collection = masterdb::open(&path, &masterdb::resolve_key(c.key.as_deref()))?;
-    // Planned on the cues as they'll be once what's waiting is written.
+    let path = collection_write::canonical(&super::collection_path(c.db.as_deref())?);
+    let key = masterdb::resolve_key(c.key.as_deref());
+    let mut collection = masterdb::open(&path, &key)?;
+    // Planned on the cues as they'll be once what's waiting is written (its held tracks aside).
     let store = super::store_root().and_then(|r| Store::open_existing(r).ok().flatten());
     let waiting = match &store {
         Some(s) => collection_write::staged(s, &path)?,
         None => Vec::new(),
     };
-    let edits = waiting.iter().filter_map(|s| match &s.change {
-        collection_write::Change::Cues(e) => Some(e),
-        collection_write::Change::Undo { .. } => None,
-    });
-    cue_edit::collection::overlay(&mut collection.cues, &collection.content_ids, edits);
+    let mut left_by: FxHashMap<String, String> = FxHashMap::default();
+    for s in &waiting {
+        for t in s.edit.tracks.iter().filter(|t| t.held.is_none()) {
+            left_by.insert(t.id.clone(), s.id.clone());
+        }
+    }
+    cue_edit::collection::overlay(&mut collection.cues, &collection.content_ids, waiting.iter().map(|s| &s.edit));
     let library = collection.library_from_root(&masterdb::CloudFolders::this_computer());
     let query = crate::query::QueryContext::new(&library);
     let ids = req.tracks.select_with(&query)?;
@@ -108,13 +113,33 @@ fn collection_plan(req: &EditCues, c: &super::CollectionRef) -> Result<Planned<C
         },
         CueOp::Auto(a) => CueEdit::Auto(*a),
     };
-    let mut plan = cue_edit::collection::plan(&collection, &ids, &edit)?;
-    plan.collection_key = masterdb::resolve_key(c.key.as_deref());
-    let summary = plan
+    // What each track's cues are planned on: a waiting edit's, else its rows in master.db.
+    let source = match edit {
+        CueEdit::Copy { from } | CueEdit::Carry { from, .. } => Some(from),
+        _ => None,
+    };
+    let content: Vec<&str> = ids
+        .iter()
+        .chain(&source)
+        .filter_map(|id| collection.content_ids.get(id).map(String::as_str))
+        .filter(|id| !left_by.contains_key(*id))
+        .collect();
+    let mut bases: FxHashMap<String, Base> = mw::cue_rows_at(&path, &key, &content)?
+        .into_iter()
+        .map(|c| (c.track_id, Base::Rows { rows: c.rows }))
+        .collect();
+    bases.extend(left_by.into_iter().map(|(id, edit)| (id, Base::Waiting { edit })));
+    let mut plan = cue_edit::collection::plan(&collection, &ids, &edit, &bases)?;
+    plan.collection_key = key;
+    let mut summary = plan
         .tracks
         .iter()
         .map(|t| format!("{}: {} cue(s) -> {}", t.track.name, t.before.len(), t.after.len()))
         .collect::<Vec<_>>();
+    // Written now, it goes with every edit waiting before it: they're said too.
+    for s in waiting.iter().filter(|s| s.edit.tracks.iter().any(|t| t.held.is_none())) {
+        summary.push(format!("also written with it: {} (made {})", s.edit.describe(), s.at.format("%Y-%m-%d %H:%M")));
+    }
     let destructive = plan.tracks.iter().any(|t| t.after.len() < t.before.len());
     let (noop, warnings) = (plan.is_noop(), plan.warnings.clone());
     Ok(Planned::new("cues", plan, ())
@@ -162,8 +187,7 @@ impl Operation for CuePlan {
                 return Ok(CueReport::default());
             }
             let store = collection_write::store_for(store)?;
-            let change = collection_write::Change::Cues(edit.clone());
-            let write = collection_write::make_now(&store, &plan.root, &plan.collection_key, change, ctx)?;
+            let write = collection_write::make_now(&store, &plan.root, &plan.collection_key, edit.clone(), ctx)?;
             let tracks_changed = if write.written > 0 { plan.tracks.len() } else { 0 };
             return Ok(CueReport {
                 tracks_changed,

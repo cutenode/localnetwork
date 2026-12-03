@@ -1,11 +1,13 @@
 use locallibrary::collection_write::Staged;
+use locallibrary::cue_edit::collection::Base;
 use locallibrary::cue_edit::{CollectionCueEdit, CollectionTrack, CueChange, CueRef};
 
 use super::*;
 use crate::tui::app::background::Msg;
-use crate::tui::app::drives::{CollectionStamp, collection_root};
+use crate::tui::app::drives::collection_root;
 use crate::tui::app::testing::*;
 use crate::tui::edits::Applied;
+use crate::tui::keymap::Act;
 
 /// The first track of `writable`'s collection, by its `djmdContent.ID`.
 const TRACK: u32 = 84935471;
@@ -18,20 +20,41 @@ fn master_db(dir: &Path) -> PathBuf {
     db
 }
 
-/// `changes` waiting in the app's store to be written to `db`.
-fn waiting(app: &App, db: &Path, changes: Vec<Change>) {
+/// `edits` waiting in the app's store to be written to `db`.
+fn waiting(app: &App, db: &Path, edits: Vec<CollectionCueEdit>) {
     let store = Store::open_or_init(&app.store_root).unwrap();
-    let staged: Vec<Staged> = (changes.into_iter().enumerate())
-        .map(|(i, change)| Staged { id: format!("s{i}"), at: chrono::Utc::now(), db: db.to_path_buf(), change })
+    let staged: Vec<Staged> = (edits.into_iter().enumerate())
+        .map(|(i, edit)| Staged {
+            id: format!("s{i}"),
+            at: chrono::Utc::now(),
+            db: collection_write::canonical(db),
+            key: key(),
+            edit,
+        })
         .collect();
     std::fs::create_dir_all(store.root().join("collection")).unwrap();
     std::fs::write(store.root().join("collection/staged.json"), serde_json::to_vec(&staged).unwrap()).unwrap();
 }
 
 /// Every cue of [`TRACK`] deleted.
-fn deleted() -> Change {
-    let track = CollectionTrack { id: TRACK.to_string(), name: "Daft Punk - One More Time".into(), after: Vec::new() };
-    Change::Cues(CollectionCueEdit { tracks: vec![track], change: CueChange::Delete(CueRef::All), from: None })
+fn deleted() -> CollectionCueEdit {
+    let track = CollectionTrack {
+        id: TRACK.to_string(),
+        name: "Daft Punk - One More Time".into(),
+        after: Vec::new(),
+        base: Base::Rows { rows: rows() },
+        grid: None,
+        held: None,
+    };
+    CollectionCueEdit { tracks: vec![track], change: CueChange::Delete(CueRef::All), from: None }
+}
+
+/// [`TRACK`]'s cue rows in `writable`'s collection: what an edit of it is planned on.
+fn rows() -> Vec<locallibrary::cue_edit::collection::Row> {
+    let dir = tempfile::tempdir().unwrap();
+    let db = master_db(dir.path());
+    let key = loclib_rekordbox_db::masterdb::resolve_key(None);
+    loclib_rekordbox_db::masterdb::write::cue_rows_at(&db, &key, &[&TRACK.to_string()]).unwrap().remove(0).rows
 }
 
 fn showing_collection(app: &App) -> bool {
@@ -40,56 +63,72 @@ fn showing_collection(app: &App) -> bool {
 
 /// The collection open in the player, with `changes` waiting; nothing looked at in the background
 /// until a test says so.
-fn opened_with(changes: Vec<Change>) -> (App, tempfile::TempDir, PathBuf) {
+fn opened_with(edits: Vec<CollectionCueEdit>) -> (App, tempfile::TempDir, PathBuf) {
     let (mut app, dir) = blank(View::Library);
     let db = master_db(dir.path());
     app.collection_db = Some(db.clone());
     app.collection_writes.in_flight = true;
-    waiting(&app, &db, changes);
+    waiting(&app, &db, edits);
     app.handle_msg(Msg::Drives(Vec::new()));
     wait(&mut app, showing_collection);
     (app, dir, db)
 }
 
-/// What's waiting shows (an undo waiting shows nothing yet); a look writes it or says why not, and
-/// one refused isn't tried again until master.db changes.
+/// What's waiting shows, and a look only counts it: the player never writes the collection by
+/// itself, whether rekordbox runs or not.
 #[test]
-fn waiting_edits_show_are_looked_at_and_a_refused_one_waits_for_master_db_to_change() {
-    let undo = Change::Undo { write: "w1".into(), what: "set hot cue A on 1 track(s)".into() };
-    let (mut app, _dir, db) = opened_with(vec![deleted(), undo]);
+fn waiting_edits_show_and_a_look_never_writes_them() {
+    let (mut app, _dir, db) = opened_with(vec![deleted()]);
+    let before = std::fs::read(&db).unwrap();
     let l = app.loaded.as_ref().unwrap();
     assert!(l.collection_cues.as_ref().unwrap().get(&TRACK).is_none_or(Vec::is_empty), "shown as deleted");
 
-    // A look, in the background: written, or (on a computer with no rekordbox agent's log to say
-    // Cloud Library Sync is off, or rekordbox running) not.
-    app.collection_writes.in_flight = false;
-    app.watch_collection_writes();
-    assert!(app.collection_writes.in_flight);
-    wait(&mut app, |a| !a.collection_writes.in_flight);
-
-    // Refused as master.db is now: not looked at again.
-    app.collection_writes.refused_at = Some(CollectionStamp::of(&db));
-    app.collection_writes.last = None;
-    app.watch_collection_writes();
-    assert!(!app.collection_writes.in_flight);
+    for _ in 0..2 {
+        app.collection_writes.in_flight = false;
+        app.collection_writes.changed();
+        app.watch_collection_writes();
+        assert!(app.collection_writes.in_flight);
+        wait(&mut app, |a| !a.collection_writes.in_flight);
+    }
+    assert_eq!(app.collection_writes.waiting, 1);
+    assert_eq!(std::fs::read(&db).unwrap(), before);
+    let store = Store::open_existing(&app.store_root).unwrap().unwrap();
+    assert_eq!(collection_write::staged(&store, &db).unwrap().len(), 1);
 }
 
-/// A write that passed over a track says so, and the status line counts what waits.
+/// The status line counts what waits, says why, and what's held back.
 #[test]
-fn a_write_says_what_it_passed_over_and_the_status_line_counts_what_waits() {
-    let (mut app, _dir, db) = opened_with(Vec::new());
-    let write = Ok(CollectionWrite { written: 2, warnings: vec!["a track was gone".into()], ..Default::default() });
-    app.looked_at_collection(Looked { db: db.clone(), write });
-    assert_eq!(
-        last_message(&app),
-        format!("wrote 2 cue edits to rekordbox's collection{UNDO_HINT} · a track was gone")
-    );
-    wait(&mut app, showing_collection);
-
+fn the_status_line_says_what_waits_and_what_is_held() {
+    let (mut app, _dir, _db) = opened_with(Vec::new());
     let why = Some("rekordbox's agent is running: its collection is written only once it has quit".to_string());
-    app.looked_at_collection(Looked { db, write: Ok(CollectionWrite { waiting: 3, why, ..Default::default() }) });
+    app.looked_at_collection(Looked { write: Ok(CollectionWrite { waiting: 3, why, ..Default::default() }) });
     let s = crate::tui::ui::screen(&mut app, 160, 30);
     assert!(s.contains("3 cue edits waiting for rekordbox's agent to quit"), "{s}");
+
+    app.looked_at_collection(Looked { write: Ok(CollectionWrite { waiting: 2, ..Default::default() }) });
+    assert_eq!(app.collection_waiting().as_deref(), Some("2 cue edits waiting: W writes them"));
+
+    let held = vec!["rename or recolour hot cue A on 1 track(s) on Daft Punk - One More Time: changed".to_string()];
+    app.looked_at_collection(Looked { write: Ok(CollectionWrite { waiting: 1, held, ..Default::default() }) });
+    assert_eq!(
+        app.collection_waiting().as_deref(),
+        Some("1 cue edit waiting (1 track not written: changed in rekordbox)")
+    );
+
+    app.looked_at_collection(Looked { write: Err("staged.json is damaged".into()) });
+    assert!(app.collection_writes.waiting == 1 && !app.collection_writes.in_flight);
+}
+
+/// Writing the collection shows every edit waiting before anything is written.
+#[test]
+fn writing_shows_what_waits_before_writing_it() {
+    let (mut app, _dir, db) = opened_with(vec![deleted()]);
+    let before = std::fs::read(&db).unwrap();
+    app.perform(Act::WriteCollection, None);
+    let (operation, summary) = confirming(&mut app);
+    assert_eq!(operation, "collection.apply");
+    assert!(summary.contains("delete cues on 1 track(s)"), "{summary}");
+    assert_eq!(std::fs::read(&db).unwrap(), before);
 }
 
 /// `u` on the collection drops the edit waiting, after showing what that does.
@@ -118,16 +157,35 @@ fn says_what_a_collection_write_came_to() {
     let kept = serde_json::json!({ "collection": { "written": 0, "waiting": 2, "why": "rekordbox is open" } });
     assert_eq!(
         applied("cues", kept),
-        ("kept: 2 cue edits waiting for rekordbox and its agent to quit, then written to its collection".into(), 2)
+        ("kept: 2 cue edits waiting for rekordbox and its agent to quit, then W writes them".into(), 2)
     );
     let undone = serde_json::json!({ "dropped": false, "write": { "written": 1, "waiting": 0 } });
     assert_eq!(
         applied("collection.undo", undone).0,
         "undone in rekordbox's collection: the cues as they were, written as a new change"
     );
-    let wrote = serde_json::json!({ "collection": { "written": 1, "waiting": 0, "warnings": ["a track was gone"] } });
+    let wrote = serde_json::json!({ "collection": { "written": 1, "waiting": 0 } });
+    assert_eq!(applied("cues", wrote).0, format!("wrote 1 cue edit to rekordbox's collection{UNDO_HINT}"));
+    let partly = serde_json::json!({ "written": 1, "waiting": 1, "held": ["x on y: changed"] });
     assert_eq!(
-        applied("cues", wrote).0,
-        format!("wrote 1 cue edit to rekordbox's collection{UNDO_HINT} · a track was gone")
+        applied("collection.apply", partly),
+        (
+            format!(
+                "wrote 1 cue edit to rekordbox's collection{UNDO_HINT} · 1 track not written: changed in rekordbox"
+            ),
+            1
+        )
     );
+    let nothing = serde_json::json!({ "dropped": false, "write": { "written": 0, "warnings": ["undo: x: left"] } });
+    assert_eq!(applied("collection.undo", nothing).0, "nothing put back in rekordbox's collection · undo: x: left");
+    let held = serde_json::json!({ "written": 0, "waiting": 1, "held": ["x on y: changed"] });
+    assert_eq!(
+        applied("collection.apply", held).0,
+        "nothing written to rekordbox's collection · 1 track not written: changed in rekordbox"
+    );
+}
+
+/// The key the player writes with, as a staged edit keeps it.
+fn key() -> String {
+    collection_write::key_id(&loclib_rekordbox_db::masterdb::resolve_key(None))
 }

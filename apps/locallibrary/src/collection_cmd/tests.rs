@@ -6,11 +6,12 @@ use super::*;
 fn write(written: usize) -> CollectionWrite {
     CollectionWrite {
         written,
-        waiting: 0,
-        why: None,
+        tracks: written,
         count: Some((7, 8)),
         backup: Some(PathBuf::from("/store/collection/backups/master.db")),
+        held: vec!["set hot cue A on 1 track(s) on x: changed in rekordbox since".into()],
         warnings: vec!["a track was gone".into()],
+        ..Default::default()
     }
 }
 

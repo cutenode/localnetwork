@@ -350,6 +350,26 @@ fn art_embed_takes_absolute_paths_only() {
     assert!(s.exit().success());
 }
 
+/// A cue edit of rekordbox's collection writes the `master.db` it names: that must be an absolute path.
+#[test]
+fn collection_cue_edits_take_an_absolute_master_db_only() {
+    let mut s = Sidecar::start();
+    let request = json!({
+        "collection": { "db": "master.db" },
+        "ids": [1],
+        "op": "set",
+        "hot_cue": "A",
+        "at": { "ms": 1000 }
+    });
+    for (id, method) in [(1, "cues.plan"), (2, "cues.apply")] {
+        let v = s.call(id, method, request.clone());
+        assert_eq!(kind(&v), "invalid_params", "{v}");
+        let message = v["error"]["message"].as_str().unwrap();
+        assert!(message.contains("`collection.db` must be an absolute path, not \"master.db\""), "{v}");
+    }
+    assert!(s.exit().success());
+}
+
 #[test]
 fn describe_says_what_each_method_takes_and_returns() {
     let mut s = Sidecar::start();

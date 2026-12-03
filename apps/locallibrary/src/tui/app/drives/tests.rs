@@ -376,7 +376,8 @@ fn a_track_from_the_collection_plays_with_its_cues_from_master_db() {
 
 #[test]
 fn cue_edits_waiting_for_rekordbox_show_and_are_counted_until_written() {
-    use locallibrary::collection_write::{Change, CollectionWrite, Staged};
+    use locallibrary::collection_write::{CollectionWrite, Staged};
+    use locallibrary::cue_edit::collection::Base;
     use locallibrary::cue_edit::{CollectionCueEdit, CollectionTrack, CueChange, CuePosition, HotCue, SetCue};
     use loclib_rekordbox_db::masterdb::write::CueEntry;
 
@@ -402,11 +403,20 @@ fn cue_edits_waiting_for_rekordbox_show_and_are_counted_until_written() {
     };
     let after = vec![entry(Some(0), 1500, "Start"), entry(None, 500, ""), entry(Some(1), 3000, "")];
     let edit = CollectionCueEdit {
-        tracks: vec![CollectionTrack { id: "1".into(), name: "Floorplan - Here".into(), after }],
+        tracks: vec![CollectionTrack {
+            id: "1".into(),
+            name: "Floorplan - Here".into(),
+            after,
+            base: Base::Rows { rows: Vec::new() },
+            grid: None,
+            held: None,
+        }],
         change: CueChange::Set(set),
         from: None,
     };
-    let staged = vec![Staged { id: "s1".into(), at: chrono::Utc::now(), db: db.clone(), change: Change::Cues(edit) }];
+    let key = locallibrary::collection_write::key_id(&loclib_rekordbox_db::masterdb::resolve_key(None));
+    let db_at = locallibrary::collection_write::canonical(&db);
+    let staged = vec![Staged { id: "s1".into(), at: chrono::Utc::now(), db: db_at, key, edit }];
     std::fs::create_dir_all(store.root().join("collection")).unwrap();
     std::fs::write(store.root().join("collection/staged.json"), serde_json::to_vec(&staged).unwrap()).unwrap();
     let before = std::fs::read(&db).unwrap();
@@ -423,23 +433,13 @@ fn cue_edits_waiting_for_rekordbox_show_and_are_counted_until_written() {
     // While rekordbox runs, the status line counts them.
     let why = Some("rekordbox is open: its collection is written only once rekordbox has quit".to_string());
     let write = Ok(CollectionWrite { waiting: 1, why, ..Default::default() });
-    app.looked_at_collection(super::super::collection_writes::Looked { db: db.clone(), write });
+    app.looked_at_collection(super::super::collection_writes::Looked { write });
     assert_eq!(app.collection_waiting().as_deref(), Some("1 cue edit waiting for rekordbox to quit"));
 
-    // Refused for something rekordbox quitting won't change (sync on, say): said, and not tried
-    // again until master.db changes.
-    let write = Err("Cloud Library Sync looks to be on".to_string());
-    app.looked_at_collection(super::super::collection_writes::Looked { db: db.clone(), write });
-    assert_eq!(app.collection_writes.refused_at, Some(super::CollectionStamp::of(&db)));
-    assert!(last_message(&app).contains("Cloud Library Sync"), "{}", last_message(&app));
-
-    // Once written, it's said, and u takes it back.
-    let write = Ok(CollectionWrite { written: 1, ..Default::default() });
-    app.looked_at_collection(super::super::collection_writes::Looked { db, write });
+    // Once written (W, or the CLI), nothing waits.
+    let write = Ok(CollectionWrite::default());
+    app.looked_at_collection(super::super::collection_writes::Looked { write });
     assert_eq!(app.collection_waiting(), None);
-    assert_eq!(app.collection_writes.refused_at, None);
-    assert!(last_message(&app).starts_with("wrote 1 cue edit to rekordbox's collection"), "{}", last_message(&app));
-    assert_eq!(app.undo_drive(), Some(collection_root()));
 }
 
 /// The queue arranged from rekordbox's collection packs onto a drive as a playlist of its own,

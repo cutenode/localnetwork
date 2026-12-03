@@ -20935,13 +20935,22 @@
           "type": "integer",
           "format": "uint",
           "minimum": 0,
-          "description": "Edits written now."
+          "description": "Edits written now, whole or in part (see `held`).",
+          "default": 0
+        },
+        "tracks": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Tracks whose cues were written now.",
+          "default": 0
         },
         "waiting": {
           "type": "integer",
           "format": "uint",
           "minimum": 0,
-          "description": "Edits still waiting to be written."
+          "description": "Edits still waiting to be written, held ones included.",
+          "default": 0
         },
         "why": {
           "type": [
@@ -20949,6 +20958,13 @@
             "null"
           ],
           "description": "Why they're waiting."
+        },
+        "held": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Each track held back and not written, as `edit on track: why`."
         },
         "count": {
           "type": [
@@ -20981,11 +20997,12 @@
           "items": {
             "type": "string"
           },
-          "description": "Edits (or tracks of them) passed over: they no longer applied."
+          "description": "Tracks an undo left as they are."
         }
       },
       "required": [
         "written",
+        "tracks",
         "waiting"
       ],
       "description": "What came of writing the collection."

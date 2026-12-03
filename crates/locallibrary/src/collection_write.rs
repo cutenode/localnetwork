@@ -11,31 +11,41 @@
 //!
 //! Every edit is staged first and then written with whatever else is waiting, in the order made,
 //! as one write ([`flush`]): over a fresh backup, only while rekordbox and its agent are closed
-//! (see [`masterdb::write`]). While either runs the edits wait, and the player writes them once
-//! both have quit. Cloud Library Sync being on (or looking so) refuses the write and drops the edit:
-//! what a synced write has to change hasn't been worked out.
+//! (see [`masterdb::write`]). While either runs the edits wait. Cloud Library Sync being on (or
+//! looking so) refuses the write and drops the edit: what a synced write has to change hasn't been
+//! worked out.
+//!
+//! What's written is what each edit's plan showed, and only onto the cues it was planned on: a
+//! track whose rows rekordbox changed since (or whose grid it analysed again, for an edit placed by
+//! beat) is held back with what changed, and never written over. The rest of the edit is written.
+//! A held track stays so until its edit is dropped ([`undo_plan`] drops the latest).
 //!
 //! Undo moves forward ([`undo_plan`]): it writes what an edit replaced as a new change with new
-//! stamps, so `localUpdateCount` only rises. A track whose cues changed in rekordbox since is left
-//! as it is, with a warning. An edit still waiting is just dropped. Restoring a backup whole is
-//! only for a damaged file (`locallibrary collection` doesn't offer it).
+//! stamps, so `localUpdateCount` only rises. A track whose rows changed since (every column
+//! compared) is left as it is, with a warning, and when that leaves nothing to put back nothing is
+//! written. An edit still waiting is just dropped. Restoring a backup whole is only for a damaged
+//! file (`locallibrary collection` doesn't offer it).
 
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
+use rustc_hash::{FxHashMap, FxHashSet};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::cue_edit::collection::{CollectionCueEdit, apply_in};
+use crate::cue_edit::collection::{
+    Base, CollectionCueEdit, CollectionTrack, Row, changes, grid_of, list_changes, same_rows,
+};
 use crate::fsutil;
 use crate::op::{Operation, Planned, Touched};
-use crate::progress::Ctx;
+use crate::progress::{Ctx, Event};
 use crate::store::Store;
 use crate::{Error, Result};
 use loclib_rekordbox_db::masterdb;
 #[cfg(test)]
 use loclib_rekordbox_db::masterdb::files::Running;
-use loclib_rekordbox_db::masterdb::write::{self as mw, CueEntry, CuesBefore, Edit, Target};
+use loclib_rekordbox_db::masterdb::write::{self as mw, CuesBefore, Edit, Target};
+use loclib_rekordbox_db::{Refusal, Result as DbResult};
 
 /// How many backups of `master.db` the store keeps: each write makes one.
 pub const BACKUPS_KEPT: usize = 10;
@@ -48,30 +58,12 @@ const WRITTEN_KEPT: usize = 50;
 pub struct Staged {
     pub id: String,
     pub at: DateTime<Utc>,
-    /// The `master.db` it's for.
+    /// The `master.db` it's for (its canonical path).
     pub db: PathBuf,
-    pub change: Change,
-}
-
-/// What a staged edit does.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Change {
-    Cues(CollectionCueEdit),
-    /// Put back what the write `write` (a [`Written::id`]) replaced.
-    Undo {
-        write: String,
-        what: String,
-    },
-}
-
-impl Change {
-    pub fn describe(&self) -> String {
-        match self {
-            Change::Cues(c) => c.describe(),
-            Change::Undo { what, .. } => format!("undo: {what}"),
-        }
-    }
+    /// The key it's written with, as [`key_id`] gives it: an edit made with another key waits for it.
+    #[serde(default)]
+    pub key: String,
+    pub edit: CollectionCueEdit,
 }
 
 /// A write that was made.
@@ -88,9 +80,9 @@ pub struct Written {
     pub count: (i64, i64),
     /// What each track's cues were before it.
     pub before: Vec<CuesBefore>,
-    /// Each track's cues right after it, by `djmdContent.ID`: an undo leaves a track whose cues
-    /// differ from these alone (rekordbox changed them since).
-    pub after: Vec<(String, Vec<CueEntry>)>,
+    /// Each track's cues right after it: an undo leaves a track whose rows differ from these
+    /// alone (rekordbox changed them since).
+    pub after: Vec<CuesBefore>,
     /// The write this one undid.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undoes: Option<String>,
@@ -103,22 +95,28 @@ pub struct Written {
 }
 
 /// What came of writing the collection.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
 pub struct CollectionWrite {
-    /// Edits written now.
+    /// Edits written now, whole or in part (see `held`).
     pub written: usize,
-    /// Edits still waiting to be written.
+    /// Tracks whose cues were written now.
+    pub tracks: usize,
+    /// Edits still waiting to be written, held ones included.
     pub waiting: usize,
     /// Why they're waiting.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// Each track held back and not written, as `edit on track: why`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<String>,
     /// `localUpdateCount` before and after the write.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<(i64, i64)>,
     /// The backup taken right before it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backup: Option<PathBuf>,
-    /// Edits (or tracks of them) passed over: they no longer applied.
+    /// Tracks an undo left as they are.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
 }
@@ -135,10 +133,43 @@ fn written_path(store: &Store) -> PathBuf {
     folder(store).join("written.json")
 }
 
-fn lock(store: &Store) -> Result<fsutil::FileLock> {
+/// Where the backups of the `master.db` at `db` go: a folder of each collection's own, so a write
+/// of one never prunes another's.
+fn backups_of(store: &Store, db: &Path) -> PathBuf {
+    let id = blake3::hash(db.to_string_lossy().as_bytes()).to_hex();
+    folder(store).join("backups").join(&id[..12])
+}
+
+/// `db` as the store keeps it: its canonical path, so the same file named another way (relative,
+/// through a link) is the same collection. As it is when it doesn't exist.
+pub fn canonical(db: &Path) -> PathBuf {
+    std::fs::canonicalize(db).unwrap_or_else(|_| db.to_path_buf())
+}
+
+/// A key as an edit keeps it: never the key, only enough to tell it from another.
+pub fn key_id(key: &str) -> String {
+    blake3::keyed_hash(blake3::hash(b"locallibrary collection key").as_bytes(), key.as_bytes()).to_hex()[..16]
+        .to_string()
+}
+
+/// The store's lock on its collection files, waited for (saying so) while another write holds it.
+fn lock(store: &Store, ctx: &Ctx<'_>) -> Result<fsutil::FileLock> {
     let dir = folder(store);
     std::fs::create_dir_all(&dir).map_err(|e| Error::Io { path: dir.clone(), source: e })?;
-    fsutil::FileLock::wait(&dir.join("lock"))
+    let path = dir.join("lock");
+    if let Some(held) = fsutil::FileLock::try_take(&path)? {
+        return Ok(held);
+    }
+    ctx.emit(Event::Warning { message: "waiting for another write of rekordbox's collection".into() });
+    fsutil::FileLock::wait(&path)
+}
+
+/// Write one of the store's collection files: readable by its owner only, as it names tracks, cues
+/// and the cues they replaced.
+fn save<T: Serialize>(path: &Path, value: &T) -> Result<()> {
+    let mut bytes = serde_json::to_vec_pretty(value).map_err(|e| Error::invalid(e.to_string()))?;
+    bytes.push(b'\n');
+    fsutil::write_private(path, &bytes)
 }
 
 fn all_staged(store: &Store) -> Result<Vec<Staged>> {
@@ -151,11 +182,13 @@ fn all_written(store: &Store) -> Result<Vec<Written>> {
 
 /// The edits of the `master.db` at `db` waiting to be written, oldest first.
 pub fn staged(store: &Store, db: &Path) -> Result<Vec<Staged>> {
+    let db = canonical(db);
     Ok(all_staged(store)?.into_iter().filter(|s| s.db == db).collect())
 }
 
 /// The writes of the `master.db` at `db` made from here, oldest first (the latest few).
 pub fn written(store: &Store, db: &Path) -> Result<Vec<Written>> {
+    let db = canonical(db);
     Ok(all_written(store)?.into_iter().filter(|w| w.db == db).collect())
 }
 
@@ -191,7 +224,7 @@ fn target(store: &Store, db: &Path, key: &str) -> Target {
     let mut t = Target {
         master_db: db.to_path_buf(),
         key: key.to_string(),
-        backups: folder(store).join("backups"),
+        backups: backups_of(store, db),
         agent_log: here.and_then(|h| h.agent_log),
         work: None,
         running: masterdb::files::running_now,
@@ -203,6 +236,7 @@ fn target(store: &Store, db: &Path, key: &str) -> Target {
             if let Some((running, log)) = o.borrow().clone() {
                 t.running = running;
                 t.agent_log = log;
+                t.version = || Some(mw::VERSIONS[0].to_string());
             }
         });
         // No test of this crate writes rekordbox's own collection: the write path's own guard is
@@ -215,189 +249,538 @@ fn target(store: &Store, db: &Path, key: &str) -> Target {
     t
 }
 
-/// Keep `change` to be written to `db`, after those waiting already. Answers its id.
-fn stage(store: &Store, db: &Path, change: Change) -> Result<String> {
-    let _lock = lock(store)?;
+/// Why a write of `target` has to wait now, if it does: rekordbox or its agent runs. Told before
+/// the collection is read, which takes a while; the write itself looks again.
+fn wait_for(target: &Target) -> Option<Refusal> {
+    let running = (target.running)()?;
+    match () {
+        _ if running.rekordbox => Some(Refusal::RekordboxRunning),
+        _ if running.agent => Some(Refusal::AgentRunning),
+        _ => None,
+    }
+}
+
+/// Keep `edit` to be written to `db` with `key`, after those waiting already. Answers its id.
+fn stage(store: &Store, db: &Path, key: &str, edit: CollectionCueEdit, ctx: &Ctx<'_>) -> Result<String> {
+    let _lock = lock(store, ctx)?;
     let mut all = all_staged(store)?;
     let id = uuid::Uuid::new_v4().to_string();
-    all.push(Staged { id: id.clone(), at: Utc::now(), db: db.to_path_buf(), change });
-    fsutil::write_json_atomic(&staged_path(store), &all)?;
+    all.push(Staged { id: id.clone(), at: Utc::now(), db: db.to_path_buf(), key: key_id(key), edit });
+    save(&staged_path(store), &all)?;
     Ok(id)
 }
 
-/// Drop the staged edit `id`; whether it was there.
-fn unstage(store: &Store, id: &str) -> Result<bool> {
-    let _lock = lock(store)?;
+/// Drop the edit waiting for the collection at `db` whose id is `id`, or starts with it: what it
+/// was, or `None` when no edit waiting has that id. Refused when several start with it.
+pub fn drop_staged(store: &Store, db: &Path, id: &str, ctx: &Ctx<'_>) -> Result<Option<Staged>> {
+    let db = canonical(db);
+    let _lock = lock(store, ctx)?;
     let mut all = all_staged(store)?;
-    let n = all.len();
-    all.retain(|s| s.id != id);
-    fsutil::write_json_atomic(&staged_path(store), &all)?;
-    Ok(all.len() < n)
+    let found: Vec<usize> = (0..all.len()).filter(|i| all[*i].db == db && all[*i].id.starts_with(id)).collect();
+    let i = match found[..] {
+        [] => return Ok(None),
+        [i] => i,
+        _ => return Err(Error::invalid(format!("{} waiting cue edits start with {id}: give more of it", found.len()))),
+    };
+    let dropped = all.remove(i);
+    save(&staged_path(store), &all)?;
+    Ok(Some(dropped))
 }
 
-/// One staged edit made inside a write: what it replaced, and the cues it left.
-struct Made {
-    before: Vec<CuesBefore>,
-    after: Vec<(String, Vec<CueEntry>)>,
+/// What a write knows of the tracks of the edits waiting, for [`why_not`].
+struct Now<'a> {
+    /// Each track's rows in `master.db`.
+    rows: &'a FxHashMap<String, Vec<Row>>,
+    /// Which waiting edit leaves each track, so far in this write.
+    planned: FxHashMap<String, String>,
+    /// The waiting edits held back on each track.
+    held: FxHashMap<String, FxHashSet<String>>,
+    /// Each track's grid now ([`grid_of`]).
+    grid: &'a dyn Fn(&str) -> Option<String>,
 }
 
-fn make(
-    e: &mut Edit<'_>,
-    collection: &masterdb::Collection,
-    change: &Change,
-    written: &[Written],
-    warnings: &mut Vec<String>,
-) -> Result<Made> {
-    let before = match change {
-        Change::Cues(edit) => apply_in(e, collection, edit, warnings)?,
-        Change::Undo { write, what } => {
-            let Some(w) = written.iter().find(|w| &w.id == write) else {
-                warnings.push(format!("undo: {what}: that write isn't remembered any more"));
-                return Ok(Made { before: Vec::new(), after: Vec::new() });
-            };
-            let mut out = Vec::new();
-            for b in &w.before {
-                let left = w.after.iter().find(|(id, _)| *id == b.track_id).map(|(_, c)| c);
-                let now = e.cue_entries(&b.track_id)?;
-                if left.is_some_and(|l| *l != now) {
-                    warnings.push(format!(
-                        "undo: {what}: track {}'s cues changed since (in rekordbox?), so they're left as they are",
-                        b.track_id
-                    ));
-                    continue;
-                }
-                out.push(e.restore_cues(b)?);
-            }
-            out
+/// Why `base` (and `grid`) no longer hold for track `id`, if they don't.
+fn why_not(id: &str, base: &Base, grid: Option<&str>, now: &Now<'_>) -> Option<String> {
+    let why = match base {
+        Base::Waiting { edit } if now.planned.get(id) == Some(edit) => None,
+        Base::Waiting { edit } if now.held.get(id).is_some_and(|h| h.contains(edit)) => {
+            Some("the edit it was planned after is held back".to_string())
+        }
+        Base::Waiting { .. } => Some("the edit it was planned after isn't waiting any more".into()),
+        Base::Rows { .. } if now.planned.contains_key(id) => Some("an edit of it made before waits too".into()),
+        // Every track asked for is read: one missing has no rows.
+        Base::Rows { rows: was } => {
+            let rows = now.rows.get(id).map_or(&[][..], Vec::as_slice);
+            changes(was, rows).map(|c| format!("changed in rekordbox since: {c}"))
         }
     };
-    let mut after = Vec::new();
-    for b in &before {
-        after.push((b.track_id.clone(), e.cue_entries(&b.track_id)?));
+    why.or_else(|| {
+        let analysed_again = grid.is_some_and(|g| (now.grid)(id).as_deref() != Some(g));
+        analysed_again.then(|| "its beat grid was analysed again since".into())
+    })
+}
+
+/// Hold back each track of `waiting` (in the order made) that can't be written as planned now,
+/// saying why (see [`why_not`]); a copy whose source changed is held whole.
+fn hold_back(waiting: &mut [Staged], now: &mut Now<'_>) {
+    for s in waiting.iter_mut() {
+        let source = s.edit.from.as_ref().and_then(|f| {
+            why_not(&f.id, &f.base, f.grid.as_deref(), now).map(|w| format!("the track it copies from: {w}"))
+        });
+        for t in &mut s.edit.tracks {
+            if t.held.is_none() {
+                t.held = why_not(&t.id, &t.base, t.grid.as_deref(), now).or_else(|| source.clone());
+            }
+            if t.held.is_none() {
+                now.planned.insert(t.id.clone(), s.id.clone());
+            } else {
+                now.held.entry(t.id.clone()).or_default().insert(s.id.clone());
+            }
+        }
     }
-    Ok(Made { before, after })
+}
+
+/// [`hold_back`] the edits `waiting` for the collection at `db` (all made with `key`) on what it
+/// holds now: each track's rows, and its grid only when an edit placed by beat needs it.
+fn hold_back_now(db: &Path, key: &str, waiting: &mut [Staged]) -> Result<()> {
+    let mut ids: Vec<&str> = Vec::new();
+    let mut grids = false;
+    for s in waiting.iter() {
+        for t in s.edit.tracks.iter().filter(|t| t.held.is_none()) {
+            ids.push(&t.id);
+            grids |= t.grid.is_some();
+        }
+        if let Some(f) = &s.edit.from {
+            ids.push(&f.id);
+            grids |= f.grid.is_some();
+        }
+    }
+    if ids.is_empty() {
+        return Ok(());
+    }
+    ids.sort_unstable();
+    ids.dedup();
+    let rows: FxHashMap<String, Vec<Row>> =
+        mw::cue_rows_at(db, key, &ids)?.into_iter().map(|c| (c.track_id, c.rows)).collect();
+    let collection = grids.then(|| masterdb::open(db, key)).transpose()?;
+    let grid_now = |id: &str| {
+        let c = collection.as_ref()?;
+        let (n, _) = c.content_ids.iter().find(|(_, content)| content.as_str() == id)?;
+        grid_of(c, c.library.track(*n)?)
+    };
+    let mut now = Now { rows: &rows, planned: FxHashMap::default(), held: FxHashMap::default(), grid: &grid_now };
+    hold_back(waiting, &mut now);
+    Ok(())
+}
+
+/// What a track written left: what it replaced, and its cues after.
+type Pair = (CuesBefore, CuesBefore);
+
+/// Write `t`'s cues as planned, inside a write, or say why they couldn't be (its rows changed in
+/// between, or the write refused them), nothing of the track changed then.
+fn write_track(e: &mut Edit<'_>, t: &CollectionTrack) -> DbResult<std::result::Result<Pair, String>> {
+    let sql = |e: rusqlite::Error| loclib_rekordbox_db::Error::OneLibrary(e.to_string());
+    e.conn().execute_batch("SAVEPOINT track").map_err(sql)?;
+    let made = (|| {
+        if let Base::Rows { rows: was } = &t.base
+            && let Some(c) = changes(was, &e.cues_before(&t.id)?.rows)
+        {
+            return Ok(Err(format!("changed in rekordbox since: {c}")));
+        }
+        let before = e.set_cues(&t.id, &t.after)?;
+        Ok(Ok((before, e.cues_before(&t.id)?)))
+    })();
+    let made = made.unwrap_or_else(|err: loclib_rekordbox_db::Error| Err(err.to_string()));
+    if made.is_err() {
+        e.conn().execute_batch("ROLLBACK TO track").map_err(sql)?;
+    }
+    e.conn().execute_batch("RELEASE track").map_err(sql)?;
+    Ok(made)
+}
+
+/// Each held track of the edits of `db` in `all`, as [`CollectionWrite::held`] says them.
+fn held_lines(all: &[Staged], db: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    for s in all.iter().filter(|s| s.db == db) {
+        for t in &s.edit.tracks {
+            if let Some(why) = &t.held {
+                out.push(format!("{} on {}: {why}", s.edit.describe(), t.name));
+            }
+        }
+    }
+    out
+}
+
+/// What's waiting for the collection at `db`, and why it can't be written now if it can't: for
+/// showing, never writing (nothing's decrypted).
+pub fn look(store: &Store, db: &Path) -> Result<CollectionWrite> {
+    let db = &canonical(db);
+    let all = all_staged(store)?;
+    let open = all.iter().any(|s| &s.db == db && s.edit.tracks.iter().any(|t| t.held.is_none()));
+    let why = open.then(|| wait_for(&target(store, db, ""))).flatten().map(|r| r.to_string());
+    Ok(CollectionWrite {
+        waiting: all.iter().filter(|s| &s.db == db).count(),
+        why,
+        held: held_lines(&all, db),
+        ..Default::default()
+    })
 }
 
 /// Write every edit of `db` waiting in the store, in the order made, as one write. While rekordbox
 /// or its agent runs (or `master.db` changed meanwhile) they stay waiting, and the answer says
-/// why; any other refusal (Cloud Library Sync) is an error, and they stay too.
+/// why; any other refusal (Cloud Library Sync) is an error, and they stay too. Tracks that can't be
+/// written as planned are held back (see the module docs).
 pub fn flush(store: &Store, db: &Path, key: &str, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
-    let _lock = lock(store)?;
-    let waiting: Vec<Staged> = all_staged(store)?.into_iter().filter(|s| s.db == db).collect();
-    if waiting.is_empty() {
-        return Ok(CollectionWrite::default());
+    write_waiting(store, &canonical(db), key, Expect::Any, ctx)
+}
+
+/// What a write of what's waiting expects to find, beyond the cues each edit was planned on.
+#[derive(Debug, Clone, Copy)]
+enum Expect<'a> {
+    /// Nothing more: whatever waits is written.
+    Any,
+    /// The edit just made (by its id): refused as stale if its tracks changed, rather than held.
+    Fresh(&'a str),
+    /// Exactly these edits waiting, as a plan listed them: stale otherwise.
+    These(&'a [String]),
+}
+
+/// [`flush`], with what it `expect`s.
+fn write_waiting(store: &Store, db: &Path, key: &str, expect: Expect<'_>, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
+    let _lock = lock(store, ctx)?;
+    recover(store, db, key)?;
+    let mut all = all_staged(store)?;
+    // Edits for a collection that's gone (moved, or a copy deleted) would only fire should
+    // something name that path again.
+    let mut notes = Vec::new();
+    let mut gone: Vec<PathBuf> = all.iter().map(|s| s.db.clone()).filter(|d| !d.exists()).collect();
+    gone.sort();
+    gone.dedup();
+    for g in &gone {
+        let n = all.iter().filter(|s| &s.db == g).count();
+        notes.push(format!("dropped {n} cue edit(s) waiting for {}: it no longer exists", g.display()));
+    }
+    if !gone.is_empty() {
+        all.retain(|s| !gone.contains(&s.db));
+        save(&staged_path(store), &all)?;
+    }
+    let all = all;
+    let id = key_id(key);
+    let ours = |s: &Staged| s.db == db && s.key == id;
+    let other_key = all.iter().filter(|s| s.db == db && s.key != id).count();
+    if other_key > 0 {
+        notes.push(format!("{other_key} cue edit(s) made with another key wait to be written with it"));
+    }
+    let waiting = |all: &[Staged]| all.iter().filter(|s| s.db == db).count();
+    let open = |s: &Staged| ours(s) && s.edit.tracks.iter().any(|t| t.held.is_none());
+    if let Expect::These(ids) = expect
+        && !all.iter().filter(|s| ours(s)).map(|s| &s.id).eq(ids)
+    {
+        return Err(Error::stale("rekordbox's collection", "the edits waiting for it changed"));
+    }
+    let left = |all: &[Staged], why: Option<String>| CollectionWrite {
+        waiting: waiting(all),
+        why,
+        held: held_lines(all, db),
+        warnings: notes.clone(),
+        ..Default::default()
+    };
+    if !all.iter().any(open) {
+        return Ok(left(&all, None));
     }
     ctx.check()?;
     let target = target(store, db, key);
-    // rekordbox running is told before the collection is read, which takes a while.
-    let running = (target.running)().unwrap_or_default();
-    if running.rekordbox || running.agent {
-        let why = match running.rekordbox {
-            true => loclib_rekordbox_db::Refusal::RekordboxRunning,
-            false => loclib_rekordbox_db::Refusal::AgentRunning,
-        };
-        return Ok(CollectionWrite { waiting: waiting.len(), why: Some(why.to_string()), ..Default::default() });
+    if let Some(why) = wait_for(&target) {
+        return Ok(left(&all, Some(why.to_string())));
     }
-    let collection = masterdb::open(db, key)?;
-    let mut earlier = all_written(store)?;
-    let mut warnings = Vec::new();
-    let result = mw::write(&target, |e| {
-        let mut made = Vec::new();
-        for s in &waiting {
-            let m = make(e, &collection, &s.change, &earlier, &mut warnings)
-                .map_err(|err| loclib_rekordbox_db::Error::Invalid(err.to_string()))?;
-            made.push(m);
-        }
-        Ok(made)
+    let mut mine: Vec<Staged> = all.iter().filter(|s| ours(s)).cloned().collect();
+    hold_back_now(db, key, &mut mine)?;
+    if let Expect::Fresh(f) = expect
+        && let Some(why) = mine.iter().filter(|s| s.id == f).flat_map(|s| &s.edit.tracks).find_map(|t| t.held.as_ref())
+    {
+        return Err(Error::stale("rekordbox's collection", &format!("changed ({why})")));
+    }
+    #[cfg(test)]
+    if let Some(meanwhile) = MEANWHILE.take() {
+        meanwhile(db);
+    }
+    let writable = mine.iter().any(|s| s.edit.tracks.iter().any(|t| t.held.is_none()));
+    let result = writable.then(|| {
+        mw::write(&target, |e| {
+            // Per edit, the tracks written.
+            let mut made: Vec<Vec<Pair>> = Vec::new();
+            let mut failed: FxHashSet<String> = FxHashSet::default();
+            for s in &mut mine {
+                let mut done = Vec::new();
+                for t in s.edit.tracks.iter_mut().filter(|t| t.held.is_none()) {
+                    // An edit stacked on one that just failed would land on other cues than planned.
+                    if failed.contains(&t.id) {
+                        t.held = Some("an edit of it made before couldn't be written".into());
+                        continue;
+                    }
+                    match write_track(e, t)? {
+                        Ok(pair) => done.push(pair),
+                        Err(why) => {
+                            failed.insert(t.id.clone());
+                            t.held = Some(why);
+                        }
+                    }
+                }
+                made.push(done);
+            }
+            let mut writing = Writing { at: Utc::now(), db: db.to_path_buf(), ..Default::default() };
+            for (s, done) in mine.iter().zip(made) {
+                if done.is_empty() {
+                    continue;
+                }
+                writing.done.push((s.id.clone(), done.iter().map(|(b, _)| b.track_id.clone()).collect()));
+                let (before, after) = done.into_iter().unzip();
+                writing.written.push(Written::new(&s.id, db, s.edit.describe(), before, after));
+            }
+            intend(store, &writing)?;
+            #[cfg(test)]
+            if CUT.get() == Some(Cut::BeforeSwap) {
+                return Err(loclib_rekordbox_db::Error::Invalid("cut short".into()));
+            }
+            Ok(writing)
+        })
     });
     let w = match result {
-        Ok(w) => w,
-        Err(loclib_rekordbox_db::Error::Refused(r)) if r.waits() => {
-            return Ok(CollectionWrite { waiting: waiting.len(), why: Some(r.to_string()), ..Default::default() });
+        None => None,
+        Some(Ok(w)) => Some(w),
+        Some(Err(loclib_rekordbox_db::Error::Refused(r))) if r.waits() => {
+            forget_intent(store, db)?;
+            return Ok(left(&all, Some(r.to_string())));
         }
-        Err(e) => return Err(e.into()),
+        Some(Err(e)) => {
+            #[cfg(test)]
+            if CUT.get().is_some() {
+                return Err(e.into());
+            }
+            // Cut short somewhere between the swap and here: finished, or dropped, by what master.db holds.
+            recover(store, db, key)?;
+            return Err(e.into());
+        }
     };
-    // Remembered, then no longer waiting: a failure between the two would write them again, which
-    // for whole cue lists comes to the same.
-    for (s, m) in waiting.iter().zip(w.value) {
-        let undoes = match &s.change {
-            Change::Undo { write, .. } => Some(write.clone()),
-            Change::Cues(_) => None,
-        };
-        if let Some(u) = &undoes
+    #[cfg(test)]
+    if CUT.get() == Some(Cut::AfterSwap) {
+        return Err(Error::invalid("cut short"));
+    }
+    let (mut edits, mut tracks, mut backup, mut count) = (0, 0, None, None);
+    if let Some(w) = w {
+        edits = w.value.written.len();
+        tracks = w.value.done.iter().map(|(_, t)| t.len()).sum();
+        backup = w.backup.clone();
+        count = w.backup.is_some().then_some(w.count);
+        finish(store, w.value, w.backup.unwrap_or_default(), w.count)?;
+    }
+    // Each held track kept, with why.
+    let mut all = all_staged(store)?;
+    for s in all.iter_mut().filter(|s| s.db == db) {
+        let Some(m) = mine.iter().find(|m| m.id == s.id) else { continue };
+        for t in &mut s.edit.tracks {
+            t.held = m.edit.tracks.iter().find(|h| h.id == t.id).and_then(|h| h.held.clone());
+        }
+    }
+    save(&staged_path(store), &all)?;
+    Ok(CollectionWrite { written: edits, tracks, count, backup, ..left(&all, None) })
+}
+
+/// What's left to do once a write has swapped `master.db` (see [`intend`]).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct Writing {
+    at: DateTime<Utc>,
+    db: PathBuf,
+    /// The writes to remember, their backup and count given once known.
+    written: Vec<Written>,
+    /// Each staged edit it writes, by id, and the tracks of it written.
+    done: Vec<(String, Vec<String>)>,
+}
+
+impl Written {
+    fn new(id: &str, db: &Path, what: String, before: Vec<CuesBefore>, after: Vec<CuesBefore>) -> Written {
+        Written {
+            id: id.to_string(),
+            at: Utc::now(),
+            db: db.to_path_buf(),
+            what,
+            backup: PathBuf::new(),
+            count: (0, 0),
+            before,
+            after,
+            undoes: None,
+            undone: false,
+            repair: false,
+        }
+    }
+}
+
+/// Where a write of the collection at `db` keeps what's left to do: beside its backups.
+fn writing_path(store: &Store, db: &Path) -> PathBuf {
+    backups_of(store, db).with_extension("writing.json")
+}
+
+/// Keep `writing` before the swap: a write cut short after it (killed, a power cut) is finished by
+/// the next one ([`recover`]), so what it replaced is never lost and nothing is written twice.
+fn intend(store: &Store, writing: &Writing) -> DbResult<()> {
+    save(&writing_path(store, &writing.db), writing).map_err(|e| loclib_rekordbox_db::Error::Invalid(e.to_string()))
+}
+
+fn forget_intent(store: &Store, db: &Path) -> Result<()> {
+    let path = writing_path(store, db);
+    match std::fs::remove_file(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(Error::Io { path, source: e }),
+        _ => Ok(()),
+    }
+}
+
+/// The store's files once `writing` swapped `master.db` (over `backup`): its writes remembered,
+/// what they undid marked so, the tracks written no longer waiting. Each step is skipped when done,
+/// so it can be run again.
+fn finish(store: &Store, writing: Writing, backup: PathBuf, count: (i64, i64)) -> Result<()> {
+    let mut earlier = all_written(store)?;
+    for mut w in writing.written {
+        if earlier.iter().any(|e| e.id == w.id) {
+            continue;
+        }
+        if let Some(u) = &w.undoes
             && let Some(old) = earlier.iter_mut().find(|e| &e.id == u)
         {
             old.undone = true;
         }
-        earlier.push(Written {
-            id: s.id.clone(),
-            at: Utc::now(),
-            db: db.to_path_buf(),
-            what: s.change.describe(),
-            backup: w.backup.clone().unwrap_or_default(),
-            count: w.count,
-            before: m.before,
-            after: m.after,
-            undoes,
-            undone: false,
-            repair: false,
-        });
+        w.backup = backup.clone();
+        w.count = count;
+        earlier.push(w);
     }
     remember(store, earlier)?;
     let mut all = all_staged(store)?;
-    all.retain(|s| !waiting.iter().any(|w| w.id == s.id));
-    fsutil::write_json_atomic(&staged_path(store), &all)?;
-    prune_backups(store);
-    Ok(CollectionWrite {
-        written: waiting.len(),
-        waiting: all.iter().filter(|s| s.db == db).count(),
-        why: None,
-        count: Some(w.count),
-        backup: w.backup,
-        warnings,
-    })
+    for s in &mut all {
+        if let Some((_, ids)) = writing.done.iter().find(|(id, _)| *id == s.id) {
+            s.edit.tracks.retain(|t| !ids.contains(&t.id));
+        }
+    }
+    all.retain(|s| !s.edit.tracks.is_empty());
+    save(&staged_path(store), &all)?;
+    forget_intent(store, &writing.db)?;
+    prune_backups(store, &writing.db)?;
+    Ok(())
+}
+
+/// Finish a write of `db` that was cut short, if one was: when `master.db` holds what it wrote, it
+/// swapped, and the store's files are brought up to it (over the latest backup); else it never
+/// did, and nothing's left of it.
+fn recover(store: &Store, db: &Path, key: &str) -> Result<()> {
+    let Some(writing) = fsutil::read_json_opt::<Writing>(&writing_path(store, db))? else { return Ok(()) };
+    // Each track's rows before the write's first edit of it, and after its last.
+    let mut tracks: Vec<(&str, &[Row], &[Row])> = Vec::new();
+    for w in &writing.written {
+        for (b, a) in w.before.iter().zip(&w.after) {
+            match tracks.iter_mut().find(|(id, ..)| *id == b.track_id) {
+                Some(t) => t.2 = &a.rows,
+                None => tracks.push((&b.track_id, &b.rows, &a.rows)),
+            }
+        }
+    }
+    let ids: Vec<&str> = tracks.iter().map(|(id, ..)| *id).collect();
+    let now: FxHashMap<String, Vec<Row>> =
+        mw::cue_rows_at(db, key, &ids)?.into_iter().map(|c| (c.track_id, c.rows)).collect();
+    let swapped = tracks
+        .iter()
+        .any(|(id, before, after)| !same_rows(before, after) && now.get(*id).is_some_and(|n| same_rows(n, after)));
+    if !swapped {
+        return forget_intent(store, db);
+    }
+    let backups = backups_of(store, db);
+    let latest = std::fs::read_dir(&backups)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with("master.") && n.ends_with(".db"))
+        .max();
+    finish(store, writing, latest.map(|n| backups.join(n)).unwrap_or_default(), (0, 0))
+}
+
+/// Where a test cuts a write short, as a kill would.
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Cut {
+    BeforeSwap,
+    AfterSwap,
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static CUT: std::cell::Cell<Option<Cut>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// What a test has rekordbox do to `master.db` between the look at its rows and the write.
+    pub(crate) static MEANWHILE: std::cell::Cell<Option<fn(&Path)>> = const { std::cell::Cell::new(None) };
 }
 
 fn remember(store: &Store, mut written: Vec<Written>) -> Result<()> {
     let extra = written.len().saturating_sub(WRITTEN_KEPT);
     written.drain(..extra);
-    fsutil::write_json_atomic(&written_path(store), &written)
+    save(&written_path(store), &written)
 }
 
-/// Keeps the latest [`BACKUPS_KEPT`] backups (their names sort by time).
-fn prune_backups(store: &Store) {
-    let dir = folder(store).join("backups");
-    let Ok(entries) = std::fs::read_dir(&dir) else { return };
+/// How long the backup of a repair, which nothing else puts back, is kept beyond the latest
+/// [`BACKUPS_KEPT`].
+const REPAIR_BACKUP_DAYS: i64 = 30;
+
+/// Keeps the latest [`BACKUPS_KEPT`] backups of the collection at `db` (their names sort by time),
+/// and the backup of its latest repair not undone for [`REPAIR_BACKUP_DAYS`]. A backup's
+/// `.share` folder (its analysis files) goes with it.
+fn prune_backups(store: &Store, db: &Path) -> Result<()> {
+    let dir = backups_of(store, db);
+    let Ok(entries) = std::fs::read_dir(&dir) else { return Ok(()) };
     let mut names: Vec<String> = entries
         .flatten()
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .filter(|n| n.starts_with("master.") && n.ends_with(".db"))
         .collect();
     names.sort();
+    let since = Utc::now() - chrono::Duration::days(REPAIR_BACKUP_DAYS);
+    let pinned =
+        written(store, db)?.into_iter().rev().find(|w| w.repair && !w.undone && w.at > since).map(|w| w.backup);
     let extra = names.len().saturating_sub(BACKUPS_KEPT);
     for n in &names[..extra] {
-        let _ = std::fs::remove_file(dir.join(n));
+        let path = dir.join(n);
+        if pinned.as_ref() == Some(&path) {
+            continue;
+        }
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_dir_all(dir.join(format!("{n}.share")));
     }
+    Ok(())
 }
 
-/// Stage `change` and write what's waiting: the edit (and any waiting before it) is written now,
+/// Stage `edit` and write what's waiting: the edit (and any waiting before it) is written now,
 /// or waits for rekordbox and its agent to quit. Refused otherwise (Cloud Library Sync, a damaged
-/// file), the edit is dropped.
-pub(crate) fn make_now(store: &Store, db: &Path, key: &str, change: Change, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
+/// file, its tracks changed since it was planned), the edit is dropped.
+pub(crate) fn make_now(
+    store: &Store,
+    db: &Path,
+    key: &str,
+    edit: CollectionCueEdit,
+    ctx: &Ctx<'_>,
+) -> Result<CollectionWrite> {
+    let db = &canonical(db);
     // An edit that would wait for rekordbox to quit is refused now if Cloud Library Sync is on:
     // the write would be refused then anyway, and the deck would show it as made meanwhile.
     let t = target(store, db, key);
-    let running = (t.running)().unwrap_or_default();
-    if (running.rekordbox || running.agent)
+    if wait_for(&t).is_some()
         && let Some(why) = mw::sync_on_at(db, key, t.agent_log.as_deref())?
     {
-        return Err(loclib_rekordbox_db::Error::Refused(loclib_rekordbox_db::Refusal::CloudSync(why)).into());
+        return Err(loclib_rekordbox_db::Error::Refused(Refusal::CloudSync(why)).into());
     }
-    let id = stage(store, db, change)?;
-    match flush(store, db, key, ctx) {
+    let id = stage(store, db, key, edit, ctx)?;
+    match write_waiting(store, db, key, Expect::Fresh(&id), ctx) {
         Ok(w) => Ok(w),
         Err(e) => {
-            unstage(store, &id)?;
+            drop_staged(store, db, &id, ctx)?;
             Err(e)
         }
     }
@@ -433,13 +816,14 @@ pub struct CollectionUndoReport {
 /// Plan taking back the latest edit of the collection at `db` made from here (see the module
 /// docs); a no-op when there's none.
 pub fn undo_plan(store: &Store, db: &Path, key: &str) -> Result<Planned<CollectionUndoPlan>> {
+    let db = &canonical(db);
     let last_staged = staged(store, db)?.pop();
     let target = match &last_staged {
-        Some(s) => Some((s.id.clone(), s.change.describe(), true)),
+        Some(s) => Some((s.id.clone(), s.edit.describe(), true)),
         None => written(store, db)?
             .into_iter()
             .rev()
-            .find(|w| !w.undone && w.undoes.is_none() && !w.repair)
+            .find(|w| !w.undone && w.undoes.is_none())
             .map(|w| (w.id, w.what, false)),
     };
     let noop = target.is_none();
@@ -468,56 +852,145 @@ impl Operation for CollectionUndoPlan {
             return Ok(CollectionUndoReport::default());
         }
         if p.waiting {
-            if !unstage(&store, &p.id)? {
+            if drop_staged(&store, &p.db, &p.id, ctx)?.is_none() {
                 return Err(Error::stale("rekordbox's collection", "the edit was written meanwhile"));
             }
             let waiting = staged(&store, &p.db)?.len();
             let write = CollectionWrite { waiting, ..Default::default() };
             return Ok(CollectionUndoReport { dropped: true, write });
         }
-        let change = Change::Undo { write: p.id.clone(), what: p.what.clone() };
-        Ok(CollectionUndoReport { dropped: false, write: make_now(&store, &p.db, &p.key, change, ctx)? })
+        Ok(CollectionUndoReport { dropped: false, write: undo_written(&store, &p.db, &p.key, &p.id, ctx)? })
     }
+}
+
+/// Put back what the write `id` replaced, as a new write, on each of its tracks whose rows are
+/// still as it left them (every column); written now or refused, never kept waiting.
+fn undo_written(store: &Store, db: &Path, key: &str, id: &str, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
+    let _lock = lock(store, ctx)?;
+    recover(store, db, key)?;
+    let Some(w) = all_written(store)?.into_iter().find(|w| w.id == id && w.db == db && !w.undone) else {
+        return Err(Error::stale("rekordbox's collection", "the edit was undone meanwhile"));
+    };
+    ctx.check()?;
+    let target = target(store, db, key);
+    if let Some(why) = wait_for(&target) {
+        return Err(loclib_rekordbox_db::Error::Refused(why).into());
+    }
+    let ids: Vec<&str> = w.before.iter().map(|b| b.track_id.as_str()).collect();
+    let now: FxHashMap<String, CuesBefore> =
+        mw::cue_rows_at(db, key, &ids)?.into_iter().map(|c| (c.track_id.clone(), c)).collect();
+    let mut warnings = Vec::new();
+    let mut back = Vec::new();
+    for b in &w.before {
+        // A repair changed only the list, so the list counts too.
+        let left = w.after.iter().find(|a| a.track_id == b.track_id);
+        let same = |n: &CuesBefore| {
+            let rows = left.map_or(&[][..], |a| a.rows.as_slice());
+            same_rows(rows, &n.rows) && (!w.repair || left.is_some_and(|a| a.content_cue == n.content_cue))
+        };
+        match now.get(&b.track_id).is_some_and(same) {
+            true => back.push(b),
+            false => warnings.push(format!(
+                "undo: {}: track {}'s cues changed since the edit was written (in rekordbox, or by another edit \
+                 from here), so they're left as they are",
+                w.what, b.track_id
+            )),
+        }
+    }
+    if back.is_empty() {
+        return Ok(CollectionWrite { warnings, ..Default::default() });
+    }
+    let made = mw::write(&target, |e| {
+        let mut out: Vec<Pair> = Vec::new();
+        for b in &back {
+            let before = match w.repair {
+                true => e.restore_cue_list(b)?,
+                false => e.restore_cues(b)?,
+            };
+            out.push((before, e.cues_before(&b.track_id)?));
+        }
+        let (before, after) = out.into_iter().unzip();
+        let mut undo = Written::new(&uuid::Uuid::new_v4().to_string(), db, format!("undo: {}", w.what), before, after);
+        undo.undoes = Some(id.to_string());
+        let writing = Writing { at: Utc::now(), db: db.to_path_buf(), written: vec![undo], done: Vec::new() };
+        intend(store, &writing)?;
+        Ok(writing)
+    });
+    let made = match made {
+        Ok(m) => m,
+        Err(e) => {
+            recover(store, db, key)?;
+            return Err(e.into());
+        }
+    };
+    let tracks = made.value.written[0].after.len();
+    finish(store, made.value, made.backup.clone().unwrap_or_default(), made.count)?;
+    Ok(CollectionWrite {
+        written: 1,
+        tracks,
+        waiting: all_staged(store)?.iter().filter(|s| s.db == db).count(),
+        count: made.backup.is_some().then_some(made.count),
+        backup: made.backup,
+        warnings,
+        ..Default::default()
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
 // Repair
 // ---------------------------------------------------------------------------------------------
 
-/// Making the tracks' `contentCue` lists agree with their `djmdCue` rows (see
-/// [`Edit::repair_cue_lists`]): rekordbox syncs and reads the lists, and scripts that wrote cue rows
-/// alone left them disagreeing.
+/// Making the tracks' `contentCue` lists the ones their `djmdCue` rows make (see
+/// [`Edit::repair_cue_lists`]). Lists rekordbox left stale are normal and harmless: rekordbox
+/// shows the rows. So it's only ever asked for, and can be undone.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct CollectionRepairPlan {
     pub db: PathBuf,
-    /// The tracks whose lists are rewritten, as `ID  Artist - Title`.
-    pub tracks: Vec<String>,
+    /// The tracks whose lists are rewritten, each with what changes in its list.
+    pub tracks: Vec<RepairTrack>,
     /// Tracks with cues and no list get one too.
     pub create_missing: bool,
+    /// Each track's rows and list as planned: a track changed since makes the plan stale.
+    #[serde(skip)]
+    read: Vec<CuesBefore>,
     #[serde(skip)]
     key: String,
 }
 
+/// A track a repair rewrites the list of.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct RepairTrack {
+    /// Its `djmdContent.ID`.
+    pub id: String,
+    /// `Artist - Title`.
+    pub name: String,
+    /// What changes in its list, cue by cue.
+    pub changes: Vec<String>,
+}
+
 /// Plan the repair of the collection at `db`.
 pub fn repair_plan(db: &Path, key: &str, create_missing: bool) -> Result<Planned<CollectionRepairPlan>> {
+    let db = &canonical(db);
     let ids = mw::cue_list_mismatches(db, key, create_missing)?;
-    let names = match ids.is_empty() {
-        true => Default::default(),
-        false => {
-            let c = masterdb::open(db, key)?;
-            let by_content: rustc_hash::FxHashMap<&str, u32> =
-                c.content_ids.iter().map(|(n, id)| (id.as_str(), *n)).collect();
-            ids.iter()
-                .map(|id| {
-                    let name = by_content.get(id.as_str()).and_then(|n| c.library.track(*n)).map(|t| t.display_name());
-                    format!("{id}  {}", name.unwrap_or_default())
-                })
-                .collect::<Vec<_>>()
+    let mut tracks = Vec::new();
+    let mut read = Vec::new();
+    if !ids.is_empty() {
+        let c = masterdb::open(db, key)?;
+        let by_content: FxHashMap<&str, u32> = c.content_ids.iter().map(|(n, id)| (id.as_str(), *n)).collect();
+        read = mw::cue_rows_at(db, key, &ids.iter().map(String::as_str).collect::<Vec<_>>())?;
+        for b in &read {
+            let name = by_content.get(b.track_id.as_str()).and_then(|n| c.library.track(*n)).map(|t| t.display_name());
+            let changes = list_changes(&b.rows, b.content_cue.as_ref());
+            tracks.push(RepairTrack { id: b.track_id.clone(), name: name.unwrap_or_default(), changes });
         }
-    };
-    let noop = names.is_empty();
-    let line = format!("rewrite the cue lists (contentCue) of {} track(s) from their cue rows", names.len());
-    let plan = CollectionRepairPlan { db: db.to_path_buf(), tracks: names, create_missing, key: key.to_string() };
+    }
+    let noop = tracks.is_empty();
+    let line = format!(
+        "rewrite the cue lists (contentCue) of {} track(s) from their cue rows (rekordbox shows the rows, so \
+         lists it left stale are harmless; `collection undo` puts these back)",
+        tracks.len()
+    );
+    let plan = CollectionRepairPlan { db: db.to_path_buf(), tracks, create_missing, read, key: key.to_string() };
     Ok(Planned::new("collection.repair", plan, ()).line(line).noop(noop).touches(Touched::path(db, true, Vec::new())))
 }
 
@@ -525,39 +998,71 @@ impl Operation for CollectionRepairPlan {
     type Request = ();
     type Report = CollectionWrite;
 
-    /// Written now or not at all: refused while rekordbox or its agent runs.
-    fn apply(planned: &Planned<Self>, store: Option<&Store>, _: &Ctx<'_>) -> Result<CollectionWrite> {
+    /// Written now or not at all: refused while rekordbox or its agent runs, and stale when a
+    /// listed track's rows or list changed since the plan.
+    fn apply(planned: &Planned<Self>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
         let p = &planned.plan;
+        let (db, key) = (p.db.as_path(), p.key.as_str());
         let store = store_for(store)?;
-        let _lock = lock(&store)?;
-        let w = mw::write(&target(&store, &p.db, &p.key), |e| e.repair_cue_lists(p.create_missing))?;
-        let mut written = all_written(&store)?;
-        written.push(Written {
-            id: uuid::Uuid::new_v4().to_string(),
-            at: Utc::now(),
-            db: p.db.clone(),
-            what: format!("repair the cue lists of {} track(s)", w.value.len()),
-            backup: w.backup.clone().unwrap_or_default(),
-            count: w.count,
-            before: w.value.clone(),
-            after: Vec::new(),
-            undoes: None,
-            undone: false,
-            repair: true,
+        let _lock = lock(&store, ctx)?;
+        recover(&store, db, key)?;
+        let target = target(&store, db, key);
+        if let Some(why) = wait_for(&target) {
+            return Err(loclib_rekordbox_db::Error::Refused(why).into());
+        }
+        let ids: Vec<&str> = p.read.iter().map(|b| b.track_id.as_str()).collect();
+        if mw::cue_rows_at(db, key, &ids)? != p.read {
+            return Err(Error::stale("rekordbox's collection", "changed"));
+        }
+        let made = mw::write(&target, |e| {
+            let before = e.repair_cue_lists_of(&ids)?;
+            let after = ids.iter().map(|id| e.cues_before(id)).collect::<DbResult<Vec<_>>>()?;
+            let what = format!("repair the cue lists of {} track(s)", ids.len());
+            let mut repair = Written::new(&uuid::Uuid::new_v4().to_string(), db, what, before, after);
+            repair.repair = true;
+            let writing = Writing { at: Utc::now(), db: db.to_path_buf(), written: vec![repair], done: Vec::new() };
+            intend(&store, &writing)?;
+            Ok(writing)
         });
-        remember(&store, written)?;
-        prune_backups(&store);
-        Ok(CollectionWrite { written: w.value.len(), count: Some(w.count), backup: w.backup, ..Default::default() })
+        let made = match made {
+            Ok(m) => m,
+            Err(e) => {
+                recover(&store, db, key)?;
+                return Err(e.into());
+            }
+        };
+        finish(&store, made.value, made.backup.clone().unwrap_or_default(), made.count)?;
+        Ok(CollectionWrite {
+            written: 1,
+            tracks: ids.len(),
+            count: made.backup.is_some().then_some(made.count),
+            backup: made.backup,
+            ..Default::default()
+        })
     }
 }
 
-/// Plan writing what's waiting for the collection at `db` now.
+// ---------------------------------------------------------------------------------------------
+// Writing what waits
+// ---------------------------------------------------------------------------------------------
+
+/// Plan writing what's waiting for the collection at `db` now: every edit it writes, and each
+/// track it would hold back as `master.db` is now.
 pub fn apply_staged_plan(store: &Store, db: &Path, key: &str) -> Result<Planned<CollectionFlushPlan>> {
-    let waiting: Vec<String> = staged(store, db)?.iter().map(|s| s.change.describe()).collect();
-    let noop = waiting.is_empty();
-    let plan = CollectionFlushPlan { db: db.to_path_buf(), edits: waiting.clone(), key: key.to_string() };
-    Ok(Planned::new("collection.apply", plan, ()).summary(waiting).noop(noop).touches(Touched::path(
-        db,
+    let db = canonical(db);
+    let id = key_id(key);
+    let mut mine: Vec<Staged> = staged(store, &db)?.into_iter().filter(|s| s.key == id).collect();
+    hold_back_now(&db, key, &mut mine)?;
+    let edits: Vec<String> = mine.iter().map(|s| s.edit.describe()).collect();
+    let held = held_lines(&mine, &db);
+    let noop = mine.iter().all(|s| s.edit.tracks.iter().all(|t| t.held.is_some()));
+    let mut summary: Vec<String> =
+        mine.iter().map(|s| format!("{} (made {})", s.edit.describe(), s.at.format("%Y-%m-%d %H:%M"))).collect();
+    summary.extend(held.iter().map(|h| format!("not written: {h}")));
+    let ids = mine.into_iter().map(|s| s.id).collect();
+    let plan = CollectionFlushPlan { db: db.clone(), edits, held, ids, key: key.to_string() };
+    Ok(Planned::new("collection.apply", plan, ()).summary(summary).noop(noop).touches(Touched::path(
+        &db,
         true,
         Vec::new(),
     )))
@@ -569,6 +1074,11 @@ pub struct CollectionFlushPlan {
     pub db: PathBuf,
     /// The edits waiting, oldest first.
     pub edits: Vec<String>,
+    /// Each track it holds back, and why (see [`CollectionWrite::held`]).
+    pub held: Vec<String>,
+    /// The edits' ids: another made or dropped since makes the plan stale.
+    #[serde(skip)]
+    ids: Vec<String>,
     #[serde(skip)]
     key: String,
 }
@@ -578,7 +1088,8 @@ impl Operation for CollectionFlushPlan {
     type Report = CollectionWrite;
 
     fn apply(planned: &Planned<Self>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
-        flush(&store_for(store)?, &planned.plan.db, &planned.plan.key, ctx)
+        let p = &planned.plan;
+        write_waiting(&store_for(store)?, &p.db, &p.key, Expect::These(&p.ids), ctx)
     }
 }
 

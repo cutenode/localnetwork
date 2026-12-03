@@ -381,7 +381,8 @@ pub fn collection_export_apply(
 
 /// The collection `req` names, and its key, to write.
 fn collection_target(req: &CollectionRef) -> Result<(PathBuf, String)> {
-    Ok((collection_path(req.db.as_deref())?, masterdb::resolve_key(req.key.as_deref())))
+    let db = collection_write::canonical(&collection_path(req.db.as_deref())?);
+    Ok((db, masterdb::resolve_key(req.key.as_deref())))
 }
 
 /// Plan making the collection's cue lists (`contentCue`) agree with its cue rows (see
@@ -410,4 +411,19 @@ pub fn collection_undo_plan(
 ) -> Result<Planned<collection_write::CollectionUndoPlan>> {
     let (db, key) = collection_target(req)?;
     collection_write::undo_plan(store, &db, &key)
+}
+
+/// The cue edits waiting for the collection, held ones too (see [`collection_write::staged`]).
+pub fn collection_staged(store: &Store, req: &CollectionRef) -> Result<Vec<collection_write::Staged>> {
+    let (db, _) = collection_target(req)?;
+    collection_write::staged(store, &db)
+}
+
+/// Drop the cue edit waiting for the collection whose id is `id`, or starts with it: what it was.
+pub fn collection_drop(store: &Store, req: &CollectionRef, id: &str, ctx: &Ctx<'_>) -> Result<String> {
+    let (db, _) = collection_target(req)?;
+    match collection_write::drop_staged(store, &db, id, ctx)? {
+        Some(dropped) => Ok(dropped.edit.describe()),
+        None => Err(Error::NotFound(format!("a cue edit {id} waiting for rekordbox's collection"))),
+    }
 }

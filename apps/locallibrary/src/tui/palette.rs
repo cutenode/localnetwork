@@ -400,6 +400,8 @@ impl App {
             | Act::SmartApply
             | Act::Run(_) => writes(self.action_drive().is_some()),
             Act::Undo => writes(self.undo_drive().is_some()),
+            Act::WriteCollection => writes(self.collection_db.is_some())
+                .or(need(self.collection_writes.waiting == 0, "no cue edits are waiting for rekordbox's collection")),
             Act::SmartNew => library.or(need(self.query.trim().is_empty(), &search_first())),
             Act::Actions
             | Act::Search

@@ -5336,17 +5336,21 @@ export type CueReport = {
 
 /** What came of writing the collection. */
 export type CollectionWrite = {
-  /** Edits written now. */
+  /** Edits written now, whole or in part (see `held`). */
   written: number;
-  /** Edits still waiting to be written. */
+  /** Tracks whose cues were written now. */
+  tracks: number;
+  /** Edits still waiting to be written, held ones included. */
   waiting: number;
   /** Why they're waiting. */
   why?: string | null;
+  /** Each track held back and not written, as `edit on track: why`. */
+  held?: string[];
   /** `localUpdateCount` before and after the write. */
   count?: [number, number] | null;
   /** The backup taken right before it. */
   backup?: string | null;
-  /** Edits (or tracks of them) passed over: they no longer applied. */
+  /** Tracks an undo left as they are. */
   warnings?: string[];
 };
 

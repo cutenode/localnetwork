@@ -314,6 +314,9 @@ pub fn run(args: CuesArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     }
     if !out.json {
         render_plan(&plan);
+        for also in plan.summary.iter().filter(|l| l.starts_with("also written with it")) {
+            warn(also);
+        }
         crate::output::clones(&plan);
         // What a plugin's guard says, say.
         crate::output::more_warnings(&plan, &plan.plan.warnings);
@@ -446,13 +449,13 @@ fn render_report(r: &CueReport, drive: &str) {
         match w.written {
             0 => warn(format!(
                 "waiting: {} edit(s) of rekordbox's collection are kept in the store and written once rekordbox and \
-                 its agent have quit (the player writes them, or `locallibrary collection apply`){}",
+                 its agent have quit (W in the player, or `locallibrary collection apply`){}",
                 w.waiting,
                 w.why.as_deref().map(|y| format!("\n  {y}")).unwrap_or_default()
             )),
-            n => ok(format!("wrote {n} edit(s) to rekordbox's collection")),
+            n => ok(format!("wrote {n} edit(s) to rekordbox's collection, on {} track(s)", w.tracks)),
         }
-        for x in &w.warnings {
+        for x in w.held.iter().chain(&w.warnings) {
             warn(x);
         }
         if let Some(b) = &w.backup {
