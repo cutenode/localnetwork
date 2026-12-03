@@ -257,7 +257,7 @@ flowchart LR
   Small -- "/projects/[slug]/epk" --> B["308 to its press kits"]
   Small -- "/epk/[did]/[rkey] and its photos" --> C["Finds the press kit, 308 to<br/>its page, or 404"]
   Small -- "/sets/[did]/[rkey]/chapters.json" --> D["The set's tracklist as<br/>Podcasting 2.0 chapters, or 404<br/>(410 once deleted) while the<br/>DJ's account isn't active"]
-  Small -- "/api/actors" --> E["Bluesky's typeahead, kept<br/>10 minutes in memory"]
+  Small -- "/api/actors" --> E["tern's typeahead, kept<br/>10 minutes in memory"]
   Small -- "/healthz" --> F["200, with HappyView<br/>and backup status"]
   Small -- "/for/djs" --> G["An example listing with the directory's<br/>totals, the next shows and the<br/>month's charts, streamed"]
 ```
