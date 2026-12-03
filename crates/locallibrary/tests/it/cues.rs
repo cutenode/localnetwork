@@ -201,10 +201,12 @@ fn copies_cues_between_tracks() {
     assert_eq!(plan.tracks[0].after.len(), 2);
     apply(&root, &[2], CueOp::Copy { from });
     let (one, two) = (listed(&root, 1), listed(&root, 2));
+    // On the same beats of the target's own grid, and as long in beats.
     let strip = |l: &[locallibrary::cue_edit::CueInfo]| -> Vec<_> {
-        l.iter().map(|c| (c.hot_cue.clone(), c.start_ms, c.end_ms, c.name.clone(), c.loop_beats.clone())).collect()
+        l.iter().map(|c| (c.hot_cue.clone(), c.beat, c.name.clone(), c.loop_beats.clone())).collect()
     };
     assert_eq!(strip(&two), strip(&one));
+    assert_eq!(strip(&two)[0].1, Some(33), "{two:?}");
     // Copying more than one source is refused.
     let both = TrackSelector { ids: vec![1, 2], ..Default::default() };
     assert!(api::cues_plan(&edit(&root, &[2], CueOp::Copy { from: both }), &Ctx::silent()).is_err());
@@ -314,8 +316,11 @@ fn onelibrary_rows_follow_and_keep_their_ids() {
     common::sqlcipher_reads(&root);
     // Copying onto the other track gives it rows too.
     apply(&root, &[2], CueOp::Copy { from: TrackSelector { ids: vec![1], ..Default::default() } });
+    // On track 2's own beats: hot cue F on its beat 65, as on track 1.
     let rows = plus_rows(&root, "Demo Track 2");
-    assert_eq!(rows.iter().map(|r| (r.1, r.2)).collect::<Vec<_>>(), [(0, 45_000_000), (7, 30_025_000)]);
+    assert_eq!(rows.iter().map(|r| r.1).collect::<Vec<_>>(), [0, 7]);
+    let f = listed(&root, 2).into_iter().find(|c| c.hot_cue.as_deref() == Some("F")).unwrap();
+    assert_eq!((f.beat, i64::from(f.start_ms) * 1000), (Some(65), rows[1].2));
 
     // Undo it all, newest edit first: both databases and every analysis file are as they were.
     let mut d = Device::open(&root).unwrap();

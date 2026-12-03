@@ -1016,6 +1016,50 @@ fn the_apply_plan_says_what_it_holds_back_and_goes_stale() {
     assert!(matches!(e, Error::StalePlan(_)), "{e}");
 }
 
+/// A copy lands on the same beats of the target's own grid, as another file of the same recording
+/// starts elsewhere (Paparazzi's two files, first downbeats 147 ms apart); by time, said, where a
+/// track has no grid.
+#[test]
+fn a_copy_lands_on_the_same_beats_of_the_targets_grid() {
+    let f = writable();
+    f.exec("UPDATE djmdContent SET AnalysisDataPath = '/PIONEER/USBANLZ/P016/00000001/ANLZ0000.DAT' WHERE ID = '205356547';");
+    let lib = Lib::new(&f);
+    lib.analysed();
+    let share = lib.db.parent().unwrap().join("share/PIONEER/USBANLZ/P016");
+    let dat = std::fs::read(share.join("0000875E/ANLZ0000.DAT")).unwrap();
+    let beats = crate::anlz::beat_grid(&dat).unwrap();
+    let later: Vec<_> = beats.iter().map(|b| loclib_model::analysis::Beat { time_ms: b.time_ms + 147, ..*b }).collect();
+    std::fs::create_dir_all(share.join("00000001")).unwrap();
+    std::fs::write(share.join("00000001/ANLZ0000.DAT"), loclib_anlz::write_beat_grid(&dat, &later).unwrap()).unwrap();
+
+    let copy = || CueOp::Copy { from: TrackSelector { ids: vec![TRACK], ..Default::default() } };
+    let plan = api::cues_plan(
+        &EditCues { tracks: TrackSelector { ids: vec![OTHER], ..Default::default() }, ..lib.edit(copy()) },
+        &Ctx::silent(),
+    )
+    .unwrap();
+    assert!(plan.warnings.is_empty(), "{:?}", plan.warnings);
+    plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    let starts: Vec<u32> = lib.cues_of(OTHER).iter().map(|c| c.1).collect();
+    let mut want: Vec<u32> = lib.cues_of(TRACK).iter().map(|c| c.1 + 147).collect();
+    want.sort();
+    let mut got = starts.clone();
+    got.sort();
+    assert_eq!(got, want);
+
+    // Onto a track with no grid: by time, and said.
+    let plan = api::cues_plan(
+        &EditCues { tracks: TrackSelector { ids: vec![4], ..Default::default() }, ..lib.edit(copy()) },
+        &Ctx::silent(),
+    )
+    .unwrap();
+    assert!(
+        plan.warnings.iter().any(|w| w.contains("copied by time, not by beat: it has no beat grid")),
+        "{:?}",
+        plan.warnings
+    );
+}
+
 /// A grid rekordbox analysed but that can't be read (damaged, or still downloading) is said, not
 /// taken for no grid: an edit by beat is refused, auto cues pass the track over saying why.
 #[test]

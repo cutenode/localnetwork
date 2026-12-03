@@ -176,18 +176,23 @@ fn grid_problem(collection: &Collection, track: &Track) -> Option<String> {
     Some(format!("{name}'s beat grid can't be read from {}: {why}", path.display()))
 }
 
-/// The cues `edit` leaves `track` with, from `cues`; `source`: a copy's track and its cues.
+/// The cues `edit` leaves `track` with, from `cues`; `source`: a copy's track and its cues. With
+/// what a copy should say ([`super::copy_note`]).
 fn after(
     collection: &Collection,
     track: &Track,
     cues: &[CueEntry],
     edit: &CueEdit,
     source: Option<(&Track, &[CueEntry])>,
-) -> Result<(Loaded, Vec<CueEntry>)> {
+) -> Result<(Loaded, Vec<CueEntry>, Option<String>)> {
     let l = loaded(collection, track, cues);
     let source = source.map(|(t, c)| loaded(collection, t, c));
     let drafts: Vec<Draft> = edited(track, &l, edit, source.as_ref())?;
-    Ok((l, drafts.iter().map(|d| entry(&d.cue)).collect()))
+    let note = match (edit, &source) {
+        (CueEdit::Copy { .. }, Some(s)) => super::copy_note(track, &l, s),
+        _ => None,
+    };
+    Ok((l, drafts.iter().map(|d| entry(&d.cue)).collect(), note))
 }
 
 fn content_id(collection: &Collection, id: u32) -> Result<String> {
@@ -250,7 +255,8 @@ pub(crate) fn plan(
             None => {}
         }
         let before = cues_of(id);
-        let (l, now) = match after(collection, t, &before, edit, source.as_ref().map(|(s, c)| (*s, c.as_slice()))) {
+        let (l, now, note) = match after(collection, t, &before, edit, source.as_ref().map(|(s, c)| (*s, c.as_slice())))
+        {
             Ok(r) => r,
             Err(e) if matches!(edit, CueEdit::Auto(_)) => {
                 warnings.push(e.to_string());
@@ -265,6 +271,7 @@ pub(crate) fn plan(
         if same(&before, &now) {
             continue;
         }
+        warnings.extend(note);
         let points: Vec<CuePoint> = now.iter().map(point).collect();
         tracks.push(TrackCueChange {
             track: t.into(),
