@@ -21,9 +21,13 @@ import type { Outcome } from './budgets.ts';
 // only costs a measurement, and one left out could reuse a stale one.
 const FILTERS = ['locallibrary_budgets', 'locallibrary_release', 'locallibrary_md', 'locallibrary_readmes', 'ci'];
 
-/** The key for a measurement named `name` of `commit` on the runner `runner` describes. */
-export function measurementKey(commit: string, name: string, runner: string): string {
-	const selects = FILTERS.map((filter) => selecting(filterPaths(filter)));
+/**
+ * `<name>-<sha256>` of every file of `commit` that one of `globs` selects (each a filter's list, as
+ * ci.yml's changes job reads it), by path, mode and blob, and of `runner`. ci.yml's pass markers are
+ * keyed with it too (tools/queue/passes.ts).
+ */
+export function inputsKey(name: string, commit: string, globs: string[][], runner: string): string {
+	const selects = globs.map(selecting);
 
 	// `<mode> <type> <object>\t<path>` for every file of the commit, NUL-separated.
 	const tree = execFileSync('git', ['ls-tree', '-r', '--full-tree', '-z', commit], {
@@ -41,8 +45,12 @@ export function measurementKey(commit: string, name: string, runner: string): st
 		.update([...read, '', runner].join('\n'))
 		.digest('hex');
 
-	return `measured-${name}-${hash}`;
+	return `${name}-${hash}`;
 }
+
+/** The key for a measurement named `name` of `commit` on the runner `runner` describes. */
+export const measurementKey = (commit: string, name: string, runner: string): string =>
+	inputsKey(`measured-${name}`, commit, FILTERS.map(filterPaths), runner);
 
 /** Runs `key <commit> <name> <runner-file>`. */
 export function run([command, ...args]: string[]): Outcome {
