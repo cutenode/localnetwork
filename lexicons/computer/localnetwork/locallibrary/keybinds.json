@@ -195,7 +195,8 @@
 						"keys.reset-all",
 						"keys.azerty",
 						"deck.delete-hot-cue",
-						"deck.set-hot-cue"
+						"deck.set-hot-cue",
+						"library.browse-menu"
 					]
 				},
 				"keys": {

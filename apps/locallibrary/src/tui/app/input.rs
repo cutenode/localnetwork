@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use crate::tui::browse::{self, NodeId};
+use crate::tui::browse::{self, Category, NodeId};
 use crate::tui::edits::Action;
 use crate::tui::keymap::{self, Act, dialogs};
 
@@ -349,6 +349,7 @@ impl App {
             Act::Visualiser => self.vis = self.vis.next(),
             Act::DeckLayout => self.toggle_player_mode(),
             Act::Browse => self.browsing = true,
+            Act::BrowseMenu => self.browse_menu(),
             Act::NextBands => self.next_bands(),
             Act::Bands(mode) => self.use_bands(mode),
             Act::KeyNotation(n) => self.use_notation(n),
@@ -512,9 +513,12 @@ impl App {
     }
 
     /// Esc: the view's own (closing the document, going back a pane, stopping an identification)
-    /// first; then staying when asked to quit after a write, leaving full screen, asking to stop
-    /// the job under way, hiding errors, clearing the search, closing the pane with focus, and
-    /// (pressed twice) the marks. Returns whether it closed anything.
+    /// first; then staying when asked to quit after a write, going back a level in the sidebar,
+    /// leaving player mode, leaving the pads, asking to stop the job under way, hiding errors,
+    /// clearing the search, closing the pane with focus, and (pressed twice) the marks. The
+    /// sidebar comes before player mode so esc steps back through Browse over the deck, and
+    /// before a job or an error so stepping back never asks to stop one. Returns whether it
+    /// closed anything.
     fn escape(&mut self) -> bool {
         if (self.view == View::Profile && crate::tui::profile::escape(self))
             || (self.view == View::Mixes && crate::tui::mix::escape(self))
@@ -527,6 +531,14 @@ impl App {
         } else if self.quit_after_write {
             self.quit_after_write = false;
             self.toast("staying: not quitting after the write", Level::Info);
+        } else if self.view == View::Library
+            && self.focus == Focus::Playlists
+            && !self.deck.pads
+            && self.picking.is_none()
+            && self.tree_up()
+        {
+            // Back up the sidebar: a category or the playlists to the menu, a folder to the one
+            // it's in.
         } else if self.view == View::Library && self.deck_layout {
             // Browse closes first; then player mode, back to the tab it was opened from.
             self.deck_layout = std::mem::take(&mut self.browsing);
@@ -748,20 +760,60 @@ impl App {
         }
     }
 
-    /// Enter in the tree: open a list, or open or close a folder.
+    /// Enter in the sidebar: show a list, or list what's in a folder, the playlists or a
+    /// category.
     fn open_playlist(&mut self) {
-        let Some(l) = &mut self.loaded else { return };
+        let Some(l) = &self.loaded else { return };
         let Some(node) = self.playlist_state.selected().and_then(|i| l.tree.get(i)) else { return };
         let id = node.id.clone();
         if node.folder {
-            l.toggle(&id);
-            // Browse groups by My Tag too: read them as it opens.
-            if id == NodeId::Browse {
-                self.read_my_tags();
-            }
+            self.open_level(&id);
             return;
         }
         self.show_list(id);
+    }
+
+    /// List what's in `id` in the sidebar, from its first row (the list shown when it's there).
+    pub(in crate::tui) fn open_level(&mut self, id: &NodeId) {
+        let Some(l) = &mut self.loaded else { return };
+        l.open(id);
+        let row = l.tree_position(&l.node).unwrap_or(0);
+        self.select_in_sidebar(row);
+        // Grouped by My Tag, they're read as it opens.
+        if *id == NodeId::Category(Category::MyTags) {
+            self.read_my_tags();
+        }
+    }
+
+    /// Esc in the sidebar: list what the one shown is in, on its row. False at the menu.
+    pub(in crate::tui) fn tree_up(&mut self) -> bool {
+        let Some(l) = &mut self.loaded else { return false };
+        let Some(was) = l.up() else { return false };
+        let row = l.tree_position(&was).unwrap_or(0);
+        self.select_in_sidebar(row);
+        true
+    }
+
+    /// Select row `row` of the sidebar just listed, from its top (none when it has no rows).
+    pub(in crate::tui) fn select_in_sidebar(&mut self, row: usize) {
+        let rows = self.loaded.as_ref().map_or(0, |l| l.tree.len());
+        self.playlist_state.select((rows > 0).then(|| row.min(rows - 1)));
+        *self.playlist_state.offset_mut() = 0;
+    }
+
+    /// Back to the menu the sidebar opens on (`:` browse, or clicking the sidebar's title), on
+    /// the row the list shown is under, with focus.
+    pub(in crate::tui) fn browse_menu(&mut self) {
+        if self.deck_showing() {
+            self.browsing = true;
+        } else if self.view != View::Library {
+            self.set_view(View::Library);
+        }
+        let Some(l) = &mut self.loaded else { return };
+        l.open(&NodeId::Browse);
+        let row = l.tree_position(&browse::menu_row(&l.node)).unwrap_or(0);
+        self.select_in_sidebar(row);
+        self.focus = Focus::Playlists;
     }
 
     /// Show the list `id` in the track list, from its top.

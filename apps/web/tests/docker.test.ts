@@ -128,3 +128,54 @@ it('runs scripts/db-backup.ts', async () => {
 
 	expect(output).toContain('Set BACKUP_S3_BUCKET');
 });
+
+// The image keys rate limits by X-Real-IP (the Dockerfile's ADDRESS_HEADER), the header Railway's edge sets. Every
+// request here also sends an X-Forwarded-For with two entries of its own, both new each time, so a limit keyed by
+// either entry would never run out.
+let spoofs = 0;
+
+const asCaller = async (realIp: string, path: string) => {
+	spoofs += 1;
+
+	const response = await fetch(`${APP}${path}`, {
+		redirect: 'manual',
+		headers: { 'x-real-ip': realIp, 'x-forwarded-for': `203.0.113.${spoofs % 250}, 192.0.2.${spoofs % 250}` }
+	});
+
+	return response.status;
+};
+
+// A profile address naming no account counts against the caller's profileMisses limit: 30, then one more every 20
+// seconds. `did:nope` isn't a DID, so it misses without the app looking anything up.
+const MISS = '/@did:nope';
+
+it('gives each caller behind the proxy its own limit, whatever X-Forwarded-For says', async () => {
+	// Requests until the first 429, so how many it takes doesn't depend on how fast they go.
+	const statuses: number[] = [];
+
+	while (statuses.at(-1) !== 429 && statuses.length < 100) statuses.push(await asCaller('198.51.100.10', MISS));
+
+	expect(statuses.at(-1)).toBe(429);
+	expect(await asCaller('198.51.100.11', MISS)).toBe(404);
+	// The same caller with new X-Forwarded-For entries: a request is given back only after 20 seconds, far longer
+	// than the one request between.
+	expect(await asCaller('198.51.100.10', MISS)).toBe(429);
+});
+
+// The app notes once per process which proxy headers agree with the key it chose. Every request asCaller makes
+// reads the same (X-Real-IP agrees, neither X-Forwarded-For entry does), so the note doesn't depend on which test's
+// request came first.
+it('notes that only X-Real-IP names the caller it keys by', async () => {
+	await asCaller('198.51.100.12', '/');
+
+	const noted = async () => {
+		const lines = (await docker('logs', NAME)).split('\n').filter((line) => line.startsWith('{'));
+
+		return lines
+			.map((line) => JSON.parse(line))
+			.filter((line) => line.clientAddress)
+			.map((line) => line.clientAddress);
+	};
+
+	await expect.poll(noted).toEqual([{ keyedBy: 'ipv4', sameAs: ['x-real-ip'], forwardedHops: 2 }]);
+});

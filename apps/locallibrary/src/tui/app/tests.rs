@@ -78,8 +78,16 @@ fn titles(app: &App) -> Vec<String> {
     app.visible.iter().map(|&i| l.library.tracks[i].title.clone()).collect()
 }
 
+/// Enter on `id` in the sidebar, listing the list it's in first (the menu for `Browse`).
 fn select_tree(app: &mut App, id: NodeId) {
-    let row = app.loaded.as_ref().unwrap().tree_position(&id).unwrap();
+    if id == NodeId::Browse {
+        return app.browse_menu();
+    }
+    let l = app.loaded.as_mut().unwrap();
+    if l.tree_position(&id).is_none() {
+        l.reveal(&id);
+    }
+    let row = l.tree_position(&id).unwrap();
     app.focus = Focus::Playlists;
     app.playlist_state.select(Some(row));
     key(app, KeyCode::Enter);
@@ -210,19 +218,19 @@ fn browses_the_sets_in_the_store() {
     assert!(l.tree_position(&NodeId::Category(Category::Sets)).is_none(), "no store, no Sets");
     assert!(app.toast.is_none(), "and nothing to say about it");
 
-    // The sets come in above the playlists: the tree's cursor stays where it was.
+    // The sets come in above History: the sidebar's cursor stays on it.
     save_sets(&app.store_root.clone(), &lib);
-    let folder = l.tree_position(&NodeId::Playlist(1));
-    app.playlist_state.select(folder);
+    let history = l.tree_position(&NodeId::Category(Category::History));
+    app.playlist_state.select(history);
     app.read_sets();
     read_sets(&mut app);
     let l = app.loaded.as_ref().unwrap();
-    assert_eq!(app.playlist_state.selected(), l.tree_position(&NodeId::Playlist(1)));
-    assert_ne!(app.playlist_state.selected(), folder);
+    assert_eq!(app.playlist_state.selected(), l.tree_position(&NodeId::Category(Category::History)));
+    assert_ne!(app.playlist_state.selected(), history);
 
     select_tree(&mut app, NodeId::Category(Category::Sets));
     let l = app.loaded.as_ref().unwrap();
-    let names: Vec<&str> = l.tree.iter().filter(|n| n.depth == 2).map(|n| n.name.as_str()).collect();
+    let names: Vec<&str> = l.tree.iter().map(|n| n.name.as_str()).collect();
     assert_eq!(
         names,
         ["2026-10-03 Friday at the Warehouse", "2026-09-12 Corsica Studios", "2026-08-01 Radio"],
@@ -356,11 +364,13 @@ fn quitting_waits_for_a_write_to_finish() {
 }
 
 /// `m` in the tree marks playlists and folders (to pack them, or for XML of them); they're
-/// ticked there and offered first when packing; esc twice clears them with the track marks.
+/// ticked there and offered first when packing; esc twice (at the sidebar's menu) clears them
+/// with the track marks.
 #[test]
 fn marks_playlists_in_the_tree() {
     let (mut app, _dir) = app_with(library());
     let row = |app: &App, id| app.loaded.as_ref().unwrap().tree_position(&NodeId::Playlist(id)).unwrap();
+    app.open_level(&NodeId::Playlists);
     app.focus = Focus::Playlists;
     app.playlist_state.select(Some(row(&app, 1)));
     press(&mut app, "m");
@@ -371,6 +381,9 @@ fn marks_playlists_in_the_tree() {
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no choice: {:?}", app.toast) };
     assert_eq!(p.items[0].label, "the marked playlists: Sets");
     press(&mut app, "\u{1b}");
+    // Esc goes back up to the menu first; then twice clears the marks.
+    press(&mut app, "\u{1b}");
+    assert_eq!((app.loaded.as_ref().unwrap().level.clone(), app.list_marks.len()), (NodeId::Browse, 1));
     press(&mut app, "\u{1b}\u{1b}");
     assert!(app.list_marks.is_empty());
 }
@@ -461,6 +474,27 @@ fn notices_unplugging_and_missing_files() {
     press(&mut app, "e");
     let Some(Modal::Menu(m)) = &app.modal else { panic!("no menu") };
     assert!(m.items.iter().find(|i| i.action == Action::RatingMenu).unwrap().unavailable.is_some());
+}
+
+/// On a drive with no missing files and no copies, the files check takes Problems out of the
+/// menu: the cursor that was on it stays on a row, the one above.
+#[test]
+fn the_files_check_keeps_the_sidebars_cursor_on_a_row() {
+    let mut lib = library();
+    lib.tracks.truncate(3);
+    let (mut app, _dir) = app_with(lib);
+    // Before the check, Problems isn't worked out: listed, with no count.
+    let l = app.loaded.as_mut().unwrap();
+    l.groups.remove(&Category::Problems);
+    l.rebuild_tree();
+    let last = l.tree.len() - 1;
+    assert_eq!(app.loaded.as_ref().unwrap().tree[last].id, NodeId::Category(Category::Problems));
+    app.playlist_state.select(Some(last));
+    let generation = app.loaded.as_ref().unwrap().generation;
+    app.handle_msg(Msg::Missing(generation, vec![false; 3]));
+    let l = app.loaded.as_ref().unwrap();
+    assert_eq!(l.tree.len(), last, "Problems left out");
+    assert_eq!(app.playlist_state.selected(), Some(last - 1), "on the row above it");
 }
 
 #[test]
@@ -1252,14 +1286,17 @@ fn a_big_library_stays_quick() {
     }
     let t = Instant::now();
     let l = app.loaded.as_mut().unwrap();
-    l.expanded.insert(NodeId::Browse);
-    l.expanded.extend(Category::ALL.map(NodeId::Category));
     let folders: Vec<NodeId> =
         l.library.playlists.iter().filter(|p| p.is_folder).map(|p| NodeId::Playlist(p.id)).collect();
-    l.expanded.extend(folders);
-    l.rebuild_tree();
+    let mut rows = 0;
+    for level in
+        [NodeId::Browse, NodeId::Playlists].into_iter().chain(Category::ALL.map(NodeId::Category)).chain(folders)
+    {
+        l.open(&level);
+        rows += l.tree.len();
+    }
     check("opening every folder and category", t);
-    assert!(app.loaded.as_ref().unwrap().tree.len() > 5_000);
+    assert!(rows > 5_000);
 
     for field in browse::SORT_FIELDS {
         let t = Instant::now();
@@ -2144,7 +2181,7 @@ fn clicks_select_play_sort_and_switch_views() {
     assert_eq!(selected_title(&app).as_deref(), Some("Tell You No Lie"), "still selected");
 
     point(&mut app, MouseEventKind::ScrollDown, "♫ All tracks");
-    assert_eq!((app.focus, app.playlist_state.selected()), (Focus::Playlists, Some(2)));
+    assert_eq!((app.focus, app.playlist_state.selected()), (Focus::Playlists, Some(3)));
     point(&mut app, MouseEventKind::ScrollUp, "Tell You No Lie");
     assert_eq!((app.focus, selected_title(&app).as_deref()), (Focus::Tracks, Some("Around the World")));
 
@@ -2161,7 +2198,7 @@ fn a_second_click_is_on_the_same_row() {
     let (mut app, _dir) = app_with(library());
     let info = Device::open(app.loaded.as_ref().unwrap().root()).unwrap().info();
     app.drives = (0..6).map(|i| DeviceInfo { name: Some(format!("D{i}")), ..info.clone() }).collect();
-    let sets = spot(&mut app, "Sets");
+    let sets = spot(&mut app, "Playlists");
     press(&mut app, "3");
     super::super::ui::screen(&mut app, 120, 30);
     app.drive_state.select(None);
@@ -2169,19 +2206,18 @@ fn a_second_click_is_on_the_same_row() {
     assert!(app.drive_row(&app.drive_rows()).is_some(), "a drive's row clicked");
     press(&mut app, "1");
     super::super::ui::screen(&mut app, 120, 30);
-    let tree = |app: &App| app.loaded.as_ref().unwrap().tree.len();
-    let rows = tree(&app);
+    let level = |app: &App| app.loaded.as_ref().unwrap().level.clone();
     quick_again(&mut app);
     mouse(&mut app, LEFT, sets);
     let l = app.loaded.as_ref().unwrap();
     let selected = app.playlist_state.selected().map(|i| l.tree[i].name.as_str());
-    assert_eq!((app.focus, selected), (Focus::Playlists, Some("Sets")));
-    assert_eq!(tree(&app), rows, "the folder left as it was");
+    assert_eq!((app.focus, selected), (Focus::Playlists, Some("Playlists")));
+    assert_eq!(level(&app), NodeId::Browse, "left as it was");
     quick_again(&mut app);
     mouse(&mut app, LEFT, sets);
-    assert_ne!(tree(&app), rows, "the folder opened or closed");
+    assert_eq!(level(&app), NodeId::Playlists, "opened");
     mouse(&mut app, LEFT, sets);
-    assert_ne!(tree(&app), rows, "a third click only selects");
+    assert_eq!(level(&app), NodeId::Playlists, "a third click only selects");
 }
 
 /// A right-click opens the actions menu on what's under the pointer. Its items, and the
@@ -2288,22 +2324,23 @@ fn the_search_box_moves_keeps_and_clears() {
     assert!(no_drive.visible.is_empty());
 }
 
-/// While a playlist is being picked in the tree, the mouse works only there: clicks and the
-/// wheel elsewhere don't take the focus, a double click opens a folder or picks a playlist,
-/// and enter on anything else says what to pick.
+/// While a playlist is being picked, the sidebar lists the playlists and the mouse works only
+/// there: clicks and the wheel elsewhere don't take the focus, its title takes it nowhere, and a
+/// double click opens a folder or picks a playlist.
 #[test]
 fn picking_a_playlist_with_the_mouse_stays_in_the_tree() {
     let (mut app, _dir) = app_with(library());
     press(&mut app, "ep");
     assert!(app.picking.is_some());
+    assert_eq!(app.loaded.as_ref().unwrap().level, NodeId::Playlists, "picked from the playlists");
     point(&mut app, LEFT, "Never Grow Old");
     point(&mut app, MouseEventKind::ScrollDown, "Never Grow Old");
     point(&mut app, LEFT, "Drives");
     assert_eq!((app.focus, app.view), (Focus::Playlists, View::Library));
-    assert_eq!(app.playlist_state.selected(), Some(2), "the wheel moved the tree");
+    assert_eq!(app.playlist_state.selected(), Some(0), "one row to move to");
+    point(&mut app, LEFT, "Pick a playlist");
+    assert_eq!(app.loaded.as_ref().unwrap().level, NodeId::Playlists, "still the playlists");
 
-    press(&mut app, "kk\n");
-    assert_eq!(last_message(&app), "pick a playlist (esc to cancel)");
     let sets = spot(&mut app, "Sets");
     mouse(&mut app, LEFT, sets);
     quick_again(&mut app);
@@ -3033,8 +3070,9 @@ fn paging_and_moving_between_panes() {
         .collect();
     assert_eq!(panes, [Focus::Playlists, Focus::Drives, Focus::Details, Focus::Crate, Focus::Tracks]);
     app.focus = Focus::Playlists;
+    let rows = app.loaded.as_ref().unwrap().tree.len();
     key(&mut app, KeyCode::PageDown);
-    assert_eq!(app.playlist_state.selected(), Some(2), "ten down, as far as the tree goes");
+    assert_eq!(app.playlist_state.selected(), Some(10.min(rows - 1)), "ten down, as far as the sidebar goes");
     // The crate's panel hidden while it has the focus: the focus goes back to the tracks.
     app.focus = Focus::Crate;
     press(&mut app, "t");
@@ -3051,6 +3089,7 @@ fn del_in_the_tree_and_saving_an_empty_crate() {
     press(&mut app, "\u{7f}");
     assert_eq!(last_message(&app), "select a playlist or folder");
     assert!(app.job.is_none());
+    app.open_level(&NodeId::Playlists);
     let sets = app.loaded.as_ref().unwrap().tree_position(&NodeId::Playlist(1));
     app.playlist_state.select(sets);
     press(&mut app, "\u{7f}");
@@ -4374,4 +4413,124 @@ fn a_collaboration_is_kept_together_or_split_from_the_menu() {
     app.run_action(Action::Collab, t);
     assert_eq!(names(&app), ["Daft Punk", "Floorplan"]);
     assert_eq!(last_message(&app), "Daft Punk & Floorplan counts for each artist");
+}
+
+/// A library like the Browse mockups': an artist's own tracks, a collaboration, a remix they
+/// made and one of theirs remixed, in a folder of playlists.
+fn mira_vale() -> Library {
+    let mut lib = library();
+    let mut more = |id, artist: &str, title: &str, key: &str, bpm| {
+        let mut t = track(id, artist, title);
+        (t.key, t.bpm, t.duration_secs) = (key.into(), bpm, 372);
+        lib.tracks.push(t);
+    };
+    more(10, "Mira Vale", "Glasswork", "8A", 124.0);
+    more(11, "Mira Vale", "Low Tide", "9A", 122.0);
+    more(12, "Mira Vale & Ossian", "Paper Moons", "7A", 125.0);
+    more(13, "Kestrel x Mira Vale", "Night Bus", "11B", 128.0);
+    more(14, "Juno Park", "Afterglow (Mira Vale Remix)", "8A", 124.0);
+    more(15, "Mira Vale", "Glasswork (Ossian Remix)", "8A", 127.0);
+    more(16, "Ossian", "Copperline", "5A", 124.0);
+    lib
+}
+
+/// The sidebar opens on the menu with All tracks shown; enter on a category lists its values and
+/// on a value shows its tracks, with the artist named where each credits them; esc in the sidebar
+/// goes back a step at a time to the menu, and `:` browse and a click on its title go straight
+/// there, on the row the list shown is under. The playlists open the same way, a folder at a time.
+#[test]
+fn the_sidebar_opens_on_browse_and_always_comes_back_to_it() {
+    let (mut app, _dir) = app_with(mira_vale());
+    let level = |app: &App| app.loaded.as_ref().unwrap().level.clone();
+    let row = |app: &App| {
+        let l = app.loaded.as_ref().unwrap();
+        app.playlist_state.selected().map(|i| l.tree[i].id.clone())
+    };
+    assert_eq!((level(&app), app.loaded.as_ref().unwrap().node.clone()), (NodeId::Browse, NodeId::All));
+    assert_eq!(row(&app), Some(NodeId::All), "All tracks selected");
+    app.focus = Focus::Playlists;
+    let s = super::super::ui::screen(&mut app, 140, 22);
+    for said in ["▸ Browse", "♫ All tracks", "▸ Playlists", "▸ Artist", "▸ Date added"] {
+        assert!(s.contains(said), "{said}:\n{s}");
+    }
+
+    select_tree(&mut app, NodeId::Category(Category::Artist));
+    assert_eq!((level(&app), app.focus), (NodeId::Category(Category::Artist), Focus::Playlists));
+    let mira = NodeId::Group(Category::Artist, "mira vale".into());
+    select_tree(&mut app, mira.clone());
+    assert_eq!(app.loaded.as_ref().unwrap().node, mira);
+    assert_eq!(app.visible.len(), 6, "own tracks, collaborations, a remix made and one remixed");
+    let s = super::super::ui::screen(&mut app, 140, 22);
+    assert!(s.contains("Artist ") && s.contains("Afterglow (Mira Vale Remix)"), "{s}");
+    // The name is drawn apart where it credits them: in the title of the remix they made.
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(140, 22)).unwrap();
+    terminal.draw(|f| super::super::ui::draw(f, &mut app)).unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let cells = |y: u16| (0..140).map(|x| buf[(x, y)].symbol().to_string()).collect::<Vec<_>>();
+    let line = (0..22).find(|&y| cells(y).concat().contains("Afterglow (")).unwrap();
+    let at = |word: &str| {
+        let row = cells(line);
+        (0..row.len()).find(|&x| row[x..].concat().starts_with(word)).unwrap() as u16
+    };
+    let (title, name) = (buf[(at("Afterglow"), line)].style(), buf[(at("Mira Vale Remix"), line)].style());
+    assert_ne!(title, name, "Mira Vale lit in the title");
+
+    // Esc in the artists: the menu, on Artist.
+    app.focus = Focus::Playlists;
+    key(&mut app, KeyCode::Esc);
+    assert_eq!((level(&app), row(&app)), (NodeId::Browse, Some(NodeId::Category(Category::Artist))));
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(level(&app), NodeId::Browse, "nothing above the menu: esc goes on to what it did");
+    assert_eq!(app.loaded.as_ref().unwrap().node, mira, "the list shown stays");
+
+    // A playlist, a folder down; `:` browse brings the menu back from anywhere.
+    select_tree(&mut app, NodeId::Playlists);
+    assert_eq!(level(&app), NodeId::Playlists);
+    select_tree(&mut app, NodeId::Playlist(1));
+    select_tree(&mut app, NodeId::Playlist(2));
+    assert_eq!((level(&app), app.focus), (NodeId::Playlist(1), Focus::Tracks));
+    app.set_view(View::Drives);
+    app.perform(Act::BrowseMenu, None);
+    assert_eq!((app.view, app.focus, level(&app)), (View::Library, Focus::Playlists, NodeId::Browse));
+    assert_eq!(row(&app), Some(NodeId::Playlists), "on the row the playlist is under");
+
+    // Over player mode, it opens Browse there.
+    app.deck_layout = true;
+    app.perform(Act::BrowseMenu, None);
+    assert!(app.browsing && !app.deck_showing(), "the sidebar over the deck");
+    app.deck_layout = false;
+    app.browsing = false;
+
+    // Into Sets again, then a click on the sidebar's title.
+    select_tree(&mut app, NodeId::Playlist(1));
+    super::super::ui::screen(&mut app, 140, 22);
+    let title = app.areas.playlists;
+    mouse(&mut app, LEFT, (title.x + 4, title.y));
+    assert_eq!(level(&app), NodeId::Browse);
+}
+
+/// A list remembered from before the sidebar opened on its menu (Browse › Artist › a value, a
+/// playlist in a folder) opens again in its place, with the sidebar listing what it's in.
+#[test]
+fn a_list_remembered_before_the_menu_opens_in_its_place() {
+    let key = NodeId::Group(Category::Key, "8A".into());
+    for (saved, level, row) in [
+        (SavedNode::Group { category: Category::Key, key: "8A".into() }, NodeId::Category(Category::Key), key),
+        (SavedNode::Playlist { path: "Sets/Friday".into() }, NodeId::Playlist(1), NodeId::Playlist(2)),
+        (SavedNode::Category { category: Category::Key }, NodeId::Browse, NodeId::All),
+        (SavedNode::Browse, NodeId::Browse, NodeId::All),
+    ] {
+        let json = serde_json::to_string(&saved).unwrap();
+        let read: SavedNode = serde_json::from_str(&json).unwrap();
+        let (mut app, _dir) = app_with(library());
+        let root = app.loaded.as_ref().unwrap().root().to_path_buf();
+        let lib = (*app.loaded.as_ref().unwrap().library).clone();
+        app.restore = Some((root.clone(), read));
+        let fresh = Loaded::prepare(Device::open(&root).unwrap(), lib);
+        app.loaded = None;
+        app.handle_msg(Msg::Library(app.load, root, Ok(Box::new(fresh))));
+        let l = app.loaded.as_ref().unwrap();
+        assert_eq!(l.level, level, "{json}");
+        assert_eq!(app.playlist_state.selected().map(|i| &l.tree[i].id), Some(&row), "{json}");
+    }
 }
