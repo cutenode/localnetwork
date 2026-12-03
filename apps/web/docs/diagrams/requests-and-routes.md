@@ -111,7 +111,7 @@ Source: [`src/hooks.server.ts`](../../src/hooks.server.ts), [`src/lib/server/htt
 
 ## Rate limits
 
-Every token bucket the app sets. They're held in memory, so a restart resets them.
+Every token bucket the app sets. They're held in memory, so a restart resets them. "Per address" is the X-Real-IP header Railway's edge sets (the Dockerfile's `ADDRESS_HEADER`), with an IPv6 address counted by its /64.
 
 ```mermaid
 flowchart LR
