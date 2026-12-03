@@ -291,14 +291,31 @@ it("offers Save on a DJ's page, but not on someone who doesn't DJ or on the DJ's
 			}).loadData<PageServerData>(load)
 		).saved;
 
+	await t.turnOn(FAN, 'promoter');
 	expect(await loadAs(await t.viewer(FAN))).toBeNull();
 	await maraDjs();
 	expect(await loadAs(await t.viewer(FAN))).toBe(false);
 	expect(await loadAs(await t.viewer(MARA))).toBeNull();
 });
 
+it("leaves Save off a DJ's page for someone who doesn't promote, and refuses their save", async () => {
+	await maraDjs();
+	const fan = await t.viewer(FAN);
+
+	const page = await routeEvent({
+		app: app(),
+		viewer: fan,
+		params: { handle: 'mara.test' },
+		url: '/@mara.test'
+	}).loadData<PageServerData>(load);
+
+	expect(page.saved).toBeNull();
+	expect(await post('save', fan)).toMatchObject({ data: { error: expect.stringContaining('Turn on I put on shows') } });
+});
+
 it('saves a DJ to the planner, and removes them again', async () => {
 	await maraDjs();
+	await t.turnOn(FAN, 'promoter');
 	const fan = await t.viewer(FAN);
 	const saved = async () => (await t.planner.saves(fan)).map((save) => save.project);
 

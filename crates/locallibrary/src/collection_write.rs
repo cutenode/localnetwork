@@ -175,7 +175,7 @@ pub(crate) fn store_for(store: Option<&Store>) -> Result<Store> {
 
 /// What a test says of rekordbox running, and its agent's log.
 #[cfg(test)]
-type TestTarget = (fn() -> Running, Option<PathBuf>);
+type TestTarget = (fn() -> Option<Running>, Option<PathBuf>);
 
 #[cfg(test)]
 thread_local! {
@@ -195,6 +195,7 @@ fn target(store: &Store, db: &Path, key: &str) -> Target {
         agent_log: here.and_then(|h| h.agent_log),
         work: None,
         running: masterdb::files::running_now,
+        version: masterdb::files::rekordbox_version,
     };
     #[cfg(test)]
     {
@@ -257,7 +258,7 @@ fn make(
             let mut out = Vec::new();
             for b in &w.before {
                 let left = w.after.iter().find(|(id, _)| *id == b.track_id).map(|(_, c)| c);
-                let now = e.cues(&b.track_id)?;
+                let now = e.cue_entries(&b.track_id)?;
                 if left.is_some_and(|l| *l != now) {
                     warnings.push(format!(
                         "undo: {what}: track {}'s cues changed since (in rekordbox?), so they're left as they are",
@@ -272,7 +273,7 @@ fn make(
     };
     let mut after = Vec::new();
     for b in &before {
-        after.push((b.track_id.clone(), e.cues(&b.track_id)?));
+        after.push((b.track_id.clone(), e.cue_entries(&b.track_id)?));
     }
     Ok(Made { before, after })
 }
@@ -289,7 +290,7 @@ pub fn flush(store: &Store, db: &Path, key: &str, ctx: &Ctx<'_>) -> Result<Colle
     ctx.check()?;
     let target = target(store, db, key);
     // rekordbox running is told before the collection is read, which takes a while.
-    let running = (target.running)();
+    let running = (target.running)().unwrap_or_default();
     if running.rekordbox || running.agent {
         let why = match running.rekordbox {
             true => loclib_rekordbox_db::Refusal::RekordboxRunning,
@@ -333,7 +334,7 @@ pub fn flush(store: &Store, db: &Path, key: &str, ctx: &Ctx<'_>) -> Result<Colle
             at: Utc::now(),
             db: db.to_path_buf(),
             what: s.change.describe(),
-            backup: w.backup.clone(),
+            backup: w.backup.clone().unwrap_or_default(),
             count: w.count,
             before: m.before,
             after: m.after,
@@ -352,7 +353,7 @@ pub fn flush(store: &Store, db: &Path, key: &str, ctx: &Ctx<'_>) -> Result<Colle
         waiting: all.iter().filter(|s| s.db == db).count(),
         why: None,
         count: Some(w.count),
-        backup: Some(w.backup),
+        backup: w.backup,
         warnings,
     })
 }
@@ -386,7 +387,7 @@ pub(crate) fn make_now(store: &Store, db: &Path, key: &str, change: Change, ctx:
     // An edit that would wait for rekordbox to quit is refused now if Cloud Library Sync is on:
     // the write would be refused then anyway, and the deck would show it as made meanwhile.
     let t = target(store, db, key);
-    let running = (t.running)();
+    let running = (t.running)().unwrap_or_default();
     if (running.rekordbox || running.agent)
         && let Some(why) = mw::sync_on_at(db, key, t.agent_log.as_deref())?
     {
@@ -536,7 +537,7 @@ impl Operation for CollectionRepairPlan {
             at: Utc::now(),
             db: p.db.clone(),
             what: format!("repair the cue lists of {} track(s)", w.value.len()),
-            backup: w.backup.clone(),
+            backup: w.backup.clone().unwrap_or_default(),
             count: w.count,
             before: w.value.clone(),
             after: Vec::new(),
@@ -546,12 +547,7 @@ impl Operation for CollectionRepairPlan {
         });
         remember(&store, written)?;
         prune_backups(&store);
-        Ok(CollectionWrite {
-            written: w.value.len(),
-            count: Some(w.count),
-            backup: Some(w.backup),
-            ..Default::default()
-        })
+        Ok(CollectionWrite { written: w.value.len(), count: Some(w.count), backup: w.backup, ..Default::default() })
     }
 }
 

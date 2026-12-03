@@ -37,7 +37,7 @@ Source: [`crates/locallibrary/src/device.rs`](../../../../crates/locallibrary/sr
 
 ## My Settings
 
-Where the settings profile comes from and where it goes.
+Where the settings profile comes from and where it goes. An export carries the player's keys too.
 
 ```mermaid
 flowchart TD
@@ -49,9 +49,11 @@ flowchart TD
     profile -->|"settings apply, refresh, provision"| patched["Patched into each drive's files,<br/>backed up first"]
     profile -->|"settings publish: base values"| record["The DJ account"]
     profile -->|"settings export"| out["One file, for another computer"]
+    keys[("keybinds.json<br/>the keys set in the player")] -->|"settings export"| out
+    file -->|"settings import FILE"| keys
 ```
 
-Source: [`crates/locallibrary/src/settings.rs`](../../../../crates/locallibrary/src/settings.rs), [`crates/locallibrary/src/settings/transfer.rs`](../../../../crates/locallibrary/src/settings/transfer.rs), [`crates/locallibrary/src/api.rs`](../../../../crates/locallibrary/src/api.rs), [`crates/locallibrary/src/api/publish.rs`](../../../../crates/locallibrary/src/api/publish.rs), [`crates/loclib-mysettings/src/lib.rs`](../../../../crates/loclib-mysettings/src/lib.rs)
+Source: [`crates/locallibrary/src/settings.rs`](../../../../crates/locallibrary/src/settings.rs), [`crates/locallibrary/src/settings/transfer.rs`](../../../../crates/locallibrary/src/settings/transfer.rs), [`crates/locallibrary/src/api.rs`](../../../../crates/locallibrary/src/api.rs), [`crates/locallibrary/src/api/publish.rs`](../../../../crates/locallibrary/src/api/publish.rs), [`crates/loclib-mysettings/src/lib.rs`](../../../../crates/loclib-mysettings/src/lib.rs), [`crates/locallibrary/src/keybinds.rs`](../../../../crates/locallibrary/src/keybinds.rs)
 
 ## Importing published settings
 
@@ -71,12 +73,12 @@ Source: [`crates/locallibrary/src/api/publish.rs`](../../../../crates/locallibra
 
 ## rekordbox's collection
 
-How `collection` reads `master.db` without touching it, `collection export` makes a library from it, and cue edits (from `cues ... collection`, `collection repair` and `collection undo`, or the player) go through the one write path (`masterdb::write`) over a fresh backup kept in the store, waiting there while rekordbox or its agent runs.
+How `collection` reads `master.db` without touching it, `collection export` makes a library from it, and cue edits (from `cues ... collection`, `collection repair` and `collection undo`, or the player) go through the one write path (`masterdb::write`) over a fresh backup kept in the store, waiting there while rekordbox or its agent runs. The same write path changes a track's analysis files beside it (`collection_analysis`, which nothing calls yet).
 
 ```mermaid
 flowchart TD
     find["LOCALLIBRARY_MASTERDB, else where rekordbox's<br/>settings say its library moved, else its own folder"] --> master
-    master[("master.db and its WAL")] --> copy["Copied to a temporary folder,<br/>decrypted, WAL replayed"]
+    master[("master.db and its WAL")] --> copy["Read into memory,<br/>decrypted, WAL replayed"]
     copy --> read["Opened read only"]
     read --> reads["collection info, tracks, playlists"]
     read --> diff["collection diff:<br/>what a drive lacks"]
@@ -99,9 +101,11 @@ flowchart TD
     swap --> master
     swap --> written[("Store: written.json,<br/>what each write replaced")]
     written -->|"undo: put back as a new change,<br/>a track changed since is left"| cue
+    edit -.->|"an analysis edit (collection_analysis)"| anlz["Each analysis file replaced is backed up beside the backup,<br/>its new bytes put beside it, its contentFile row given its MD5"]
+    anlz -->|"after master.db, if the old files haven't changed<br/>(listed beside master.db until they're in:<br/>the next write finishes any left)"| share["The track's ANLZ files in rekordbox's share folder"]
 ```
 
-Source: [`crates/loclib-rekordbox-db/src/masterdb.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb.rs), [`crates/loclib-rekordbox-db/src/masterdb/write.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb/write.rs), [`crates/locallibrary/src/collection_export.rs`](../../../../crates/locallibrary/src/collection_export.rs), [`crates/locallibrary/src/library_write.rs`](../../../../crates/locallibrary/src/library_write.rs), [`crates/locallibrary/src/collection_write.rs`](../../../../crates/locallibrary/src/collection_write.rs), [`crates/locallibrary/src/cue_edit/collection.rs`](../../../../crates/locallibrary/src/cue_edit/collection.rs), [`src/collection_cmd.rs`](../../src/collection_cmd.rs), [`src/tui/app/drives.rs`](../../src/tui/app/drives.rs), [`src/tui/app/collection_writes.rs`](../../src/tui/app/collection_writes.rs)
+Source: [`crates/loclib-rekordbox-db/src/masterdb.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb.rs), [`crates/loclib-rekordbox-db/src/masterdb/write.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb/write.rs), [`crates/loclib-rekordbox-db/src/masterdb/write/share.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb/write/share.rs), [`crates/locallibrary/src/collection_analysis.rs`](../../../../crates/locallibrary/src/collection_analysis.rs), [`crates/locallibrary/src/collection_export.rs`](../../../../crates/locallibrary/src/collection_export.rs), [`crates/locallibrary/src/library_write.rs`](../../../../crates/locallibrary/src/library_write.rs), [`crates/locallibrary/src/collection_write.rs`](../../../../crates/locallibrary/src/collection_write.rs), [`crates/locallibrary/src/cue_edit/collection.rs`](../../../../crates/locallibrary/src/cue_edit/collection.rs), [`src/collection_cmd.rs`](../../src/collection_cmd.rs), [`src/tui/app/drives.rs`](../../src/tui/app/drives.rs), [`src/tui/app/collection_writes.rs`](../../src/tui/app/collection_writes.rs)
 
 ## Exporting a collection
 
@@ -110,6 +114,9 @@ Source: [`crates/loclib-rekordbox-db/src/masterdb.rs`](../../../../crates/loclib
 ```mermaid
 flowchart TD
     source["master.db, or a plugin's source<br/>with the folders you --grant"] --> plan["Plan the files that differ, with how long it'll take.<br/>A library it holds from elsewhere is replaced only when asked"]
+    queue["The player's queue from master.db:<br/>one playlist of its tracks"] --> has{"Target has a library?"}
+    has -->|no| plan
+    has -->|"yes: exported to a folder here,<br/>then merged in (see merge)"| merged["Only the tracks it lacks copied,<br/>the rest of its library kept"]
     plan --> saved["Save what only the target has in the store"]
     saved --> backup["Back up what it replaces, not audio,<br/>if it holds a library. Mark it as being written"]
     backup --> copy["Copy what differs: library_write, as pack does"]

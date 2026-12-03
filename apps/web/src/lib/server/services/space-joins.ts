@@ -69,8 +69,9 @@ function expiry(days: number): string {
 /**
  * How people come into a performer's, party's or venue's space: an invite to their DID, an invite link, or a request
  * to join. The root writes each of them into the space, and none makes anyone a member until it's accepted or
- * approved, which adds the person and drops what brought them in, in one batch. An invite link's token is shown once
- * and only its hash is kept.
+ * approved, which adds the person and drops what brought them in, in one batch. Only a DJ comes into an act as its
+ * member (SharedSpaces checks their profile), so anyone else keeps their invite or request until they turn that on. An
+ * invite link's token is shown once and only its hash is kept.
  */
 export class SpaceJoins {
 	constructor(
@@ -276,7 +277,7 @@ export class SpaceJoins {
 			if (live.people.has(did)) throw new UserError("They're already in it");
 			const offer = this.offer(live, { role });
 
-			const person = await this.admit(live, did, {
+			const person = await this.admit(live, did, actor.did, {
 				role: offer.role,
 				capabilities: offer.capabilities,
 				hidden: request.data.hidden ?? false,
@@ -412,7 +413,7 @@ export class SpaceJoins {
 	/** The person joining as `viewer`, then the audit entry. */
 	private async join(live: LiveSpace, viewer: Viewer, admission: Admission): Promise<void> {
 		if (live.people.has(viewer.did)) throw new UserError("You're already in it");
-		const person = await this.admit(live, viewer.did, admission);
+		const person = await this.admit(live, viewer.did, viewer.did, admission);
 
 		await this.spaces.record(viewer, 'member', 'people.join', live.space, 'Joined', {
 			person: viewer.did,
@@ -424,10 +425,10 @@ export class SpaceJoins {
 	}
 
 	/**
-	 * Adds `subject` with what they were offered. Their invite and request to join, whichever they have, go in the same
-	 * batch, however they came in.
+	 * Adds `subject` with what they were offered, for `by` (them, or whoever let them in). Their invite and request to
+	 * join, whichever they have, go in the same batch, however they came in, and stay when they aren't let in.
 	 */
-	private async admit(live: LiveSpace, subject: string, admission: Admission): Promise<PersonRecord> {
+	private async admit(live: LiveSpace, subject: string, by: string, admission: Admission): Promise<PersonRecord> {
 		const now = nowIso();
 		const capabilities = capabilitiesIn(live.kind, admission.capabilities);
 		const person: PersonRecord = { ...admission, subject, capabilities, createdAt: now, updatedAt: now };
@@ -436,7 +437,7 @@ export class SpaceJoins {
 		for (const collection of [COLLECTION.invite, COLLECTION.joinRequest])
 			if (await this.stored(live, collection, subject)) writes.push({ action: 'delete', collection, rkey: subject });
 
-		await this.spaces.admit(live, person, writes);
+		await this.spaces.admit(live, person, writes, by);
 
 		return person;
 	}

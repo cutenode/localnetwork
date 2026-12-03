@@ -181,7 +181,8 @@ fn drift_lines(drift: &locallibrary::device::LibraryDrift, drive: &str) {
     say!(
         "    {}",
         dim(format!(
-            "give each what the other has: locallibrary convert \"{drive}\" --to onelibrary, then --to device-library"
+            "give each what the other has: {}, then --to device-library",
+            locallibrary::command_line::locallibrary(&["convert", drive, "--to", "onelibrary"])
         ))
     );
 }
@@ -721,7 +722,10 @@ pub fn merge_report(r: &MergeReport, target: &str) {
         say!("  and My Tags on {} track(s)", r.tagged_tracks);
     }
     if let Some(b) = &r.backup {
-        crate::output::hint(format!("undo with: locallibrary undo {target:?} (backup {b})"));
+        crate::output::hint(format!(
+            "undo with: {} (backup {b})",
+            locallibrary::command_line::locallibrary(&["undo", target])
+        ));
     }
 }
 
@@ -760,7 +764,10 @@ pub fn convert_report(r: &ConvertReport, drive: &str) {
         r.tracks, r.playlists, r.history_playlists, r.artwork
     ));
     if let Some(b) = &r.backup {
-        crate::output::hint(format!("undo with: locallibrary undo {drive:?} (backup {b})"));
+        crate::output::hint(format!(
+            "undo with: {} (backup {b})",
+            locallibrary::command_line::locallibrary(&["undo", drive])
+        ));
     }
 }
 
@@ -1071,8 +1078,9 @@ pub fn format_report(r: &FormatReport) {
             say!("  mounted at {}", m.display());
             let name = r.drive_name.clone().unwrap_or_else(|| m.display().to_string());
             crate::output::hint(format!(
-                "Next: `locallibrary provision {name:?} --like <your library>` makes it a copy of your library, \
-                     with the settings profile (or export to it from rekordbox)"
+                "Next: `{} --like <your library>` makes it a copy of your library, \
+                     with the settings profile (or export to it from rekordbox)",
+                locallibrary::command_line::locallibrary(&["provision", &name])
             ));
             crate::output::hint("Players show the Device Name set in rekordbox, not the volume label.");
         }

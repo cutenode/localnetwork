@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { path } from './fakes.ts';
+import { copied, path, repo } from './fakes.ts';
 import { verify } from './run.ts';
 import { WINDOWS_CLIPPY } from './tools.ts';
 
@@ -10,10 +10,15 @@ const dir = mkdtempSync(join(tmpdir(), 'verify-run-'));
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
+// A scratch folder for the passes, so each run starts from none. Each test that gets past the tool
+// check runs in a small repository of its own, so the run snapshots that and not this one.
+process.env.VERIFY_PASSES = join(dir, 'passes');
+
 const marker = join(dir, 'ran');
 
 describe('verify', () => {
 	it('runs every step past a failure, and names the failure with its time', () => {
+		repo();
 		const { lines, ok } = verify('demo', new Map([['demo', ['exit 3', `echo > "${marker}"`]]]));
 
 		expect(ok).toBe(false);
@@ -24,6 +29,8 @@ describe('verify', () => {
 	});
 
 	it('passes when every step does', () => {
+		repo();
+
 		expect(verify('demo', new Map([['demo', ['exit 0']]]))).toEqual({
 			lines: ['', 'demo: every step passed', expect.stringMatching(/^ {2}passed +\d+\.\ds {2}exit 0$/)],
 			ok: true
@@ -41,12 +48,16 @@ describe('verify', () => {
 	});
 
 	it('runs the steps with the environment the tool check saw', () => {
+		repo();
+
 		expect(
 			verify('demo', new Map([['demo', ['test "$VERIFY_RUN" = given']]]), { ...process.env, VERIFY_RUN: 'given' }).ok
 		).toBe(true);
 	});
 
 	it('skips a step that would skip anyway, and says what that leaves unchecked', () => {
+		// With the files the tool check reads CI's pins from.
+		repo(copied('.github/workflows/locallibrary-ci.yml', 'dist-workspace.toml'));
 		const env = path({ cargo: '', dist: '', rustup: '', sqlcipher: '' });
 		const { lines, ok } = verify('verify:rust', new Map([['verify:rust', [WINDOWS_CLIPPY, 'exit 0']]]), env);
 

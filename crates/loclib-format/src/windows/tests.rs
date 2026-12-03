@@ -283,12 +283,19 @@ fn prop_only_drive_roots_have_a_letter(tc: TestCase) {
 /// A PowerShell single-quoted string reads back as exactly the text quoted, whatever it holds.
 #[hegel::test(test_cases = 300)]
 fn prop_powershell_quoting_reads_back(tc: TestCase) {
-    let s = tc.draw(hegel::one_of!(gs::text().max_size(20), gs::text().alphabet("a'’ $`\"").max_size(10)));
+    let s = tc.draw(hegel::one_of!(gs::text().max_size(20), gs::text().alphabet("a'‘’‚‛ $`\"").max_size(10)));
     let q = quote(&s);
-    let inner = q.strip_prefix('\'').and_then(|q| q.strip_suffix('\'')).unwrap();
-    // Inside, a quote only ever comes doubled.
-    assert!(inner.split("''").all(|part| !part.contains('\'')), "{q}");
-    assert_eq!(inner.replace("''", "'"), s);
+    assert!(q.starts_with('\'') && q.ends_with('\''), "{q}");
+    assert_eq!(crate::test_util::powershell_words(&q), [s]);
+}
+
+/// Words are read as PowerShell reads them: bare, in double quotes, or in single quotes with a
+/// quote of any kind doubled in them.
+#[test]
+fn powershell_words_are_read_bare_and_in_either_quotes() {
+    let line = "locallibrary undo E:\\DJ \"My DNA\" 'DJ''s $USB' 'DJ\u{2019}\u{2019}s 100%' ''";
+    let words = ["locallibrary", "undo", "E:\\DJ", "My DNA", "DJ's $USB", "DJ\u{2019}s 100%", ""];
+    assert_eq!(crate::test_util::powershell_words(line), words);
 }
 
 /// Scripts reach PowerShell as base64 of UTF-16LE, with progress output silenced first.

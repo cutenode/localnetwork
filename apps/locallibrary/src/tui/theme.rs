@@ -23,6 +23,8 @@ use ratatui::text::Span;
 use ratatui::widgets::BorderType;
 
 use self::fit::{DARK_PAGE, Fit, LIGHT_PAGE, MARK, legible, resolve};
+#[cfg(all(test, unix))]
+pub use self::tier::TERMINAL_VARS;
 pub use self::tier::Tier;
 use self::tier::{ansi16, from_env, xterm256};
 use super::icons;
@@ -376,6 +378,15 @@ static CURRENT: AtomicUsize = AtomicUsize::new(0);
 /// colour search there is happens here, once.
 static FITTED: [OnceLock<Vec<Theme>>; 3] = [const { OnceLock::new() }; 3];
 
+/// What a line's styles come from: the theme, its mode (dark, light, no colours) and the terminal's
+/// colours. What's kept drawn (see [`super::keymap::effective::memo`]) is drawn again when one
+/// changes. Nothing kept draws an icon, so the icons aren't part of it.
+pub type Look = (*const Theme, Mode, Tier);
+
+pub fn look() -> Look {
+    (std::ptr::from_ref(current()), mode(), tier())
+}
+
 /// The theme the player draws in, fitted to the terminal: every colour of its chrome, its waveforms
 /// and the shared ones.
 pub fn current() -> &'static Theme {
@@ -495,7 +506,7 @@ pub fn colour_dot(c: TrackColor) -> Span<'static> {
     }
 }
 
-/// A key hint, e.g. the `Q` in "Q quit".
+/// A key hint, e.g. the `q` in "q play next".
 pub fn key() -> Style {
     bold(current().accent)
 }

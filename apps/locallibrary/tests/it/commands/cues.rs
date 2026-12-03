@@ -24,7 +24,7 @@ fn cues_are_set_renamed_recoloured_and_deleted() {
     assert!(err.contains("not confirmed"), "{err}");
     let out = env.ok(&[&["--yes"], &named[..]].concat());
     assert!(out.contains("updated the cues of 1 track(s) (2 analysis file(s))"), "{out}");
-    assert!(out.contains(&format!("undo with: locallibrary undo {d:?}")), "{out}");
+    assert!(out.contains(&format!("undo with: locallibrary undo {}", locallibrary::command_line::word(d))), "{out}");
     let out = env.ok(&[&["--yes"], &named[..]].concat());
     assert!(out.contains("nothing to change"), "{out}");
 

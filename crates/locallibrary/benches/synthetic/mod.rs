@@ -3,9 +3,12 @@
 //! rows and covers shared the way a real collection shares artists, albums and genres, and
 //! playlists in folders.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
 
+use locallibrary::anlz::AnalysisFolder;
 use locallibrary::device::Device;
 use locallibrary::{Library, api, artwork, paths, pdb};
 use rekordbox_pdb::{NewTrack, PdbEditor};
@@ -19,6 +22,7 @@ pub fn track(i: usize) -> NewTrack {
     let artist = format!("Artist {}", i / 8);
     let album = format!("Album {}", i / 12);
     let title = format!("Track {i} (Original Mix)");
+    let path = path_of(i);
     NewTrack {
         artist: Some(artist.clone()),
         album: Some(album.clone()),
@@ -26,7 +30,7 @@ pub fn track(i: usize) -> NewTrack {
         key: Some(KEYS[i % KEYS.len()].into()),
         label: Some(format!("Label {}", i % 150)),
         comment: if i.is_multiple_of(3) { format!("comment for track {i}") } else { String::new() },
-        analyze_path: format!("/PIONEER/USBANLZ/P{:03X}/{:08X}/ANLZ0000.DAT", i % 0x100, i),
+        analyze_path: analysis_of(i),
         date_added: format!("20{:02}-{:02}-{:02}", 15 + i % 10, 1 + i % 12, 1 + i % 28),
         tempo: 11_000 + (i as u32 * 37) % 3_000,
         duration: 180 + (i % 240) as u16,
@@ -37,8 +41,31 @@ pub fn track(i: usize) -> NewTrack {
         file_size: 9_000_000 + i as u32,
         rating: (i % 6) as u8,
         play_count: (i % 7) as u16,
-        ..NewTrack::new(title.clone(), format!("/Contents/{artist}/{album}/{title}.mp3"))
+        ..NewTrack::new(title.clone(), path)
     }
+}
+
+/// Track `i`'s audio file.
+fn path_of(i: usize) -> String {
+    format!("/Contents/Artist {}/Album {}/Track {i} (Original Mix).mp3", i / 8, i / 12)
+}
+
+/// Where rekordbox puts track `i`'s analysis: the folder for its file, its files numbered past those
+/// of the collection's earlier tracks whose paths hash to that folder, as rekordbox numbers a second
+/// track's `ANLZ0001`. Two tracks sharing one `.DAT` would have scans racing over it, so what they
+/// allocate would change from run to run. Each track's number is worked out once.
+fn analysis_of(i: usize) -> String {
+    /// Each track's number, and each folder's next.
+    type Numbers = (Vec<u16>, HashMap<AnalysisFolder, u16>);
+    static NUMBERS: LazyLock<Mutex<Numbers>> = LazyLock::new(Mutex::default);
+    let mut guard = NUMBERS.lock().unwrap();
+    let (numbers, next) = &mut *guard;
+    while numbers.len() <= i {
+        let n = next.entry(AnalysisFolder::of(&path_of(numbers.len()))).or_default();
+        numbers.push(*n);
+        *n += 1;
+    }
+    format!("/{}/ANLZ{:04}.DAT", AnalysisFolder::of(&path_of(i)), numbers[i])
 }
 
 /// The cover of the album of track `i` (see [`track`]).
@@ -93,7 +120,7 @@ pub fn drive(name: &str, first: usize, count: usize) -> Device {
 
 /// [`drive`], kept in `dir`.
 pub fn drive_in(dir: &Path, name: &str, first: usize, count: usize) -> Device {
-    let root = dir.join(format!("bench-drives/v2/{name}-{first}-{count}"));
+    let root = dir.join(format!("bench-drives/v4/{name}-{first}-{count}"));
     let built = root.with_extension("built");
     if !built.exists() {
         let _ = fs::remove_dir_all(&root);

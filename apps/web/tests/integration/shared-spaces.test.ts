@@ -28,6 +28,9 @@ describe('shared spaces on a real atproto spaces network', () => {
 			// A listing points at a public page, so none is written while the pages are off.
 			flags: 'spacePages=on'
 		});
+
+		// Members of an act are DJs: Ada starts it, and Bobo and Cyan join it.
+		for (const dj of ['ada', 'bobo', 'cyan']) await net.turnOn(dj, 'performer');
 		space = await net.app.sharedSpaces.create(await net.viewer('ada'), 'performer');
 	});
 	afterAll(async () => {

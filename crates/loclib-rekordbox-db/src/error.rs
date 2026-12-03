@@ -59,6 +59,53 @@ pub enum Error {
     /// A write of rekordbox's collection that wasn't made, and why; `master.db` is as it was.
     #[error("{0}")]
     Refused(Refusal),
+
+    /// Renaming the new collection over `master.db` failed. `master.db` is most likely as it was,
+    /// but on a drive that removes a file before renaming over it, it can be gone: the new
+    /// collection and the backup of the old one are both kept.
+    #[error(
+        "{} couldn't be replaced ({source}): check it's still there. The edited collection is kept at {}, and the \
+         backup from before at {}", master_db.display(), new.display(), backup.display()
+    )]
+    SwapFailed {
+        /// The `master.db`.
+        master_db: PathBuf,
+        /// The new collection, beside it.
+        new: PathBuf,
+        /// The backup of `master.db` from right before.
+        backup: PathBuf,
+        /// What the system said.
+        source: io::Error,
+    },
+
+    /// The edit was written, but rekordbox or its agent started (or wrote beside `master.db`) as it
+    /// was swapped in, so rekordbox may have the old collection open: the backup from right before.
+    #[error(
+        "the edit was written, but rekordbox started as it was: quit rekordbox without saving changes and check its \
+         collection (the backup from before is {})", .0.display()
+    )]
+    OpenedDuringSwap(PathBuf),
+
+    /// `master.db` was written, but analysis files it now lists anew couldn't be renamed in: their
+    /// new bytes are kept beside them (`.locallibrary-new`), listed beside `master.db`, and the
+    /// next write puts them in first. Both backups are kept too.
+    #[error(
+        "the collection was written, but {} of its analysis files couldn't be put in place ({source}): their new \
+         bytes are kept beside them, and the next write puts them in. To take the write back instead, restore {} \
+         and the files in {}", pending.len(), backup.display(), share_backup.display()
+    )]
+    PartlyWritten {
+        /// The backup of `master.db` from right before.
+        backup: PathBuf,
+        /// The backups of the analysis files the write replaced.
+        share_backup: PathBuf,
+        /// The analysis files still to be renamed in.
+        pending: Vec<PathBuf>,
+        /// `localUpdateCount` before the write, and after, as [`crate::masterdb::write::Written`] has it.
+        count: (i64, i64),
+        /// What the system said renaming the first of them.
+        source: io::Error,
+    },
 }
 
 /// Why a write of rekordbox's collection (`master.db`) wasn't made. Nothing was written.
@@ -98,17 +145,21 @@ pub enum Refusal {
     #[error("master.db changed while the edit was being made (did rekordbox start?), so it wasn't written")]
     Changed,
 
+    /// Another write of the same collection is being made.
+    #[error("another write of rekordbox's collection is being made")]
+    Busy,
+
     /// Anything else that makes writing unsafe: what it is.
     #[error("{0}, so it wasn't written")]
     Odd(String),
 }
 
 impl Refusal {
-    /// Whether the write can be made later as it is, once rekordbox and its agent have quit: they
-    /// were running, or the file changed underneath. An edit refused so is worth keeping (staged)
-    /// and trying again.
+    /// Whether the write can be made later as it is, once rekordbox and its agent have quit (or
+    /// another write is done): they were running, the file changed underneath, or another write
+    /// was being made. An edit refused so is worth keeping (staged) and trying again.
     pub fn waits(&self) -> bool {
-        matches!(self, Refusal::RekordboxRunning | Refusal::AgentRunning | Refusal::Changed)
+        matches!(self, Refusal::RekordboxRunning | Refusal::AgentRunning | Refusal::Changed | Refusal::Busy)
     }
 }
 

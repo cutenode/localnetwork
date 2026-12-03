@@ -1,4 +1,5 @@
 import { type AccountStatus, AccountStatuses } from '../atproto/account-status';
+import type { JsonRecord } from '../atproto/repo-client';
 import { parseSpaceUri, rootSpaces } from '../atproto/spaces';
 import { AuditLog } from '../audit/log';
 import { ensureRootSpaces } from '../bootstrap';
@@ -43,7 +44,9 @@ import { SupportService } from '../services/supports';
 import { TracklistService } from '../services/tracklists';
 import { VerificationService } from '../services/verifications';
 import type { SpaceKind } from '#lib/capabilities.ts';
+import { COLLECTION } from '#lib/nsid.ts';
 import type { Viewer } from '#lib/types.ts';
+import type { Section } from '../forms/profile';
 import { FakeNetwork } from './fakes';
 import { FakeHappyView } from './happyview';
 
@@ -141,7 +144,6 @@ export async function createTestServices(
 	const projects = new ProjectService(core, directory);
 	const staff = new StaffService(core);
 	const flags = new FlagService(core, staff, options.flagOverrides);
-	const planner = new PlannerService(core);
 	const projectAdmin = new ProjectAdmin(core, projects);
 	const tracklists = new TracklistService(core);
 	const supports = new SupportService(directory, core, silentLogger);
@@ -157,8 +159,9 @@ export async function createTestServices(
 	const epkViews = new EpkViews(core, epks, 90);
 	const shows = new ShowService(core, projects, directory, indexedRepo, 0);
 	const profiles = new ProfileService(core, indexedRepo);
+	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
-	const bookings = new BookingService(core, new BookingPerformers(core, projects, profiles, djListings));
+	const bookings = new BookingService(core, new BookingPerformers(core, projects, profiles, djListings), profiles);
 	const performers = new PerformerSearch(core, directory, projects, profiles);
 	const follows = new FollowService(core, directory, 0);
 
@@ -176,7 +179,7 @@ export async function createTestServices(
 		...options.listingSources
 	});
 
-	const sharedSpaces = new SharedSpaces(core, listings);
+	const sharedSpaces = new SharedSpaces(core, listings, profiles);
 	const performerRegistry = new PerformerService(core, sharedSpaces, projects);
 	const projectMigration = new ProjectMigration(core, projects, epks, shows, follows, performerRegistry);
 	const spaceJoins = new SpaceJoins(core, sharedSpaces, new RateLimiter(30, 30 / 60));
@@ -213,6 +216,27 @@ export async function createTestServices(
 			isStaff: roles.length > 0,
 			spacesCapable: capable.has(did)
 		};
+	};
+
+	/**
+	 * Turns `sections` on in `did`'s profile, written to their repo as the profile form would, making one with only a
+	 * name when they have none: only a DJ joins an act as its member, and only a promoter sends inquiries or plans.
+	 */
+	const turnOn = async (did: string, ...sections: Section[]) => {
+		const now = new Date().toISOString();
+
+		const record: JsonRecord = net.records.get(`${did}|${COLLECTION.profile}|self`)?.value ?? {
+			$type: COLLECTION.profile,
+			basics: { name: did },
+			createdAt: now,
+			updatedAt: now
+		};
+
+		const turnedOn = Object.fromEntries(sections.map((section) => [section, record[section] ?? {}]));
+
+		await net
+			.client(did)
+			.putRecord({ collection: COLLECTION.profile, rkey: 'self', record: { ...record, ...turnedOn } });
 	};
 
 	return {
@@ -257,6 +281,7 @@ export async function createTestServices(
 		rsvps,
 		parties,
 		viewer,
+		turnOn,
 		capable,
 		spaces
 	};

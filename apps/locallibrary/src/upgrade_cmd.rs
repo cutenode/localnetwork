@@ -27,7 +27,11 @@ pub fn run(drive: String, options: UpgradeOptions, dry_run: bool, out: Output, c
     let report = plan.apply(None, ctx)?;
     Ok(out.applied(&plan, &report, Outcome::Applied, || {
         output::ok(format!("upgraded {} track(s)", plan.upgrades.len()));
-        output::hint(format!("Undo with `locallibrary undo {drive:?}`; `locallibrary edits replay` makes it again after rekordbox exports."));
+        let (undo, replay) = (
+            locallibrary::command_line::locallibrary(&["undo", &drive]),
+            locallibrary::command_line::locallibrary(&["refresh", &drive]),
+        );
+        output::hint(format!("Undo with `{undo}`; `{replay}` makes it again after rekordbox exports."));
     }))
 }
 

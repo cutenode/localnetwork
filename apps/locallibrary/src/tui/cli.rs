@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use locallibrary::Store;
 use locallibrary::api::{self, DriveRef};
 use locallibrary::check::Level as FindingLevel;
+use locallibrary::command_line::word;
 use locallibrary::doctor::{DoctorOptions, DoctorReport, Problem, Section};
 use locallibrary::format::Verdict;
 use locallibrary::op::bytes;
@@ -186,20 +187,14 @@ fn home(typed: &str) -> PathBuf {
 /// `command` as a line to paste: `DRIVE` the drive at `root` (`<drive>` with none), and the store
 /// named when it isn't the one the command line uses by default.
 pub fn command_line(command: &str, root: Option<&Path>, store: &Path) -> String {
-    let drive = root.map_or_else(|| "<drive>".to_string(), |r| quoted(&r.display().to_string()));
+    let drive = root.map_or_else(|| "<drive>".to_string(), |r| word(&r.display().to_string()));
     let store = match store == Store::default_root() {
         true => String::new(),
-        false => format!(" --store {}", quoted(&store.display().to_string())),
+        false => format!(" --store {}", word(&store.display().to_string())),
     };
     let words: Vec<String> =
         command.split(' ').map(|w| if w == "DRIVE" { drive.clone() } else { w.to_string() }).collect();
     format!("locallibrary{store} {}", words.join(" "))
-}
-
-/// `s` as a shell reads it back: in single quotes unless it's only letters, digits and `/._-+:@%,`.
-pub fn quoted(s: &str) -> String {
-    let plain = !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+:@%,".contains(c));
-    if plain { s.to_string() } else { format!("'{}'", s.replace('\'', r"'\''")) }
 }
 
 /// Up to [`LISTED`] lines of `items`, then how many more.
@@ -245,7 +240,7 @@ pub fn doctor_lines(r: &DoctorReport, by_sound: bool) -> Vec<(Tone, String)> {
                     false => "    replace them from the commands (:): replace duplicates".into(),
                     true => format!(
                         "    locallibrary track dedupe {} --by-sound replaces them",
-                        quoted(&r.root.display().to_string())
+                        word(&r.root.display().to_string())
                     ),
                 },
             ));

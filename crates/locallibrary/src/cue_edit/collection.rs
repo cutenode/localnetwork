@@ -271,7 +271,7 @@ pub(crate) fn apply_in(
     let made = edit_of(collection, &edit.change, edit.from.as_deref());
     let source = match &edit.from {
         Some(from) => match track(from) {
-            Some(t) => Some((t, e.cues(from)?)),
+            Some(t) => Some((t, e.cue_entries(from)?)),
             None => None,
         },
         None => None,
@@ -281,7 +281,7 @@ pub(crate) fn apply_in(
         let attempt = (|| -> Result<Option<CuesBefore>> {
             let edit = made.as_ref().map_err(|e| Error::invalid(e.to_string()))?;
             let track = track(&t.id).ok_or_else(|| Error::NotFound(format!("{} in rekordbox's collection", t.name)))?;
-            let now = e.cues(&t.id)?;
+            let now = e.cue_entries(&t.id)?;
             let (_, cues) = after(collection, track, &now, edit, source.as_ref().map(|(s, c)| (*s, c.as_slice())))?;
             if same(&now, &cues) {
                 return Ok(None);

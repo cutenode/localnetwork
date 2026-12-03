@@ -7,6 +7,11 @@ export default defineConfig({
 		// Its own module cache, so this run and the apps' runs don't share the workspace root's.
 		fsModuleCachePath: resolve(import.meta.dirname, 'node_modules/.vitest-tools-cache'),
 		include: ['tools/**/*.test.ts'],
+		// Many of these tests start git and other tools in scratch repositories, and more workers than
+		// this only contend. Five runs each of `pnpm test:tools` on a 15-core Mac took 22.6 to 29.8 s at
+		// 2 workers, 15.6 to 19.4 s at 4, and 22.0 to 38.6 s at 6 with one timeout, as the default
+		// count had too (LOC-1177).
+		maxWorkers: 4,
 		coverage: {
 			provider: 'v8',
 			reporter: ['text', 'json-summary', 'lcov'],

@@ -13,8 +13,8 @@ thread_local! {
     static RUNNING: AtomicBool = const { AtomicBool::new(false) };
 }
 
-fn running() -> Running {
-    Running { rekordbox: RUNNING.with(|r| r.load(Ordering::Relaxed)), agent: false }
+fn running() -> Option<Running> {
+    Some(Running { rekordbox: RUNNING.with(|r| r.load(Ordering::Relaxed)), agent: false })
 }
 
 /// A collection (`f`'s, encrypted, in WAL mode as rekordbox keeps it) and a store, in temporary
@@ -35,7 +35,11 @@ impl Lib {
         let db = rekordbox.join("master.db");
         std::fs::write(&db, codec(DEFAULT_KEY).encrypt(&bytes).unwrap()).unwrap();
         let log = dir.path().join("log.log");
-        std::fs::write(&log, "[261126T012213.828-0600] I/sync mode: null => standalone\n").unwrap();
+        std::fs::write(
+            &log,
+            "  rekordboxAgent/3.1.4 (darwin_arm64; 27.0.0)\n[261126T012213.828-0600] I/sync mode: null => standalone\n",
+        )
+        .unwrap();
         let store = Store::open_or_init(dir.path().join("store")).unwrap();
         TEST_TARGET.with(|t| *t.borrow_mut() = Some((running, Some(log))));
         RUNNING.with(|r| r.store(false, Ordering::Relaxed));
@@ -198,7 +202,11 @@ fn cloud_library_sync_refuses_and_keeps_nothing() {
 fn cloud_library_sync_refuses_an_edit_that_would_wait_too() {
     let lib = Lib::new(&writable());
     let log = lib.db.parent().unwrap().parent().unwrap().join("log.log");
-    std::fs::write(&log, "[261126T012213.828-0600] I/sync mode: standalone => cloud\n").unwrap();
+    std::fs::write(
+        &log,
+        "  rekordboxAgent/3.1.4 (darwin_arm64; 27.0.0)\n[261126T012213.828-0600] I/sync mode: standalone => cloud\n",
+    )
+    .unwrap();
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
     let set = SetCue {
         hot_cue: Some(HotCue(2)),
@@ -280,7 +288,7 @@ impl Lib {
 /// while it runs, `localUpdateCount` only rises, what's written once rekordbox quits is what the
 /// player showed meanwhile, and undoing every edit puts every cue back as it was.
 /// Each case writes a few encrypted copies, so they're few.
-#[hegel::test(test_cases = 6, suppress_health_check = [hegel::HealthCheck::TooSlow])]
+#[hegel::test(test_cases = 6)]
 fn prop_collection_cue_edits_land_as_shown_and_undo_puts_them_back(tc: hegel::TestCase) {
     use crate::cue_edit::{AutoCues, CueRef, CueStyle, UpdateCue};
     use hegel::generators as gs;
@@ -506,13 +514,13 @@ fn edits_wait_for_the_agent_and_for_a_rekordbox_that_starts_meanwhile() {
     thread_local! {
         static LOOKS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     }
-    fn agent() -> Running {
-        Running { rekordbox: false, agent: true }
+    fn agent() -> Option<Running> {
+        Some(Running { rekordbox: false, agent: true })
     }
     /// rekordbox starts after the first look.
-    fn starts() -> Running {
+    fn starts() -> Option<Running> {
         let n = LOOKS.with(|l| l.replace(l.get() + 1));
-        Running { rekordbox: n > 0, agent: false }
+        Some(Running { rekordbox: n > 0, agent: false })
     }
 
     let lib = Lib::new(&writable());

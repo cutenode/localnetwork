@@ -23,6 +23,7 @@ describe('HeldRecords', () => {
 
 	beforeEach(async () => {
 		f = await pressKitServices();
+		await f.t.turnOn(NO_SPACES, 'promoter');
 	});
 	afterEach(async () => {
 		await f.t.audit.idle();

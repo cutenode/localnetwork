@@ -254,7 +254,8 @@ impl Plugins {
                 let req = RunCheck { check: check.name.clone(), context };
                 slot.call_with(method::RUN_CHECK, &req, store, ctx, &|_| {}, |answer, _, _| slot.found(check, answer))
             });
-            let item = |(finding, fix)| CheckItem { drive: device.name(), finding, fix };
+            let item =
+                |(finding, fix)| CheckItem { drive: device.name(), root: device.root().to_path_buf(), finding, fix };
             match slot.ran(check, timeout, ran)? {
                 Ok(found) => items.extend(found.into_iter().map(item)),
                 Err(why) => items.push(item((Finding::new(Level::Warning, slot.named(check), why), None))),

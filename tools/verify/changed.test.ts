@@ -1,27 +1,40 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { EVERY_CHANGE, changedFiles, picks, verifyChanged } from './changed.ts';
-import { steps } from './run.ts';
+import { changedFiles, picks, verifyChanged } from './changed.ts';
+import { copied, repo as checkout } from './fakes.ts';
+import { DRIFT, EVERY_CHANGE, steps } from './scripts.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'verify-changed-'));
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+// A scratch folder for the passes, so each run starts from none.
+process.env.VERIFY_PASSES = join(dir, 'passes');
 
 const commands = (files: string[]) => picks(files).map(({ command }) => command);
 
 // The root verify's own steps, as steps.json lists them.
 const root = (steps.get('verify') ?? []).filter((step) => !step.startsWith('pnpm -r '));
 
+// What CI checks of every pull request, after the repo checks.
+const COMMITLINT = 'pnpm exec commitlint --from origin/main --to HEAD --verbose';
+
+const everyChange = ['pnpm verify:repo', DRIFT, COMMITLINT];
+
 describe('picks', () => {
-	it("picks the website's checks for a change to it, the root's own, and the repo checks CI runs on every change", () => {
+	it("picks the website's checks for a change to it, the root's own, and the checks CI runs on every change", () => {
 		expect(picks(['apps/web/src/lib/x.ts'])).toEqual([
 			{ command: 'pnpm -C apps/web verify', file: 'apps/web/src/lib/x.ts' },
-			...root.map((command) => ({ command, file: 'apps/web/src/lib/x.ts' })),
-			{ command: 'pnpm verify:repo', file: 'apps/web/src/lib/x.ts' }
+			...[...root, ...everyChange].map((command) => ({ command, file: 'apps/web/src/lib/x.ts' }))
 		]);
+	});
+
+	it("picks npm-advisories.yml's checks for a change to the lockfile", () => {
+		expect(commands(['pnpm-lock.yaml'])).toEqual(expect.arrayContaining(['pnpm audit --prod', 'pnpm dedupe --check']));
+		expect(commands(['apps/web/src/lib/x.ts'])).not.toContain('pnpm audit --prod');
 	});
 
 	it("runs the root verify's own steps, not its `pnpm -r`, for what the repo checks' filter takes", () => {
@@ -31,24 +44,24 @@ describe('picks', () => {
 	});
 
 	it('picks verify:rust for a change to a crate', () => {
-		expect(commands(['crates/loclib-model/src/lib.rs'])).toEqual([...root, 'pnpm verify:rust', 'pnpm verify:repo']);
+		expect(commands(['crates/loclib-model/src/lib.rs'])).toEqual([...root, 'pnpm verify:rust', ...everyChange]);
 	});
 
 	it("picks verify:rust for the Markdown and config its jobs read: a crate's README, the docs its tests read, dist's config", () => {
-		expect(commands(['crates/loclib-model/README.md'])).toEqual(['pnpm verify:rust', 'pnpm verify:repo']);
+		expect(commands(['crates/loclib-model/README.md'])).toEqual(['pnpm verify:rust', ...everyChange]);
 		expect(commands(['apps/locallibrary/docs/plugins.md'])).toContain('pnpm verify:rust');
-		expect(commands(['dist-workspace.toml'])).toEqual([...root, 'pnpm verify:rust', 'pnpm verify:repo']);
+		expect(commands(['dist-workspace.toml'])).toEqual([...root, 'pnpm verify:rust', ...everyChange]);
 	});
 
-	it('picks only the repo checks for Markdown no tool reads', () => {
-		expect(commands(['docs/notes.md'])).toEqual(['pnpm verify:repo']);
+	it('picks only the checks of every change for Markdown no tool reads', () => {
+		expect(commands(['docs/notes.md'])).toEqual(everyChange);
 	});
 
 	it('names the first file that picked each script', () => {
 		expect(picks(['docs/a.md', 'packages/atstore/src/x.ts', 'packages/atstore/src/y.ts'])).toEqual([
 			{ command: 'pnpm -C packages/atstore verify', file: 'packages/atstore/src/x.ts' },
 			...root.map((command) => ({ command, file: 'packages/atstore/src/x.ts' })),
-			{ command: 'pnpm verify:repo', file: 'docs/a.md' }
+			...everyChange.map((command) => ({ command, file: 'docs/a.md' }))
 		]);
 	});
 });
@@ -99,13 +112,17 @@ describe('verifyChanged', () => {
 	const marker = join(dir, 'ran');
 
 	it('runs only the scripts the changes picked, and says what picked them', () => {
+		// In a small repository with the filters that pick the scripts, so the run snapshots that and not
+		// this one.
+		checkout(copied('.github/workflows/ci.yml'));
+
 		const scripts = {
 			'exit 1': ['web'],
 			[`echo > "${marker}"`]: ['localtoolbox'],
 			'exit 0': [EVERY_CHANGE]
 		};
 
-		const { lines, ok } = verifyChanged({ files: ['apps/localtoolbox/src/x.ts'] }, scripts);
+		const { lines, ok } = verifyChanged({ files: ['apps/localtoolbox/src/x.ts'] }, undefined, scripts);
 
 		expect(ok).toBe(true);
 		expect(existsSync(marker)).toBe(true);
@@ -114,6 +131,25 @@ describe('verifyChanged', () => {
 			'exit 0: picked by apps/localtoolbox/src/x.ts'
 		]);
 		expect(lines).toContain('verify:changed: every step passed');
+	});
+
+	// A drift check that keeps what it was started with.
+	const drift = (into: string) =>
+		checkout({
+			...copied('.github/workflows/ci.yml'),
+			'tools/readmes/cli.ts': `require('node:fs').writeFileSync(${JSON.stringify(into)}, JSON.stringify(process.argv.slice(2)));\n`
+		});
+
+	it.each([
+		['body.md', ['drift', 'origin/main', 'body.md']],
+		[undefined, ['drift', 'origin/main']]
+	])("gives the diagrams' check the body %s", (body, args) => {
+		const into = join(dir, `drift-${body}.json`);
+
+		drift(into);
+
+		expect(verifyChanged({ files: ['docs/a.md'] }, body, { [DRIFT]: [EVERY_CHANGE] }).ok).toBe(true);
+		expect(JSON.parse(readFileSync(into, 'utf8'))).toEqual(args);
 	});
 
 	it('runs nothing when nothing changed', () => {

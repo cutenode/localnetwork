@@ -143,14 +143,16 @@ Source: [`src/lib/server/services/held-records.ts`](../../src/lib/server/service
 
 ## People in shared spaces
 
-How people join a performer, party or venue space. `SpaceJoins` and the self-service parts of `SharedSpaces` exist without pages; today only the staff console adds, changes and removes people, and an approved venue claim adds the venue's owner. Starting a party at `/party/new` adds its creator as host; no page starts an act yet (`createAct` has no caller).
+How people join a performer, party or venue space. `SpaceJoins` and the self-service parts of `SharedSpaces` exist without pages; today only the staff console adds, changes and removes people, and an approved venue claim adds the venue's owner. Starting a party at `/party/new` adds its creator as host; no page starts an act yet (`createAct` has no caller). Whichever way someone comes in, they become a performer space's member only when their own profile has I play out as a DJ on; otherwise they're told to turn it on, and their invite or request stays.
 
 ```mermaid
 flowchart TD
-  Staff["Staff, at /admin/spaces"] --> Person["people.person, written by the root"]
-  Invite["Invite to an account, 30 days"] -- "accepted" --> Person
-  Link["Invite link, 7 days, token hashed,<br/>never people.manage"] -- "opened" --> Person
-  Ask["Request to join"] -- "people.manage approves" --> Person
+  Staff["Staff, at /admin/spaces"] --> DJ{"Becoming a performer space's member<br/>without I play out as a DJ on?"}
+  Invite["Invite to an account, 30 days"] -- "accepted" --> DJ
+  Link["Invite link, 7 days, token hashed,<br/>never people.manage"] -- "opened" --> DJ
+  Ask["Request to join"] -- "people.manage approves" --> DJ
+  DJ -- "yes" --> Refused["Not added: told to turn it on"]
+  DJ -- "no" --> Person["people.person, written by the root"]
   Person --> Members["Members follow people:<br/>everyone reads, writers write"]
   Person --> Listing["Public listing refreshed"]
   Person --> Audit["Audit people.*"]

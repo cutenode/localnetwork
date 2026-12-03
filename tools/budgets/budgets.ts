@@ -8,6 +8,8 @@
 //       queue group holds) and the raises <raises-file> declares for it; with no <raises-file>, none
 //   node tools/budgets/cli.ts baseline <sha> <filter> <artifact> <dir>
 //       see baseline.ts
+//   node tools/budgets/cli.ts key <commit> <name> <runner-file>
+//       see key.ts
 //   node tools/budgets/cli.ts noise <job> <dir> <dir>...
 //       fails on a metric whose measurements of one commit, one per <dir>, spread over half its
 //       allowance, which then can't tell a change from noise
@@ -53,6 +55,18 @@ export type Row = {
 
 const BUDGETS = 'benchmarks/budgets';
 
+/**
+ * The raise to suggest for `metric`'s growth `over` what's allowed. A release binary moves by a few
+ * hundred bytes with most changes to main, so an exact raise would fail again after the next merge of
+ * main: the size areas round up to a whole 16 KiB. Every other metric, a frame's allocated bytes
+ * among them, keeps its exact amount.
+ */
+const suggested = (metric: string, over: number) => {
+	const step = metric.startsWith('size-') ? 16_384 : 1;
+
+	return Math.ceil(over / step) * step;
+};
+
 // SAFETY: the budget files follow benchmarks/budget.schema.json (tools/schemas/schemas.test.ts checks them), and
 // the measured ones are what the CI jobs write, `{ "<metric>": <number or names> }`.
 const readJson = <T>(path: string) => JSON.parse(readFileSync(path, 'utf8')) as T;
@@ -89,7 +103,7 @@ export function problems(rows: Row[], entries: number, raised: Map<string, numbe
 
 		if (growth === undefined || growth <= room) return [];
 		const what = added.length > 0 ? `${added.join(', ')} added` : `${growth} ${unit} more than its base`;
-		const trailer = `Budget-Raise: ${metric} +${growth - room}: <why>`;
+		const trailer = `Budget-Raise: ${metric} +${suggested(metric, growth - room)}: <why>`;
 
 		return [
 			`${metric}: ${what}, ${growth - room} over what's allowed: if it's meant, add a commit with the trailer \`${trailer}\``

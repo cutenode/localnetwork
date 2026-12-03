@@ -19,6 +19,8 @@
 //! * `atmosphere`: sign in with an Atmosphere account (AT Protocol OAuth) and keep the session.
 //! * `publish`: the records locallibrary publishes to that account (My Settings, the profile,
 //!   sets).
+//! * [`keybinds`]: the keys set in the player (`keybinds.json`), and the record they're published
+//!   as.
 //! * [`cue_edit`]: set, rename, recolour, delete and copy hot cues, memory cues and loops.
 //! * [`edit`]: edit playlists, folders and track details on a drive, in both databases.
 //! * [`onelibrary`]: a drive's `exportLibrary.db`, the only database newer players (CDJ-3000X,
@@ -65,8 +67,10 @@ pub mod backup;
 pub mod callback;
 pub mod catalog;
 pub mod check;
+pub mod collection_analysis;
 pub mod collection_export;
 pub mod collection_write;
+pub mod command_line;
 mod commit;
 pub mod compare;
 pub mod convert;
@@ -88,6 +92,7 @@ pub mod fsutil;
 pub mod hash;
 pub mod import;
 mod incoming;
+pub mod keybinds;
 pub mod keychain;
 pub mod library_write;
 mod local_time;

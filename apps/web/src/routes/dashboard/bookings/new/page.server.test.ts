@@ -12,6 +12,8 @@ let f: Awaited<ReturnType<typeof pressKitServices>>;
 
 beforeEach(async () => {
 	f = await pressKitServices();
+	await f.t.turnOn(PROMOTER, 'promoter');
+	await f.t.turnOn(ADMIN, 'promoter');
 });
 
 afterEach(async () => {
@@ -187,6 +189,17 @@ it("names no planner show for one that isn't the sender's, whatever the form say
 		);
 
 	expect(await plannerShows()).toEqual([undefined, undefined, undefined]);
+});
+
+it("shows someone who doesn't promote how to turn it on, and sends nothing they post", async () => {
+	expect(await loaded(STRANGER, '')).toMatchObject({ promoting: false, show: null });
+	expect(await loaded(PROMOTER, '')).toMatchObject({ promoting: true });
+
+	expect(await inquire(STRANGER, { title: 'Rooftop Rave', message: 'Are you free?' })).toMatchObject({
+		status: 403,
+		data: { error: 'Only promoters send inquiries. Turn on I put on shows in your profile first.' }
+	});
+	expect(await f.t.bookings.threadsFor(STRANGER)).toEqual([]);
 });
 
 it('keeps what was typed when the inquiry is refused', async () => {

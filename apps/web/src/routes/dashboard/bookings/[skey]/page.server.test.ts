@@ -14,6 +14,7 @@ let skey: string;
 
 beforeEach(async () => {
 	f = await pressKitServices();
+	await f.t.turnOn(PROMOTER, 'promoter');
 
 	space = await f.t.bookings.start({
 		actor: await f.t.viewer(PROMOTER),

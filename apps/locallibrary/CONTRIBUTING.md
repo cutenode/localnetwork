@@ -192,6 +192,37 @@ library's tests point both at it (`locallibrary::testing::directory_on_this_thre
 session as files, or to an in-memory keychain, so none of them signs in to a real account,
 touches the computer's keychain or goes on the network.
 
+## Trying it on your own library
+
+No test reads your rekordbox collection: a test build reads only the `master.db` that
+`LOCALLIBRARY_MASTERDB` names, and refuses rekordbox's own. A `cargo test --release` of another
+crate can't tell it's a test, so set `LOCALLIBRARY_MASTERDB=no-rekordbox/master.db`, a path with
+nothing there, for those runs.
+
+To try a change on your own library, work on a copy in a folder only you can read, and never point
+the binary at the real one while you test:
+
+```bash
+mkdir -m 0700 ~/rb-copy ~/rb-copy/tmp
+cp ~/Library/Pioneer/rekordbox/master.db* ~/rb-copy/   # with rekordbox closed; %APPDATA%\Pioneer\rekordbox\ on Windows
+LOCALLIBRARY_MASTERDB=~/rb-copy/master.db TMPDIR=~/rb-copy/tmp cargo run --bin locallibrary -- collection tracks
+```
+
+The copy is your whole library, and `master.db` can hold rekordbox's cloud sign-in too. What
+locallibrary decrypts to a file goes in a private folder in `TMPDIR`, and each run sweeps the
+abandoned ones it finds there, so a `TMPDIR` of its own keeps all of it in the copy's folder.
+
+To look inside the copy, open it with the `sqlcipher` CLI and rekordbox's passphrase, `DEFAULT_KEY`
+in `crates/loclib-rekordbox-db/src/masterdb.rs`:
+
+```bash
+key=$(sed -n 's/^pub const DEFAULT_KEY: &str = "\(.*\)";/\1/p' crates/loclib-rekordbox-db/src/masterdb.rs)
+sqlcipher ~/rb-copy/master.db "PRAGMA key = '$key'; PRAGMA cipher_compatibility = 4; SELECT count(*) FROM djmdContent;"
+```
+
+A plain copy (`sqlcipher_export`, or one locallibrary writes) is the library unencrypted. Keep it
+in that folder, and delete the folder when you're done (`rm -rf ~/rb-copy`).
+
 ## Coverage
 
 ```bash
@@ -257,7 +288,16 @@ section of a track's analysis files, and writing its waveforms, cues and grid) a
 machine and rerun anything close: a few percent is noise.
 
 CI holds what can be counted exactly (binary size, allocations, instructions) to the budgets in
-[`benchmarks/`](../../benchmarks/README.md), which only move down without saying why.
+[`benchmarks/`](../../benchmarks/README.md), which only move down without saying why. Before you
+raise one with a `Budget-Raise` line:
+
+- Take the numbers from a build of the tree you push. A commit after the measurement moves them
+  again, so the raise commit goes last, or the line goes in the pull request's body once CI has
+  measured the head. Rounding a size raise up to 16 KiB covers main's drift, not your own later code.
+- Compare base and head on the same machine. Allocation bytes count path lengths, and macOS's
+  temporary paths are longer than Linux's.
+- Find what grew in a binary with [cargo-bloat](https://github.com/RazrFalcon/cargo-bloat):
+  `cargo bloat --release -p locallibrary --crates` on base and head, and `-n 30` for functions.
 
 ## Property-based tests
 
@@ -289,16 +329,19 @@ only reaches the tests that don't.
 
 A failure prints the shrunk example and a `#[hegel::reproduce_failure("…")]` line to replay it;
 locally, failing examples are also kept in `.hegel/` in the crate's folder (ignored by git), under
-the test's path (`it::props_pdb::...`), and tried first next time.
+a hash of the test's path (`it::props_pdb::...`), and tried first next time. Renaming a test
+leaves them under the old hash, where nothing reads them, so turn the ones that matter into fixed
+tests first: a `reproduce_failure` line that no longer fails panics, so it can't stay once fixed.
 
 Pick from a list with Hegel's own `gs::sampled_from`, `subsequences`, `permutations` and `optional`
 rather than by drawn index: they shrink better, and an index drawn up to a hard-coded number never
 reaches what's added past it. `pnpm exec ast-grep scan` refuses one (CI runs it in
 `repo-checks.yml`).
 
-CI derandomises the runs, so every pull request tries the same inputs. The scheduled workflow's
-`hegel` job runs the Hegel tests over and over for 40 minutes a shard on fresh ones, and caches the
-failing examples it finds for the next week's run.
+CI derandomises the runs, seeding each test from its name, so every pull request tries the same
+inputs and a renamed test tries new ones. The scheduled workflow's `hegel` job runs the Hegel
+tests over and over for 40 minutes a shard on fresh ones, and caches the failing examples it finds
+for the next week's run.
 
 ## Fuzzing
 
@@ -316,12 +359,13 @@ the beat grids it lays down and what an import makes of it), `onelibrary` (`expo
 its WAL: decryption, WAL replay and the library read from it), `masterdb` (rekordbox's
 `master.db` once it's plain SQLite), `smartlist` (its intelligent playlists' rules),
 `rekordbox_sync` (`playlists3*.sync`), `challenge` (the `WWW-Authenticate` headers and bodies of a
-server refusing a plugin's token), `callback` (the request the sign-in reads on its loopback port)
-and `peers` (the requests, catalogs and snapshot manifests another computer sends). libFuzzer
-mutates the test fixtures (and `fuzz/seeds/` for formats whose tests keep their examples inline;
-`pdb_edit` grows its edit sequences from nothing) looking for a panic, a hang or a runaway
-allocation. The `pdb` and `anlz` aliases also hand libFuzzer a dictionary from `fuzz/dicts/` (the
-tags, page types and other values the readers branch on), so it gets past a header without
+server refusing a plugin's token), `callback` (the request the sign-in reads on its loopback port),
+`peers` (the requests, catalogs and snapshot manifests another computer sends) and `keybinds`
+(someone else's published keys, as an import reads them, and each key read back from how it's
+written). libFuzzer mutates the test fixtures (and `fuzz/seeds/` for formats whose tests keep their
+examples inline; `pdb_edit` grows its edit sequences from nothing) looking for a panic, a hang or a
+runaway allocation. The `pdb` and `anlz` aliases also hand libFuzzer a dictionary from `fuzz/dicts/`
+(the tags, page types and other values the readers branch on), so it gets past a header without
 guessing four bytes at once. `fuzz/` is a workspace of its own and needs nightly:
 
 ```bash
@@ -409,6 +453,14 @@ LOCALLIBRARY_BLESS=1 cargo nextest run -p locallibrary -E 'test(/tui::ui::tests:
 
 A new story is an entry in `stories()` there and a `<Story>` in `apps/web/src/lib/tui/`, which
 `pnpm lint` checks for.
+
+Their screenshots are drawn in the pinned Chromium that `apps/web/.storybook/tui-browser.ts` runs
+with Playwright's `run-server` in Docker. Its flags are `TUI_BROWSER_ARGS` there, which
+`apps/web/vite.config.ts` sends as the client's launch options, and `run-server` drops a client's
+launch options unless it runs with `--unsafe`, so a flag can sit in that list and never reach
+Chromium. After changing one, check from a story's test that it took: the user agent says which
+browser drew the story, and what the flag changes says whether Chromium got it
+(`window.devicePixelRatio` for `--force-device-scale-factor`, the WebGL renderer for SwiftShader).
 
 ## Releasing
 

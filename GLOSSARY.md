@@ -151,7 +151,7 @@ Someone who works for a performer without playing as it, such as a manager or ag
 _Avoid_: owner, admin, agent (as a separate role)
 
 **Promoter**:
-A profile with the promoter sections turned on: the cities they book in, the parties they run, and the venues they work with. Anyone can send a booking inquiry; promoters are who press kits can be shared with as a group.
+A profile with the promoter sections turned on: the cities they book in, the parties they run, and the venues they work with. Only a promoter sends booking inquiries and keeps a planner, and promoters are who press kits can be shared with as a group.
 _Avoid_: booker, organizer
 
 **Party**:

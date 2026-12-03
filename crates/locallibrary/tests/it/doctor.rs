@@ -30,7 +30,10 @@ fn sick_drive(dir: &Path) -> std::path::PathBuf {
         &root,
         NewTrack {
             artist: Some("[a]pendics.shuffle".into()),
-            analyze_path: "/PIONEER/USBANLZ/P0AA/00000001/ANLZ0000.DAT".into(),
+            analyze_path: format!(
+                "/{}/ANLZ0000.DAT",
+                locallibrary::anlz::AnalysisFolder::of(&A1.replace("Eyes.mp3", "Eyes-1.mp3"))
+            ),
             date_added: "2021-02-01".into(),
             // The original's file, so its bitrate (the fixture's track 1 has none).
             duration: 100,
@@ -42,7 +45,10 @@ fn sick_drive(dir: &Path) -> std::path::PathBuf {
         &root,
         NewTrack {
             artist: Some("[a]pendics.shuffle".into()),
-            analyze_path: "/PIONEER/USBANLZ/P0AA/00000002/ANLZ0000.DAT".into(),
+            analyze_path: format!(
+                "/{}/ANLZ0000.DAT",
+                locallibrary::anlz::AnalysisFolder::of("/Contents/Elsewhere/In Charge.mp3")
+            ),
             bitrate: 320,
             duration: 308,
             ..NewTrack::new("A2 - In Charge", "/Contents/Elsewhere/In Charge.mp3")
@@ -201,7 +207,8 @@ fn files_over_4_gib() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "Main");
     let big = "/Contents/Mixes/Five hours.wav";
-    let id = common::add_track(&root, NewTrack::new("Five hours", big), b"");
+    let analyze_path = format!("/{}/ANLZ0000.DAT", locallibrary::anlz::AnalysisFolder::of(big));
+    let id = common::add_track(&root, NewTrack { analyze_path, ..NewTrack::new("Five hours", big) }, b"");
     // A sparse file: export.pdb's 32-bit size field holds the size modulo 4 GiB.
     let size = doctor::FAT32_MAX_FILE + 1000;
     locallibrary::testing::sparse(&paths::to_fs(&root, &paths::key(big)), size).unwrap();
@@ -216,4 +223,109 @@ fn files_over_4_gib() {
     assert_eq!(large.len(), 1);
     assert_eq!((large[0].size, large[0].track.as_ref().map(|t| t.id)), (size, Some(id)));
     assert!(!r.missing.unwrap().iter().any(|m| m.track.id == id), "the wrapped size matches");
+}
+
+/// A track exported without analysis is reported as such, and isn't a problem by itself. Moving
+/// analysis to rekordbox's folder leaves a track it can't point at its own file, saying why: one
+/// whose file isn't on the drive, one whose file another row shares, and one only OneLibrary names
+/// elsewhere. One whose `.DAT` is gone has nothing to move, and no edit.
+#[test]
+fn analysis_that_cant_be_moved_is_left_saying_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = common::bigger_drive(dir.path(), "Main");
+    let elsewhere = |title: &str, n: u32, path: &str| NewTrack {
+        analyze_path: format!("/PIONEER/USBANLZ/P0EE/{n:08X}/ANLZ0000.DAT"),
+        ..NewTrack::new(title, path)
+    };
+    common::add_track(&root, elsewhere("Gone", 1, "/Contents/X/Gone.mp3"), b"audio");
+    fs::remove_file(root.join("Contents/X/Gone.mp3")).unwrap();
+    common::add_track(&root, elsewhere("Twin", 2, "/Contents/X/Twin.mp3"), b"audio");
+    common::add_track(&root, elsewhere("Twin again", 3, "/Contents/X/Twin.mp3"), b"audio");
+    let bare = common::add_track(&root, NewTrack::new("Bare", "/Contents/X/Bare.mp3"), b"audio");
+    common::add_track(&root, elsewhere("Lost", 4, "/Contents/X/Lost.mp3"), b"audio");
+    fs::remove_file(paths::to_fs(&root, "PIONEER/USBANLZ/P0EE/00000004/ANLZ0000.DAT")).unwrap();
+    // In rekordbox's folder in export.pdb; OneLibrary names a place elsewhere.
+    let placed = "/Contents/X/Placed.mp3";
+    let in_place = format!("/{}/ANLZ0000.DAT", locallibrary::anlz::AnalysisFolder::of(placed));
+    common::add_track(&root, NewTrack { analyze_path: in_place, ..NewTrack::new("Placed", placed) }, b"audio");
+    common::add_onelibrary(&root);
+    let mut one = locallibrary::onelibrary::open_root(&root).unwrap();
+    let plus = one.library().unwrap();
+    let row = plus.tracks.iter().find(|t| t.file_path == placed).unwrap().id;
+    one.set_track_analysis(row, "/PIONEER/USBANLZ/P0EE/00000005/ANLZ0000.DAT").unwrap();
+    let unknown = one.set_track_analysis(u32::MAX, "/PIONEER/USBANLZ/P0EE/00000005/ANLZ0000.DAT");
+    assert!(matches!(unknown, Err(loclib_rekordbox_db::Error::NotFound(_))), "{unknown:?}");
+    fs::write(root.join(paths::LIBRARY_PLUS_DB), one.to_encrypted().unwrap()).unwrap();
+    let dat = paths::to_fs(&root, "PIONEER/USBANLZ/P0EE/00000005/ANLZ0000.DAT");
+    fs::create_dir_all(dat.parent().unwrap()).unwrap();
+    fs::write(dat, b"anlz").unwrap();
+
+    let d = Device::open_export(&root).unwrap();
+    let (edits, left) = doctor::analysis_fixes(&d).unwrap();
+    let named = |title: &str| edits.iter().any(|e| format!("{e:?}").contains(&format!("/Contents/X/{title}.mp3")));
+    assert!(!named("Gone") && !named("Twin") && !named("Lost") && !named("Placed"), "{edits:?}");
+    assert!(left.iter().any(|l| l.contains("Gone") && l.contains("its file isn't on the drive")), "{left:?}");
+    assert!(left.iter().any(|l| l.contains("Twin") && l.contains("other rows share its file")), "{left:?}");
+    let rebuild = "only OneLibrary names its analysis elsewhere; `locallibrary convert --to onelibrary --replace";
+    assert!(left.iter().any(|l| l.contains("Placed") && l.contains(rebuild)), "{left:?}");
+    assert!(!left.iter().any(|l| l.contains("Lost")), "{left:?}");
+
+    let opts = DoctorOptions { only: vec![Section::Missing], ..Default::default() };
+    let r = doctor::run(&d, &opts, &Ctx::silent()).unwrap();
+    let missing = r.missing.as_ref().unwrap();
+    assert!(missing.iter().any(|m| m.problem == Problem::NotAnalysed && m.track.id == bare));
+    let mut only_unanalysed = r.clone();
+    only_unanalysed.missing = Some(missing.iter().filter(|m| m.problem == Problem::NotAnalysed).cloned().collect());
+    assert!(!only_unanalysed.has_problems(), "not analysed alone isn't a problem");
+}
+
+/// Moving several tracks' analysis in one plan, one track's can go where another's leaves: one
+/// track's analysis is in the folder the other's file hashes to. Built both ways round, so one of
+/// the two plans moves the first out before the second in, whichever order the database lists
+/// them. Both end up where their rows say, each recording its own file, and nothing either names
+/// is deleted. Only the rows' analysis paths change: a file name rekordbox stored its own way stays.
+#[test]
+fn analysis_moved_into_a_place_another_leaves_is_kept() {
+    use locallibrary::anlz::{self, AnalysisFolder};
+    use locallibrary::edit::{self, EditOptions};
+    let at = |path: &str| format!("/{}/ANLZ0000.DAT", AnalysisFolder::of(path));
+    for leaving_first in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = common::bigger_drive(dir.path(), "Main");
+        let (leaving, arriving) = ("/Contents/X/Leaving.mp3", "/Contents/X/Arriving.mp3");
+        let elsewhere = "/PIONEER/USBANLZ/P0EE/00000009/ANLZ0000.DAT".to_string();
+        let tracks = [
+            (leaving, NewTrack { analyze_path: at(arriving), ..NewTrack::new("Leaving", leaving) }),
+            (arriving, NewTrack { analyze_path: elsewhere, ..NewTrack::new("Arriving", arriving) }),
+        ];
+        let order: Vec<_> =
+            if leaving_first { tracks.into_iter().collect() } else { tracks.into_iter().rev().collect() };
+        let ids: Vec<(u32, &str)> =
+            order.into_iter().map(|(path, t)| (common::add_track(&root, t, path.as_bytes()), path)).collect();
+        let pdb = root.join(paths::EXPORT_PDB);
+        let mut ed = PdbEditor::from_file(&pdb).unwrap();
+        ed.set_track_strings(ids[0].0, &[("filename", "as rekordbox named it.mp3")]).unwrap();
+        ed.save(&pdb).unwrap();
+
+        let mut d = Device::open_export(&root).unwrap();
+        let (edits, _) = doctor::analysis_fixes(&d).unwrap();
+        let plan = edit::plan(&d, &edits, &EditOptions::default(), &Ctx::silent()).unwrap();
+        edit::apply(&plan, &mut d, &Ctx::silent()).unwrap();
+        let lib = locallibrary::pdb::read_library(&pdb).unwrap();
+        for &(id, path) in &ids {
+            let t = lib.track(id).unwrap();
+            assert_eq!(
+                paths::analysis_elsewhere(&paths::key(&t.analyze_path), path),
+                Some(false),
+                "{}",
+                t.analyze_path
+            );
+            let dat = fs::read(paths::to_fs(&root, &paths::key(&t.analyze_path)))
+                .unwrap_or_else(|e| panic!("leaving first {leaving_first}: {}: {e}", t.analyze_path));
+            assert_eq!(anlz::read_path(&dat).unwrap().as_deref(), Some(path));
+        }
+        let rows = rekordbox_pdb::Database::from_file(&pdb).unwrap();
+        let row = rows.tracks.iter().find(|t| t.id == ids[0].0).unwrap();
+        assert_eq!(row.filename(), "as rekordbox named it.mp3");
+    }
 }

@@ -274,14 +274,14 @@ export async function createApp(options: CreateAppOptions) {
 	const backfills = new Backfills(happyView, logger.child({ component: 'backfills' }), flags);
 	const plyr = new PlyrClient(logger.child({ component: 'plyr' }));
 	const projects = new ProjectService(core, happyView, INDEX_WAIT_MS, backfills, plyr, flags);
-	const planner = new PlannerService(core);
 	const projectAdmin = new ProjectAdmin(core, projects);
 	const tracklists = new TracklistService(core);
 	const indexedRepo = new IndexedRepo(happyView, logger.child({ component: 'indexed-repo' }), INDEX_WAIT_MS, flags);
 	const dj = new DjService(indexedRepo, logger.child({ component: 'dj' }));
 	const profiles = new ProfileService(core, indexedRepo);
+	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
-	const bookings = new BookingService(core, new BookingPerformers(core, projects, profiles, djListings));
+	const bookings = new BookingService(core, new BookingPerformers(core, projects, profiles, djListings), profiles);
 	const performers = new PerformerSearch(core, happyView, projects, profiles);
 
 	const recordings = new RecordingService(
@@ -309,7 +309,7 @@ export async function createApp(options: CreateAppOptions) {
 		...options.listingSources
 	});
 
-	const sharedSpaces = new SharedSpaces(core, listings);
+	const sharedSpaces = new SharedSpaces(core, listings, profiles);
 	const performerRegistry = new PerformerService(core, sharedSpaces, projects);
 	const projectMigration = new ProjectMigration(core, projects, epks, shows, follows, performerRegistry);
 

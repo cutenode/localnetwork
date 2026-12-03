@@ -83,6 +83,18 @@ pub fn analysis_stem(folder: crate::anlz::AnalysisFolder, mut taken: impl FnMut(
         .expect("a folder with fewer than 65,536 tracks' analysis")
 }
 
+/// Whether the analysis file at `dat` (a key: [`key`] of a track's `analyze_path`) is outside
+/// rekordbox's folder for audio at `path` (a device path), where players that read only
+/// export.pdb look for it. `None` when `dat` names no analysis file.
+pub fn analysis_elsewhere(dat: &str, path: &str) -> Option<bool> {
+    if !is_safe_key(dat) || classify(dat) != Some(FileClass::Analysis) {
+        return None;
+    }
+    let (dir, _) = dat.rsplit_once('/')?;
+    let folder = crate::anlz::AnalysisFolder::of(path);
+    Some(crate::anlz::AnalysisFolder::parse(dir) != Some(folder))
+}
+
 /// Whether a key (typically a path read from a drive's database) is a plain relative path that
 /// stays below the drive root and outside locallibrary's own directory. A crafted or corrupt
 /// `export.pdb` could otherwise name `../../somewhere`.
@@ -92,8 +104,12 @@ pub fn is_safe_key(key: &str) -> bool {
 
 /// Whether a path component names locallibrary's own folder. DJ drives are FAT32, exFAT or HFS+,
 /// which ignore letter case: `.LOCALLIBRARY` is the same folder (and so is `.locallıbrary`, whose
-/// dotless ı Windows upper-cases to I).
+/// dotless ı Windows upper-cases to I). An ASCII name is told without allocating, as every key's
+/// first component is checked: doctor and check do it for each track.
 pub fn is_state_dir(component: &str) -> bool {
+    if component.is_ascii() {
+        return component.eq_ignore_ascii_case(STATE_DIR);
+    }
     component.to_uppercase() == STATE_DIR.to_uppercase() || component.to_lowercase() == STATE_DIR
 }
 

@@ -13,6 +13,7 @@ use loclib_rekordbox_db::masterdb::{self, CloudFolders};
 use ratatui::widgets::TableState;
 
 use crate::tui::browse::{self, Category, NodeId, Problems, SavedNode};
+use crate::tui::keymap::{self, Act, Scope};
 
 use super::*;
 
@@ -123,9 +124,12 @@ impl App {
         }
         self.status_loading = true;
         let root = self.store_root.clone();
+        // Saving a snapshot is in the drive's actions menu.
+        let menu = keymap::key_name(&[Scope::Drives, Scope::Global], Act::DriveActions)
+            .map_or_else(String::new, |k| format!(" ({k})"));
         let job = move || {
             let r = Store::open(&root)
-                .map_err(|_| "no store yet: saving a snapshot of a drive (e) makes one".to_string())
+                .map_err(|_| format!("no store yet: saving a snapshot of a drive{menu} makes one"))
                 .and_then(|s| {
                     let req = api::FleetRequest::default();
                     api::fleet_status(Some(&s), &req, &Ctx::silent()).map_err(|e| e.to_string())
@@ -329,7 +333,8 @@ impl App {
         // The store's sets go with every drive: the ones read last stand in until they're read
         // again, so a set shown doesn't empty meanwhile.
         new.sets = self.loaded.as_mut().and_then(|l| l.sets.take());
-        self.crate_list.refresh(new.root(), &new.library);
+        new.collabs = browse::Collabs::load(&self.store_root);
+        self.keep_crate_pick(|list| list.refresh(new.root(), &new.library));
         self.queue_changed();
         self.loaded = Some(new);
         self.first_open();
@@ -413,14 +418,15 @@ impl App {
     fn index_library(&mut self) {
         let Some(l) = &self.loaded else { return };
         let (lib, generation, by_id) = (l.library.clone(), l.generation, l.by_id.clone());
+        let collabs = l.collabs.clone();
         self.spawn(move || {
             let ranks = browse::SORT_FIELDS.iter().map(|&f| (f, browse::ranks(&lib, f))).collect();
             // Problems waits for the file check, and is quick; My Tags and Sets wait for their reads.
             let later = |c: &Category| matches!(c, Category::Problems | Category::MyTags | Category::Sets);
             let groups = (Category::ALL.into_iter().filter(|c| !later(c)))
-                .map(|c| (c, browse::groups(&lib, c, &by_id, &Problems::default(), None, &[])))
+                .map(|c| (c, browse::groups(&lib, c, &by_id, &Problems::default(), None, &[], &collabs)))
                 .collect();
-            Msg::Indexed(generation, Box::new(Index { ranks, groups }))
+            Msg::Indexed(generation, Box::new(Index { ranks, groups, collabs }))
         });
     }
 

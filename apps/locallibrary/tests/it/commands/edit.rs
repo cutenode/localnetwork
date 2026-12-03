@@ -8,6 +8,19 @@ fn tree(env: &Env, drive: &str) -> String {
     env.ok(&["playlist", "ls", drive])
 }
 
+/// The commands an edit says undo it and make it again are given as a shell reads them back,
+/// however the drive is named.
+#[test]
+fn an_edit_s_undo_and_replay_are_quoted_for_a_shell() {
+    use locallibrary::command_line::locallibrary;
+    let env = Env::new();
+    let drive = env.drive("DJ's $USB");
+    let d = path(&drive);
+    let out = env.ok(&["--yes", "playlist", "new", d, "Friday", "--track", "1"]);
+    let (undo, replay) = (locallibrary(&["undo", d]), locallibrary(&["edits", "replay", d]));
+    assert!(out.contains(&format!("Undo with `{undo}`.")) && out.contains(&format!("`{replay}` makes them")), "{out}");
+}
+
 #[test]
 fn playlists_are_made_filled_reordered_moved_and_deleted() {
     let env = Env::ascii();
@@ -19,7 +32,7 @@ fn playlists_are_made_filled_reordered_moved_and_deleted() {
     assert!(out.starts_with("Club: export.pdb\n  - create playlist Sets/Friday\n  - add 3 track(s) to Sets/Friday"));
     assert!(out.contains("    + Sets/\n    + Sets/Friday\n"), "{out}");
     assert!(out.contains("2 change(s) written to export.pdb"), "{out}");
-    assert!(out.contains(&format!("Undo with `locallibrary undo {d}`")), "{out}");
+    assert!(out.contains(&format!("Undo with `{}`", locallibrary::command_line::locallibrary(&["undo", d]))), "{out}");
 
     let out = yes(&["add", d, "Friday", "--track", "4", "--position", "1"]);
     assert!(out.contains("    ~ Sets/Friday +1, 3 -> 4 entries"), "{out}");

@@ -892,13 +892,19 @@ pub fn setup(args: SetupArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
                         }
                     }
                     Err(locallibrary::Error::Cancelled) => return Err(locallibrary::Error::Cancelled.into()),
-                    Err(e) => s.note(format!(
-                        "{} isn't in {} yet ({e}); `locallibrary sync {} {}` brings it up to date and adds it",
+                    // A drive older than the library a sync from the primary brings up to date; for
+                    // any other refusal, what it says is what to do.
+                    Err(e) if e.reason() == Some(Reason::OlderThanStore) => s.note(format!(
+                        "{} isn't in {} yet ({e}); `{}` brings it up to date and adds it",
                         label(d),
                         r.library,
-                        label(primary),
-                        label(d)
+                        locallibrary::command_line::locallibrary(&[
+                            "sync",
+                            &primary.root.to_string_lossy(),
+                            &d.root.to_string_lossy()
+                        ])
                     )),
+                    Err(e) => s.note(format!("{} isn't in {} yet: {e}", label(d), r.library)),
                 }
             }
             let rec = api::drive_role(

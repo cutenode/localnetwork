@@ -115,8 +115,8 @@ pre-commit:
 
 # Each job runs only when the push changes the files it checks: its app's paths in ci.yml's changes
 # job, the shared ones included (the lockfile, `.node-version`, the lint and format configs), less
-# the files only CI reads: the workflows, the actions and tools/coverage/patch.json (lefthook's `*`
-# matches across folders, where ci.yml's needs `**`). tools/policy/apps.rego checks each glob has
+# the files only CI reads: the workflows, the actions, the budgets and tools/coverage/patch.json (lefthook's
+# `*` matches across folders, where ci.yml's needs `**`). tools/policy/apps.rego checks each glob has
 # its filter's paths. The jobs cd into their folder instead of setting `root`, which would hide those
 # shared files from the glob. atstore's tests run in CI only: its disk-image tests failed pushes and
 # hung them for hours.
@@ -142,16 +142,11 @@ pre-push:
     - name: typecheck and unit tests web
       glob:
         - 'apps/web/**'
-        - 'apps/*/README.md'
+        - 'apps/locallibrary/{README,CHANGELOG}.md'
         - 'apps/*/docs/*.md'
-        - 'apps/*/CHANGELOG.md'
         - 'README.md'
         - '.github/{CONTRIBUTING.md,SECURITY.md,labels.yml,ISSUE_TEMPLATE/web-bug.yml}'
-        - 'docs/link-matrix.md'
         - 'docs/link-matrix/**'
-        - 'tools/budgets/**'
-        - 'tools/*.ts'
-        - 'benchmarks/budgets/web.json'
         - 'packages/tokens/**'
         - 'lexicons/**'
         - 'flags/**'

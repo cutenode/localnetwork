@@ -885,7 +885,13 @@ fn prop_every_row_of_a_file_is_pointed_with_it(tc: hegel::TestCase) {
     }
     let file =
         tc.draw(gs::booleans()).then_some(AudioFile { size: 9, sample_rate: 48_000, bit_depth: 24, bitrate: 2304 });
-    let op = Op::SetPath { track: "contents/1.mp3".into(), path: "/Contents/1.aiff".into(), file, shift_ms: 0 };
+    let op = Op::SetPath {
+        track: "contents/1.mp3".into(),
+        path: "/Contents/1.aiff".into(),
+        analysis: None,
+        file,
+        shift_ms: 0,
+    };
     let mut db = ModelDb { lib: start.clone(), pdb: None };
     apply_op(&mut db, &op, true, "test", &mut Vec::new()).unwrap();
     for (before, after) in start.tracks.iter().zip(&db.lib.tracks) {
@@ -949,7 +955,7 @@ fn prop_ops_naming_what_a_database_lacks_are_refused_or_skipped(tc: hegel::TestC
         Op::SetFields { tracks: vec![track()], fields },
         Op::DeleteTracks { tracks: vec![track()], elsewhere: Vec::new() },
         Op::Repoint { from: track(), to: "contents/1.mp3".into() },
-        Op::SetPath { track: track(), path: "/Contents/9.mp3".into(), file: None, shift_ms: 0 },
+        Op::SetPath { track: track(), path: "/Contents/9.mp3".into(), analysis: None, file: None, shift_ms: 0 },
         Op::DeleteHistory { lists: vec![(name()[0].clone(), 0)] },
     ];
     // Entries for the playlist the last of them sets: what's there of the tracks it names.
