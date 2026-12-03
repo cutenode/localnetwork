@@ -14,7 +14,8 @@
 // It stages what it changed, except files that still conflict, which it lists. It never commits.
 // Running it again changes nothing.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, posix, resolve } from 'node:path';
 import { renameOnly } from './conflicts.ts';
 import { featuresOf, followAnchors, hasBullets, README, split, withFeaturesOf } from './features.ts';
@@ -35,7 +36,32 @@ export const mergeMain = (root: string, log: (line: string) => void) => {
 		writeFileSync(join(root, path), text);
 	};
 
-	const show = (id?: string) => (id ? git(['cat-file', 'blob', id]) : '');
+	// Each conflicting stage's blob by id, read with one cat-file rather than one each (readBlobs).
+	const blobs = new Map<string, string>();
+
+	// SAFETY: readBlobs reads every conflicting stage's blob, and only those are shown.
+	const show = (id?: string) => (id === undefined ? '' : (blobs.get(id) as string));
+
+	const readBlobs = (ids: string[]) => {
+		if (ids.length === 0) return;
+
+		const out = execFileSync('git', ['cat-file', '--batch'], {
+			cwd: root,
+			input: ids.map((id) => `${id}\n`).join(''),
+			maxBuffer: 1 << 28
+		});
+
+		// Each is `<id> blob <size>\n<content>\n`.
+		for (let at = 0; at < out.length;) {
+			const start = out.indexOf(10, at) + 1;
+			const [id, , size] = out.toString('utf8', at, start - 1).split(' ');
+			const end = start + Number(size);
+
+			blobs.set(id, out.toString('utf8', start, end));
+			at = end + 1;
+		}
+	};
+
 	let said = false;
 
 	const say = (line: string) => {
@@ -58,24 +84,49 @@ export const mergeMain = (root: string, log: (line: string) => void) => {
 		return stages;
 	};
 
-	// A three-way merge of texts, as Git would leave a conflicting file.
+	// A three-way merge of texts, as Git would leave a conflicting file, with each side's blob when it
+	// conflicts. The texts go through scratch files, so a merge takes one git process and a conflict two.
 	const merge = (ours: string, base: string, theirs: string) => {
-		const ids = [ours, base, theirs].map((text) => git(['hash-object', '-w', '--stdin'], text).trim());
+		const scratch = mkdtempSync(join(tmpdir(), 'merge-main-'));
 
-		const { stdout, status } = spawnSync(
-			'git',
-			['merge-file', '-p', '-q', '--object-id', '-L', 'HEAD', '-L', 'base', '-L', 'MERGE_HEAD', ...ids],
-			{ cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }
-		);
+		try {
+			const files = [ours, base, theirs].map((text, side) => {
+				const file = join(scratch, String(side));
+				writeFileSync(file, text);
 
-		return { text: stdout, clean: status === 0, ids };
+				return file;
+			});
+
+			const { stdout, status } = spawnSync(
+				'git',
+				['merge-file', '-p', '-q', '-L', 'HEAD', '-L', 'base', '-L', 'MERGE_HEAD', ...files],
+				{ cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }
+			);
+
+			const clean = status === 0;
+
+			const ids = clean
+				? []
+				: git(['hash-object', '-w', '--no-filters', ...files])
+						.trim()
+						.split('\n');
+
+			return { text: stdout, clean, ids };
+		} finally {
+			rmSync(scratch, { recursive: true, force: true });
+		}
 	};
 
 	const staged = new Set<string>();
 	let ok = true;
 
-	// 1. Conflicts that are only main's renames.
-	const resolved = unmerged()
+	// 1. Conflicts that are only main's renames. Checking out a side leaves a path's stages, so these are
+	// the conflicts step 2 reads too.
+	const conflicts = unmerged();
+
+	readBlobs([...new Set(conflicts.values().flatMap((stages) => Object.values(stages)))]);
+
+	const resolved = conflicts
 		.entries()
 		.filter(([, stages]) => stages[1] && stages[3] && renameOnly(show(stages[1]), show(stages[3])))
 		.toArray();
@@ -92,7 +143,7 @@ export const mergeMain = (root: string, log: (line: string) => void) => {
 		say(`took this branch's side where main only renamed: ${resolved.map(([path]) => path).join(', ')}`);
 
 	// 2. The README's Features bullets, while the README still conflicts on them.
-	const readme = unmerged().get(README);
+	const readme = conflicts.get(README);
 	const [base, ours, theirs] = [1, 2, 3].map((stage) => show(readme?.[stage]));
 	const tracked = [...new Set(git(['ls-files', '-z']).split('\0').filter(Boolean))];
 	const renames = moves(tracked);

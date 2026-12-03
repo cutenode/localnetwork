@@ -12,6 +12,9 @@ export default defineConfig({
 		// 2 workers, 15.6 to 19.4 s at 4, and 22.0 to 38.6 s at 6 with one timeout, as the default
 		// count had too (LOC-1177).
 		maxWorkers: 4,
+		// A commit in a scratch repository starts `git maintenance run --auto` in the background, two more
+		// processes that can still be writing to .git while a test copies or removes it.
+		env: { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'maintenance.auto', GIT_CONFIG_VALUE_0: 'false' },
 		coverage: {
 			provider: 'v8',
 			reporter: ['text', 'json-summary', 'lcov'],

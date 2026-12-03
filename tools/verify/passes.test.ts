@@ -1,4 +1,13 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+	chmodSync,
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	utimesSync,
+	writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -18,20 +27,33 @@ afterEach(() => vi.useRealTimers());
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-/** A PATH whose `name` appends its arguments to `log` and exits as `<log>.exit` says (0 without it). */
-const logging = (log: string, ...names: string[]) => {
+/**
+ * A stand-in tool, written once for PATHs to link their tools to: macOS scans a new executable the first
+ * time it runs, and a link to one it has run starts at once (fakes.ts). It logs to FAKE_LOG, using only
+ * the shell's own commands, so each call starts one process.
+ */
+const standIn = (name: string, script: string) => {
+	const file = join(dir, name);
+
+	writeFileSync(file, `#!/bin/sh\n${script}`);
+	chmodSync(file, 0o755);
+
+	return file;
+};
+
+/** A PATH on which each of `names` is `tool`, logging to `log`. */
+const linking = (tool: string, log: string, names: string[]) => {
 	const bin = mkdtempSync(join(dir, 'bin-'));
 
-	for (const name of names) {
-		writeFileSync(
-			join(bin, name),
-			`#!/bin/sh\necho "${name} $*" >> "${log}"\n[ -f "${log}.exit" ] && exit "$(cat "${log}.exit")"\nexit 0\n`
-		);
-		chmodSync(join(bin, name), 0o755);
-	}
+	for (const name of names) symlinkSync(tool, join(bin, name));
 
-	return { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+	return { ...process.env, FAKE_LOG: log, PATH: `${bin}:${process.env.PATH}` };
 };
+
+const LOGGING = standIn('logging', 'echo "${0##*/} $*" >> "$FAKE_LOG"\n');
+
+/** A PATH whose `names` each append their name and arguments to `log`, and succeed. */
+const logging = (log: string, ...names: string[]) => linking(LOGGING, log, names);
 
 const ran = (log: string) => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
 
@@ -228,24 +250,19 @@ describe('a rerun', () => {
 describe('VERIFY_NEXTEST_RERUN=1', () => {
 	// A stand-in for cargo-nextest: `store list` prints `<log>.store`, and a run logs what it was asked
 	// to rerun and exits as `<log>.exit` says.
-	const nextest = (log: string, flag: string) => {
-		const bin = mkdtempSync(join(dir, 'bin-'));
-
-		writeFileSync(
-			join(bin, 'cargo'),
-			`#!/bin/sh
-case "$*" in
-  "nextest store list"*) cat "${log}.store" 2>/dev/null; exit 0 ;;
-  *--rerun*) args="$*"; echo "rerun \${args##*--rerun }" >> "${log}" ;;
-  *) echo "every test, recording \${NEXTEST_EXPERIMENTAL_RECORD:-off}" >> "${log}" ;;
+	const NEXTEST = standIn(
+		'nextest',
+		`case "$*" in
+  "nextest store list"*) [ -f "$FAKE_LOG.store" ] && while IFS= read -r line; do echo "$line"; done < "$FAKE_LOG.store"; exit 0 ;;
+  *--rerun*) args="$*"; echo "rerun \${args##*--rerun }" >> "$FAKE_LOG" ;;
+  *) echo "every test, recording \${NEXTEST_EXPERIMENTAL_RECORD:-off}" >> "$FAKE_LOG" ;;
 esac
-exit "$(cat "${log}.exit")"
+read -r code < "$FAKE_LOG.exit"
+exit "$code"
 `
-		);
-		chmodSync(join(bin, 'cargo'), 0o755);
+	);
 
-		return { ...process.env, PATH: `${bin}:${process.env.PATH}`, VERIFY_NEXTEST_RERUN: flag };
-	};
+	const nextest = (log: string, flag: string) => ({ ...linking(NEXTEST, log, ['cargo']), VERIFY_NEXTEST_RERUN: flag });
 
 	const WORKSPACE = 'cargo nextest run --workspace --locked';
 	const latest = '  4f2a9c1d  2026-11-28 13:14:59      0.006s       8 KB  1 passed / 1 failed  *latest\n';
