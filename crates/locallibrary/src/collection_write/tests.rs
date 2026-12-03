@@ -999,6 +999,66 @@ fn a_write_waiting_for_the_lock_says_so() {
     assert_eq!(*said.lock().unwrap(), ["waiting for another write of rekordbox's collection"]);
 }
 
+/// Runs `op` while another thread holds the store's lock, freeing it once `op` says it waits, and
+/// checks that `op` had changed none of the store's collection files by then.
+fn while_locked<T>(lib: &Lib, op: impl FnOnce(&Ctx<'_>) -> T) -> T {
+    let files = || [staged_path(&lib.store), written_path(&lib.store)].map(|p| std::fs::read(p).ok());
+    let before = files();
+    let (held, is_held) = std::sync::mpsc::channel();
+    let (free, is_free) = std::sync::mpsc::channel::<()>();
+    let seen = std::sync::Mutex::new(None);
+    let progress = |e: &crate::progress::Event| {
+        let mut seen = seen.lock().unwrap();
+        if let crate::progress::Event::Warning { message } = e
+            && message == "waiting for another write of rekordbox's collection"
+            && seen.is_none()
+        {
+            *seen = Some(files());
+            free.send(()).unwrap();
+        }
+    };
+    let ctx = Ctx::new(&progress, Default::default());
+    let out = std::thread::scope(|s| {
+        s.spawn(move || {
+            let taken = lock(&lib.store, &Ctx::silent()).unwrap();
+            held.send(()).unwrap();
+            let _ = is_free.recv();
+            drop(taken);
+        });
+        is_held.recv().unwrap();
+        // Frees the lock when `op` is done, should it never have waited for it, or panicked.
+        struct Free<'a>(&'a std::sync::mpsc::Sender<()>);
+        impl Drop for Free<'_> {
+            fn drop(&mut self) {
+                let _ = self.0.send(());
+            }
+        }
+        let _free = Free(&free);
+        op(&ctx)
+    });
+    assert_eq!(seen.into_inner().unwrap(), Some(before), "it didn't wait for the lock before changing the store");
+    out
+}
+
+/// Every change to the edits waiting and the writes made waits for the store's lock first: staging
+/// an edit, dropping one, writing what waits, undoing a write and a repair.
+#[test]
+fn every_change_to_the_store_waits_for_its_lock() {
+    let lib = Lib::new(&writable());
+    RUNNING.with(|r| r.store(true, Ordering::Relaxed));
+    lib.set(2, 3000);
+    RUNNING.with(|r| r.store(false, Ordering::Relaxed));
+    let db = canonical(&lib.db);
+    let first = staged(&lib.store, &db).unwrap().remove(0);
+    let id = while_locked(&lib, |ctx| stage(&lib.store, &db, DEFAULT_KEY, first.edit.clone(), ctx).unwrap());
+    assert!(while_locked(&lib, |ctx| drop_staged(&lib.store, &db, &id, ctx).unwrap()).is_some());
+    assert_eq!(while_locked(&lib, |ctx| flush(&lib.store, &db, DEFAULT_KEY, ctx).unwrap()).tracks, 1);
+    let undo = undo_plan(&lib.store, &db, DEFAULT_KEY).unwrap();
+    assert!(!while_locked(&lib, |ctx| undo.apply(Some(&lib.store), ctx).unwrap()).dropped);
+    let repair = repair_plan(&lib.db, DEFAULT_KEY, true).unwrap();
+    while_locked(&lib, |ctx| repair.apply(Some(&lib.store), ctx).unwrap());
+}
+
 /// A cue edit's plan says every edit waiting that's written with it.
 #[test]
 fn a_cue_edits_plan_names_the_edits_written_with_it() {
