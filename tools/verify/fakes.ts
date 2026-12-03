@@ -1,7 +1,7 @@
 // Stand-ins for the tools the verify scripts need, and small repositories to run them in, for their
 // tests.
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach } from 'vitest';
@@ -60,26 +60,37 @@ const CI = `jobs:
               - 'apps/web/**'
 ${FILTERS.map((filter) => `            ${filter}:\n              - '${filter}/**'\n`).join('')}`;
 
+// Each set of files' repository, made once and copied for every test that asks for it: making one
+// takes three git processes, and on a busy Mac each is slow to start.
+const made = new Map<string, string>();
+
 /**
  * A repository with one commit of `files` and ci.yml, as the working directory until the test ends,
  * so a run snapshots it rather than this whole repository. fast-import writes the commit as the
  * stream says, with no identity or signing of the machine's own.
  */
 export const repo = (files: Record<string, string> = {}) => {
-	const dir = mkdtempSync(join(root, 'repo-'));
 	const all = { '.github/workflows/ci.yml': CI, ...files };
+	const key = JSON.stringify(all);
+	const template = made.get(key) ?? mkdtempSync(join(root, 'template-'));
 
-	const blobs = Object.entries(all).map(
-		([file, text]) => `M 644 inline ${file}\ndata ${Buffer.byteLength(text)}\n${text}\n`
-	);
+	if (!made.has(key)) {
+		const blobs = Object.entries(all).map(
+			([file, text]) => `M 644 inline ${file}\ndata ${Buffer.byteLength(text)}\n${text}\n`
+		);
 
-	git(dir, ['init', '-q', '-b', 'main']);
-	git(
-		dir,
-		['fast-import', '--quiet'],
-		`commit refs/heads/main\ncommitter t <t@t> 0 +0000\ndata 0\n${blobs.join('')}\n`
-	);
-	git(dir, ['reset', '-q', '--hard']);
+		git(template, ['init', '-q', '-b', 'main']);
+		git(
+			template,
+			['fast-import', '--quiet'],
+			`commit refs/heads/main\ncommitter t <t@t> 0 +0000\ndata 0\n${blobs.join('')}\n`
+		);
+		git(template, ['reset', '-q', '--hard']);
+		made.set(key, template);
+	}
+
+	const dir = mkdtempSync(join(root, 'repo-'));
+	cpSync(template, dir, { recursive: true });
 	process.chdir(dir);
 
 	return dir;

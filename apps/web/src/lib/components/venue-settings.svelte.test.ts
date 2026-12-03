@@ -43,7 +43,7 @@ describe('VenueSettings', () => {
 		});
 
 		await expect.element(page.getByRole('combobox', { name: 'Block a' })).toHaveValue('act');
-		await expect.element(page.getByRole('textbox', { name: 'Handle or link' })).toHaveValue('crew');
+		await expect.element(page.getByRole('combobox', { name: 'Handle or link' })).toHaveValue('crew');
 		await expect.element(page.getByRole('heading', { name: 'Blocked' })).toBeVisible();
 	});
 });

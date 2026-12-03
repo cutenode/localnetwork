@@ -143,16 +143,23 @@ describe('parseMixReport on any input', () => {
 	// `Object(value) === value` holds only for lists and objects, the values with places inside them.
 	const isContainer = (value: JsonValue | undefined): value is Container => Object(value) === value;
 
+	/** Every place in `value`. */
+	const paths = (value: JsonValue | undefined, at: Path = []): Path[] =>
+		isContainer(value) ? [at, ...Object.entries(value).flatMap(([key, item]) => paths(item, [...at, key]))] : [at];
+
 	/**
-	 * Every place in `value`, reading only the first two items of a list so the waveform's thousands of numbers don't
-	 * crowd out the fields.
+	 * `value` with each list of plain values, like the waveform's thousands of numbers, cut to its first two items. They
+	 * would crowd out the fields, and each case parses the report up to four times, so the full sample made this test
+	 * take over 5 s under coverage on a busy CI runner.
 	 */
-	const paths = (value: JsonValue | undefined, at: Path = []): Path[] => {
-		if (!isContainer(value)) return [at];
+	const shortened = (value: JsonValue): JsonValue => {
+		if (Array.isArray(value)) return value.some(isContainer) ? value.map(shortened) : value.slice(0, 2);
 
-		const entries = Array.isArray(value) ? Object.entries(value).slice(0, 2) : Object.entries(value);
-
-		return [at, ...entries.flatMap(([key, item]) => paths(item, [...at, key]))];
+		return isContainer(value)
+			? Object.fromEntries(
+					Object.entries(value).map(([key, item]) => [key, item === undefined ? item : shortened(item)])
+				)
+			: value;
 	};
 
 	/** What sits at `path` in `value`, if anything does. */
@@ -181,28 +188,30 @@ describe('parseMixReport on any input', () => {
 	// other text, blank or padded, which is where trimming and length limits show. Text changes come three times as
 	// often, and whitespace-only text a third of the time, since most odd values make the whole report invalid and hide
 	// a blank title behind an error.
-	const mutatedReport = fc.constantFrom<JsonValue>(exported, structuredClone(sampleReport)).chain((report) => {
-		const all = paths(report).filter((path) => path.length > 0);
-		const text = all.filter((path) => z.string().safeParse(valueAt(report, path)).success);
+	const mutatedReport = fc.oneof(
+		...[exported, sampleReport].map(shortened).map((report) => {
+			const all = paths(report).filter((path) => path.length > 0);
+			const text = all.filter((path) => z.string().safeParse(valueAt(report, path)).success);
 
-		const change = fc.oneof(
-			fc.tuple(
-				fc.constantFrom(...all),
-				fc.option(fc.oneof(fc.jsonValue({ maxDepth: 2 }), fc.constantFrom<JsonValue>(-1, 0, 1e9, null, [], {})), {
-					nil: undefined
-				})
-			),
-			{
-				arbitrary: fc.tuple(
-					fc.constantFrom(...text),
-					fc.oneof(fc.constantFrom('', '   ', ' padded ', '#zzzzzz', '13C'), fc.stringMatching(/^\s+$/), fc.string())
+			const change = fc.oneof(
+				fc.tuple(
+					fc.constantFrom(...all),
+					fc.option(fc.oneof(fc.jsonValue({ maxDepth: 2 }), fc.constantFrom<JsonValue>(-1, 0, 1e9, null, [], {})), {
+						nil: undefined
+					})
 				),
-				weight: 3
-			}
-		);
+				{
+					arbitrary: fc.tuple(
+						fc.constantFrom(...text),
+						fc.oneof(fc.constantFrom('', '   ', ' padded ', '#zzzzzz', '13C'), fc.stringMatching(/^\s+$/), fc.string())
+					),
+					weight: 3
+				}
+			);
 
-		return fc.array(change, { minLength: 1, maxLength: 3 }).map((changes) => mutate(report, changes));
-	});
+			return fc.array(change, { minLength: 1, maxLength: 3 }).map((changes) => mutate(report, changes));
+		})
+	);
 
 	// The errors a DJ is shown.
 	const knownError = new RegExp(

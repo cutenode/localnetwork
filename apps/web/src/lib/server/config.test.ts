@@ -116,6 +116,15 @@ describe('loadConfig', () => {
 		expect(() => loadConfig({ ...base, HAPPYVIEW_CLIENT_SECRET: 'hvs_secret' })).toThrow(/HAPPYVIEW_CLIENT_SECRET/);
 	});
 
+	it('suggests accounts from tern unless ACTOR_SEARCH names another service or none', () => {
+		expect(loadConfig(base).actorSearch).toBe('https://typeahead.cove.town');
+		expect(loadConfig({ ...base, ACTOR_SEARCH: 'https://appview.example/' }).actorSearch).toBe(
+			'https://appview.example'
+		);
+		expect(loadConfig({ ...base, ACTOR_SEARCH: 'none' }).actorSearch).toBeUndefined();
+		expect(() => loadConfig({ ...base, ACTOR_SEARCH: 'bluesky' })).toThrow(/ACTOR_SEARCH/);
+	});
+
 	it('takes a userinput.app space URI, treating an empty one as unset', () => {
 		const space = 'at://did:plc:d42l64gsczg6qh2vo243xv5l/app.userinput.space/3mabc2xyz';
 

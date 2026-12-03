@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Plus } from '@lucide/svelte';
 	import type { LineupEntry } from '#lib/events.ts';
+	import HandleInput from '../HandleInput.svelte';
 	import RemoveRow from './RemoveRow.svelte';
 
 	/**
@@ -23,7 +24,7 @@
 	{#each rows as row, index (index)}
 		<!-- On a phone the set times and the remove button take their own row under who's playing. -->
 		<div class="flex flex-col gap-2 sm:flex-row">
-			<input class="input sm:min-w-0 sm:flex-[1_1_12rem]" name="performer" bind:value={row.value} placeholder="@handle or act link" aria-label="Performer" {readonly} aria-invalid={error ? 'true' : undefined} aria-describedby={error ? `${id}-error` : undefined} />
+			<HandleInput name="performer" label="Performer" labelHidden placeholder="@handle or act link" class="sm:min-w-0 sm:flex-[1_1_12rem]" bind:value={row.value} {readonly} invalid={!!error} describedby={error ? `${id}-error` : undefined} />
 			<div class="flex gap-2">
 				<input class="input w-28 min-w-0 flex-1 sm:flex-none" type="time" name="setStart" bind:value={row.start} aria-label="Set starts" {readonly} />
 				<input class="input w-28 min-w-0 flex-1 sm:flex-none" type="time" name="setEnd" bind:value={row.end} aria-label="Set ends" {readonly} />

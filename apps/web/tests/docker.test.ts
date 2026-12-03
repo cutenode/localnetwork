@@ -18,7 +18,10 @@ const IMAGE = 'localnetwork';
 
 const NAME = `localnetwork-docker-test-${process.pid}`;
 
-const APP = 'http://127.0.0.1:3000';
+// DOCKER_TEST_PORT moves the app off 3000 when something else listens there, which would answer /healthz in its place.
+const PORT = process.env.DOCKER_TEST_PORT ?? '3000';
+
+const APP = `http://127.0.0.1:${PORT}`;
 
 const work = mkdtempSync(join(tmpdir(), 'localnetwork-docker-'));
 
@@ -36,7 +39,7 @@ beforeAll(async () => {
 		cwd: ROOT,
 		env: {
 			...process.env,
-			PORT: '3000',
+			PORT,
 			DEV_PLC_PORT: '2882',
 			DEV_PDS_PORT: '2883',
 			DEV_DB_PATH: join(work, 'network.db'),
@@ -63,6 +66,8 @@ beforeAll(async () => {
 		'host',
 		'--env-file',
 		env,
+		'--env',
+		`PORT=${PORT}`,
 		'--env',
 		'DATABASE_PATH=/data/localnetwork.db',
 		'--env',

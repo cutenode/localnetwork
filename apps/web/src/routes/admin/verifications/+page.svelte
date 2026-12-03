@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import FormMessage from '#lib/components/FormMessage.svelte';
+	import HandleInput from '#lib/components/HandleInput.svelte';
 	import VerificationTable from '#lib/components/VerificationTable.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
@@ -21,8 +22,7 @@
 		<form method="POST" action="?/grant" class="card flex flex-col gap-4 p-5" use:enhance>
 			<h2 class="text-emphasis">Verify an account</h2>
 			<div>
-				<label class="label" for="subject">Handle or DID</label>
-				<input id="subject" name="subject" class="input" required placeholder="alice.bsky.social" bind:value={subject} />
+				<HandleInput name="subject" label="Handle or DID" required bind:value={subject} />
 				<p class="hint">For project managers. Uses their handle and display name as they are now. A rename turns the badge off until you re-issue it.</p>
 			</div>
 			<button class="btn-primary w-full">Verify</button>
