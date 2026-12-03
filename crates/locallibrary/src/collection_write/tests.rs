@@ -1353,3 +1353,24 @@ fn a_track_held_at_its_write_is_not_counted_as_changed() {
     assert_eq!((w.written, w.held.len()), (1, 1), "{w:?}");
     assert_eq!(report.tracks_changed, 1, "the other track only");
 }
+
+/// A repair cut short after the swap (only lists change, the rows don't) is finished by the next
+/// write like an edit: remembered, so it can be undone, with its backup.
+#[test]
+fn a_repair_cut_short_after_the_swap_is_finished_by_the_next() {
+    let lib = Lib::new(&writable());
+    let plan = repair_plan(&lib.db, DEFAULT_KEY, true).unwrap();
+    CUT.set(Some(Cut::AfterSwap));
+    assert!(plan.apply(Some(&lib.store), &Ctx::silent()).is_err());
+    CUT.set(None);
+    let lists = |lib: &Lib| mw::cue_rows_at(&lib.db, DEFAULT_KEY, &["84935471"]).unwrap()[0].content_cue.clone();
+    assert!(lists(&lib).is_some(), "the repair went in");
+    assert!(written(&lib.store, &lib.db).unwrap().is_empty());
+
+    flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let done = written(&lib.store, &lib.db).unwrap();
+    assert_eq!(done.len(), 1, "remembered once");
+    assert!(done[0].repair && done[0].backup.is_file(), "{:?}", done[0]);
+    undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap().apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    assert_eq!(lists(&lib), None);
+}

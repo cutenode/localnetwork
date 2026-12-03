@@ -671,22 +671,23 @@ fn finish(store: &Store, writing: Writing, backup: PathBuf, count: (i64, i64)) -
 /// did, and nothing's left of it.
 fn recover(store: &Store, db: &Path, key: &str) -> Result<()> {
     let Some(writing) = fsutil::read_json_opt::<Writing>(&writing_path(store, db))? else { return Ok(()) };
-    // Each track's rows before the write's first edit of it, and after its last.
-    let mut tracks: Vec<(&str, &[Row], &[Row])> = Vec::new();
+    // Each track's cues before the write's first edit of it, and after its last: its rows, and its
+    // list, which is all a repair changes.
+    let mut tracks: Vec<(&str, &CuesBefore, &CuesBefore)> = Vec::new();
     for w in &writing.written {
         for (b, a) in w.before.iter().zip(&w.after) {
             match tracks.iter_mut().find(|(id, ..)| *id == b.track_id) {
-                Some(t) => t.2 = &a.rows,
-                None => tracks.push((&b.track_id, &b.rows, &a.rows)),
+                Some(t) => t.2 = a,
+                None => tracks.push((&b.track_id, b, a)),
             }
         }
     }
     let ids: Vec<&str> = tracks.iter().map(|(id, ..)| *id).collect();
-    let now: FxHashMap<String, Vec<Row>> =
-        mw::cue_rows_at(db, key, &ids)?.into_iter().map(|c| (c.track_id, c.rows)).collect();
-    let swapped = tracks
-        .iter()
-        .any(|(id, before, after)| !same_rows(before, after) && now.get(*id).is_some_and(|n| same_rows(n, after)));
+    let now: FxHashMap<String, CuesBefore> =
+        mw::cue_rows_at(db, key, &ids)?.into_iter().map(|c| (c.track_id.clone(), c)).collect();
+    let same = |a: &CuesBefore, b: &CuesBefore| same_rows(&a.rows, &b.rows) && a.content_cue == b.content_cue;
+    let swapped =
+        tracks.iter().any(|(id, before, after)| !same(before, after) && now.get(*id).is_some_and(|n| same(n, after)));
     if !swapped {
         return forget_intent(store, db);
     }
@@ -1032,6 +1033,10 @@ impl Operation for CollectionRepairPlan {
                 return Err(e.into());
             }
         };
+        #[cfg(test)]
+        if CUT.get() == Some(Cut::AfterSwap) {
+            return Err(Error::invalid("cut short"));
+        }
         finish(&store, made.value, made.backup.clone().unwrap_or_default(), made.count)?;
         Ok(CollectionWrite {
             written: 1,
