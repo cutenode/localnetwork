@@ -16,13 +16,18 @@ COPY apps/web/package.json apps/web/
 # No cache mount: Railway only accepts one whose id names its service, and the layer cache already
 # skips this step while the lockfile and manifests are unchanged.
 RUN pnpm install --frozen-lockfile --filter localnetwork
+# The other authorities' lexicons come from the network as lexicons/network.json pins them, and the build bundles them
+# in. They get their own layer, ahead of the app's source, so a build fetches them only when the pins or the
+# dependencies change: fetching them on every deploy let one PDS's timeout fail a deploy (LOC-1200).
+COPY lexicons/network.json lexicons/
+RUN pnpm --filter localnetwork lexicons:install
 COPY lexicons lexicons/
 COPY flags flags/
 COPY packages/tokens packages/tokens/
 # apps/web, and the tools' READMEs, docs and changelogs for their pages (.dockerignore sends only those).
 COPY apps apps/
-# The other authorities' lexicons come from the network as lexicons/network.json pins them, and the build bundles them in.
-RUN pnpm --filter localnetwork lexicons:install && pnpm --filter localnetwork build
+# Offline, so the step every commit reruns can't depend on another service being up.
+RUN --network=none pnpm --filter localnetwork build
 # Its own step, so a failure's log is its own; the build stage's layers never ship.
 # hadolint ignore=DL3059
 RUN pnpm --filter localnetwork deploy --prod --ignore-scripts /prod

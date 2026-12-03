@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Db, openDatabase } from '../db';
-import { silentLogger } from '../logger';
+import { type Logger, silentLogger } from '../logger';
 import { IdentityResolver } from './identity';
 import { RootAccount } from './root';
 
@@ -95,7 +95,7 @@ describe('RootAccount', () => {
 		expect(value).not.toContain(sha256('hunter2'));
 	});
 
-	const account = (options: { service?: string; identity?: IdentityResolver } = {}) =>
+	const account = (options: { service?: string; identity?: IdentityResolver; logger?: Logger } = {}) =>
 		new RootAccount({
 			identifier: DID,
 			password: 'pw',
@@ -155,6 +155,20 @@ describe('RootAccount', () => {
 
 		await expect(account().connect()).rejects.toMatchObject({ error: 'AuthenticationRequired' });
 		expect(await storedSession()).toBeUndefined();
+	});
+
+	it('says which PDS refused its password, so a root account that moved shows where it signs in now', async () => {
+		vi.stubGlobal('fetch', async () =>
+			Response.json({ error: 'AuthenticationRequired', message: 'Invalid identifier or password' }, { status: 401 })
+		);
+		const logger = { ...silentLogger, warn: vi.fn<Logger['warn']>() };
+
+		await expect(account({ logger }).connect()).rejects.toThrow('Invalid identifier or password');
+		expect(logger.warn).toHaveBeenCalledWith('root account could not sign in', {
+			did: DID,
+			service: 'https://pds.test',
+			err: expect.objectContaining({ message: 'Invalid identifier or password' })
+		});
 	});
 
 	it('refuses a session for another account than the one configured', async () => {
