@@ -66,7 +66,7 @@ pub struct CollectionTrack {
     pub after: Vec<CueEntry>,
     /// Its cues when the edit was planned.
     pub base: Base,
-    /// A hash of its beat grid file when the edit places cues by beat ([`grid_of`]).
+    /// A hash of its beat grid file when the edit places cues by beat (`grid_of`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grid: Option<String>,
     /// Why it isn't written: rekordbox changed its cues since, say. It stays so until the edit is
