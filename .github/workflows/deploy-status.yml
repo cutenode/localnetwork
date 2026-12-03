@@ -29,6 +29,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       issues: write
+    # tools/policy/deploy-status.test.ts runs this step against a stand-in for gh.
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
@@ -36,6 +37,7 @@ jobs:
           STATE: ${{ github.event.state }}
           DESCRIPTION: ${{ github.event.description }}
           SHA: ${{ github.event.sha }}
+          MESSAGE: ${{ github.event.commit.commit.message }}
           TARGET: ${{ github.event.target_url }}
           SERVER: ${{ github.server_url }}
           TITLE: Production deploy skipped or failed
@@ -43,11 +45,21 @@ jobs:
           issue=$(gh issue list --label ci --state open --limit 100 --json number,title \
             | jq --arg title "$TITLE" 'first(.[] | select(.title == $title) | .number) // empty')
           commit="$SERVER/$GH_REPO/commit/$SHA"
+          # main's commits are the merge queue's merges, which name their pull request.
+          pr=$(sed -nE '1s/^Merge pull request #([0-9]+).*/\1/p' <<< "$MESSAGE")
+          if [ -n "$pr" ]; then commit+=" (from $SERVER/$GH_REPO/pull/$pr)"; fi
           if [ "$STATE" = success ]; then
-            if [ -n "$issue" ]; then gh issue close "$issue" --comment "Deployed again: $commit"; fi
+            # Railway also reports success for a commit it had nothing to deploy for ("No deployment
+            # needed - watched paths not modified"), and production still runs the last deploy that
+            # succeeded. Only a deploy that went out ("Success - <domain>") closes the issue, so new
+            # wording from Railway leaves the issue open rather than closing it early.
+            if [ -n "$issue" ] && [[ $DESCRIPTION == Success* ]]; then
+              gh issue close "$issue" --comment "Deployed again: $commit"
+            fi
             exit 0
           fi
-          body=$(printf 'Railway reported "%s" for %s.\n\n%s\n' "$DESCRIPTION" "$commit" "${TARGET:-}")
+          body=$(printf 'Railway reported "%s" for %s.\n\n%s\n\nThe live site keeps serving the last deploy that succeeded.\n' \
+            "$DESCRIPTION" "$commit" "${TARGET:-}")
           if [ -n "$issue" ]; then
             gh issue comment "$issue" --body "$body"
           else
