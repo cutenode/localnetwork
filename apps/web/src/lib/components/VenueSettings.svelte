@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { BLOCK_KINDS, labelFor, VENUE_APPROVALS } from '#lib/taxonomy/options.ts';
 	import type { VenueApproval } from '#lib/types.ts';
+	import HandleInput from './HandleInput.svelte';
 
 	/**
 	 * A venue's settings for its owners: how events that name it show (with page.edit), and who it blocks (with
@@ -77,10 +78,7 @@
 						{/each}
 					</select>
 				</div>
-				<div>
-					<label class="label" for="{id}-name">Handle or link</label>
-					<input id="{id}-name" name="name" class="input" required maxlength="300" placeholder="@handle, or an act's or party's link" value={values.name ?? ''} />
-				</div>
+				<HandleInput name="name" label="Handle or link" required maxlength={300} placeholder="@handle, or an act's or party's link" value={values.name ?? ''} />
 				<button class="btn-secondary">Block</button>
 			</form>
 		</section>

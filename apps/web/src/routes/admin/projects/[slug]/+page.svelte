@@ -3,6 +3,7 @@
 	import { ArrowLeft, ArrowUpRight, TriangleAlert } from '@lucide/svelte';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import Handle from '#lib/components/Handle.svelte';
+	import HandleInput from '#lib/components/HandleInput.svelte';
 	import ProjectForm from '#lib/components/ProjectForm.svelte';
 	import { draftKey } from '#lib/form-draft.page-only.svelte.ts';
 	import StatusPill from '#lib/components/StatusPill.svelte';
@@ -78,7 +79,7 @@
 					{:else}
 						<p class="text-small text-fg-muted">Unclaimed.</p>
 					{/each}
-					<input name="add" class="input" placeholder="Add handle or DID" aria-label="Add manager" />
+					<HandleInput name="add" label="Add manager" labelHidden placeholder="Add handle or DID" />
 					<button class="btn-secondary w-full">Save managers</button>
 				</form>
 			{/if}

@@ -5,6 +5,7 @@
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import Handle from '#lib/components/Handle.svelte';
+	import HandleInput from '#lib/components/HandleInput.svelte';
 	import { AUDIENCE_LABELS, AUDIENCES, presetFor, RULE_LABELS } from '#lib/epk.ts';
 	import RequesterFacts from '#lib/components/epk/RequesterFacts.svelte';
 	import { formatDate } from '#lib/format.ts';
@@ -95,10 +96,7 @@
 			<p class="text-small text-fg-muted">Nobody yet.</p>
 		{/if}
 		<form method="POST" action="?/invite" class="flex flex-wrap items-end gap-2" use:enhance>
-			<div class="flex min-w-60 flex-1 flex-col gap-1.5">
-				<label for="handle" class="text-label font-medium text-fg-soft">Add someone</label>
-				<input id="handle" name="handle" placeholder="promoter.bsky.social" class="input" bind:value={handle} />
-			</div>
+			<HandleInput name="handle" label="Add someone" placeholder="promoter.bsky.social" class="min-w-60 flex-1" bind:value={handle} />
 			<button class="btn-secondary">Add</button>
 		</form>
 	</section>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import FormMessage from '#lib/components/FormMessage.svelte';
+	import HandleInput from '#lib/components/HandleInput.svelte';
 	import StaffTable from '#lib/components/StaffTable.svelte';
 	import StrayMembers from '#lib/components/StrayMembers.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
@@ -29,7 +30,7 @@
 		</div>
 		<form method="POST" action="?/grant" class="card flex flex-col gap-4 p-5" use:enhance>
 			<h2 class="text-emphasis">Add staff</h2>
-			<div><label class="label" for="subject">Handle or DID</label><input id="subject" name="subject" class="input" required placeholder="alice.bsky.social" /></div>
+			<HandleInput name="subject" label="Handle or DID" required />
 			<div>
 				<label class="label" for="role">Role</label>
 				<select id="role" name="role" class="input" aria-describedby="role-hint" bind:value={role}>
