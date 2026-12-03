@@ -4,7 +4,7 @@
 # act members and managers who keep them, and the artists DJs' tracklists credit
 # ([profile pages](apps/web/docs/features/dashboard/profile-pages.md),
 # [listing and claiming](apps/web/docs/features/djs/projects.md),
-# [ADR 0003](docs/adr/0003-profiles-in-repos-performers-in-spaces.md)).
+# [ADR 0022](docs/adr/0022-acts-parties-and-venues-are-atmosphere-groups.md)).
 "web: projects":
   - changed-files:
       - any-glob-to-any-file:
