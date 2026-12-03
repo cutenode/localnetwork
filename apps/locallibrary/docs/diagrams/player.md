@@ -30,7 +30,7 @@ The player's five views and what crosses from one to another. `1` to `5` switch 
 
 ```mermaid
 flowchart TD
-    library["Library<br/>sources (rekordbox's collection, drives),<br/>playlist tree, tracks, details, queue"]
+    library["Library<br/>sources (rekordbox's collection, drives),<br/>Browse (all tracks, playlists, categories),<br/>tracks, details, queue"]
     prepare["Prepare<br/>the jobs that get a drive ready"]
     drives["Drives<br/>libraries, drives, snapshots, what players recorded"]
     recordings["Recordings<br/>recorded sets and their tracks"]
@@ -96,7 +96,7 @@ Where keys go in the Library view, and what takes them first, in the order it's 
 
 ```mermaid
 flowchart TD
-    first["Taken first, in order: the Keys screen, help ?, messages (in :),<br/>the outputs (in :), a dialog, the search box,<br/>picking a playlist"] --> panes["Panes, tab to move: drive list,<br/>playlist tree, tracks, queue, details"]
+    first["Taken first, in order: the Keys screen, help ?, messages (in :),<br/>the outputs (in :), a dialog, the search box,<br/>picking a playlist"] --> panes["Panes, tab to move: drive list,<br/>Browse (esc in it goes back a level), tracks, queue, details"]
     panes -->|"e, or the right mouse<br/>button but on the drive list"| menu["Menu"]
     panes -->|":"| pick["Pick: the palette"]
     panes -->|"&"| jobs["Jobs: what's running"]
@@ -189,7 +189,7 @@ sequenceDiagram
     U->>B: Check files, index, sets, replay offer (not for the collection)
     U->>B: My Tags and analyzer fields, when shown
     B-->>U: Missing: tracks with no audio file
-    B-->>U: Indexed: sort ranks, Browse's groups
+    B-->>U: Indexed: sort ranks, Browse's groups (counted in its menu)
     B-->>U: Sets: the store's sets
     B-->>U: Replay: edits an export replaced
     B-->>U: MyTags, Fields

@@ -14,7 +14,7 @@
 	/** Answers from the list above, so the stories never leave the page. */
 	const search = async (query: string) => accounts.filter((actor) => actor.handle.startsWith(query) || actor.displayName?.toLowerCase().startsWith(query));
 
-	const { Story } = defineMeta({ title: 'Patterns/Handle input', component: HandleInput, tags: ['autodocs'], args: { search } });
+	const { Story } = defineMeta({ title: 'Patterns/Handle input', component: HandleInput, tags: ['autodocs'], args: { search, at: true } });
 
 	/** Types "ne" and moves to the second suggestion, the way someone picking with the keyboard would. */
 	const typeAndPick = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
@@ -37,3 +37,5 @@
 <Story name="Unknown handle" args={{ value: 'nobody-here.test', invalid: true }} />
 
 <Story name="Phone, suggestions" play={typeAndPick} globals={phone} />
+
+<Story name="Handle or DID, staff adding someone" args={{ name: 'subject', label: 'Handle or DID', at: false }} play={typeAndPick} />

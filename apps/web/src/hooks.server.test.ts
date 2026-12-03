@@ -307,6 +307,30 @@ it('limits writes by address, and counts an unknown address as one', async () =>
 	expect((await handledWithoutAddress(handle, post())).status).toBe(429);
 });
 
+it("limits an IPv6 caller's writes by its /64, so a network can't take a fresh limit for each of its addresses", async () => {
+	const s = await services({ writes: 1 });
+	const { handle } = hooksWith(async () => s.app);
+	const write = (clientAddress: string) => writeFrom(handle, clientAddress);
+
+	expect(await write('2001:db8:5:1::1')).toBe(200);
+	expect(await write('2001:db8:5:1:ffff:ffff:ffff:ffff')).toBe(429);
+	expect(await write('2001:db8:5:2::1')).toBe(200);
+	// The same IPv4 caller, written as an IPv6 socket writes it.
+	expect(await write('198.51.100.1')).toBe(200);
+	expect(await write('::ffff:198.51.100.1')).toBe(429);
+});
+
+it("gives callers whose address header holds no address one shared write limit, so a new port or spelling can't make another", async () => {
+	const s = await services({ writes: 1 });
+	const { handle } = hooksWith(async () => s.app);
+	const write = (clientAddress: string) => writeFrom(handle, clientAddress);
+
+	expect(await write('198.51.100.2:80')).toBe(200);
+	expect(await write('198.51.100.2:81')).toBe(429);
+	expect(await write('[2001:db8:5:3::1]')).toBe(429);
+	expect(await write('198.51.100.2')).toBe(200);
+});
+
 it('sends someone signed out away from the dashboard before the page loads', async () => {
 	const s = await services();
 	const { handle } = hooksWith(async () => s.app);
@@ -423,6 +447,23 @@ it('logs a request the write limit turns away', async () => {
 	});
 
 	expect(s.logs.map(({ level, status }) => [level, status])).toEqual([['warn', 429]]);
+});
+
+it('logs what the proxies said about the caller once, on the first page request a proxy passed on', async () => {
+	const s = await services();
+	const { handle } = hooksWith(async () => s.app);
+	const proxied = { 'x-forwarded-for': '198.51.100.1, 203.0.113.7', 'x-real-ip': '203.0.113.7' };
+
+	await handled(handle, { url: '/healthz', headers: proxied });
+	await handled(handle, { url: '/artists' });
+	await handled(handle, { url: '/artists', headers: proxied });
+	await handled(handle, { url: '/artists', headers: proxied });
+
+	expect(s.logs.map(({ clientAddress }) => clientAddress)).toEqual([
+		undefined,
+		{ keyedBy: 'ipv4', sameAs: ['x-real-ip', 'x-forwarded-for last'], forwardedHops: 2 },
+		undefined
+	]);
 });
 
 it('makes up a request id when the request brings none, and cuts a long one short', async () => {
@@ -723,6 +764,13 @@ async function handledWithLocals(
 
 async function handled(handle: Hooks['handle'], request: RouteEventInit, status = 200) {
 	return (await handledWithLocals(handle, request, status)).response;
+}
+
+/** The status a POST to /report from `clientAddress` gets. */
+async function writeFrom(handle: Hooks['handle'], clientAddress: string) {
+	const request = new Request('https://localnetwork.test/report', { method: 'POST' });
+
+	return (await handled(handle, { url: '/report', request, clientAddress })).status;
 }
 
 /** A write whose client address SvelteKit can't tell, as `getClientAddress` throws then. */

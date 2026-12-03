@@ -9,3 +9,7 @@ This amends [0003](0003-profiles-in-repos-performers-in-spaces.md), which had ev
 - Details in the performer space: every member reads them, with no way to tell who did.
 - Details in the root's industry space, as projects keep them: staff read every performer's details from any client, and one space holds them all.
 - A booking details space whose members are the people answering bookings: membership would have to follow capability changes, and a member still reads without a trace.
+
+## Amended (groups)
+
+The booking details space stays root-only, now keyed by the act's group DID, and `bookings.answer` comes from the person's roles in the group ([0022](0022-acts-parties-and-venues-are-atmosphere-groups.md)). The details can't move into the group either: any of its admins can give themselves a role that reads any group space, again without a trace.

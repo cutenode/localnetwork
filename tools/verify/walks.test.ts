@@ -21,12 +21,13 @@ const formatted = (args: string[], cwd: string) => {
 	return Number(/ on (\d+) files/.exec(stdout + stderr)?.[1]);
 };
 
-// How many files oxlint lints with `args` in `cwd`.
+// How many files oxlint lints with `args` in `cwd`: the list `--debug=files` prints of them, without
+// linting them, which with `--type-aware` meant type-checking them first. A config it can't read fails.
 const linted = (args: string[], cwd: string) => {
-	const { stdout } = run('oxlint', ['--format=json', ...args], cwd);
+	const { status, stdout, stderr } = run('oxlint', ['--debug=files', ...args], cwd);
+	expect(status, stderr).toBe(0);
 
-	// SAFETY: oxlint's JSON report always has `number_of_files`; a missing one reads as NaN and fails.
-	return (JSON.parse(stdout) as { number_of_files: number }).number_of_files;
+	return stdout.split('\n').filter(Boolean).length;
 };
 
 const apps = ['apps/web', 'apps/localtoolbox', 'packages/atstore'];

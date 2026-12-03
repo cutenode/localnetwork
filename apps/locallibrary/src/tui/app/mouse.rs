@@ -206,6 +206,13 @@ impl App {
                 } else if let Some(&(field, _)) = self.areas.columns.iter().find(|(_, r)| r.contains(p)) {
                     self.sort = browse::click(self.sort, field);
                     self.refresh_visible();
+                } else if self.view == View::Library
+                    && self.picking.is_none()
+                    && m.row == self.areas.playlists.y
+                    && self.areas.playlists.contains(p)
+                {
+                    // The sidebar's title: back to its menu.
+                    self.browse_menu();
                 } else if let Some(f) = self.pane_at(p) {
                     if self.picking.is_some() && f != Focus::Playlists {
                         return;

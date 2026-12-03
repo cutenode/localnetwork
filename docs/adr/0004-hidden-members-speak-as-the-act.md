@@ -6,3 +6,7 @@ Everyone in a booking thread can see the author DID of each message, so a hidden
 
 - Answering reveals the member to that promoter, with a warning first: simpler, but it leaks the alias to everyone the act talks to.
 - Requiring a visible manager to handle bookings for acts with hidden members: rules out solo anonymous aliases.
+
+## Amended (groups)
+
+The root still writes a hidden member's message, since booking threads stay root-owned and group-host won't let the act write into a space under another authority. The message names the act by its group DID, and the record of who wrote it goes in Local Network's space under the act's group ([0022](0022-acts-parties-and-venues-are-atmosphere-groups.md)). Staff read it through Local Network's session with the group.

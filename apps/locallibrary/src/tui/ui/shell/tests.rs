@@ -203,7 +203,7 @@ fn prop_esc_closes_one_layer(tc: hegel::TestCase) {
     }
     if on() {
         let target = app.target().unwrap();
-        app.picking = Some(crate::tui::edits::Pick { target, focus: Focus::Tracks });
+        app.picking = Some(crate::tui::edits::Pick { target, focus: Focus::Tracks, sidebar: None });
     }
     app.searching = on() && app.view == View::Library;
     if on() {
@@ -247,7 +247,7 @@ fn picking_stays_in_the_library() {
     let (mut app, _dir) = app_with(library());
     app.track_state.select(Some(0));
     let target = app.target().unwrap();
-    app.picking = Some(crate::tui::edits::Pick { target, focus: Focus::Tracks });
+    app.picking = Some(crate::tui::edits::Pick { target, focus: Focus::Tracks, sidebar: None });
     app.focus = Focus::Playlists;
     press(&mut app, "3");
     assert_eq!(app.view, View::Library);
@@ -275,7 +275,7 @@ fn focus_reads_without_colour() {
     theme::set_test_mode(Some(Mode::Plain));
     let (mut app, _dir) = app_with(library());
     app.track_state.select(Some(0));
-    let titles = [(Focus::Drives, "▸ Drives"), (Focus::Playlists, "▸ Playlists"), (Focus::Tracks, "▸ All tracks")];
+    let titles = [(Focus::Drives, "▸ Drives"), (Focus::Playlists, "▸ Browse"), (Focus::Tracks, "▸ All tracks")];
     for (pane, title) in titles {
         tab_to(&mut app, pane);
         let s = screen(&mut app, 160, 45);
@@ -355,7 +355,7 @@ fn the_status_row_says_what_and_where() {
     app.searching = true;
     assert!(row(&mut app, 39).contains(" SEARCH "));
     app.searching = false;
-    app.picking = Some(crate::tui::edits::Pick { target: app.target().unwrap(), focus: Focus::Tracks });
+    app.picking = Some(crate::tui::edits::Pick { target: app.target().unwrap(), focus: Focus::Tracks, sidebar: None });
     assert!(row(&mut app, 39).contains(" PICK "));
     app.picking = None;
     app.deck_layout = true;

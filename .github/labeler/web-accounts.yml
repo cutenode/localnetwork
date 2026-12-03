@@ -13,6 +13,7 @@
           - "apps/web/src/routes/dashboard/activity/**"
           - "apps/web/src/routes/api/token-exchange/**"
           - "apps/web/src/routes/api/actors/**"
+          - "apps/web/src/routes/account-fields.*"
           - "apps/web/src/lib/account.*"
           - "apps/web/src/lib/sign-in.*"
           - "apps/web/src/lib/signed-out-drafts.*"

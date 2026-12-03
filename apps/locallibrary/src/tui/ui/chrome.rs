@@ -30,7 +30,7 @@ pub(in crate::tui) fn title(s: &str, focused: bool) -> Line<'static> {
     Line::from(vec![Span::raw(" "), Span::styled(s.to_string(), title_style(focused)), Span::raw(" ")])
 }
 
-fn title_style(focused: bool) -> Style {
+pub(super) fn title_style(focused: bool) -> Style {
     if focused { bold(theme::current().info) } else { bold(theme::current().dim) }
 }
 

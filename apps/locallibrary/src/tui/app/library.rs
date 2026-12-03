@@ -159,12 +159,24 @@ impl App {
     /// Group `c` again now there's more to group by (read in the background), keeping the tree's
     /// cursor on its row as rows come and go above it.
     pub(in crate::tui) fn regroup(&mut self, c: Category) {
+        if let Some(l) = self.loaded.as_mut() {
+            l.groups.remove(&c);
+            l.ensure_groups(c);
+        }
+        self.retree();
+    }
+
+    /// Work out the sidebar's rows again, keeping its cursor on its row as rows come and go
+    /// above it.
+    pub(in crate::tui) fn retree(&mut self) {
         let Some(l) = self.loaded.as_mut() else { return };
         let row = self.playlist_state.selected().and_then(|i| l.tree.get(i)).map(|n| n.id.clone());
-        l.groups.remove(&c);
         l.rebuild_tree();
-        if let Some(i) = row.and_then(|id| l.tree_position(&id)) {
-            self.playlist_state.select(Some(i));
+        let rows = l.tree.len();
+        match row.and_then(|id| l.tree_position(&id)) {
+            Some(i) => self.playlist_state.select(Some(i)),
+            None if rows == 0 => self.playlist_state.select(None),
+            None => self.playlist_state.select(self.playlist_state.selected().map(|s| s.min(rows - 1))),
         }
     }
 

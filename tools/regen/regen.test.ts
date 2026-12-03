@@ -1,8 +1,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { committed, driver, problems, regenerate, unpushable } from './regen.ts';
 
 const CLI = resolve(import.meta.dirname, 'cli.ts');
@@ -38,9 +38,13 @@ const conflictOnA = () => {
 
 // A repository whose docs/rpc/schema.json is made from a.txt and b.txt by tools/regen/stub.sh, and
 // two branches that each change one of them and regenerate it. The stub also writes a new file of
-// its own, one another command owns and one nobody does, which it mustn't stage.
-beforeEach(() => {
-	repo = mkdtempSync(join(tmpdir(), 'regen-'));
+// its own, one another command owns and one nobody does, which it mustn't stage. It's made once and each
+// test gets a copy: making it took 16 git processes, and on a busy Mac each one is slow to start.
+let template: string;
+
+beforeAll(() => {
+	template = mkdtempSync(join(tmpdir(), 'regen-'));
+	repo = template;
 	git('init', '-q', '-b', 'main');
 	git('config', 'user.email', 'test@example.com');
 	git('config', 'user.name', 'Test');
@@ -65,7 +69,14 @@ beforeEach(() => {
 	commit('a2');
 });
 
+beforeEach(() => {
+	repo = mkdtempSync(join(tmpdir(), 'regen-'));
+	cpSync(template, repo, { recursive: true });
+});
+
 afterEach(() => rmSync(repo, { recursive: true, force: true }));
+
+afterAll(() => rmSync(template, { recursive: true, force: true }));
 
 const log: string[] = [];
 

@@ -4,6 +4,7 @@
 	import { roleLabel } from '#lib/capabilities.ts';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import Handle from '#lib/components/Handle.svelte';
+	import HandleInput from '#lib/components/HandleInput.svelte';
 	import SpacePeople from '#lib/components/SpacePeople.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { formatDate } from '#lib/format.ts';
@@ -35,7 +36,7 @@
 		<SpacePeople people={data.people} pending={data.pending} roles={data.roles} />
 		<form method="POST" action="?/add" class="card flex flex-col gap-4 p-5" use:enhance>
 			<h2 class="text-emphasis">Add someone</h2>
-			<div><label class="label" for="subject">Handle or DID</label><input id="subject" name="subject" class="input" required placeholder="alice.bsky.social" /></div>
+			<HandleInput name="subject" label="Handle or DID" required />
 			<div>
 				<label class="label" for="role">Role</label>
 				<select id="role" name="role" class="input">{#each data.roles as role (role)}<option value={role}>{roleLabel(role)}</option>{/each}</select>

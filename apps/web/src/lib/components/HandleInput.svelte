@@ -4,36 +4,62 @@
 	import Avatar from './Avatar.svelte';
 
 	/**
-	 * The sign-in handle field, with a fixed "@" in front. As someone types, up to five matching accounts open below it
-	 * as a combobox: arrows move through them, Enter or a click fills the handle, Escape closes the list. Nothing is
-	 * picked until they choose, so Enter on its own still submits what they typed. `search` finds the accounts.
+	 * A field that names an account by its handle: the sign-in page's unless `name` and `label` say otherwise. As
+	 * someone types, up to five matching accounts open below it as a combobox: arrows move through them, Enter or a click
+	 * fills the handle, Escape closes the list. Nothing is picked until they choose, so Enter on its own still submits
+	 * what they typed, a DID or a link included. `at` puts a fixed "@" in front, for a field that only takes a handle;
+	 * `labelHidden` names it for screen readers only, where the row around it says what it is. `search` finds the
+	 * accounts.
 	 */
 	let {
-		value = '',
+		value = $bindable(''),
+		name = 'handle',
+		label = 'Your handle',
+		labelHidden = false,
+		at = false,
+		placeholder = 'alice.bsky.social',
+		autocomplete = 'off',
+		required = false,
+		readonly = false,
+		maxlength,
 		invalid = false,
 		describedby,
+		class: extra,
 		search = searchActors
-	}: { value?: string; invalid?: boolean; describedby?: string; search?: (query: string, signal: AbortSignal) => Promise<ActorSuggestion[]> } = $props();
+	}: {
+		value?: string;
+		name?: string;
+		label?: string;
+		labelHidden?: boolean;
+		at?: boolean;
+		placeholder?: string;
+		autocomplete?: 'off' | 'username';
+		required?: boolean;
+		readonly?: boolean;
+		maxlength?: number;
+		invalid?: boolean;
+		describedby?: string;
+		class?: string;
+		search?: (query: string, signal: AbortSignal) => Promise<ActorSuggestion[]>;
+	} = $props();
 
 	const id = $props.id();
 
 	const listId = `${id}-accounts`;
 
-	// Bound, so a handle typed before the page hydrated stays (see formFields).
-	let handle = $derived(value);
-
 	// The search can be swapped in tests and stories, so it's read when it's used.
-	const accounts = new Combobox<ActorSuggestion>((query, signal) => search(query, signal), (actor) => (handle = actor.handle));
+	const accounts = new Combobox<ActorSuggestion>((query, signal) => search(query, signal), (actor) => (value = actor.handle));
 </script>
 
-<div>
-	<label class="label" for={id}>Your handle</label>
+<div class={extra}>
+	<label class={labelHidden ? 'sr-only' : 'label'} for={id}>{label}</label>
 	<div class="relative">
-		<span aria-hidden="true" class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-fg-subtle">@</span>
+		{#if at}<span aria-hidden="true" class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-fg-subtle">@</span>{/if}
+		<!-- Bound, so a handle typed before the page hydrated stays (see formFields). -->
 		<input
 			{id}
-			name="handle"
-			class="input pl-7.5"
+			{name}
+			class={['input', at && 'pl-7.5']}
 			role="combobox"
 			aria-autocomplete="list"
 			aria-expanded={accounts.open}
@@ -41,15 +67,17 @@
 			aria-activedescendant={accounts.open && accounts.active >= 0 ? `${listId}-${accounts.active}` : undefined}
 			aria-invalid={invalid || undefined}
 			aria-describedby={describedby}
-			bind:value={handle}
+			bind:value
 			oninput={(event) => accounts.search(event.currentTarget.value.trim().replace(/^@/, ''))}
 			onkeydown={accounts.onkeydown}
 			onblur={accounts.close}
-			placeholder="alice.bsky.social"
-			autocomplete="username"
+			{placeholder}
+			{autocomplete}
 			autocapitalize="none"
 			spellcheck="false"
-			required
+			{required}
+			{readonly}
+			{maxlength}
 		/>
 		<ul id={listId} role="listbox" aria-label="Accounts" hidden={!accounts.open} class="absolute inset-x-0 top-full z-20 mt-1 rounded-lg border border-line-strong bg-raised p-1">
 			{#each accounts.items as actor, i (actor.did)}

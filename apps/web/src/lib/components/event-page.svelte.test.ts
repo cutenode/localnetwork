@@ -311,7 +311,7 @@ describe('EventPage', () => {
 
 		await expect.element(page.getByText("There's no account called nobody.test", { exact: true }).last()).toBeVisible();
 		await expect
-			.element(page.getByRole('textbox', { name: 'Performer' }).first())
+			.element(page.getByRole('combobox', { name: 'Performer' }).first())
 			.toHaveAccessibleDescription("There's no account called nobody.test");
 	});
 
@@ -321,10 +321,10 @@ describe('EventPage', () => {
 
 		await page.getByRole('button', { name: 'Remove from lineup' }).first().click();
 
-		expect(page.getByRole('textbox', { name: 'Performer' }).elements()).toHaveLength(1);
+		expect(page.getByRole('combobox', { name: 'Performer' }).elements()).toHaveLength(1);
 		await expect.element(bar()).toMatchTextContent(/Unsaved changes/);
 		await page.getByRole('button', { name: 'Add to lineup' }).click();
-		expect(page.getByRole('textbox', { name: 'Performer' }).elements()).toHaveLength(2);
+		expect(page.getByRole('combobox', { name: 'Performer' }).elements()).toHaveLength(2);
 	});
 
 	it('draws an event being made empty, as a draft that needs a name, a venue and a date', async () => {
@@ -345,7 +345,7 @@ describe('EventPage', () => {
 		// Until there's a venue its times are on the zone a new draft starts on, which can be changed.
 		await expect.element(page.getByRole('combobox', { name: 'Time zone' })).toHaveValue('Europe/London');
 		await expect.element(page.getByLabelText('Date')).toBeEnabled();
-		expect(page.getByRole('textbox', { name: 'Performer' }).elements()).toHaveLength(1);
+		expect(page.getByRole('combobox', { name: 'Performer' }).elements()).toHaveLength(1);
 		await expect.element(page.getByRole('button', { name: 'Publish' })).toBeInTheDocument();
 	});
 

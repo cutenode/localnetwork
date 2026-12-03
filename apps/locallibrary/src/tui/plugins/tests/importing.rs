@@ -86,7 +86,6 @@ fn a_sets_format_writes_out_the_set_open() {
         app.playlist_state.select(app.loaded.as_ref().unwrap().tree_position(&id));
         key(app, KeyCode::Enter);
     };
-    open(&mut app, NodeId::Browse);
     open(&mut app, NodeId::Category(Category::Sets));
     open(&mut app, NodeId::Group(Category::Sets, "3m2friday2222".into()));
     assert_eq!(app.open_set().as_deref(), Some("3m2friday2222"));
@@ -263,7 +262,6 @@ fn prop_a_sets_format_writes_out_whichever_set_is_open(tc: TestCase) {
         app.playlist_state.select(app.loaded.as_ref().unwrap().tree_position(&id));
         key(app, KeyCode::Enter);
     }
-    go(&mut app, NodeId::Browse);
     go(&mut app, NodeId::Category(Category::Sets));
     go(&mut app, NodeId::Group(Category::Sets, open.id.clone()));
     assert_eq!(app.open_set(), Some(open.id.clone()));

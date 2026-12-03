@@ -5,5 +5,5 @@ A set lives in the repo of the DJ who published it, and its `playedWith` names w
 ## Considered options
 
 - Copying the whole set into the partner's repo when they accept: both profiles show it, but the copies drift as soon as either DJ edits theirs.
-- Moving the set into a root-owned space both DJs write to, as acts do ([0003](0003-profiles-in-repos-performers-in-spaces.md)): both can edit, but every b2b becomes a small act with a public copy the root has to keep in sync, and one-off b2bs aren't acts.
+- Moving the set into a shared space both DJs write to, as an act's members do ([0022](0022-acts-parties-and-venues-are-atmosphere-groups.md)): both can edit, but every b2b becomes a small act, and one-off b2bs aren't acts.
 - Trusting `playedWith` as written: anyone could credit anyone with a set they never played.

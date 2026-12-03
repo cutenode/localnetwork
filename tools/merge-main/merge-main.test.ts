@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mergeMain } from './merge-main.ts';
 
 let repo: string;
@@ -39,9 +39,13 @@ const bullets = (tools: string, bugs: string, flags: string, ...more: string[]) 
 	[`### Tools\n\n- ${tools}`, `### Bug reports\n\n${bugs}`, `### Flags\n\n${flags}`, ...more].join('\n\n');
 
 // A repository whose main has the renames and the split README, and a branch from before them that
-// edits what main renamed, adds code with the old names and edits the Features bullets.
-beforeEach(() => {
-	repo = mkdtempSync(join(tmpdir(), 'merge-main-'));
+// edits what main renamed, adds code with the old names and edits the Features bullets. It's made once
+// and each test gets a copy: making it took 17 git processes, and on a busy Mac each one is slow to start.
+let template: string;
+
+beforeAll(() => {
+	template = mkdtempSync(join(tmpdir(), 'merge-main-'));
+	repo = template;
 	git('init', '-q', '-b', 'main');
 	git('config', 'user.email', 'test@example.com');
 	git('config', 'user.name', 'Test');
@@ -113,7 +117,14 @@ beforeEach(() => {
 	commit('branch work');
 });
 
+beforeEach(() => {
+	repo = mkdtempSync(join(tmpdir(), 'merge-main-'));
+	cpSync(template, repo, { recursive: true });
+});
+
 afterEach(() => rmSync(repo, { recursive: true, force: true }));
+
+afterAll(() => rmSync(template, { recursive: true, force: true }));
 
 // Merges main without committing, as a person would before running the tool. It stops on conflicts.
 const merge = () => {
@@ -172,6 +183,14 @@ describe('a merge of main into a branch from before its renames', () => {
 			'apps/web/docs/features/bug-reports/report-a-bug.md',
 			'apps/web/docs/features/flags/flags.md',
 			'notes.txt'
+		]);
+		// As Git leaves a conflict: the base, this branch's side and main's, each a stage.
+		expect(
+			[1, 2, 3].map((stage) => git('show', `:${stage}:apps/web/docs/features/bug-reports/report-a-bug.md`))
+		).toEqual([
+			'# Report a bug\n\n"Report a bug" opens a form.\n',
+			'# Report a bug\n\n"Report a bug" opens a dialog.\n',
+			'# Report a bug\n\n"Report a bug" opens a form, from the footer.\n'
 		]);
 		expect(
 			git('diff', '--name-only')
