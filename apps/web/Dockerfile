@@ -30,6 +30,13 @@ RUN pnpm --filter localnetwork deploy --prod --ignore-scripts /prod
 FROM base AS runtime
 # Forms carry photos (press kit photos up to 5 MB each) and tracklists; adapter-node allows 512 KB by default.
 ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0 DATABASE_PATH=/data/localnetwork.db BODY_SIZE_LIMIT=40M
+# The socket's peer is Railway's proxy, so rate limits key callers by X-Real-IP, which Railway's docs list "for
+# identifying client's remote IP" (https://docs.railway.com/networking/public-networking/specs-and-limits).
+# X-Forwarded-For isn't used: its last entry is a Railway proxy hop. Without the header,
+# clientIp keys them as 'unknown'.
+# Railway's edge replaces an X-Real-IP the caller sends with the address it saw (checked 2026-12-02 against
+# a throwaway Railway service, LOC-1154), so a caller can't pick their own bucket.
+ENV ADDRESS_HEADER=x-real-ip
 COPY --from=build --chown=node:node /prod/package.json ./
 COPY --from=build --chown=node:node /prod/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/apps/web/build ./build

@@ -1,4 +1,5 @@
 import { error, fail, isHttpError, isRedirect, redirect } from '@sveltejs/kit';
+import ipaddr from 'ipaddr.js';
 import type { FlagKey } from '#lib/flags/keys.generated.ts';
 import type { Flags, Viewer } from '#lib/types.ts';
 import { RecordValidationError } from './atproto/lexicons';
@@ -192,12 +193,69 @@ export function all(form: FormData, name: string, max = 50): string[] {
 		.slice(0, max);
 }
 
-export function clientIp(event: { getClientAddress(): string }): string {
+/**
+ * A caller's rate limit key and what it was made from. Something that isn't an address (a port or brackets added, a
+ * list, an empty header) is keyed as 'unknown' like a missing one, since keying it as sent would let a caller take a
+ * fresh bucket per spelling.
+ */
+function clientKey(event: { getClientAddress(): string }) {
+	let address;
+
 	try {
-		return event.getClientAddress();
+		address = event.getClientAddress();
 	} catch {
-		return 'unknown';
+		return { key: 'unknown', keyedBy: 'nothing' };
 	}
+
+	if (!ipaddr.isValid(address)) return { key: 'unknown', keyedBy: 'unparsed' };
+
+	const parsed = ipaddr.process(address);
+
+	if (parsed instanceof ipaddr.IPv4) return { key: parsed.toString(), keyedBy: 'ipv4' };
+
+	return { key: `${new ipaddr.IPv6([...parsed.parts.slice(0, 4), 0, 0, 0, 0]).toString()}/64`, keyedBy: 'ipv6 /64' };
+}
+
+/**
+ * The address a rate limit keys a caller by. Behind Railway's proxy, adapter-node reads it from the header the
+ * Dockerfile names (ADDRESS_HEADER). An IPv6 caller is keyed by its /64, since one network usually holds a whole /64
+ * and could otherwise take a fresh bucket for every address in it. 'unknown' when there's no address to read, so all
+ * of those share one bucket.
+ */
+export function clientIp(event: { getClientAddress(): string }): string {
+	return clientKey(event).key;
+}
+
+/**
+ * What the proxies in front of the app said about a caller, without any address: which of the headers that can name
+ * a caller name the one rate limits key them by, and how many entries X-Forwarded-For has. One of these in the logs
+ * shows whether the Dockerfile's ADDRESS_HEADER names the visitor (Cloudflare's header agrees) or a proxy (only it
+ * does).
+ */
+export function clientAddressSeen(event: { request: Request; getClientAddress(): string }) {
+	const { headers } = event.request;
+	const { key, keyedBy } = clientKey(event);
+	const forwardedFor = headers.get('x-forwarded-for')?.split(',');
+
+	const named: [string, string | null | undefined][] = [
+		['x-real-ip', headers.get('x-real-ip')],
+		['cf-connecting-ip', headers.get('cf-connecting-ip')],
+		['x-forwarded-for first', forwardedFor?.at(0)],
+		['x-forwarded-for last', forwardedFor?.at(-1)]
+	];
+
+	// A header agrees only when it holds an address: two that aren't both read as 'unknown'.
+	const agrees = (value: string) => {
+		const other = clientKey({ getClientAddress: () => value.trim() });
+
+		return other.key !== 'unknown' && other.key === key;
+	};
+
+	return {
+		keyedBy,
+		sameAs: named.flatMap(([name, value]) => (value && agrees(value) ? [name] : [])),
+		forwardedHops: forwardedFor?.length ?? 0
+	};
 }
 
 /**

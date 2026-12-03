@@ -7,7 +7,7 @@ import { SESSION_COOKIE } from '#lib/server/auth/session.ts';
 import { gzipped } from '#lib/server/compress.ts';
 import { PREVIEW_COOKIE } from '#lib/server/flags/preview.ts';
 import { CRAWLER_HEAD, withCrawlerHead } from '#lib/server/crawler-head.ts';
-import { clientIp, guardArea, isUnlisted } from '#lib/server/http.ts';
+import { clientAddressSeen, clientIp, guardArea, isUnlisted } from '#lib/server/http.ts';
 import { createLogger, type Logger } from '#lib/server/logger.ts';
 import { movedTo } from '#lib/server/moved-pages.ts';
 import { toolSite } from '#lib/server/tools/site.ts';
@@ -46,6 +46,8 @@ export function serverHooks({
 		}
 	};
 
+	let addressNoted = false;
+
 	const handle: Handle = async ({ event, resolve }) => {
 		// The tools' own hosts need nothing from the app, so they answer even while it isn't configured.
 		const tool = toolSite(event.request, event.url.pathname);
@@ -74,11 +76,23 @@ export function serverHooks({
 
 		event.locals.app = app;
 		const { pathname } = event.url;
+		const quiet = pathname.startsWith('/_app/') || pathname === '/healthz';
 
 		return app.logger.request(
 			{ requestId, method: event.request.method, path: pathname },
-			(log) => serve(app, log, { event, resolve }),
-			{ quiet: pathname.startsWith('/_app/') || pathname === '/healthz' }
+			(log) => {
+				// Once per process, on the first request a proxy passed on, so the logs show what the proxies send without
+				// repeating it.
+				const proxied = event.request.headers.has('x-real-ip') || event.request.headers.has('x-forwarded-for');
+
+				if (!quiet && proxied && !addressNoted) {
+					addressNoted = true;
+					log.set({ clientAddress: clientAddressSeen(event) });
+				}
+
+				return serve(app, log, { event, resolve });
+			},
+			{ quiet }
 		);
 	};
 
