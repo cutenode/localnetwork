@@ -22,11 +22,7 @@ export function byteLength(value: string): number {
 
 const SURROGATE = /[\ud800-\udfff]/;
 
-/**
- * -1, 0 or 1 as `a` sorts before, with or after `b` byte by byte as UTF-8, the order COLLATE "C" sorts in.
- *
- * @internal Only its tests call it until the query scripts that sort by it arrive.
- */
+/** -1, 0 or 1 as `a` sorts before, with or after `b` byte by byte as UTF-8, the order COLLATE "C" sorts in. */
 export function compareBytes(a: string, b: string): number {
 	if (a === b) return 0;
 
