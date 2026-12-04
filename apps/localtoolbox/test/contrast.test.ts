@@ -1,10 +1,12 @@
-// Every colour the extension writes words in, against what it writes them on,
-// at WCAG AA's 4.5:1, in the light theme and the dark one.
+// Every colour the extension writes words or draws a tool's icon in, against
+// what it writes them on, at WCAG AA's 4.5:1, in the light theme and the dark
+// one.
 //
 // jsdom lays nothing out and paints nothing, so axe's colour-contrast rule
 // can't run in the panels' audits (a11y.test.ts). What it would measure comes
 // from a few places, and each is read here as written: the theme's tokens
-// (packages/tokens), the content script's stylesheet, and the badges' colours.
+// (packages/tokens), the tools' tiles, the content script's stylesheet, and the
+// badges' colours.
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import Color from 'colorjs.io';
@@ -12,6 +14,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { NETWORKS, linksOf } from '../src/tools/artists/profiles.ts';
 import { SEARCH_SITES } from '../src/lib/search-sites.ts';
+import { inkOn } from '../src/lib/tool-tile.ts';
+import { TOOLS } from '../src/lib/tools.ts';
 
 const read = (path: string) => readFileSync(resolve(import.meta.dirname, '..', path), 'utf8');
 
@@ -60,6 +64,15 @@ describe.each([
 	it('reads the inverse text on the main text colour and on good and critical', () => {
 		for (const ground of ['fg', 'good', 'critical']) {
 			expect(ratio(palette['fg-inverse'], palette[ground]), ground).toBeGreaterThanOrEqual(4.5);
+		}
+	});
+
+	it('draws every tool tile’s icon at 4.5:1 or better on its tone', () => {
+		const colour = (name: string) => (name === 'black' ? '#000000' : palette[name]);
+
+		for (const { id, tone } of TOOLS) {
+			const ink = inkOn(tone).replace('text-', '');
+			expect(ratio(colour(ink), colour(tone.replace('bg-', ''))), id).toBeGreaterThanOrEqual(4.5);
 		}
 	});
 });
