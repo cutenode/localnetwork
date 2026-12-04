@@ -39,11 +39,46 @@ const dark = { ...tokens(theme, '@theme {'), ...tokens(data, '@theme {') };
 
 const light = { ...dark, ...tokens(theme, '@variant light {'), ...tokens(data, '@variant light {') };
 
-/** What text is written in: the text steps, links, and the status colours. */
-const INKS = ['fg', 'fg-soft', 'fg-muted', 'fg-subtle', 'link', 'good', 'warning', 'critical'];
+/** What text is written in: the text steps, the accent, and the status colours. */
+const INKS = ['fg', 'fg-soft', 'muted', 'fg-subtle', 'accent', 'good', 'warning', 'critical'];
 
 /** What it is written on: every surface, darkest to lightest. */
-const SURFACES = ['canvas', 'sunken', 'surface', 'raised', 'well'];
+const SURFACES = ['bg', 'sunken', 'card', 'raised', 'well'];
+
+type Matrix = number[][];
+
+// Machado, Oliveira and Fernandes (2009) at full severity, applied to linear RGB: how a colour looks to someone
+// without red (protan), green (deutan) or blue (tritan) cones.
+const VISION = {
+	protan: [
+		[0.152286, 1.052583, -0.204868],
+		[0.114503, 0.786281, 0.099216],
+		[-0.003882, -0.048116, 1.051998]
+	],
+	deutan: [
+		[0.367322, 0.860646, -0.227968],
+		[0.280085, 0.672501, 0.047413],
+		[-0.01182, 0.04294, 0.968881]
+	],
+	tritan: [
+		[1.255528, -0.076749, -0.178779],
+		[-0.078411, 0.930809, 0.147602],
+		[0.004733, 0.691367, 0.3039]
+	]
+} satisfies Record<string, Matrix>;
+
+/** `hex` as someone whose vision `matrix` describes sees it. */
+function seenWith(matrix: Matrix, hex: string) {
+	const [r, g, b] = new Color(hex).to('srgb-linear').coords.map((c) => c ?? 0);
+
+	const row = (index: number) => {
+		const [x, y, z] = matrix[index];
+
+		return Math.min(1, Math.max(0, x * r + y * g + z * b));
+	};
+
+	return new Color('srgb-linear', [row(0), row(1), row(2)]).to('srgb').toString({ format: 'hex' });
+}
 
 describe.each([
 	['dark', dark],
@@ -62,6 +97,27 @@ describe.each([
 			expect(ratio(palette['fg-inverse'], palette[ground]), ground).toBeGreaterThanOrEqual(4.5);
 		}
 	});
+
+	it('reads acc-ink on the accent, and titles on art, at 4.5:1 or better', () => {
+		expect(ratio(palette['acc-ink'], palette.accent)).toBeGreaterThanOrEqual(4.5);
+		expect(ratio(palette.fg, palette.art)).toBeGreaterThanOrEqual(4.5);
+	});
+
+	it('reads the accent on its own soft wash at 4.5:1 or better, as status pills write it', () => {
+		expect(ratio(palette.accent, palette['acc-soft'])).toBeGreaterThanOrEqual(4.5);
+	});
+
+	// WCAG 1.4.11: a focus ring, a checked box or a filled button has to stand out from the page at 3:1.
+	it.each(Object.entries(VISION))('shows the accent on the page at 3:1 or better with %s vision', (_vision, matrix) => {
+		expect(ratio(palette.accent, palette.bg)).toBeGreaterThanOrEqual(3);
+		expect(ratio(seenWith(matrix, palette.accent), seenWith(matrix, palette.bg))).toBeGreaterThanOrEqual(3);
+	});
+});
+
+// The Style lab's own accents were lighter, and fail on these pages: a swap back to one has to be caught.
+it("fails the lab's lighter violet on the light page", () => {
+	expect(ratio('#a978ff', light.bg)).toBeLessThan(3);
+	expect(ratio(light.accent, light.bg)).toBeGreaterThanOrEqual(3);
 });
 
 describe('the content script on SoundCloud', () => {

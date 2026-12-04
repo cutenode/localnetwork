@@ -1,39 +1,44 @@
 /*
- * The Local Network design system, shared by the website and localtoolbox. Dark ink neutrals with a
- * slight cool bias, white type, and no brand accent: the only colour comes from DJ data (waveform
- * bands, phrases, track colours), which data-colors.css generates from colors.json. Instrument Sans
- * for words, JetBrains Mono for numbers, labels and records.
+ * The Local Network design system, shared by the website and localtoolbox: the Style lab's palette
+ * (LOC-1195). Cool ink neutrals, one accent, and the DJ-data colours (waveform bands, phrases, track
+ * colours), which data-colors.css generates from colors.json.
  *
- * Import after `@import 'tailwindcss'`. Each app imports the two fonts itself
- * (@fontsource-variable/instrument-sans and @fontsource-variable/jetbrains-mono), since they
- * resolve from the app's own dependencies.
+ * The lab's names are the main set: bg, card, line, fg, muted, accent with acc-ink and acc-soft, and
+ * art. A few steps between them stay for what a real page layers: sunken, raised and well surfaces,
+ * line-strong for control borders, fg-soft and fg-subtle text, and fg-inverse.
+ *
+ * Import after `@import 'tailwindcss'`. Each app imports its fonts itself, since they resolve from
+ * the app's own dependencies, and sets --font-mono in its own @theme: the shared set has no mono.
  */
 @import './data-colors.css';
 
 @theme {
 	--font-*: initial;
 	--font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
-	--font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
 
 	/* Surfaces, darkest to lightest. */
-	--color-canvas: #09090b;
-	--color-sunken: #0b0b0d;
-	--color-surface: #0e0e11;
-	--color-raised: #111114;
-	--color-well: #16161a;
-	--color-line: #1f1f24;
-	--color-line-strong: #2c2c33;
+	--color-bg: #07080d;
+	--color-sunken: #0b0c12;
+	--color-card: #12141c;
+	--color-raised: #161923;
+	--color-well: #1b1e29;
+	--color-line: #232735;
+	--color-line-strong: #323748;
 
 	/* Text, strongest to quietest. Every step reads at 4.5:1 or better on every surface, in both
 	   palettes (apps/localtoolbox/test/contrast.test.ts checks). */
-	--color-fg: #f4f4f5;
-	--color-fg-soft: #d4d4d8;
-	--color-fg-muted: #a1a1aa;
-	--color-fg-subtle: #8b8b94;
-	--color-fg-inverse: #09090b;
+	--color-fg: #f5f7fb;
+	--color-fg-soft: #d3d8e2;
+	--color-muted: #9ea6b8;
+	--color-fg-subtle: #8a92a6;
+	--color-fg-inverse: #07080d;
 
-	--color-link: #8fbcff;
-	--color-link-wash: #1c2a40;
+	/* The one accent: links, focus, primary actions and current state, never the only sign of one.
+	   acc-ink is what's written on it, acc-soft a faint wash of it, and art sits behind cover art. */
+	--color-accent: #00e1ff;
+	--color-acc-ink: #0a0a0f;
+	--color-acc-soft: #06262f;
+	--color-art: #05060a;
 
 	/* Headings carry their weight: emphasis and up are semibold unless a class says otherwise. */
 	--text-*: initial;
@@ -78,14 +83,15 @@
 	--radius-full: 9999px;
 
 	--shadow-*: initial;
-	--shadow-glow: 0 -40px 120px -40px var(--color-link-wash);
+	--shadow-glow: 0 -40px 120px -40px var(--color-acc-soft);
 
 	--container-page: 77.5rem;
 }
 
 /*
- * The same tokens with light values: printed pages (a press kit saved as PDF), and anything under a
- * `light` class (localtoolbox's light theme). The DJ-data colours stay as they are, apart from the
+ * The same tokens with light values: printed pages (a press kit saved as PDF), a page whose root has
+ * the `light` class (localtoolbox's light theme, or a website visitor who picked Light), and one whose
+ * root has `auto` while the system asks for light (the website's default once Light ships). The DJ-data colours stay as they are, apart from the
  * phrases, cue defaults, hot cue labels, good, warning, critical and the playhead, which have light
  * values of their own in data-colors.css.
  */
@@ -96,25 +102,32 @@
 	&:where(.light) {
 		@slot;
 	}
+	@media (prefers-color-scheme: light) {
+		&:where(.auto) {
+			@slot;
+		}
+	}
 }
 
 :root {
 	@variant light {
 		color-scheme: light;
-		--color-canvas: #ffffff;
-		--color-sunken: #ffffff;
-		--color-surface: #ffffff;
-		--color-raised: #f4f4f5;
-		--color-well: #f4f4f5;
-		--color-line: #e4e4e7;
-		--color-line-strong: #d4d4d8;
-		--color-fg: #09090b;
-		--color-fg-soft: #27272a;
-		--color-fg-muted: #52525b;
-		--color-fg-subtle: #6b6b74;
+		--color-bg: #f4f4f1;
+		--color-sunken: #eeeeea;
+		--color-card: #fafaf8;
+		--color-raised: #ecece8;
+		--color-well: #ffffff;
+		--color-line: #e3e3de;
+		--color-line-strong: #cfcfc8;
+		--color-fg: #0d0e11;
+		--color-fg-soft: #2a2c33;
+		--color-muted: #5a5d66;
+		--color-fg-subtle: #62656e;
 		--color-fg-inverse: #ffffff;
-		--color-link: #1d4ed8;
-		--color-link-wash: #dbeafe;
+		--color-accent: #7c3aed;
+		--color-acc-ink: #ffffff;
+		--color-acc-soft: #eae5f1;
+		--color-art: #eeeeea;
 	}
 }
 
@@ -123,14 +136,14 @@
 		color-scheme: dark;
 	}
 	html {
-		@apply bg-canvas font-sans text-body text-fg antialiased;
+		@apply bg-bg font-sans text-body text-fg antialiased;
 		font-synthesis: none;
 	}
 	:focus-visible {
-		@apply outline-2 outline-offset-2 outline-link;
+		@apply outline-2 outline-offset-2 outline-accent;
 	}
 	::selection {
-		@apply bg-link-wash text-fg;
+		@apply bg-acc-soft text-fg;
 	}
 	h1,
 	h2,
@@ -143,6 +156,13 @@
 	}
 	input[type='date']::-webkit-calendar-picker-indicator {
 		filter: invert(1);
+	}
+	:root {
+		@variant light {
+			& input[type='date']::-webkit-calendar-picker-indicator {
+				filter: none;
+			}
+		}
 	}
 	input[type='file']::file-selector-button {
 		@apply mr-3 cursor-pointer rounded-md border-0 bg-raised px-3 py-1.5 text-small font-semibold text-fg;
@@ -177,7 +197,7 @@
 }
 
 @utility btn-primary {
-	@apply btn bg-fg text-fg-inverse hover:bg-white;
+	@apply btn bg-accent text-acc-ink hover:bg-accent/85;
 }
 
 @utility btn-secondary {
@@ -185,7 +205,7 @@
 }
 
 @utility btn-ghost {
-	@apply btn text-fg-muted hover:bg-raised hover:text-fg;
+	@apply btn text-muted hover:bg-raised hover:text-fg;
 }
 
 @utility btn-danger {
@@ -200,18 +220,18 @@
 	@apply min-h-12 px-5.5;
 }
 
-/* The round white play button on a mix or set. */
+/* The round play button on a mix or set, in the accent. */
 @utility btn-play {
-	@apply grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-fg text-fg-inverse transition-opacity hover:opacity-85 disabled:cursor-default disabled:opacity-50;
+	@apply grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-accent text-acc-ink transition-opacity hover:opacity-85 disabled:cursor-default disabled:opacity-50;
 }
 
 /* A square button holding only an icon: close, remove, menu. Size it down with `size-*`. */
 @utility btn-icon {
-	@apply grid size-11 shrink-0 place-items-center rounded-lg text-fg-muted transition-colors hover:bg-raised hover:text-fg disabled:cursor-not-allowed disabled:opacity-50;
+	@apply grid size-11 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-raised hover:text-fg disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 @utility input {
-	@apply block min-h-11 w-full rounded-lg border border-line-strong bg-well px-3 text-body text-fg placeholder:text-fg-subtle focus:border-link focus:ring-0 focus:outline-none aria-[invalid=true]:border-critical;
+	@apply block min-h-11 w-full rounded-lg border border-line-strong bg-well px-3 text-body text-fg placeholder:text-fg-subtle focus:border-accent focus:ring-0 focus:outline-none aria-[invalid=true]:border-critical;
 	/* Room for a select's chevron, which the side padding would otherwise run text under. */
 	&:is(select) {
 		@apply pr-10;
@@ -226,12 +246,29 @@
 	@apply mt-1.5 text-label text-fg-subtle;
 }
 
+/*
+ * Checked, the box fills with the accent and the tick is drawn in acc-ink, so it shows in both palettes
+ * (LOC-973). The forms plugin's tick is white whatever the palette, so the tick is redrawn here.
+ */
 @utility checkbox {
-	@apply size-5 rounded-xs border-line-strong bg-well text-fg focus:ring-2 focus:ring-link focus:ring-offset-canvas;
+	@apply size-5 rounded-xs border-line-strong bg-well text-fg focus:ring-2 focus:ring-accent focus:ring-offset-bg;
+	&:checked {
+		@apply border-accent bg-accent;
+		background-image: url("data:image/svg+xml,%3csvg viewBox='0 0 16 16' fill='%230a0a0f' xmlns='http://www.w3.org/2000/svg'%3e%3cpath d='M12.207 4.793a1 1 0 010 1.414l-5 5a1 1 0 01-1.414 0l-2-2a1 1 0 011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z'/%3e%3c/svg%3e");
+	}
+}
+
+/* On the light palette the tick is white, on the violet accent. Unlayered, so it wins over the utility. */
+:root {
+	@variant light {
+		& .checkbox:checked {
+			background-image: url("data:image/svg+xml,%3csvg viewBox='0 0 16 16' fill='white' xmlns='http://www.w3.org/2000/svg'%3e%3cpath d='M12.207 4.793a1 1 0 010 1.414l-5 5a1 1 0 01-1.414 0l-2-2a1 1 0 011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z'/%3e%3c/svg%3e");
+		}
+	}
 }
 
 @utility card {
-	@apply rounded-xl border border-line bg-surface;
+	@apply rounded-xl border border-line bg-card;
 }
 
 @utility chip {
@@ -250,7 +287,7 @@
 		@apply border-fg bg-fg font-semibold text-fg-inverse;
 	}
 	&:has(:focus-visible) {
-		@apply outline-2 outline-offset-2 outline-link;
+		@apply outline-2 outline-offset-2 outline-accent;
 	}
 }
 
@@ -260,15 +297,15 @@
 
 /* An unread count on a menu item. */
 @utility badge {
-	@apply rounded-full bg-fg px-1.5 font-mono text-caption font-semibold text-fg-inverse;
+	@apply rounded-full bg-accent px-1.5 font-mono text-caption font-semibold text-acc-ink;
 }
 
 @utility link {
-	@apply text-link underline decoration-link/40 underline-offset-4 hover:decoration-link;
+	@apply text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent;
 }
 
 @utility menu-link {
-	@apply text-fg-muted no-underline hover:text-fg;
+	@apply text-muted no-underline hover:text-fg;
 	&[aria-current='page'] {
 		@apply text-fg;
 	}
@@ -276,7 +313,7 @@
 
 /* A row in a side menu, filled when it's the current page. */
 @utility nav-item {
-	@apply flex items-center gap-2.5 rounded-md px-3 py-1.5 text-small text-fg-muted no-underline transition-colors hover:bg-raised hover:text-fg;
+	@apply flex items-center gap-2.5 rounded-md px-3 py-1.5 text-small text-muted no-underline transition-colors hover:bg-raised hover:text-fg;
 	&[aria-current='page'] {
 		@apply bg-raised font-medium text-fg;
 	}
@@ -311,7 +348,7 @@
 }
 
 @utility notice-info {
-	@apply border-line bg-surface text-fg-soft;
+	@apply border-line bg-card text-fg-soft;
 }
 
 @utility notice-ok {
@@ -323,5 +360,5 @@
 }
 
 @utility code-block {
-	@apply overflow-x-auto rounded-lg border border-line bg-canvas p-3 font-mono text-label text-fg-soft;
+	@apply overflow-x-auto rounded-lg border border-line bg-bg p-3 font-mono text-label text-fg-soft;
 }

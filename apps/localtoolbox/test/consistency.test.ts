@@ -228,8 +228,8 @@ describe('the tools', () => {
 			expect(dataColors, colour).toContain(`--color-${colour}:`);
 		}
 
-		// The Local Network design system has no brand accent: buttons, focus and
-		// headers look the same in every tool.
+		// No tool has a brand colour of its own: buttons, focus and headers take the
+		// design system's one shared accent, so they look the same in every tool.
 		expect(appCss).not.toContain('--brand');
 		expect(appCss).toContain("@import '../../../packages/tokens/theme.css';");
 	});

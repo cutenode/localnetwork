@@ -11,22 +11,22 @@
 </script>
 
 <!-- The name's link stretches over the card; `children` sits above it so its own links still work. -->
-<article class="card relative flex h-full flex-col gap-3 p-5 transition-colors outline-link outline-offset-2 hover:border-line-strong has-[a:focus-visible]:outline-2">
+<article class="card relative flex h-full flex-col gap-3 p-5 transition-colors outline-accent outline-offset-2 hover:border-line-strong has-[a:focus-visible]:outline-2">
 	<div class="flex items-center gap-3">
 		<Avatar src={performer.avatarUrl} name={performer.name} size="lg" />
 		<div class="min-w-0 flex-1">
 			<h3 class="line-clamp-2 text-emphasis break-words">
 				<a href={performer.href} class="text-fg no-underline after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none">{performer.name}</a>
 			</h3>
-			<p class="text-label text-fg-muted">{[performer.kind, performer.place].filter(Boolean).join(' · ')}</p>
+			<p class="text-label text-muted">{[performer.kind, performer.place].filter(Boolean).join(' · ')}</p>
 		</div>
-		{#if performer.distanceKm !== null}<span class="self-start font-mono text-caption whitespace-nowrap text-fg-muted">{formatDistance(performer.distanceKm)}</span>{/if}
+		{#if performer.distanceKm !== null}<span class="self-start font-mono text-caption whitespace-nowrap text-muted">{formatDistance(performer.distanceKm)}</span>{/if}
 	</div>
 	{#if performer.unclaimed}
-		<span class="pill self-start bg-well text-fg-muted" title="Nobody has claimed this project yet">Unclaimed</span>
+		<span class="pill self-start bg-well text-muted" title="Nobody has claimed this project yet">Unclaimed</span>
 	{/if}
 	{#if performer.tagline}<p class="line-clamp-2 text-small text-fg-soft">{performer.tagline}</p>{/if}
-	<p class="mt-auto flex flex-wrap justify-between gap-x-3 gap-y-1 font-mono text-caption text-fg-muted">
+	<p class="mt-auto flex flex-wrap justify-between gap-x-3 gap-y-1 font-mono text-caption text-muted">
 		<span class="flex flex-wrap gap-x-1.5">
 			{#each genres as genre, index (genre)}<span class="whitespace-nowrap">{index < genres.length - 1 ? `${genre} ·` : genre}</span>{/each}
 			{#if performer.genres.length > 3}<span class="text-fg-subtle">+{performer.genres.length - 3}</span>{/if}

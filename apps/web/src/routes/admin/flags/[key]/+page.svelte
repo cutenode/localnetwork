@@ -45,13 +45,13 @@
 <svelte:head><title>{flag.key} · Flags · Local Network</title></svelte:head>
 
 <div class="flex flex-col gap-6">
-	<a href="/admin/flags" class="inline-flex items-center gap-1.5 text-small text-fg-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Flags</a>
+	<a href="/admin/flags" class="inline-flex items-center gap-1.5 text-small text-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Flags</a>
 	<div class="flex flex-col gap-3">
 		<SectionHeader level={1} title={flag.key} lede={flag.description} />
 		{#if flag.readyToRemove}
-			<p class="flex flex-wrap items-center gap-2 text-small text-fg-muted"><span class="pill bg-warning/10 text-warning">Ready to remove</span><span>Delete <code class="font-mono break-all text-fg">flags/catalog/{flag.key}.json</code> and the code it gates.</span></p>
+			<p class="flex flex-wrap items-center gap-2 text-small text-muted"><span class="pill bg-warning/10 text-warning">Ready to remove</span><span>Delete <code class="font-mono break-all text-fg">flags/catalog/{flag.key}.json</code> and the code it gates.</span></p>
 		{/if}
-		<div class="flex flex-col items-start gap-1 text-small text-fg-muted">
+		<div class="flex flex-col items-start gap-1 text-small text-muted">
 			<p>Shows on: <span class="text-fg">{showsOn}</span></p>
 			<!-- removeBy is a calendar date, so it's read in UTC: local time would show it a day early west of Greenwich. -->
 			{#if flag.removeBy}<p>Remove by: <span class="text-fg">{formatShowDate(flag.removeBy)}</span></p>{/if}
@@ -79,7 +79,7 @@
 			{#if flag.type === 'release'}
 				<!-- Release flags only: an ops flag reaches signed-out visitors once every account has it, so a kill switch reaches callers with no
 				     account. Disabled until saved at every account, so it isn't sent; the server turns it off below that anyway. -->
-				<label class="flex items-start gap-2.5 has-disabled:text-fg-muted">
+				<label class="flex items-start gap-2.5 has-disabled:text-muted">
 					<input type="checkbox" class="checkbox mt-0.5 disabled:cursor-not-allowed disabled:opacity-50" name="signedOut" bind:checked={fields.signedOut} disabled={!everyAccount} aria-describedby="signed-out-hint" />
 					<span><span class="font-medium">Signed-out visitors</span><span id="signed-out-hint" class="hint block">{signedOutHint}</span></span>
 				</label>

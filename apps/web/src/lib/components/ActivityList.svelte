@@ -30,9 +30,9 @@
 				<summary class="flex cursor-pointer list-none items-center gap-3 px-4 py-3 transition-colors group-open:bg-raised hover:bg-raised sm:gap-4 sm:px-5 sm:py-3.5 [&::-webkit-details-marker]:hidden">
 					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 						<span class="text-small font-medium break-words text-fg">{auditSentence(entry)}</span>
-						<time class="text-label text-fg-muted" datetime={entry.createdAt} title={formatDateTime(entry.createdAt)}>{timeAgo(entry.createdAt)}</time>
+						<time class="text-label text-muted" datetime={entry.createdAt} title={formatDateTime(entry.createdAt)}>{timeAgo(entry.createdAt)}</time>
 					</span>
-					<span class="flex shrink-0 items-center gap-1 text-label text-fg-muted">Details<ChevronDown class="size-3.5 transition-transform motion-reduce:transition-none group-open:rotate-180" aria-hidden="true" /></span>
+					<span class="flex shrink-0 items-center gap-1 text-label text-muted">Details<ChevronDown class="size-3.5 transition-transform motion-reduce:transition-none group-open:rotate-180" aria-hidden="true" /></span>
 				</summary>
 				<dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 bg-raised px-4 pt-1 pb-4 text-label sm:px-5">
 					<dt class="text-fg-subtle">When</dt>

@@ -17,7 +17,7 @@
 <form method="POST" action="?/grants" class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1" use:enhance={() => ({ update }) => update({ reset: false })}>
 	<input type="hidden" name="did" value={member.did} />
 	{#each OFFERED as { grant, label } (grant)}
-		<label class="flex items-center gap-1.5 text-label text-fg-muted"><input type="checkbox" class="checkbox" name="grants" value={grant} bind:group={fields.grants} />{label}</label>
+		<label class="flex items-center gap-1.5 text-label text-muted"><input type="checkbox" class="checkbox" name="grants" value={grant} bind:group={fields.grants} />{label}</label>
 	{/each}
 	<button class="btn-secondary btn-sm">Save</button>
 </form>

@@ -18,7 +18,7 @@
 <Story name="Every status" asChild>
 	<dl class="grid grid-cols-[auto_1fr] items-start gap-x-4 gap-y-3">
 		{#each Object.entries(tones) as [tone, statuses] (tone)}
-			<dt class="text-label text-fg-muted">{tone}</dt>
+			<dt class="text-label text-muted">{tone}</dt>
 			<dd class="flex flex-wrap gap-1.5">{#each statuses as status (status)}<StatusPill {status} />{/each}</dd>
 		{/each}
 	</dl>

@@ -9,6 +9,6 @@
 </script>
 
 <div class="container-page flex flex-col gap-8 py-10 sm:py-14">
-	<a href="/artists" class="inline-flex items-center gap-1.5 self-start text-small text-fg-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Artists</a>
+	<a href="/artists" class="inline-flex items-center gap-1.5 self-start text-small text-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Artists</a>
 	<ArtistSupport {supports} retryHref={page.url.pathname + page.url.search} />
 </div>

@@ -25,7 +25,7 @@
 {#snippet who(person: SpacePerson)}
 	<div class="flex flex-wrap items-center gap-2"><Handle account={person} />{#if person.hidden}<Tag variant="mono">hidden</Tag>{/if}</div>
 	<p class="font-mono text-label text-fg-subtle [overflow-wrap:anywhere]">{person.did}</p>
-	<p class="text-label text-fg-muted">Joined {formatDate(person.createdAt)} by {person.via}</p>
+	<p class="text-label text-muted">Joined {formatDate(person.createdAt)} by {person.via}</p>
 {/snippet}
 
 {#snippet roleForm(person: SpacePerson)}
@@ -57,24 +57,24 @@
 		{@render ghost('Loading people')}
 	{:then list}
 		{#if !list}
-			<div class="card p-5 text-small text-fg-muted">Couldn't load its people. <a class="link" href="?">Try again</a></div>
+			<div class="card p-5 text-small text-muted">Couldn't load its people. <a class="link" href="?">Try again</a></div>
 		{:else if list.length}
 			<ResponsiveTable rows={list} key={(person) => person.did}>
 				{#snippet head()}<th>Person</th><th>Role</th><th>Can</th><th><span class="sr-only">Actions</span></th>{/snippet}
 				{#snippet row(person)}
 					<td>{@render who(person)}</td>
 					<td>{@render roleForm(person)}</td>
-					<td class="text-label text-fg-muted">{person.capabilities.join(', ') || 'nothing'}</td>
+					<td class="text-label text-muted">{person.capabilities.join(', ') || 'nothing'}</td>
 					<td class="text-right">{@render removeForm(person)}</td>
 				{/snippet}
 				{#snippet card(person)}
 					<div>{@render who(person)}</div>
-					<p class="text-label text-fg-muted">Can {person.capabilities.join(', ') || 'nothing'}</p>
+					<p class="text-label text-muted">Can {person.capabilities.join(', ') || 'nothing'}</p>
 					<div class="flex flex-wrap items-center justify-between gap-3">{@render roleForm(person)}{@render removeForm(person)}</div>
 				{/snippet}
 			</ResponsiveTable>
 		{:else}
-			<div class="card p-5 text-small text-fg-muted">Nobody's in it. Add someone to look after it.</div>
+			<div class="card p-5 text-small text-muted">Nobody's in it. Add someone to look after it.</div>
 		{/if}
 	{/await}
 
@@ -84,17 +84,17 @@
 		{#if waiting}
 			<div class="card flex flex-col gap-3 p-5">
 				<h2 class="text-emphasis">Waiting</h2>
-				<p class="text-small text-fg-muted">{waiting.links === 1 ? '1 invite link works' : `${waiting.links} invite links work`}.</p>
+				<p class="text-small text-muted">{waiting.links === 1 ? '1 invite link works' : `${waiting.links} invite links work`}.</p>
 				{#each waiting.invites as invite (invite.did)}
 					<p class="text-small">Invited <Handle account={invite} /> as {roleLabel(invite.role).toLowerCase()}{#if invite.expiresAt}, until {formatDate(invite.expiresAt)}{/if}</p>
 				{/each}
 				{#each waiting.requests as request (request.did)}
 					<p class="text-small"><Handle account={request} /> asked to join{#if request.message}: “{request.message}”{/if}</p>
 				{/each}
-				{#if !waiting.invites.length && !waiting.requests.length}<p class="text-small text-fg-muted">No invites or requests to join.</p>{/if}
+				{#if !waiting.invites.length && !waiting.requests.length}<p class="text-small text-muted">No invites or requests to join.</p>{/if}
 			</div>
 		{:else}
-			<div class="card p-5 text-small text-fg-muted">Couldn't load invites and requests. <a class="link" href="?">Try again</a></div>
+			<div class="card p-5 text-small text-muted">Couldn't load invites and requests. <a class="link" href="?">Try again</a></div>
 		{/if}
 	{/await}
 </div>
