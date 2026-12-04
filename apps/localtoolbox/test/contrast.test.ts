@@ -107,6 +107,24 @@ describe.each([
 		expect(ratio(palette.accent, palette['acc-soft'])).toBeGreaterThanOrEqual(4.5);
 	});
 
+	// btn-primary hovers to a solid mix toward fg: a see-through accent lets Light's page show through.
+	it('reads acc-ink on a hovered primary button at 4.5:1 or better', () => {
+		const hover = theme.match(
+			/@utility btn-primary \{[^}]*hover:bg-\[color-mix\(in_oklab,var\(--color-accent\)_(\d+)%,var\(--color-fg\)\)\]/
+		);
+
+		expect(hover, 'btn-primary hovers to a mix of the accent and fg').not.toBeNull();
+
+		const share = Number(hover![1]) / 100;
+
+		const hovered = new Color(palette.accent)
+			.mix(palette.fg, 1 - share, { space: 'oklab' })
+			.to('srgb')
+			.toString({ format: 'hex' });
+
+		expect(ratio(palette['acc-ink'], hovered)).toBeGreaterThanOrEqual(4.5);
+	});
+
 	// WCAG 1.4.11: a focus ring, a checked box or a filled button has to stand out from the page at 3:1.
 	it.each(Object.entries(VISION))('shows the accent on the page at 3:1 or better with %s vision', (_vision, matrix) => {
 		expect(ratio(palette.accent, palette.bg)).toBeGreaterThanOrEqual(3);

@@ -196,8 +196,10 @@
 	@apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4.5 text-body font-semibold whitespace-nowrap no-underline transition-colors select-none disabled:cursor-not-allowed disabled:opacity-50;
 }
 
+/* Hover mixes the accent toward fg, the opposite of acc-ink, so the label gains contrast in both
+   modes. A see-through accent let Light's page show through and dropped white text under 4.5:1. */
 @utility btn-primary {
-	@apply btn bg-accent text-acc-ink hover:bg-accent/85;
+	@apply btn bg-accent text-acc-ink hover:bg-[color-mix(in_oklab,var(--color-accent)_85%,var(--color-fg))];
 }
 
 @utility btn-secondary {
