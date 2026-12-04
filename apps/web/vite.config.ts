@@ -13,13 +13,21 @@ import { PINNED, TUI_BROWSER, TUI_BROWSER_ARGS } from './.storybook/tui-browser.
 import { phone, tallPhone, wide } from './src/lib/testing/viewports.ts';
 
 // Vitest's module cache leaves out a module that calls `import.meta.glob(`, whose output changes when a file the glob
-// matches is added or removed, but it misses a typed call (`import.meta.glob<string>(`), so after a new Lua script or
-// guide a test still saw the old list. This leaves out both.
+// matches is added or removed, but it misses a typed call (`import.meta.glob<string>(`), so after a new HappyView
+// script or guide a test still saw the old list. This leaves out both.
 const uncachedGlobs: Plugin = {
 	name: 'uncached-globs',
 	configureVitest: ({ defineCacheKeyGenerator }) =>
 		defineCacheKeyGenerator(({ sourceCode }) => (/import\.meta\.glob\s*[<(]/.test(sourceCode) ? false : undefined))
 };
+
+// The modules HappyView gives the TypeScript record and query scripts (happyview/), as Node implementations the server
+// tests run them with (src/lib/server/testing/happyview.ts). The scripts' `happyview:*` imports are types only.
+const HAPPYVIEW_MODULES = Object.fromEntries(
+	['happyview.db', 'happyview.http', 'happyview.sql', 'internal.logging', 'internal.time', 'internal.tids'].map(
+		(name) => [name, `${import.meta.dirname}/src/lib/server/testing/happyview-modules/${name.split('.')[1]}.ts`]
+	)
+);
 
 // The browser test projects inherit the dev server's strictPort, which makes Vitest fail on a taken
 // port (63315 and up) instead of moving on, so test runs in two checkouts at once collide.
@@ -261,13 +269,12 @@ export default defineConfig({
 			}
 		}
 	},
-	// Under Vite, `#lexicon-files`, `#notification-kinds` and `#lua-files` bundle their folders in. Node (the tsx scripts) resolves
+	// Under Vite, `#lexicon-files` and `#notification-kinds` bundle their folders in. Node (the tsx scripts) resolves
 	// them through package.json to loaders that read the same files from disk, since tsx has no `import.meta.glob`.
 	resolve: {
 		alias: {
 			'#lexicon-files': `${import.meta.dirname}/src/lib/server/atproto/lexicon-files.ts`,
-			'#notification-kinds': `${import.meta.dirname}/src/lib/server/notifications/kind-files.ts`,
-			'#lua-files': `${import.meta.dirname}/src/lib/server/happyview/lua-files.ts`
+			'#notification-kinds': `${import.meta.dirname}/src/lib/server/notifications/kind-files.ts`
 		}
 	},
 	server: { host: '127.0.0.1', port: Number(process.env.PORT ?? 5173), strictPort: true },
@@ -290,12 +297,10 @@ export default defineConfig({
 		expect: { requireAssertions: true },
 		tags: [
 			{
-				name: 'budget',
+				name: 'large',
 				description:
-					"Measures a limit (Lua instructions) that coverage doesn't change but whose wall time it multiplies, so test:coverage leaves it to pnpm test",
-				// No deadline for these tests. Their time goes to the Lua VM running queries over a thousand-odd
-				// records, which a busy machine stretches past the 5s default, and the instruction limit
-				// (src/lib/server/testing/happyview.ts) already stops a script that runs away.
+					'Runs the HappyView scripts over the longest records or a thousand-odd of them, whose wall time coverage multiplies, so test:coverage leaves it to pnpm test',
+				// No deadline for these tests, which a busy machine stretches past the 5s default.
 				timeout: 0
 			}
 		],
@@ -303,6 +308,8 @@ export default defineConfig({
 			provider: 'v8',
 			include: [
 				'src/lib/**/*.{ts,svelte}',
+				// The HappyView project's scripts, which the server tests run through FakeHappyView.
+				'happyview/src/**/*.ts',
 				'src/routes/**/+*.server.ts',
 				'src/routes/**/+server.ts',
 				'src/hooks.client.ts',
@@ -313,6 +320,9 @@ export default defineConfig({
 			exclude: [
 				'src/lib/server/testing/**',
 				'src/lib/testing/**',
+				// HappyView runs these (`pnpm happyview:test`), not Vitest, and only they use the testing helpers.
+				'happyview/src/**/*.test.ts',
+				'happyview/src/lib/*-testing.ts',
 				'src/lib/**/*.{test,spec}.ts',
 				'src/lib/**/*.svelte.{test,spec}.ts',
 				'src/lib/**/*.stories.svelte',
@@ -327,6 +337,7 @@ export default defineConfig({
 		projects: [
 			{
 				extends: './vite.config.ts',
+				resolve: { alias: HAPPYVIEW_MODULES },
 				test: {
 					name: 'server',
 					environment: 'node',
@@ -355,6 +366,7 @@ export default defineConfig({
 			},
 			{
 				extends: './vite.config.ts',
+				resolve: { alias: HAPPYVIEW_MODULES },
 				test: {
 					name: 'integration',
 					environment: 'node',

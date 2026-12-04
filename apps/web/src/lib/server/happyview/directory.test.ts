@@ -7,7 +7,6 @@ import { KNOWN_GENRES } from '#lib/taxonomy/genres.ts';
 import type { DjSetView, ProfileRecord, ProjectRecord, ShowRecord, StrongRef } from '#lib/types.ts';
 import { lexicons } from '../atproto/lexicons';
 import { FakeHappyView } from '../testing/happyview';
-import { happyViewBundle } from './bundle';
 import type { DirectoryMatch, DirectoryOutputs, DirectoryProfile, DirectoryProject, DirectoryShow } from './client';
 
 const ROOT = 'did:plc:root';
@@ -101,25 +100,26 @@ function projectRecord(
 	return { did, rkey, value };
 }
 
+/** The lexicon of happyview-fixtures' test.fake.stored, which lists what a record script stored. */
+const STORED = parseLexiconDoc({
+	lexicon: 1,
+	id: 'test.fake.stored',
+	defs: {
+		main: {
+			type: 'query',
+			parameters: { type: 'params', required: ['collection'], properties: { collection: { type: 'string' } } }
+		}
+	}
+});
+
+/** The URIs of the records of `collection` `hv` stored, by record key, which the app's queries filter again. */
+const storedUris = async (hv: FakeHappyView, collection: string) =>
+	(await hv.fetch(`http://happyview.test/xrpc/test.fake.stored?collection=${collection}`)).json();
+
 describe('record script', () => {
 	it('indexes valid project records from the root account only', async () => {
 		// The queries only read the root account's records anyway, so a probe shows what got stored at all.
-		const bundle = happyViewBundle(ROOT);
-
-		const hv = new FakeHappyView(ROOT, {
-			network: bundle.network,
-			lexicons: [
-				...bundle.lexicons,
-				parseLexiconDoc({ lexicon: 1, id: 'test.fake.stored', defs: { main: { type: 'query' } } })
-			],
-			scripts: [
-				...bundle.scripts,
-				{
-					id: 'xrpc.query:test.fake.stored',
-					body: "local sql = require('happyview.sql') function handle() return sql.raw('SELECT uri FROM happyview_records ORDER BY rkey') end"
-				}
-			]
-		});
+		const hv = new FakeHappyView(ROOT, { lexicons: [STORED] });
 
 		await publish(hv, { name: 'Squatter' }, {}, { did: 'did:plc:stranger' });
 		const paused = await publish(hv, { name: 'Paused' }, { status: 'paused' });
@@ -132,11 +132,7 @@ describe('record script', () => {
 		const levels = await publish(hv, { fees: [{ tier: 'emerging' }, { label: 'Festivals', tier: 'headliner' }] });
 		const legacy = await publish(hv, { fee: { tier: 'emerging' } });
 
-		expect(await (await hv.fetch('http://happyview.test/xrpc/test.fake.stored')).json()).toEqual([
-			{ uri: valid },
-			{ uri: levels },
-			{ uri: legacy }
-		]);
+		expect(await storedUris(hv, COLLECTION.project)).toEqual([{ uri: valid }, { uri: levels }, { uri: legacy }]);
 		expect(hv.logs).toEqual([
 			`skipped ${paused}: bad slug, status, or managers`,
 			`skipped ${placeless}: bad place`,
@@ -443,15 +439,15 @@ describe('set record script', () => {
 		expect(sets[0].uri).toBe(kept.uri);
 	});
 
+	// HappyView's own tests (dj/set.test.ts, which CI also runs at 750,000 instructions) hold this set to the limit.
 	it(
-		'credits the first eight artists of a track, so the longest set the lexicon allows stays well under the limit',
-		{ tags: ['budget'] },
+		'credits the first eight artists of a track, even on the longest set the lexicon allows',
+		{ tags: ['large'] },
 		async () => {
 			const hv = new FakeHappyView(ROOT);
 			const artists = Array.from({ length: 32 }, (_, i) => ({ artistName: `Artist ${i}`, artistMbId: mbid(i) }));
 			const tracks = Array.from({ length: 500 }, (_, i) => ({ title: `Track ${i}`, artists }));
 			const set = await publishSet(hv, 'did:plc:dj', { tracks });
-			expect(hv.instructions).toBeLessThan(750_000);
 
 			const credited = artists.slice(0, 8);
 			const [record] = (await query<Records>(hv, 'getRecords', { uris: set.uri })).records;
@@ -1012,6 +1008,22 @@ describe('who counts', () => {
 		expect((await query<Sets>(hv, 'listSets', { actors: ['did:plc:a'] })).sets).toHaveLength(1);
 		expect(await supports(hv)).toEqual([3]);
 		expect((await query<Artist>(hv, 'getArtist', { name: 'Ferrule' })).djs).toHaveLength(3);
+	});
+
+	it("counts a project whose managers aren't a list as unclaimed, in the totals and both searches", async () => {
+		const hv = new FakeHappyView(ROOT);
+		await publish(hv, { name: 'Nobody Yet' }, { managers: {} });
+		await publish(hv, { name: 'Ada Solo' }, { managers: ['did:plc:ada'] });
+		// A listed DJ, so searchPerformers checks which solo projects give way to a profile.
+		await listDj(hv, 'did:plc:ada', 'Ada');
+
+		const performers = async (params: Params) =>
+			performerNames(await query<PerformerPage>(hv, 'searchPerformers', { sort: 'name', ...params }));
+
+		expect(await query(hv, 'getStats')).toMatchObject({ total: 2, unclaimed: 1 });
+		expect(names(await query<Page>(hv, 'searchProjects', { unclaimed: true }))).toEqual(['Nobody Yet']);
+		expect(await performers({})).toEqual(['Ada', 'Nobody Yet']);
+		expect(await performers({ unclaimed: true })).toEqual(['Nobody Yet']);
 	});
 
 	it("stops counting a DJ's sets once they don't manage an active project, and doesn't show them", async () => {
@@ -1831,22 +1843,7 @@ const showNames = (page: ShowPage) => page.shows.map((show) => show.record.name)
 describe('show record script', () => {
 	it('keeps shows by managers of the project they name, with only what listings read', async () => {
 		// The queries check managers again, so a probe shows what got stored at all.
-		const bundle = happyViewBundle(ROOT);
-
-		const hv = new FakeHappyView(ROOT, {
-			network: bundle.network,
-			lexicons: [
-				...bundle.lexicons,
-				parseLexiconDoc({ lexicon: 1, id: 'test.fake.stored', defs: { main: { type: 'query' } } })
-			],
-			scripts: [
-				...bundle.scripts,
-				{
-					id: 'xrpc.query:test.fake.stored',
-					body: `local sql = require('happyview.sql') function handle() return sql.raw("SELECT uri FROM happyview_records WHERE collection = '${COLLECTION.show}' ORDER BY rkey") end`
-				}
-			]
-		});
+		const hv = new FakeHappyView(ROOT, { lexicons: [STORED] });
 
 		const project = await publish(hv, { name: 'Neon Tide' }, { managers: ['did:plc:dj'] });
 		// A project in someone else's repo doesn't make its managers count.
@@ -1895,10 +1892,7 @@ describe('show record script', () => {
 			`skipped ${placeless.uri}: bad place`,
 			`skipped ${unmapped.uri}: bad place`
 		]);
-		expect(await (await hv.fetch('http://happyview.test/xrpc/test.fake.stored')).json()).toEqual([
-			{ uri: kept.uri },
-			{ uri: scripted.uri }
-		]);
+		expect(await storedUris(hv, COLLECTION.show)).toEqual([{ uri: kept.uri }, { uri: scripted.uri }]);
 		// Only web links stay: listings make the ticket link clickable.
 		const [unsafe] = (await query<ShowPage>(hv, 'getShows', { uris: scripted.uri })).shows;
 		expect(unsafe.record).not.toHaveProperty('tickets');
@@ -2201,7 +2195,9 @@ describe('listShows and getShows', () => {
 	});
 });
 
-describe('instruction budget', () => {
+// Node can't count QuickJS's instructions, so these check that the queries answer over directories this size;
+// HappyView's own tests hold the record scripts and matchProjects to the limit.
+describe('large directories', () => {
 	const tiers = ['community', 'emerging', 'established', 'headliner'];
 
 	const show = { ...BERLIN, budgetTier: 'emerging', capacity: 300, setType: 'peak', formats: 'vinyl' };
@@ -2243,19 +2239,12 @@ describe('instruction budget', () => {
 		return hv;
 	}
 
-	/** The queries in `queries` that used 750,000 Lua instructions or more, of the 1,000,000 allowed. */
-	async function overBudget(hv: FakeHappyView, queries: [keyof typeof DIRECTORY, Params][]) {
-		const used: Record<string, number> = {};
-
-		for (const [name, params] of queries) {
-			await query(hv, name, params);
-			used[`${name} ${JSON.stringify(params)}`] = hv.instructions;
-		}
-
-		return Object.entries(used).filter(([, instructions]) => instructions >= 750_000);
+	/** Runs each of `queries`, each of which has to answer with a view its lexicon allows. */
+	async function answers(hv: FakeHappyView, queries: [keyof typeof DIRECTORY, Params][]) {
+		for (const [name, params] of queries) await query(hv, name, params);
 	}
 
-	it('searches and matches 1,000 projects well under the limit', { tags: ['budget'] }, async () => {
+	it('searches and matches 1,000 projects', { tags: ['large'] }, async () => {
 		const queries: [keyof typeof DIRECTORY, Params][] = [
 			['searchProjects', {}],
 			['searchProjects', { q: 'deep grooves' }],
@@ -2266,10 +2255,10 @@ describe('instruction budget', () => {
 			['matchProjects', { ...show, genres: KNOWN_GENRES.slice(0, 12), includeOutOfRange: true }]
 		];
 
-		expect(await overBudget(await directory(1), queries)).toEqual([]);
+		await expect(answers(await directory(1), queries)).resolves.toBeUndefined();
 	});
 
-	it('searches 1,000 projects and 1,000 listed DJs well under the limit', { tags: ['budget'] }, async () => {
+	it('searches 1,000 projects and 1,000 listed DJs', { tags: ['large'] }, async () => {
 		const hv = await directory(1);
 		const cid = 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm';
 
@@ -2338,23 +2327,19 @@ describe('instruction budget', () => {
 			['searchPerformers', { feeTiers: ['emerging', 'established'] }]
 		];
 
-		expect(await overBudget(hv, queries)).toEqual([]);
+		await expect(answers(hv, queries)).resolves.toBeUndefined();
 	});
 
-	it(
-		'filters and matches 1,000 projects with 10 fee levels each well under the limit',
-		{ tags: ['budget'] },
-		async () => {
-			const queries: [keyof typeof DIRECTORY, Params][] = [
-				['searchProjects', { feeTiers: ['headliner'] }],
-				['matchProjects', { ...show, genres: ['techno', 'house', 'disco'], includeOutOfRange: true }]
-			];
+	it('filters and matches 1,000 projects with 10 fee levels each', { tags: ['large'] }, async () => {
+		const queries: [keyof typeof DIRECTORY, Params][] = [
+			['searchProjects', { feeTiers: ['headliner'] }],
+			['matchProjects', { ...show, genres: ['techno', 'house', 'disco'], includeOutOfRange: true }]
+		];
 
-			expect(await overBudget(await directory(10), queries)).toEqual([]);
-		}
-	);
+		await expect(answers(await directory(10), queries)).resolves.toBeUndefined();
+	});
 
-	it('lists from 1,000 upcoming shows well under the limit', { tags: ['budget'] }, async () => {
+	it('lists from 1,000 upcoming shows', { tags: ['large'] }, async () => {
 		const hv = new FakeHappyView(ROOT);
 
 		const projects = Array.from({ length: 50 }, (_unused, i) =>
@@ -2404,137 +2389,121 @@ describe('instruction budget', () => {
 			{ follower: 'did:plc:fan', ...BERLIN, sort: 'distance', limit: 100 }
 		];
 
-		const used: Record<string, number> = {};
-
-		for (const params of queries) {
+		for (const params of queries)
 			expect((await query<ShowPage>(hv, 'listShows', params)).shows.length).toBeGreaterThan(0);
-			used[JSON.stringify(params)] = hv.instructions;
-		}
-
-		expect(Object.entries(used).filter(([, instructions]) => instructions >= 750_000)).toEqual([]);
 	});
 
-	it(
-		'keeps a 500-track set and counts supports over 2,000 sets and 500-track ones well under the limit',
-		{ tags: ['budget'] },
-		async () => {
-			const hv = new FakeHappyView(ROOT);
-			const djs = Array.from({ length: 50 }, (_, i) => `did:plc:dj${i}`);
-			await publish(hv, { name: 'Crew' }, { slug: 'crew', managers: [djs[0]] });
+	it('keeps a 500-track set and counts supports over 2,000 sets and 500-track ones', { tags: ['large'] }, async () => {
+		const hv = new FakeHappyView(ROOT);
+		const djs = Array.from({ length: 50 }, (_, i) => `did:plc:dj${i}`);
+		await publish(hv, { name: 'Crew' }, { slug: 'crew', managers: [djs[0]] });
 
-			await publishSet(hv, djs[0], {
-				tracks: Array.from({ length: 500 }, (_, i) => ({
-					title: `Track ${i}`,
-					artist: `Artist ${i} & Guest`,
-					artists: [{ artistName: `Artist ${i}`, artistMbId: mbid(i) }, { artistName: 'Guest' }],
-					recordingMbId: mbid(i),
-					isrc: `DEAA126${String(i).padStart(5, '0')}`,
-					startSeconds: i * 300
-				}))
-			});
-			const used: Record<string, number> = {};
-			used['record script, 500 tracks'] = hv.instructions;
+		await publishSet(hv, djs[0], {
+			tracks: Array.from({ length: 500 }, (_, i) => ({
+				title: `Track ${i}`,
+				artist: `Artist ${i} & Guest`,
+				artists: [{ artistName: `Artist ${i}`, artistMbId: mbid(i) }, { artistName: 'Guest' }],
+				recordingMbId: mbid(i),
+				isrc: `DEAA126${String(i).padStart(5, '0')}`,
+				startSeconds: i * 300
+			}))
+		});
+		expect(hv.failures).toEqual([]);
 
-			// Stored as the record script leaves them, without running it 2,000 times (each tracklist as its named tracks):
-			// 50 DJs, each with a project of their own, with 40 sets of 25 tracks, from 3,000 tracks by 600 artists, some
-			// played far more than others, and a third of them without IDs. One of them also has 20 sets of 500 tracks, all
-			// crediting one artist.
-			let seed = 1;
+		// Stored as the record script leaves them, without running it 2,000 times (each tracklist as its named tracks):
+		// 50 DJs, each with a project of their own, with 40 sets of 25 tracks, from 3,000 tracks by 600 artists, some
+		// played far more than others, and a third of them without IDs. One of them also has 20 sets of 500 tracks, all
+		// crediting one artist.
+		let seed = 1;
 
-			const random = () => {
-				seed = (seed * 48_271) % 2_147_483_647;
+		const random = () => {
+			seed = (seed * 48_271) % 2_147_483_647;
 
-				return seed / 2_147_483_647;
-			};
+			return seed / 2_147_483_647;
+		};
 
-			const stored = (n: number) => {
-				const artist = `Artist ${n % 600}`;
-				const ids = n % 3 ? { recordingMbId: mbid(n), isrc: `DEAA126${String(n).padStart(5, '0')}` } : {};
+		const stored = (n: number) => {
+			const artist = `Artist ${n % 600}`;
+			const ids = n % 3 ? { recordingMbId: mbid(n), isrc: `DEAA126${String(n).padStart(5, '0')}` } : {};
 
-				const artists = [
-					{ artistName: artist, key: artist.toLowerCase(), ...(n % 3 && { artistMbId: mbid(100_000 + (n % 600)) }) }
-				];
-
-				return { title: `Track ${n}`, artist, artists, ...ids, key: `${artist.toLowerCase()}\ntrack ${n}` };
-			};
-
-			const cid = (await cidForLex(jsonToLex({ seeded: true }))).toString();
-			const cities = ['Berlin', 'Hamburg', 'Leipzig', 'Cologne', 'Munich'];
-
-			const projects = djs.slice(1).map((did) => projectRecord({}, { managers: [did] }));
-
-			await hv.seed(
-				projects.map(({ did, rkey, value }) => ({ did, collection: COLLECTION.project, rkey, cid, record: value }))
-			);
-
-			const marathon = Array.from({ length: 500 }, (_track, t) => ({
-				title: `Long ${t}`,
-				artist: 'Marathon',
-				artists: [{ artistName: 'Marathon', key: 'marathon' }],
-				key: `marathon\nlong ${t}`,
-				startSeconds: t * 60
-			}));
-
-			const long = Array.from({ length: 20 }, (_set, s) => ({
-				did: djs[1],
-				collection: COLLECTION.djSet,
-				rkey: `3u${String(s).padStart(11, '0')}`,
-				cid,
-				record: {
-					date: `2026-08-${String(s + 1).padStart(2, '0')}`,
-					kind: 'mix',
-					trackCount: 500,
-					tracks: marathon,
-					namedTracks: marathon
-				}
-			}));
-
-			await hv.seed(long);
-
-			await hv.seed(
-				djs.flatMap((did, d) =>
-					Array.from({ length: 40 }, (_set, s) => {
-						const tracks = Array.from({ length: 25 }, (_track, t) => ({
-							...stored(Math.floor(3000 * random() ** 3)),
-							startSeconds: t * 240
-						}));
-
-						return {
-							did,
-							collection: COLLECTION.djSet,
-							rkey: `3t${String(d * 40 + s).padStart(11, '0')}`,
-							cid,
-							record: {
-								date: new Date(Date.UTC(2026, 0, 1 + ((d * 7 + s * 11) % 280))).toISOString().slice(0, 10),
-								kind: 'club',
-								location: { country: 'DE', locality: cities[(d + s) % cities.length] },
-								trackCount: tracks.length,
-								tracks,
-								namedTracks: tracks
-							}
-						};
-					})
-				)
-			);
-
-			const queries: [keyof typeof DIRECTORY, Params][] = [
-				['getCharts', {}],
-				['getCharts', { since: '2026-09-01', before: '2026-10-01', city: 'Berlin', country: 'DE', limit: 100 }],
-				['getArtist', { name: 'Artist 0' }],
-				['getArtist', { mbid: mbid(100_001) }],
-				['getArtist', { name: 'Marathon' }],
-				['listSets', { actors: djs[1], limit: 100 }],
-				['listRecords', { actor: djs[1], collection: COLLECTION.djSet, limit: 100 }],
-				['searchArtists', { q: 'artist 1', limit: 50 }],
-				['searchArtists', {}]
+			const artists = [
+				{ artistName: artist, key: artist.toLowerCase(), ...(n % 3 && { artistMbId: mbid(100_000 + (n % 600)) }) }
 			];
 
-			for (const [name, params] of queries) {
-				await query(hv, name, params);
-				used[`${name} ${JSON.stringify(params)}`] = hv.instructions;
-			}
+			return { title: `Track ${n}`, artist, artists, ...ids, key: `${artist.toLowerCase()}\ntrack ${n}` };
+		};
 
-			expect(Object.entries(used).filter(([, instructions]) => instructions >= 750_000)).toEqual([]);
-		}
-	);
+		const cid = (await cidForLex(jsonToLex({ seeded: true }))).toString();
+		const cities = ['Berlin', 'Hamburg', 'Leipzig', 'Cologne', 'Munich'];
+
+		const projects = djs.slice(1).map((did) => projectRecord({}, { managers: [did] }));
+
+		await hv.seed(
+			projects.map(({ did, rkey, value }) => ({ did, collection: COLLECTION.project, rkey, cid, record: value }))
+		);
+
+		const marathon = Array.from({ length: 500 }, (_track, t) => ({
+			title: `Long ${t}`,
+			artist: 'Marathon',
+			artists: [{ artistName: 'Marathon', key: 'marathon' }],
+			key: `marathon\nlong ${t}`,
+			startSeconds: t * 60
+		}));
+
+		const long = Array.from({ length: 20 }, (_set, s) => ({
+			did: djs[1],
+			collection: COLLECTION.djSet,
+			rkey: `3u${String(s).padStart(11, '0')}`,
+			cid,
+			record: {
+				date: `2026-08-${String(s + 1).padStart(2, '0')}`,
+				kind: 'mix',
+				trackCount: 500,
+				tracks: marathon,
+				namedTracks: marathon
+			}
+		}));
+
+		await hv.seed(long);
+
+		await hv.seed(
+			djs.flatMap((did, d) =>
+				Array.from({ length: 40 }, (_set, s) => {
+					const tracks = Array.from({ length: 25 }, (_track, t) => ({
+						...stored(Math.floor(3000 * random() ** 3)),
+						startSeconds: t * 240
+					}));
+
+					return {
+						did,
+						collection: COLLECTION.djSet,
+						rkey: `3t${String(d * 40 + s).padStart(11, '0')}`,
+						cid,
+						record: {
+							date: new Date(Date.UTC(2026, 0, 1 + ((d * 7 + s * 11) % 280))).toISOString().slice(0, 10),
+							kind: 'club',
+							location: { country: 'DE', locality: cities[(d + s) % cities.length] },
+							trackCount: tracks.length,
+							tracks,
+							namedTracks: tracks
+						}
+					};
+				})
+			)
+		);
+
+		const queries: [keyof typeof DIRECTORY, Params][] = [
+			['getCharts', {}],
+			['getCharts', { since: '2026-09-01', before: '2026-10-01', city: 'Berlin', country: 'DE', limit: 100 }],
+			['getArtist', { name: 'Artist 0' }],
+			['getArtist', { mbid: mbid(100_001) }],
+			['getArtist', { name: 'Marathon' }],
+			['listSets', { actors: djs[1], limit: 100 }],
+			['listRecords', { actor: djs[1], collection: COLLECTION.djSet, limit: 100 }],
+			['searchArtists', { q: 'artist 1', limit: 50 }],
+			['searchArtists', {}]
+		];
+
+		await expect(answers(hv, queries)).resolves.toBeUndefined();
+	});
 });

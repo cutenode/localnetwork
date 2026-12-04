@@ -1,6 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { JsonObject } from '@atproto/lex-json';
-import type { LexiconDoc } from '@atproto/lexicon';
 import { z } from 'zod';
 import type { MatchBreakdown, MatchNote } from '#lib/matching.ts';
 import { DIRECTORY } from '#lib/nsid.ts';
@@ -88,14 +87,63 @@ export type DirectoryStats = DirectoryOutputs['getStats'];
 /** Query params before encoding. Arrays become repeated keys, the way XRPC sends them. */
 type QueryParams = Record<string, string | number | boolean | string[] | undefined>;
 
-const storedLexicon = z.object({ lexicon_json: z.json() });
+/**
+ * A script HappyView serves (GET /admin/scripts): a handler from the deployed project (`path` names its file), or one
+ * added in the dashboard (`path` null), which a project file with the same id shadows when `shadowsStored`. `runnable`
+ * is false while no installed interpreter claims its language.
+ */
+const servedScript = z
+	.object({
+		id: z.string(),
+		script_type: z.string(),
+		body: z.string(),
+		path: z.string().nullable(),
+		shadows_stored: z.boolean(),
+		runnable: z.boolean()
+	})
+	.transform(({ script_type, shadows_stored, ...script }) => ({
+		...script,
+		language: script_type,
+		shadowsStored: shadows_stored
+	}));
 
-/** A lexicon HappyView tracks from the network, as GET /admin/network-lexicons lists it. */
-const networkLexicon = z.object({ nsid: z.string(), indexed: z.boolean() });
+export type ServedScript = z.output<typeof servedScript>;
 
-const storedScripts = z.array(z.object({ id: z.string(), body: z.string() }));
+/** A module of the deployed project that handlers import (GET /admin/scripts/modules), by its project-relative path. */
+const projectModule = z.object({ path: z.string(), source: z.string() });
 
-const backfillJob = z.object({ id: z.string(), status: z.string() });
+export type ProjectModule = z.infer<typeof projectModule>;
+
+/** A lexicon HappyView serves (GET /admin/lexicons), and whether a project file shadows a dashboard copy of it. */
+const storedLexicon = z
+	.object({ id: z.string(), shadows_stored: z.boolean() })
+	.transform(({ id, shadows_stored }) => ({ id, shadowsStored: shadows_stored }));
+
+type StoredLexicon = z.output<typeof storedLexicon>;
+
+/**
+ * Where each of its lexicons stands with publishing (GET /admin/lexicon-publishing): `current` once the published record
+ * matches, and `autoPublish` when a rule has HappyView publish it without a click.
+ */
+const lexiconPublishing = z
+	.object({ lexicons: z.array(z.object({ nsid: z.string(), status: z.string(), auto_publish: z.boolean() })) })
+	.transform(({ lexicons: publishable }) =>
+		publishable.map(({ nsid, status, auto_publish }) => ({ nsid, status, autoPublish: auto_publish }))
+	);
+
+export type LexiconPublication = z.output<typeof lexiconPublishing>[number];
+
+const backfillJob = z.object({ id: z.string(), status: z.string(), note: z.string().nullish() });
+
+/**
+ * What HappyView notes on an account's job that it completes without reading anything, for a collection it backfills
+ * another way, as the hosted instance does all of ours
+ * (https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.25/crates/happyview-source-jetstream/src/backfill/mod.rs#L669).
+ */
+const SKIPPED_NOTE = 'is backfilled as a whole, not per account';
+
+/** The status `backfillStatus` gives such a job. */
+export const BACKFILL_SKIPPED = 'skipped';
 
 const BACKFILL_POLL_MS = 250;
 
@@ -108,7 +156,7 @@ const BACKFILL_DIDS = 500;
  */
 export const BACKFILL_FAILED = new Set(['failed', 'cancelled', 'paused']);
 
-const BACKFILL_DONE = new Set(['completed', ...BACKFILL_FAILED]);
+const BACKFILL_DONE = new Set(['completed', BACKFILL_SKIPPED, ...BACKFILL_FAILED]);
 
 /** How far behind HappyView's Jetstream consumer is (GET /admin/jetstream/status). */
 export type JetstreamStatus = { connected: boolean; lagMs: number | null };
@@ -153,14 +201,12 @@ const scriptMetrics = z
 	}));
 
 /**
- * The admin permissions `syncHappyView`, the re-reads (Backfills, reindex) and the System page's health numbers use, so
- * HAPPYVIEW_API_KEY needs exactly these. @internal
+ * The admin permissions the re-reads (`syncHappyView`, Backfills, reindex, and the script versions they key on) and the
+ * System page's health numbers use, so HAPPYVIEW_API_KEY needs exactly these. The app uploads nothing: the deploy
+ * (scripts/happyview-deploy.ts) does, with a key of its own. @internal
  */
 export const HAPPYVIEW_PERMISSIONS = [
-	'lexicons:read',
-	'lexicons:create',
 	'scripts:read',
-	'scripts:manage',
 	'backfill:create',
 	'backfill:read',
 	'stats:read',
@@ -183,7 +229,7 @@ export class HappyViewError extends Error {
 /**
  * Talks to the HappyView instance that indexes published projects, their managers' DJ records, press kits and shows,
  * follows, and the Bluesky and userinput.app records the site reads: directory queries over XRPC, plus the admin calls
- * that keep its lexicons and scripts in step with this app.
+ * that read what it serves and have it re-read records. The deploy uploads the dashboard's record scripts with it too.
  */
 export class HappyViewClient {
 	readonly url: string;
@@ -227,53 +273,53 @@ export class HappyViewClient {
 		return response?.ok ?? false;
 	}
 
-	/** The lexicon document HappyView has stored under `id`, or null when it has none. */
-	async lexicon(id: string) {
-		try {
-			const response = await this.request(`/admin/lexicons/${id}`, { admin: true });
-
-			return storedLexicon.parse(await response.json()).lexicon_json;
-		} catch (error) {
-			if (error instanceof HappyViewError && error.status === 404) return null;
-
-			throw error;
-		}
-	}
-
-	async putLexicon(doc: LexiconDoc): Promise<void> {
-		// No backfill on upload: HappyView would crawl every repo on the network, and only the root's records count.
-		await this.request('/admin/lexicons', { admin: true, body: { lexicon_json: doc, backfill: false } });
-	}
-
-	/** The other authorities' lexicons HappyView tracks from the network, and whether it ingests each one's records. */
-	async networkLexicons(): Promise<z.infer<typeof networkLexicon>[]> {
-		const response = await this.request('/admin/network-lexicons', { admin: true });
-
-		return z.array(networkLexicon).parse(await response.json());
-	}
-
-	/**
-	 * Has HappyView track `nsid` from the network, resolving it from its authority, and ingest its records when
-	 * `indexed`. It replaces a lexicon of that id uploaded by hand. No backfill: HappyView would crawl every repo on the
-	 * network, and the app has it re-read only the accounts it needs.
-	 */
-	async trackNetworkLexicon(nsid: string, indexed: boolean): Promise<void> {
-		await this.request('/admin/network-lexicons', { admin: true, body: { nsid, indexed, backfill: false } });
-	}
-
-	async scripts(): Promise<HappyViewScript[]> {
+	/** Every script HappyView serves: the deployed project's handlers and the dashboard's (`scripts:read`). */
+	async scripts(): Promise<ServedScript[]> {
 		const response = await this.request('/admin/scripts', { admin: true });
 
-		return storedScripts.parse(await response.json());
+		return z.array(servedScript).parse(await response.json());
 	}
 
+	/** The source of every module the deployed project's handlers can import (`scripts:read`). */
+	async modules(): Promise<ProjectModule[]> {
+		const response = await this.request('/admin/scripts/modules', { admin: true });
+
+		return z.array(projectModule).parse(await response.json());
+	}
+
+	/** Saves a TypeScript script in the dashboard, replacing the one with its id (`scripts:manage`). */
 	async putScript(script: HappyViewScript): Promise<void> {
-		await this.request('/admin/scripts', { admin: true, body: { ...script, script_type: 'lua' } });
+		await this.request('/admin/scripts', { admin: true, body: { ...script, script_type: 'typescript' } });
+	}
+
+	/** Deletes a dashboard script. HappyView refuses (409) while a project file has the same id (`scripts:manage`). */
+	async deleteScript(id: string): Promise<void> {
+		await this.request(`/admin/scripts/${encodeURIComponent(id)}`, { admin: true, method: 'DELETE' });
+	}
+
+	/** Every lexicon HappyView serves, and whether a project file shadows a dashboard copy of it (`lexicons:read`). */
+	async lexicons(): Promise<StoredLexicon[]> {
+		const response = await this.request('/admin/lexicons', { admin: true });
+
+		return z.array(storedLexicon).parse(await response.json());
+	}
+
+	/** Deletes a dashboard lexicon, keeping its records. Refused (409) while a project file defines it (`lexicons:delete`). */
+	async deleteLexicon(id: string): Promise<void> {
+		await this.request(`/admin/lexicons/${encodeURIComponent(id)}`, { admin: true, method: 'DELETE' });
+	}
+
+	/** Each lexicon HappyView can publish, with its publishing status (`lexicons:read`). */
+	async lexiconPublishing(): Promise<LexiconPublication[]> {
+		const response = await this.request('/admin/lexicon-publishing', { admin: true });
+
+		return lexiconPublishing.parse(await response.json());
 	}
 
 	/**
-	 * Has HappyView re-read the records of `collection` in each repo `dids` lists from its PDS, through the record script.
-	 * HappyView takes 500 accounts per job, so a longer list starts a job per 500, one after another. Returns the job ids.
+	 * Asks HappyView to re-read the records of `collection` in each repo `dids` lists from its PDS, through the record
+	 * script. The hosted instance reads nothing and its jobs end BACKFILL_SKIPPED. HappyView takes 500 accounts per job, so
+	 * a longer list starts a job per 500, one after another. Returns the job ids.
 	 */
 	async backfill(collection: string, dids: string[]): Promise<string[]> {
 		const jobs: string[] = [];
@@ -287,16 +333,19 @@ export class HappyViewClient {
 		return jobs;
 	}
 
-	/** A backfill job's status (`running`, `completed`, `failed`, ...), or null when HappyView doesn't know it. */
+	/**
+	 * A backfill job's status (`running`, `completed`, `failed`, ...), BACKFILL_SKIPPED for one HappyView completed without
+	 * reading anything, or null when HappyView doesn't know it.
+	 */
 	async backfillStatus(id: string): Promise<string | null> {
 		const response = await this.request('/admin/backfill/status', { admin: true });
 
-		return (
-			z
-				.array(backfillJob)
-				.parse(await response.json())
-				.find((job) => job.id === id)?.status ?? null
-		);
+		const job = z
+			.array(backfillJob)
+			.parse(await response.json())
+			.find((listed) => listed.id === id);
+
+		return job?.note?.includes(SKIPPED_NOTE) ? BACKFILL_SKIPPED : (job?.status ?? null);
 	}
 
 	/**
@@ -336,7 +385,7 @@ export class HappyViewClient {
 		return scriptMetrics.parse(await response.json());
 	}
 
-	private async request(path: string, options: { admin?: boolean; body?: object } = {}) {
+	private async request(path: string, options: { admin?: boolean; body?: object; method?: 'DELETE' } = {}) {
 		const url = new URL(`${this.url}${path}`);
 		const headers = new Headers();
 
@@ -354,7 +403,7 @@ export class HappyViewClient {
 
 		try {
 			response = await this.fetch(url, {
-				method: options.body ? 'POST' : 'GET',
+				method: options.method ?? (options.body ? 'POST' : 'GET'),
 				headers,
 				body: options.body && JSON.stringify(options.body),
 				signal: AbortSignal.timeout(TIMEOUT_MS)

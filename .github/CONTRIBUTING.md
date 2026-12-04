@@ -44,7 +44,6 @@ The rest depends on what you touch. CI pins each version below, and an older one
 | --- | --- | --- |
 | Docker or [OrbStack](https://orbstack.dev) | the website's local network and its integration, e2e, Lighthouse and image tests; `pnpm policy` | running in the background |
 | Playwright's Chromium | the website's and atstore's browser tests | `pnpm -C apps/web exec playwright install chromium` |
-| StyLua 2.6.0 and selene 0.32.0 | HappyView's Lua scripts in `apps/web/lua/` | `brew install stylua selene` |
 | hpy 1.0.0-beta.5 | the HappyView project in `apps/web/happyview/` | `brew install happyproto/tap/hpy` |
 | typos 1.51.1 | spelling, with the repository's words in `_typos.toml` | `brew install typos-cli` |
 | taplo 0.10.0 | every TOML file's format (`taplo.toml`) | `brew install taplo` |
@@ -100,8 +99,6 @@ With `VERIFY_NEXTEST_RERUN=1`, nextest records its runs in its experimental reco
 CI also runs these, which the verify scripts leave out. The website's jobs, after `pnpm -C apps/web exec playwright install chromium`:
 
 ```bash
-(cd apps/web && stylua --check lua)
-(cd apps/web/lua && selene .)
 pnpm -C apps/web happyview:check                # with hpy, as the next two
 pnpm -C apps/web happyview:types
 pnpm -C apps/web happyview:test
@@ -163,7 +160,7 @@ node tools/readmes/cli.ts drift origin/main body.md
 
 ### Git hooks
 
-The hooks ([Setup](#setup)) skip a job whose tool you haven't installed (ShellCheck, typos, StyLua and selene, taplo, the Windows target). Don't skip the hooks with `--no-verify`: CI runs the same checks, so that only moves the failure later. If one job is broken on your machine, skip only that job by its name in `lefthook.yml`, and open an issue about it:
+The hooks ([Setup](#setup)) skip a job whose tool you haven't installed (ShellCheck, typos, taplo, the Windows target). Don't skip the hooks with `--no-verify`: CI runs the same checks, so that only moves the failure later. If one job is broken on your machine, skip only that job by its name in `lefthook.yml`, and open an issue about it:
 
 ```bash
 LEFTHOOK_EXCLUDE='tests localtoolbox' git push    # several jobs: 'tests localtoolbox,typecheck localtoolbox'

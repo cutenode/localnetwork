@@ -177,6 +177,44 @@ describe('HappyViewClient', () => {
 		expect(await client.backfill(COLLECTION.djSet, [])).toEqual([]);
 		expect(asked).toHaveLength(3);
 	});
+
+	it('says a re-read HappyView completed without reading any account was skipped, and stops waiting for it', async () => {
+		const hv = new FakeHappyView('did:plc:root');
+		hv.repo = () => [];
+		hv.skipsAccounts = true;
+		const client = new HappyViewClient({ url: URL_BASE, apiKey: 'hv_test', fetch: hv.fetch });
+
+		const [job] = await client.backfill(COLLECTION.djSet, ['did:plc:dj']);
+
+		expect(await client.awaitBackfill(job, 60_000)).toBe('skipped');
+	});
+
+	it('saves dashboard scripts as TypeScript, and deletes scripts and lexicons by their escaped id', async () => {
+		const happyView = serving({});
+		const client = new HappyViewClient({ url: URL_BASE, apiKey: 'hv_test', fetch: happyView.fetch });
+
+		await client.putScript({ id: 'record.index:app.bsky.graph.follow', body: 'export default () => undefined;' });
+		await client.deleteScript('record.index:computer.localnetwork.show');
+		await client.deleteLexicon('computer.localnetwork.show');
+
+		const sent = await Promise.all(
+			happyView.requests.map(async (request) => [request.method, new URL(request.url).pathname, await request.text()])
+		);
+
+		expect(sent).toEqual([
+			[
+				'POST',
+				'/admin/scripts',
+				JSON.stringify({
+					id: 'record.index:app.bsky.graph.follow',
+					body: 'export default () => undefined;',
+					script_type: 'typescript'
+				})
+			],
+			['DELETE', '/admin/scripts/record.index%3Acomputer.localnetwork.show', ''],
+			['DELETE', '/admin/lexicons/computer.localnetwork.show', '']
+		]);
+	});
 });
 
 describe("HappyViewClient's health reads", () => {
