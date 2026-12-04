@@ -39,6 +39,7 @@ unlisted := {
 	"rustup toolchain install 1.91 --profile minimal": "Setup installs it",
 	"go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12": "Setup installs it",
 	"pnpm test:coverage --reporter=verbose --reporter=github-actions": "test:coverage, printing each test as it finishes",
+	"pnpm test:e2e --project \"$PROJECT\"": "test:e2e, for each browser CONTRIBUTING names",
 	"Install StyLua and selene": "Setup installs them",
 	"Pull the HappyView and Postgres images (scripts/lib/happyview.ts)": "the tests pull them as they start",
 	"sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0": "Ubuntu's runners need it for Chrome's sandbox",
