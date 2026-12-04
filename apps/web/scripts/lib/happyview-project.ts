@@ -109,21 +109,23 @@ export function recordLexicons(project: string): string[] {
 const RECORD_SCRIPT = /^(.+)\.(index|create|update|delete)\.ts$/;
 
 /**
- * What `project` handles, by NSID: the collections a record script runs for (a `<name>.index.ts` beside its lexicon)
- * and the queries a `<name>.ts` beside its lexicon serves.
+ * What `project` and its dashboard's record scripts handle, by NSID: the collections a record script runs for (a
+ * `<name>.index.ts` beside its lexicon, or `dashboard/<nsid>.ts`) and the queries a `<name>.ts` beside its lexicon serves.
  */
 export function projectHandlers(project: string) {
 	const handlers = filesIn(join(project, 'src/lexicons'), '.ts').filter((file) => !file.endsWith('.test.ts'));
 	const nsid = (file: string) => file.replaceAll('/', '.');
+	const dashboard = filesIn(join(project, 'dashboard'), '.ts').map((file) => file.slice(0, -'.ts'.length));
 
 	return {
-		collections: handlers
-			.flatMap((file) => {
+		collections: [
+			...handlers.flatMap((file) => {
 				const recordScript = RECORD_SCRIPT.exec(file);
 
 				return recordScript ? [nsid(recordScript[1])] : [];
-			})
-			.toSorted(),
+			}),
+			...dashboard
+		].toSorted(),
 		queries: handlers
 			.filter((file) => !RECORD_SCRIPT.test(file))
 			.map((file) => nsid(file.slice(0, -'.ts'.length)))

@@ -14,3 +14,6 @@ function variable(env: Env, name: string): string {
 
 /** The root account's DID. Unset fails the script, so it can't pass as an account that has no records. */
 export const rootDid = (env: Env): string => variable(env, 'ROOT_DID');
+
+/** The at:// URI of the userinput.app space bug reports post to. Unset fails the script, so no space can pass as it. */
+export const userinputSpace = (env: Env): string => variable(env, 'USERINPUT_SPACE');

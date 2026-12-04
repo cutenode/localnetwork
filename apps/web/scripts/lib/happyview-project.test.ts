@@ -52,7 +52,8 @@ describe('writeProject', () => {
 	it("leaves no query or procedure in the project without its handler, so HappyView answers every one it's given", () => {
 		const project = emptyProject();
 
-		cpSync(join(PROJECT, 'src'), join(project, 'src'), { recursive: true });
+		for (const folder of ['src', 'dashboard'])
+			cpSync(join(PROJECT, folder), join(project, folder), { recursive: true });
 
 		writeProject(project, ROOT);
 		const { queries } = projectHandlers(project);
@@ -116,16 +117,17 @@ describe('readCollections', () => {
 });
 
 describe('projectHandlers', () => {
-	it("names the project's record scripts by collection, and its queries, leaving tests out", () => {
+	it("names the project's record scripts and the dashboard's by collection, and its queries, leaving tests out", () => {
 		const project = projectWith({
 			'lexicons/computer/localnetwork/show.index.ts': 'export default () => true;\n',
 			'lexicons/computer/localnetwork/show.test.ts': '',
 			'lexicons/computer/localnetwork/directory/getStats.ts': 'export default () => ({});\n',
-			'lib/directory.ts': ''
+			'lib/directory.ts': '',
+			'../dashboard/app.bsky.graph.follow.ts': 'export default () => true;\n'
 		});
 
 		expect(projectHandlers(project)).toEqual({
-			collections: ['computer.localnetwork.show'],
+			collections: ['app.bsky.graph.follow', 'computer.localnetwork.show'],
 			queries: ['computer.localnetwork.directory.getStats']
 		});
 	});
