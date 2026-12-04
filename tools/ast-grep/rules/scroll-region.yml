@@ -1,0 +1,15 @@
+# A box that scrolls sideways is a ScrollRegion: named, and focusable only while it overflows, so a keyboard can
+# scroll it and a box that fits stays out of the tab order. A hand-made one tends to stay focusable when it fits, or
+# go unnamed (CodeBlock's pre was both), and needs this ignore to get there.
+id: scroll-region
+language: Html
+severity: error
+message: A focusable scroll box is made by hand here.
+note: Use `ScrollRegion` from '#lib/ui/ScrollRegion.svelte', like `<ScrollRegion label="Changes">`.
+files:
+  - 'apps/web/**/*.svelte'
+ignores:
+  - 'apps/web/src/lib/ui/ScrollRegion.svelte'
+rule:
+  kind: comment
+  regex: 'svelte-ignore[^>]*\ba11y_no_noninteractive_tabindex\b'

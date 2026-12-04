@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ScrollRegion from '#lib/ui/ScrollRegion.svelte';
 	import Cast from './Cast.svelte';
 	import { PALETTES, capture, type Palette, type StoryId } from './captures.ts';
 	import Terminal from './Terminal.svelte';
@@ -15,24 +16,16 @@
 		{#await capture(id, palette) then shown}
 			<figure class="flex flex-col gap-2">
 				<figcaption class="text-small text-fg-muted">{captions[palette]}</figcaption>
-				<!-- Wider than a phone, so it scrolls, and is focusable so a keyboard can scroll it. The border shows
-				     where the terminal ends when its page colour is the same as Storybook's. Square: a rounded corner's
-				     antialiased edge isn't drawn the same way twice in the page CI screenshots, which an exact screenshot
-				     comparison catches. -->
-				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-				<div
-					class="w-fit max-w-full overflow-x-auto border border-line p-2"
-					style:background={shown.page.bg}
-					role="region"
-					aria-label={captions[palette]}
-					tabindex="0"
-				>
+				<!-- Wider than a phone, so it scrolls. The border shows where the terminal ends when its page colour is
+				     the same as Storybook's. Square: a rounded corner's antialiased edge isn't drawn the same way twice in
+				     the page CI screenshots, which an exact screenshot comparison catches. -->
+				<ScrollRegion label={captions[palette]} class="w-fit max-w-full border border-line p-2" style="background: {shown.page.bg}">
 					{#if shown.moves}
 						<Cast cast={shown.bytes} />
 					{:else}
 						<Terminal {...shown} />
 					{/if}
-				</div>
+				</ScrollRegion>
 			</figure>
 		{/await}
 	{/each}

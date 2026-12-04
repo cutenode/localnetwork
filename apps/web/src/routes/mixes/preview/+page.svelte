@@ -60,6 +60,7 @@
 				<p class="text-fg-muted">Export one from a recording of your set with <a class="link" href="/tools/locallibrary">locallibrary</a>:</p>
 				<CodeBlock language="shell" code={'$ locallibrary mix "My set.wav" --drive Main --export my-set.mix.json'} />
 			</div>
+			<!-- Dropping a file is for a pointer; the file button inside does the same from a keyboard. -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
 				class={['flex flex-col items-center gap-3 rounded-2xl border bg-well px-4 py-10 text-center transition-colors', dragging ? 'border-fg' : 'border-line-strong']}

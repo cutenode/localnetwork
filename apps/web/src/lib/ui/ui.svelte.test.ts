@@ -139,11 +139,12 @@ describe('TextField', () => {
 
 describe('CodeBlock', () => {
 	it('captions a record, colours its keys and can be scrolled from the keyboard', async () => {
+		// A line wider than the page, so the block overflows: only then does it take keyboard focus.
 		await render(CodeBlock, {
 			language: 'json',
 			title: 'computer.localnetwork.dj.set',
 			meta: 'public record',
-			code: '{\n  "kind": "club"\n}'
+			code: `{\n  "kind": "club",\n  "notes": "${'long '.repeat(400)}"\n}`
 		});
 		await expect
 			.element(page.getByRole('figure', { name: 'computer.localnetwork.dj.set public record' }))
@@ -151,10 +152,12 @@ describe('CodeBlock', () => {
 		const key = page.getByText('"kind"');
 
 		await expect.element(key).toHaveClass('text-link');
-		expect(key.element().closest('pre')?.getAttribute('tabindex')).toBe('0');
+		await expect
+			.element(page.getByRole('region', { name: 'computer.localnetwork.dj.set' }))
+			.toHaveAttribute('tabindex', '0');
 	});
 
-	it('marks a shell session', async () => {
+	it('marks a shell session, a region named "Code" without a title', async () => {
 		await render(CodeBlock, {
 			language: 'shell',
 			framed: false,
@@ -164,11 +167,18 @@ describe('CodeBlock', () => {
 		await expect.element(page.getByText('✓')).toHaveClass('text-good');
 		await expect.element(page.getByText('!')).toHaveClass('text-warning');
 		expect(page.getByRole('figure').elements()).toHaveLength(0);
+		await expect.element(page.getByRole('region', { name: 'Code', exact: true })).toBeInTheDocument();
 	});
 
 	it('shows plain text as it is', async () => {
 		await render(CodeBlock, { code: 'locallibrary setup' });
 		await expect.element(page.getByText('locallibrary setup')).toBeInTheDocument();
+	});
+
+	it('takes its label for a name when it has no title', async () => {
+		await render(CodeBlock, { code: 'locallibrary setup', label: 'Step 4 command' });
+		await expect.element(page.getByRole('region', { name: 'Step 4 command', exact: true })).toBeInTheDocument();
+		expect(page.getByRole('region', { name: 'Code', exact: true }).elements()).toHaveLength(0);
 	});
 });
 

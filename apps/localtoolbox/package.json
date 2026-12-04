@@ -9,7 +9,7 @@
 		"dev": "vite build --mode development --watch",
 		"build": "vite build",
 		"zip": "vite build && cd dist && zip -qrFS ../localtoolbox.zip .",
-		"check": "svelte-check --tsconfig ./tsconfig.json && svelte-check --tsconfig ./tsconfig.node.json",
+		"check": "svelte-check --fail-on-warnings --tsconfig ./tsconfig.json && svelte-check --fail-on-warnings --tsconfig ./tsconfig.node.json",
 		"lint": "oxlint --type-aware",
 		"lint:fix": "oxlint --type-aware --fix",
 		"format": "oxfmt",

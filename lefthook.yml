@@ -49,6 +49,7 @@ pre-commit:
               - 'apps/locallibrary/bombadil/*.{ts,mjs,json}'
             run: pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}
             stage_fixed: true
+          # Every oxlint hook is type-aware, as `lint` and CI run it; the generated types it reads come from `prepare`.
           - name: lint tools
             glob:
               - 'tools/**.{ts,mts,js,mjs}'
@@ -56,7 +57,7 @@ pre-commit:
               - 'vitest.config.ts'
               - 'commitlint.config.js'
               - 'apps/locallibrary/bombadil/*.{ts,mjs}'
-            run: pnpm exec oxlint {staged_files}
+            run: pnpm exec oxlint --type-aware {staged_files}
           # PERSONAS.md's matrix and personas by area, written from its persona tables
           # (tools/personas/personas.ts). It fails the commit on a table they can't be written from,
           # which includes a label or flag file a table names being renamed or deleted.
@@ -88,15 +89,15 @@ pre-commit:
           - name: lint web
             root: apps/web/
             glob: '*.{ts,js,svelte}'
-            run: pnpm exec oxlint {staged_files}
+            run: pnpm exec oxlint --type-aware {staged_files}
           - name: lint localtoolbox
             root: apps/localtoolbox/
             glob: '*.{ts,mts,js,svelte}'
-            run: pnpm exec oxlint {staged_files}
+            run: pnpm exec oxlint --type-aware {staged_files}
           - name: lint atstore
             root: packages/atstore/
             glob: '*.{ts,js}'
-            run: pnpm exec oxlint {staged_files}
+            run: pnpm exec oxlint --type-aware {staged_files}
           # rustfmt.toml's settings, on the staged files of both Cargo workspaces (the root's and fuzz/'s).
           - name: rustfmt
             glob: '*.rs'

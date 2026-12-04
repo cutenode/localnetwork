@@ -21,6 +21,7 @@
 	</div>
 	<div class="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3 max-sm:[&>*]:flex-1">
 		<button type="button" class="btn-ghost btn-sm" onclick={ondiscard}>Discard and leave</button>
+		<!-- The dialog opens on the safe choice, so Enter never throws work away. -->
 		<!-- svelte-ignore a11y_autofocus -->
 		<button type="button" class="btn-secondary btn-sm" autofocus onclick={onstay}>Keep editing</button>
 		<button type="button" class="btn-primary btn-sm" onclick={onsave}>Save and leave</button>

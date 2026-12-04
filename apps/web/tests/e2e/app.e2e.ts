@@ -1,10 +1,11 @@
 import { AtUri } from '@atproto/syntax';
-import { type BrowserContext, expect, type Page, type Route, test } from '@playwright/test';
+import type { BrowserContext, Page, Route } from '@playwright/test';
 import headline from '../../src/lib/headline.json' with { type: 'json' };
 import { z } from 'zod';
 import { APP_PORT, PDS_PORT } from '../ports.ts';
 import { signIn } from '../sign-in.ts';
 import { expectAccessible } from './axe.ts';
+import { expect, test } from './test.ts';
 
 const PDS = `http://localhost:${PDS_PORT}`;
 
@@ -590,7 +591,12 @@ test.describe('signed in', () => {
 		await expect(page.getByRole('link', { name: 'Neon Tide', exact: true })).toBeVisible();
 	});
 
-	test("a project's manager goes from its public page to its dashboard, and others can't", async ({ page }) => {
+	test("a project's manager goes from its public page to its dashboard, and others can't", async ({
+		page,
+		expectRefusals
+	}) => {
+		// The dashboard and the staff console turn the second account away.
+		expectRefusals(403);
 		await signIn(page, 'neon.test', 'neon-pass', '/projects/neon-tide');
 		await page.getByRole('link', { name: 'Manage', exact: true }).click();
 		await expect(page).toHaveURL('/dashboard/projects/neon-tide');
@@ -821,7 +827,9 @@ test.describe('signed in', () => {
 		await expect(page.getByRole('button', { name: /^Follow \d/ })).toHaveAttribute('aria-pressed', 'false');
 	});
 
-	test('a DJ announces a show, cancels it, and deletes it', async ({ page }, testInfo) => {
+	test('a DJ announces a show, cancels it, and deletes it', async ({ page, expectRefusals }, testInfo) => {
+		// The first save has no venue coordinates, which the server refuses.
+		expectRefusals(400);
 		const name = `Basement rave (${testInfo.project.name})`;
 		const date = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
 		await signIn(page, 'neon.test', 'neon-pass', '/dashboard/projects/neon-tide/shows/new');
@@ -1075,7 +1083,11 @@ test.describe('keeps what people entered', () => {
 		await expect(page.getByText('Request withdrawn')).toBeVisible();
 	});
 
-	test('the planner keeps a show that could not be saved, within the record limits', async ({ page }) => {
+	test('the planner keeps a show that could not be saved, within the record limits', async ({
+		page,
+		expectRefusals
+	}) => {
+		expectRefusals(400);
 		await signIn(page, 'pat.test', 'pat-pass', '/dashboard/planner/shows/new');
 		await expect(page.locator('#title')).toHaveAttribute('maxlength', '120');
 		await expect(page.locator('#venue')).toHaveAttribute('maxlength', '120');
@@ -1134,7 +1146,8 @@ test.describe('keeps what people entered', () => {
 		await expect(page.locator('#message')).toHaveValue('');
 	});
 
-	test('a failed save from the matcher keeps the search and the lineup picks', async ({ page }) => {
+	test('a failed save from the matcher keeps the search and the lineup picks', async ({ page, expectRefusals }) => {
+		expectRefusals(400);
 		const place = `${'Long venue name '.repeat(8)}Berlin`;
 		await signIn(page, 'pat.test', 'pat-pass');
 		await page.goto(`/match?go=1&place=${encodeURIComponent(place)}&lat=52.52&lng=13.405&radius=50&genres=techno`);
