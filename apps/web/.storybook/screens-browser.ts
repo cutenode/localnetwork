@@ -1,0 +1,218 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { connect } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { parseCLI, type TestProject } from 'vitest/node';
+
+/**
+ * The browser the stories are drawn and screenshotted in: Playwright's own Linux image, the same
+ * Chromium on every machine and in CI, so a story's pixels don't depend on the platform its tests ran
+ * on. Started for a run (this module is the story projects' global setup) and stopped after; with
+ * `SCREENS_BROWSER` set to a Playwright `run-server`'s address, that one is used and nothing is started.
+ */
+
+// A name and port of this checkout's own, so a run in another worktree neither takes this one's port nor removes
+// its browser.
+const checkout = createHash('sha256')
+	.update(import.meta.dirname)
+	.digest('hex');
+
+const NAME = `localnetwork-screens-browser-${checkout.slice(0, 8)}`;
+
+/** Where the browser server listens on this machine. */
+export const SCREENS_BROWSER_PORT = 53_000 + (Number.parseInt(checkout.slice(0, 8), 16) % 1000);
+
+export const SCREENS_BROWSER = process.env.SCREENS_BROWSER ?? `ws://127.0.0.1:${SCREENS_BROWSER_PORT}/`;
+
+// The coverage run (`pnpm test:coverage`) draws the stories for their play tests and the phone width check, and
+// leaves comparing them to `pnpm test:storybook`, so CI compares each story once and that job starts no container.
+// The browser is picked as the config loads, before Vitest has a resolved config to ask, so this reads the command
+// line with Vitest's own parser, which takes `--coverage`, `--coverage.enabled` and `--no-coverage` as Vitest does.
+const COVERAGE =
+	parseCLI(['vitest', ...process.argv.slice(2)], { allowUnknownOptions: true }).options.coverage?.enabled === true;
+
+/** Whether there's a pinned browser to draw in, outside the coverage run: one given, or Docker to run one. Without it
+ *  the stories run in this machine's Chromium and their screenshots aren't compared, since its pixels aren't CI's. */
+export const PINNED =
+	!COVERAGE &&
+	(Boolean(process.env.SCREENS_BROWSER) ||
+		(() => {
+			try {
+				execFileSync('docker', ['version'], { stdio: 'ignore', timeout: 10_000 });
+
+				return true;
+			} catch {
+				return false;
+			}
+		})());
+
+/** The Chromium flags that keep a screenshot the same from run to run: software WebGL (xterm draws
+ *  with it), one device pixel per CSS pixel, no font hinting, sRGB and no audio clock. The page is drawn on the
+ *  CPU, since on the (software) GPU a picture or a gradient came out a level off in places, differently each
+ *  launch. Each tile is drawn whole: redrawing only a tile's changed part left a curve's edge (a rounded corner,
+ *  a circle) a level off, as Skia steps a curve from the top of the area it draws. It's composited on the CPU
+ *  too: on the GPU a page taller than 8192 px started over from its top there. The test run sends them with each
+ *  launch (vite.config.ts), and the server takes them since it runs with `--unsafe`. */
+export const SCREENS_BROWSER_ARGS = [
+	'--use-angle=swiftshader',
+	'--enable-unsafe-swiftshader',
+	'--force-device-scale-factor=1',
+	'--font-render-hinting=none',
+	'--force-color-profile=srgb',
+	'--disable-gpu-rasterization',
+	'--disable-gpu-compositing',
+	'--disable-partial-raster',
+	'--disable-audio-output'
+];
+
+/** npm's download cache, kept between containers: each one installs Playwright's server with npx, which without the
+ *  cache downloads it first, and in an emulated container on a busy machine that alone took minutes. Only the
+ *  content-addressed cache is shared, which two checkouts' containers can fill at once. It keeps the name the TUI
+ *  stories' browser gave it, so caches machines already filled stay in use. */
+const NPM_CACHE = 'locallibrary-tui-browser-npm';
+
+/** The label that says which process started the container: it alone removes it. */
+const OWNER = 'localnetwork.screens-browser.owner';
+
+/** The image of the Playwright the tests use: its server and its client must be the same version. */
+const image = () => {
+	// SAFETY: it's playwright's own package.json, and every package.json has a version.
+	const { version } = createRequire(import.meta.url)('playwright/package.json') as { version: string };
+
+	return { version, image: `mcr.microsoft.com/playwright:v${version}-noble` };
+};
+
+const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8', stdio: 'pipe' });
+
+/** Whether the server in the container says it's listening. */
+const listening = () => {
+	try {
+		// run-server prints its address once it listens.
+		return docker('logs', NAME).includes('ws://');
+	} catch {
+		return false;
+	}
+};
+
+/** Whether this machine reaches the server through its published port, which can open a moment after the server in
+ *  the container says it listens, and a run that connected in between was refused. */
+const reachable = () =>
+	new Promise<boolean>((resolve) => {
+		const socket = connect(SCREENS_BROWSER_PORT, '127.0.0.1');
+
+		socket.once('connect', () => {
+			socket.destroy();
+			resolve(true);
+		});
+		socket.once('error', () => resolve(false));
+	});
+
+/** The process that started this checkout's container, if there is one. */
+const owner = () => {
+	try {
+		return Number(docker('inspect', '--format', `{{index .Config.Labels "${OWNER}"}}`, NAME).trim());
+	} catch {
+		return undefined;
+	}
+};
+
+const alive = (pid: number) => {
+	// No label (0 or NaN): not ours to keep. Signalling 0 would reach this whole process group.
+	if (!(pid > 0)) return false;
+
+	try {
+		process.kill(pid, 0);
+
+		return true;
+	} catch (error) {
+		// SAFETY: process.kill throws a system error with its code. EPERM: it's there, run by someone else.
+		return (error as NodeJS.ErrnoException).code === 'EPERM';
+	}
+};
+
+export default async function setup(project: TestProject) {
+	if (process.env.SCREENS_BROWSER) return;
+
+	if (!PINNED) {
+		// Each story project runs this setup, and the run's first of them says why for all. The run lists the
+		// projects by their browser's, `storybook (chromium)` for `storybook`.
+		const here = fileURLToPath(import.meta.url);
+		const first = project.vitest.projects.find(({ config }) => config.globalSetup.includes(here));
+
+		if (first?.name.replace(/ \(.*\)$/, '') === project.name)
+			console.warn(
+				COVERAGE
+					? "Stories: the coverage run doesn't compare their screenshots; `pnpm test:storybook` does"
+					: "Stories: Docker isn't running, so their play tests run here and their screenshots aren't compared"
+			);
+
+		return;
+	}
+
+	const { version, image: from } = image();
+	const running = owner();
+	// Another story project's setup in this run, or another run in this checkout, started it: use it, and leave it
+	// to them to remove. One whose run was killed before it could clean up is replaced.
+	const shared = running !== undefined && alive(running);
+
+	if (running !== undefined && !shared) docker('rm', '--force', NAME);
+
+	if (!shared)
+		execFileSync(
+			'docker',
+			[
+				'run',
+				'--detach',
+				'--rm',
+				'--name',
+				NAME,
+				'--label',
+				`${OWNER}=${process.pid}`,
+				// The build CI's runners (amd64) use, also on an arm64 Mac (emulated), so the saved screenshots are drawn
+				// by the Chromium that checks them.
+				'--platform',
+				'linux/amd64',
+				'--init',
+				'--volume',
+				`${NPM_CACHE}:/root/.npm/_cacache`,
+				// Published on this machine's 127.0.0.1 only, so nothing else on the LAN reaches it. Docker Desktop on a
+				// Mac doesn't share the host's network, so the page reaches the dev server through the test run's own
+				// connection instead (`exposeNetwork` in vite.config.ts).
+				'--publish',
+				`127.0.0.1:${SCREENS_BROWSER_PORT}:${SCREENS_BROWSER_PORT}`,
+				from,
+				'npx',
+				'--yes',
+				`playwright@${version}`,
+				'run-server',
+				'--port',
+				String(SCREENS_BROWSER_PORT),
+				'--host',
+				'0.0.0.0',
+				// Takes the launch options the test run sends, SCREENS_BROWSER_ARGS among them: without it, `run-server`
+				// drops a client's args and Chromium ran without them.
+				'--unsafe'
+			],
+			{ stdio: ['ignore', 'ignore', 'inherit'] }
+		);
+	// The image is pulled once; the server then takes a few seconds to start.
+	const started = Date.now();
+
+	while (!(listening() && (await reachable()))) {
+		if (Date.now() - started > 120_000) {
+			// A container left behind would be taken for this checkout's next run's, so the one started here goes.
+			if (!shared) docker('rm', '--force', NAME);
+
+			throw new Error(`the stories' browser (${from}) didn't start`);
+		}
+
+		await new Promise((r) => setTimeout(r, 250));
+	}
+
+	if (shared) return;
+
+	return () => {
+		docker('rm', '--force', NAME);
+	};
+}

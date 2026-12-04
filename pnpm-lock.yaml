@@ -209,6 +209,7 @@ overrides:
 
 patchedDependencies:
   '@sveltejs/kit': e32df3bc288f7bc48be171fc52b26a8bea24b29db1e67b558add26930fa6a634
+  vite-imagetools: 73e30b11db2e0408d8617b8af04f87cef8a34ada272f804d06fe8abd5cfef6e1
 
 importers:
 
@@ -12914,7 +12915,7 @@ snapshots:
       sharp: 0.35.6(@types/node@24.19.2)
       svelte: 5.57.2(@typescript-eslint/types@8.72.1)
       vite: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
-      vite-imagetools: 12.0.1(@types/node@24.19.2)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vite-imagetools: 12.0.1(patch_hash=73e30b11db2e0408d8617b8af04f87cef8a34ada272f804d06fe8abd5cfef6e1)(@types/node@24.19.2)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zimmerframe: 1.1.5
     transitivePeerDependencies:
       - '@types/node'
@@ -17403,7 +17404,7 @@ snapshots:
 
   verkit@0.5.0: {}
 
-  vite-imagetools@12.0.1(@types/node@24.19.2)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
+  vite-imagetools@12.0.1(patch_hash=73e30b11db2e0408d8617b8af04f87cef8a34ada272f804d06fe8abd5cfef6e1)(@types/node@24.19.2)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
       '@rollup/pluginutils': 5.5.1
       imagetools-core: 12.0.0

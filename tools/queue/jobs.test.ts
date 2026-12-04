@@ -322,7 +322,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 		["the extension's README", modified('apps/localtoolbox/README.md'), ['localtoolbox', POLICY]],
 		["the website's messages", modified('apps/web/messages/en.json'), [...WEB_CODE, POLICY]],
 		["what Vite's config loads from Storybook", modified('apps/web/.storybook/stub-players.ts'), [...WEB_CODE, POLICY]],
-		["the TUI stories' pinned browser", modified('apps/web/.storybook/tui-browser.ts'), [...WEB_CODE, POLICY]],
+		["the stories' pinned browser", modified('apps/web/.storybook/screens-browser.ts'), [...WEB_CODE, POLICY]],
 		['the rest of Storybook', modified('apps/web/.storybook/preview.ts'), ['web_verify', 'web_integration', POLICY]],
 		[
 			'the Node version',

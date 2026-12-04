@@ -36,6 +36,7 @@
           - "apps/web/src/routes/+error.*"
           - "apps/web/src/routes/layout.*"
           - "apps/web/src/routes/error.*"
+          - "apps/web/src/routes/__screenshots__/error.stories.svelte/**"
           - "apps/web/src/routes/heads.*"
           - "apps/web/src/routes/link-matrix.*"
           - "apps/web/src/routes/listings.*"
