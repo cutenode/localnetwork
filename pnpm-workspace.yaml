@@ -71,6 +71,21 @@ overrides:
   # Every satori release pins fflate 0.7.3, which has GHSA-px8p-9vwx-vf98 (an endless loop on a
   # malformed ZIP64 archive); 0.7.5 fixes it. Satori only calls inflateSync, to read fonts.
   'satori>fflate': ^0.7.5
+  # The spaces alpha of @atproto/pds takes nodemailer ^6, and every 6.x release has advisories
+  # (10.1.4 fixes the last of them). The PDS only calls createTransport, with an SMTP URL or
+  # jsonTransport, then sendMail and use('compile'). 7 through 10 kept those; their breaking
+  # changes are Node >= 20, TLS checks on remote attachments, an error code and the SES transport.
+  # Drop this once @atproto/pds takes nodemailer >=10.1.4.
+  '@atproto/pds>nodemailer': ^10.1.4
+  # The spaces alpha of @atproto/bsky takes sharp ^0.33.5, which has GHSA-f88m-g3jw-g9cj,
+  # GHSA-rgj7-g3m4-5g8c and GHSA-wq5f-xc86-pv6w. bsky only resizes and writes jpeg or webp, and
+  # reads metadata's size, height, width and format, none of which 0.34 or 0.35 changed. The web
+  # app already uses 0.35. Drop this once @atproto/bsky takes sharp >=0.35.5.
+  '@atproto/bsky>sharp': ^0.35.5
+  # Every @tailwindcss/typography release pins postcss-selector-parser 6.0.10, which has
+  # GHSA-rj75-hqrm-r3gf; 6.1.5 fixes it, in the same major. Drop this once a release takes
+  # postcss-selector-parser >=6.1.5.
+  '@tailwindcss/typography>postcss-selector-parser': ^6.1.5
 patchedDependencies:
   # SvelteKit's client imports the root error page before it hydrates, but the server doesn't
   # preload it, so every page fetched it a round trip late (sveltejs/kit#17415). That round trip put
