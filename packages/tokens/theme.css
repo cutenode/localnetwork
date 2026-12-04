@@ -142,8 +142,9 @@
 	:focus-visible {
 		@apply outline-2 outline-offset-2 outline-accent;
 	}
+	/* The accent, not its faint wash: acc-soft sits barely apart from the page in both modes. */
 	::selection {
-		@apply bg-acc-soft text-fg;
+		@apply bg-accent text-acc-ink;
 	}
 	h1,
 	h2,
