@@ -471,6 +471,7 @@ impl App {
             Act::CrateSave => self.quick(Action::SaveCrate),
             Act::CrateClear => self.quick(Action::ClearCrate),
             Act::Undo => self.undo(),
+            Act::WriteCollection => self.write_collection(),
             Act::DriveActions => self.drive_menu(),
             Act::Pack => self.pack(if self.view == View::Drives { self.action_drive() } else { None }),
             Act::Replay if self.replay_offer.is_some() && key.is_some() => self.take_replay_offer(),

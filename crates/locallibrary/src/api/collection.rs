@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{resolve_drive, write_estimate};
 use crate::collection_export::{self, CollectionExportOptions, CollectionExportPlan, CollectionExportReport};
+use crate::collection_write;
 use crate::device::Device;
 use crate::import::{self, MatchKind, Matcher, Status};
 use crate::merge::{self, MergeOptions, PlaylistMode};
@@ -376,4 +377,53 @@ pub fn collection_export_apply(
     ctx: &Ctx<'_>,
 ) -> Result<CollectionExportReport> {
     collection_export_plan(req, ctx)?.apply(store, ctx)
+}
+
+/// The collection `req` names, and its key, to write.
+fn collection_target(req: &CollectionRef) -> Result<(PathBuf, String)> {
+    let db = collection_write::canonical(&collection_path(req.db.as_deref())?);
+    Ok((db, masterdb::resolve_key(req.key.as_deref())))
+}
+
+/// Plan making the collection's cue lists (`contentCue`) agree with its cue rows (see
+/// [`collection_write::repair_plan`]).
+pub fn collection_repair_plan(
+    req: &CollectionRef,
+    create_missing: bool,
+) -> Result<Planned<collection_write::CollectionRepairPlan>> {
+    let (db, key) = collection_target(req)?;
+    collection_write::repair_plan(&db, &key, create_missing)
+}
+
+/// Plan writing the collection's waiting edits now.
+pub fn collection_apply_plan(
+    store: &Store,
+    req: &CollectionRef,
+) -> Result<Planned<collection_write::CollectionFlushPlan>> {
+    let (db, key) = collection_target(req)?;
+    collection_write::apply_staged_plan(store, &db, &key)
+}
+
+/// Plan taking back the latest edit of the collection made here (see [`collection_write::undo_plan`]).
+pub fn collection_undo_plan(
+    store: &Store,
+    req: &CollectionRef,
+) -> Result<Planned<collection_write::CollectionUndoPlan>> {
+    let (db, key) = collection_target(req)?;
+    collection_write::undo_plan(store, &db, &key)
+}
+
+/// The cue edits waiting for the collection, held ones too (see [`collection_write::staged`]).
+pub fn collection_staged(store: &Store, req: &CollectionRef) -> Result<Vec<collection_write::Staged>> {
+    let (db, _) = collection_target(req)?;
+    collection_write::staged(store, &db)
+}
+
+/// Drop the cue edit waiting for the collection whose id is `id`, or starts with it: what it was.
+pub fn collection_drop(store: &Store, req: &CollectionRef, id: &str, ctx: &Ctx<'_>) -> Result<String> {
+    let (db, _) = collection_target(req)?;
+    match collection_write::drop_staged(store, &db, id, ctx)? {
+        Some(dropped) => Ok(dropped.edit.describe()),
+        None => Err(Error::NotFound(format!("a cue edit {id} waiting for rekordbox's collection"))),
+    }
 }

@@ -73,9 +73,17 @@ needs.
 - **rekordbox's collection**: choose it in the Sources pane (then `enter`) to browse the collection
   rekordbox keeps on this computer, read from `master.db` as [`collection`](other-software.md#rekordboxs-collection)
   reads it: its playlists, folders and history lists, with each track played from where it is on
-  this computer and rekordbox's own waveforms, beat grids, cues, phrases and covers. It's
-  read-only: edits, My Tags and drive actions say so, and `collection export` puts it on a drive
-  to edit there. Intelligent playlists show empty. While it's open the player watches `master.db`
+  this computer and rekordbox's own waveforms, beat grids, cues, phrases and covers. It takes cue
+  edits only: they're written to `master.db` once rekordbox and its agent have both quit, over a
+  backup kept in the store. Made while either runs, they wait in the store and show on the deck at
+  once; the status line says how many wait and whether rekordbox has quit. The player never writes
+  them by itself: writing them, from the palette (`:`), shows every edit waiting first and writes
+  them once that's confirmed. A track
+  rekordbox changed since is held back, not written over: the deck shows rekordbox's cues for it and
+  the status line counts it (`collection staged` says what changed). `u` takes the latest back as a
+  new change (one still waiting is just dropped). Nothing is written while Cloud Library Sync is on,
+  and the write says why. Other edits, My Tags and drive actions say the collection takes only cue edits,
+  and `collection export` puts it on a drive to edit there. Intelligent playlists show empty. While it's open the player watches `master.db`
   (and its WAL): a couple of seconds after rekordbox saves, it reads the collection again and keeps
   your place, and `f5` reads it again at once. A drive holding a copy of the whole collection says
   `copy, <date>` in place of its track count. Choosing a drive in the same pane goes back to the
@@ -528,6 +536,7 @@ By name, in :
 | `:` | mark everything shown / clear the marks |
 | `:` | write the queue to the drive as a playlist (played tracks too) |
 | `:` | clear the queue (the drive isn't touched; the list it plays on with stays) |
+| `:` | write the cue edits waiting for rekordbox's collection, once rekordbox and its agent have quit, after showing every one |
 | `:` | give the marked (or selected) tracks a My Tag, or take one off (asks first) |
 
 ## Keys in Prepare

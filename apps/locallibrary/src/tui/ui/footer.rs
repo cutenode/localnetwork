@@ -222,7 +222,8 @@ pub(super) fn quit_line() -> Vec<Span<'static>> {
 }
 
 /// What the player's doing: the job's progress first, else the first of what the job list (`&`)
-/// holds, so the two can't say different things.
+/// holds, so the two can't say different things, else how many of the collection's cue edits wait
+/// for rekordbox to quit.
 fn doing(app: &App) -> Vec<Span<'static>> {
     let mut busy = Vec::new();
     if let Some(j) = &app.job {
@@ -246,6 +247,8 @@ fn doing(app: &App) -> Vec<Span<'static>> {
     } else if let Some(row) = crate::tui::jobs::rows(app).first() {
         busy.push(Span::styled(format!("{} ", spinner(app)), fg(theme::current().info)));
         busy.push(Span::styled(row.label.clone(), dim()));
+    } else if let Some(waiting) = app.collection_waiting() {
+        busy.push(Span::styled(waiting, fg(theme::current().info)));
     }
     busy
 }

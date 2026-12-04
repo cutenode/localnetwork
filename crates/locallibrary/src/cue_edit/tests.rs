@@ -143,3 +143,20 @@ fn a_memory_cue_within_a_bar_of_the_first_downbeat_is_its_first_cue() {
         );
     }
 }
+
+/// A time counts as beats from the grid's first downbeat, fractions between beats; before the
+/// first beat and past the last at the end beat's length (its tempo, for the last).
+#[test]
+fn times_count_as_beats_from_the_first_downbeat() {
+    // A grid starting on beat 3 of a bar: its first downbeat is the third beat, at 2000 ms.
+    let beats: Vec<Beat> =
+        (0..8).map(|i| Beat { beat_number: ((i + 2) % 4 + 1) as u16, bpm: 120.0, time_ms: 1000 + i * 500 }).collect();
+    assert_eq!(beat_at(&beats, 2000), 0.0);
+    assert_eq!(beat_at(&beats, 2250), 0.5);
+    assert_eq!(beat_at(&beats, 750), -2.5);
+    assert_eq!(beat_at(&beats, 4750), 5.5);
+    for ms in [750, 2000, 2250, 4500, 4750, 6000] {
+        assert_eq!(ms_at(&beats, beat_at(&beats, ms)), i64::from(ms));
+    }
+    assert_eq!(ms_at(&beats, -3.0), 500);
+}
