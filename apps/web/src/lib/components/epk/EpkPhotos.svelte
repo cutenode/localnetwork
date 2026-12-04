@@ -13,12 +13,12 @@
 			<a href={src} target="_blank" rel="noopener" class="block overflow-hidden rounded-lg border border-line bg-raised">
 				<img {src} alt={photo.alt} loading="lazy" class="aspect-[4/5] w-full object-cover" />
 			</a>
-			<p class="flex items-center justify-between gap-2 text-caption text-fg-muted">
+			<p class="flex items-center justify-between gap-2 text-caption text-muted">
 				<span class="inline-flex min-w-0 items-center gap-1 truncate">
 					{#if photo.onRequest}<Lock class="size-3 shrink-0" aria-label="On request" />{/if}
 					{photo.credit ? `Photo: ${photo.credit}` : (photo.aspectRatio ? `${photo.aspectRatio.width} × ${photo.aspectRatio.height}` : '')}
 				</span>
-				<a href="{src}?download" class="inline-flex shrink-0 items-center gap-1 text-fg-muted print:hidden" aria-label="Download photo{photo.credit ? ` by ${photo.credit}` : ''}"><Download class="size-3.5" aria-hidden="true" />Download</a>
+				<a href="{src}?download" class="inline-flex shrink-0 items-center gap-1 text-muted print:hidden" aria-label="Download photo{photo.credit ? ` by ${photo.credit}` : ''}"><Download class="size-3.5" aria-hidden="true" />Download</a>
 			</p>
 		</li>
 	{/each}

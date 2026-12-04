@@ -16,7 +16,7 @@
 	];
 </script>
 
-<dialog {id} aria-labelledby="{id}-title" closedby="any" class="m-auto w-[min(34rem,calc(100vw-2rem))] max-w-none rounded-xl border border-line-strong bg-surface p-0 text-fg backdrop:bg-canvas/80">
+<dialog {id} aria-labelledby="{id}-title" closedby="any" class="m-auto w-[min(34rem,calc(100vw-2rem))] max-w-none rounded-xl border border-line-strong bg-card p-0 text-fg backdrop:bg-bg/80">
 	<div class="flex items-center justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
 		<h2 id="{id}-title" class="text-emphasis">How signing in works</h2>
 		<button type="button" class="btn-ghost btn-sm -mr-2 px-2" commandfor={id} command="close" aria-label="Close"><X class="size-4" /></button>
@@ -40,22 +40,22 @@
 				</li>
 			{/each}
 		</ol>
-		<p class="text-small text-fg-muted">Your password only goes to your host, on its own page. Local Network gets a pass you approve.</p>
+		<p class="text-small text-muted">Your password only goes to your host, on its own page. Local Network gets a pass you approve.</p>
 		<div class="grid gap-5 border-t border-line pt-5 sm:grid-cols-2">
 			<div>
-				<h3 class="mb-2 text-small font-semibold text-fg-muted">Local Network can</h3>
+				<h3 class="mb-2 text-small font-semibold text-muted">Local Network can</h3>
 				<ul class="flex flex-col gap-2 text-small">
 					{#each CAN as line (line.text)}<li class="flex gap-2"><Check aria-hidden="true" class="mt-0.5 size-4 shrink-0 text-good" />{line.text}</li>{/each}
 				</ul>
 			</div>
 			<div>
-				<h3 class="mb-2 text-small font-semibold text-fg-muted">It can't</h3>
+				<h3 class="mb-2 text-small font-semibold text-muted">It can't</h3>
 				<ul class="flex flex-col gap-2 text-small">
 					{#each CANNOT as text (text)}<li class="flex gap-2"><X aria-hidden="true" class="mt-0.5 size-4 shrink-0 text-fg-subtle" />{text}</li>{/each}
 				</ul>
 			</div>
 		</div>
-		<p class="border-t border-line pt-5 text-small text-fg-muted">
+		<p class="border-t border-line pt-5 text-small text-muted">
 			Local Network keeps the pass on its server so you stay signed in, and signing out ends it. If your host can't hold private records yet, Local Network keeps them for you. Everything else stays in your account at your host.
 		</p>
 	</div>

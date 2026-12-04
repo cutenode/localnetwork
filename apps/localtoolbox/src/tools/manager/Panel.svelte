@@ -931,7 +931,7 @@
           {...props}
           size="icon-sm"
           variant={on ? 'default' : 'outline'}
-          class={on ? set.onClass : 'text-fg-muted'}
+          class={on ? set.onClass : 'text-muted'}
           aria-pressed={on}
           aria-label={set.label}
           onclick={() => set.toggle(track)}
@@ -982,7 +982,7 @@
             <Button
               size="icon-xs"
               variant="ghost"
-              class="shrink-0 text-fg-muted hover:text-fg"
+              class="shrink-0 text-muted hover:text-fg"
               aria-label="open the track in a new tab"
               title="opens in a tab — queues nothing, marks nothing."
               onclick={() => openTab(fact.value, { background: background.value })}
@@ -1019,7 +1019,7 @@
     <Button
       size="xs"
       variant="ghost"
-      class="text-fg-muted hover:text-critical"
+      class="text-muted hover:text-critical"
       aria-label={`take ${track.title || 'the track'} off the list`}
       title="off the list. its mark and queue place stay."
       onclick={() => onRemoveRow(track)}
@@ -1042,7 +1042,7 @@
           {...props}
           size="icon-sm"
           variant="ghost"
-          class="text-fg-muted"
+          class="text-muted"
           aria-expanded={on}
           aria-label={`about ${track.title}`}
           onclick={() => toggleOpen(track.permalink)}
@@ -1061,7 +1061,7 @@
   <Button
     size="icon-sm"
     variant="ghost"
-    class="text-fg-muted hover:text-fg"
+    class="text-muted hover:text-fg"
     aria-label={`also ${downloadLabel(entry)}`}
     title={linkHint(entry)}
     onclick={() => open(entry)}
@@ -1103,7 +1103,7 @@
             {...props}
             size="icon-sm"
             variant={picks.active ? 'default' : 'outline'}
-            class={picks.active ? '' : 'text-fg-muted'}
+            class={picks.active ? '' : 'text-muted'}
             aria-pressed={picks.active}
             aria-label="select several tracks"
             disabled={tracks.length === 0}
@@ -1202,7 +1202,7 @@
                working down a long list never leaves the batch's buttons behind. -->
           <div
             class="sticky -top-3 z-20 -mx-3 flex flex-col gap-2 border-b border-line
-                   bg-canvas px-3 pt-2 pb-2.5"
+                   bg-bg px-3 pt-2 pb-2.5"
           >
             <div class="flex items-center gap-2">
               <!-- Shows what the selection says, and leaves the deciding to it (as
@@ -1226,7 +1226,7 @@
               <Button
                 size="xs"
                 variant="ghost"
-                class="ml-auto text-fg-muted"
+                class="ml-auto text-muted"
                 disabled={picks.count === 0}
                 onclick={() => picks.clear()}
               >
@@ -1249,7 +1249,7 @@
               <Button
                 size="xs"
                 variant="outline"
-                class="text-fg-muted"
+                class="text-muted"
                 disabled={pageOrder.length === 0}
                 title={pageTickHint}
                 onclick={() => picks.pick(pageOrder, !pageTicked)}
@@ -1273,7 +1273,7 @@
                         size="xs"
                         variant="outline"
                         class={action.id === 'remove'
-                          ? 'text-fg-muted hover:text-critical'
+                          ? 'text-muted hover:text-critical'
                           : ''}
                         disabled={picks.count === 0}
                         onclick={() => onBulk(action)}
@@ -1288,7 +1288,7 @@
               {/each}
             </div>
 
-            <p class="text-caption leading-relaxed text-fg-muted">
+            <p class="text-caption leading-relaxed text-muted">
               shift-click to take in a run. ticks stay after a marker is put on.
             </p>
           </div>
@@ -1307,7 +1307,7 @@
                      mono label, as the website heads a group. -->
                 <h2
                   class="eyebrow sticky -top-3 z-10 -mx-3 m-0 flex items-baseline gap-1.5 border-b
-                         border-line bg-canvas px-3 pt-2.5 pb-1.5 font-normal text-fg-soft"
+                         border-line bg-bg px-3 pt-2.5 pb-1.5 font-normal text-fg-soft"
                 >
                   {section.heading}
                   <span class="text-fg-subtle">
@@ -1320,7 +1320,7 @@
                 </h2>
               {/if}
               {#if section.hint}
-                <p class="text-caption text-fg-muted">{section.hint}</p>
+                <p class="text-caption text-muted">{section.hint}</p>
               {/if}
               <ul class="flex flex-col gap-1.5">
                 {#each section.rows as row (row.key)}

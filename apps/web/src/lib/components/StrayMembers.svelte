@@ -12,13 +12,13 @@
 	<section class="card flex flex-col gap-3 p-5" aria-labelledby="stray-members">
 		<div>
 			<h2 id="stray-members" class="text-emphasis">Still in private spaces</h2>
-			<p class="text-small text-fg-muted">These accounts have no role, but their removal hasn't gone through. It's retried every few minutes.</p>
+			<p class="text-small text-muted">These accounts have no role, but their removal hasn't gone through. It's retried every few minutes.</p>
 		</div>
 		<ul class="flex flex-col gap-2">
 			{#each strays as stray (stray.did)}
 				<li>
 					<Handle account={stray} />
-					<p class="text-label text-fg-muted capitalize">{stray.spaces.join(', ')}</p>
+					<p class="text-label text-muted capitalize">{stray.spaces.join(', ')}</p>
 				</li>
 			{/each}
 		</ul>

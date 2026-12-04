@@ -40,13 +40,13 @@
 			<div class="flex min-w-0 flex-1 flex-col gap-2">
 				<h1 class="text-title">{data.name}</h1>
 				{#if performer?.tagline}<p class="text-lede text-fg-soft sm:text-intro">{performer.tagline}</p>{/if}
-				<p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-fg-muted">
+				<p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted">
 					<span class="break-all">{accountLabel(data.account)}</span>
 					{#if place}<span class="inline-flex items-center gap-1.5"><MapPin class="size-4" />{place}</span>{/if}
 					{#if data.pronouns}<span>{data.pronouns}</span>{/if}
 					{#if performer?.activeSince}<span class="inline-flex items-center gap-1.5"><Clock class="size-4" />Playing since {performer.activeSince}</span>{/if}
 				</p>
-				{#if !data.profile}<p class="text-small text-fg-muted">Hasn't set up a profile yet.</p>{/if}
+				{#if !data.profile}<p class="text-small text-muted">Hasn't set up a profile yet.</p>{/if}
 			</div>
 		</div>
 		{#if performer?.genres?.length}

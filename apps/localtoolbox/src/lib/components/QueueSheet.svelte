@@ -215,7 +215,7 @@
         </Button>
       {/if}
 
-      <div class="flex flex-col gap-2 rounded-lg border border-line bg-surface p-2.5">
+      <div class="flex flex-col gap-2 rounded-lg border border-line bg-card p-2.5">
         <span class="section-title">send the queue somewhere</span>
         <div class="flex flex-wrap gap-1.5">
           {#each sendTo as entry (entry.id)}
@@ -262,7 +262,7 @@
                 variant={isDownloaded ? 'default' : 'outline'}
                 class={isDownloaded
                   ? 'bg-good text-fg-inverse hover:bg-good/85'
-                  : 'text-fg-muted'}
+                  : 'text-muted'}
                 aria-pressed={isDownloaded}
                 aria-label="mark downloaded"
                 title="toggle the downloaded mark"
@@ -273,7 +273,7 @@
               <Button
                 size="icon-sm"
                 variant="ghost"
-                class="text-fg-muted"
+                class="text-muted"
                 aria-label="remove from the queue"
                 title="take out of the queue. its mark stays."
                 onclick={() => queue.remove(item.permalink)}

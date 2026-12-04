@@ -14,7 +14,7 @@
 	{#each PALETTES as palette (palette)}
 		{#await capture(id, palette) then shown}
 			<figure class="flex flex-col gap-2">
-				<figcaption class="text-small text-fg-muted">{captions[palette]}</figcaption>
+				<figcaption class="text-small text-muted">{captions[palette]}</figcaption>
 				<!-- Wider than a phone, so it scrolls, and is focusable so a keyboard can scroll it. The border shows
 				     where the terminal ends when its page colour is the same as Storybook's. Square: a rounded corner's
 				     antialiased edge isn't drawn the same way twice in the page CI screenshots, which an exact screenshot

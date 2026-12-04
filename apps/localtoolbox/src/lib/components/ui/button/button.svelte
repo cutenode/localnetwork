@@ -17,9 +17,9 @@
 			default: "bg-fg text-fg-inverse hover:bg-fg-soft",
 			outline: "border-line-strong bg-raised text-fg hover:border-fg-subtle aria-expanded:border-fg-subtle",
 			secondary: "bg-well text-fg hover:bg-line aria-expanded:bg-line",
-			ghost: "text-fg-muted hover:bg-raised hover:text-fg aria-expanded:bg-raised aria-expanded:text-fg",
+			ghost: "text-muted hover:bg-raised hover:text-fg aria-expanded:bg-raised aria-expanded:text-fg",
 			destructive: "border-critical/40 text-critical hover:bg-critical/10",
-			link: "text-link underline decoration-link/40 underline-offset-4 hover:decoration-link",
+			link: "text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent",
 		},
 		size: {
 			default: "h-8 gap-1.5 px-3 has-data-[icon=inline-end]:pr-2.5 has-data-[icon=inline-start]:pl-2.5",

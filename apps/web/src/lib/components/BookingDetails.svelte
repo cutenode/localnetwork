@@ -12,7 +12,7 @@
 </script>
 
 {#if !details}
-	<p class="text-small text-fg-muted">Contacts, rates and the tech rider come with a press kit.{#if kitsHref}{' '}<a class="link" href={kitsHref}>See the press kits</a>{/if}</p>
+	<p class="text-small text-muted">Contacts, rates and the tech rider come with a press kit.{#if kitsHref}{' '}<a class="link" href={kitsHref}>See the press kits</a>{/if}</p>
 {:else if filled}
 	<dl class="grid gap-4 text-small sm:grid-cols-2">
 		{#if filled.bookingEmail}<div><dt class="section-title">Booking email</dt><dd class="mt-1"><a class="link" href="mailto:{filled.bookingEmail}">{filled.bookingEmail}</a></dd></div>{/if}
@@ -22,5 +22,5 @@
 		{#if filled.hospitality}<div class="sm:col-span-2"><dt class="section-title">Hospitality</dt><dd class="mt-1 whitespace-pre-line">{filled.hospitality}</dd></div>{/if}
 	</dl>
 {:else}
-	<p class="text-small text-fg-muted">No private booking details yet.{#if claimed}{" "}Send an inquiry to reach the managers directly.{/if}</p>
+	<p class="text-small text-muted">No private booking details yet.{#if claimed}{" "}Send an inquiry to reach the managers directly.{/if}</p>
 {/if}

@@ -95,7 +95,7 @@
 					<Avatar src={actor.avatar} name={actor.displayName ?? actor.handle} size="sm" />
 					<span class="flex min-w-0 flex-col leading-tight">
 						<span class="truncate text-small font-semibold text-fg">{actor.displayName ?? actor.handle}</span>
-						<span class="truncate text-label text-fg-muted">@{actor.handle}</span>
+						<span class="truncate text-label text-muted">@{actor.handle}</span>
 					</span>
 				</li>
 			{/each}
