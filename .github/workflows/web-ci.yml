@@ -26,6 +26,10 @@ on:
         description: Whether what the Docker image is built from changed (web_docker).
         type: boolean
         required: true
+      fuzz:
+        description: Whether what the fuzz targets bundle changed (web_fuzz).
+        type: boolean
+        required: true
       group-base:
         description: The commit a merge queue group's sizes are measured over, main's tip when its run started; empty otherwise.
         type: string
@@ -385,6 +389,40 @@ jobs:
           # tenth of the repository's 10 GB of caches and pushed main's apt caches out.
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
       - run: pnpm test:docker
+
+  # The corpus the weekly run keeps (web-scheduled.yml), run once through each Jazzer.js target when a pull request
+  # changes what one bundles. An input that now crashes fails the job and uploads it; the summary has each target's
+  # coverage against the weekly run's, and a drop warns.
+  fuzz:
+    name: Fuzz corpus replay
+    if: inputs.fuzz
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      # The corpus the weekly run keeps.
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/fuzz-artifact
+        with:
+          name: web-fuzz-corpus
+          path: apps/web/fuzz
+      - run: pnpm fuzz --coverage --markdown "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-fuzz-artifacts
+          path: apps/web/fuzz/artifacts
+          if-no-files-found: ignore
 
   # Coverage and size on the pull request, in one comment each push updates: the integration job's
   # coverage against main's latest (davelosert/vitest-coverage-report-action, with each changed
