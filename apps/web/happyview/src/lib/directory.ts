@@ -9,10 +9,13 @@
 // which the scripts' asciiLower doesn't). A query that fits happyview.db goes through it instead, since that also runs
 // under `hpy happyview test`.
 import db, { type RecordEnvelope } from 'happyview.db';
+import sql from 'happyview.sql';
 import type { projectView } from 'happyview:lexicons/computer.localnetwork.directory.defs';
 import type { Record as ProjectRecord } from 'happyview:lexicons/computer.localnetwork.project';
 
 export const PROJECT = 'computer.localnetwork.project';
+
+export const EPK = 'computer.localnetwork.epk';
 
 export const FOLLOW = 'computer.localnetwork.follow';
 
@@ -27,6 +30,35 @@ export type ProjectView = Omit<projectView, 'record'> & { record: ProjectRecord 
 /** A string param, or undefined when it's missing or empty. */
 export function text(value: string | undefined): string | undefined {
 	return value || undefined;
+}
+
+// SQL -------------------------------------------------------------------------------------------------------------
+
+export type SqlValue = string | number | boolean;
+
+/** SQL placeholders for an IN list of `count` values. */
+export function marks(count: number): string {
+	return Array.from({ length: count }, () => '?').join(', ');
+}
+
+/**
+ * Runs `statement` with `args`, a row each. Postgres numbers its placeholders, and the statements here are built from
+ * fragments that each use ?, so this numbers them in order. No other ? appears in their SQL. Postgres also folds
+ * unquoted names to lowercase, so a column read by a camelCase name is aliased in quotes.
+ */
+export async function query<Row extends { [column: string]: unknown }>(
+	statement: string,
+	args: readonly SqlValue[]
+): Promise<Row[]> {
+	let n = 0;
+
+	const rows = await sql.raw(
+		statement.replaceAll('?', () => `$${++n}`),
+		[...args]
+	);
+
+	// SAFETY: each caller's Row names the columns its own SELECT returns, with the types Postgres gives them.
+	return rows as Row[];
 }
 
 /** An at:// URI's DID, collection and record key, or undefined without all three. */
