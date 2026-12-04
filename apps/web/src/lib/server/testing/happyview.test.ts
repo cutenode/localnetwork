@@ -47,6 +47,9 @@ function handle(input, ctx)
 	if input.mode == 'materialized' then
 		return sql.raw('WITH x AS MATERIALIZED (SELECT uri FROM happyview_records) SELECT uri FROM x', json.to_array({}))
 	end
+	if input.mode == 'collate' then
+		return sql.raw('SELECT uri FROM happyview_records WHERE did = upper($1::text COLLATE "C")', { 'x' })
+	end
 	if input.mode == 'empty' then return sql.raw('SELECT 1 AS one', {}) end
 	if input.mode == 'marks' then return sql.raw('SELECT ? AS one', { 1 }) end
 	if input.mode == 'global' then return { uri = uri } end
@@ -234,6 +237,10 @@ describe('FakeHappyView', () => {
 			body: { message: expect.stringContaining('FORBIDDEN: a query that reads the record views reads no other table') }
 		});
 		expect(await call(hv, 'mode=materialized')).toMatchObject({
+			status: 500,
+			body: { message: expect.stringContaining('FORBIDDEN: writes to records of a collection stored outside') }
+		});
+		expect(await call(hv, 'mode=collate')).toMatchObject({
 			status: 500,
 			body: { message: expect.stringContaining('FORBIDDEN: writes to records of a collection stored outside') }
 		});

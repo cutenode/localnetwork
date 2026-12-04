@@ -97,6 +97,7 @@
 		"@atproto/sync": "0.0.0-spaces-alpha-20261124235736",
 		"@axe-core/playwright": "^4.13.0",
 		"@electric-sql/pglite": "^0.5.16",
+		"@guanmingchiu/sqlparser-ts": "0.62.0",
 		"@inlang/cli": "^3.6.0",
 		"@inlang/paraglide-js": "^3.2.2",
 		"@inlang/plugin-message-format": "^4.6.0",
