@@ -264,13 +264,19 @@ jobs:
           retention-days: 90
 
   # The Jazzer.js targets in apps/web/fuzz/ (the byte parsers: mix reports, uploaded images, Range headers), five
-  # minutes each, in turn (scripts/fuzz.ts). The corpus a run grows is cached for the next one; a crash fails the job
-  # and uploads its input.
+  # minutes each, in turn (scripts/fuzz.ts). The corpus a run grows is kept as the web-fuzz-corpus artifact, with
+  # how much of each target it reaches (fuzz/coverage.json), for the next run and for pull requests' replays
+  # (web-ci.yml). The run's summary has each target's coverage against the last kept corpus's; a drop warns. A
+  # crash fails the job and uploads its input.
   fuzz:
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      # The corpus the last run kept.
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -281,19 +287,25 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # As the cargo-fuzz job's corpus (locallibrary-scheduled.yml): each run saves under its own key and the next
-      # restores the newest, saved even when a target crashed.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # fuzz/corpus/ and fuzz/coverage.json, as the last run on main kept them.
+      - id: kept
+        uses: ./.github/actions/fuzz-artifact
         with:
-          path: apps/web/fuzz/corpus
-          key: web-fuzz-corpus-${{ github.run_id }}
-          restore-keys: web-fuzz-corpus-
+          name: web-fuzz-corpus
+          path: apps/web/fuzz
       - run: pnpm fuzz --seconds 300
+      # Kept even when a target crashed, so what it found before isn't lost.
       - if: ${{ !cancelled() }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        run: pnpm fuzz --coverage --markdown "$GITHUB_STEP_SUMMARY"
+      # Not when GitHub refused the last one: a corpus grown from the seeds alone would replace it.
+      - if: ${{ !cancelled() && steps.kept.outputs.refused != 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: apps/web/fuzz/corpus
-          key: web-fuzz-corpus-${{ github.run_id }}
+          name: web-fuzz-corpus
+          path: |
+            apps/web/fuzz/corpus
+            apps/web/fuzz/coverage.json
+          retention-days: 90
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
