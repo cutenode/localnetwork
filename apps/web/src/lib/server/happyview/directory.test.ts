@@ -124,6 +124,7 @@ describe('record script', () => {
 		await publish(hv, { name: 'Squatter' }, {}, { did: 'did:plc:stranger' });
 		const paused = await publish(hv, { name: 'Paused' }, { status: 'paused' });
 		const placeless = await publish(hv, { location: { city: 'Berlin' } });
+		const genreless = await publish(hv, { genres: 'house' });
 		const stringly = await publish(hv, { capacity: { min: '100' } });
 		const badLevel = await publish(hv, { fees: [{ tier: 'emerging' }, { tier: 2 }] });
 		const badFee = await publish(hv, { fee: 'emerging' });
@@ -139,6 +140,7 @@ describe('record script', () => {
 		expect(hv.logs).toEqual([
 			`skipped ${paused}: bad slug, status, or managers`,
 			`skipped ${placeless}: bad place`,
+			`skipped ${genreless}: bad name, kind, or genres`,
 			`skipped ${stringly}: bad capacity`,
 			`skipped ${badLevel}: bad fee`,
 			`skipped ${badFee}: bad fee`

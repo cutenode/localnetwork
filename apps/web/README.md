@@ -238,6 +238,9 @@ The network is temporary; Ctrl-C stops it, and restarting resets everything (and
 | `pnpm lexicons:install`             | Install the other authorities' lexicons from the network, as `lexicons/network.json` pins them                                               |
 | `pnpm lexicons:update`              | Move those pins to what their authorities publish now                                                                                        |
 | `pnpm lexicons:types`               | Types from the lexicons in `src/lib/lexicons` (git-ignored), to check the readers against                                                    |
+| `pnpm happyview:check`              | The HappyView project, checked by hpy against `happyview.lock` ([Directory](#directory))                                                     |
+| `pnpm happyview:types`              | Its scripts, type-checked strictly against the types hpy writes                                                                              |
+| `pnpm happyview:test`               | Its `.test.ts` files, run in HappyView's own runtime                                                                                         |
 | `pnpm db:backup`                    | Back the database up to the bucket now ([Backups](#backups))                                                                                 |
 | `pnpm db:backups`                   | List the bucket's backups                                                                                                                    |
 | `pnpm db:restore <key> [path]`      | Restore a backup (or `latest`) over the database, or to `path`                                                                               |

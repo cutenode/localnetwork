@@ -45,6 +45,7 @@ The rest depends on what you touch. CI pins each version below, and an older one
 | Docker or [OrbStack](https://orbstack.dev) | the website's local network and its integration, e2e, Lighthouse and image tests; `pnpm policy` | running in the background |
 | Playwright's Chromium | the website's and atstore's browser tests | `pnpm -C apps/web exec playwright install chromium` |
 | StyLua 2.6.0 and selene 0.32.0 | HappyView's Lua scripts in `apps/web/lua/` | `brew install stylua selene` |
+| hpy 1.0.0-beta.5 | the HappyView project in `apps/web/happyview/` | `brew install happyproto/tap/hpy` |
 | typos 1.51.1 | spelling, with the repository's words in `_typos.toml` | `brew install typos-cli` |
 | taplo 0.10.0 | every TOML file's format (`taplo.toml`) | `brew install taplo` |
 | ShellCheck 0.11.0 | every shell script | `brew install shellcheck` |
@@ -101,6 +102,9 @@ CI also runs these, which the verify scripts leave out. The website's jobs, afte
 ```bash
 (cd apps/web && stylua --check lua)
 (cd apps/web/lua && selene .)
+pnpm -C apps/web happyview:check                # with hpy, as the next two
+pnpm -C apps/web happyview:types
+pnpm -C apps/web happyview:test
 pnpm -C apps/web build-storybook
 pnpm -C apps/web test:coverage                  # with Docker: the integration tests too, under the coverage thresholds
 pnpm -C apps/web test:e2e --project chromium --project android  # with Docker

@@ -103,6 +103,9 @@ jobs:
       - name: Lexicon formatting
         working-directory: .
         run: pnpm lexicons:format --check
+      # The HappyView project's types (gitignored) for lint's type-aware rules, which read its handlers' imports.
+      - uses: ./.github/actions/hpy
+      - run: hpy happyview -C happyview types --locked
       - run: pnpm lint
       # The message catalogs (messages/, project.inlang): every message in each locale, with the
       # variables and plural forms English has. Words written into a migrated component instead of
@@ -201,6 +204,40 @@ jobs:
         with:
           name: web-sizes
           path: apps/web/sizes.json
+
+  # The HappyView project (happyview/), with the HappyView version and plugins it pins: it builds, its
+  # scripts type-check strictly against the types hpy writes for them, and its tests pass. verify's
+  # lint, format and knip cover its TypeScript too.
+  happyview:
+    name: HappyView project
+    if: inputs.verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/hpy
+      - run: pnpm happyview:check
+      - run: pnpm happyview:types
+      # Production's script limits, which a test run can't read from an instance's settings: 1,000,000
+      # instructions and 10 seconds a run, as System > General has them.
+      - run: pnpm happyview:test
+        env:
+          SCRIPT_INSTRUCTION_LIMIT: 1000000
+          SCRIPT_WALL_CLOCK_SECONDS: 10
+      # The set record script's tests again with three quarters of the instructions, so the longest set
+      # the lexicon allows keeps a quarter of the limit to spare.
+      - run: pnpm happyview:test dj/set.test
+        env:
+          SCRIPT_INSTRUCTION_LIMIT: 750000
+          SCRIPT_WALL_CLOCK_SECONDS: 10
 
   integration:
     name: Integration (real spaces PDS) + coverage

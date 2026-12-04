@@ -100,6 +100,10 @@ export const BOOKING_STATUSES = [
 
 export type FeeTier = (typeof FEE_TIERS)[number]['value'];
 
+/**
+ * The fee tiers in order, which the HappyView project's taxonomy module gets (scripts/happyview-project.ts).
+ * @internal
+ */
 export const FEE_TIER_ORDER: FeeTier[] = FEE_TIERS.map((tier) => tier.value);
 
 export function labelFor(options: readonly Option[], value: string | null | undefined): string {
