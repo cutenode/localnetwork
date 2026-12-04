@@ -142,7 +142,7 @@ Findings go back to the person running the review. They aren't posted on the pul
 
 | Builds on | Uses | Status | Areas | Flags |
 | --- | --- | --- | --- | --- |
-| (base) | Web | built | web-directory, web-projects, web-mixes, web-events, web-epk, web-ui, web-accounts, web-server, web-tools | spacePages, socialHome, pauseRecordingStream, pauseOgCards |
+| (base) | Web | built | web-directory, web-projects, web-mixes, web-events, web-epk, web-ui, web-accounts, web-server, web-tools | spacePages, socialHome, pauseRecordingStream, pauseOgCards, lightMode |
 
 Anyone reading a public page without signing in ([glossary: Public page, View as visitor](GLOSSARY.md#site-areas)). Every persona below can do what this one does.
 
