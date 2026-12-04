@@ -18,11 +18,16 @@ profiles=${PROFILES:-}
 
 # Only the variables given reach the test, so the frame test doesn't write its tui.json over the
 # budgets job's, and LLVM_PROFILE_FILE keeps a binary from the coverage archive from leaving a profile
-# in the checkout.
+# in the checkout. GLIBC_TUNABLES has glibc pick its SSE2 string functions over the AVX2 ones. AVX2's
+# memcmp reads a whole 32-byte vector for a shorter compare unless either buffer is in its page's last
+# 32 bytes, so a frame comparing paths made while the player was set up counted 4 instructions more
+# or fewer a compare, by where its worker threads' allocations had left them (LOC-1187). SSE2's count
+# depends only on the lengths, the bytes and the alignment within 16, which malloc fixes.
 view_instructions() {
   out=/dev/null
   [ -z "$profiles" ] || out=$profiles/$1.$2.callgrind
   instructions=$(CALLGRIND_OUT=$out "$cachegrind" --toggle-collect='*::tui::frames::tests::frame' \
+    GLIBC_TUNABLES=glibc.cpu.hwcaps=-AVX2,-AVX_Fast_Unaligned_Load \
     LOCALLIBRARY_TUI_VIEW="$1" LOCALLIBRARY_TUI_FRAMES="$frames" LLVM_PROFILE_FILE=/dev/null \
     "$unit" --exact tui::frames::tests::frames_allocate_what_their_budgets_say)
   echo "$1 $instructions"
