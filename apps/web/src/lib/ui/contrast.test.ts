@@ -1,6 +1,15 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import colors from '../../../../../packages/tokens/colors.json' with { type: 'json' };
 import { contrast, onColour } from './contrast.ts';
+
+/**
+ * The lightest backgrounds DJ data is drawn on: the website's light canvas and raised surface
+ * (theme.css), and the HTML mix report's light page, its surfaces and a selected track
+ * (crates/locallibrary/src/mix/report.html, its accent wash over the surface).
+ */
+const backgrounds = ['#ffffff', '#f4f4f5', '#f9f9f7', '#fcfcfb', '#f3f2ef', '#e7eff7'];
 
 describe('contrast', () => {
 	test('matches the WCAG ratios for black and white', () => {
@@ -10,30 +19,102 @@ describe('contrast', () => {
 });
 
 describe('the light palette', () => {
-	/**
-	 * The lightest backgrounds DJ data is drawn on: the website's light canvas and raised surface
-	 * (theme.css), and the HTML mix report's light page, its surfaces and a selected track
-	 * (crates/locallibrary/src/mix/report.html, its accent wash over the surface).
-	 */
-	const backgrounds = ['#ffffff', '#f4f4f5', '#f9f9f7', '#fcfcfb', '#f3f2ef', '#e7eff7'];
-
-	test('every phrase strip and cue mark stands out at 3:1 or better', () => {
-		for (const [role, hex] of Object.entries({ ...colors.phrasesLight, ...colors.cuesLight })) {
+	test('every band, phrase strip and cue mark stands out at 3:1 or better', () => {
+		// The bands also fill shapes: Mark's bars, localtoolbox's tool tiles, DjStats' tempo bar and TempoChart's line.
+		for (const [role, hex] of Object.entries({ ...colors.bandsLight, ...colors.phrasesLight, ...colors.cuesLight })) {
 			for (const background of backgrounds)
 				expect(contrast(hex, background), `${role} on ${background}`).toBeGreaterThanOrEqual(3);
 		}
 	});
 
-	test('the chorus phrase reads as text at 4.5:1 or better on the light canvas and well', () => {
-		// DateBlock's weekday and the chorus Eyebrow are written in it (theme.css: canvas #ffffff, well #f4f4f5).
+	test('a hot cue label reads at 4.5:1 or better on the canvas and well', () => {
+		// HotCues and the tool deck letter their cues in it (theme.css: canvas #ffffff, well #f4f4f5).
 		for (const background of ['#ffffff', '#f4f4f5'])
-			expect(contrast(colors.phrasesLight.chorus, background), `chorus on ${background}`).toBeGreaterThanOrEqual(4.5);
+			expect(contrast(colors.hotCueTextLight, background), `hot cue label on ${background}`).toBeGreaterThanOrEqual(
+				4.5
+			);
+	});
+
+	test('a picked cue keeps its white label at 4.5:1 or better', () => {
+		// The picked pad and flag fill with the cue's colour under fg-inverse, white in the light palette (theme.css).
+		for (const fill of [colors.hotCueTextLight, colors.trackColorsLight.aqua])
+			expect(contrast('#ffffff', fill), `white on ${fill}`).toBeGreaterThanOrEqual(4.5);
+	});
+
+	test('every text use of a band reads at 4.5:1 or better on the canvas and well', () => {
+		// Each file under src that writes in a band. Every light surface is the canvas or the well (theme.css).
+		const src = join(import.meta.dirname, '../..');
+
+		const uses = readdirSync(src, { recursive: true, withFileTypes: true })
+			// Files only: each stories file's screenshots sit in a folder named like it.
+			.filter((entry) => entry.isFile() && /\.(svelte|ts)$/.test(entry.name) && !entry.name.endsWith('.test.ts'))
+			.map((entry) => join(entry.parentPath, entry.name))
+			.flatMap((file) =>
+				[...readFileSync(file, 'utf8').matchAll(/text-band-([a-z]+)/g)].map(
+					([, band]) => `${relative(src, file)} ${band}`
+				)
+			)
+			.sort();
+
+		// Eyebrow's tones, and SideMark's DJs side (its mark, the /for door's name, the crumb). A new use joins this list
+		// once its background is one of the two.
+		expect(uses).toEqual([
+			'lib/components/landing/SideMark.svelte low',
+			'lib/ui/Eyebrow.svelte high',
+			'lib/ui/Eyebrow.svelte low',
+			'lib/ui/Eyebrow.svelte mid'
+		]);
+
+		for (const [band, hex] of Object.entries(colors.bandsLight)) {
+			for (const use of uses.filter((one) => one.endsWith(` ${band}`))) {
+				for (const background of ['#ffffff', '#f4f4f5'])
+					expect(contrast(hex, background), `${use} on ${background}`).toBeGreaterThanOrEqual(4.5);
+			}
+		}
 	});
 
 	test('good, warning and critical read as text at 4.5:1 or better', () => {
 		for (const [level, hex] of Object.entries(colors.status.light)) {
 			for (const background of backgrounds)
 				expect(contrast(hex, background), `${level} on ${background}`).toBeGreaterThanOrEqual(4.5);
+		}
+	});
+});
+
+describe('an Eyebrow tone', () => {
+	// Eyebrow writes its label in one, and DateBlock its weekday, on the canvas or the well (theme.css).
+	const surfaces = { dark: ['#09090b', '#16161a'], light: ['#ffffff', '#f4f4f5'] };
+
+	const { bands, bandsLight, phrases, phrasesLight, trackColors, trackColorsLight } = colors;
+
+	const tones = {
+		dark: { low: bands.low, mid: bands.mid, high: bands.high, chorus: phrases.chorus, aqua: trackColors.aqua },
+		light: { ...bandsLight, chorus: phrasesLight.chorus, aqua: trackColorsLight.aqua }
+	};
+
+	test('reads as text at 4.5:1 or better on the canvas and well, in both palettes', () => {
+		for (const palette of ['dark', 'light'] as const) {
+			for (const [tone, hex] of Object.entries(tones[palette])) {
+				for (const surface of surfaces[palette])
+					expect(contrast(hex, surface), `${palette} ${tone} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+			}
+		}
+	});
+});
+
+describe('a status pill', () => {
+	// StatusPill and DraftStatus write each level on a 15% fill of itself (`bg-good/15 text-good`), on any surface. On
+	// the dark palette that's canvas (#09090b) up to well (#16161a), the lightest (theme.css).
+	const surfaces = { dark: ['#09090b', '#16161a'], light: backgrounds };
+
+	test('reads at 4.5:1 or better on its own fill, in both palettes', () => {
+		for (const palette of ['dark', 'light'] as const) {
+			for (const [level, hex] of Object.entries(colors.status[palette])) {
+				for (const surface of surfaces[palette]) {
+					const fill = over(hex, 0.15, surface);
+					expect(contrast(hex, fill), `${palette} ${level} on ${fill}`).toBeGreaterThanOrEqual(4.5);
+				}
+			}
 		}
 	});
 });
@@ -57,3 +138,14 @@ describe('onColour', () => {
 		expect(ink).toBe('#f4f4f5');
 	});
 });
+
+// Helpers
+
+/** `hex` at `alpha` over `surface`, composited in sRGB as the browser draws Tailwind's `bg-good/15`. */
+const over = (hex: string, alpha: number, surface: string) =>
+	`#${[1, 3, 5]
+		.map((i) =>
+			Math.round(alpha * parseInt(hex.slice(i, i + 2), 16) + (1 - alpha) * parseInt(surface.slice(i, i + 2), 16))
+		)
+		.map((v) => v.toString(16).padStart(2, '0'))
+		.join('')}`;
