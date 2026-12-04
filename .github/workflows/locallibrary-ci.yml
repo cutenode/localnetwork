@@ -539,8 +539,28 @@ jobs:
         with:
           out: ${{ github.workspace }}/target/budgets
           part: ${{ matrix.part }}
+      # Temporary (LOC-1187): what glibc and valgrind make of GLIBC_TUNABLES on this runner, and one
+      # palette run counted as frame-instructions.sh counts it, its profile kept, whatever the result.
+      - if: always() && matrix.part == 'frames'
+        env:
+          TUNABLES: glibc.cpu.hwcaps=-AVX2,-AVX_Fast_Unaligned_Load
+        run: |
+          d=target/frame-profiles ld=/lib64/ld-linux-x86-64.so.2 libc=/usr/lib/x86_64-linux-gnu/libc.so.6
+          mkdir -p "$d"
+          { dpkg -l libc6 libc6-dbg valgrind; readelf -n "$libc"; ls -la /usr/lib/x86_64-linux-gnu/glibc-hwcaps /usr/lib/debug; } > "$d/system.txt" 2>&1 || true
+          "$ld" --list-diagnostics > "$d/native.txt" 2>&1 || true
+          GLIBC_TUNABLES=$TUNABLES "$ld" --list-diagnostics > "$d/native-tunables.txt" 2>&1 || true
+          env -i PATH=/usr/bin:/bin valgrind --tool=none "$ld" --list-diagnostics > "$d/valgrind.txt" 2>&1 || true
+          env -i PATH=/usr/bin:/bin GLIBC_TUNABLES="$TUNABLES" valgrind --tool=none "$ld" --list-diagnostics > "$d/valgrind-tunables.txt" 2>&1 || true
+          env -i PATH=/usr/bin:/bin GLIBC_TUNABLES="$TUNABLES" valgrind --tool=none /usr/bin/env > "$d/valgrind-env.txt" 2>&1 || true
+          unit=$(CARGO_PROFILE_RELEASE_STRIP=false cargo test --release -p locallibrary --test unit --locked --no-run --message-format=json-render-diagnostics |
+            jq -r 'select(.executable != null and .target.name == "unit") | .executable')
+          CALLGRIND_OUT=$d/palette.diagnosed.callgrind bash -x tools/budgets/cachegrind.sh --toggle-collect='*::tui::frames::tests::frame' \
+            GLIBC_TUNABLES="$TUNABLES" LOCALLIBRARY_TUI_VIEW=palette LOCALLIBRARY_TUI_FRAMES=600 LLVM_PROFILE_FILE=/dev/null \
+            "$unit" --exact tui::frames::tests::frames_allocate_what_their_budgets_say > "$d/palette.diagnosed.txt" 2> "$d/palette.diagnosed.log" || true
+          grep -ho '__mem[a-z0-9_]*' "$d"/*.callgrind | sort | uniq -c || true
       # For callgrind_annotate to tell where they part: only one run sees a frame count differently.
-      - if: failure() && matrix.part == 'frames'
+      - if: always() && matrix.part == 'frames'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: frame-profiles
