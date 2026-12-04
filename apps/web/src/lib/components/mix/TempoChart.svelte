@@ -88,6 +88,7 @@
 			{#each scale.ticks as v (v)}
 				<span class="absolute -left-9 w-7 -translate-y-1/2 text-right font-mono text-caption text-fg-subtle" style:top={pct(y(v) / H)}>{v}</span>
 			{/each}
+			<!-- The hover readout is for a pointer; the tracklist gives every play's tempo to keyboards and screen readers. -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div class="absolute inset-0" {onpointermove} onpointerleave={() => (hover = null)}>
 				<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" class="block size-full overflow-visible" role="img" aria-label="Tempo of each track as played and as recorded, across the mix">

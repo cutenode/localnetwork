@@ -71,6 +71,7 @@
 	</div>
 
 	<div class="overflow-x-auto">
+		<!-- The hover readout is for a pointer; the tracklist names what plays when for keyboards and screen readers. -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div class="relative flex flex-col gap-2" style:width="{zoom * 100}%" style:min-width="100%" {onpointermove} onpointerleave={() => (hover = null)}>
 			<Waveform bands={report.waveform} label="The mix in three bands, {clock(duration)} long" class="h-24 sm:h-35" />

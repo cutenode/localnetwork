@@ -71,7 +71,7 @@ const storybookProject = (
 	test: {
 		name,
 		globalSetup,
-		setupFiles: ['./.storybook/vitest.setup.ts', ...setupFiles],
+		setupFiles: ['./.storybook/vitest.setup.ts', './src/lib/testing/console-errors.ts', ...setupFiles],
 		provide,
 		browser: {
 			enabled: true,
@@ -361,7 +361,8 @@ export default defineConfig({
 						instances: [{ browser: 'chromium', headless: true }]
 					},
 					include: ['src/**/*.svelte.{test,spec}.ts'],
-					exclude: ['src/lib/server/**']
+					exclude: ['src/lib/server/**'],
+					setupFiles: ['./src/lib/testing/console-errors.ts']
 				}
 			},
 			{

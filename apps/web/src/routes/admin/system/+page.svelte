@@ -6,6 +6,7 @@
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { pluralize, shortDid, timeAgo } from '#lib/format.ts';
 	import Card from '#lib/ui/Card.svelte';
+	import ScrollRegion from '#lib/ui/ScrollRegion.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import type { ScriptHealth } from '#lib/server/happyview/client.ts';
 	import type { DeployedScripts } from '#lib/server/happyview/deployed.ts';
@@ -129,9 +130,7 @@
 
 	<section class="flex flex-col gap-3">
 		<h2 class="section-title">Root spaces</h2>
-		<!-- Focusable so a keyboard can scroll the table sideways on a phone. -->
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<div role="region" aria-label="Root spaces" tabindex="0" class="card overflow-x-auto">
+		<ScrollRegion label="Root spaces" class="card">
 			<table class="table-base min-w-200">
 				<thead><tr><th>Space</th><th>Read</th><th>Write</th><th>URI</th></tr></thead>
 				<tbody>
@@ -140,7 +139,7 @@
 					{/each}
 				</tbody>
 			</table>
-		</div>
+		</ScrollRegion>
 	</section>
 
 	<section class="flex flex-col gap-3">
