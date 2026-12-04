@@ -423,6 +423,43 @@ describe('set record script', () => {
 		});
 	});
 
+	it("leaves out an address the set views can't show, so the queries that show the set still answer", async () => {
+		const hv = new FakeHappyView(ROOT);
+		await publish(hv, {}, { managers: ['did:plc:dj'] });
+
+		for (const location of [
+			{ ...address('Berlin'), region: 5 },
+			{ ...address('Berlin'), street: null },
+			{ ...address('Berlin'), country: 'D' },
+			{ ...address('Berlin'), name: ['Tresor'] }
+		])
+			await publishSet(hv, 'did:plc:dj', { location });
+		const kept = await publishSet(hv, 'did:plc:dj', { location: { ...address('Berlin'), region: 'Berlin' } });
+
+		const { sets } = await query<Sets>(hv, 'listSets', { actors: ['did:plc:dj'] });
+		expect(sets.map((set) => set.location)).toEqual([{ ...address('Berlin'), region: 'Berlin' }, ...Array(4)]);
+		expect(sets[0].uri).toBe(kept.uri);
+	});
+
+	it(
+		'credits the first eight artists of a track, so the longest set the lexicon allows stays well under the limit',
+		{ tags: ['budget'] },
+		async () => {
+			const hv = new FakeHappyView(ROOT);
+			const artists = Array.from({ length: 32 }, (_, i) => ({ artistName: `Artist ${i}`, artistMbId: mbid(i) }));
+			const tracks = Array.from({ length: 500 }, (_, i) => ({ title: `Track ${i}`, artists }));
+			const set = await publishSet(hv, 'did:plc:dj', { tracks });
+			expect(hv.instructions).toBeLessThan(750_000);
+
+			const credited = artists.slice(0, 8);
+			const [record] = (await query<Records>(hv, 'getRecords', { uris: set.uri })).records;
+			expect(record.value).toMatchObject({
+				trackCount: 500,
+				namedTracks: tracks.map(({ title }) => ({ title, artists: credited }))
+			});
+		}
+	);
+
 	it('removes a deleted set', async () => {
 		const hv = new FakeHappyView(ROOT);
 		await publish(hv, {}, { managers: ['did:plc:dj'] });
@@ -962,6 +999,19 @@ describe('who counts', () => {
 		});
 	});
 
+	it("counts nobody as managing a project whose managers aren't a list, and still answers", async () => {
+		const hv = new FakeHappyView(ROOT);
+		// The record script reads an empty JSON object as an empty list, so it keeps this one as written.
+		await publish(hv, {}, { managers: {} });
+		await acts(hv, 'a', 'b', 'c');
+
+		for (const dj of ['a', 'b', 'c']) await publishSet(hv, `did:plc:${dj}`, { tracks: [hit] });
+
+		expect((await query<Sets>(hv, 'listSets', { actors: ['did:plc:a'] })).sets).toHaveLength(1);
+		expect(await supports(hv)).toEqual([3]);
+		expect((await query<Artist>(hv, 'getArtist', { name: 'Ferrule' })).djs).toHaveLength(3);
+	});
+
 	it("stops counting a DJ's sets once they don't manage an active project, and doesn't show them", async () => {
 		const hv = new FakeHappyView(ROOT);
 		await acts(hv, 'a', 'b');
@@ -1418,6 +1468,38 @@ describe('searchPerformers', () => {
 		// Unlisting takes the DJ out.
 		await hv.ingest({ did: ROOT, collection: COLLECTION.listingProfile, rkey: 'did:plc:ada', cid: '', record: null });
 		expect(performerNames(await search(hv))).toEqual(['Newest', 'Crew']);
+	});
+
+	it('orders names by their UTF-8 bytes across projects and DJs, whatever their case, then by URI', async () => {
+		const hv = new FakeHappyView(ROOT);
+		await publish(hv, { name: 'alpha' });
+		await listDj(hv, 'did:plc:beta', 'Beta');
+		await publish(hv, { name: 'NOVA' });
+		await listDj(hv, 'did:plc:nova', 'Nova');
+		await publish(hv, { name: 'Twin' });
+		await listDj(hv, 'did:plc:zed', 'Twin');
+		// U+1F600 is past U+FF21 in UTF-8, and before it in UTF-16.
+		await publish(hv, { name: '😀' });
+		await listDj(hv, 'did:plc:wide', 'Ａ');
+
+		const { performers } = await search(hv, { sort: 'name' });
+
+		const found = performers.map((performer) =>
+			'project' in performer
+				? ['project', performer.project.record.profile.name]
+				: ['DJ', performer.profile.record.basics.name]
+		);
+
+		expect(found).toEqual([
+			['project', 'alpha'],
+			['DJ', 'Beta'],
+			['project', 'NOVA'],
+			['DJ', 'Nova'],
+			['project', 'Twin'],
+			['DJ', 'Twin'],
+			['DJ', 'Ａ'],
+			['project', '😀']
+		]);
 	});
 
 	it('filters and ranks DJs like projects, by the genres they play most when their profile names none', async () => {
