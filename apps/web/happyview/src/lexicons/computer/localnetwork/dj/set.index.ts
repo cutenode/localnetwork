@@ -12,7 +12,7 @@
 // Strings the directory's views (lexicons/computer/localnetwork/directory/defs.json) take from a set are capped at
 // dj.set's maxLength where it has one, so a longer one is left out here instead of failing every query that shows it.
 import type { Event } from 'happyview:lexicons/computer.localnetwork.dj.set';
-import { byteLength, musicBrainzId, normalizeName } from '../../../../lib/checks';
+import { byteLength, compareBytes, musicBrainzId, normalizeName } from '../../../../lib/checks';
 import { skipOnError } from '../../../../lib/record-scripts/skip';
 import {
 	type Decision,
@@ -72,9 +72,97 @@ const items = (value: Json[] | Fields): Json[] => (isArray(value) ? value : []);
 /** An artist a track credits, with the key the support queries group it by. */
 type Credit = Kept & { key: string };
 
+/** A name a credit gives, with its key. */
+type Name = { artistName: string; key: string };
+
+/** Whitespace as normalizeName() folds it, ASCII only, for a character class. */
+const SPACES = ' \\t\\n\\v\\f\\r';
+
+const SPACE = `[${SPACES}]`;
+
 /**
- * The artists a track credits: one by one (the first MAX_ARTISTS) when the writer told them apart, otherwise its whole
- * credit as one.
+ * Where a credit line names one artist after another, as loclib-model's artist_credits splits it: commas, semicolons
+ * and featuring credits ("A, B feat. C", "A (ft. B)"). Each mark starts with a fixed character, so a credit without one
+ * costs a check per character; the spaces and bracket before "feat." stay on the name before it, for TRIM.
+ */
+const CREDIT_MARKS = `[,;]|f(?<![0-9a-z]f)(?:eaturing|eat\\.?|t\\.?)${SPACE}+`;
+
+/**
+ * Where a collaboration's credit names one act after another: "A & B", "A x B", "A vs. B", "A and B", as loclib-model's
+ * collab_parts splits them. Spaces before the one the mark starts with stay on the act before it, for TRIM.
+ */
+const COLLAB_MARKS = `${SPACE}(?:&|x|vs\\.?|and)${SPACE}+`;
+
+// Case-insensitive without the u flag folds ASCII letters only, as normalizeName() lowers them. A run of marks cuts once.
+const CREDITS = new RegExp(`(?:${CREDIT_MARKS})+`, 'gi');
+
+const COLLAB = new RegExp(`(?:${COLLAB_MARKS})+`, 'gi');
+
+const ACTS = new RegExp(`(?:${CREDIT_MARKS}|${COLLAB_MARKS})+`, 'gi');
+
+/** What a credit's marks are replaced with before it's cut: a control character no name holds. */
+const CUT = '\u001f';
+
+/**
+ * The most pieces of one credit that count, as many artists as the lexicon lets a track name: a credit line naming more
+ * would take a 500-track set past the instruction limit, so acts after the 32nd don't tell its tracks apart.
+ */
+const MAX_PIECES = 32;
+
+/** What a piece of a credit starts and ends with that isn't its name. */
+const TRIM = new RegExp(`^[${SPACES}()]+|[${SPACES}()]+$`, 'g');
+
+/** "and" or "&" opening a piece after the first: "A, B, and C" names C last. */
+const JOINER = new RegExp(`^(?:and${SPACE}+)?(?:&${SPACE}+)?`, 'i');
+
+/**
+ * The names in `marked` (a credit with its marks replaced by CUT), trimmed of spaces and brackets, with their keys by
+ * `keyOf`, without empty ones or a repeated key, in order. Marking with replace() and then splitting on a string runs
+ * each pattern once; split() with a pattern runs it at every position, which costs a long credit too much of the limit.
+ */
+function cut(marked: string, keyOf: (name: string) => string): Name[] {
+	const out: Name[] = [];
+	const seen = new Set<string>();
+	// A piece after the first seen before as written costs nothing more, however often a credit repeats it.
+	const pieces = new Set<string>();
+
+	for (const [i, piece] of marked.split(CUT, MAX_PIECES).entries()) {
+		if (i > 0) {
+			if (pieces.has(piece)) continue;
+			pieces.add(piece);
+		}
+
+		const trimmed = piece.replace(TRIM, '');
+		const name = i === 0 ? trimmed : trimmed.replace(JOINER, '');
+
+		if (name === '') continue;
+		const key = keyOf(name);
+
+		if (seen.has(key)) continue;
+		seen.add(key);
+		out.push({ artistName: name, key });
+	}
+
+	return out;
+}
+
+/**
+ * The acts `name` credits when it's a collaboration, each as an artist (a name and its key), or undefined when it names
+ * one. The queries count it for each act only when one of them is credited alone somewhere (lib/supports.ts), so
+ * "Chase & Status" stays one act.
+ */
+function parts(name: string): Name[] | undefined {
+	const marked = name.replace(COLLAB, CUT);
+
+	if (!marked.includes(CUT)) return undefined;
+	const acts = cut(marked, normalizeName);
+
+	return acts.length < 2 ? undefined : acts;
+}
+
+/**
+ * The artists a track credits: one by one (the first MAX_ARTISTS) as the writer told them apart, otherwise as its credit
+ * line names them. One without a MusicBrainz ID (which says who they are) keeps the acts it could be a collaboration of.
  */
 function credits(value: Fields, credit: string | undefined): Credit[] {
 	const out: Credit[] = [];
@@ -87,15 +175,29 @@ function credits(value: Fields, credit: string | undefined): Credit[] {
 		const key = normalizeName(name);
 		const id = mbid(artist.artistMbId);
 
-		if (names(key) && !PLACEHOLDER.has(id ?? '')) out.push({ artistName: name, artistMbId: id, key });
+		if (names(key) && !PLACEHOLDER.has(id ?? ''))
+			out.push({ artistName: name, artistMbId: id, key, parts: id === undefined ? parts(name) : undefined });
 	}
 
-	const key = credit === undefined ? undefined : normalizeName(credit);
+	const line = credit === undefined ? undefined : normalizeName(credit);
 
-	if (out.length === 0 && names(key)) out.push({ artistName: credit, key });
+	if (out.length > 0 || credit === undefined || !names(line)) return out;
+
+	for (const { artistName, key } of cut(credit.replace(CREDITS, CUT), normalizeName).slice(0, MAX_ARTISTS))
+		if (!PLACEHOLDER.has(key)) out.push({ artistName, key, parts: parts(artistName) });
 
 	return out;
 }
+
+/**
+ * Every act a normalized credit line names, wherever it puts them, sorted: what a track without IDs is told apart by, so
+ * "A & B", "B x A" and "B feat. A" credit one pair. Its pieces are normalized already, so each is its own key.
+ */
+const actsKey = (line: string) =>
+	cut(line.replace(ACTS, CUT), (name) => name)
+		.map((act) => act.key)
+		.sort(compareBytes)
+		.join(', ');
 
 /** What the support queries need of a track, or undefined for one without a real title and artist to credit. */
 function track(value: Json): Kept | undefined {
@@ -108,16 +210,13 @@ function track(value: Json): Kept | undefined {
 	const artists = credits(value, credit);
 
 	if (artists.length === 0) return undefined;
-	let line = credit === undefined ? undefined : normalizeName(credit);
-
+	const written = credit === undefined ? undefined : normalizeName(credit);
 	// Without a credit line that names someone, the artists it names stand in for one, so two tracks with the same title
 	// by different artists stay apart.
-	if (!names(line)) {
-		line = artists.map((artist) => artist.key).join(', ');
+	const line = actsKey(names(written) ? written : artists.map((artist) => artist.key).join(', '));
 
-		// At most a credit line's length, so a track's id (supportedTrack's, at most 6006 bytes) fits its title too.
-		if (text(line, 3000) === undefined) return undefined;
-	}
+	// At most a credit line's length, so a track's id (supportedTrack's, at most 6006 bytes) fits its title too.
+	if (text(line, 3000) === undefined) return undefined;
 
 	const start = value.startSeconds;
 
