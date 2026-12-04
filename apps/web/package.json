@@ -8,8 +8,7 @@
 	"imports": {
 		"#lib/*": "./src/lib/*",
 		"#lexicon-files": "./scripts/lib/lexicon-files.ts",
-		"#notification-kinds": "./scripts/lib/kind-files.ts",
-		"#lua-files": "./scripts/lib/lua-files.ts"
+		"#notification-kinds": "./scripts/lib/kind-files.ts"
 	},
 	"scripts": {
 		"dev": "tsx scripts/dev-network.ts --app",
@@ -31,7 +30,7 @@
 		"test:repeat": "vitest run --project server --repeats=1",
 		"test:client": "vitest run --project client",
 		"test:integration": "vitest run --project integration",
-		"test:coverage": "vitest run --coverage --project=!build --project=!docker --project=!storybook-phone --project=!storybook-tui-phone --tags-filter=!budget",
+		"test:coverage": "vitest run --coverage --project=!build --project=!docker --project=!storybook-phone --project=!storybook-tui-phone --tags-filter=!large",
 		"test:build": "vitest run --project build",
 		"test:docker": "vitest run --project docker",
 		"test:e2e": "playwright test",
@@ -55,7 +54,9 @@
 		"happyview:project": "tsx scripts/happyview-project.ts",
 		"happyview:check": "pnpm happyview:project && hpy happyview -C happyview check --locked",
 		"happyview:types": "pnpm happyview:project && hpy happyview -C happyview types --locked && tsc -p happyview",
-		"happyview:test": "pnpm happyview:project && hpy happyview -C happyview test --locked"
+		"happyview:test": "pnpm happyview:project && hpy happyview -C happyview test --locked",
+		"happyview:deploy": "tsx scripts/happyview-deploy.ts",
+		"happyview:prune": "tsx scripts/happyview-prune.ts"
 	},
 	"dependencies": {
 		"@atproto-labs/did-resolver": "0.0.0-spaces-alpha-20261124235736",
@@ -121,7 +122,6 @@
 		"@tailwindcss/forms": "^0.5.11",
 		"@tailwindcss/typography": "^0.5.19",
 		"@tailwindcss/vite": "^4.3.0",
-		"@types/luaparse": "^0.2.13",
 		"@types/node": "^24.19.1",
 		"@types/ws": "^8.18.2",
 		"@vitest/browser-playwright": "^5.0.3",
@@ -133,7 +133,6 @@
 		"esbuild": "^0.28.2",
 		"fast-check": "^4.10.2",
 		"libpg-query": "^18.2.4",
-		"luaparse": "^0.3.1",
 		"marked": "^18.1.0",
 		"marked-gfm-heading-id": "^4.1.4",
 		"oxfmt": "^0.71.0",
@@ -151,7 +150,6 @@
 		"vite": "^8.3.0",
 		"vitest": "^5.0.3",
 		"vitest-browser-svelte": "^3.1.0",
-		"wasmoon": "^1.16.0",
 		"ws": "^8.23.1"
 	},
 	"engines": {

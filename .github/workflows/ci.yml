@@ -14,7 +14,7 @@ name: CI
 # and atstore's checks, the workflow lint, Bombadil's install and type check, and the repo's
 # policies, spelling and links, on the commit that goes on main; its pull requests passed the rest on Linux. A push to main runs only what main's runs keep for pull requests to use: the
 # web app's and localtoolbox's coverage and sizes to compare with, the Rust and Docker caches when
-# what they're keyed on changed, and CodeQL's analysis.
+# what they're keyed on changed, and CodeQL's analysis, plus HappyView's deploy when what it sends changed.
 # Its commit is the merge queue group's, which already passed.
 on:
   push:
@@ -87,6 +87,7 @@ jobs:
       web_lighthouse: ${{ steps.scope.outputs.web_lighthouse }}
       web_docker: ${{ steps.scope.outputs.web_docker }}
       web_fuzz: ${{ steps.scope.outputs.web_fuzz }}
+      web_deploy: ${{ steps.scope.outputs.web_deploy }}
       localtoolbox: ${{ steps.scope.outputs.localtoolbox }}
       atstore: ${{ steps.scope.outputs.atstore }}
       mix_report: ${{ steps.scope.outputs.mix_report }}
@@ -418,7 +419,7 @@ jobs:
               - '!apps/web/playwright.config.ts'
               - '!apps/web/lighthouserc.cjs'
             # What the pages Lighthouse measures are built and served from: the app's code, messages
-            # and Lua (HappyView answers the directory's queries), the dev network and seed
+            # and HappyView scripts (HappyView answers the directory's queries), the dev network and seed
             # data it measures them on, its build and Lighthouse config, the dependencies, and which
             # guides the tools have, whose titles the tool pages list. A guide's text is on no page
             # lighthouse/pages.json marks `pr`. Left out: the app's tests and the helpers and fixture only
@@ -430,7 +431,6 @@ jobs:
               - 'apps/web/static/**'
               - 'apps/web/{messages,project.inlang}/**'
               - 'apps/web/.storybook/{stub-players,tui-browser}.ts'
-              - 'apps/web/lua/**'
               - 'apps/web/happyview/**'
               - 'apps/web/scripts/**'
               - 'apps/web/package.json'
@@ -484,6 +484,23 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/fuzz-artifact/**'
+            # What the HappyView deploy sends (web-ci.yml's happyview-deploy job, on main): the project, our lexicons
+            # and the taxonomy its copy step writes into it (scripts/happyview-project.ts and the files it reads them
+            # through), the dashboard's record scripts and what bundles them, and what deploys and checks them
+            # (package.json's happyview:* scripts).
+            web_deploy:
+              - 'apps/web/happyview/**'
+              - 'lexicons/computer/**'
+              - 'apps/web/src/lib/taxonomy/**'
+              - 'apps/web/src/lib/nsid.ts'
+              - 'apps/web/src/lib/server/atproto/lexicons.ts'
+              - 'apps/web/src/lib/server/happyview/{client,deployed}.ts'
+              - 'apps/web/scripts/happyview-{project,deploy}.ts'
+              - 'apps/web/scripts/lib/happyview-{project,dashboard-scripts,deploy}.ts'
+              - 'apps/web/scripts/lib/lexicon-files.ts'
+              - 'apps/web/package.json'
+              - '.github/actions/hpy/**'
+              - '.github/workflows/web-ci.yml'
             localtoolbox:
               - 'apps/localtoolbox/**'
               - '.github/ISSUE_TEMPLATE/localtoolbox-bug.yml'
@@ -747,7 +764,7 @@ jobs:
           for name in locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_deny locallibrary_release \
             locallibrary_dist locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_commands locallibrary_fuzz \
             locallibrary_crates locallibrary_budgets locallibrary_coverage web_verify web_integration web_e2e web_lighthouse \
-            web_docker web_fuzz localtoolbox atstore mix_report npm_advisories workflow_lint repo_checks_policy \
+            web_docker web_fuzz web_deploy localtoolbox atstore mix_report npm_advisories workflow_lint repo_checks_policy \
             repo_checks_lexicons repo_checks_diagrams repo_checks_bombadil repo_checks_text repo_checks_commits dependency_review; do
             out[$name]=false
           done
@@ -806,13 +823,16 @@ jobs:
           # A push to main: what main's runs keep for pull requests. The sizes and coverage the
           # reports compare with change only with the code (web_integration's paths), and the Rust
           # caches (locallibrary's and the mix report's) only with what they're keyed on. The
-          # budgets job measured the commit already, in its merge queue group.
+          # budgets job measured the commit already, in its merge queue group. And the one deploy CI
+          # makes, HappyView's.
           if [ "$linux" = true ] && [ "$EVENT" = push ]; then
             set_if locallibrary_cache changed rust_cache
             set_if mix_report changed rust_cache
             set_if web_verify changed web_integration
             set_if web_integration changed web_integration
             set_if web_docker changed web_docker
+            # Only what the deploy sends, not a change to this workflow, which `changed` also counts.
+            set_if web_deploy matched web_deploy
             set_if localtoolbox changed localtoolbox
           fi
           # Not `all`: a change to this workflow tests its wiring on Linux, and macOS and Windows
@@ -850,7 +870,7 @@ jobs:
           set_if locallibrary any locallibrary_linux locallibrary_lint locallibrary_clippy_windows locallibrary_msrv \
             locallibrary_cache locallibrary_deny locallibrary_release locallibrary_budgets locallibrary_coverage \
             locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_fuzz
-          set_if web any web_verify web_integration web_e2e web_lighthouse web_docker web_fuzz
+          set_if web any web_verify web_integration web_e2e web_lighthouse web_docker web_fuzz web_deploy
           set_if repo_checks any repo_checks_policy repo_checks_knip repo_checks_lexicons repo_checks_bombadil \
             repo_checks_text repo_checks_commits repo_checks_diagrams
 
@@ -952,6 +972,7 @@ jobs:
       lighthouse: ${{ needs.changes.outputs.web_lighthouse == 'true' }}
       docker: ${{ needs.changes.outputs.web_docker == 'true' }}
       fuzz: ${{ needs.changes.outputs.web_fuzz == 'true' }}
+      deploy: ${{ needs.changes.outputs.web_deploy == 'true' }}
       group-base: ${{ needs.changes.outputs.group_base }}
 
   localtoolbox:
