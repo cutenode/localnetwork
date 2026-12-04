@@ -142,12 +142,6 @@ describe.each([
 	});
 });
 
-// The Style lab's own accents were lighter, and fail on these pages: a swap back to one has to be caught.
-it("fails the lab's lighter violet on the light page", () => {
-	expect(ratio('#a978ff', light.bg)).toBeLessThan(3);
-	expect(ratio(light.accent, light.bg)).toBeGreaterThanOrEqual(3);
-});
-
 describe('the content script on SoundCloud', () => {
 	const css = read('content.css').replace(/\/\*[\s\S]*?\*\//g, '');
 

@@ -618,6 +618,13 @@ describe('stylesheets', () => {
 		expect(read('../../packages/tokens/theme.css')).toContain('&:where(.light)');
 		expect(read('src/lib/theme.svelte.ts')).toContain("classList.toggle('light'");
 	});
+
+	// The shared tokens reset every font and set no mono, so without app.css's own
+	// --font-mono, font-mono would quietly stop being generated (LOC-1225).
+	it('keeps JetBrains Mono for numbers, labels and records', () => {
+		expect(read('../../packages/tokens/theme.css')).toContain('--font-*: initial;');
+		expect(appCss).toMatch(/@theme \{\s*--font-mono: 'JetBrains Mono Variable'/);
+	});
 });
 
 describe('the exported state file', () => {
