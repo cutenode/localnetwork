@@ -220,7 +220,8 @@ The network is temporary; Ctrl-C stops it, and restarting resets everything (and
 | `pnpm lint`                         | Oxlint with type-aware rules (tsgolint) and the anti-slop plugin, then the story check                                                       |
 | `pnpm i18n:check`                   | `inlang check` on the message catalogs ([Translation](#translation))                                                                         |
 | `pnpm format` / `pnpm format:check` | Oxfmt                                                                                                                                        |
-| `pnpm test`                         | Unit tests (Node) + component tests (Vitest browser mode, Chromium)                                                                          |
+| `pnpm test`                         | Unit tests (Node) + component tests (Vitest browser mode, Chromium), files and unit tests in a random order                                  |
+| `pnpm test:repeat`                  | The unit tests twice over, to catch state one test leaves for the next                                                                       |
 | `pnpm test:integration`             | Full flows against an in-process spaces PDS and a HappyView container                                                                        |
 | `pnpm test:coverage`                | Unit + component + story + integration tests with `@vitest/coverage-v8`                                                                      |
 | `pnpm test:build`                   | Production build, checked for sourcemaps and measured for the client bundle budgets                                                          |

@@ -12,13 +12,13 @@
 </script>
 
 <script lang="ts">
-	import { SvelteSet } from 'svelte/reactivity';
 	import { hotkeys } from '#lib/hotkeys.svelte.ts';
 	import { bandColor, phraseBackground, type MixTrack } from '#lib/mix/report.ts';
 	import { cuePoints } from '#lib/tools/cues.ts';
 	import type { Cue } from '#lib/tools/types.ts';
 	import Waveform from '#lib/ui/Waveform.svelte';
 	import Capture from './Capture.svelte';
+	import { captureStage } from './capture-stage.svelte.ts';
 
 	/**
 	 * What a tool does, as hot cues on a real track's waveform: each cue is a tab, and its panel shows
@@ -58,39 +58,9 @@
 
 	// Captures load only once their cue is picked or pointed at for a moment, so passing over cues on
 	// the way to another loads nothing. The one showing stays up, dimmed, until the next has loaded.
-	const DWELL = 150;
+	const stage = captureStage(() => selected, { dwell: 150 });
 
-	const picked = new SvelteSet([0]);
-
-	const loaded = new SvelteSet<number>();
-
-	let showing = $state(0);
-
-	const busy = $derived(showing !== selected);
-
-	let timer: ReturnType<typeof setTimeout> | undefined;
-
-	function load(i: number) {
-		clearTimeout(timer);
-
-		if (!picked.has(i)) timer = setTimeout(() => picked.add(i), DWELL);
-	}
-
-	$effect(() => {
-		load(selected);
-
-		if (loaded.has(selected)) showing = selected;
-
-		return () => clearTimeout(timer);
-	});
-
-	function settle(i: number) {
-		loaded.add(i);
-
-		if (i === selected) showing = i;
-	}
-
-	const pointing = (i: number) => ({ onpointerenter: () => load(i), onpointerleave: () => load(selected) });
+	const pointing = (i: number) => ({ onpointerenter: () => stage.load(i), onpointerleave: () => stage.load(selected) });
 
 	function onkeydown(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
 		// Alt and Ctrl or Cmd with a key are the browser's (back, switching tabs).
@@ -205,7 +175,7 @@
 		{/each}
 	</div>
 
-	<div role="tabpanel" id="{id}-panel" tabindex="0" aria-labelledby="{id}-tab-{selected}" aria-busy={busy} class="grid grid-cols-[minmax(0,1fr)] items-center gap-6 rounded-xl lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:gap-12">
+	<div role="tabpanel" id="{id}-panel" tabindex="0" aria-labelledby="{id}-tab-{selected}" aria-busy={stage.busy} class="grid grid-cols-[minmax(0,1fr)] items-center gap-6 rounded-xl lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:gap-12">
 		<!-- Every cue's words in one cell, as tall as the longest, so picking one doesn't move what's below. -->
 		<div class="grid">
 			{#each cues as item, i (item.name)}
@@ -219,22 +189,22 @@
 		<!-- One stage of a fixed shape for each width, so a capture of any shape fits without moving anything. -->
 		<div class="relative aspect-[39/70] overflow-hidden rounded-xl bg-well sm:aspect-[8/5]">
 			{#each cues as item, i (item.name)}
-				{#if picked.has(i)}
+				{#if stage.picked.has(i)}
 					{@const { w, h } = item.capture.picture.img}
 					{@const phone = item.capture.phone?.img ?? { w, h }}
 					<!-- Captures are taken at twice their size, so half is as large as one is shown. -->
 					<div
-						class={['absolute inset-0 transition-opacity duration-200 motion-reduce:duration-0', showing !== i && 'invisible', showing === i && busy && 'opacity-50 delay-200']}
+						class={['absolute inset-0 transition-opacity duration-200 motion-reduce:duration-0', stage.showing !== i && 'invisible', stage.showing === i && stage.busy && 'opacity-50 delay-200']}
 						style:--wide-w="{w / 2}px"
 						style:--wide-h="{h / 2}px"
 						style:--phone-w="{phone.w / 2}px"
 						style:--phone-h="{phone.h / 2}px"
-						aria-hidden={showing !== i}
+						aria-hidden={stage.showing !== i}
 					>
 						<Capture
 							capture={item.capture}
 							sizes="(min-width: 1280px) 760px, (min-width: 1024px) 62vw, 100vw"
-							onsettle={() => settle(i)}
+							onsettle={() => stage.settle(i)}
 							class="absolute inset-0 m-auto size-full max-h-(--phone-h) max-w-(--phone-w) object-contain sm:max-h-(--wide-h) sm:max-w-(--wide-w)"
 						/>
 					</div>

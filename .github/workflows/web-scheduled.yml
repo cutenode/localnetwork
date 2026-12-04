@@ -2,10 +2,10 @@ name: Web scheduled
 
 # The end-to-end tests in every Playwright project (playwright.config.ts): Chromium, Firefox and
 # WebKit on the desktop, and a Pixel 7 and an iPhone 14. Then Lighthouse on every page in
-# lighthouse/pages.json, on a phone and a desktop, held against each page's history, and the fuzz
-# targets in apps/web/fuzz/. Weekly and on demand (Actions > Web scheduled > Run workflow, on any
-# branch), so pull requests only wait for web-ci.yml's Chromium run and its Lighthouse run on three
-# pages. A week that changed none of what they test skips them (see the changes job).
+# lighthouse/pages.json, on a phone and a desktop, held against each page's history, the fuzz
+# targets in apps/web/fuzz/, and the unit tests twice over. Weekly and on demand (Actions > Web
+# scheduled > Run workflow, on any branch), so pull requests only wait for web-ci.yml's Chromium run
+# and its Lighthouse run on three pages. A week that changed none of what they test skips them (see the changes job).
 on:
   schedule:
     - cron: "29 4 * * 1"
@@ -254,6 +254,26 @@ jobs:
           name: web-fuzz-artifacts
           path: apps/web/fuzz/artifacts
 
+  # Every unit test twice over, as `pnpm verify` runs them: a test that keeps state between runs fails here. Pull
+  # requests run them once, shuffled (vite.config.ts), so this costs them nothing.
+  repeat:
+    name: Unit tests twice over
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:repeat
+
   # Known vulnerabilities in the deployed image's OS packages and node_modules (Grype), every week
   # whatever changed: advisories come out without a commit here, and Dependabot only bumps the base
   # image's digest. Only ones with a fix fail it, since a fix is something a pull request can take.
@@ -298,7 +318,7 @@ jobs:
   # that passes closes it (scheduled-issue.yml). A skipped run counts as passed, and the image scan
   # runs every week, so a week the suites skip can still close or open the issue.
   report:
-    needs: [changes, e2e, lighthouse, lighthouse-history, fuzz, image-scan]
+    needs: [changes, e2e, lighthouse, lighthouse-history, fuzz, repeat, image-scan]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     permissions:
       actions: read
