@@ -107,6 +107,16 @@ describe.each([
 		expect(ratio(palette.accent, palette['acc-soft'])).toBeGreaterThanOrEqual(4.5);
 	});
 
+	// The website's StatusPill and DraftStatus write each status colour on a 15% wash of itself.
+	it('reads each status colour on its own 15% wash at 4.5:1 or better', () => {
+		for (const tone of ['good', 'warning', 'critical']) {
+			for (const ground of SURFACES) {
+				const wash = new Color(palette[ground]).mix(palette[tone], 0.15, { space: 'srgb' }).toString({ format: 'hex' });
+				expect(ratio(palette[tone], wash), `${tone} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+			}
+		}
+	});
+
 	// btn-primary hovers to a solid mix toward fg: a see-through accent lets Light's page show through.
 	it('reads acc-ink on a hovered primary button at 4.5:1 or better', () => {
 		const hover = theme.match(
