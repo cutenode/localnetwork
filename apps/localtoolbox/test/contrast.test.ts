@@ -117,6 +117,27 @@ describe.each([
 		}
 	});
 
+	// A notice is a fainter wash that holds body text and links. Darker status colours darken it too, and Light's
+	// accent has little room on raised, so the wash has to stay faint enough for both.
+	it.each([
+		['notice', 'warning'],
+		['notice-ok', 'good'],
+		['notice-error', 'critical']
+	])('reads text and links on a %s at 4.5:1 or better', (utility, tone) => {
+		const share = theme.match(new RegExp(`@utility ${utility} \\{[^}]*bg-${tone}/(\\d+)`));
+
+		expect(share, `${utility}'s wash`).not.toBeNull();
+
+		for (const ground of SURFACES) {
+			const wash = new Color(palette[ground])
+				.mix(palette[tone], Number(share![1]) / 100, { space: 'srgb' })
+				.toString({ format: 'hex' });
+
+			for (const ink of ['fg', 'fg-soft', 'muted', 'fg-subtle', 'accent'])
+				expect(ratio(palette[ink], wash), `${ink} on ${utility} over ${ground}`).toBeGreaterThanOrEqual(4.5);
+		}
+	});
+
 	// btn-primary hovers to a solid mix toward fg: a see-through accent lets Light's page show through.
 	it('reads acc-ink on a hovered primary button at 4.5:1 or better', () => {
 		const hover = theme.match(

@@ -347,7 +347,7 @@
 }
 
 @utility notice {
-	@apply rounded-lg border border-warning/40 bg-warning/5 px-4 py-3 text-small text-fg;
+	@apply rounded-lg border border-warning/40 bg-warning/4 px-4 py-3 text-small text-fg;
 }
 
 @utility notice-info {
@@ -355,11 +355,11 @@
 }
 
 @utility notice-ok {
-	@apply border-good/40 bg-good/5;
+	@apply border-good/40 bg-good/4;
 }
 
 @utility notice-error {
-	@apply border-critical/40 bg-critical/5;
+	@apply border-critical/40 bg-critical/4;
 }
 
 @utility code-block {

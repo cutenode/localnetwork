@@ -127,7 +127,7 @@
 		margin-left: calc(var(--spacing) * -1.5);
 	}
 	.staff {
-		background: color-mix(in oklab, var(--color-warning) 5%, transparent);
+		background: color-mix(in oklab, var(--color-warning) 4%, transparent);
 		border-color: color-mix(in oklab, var(--color-warning) 30%, transparent);
 	}
 </style>
