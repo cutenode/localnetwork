@@ -154,3 +154,9 @@ mod counting {
 
 #[global_allocator]
 static COUNTING: counting::Counting = counting::Counting;
+
+// The binary's byte compares, std's and its dependencies' included, go to this crate's memcmp and
+// bcmp, whose count doesn't depend on where the bytes sit (LOC-1187, crates/loclib-memcmp). Named so
+// the linker takes it: nothing calls it by name.
+#[cfg(target_os = "linux")]
+extern crate loclib_memcmp;
