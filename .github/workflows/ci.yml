@@ -335,6 +335,7 @@ jobs:
               # scripts/lib/fuzz.test.ts reads web_fuzz below.
               - '.github/workflows/ci.yml'
               - '.github/actions/patch-coverage/**'
+              - '.github/actions/hpy/**'
               - 'tools/coverage/patch.json'
             # The integration tests (`pnpm test:coverage`, every vitest project but the build's): all
             # of the above but what verify's unit tests cover (the Markdown, the labels, the bug report
@@ -430,6 +431,7 @@ jobs:
               - 'apps/web/{messages,project.inlang}/**'
               - 'apps/web/.storybook/{stub-players,tui-browser}.ts'
               - 'apps/web/lua/**'
+              - 'apps/web/happyview/**'
               - 'apps/web/scripts/**'
               - 'apps/web/package.json'
               - 'apps/web/vite.config.ts'
