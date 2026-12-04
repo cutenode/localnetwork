@@ -1,0 +1,47 @@
+diff --git a/dist/index.js b/dist/index.js
+index aafe88a4323643bf66aa3f54e09442ff3b60fca7..438b63ca655ea354ee9f462bfcdebdb4e03bad2c 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -186,7 +186,9 @@ function imagetools(userOptions = {}) {
+                         config: imageConfig,
+                         info: metadata.info,
+                         transforms: metadata.transforms,
+-                        sharpMetadata: raw
++                        sharpMetadata: raw,
++                        // The encoded bytes, which the dev server sends as they are (below).
++                        buffer: cachedBuffer
+                     };
+                     generatedImages.set(id, processedMetadata);
+                     if (directives.has('inline')) {
+@@ -210,8 +212,13 @@ function imagetools(userOptions = {}) {
+                 /** allows only one transform to be run for a given id */
+                 async function synchronizedTransform(id, imageConfig) {
+                     let transformPromise = transformPromises.get(id);
++                    // The promises are shared by every instance in the process (two Vite servers, say), but each
++                    // instance serves only the images in its own map, so one that waits on another's keeps the result.
+                     if (transformPromise)
+-                        return transformPromise;
++                        return transformPromise.then((image) => {
++                            generatedImages.set(id, image);
++                            return image;
++                        });
+                     let resolve;
+                     let reject;
+                     transformPromise = new Promise((res, rej) => {
+@@ -263,12 +270,11 @@ function imagetools(userOptions = {}) {
+                         res.end(`vite-imagetools has no image with id "${id}"`);
+                         return;
+                     }
+-                    const { image } = processedImage;
+-                    if (pluginOptions.removeMetadata === false) {
+-                        image.withMetadata();
+-                    }
++                    // The encoded bytes, the same on a cache miss and a hit. Piping `image` encoded it again on each
++                    // request: from the source on a miss, but from the cached, already lossy file on a hit, so the
++                    // pixels a page got depended on whether the cache was there.
+                     res.setHeader('Content-Type', `image/${processedImage.transforms.format}`);
+-                    return image.clone().pipe(res);
++                    return res.end(processedImage.buffer);
+                 }
+                 next();
+             });

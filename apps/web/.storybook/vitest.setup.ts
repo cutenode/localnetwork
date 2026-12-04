@@ -1,5 +1,5 @@
 import type { composeStory } from 'storybook/preview-api';
-import { afterEach, beforeAll, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { commands } from 'vitest/browser';
 import { sticksOut } from '../src/lib/testing/sideways.ts';
 import { VIEWPORTS } from '../src/lib/testing/viewports.ts';
@@ -23,6 +23,10 @@ declare module 'vitest' {
 vi.setSystemTime(new Date('2026-11-20T12:00:00Z'));
 
 beforeAll(() => commands.stubPlayers());
+
+// Every font the theme declares is loaded before a story draws, so what measures the story sees its real layout: under
+// load, axe's target-size check once ran with the fallback font, whose tracklist links sit 23px apart instead of 24.
+beforeEach(() => Promise.all([...document.fonts].map((face) => face.load())));
 
 const PHONE = Number.parseInt(VIEWPORTS.phone.styles.width, 10);
 

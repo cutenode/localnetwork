@@ -94,6 +94,13 @@ patchedDependencies:
   # another one isn't an unused patch (ERR_PNPM_UNUSED_PATCH): the install fails only where the patch
   # doesn't apply.
   '@sveltejs/kit': patches/@sveltejs__kit.patch
+  # vite-imagetools shares its in-progress transforms across every instance in a process but serves
+  # only the images in its own instance's map, so when two story projects' Vite servers loaded the same
+  # capture at once, one of them answered 404 for it and the story drew its alt text. The patch has
+  # the waiting instance keep the result too. Its dev server also encoded an image again on every
+  # request, from the cached lossy file when there was one, so a story's pixels depended on whether
+  # the cache existed; the patch sends the encoded bytes as they are. Drop it once a release does both.
+  vite-imagetools: patches/vite-imagetools.patch
 # zod 3.x reaches prod only through @atproto/* (^3.23.8), and no 3.x release has the fix (4.6.6
 # does). Drop this once @atproto moves to zod 4.
 auditConfig:
