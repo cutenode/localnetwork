@@ -5,12 +5,11 @@ name: Dependency review
 # and advisories, and npm-advisories.yml the npm packages' advisories. What's left is mostly the
 # licences of npm packages and of the actions the workflows use, and advisories for those actions.
 #
-# The dependency graph can't read pnpm-lock.yaml: pnpm 12 writes it as two YAML documents, the
-# pnpm version it resolved and then the project's packages, and the graph reads only the first
-# (https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/dependency-graph-supported-package-ecosystems).
-# Without help it sees the npm packages the package.json files name and none they pull in. So the
-# job submits the lockfile's packages to it first, read by Microsoft's Component Detection, which
-# reads both documents, and the review then compares those too.
+# The dependency graph reads pnpm-lock.yaml itself, but reports dev packages as runtime, so
+# a dev tool's advisory would fail the review. So the job submits the lockfile's packages to it
+# first, read by Microsoft's Component Detection, which tells dev packages from runtime ones, under
+# the lockfile's own path, where the submission takes the place of the graph's reading
+# (.github/actions/npm-snapshot).
 #
 # The review compares the snapshot of the pull request's base commit, so main needs one for every
 # commit: ci.yml's changes job submits it on each push, under the same correlator (`pnpm-lock`).
