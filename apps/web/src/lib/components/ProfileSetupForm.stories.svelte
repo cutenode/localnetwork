@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
-	import { expect } from 'storybook/test';
+	import { expect, userEvent, within } from 'storybook/test';
 	import type { OnboardingData } from '#lib/onboarding/checklist.ts';
 	import { submit } from '#lib/testing/submits.ts';
 	import { phone } from '#lib/testing/viewports.ts';
@@ -25,5 +25,17 @@
 	args={{ data: fresh({ name: 'Pat', hasAvatar: true }) }}
 	play={async ({ canvasElement }) => {
 		await expect(await submit(canvasElement, 'Create profile', 'name', 'blueskyAvatar')).toEqual({ name: ['Pat'], blueskyAvatar: ['on'] });
+	}}
+/>
+
+<!-- Nothing answers a story's submit, so the form stays on its pending state. -->
+<Story
+	name="Creating"
+	args={{ data: fresh({ name: 'Pat', hasAvatar: true }) }}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+
+		await userEvent.click(canvas.getByRole('button', { name: 'Create profile' }));
+		await expect(canvas.getByRole('button', { name: 'Creating…' })).toBeDisabled();
 	}}
 />
