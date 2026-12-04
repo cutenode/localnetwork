@@ -161,24 +161,3 @@ name = "kysely"
 version = "0.23.5"
 vulnerability.ignore = true
 reason = "dev only; the injection is MySQL-only, and @did-plc/server 0.0.1 (the latest, ^0.23.4) speaks Postgres and runs on its in-memory mock in the dev network; the app's kysely 0.29.6 is fixed"
-
-[[PackageOverrides]]
-ecosystem = "npm"
-name = "nodemailer"
-version = "6.10.1"
-vulnerability.ignore = true
-reason = "dev only; the @atproto/pds in the dev network (^6.8.0) has no SMTP URL, so it uses nodemailer's jsonTransport and sends nothing; the fixes are in 7 to 10"
-
-[[PackageOverrides]]
-ecosystem = "npm"
-name = "postcss-selector-parser"
-version = "6.0.10"
-vulnerability.ignore = true
-reason = "build time only; @tailwindcss/typography 0.5.20 (the latest) pins it to parse its own selectors while building the site's CSS; the fix is in 7.1.6"
-
-[[PackageOverrides]]
-ecosystem = "npm"
-name = "sharp"
-version = "0.33.5"
-vulnerability.ignore = true
-reason = "dev only; @atproto/bsky (^0.33.5) under @atproto/dev-env, and the dev network starts only a PLC and a PDS, never bsky; the fixes are in 0.35"

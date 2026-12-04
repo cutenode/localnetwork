@@ -162,10 +162,10 @@ fn prop_cue_edits_past_a_tracks_grid_or_end_are_refused(tc: TestCase) {
     before.untouched(&root).unwrap();
 }
 
-/// Copying a track's cues makes each target's cues the source's (a target with some of them
-/// already keeps those as they are, recoloured or renamed alike), and leaves the source as it
-/// was, even when it's among the targets. With an update after, the copy's cue takes the new
-/// name and colour.
+/// Copying a track's cues makes each target's cues the source's, each on the same beat of the
+/// target's own grid as on the source's (counted from each grid's first downbeat, and as far into
+/// the beat), and leaves the source as it was, even when it's among the targets. With an update
+/// after, the copy's cue takes the new name and colour.
 #[hegel::test(test_cases = 4)]
 fn prop_copied_cues_are_the_sources_and_the_source_keeps_its_own(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
@@ -197,15 +197,24 @@ fn prop_copied_cues_are_the_sources_and_the_source_keeps_its_own(tc: TestCase) {
     let targets = if tc.draw(gs::booleans()) { vec![from, to] } else { vec![to] };
     apply(&root, &targets, &CueEdit::Copy { from });
     assert_eq!(cues(&root, from), source, "the source");
-    let strip = |l: &[CueInfo]| -> Vec<_> { l.iter().map(|c| (c.hot_cue.clone(), c.start_ms, c.end_ms)).collect() };
-    assert_eq!(strip(&cues(&root, to)), strip(&source));
+    let grid = |id| locallibrary::anlz::beat_grid(&fs::read(analysis(&root, id, false)).unwrap()).unwrap();
+    let (on_from, on_to) = (grid(from), grid(to));
+    let moved = |ms: u32| on_beat(&on_to, beat_of(&on_from, ms));
+    let strip = |l: &[CueInfo], at: &dyn Fn(u32) -> u32| -> Vec<_> {
+        l.iter().map(|c| (c.hot_cue.clone(), at(c.start_ms), c.end_ms.map(at))).collect()
+    };
+    let copied = strip(&cues(&root, to), &|ms| ms);
+    let wanted = strip(&source, &moved);
+    let near = copied.iter().zip(&wanted).all(|(c, w)| c.0 == w.0 && c.1.abs_diff(w.1) <= 1);
+    assert!(near && copied.len() == wanted.len(), "{copied:?} vs {wanted:?}");
     // The copy's hot cue A, renamed and recoloured.
     let name = tc.draw(gs::sampled_from(vec!["Drop", "Intro"])).to_string();
     let color = tc.draw(gs::sampled_from(vec!["red", "#00e1fe", "12", "none"])).to_string();
     let update = UpdateCue { cue: CueRef::Hot(HotCue(0)), name: Some(name.clone()), color: Some(color) };
     apply(&root, &[to], &CueEdit::Update(update));
     let a = cues(&root, to).into_iter().find(|c| c.hot_cue.as_deref() == Some("A")).unwrap();
-    assert_eq!((a.name.as_str(), a.start_ms), (name.as_str(), shared));
+    assert_eq!(a.name, name);
+    assert!(a.start_ms.abs_diff(moved(shared)) <= 1, "{} vs {}", a.start_ms, moved(shared));
 }
 
 /// A cue plan applied after its drive changed (an analysis file gone, unreadable or with other
@@ -418,4 +427,20 @@ fn prop_converted_tracks_get_the_cues_their_analysis_files_hold(tc: TestCase) {
     }
     let said = warnings.said().iter().any(|w| w.contains("analysis files that can't be read"));
     assert_eq!(said, unreadable);
+}
+
+/// Where `ms` falls on `beats`: how many beats after the grid's first downbeat, as a fraction.
+fn beat_of(beats: &[locallibrary::anlz::Beat], ms: u32) -> f64 {
+    let down = beats.iter().position(|b| b.beat_number == 1).unwrap_or(0);
+    let i = beats.iter().rposition(|b| b.time_ms <= ms).unwrap_or(0);
+    let next = beats.get(i + 1).map_or(beats[i].time_ms as f64 + 60_000.0 / beats[i].bpm, |b| b.time_ms as f64);
+    i as f64 - down as f64 + (ms as f64 - beats[i].time_ms as f64) / (next - beats[i].time_ms as f64)
+}
+
+/// The time of `beat` (as [`beat_of`] counts) on `beats`.
+fn on_beat(beats: &[locallibrary::anlz::Beat], beat: f64) -> u32 {
+    let at = beat + beats.iter().position(|b| b.beat_number == 1).unwrap_or(0) as f64;
+    let i = (at.floor() as usize).min(beats.len() - 1);
+    let next = beats.get(i + 1).map_or(beats[i].time_ms as f64 + 60_000.0 / beats[i].bpm, |b| b.time_ms as f64);
+    (beats[i].time_ms as f64 + (at - i as f64) * (next - beats[i].time_ms as f64)).round() as u32
 }

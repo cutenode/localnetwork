@@ -24,7 +24,7 @@ function handle(input)
 	local country = text(input.country)
 	if country then
 		filter(
-			'upper((record::jsonb #>> \'{profile,location,country}\') COLLATE "C") = upper(?::text COLLATE "C")',
+			'upper((record::jsonb #>> \'{profile,location,country}\') COLLATE "C") = upper((?::text) COLLATE "C")',
 			{ country }
 		)
 	end

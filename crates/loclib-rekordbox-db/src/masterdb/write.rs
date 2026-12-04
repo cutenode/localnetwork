@@ -72,7 +72,7 @@ mod sync;
 
 pub use cues::{CueEntry, CuesBefore, cue_list_mismatches, cue_rows_at};
 pub use share::FileBefore;
-pub use sync::sync_on;
+pub use sync::{sync_on, sync_on_at};
 
 /// The rekordbox versions a write lays the collection out for: 7.2.18, watched setting a hot cue
 /// (LOC-1150), and 7.2.14, whose cue rows and lists were read and lay out the same.

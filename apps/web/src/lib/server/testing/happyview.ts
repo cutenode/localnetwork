@@ -1,5 +1,6 @@
 import type { PGlite } from '@electric-sql/pglite';
 import { parse } from 'libpg-query';
+import * as sqlparser from '@guanmingchiu/sqlparser-ts';
 import { type LexiconDoc, Lexicons, type LexXrpcParameters, ValidationError } from '@atproto/lexicon';
 import type { JsonObject, JsonValue } from '@atproto/lex-json';
 import { LUA_REGISTRYINDEX, LuaEventMasks, LuaFactory, LuaReturn, type LuaState, LuaType, type LuaWasm } from 'wasmoon';
@@ -221,6 +222,21 @@ async function checkFunctions(sql: string): Promise<void> {
 
 		if (!PLUGIN_SQL.allowed.has(name))
 			throw new Error(`raw SQL cannot call the function '${func}'; it is not on the plugin SQL allowlist`);
+	}
+}
+
+/** A statement sqlparser parsed as a query. */
+const QUERY = z.object({ Query: z.unknown() });
+
+/**
+ * Whether HappyView 3 can tell `sql` is read-only: sqlparser 0.62, the version HappyView builds with, parses it in the
+ * generic dialect into queries only. HappyView also checks each query's CTEs, INTO and locks, which no script writes.
+ */
+function isReadOnly(sql: string): boolean {
+	try {
+		return sqlparser.parse(sql, 'generic').every((statement) => QUERY.safeParse(statement).success);
+	} catch {
+		return false;
 	}
 }
 
@@ -725,9 +741,9 @@ class Engine {
 		if (readsRecords && [...tables].some((table) => !RECORD_VIEWS.has(table)))
 			throw new Error('FORBIDDEN: a query that reads the record views reads no other table');
 
-		// HappyView parses raw SQL with sqlparser's generic dialect, which only takes MATERIALIZED in Postgres mode, and
-		// refuses a query it can't parse as read-only as a write to the claimed records it names.
-		if (readsRecords && /\bMATERIALIZED\b/i.test(sql))
+		// HappyView refuses a query it can't parse as read-only as a write to the claimed records it names
+		// (src/raw_sql_guard.rs), and its parser can't read some Postgres: MATERIALIZED, or a cast before COLLATE.
+		if (readsRecords && !isReadOnly(sql))
 			throw new Error(
 				'FORBIDDEN: writes to records of a collection stored outside this instance must go through save_local'
 			);
@@ -1007,10 +1023,11 @@ class Engine {
 
 /**
  * One Lua engine and one Postgres for every FakeHappyView in the process, started as a test file imports this. Started
- * on the first query instead, the whole start (Postgres's 40 MB data directory and both WASM modules) ran on the
+ * on the first query instead, the whole start (Postgres's 40 MB data directory and the WASM modules) ran on the
  * clock of whichever test came first, which on a busy CI runner took seconds.
  */
-const [engine, postgres] = await Promise.all([
+const [, engine, postgres] = await Promise.all([
+	sqlparser.init(),
 	new LuaFactory().getLuaModule().then((lua) => new Engine(lua)),
 	startPostgres()
 ]);

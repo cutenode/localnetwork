@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use locallibrary::api::{self, EditRequest};
 use locallibrary::collection_export::{CollectionExportOptions, CollectionExportPlan};
+use locallibrary::collection_write::CollectionWrite;
 use locallibrary::cue_edit::CuePlan;
 use locallibrary::edit::{Edit, EditOptions, EditPlan};
 use locallibrary::model::TrackColor;
@@ -244,8 +245,9 @@ impl Menu {
     }
 }
 
-/// Why nothing is changed in rekordbox's collection from here.
-pub const COLLECTION_READ_ONLY: &str = "rekordbox's collection is read-only here: export it to a drive to edit";
+/// Why nothing but cues is changed in rekordbox's collection from here.
+pub const COLLECTION_READ_ONLY: &str =
+    "rekordbox's collection takes only cue edits here: export it to a drive to edit the rest";
 
 pub fn menu_items(t: &Target) -> Vec<MenuItem> {
     let item = |key: &str, label: String, action, unavailable: Option<String>| MenuItem {
@@ -1315,6 +1317,9 @@ impl App {
     /// (the files, how the playlists and tracks change, the recorded edits it takes off the
     /// journal).
     pub(super) fn undo_on(&mut self, root: PathBuf) {
+        if root == super::app::collection_root() && self.collection_db.is_some() {
+            return self.undo_collection();
+        }
         let drive = root.display().to_string();
         self.plan(root, move |_| {
             Ok(Box::new(api::undo_plan(&api::UndoRequest { drive: Some(drive), ..Default::default() })?))
@@ -1348,12 +1353,33 @@ impl App {
         after: Option<After>,
         make: impl FnOnce(&Ctx<'_>) -> Result<Box<dyn AnyPlanned>, Error> + Send + 'static,
     ) {
+        if self.read_only(&root) {
+            return;
+        }
+        self.plan_on(root, after, make);
+    }
+
+    /// Plan a cue edit (or its undo) of rekordbox's collection, which takes those (see
+    /// `locallibrary::collection_write`): as [`Self::plan`] does a drive's.
+    pub(in crate::tui) fn plan_collection(
+        &mut self,
+        make: impl FnOnce(&Ctx<'_>) -> Result<Box<dyn AnyPlanned>, Error> + Send + 'static,
+    ) {
+        self.plan_on(super::app::collection_root(), None, make);
+    }
+
+    fn plan_on(
+        &mut self,
+        root: PathBuf,
+        after: Option<After>,
+        make: impl FnOnce(&Ctx<'_>) -> Result<Box<dyn AnyPlanned>, Error> + Send + 'static,
+    ) {
         if let Some(j) = &self.job {
             let msg = format!("wait for {} to finish", j.label.to_lowercase());
             self.toast(msg, Level::Info);
             return;
         }
-        if self.unplugged(&root) || self.read_only(&root) {
+        if self.unplugged(&root) {
             return;
         }
         let id = self.next_id();
@@ -1694,6 +1720,49 @@ impl App {
             Ok(Applied { operation, report }) if super::plugins::planned_command(&operation).is_some() => {
                 let (_, command) = super::plugins::planned_command(&operation).expect("checked above");
                 self.show_planned_answer(command, report);
+            }
+            Ok(Applied { operation, report })
+                if matches!(operation.as_str(), "collection.undo" | "collection.apply")
+                    || !report["collection"].is_null() =>
+            {
+                let write = match operation.as_str() {
+                    "collection.undo" => &report["write"],
+                    "collection.apply" => &report,
+                    _ => &report["collection"],
+                };
+                let write: CollectionWrite = serde_json::from_value(write.clone()).unwrap_or_default();
+                self.collection_writes.left(&write);
+                self.collection_writes.changed();
+                let undo = operation == "collection.undo";
+                let mut msg = match (report["dropped"].as_bool() == Some(true), write.written) {
+                    (true, _) => "dropped the waiting cue edit: it was never written".to_string(),
+                    (false, 0) if write.why.is_some() => format!(
+                        "kept: {} waiting for rekordbox and its agent to quit, then write them from the palette",
+                        plural(write.waiting, "cue edit")
+                    ),
+                    (false, 0) if undo => "nothing put back in rekordbox's collection".into(),
+                    (false, 0) => "nothing written to rekordbox's collection".into(),
+                    (false, _) if undo => {
+                        "undone in rekordbox's collection: the cues as they were, written as a new change".into()
+                    }
+                    (false, n) => format!("wrote {} to rekordbox's collection{UNDO_HINT}", plural(n, "cue edit")),
+                };
+                if !write.held.is_empty() {
+                    msg.push_str(&format!(
+                        " · {} not written: changed in rekordbox",
+                        plural(write.held.len(), "track")
+                    ));
+                }
+                if let Some(w) = write.warnings.first() {
+                    msg.push_str(&format!(" · {w}"));
+                    if write.warnings.len() > 1 {
+                        msg.push_str(&format!(" (and {} more)", write.warnings.len() - 1));
+                    }
+                }
+                self.toast(msg, Level::Info);
+                if write.written > 0 && self.loaded.as_ref().is_some_and(|l| l.is_collection()) {
+                    self.load_collection();
+                }
             }
             Ok(Applied { operation, report }) if operation == "undo" => {
                 let when = report["created"].as_str().and_then(|t| t.get(..16)).unwrap_or("").replace('T', " ");

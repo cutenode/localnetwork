@@ -210,7 +210,9 @@ impl Method {
     /// Runs the method (`None` for control methods, which the server answers).
     pub fn run(&self, call: &Call<'_>, params: Value) -> Option<Result<Value, RpcError>> {
         if let Some(param) = self.writes_to {
-            let paths: Vec<&Value> = match params.get(param) {
+            // A dotted name is a field of an object parameter (`collection.db`).
+            let found = param.split('.').try_fold(&params, |v, name| v.get(name));
+            let paths: Vec<&Value> = match found {
                 Some(Value::Array(list)) => list.iter().collect(),
                 one => one.into_iter().collect(),
             };
@@ -656,8 +658,10 @@ fn build() -> Registry {
     r.plan("tags.plan", |_, req| Ok(api::tags_plan(&req)?)).destructive();
     r.apply("tags.apply", PlanStore::None, |c, req| Ok(api::tags_apply(&req, c.ctx)?)).destructive();
     r.read("cues.list", |_, req| Ok(api::cues_list_cached(&LIBRARIES, &req)?)).quick();
-    r.plan("cues.plan", |c, req| Ok(api::cues_plan(&req, c.ctx)?)).destructive();
-    r.apply("cues.apply", PlanStore::None, |c, req| Ok(api::cues_apply(&req, c.ctx)?)).destructive();
+    r.plan("cues.plan", |c, req| Ok(api::cues_plan(&req, c.ctx)?)).destructive().writes_to("collection.db");
+    r.apply("cues.apply", PlanStore::None, |c, req| Ok(api::cues_apply(&req, c.ctx)?))
+        .destructive()
+        .writes_to("collection.db");
     r.plan("playlist.restore.plan", |c, req| Ok(api::playlist_restore_plan(c.existing()?.as_ref(), &req, c.ctx)?))
         .destructive();
     r.apply("playlist.restore.apply", Existing, |c, req| {

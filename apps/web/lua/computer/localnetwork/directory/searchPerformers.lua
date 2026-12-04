@@ -99,11 +99,11 @@ function handle(input)
 	local country = text(input.country)
 	if country then
 		project(
-			'upper((record::jsonb #>> \'{profile,location,country}\') COLLATE "C") = upper(?::text COLLATE "C")',
+			'upper((record::jsonb #>> \'{profile,location,country}\') COLLATE "C") = upper((?::text) COLLATE "C")',
 			{ country }
 		)
 		profile(
-			'upper((p.record::jsonb #>> \'{basics,location,country}\') COLLATE "C") = upper(?::text COLLATE "C")',
+			'upper((p.record::jsonb #>> \'{basics,location,country}\') COLLATE "C") = upper((?::text) COLLATE "C")',
 			{ country }
 		)
 	end
