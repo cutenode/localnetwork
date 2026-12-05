@@ -1,0 +1,11 @@
+id: no-retired-name
+valid:
+  - 'pub const SETTINGS: &str = "computer.localnetwork.locallibrary.settings";'
+  - 'let file = store.root().join("secrets").join("plugins").join(format!("{id}.json"));'
+  - 'const HAPPYVIEW_URL: &str = "https://happyview.localnetwork.computer";'
+invalid:
+  - 'pub const SET_KEYS_FILE: &str = "atmosphere-sets.json";'
+  - 'let old = store.root().join("plugins").join(id).join("secrets.json");'
+  - 'let old = root.join("plugins/keeper/secrets.json");'
+  - 'const OLD_SET: &str = "computer.localnetwork.locallibrary.set";'
+  - 'const HAPPYVIEW_URL: &str = "https://localnetwork.hpy.at";'

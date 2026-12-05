@@ -57,7 +57,7 @@
 		],
 		audit: { total: 10, pending: 0, failed: 0, unsupported: 0 },
 		failed: [],
-		happyView: { url: 'https://localnetwork.hpy.at', reachable: true, sync: { at: inMinutes(-30), error: null }, stats: null },
+		happyView: { url: 'https://happyview.localnetwork.computer', reachable: true, sync: { at: inMinutes(-30), error: null }, stats: null },
 		backups: null,
 		config: {
 			publicUrl: 'https://localnetwork.computer',

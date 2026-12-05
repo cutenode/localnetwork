@@ -301,7 +301,7 @@ See [`.env.example`](.env.example) for every option. The essentials:
    ```bash
    ROOT_IDENTIFIER=localnetwork.computer ROOT_PASSWORD=… CLOUDFLARE_API_TOKEN=… pnpm lexicons:publish
    ```
-3. The directory is Local Network's hosted HappyView at `https://localnetwork.hpy.at`, which is its `PUBLIC_URL` and so `HAPPYVIEW_URL`. Create an API key in its dashboard with the permissions above for `HAPPYVIEW_API_KEY`: the app uploads its lexicons and scripts and starts its re-reads on boot (see [Directory](#directory)). The instance needs the `happyview-lua`, `happyview-sql` and `happyview-db` plugins, and if it refuses anonymous XRPC calls, an API client for `HAPPYVIEW_CLIENT_KEY` and `HAPPYVIEW_CLIENT_SECRET`. Before pointing `HAPPYVIEW_URL` at another instance, `ROOT_IDENTIFIER=localnetwork.computer HAPPYVIEW_API_KEY=<new key> pnpm happyview:parity <current url> <new url>` syncs the new one the way the app would and lists every directory query the two answer differently (`--compare-only` skips the sync and needs no key).
+3. The directory is Local Network's hosted HappyView at `https://happyview.localnetwork.computer`, which is its `PUBLIC_URL` and so `HAPPYVIEW_URL`. Create an API key in its dashboard with the permissions above for `HAPPYVIEW_API_KEY`: the app uploads its lexicons and scripts and starts its re-reads on boot (see [Directory](#directory)). The instance needs the `happyview-lua`, `happyview-sql` and `happyview-db` plugins, and if it refuses anonymous XRPC calls, an API client for `HAPPYVIEW_CLIENT_KEY` and `HAPPYVIEW_CLIENT_SECRET`. Before pointing `HAPPYVIEW_URL` at another instance, `ROOT_IDENTIFIER=localnetwork.computer HAPPYVIEW_API_KEY=<new key> pnpm happyview:parity <current url> <new url>` syncs the new one the way the app would and lists every directory query the two answer differently (`--compare-only` skips the sync and needs no key).
 4. Run the container at `https://localnetwork.computer` (`PUBLIC_URL`) with a persistent volume for `/data`. Build it from the repo root, which holds the workspace and lockfile, with `apps/web/Dockerfile`:
    ```bash
    docker build -f apps/web/Dockerfile -t localnetwork .
@@ -487,7 +487,7 @@ flowchart LR
   Health["Health check"] -- "/healthz" --> Service
   Service -- "/data" --> Volume[("Volume localnetwork-data<br/>with localnetwork.db")]
   Service -- "BACKUP_S3_*" --> Bucket[("Bucket<br/>localnetwork-backups")]
-  Service -- "HAPPYVIEW_URL" --> HV["localnetwork.hpy.at"]
+  Service -- "HAPPYVIEW_URL" --> HV["happyview.localnetwork.computer"]
   Publish["pnpm lexicons:publish"] -- "lexicon records" --> RootRepo["Root's repo"]
   Publish -- "_lexicon TXT records" --> Dns["Cloudflare DNS"]
 ```
