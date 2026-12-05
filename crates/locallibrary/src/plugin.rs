@@ -208,8 +208,7 @@ impl PluginSpec {
         PluginSpec { manifest, launch, built_in: true }
     }
 
-    /// A plugin locallibrary doesn't ship, from its parsed manifest, checked by a third party's
-    /// rules in every build.
+    /// A plugin locallibrary doesn't ship, from its parsed manifest, checked in every build.
     pub fn third_party(manifest: Manifest, launch: Launch) -> Result<PluginSpec> {
         check_third_party(&manifest)?;
         Ok(PluginSpec { manifest, launch, built_in: false })
@@ -218,7 +217,7 @@ impl PluginSpec {
 
 /// [`Manifest::validate`] for a plugin locallibrary doesn't ship (see [`PluginSpec::third_party`]).
 fn check_third_party(m: &Manifest) -> Result<()> {
-    m.validate(false).map_err(|e| Error::invalid(format!("the {} plugin's manifest: {e}", m.id)))
+    m.validate().map_err(|e| Error::invalid(format!("the {} plugin's manifest: {e}", m.id)))
 }
 
 /// How the host runs plugins.

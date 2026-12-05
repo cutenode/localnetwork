@@ -48,7 +48,19 @@ pub struct Manifest {
     /// The keys [`Manifest::parse`] left out, where they were (`contributes.commands[0].colour`).
     #[serde(skip)]
     #[schemars(skip)]
-    unknown: Vec<String>,
+    unknown: LeftOut,
+}
+
+/// [`Manifest::unknown`]: not part of what a manifest says, so two manifests saying the same are
+/// equal whatever else they had. A plugin describes itself without them, and the host compares
+/// that with the manifest it read.
+#[derive(Debug, Clone, Default)]
+struct LeftOut(Vec<String>);
+
+impl PartialEq for LeftOut {
+    fn eq(&self, _: &LeftOut) -> bool {
+        true
+    }
 }
 
 // A field for each family of hooks, in the order `describe` and the sidecar's contract show them
@@ -725,7 +737,7 @@ impl Manifest {
                 path => invalid(path, e.into_inner().to_string()),
             })?;
         json.end()?;
-        manifest.unknown = unknown;
+        manifest.unknown = LeftOut(unknown);
         Ok(manifest)
     }
 
@@ -733,7 +745,7 @@ impl Manifest {
     /// a newer locallibrary's, or mistakes, which the build of locallibrary refuses in a plugin it
     /// ships.
     pub fn unknown(&self) -> &[String] {
-        &self.unknown
+        &self.unknown.0
     }
 
     /// The Lexicon document in `lexicons` whose id is `nsid`.
@@ -748,10 +760,9 @@ impl Manifest {
     }
 
     /// Checks what parsing doesn't: names, titles, versions, capabilities and why each is asked for,
-    /// schemas and settings. `built_in`: the host ships this plugin itself, so its commands and
-    /// operations may have places of their own on the command line (`cli`), and its account type
-    /// may use Local Network's token exchange.
-    pub fn validate(&self, built_in: bool) -> Result<(), ManifestError> {
+    /// schemas and settings. A plugin locallibrary ships and one it doesn't are held to the same
+    /// rules.
+    pub fn validate(&self) -> Result<(), ManifestError> {
         if !is_name(&self.id) {
             return Err(invalid("id", format!("{:?} isn't a name: {NAME_RULE}", self.id)));
         }
@@ -768,21 +779,12 @@ impl Manifest {
             }
             shown(format!("capabilities[{i}].reason"), &need.reason)?;
         }
-        if !built_in && let Some(i) = self.capabilities.iter().position(|c| *c == Capability::LibraryDeleteUnbacked) {
-            return Err(invalid(
-                format!("capabilities[{i}]"),
-                "only plugins locallibrary ships delete without a backup",
-            ));
-        }
         let c = &self.contributes;
         let commands = c.commands.iter().enumerate().map(|(i, x)| ("contributes.commands", i, x.cli.as_deref()));
         let operations = c.operations.iter().enumerate().map(|(i, x)| ("contributes.operations", i, x.cli.as_deref()));
         let mut places = FxHashSet::default();
         for (at, i, cli) in commands.chain(operations).filter_map(|(at, i, cli)| Some((at, i, cli?))) {
             let at = format!("{at}[{i}].cli");
-            if !built_in {
-                return Err(invalid(at, "only plugins locallibrary ships add CLI commands"));
-            }
             if !is_cli_path(cli) {
                 return Err(invalid(
                     at,
@@ -800,7 +802,7 @@ impl Manifest {
                 return Err(invalid(at, format!("{cli:?} is used twice")));
             }
         }
-        hooks::account_types::validate(self, built_in)?;
+        hooks::account_types::validate(self)?;
         hooks::accounts::validate(self)?;
         hooks::analysis::validate(self)?;
         hooks::commands::validate(self)?;
@@ -809,7 +811,7 @@ impl Manifest {
         hooks::operations::validate(self)?;
         hooks::panels::validate(self)?;
         hooks::analyzers::validate(self)?;
-        hooks::atmosphere::validate(self, built_in)?;
+        hooks::atmosphere::validate(self)?;
         hooks::checks::validate(self)?;
         hooks::exporters::validate(self)?;
         hooks::importers::validate(self)?;

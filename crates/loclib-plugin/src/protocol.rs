@@ -13,8 +13,9 @@ use serde_json::Value;
 use crate::RpcError;
 
 /// The protocol's version, versioned apart from locallibrary's. A new kind of hook doesn't change
-/// it: it's an optional feature (see [`crate::FEATURES`]). What a side may leave out or ignore
-/// raises the patch version: before 1.0 the caret rule keeps those compatible.
+/// it: it's an optional feature (see [`crate::FEATURES`]). An addition, what an older side can
+/// leave out or ignore (a field, a method, a feature), raises the patch version. A breaking change
+/// raises the minor version before 1.0, and the major version after.
 pub const PROTOCOL_VERSION: &str = "0.3.0";
 
 /// The methods' names.
@@ -48,16 +49,25 @@ pub mod method {
     pub const CANCEL: &str = "$/cancel";
 }
 
-/// Whether the other side's protocol version is one this side speaks: semver's caret rule both
-/// ways, so the major version must match, and before 1.0 the minor version too.
+/// Whether the other side's protocol version is one this side speaks (see [`PROTOCOL_VERSION`]):
+/// the major version must match, and any patch version will do. Before 1.0 the minor version must
+/// match too, since a 0.x minor may break things; from 1.0 an older minor is spoken, a newer one
+/// isn't.
 pub fn check_protocol(theirs: &str) -> Result<(), RpcError> {
     let ours = Version::parse(PROTOCOL_VERSION).expect("PROTOCOL_VERSION is a version");
-    let compatible =
-        Version::parse(theirs).is_ok_and(|v| v.major == ours.major && (ours.major > 0 || v.minor == ours.minor));
+    check_against(theirs, &ours)
+}
+
+fn check_against(theirs: &str, ours: &Version) -> Result<(), RpcError> {
+    let minor_spoken = |v: &Version| match ours.major {
+        0 => v.minor == ours.minor,
+        _ => v.minor <= ours.minor,
+    };
+    let compatible = Version::parse(theirs).is_ok_and(|v| v.major == ours.major && minor_spoken(&v));
     if compatible {
         return Ok(());
     }
-    Err(RpcError::failed("incompatible", format!("protocol {theirs:?} isn't compatible with {PROTOCOL_VERSION}")))
+    Err(RpcError::failed("incompatible", format!("protocol {theirs:?} isn't compatible with {ours}")))
 }
 
 /// `hello`: the host's first message.

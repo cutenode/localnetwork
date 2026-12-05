@@ -57,8 +57,8 @@ pub struct AccountType {
     /// them (https). An account type signed in to in the browser has this or `token_exchange`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token_url: Option<String>,
-    /// Local Network's token exchange for its service, in `token_url`'s place: only in an
-    /// account plugin locallibrary ships, since it signs people in as Local Network.
+    /// Local Network's token exchange for its service, in `token_url`'s place. It signs people in as
+    /// Local Network, so its server signs in only the account types it lists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token_exchange: Option<String>,
     /// Its client at the service: a public one, without a secret, or Local Network's, whose
@@ -206,7 +206,7 @@ impl Scope {
 /// into who signed in; the requests each scope covers, and the service's scopes each asks for,
 /// none when it's signed in to with keys; and its whoami at a host its scopes' requests go to
 /// then, since that's sent the keys.
-pub(crate) fn validate(m: &Manifest, built_in: bool) -> Result<(), ManifestError> {
+pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let (at, c) = ("contributes.account_types", &m.contributes);
     let Some(x) = c.account_types.first() else { return Ok(()) };
     if c.account_types.len() > 1 {
@@ -225,7 +225,7 @@ pub(crate) fn validate(m: &Manifest, built_in: bool) -> Result<(), ManifestError
     }
     shown(format!("{at}.title"), &x.title)?;
     match x.kind {
-        SignIn::Oauth => browser(&at, x, built_in)?,
+        SignIn::Oauth => browser(&at, x)?,
         SignIn::Keys => keys::validate(&at, x)?,
     }
     if let Some(w) = &x.whoami {
@@ -274,10 +274,10 @@ pub(crate) fn validate(m: &Manifest, built_in: bool) -> Result<(), ManifestError
 }
 
 /// `x` (at `at`) an account type signed in to in the browser: none of the fields of one signed in
-/// to with keys; endpoints (a token endpoint, or Local Network's token exchange in a built-in
-/// plugin), a client, where its token goes and the port the browser comes back to, the service's
-/// scopes, a whoami, and authorize params (each set in one place).
-fn browser(at: &str, x: &AccountType, built_in: bool) -> Result<(), ManifestError> {
+/// to with keys; endpoints (a token endpoint, or Local Network's token exchange, which refuses an
+/// account type its server doesn't list), a client, where its token goes and the port the browser
+/// comes back to, the service's scopes, a whoami, and authorize params (each set in one place).
+fn browser(at: &str, x: &AccountType) -> Result<(), ManifestError> {
     let keyed = [
         ("keys", !x.keys.is_empty()),
         ("keys_url", x.keys_url.is_some()),
@@ -301,10 +301,6 @@ fn browser(at: &str, x: &AccountType, built_in: bool) -> Result<(), ManifestErro
     ];
     endpoints(at, urls)?;
     token_endpoint(at, x.token_url.as_deref(), x.token_exchange.as_deref())?;
-    if x.token_exchange.is_some() && !built_in {
-        let why = "is only for account plugins locallibrary ships: it signs people in as Local Network";
-        return Err(invalid(format!("{at}.token_exchange"), why));
-    }
     token_place(at, &x.token)?;
     redirect_port(at, x.redirect_port)?;
     service_scopes(&format!("{at}.always"), &x.always)?;

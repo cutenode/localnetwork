@@ -16,8 +16,8 @@ use crate::{Capability, Feature, Manifest, ManifestError};
 /// Plugin to host (feature `atmosphere`): [`PutRecord`] -> [`crate::StrongRef`].
 pub const ATMOSPHERE_PUT_RECORD: &str = "atmosphere/put_record";
 
-/// Local Network's authority: its record types are locallibrary's own, which only plugins it
-/// ships may write.
+/// Local Network's authority: its record types are locallibrary's own, whose Lexicons it has, so
+/// a plugin writing one needn't carry them.
 const LOCAL_NETWORK: &str = "computer.localnetwork.";
 
 /// The AT Protocol's own record types (a published Lexicon, `com.atproto.lexicon.schema`), which
@@ -79,11 +79,11 @@ pub fn is_nsid(s: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
-/// `atmosphere:write:` and `lexicons`: no plugin writes the AT Protocol's own record types, only
-/// plugins locallibrary ships write Local Network's (with locallibrary's Lexicons), and any other
-/// has its Lexicon in `lexicons`, a record type. Each Lexicon there is a Lexicon document
-/// (`lexicon: 1`, an NSID for its `id`, `defs`), each id once.
-pub(crate) fn validate(m: &Manifest, built_in: bool) -> Result<(), ManifestError> {
+/// `atmosphere:write:` and `lexicons`: no plugin writes the AT Protocol's own record types, Local
+/// Network's are checked with locallibrary's Lexicons, and any other has its Lexicon in `lexicons`,
+/// a record type. Each Lexicon there is a Lexicon document (`lexicon: 1`, an NSID for its `id`,
+/// `defs`), each id once.
+pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let mut ids = FxHashSet::default();
     for (i, doc) in m.lexicons.iter().enumerate() {
         let at = format!("lexicons[{i}]");
@@ -105,9 +105,6 @@ pub(crate) fn validate(m: &Manifest, built_in: bool) -> Result<(), ManifestError
             return Err(invalid(at, "the AT Protocol's own records aren't a plugin's to write"));
         }
         if nsid.starts_with(LOCAL_NETWORK) {
-            if !built_in {
-                return Err(invalid(at, "only plugins locallibrary ships write Local Network's records"));
-            }
             continue;
         }
         if m.lexicon(nsid).is_none_or(|doc| doc["defs"]["main"]["type"] != "record") {

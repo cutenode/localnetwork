@@ -187,6 +187,21 @@ fn an_account_type_naming_the_token_exchange_signs_in_and_refreshes_there() {
     assert!(m.listed()[0].signed_in, "signed out for the exchange");
 }
 
+/// Any account plugin may name Local Network's token exchange, which decides what it signs in to
+/// (ADR 0011): for an account type it doesn't list, it refuses the code, the sign-in fails with
+/// its words, and nothing is kept.
+#[test]
+fn the_token_exchange_refuses_an_account_type_it_doesnt_list() {
+    let manifest = |server: &str| exchanging(server, account_plugin(server, &format!("{server}/userinfo"), json!({})));
+    let m = mock_with(30, manifest, &asking(&["read"], &[]), options());
+    let unlisted = "Local Network doesn't sign in to \"mock\"";
+    m.state.lock().unwrap().refuses = Some(("invalid_request".into(), unlisted.into()));
+    let e = m.sign_in(who(json!("a"), None), None, &[]).0.unwrap_err();
+    assert_eq!(e.to_string(), format!("signing in to Mock: invalid_request: {unlisted}"));
+    assert_eq!(m.server.got()[0].target, EXCHANGE);
+    assert!(m.listed().is_empty());
+}
+
 /// A declined sign-in trades no code and keeps nothing; an address pasted from another computer
 /// signs in only when it's this sign-in's; a sign-in waiting can be cancelled; and the service
 /// refusing the code says why.

@@ -79,7 +79,7 @@ fn phases(events: &[Event]) -> Vec<u64> {
 #[test]
 fn the_manifest_is_a_built_in_set_destination_on_soundcloud() {
     let manifest = Manifest::parse(MANIFEST).unwrap();
-    manifest.validate(true).unwrap();
+    manifest.validate().unwrap();
     assert_eq!(manifest.capabilities, [Capability::Net("api.soundcloud.com".into())]);
     assert!([TRACKS, NEWEST].iter().all(|url| url.starts_with("https://api.soundcloud.com/")));
     let [destination] = &manifest.contributes.destinations[..] else { panic!("{manifest:?}") };

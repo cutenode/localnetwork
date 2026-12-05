@@ -25,7 +25,7 @@ pub fn checked(path: &Path) -> Result<Manifest, String> {
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
     let wrong = |problem: String| format!("{}: {problem}", path.display());
     let m = Manifest::parse(&text).map_err(|e| wrong(e.to_string()))?;
-    m.validate(true).map_err(|e| wrong(e.to_string()))?;
+    m.validate().map_err(|e| wrong(e.to_string()))?;
     if let Some(key) = m.unknown().first() {
         return Err(wrong(format!("{key}: isn't a key locallibrary knows")));
     }

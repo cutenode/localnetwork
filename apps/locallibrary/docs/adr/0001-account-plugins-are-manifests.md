@@ -8,7 +8,8 @@ installed, and no plugin ever holds a token. Because tokens only refresh through
 issued them, an account belongs to the account plugin that signed it in, so the same person signed
 in through two account plugins is two accounts. Local Network's token exchange adds Local
 Network's own client secret, so anything using it signs people in as Local Network; only built-in
-account plugins may use it.
+account plugins may use it. ADR 0011 later opened it to any account plugin, since the server signs
+in only the account types it lists.
 
 ## Considered options
 

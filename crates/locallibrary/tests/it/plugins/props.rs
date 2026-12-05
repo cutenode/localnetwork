@@ -825,8 +825,8 @@ struct Offered {
 }
 
 /// For any plugins offered, the host takes them all, in order, or refuses the first that can't
-/// be hosted: one locallibrary doesn't ship with a place of its own on the command line (a third
-/// party's manifest has none), one whose place another plugin has, or a second with one id. A
+/// be hosted: one whose place on the command line another plugin has (whether or not
+/// locallibrary ships either), or a second with one id. A
 /// secret setting is no reason to refuse one. Taken, each place finds its plugin's command or
 /// operation, and every analyzer's fields are named by plugin, in order.
 #[hegel::test(test_cases = 100)]
@@ -867,13 +867,6 @@ fn prop_a_host_takes_exactly_the_plugins_it_can_run(tc: TestCase) {
     let mut places: Vec<&str> = Vec::new();
     let mut ids: Vec<&str> = Vec::new();
     let refused = offered.iter().find_map(|o| {
-        let first = [("commands", o.command), ("operations", o.operation)].into_iter().find(|(_, p)| p.is_some());
-        if let (false, Some((at, _))) = (o.built_in, first) {
-            return Some(format!(
-                "the {} plugin's manifest: contributes.{at}[0].cli: only plugins locallibrary ships add CLI commands",
-                o.id
-            ));
-        }
         if let Some(place) = [o.command, o.operation].into_iter().flatten().find(|p| places.contains(p)) {
             return Some(format!("the {} plugin's command {place:?} is another plugin's too", o.id));
         }
@@ -1295,9 +1288,7 @@ fn prop_only_valid_plugins_are_hosted(tc: TestCase) {
     };
     let e = new(vec![placed("one"), placed("two")]).unwrap();
     assert_eq!(e.to_string(), format!("the two plugin's command \"{name}\" is another plugin's too"));
-    let e = new(vec![PluginSpec { built_in: false, ..placed("one") }]).unwrap();
-    let why = "contributes.commands[0].cli: only plugins locallibrary ships add CLI commands";
-    assert_eq!(e.to_string(), format!("the one plugin's manifest: {why}"));
+    assert!(new(vec![PluginSpec { built_in: false, ..placed("one") }]).is_none(), "any plugin has places");
     // Checked when it's built, a manifest locallibrary ships isn't checked again as it runs.
     let mut invalid = echo;
     invalid.manifest.name = " ".into();

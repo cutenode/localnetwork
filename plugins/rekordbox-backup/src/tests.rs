@@ -237,6 +237,6 @@ pub(crate) fn as_view(value: Value) -> View {
 fn the_manifest_is_one_locallibrary_ships() {
     let manifest = Manifest::parse(MANIFEST).unwrap();
     assert!(manifest.unknown().is_empty(), "{:?}", manifest.unknown());
-    manifest.validate(true).unwrap();
+    manifest.validate().unwrap();
     assert_eq!(manifest.capabilities, [loclib_plugin::Capability::CollectionFiles]);
 }
