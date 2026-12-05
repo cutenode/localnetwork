@@ -47,7 +47,7 @@ fn answer(head: &str, body: &[u8]) -> Vec<u8> {
 #[test]
 fn the_directory_is_local_networks_unless_named() {
     crate::testing::directory_on_this_thread(None);
-    assert_eq!(url("LOCALLIBRARY_TEST_NEVER_SET", HAPPYVIEW_URL), HAPPYVIEW_URL);
+    assert_eq!(url("LOCALLIBRARY_TEST_NEVER_SET", HAPPYVIEW_URL), "https://happyview.localnetwork.computer");
     at("http://127.0.0.1:2583/ ");
     assert_eq!((happyview(), website()), ("http://127.0.0.1:2583".to_string(), "http://127.0.0.1:2583".to_string()));
     crate::testing::directory_on_this_thread(None);
