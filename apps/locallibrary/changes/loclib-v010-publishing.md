@@ -22,6 +22,10 @@
   doesn't ask you to approve again.
 - Publishing's permission also lets locallibrary delete your My Settings, profile and player keys,
   so taking them down later doesn't ask you to approve again.
+- The Lexicons of the records locallibrary writes that other authorities publish (the address, the
+  bug report and the record reference) are fetched where each is published, through its
+  `_lexicon` DNS record and the authority's data server, and kept in this computer's cache folder
+  for a week. Offline, the copy kept is used.
 
 ### Changed
 

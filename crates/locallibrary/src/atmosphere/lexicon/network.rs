@@ -1,0 +1,164 @@
+//! The Lexicon documents locallibrary's records use from other authorities ([`NETWORK`]), found
+//! where the AT Protocol says each is published: the `_lexicon` TXT record of its NSID's
+//! authority names a DID, and that account's repository holds the document as a
+//! `com.atproto.lexicon.schema` record keyed by the NSID. Local Network's directory isn't asked
+//! (it's the one HappyView call locallibrary makes, and every user shares its anonymous limit).
+//!
+//! The data server is asked only at a public https address, as a DID document is someone else's
+//! say-so (see `crate::net`).
+//!
+//! Each document is kept in this computer's cache folder once fetched, and fetched again after
+//! [`FRESH_FOR`]. Offline, or when the authority doesn't answer, the copy kept is used however
+//! old; with none kept, checking a record that needs the document fails, saying so.
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use jacquard_common::types::did::Did;
+use jacquard_identity::resolver::IdentityResolver;
+use serde_json::Value;
+
+use super::{ADDRESS, DISCUSSION, STRONG_REF};
+use crate::export::one_line;
+use crate::{Error, Result, fsutil};
+
+/// The documents fetched from the network: an address (where a set was played), a bug report,
+/// and a record's at:// URI and CID, which both use.
+pub const NETWORK: [&str; 3] = [ADDRESS, DISCUSSION, STRONG_REF];
+
+/// How long a document kept is used before it's fetched again.
+pub const FRESH_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+/// The record type a Lexicon document is published as.
+const SCHEMA: &str = "com.atproto.lexicon.schema";
+
+/// The environment variable that names a folder of these documents to read instead, never
+/// fetching: the repository's `lexicons/network/`, where `pnpm lexicons:install` installs them as
+/// `lexicons/network.json` pins them, which `.cargo/config.toml` names for every `cargo` run, so no
+/// test reaches DNS.
+pub const CACHE_ENV: &str = "LOCALLIBRARY_LEXICON_CACHE";
+
+/// How to put the documents in [`CACHE_ENV`]'s folder, from anywhere in the repository.
+const INSTALL: &str = "pnpm --filter localnetwork lexicons:install";
+
+thread_local! {
+    /// The cache folder for this thread instead, and whether it's fetched into: tests seed one
+    /// that isn't, or fetch into one from stand-ins for DNS and the authority's server
+    /// (`identity::THREAD_IDENTITY`), and never reach the network.
+    pub(crate) static THREAD_CACHE: RefCell<Option<(PathBuf, bool)>> = const { RefCell::new(None) };
+}
+
+/// The cache folder, and whether fetching into it is allowed: this thread's, else [`CACHE_ENV`]'s
+/// (never fetched into: a document missing there is an error saying to install it), else
+/// `lexicons` in the platform's cache folder for locallibrary.
+fn cache() -> Option<(PathBuf, bool)> {
+    if let Some(given) = THREAD_CACHE.with(|c| c.borrow().clone()) {
+        return Some(given);
+    }
+    if let Some(dir) = std::env::var_os(CACHE_ENV).filter(|v| !v.is_empty()) {
+        return Some((dir.into(), false));
+    }
+    let dirs = directories::ProjectDirs::from("", "", "locallibrary")?;
+    Some((dirs.cache_dir().join("lexicons"), true))
+}
+
+/// Where `nsid`'s document is kept in `dir`: in the folder its NSID names, as `lex install` keeps
+/// them (`community/lexicon/location/address.json`).
+fn kept_at(dir: &Path, nsid: &str) -> PathBuf {
+    let mut path = dir.to_path_buf();
+    path.extend(nsid.split('.'));
+    path.with_extension("json")
+}
+
+/// The DNS name whose TXT record names `nsid`'s authority: `_lexicon.` and the NSID's groups
+/// (all but its name) backwards (`_lexicon.location.lexicon.community` for
+/// `community.lexicon.location.address`).
+pub fn authority_name(nsid: &str) -> String {
+    let mut groups: Vec<&str> = nsid.split('.').collect();
+    groups.pop();
+    groups.reverse();
+    format!("_lexicon.{}", groups.join("."))
+}
+
+/// `nsid`'s document: the one kept when it's fresh, else fetched and kept, else the one kept
+/// however old.
+pub fn document(nsid: &str) -> Result<Value> {
+    let (dir, may_fetch) = cache().ok_or_else(|| never_fetched(nsid, "this computer has no cache folder"))?;
+    let path = kept_at(&dir, nsid);
+    let kept: Option<Value> = fsutil::read_json_opt(&path).ok().flatten();
+    let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+    let age = modified.and_then(|t| SystemTime::now().duration_since(t).ok());
+    if let Some(doc) = &kept
+        && (age.is_some_and(|a| a < FRESH_FOR) || !may_fetch)
+    {
+        return Ok(doc.clone());
+    }
+    if !may_fetch {
+        return Err(Error::Account(one_line(&format!(
+            "locallibrary reads the Lexicon for {nsid} from {}, which has no copy of it: run `{INSTALL}`",
+            dir.display()
+        ))));
+    }
+    match fetch(nsid) {
+        Ok(doc) => {
+            // A cache that can't be written only means fetching again next time.
+            if path.parent().is_some_and(|folder| std::fs::create_dir_all(folder).is_ok()) {
+                let _ = fsutil::write_json_atomic(&path, &doc);
+            }
+            Ok(doc)
+        }
+        Err(why) => kept.ok_or_else(|| never_fetched(nsid, &why)),
+    }
+}
+
+fn never_fetched(nsid: &str, why: &str) -> Error {
+    Error::Account(one_line(&format!(
+        "locallibrary needs the Lexicon for {nsid} to check this record and has never fetched it ({why}): \
+         connect to the internet and run it again"
+    )))
+}
+
+/// `nsid`'s document as its authority publishes it, without its `$type`, or why it can't be had.
+fn fetch(nsid: &str) -> std::result::Result<Value, String> {
+    let resolver = super::super::identity::resolver(true).map_err(|e| e.to_string())?;
+    let name = authority_name(nsid);
+    super::super::block_on(async {
+        let did: Did = resolver.txt_did(&name).await?;
+        let pds = resolver.pds_for_did(&did).await.map_err(|e| crate::net::with_causes(&e))?;
+        let url = format!("{}/xrpc/com.atproto.repo.getRecord", pds.as_str().trim_end_matches('/'));
+        // The data server is the DID document's say-so, as when signing in: only a public https
+        // address is asked (`crate::net`), and the client follows redirects only to one.
+        if !super::super::identity::on_stand_in(&url) {
+            crate::net::public(&url).map_err(|why| format!("the data server {did} names isn't asked: {why}"))?;
+        }
+        let client = super::super::net::client()?;
+        let response = client
+            .get(url)
+            .timeout(Duration::from_secs(20))
+            .query(&[("repo", did.as_str()), ("collection", SCHEMA), ("rkey", nsid)])
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        let status = response.status();
+        let bytes = super::super::net::body(response).await.map_err(|e| e.to_string())?;
+        let body: Value = serde_json::from_slice(&bytes)
+            .map_err(|e| format!("{} answered with what isn't JSON ({e})", pds.as_str()))?;
+        checked(nsid, body).map_err(|why| format!("{} ({status}): {why}", pds.as_str()))
+    })
+}
+
+/// The document in a `getRecord` answer `body`, once it's `nsid`'s, without its `$type`.
+pub fn checked(nsid: &str, body: Value) -> std::result::Result<Value, String> {
+    let mut doc = body.get("value").cloned().ok_or("no record")?;
+    if doc["id"] != nsid || doc["lexicon"] != 1 {
+        return Err(format!("the record there isn't the Lexicon for {nsid}"));
+    }
+    if let Some(fields) = doc.as_object_mut() {
+        fields.remove("$type");
+    }
+    Ok(doc)
+}
+
+#[cfg(test)]
+mod tests;

@@ -16,7 +16,8 @@
 //! it, as HappyView reading the account's repository again would. A `computer.localnetwork.dj.set`
 //! is indexed as the directory's record script keeps it: without its `$type`, with fields of its
 //! own. The website's `computer.localnetwork.flags.getFlags` lists what [`MockPds::set_flags`]
-//! says, targeting only a caller with a token.
+//! says, targeting only a caller with a token. And it's a PLC directory, whose document for any
+//! `did:plc` names this server as the account's (or the one [`MockPds::set_data_server`] names).
 //!
 //! Writes and uploads must be DPoP-bound: an `Authorization: DPoP <token>` header and a `DPoP` proof, which
 //! must carry the nonce the server hands out (the first write is told to use one, as servers
@@ -124,6 +125,8 @@ struct State {
     targeted: Vec<String>,
     /// What `getFlags` answers instead: without a token, and with one.
     flags_answers: (Option<Answered>, Option<Answered>),
+    /// The data server its DID documents name instead of itself.
+    data_server: Option<String>,
     /// The account the directory fails to list records of.
     list_fails: Option<String>,
     requests: Vec<Request>,
@@ -155,6 +158,7 @@ impl MockPds {
             flags: Vec::new(),
             targeted: Vec::new(),
             flags_answers: (None, None),
+            data_server: None,
             list_fails: None,
             requests: Vec::new(),
         }));
@@ -171,6 +175,12 @@ impl MockPds {
             }
         });
         MockPds { url, state, stop, port }
+    }
+
+    /// The data server its DID documents name from now on (`None`: itself), as a PLC directory
+    /// gives whatever an account's document says.
+    pub fn set_data_server(&self, url: Option<&str>) {
+        self.state.lock().unwrap().data_server = url.map(String::from);
     }
 
     /// The account the directory fails to list records of from now on (`None`: it lists everyone's).
@@ -807,6 +817,13 @@ fn answer(req: &Request, state: &Mutex<State>, base: &str) -> Answer {
                 })
             };
             (200, vec![], json!({ "flags": s.flags.iter().map(flag).collect::<Vec<_>>() }))
+        }
+        // As the PLC directory: every DID's document names this server as its data server, or the
+        // one set_data_server named.
+        ("GET", did) if did.starts_with("/did:plc:") => {
+            let pds = s.data_server.as_deref().unwrap_or(base);
+            let service = json!({ "id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": pds });
+            (200, vec![], json!({ "id": &did[1..], "service": [service] }))
         }
         ("POST", "/oauth/revoke") => (s.revocation, vec![], json!({})),
         ("POST", "/oauth/token") => {
