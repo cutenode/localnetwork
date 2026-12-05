@@ -131,6 +131,9 @@ printed, when it's on the account you're signed in to. Each shows what Local Net
 has there and asks first; `--dry-run` stops there. Your own data server deletes it, whether or not
 the directory has it yet.
 
+[ADR 0009](adr/0009-only-counts-and-chosen-lists-are-published.md) lists every record locallibrary
+publishes and what it may hold.
+
 A set keeps up to 10 links. Publishing it at a destination (`sets publish <set> --to`) replaces the
 link that destination gave before and keeps the others; an 11th is refused before anything is
 sent. `sets edit <set> --link URL` (repeatable) replaces the whole list. Signed in, `sets publish`
@@ -180,6 +183,14 @@ A set record holds up to 500 tracks: `sets publish` refuses a longer set, so dro
 Lexicon takes, so 500 fit the 1 MB a data server takes in a record. A data server not updated
 since May 2026 takes 150 KB: about 160 fully tagged tracks with long names, or 290 with typical
 ones. The plan says when a record is bigger than that.
+
+With teal.fm plays on, a track you listen to while preparing goes to your account as a teal.fm play
+(`fm.teal.feed.play`) once you've heard half of it (all of a track under two minutes, four minutes
+at most). Only an identified track goes: one with an ISRC or a recording MusicBrainz ID, a title
+and an artist, that your profile doesn't hide. What it hides is kept in the store, so while that
+can't be read, or there's no store yet, none goes. A listen is written once, keyed by when it
+started, and nothing is backfilled. Plays are off until you turn them on (`account.teal.set` in the
+[sidecar](sidecar.md)), which asks to sign in again for permission to write them.
 
 The record types are Lexicons in the repo's [`lexicons/`](../../../lexicons/computer/localnetwork/):
 My Settings and a library's lock are locallibrary's own (`locallibrary/`), and the profile, set,

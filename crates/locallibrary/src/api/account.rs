@@ -139,6 +139,42 @@ pub fn account_check(store_root: &Path, ctx: &Ctx<'_>) -> Result<AccountInfo> {
     atmosphere::check(store_root, ctx)
 }
 
+#[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+pub struct TealPlaysRequest {
+    pub on: bool,
+}
+
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct TealPlays {
+    pub on: bool,
+    /// The scope the session lacks to write plays: sign in again asking for it
+    /// ([`atmosphere::teal::PLAY_SCOPE`]) before any is written.
+    pub missing_scope: Option<String>,
+}
+
+/// Turn teal.fm plays of what the DJ listens to while preparing on or off for the signed-in
+/// account (see [`atmosphere::teal`]).
+pub fn teal_plays_set(store_root: &Path, req: &TealPlaysRequest) -> Result<TealPlays> {
+    let missing_scope = atmosphere::teal::set_plays(store_root, req.on)?;
+    Ok(TealPlays { on: req.on, missing_scope })
+}
+
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+pub struct TealListen {
+    /// The track, as a set keeps one.
+    pub track: crate::sets::SetEntry,
+    /// When it started playing.
+    pub started: chrono::DateTime<chrono::Utc>,
+    /// How long it played, in seconds.
+    pub listened_secs: u32,
+}
+
+/// A listen in the player: written to teal.fm as a play when plays are on and it counts
+/// (`None` otherwise, or when it's there already).
+pub fn teal_listened(store_root: &Path, req: &TealListen) -> Result<Option<atmosphere::repo::Written>> {
+    atmosphere::teal::listened(store_root, &req.track, req.started, req.listened_secs)
+}
+
 /// Sign out: revoke the session and remove it from this computer.
 pub fn account_logout(store_root: &Path) -> Result<LogoutReport> {
     atmosphere::logout(store_root)

@@ -58,6 +58,7 @@ flowchart LR
     delete["sets delete"] --> gone["Deletes both from the account"]
     unpublish["playlist unpublish"] --> takendown["Deletes a shared playlist,<br/>or with --picks, your Picks"]
     bug["bug"] --> discussion["app.userinput.discussion<br/>a bug report"]
+    teal["teal.listened, with<br/>teal.fm plays on"] --> tealplay["fm.teal.feed.play<br/>keyed by when it started,<br/>identified tracks only"]
     plugin["A command running a plugin<br/>with atmosphere:write:NSID"] --> pluginrec["NSID records, each one<br/>you confirm in a terminal"]
 ```
 

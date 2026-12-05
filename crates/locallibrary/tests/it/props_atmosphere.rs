@@ -343,7 +343,7 @@ fn prop_the_client_document_allows_what_it_should(tc: TestCase) {
     let doc = direct.unwrap();
     let allowed: Vec<&str> = doc["scope"].as_str().unwrap().split(' ').collect();
     let mut expected: Vec<String> = publish_scopes();
-    expected.extend([REPORT_SCOPE.into(), atmosphere::KEYBINDS_SCOPE.into()]);
+    expected.extend([REPORT_SCOPE.into(), atmosphere::KEYBINDS_SCOPE.into(), atmosphere::teal::PLAY_SCOPE.into()]);
     expected.extend(extra.iter().cloned());
     expected.sort();
     expected.dedup();
@@ -468,6 +468,7 @@ fn account_file(tc: &TestCase) -> AccountFile {
             .map(|_| (storage(tc), tc.draw(gs::sampled_from(DIDS.to_vec())).to_string()))
             .collect(),
         indexed: tc.draw(gs::subsequences(DIDS.to_vec())).into_iter().map(String::from).collect(),
+        teal_plays: tc.draw(gs::booleans()),
     }
 }
 
