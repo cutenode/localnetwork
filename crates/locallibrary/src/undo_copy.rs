@@ -184,13 +184,7 @@ pub(crate) fn create(
     let seq = list(device)?.iter().map(|b| b.seq).max().unwrap_or(0) + 1;
     let created = Utc::now();
     let mut id = created.format("%Y%m%dT%H%M%S%.3fZ").to_string();
-    let dir = loop {
-        let d = undo_copies_dir(device).join(&id);
-        if !d.exists() {
-            break d;
-        }
-        id.push('_');
-    };
+    let dir = unused(&undo_copies_dir(device), &mut id);
     let mut files = Vec::new();
     let mut hashes = IndexMap::new();
     let keys = paths::DATABASE_FILES.iter().map(|k| k.to_string()).chain(extra.iter().cloned());
@@ -790,3 +784,18 @@ pub(crate) fn missing_audio(device: &Device, back: &Back) -> Result<Vec<String>>
 pub(crate) fn audio_without_undo_copy(device: &Device, back: &Back) -> Result<Vec<String>> {
     audio_gone(device, back, true)
 }
+
+/// The folder in `dir` for the undo copy `id`, with `_` added to `id` until no folder has that
+/// name: two undo copies taken in the same millisecond.
+fn unused(dir: &Path, id: &mut String) -> PathBuf {
+    loop {
+        let d = dir.join(&*id);
+        if !d.exists() {
+            return d;
+        }
+        id.push('_');
+    }
+}
+
+#[cfg(test)]
+mod tests;

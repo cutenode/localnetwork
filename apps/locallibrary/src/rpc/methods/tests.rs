@@ -709,3 +709,31 @@ fn prop_changes_of_every_kind_do_what_they_say(tc: TestCase) {
         }
     }
 }
+
+/// Choosing the analyzer a role is read from goes through the sidecar: one nothing offers is
+/// refused and leaves the choice as it was, one that's offered is kept, and `none` reads it from no
+/// analyzer.
+#[test]
+fn a_role_is_set_to_an_offered_analyzer_and_no_other() {
+    use locallibrary::fields::roles::{RoleField, RoleOrPart};
+    use locallibrary::fields::{Analyzer, Role};
+    let s = Sidecar::new();
+    let analyzer = Analyzer { plugin: "heard".into(), analyzer: "it".into(), version: "1".into() };
+    let key = vec![RoleField { analyzer, field: "key".into() }];
+    locallibrary::testing::roles_on_this_thread(Some([(RoleOrPart::Role(Role::Key), key)].into_iter().collect()));
+    let e = s.call("plugins.roles.set", json!({ "role": "key", "analyzer": "nope.none" })).unwrap_err();
+    assert_eq!(e.kind, "invalid", "{}", e.message);
+    assert_eq!(s.ok("plugins.roles", json!({}))[0]["set"], false);
+    s.ok("plugins.roles.set", json!({ "role": "key", "analyzer": "heard.it" }));
+    let roles = s.ok("plugins.roles", json!({}));
+    let key = &roles[0];
+    assert_eq!(
+        (&key["role"], &key["chosen"], &key["set"]),
+        (&json!("key"), &json!("heard.it"), &json!(true)),
+        "{roles}"
+    );
+    s.ok("plugins.roles.set", json!({ "role": "key", "none": true }));
+    let roles = s.ok("plugins.roles", json!({}));
+    locallibrary::testing::roles_on_this_thread(None);
+    assert_eq!(roles[0]["off"], true, "{roles}");
+}
