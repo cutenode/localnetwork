@@ -1,0 +1,23 @@
+{
+	"lexicon": 1,
+	"id": "computer.localnetwork.locallibrary.preferences",
+	"description": "One area of a DJ's private locallibrary settings, in their personal space (computer.localnetwork.space.personal), so it follows them to another computer without being published. Never holds sign-in tokens or keys. Written and read by locallibrary only.",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "any",
+			"description": "One per area, keyed by its name: driveOverrides (the My Settings that differ on a drive, by the drive's name), profile (what the profile hides, genre spellings and its other choices), plugins (each plugin's settings, by its id), accounts (Automatically Restore Access) or vault (snapshot labels and library names, which apply only where the same snapshot or library is in the vault).",
+			"record": {
+				"type": "object",
+				"required": ["values"],
+				"properties": {
+					"values": {
+						"type": "string",
+						"maxLength": 900000,
+						"description": "The area's settings as locallibrary keeps them, as JSON text (a plugin's settings can hold fractional numbers, which records can't). The format is locallibrary's and changes with it."
+					}
+				}
+			}
+		}
+	}
+}

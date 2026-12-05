@@ -91,6 +91,7 @@ flowchart TD
     plain --> teal["Turning teal.fm plays on<br/>repo:fm.teal.feed.play"]
     publish --> records["Create and replace settings, keys, profile, set,<br/>recording, Picks, shared playlist, lock.<br/>Delete set, recording, Picks, shared playlist, lock.<br/>A token for directory.requestIndex"]
     publish --> upload["Upload audio files"]
+    publish --> space["Make the personal space, read, write<br/>and delete its records. Write and delete<br/>your set drafts in a project's backstage"]
     player --> keys["Create and replace the player's keys"]
     report --> discussion["Create bug reports"]
     plugin --> written["Create and replace NSID records"]

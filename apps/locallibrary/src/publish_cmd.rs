@@ -143,8 +143,9 @@ fn not_open() -> Option<&'static str> {
 /// What allowing publishing lets locallibrary do, before the DJ is asked to.
 const ASKS: &str = "Publishing needs your permission for locallibrary to write and delete your My Settings, player \
                     keys, profile, sets, recordings, Picks, shared playlists and locks of your libraries in your \
-                    account, to upload recordings, and to ask Local Network's directory to read your account again, \
-                    and nothing else. That means signing in again.";
+                    account, to upload recordings, to ask Local Network's directory to read your account again, and \
+                    to keep your personal space and share sets with your managers before you publish them, and \
+                    nothing else. That means signing in again.";
 
 /// Sign `account` in again allowing publishing, once the DJ says so: the account the browser
 /// approved, or the outcome when they don't.

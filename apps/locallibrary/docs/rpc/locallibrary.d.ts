@@ -1658,8 +1658,9 @@ export type AccountLoginRequest = {
   scopes?: string[];
   /**
    * Also allow publishing: writing and deleting the My Settings, profile, set, recording, Picks,
-   * shared playlist and lock records in the account ([`atmosphere::PUBLISH_SCOPES`]), and
-   * uploading recordings ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.
+   * shared playlist and lock records in the account ([`atmosphere::PUBLISH_SCOPES`]),
+   * uploading recordings ([`atmosphere::UPLOAD_SCOPE`]), keeping
+   * the personal space and sharing sets with managers, and nothing else.
    */
   publish?: boolean;
 };

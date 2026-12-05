@@ -155,7 +155,7 @@ jobs:
               - 'lexicons/computer/localnetwork/locallibraryPublishing.json'
               - 'lexicons/computer/localnetwork/locallibrary/**'
               - 'lexicons/computer/localnetwork/dj/**'
-              - 'lexicons/computer/localnetwork/locallibraryPublishing.json'
+              - 'lexicons/computer/localnetwork/space/personal.json'
               - 'flags/**'
               - 'Cargo.toml'
               - 'Cargo.lock'

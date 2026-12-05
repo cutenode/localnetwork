@@ -1,0 +1,23 @@
+{
+	"lexicon": 1,
+	"id": "computer.localnetwork.locallibrary.draft",
+	"description": "A set as the DJ keeps it, in their personal space (computer.localnetwork.space.personal): the draft a computer.localnetwork.dj.set is published from, or one never published, with the notes and the sessions it was built from, which a published set never holds. Written and read by locallibrary only.",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "tid",
+			"description": "One per set, under the set's id, which is also its computer.localnetwork.dj.set's record key once it's published. Publishing copies the public fields into that record.",
+			"record": {
+				"type": "object",
+				"required": ["set"],
+				"properties": {
+					"set": {
+						"type": "string",
+						"maxLength": 900000,
+						"description": "The set as locallibrary keeps it in its vault, as JSON text (it has fractional numbers, like a track's BPM, which records can't), without what only one computer knows: where its recording is on that computer. Each track keeps the path of its file in the library (/Contents/...), which only the DJ reads here and a published set never holds. The format is locallibrary's and changes with it."
+					}
+				}
+			}
+		}
+	}
+}

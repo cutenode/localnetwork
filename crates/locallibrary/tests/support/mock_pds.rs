@@ -4,7 +4,11 @@
 //! own, numbered from 1), `deleteRecord` (a record that isn't there is deleted already, as the
 //! reference PDS answers) and `uploadBlob` (up to a limit, [`MockPds::set_blob_limit`]),
 //! `com.atproto.server.getSession`, `getServiceAuth` and token revocation the way a PDS does, and
-//! records every request it gets. [`allowed`] is what
+//! records every request it gets. It keeps spaces too, as the spaces alpha's PDS does: `com.atproto.space.getSpace`,
+//! `createSpace` (made by the account signed in), `listRecords` (a page at a time) and
+//! `applyWrites` (all of a batch or none of it), `putRecord` and `deleteRecord`, refusing a body
+//! of `applyWrites` or `putRecord` over [`SPACE_BODY_LIMIT`] as the alpha does, until [`MockPds::set_spaces`] makes it a server
+//! without them ([`MockPds::set_space_answer`] scripts one method's answer). [`allowed`] is what
 //! its sign-in would give: it doesn't sign anyone in, since that needs a browser.
 //!
 //! It also stands in for Local Network's directory and website, at the same address: HappyView's
@@ -87,6 +91,9 @@ type Answered = (u16, Value);
 /// `(repo, collection, rkey)` → (record, CID).
 type Records = IndexMap<(String, String, String), (Value, String)>;
 
+/// `(space, repo, collection, rkey)` → record.
+type SpaceRecords = IndexMap<(String, String, String, String), Value>;
+
 /// The record types the website has the directory read again (its `requestIndex`).
 const LOCALLIBRARY_COLLECTIONS: [&str; 5] = [
     "computer.localnetwork.locallibrary.settings",
@@ -125,6 +132,13 @@ struct State {
     targeted: Vec<String>,
     /// What `getFlags` answers instead: without a token, and with one.
     flags_answers: (Option<Answered>, Option<Answered>),
+    /// Whether it knows the `com.atproto.space` methods.
+    spaces_supported: bool,
+    /// What a `com.atproto.space` method answers instead, by its name.
+    space_answers: IndexMap<String, Answered>,
+    /// The spaces made here, by URI, and their policies.
+    spaces: IndexMap<String, Value>,
+    space_records: SpaceRecords,
     /// The data server its DID documents name instead of itself.
     data_server: Option<String>,
     /// The account the directory fails to list records of.
@@ -158,6 +172,10 @@ impl MockPds {
             flags: Vec::new(),
             targeted: Vec::new(),
             flags_answers: (None, None),
+            spaces_supported: true,
+            space_answers: IndexMap::new(),
+            spaces: IndexMap::new(),
+            space_records: IndexMap::new(),
             data_server: None,
             list_fails: None,
             requests: Vec::new(),
@@ -284,6 +302,52 @@ impl MockPds {
         self.state.lock().unwrap().flags_answers = (public, with_token);
     }
 
+    /// Whether it knows the `com.atproto.space` methods (it does until this says otherwise): a
+    /// server without them answers each as a method it doesn't have.
+    pub fn set_spaces(&self, supported: bool) {
+        self.state.lock().unwrap().spaces_supported = supported;
+    }
+
+    /// What `com.atproto.space.<method>` answers from now on instead of doing it, as a server
+    /// with its own idea of the method would (`None`: it does it again).
+    pub fn set_space_answer(&self, method: &str, answer: Option<Answered>) {
+        let mut s = self.state.lock().unwrap();
+        match answer {
+            Some(a) => drop(s.space_answers.insert(method.into(), a)),
+            None => drop(s.space_answers.shift_remove(method)),
+        }
+    }
+
+    /// The spaces made here, by URI, with their policies.
+    pub fn spaces(&self) -> IndexMap<String, Value> {
+        self.state.lock().unwrap().spaces.clone()
+    }
+
+    /// The record `collection/rkey` of `repo`'s repo in `space`.
+    pub fn space_record(&self, space: &str, repo: &str, collection: &str, rkey: &str) -> Option<Value> {
+        let id = (space.to_string(), repo.to_string(), collection.to_string(), rkey.to_string());
+        self.state.lock().unwrap().space_records.get(&id).cloned()
+    }
+
+    /// Every record of `collection` in `repo`'s repo in `space`, by record key.
+    pub fn space_records(&self, space: &str, repo: &str, collection: &str) -> IndexMap<String, Value> {
+        let s = self.state.lock().unwrap();
+        let mine = s.space_records.iter().filter(|((sp, r, c, _), _)| sp == space && r == repo && c == collection);
+        mine.map(|((.., rkey), v)| (rkey.clone(), v.clone())).collect()
+    }
+
+    /// Write (or with `None`, delete) a record in a space as another computer would, making the
+    /// space if it isn't there.
+    pub fn put_space_record(&self, space: &str, repo: &str, collection: &str, rkey: &str, record: Option<Value>) {
+        let mut s = self.state.lock().unwrap();
+        s.spaces.entry(space.to_string()).or_insert_with(|| json!({ "$type": "com.atproto.personalspace.policy" }));
+        let id = (space.to_string(), repo.to_string(), collection.to_string(), rkey.to_string());
+        match record {
+            Some(r) => drop(s.space_records.insert(id, r)),
+            None => drop(s.space_records.shift_remove(&id)),
+        }
+    }
+
     /// Whether the directory finishes reading an account again within `requestIndex` (it does
     /// until this says otherwise; otherwise it answers before reading anything).
     pub fn set_index_finishes(&self, finishes: bool) {
@@ -387,7 +451,12 @@ fn permission_set(nsid: &str) -> Vec<String> {
         if p["resource"] == "rpc" {
             return rpc_scope(p);
         }
-        assert_eq!(p["resource"], "repo", "the mock only gives repo and rpc permissions");
+        // A server gives a `space:` scope for it, which locallibrary drops from the token answer
+        // before jacquard reads it (`net`'s `readable_scopes`), so a session never holds one.
+        if p["resource"] == "space" {
+            return None;
+        }
+        assert_eq!(p["resource"], "repo", "the mock only gives repo, rpc and space permissions");
         if p.as_object()?.keys().any(|k| !["type", "resource", "collection", "action"].contains(&k.as_str())) {
             return None;
         }
@@ -602,8 +671,110 @@ fn service_claims(req: &Request, base: &str, lxm: &str) -> Option<Value> {
         .filter(|c| c["aud"] == audience.as_str() && c["lxm"] == lxm)
 }
 
+/// The most bytes the spaces alpha's PDS reads of an `applyWrites` or `putRecord` request
+/// (`jsonLimit` in its `com/atproto/space/applyWrites.js` and `putRecord.js`).
+pub const SPACE_BODY_LIMIT: usize = 1_000_000;
+
+/// A `com.atproto.space` method's answer, as the spaces alpha's PDS gives it.
+fn space_answer(req: &Request, s: &mut State, method: &str) -> Answer {
+    if let Some(refused) = refused(req, s) {
+        return refused;
+    }
+    if matches!(method, "applyWrites" | "putRecord") && req.body.len() > SPACE_BODY_LIMIT {
+        let message = format!("request entity too large: {} bytes", req.body.len());
+        return (413, vec![], json!({ "error": "PayloadTooLarge", "message": message }));
+    }
+    if !s.spaces_supported {
+        return (501, vec![], json!({ "error": "MethodNotImplemented", "message": "Method Not Implemented" }));
+    }
+    if let Some((status, answer)) = s.space_answers.get(method) {
+        return (*status, vec![], answer.clone());
+    }
+    let body = req.json();
+    let field = |k: &str| match req.method.as_str() {
+        "GET" => req.query.get(k).cloned().unwrap_or_default(),
+        _ => body[k].as_str().unwrap_or_default().to_string(),
+    };
+    let not_found = (400, vec![], json!({ "error": "SpaceNotFound", "message": "Space not found" }));
+    let space = field("space");
+    match method {
+        "getSpace" => match s.spaces.get(&space) {
+            Some(policy) => (200, vec![], json!({ "space": space, "policy": policy })),
+            None => not_found,
+        },
+        "createSpace" => {
+            let did = s.account.as_ref().map_or(TESTS_ACCOUNT.to_string(), |(did, _)| did.clone());
+            let uri = format!("at:space/{did}/{}/{}", field("spaceType"), field("skey"));
+            if s.spaces.contains_key(&uri) {
+                return (400, vec![], json!({ "error": "SpaceAlreadyExists", "message": "Space already exists" }));
+            }
+            s.spaces.insert(uri.clone(), body["policy"].clone());
+            (200, vec![], json!({ "space": uri }))
+        }
+        "listRecords" => {
+            if !s.spaces.contains_key(&space) {
+                return not_found;
+            }
+            let (repo, collection) = (field("repo"), field("collection"));
+            let limit: usize = field("limit").parse().unwrap_or(50);
+            let from: usize = field("cursor").parse().unwrap_or(0);
+            let all: Vec<Value> = s
+                .space_records
+                .iter()
+                .filter(|((sp, r, c, _), _)| *sp == space && *r == repo && *c == collection)
+                .map(|((.., rkey), value)| json!({ "collection": collection, "rkey": rkey, "cid": cid(value), "value": value }))
+                .collect();
+            let page: Vec<Value> = all.iter().skip(from).take(limit).cloned().collect();
+            let more = from + page.len() < all.len();
+            match more {
+                true => (200, vec![], json!({ "records": page, "cursor": (from + page.len()).to_string() })),
+                false => (200, vec![], json!({ "records": page })),
+            }
+        }
+        "applyWrites" => {
+            if !s.spaces.contains_key(&space) {
+                return not_found;
+            }
+            let repo = field("repo");
+            let mut records = s.space_records.clone();
+            for w in body["writes"].as_array().into_iter().flatten() {
+                let id = (
+                    space.clone(),
+                    repo.clone(),
+                    w["collection"].as_str().unwrap_or_default().to_string(),
+                    w["rkey"].as_str().unwrap_or_default().to_string(),
+                );
+                let there = records.contains_key(&id);
+                match w["$type"].as_str().unwrap_or_default().rsplit('#').next() {
+                    Some("create") if there => return (400, vec![], json!({ "error": "RecordAlreadyExists" })),
+                    Some("update" | "delete") if !there => return (400, vec![], json!({ "error": "RecordNotFound" })),
+                    Some("delete") => drop(records.shift_remove(&id)),
+                    _ => drop(records.insert(id, w["value"].clone())),
+                }
+            }
+            s.space_records = records;
+            (200, vec![], json!({ "results": [] }))
+        }
+        "putRecord" | "deleteRecord" => {
+            if !s.spaces.contains_key(&space) {
+                return not_found;
+            }
+            let id = (space, field("repo"), field("collection"), field("rkey"));
+            match method {
+                "putRecord" => drop(s.space_records.insert(id, body["record"].clone())),
+                _ => drop(s.space_records.shift_remove(&id)),
+            }
+            (200, vec![], json!({}))
+        }
+        other => (404, vec![], json!({ "error": "NotFound", "message": format!("no com.atproto.space.{other}") })),
+    }
+}
+
 fn answer(req: &Request, state: &Mutex<State>, base: &str) -> Answer {
     let mut s = state.lock().unwrap();
+    if let Some(method) = req.path.strip_prefix("/xrpc/com.atproto.space.") {
+        return space_answer(req, &mut s, method);
+    }
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/xrpc/com.atproto.repo.getRecord") => {
             let q = |k: &str| req.query.get(k).cloned().unwrap_or_default();

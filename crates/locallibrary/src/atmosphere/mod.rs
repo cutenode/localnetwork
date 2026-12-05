@@ -24,6 +24,8 @@
 //!   ([`PUBLISH_SET`] includes them), and uploading a set's recording, which needs
 //!   [`UPLOAD_SCOPE`]. The player's sign-in asks only to publish its keys ([`player_scopes`]).
 //!   Reading anyone's needs no session, and goes through Local Network's directory ([`directory`]).
+//! * The DJ's personal space ([`personal_space`]), on their data server, which publishing's
+//!   permission set grants too.
 //! * Bug reports ([`bug_report`]), posted from the account to userinput.app, which need
 //!   [`REPORT_SCOPE`].
 //! * Asking Local Network's website about feature flags ([`flags`]), which targeting them at an
@@ -38,6 +40,7 @@ pub mod flags;
 mod identity;
 pub mod lexicon;
 mod net;
+pub mod personal_space;
 pub mod publishing;
 pub mod repo;
 pub mod store;

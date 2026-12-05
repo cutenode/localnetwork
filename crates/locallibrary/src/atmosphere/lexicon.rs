@@ -7,7 +7,9 @@
 //! [`PROFILE`] (the public profile, one per account), [`SET`] (a set, one per set), [`RECORDING`]
 //! (a set's recording), [`PICKS`] (the DJ's Picks, one per account) and [`PLAYLIST`] (a playlist
 //! the DJ shares) are shared by Local Network's tools, under the authority
-//! `dj.localnetwork.computer`, with the definitions they share in [`DEFS`]. The documents others
+//! `dj.localnetwork.computer`, with the definitions they share in [`DEFS`].
+//! [`DRAFT`], [`PREFERENCES`], [`HISTORY`], [`SPACE_PLAYLIST`] and [`PREP`] are never published: they're kept in the DJ's personal
+//! space ([`PERSONAL_SPACE`], see `crate::personal_space`), which only the DJ reads. The documents others
 //! maintain come from the network ([`network`]): [`ADDRESS`], Lexicon Community's, where a set was
 //! played; [`DISCUSSION`], userinput.app's record type, which a bug report is; and [`STRONG_REF`]
 //! (a record's at:// URI and CID), which both use.
@@ -52,6 +54,26 @@ pub const RECORDING: &str = "computer.localnetwork.dj.recording";
 pub const PICKS: &str = "computer.localnetwork.dj.picks";
 /// A playlist the DJ shares (record key: a hash of its path, [`crate::publish::lists::playlist_key`]).
 pub const PLAYLIST: &str = "computer.localnetwork.dj.playlist";
+/// The person's own space, which Local Network's apps share (locallibrary keeps its records there):
+/// a space type, one per account (key `self`), under the DJ's own DID. Not a record type.
+pub const PERSONAL_SPACE: &str = "computer.localnetwork.space.personal";
+/// A set as the DJ keeps it, notes and all, in the personal space (record key: the set's id).
+pub const DRAFT: &str = "computer.localnetwork.locallibrary.draft";
+/// One area of the DJ's private settings, in the personal space (record key: the area's name).
+pub const PREFERENCES: &str = "computer.localnetwork.locallibrary.preferences";
+/// One History, in the personal space (record key: its fingerprint).
+pub const HISTORY: &str = "computer.localnetwork.locallibrary.history";
+/// One playlist, in the personal space (record key: a hash of its path). [`PLAYLIST`] is one the
+/// DJ shares.
+pub const SPACE_PLAYLIST: &str = "computer.localnetwork.locallibrary.playlist";
+/// A library's tracks' prep, batched, in the personal space (record key: `lib.<library>.<batch>`).
+pub const PREP: &str = "computer.localnetwork.locallibrary.prep";
+/// A project's backstage: a space under Local Network's root account, keyed by the project's
+/// record key, that every current manager reads and writes. Not a record type.
+pub const BACKSTAGE: &str = "computer.localnetwork.space.backstage";
+/// A set the DJ shared with their managers before publishing it, in the DJ's repo in their
+/// project's backstage (record key: the set's id).
+pub const SET_DRAFT: &str = "computer.localnetwork.dj.setDraft";
 /// What [`PROFILE`] and [`SET`] share (tracks, keys, partners, shares, counts). Not a record type.
 pub const DEFS: &str = "computer.localnetwork.dj.defs";
 /// A street address, from Lexicon Community: where a set was played. Not a record type.
@@ -65,11 +87,14 @@ pub const STRONG_REF: &str = "com.atproto.repo.strongRef";
 /// Every record type locallibrary publishes.
 pub const COLLECTIONS: [&str; 8] = [SETTINGS, LOCK, PROFILE, SET, RECORDING, PICKS, PLAYLIST, KEYBINDS];
 
+/// Every record type locallibrary keeps in the personal space.
+pub const PERSONAL_SPACE_COLLECTIONS: [&str; 5] = [DRAFT, PREFERENCES, HISTORY, SPACE_PLAYLIST, PREP];
+
 pub mod network;
 
 /// The Lexicon documents locallibrary writes records of, by NSID, and the ones they share. Other
 /// authorities' come from the network ([`network::NETWORK`]).
-pub const DOCUMENTS: [(&str, &str); 9] = [
+pub const DOCUMENTS: [(&str, &str); 15] = [
     (SETTINGS, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/settings.json")),
     (KEYBINDS, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/keybinds.json")),
     (LOCK, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/lock.json")),
@@ -78,6 +103,12 @@ pub const DOCUMENTS: [(&str, &str); 9] = [
     (RECORDING, include_str!("../../../../lexicons/computer/localnetwork/dj/recording.json")),
     (PICKS, include_str!("../../../../lexicons/computer/localnetwork/dj/picks.json")),
     (PLAYLIST, include_str!("../../../../lexicons/computer/localnetwork/dj/playlist.json")),
+    (DRAFT, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/draft.json")),
+    (PREFERENCES, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/preferences.json")),
+    (HISTORY, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/history.json")),
+    (SPACE_PLAYLIST, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/playlist.json")),
+    (PREP, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/prep.json")),
+    (SET_DRAFT, include_str!("../../../../lexicons/computer/localnetwork/dj/setDraft.json")),
     (DEFS, include_str!("../../../../lexicons/computer/localnetwork/dj/defs.json")),
 ];
 
