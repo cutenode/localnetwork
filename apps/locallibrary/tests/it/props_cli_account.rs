@@ -284,7 +284,7 @@ fn publish_plan_is_printed(p: &Value, what: &str, out: &str, said: &str) {
                     .unwrap_or_else(|| panic!("{said}"));
                 match t["unidentified"] == true {
                     true => assert!(line.ends_with("ID - ID"), "{line:?}"),
-                    false => assert!(line.contains(t["title"].as_str().unwrap()), "{line:?}: {t}"),
+                    false => assert!(line.contains(t["trackName"].as_str().unwrap()), "{line:?}: {t}"),
                 }
             }
             for (field, title) in [("title", "Title"), ("venue", "Venue"), ("date", "Date")] {

@@ -48,7 +48,7 @@ local function normalize(name)
 	return (name:lower():gsub('%s+', ' '):match('^ ?(.-) ?$'))
 end
 
--- A MusicBrainz ID as a bare lowercase UUID. Writers send `mbid:<uuid>` or the bare UUID (teal.fm's form), and
+-- A MusicBrainz ID as a bare lowercase UUID. Writers send `mbid:<uuid>` (teal.fm's form) or the bare UUID, and
 -- both have to count as one recording or artist.
 local function mbid(value)
 	value = text(value)
@@ -150,7 +150,7 @@ end
 -- credited for.
 local function track(value)
 	if type(value) ~= 'table' or value.unidentified == true then return nil end
-	local title = text(value.title, 3000)
+	local title = text(value.trackName, 3000)
 	local key = title and normalize(title)
 	if not key or key == '' or PLACEHOLDER[key] then return nil end
 	local credit = text(value.artist, 3000)

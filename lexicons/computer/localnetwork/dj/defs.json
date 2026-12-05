@@ -5,9 +5,25 @@
 	"defs": {
 		"track": {
 			"type": "object",
-			"description": "One track: named (a title, usually an artist), or unidentified. isrc, recordingMbId, releaseName, releaseMbId and artists are named and shaped as in teal.fm's records, so readers can map them.",
+			"description": "One track: named (a trackName, usually an artist), or unidentified. trackName, trackDiscriminant, duration, isrc, recordingMbId, releaseName, releaseMbId and artists are named and shaped as in teal.fm's plays, so readers can map them.",
 			"properties": {
-				"title": { "type": "string", "maxLength": 3000, "maxGraphemes": 300 },
+				"trackName": { "type": "string", "maxLength": 3000, "maxGraphemes": 300 },
+				"trackKey": {
+					"type": "string",
+					"maxLength": 4096,
+					"description": "The key the track is known by across sets and other apps' plays, so readers can group them: mbid:<uuid> for its recording's MusicBrainz ID, else isrc:<ISRC>, else name: with its artists (normalized, sorted, a comma apart), title and discriminant, a newline apart."
+				},
+				"trackDiscriminant": {
+					"type": "string",
+					"maxLength": 1280,
+					"maxGraphemes": 128,
+					"description": "What tells this version of the track apart from others of the same name, like Extended Mix or a remixer's name."
+				},
+				"duration": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "How long the track is, in seconds."
+				},
 				"artist": {
 					"type": "string",
 					"maxLength": 3000,
@@ -35,12 +51,14 @@
 				"recordingMbId": {
 					"type": "string",
 					"maxLength": 64,
-					"description": "The MusicBrainz recording ID: a lowercase, hyphenated UUID, as teal.fm writes it. Early records may have it as mbid:<uuid>."
+					"format": "uri",
+					"description": "The MusicBrainz recording ID as teal.fm writes it: mbid:<uuid>, with the UUID lowercase and hyphenated."
 				},
 				"releaseMbId": {
 					"type": "string",
 					"maxLength": 64,
-					"description": "The MusicBrainz release ID: a lowercase, hyphenated UUID, as teal.fm writes it. Early records may have it as mbid:<uuid>."
+					"format": "uri",
+					"description": "The MusicBrainz release ID as teal.fm writes it: mbid:<uuid>, with the UUID lowercase and hyphenated."
 				},
 				"bpmCentis": {
 					"type": "integer",
@@ -76,7 +94,8 @@
 				"artistMbId": {
 					"type": "string",
 					"maxLength": 64,
-					"description": "The MusicBrainz artist ID: a lowercase, hyphenated UUID, as teal.fm writes it. Early records may have it as mbid:<uuid>."
+					"format": "uri",
+					"description": "The MusicBrainz artist ID as teal.fm writes it: mbid:<uuid>, with the UUID lowercase and hyphenated."
 				}
 			}
 		},

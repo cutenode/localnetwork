@@ -32,7 +32,9 @@ use locallibrary::profile::{
 };
 use locallibrary::progress::Ctx;
 use locallibrary::publish;
-use locallibrary::sets::{EntryOrigin, MusicBrainzIds, Partner, Recording, Set, SetBook, SetEntry};
+use locallibrary::sets::{
+    EntryOrigin, LINK_LIMIT, MusicBrainzIds, Partner, Recording, Set, SetBook, SetEntry, SetLink,
+};
 use locallibrary::settings::{self, Category, SCHEMA, SettingDef};
 use locallibrary::store::Store;
 use loclib_plugin::StrongRef;
@@ -434,6 +436,7 @@ fn entry(tc: &TestCase, i: usize, may_break: bool) -> (SetEntry, Option<&'static
     ));
     let e = SetEntry {
         title,
+        mix_name: tc.draw(gs::sampled_from(vec![String::new(), " Extended Mix ".into(), "m".repeat(129)])),
         artist: tc.draw(hegel::one_of!(
             gs::sampled_from(vec!["", "Bicep", "Four Tet", "Overmono"]).map(String::from),
             gs::text().max_size(10)
@@ -507,19 +510,26 @@ fn set(tc: &TestCase, may_break: bool) -> (Set, Vec<Named>, Vec<&'static str>) {
     if breaks("the partners") {
         with.extend((0..21).map(|i| Partner { name: format!("P{i}"), did: None }));
     }
-    let link = if breaks("the link") {
-        Some("mixcloud dot com".to_string())
+    let uris: Vec<String> = if breaks("a link") {
+        vec!["mixcloud dot com".to_string()]
     } else {
-        tc.draw(gs::optional(
-            gs::from_regex("[a-z0-9-]{1,12}").fullmatch(true).map(|s| format!("https://www.mixcloud.com/dj/{s}/")),
-        ))
+        let uri =
+            gs::from_regex("[a-z0-9-]{1,12}").fullmatch(true).map(|s| format!("https://www.mixcloud.com/dj/{s}/"));
+        tc.draw(gs::vecs(uri).max_size(LINK_LIMIT).unique(true))
     };
-    // The link's name goes out only with the link.
-    let link_name = if link.is_some() && breaks("the link's name") {
-        Some("n".repeat(65))
-    } else {
-        tc.draw(gs::optional(gs::text().max_size(64)))
-    };
+    let broken_name = !uris.is_empty() && breaks("a link's name");
+    let links: Vec<SetLink> = uris
+        .into_iter()
+        .enumerate()
+        .map(|(i, uri)| {
+            let name = if broken_name && i == 0 {
+                Some("n".repeat(65))
+            } else {
+                tc.draw(gs::optional(gs::text().max_size(64)))
+            };
+            SetLink { uri, name, from: tc.draw(gs::optional(gs::just("mixcloud:mix".to_string()))) }
+        })
+        .collect();
     let recording_record = if breaks("the recording's record") {
         Some(tc.draw(gs::sampled_from(vec![
             StrongRef { uri: "https://plyr.fm/track/1".into(), cid: CID.into() },
@@ -552,8 +562,7 @@ fn set(tc: &TestCase, may_break: bool) -> (Set, Vec<Named>, Vec<&'static str>) {
         country,
         event,
         with,
-        link,
-        link_name,
+        links,
         recording_record,
         recording: tc.draw(gs::booleans()).then(|| Recording {
             path: format!("/Users/dj/{PRIVATE}-REC.wav").into(),
@@ -602,11 +611,15 @@ fn assert_set_record(r: &Value, set: &Set, names: &[Named], hidden: &BTreeSet<us
         })
         .collect();
     assert_eq!(r.get("playedWith"), (!with.is_empty()).then(|| json!(with)).as_ref());
-    let link = |uri| match trimmed(&set.link_name) {
-        Some(name) => json!([{ "uri": uri, "name": name }]),
-        None => json!([{ "uri": uri }]),
-    };
-    assert_eq!(r.get("links"), trimmed(&set.link).map(link).as_ref());
+    let links: Vec<Value> = set
+        .links
+        .iter()
+        .map(|l| match trimmed(&l.name) {
+            Some(name) => json!({ "uri": l.uri.trim(), "name": name }),
+            None => json!({ "uri": l.uri.trim() }),
+        })
+        .collect();
+    assert_eq!(r.get("links"), (!links.is_empty()).then(|| json!(links)).as_ref());
     assert_eq!(
         r.get("recording"),
         set.recording_record.as_ref().map(|rec| json!({ "uri": rec.uri, "cid": rec.cid })).as_ref()
@@ -631,14 +644,20 @@ fn assert_set_record(r: &Value, set: &Set, names: &[Named], hidden: &BTreeSet<us
             continue;
         }
         let text = |s: &str| Some(s.trim()).filter(|s| !s.is_empty()).map(Value::from);
-        assert_eq!(t.get("title").cloned(), text(&e.title), "track {}", i + 1);
+        assert_eq!(t.get("trackName").cloned(), text(&e.title), "track {}", i + 1);
+        // The key it's known by everywhere, so readers group it with the same track in other sets.
+        let track_key = e.track_key().filter(|k| k.len() <= 4096);
+        assert_eq!(t.get("trackKey").and_then(Value::as_str), track_key.as_deref(), "track {}", i + 1);
+        let discriminant = text(&e.mix_name).filter(|d| d.as_str().is_some_and(|d| d.chars().count() <= 128));
+        assert_eq!(t.get("trackDiscriminant").cloned(), discriminant);
+        assert_eq!(t.get("duration").cloned(), (e.duration_secs > 0).then(|| e.duration_secs.into()));
         assert_eq!(t.get("artist").cloned(), text(&e.artist));
         assert_eq!(t.get("isrc").and_then(Value::as_str), *isrc);
         assert_eq!(t.get("key").and_then(Value::as_str), *key);
         assert_eq!(t.get("startSeconds"), start.as_ref());
         let release = text(&e.album).filter(|a| a.as_str().is_some_and(|a| a.chars().count() <= 256));
         assert_eq!(t.get("releaseName").cloned(), release);
-        let mbid = |id: Option<Uuid>| id.map(|id| Value::from(id.to_string()));
+        let mbid = |id: Option<Uuid>| id.map(|id| Value::from(format!("mbid:{id}")));
         assert_eq!(t.get("recordingMbId").cloned(), mbid(e.musicbrainz.recording));
         assert_eq!(t.get("releaseMbId").cloned(), mbid(e.musicbrainz.release));
         // Artists one by one, as the profile counts them, when the credit names more than one or
@@ -656,7 +675,7 @@ fn assert_set_record(r: &Value, set: &Set, names: &[Named], hidden: &BTreeSet<us
                     .iter()
                     .enumerate()
                     .map(|(i, n)| match paired {
-                        true => json!({ "artistName": n, "artistMbId": ids[i].to_string() }),
+                        true => json!({ "artistName": n, "artistMbId": format!("mbid:{}", ids[i]) }),
                         false => json!({ "artistName": n }),
                     })
                     .collect();
@@ -751,7 +770,7 @@ fn prop_the_lexicon_check_refuses_each_break_and_takes_each_allowed_change(tc: T
                 ("unidentified", json!("yes"), "should be true or false"),
                 ("key", json!("10AB"), "is 4 bytes long"),
                 ("isrc", json!("GB"), "is 2 bytes long"),
-                ("title", json!(["Glue"]), "should be text"),
+                ("trackName", json!(["Glue"]), "should be text"),
             ]));
             r["tracks"][i][field] = value;
             Some(format!("tracks[{i}].{field} {why}"))
@@ -795,10 +814,12 @@ fn prop_the_lexicon_check_refuses_each_break_and_takes_each_allowed_change(tc: T
             None
         }
         15 if n > 0 => {
-            // As locallibrary writes it, or as early records have it.
-            let prefix = tc.draw(gs::sampled_from(vec!["", "mbid:"]));
-            r["tracks"][track()]["recordingMbId"] = format!("{prefix}c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b").into();
-            None
+            // As locallibrary and teal.fm write it; a bare UUID isn't the URI the Lexicon takes.
+            let i = track();
+            let bare = tc.draw(gs::booleans());
+            let prefix = if bare { "" } else { "mbid:" };
+            r["tracks"][i]["recordingMbId"] = format!("{prefix}c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b").into();
+            bare.then(|| format!("tracks[{i}].recordingMbId isn't a URI"))
         }
         16 if n > 0 => {
             let i = track();
