@@ -90,7 +90,8 @@ pub struct ImportSessionLog {
     /// A Beat Link Trigger Playlist Writer CSV.
     pub file: PathBuf,
     /// The drive whose library the log's tracks are looked up in. Default: the only mounted
-    /// rekordbox drive (with none mounted, the log is kept as it is).
+    /// rekordbox drive, or the newest drive of the one library plugged in (with none, the log is
+    /// kept as it is).
     #[serde(default)]
     pub drive: Option<String>,
     /// Default: the file's name.

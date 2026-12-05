@@ -179,7 +179,7 @@ its drives.
 | `locallibrary plays export [<drive>] <LIST> -o FILE` | Write a history as text, CSV or M3U8 |
 | `locallibrary plays export [<drive>] <LIST> --format FORMAT -o PATH [--option KEY=VALUE]... [--dry-run]` | A history in a format a plugin adds for a library, see [Plugins](plugins.md#export-formats). `traktor`, `serato` and `engine` need `--option include_history=true` (it goes as a playlist); `rekordbox` takes none |
 | `locallibrary plays import FILE.csv [--drive D] [--name N]` | Keep a log from Beat Link Trigger's Playlist Writer as a history, with the time each track played |
-| `locallibrary plays stats <library\|drive\|snapshot:ID> [--since SNAPSHOT\|DATE]` | Most played, never played, and what was played since a snapshot or a date |
+| `locallibrary plays stats [<library\|drive\|snapshot:ID>] [--since SNAPSHOT\|DATE]` | Most played, never played, and what was played since a snapshot or a date |
 | `locallibrary sets [list] [--venue V] [--kind K] [--since D] [--until D]` | Your sets, newest first, see [Sets](sets.md#sets) |
 | `locallibrary sets suggest [--dismiss SESSION]` | The sets your histories suggest, each with the command that declares it |
 | `locallibrary sets new\|show\|edit\|delete ...` | Declare a set from histories or a recording, show it, change its details and tracklist, delete it (and its record and recording's on your Atmosphere account when they're published) |

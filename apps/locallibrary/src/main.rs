@@ -169,7 +169,7 @@ pub struct Cli {
     overwrite_archive: bool,
     /// When to colour the output (NO_COLOR also turns it off). Before the command: `track set
     /// --color` is a track's colour
-    #[arg(long, value_enum, value_name = "WHEN", default_value_t = output::ColorWhen::Auto, help_heading = GLOBAL)]
+    #[arg(long, alias = "colour", value_enum, value_name = "WHEN", default_value_t = output::ColorWhen::Auto, help_heading = GLOBAL)]
     color: output::ColorWhen,
     /// Plain ASCII symbols (v x * -> ...) instead of ✓ ✗ ★ →; the default when the locale isn't UTF-8
     #[arg(long, global = true, help_heading = GLOBAL)]
@@ -408,8 +408,8 @@ locallibrary pack Home /Volumes/TONIGHT --playlist Friday --transcode --players 
     },
     /// Build OneLibrary (CDJ-3000X, OPUS-QUAD, XDJ-AZ...) from export.pdb, or the reverse
     Convert {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// Database to build
         #[arg(long, value_enum)]
         to: ConvertArg,
@@ -911,10 +911,10 @@ enum ArtCommand {
         drive: Option<String>,
     },
     /// Set artwork for tracks in a library (image file, or an audio file with embedded art)
-    #[command(after_help = FILTER_HELP)]
+    #[command(after_help = FILTER_HELP, allow_missing_positional = true)]
     Set {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// An image, or an audio file whose embedded art to use
         image: PathBuf,
         #[command(flatten)]
@@ -1365,7 +1365,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
         Command::Playlist(a) => return edit_cmd::playlist(a, &cli.store, out, &ctx),
         Command::Track(a) => return edit_cmd::track(a, &cli.store, out, &ctx),
         Command::Smart(a) => return edit_cmd::smart(a, &cli.store, out, &ctx),
-        Command::Edits(a) => return edit_cmd::edits(a, out, &ctx),
+        Command::Edits(a) => return edit_cmd::edits(a, &cli.store, out, &ctx),
         Command::Pack {
             source,
             target,
@@ -1452,6 +1452,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
                 ConvertArg::Onelibrary => locallibrary::convert::Target::OneLibrary,
                 ConvertArg::DeviceLibrary => locallibrary::convert::Target::DeviceLibrary,
             };
+            let drive = jobs_cmd::drive_or_default(drive, &cli.store, "convert")?;
             let req = api::ConvertRequest { drive, options: locallibrary::convert::ConvertOptions { to, replace } };
             let plan = api::convert_plan(&req, &ctx)?;
             if plan.noop {
@@ -1467,7 +1468,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
             let report = plan.apply(None, &ctx)?;
             return Ok(out.applied(&plan, &report, Outcome::Applied, || render::convert_report(&report, &req.drive)));
         }
-        Command::Tags(args) => return tags_cmd::run(args, out, &ctx),
+        Command::Tags(args) => return tags_cmd::run(args, &cli.store, out, &ctx),
         Command::Pull { drive, library, new_library, message, label, force } => match drive {
             Some(drive) if !matches!(api::library_clones(&drive), Ok(Some(_))) => {
                 let req = api::PullRequest { drive, library, new_library, message, label, force };
@@ -1591,7 +1592,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
         }
         Command::Settings(a) => return settings(a, &cli.store, out, &ctx),
         Command::Art(a) => return art(a, &cli.store, out, &ctx),
-        Command::Cues(args) => return cues_cmd::run(args, out, &ctx),
+        Command::Cues(args) => return cues_cmd::run(args, &cli.store, out, &ctx),
         Command::Undo { drive, list: true, .. } => {
             // One drive's list holds no art, so it needs no store.
             let store = drive.is_none().then(|| restore_cmd::readable_store(&cli.store)).flatten();
@@ -2030,6 +2031,7 @@ fn art(args: ArtArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) 
             return Ok(outcome.exit());
         }
         ArtCommand::Set { drive, image, select, dry_run } => {
+            let drive = jobs_cmd::drive_or_default(drive, store_path, "set artwork on")?;
             let req = api::SetArtwork { drive, image, tracks: select.selector() };
             return edit_cmd::confirm_and_apply(&req.drive, api::artwork_set_plan(&req, ctx)?, dry_run, out, ctx);
         }

@@ -22,7 +22,7 @@ use crate::plugins::{self, params::cell};
 /// `analyze`.
 #[derive(Args)]
 pub struct AnalyzeArgs {
-    #[arg(help = crate::ONE_DRIVE_HELP)]
+    #[arg(help = crate::ONE_LIBRARY_HELP)]
     drive: Option<String>,
     /// Only this plugin's analyzers
     #[arg(long)]

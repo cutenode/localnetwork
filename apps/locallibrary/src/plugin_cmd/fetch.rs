@@ -20,8 +20,7 @@ use crate::plugins::{self, CHOOSE};
 /// What `art fetch` and `track fetch` take.
 #[derive(Args)]
 pub struct FetchArgs {
-    /// A library's name, or a drive's mount path, name or id prefix [default: the only mounted
-    /// rekordbox drive, or the one library plugged in]
+    #[arg(help = crate::ONE_LIBRARY_HELP)]
     drive: Option<String>,
     /// Only this plugin's providers, or this provider (PLUGIN or PLUGIN.PROVIDER)
     #[arg(long, value_name = "PROVIDER")]

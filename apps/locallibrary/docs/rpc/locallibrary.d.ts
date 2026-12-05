@@ -1933,7 +1933,7 @@ export type NewSet = {
   report?: string | null;
   /**
    * The drive whose library a recording is matched against (default: the only mounted
-   * rekordbox drive).
+   * rekordbox drive, or the newest drive of the one library plugged in).
    */
   drive?: string | null;
 };
@@ -1983,7 +1983,7 @@ export type EditSet = {
   report?: string | null;
   /**
    * The drive inserted tracks are looked up on and a recording is matched against (default:
-   * the only mounted rekordbox drive).
+   * the only mounted rekordbox drive, or the newest drive of the one library plugged in).
    */
   drive?: string | null;
   /** Positions to publish without naming the track. */
@@ -2009,7 +2009,10 @@ export type Insert = {
 export type SetExport = {
   set: string;
   format: SetFormat;
-  /** For `m3u8`: the drive the tracks are on (default: the only mounted rekordbox drive). */
+  /**
+   * For `m3u8`: the drive the tracks are on (default: the only mounted rekordbox drive, or the
+   * newest drive of the one library plugged in).
+   */
   drive?: string | null;
   /**
    * Write it to this file (otherwise it's answered as `text`). An M3U8's paths are relative
@@ -2084,7 +2087,8 @@ export type ImportSessionLog = {
   file: string;
   /**
    * The drive whose library the log's tracks are looked up in. Default: the only mounted
-   * rekordbox drive (with none mounted, the log is kept as it is).
+   * rekordbox drive, or the newest drive of the one library plugged in (with none, the log is
+   * kept as it is).
    */
   drive?: string | null;
   /** Default: the file's name. */
@@ -2092,7 +2096,7 @@ export type ImportSessionLog = {
 };
 
 export type IndexMixLibrary = {
-  /** Default: the only mounted rekordbox drive. */
+  /** Default: the only mounted rekordbox drive, or the newest drive of the one library plugged in. */
   drive?: string | null;
 };
 
@@ -2364,7 +2368,10 @@ export type ProvisionRequest = {
   target: string;
   /** A drive to copy the library from [default: push the library's latest snapshot]. */
   like?: string | null;
-  /** The library to push (without `like`) [default: the only library]. */
+  /**
+   * The library to push (without `like`) [default: the one library plugged in, else the only one
+   * in the store].
+   */
   library?: string | null;
   /** locallibrary name for the new drive. */
   name?: string | null;
@@ -2395,7 +2402,10 @@ export type ProvisionApply = {
   target: string;
   /** A drive to copy the library from [default: push the library's latest snapshot]. */
   like?: string | null;
-  /** The library to push (without `like`) [default: the only library]. */
+  /**
+   * The library to push (without `like`) [default: the one library plugged in, else the only one
+   * in the store].
+   */
   library?: string | null;
   /** locallibrary name for the new drive. */
   name?: string | null;

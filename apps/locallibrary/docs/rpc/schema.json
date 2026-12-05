@@ -10786,7 +10786,7 @@
             "string",
             "null"
           ],
-          "description": "The drive whose library a recording is matched against (default: the only mounted\nrekordbox drive).",
+          "description": "The drive whose library a recording is matched against (default: the only mounted\nrekordbox drive, or the newest drive of the one library plugged in).",
           "default": null
         }
       },
@@ -10932,7 +10932,7 @@
             "string",
             "null"
           ],
-          "description": "The drive inserted tracks are looked up on and a recording is matched against (default:\nthe only mounted rekordbox drive).",
+          "description": "The drive inserted tracks are looked up on and a recording is matched against (default:\nthe only mounted rekordbox drive, or the newest drive of the one library plugged in).",
           "default": null
         },
         "unnamed": {
@@ -11012,7 +11012,7 @@
             "string",
             "null"
           ],
-          "description": "For `m3u8`: the drive the tracks are on (default: the only mounted rekordbox drive).",
+          "description": "For `m3u8`: the drive the tracks are on (default: the only mounted rekordbox drive, or the\nnewest drive of the one library plugged in).",
           "default": null
         },
         "output": {
@@ -11177,7 +11177,7 @@
             "string",
             "null"
           ],
-          "description": "The drive whose library the log's tracks are looked up in. Default: the only mounted\nrekordbox drive (with none mounted, the log is kept as it is).",
+          "description": "The drive whose library the log's tracks are looked up in. Default: the only mounted\nrekordbox drive, or the newest drive of the one library plugged in (with none, the log is\nkept as it is).",
           "default": null
         },
         "name": {
@@ -11201,7 +11201,7 @@
             "string",
             "null"
           ],
-          "description": "Default: the only mounted rekordbox drive.",
+          "description": "Default: the only mounted rekordbox drive, or the newest drive of the one library plugged in.",
           "default": null
         }
       }
@@ -11907,7 +11907,7 @@
             "string",
             "null"
           ],
-          "description": "The library to push (without `like`) [default: the only library].",
+          "description": "The library to push (without `like`) [default: the one library plugged in, else the only one\nin the store].",
           "default": null
         },
         "name": {
@@ -12020,7 +12020,7 @@
             "string",
             "null"
           ],
-          "description": "The library to push (without `like`) [default: the only library].",
+          "description": "The library to push (without `like`) [default: the one library plugged in, else the only one\nin the store].",
           "default": null
         },
         "name": {

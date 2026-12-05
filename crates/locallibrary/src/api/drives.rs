@@ -1045,7 +1045,8 @@ pub struct ProvisionRequest {
     /// A drive to copy the library from [default: push the library's latest snapshot].
     #[serde(default)]
     pub like: Option<String>,
-    /// The library to push (without `like`) [default: the only library].
+    /// The library to push (without `like`) [default: the one library plugged in, else the only one
+    /// in the store].
     #[serde(default)]
     pub library: Option<String>,
     /// locallibrary name for the new drive.
@@ -1121,6 +1122,7 @@ pub(super) fn plan_provision(
     let mut steps = Vec::new();
     let mut warnings = Vec::new();
     let mut touched = None;
+    let mut pushed = None;
     let format = if let Some(p) = format {
         steps.extend(p.steps.iter().cloned());
         Some(p.plan)
@@ -1149,9 +1151,12 @@ pub(super) fn plan_provision(
             });
         }
         None => {
-            let lib = match &req.library {
-                Some(n) => store.find_library(n)?.ok_or_else(|| Error::NotFound(format!("library {n:?}")))?,
-                None => match store.libraries()?.as_slice() {
+            // The library plugged in first, as every command's default drive (`jobs::default_drive`).
+            let plugged = || super::jobs::drive_group(Some(store), None).ok().and_then(|g| g.library_id);
+            let lib = match (&req.library, req.library.is_none().then(plugged).flatten()) {
+                (Some(n), _) => store.find_library(n)?.ok_or_else(|| Error::NotFound(format!("library {n:?}")))?,
+                (None, Some(id)) => store.library_by_id(id)?.ok_or_else(|| Error::NotFound(format!("library {id}")))?,
+                (None, None) => match store.libraries()?.as_slice() {
                     [one] => one.clone(),
                     [] => {
                         return Err(Error::NotFound(
@@ -1171,6 +1176,8 @@ pub(super) fn plan_provision(
                 "write {:?}'s latest snapshot ({}, {} tracks) onto it",
                 lib.name, snap.short_id, snap.summary.tracks
             ));
+            // Applied, it pushes the library planned, whatever is plugged in by then.
+            pushed = Some(lib.name);
         }
     }
     let profile = store.settings_profile()?;
@@ -1195,8 +1202,8 @@ pub(super) fn plan_provision(
     }
     let every: Vec<String> = format.iter().flat_map(|f| f.warnings.iter()).chain(&warnings).cloned().collect();
     let plan = ProvisionPlan { steps: steps.clone(), format, warnings };
-    let mut planned =
-        Planned::new("provision", plan, req.clone()).summary(steps).warnings(every).destructive(destructive);
+    let pinned = ProvisionRequest { library: pushed.or_else(|| req.library.clone()), ..req.clone() };
+    let mut planned = Planned::new("provision", plan, pinned).summary(steps).warnings(every).destructive(destructive);
     if let Some(t) = touched {
         planned = planned.touches(t);
     }
