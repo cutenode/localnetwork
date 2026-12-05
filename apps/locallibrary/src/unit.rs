@@ -150,6 +150,9 @@ mod counting {
             new.as_ptr()
         }
     }
+
+    #[cfg(all(test, feature = "tui"))]
+    mod tests;
 }
 
 #[global_allocator]
