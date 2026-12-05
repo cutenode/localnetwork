@@ -695,7 +695,9 @@ fn build() -> Registry {
     .destructive();
 
     // Exports, health and history.
-    r.immediate("export", |c, req| Ok(api::export_playlist(c.existing()?.as_ref(), &req, c.ctx)?))
+    // The whole library, a playlist (`playlist`) or a history list (`history`): the CLI's
+    // `library export`, `playlist export` and `plays export`, scoped by its params.
+    r.immediate("library.export", |c, req| Ok(api::export_playlist(c.existing()?.as_ref(), &req, c.ctx)?))
         .long()
         .keeps_cache()
         .writes_to("output");

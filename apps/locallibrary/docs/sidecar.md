@@ -43,7 +43,7 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
 ```
 
 - Only a trusted parent process may spawn and drive the sidecar: it acts with your rights.
-  Requests name files and folders it reads and writes (`output` for exports, `plugins.export.*`
+  Requests name files and folders it reads and writes (`output` for `library.export`, `plugins.export.*`
   and `mix.export`, `to` for `recordings.collect.*`, `path` for `store.copy`,
   images and audio for `art.*`, `file` for `firmware.*`, a plugin's path params (`file` for the
   tracklist plugin's `import`), `db` for `collection.*`, any folder as a drive)
@@ -68,8 +68,9 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   are out of date.
 - Names are `noun.verb` (`drive.info`, `tracks.query`); a change is `<op>.plan` and
   `<op>.apply`. `drive.restore.plan` is the plan `drive.restore.apply` applies (an `undo`
-  plan), as `drive.eject.plan` makes `eject` plans. A few
-  methods are a single verb, as the CLI's commands are: `status`, `compare`, `diff`, `check`, `doctor`, `export`;
+  plan), as `drive.eject.plan` makes `eject` plans. Names
+  are noun-first, as the CLI's commands are (`library.export` is `library export`). A few
+  methods are a single word, as their commands are: `status`, `compare`, `diff`, `check`, `doctor`;
   `refresh` and `prep` are jobs of several steps.
 - Every `*.plan` answers with the plan's own fields plus `plan_id`, `operation` (the method's name
   without `.plan`, except `undo`, `eject` and `set` for `drive.restore.plan`, `drive.eject.plan` and
@@ -267,7 +268,7 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   roles run), `doctor.orphans.plan/apply`,
   `analysis.bench` (scoring rekordbox and the analyzers chosen for key and bpm against GiantSteps annotations), `plays.history`, `plays.archive`,
   `plays.stats`, `profile.build` (the report, preferences and document), `profile.document`,
-  `profile.prefs`, `profile.prefs.set`, `export`, `diff`, `check`, `players.models` (what each model
+  `profile.prefs`, `profile.prefs.set`, `library.export`, `diff`, `check`, `players.models` (what each model
   reads), `players.show/set/clear` (`{models, library}`; the models `check` uses without `players`),
   `account.status`, `account.check`, `account.flags` (optional `refresh`: each flag on or off, how
   fresh the website's answer is, and `needs_sign_in`), `account.logout`,

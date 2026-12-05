@@ -221,7 +221,7 @@ fn prop_setup_does_what_it_was_told(tc: TestCase) {
         return;
     }
     let (Some(library), Some(true)) = (library, saved) else { return };
-    let libraries = fx.json(&["library", "ls"]);
+    let libraries = fx.json(&["export", "ls"]);
     let names: Vec<&str> = libraries.as_array().unwrap().iter().filter_map(|l| l["name"].as_str()).collect();
     assert!(names.contains(&library.as_str()), "no library {library:?}: {names:?}\n{said}");
     let drives = fx.json(&["drive", "ls", "--known", "--retired"]);
@@ -279,7 +279,7 @@ fn prop_pull_starts_a_library_only_when_told(tc: TestCase) {
     let yes = tc.draw(gs::booleans());
     let name = tc.draw(gs::sampled_from(vec!["Fresh", "A", "Ünïcödé Club"]).map(str::to_string));
     let fx = Env::from_template();
-    let before = fx.json(&["library", "ls"]);
+    let before = fx.json(&["export", "ls"]);
     let known = before.as_array().unwrap().iter().any(|l| l["name"] == name.as_str());
     let mut asked = None;
     let run = conversation(&fx, &["pull", path(&fx.volumes.join("Club")), "--library", &name], |q| {
@@ -292,7 +292,7 @@ fn prop_pull_starts_a_library_only_when_told(tc: TestCase) {
     if let Some(q) = &asked {
         assert!(q.contains(&format!("There's no library named {name:?} (the store has \"A\")")), "{said}");
     }
-    let started = fx.json(&["library", "ls"]).as_array().unwrap().iter().any(|l| l["name"] == name.as_str());
+    let started = fx.json(&["export", "ls"]).as_array().unwrap().iter().any(|l| l["name"] == name.as_str());
     assert_eq!(started, known || yes, "{said}");
     if !known {
         assert_eq!(run.code == 0, yes, "{said}");
@@ -446,7 +446,7 @@ fn prop_a_served_store_is_fetched_whole(tc: TestCase) {
     crate::props_cli_human::agree(&studio, &dry, &spec, &universe);
     let names = |fx: &Env| -> Vec<Value> {
         let mut v: Vec<Value> =
-            fx.json(&["library", "ls"]).as_array().unwrap().iter().map(|l| l["name"].clone()).collect();
+            fx.json(&["export", "ls"]).as_array().unwrap().iter().map(|l| l["name"].clone()).collect();
         v.sort_by_key(|n| n.to_string());
         v
     };

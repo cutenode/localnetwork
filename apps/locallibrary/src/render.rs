@@ -72,7 +72,7 @@ pub fn drive_state(s: &locallibrary::api::DriveStatus) -> String {
                 .to_string(),
             None => style("has changes not in the store (locallibrary pull)").yellow().to_string(),
         },
-        (Some(Relation::LeftNewer), _) => style("behind the store (locallibrary library push)").yellow().to_string(),
+        (Some(Relation::LeftNewer), _) => style("behind the store (locallibrary export push)").yellow().to_string(),
         (Some(Relation::Diverged), _) => style("diverged from the store").red().to_string(),
         (Some(other), _) => format!("{other:?}").to_lowercase(),
     }

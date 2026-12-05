@@ -3,7 +3,7 @@
 ```text
 rekordbox ──Export──▶ USB A ──locallibrary sync──▶ USB B, USB C ...
                         │
-                    locallibrary pull              locallibrary library push ──▶ any drive, any snapshot
+                    locallibrary pull              locallibrary export push ──▶ any drive, any snapshot
                         ▼
                  store (history, deduplicated)
 ```
@@ -261,7 +261,7 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   `.locallibrary/`), except by the commands that exist for it and list what they touch: `drive tidy`
   (OS clutter), `drive firmware` (an update file in the root), `drive contact` (`IF FOUND.txt`) and
   `drive recordings --delete`. Your other files on the drive are left alone, even where a library
-  keeps audio outside `Contents/`: `sync` and `library push` refuse rather than overwrite a file
+  keeps audio outside `Contents/`: `sync` and `export push` refuse rather than overwrite a file
   there that the target's own library doesn't use, and `merge` puts the track beside it. Sync
   ignores OS clutter (`._*`, `.DS_Store`, `.Spotlight-V100`...).
 - **Per-drive files stay put.** rekordbox's device identity (`PIONEER/DeviceLibBackup/`),
@@ -316,8 +316,8 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   (`include`, `pin`, `hide`...; `profile reset`, which forgets them all, asks), `account login`
   and `account logout`; `sets new`, `sets edit`, `sets suggest --dismiss` and `plays import`,
   which only change the store's own records; `watch --pull` and `--sync-group`, which you opt
-  into; and `export`, `xml`, `art get`, `plays export`, `sets export -o`, `profile export -o`
-  and `mix --html`, `mix export`, which write new files on this computer, never replacing one that's
+  into; and `library export`, `playlist export`, `art export`, `plays export`, `sets export -o`, `profile export -o`,
+  `mix export` and `mix --html`, which write new files on this computer, never replacing one that's
   there without `--replace` (the player asks first; `mix --open` alone refreshes the store's own
   copy of a report). Then it makes the change it showed and
   no other: the plan remembers the state of every drive and file it touches, and if anything changed
@@ -329,7 +329,7 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   result there, and says it did. A drive that had no `.locallibrary/` loses it again if you say no.
   A dry run never does any of this (see [Speed](drives.md#speed) and
   [the decision](adr/0004-a-plan-may-time-its-drive.md)).
-- **No silent overwrites.** `library push` refuses to overwrite a drive holding a library state the
+- **No silent overwrites.** `export push` refuses to overwrite a drive holding a library state the
   store has never seen (pull it first, or `--force`), `sync` refuses when it can't tell which side
   is newer (without lineage, holding more tracks isn't enough on its own, and a side with fewer
   tracks is never taken for the newer one), `undo` refuses to put a backup back over a drive that

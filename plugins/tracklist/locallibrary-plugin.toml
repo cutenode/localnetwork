@@ -48,7 +48,7 @@ description = "Add to the playlist instead of replacing its contents"
 type = ["integer", "null"]
 minimum = 0
 
-# `locallibrary import rekordbox.xml DRIVE`: a rekordbox XML collection's keys, tempos and cues,
+# `locallibrary library import rekordbox.xml DRIVE`: a rekordbox XML collection's keys, tempos and cues,
 # which the host adds to the drive's tracks where they have none.
 [[contributes.importers]]
 format = "rekordbox-xml"

@@ -110,7 +110,8 @@ fn write_export(req: WriteExport, host: &Host) -> Result<Exported, RpcError> {
                 "{lists} history list(s) go as playlists in the folder {HISTORY_FOLDER}: in {} they're playlists, not history",
                 software.name()
             ));
-            // History lists named alone go instead of the playlists, as `export --history` asks.
+            // History lists named alone go instead of the playlists, as `plugins.export.plan`'s
+            // `history` asks.
             let only = match req.source.playlists.is_empty() && !req.source.history.is_empty() {
                 true => Library { playlists: Vec::new(), tracks: Vec::new(), ..library.clone() },
                 false => library

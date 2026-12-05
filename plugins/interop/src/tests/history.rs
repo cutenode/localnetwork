@@ -61,7 +61,8 @@ fn history_lists_go_as_playlists_on_request() {
     session.stop();
 }
 
-/// A history list named alone goes instead of the playlists (as `export --history` asks), and
+/// A history list named alone goes instead of the playlists (as `plugins.export.plan`'s `history`
+/// asks), and
 /// with playlists named, beside them, each with only its own tracks.
 #[test]
 fn named_history_lists_go_alone_or_beside_playlists() {

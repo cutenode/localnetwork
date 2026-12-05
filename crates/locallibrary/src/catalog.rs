@@ -8,7 +8,7 @@
 //! updated: one this store doesn't have is added with the other store's id (renamed if the name
 //! is taken here), and one it has moves to the other's latest snapshot when that descends from its
 //! own. Libraries that changed on both keep their own latest; the other's is saved beside it, for
-//! `library push --snapshot`. Labels come along unless the name is taken.
+//! `export push --snapshot`. Labels come along unless the name is taken.
 
 pub(crate) mod wire;
 

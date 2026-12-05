@@ -498,7 +498,7 @@ fn described_text(d: &Value) -> String {
         .collect();
     section("Checks (locallibrary plugin checks):".into(), checks);
     for (source, title) in [
-        ("drive", "Export formats (locallibrary export LIBRARY --format FORMAT -o ...):"),
+        ("drive", "Export formats (locallibrary library export LIBRARY --format FORMAT -o ...):"),
         ("set", "Set export formats (locallibrary sets export SET --format FORMAT -o ...):"),
         ("mix", "Mix export formats (locallibrary mix export RECORDING --format FORMAT -o ...):"),
     ] {
@@ -520,7 +520,7 @@ fn described_text(d: &Value) -> String {
             (str_of(&i["format"]), format!("{}, {reads}: {}", str_of(&i["title"]), provides.join(", ")))
         })
         .collect();
-    section("Import formats (locallibrary import FILE LIBRARY --format FORMAT):".into(), importers);
+    section("Import formats (locallibrary library import FILE LIBRARY --format FORMAT):".into(), importers);
     let providers = list("providers")
         .iter()
         .map(|p| {
@@ -1524,7 +1524,7 @@ fn prop_a_plugin_that_clashes_is_left_out_saying_why(tc: TestCase) {
             (plain(c), format!("the {c} plugin's id is a locallibrary command already"))
         }
         2 => {
-            let place = tc.draw(gs::sampled_from(&["export", "playlist new", "playlist ls"][..]));
+            let place = tc.draw(gs::sampled_from(&["tracks", "playlist new", "playlist ls"][..]));
             let mut m = plain("placed");
             m["contributes"] =
                 json!({ "commands": [{ "name": "go", "title": "Go", "mode": "headless", "cli": place }] });

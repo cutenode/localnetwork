@@ -7,7 +7,7 @@ use clap::{Command, CommandFactory};
 const GROUPS: &[(&str, &[&str])] = &[
     ("Everyday", &["setup", "status", "refresh", "prep", "sync", "pull", "check", "eject", "undo", "tui"]),
     ("Drives", &["drive", "provision", "doctor", "watch"]),
-    ("Library and store", &["tracks", "library", "store", "diff", "collection", "export", "xml", "analyze"]),
+    ("Library and store", &["tracks", "library", "export", "store", "diff", "collection", "analyze"]),
     (
         "Editing",
         &[
@@ -80,6 +80,9 @@ fn visible_names(cmd: &Command, out: &mut Vec<String>) {
 /// top-level help grouped.
 pub fn command() -> Command {
     let mut cmd = tree();
+    let topic = exports_and_imports(&cmd);
+    // Before the group's own usage, so `help export` opens with the list it's asked for.
+    cmd = cmd.mut_subcommand(TOPIC, |c| c.before_long_help(topic));
     // Built first, so the help subcommand clap adds is there to be listed.
     cmd.build();
     let groups = grouped(&cmd);
@@ -112,9 +115,46 @@ fn help_may_be_asked(args: impl Iterator<Item = std::ffi::OsString>) -> bool {
     })
 }
 
+/// The group whose long help lists every `<thing> export` and `<thing> import`: `locallibrary help
+/// export`.
+pub const TOPIC: &str = "export";
+
+/// The commands that write something out of locallibrary or read it in: every one is a noun's
+/// `export` or `import`, never a verb of its own.
+pub const IO_VERBS: [&str; 2] = ["export", "import"];
+
+/// Every visible `export` and `import` under a noun, plugins' included, as `locallibrary help
+/// TOPIC` lists them. Read from the command tree, so the list can't go stale. The top-level
+/// `export` group (the libraries in the store) is a noun of its own, not a writer.
+pub fn io_commands(cmd: &Command) -> Vec<(String, String)> {
+    fn walk(cmd: &Command, path: &str, found: &mut Vec<(String, String)>) {
+        // Not clap's `help`, which names every command again.
+        for sc in cmd.get_subcommands().filter(|s| !s.is_hide_set() && s.get_name() != "help") {
+            let at = format!("{path} {}", sc.get_name()).trim_start().to_string();
+            if !path.is_empty() && IO_VERBS.contains(&sc.get_name()) {
+                let about = sc.get_about().map(|a| a.to_string()).unwrap_or_default();
+                found.push((at.clone(), about));
+            }
+            walk(sc, &at, found);
+        }
+    }
+    let mut found = Vec::new();
+    walk(cmd, "", &mut found);
+    found
+}
+
+/// [`TOPIC`]'s long help: each of [`io_commands`] and what it does.
+fn exports_and_imports(cmd: &Command) -> String {
+    let found = io_commands(cmd);
+    let width = found.iter().map(|(path, _)| path.len()).max().unwrap_or(0);
+    let lines: Vec<String> =
+        found.iter().map(|(path, about)| format!("  locallibrary {path:width$}  {about}")).collect();
+    format!("What goes out of locallibrary and comes in: each is a noun's export or import.\n{}", lines.join("\n"))
+}
+
 /// Every command and flag, with the plugins' and the marks of what writes.
 fn tree() -> Command {
-    // The plugins first: `export --format` lists their formats once they're checked. Refused,
+    // The plugins first: `library export --format` lists their formats once they're checked. Refused,
     // they add nothing (what uses them says why).
     let plugins = crate::plugins::host().ok();
     let mut cmd = crate::Cli::command();

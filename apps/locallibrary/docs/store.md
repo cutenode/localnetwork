@@ -7,15 +7,15 @@ its own library unless `--library` names another.
 ```bash
 locallibrary pull                                   # the drives of the library plugged in
 locallibrary pull REKORDBOX --label "before NYE"    # name a snapshot you may want back
-locallibrary library log                            # every library's snapshots, labels shown
-locallibrary library push BACKUP --snapshot "before NYE"
-locallibrary library ls                             # libraries, their latest snapshot and drives
-locallibrary library rename "My library" Home
+locallibrary export log                            # every library's snapshots, labels shown
+locallibrary export push BACKUP --snapshot "before NYE"
+locallibrary export ls                             # libraries, their latest snapshot and drives
+locallibrary export rename "My library" Home
 locallibrary store label 3f9a2c "Friday warmup"
 locallibrary store unlabel "Friday warmup"
 ```
 
-A label works wherever a snapshot id does (`library push --snapshot`, `drive restore --snapshot`,
+A label works wherever a snapshot id does (`export push --snapshot`, `drive restore --snapshot`,
 `diff snapshot:...`) and is unique in the store, ignoring case. `pull --library NAME` only pulls
 into a library that exists: a name the store doesn't know is asked about in a terminal and refused
 otherwise (also with `--yes`), so a typo doesn't start a new library; `--new-library` starts one.
@@ -46,8 +46,8 @@ pull), it says so once and waits; `--once` gives up after a minute with an error
 - A drive is pulled when it holds a newer state of its library than the newest snapshot (new history
   lists, an export). One that came back from a set after the main drive's newer export was pulled,
   with only player changes since (history lists, cues), is saved beside the newest snapshot, which
-  stays the newest (`library push` still writes the newer export; `plays lists --all` lists its
-  history lists, and `library log` shows it marked `beside`). One with other changes since is left
+  stays the newest (`export push` still writes the newer export; `plays lists --all` lists its
+  history lists, and `export log` shows it marked `beside`). One with other changes since is left
   alone: merge or sync it yourself.
 - With `--sync-group`, after a drive is pulled (or found saved) as its library's newest, the
   library's other drives plugged in (`drive groups`) are synced from it when it's the newest of
@@ -96,7 +96,7 @@ weeks start on Monday). Some
 snapshots are always kept:
 
 - each library's latest, and labelled ones (take a label off with `store unlabel` to let it go);
-- the state each drive was last seen holding (retired drives aside): `library push` relies on it to
+- the state each drive was last seen holding (retired drives aside): `export push` relies on it to
   know a drive's changes are saved, `drive ls --known` counts how far behind a drive is from it, and
   a drive back from a set is told apart from a new export by it. When such a drive was registered
   at its unsaved set state, the snapshot it last shared with its partner isn't kept for it, and
@@ -106,7 +106,7 @@ snapshots are always kept:
 
 Which of two drives is newer comes from the lineage each drive keeps, so pruning doesn't change it.
 The plan is shown first, and exactly that is removed (a pull or label in between makes it plan
-again); history still runs through what was removed (`library log` skips it), and a removed
+again); history still runs through what was removed (`export log` skips it), and a removed
 snapshot's id says when it was pruned.
 
 ## Browsing a snapshot
@@ -148,7 +148,7 @@ Views aren't available on Windows, where links take administrator rights.
 locallibrary store serve                  # on the computer that has the library: prints a code
 locallibrary store fetch <code>           # on the other one: copies what this store lacks
 locallibrary store fetch <code> --library Home --dry-run
-locallibrary library push REKORDBOX       # then onto a drive, as from any snapshot
+locallibrary export push REKORDBOX       # then onto a drive, as from any snapshot
 ```
 
 `store serve` lets other computers fetch the store's snapshots until you press Ctrl-C. It prints a code to give the other computer; anyone with the code can read the
@@ -165,7 +165,7 @@ A library this store doesn't have is added under the other computer's name (with
 the name is taken here, as when both computers started a library of that name on their own). One it
 has moves to the other computer's latest snapshot when that's newer. When the library changed on
 both computers since they last matched, this store keeps its own latest, and `store fetch` names
-the other's snapshot so you can `library push --snapshot` it. Labels come along unless the name is
+the other's snapshot so you can `export push --snapshot` it. Labels come along unless the name is
 taken here.
 
 ## Off-site copies
@@ -184,11 +184,11 @@ locallibrary store copy /Volumes/NAS/locallibrary        # the first copy takes 
 locallibrary store copy ~/Dropbox/locallibrary --verify  # also re-read what the copy has
 locallibrary store copy /Volumes/NAS/locallibrary --mirror   # and remove what the store no longer has
 locallibrary store copies                                # where copies were made, when, and whether they're current
-locallibrary --store /Volumes/NAS/locallibrary library log   # a copy reads like the store
+locallibrary --store /Volumes/NAS/locallibrary export log   # a copy reads like the store
 ```
 
 A copy has the store's layout, so `--store DIR` (or `LOCALLIBRARY_STORE`) works with it as it
-does with the store: after losing this computer, `library push` a snapshot from it onto a new drive.
+does with the store: after losing this computer, `export push` a snapshot from it onto a new drive.
 Stored files are named by their content, so only ones the copy lacks are copied, each checked
 against its name as it's copied. Snapshots are written once all their files are there, and the
 list of each library's latest snapshot last, so a copy that's stopped (or loses its network

@@ -106,7 +106,7 @@ fn prop_tab_offers_what_the_listings_list(tc: TestCase) {
     }
     let tab = offered(&fx, &["pull", "--library"]);
     let libraries: BTreeSet<String> = fx
-        .json(&["library", "ls"])
+        .json(&["export", "ls"])
         .as_array()
         .unwrap()
         .iter()

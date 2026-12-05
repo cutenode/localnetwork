@@ -61,7 +61,7 @@ fn the_store_is_copied_to_a_plugins_destination_and_brought_back() {
     assert!(out.contains("from echo:folder") && out.contains("A: new here"), "{out}");
     assert_eq!(names(&other.store), names(&env.store));
     assert!(names(&env.store).iter().all(|n| !n.is_empty()));
-    let libraries = |env: &Env| env.json(&["library", "list"]);
+    let libraries = |env: &Env| env.json(&["export", "list"]);
     assert_eq!(libraries(&other)[0]["head"], libraries(&env)[0]["head"]);
     let out = other.ok(&["store", "restore", "--from", "echo:folder"]);
     assert!(out.contains("A: up to date"), "{out}");

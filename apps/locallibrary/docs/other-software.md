@@ -91,7 +91,7 @@ if they're there. A backup is a full copy of `master.db`, on the same disk.
 so you can get your library onto this computer's store, or onto a stick, without rekordbox and
 without a drive it exported to. A folder that isn't there yet is made (not the folders above it, so
 an unplugged drive isn't mistaken for one), and a folder exported to works like a drive: `locallibrary pull
-~/rekordbox-export` saves it in the store, and `library push` writes it to any USB drive later.
+~/rekordbox-export` saves it in the store, and `export push` writes it to any USB drive later.
 Exporting again copies only what changed, and a stopped export finishes when you run it again.
 
 It exports every track and playlist, or the playlists you name (`--playlist`, repeatable, with the
@@ -129,16 +129,16 @@ removed stays gone unless it's in the store.
 ## rekordbox XML
 
 ```bash
-locallibrary import ~/Desktop/rekordbox.xml USB --dry-run       # what its keys, tempos and cues add
+locallibrary library import ~/Desktop/rekordbox.xml USB --dry-run   # what its keys, tempos and cues add
 locallibrary collection export ~/stick --from tracklist:rekordbox-xml --grant ~/Music \
   --option file=$HOME/Desktop/rekordbox.xml                     # a drive built from it
 ```
 
 rekordbox writes its whole collection as XML (File > Export Collection in xml format), as do
-other library tools and `locallibrary xml`. The tracklist plugin reads one two ways besides
+other library tools and `locallibrary library export --format rekordbox`. The tracklist plugin reads one two ways besides
 `playlist import`, which makes a playlist of it (see [Plugins](plugins.md)):
 
-- `import` finds each of its tracks on a drive by file (the last folders of its `Location`), then
+- `library import` finds each of its tracks on a drive by file (the last folders of its `Location`), then
   artist, title and length, and adds what the drive's tracks lack: a key (`Tonality`) and a BPM
   (`AverageBpm`) where a track has none, and hot cues, memory cues and loops in slots (or at
   places) it has none in. A loop's length is counted in beats at the tempo where it starts; one
@@ -157,21 +157,21 @@ meters past 4 beats to the bar aren't supported, and are counted the same way. T
 ## Other DJ software
 
 ```bash
-locallibrary export Home --format traktor -o ~/Desktop/for-traktor --dry-run   # what would be written
-locallibrary export Home "Sets/2026" --format traktor -o ~/Desktop/for-traktor  # one folder and its tracks
-locallibrary export Home --format traktor -o out --option location_root=$HOME/Music/USB-copy
-locallibrary export Home --format serato -o ~/Desktop/for-serato                # crates
-locallibrary export Home --format serato -o ~/Music/for-serato --option write_tags=true   # and cues, in copies of the audio
-locallibrary export Home --format engine -o ~/Desktop/for-engine                # a new Engine Library
-locallibrary export Home --format engine -o out --option paths=drive            # one to copy onto the drive
-locallibrary export Home --format traktor -o out --option include_history=true  # history lists as playlists too
-locallibrary export Home --format rekordbox -o ~/Desktop/Home.xml               # rekordbox XML
+locallibrary library export Home --format traktor -o ~/Desktop/for-traktor --dry-run   # what would be written
+locallibrary playlist export Home "Sets/2026" --format traktor -o ~/Desktop/for-traktor  # one folder and its tracks
+locallibrary library export Home --format traktor -o out --option location_root=$HOME/Music/USB-copy
+locallibrary library export Home --format serato -o ~/Desktop/for-serato                # crates
+locallibrary library export Home --format serato -o ~/Music/for-serato --option write_tags=true   # and cues, in copies of the audio
+locallibrary library export Home --format engine -o ~/Desktop/for-engine                # a new Engine Library
+locallibrary library export Home --format engine -o out --option paths=drive            # one to copy onto the drive
+locallibrary library export Home --format traktor -o out --option include_history=true  # history lists as playlists too
+locallibrary library export Home --format rekordbox -o ~/Desktop/Home.xml               # rekordbox XML
 ```
-These formats are the interop plugin's (see [Plugins](plugins.md)). `export --format` with
-another DJ program's name reads the drive and writes that program's files into a folder on this
-computer (`-o`), or for rekordbox one XML file; nothing is written to the drive, and an output
-on the drive is refused. A playlist or folder given after the drive limits the export to it and
-its tracks. On a drive with
+These formats are the interop plugin's (see [Plugins](plugins.md)). `library export --format`
+with another DJ program's name reads the drive and writes that program's files into a folder on
+this computer (`-o`), or for rekordbox one XML file; nothing is written to the drive, and an output
+on the drive is refused. `playlist export` limits the export to the playlists or folders named
+after the library or drive, and their tracks. On a drive with
 both databases, playlists and tracks only OneLibrary has (a CDJ-3000X makes its playlists there
 alone) come across too. Tracks point at their audio on the drive where it's mounted now, or, with
 `--option location_root=DIR`, in a folder holding a copy of the drive's `Contents/`. Overwriting
@@ -182,8 +182,7 @@ skip_analysis=true` leaves beat grids and cues out (Traktor, rekordbox, and Sera
 writing. Traktor, Serato and Engine DJ keep no history lists of their own, so a drive's are left
 out unless `--option include_history=true`: then each goes as a playlist, named as the list is
 (players number them, `HISTORY 001`; a drive's databases keep no date for one), in a folder
-`History` after the other playlists, and the plan warns that there they're playlists, not history. With
-`--history LIST` it's that list alone, instead of the playlists. In the player, "export for traktor…" (serato, engine, rekordbox) in the palette does the
+`History` after the other playlists, and the plan warns that there they're playlists, not history. In the player, "export for traktor…" (serato, engine, rekordbox) in the palette does the
 same, for the marked playlists or the whole drive (see [the player](player.md)). RPC:
 `plugins.export.plan` and `plugins.export.apply` with `plugin: "interop"`, the format as
 `exporter` and the options as `options` (see [Building a GUI](sidecar.md)).
@@ -225,8 +224,8 @@ same, for the marked playlists or the whole drive (see [the player](player.md)).
 - **rekordbox** (XML, `DJ_PLAYLISTS`): tracks with their details, the beat grid (a tempo per
   tempo change), hot cues with their colours, memory cues, loops and the playlist tree, the way to
   take a drive's library back into rekordbox: to recover a library from a drive, or move it to a
-  computer without the original. `locallibrary xml [LIBRARY] -o FILE` writes the same file
-  (`--only PLAYLIST`, `--location-root DIR` and `--no-analysis` for the options). In rekordbox,
+  computer without the original (`playlist export --format rekordbox` for some playlists or
+  folders). In rekordbox,
   pick the file in Preferences > Advanced > rekordbox xml > Imported Library; its tracks and
   playlists show under rekordbox xml in the tree, to import from there. History lists, My Tags,
   artwork and waveforms don't come across.
@@ -255,14 +254,14 @@ export is refused.
 
 ```bash
 nml="$HOME/Documents/Native Instruments/Traktor 4.0.0/collection.nml"
-locallibrary import "$nml" Home --dry-run                       # keys, BPMs and cues for Home's tracks
+locallibrary library import "$nml" Home --dry-run               # keys, BPMs and cues for Home's tracks
 locallibrary collection export /Volumes/STICK --from interop:traktor --grant ~/Music \
   --option collection="$nml" --dry-run                          # a drive built from the collection
 ```
 
 Traktor keeps its collection in `collection.nml`, in `Documents/Native Instruments/Traktor
 <version>/`. The interop plugin reads it two ways. Its `traktor` importer, the one for `.nml`
-files, adds to a drive you have: `import` finds Traktor's tracks on the drive by their file, then
+files, adds to a drive you have: `library import` finds Traktor's tracks on the drive by their file, then
 artist, title and length, and adds what they lack (see [Import formats](plugins.md#import-formats)):
 a key and a BPM, and cues in hot cue slots (or at places) a track has none in. Its `traktor`
 library source builds a drive from the collection, as rekordbox's collection is (see [Library
@@ -273,12 +272,12 @@ left out, saying so. On a Mac, Traktor names audio by its volume: the startup di
 any other volume's is below `/Volumes`; on Windows it's the drive letter.
 
 Either way hot cues stay on their pads, memory cues, fade-in, fade-out and load markers become
-memory cues, and loops keep their length (in beats for `import`), all in the colours Traktor
+memory cues, and loops keep their length (in beats for `library import`), all in the colours Traktor
 shows them in (cues blue, fade markers orange, load markers yellow, loops green). A grid marker
 on a pad is a hot cue there too. The source lays Traktor's beat grid out from its grid markers to
-the end of each track (a track over a day long, or with no length, gets none); `import` leaves
-the grid alone. Hot cues past H are left out, and `import` leaves out loops that aren't a whole
+the end of each track (a track over a day long, or with no length, gets none); `library import`
+leaves the grid alone. Hot cues past H are left out, and `library import` leaves out loops that aren't a whole
 number of beats (or 1/2 to 1/32 of one) at the track's tempo. Smart playlists aren't built:
 what's in one is a search Traktor runs. A folder or playlist whose name has a `/` is built as
 folders, since a playlist's path is its names with `/` between them. Whatever's left out, and
-each name with a `/`, is among the warnings `import`'s or the build's plan shows.
+each name with a `/`, is among the warnings `library import`'s or the build's plan shows.

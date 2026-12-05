@@ -22,8 +22,8 @@ use crate::{DRIVE_HELP, SyncFlags, render};
 pub struct LibraryArgs {
     #[command(subcommand)]
     command: Option<LibraryCommand>,
-    /// A library whose snapshot history to show, as `library log` does [default: every library,
-    /// as `library ls` lists them]
+    /// A library whose snapshot history to show, as `export log` does [default: every library,
+    /// as `export ls` lists them]
     #[arg(value_name = "LIBRARY")]
     library: Option<String>,
 }
@@ -51,11 +51,11 @@ pub enum LibraryCommand {
 }
 
 const PUSH_LONG_HELP: &str = "Examples:
-  locallibrary library push BACKUP                          the latest snapshot of the drive's library
-  locallibrary library push BACKUP --snapshot \"before NYE\"  a labelled snapshot
-  locallibrary library push /Volumes/NEW -l Home --snapshot 3f9a2c";
+  locallibrary export push BACKUP                          the latest snapshot of the drive's library
+  locallibrary export push BACKUP --snapshot \"before NYE\"  a labelled snapshot
+  locallibrary export push /Volumes/NEW -l Home --snapshot 3f9a2c";
 
-/// `library log`.
+/// `export log`.
 #[derive(Args)]
 pub struct LogArgs {
     /// Library name [default: all libraries]
@@ -65,7 +65,7 @@ pub struct LogArgs {
     limit: Option<usize>,
 }
 
-/// `library push`.
+/// `export push`.
 #[derive(Args)]
 pub struct PushArgs {
     #[arg(help = DRIVE_HELP)]
@@ -83,7 +83,7 @@ pub struct PushArgs {
     opts: SyncFlags,
 }
 
-/// `library prune` and `store prune`.
+/// `export prune` and `store prune`.
 #[derive(Args)]
 pub struct PruneArgs {
     /// Keep each library's newest N snapshots
@@ -115,7 +115,7 @@ pub fn run(args: LibraryArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
         (Some(c), _) => c,
         (None, Some(library)) => {
             if crate::diff_cmd::read_or_empty(store_path, |s| s.find_library(&library))?.is_none() {
-                crate::help::mistyped_subcommand("library", &library, "library")?;
+                crate::help::mistyped_subcommand("export", &library, "library")?;
             }
             LibraryCommand::Log(LogArgs { library: Some(library), limit: None })
         }
@@ -145,7 +145,7 @@ pub fn run(args: LibraryArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
     Ok(ExitCode::SUCCESS)
 }
 
-/// `library log`: snapshot history.
+/// `export log`: snapshot history.
 pub fn log(a: LogArgs, store: &Store, out: Output) -> Result<ExitCode> {
     let libs = match a.library {
         Some(l) => vec![l],
@@ -161,7 +161,7 @@ pub fn log(a: LogArgs, store: &Store, out: Output) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// `library push`: a stored snapshot onto a drive.
+/// `export push`: a stored snapshot onto a drive.
 pub fn push(a: PushArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let PushArgs { drive, library, snapshot, force, opts } = a;
     let store = crate::diff_cmd::store_to_read(store_path)?;

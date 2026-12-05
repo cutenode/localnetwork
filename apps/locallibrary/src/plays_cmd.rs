@@ -11,7 +11,6 @@ use clap::{Args, Subcommand};
 use console::style;
 use locallibrary::Store;
 use locallibrary::api;
-use locallibrary::command_line::locallibrary;
 use locallibrary::export::{self, Format};
 use locallibrary::local_time;
 use locallibrary::model::Track;
@@ -21,10 +20,10 @@ use locallibrary::sets::session::gather_from;
 use locallibrary::sets::{Session, SetBook, describe};
 use serde::Serialize;
 
-use crate::DRIVE_HELP;
 use crate::each_drive::{self, Reads};
-use crate::export_cmd::{FormatArg, PathsArg};
+use crate::export_cmd::{Chosen, FormatArg, PathsArg, Written};
 use crate::output::{Output, dim, heading, ok, warn};
+use loclib_plugin::ExportSource;
 
 /// `plays`: with a drive and no subcommand, its sessions.
 #[derive(Args)]
@@ -46,7 +45,7 @@ enum PlaysCommand {
     Lists(ListsArgs),
     /// Play counts: most played, never played, and what was played since a snapshot or a date
     Stats(StatsArgs),
-    /// Write a session to a file: text, CSV or M3U8
+    /// Write a session to a file: text, CSV, M3U8 or a format a plugin adds
     Export(PlaysExportArgs),
     /// Keep a play log from Beat Link Trigger's Playlist Writer as a session, with the time each
     /// track played
@@ -68,28 +67,19 @@ Examples:
 pub struct ListsArgs {
     #[arg(help = crate::DEFAULT_DRIVE_HELP)]
     drive: Option<String>,
-    /// A session (its id, or its history list's name or path): print its tracks, or write them
-    /// with -o
+    /// A session (its id, or its history list's name or path): print its tracks (`plays export`
+    /// writes them to a file)
     list: Option<String>,
     /// Also every list archived in the store (rekordbox deletes lists from the drive when it
     /// imports them; `locallibrary pull` kept them)
     #[arg(long)]
     all: bool,
-    /// Write the list to a file
-    #[arg(long, short)]
-    output: Option<PathBuf>,
-    /// File format [default: from the file name, else text]
-    #[arg(long, value_enum)]
+    /// How a session's tracks are printed [default: text]
+    #[arg(long, value_enum, requires = "list")]
     format: Option<FormatArg>,
-    /// How M3U8 and CSV paths to the audio are written
-    #[arg(long, value_enum, default_value_t = PathsArg::Relative)]
-    paths: PathsArg,
-    /// With -o: replace the file if it's there already
-    #[arg(long, requires = "output")]
-    replace: bool,
     /// Delete the list (every list on the drive without one), like a player's ALL DELETE; only
     /// lists the store has kept
-    #[arg(long, conflicts_with_all = ["output", "all"])]
+    #[arg(long, conflicts_with_all = ["format", "all"])]
     delete: bool,
     /// With --delete: also lists the store hasn't kept
     #[arg(long, requires = "delete")]
@@ -99,11 +89,12 @@ pub struct ListsArgs {
     dry_run: bool,
 }
 
-/// `plays export`.
+/// `plays export`: the drive can be left out before the session.
 #[derive(Args)]
+#[command(allow_missing_positional = true)]
 pub struct PlaysExportArgs {
-    #[arg(help = DRIVE_HELP)]
-    drive: String,
+    #[arg(help = crate::ONE_LIBRARY_HELP)]
+    drive: Option<String>,
     /// The session: its id, or its history list's name or path
     list: String,
     /// The file to write
@@ -112,15 +103,24 @@ pub struct PlaysExportArgs {
     /// Also look among the lists the store archived
     #[arg(long)]
     all: bool,
-    /// File format [default: from the file name, else text]
-    #[arg(long, value_enum)]
-    format: Option<FormatArg>,
+    /// File format, or a format a plugin adds [default: from the file name, else text]. Traktor,
+    /// Serato and Engine DJ take a session as a playlist, with --option include_history=true;
+    /// rekordbox XML takes none
+    #[arg(long, value_parser = crate::export_cmd::formats())]
+    format: Option<String>,
     /// How M3U8 and CSV paths to the audio are written
     #[arg(long, value_enum, default_value_t = PathsArg::Relative)]
     paths: PathsArg,
     /// Replace the file if it's there already
     #[arg(long)]
     replace: bool,
+    /// Plugins' formats: list what would be written, and write nothing
+    #[arg(long)]
+    dry_run: bool,
+    /// A plugin's format: an option for it, like key=value (repeatable; `locallibrary plugin
+    /// info` shows them)
+    #[arg(long = "option", value_name = "KEY=VALUE")]
+    options: Vec<String>,
 }
 
 /// `plays import`.
@@ -165,10 +165,7 @@ pub fn run(args: PlaysArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
             },
             list: None,
             all: false,
-            output: None,
             format: None,
-            paths: PathsArg::Relative,
-            replace: false,
             delete: false,
             force: false,
             dry_run: false,
@@ -177,22 +174,7 @@ pub fn run(args: PlaysArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
     match command {
         PlaysCommand::Lists(a) => lists(a, store, out, ctx),
         PlaysCommand::Stats(a) => stats(a, store, out),
-        PlaysCommand::Export(a) => {
-            let PlaysExportArgs { drive, list, output, all, format, paths, replace } = a;
-            let a = ListsArgs {
-                drive: Some(drive),
-                list: Some(list),
-                all,
-                output: Some(output),
-                format,
-                paths,
-                replace,
-                delete: false,
-                force: false,
-                dry_run: false,
-            };
-            lists(a, store, out, ctx)
-        }
+        PlaysCommand::Export(a) => export(a, store, out, ctx),
         PlaysCommand::Import(a) => {
             let req = api::ImportSessionLog { file: a.file, drive: a.drive, name: a.name };
             let log = api::sessions_import(&crate::open_store(store)?, &req)?;
@@ -223,32 +205,6 @@ pub fn lists(args: ListsArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
         let plan = api::delete_history_plan(store.as_ref(), &req, ctx)?;
         return crate::edit_cmd::confirm_and_apply(&drive, plan, args.dry_run, out, ctx);
     }
-    if let Some(output) = args.output {
-        let drive = drive()?;
-        let Some(list) = args.list else {
-            bail!("name the history list to write (`{}` lists them)", locallibrary(&["plays", "lists", &drive]))
-        };
-        let format = args.format.map(Into::into).or_else(|| Format::from_path(&output)).unwrap_or(Format::Txt);
-        let req = api::ExportPlaylist {
-            drive: drive.clone(),
-            playlist: None,
-            history: Some(list),
-            archived: args.all,
-            format: Some(format),
-            output,
-            paths: args.paths.into(),
-            split: false,
-            replace: args.replace,
-        };
-        let report = api::export_playlist(store.as_ref(), &req, ctx)?;
-        out.done(&report, |r| {
-            for f in &r.files {
-                ok(format!("wrote {} ({}, {} tracks)", f.path.display(), f.name, f.tracks));
-            }
-        });
-        return Ok(ExitCode::SUCCESS);
-    }
-
     if args.all && store.is_none() && !out.json {
         warn("there's no store yet, so nothing is archived (locallibrary pull <drive> starts one)");
     }
@@ -269,6 +225,48 @@ pub fn lists(args: ListsArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
     out.page();
     let outcome = reads.emit(out, |h| list_sessions(h, store.is_some()));
     Ok(outcome.exit())
+}
+
+/// `plays export`: a session's tracks written to a file.
+fn export(a: PlaysExportArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+    let PlaysExportArgs { drive, list, output, all, format, paths, replace, dry_run, options } = a;
+    let drive = crate::jobs_cmd::drive_or_default(drive, store, "export a session from")?;
+    let format = match crate::export_cmd::chosen(format.as_deref(), &options, dry_run)? {
+        Chosen::Own(f) => f.or_else(|| Format::from_path(&output)).unwrap_or(Format::Txt),
+        // A plugin reads the drive's history lists, not the store's.
+        Chosen::Plugin(_) if all || paths != PathsArg::Relative => {
+            bail!("--all and --paths are for locallibrary's own formats")
+        }
+        Chosen::Plugin(f) => {
+            // By its path, as plugins know history lists: an id is locallibrary's own.
+            let d = api::resolve_drive(&drive)?;
+            let lists = plays::drive_history(&d)?.lists;
+            let Some(list) = plays::find_list(&lists, &list) else { bail!("no session {list:?} on {}", d.name()) };
+            let source = ExportSource { drive, history: vec![list.path.clone()], ..ExportSource::default() };
+            let store = crate::diff_cmd::existing_store(store)?;
+            let written = Written { output: &output, options: &options, dry_run, replace };
+            return crate::export_cmd::plugin_export(&f, source, written, store.as_ref(), out, ctx);
+        }
+    };
+    let req = api::ExportPlaylist {
+        drive,
+        playlist: None,
+        history: Some(list),
+        archived: all,
+        format: Some(format),
+        output,
+        paths: paths.into(),
+        split: false,
+        replace,
+    };
+    let store = crate::diff_cmd::existing_store(store)?;
+    let report = api::export_playlist(store.as_ref(), &req, ctx)?;
+    out.done(&report, |r| {
+        for f in &r.files {
+            ok(format!("wrote {} ({}, {} tracks)", f.path.display(), f.name, f.tracks));
+        }
+    });
+    Ok(ExitCode::SUCCESS)
 }
 
 /// A drive's history lists, and with `all` every one the store archived from its library; and the

@@ -50,6 +50,6 @@ fn provision_makes_another_copy_of_a_library_named() {
     assert!(line(&out, "1. ").ends_with(&format!("{}SPARE an identity", std::path::MAIN_SEPARATOR)), "{out}");
     assert_eq!(line(&out, "2. "), "  2. make it another copy of \"Home\", from MAIN", "{out}");
     env.ok(&[&["--yes"], &like[..]].concat());
-    let libraries = env.json(&["library", "ls"]);
+    let libraries = env.json(&["export", "ls"]);
     assert_eq!(libraries[0]["drives"], serde_json::json!(["MAIN", "SPARE"]), "{libraries}");
 }

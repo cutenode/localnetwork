@@ -274,6 +274,9 @@ locallibrary playlist add Home Peak --filter \"bpm:126-130 rating:>=4\" --sort -
         #[command(flatten)]
         dry: DryRun,
     },
+    /// Write a playlist or folder as M3U8, CSV or text, or in a plugin's format (other DJ
+    /// software's, rekordbox XML)
+    Export(crate::export_cmd::PlaylistExportArgs),
 }
 
 /// `track`: with a library or drive and no subcommand, the chosen tracks' details.
@@ -702,7 +705,6 @@ pub fn tree(drive: Option<String>, out: Output) -> Result<ExitCode> {
     Ok(outcome.exit())
 }
 
-#[cfg_attr(not(feature = "account"), expect(unused_variables, reason = "only publishing reads the vault path"))]
 pub fn playlist(args: PlaylistArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let command = match (args.command, args.drive) {
         (Some(c), _) => c,
@@ -714,6 +716,7 @@ pub fn playlist(args: PlaylistArgs, store: &Option<PathBuf>, out: Output, ctx: &
     };
     let (drive, edits, dry) = match command {
         PlaylistCommand::Ls { drive } => return tree(drive, out),
+        PlaylistCommand::Export(a) => return crate::export_cmd::playlist(a, store, out, ctx),
         #[cfg(feature = "account")]
         PlaylistCommand::Publish { drive, playlist, picks, dry_run, browser } => {
             let req = api::PlaylistPublishRequest { library: drive.into(), playlist, picks };

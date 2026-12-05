@@ -341,14 +341,37 @@ fn export_writes_playlists_as_lists() {
     let main = env.drive("Main");
     for (format, file) in [("m3u8", "set.m3u8"), ("csv", "set.csv"), ("txt", "set.txt")] {
         let to = env.outside(file);
-        let out = env.ok(&["export", path(&main), "Set", "--format", format, "-o", path(&to)]);
+        let out = env.ok(&["playlist", "export", path(&main), "Set", "--format", format, "-o", path(&to)]);
         assert!(line(&out, "wrote").ends_with(&format!("{file} (Set, 2 tracks)")), "{out}");
         assert!(std::fs::read_to_string(&to).unwrap().contains("Demo Track 2"), "{format}");
     }
     // A folder with no playlists in it.
     env.ok(&["--yes", "playlist", "new", path(&main), "Empty", "--folder"]);
-    let out = env.ok(&["export", path(&main), "Empty", "--split", "-o", path(&env.outside("Empty"))]);
+    let out = env.ok(&["playlist", "export", path(&main), "Empty", "--split", "-o", path(&env.outside("Empty"))]);
     assert!(out.contains("no playlists there; nothing written"), "{out}");
+}
+
+/// Several playlists go out together in a plugin's format (rekordbox XML, as `xml --only` did),
+/// each chosen one and no other. A list format writes one playlist or folder to a file, so it
+/// takes one.
+#[test]
+fn several_playlists_go_out_together_in_a_plugins_format() {
+    let env = Env::new();
+    let main = env.drive("Main");
+    for name in ["Warmup", "Closing"] {
+        env.ok(&["--yes", "playlist", "new", path(&main), name]);
+    }
+    let to = env.outside("sets.xml");
+    env.ok(&["playlist", "export", path(&main), "Set", "Warmup", "--format", "rekordbox", "-o", path(&to)]);
+    let xml = std::fs::read_to_string(&to).unwrap();
+    for (name, chosen) in [("Set", true), ("Warmup", true), ("Closing", false)] {
+        assert_eq!(xml.contains(&format!("<NODE Name=\"{name}\" Type=\"1\"")), chosen, "{name}:\n{xml}");
+    }
+    let list = env.fails(1, &["playlist", "export", path(&main), "Set", "Warmup", "-o", path(&env.outside("x.m3u8"))]);
+    assert!(list.contains("one playlist or folder"), "{list}");
+    // One playlist alone is still a playlist of the only drive plugged in, not a drive.
+    let one = env.ok(&["playlist", "export", "Set", "-o", path(&env.outside("set.m3u8"))]);
+    assert!(line(&one, "wrote").ends_with("set.m3u8 (Set, 2 tracks)"), "{one}");
 }
 
 /// Other DJ software's formats (the interop plugin's) show their plan first: what goes in, each
@@ -359,27 +382,27 @@ fn export_for_other_dj_software_shows_its_plan_first() {
     let env = Env::new();
     let main = env.drive("Main");
     let to = env.outside("For Traktor");
-    let out = env.ok(&["export", path(&main), "--format", "traktor", "-o", path(&to), "--dry-run"]);
+    let out = env.ok(&["library", "export", path(&main), "--format", "traktor", "-o", path(&to), "--dry-run"]);
     assert!(out.starts_with("• write 1 file(s) (") && out.contains("\n• 2 tracks, 1 playlists, 0 folders, "), "{out}");
     assert!(
         line(&out, "collection.nml").contains("  Traktor collection: tracks, beat grids, cues and playlists, "),
         "{out}"
     );
     assert!(out.contains("Import another Collection") && !to.exists(), "{out}");
-    let out = env.ok(&["export", path(&main), "--format", "traktor", "-o", path(&to)]);
+    let out = env.ok(&["library", "export", path(&main), "--format", "traktor", "-o", path(&to)]);
     assert!(out.contains("wrote 1 file(s) to"), "{out}");
 
     let to = env.outside("For Serato");
     let tags = ["--format", "serato", "-o", path(&to), "--option", "write_tags=true"];
-    let out = env.ok(&[&["export", path(&main)], &tags[..], &["--dry-run"]].concat());
+    let out = env.ok(&[&["library", "export", path(&main)], &tags[..], &["--dry-run"]].concat());
     assert!(line(&out, "Demo Track 1.mp3").contains("  copy of the audio, "), "{out}");
 
     for (args, code, error) in [
-        (&["--format", "serato", "--history", "HISTORY 001"][..], 1, "Serato doesn't take history lists"),
+        (&["--format", "serato", "--history", "HISTORY 001"][..], 2, "unexpected argument '--history'"),
         (&["--format", "m3u8", "--dry-run"][..], 1, "--dry-run is for plugins' formats"),
         (&["--format", "m3u8", "--no-analysis"][..], 2, "unexpected argument '--no-analysis'"),
     ] {
-        let r = env.run(&[&["export", path(&main), "-o", path(&to)], args].concat());
+        let r = env.run(&[&["library", "export", path(&main), "-o", path(&to)], args].concat());
         assert_eq!(r.code, code, "{args:?}");
         assert!(r.err.contains(error), "{args:?}: {}", r.err);
     }

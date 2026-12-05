@@ -139,9 +139,9 @@ const READS: &[&[&str]] = &[
     &["drive", "recordings", "@d"],
     &["drive", "verify", "@d"],
     &["drive", "verify", "@d", "--all"],
-    &["library"],
-    &["library", "ls"],
-    &["library", "log", "@d"],
+    &["export"],
+    &["export", "ls"],
+    &["export", "log", "@d"],
     &["plays", "@d"],
     &["plays", "lists", "@d"],
     &["plays", "lists", "@d", "--all"],
@@ -215,7 +215,7 @@ const READS: &[&[&str]] = &[
     &["sets", "played", "demo"],
     &["store", "gc", "--dry-run"],
     &["store", "prune", "--keep-last", "1", "--dry-run"],
-    &["library", "prune", "--keep-last", "1", "--dry-run"],
+    &["export", "prune", "--keep-last", "1", "--dry-run"],
     &["store", "copy", "@o", "--dry-run"],
     &["drive", "tidy", "@d", "--dry-run"],
     &["drive", "recordings", "@d", "--dry-run"],
@@ -262,10 +262,10 @@ const READS: &[&[&str]] = &[
     &["drive", "fsck", "@d"],
     &["doctor", "@d", "--hash-audio"],
     // These write a file on this computer, never to a drive.
-    &["xml", "@d", "-o", "@o"],
-    &["export", "@d", "@p", "--output", "@o"],
+    &["library", "export", "@d", "--format", "rekordbox", "-o", "@o"],
+    &["playlist", "export", "@d", "@p", "--output", "@o"],
     &["plays", "export", "@d", "HISTORY 001", "-o", "@o"],
-    &["art", "get", "@d", "@t", "-o", "@o"],
+    &["art", "export", "@d", "@t", "-o", "@o"],
     &["sets", "export", "last"],
     &["settings", "export", "@o"],
 ];
@@ -314,7 +314,7 @@ const WRITES: &[&[&str]] = &[
     &["settings", "unset", "quantize"],
     &["players", "set", "CDJ-3000"],
     &["players", "clear"],
-    &["library", "rename", "A", "Home"],
+    &["export", "rename", "A", "Home"],
     &["profile", "reset"],
 ];
 
@@ -349,7 +349,7 @@ const CHANGES: &[&[&str]] = &[
     &["prep", "--no-eject"],
     &["store", "gc"],
     &["store", "prune", "--keep-last", "1"],
-    &["library", "prune", "--keep-last", "1"],
+    &["export", "prune", "--keep-last", "1"],
     &["store", "copy", "@o"],
     &["store", "label", "A", "before"],
     &["store", "unlabel", "before"],
@@ -567,7 +567,7 @@ fn prop_store_and_drive_records_agree_with_a_model(tc: TestCase) {
             5 => {
                 let name = tc.draw(gs::sampled_from(&["A", "Home"][..]));
                 let from = std::mem::replace(&mut m.library, name);
-                run_checked(&tc, &fx, flags, &["library", "rename", from, name])
+                run_checked(&tc, &fx, flags, &["export", "rename", from, name])
             }
             _ => {
                 let role = tc.draw(gs::sampled_from(&["primary", "backup", "archive"][..]));
@@ -596,7 +596,7 @@ fn prop_store_and_drive_records_agree_with_a_model(tc: TestCase) {
         assert_eq!(profile["base"]["quantize"].as_str(), m.quantize, "{profile}");
         let players = json_of(&fx, &["players"]);
         assert_eq!(players["default"], serde_json::json!(m.players), "{players}");
-        let libraries = json_of(&fx, &["library", "ls"]);
+        let libraries = json_of(&fx, &["export", "ls"]);
         let names: Vec<&str> = libraries.as_array().unwrap().iter().filter_map(|l| l["name"].as_str()).collect();
         assert_eq!(names, [m.library], "{libraries}");
         let log = json_of(&fx, &["drive", "log", m.name]);
@@ -747,8 +747,8 @@ fn prop_the_version_is_the_same_however_its_asked(tc: TestCase) {
 /// replace one that's there without being asked (keeping it as it was), and replace it when
 /// they are.
 const EXPORTS: &[&[&str]] = &[
-    &["xml", "@d", "-o", "@o"],
-    &["export", "@d", "@p", "--output", "@o"],
+    &["library", "export", "@d", "--format", "rekordbox", "-o", "@o"],
+    &["playlist", "export", "@d", "@p", "--output", "@o"],
     &["plays", "export", "@d", "HISTORY 001", "-o", "@o"],
     &["profile", "export", "@d", "-o", "@o"],
 ];

@@ -262,13 +262,13 @@ fn which_drive_a_command_means() {
     // Two drives, neither in a library: a read takes both (see
     // `a_read_given_no_drive_reads_every_mounted_drive`), a write says which.
     let xml = env.root.join("rekordbox.xml");
-    let (_, err, code) = env.run(&["xml", "-o", path(&xml)]);
+    let (_, err, code) = env.run(&["library", "export", "--format", "rekordbox", "-o", path(&xml)]);
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("say which drive to export"), "{err}");
     for d in [&a, &b] {
         assert!(err.contains(&dunce_canonicalize(d).display().to_string()), "{err}");
     }
-    let (v, code) = env.json(&["xml", "-o", path(&xml)]);
+    let (v, code) = env.json(&["library", "export", "--format", "rekordbox", "-o", path(&xml)]);
     assert_eq!((code, &v["error"]["kind"], &v["outcome"]), (2, &json!("usage"), &json!("error")), "{v}");
     assert_eq!(v["schema"], json!(1), "{v}");
     let (v, code) = env.json(&["drive", "info", "A"]);
@@ -445,7 +445,7 @@ fn setup_names_drives_and_starts_the_library() {
     }
     assert!(out.contains("You're set up"), "{out}");
     assert!(out.contains("locallibrary refresh"), "{out}");
-    let (libs, _) = env.json(&["library", "ls"]);
+    let (libs, _) = env.json(&["export", "ls"]);
     assert_eq!(libs[0]["name"], "Home", "{libs}");
     let (drives, _) = env.json(&["drive", "ls", "--known"]);
     let role = |name: &str| drives.as_array().unwrap().iter().find(|d| d["name"] == name).map(|d| d["role"].clone());
@@ -578,7 +578,7 @@ fn setup_takes_the_drives_named_and_joins_their_library() {
     assert!(out.contains("the library it's in already"), "{out}");
     assert!(out.contains("left out FRIEND, a drive of library \"Theirs\""), "{out}");
     let libraries = || {
-        let (libs, _) = env.json(&["library", "ls"]);
+        let (libs, _) = env.json(&["export", "ls"]);
         libs.as_array().unwrap().iter().map(|l| (l["name"].clone(), l["drives"].clone())).collect::<Vec<_>>()
     };
     let both = vec![(json!("Home"), json!(["REKORDBOX"])), (json!("Theirs"), json!(["FRIEND"]))];

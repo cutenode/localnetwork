@@ -677,7 +677,7 @@ fn prop_changes_of_every_kind_do_what_they_say(tc: TestCase) {
             _ => {
                 let output = s.dir.path().join("out.m3u8");
                 let asked = json!({ "drive": a, "playlist": "Nope", "output": output });
-                let e = s.call("export", asked).err().map(|e| (e.kind, e.message));
+                let e = s.call("library.export", asked).err().map(|e| (e.kind, e.message));
                 assert_eq!(e, Some(("not_found", "not found: playlist \"Nope\"".into())));
                 assert!(!output.exists());
             }

@@ -92,11 +92,12 @@ drives or snapshots held it), each with its id, how many tracks and how long, wh
 and the set made from it. An id, or its first 4 or more characters, names a history wherever a
 list's name does: `locallibrary plays export SD "HISTORY 012" -o set.txt` (or `plays export SD
 1a2b3c4d -o set.txt`, adding `--all` for a history only the store has) writes one as `01. Artist -
-Title` (or CSV, M3U8). `locallibrary plays import friday.csv` keeps a log from Beat Link Trigger's
-Playlist Writer as a history, with the time each track played. `locallibrary plays lists SD
+Title` (or CSV, M3U8, or with `--format` a format a plugin adds for a library).
+`locallibrary plays import friday.csv` keeps a log from Beat Link Trigger's Playlist Writer as a
+history, with the time each track played. `locallibrary plays lists SD
 --delete` clears the lists from the drive, like a player's ALL DELETE, but only those the store has
 kept. `locallibrary plays stats Home --since 3f9a2c` (or `--since 2026-09`) shows the most and
-never played tracks and what was played since a snapshot. `locallibrary export` writes playlists
+never played tracks and what was played since a snapshot. `locallibrary playlist export` writes playlists
 and folders the same way, and `locallibrary diff REKORDBOX BACKUP --playlist Sets/Friday` shows
 which entries were added, removed or moved between two drives, libraries or snapshots.
 

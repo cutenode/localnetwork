@@ -33,29 +33,31 @@ fn a_file_is_imported_as_an_edit() {
     let first = tracks["tracks"][0]["file_path"].as_str().unwrap().to_string();
     let list = env.outside("list.txt");
     std::fs::write(&list, format!("{first}\n/Contents/nowhere.mp3\n")).unwrap();
-    let planned = env.ok(&["import", path(&list), "USB", "--dry-run"]);
+    let planned = env.ok(&["library", "import", path(&list), "USB", "--dry-run"]);
     assert!(planned.contains("import 1 of 2 track(s) found on USB"), "{planned}");
     assert!(planned.contains("add My Tag Genre/Echo to 1 track(s)"), "{planned}");
     assert!(planned.contains("1 of the 2 track(s) left out: 1 aren't on the drive, 0 could be several"), "{planned}");
-    let applied = env.ok(&["--yes", "import", path(&list), "USB"]);
+    let applied = env.ok(&["--yes", "library", "import", path(&list), "USB"]);
     assert!(applied.contains("change(s) written"), "{applied}");
-    assert!(env.ok(&["import", path(&list), "USB"]).contains("nothing to import"));
+    assert!(env.ok(&["library", "import", path(&list), "USB"]).contains("nothing to import"));
 
     let log = env.outside("log.json");
     let read = json!({ "sessions": [{ "name": "Friday", "plays": [{ "artist": "A", "title": "B", "started_at": "2026-10-03T22:00:00Z" }] }] });
     std::fs::write(&log, read.to_string()).unwrap();
-    let kept = env.ok(&["--yes", "import", path(&log), "USB", "--format", "given"]);
+    let kept = env.ok(&["--yes", "library", "import", path(&log), "USB", "--format", "given"]);
     assert!(kept.contains("kept 1 session(s)"), "{kept}");
     let book = std::fs::read_to_string(env.store.join("sets.json")).unwrap();
     assert!(book.contains("\"tool\": \"echo.given\"") && book.contains("\"Friday\""), "{book}");
-    let json = env.json(&["--yes", "import", path(&log), "USB"]);
+    let json = env.json(&["--yes", "library", "import", path(&log), "USB"]);
     assert_eq!(json["report"]["sessions"].as_array().map(Vec::len), Some(1), "{json}");
 
     let other = env.outside("list.lst");
     std::fs::write(&other, "").unwrap();
-    assert!(env.fails(2, &["import", path(&other), "USB"]).contains("say what reads it: --format FORMAT"));
-    assert!(env.fails(2, &["import", path(&other), "USB", "--format", "nope"]).contains("invalid value 'nope'"));
-    let option = env.fails(2, &["import", path(&list), "USB", "--option", "a=b"]);
+    assert!(env.fails(2, &["library", "import", path(&other), "USB"]).contains("say what reads it: --format FORMAT"));
+    assert!(
+        env.fails(2, &["library", "import", path(&other), "USB", "--format", "nope"]).contains("invalid value 'nope'")
+    );
+    let option = env.fails(2, &["library", "import", path(&list), "USB", "--option", "a=b"]);
     assert!(option.contains("this format has no options"), "{option}");
 }
 
@@ -194,7 +196,7 @@ fn prop_a_file_is_imported_as_its_plan_says(tc: hegel::TestCase) {
     let by_extension = tc.draw(gs::booleans());
     let file = env.outside(if by_extension { "read.json" } else { "read.lst" });
     std::fs::write(&file, json!({ "tracks": entries, "sessions": logs, "warnings": warnings }).to_string()).unwrap();
-    let mut args = vec!["import", path(&file), "USB"];
+    let mut args = vec!["library", "import", path(&file), "USB"];
     if !by_extension {
         // No importer reads .lst files: it's for `--format` to say.
         assert!(env.fails(2, &args).contains("say what reads it: --format FORMAT"));

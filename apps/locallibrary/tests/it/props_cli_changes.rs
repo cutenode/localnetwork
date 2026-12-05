@@ -48,7 +48,7 @@ fn fill(fx: &Env, words: &[&str]) -> Vec<String> {
         .iter()
         .map(|w| match *w {
             "@snap" => {
-                let v = fx.json(&["library", "ls"]);
+                let v = fx.json(&["export", "ls"]);
                 v[0]["head"]["short_id"].as_str().unwrap_or("0000").to_string()
             }
             w => crate::props_cli_human::fill(fx, w),
@@ -267,9 +267,9 @@ const LIBRARY_CHANGES: Changes = &[
     (&["pull", "A", "--library", "Club"], &[]),
     (&["pull", "Club", "--library", "Nope"], &[]),
     (&["pull", "--label", "x"], &[]),
-    (&["library", "push", "Blank", "-l", "A", "--dry-run"], &[]),
-    (&["library", "push", "Blank", "-l", "A", "--force"], &[]),
-    (&["library", "push", "Blank", "--eject"], &[]),
+    (&["export", "push", "Blank", "-l", "A", "--dry-run"], &[]),
+    (&["export", "push", "Blank", "-l", "A", "--force"], &[]),
+    (&["export", "push", "Blank", "--eject"], &[]),
     (&["undo", "A", "--dry-run"], &[]),
     (&["undo", "A"], &[]),
     (&["!damage"], &[]),
@@ -354,7 +354,7 @@ const STORE_CHANGES: Changes = &[
         &["removed {report.removed_snapshots} snapshot(s)"],
     ),
     (
-        &["library", "prune", "--keep-last", "1", "-l", "A"],
+        &["export", "prune", "--keep-last", "1", "-l", "A"],
         &["removed {report.removed_snapshots} snapshot(s)", "({report.removed_objects} file(s))"],
     ),
     (&["store", "label", "@snap", "gig"], &["plan.summary.[]", "report.name"]),
@@ -364,8 +364,8 @@ const STORE_CHANGES: Changes = &[
     (&["store", "copy", "@h/copy", "--force"], &["report.path"]),
     (&["store", "copies"], &["[].path"]),
     (&["store", "verify"], &["corrupt.[]", "missing.[]"]),
-    (&["library", "rename", "A", "Home"], &["plan.summary.[]", "report.name"]),
-    (&["library", "rename", "Home", "A"], &["report.name"]),
+    (&["export", "rename", "A", "Home"], &["plan.summary.[]", "report.name"]),
+    (&["export", "rename", "Home", "A"], &["report.name"]),
     (&["players", "set", "CDJ-3000", "--dry-run"], &["plan.summary.[]"]),
     (&["players", "set", "XDJ-AZ", "-l", "A"], &["plan.summary.[]", "report.libraries.[].models.[]"]),
     (&["players", "set", "CDJ-3000,CDJ-2000NXS2"], &["report.default.[]"]),
@@ -389,7 +389,7 @@ const STORE_CHANGES: Changes = &[
     (&["art", "unembed", "--list"], &["[].id"]),
     (&["art", "unembed", "--dry-run"], &["plan.summary.[]"]),
     (&["art", "unembed"], &[]),
-    (&["art", "get", "A", "1", "-o", "@h/cover.jpg"], &["report.written"]),
+    (&["art", "export", "A", "1", "-o", "@h/cover.jpg"], &["report.written"]),
     (&["!corrupt-store"], &[]),
     (&["!corrupt-copy"], &[]),
     (&["store", "copy", "@h/copy", "--verify"], &["report.path"]),
@@ -456,8 +456,8 @@ const JOBS_CHANGES: Changes = &[
     (&["doctor", "A", "--fix-orphans"], &[]),
     (&["doctor", "A", "--audio", "--analyze"], &["drive", "audio.problems.[].track.name"]),
     (&["check", "A", "--audio", "--verbose"], &["items.[].message"]),
-    (&["xml", "A", "-o", "@h/rekordbox.xml"], &[]),
-    (&["xml", "-o", "@h/rekordbox.xml"], &[]),
+    (&["library", "export", "A", "--format", "rekordbox", "-o", "@h/rekordbox.xml"], &[]),
+    (&["library", "export", "--format", "rekordbox", "-o", "@h/rekordbox.xml"], &[]),
     (&["watch", "--once", "--settle", "0"], &[]),
     (&["watch", "--once", "--pull", "--sync-group", "--settle", "0"], &[]),
     (&["watch", "--uninstall"], &[]),
@@ -651,7 +651,7 @@ fn changes_agree(flags: &[bool], order: Vec<usize>, changes: Changes) {
     let names = |fx: &Env| -> Vec<Value> {
         let drives = fx.json(&["drive", "ls"]);
         let mut out: Vec<Value> = drives.as_array().unwrap().iter().map(|d| d["name"].clone()).collect();
-        out.extend(fx.json(&["library", "ls"]).as_array().unwrap().iter().map(|l| l["name"].clone()));
+        out.extend(fx.json(&["export", "ls"]).as_array().unwrap().iter().map(|l| l["name"].clone()));
         out
     };
     let (in_h, in_j) = side_by_side(|| names(&h), || names(&j));

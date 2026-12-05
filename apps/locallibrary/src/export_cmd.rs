@@ -1,7 +1,8 @@
-//! `locallibrary export`: playlists, folders, history lists or a whole library as M3U8, CSV or
-//! text, or in a format a plugin adds (the interop plugin's for other DJ software: `--format
-//! traktor|serato|engine|rekordbox`, which `locallibrary xml` writes too). A plugin's formats for
-//! sets and mixes are `sets export`'s and `mix`'s, written out the same way ([`plugin_export`]).
+//! `library export` and `playlist export`: the whole library, or a playlist or folder of it, as
+//! M3U8, CSV or text, or in a format a plugin adds (the interop plugin's for other DJ software:
+//! `--format traktor|serato|engine|rekordbox`). A session's are `plays export`'s; a plugin's
+//! formats for sessions, sets and mixes are `plays export`'s, `sets export`'s and `mix export`'s,
+//! written out the same way ([`plugin_export`]).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -19,21 +20,46 @@ use loclib_plugin::{ExportFrom, ExportSource};
 
 use crate::output::{Outcome, Output, bytes, dim, ok, warn};
 
+/// `library export` (see [`crate::whole_cmd`]).
 #[derive(Args)]
 #[command(after_long_help = "Examples:
-  locallibrary export Home \"Sets/2026/Friday\" -o friday.m3u8
-  locallibrary export Home Sets --split -o ~/Desktop/sets          a file per playlist
-  locallibrary export Home --format traktor -o ~/Desktop/for-traktor --dry-run")]
-pub struct ExportArgs {
-    #[arg(help = crate::LIBRARY_HELP)]
-    drive: String,
-    /// Playlist or folder (Folder/Name, or a unique name) [default: the whole library]
-    playlist: Option<String>,
-    /// A history list (name or path) instead of a playlist
-    #[arg(long, conflicts_with = "playlist")]
-    history: Option<String>,
-    /// File format, or a format a plugin adds (Traktor, Serato and Engine DJ are the interop
-    /// plugin's) [default: from the file name, else m3u8]
+  locallibrary library export -o ~/Desktop/home.m3u8                the only library plugged in
+  locallibrary library export Home --split -o ~/Desktop/home        a file per playlist
+  locallibrary library export Home --format rekordbox -o Home.xml   rekordbox XML, to import into rekordbox
+  locallibrary library export Home --format traktor -o ~/Desktop/for-traktor --dry-run")]
+pub struct WholeExportArgs {
+    #[arg(help = crate::ONE_LIBRARY_HELP)]
+    drive: Option<String>,
+    #[command(flatten)]
+    to: ExportTo,
+}
+
+/// `playlist export`: the drive can be left out before the playlist.
+#[derive(Args)]
+#[command(
+    allow_missing_positional = true,
+    after_long_help = "Examples:
+  locallibrary playlist export \"Sets/2026/Friday\" -o friday.m3u8    from the only library plugged in
+  locallibrary playlist export Home Sets --split -o ~/Desktop/sets  a file per playlist
+  locallibrary playlist export Home Sets --format rekordbox -o sets.xml
+  locallibrary playlist export Home Warmup Closing --format rekordbox -o sets.xml"
+)]
+pub struct PlaylistExportArgs {
+    #[arg(help = crate::ONE_LIBRARY_HELP)]
+    drive: Option<String>,
+    /// Playlist or folder (Folder/Name, or a unique name). A plugin's format takes several, after
+    /// the drive; a list format writes one
+    #[arg(required = true)]
+    playlists: Vec<String>,
+    #[command(flatten)]
+    to: ExportTo,
+}
+
+/// Where `library export` and `playlist export` write, and how.
+#[derive(Args)]
+struct ExportTo {
+    /// File format, or a format a plugin adds (Traktor, Serato, Engine DJ and rekordbox XML are the
+    /// interop plugin's) [default: from the file name, else m3u8]
     #[arg(long, value_parser = formats())]
     format: Option<String>,
     /// File to write (with --split, or for a plugin's format that writes a folder, the folder to write into)
@@ -100,7 +126,7 @@ impl From<PathsArg> for PathStyle {
 }
 
 /// `--format`'s values: the list formats, and those plugins add for a drive's library.
-fn formats() -> PossibleValuesParser {
+pub(crate) fn formats() -> PossibleValuesParser {
     let own = FormatArg::value_variants().iter().filter_map(ValueEnum::to_possible_value);
     PossibleValuesParser::new(own.chain(plugin_formats(ExportFrom::Drive)).collect::<Vec<_>>())
 }
@@ -112,28 +138,46 @@ pub(crate) fn plugin_formats(source: ExportFrom) -> Vec<PossibleValue> {
     added.map(|e| PossibleValue::new(&e.format).help(&e.title)).collect()
 }
 
-pub fn run(args: ExportArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let format = match args.format.as_deref().map(|f| (f, FormatArg::from_str(f, true))) {
-        Some((f, Err(_))) => return run_plugin(f.to_string(), args, store, out, ctx),
-        Some((_, Ok(f))) => Some(Format::from(f)),
-        None => None,
+/// `library export`: the whole of a drive's tracks and playlists.
+pub fn whole(args: WholeExportArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+    let drive = crate::jobs_cmd::drive_or_default(args.drive, store, "export")?;
+    run(drive, Vec::new(), args.to, store, out, ctx)
+}
+
+pub fn playlist(args: PlaylistExportArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+    let drive = crate::jobs_cmd::drive_or_default(args.drive, store, "export from")?;
+    run(drive, args.playlists, args.to, store, out, ctx)
+}
+
+/// `playlists` of `drive`'s library, or (none) the whole library, written as `to` says.
+fn run(
+    drive: String,
+    mut playlists: Vec<String>,
+    to: ExportTo,
+    store: &Option<PathBuf>,
+    out: Output,
+    ctx: &Ctx<'_>,
+) -> Result<ExitCode> {
+    let format = match chosen(to.format.as_deref(), &to.options, to.dry_run)? {
+        Chosen::Plugin(f) => return run_plugin(f, drive, playlists, to, store, out, ctx),
+        Chosen::Own(f) => f,
     };
-    if !args.options.is_empty() {
-        bail!("--option is for plugins' formats");
+    if playlists.len() > 1 {
+        bail!(
+            "m3u8, csv and txt write one playlist or folder; give a folder, or a plugin's --format such as rekordbox"
+        );
     }
-    if args.dry_run {
-        bail!("--dry-run is for plugins' formats");
-    }
+    let playlist = playlists.pop();
     let req = api::ExportPlaylist {
-        drive: args.drive,
-        playlist: args.playlist,
-        history: args.history,
+        drive,
+        playlist,
+        history: None,
         archived: true,
         format,
-        output: args.output,
-        paths: args.paths.into(),
-        split: args.split,
-        replace: args.replace,
+        output: to.output,
+        paths: to.paths.into(),
+        split: to.split,
+        replace: to.replace,
     };
     let store = crate::diff_cmd::existing_store(store)?;
     let report = api::export_playlist(store.as_ref(), &req, ctx)?;
@@ -148,67 +192,45 @@ pub fn run(args: ExportArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>
     Ok(ExitCode::SUCCESS)
 }
 
-/// A plugin's format, for a drive's library.
+/// What `--format` names: one of locallibrary's own (none: from the file name), or a plugin's.
+pub(crate) enum Chosen {
+    Own(Option<Format>),
+    Plugin(String),
+}
+
+/// `--format` as given (one of [`formats`]); `--option` and `--dry-run` go only with a plugin's.
+pub(crate) fn chosen(format: Option<&str>, options: &[String], dry_run: bool) -> Result<Chosen> {
+    let own = match format.map(|f| (f, FormatArg::from_str(f, true))) {
+        Some((f, Err(_))) => return Ok(Chosen::Plugin(f.to_string())),
+        Some((_, Ok(f))) => Some(Format::from(f)),
+        None => None,
+    };
+    if !options.is_empty() {
+        bail!("--option is for plugins' formats");
+    }
+    if dry_run {
+        bail!("--dry-run is for plugins' formats");
+    }
+    Ok(Chosen::Own(own))
+}
+
+/// A plugin's format, for a drive's library or a playlist of it.
 fn run_plugin(
     format: String,
-    args: ExportArgs,
+    drive: String,
+    playlists: Vec<String>,
+    to: ExportTo,
     store: &Option<PathBuf>,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    if args.split || args.paths != PathsArg::Relative {
+    if to.split || to.paths != PathsArg::Relative {
         bail!("--split and --paths are for locallibrary's own formats");
     }
-    let source = ExportSource {
-        drive: args.drive,
-        playlists: args.playlist.into_iter().collect(),
-        history: args.history.into_iter().collect(),
-        ..ExportSource::default()
-    };
+    let source = ExportSource { drive, playlists, ..ExportSource::default() };
     let store = crate::diff_cmd::existing_store(store)?;
-    let written =
-        Written { output: &args.output, options: &args.options, dry_run: args.dry_run, replace: args.replace };
+    let written = Written { output: &to.output, options: &to.options, dry_run: to.dry_run, replace: to.replace };
     plugin_export(&format, source, written, store.as_ref(), out, ctx)
-}
-
-#[derive(Args)]
-#[command(after_long_help = "The interop plugin writes it, as `export --format rekordbox` does.
-
-Examples:
-  locallibrary xml Home -o ~/Desktop/Home.xml
-  locallibrary xml Home --only \"Sets/2026\" -o sets.xml")]
-pub struct XmlArgs {
-    #[arg(help = "A library's name, or a drive's mount path, name or id prefix [default: the only mounted \
-rekordbox drive, or the one library plugged in]")]
-    drive: Option<String>,
-    /// The file to write
-    #[arg(long, short, default_value = "rekordbox.xml")]
-    output: PathBuf,
-    /// Where the audio will live when importing [default: the drive's mount point]
-    #[arg(long)]
-    location_root: Option<PathBuf>,
-    /// Metadata and playlists only (no beat grids or cues)
-    #[arg(long)]
-    no_analysis: bool,
-    /// Only this playlist or folder and its tracks (repeatable)
-    #[arg(long = "only", value_name = "PLAYLIST")]
-    only: Vec<String>,
-    /// Replace the file if it's there already, without asking
-    #[arg(long)]
-    replace: bool,
-}
-
-/// `locallibrary xml`: the interop plugin's rekordbox XML (`export --format rekordbox`), its
-/// flags as the exporter's playlists and options.
-pub fn xml(args: XmlArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let drive = crate::jobs_cmd::drive_or_default(args.drive, store, "export")?;
-    let root = args.location_root.map(|r| format!("location_root={}", r.display()));
-    let skip = args.no_analysis.then(|| "skip_analysis=true".to_string());
-    let options: Vec<String> = root.into_iter().chain(skip).collect();
-    let source = ExportSource { drive, playlists: args.only, ..ExportSource::default() };
-    let store = crate::diff_cmd::existing_store(store)?;
-    let written = Written { output: &args.output, options: &options, dry_run: false, replace: args.replace };
-    plugin_export("rekordbox", source, written, store.as_ref(), out, ctx)
 }
 
 /// Where a plugin's export goes and how: its `-o`, its `--option`s, `--dry-run` and `--replace`.
@@ -233,7 +255,7 @@ pub(crate) fn plugin_export(
     let found = plugins
         .manifests()
         .find_map(|m| Some((m.id.as_str(), m.contributes.exporters.iter().find(|e| e.format == format)?)));
-    // `--format` takes the formats there are; `xml` names one, whose plugin could be left out.
+    // `--format` takes only the formats plugins add, so one is found here.
     let Some((plugin, exporter)) = found else { bail!("no plugin exports {format}") };
     let options = crate::plugin_cmd::options("format", exporter.options.as_ref(), w.options)?;
     let output = std::path::absolute(w.output)?;

@@ -169,7 +169,7 @@ pub fn build(s: State) -> Env {
         yes(&["art", "set", "A", path(&fx.home("art.png")), "--track", "1"]);
     }
     if s.history {
-        let first = fx.json(&["library", "ls"])[0]["head"]["short_id"].as_str().unwrap().to_string();
+        let first = fx.json(&["export", "ls"])[0]["head"]["short_id"].as_str().unwrap().to_string();
         yes(&["store", "label", &first, "pre-gig"]);
         yes(&["playlist", "new", "A", "Warm-ups"]);
         yes(&["pull", "A", "--message", "take-two"]);
@@ -784,10 +784,10 @@ fn prop_drive_reads_say_what_their_json_says(tc: TestCase) {
 
 /// What each read of the store, its libraries and the settings must say, from its JSON.
 const STORE_READS: &[(&[&str], &[&str])] = &[
-    (&["library", "ls"], &["[].name", "{[].snapshots} snapshot(s)", "latest {[].head.short_id}", "[].drives.[]"]),
-    (&["library"], &["[].name", "{[].snapshots} snapshot(s)"]),
+    (&["export", "ls"], &["[].name", "{[].snapshots} snapshot(s)", "latest {[].head.short_id}", "[].drives.[]"]),
+    (&["export"], &["[].name", "{[].snapshots} snapshot(s)"]),
     (
-        &["library", "log"],
+        &["export", "log"],
         &[
             "libraries.&",
             "libraries.*.[].short_id",
@@ -797,10 +797,10 @@ const STORE_READS: &[(&[&str], &[&str])] = &[
             "libraries.*.[].message",
         ],
     ),
-    (&["library", "log", "A", "-n", "1"], &["libraries.&", "libraries.*.[].short_id"]),
-    (&["library", "A"], &["libraries.&", "libraries.*.[].short_id"]),
-    (&["library", "Nope"], &[]),
-    (&["library", "log", "Club"], &["libraries.*.[].short_id"]),
+    (&["export", "log", "A", "-n", "1"], &["libraries.&", "libraries.*.[].short_id"]),
+    (&["export", "A"], &["libraries.&", "libraries.*.[].short_id"]),
+    (&["export", "Nope"], &[]),
+    (&["export", "log", "Club"], &["libraries.*.[].short_id"]),
     (
         &["store"],
         &["root", "{stats.objects} files", "snapshots  {stats.snapshots}", "{stats.drives} known", "libraries.[].name"],
@@ -823,8 +823,8 @@ const STORE_READS: &[(&[&str], &[&str])] = &[
     (&["settings", "Club"], &["drive", "drift.[].key"]),
     (&["--store", "@h/store-copy", "store", "info"], &["root", "copy_of.from", "libraries.[].name"]),
     (&["--store", "@h/half-copy", "store", "info"], &["root", "copy_of.from"]),
-    (&["@empty", "library", "ls"], &[]),
-    (&["@empty", "library", "log"], &[]),
+    (&["@empty", "export", "ls"], &[]),
+    (&["@empty", "export", "log"], &[]),
     (&["@empty", "players"], &[]),
     (&["@empty", "store", "copies"], &[]),
 ];
@@ -1000,13 +1000,13 @@ const DISPATCH: &[(&[&str], &[&str])] = &[
     (&["sync", "A", "--library", "A", "--dry-run"], &[]),
     (&["pull", "A", "--library", "Club", "--label", "x"], &[]),
     (&["pull", "--force"], &[]),
-    (&["xml", "--replace"], &[]),
-    (&["art", "get", "A", "2", "-o", "@h/none.jpg"], &[]),
+    (&["library", "export", "--replace"], &[]),
+    (&["art", "export", "A", "2", "-o", "@h/none.jpg"], &[]),
     (&["art", "unembed", "--list", "--backup", "x"], &[]),
     (&["players", "set", "NOPE-1"], &[]),
     (&["players", "clear", "--library", "Nope"], &[]),
-    (&["library", "rename", "Nope", "Other"], &[]),
-    (&["library", "push", "Nope"], &[]),
+    (&["export", "rename", "Nope", "Other"], &[]),
+    (&["export", "push", "Nope"], &[]),
     (&["doctor", "--fix-orphans"], &[]),
     (&["check", "Nope"], &[]),
     (&["merge", "A", "A"], &[]),
