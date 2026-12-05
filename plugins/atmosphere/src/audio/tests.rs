@@ -4,14 +4,32 @@ use hegel::generators as gs;
 use super::*;
 
 /// `secs` seconds of silence as a WAV file (44.1 kHz, 16-bit stereo).
-fn wav(secs: u32) -> Vec<u8> {
+pub(crate) fn wav(secs: u32) -> Vec<u8> {
     let len = secs * 44_100 * 4;
-    crate::recordings::tests::wav(len, len)
+    let mut w = Vec::with_capacity(44 + len as usize);
+    w.extend_from_slice(b"RIFF");
+    w.extend_from_slice(&(36 + len).to_le_bytes());
+    w.extend_from_slice(b"WAVEfmt ");
+    // PCM, 2 channels, 44.1 kHz, 176,400 bytes a second, 4 bytes a frame, 16 bits.
+    w.extend_from_slice(&16u32.to_le_bytes());
+    w.extend_from_slice(&[1, 0, 2, 0]);
+    w.extend_from_slice(&44_100u32.to_le_bytes());
+    w.extend_from_slice(&176_400u32.to_le_bytes());
+    w.extend_from_slice(&[4, 0, 16, 0]);
+    w.extend_from_slice(b"data");
+    w.extend_from_slice(&len.to_le_bytes());
+    w.resize(44 + len as usize, 0);
+    w
 }
 
 /// `frames` silent MP3 frames (128 kbit/s, 44.1 kHz), about 26 ms each.
-fn mp3(frames: usize) -> Vec<u8> {
+pub(crate) fn mp3(frames: usize) -> Vec<u8> {
     [&[0xff, 0xfb, 0x90, 0x64][..], &[0; 413]].concat().repeat(frames)
+}
+
+/// An error's kind and message.
+fn said(e: &RpcError) -> (&str, &str) {
+    (e.kind().unwrap_or_default(), e.message.as_str())
 }
 
 /// A recording goes up as it is exactly when browsers play it and it fits. Otherwise it's AAC at
@@ -36,8 +54,8 @@ fn prop_a_recording_goes_up_as_it_is_only_when_browsers_play_it_and_it_fits(tc: 
         }
         Err(e) => {
             assert!(!(playable && bytes <= limit));
-            assert!(aac_bytes(LEAST_KBPS, duration.max(1)) as f64 > room, "{e}");
-            assert!(e.to_string().starts_with("the recording is too long to upload"), "{e}");
+            assert!(aac_bytes(LEAST_KBPS, duration.max(1)) as f64 > room, "{e:?}");
+            assert!(e.message.starts_with("the recording is too long to upload"), "{e:?}");
         }
     }
 }
@@ -55,31 +73,8 @@ fn a_recording_is_read_for_its_format_and_length() {
     assert_eq!((a.format.as_str(), a.bytes, a.duration_secs, a.playable), ("WAV", wav(2).len() as u64, 2, None));
     let a = probe(&m).unwrap();
     assert_eq!((a.format.as_str(), a.duration_secs, a.playable.as_deref()), ("MP3", 1, Some("audio/mpeg")));
-    let e = probe(&t).unwrap_err().to_string();
-    assert!(e.contains("isn't audio locallibrary can read") && e.contains("--recording FILE"), "{e}");
-}
-
-/// A recording record links the upload and says how long it plays, as its Lexicon takes it; a
-/// file the Lexicon doesn't take (not audio, or too big) doesn't fit.
-#[test]
-fn a_recording_record_fits_its_lexicon() {
-    let blob = |mime: &str, size: u64| {
-        let cid = "bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy";
-        json!({ "$type": "blob", "ref": { "$link": cid }, "mimeType": mime, "size": size })
-    };
-    let now = Utc::now();
-    let r = record(blob("audio/mp4", 1000), 3600, now);
-    lexicon::validate(lexicon::RECORDING, &r).unwrap();
-    assert_eq!(r["durationSeconds"], 3600);
-    assert_eq!(r["createdAt"], crate::profile::timestamp(now));
-    assert_eq!(record(blob("audio/mp4", 1000), 1, now)["durationSeconds"], 1);
-    assert!(record(blob("audio/mp4", 1000), 0, now).get("durationSeconds").is_none(), "too short to say");
-    // An MP4 file a data server reads as video.
-    lexicon::validate(lexicon::RECORDING, &record(blob("video/mp4", 1000), 60, now)).unwrap();
-    for wrong in [blob("image/png", 1000), blob("audio/mp4", MAX_BYTES + 1)] {
-        assert_eq!(lexicon::validate(lexicon::RECORDING, &record(wrong, 60, now)).unwrap_err().code(), "invalid");
-    }
-    assert_eq!(document(lexicon::RECORDING)["audio"]["maxSize"], MAX_BYTES, "the Lexicon's limit is this one");
+    let e = probe(&t).unwrap_err();
+    assert!(e.message.contains("isn't audio locallibrary can read") && e.message.contains("--recording FILE"), "{e:?}");
 }
 
 /// Chapters as ffmpeg reads them: times in milliseconds, each ending where the next starts, and
@@ -131,24 +126,6 @@ fn prop_chapters_go_into_encodings_and_mp3s(tc: TestCase) {
     assert_eq!(takes_chapters(&audio, how), encoded || playable == Some("audio/mpeg"), "{playable:?} {how:?}");
 }
 
-fn document(nsid: &str) -> &'static Value {
-    &lexicon::document(nsid).unwrap()["defs"]["main"]["record"]["properties"]
-}
-
-/// A recording record links its file, says when it was made, and how long it plays when that's
-/// a second or more; it fits its Lexicon whatever the length.
-#[hegel::test(test_cases = 100)]
-fn prop_a_recording_record_says_how_long_it_plays(tc: TestCase) {
-    let secs = tc.draw(gs::integers::<u64>().max_value(48 * 3600));
-    let cid = "bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy";
-    let blob = json!({ "$type": "blob", "ref": { "$link": cid }, "mimeType": "audio/mp4", "size": 1000 });
-    let now = Utc::now();
-    let r = record(blob.clone(), secs, now);
-    assert_eq!((&r["audio"], &r["createdAt"]), (&blob, &json!(crate::profile::timestamp(now))));
-    assert_eq!(r.get("durationSeconds").cloned(), (secs >= 1).then(|| json!(secs)));
-    lexicon::validate(lexicon::RECORDING, &r).unwrap();
-}
-
 /// `frames` ADTS frames of AAC (LC, 44.1 kHz, stereo), each 32 bytes with a silent payload.
 fn adts(frames: usize) -> Vec<u8> {
     [&[0xff, 0xf1, 0x50, 0x80, 0x04, 0x1f, 0xfc][..], &[0; 25]].concat().repeat(frames)
@@ -163,7 +140,10 @@ fn adts(frames: usize) -> Vec<u8> {
 #[hegel::explicit_test_case(kind = 2u8, frames = 50usize)]
 fn prop_a_recording_is_read_as_what_it_holds(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let fixture = |name: &str| Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/audio").join(name);
+    // locallibrary's own audio fixtures.
+    let fixture = |name: &str| {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/locallibrary/tests/fixtures/audio").join(name)
+    };
     let kind = tc.draw(gs::integers::<u8>().max_value(6));
     let frames = tc.draw(gs::integers::<usize>().min_value(50).max_value(400));
     let names = ["set.aac", "set.m4a", "alac.m4a", "gone.wav", "folder.wav", "locked.mp3", "notes.txt"];
@@ -196,35 +176,65 @@ fn prop_a_recording_is_read_as_what_it_holds(tc: TestCase) {
             let a = read.unwrap();
             assert_eq!((a.format.as_str(), a.playable), ("M4A (ALAC)", None));
         }
-        3 => assert_eq!(read.unwrap_err().code(), "io"),
+        3 => assert_eq!(said(&read.unwrap_err()).0, "io"),
         // A folder opens on Unix, and fails when it's read; on Windows it doesn't open.
-        4 => assert_eq!(read.unwrap_err().code(), if cfg!(unix) { "io" } else { "invalid" }),
+        4 => assert_eq!(said(&read.unwrap_err()).0, if cfg!(unix) { "io" } else { "invalid" }),
         6 => {
             let e = read.unwrap_err();
-            let said = e.to_string();
-            assert_eq!(e.code(), "invalid", "{said}");
-            assert!(said.contains("notes.txt can't be uploaded: it isn't audio locallibrary can read ("), "{said}");
-            assert!(said.ends_with("(`sets edit SET --recording FILE`)"), "{said}");
+            let (kind, message) = said(&e);
+            assert_eq!(kind, "invalid", "{message}");
+            assert!(
+                message.contains("notes.txt can't be uploaded: it isn't audio locallibrary can read ("),
+                "{message}"
+            );
+            assert!(message.ends_with("(`sets edit SET --recording FILE`)"), "{message}");
         }
         _ => {
             // Root can read it anyway.
             if let Err(e) = read {
-                assert!(e.to_string().contains("isn't audio locallibrary can read"), "{e}");
+                assert!(e.message.contains("isn't audio locallibrary can read"), "{e:?}");
             }
         }
     }
 }
 
-/// Encoding, with a stand-in ffmpeg on `PATH` (a shell script, so not on Windows).
+/// Encoding, with a stand-in ffmpeg first on `PATH` (a shell script, so not on Windows).
 #[cfg(unix)]
-mod with_ffmpeg {
+pub(crate) mod with_ffmpeg {
+    use std::os::unix::fs::PermissionsExt;
     use std::sync::Mutex;
 
-    use super::*;
-    use crate::progress::Progress;
-    use loclib_format::test_util::FakeTools;
+    use loclib_progress::{CancelToken, Progress};
 
-    /// The progress events an operation reported.
+    use super::*;
+
+    /// A folder for a stand-in ffmpeg (in `bin/`, the whole of `PATH` from now on: nextest gives
+    /// each test a process of its own) and what it keeps.
+    pub(crate) struct FakeTools(tempfile::TempDir);
+
+    impl FakeTools {
+        pub(crate) fn new() -> FakeTools {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::create_dir(dir.path().join("bin")).unwrap();
+            // SAFETY: nextest gives each test a process of its own, and no other thread of it reads
+            // the environment while the test sets it.
+            unsafe { std::env::set_var("PATH", dir.path().join("bin")) };
+            FakeTools(dir)
+        }
+
+        pub(crate) fn dir(&self) -> &Path {
+            self.0.path()
+        }
+
+        /// `bin/<name>`, a shell script running `body` with `$d` the folder.
+        pub(crate) fn script(&self, name: &str, body: &str) {
+            let path = self.dir().join("bin").join(name);
+            std::fs::write(&path, format!("#!/bin/sh\nd='{}'\n{body}", self.dir().display())).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+
+    /// The progress events an encoding reported.
     #[derive(Default)]
     struct Recorded(Mutex<Vec<Event>>);
 
@@ -238,7 +248,7 @@ mod with_ffmpeg {
     /// (`-f ffmetadata -i FILE`, copied with the shell's builtins: `PATH` has only the stand-ins),
     /// writes `out` to the file it's told to, says how much it has written as ffmpeg's `-progress`
     /// does, and exits with `status` (saying `why` on standard error when that isn't 0).
-    fn fake_ffmpeg(fake: &FakeTools, out: &str, status: u8, why: &str) {
+    pub(crate) fn fake_ffmpeg(fake: &FakeTools, out: &str, status: u8, why: &str) {
         fake.script(
             "ffmpeg",
             &format!(
@@ -277,15 +287,18 @@ mod with_ffmpeg {
     }
 
     /// Over formats, limits and chapters, with a stand-in ffmpeg: ffmpeg runs exactly when the
-    /// recording can't go up as it is, as AAC at the bitrate the plan chose with its index at the
-    /// front and the chapters from a metadata file it's given, and what goes up is what it wrote, as
-    /// audio/mp4, reported as it was written. Otherwise what goes up is the recording, as its own
-    /// type: an MP3 with chapters as a copy with them in its ID3v2 tag and the same audio, unless they
-    /// tip it over the limit, when it goes as it is with a warning.
+    /// recording can't go up as it is, as AAC at the bitrate chosen with its index at the front and
+    /// the chapters from a metadata file it's given, and what goes up is what it wrote in the
+    /// scratch folder, as audio/mp4, reported as it was written. Otherwise what goes up is the
+    /// recording, as its own type: an MP3 with chapters as a copy with them in its ID3v2 tag and
+    /// the same audio, unless they tip it over the limit, when it goes as it is with a warning.
+    /// What's made is gone once the upload is.
     #[hegel::test(test_cases = 40)]
     fn prop_ffmpeg_encodes_only_what_cant_go_up_as_it_is(tc: TestCase) {
         let fake = FakeTools::new();
         fake_ffmpeg(&fake, "encoded", 0, "");
+        let scratch = fake.dir().join("scratch");
+        std::fs::create_dir(&scratch).unwrap();
         let is_mp3 = tc.draw(gs::booleans());
         let (name, bytes) = if is_mp3 {
             ("set.mp3", mp3(tc.draw(gs::integers::<usize>().min_value(40).max_value(200))))
@@ -309,7 +322,8 @@ mod with_ffmpeg {
             .map(|start| Chapter { start, title: tc.draw(gs::text().alphabet("ab=;#\\\n é").max_size(12)) })
             .collect();
         let recorded = Recorded::default();
-        let upload = prepare(&audio, how, limit, &chapters, &Ctx::new(&recorded, Default::default())).unwrap();
+        let ctx = Ctx::new(&recorded, CancelToken::default());
+        let upload = prepare(&audio, how, limit, &chapters, &scratch, &ctx).unwrap();
         let args = std::fs::read_to_string(fake.dir().join("ffmpeg-args")).ok();
         let metadata = std::fs::read_to_string(fake.dir().join("ffmpeg-metadata")).ok();
         let events = recorded.0.lock().unwrap().clone();
@@ -335,7 +349,7 @@ mod with_ffmpeg {
                     assert_eq!(warned, !chapters.is_empty());
                     assert!(warned || written == 0);
                 } else {
-                    assert_ne!(made, path);
+                    assert_eq!(made.parent(), Some(scratch.as_path()), "made in the scratch folder");
                     let copy = std::fs::read(&made).unwrap();
                     assert!(copy.len() as u64 <= limit && copy.ends_with(&bytes), "the same audio after the tag");
                     let want: Vec<(std::ops::Range<u32>, String)> = ends(&chapters, audio.duration_secs)
@@ -347,6 +361,7 @@ mod with_ffmpeg {
             }
             Encoding::Aac { kbps, .. } => {
                 assert!(!is_mp3 || bytes.len() as u64 > limit);
+                assert_eq!(made.parent(), Some(scratch.as_path()), "made in the scratch folder");
                 assert_eq!(std::fs::read_to_string(&made).unwrap(), "encoded");
                 assert_eq!(upload.mime, "audio/mp4");
                 let args = args.unwrap();
@@ -368,33 +383,8 @@ mod with_ffmpeg {
                 assert_eq!(written, "encoded".len() as u64);
             }
         }
-        // What was made goes once the upload's done with it.
         drop(upload);
         assert_eq!(made.exists(), made == path);
-    }
-
-    /// Without ffmpeg, a recording that has to be encoded says to install it; an ffmpeg that fails
-    /// says why; and an encoding that comes out bigger than the data server takes isn't uploaded.
-    #[test]
-    fn encoding_says_what_went_wrong() {
-        let fake = FakeTools::new();
-        let path = fake.dir().join("set.wav");
-        std::fs::write(&path, wav(1)).unwrap();
-        let audio = probe(&path).unwrap();
-        let how = Encoding::Aac { kbps: KBPS, bytes: 16_000 };
-        let err = prepare(&audio, how, MAX_BYTES, &[], &Ctx::silent()).err().unwrap();
-        assert_eq!(err.code(), "not_found");
-        assert!(err.to_string().contains("ffmpeg, which encodes the recording (WAV)"), "{err}");
-        assert!(err.to_string().contains("https://ffmpeg.org"), "{err}");
-
-        fake_ffmpeg(&fake, "", 1, "set.wav: Invalid data found when processing input");
-        let err = prepare(&audio, how, MAX_BYTES, &[], &Ctx::silent()).err().unwrap();
-        assert_eq!(err.code(), "external");
-        assert!(err.to_string().ends_with("Invalid data found when processing input"), "{err}");
-
-        fake_ffmpeg(&fake, "far too much", 0, "");
-        let err = prepare(&audio, how, 5, &[], &Ctx::silent()).err().unwrap();
-        assert_eq!(err.to_string(), "ffmpeg's encoding of the recording came to 12 B, more than 5 B");
     }
 
     /// How a stand-in ffmpeg goes wrong.
@@ -408,8 +398,6 @@ mod with_ffmpeg {
         RemovesItsOutput,
         /// The encoding is cancelled while it runs.
         Cancelled,
-        /// There's no temporary folder for what it's told to write.
-        NoTemporaryFolder,
         /// There's no ffmpeg at all.
         Missing,
         /// It fails, saying why.
@@ -420,21 +408,19 @@ mod with_ffmpeg {
 
     /// An encoding that can't finish says why and leaves nothing to upload: no ffmpeg (saying to
     /// install it), one that can't be run, one that fails (saying its last word), one whose output
-    /// is gone or more than the data server takes, or one cancelled; and with no temporary folder,
-    /// nothing is run. Progress that isn't text ends what's read of it, and the encoding goes on.
+    /// is gone or more than the data server takes, or one cancelled. Progress that isn't text ends
+    /// what's read of it, and the encoding goes on.
     #[hegel::test(test_cases = 15)]
     #[hegel::explicit_test_case(fails = Fails::TooBig, with_chapters = 0usize)]
     #[hegel::explicit_test_case(fails = Fails::Refuses, with_chapters = 1usize)]
     #[hegel::explicit_test_case(fails = Fails::Missing, with_chapters = 0usize)]
     #[hegel::explicit_test_case(fails = Fails::Garbled, with_chapters = 1usize)]
     fn prop_an_encoding_that_cant_finish_says_why(tc: TestCase) {
-        use std::os::unix::fs::PermissionsExt;
         let fails = tc.draw(gs::sampled_from(vec![
             Fails::NotRunnable,
             Fails::Garbled,
             Fails::RemovesItsOutput,
             Fails::Cancelled,
-            Fails::NoTemporaryFolder,
             Fails::Missing,
             Fails::Refuses,
             Fails::TooBig,
@@ -454,31 +440,21 @@ mod with_ffmpeg {
                 "for last; do :; done\nprintf 'enc' >\"$last\"\nprintf 'total_size=1\\n\\377\\376\\ntotal_size=3\\n'\nexit 0\n",
             ),
             Fails::RemovesItsOutput => fake.script("ffmpeg", "for last; do :; done\n/bin/rm -f \"$last\"\nexit 0\n"),
-            Fails::Cancelled | Fails::NoTemporaryFolder | Fails::TooBig => fake_ffmpeg(&fake, "encoded", 0, ""),
+            Fails::Cancelled | Fails::TooBig => fake_ffmpeg(&fake, "encoded", 0, ""),
             Fails::Refuses => fake_ffmpeg(&fake, "", 1, "set.wav: Invalid data found when processing input"),
             Fails::Missing => {}
         }
-        let cancel = crate::progress::CancelToken::new();
+        let cancel = CancelToken::new();
         if matches!(fails, Fails::Cancelled) {
             cancel.cancel();
         }
         let recorded = Recorded::default();
         let ctx = Ctx::new(&recorded, cancel);
-        let tmp = std::env::var_os("TMPDIR");
-        if matches!(fails, Fails::NoTemporaryFolder) {
-            // SAFETY: nextest gives each test a process of its own, and no other thread of it reads
-            // the environment while the test runs.
-            unsafe { std::env::set_var("TMPDIR", fake.dir().join("no such folder")) };
-        }
         let how = Encoding::Aac { kbps: KBPS, bytes: 16_000 };
         let chapters = [Chapter { start: 0, title: "Intro".into() }];
         let limit = if matches!(fails, Fails::TooBig) { 5 } else { MAX_BYTES };
         let with_chapters = tc.draw(gs::integers::<usize>().max_value(1));
-        let prepared = prepare(&audio, how, limit, &chapters[..with_chapters], &ctx);
-        match tmp {
-            Some(t) => unsafe { std::env::set_var("TMPDIR", t) },
-            None => unsafe { std::env::remove_var("TMPDIR") },
-        }
+        let prepared = prepare(&audio, how, limit, &chapters[..with_chapters], fake.dir(), &ctx);
         match fails {
             Fails::Garbled => {
                 let upload = prepared.unwrap();
@@ -493,31 +469,26 @@ mod with_ffmpeg {
                     .collect();
                 assert_eq!(written, [1], "nothing after what isn't text is read");
             }
-            Fails::NotRunnable => {
-                let err = prepared.err().unwrap();
-                assert_eq!(err.code(), "external", "{err}");
-            }
-            Fails::RemovesItsOutput => assert_eq!(prepared.err().unwrap().code(), "io"),
+            Fails::NotRunnable => assert_eq!(said(&prepared.err().unwrap()).0, "external"),
+            Fails::RemovesItsOutput => assert_eq!(said(&prepared.err().unwrap()).0, "io"),
             Fails::Missing => {
-                let err = prepared.err().unwrap();
-                assert_eq!(err.code(), "not_found");
-                assert!(err.to_string().contains("ffmpeg, which encodes the recording (WAV)"), "{err}");
+                let e = prepared.err().unwrap();
+                let (kind, message) = said(&e);
+                assert_eq!(kind, "not_found");
+                assert!(message.contains("ffmpeg, which encodes the recording (WAV)"), "{message}");
+                assert!(message.contains("https://ffmpeg.org"), "{message}");
             }
             Fails::Refuses => {
-                let err = prepared.err().unwrap();
-                assert_eq!(err.code(), "external");
-                assert!(err.to_string().ends_with("Invalid data found when processing input"), "{err}");
+                let e = prepared.err().unwrap();
+                let (kind, message) = said(&e);
+                assert_eq!(kind, "external");
+                assert!(message.ends_with("Invalid data found when processing input"), "{message}");
             }
             Fails::TooBig => {
-                let err = prepared.err().unwrap().to_string();
-                assert_eq!(err, "ffmpeg's encoding of the recording came to 7 B, more than 5 B");
+                let e = prepared.err().unwrap();
+                assert_eq!(e.message, "ffmpeg's encoding of the recording came to 7 B, more than 5 B");
             }
-            Fails::Cancelled => assert!(matches!(prepared, Err(Error::Cancelled))),
-            Fails::NoTemporaryFolder => {
-                let err = prepared.err().unwrap().to_string();
-                assert!(err.starts_with("a temporary file for the recording: "), "{err}");
-                assert!(!fake.dir().join("ffmpeg-args").exists(), "ffmpeg didn't run");
-            }
+            Fails::Cancelled => assert_eq!(said(&prepared.err().unwrap()).0, "cancelled"),
         }
     }
 
@@ -536,8 +507,7 @@ mod with_ffmpeg {
             playable: Some("audio/mpeg".into()),
         };
         let chapters = [Chapter { start: 0, title: "Intro".into() }, Chapter { start: 30, title: "Peak".into() }];
-        let err = prepare(&audio, Encoding::AsIs, MAX_BYTES, &chapters, &Ctx::silent()).err().unwrap();
-        let text = err.to_string();
-        assert!(text.starts_with(&format!("adding chapters to a copy of {}: ", path.display())), "{text}");
+        let e = prepare(&audio, Encoding::AsIs, MAX_BYTES, &chapters, dir.path(), &Ctx::silent()).err().unwrap();
+        assert!(e.message.starts_with(&format!("adding chapters to a copy of {}: ", path.display())), "{e:?}");
     }
 }

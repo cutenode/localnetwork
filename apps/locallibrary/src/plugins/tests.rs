@@ -116,6 +116,7 @@ fn the_flags_shipped_plugins_name_are_in_the_catalog() {
     assert_eq!(
         named,
         [
+            flag("atmosphere", "atmosphereRecordingUploads"),
             paused("coverart"),
             flag("google-account", "youtubeDestination"),
             flag("mixcloud", "mixcloudDestination"),

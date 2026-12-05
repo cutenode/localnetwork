@@ -1,0 +1,34 @@
+{
+	"$schema": "../../crates/loclib-plugin/manifest.schema.json",
+	"id": "atmosphere",
+	"name": "Your Atmosphere account",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"flag": "atmosphereRecordingUploads",
+	"capabilities": [
+		{
+			"capability": "atmosphere:write:computer.localnetwork.dj.recording",
+			"reason": "It keeps a set's recording in your own account, as the recording record the set's record points at."
+		},
+		{
+			"capability": "exec:ffmpeg",
+			"reason": "It encodes a recording browsers can't play, or too big for your data server, as AAC with ffmpeg."
+		}
+	],
+	"contributes": {
+		"destinations": [
+			{
+				"name": "recording",
+				"title": "A recording in your Atmosphere account",
+				"kind": "set"
+			}
+		],
+		"settings": [
+			{
+				"key": "max_mib",
+				"title": "The most your data server takes, in MiB (300 if empty)",
+				"type": "number"
+			}
+		]
+	}
+}

@@ -7,6 +7,18 @@
 
 #![cfg(feature = "account")]
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use locallibrary::Store;
+use locallibrary::api::RpcFailure;
+use locallibrary::flags::keys::{ATMOSPHERE_PUBLISHING, ATMOSPHERE_RECORDING_UPLOADS};
+use locallibrary::op::Planned;
+use locallibrary::plugin::{
+    AccessQuestion, AskAccess, Launch, Options, PluginSpec, Plugins, Reads, RecordWrite, SetPublish,
+};
+use locallibrary::progress::{CancelToken, Ctx, Event, NoProgress, Phase};
+use locallibrary::sets::SetBook;
 use serde_json::{Value, json};
 
 use crate::mock_pds::{MockPds, Writes};
@@ -197,14 +209,14 @@ fn sets_publish_from_the_command_line() {
     assert!(out.contains("this set already published, unchanged"), "{out}");
 }
 
-/// `sets publish SET --upload`, with a stand-in ffmpeg on `PATH`: a dry run shows how the recording
-/// goes up and sends nothing; without a terminal or --yes nothing goes; with --yes one answer
-/// covers both, so a WAV is encoded as AAC with its timed track as a chapter (not named with
-/// --hide), uploaded as audio/mp4 and published, and the set's record points at it (its envelope
-/// nested as `record`). Without ffmpeg, it says to install it.
+/// `sets publish SET --to atmosphere:recording`, with a stand-in ffmpeg on `PATH` and the
+/// `atmosphereRecordingUploads` and `atmospherePublishing` flags on: a dry run says how the
+/// recording goes up and sends nothing; without a terminal or --yes nothing goes; with --yes a WAV
+/// is encoded as AAC with its timed track as a chapter, uploaded as audio/mp4 under the set's key,
+/// and the set's record points at it. Without ffmpeg, it says to install it.
 #[cfg(unix)]
 #[test]
-fn sets_publish_upload_from_the_command_line() {
+fn sets_publish_to_atmosphere_from_the_command_line() {
     let pds = crate::support::account::publishing_server();
     pds.set_account(DID, "dj.example.com");
     let env = Env::new().with_directory(&pds.url);
@@ -232,7 +244,7 @@ fn sets_publish_upload_from_the_command_line() {
     crate::support::set_mode(&bin.join("ffmpeg"), 0o755);
     // With `typed`, on a terminal it was typed ahead on.
     let run = |path: &std::path::Path, global: &[&str], more: &[&str], typed: Option<&str>| {
-        let publish = ["sets", "publish", "Friday", "--upload"];
+        let publish = ["sets", "publish", "Friday", "--to", "atmosphere:recording"];
         let mut command = env.command();
         command.env("PATH", path).args(global).args(publish).args(more);
         // The keyboard stays open until the command's done, as a terminal would.
@@ -247,27 +259,17 @@ fn sets_publish_upload_from_the_command_line() {
     };
 
     let (code, out, err) = run(&bin, &[], &["--dry-run"], None);
-    assert_eq!(code, 0, "{out}\n{err}");
-    assert!(out.contains("Upload this set's recording as @dj.example.com"), "{out}");
-    assert!(out.contains("as AAC at 128 kbit/s in an M4A file") && out.contains("then this set's record"), "{out}");
-    assert!(out.contains("Chapters  1 track\n"), "{out}");
-    // Hidden, the chapter doesn't name it either.
-    let (code, out, err) = run(&bin, &["--json"], &["--dry-run", "--hide", "1"], None);
-    assert_eq!(code, 0, "{out}\n{err}");
-    let v: Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(v["plan"]["chapters"], json!([{ "start": 0, "title": "ID - ID" }]), "{out}");
+    let said = format!("{out}{err}");
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("friday.wav (WAV) would go up encoded by ffmpeg as AAC at 128 kbit/s"), "{said}");
+    assert!(said.contains("its timed tracks as 1 chapter(s)"), "{said}");
     let (code, _, err) = run(&bin, &[], &[], None);
     assert_eq!(code, 3, "{err}");
     assert!(err.contains("not confirmed"), "{err}");
     assert!(pds.calls("com.atproto.repo.uploadBlob").is_empty() && !args.exists(), "nothing goes unasked");
 
-    // One answer covers the upload and the set's record.
-    let (code, out, err) = run(&bin, &[], &[], Some("y\n"));
+    let (code, out, err) = run(&bin, &["--yes"], &[], None);
     assert_eq!(code, 0, "{out}\n{err}");
-    assert_eq!(err.matches("[y/N]").count(), 1, "{err}");
-    assert!(out.contains("Upload this set's recording as @dj.example.com"), "{out}");
-    assert!(err.contains("? Upload the recording and publish this set? Anyone can read them [y/N]"), "{err}");
-    assert!(out.contains("uploaded the recording") && out.contains("published this set"), "{out}");
     let uri = format!("at://{DID}/computer.localnetwork.dj.recording/{id}");
     let ffmpeg: Vec<String> = std::fs::read_to_string(&args).unwrap().lines().map(String::from).collect();
     assert!(
@@ -284,32 +286,187 @@ fn sets_publish_upload_from_the_command_line() {
     let (set_record, _) = pds.record(DID, "computer.localnetwork.dj.set", id).unwrap();
     assert_eq!(set_record["recording"], json!({ "uri": uri, "cid": cid }));
 
-    // Again, as JSON: the same recording, so neither record changes, and the set's is nested.
+    // Again, as JSON: the recording there is replaced, and the set's record points at the new one.
     let (code, out, err) = run(&bin, &["--json", "--yes"], &[], None);
     assert_eq!(code, 0, "{out}\n{err}");
     let v: Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(
-        (&v["outcome"], &v["plan"]["operation"], &v["report"]["uri"], &v["report"]["written"]),
-        (&json!("applied"), &json!("sets.upload"), &json!(uri), &json!(false))
-    );
-    assert_eq!(v["plan"]["encoding"], json!({ "kind": "aac", "kbps": 128, "bytes": 32000 }));
-    assert_eq!(v["record"]["outcome"], "nothing_to_do");
-    assert_eq!(v["record"]["plan"]["record"]["recording"], set_record["recording"]);
+    assert_eq!((&v["outcome"], &v["plan"]["operation"]), (&json!("applied"), &json!("atmosphere.publish.recording")));
+    let (_, again) = pds.record(DID, "computer.localnetwork.dj.recording", id).unwrap();
+    assert_eq!(v["report"]["record"], json!({ "uri": uri, "cid": again }), "{out}");
+    let (set_record, _) = pds.record(DID, "computer.localnetwork.dj.set", id).unwrap();
+    assert_eq!(set_record["recording"], json!({ "uri": uri, "cid": again }));
+    // Deleting the set names both records it would take off the account.
+    let out = env.exits(3, &["sets", "delete", "Friday"]);
+    let both = format!("and its records on your Atmosphere account (at://{DID}/{SET}/{id}, {uri})");
+    assert!(out.contains(&both), "{out}");
 
     std::fs::remove_file(&args).unwrap();
     let (code, _, err) = run(&nothing, &["--yes"], &[], None);
     assert_ne!(code, 0);
     assert!(err.contains("ffmpeg, which encodes the recording (WAV)") && err.contains("https://ffmpeg.org"), "{err}");
+}
 
-    // A session signed in without permission to publish can't upload, and the plan says why.
-    sign_in(&env.store, &pds.url, &["atproto"], json!({}));
-    let (code, out, err) = run(&bin, &[], &["--dry-run"], None);
-    assert_eq!(code, 0, "{out}\n{err}");
-    assert!(out.contains("this session can't upload yet"), "{out}");
-    let publish = ["sets", "publish", "Friday", "--upload", "--dry-run"];
-    let r = env.command().env("LOCALLIBRARY_PERMISSION_SET", "unpublished").args(publish).output().unwrap();
-    let out = String::from_utf8(r.stdout).unwrap();
-    assert!(out.contains("publishing isn't open yet") && !out.contains("this session can't upload yet"), "{out}");
+/// Answers yes to every record a plugin writes.
+struct Confirming;
+
+impl AskAccess for Confirming {
+    fn allow(&self, _: &AccessQuestion) -> Option<bool> {
+        None
+    }
+
+    fn sign_in(&self, _: &str) {}
+
+    fn write_record(&self, _: &RecordWrite) -> Option<bool> {
+        Some(true)
+    }
+}
+
+/// The atmosphere plugin reads nothing.
+struct NoReads;
+
+impl Reads for NoReads {
+    fn read(&self, method: &str, _: Value, _: &Ctx<'_>) -> Result<Value, RpcFailure> {
+        unreachable!("read {method}")
+    }
+}
+
+/// The atmosphere plugin as locallibrary hosts it, a set with an MP3 of `frames` frames as its
+/// recording (which goes up as it is) in a store signed in at `pds` with publishing on, and the
+/// plan of publishing it to `atmosphere:recording`; with the recording's size.
+fn publishing_an_mp3(dir: &std::path::Path, pds: &str, frames: u32) -> (Plugins, Store, Planned<SetPublish>, u64) {
+    let store = Store::open_or_init(dir.join("store")).unwrap();
+    sign_in(store.root(), pds, &PUBLISHING, json!({}));
+    locallibrary::testing::flags_answered(store.root(), &[ATMOSPHERE_PUBLISHING, ATMOSPHERE_RECORDING_UPLOADS]);
+    let recording = dir.join("friday.mp3");
+    let audio = loclib_testkit::audio::mp3(frames, None);
+    std::fs::write(&recording, &audio).unwrap();
+    let (id, at) = ("3m4n5o6p7q8r9", "2026-10-03T23:00:00Z");
+    let set = json!({
+        "id": id, "title": "Friday", "date": "2026-10-03", "recording": { "path": recording },
+        "tracks": [{ "title": "Glue", "artist": "Bicep", "origin": "added" }],
+        "created_at": at, "updated_at": at,
+    });
+    std::fs::write(store.root().join("sets.json"), json!({ "sets": [set] }).to_string()).unwrap();
+    let launch = Launch {
+        program: assert_cmd::cargo::cargo_bin("locallibrary"),
+        args: ["plugin", "serve", "atmosphere"].map(Into::into).to_vec(),
+        env_remove: Vec::new(),
+    };
+    let spec = PluginSpec::built_in(locallibrary_plugin_atmosphere::MANIFEST, launch).unwrap();
+    let options = Options { ask: Some(Arc::new(Confirming)), ..Options::default() };
+    let plugins = Plugins::new(vec![spec], Arc::new(NoReads), options).unwrap();
+    let plan = plugins.publish_plan("atmosphere:recording", "Friday", &[], &store, &Ctx::silent()).unwrap();
+    (plugins, store, plan, audio.len() as u64)
+}
+
+/// The atmosphere destination's recording goes up through the host as the publishing's progress:
+/// every byte sent is reported, those the server asked for again included, and nothing is sent
+/// before it's applied.
+#[test]
+fn a_recording_going_to_atmosphere_reports_what_it_sends() {
+    let pds = crate::support::account::publishing_server();
+    pds.set_account(DID, "dj.example.com");
+    let dir = tempfile::tempdir().unwrap();
+    let (_plugins, store, plan, size) = publishing_an_mp3(dir.path(), &pds.url, 2000);
+    assert!(pds.calls("com.atproto.repo.uploadBlob").is_empty(), "the dry run sent nothing");
+    let sent = AtomicU64::new(0);
+    let progress = |e: &Event| {
+        if let Event::Bytes { phase: Phase::Upload, bytes } = e {
+            sent.fetch_add(*bytes, Ordering::Relaxed);
+        }
+    };
+    let published = plan.apply(Some(&store), &Ctx::new(&progress, CancelToken::new())).unwrap();
+    assert!(published.record.is_some());
+    let uploads = pds.calls("com.atproto.repo.uploadBlob");
+    assert_eq!(uploads.last().unwrap().body.len() as u64, size);
+    assert_eq!(sent.load(Ordering::Relaxed), size * uploads.len() as u64);
+}
+
+/// The atmosphere destination's recording doesn't start going up for a session that doesn't allow
+/// publishing, or with nobody signed in: it's refused before the plugin runs, saying publishing
+/// isn't open yet while it isn't, else to sign in again allowing it, or to sign in, and nothing
+/// reaches the server.
+#[test]
+fn a_recording_going_to_atmosphere_waits_for_a_session_allowing_publishing() {
+    use locallibrary::atmosphere::publishing::Availability;
+    let pds = crate::support::account::publishing_server();
+    pds.set_account(DID, "dj.example.com");
+    let dir = tempfile::tempdir().unwrap();
+    let (_plugins, store, plan, _) = publishing_an_mp3(dir.path(), &pds.url, 20);
+    sign_in(store.root(), &pds.url, &["atproto"], json!({}));
+    for (answer, said) in [
+        (Availability::NotOpen, "publishing isn't open yet"),
+        (Availability::Open, "sign in again, allowing publishing"),
+    ] {
+        locallibrary::testing::publishing_on_this_thread(Some(answer));
+        let e = plan.apply(Some(&store), &Ctx::silent()).unwrap_err();
+        assert!(e.to_string().contains(said), "{answer:?}: {e}");
+        assert!(!e.to_string().contains("plugin"), "refused before the plugin ran: {e}");
+    }
+    locallibrary::testing::publishing_on_this_thread(None);
+    locallibrary::atmosphere::logout(store.root()).unwrap();
+    let e = plan.apply(Some(&store), &Ctx::silent()).unwrap_err();
+    assert!(e.to_string().contains("not signed in"), "{e}");
+    assert!(!e.to_string().contains("plugin"), "refused before the plugin ran: {e}");
+    assert!(pds.calls("com.atproto.repo.uploadBlob").is_empty());
+}
+
+/// Publishing cancelled while the atmosphere destination's recording is being sent stops sending
+/// it, and the set keeps no record.
+#[test]
+fn a_recording_going_to_atmosphere_stops_once_publishing_is_cancelled() {
+    use std::io::{Read, Write};
+    use std::time::Duration;
+    // More than a connection holds unread, and less than the recording.
+    const MOST: u64 = 16 << 20;
+    // A data server that answers everything but the upload, where it cancels publishing and reads
+    // no more until publishing has stopped; then it reads what's left, up to MOST, and answers how
+    // much came.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let cancel = CancelToken::new();
+    let cancelling = cancel.clone();
+    let (stopped, publishing_stopped) = std::sync::mpsc::channel::<()>();
+    let server = std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut head = Vec::new();
+            let mut buf = [0; 8192];
+            while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                match stream.read(&mut buf) {
+                    Ok(n @ 1..) => head.extend_from_slice(&buf[..n]),
+                    _ => break,
+                }
+            }
+            if !head.starts_with(b"POST /xrpc/com.atproto.repo.uploadBlob") {
+                let _ = stream.write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nDPoP-Nonce: n\r\nContent-Length: 2\r\n\
+                      Connection: close\r\n\r\n{}",
+                );
+                continue;
+            }
+            cancelling.cancel();
+            // Waits only so long, so an upload that goes on is read here, and fails the test, instead
+            // of running into its own time limit minutes later.
+            let _ = publishing_stopped.recv_timeout(Duration::from_secs(10));
+            let mut read = head.len() as u64;
+            while read < MOST
+                && let Ok(n @ 1..) = stream.read(&mut buf)
+            {
+                read += n as u64;
+            }
+            return read;
+        }
+        unreachable!("it listens until the upload")
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let (_plugins, store, plan, size) = publishing_an_mp3(dir.path(), &url, 80_000);
+    let e = plan.apply(Some(&store), &Ctx::new(&NoProgress, cancel)).unwrap_err();
+    assert_eq!(e.code(), "cancelled", "{e}");
+    drop(stopped);
+    let read = server.join().unwrap();
+    assert!(read < MOST && MOST < size, "{read} of {size} sent");
+    assert!(SetBook::load(&store).unwrap().sets[0].recording_record.is_none());
 }
 
 /// `sets publish` first runs the analyzer chosen for the MusicBrainz roles on the tracks it names

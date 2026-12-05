@@ -53,7 +53,7 @@ flowchart LR
     sets["sets publish"] --> setrec["computer.localnetwork.dj.set<br/>keyed by the set's id, hidden tracks unnamed"]
     playlist["playlist publish"] --> playlistrec["computer.localnetwork.dj.playlist<br/>keyed by the playlist's path"]
     picks["playlist publish --picks"] --> picksrec["computer.localnetwork.dj.picks<br/>key self: your Picks, at most 50"]
-    upload["sets publish --upload"] --> recording["computer.localnetwork.dj.recording<br/>the audio as a blob"]
+    upload["sets publish --to atmosphere:recording"] --> recording["computer.localnetwork.dj.recording<br/>the audio as a blob"]
     upload --> setrec
     delete["sets delete"] --> gone["Deletes both from the account"]
     unpublish["playlist unpublish"] --> takendown["Deletes a shared playlist,<br/>or with --picks, your Picks"]
@@ -73,15 +73,15 @@ flowchart TD
     start["sets publish SET"] --> to{"--to?"}
     to -->|yes| dest["The plugin's destination"]
     dest -->|"signed in, its record offered"| lookup
-    to -->|no| upload{"--upload?"}
-    upload -->|yes| encode["AAC with FFmpeg, if it<br/>won't play or fit"]
-    encode --> blob["Upload the blob, publish<br/>the recording's record"]
-    blob --> lookup["Unless --no-lookup or --dry-run:<br/>look up MusicBrainz IDs"]
-    upload -->|no| lookup
+    to -->|no| lookup["Unless --no-lookup or --dry-run:<br/>look up MusicBrainz IDs"]
     lookup --> record["Publish the set's record"]
 ```
 
-Source: [`src/sets_cmd.rs`](../../src/sets_cmd.rs), [`src/publish_cmd.rs`](../../src/publish_cmd.rs), [`src/plugins/roles.rs`](../../src/plugins/roles.rs), [`crates/locallibrary/src/publish/recording.rs`](../../../../crates/locallibrary/src/publish/recording.rs), [`crates/locallibrary/src/api/publish.rs`](../../../../crates/locallibrary/src/api/publish.rs)
+Source: [`src/sets_cmd.rs`](../../src/sets_cmd.rs), [`src/publish_cmd.rs`](../../src/publish_cmd.rs), [`src/plugins/roles.rs`](../../src/plugins/roles.rs), [`plugins/atmosphere/src/audio.rs`](../../../../plugins/atmosphere/src/audio.rs), [`crates/locallibrary/src/api/publish.rs`](../../../../crates/locallibrary/src/api/publish.rs)
+
+`--to atmosphere:recording` is a destination like the others: the atmosphere plugin encodes the
+recording with FFmpeg when it won't play or fit, uploads it and writes the recording's record,
+which the set's record then points at.
 
 ## Publishing at a set destination
 
@@ -174,7 +174,7 @@ flowchart LR
     format["drive format, provision"] --> disk["diskutil, newfs_msdos, newfs_exfat, plutil,<br/>ioreg; sfdisk, mkfs, lsblk, udevadm, sync,<br/>umount; PowerShell's Storage cmdlets"]
     fsck["drive fsck"] --> check["diskutil; fsck.vfat, fsck.exfat, sudo,<br/>udisksctl; chkdsk"]
     eject["eject"] --> ej["diskutil; udisksctl, umount;<br/>PowerShell, Explorer's Eject"]
-    upload["sets publish --upload"] --> ffmpeg["ffmpeg"]
+    upload["atmosphere plugin"] --> ffmpeg["ffmpeg"]
     youtube["youtube plugin"] --> ffmpeg
     youtube --> ffprobe["ffprobe"]
     watch["watch --install"] --> login["launchctl, systemctl"]
@@ -184,4 +184,4 @@ flowchart LR
     pager["Long lists"] --> less["sh running $PAGER, else less"]
 ```
 
-Source: [`crates/locallibrary/src/format/mod.rs`](../../../../crates/locallibrary/src/format/mod.rs), [`crates/locallibrary/src/fleet.rs`](../../../../crates/locallibrary/src/fleet.rs), [`crates/locallibrary/src/api/drive_speed.rs`](../../../../crates/locallibrary/src/api/drive_speed.rs), [`crates/loclib-format/src/macos.rs`](../../../../crates/loclib-format/src/macos.rs), [`crates/loclib-format/src/linux.rs`](../../../../crates/loclib-format/src/linux.rs), [`crates/loclib-format/src/windows.rs`](../../../../crates/loclib-format/src/windows.rs), [`crates/loclib-disk/src/fscheck.rs`](../../../../crates/loclib-disk/src/fscheck.rs), [`crates/loclib-disk/src/eject.rs`](../../../../crates/loclib-disk/src/eject.rs), [`crates/locallibrary/src/publish/recording.rs`](../../../../crates/locallibrary/src/publish/recording.rs), [`plugins/youtube/src/render.rs`](../../../../plugins/youtube/src/render.rs), [`src/autostart.rs`](../../src/autostart.rs), [`src/launchd.rs`](../../src/launchd.rs), [`src/plugins/schedules.rs`](../../src/plugins/schedules.rs), [`crates/locallibrary/src/opener.rs`](../../../../crates/locallibrary/src/opener.rs), [`src/pager.rs`](../../src/pager.rs)
+Source: [`crates/locallibrary/src/format/mod.rs`](../../../../crates/locallibrary/src/format/mod.rs), [`crates/locallibrary/src/fleet.rs`](../../../../crates/locallibrary/src/fleet.rs), [`crates/locallibrary/src/api/drive_speed.rs`](../../../../crates/locallibrary/src/api/drive_speed.rs), [`crates/loclib-format/src/macos.rs`](../../../../crates/loclib-format/src/macos.rs), [`crates/loclib-format/src/linux.rs`](../../../../crates/loclib-format/src/linux.rs), [`crates/loclib-format/src/windows.rs`](../../../../crates/loclib-format/src/windows.rs), [`crates/loclib-disk/src/fscheck.rs`](../../../../crates/loclib-disk/src/fscheck.rs), [`crates/loclib-disk/src/eject.rs`](../../../../crates/loclib-disk/src/eject.rs), [`plugins/atmosphere/src/audio.rs`](../../../../plugins/atmosphere/src/audio.rs), [`plugins/youtube/src/render.rs`](../../../../plugins/youtube/src/render.rs), [`src/autostart.rs`](../../src/autostart.rs), [`src/launchd.rs`](../../src/launchd.rs), [`src/plugins/schedules.rs`](../../src/plugins/schedules.rs), [`crates/locallibrary/src/opener.rs`](../../../../crates/locallibrary/src/opener.rs), [`src/pager.rs`](../../src/pager.rs)

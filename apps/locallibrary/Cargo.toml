@@ -42,6 +42,7 @@ dist = true
 [package.metadata.cargo-shear]
 ignored = [
     "locallibrary-plugin-archive",
+    "locallibrary-plugin-atmosphere",
     "locallibrary-plugin-coverart",
     "locallibrary-plugin-demos",
     "locallibrary-plugin-discogs",
@@ -153,6 +154,7 @@ loclib-aup = { workspace = true, optional = true }
 loclib-model.workspace = true
 loclib-drive-speed.workspace = true
 loclib-rekordbox-db.workspace = true
+locallibrary-plugin-atmosphere = { version = "0.1.0", path = "../../plugins/atmosphere" }
 blake3.workspace = true
 
 [target.'cfg(unix)'.dependencies]

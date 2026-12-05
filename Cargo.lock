@@ -4082,6 +4082,7 @@ dependencies = [
  "libc",
  "locallibrary-core",
  "locallibrary-plugin-archive",
+ "locallibrary-plugin-atmosphere",
  "locallibrary-plugin-coverart",
  "locallibrary-plugin-demos",
  "locallibrary-plugin-discogs",
@@ -4223,6 +4224,19 @@ dependencies = [
  "tempfile",
  "unicode-normalization",
  "url",
+]
+
+[[package]]
+name = "locallibrary-plugin-atmosphere"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "hegeltest",
+ "loclib-plugin",
+ "loclib-progress",
+ "lofty",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

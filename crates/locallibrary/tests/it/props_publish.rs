@@ -47,11 +47,11 @@ const PUT: &str = "com.atproto.repo.putRecord";
 const CID: &str = "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm";
 
 /// A pretend data server, which Local Network's directory and website are at too for this test,
-/// with publishing and uploads on for everyone.
+/// with publishing on for everyone.
 fn network() -> MockPds {
     let pds = MockPds::start();
     locallibrary::testing::directory_on_this_thread(Some(pds.url.clone()));
-    pds.set_flags(&[(keys::ATMOSPHERE_PUBLISHING, true, 0), (keys::ATMOSPHERE_RECORDING_UPLOADS, true, 0)], &[]);
+    pds.set_flags(&[(keys::ATMOSPHERE_PUBLISHING, true, 0)], &[]);
     pds
 }
 
