@@ -3,6 +3,11 @@
 
 use std::path::{Path, PathBuf};
 
+#[path = "src/plugins/checked.rs"]
+mod checked;
+
+use checked::{checked, claimed};
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     built_in();
@@ -22,13 +27,14 @@ fn contract_from_docs() {
 }
 
 /// Writes `built_in.rs` to `OUT_DIR`, the table `plugins.rs` includes, in alphabetical order of id
-/// (the order `plugin list` shows them in): each plugin's id, its manifest as JSON, and how it
-/// serves. Every folder
-/// in the repository's `plugins/` but `accounts/` is a plugin crate, `locallibrary-plugin-<id>`,
-/// exporting `MANIFEST` and `serve`. Cargo only links a crate this one depends on, so a folder
-/// without a dependency here, or a dependency without a folder, fails the build saying what to
-/// change. Every folder in `plugins/accounts/` is an account plugin, its `locallibrary-plugin.json`
-/// alone, which nothing serves: a folder without one fails the build too.
+/// (the order `plugin list` shows them in): each plugin's id, its manifest, and how it serves.
+/// Every folder in the repository's `plugins/` but `accounts/` is a plugin crate,
+/// `locallibrary-plugin-<id>`, exporting `MANIFEST` and `serve`. Cargo only links a crate this one
+/// depends on, so a folder without a dependency here, or a dependency without a folder, fails the
+/// build saying what to change. Every folder in `plugins/accounts/` is an account plugin, its
+/// `locallibrary-plugin.json` alone, which nothing serves: a folder without one fails the build
+/// too. So does a manifest that isn't valid (see [`checked()`]): locallibrary never checks its own
+/// plugins' manifests as it runs.
 fn built_in() {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let dir = here.join("../../plugins");
@@ -58,26 +64,27 @@ fn built_in() {
             wrong.push(format!("{name} has no folder in plugins/: run `cargo remove -p locallibrary {name}`"));
         }
     }
-    let mut table: Vec<(String, String)> = ids
-        .into_iter()
-        .map(|id| {
-            let krate = format!("locallibrary_plugin_{}", id.replace('-', "_"));
-            let manifest = as_json(&dir.join(&id).join("locallibrary-plugin.json"));
-            let row = format!("    ({id:?}, {manifest:?}, Some({krate}::serve)),\n");
-            (id, row)
-        })
-        .collect();
+    let mut table: Vec<(String, String)> = Vec::new();
+    let mut places: Vec<String> = Vec::new();
+    for id in ids {
+        let krate = format!("locallibrary_plugin_{}", id.replace('-', "_"));
+        match checked(&dir.join(&id).join(MANIFEST)) {
+            Ok(m) => places.extend(claimed(&m)),
+            Err(e) => wrong.push(e),
+        }
+        let row = format!("    ({id:?}, {krate}::MANIFEST, Some({krate}::serve)),\n");
+        table.push((id, row));
+    }
     for (id, path) in folders(&manifest_only) {
-        let file = path.join("locallibrary-plugin.json");
+        let file = path.join(MANIFEST);
         match file.is_file() {
             true => {
-                let manifest = as_json(&file);
-                let row = format!("    ({id:?}, {manifest:?}, None),\n");
+                wrong.extend(checked(&file).err());
+                let row = format!("    ({id:?}, include_str!({:?}), None),\n", file.display().to_string());
                 table.push((id, row));
             }
-            false => wrong.push(format!(
-                "plugins/accounts/{id}/ has no locallibrary-plugin.json: an account plugin is that manifest alone"
-            )),
+            false => wrong
+                .push(format!("plugins/accounts/{id}/ has no {MANIFEST}: an account plugin is that manifest alone")),
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -86,16 +93,15 @@ fn built_in() {
     let table: String = table.into_iter().map(|(_, row)| row).collect();
     let out = Path::new(&std::env::var_os("OUT_DIR").unwrap()).join("built_in.rs");
     std::fs::write(&out, format!("&[\n{table}]\n")).unwrap_or_else(|e| panic!("writing {}: {e}", out.display()));
+
+    places.sort();
+    places.dedup();
+    let out = Path::new(&std::env::var_os("OUT_DIR").unwrap()).join("built_in_places.rs");
+    std::fs::write(&out, format!("&{places:?}\n")).unwrap_or_else(|e| panic!("writing {}: {e}", out.display()));
 }
 
-/// The manifest at `path`, as compact JSON: read on every start.
-fn as_json(path: &Path) -> String {
-    println!("cargo:rerun-if-changed={}", path.display());
-    let manifest = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
-    let manifest: serde_json::Value =
-        serde_json::from_str(&manifest).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    manifest.to_string()
-}
+/// A plugin's manifest, in its folder.
+const MANIFEST: &str = "locallibrary-plugin.json";
 
 /// The folders in `dir`, each with its name.
 fn folders(dir: &Path) -> Vec<(String, PathBuf)> {

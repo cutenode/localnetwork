@@ -3,6 +3,10 @@ use serde_json::json;
 use super::*;
 use crate::export_cmd::FormatArg;
 
+// What build.rs checks of each manifest, included here as build.rs includes it.
+#[path = "checked.rs"]
+mod checked;
+
 /// `a` with `b` merged in: objects key by key, lists one after the other.
 fn merged(a: Value, b: Value) -> Value {
     match (a, b) {
@@ -55,9 +59,9 @@ fn refused(manifests: &[Manifest]) -> String {
     why[0].clone().unwrap()
 }
 
-/// The manifests locallibrary links in, as build.rs wrote them.
+/// The manifests locallibrary links in.
 fn shipped() -> impl Iterator<Item = Manifest> {
-    BUILT_IN.iter().map(|(_, json, _)| Manifest::from_json(json).unwrap())
+    BUILT_IN.iter().map(|(_, json, _)| shipped_manifest(json))
 }
 
 /// The plugins locallibrary links in are never left out (a clash is a build's mistake, caught
@@ -68,27 +72,63 @@ fn the_plugins_locallibrary_ships_are_accepted() {
     assert_eq!(left_out(&manifests), vec![None; BUILT_IN.len()]);
 }
 
-/// The manifests locallibrary links in are valid, their JSON Schemas included, and what build.rs
-/// wrote says what the TOML does: a release build doesn't check them as it starts (see
-/// `PluginSpec::shipped`), so this does, whatever the build. As written, each fits
-/// crates/loclib-plugin/manifest.schema.json, so the schema an editor checks them with never
-/// refuses one locallibrary takes.
+/// The manifests locallibrary links in are valid, their JSON Schemas included, which its build
+/// checked (it never checks them as it runs), and each is its plugin's `locallibrary-plugin.json`
+/// as written. As written, each fits crates/loclib-plugin/manifest.schema.json, so the schema an
+/// editor checks them with never refuses one locallibrary takes.
 #[test]
 fn the_manifests_locallibrary_ships_are_valid() {
     let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
     let schema = std::fs::read_to_string(plugins.join("../crates/loclib-plugin/manifest.schema.json")).unwrap();
     let schema = jsonschema::validator_for(&serde_json::from_str(&schema).unwrap()).unwrap();
     for ((id, json, _), m) in BUILT_IN.iter().zip(shipped()) {
-        // build.rs's JSON is the TOML as written, defaults left out.
         let problems: Vec<String> =
             schema.iter_errors(&serde_json::from_str(json).unwrap()).map(|e| e.to_string()).collect();
         assert!(problems.is_empty(), "the {id} plugin's manifest doesn't fit manifest.schema.json: {problems:?}");
         let at = |dir: std::path::PathBuf| dir.join("locallibrary-plugin.json");
         let file = [at(plugins.join(id)), at(plugins.join("accounts").join(id))].into_iter().find(|f| f.is_file());
-        let toml = Manifest::parse(&std::fs::read_to_string(file.unwrap()).unwrap()).unwrap();
-        toml.validate(true).unwrap_or_else(|e| panic!("the {} plugin's manifest: {e}", toml.id));
-        // As text: the order of a form's fields is what it shows them in.
-        assert_eq!(serde_json::to_string(&m).unwrap(), serde_json::to_string(&toml).unwrap(), "{json}");
+        assert_eq!(*json, std::fs::read_to_string(file.unwrap()).unwrap(), "the {id} plugin's manifest");
+        m.validate(true).unwrap_or_else(|e| panic!("the {} plugin's manifest: {e}", m.id));
+        assert!(m.unknown().is_empty(), "the {id} plugin's manifest: {:?}", m.unknown());
+    }
+}
+
+/// A manifest locallibrary ships fails its build, naming the file and what's wrong: one that isn't
+/// JSON, and one with a key locallibrary doesn't know.
+#[test]
+fn a_manifest_locallibrary_ships_with_a_mistake_fails_the_build() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("locallibrary-plugin.json");
+    let built = |manifest: &str| {
+        std::fs::write(&file, manifest).unwrap();
+        checked::checked(&file)
+            .map(|m| m.id)
+            .map_err(|e| e.strip_prefix(&format!("{}: ", file.display())).unwrap().to_owned())
+    };
+    let with = |rest: Value| {
+        let m = merged(json!({ "id": "mine", "name": "Mine", "version": "0.1.0", "protocol": "^0.3" }), rest);
+        m.to_string()
+    };
+    assert_eq!(built(&with(json!({}))), Ok("mine".into()));
+    assert!(built("id = \"mine\"").unwrap_err().starts_with("expected value"));
+    assert_eq!(built(&with(json!({ "colour": "red" }))), Err("colour: isn't a key locallibrary knows".into()));
+}
+
+/// A command line needs the plugins read only when it names a place one locallibrary ships adds
+/// to it (LOC-695): `collection backup` and `rekordbox-backup scheduled` do, `tracks search` and
+/// `collection export` don't, and nor does a plugin's place named past `--`. A plugin's places
+/// are its id, once it has commands or operations, and each one's own.
+#[test]
+fn only_a_plugins_place_needs_the_plugins_to_read_a_command_line() {
+    let places = merged(command("fresh", json!({ "cli": "playlist fresh" })), operation("go", json!({})));
+    assert_eq!(checked::claimed(&manifest("mine", places)), ["mine", "playlist fresh"]);
+    assert_eq!(checked::claimed(&manifest("bare", json!({}))), Vec::<String>::new());
+    let needed = |line: &str| needed_to_parse(&line.split(' ').map(OsString::from).collect::<Vec<_>>());
+    for line in ["collection backup --dry-run", "rekordbox-backup scheduled", "--json playlist import list.m3u"] {
+        assert!(needed(line), "{line}");
+    }
+    for line in ["tracks search daft", "collection export", "sets publish -- collection backup"] {
+        assert!(!needed(line), "{line}");
     }
 }
 

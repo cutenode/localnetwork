@@ -748,6 +748,7 @@ carries a `reason`, shown wherever you decide whether to trust it:
 ```
 
 A `locallibrary-plugin.toml` is refused (see [the decision](adr/0010-plugin-manifests-are-json.md)).
+The plugins locallibrary ships are checked when it's built, never as it runs.
 
 ## Safety
 

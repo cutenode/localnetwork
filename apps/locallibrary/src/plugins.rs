@@ -45,6 +45,28 @@ type Serve = fn(std::io::Stdin, std::io::Stdout);
 /// and a dependency on its crate, or an account plugin's folder in `plugins/accounts/`.
 const BUILT_IN: &[(&str, &str, Option<Serve>)] = include!(concat!(env!("OUT_DIR"), "/built_in.rs"));
 
+/// Where the plugins locallibrary ships add to the command line: the id of each with commands or
+/// operations, and each one's own place (`playlist import`). build.rs writes it with [`BUILT_IN`].
+const BUILT_IN_PLACES: &[&str] = include!(concat!(env!("OUT_DIR"), "/built_in_places.rs"));
+
+/// Whether reading the command line `args` (the program's name left out) needs the plugins: it
+/// names a place one of them adds to it, or plugins locallibrary doesn't ship (or, in the tests,
+/// test plugins) are given, whose places nobody knows before reading their manifests. Most
+/// commands don't, so they never parse a manifest (one that does fails without them anyway, and
+/// is read again with them).
+pub fn needed_to_parse(args: &[OsString]) -> bool {
+    #[cfg(debug_assertions)]
+    if std::env::var_os(TEST_PLUGINS).is_some() {
+        return true;
+    }
+    if !dev_values().0.is_empty() {
+        return true;
+    }
+    let words: Vec<&str> = args.iter().filter_map(|a| a.to_str()).take_while(|a| *a != "--").collect();
+    let pairs = words.windows(2).map(|w| format!("{} {}", w[0], w[1]));
+    words.iter().map(|w| w.to_string()).chain(pairs).any(|place| BUILT_IN_PLACES.contains(&place.as_str()))
+}
+
 /// Plugins the CLI's and the sidecar's tests add: manifest files (a list, as `PATH` is), each
 /// served by the plugin host's test plugin. Only in builds with debug assertions (the tests'):
 /// a release has no test plugin.
@@ -129,15 +151,16 @@ pub fn host() -> Result<&'static Plugins> {
     Ok(&loaded()?.plugins)
 }
 
-/// The plugins left out for clashing, and why: none if they couldn't be loaded at all.
+/// The plugins left out for clashing, and why: none if they haven't been loaded (this command
+/// hasn't needed them so far) or couldn't be.
 pub fn left_out() -> &'static [(Manifest, String)] {
-    loaded().map_or(&[], |l| &l.left_out)
+    LOADED.get().and_then(|l| l.as_ref().ok()).map_or(&[], |l| &l.left_out)
 }
 
-/// The plugins given for this run, which locallibrary doesn't ship: none if they couldn't be
-/// loaded at all.
+/// The plugins given for this run, which locallibrary doesn't ship: none if they haven't been
+/// loaded or couldn't be (given any, they're loaded before the command line is read).
 pub fn dev() -> Vec<&'static Manifest> {
-    let Ok(l) = loaded() else { return Vec::new() };
+    let Some(Ok(l)) = LOADED.get() else { return Vec::new() };
     l.dev.iter().filter_map(|id| l.plugins.manifest(id).ok()).collect()
 }
 
@@ -186,6 +209,11 @@ fn dev_given() -> Result<Vec<(PathBuf, PathBuf)>> {
     Ok(given)
 }
 
+/// A plugin locallibrary ships: its manifest, which its build checked.
+fn shipped_manifest(json: &str) -> Manifest {
+    Manifest::parse(json).expect("build.rs checked it")
+}
+
 /// The manifest in `file`, of a plugin locallibrary doesn't ship. A manifest is JSON: a TOML one
 /// (as manifests once were) is refused, naming the file to write instead.
 pub fn dev_manifest(file: &Path) -> Result<Manifest> {
@@ -200,11 +228,16 @@ pub fn dev_manifest(file: &Path) -> Result<Manifest> {
     Manifest::parse(&text).map_err(|e| Error::Parse { path: file.to_path_buf(), message: e.to_string() })
 }
 
+/// Whether locallibrary ships the plugin `id`.
+pub fn ships(id: &str) -> bool {
+    BUILT_IN.iter().any(|row| row.0 == id)
+}
+
 /// Why `m`, a plugin locallibrary doesn't ship, can't run beside the others, if it can't: its id
 /// is one of a plugin locallibrary ships, whose settings and access to your accounts it would
 /// have, or `clash`, what [`check`] says of it beside them.
 fn unfit(m: &Manifest, clash: Option<String>) -> Option<String> {
-    if BUILT_IN.iter().any(|row| row.0 == m.id) {
+    if ships(&m.id) {
         return Some(format!(
             "the {} plugin is one locallibrary ships: another can't take its id, or its settings and access to your accounts",
             m.id
@@ -216,8 +249,7 @@ fn unfit(m: &Manifest, clash: Option<String>) -> Option<String> {
 /// Why `m`, a plugin locallibrary doesn't ship, couldn't run beside those it does, if it
 /// couldn't (see [`unfit`]).
 pub fn unfit_beside_shipped(m: &Manifest) -> Option<String> {
-    let shipped: Vec<Manifest> =
-        BUILT_IN.iter().map(|&(_, json, _)| Manifest::from_json(json).expect("build.rs wrote it")).collect();
+    let shipped: Vec<Manifest> = BUILT_IN.iter().map(|&(_, json, _)| shipped_manifest(json)).collect();
     let all: Vec<&Manifest> = shipped.iter().chain([m]).collect();
     unfit(m, check(&all, true).pop().flatten())
 }
@@ -225,15 +257,15 @@ pub fn unfit_beside_shipped(m: &Manifest) -> Option<String> {
 fn load() -> Result<Loaded> {
     // Only the test plugins are added to it, and a release has none.
     #[cfg_attr(not(debug_assertions), allow(unused_mut))]
-    let mut found: Vec<(Manifest, Option<Serves>)> = BUILT_IN
-        .iter()
-        .map(|&(_, m, serve)| (Manifest::from_json(m).expect("build.rs wrote it"), serve.map(Serves::Linked)))
-        .collect();
+    let mut found: Vec<(Manifest, Option<Serves>)> =
+        BUILT_IN.iter().map(|&(_, m, serve)| (shipped_manifest(m), serve.map(Serves::Linked))).collect();
+    // The tests' plugins stand in for plugins locallibrary ships, whose build checked theirs.
     #[cfg(debug_assertions)]
     for file in std::env::var_os(TEST_PLUGINS).iter().flat_map(std::env::split_paths) {
         let manifest = std::fs::read_to_string(&file)
             .map_err(|e| Error::Invalid(format!("the test plugin {}: {e}", file.display())))?;
         let parsed = Manifest::parse(&manifest).map_err(|e| Error::Invalid(format!("a plugin's manifest: {e}")))?;
+        parsed.validate(true).map_err(|e| Error::Invalid(format!("the {} plugin's manifest: {e}", parsed.id)))?;
         found.push((parsed, Some(Serves::Test(manifest))));
     }
     let (mut specs, mut serves, mut left_out) = (Vec::new(), FxHashMap::default(), Vec::new());
@@ -242,7 +274,7 @@ fn load() -> Result<Loaded> {
     let mut all = Vec::new();
     for (manifest, how) in found {
         let launch = Launch { program: program.clone(), args: Vec::new(), env_remove: env_remove.clone() };
-        let mut spec = PluginSpec::shipped(manifest, launch)?;
+        let mut spec = PluginSpec::shipped(manifest, launch);
         spec.launch.args = vec!["plugin".into(), "serve".into(), spec.manifest.id.clone().into()];
         all.push((spec, how));
     }

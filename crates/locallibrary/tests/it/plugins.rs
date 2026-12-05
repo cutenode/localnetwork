@@ -375,15 +375,17 @@ fn plugins_are_hosted_by_the_rules_for_whoever_made_them() {
     );
     let secret = PluginSpec { manifest: loclib_plugin::Manifest::parse(&text(&secret)).unwrap(), ..echo.clone() };
     assert_eq!(new(vec![secret]), "");
+    // A manifest locallibrary ships was checked when it was built, never as it runs; another's is
+    // checked here.
     let mut invalid = echo;
     invalid.manifest.name = " ".into();
-    assert_eq!(new(vec![invalid]), "the echo plugin's manifest: name: is empty");
+    assert_eq!(new(vec![invalid.clone()]), "");
+    assert_eq!(new(vec![PluginSpec { built_in: false, ..invalid }]), "the echo plugin's manifest: name: is empty");
     let e = PluginSpec::built_in("{\"id\": 1}", launch_nothing()).unwrap_err().to_string();
     assert!(e.starts_with("a plugin's manifest: "), "{e}");
     let e = PluginSpec::built_in("id = \"echo\"", launch_nothing()).unwrap_err().to_string();
     assert!(e.starts_with("a plugin's manifest: "), "a TOML manifest isn't read: {e}");
-    let e = PluginSpec::built_in(&text(&set(manifests::echo(), "/name", json!(""))), launch_nothing()).unwrap_err();
-    assert_eq!(e.to_string(), "the echo plugin's manifest: name: is empty");
+    PluginSpec::built_in(&text(&set(manifests::echo(), "/name", json!(""))), launch_nothing()).unwrap();
 }
 
 #[test]
