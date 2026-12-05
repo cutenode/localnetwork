@@ -11,10 +11,12 @@
 //! on this computer, and the sync says so.
 //!
 //! Each kind turns what the vault keeps into records and back: [`sets`] (each set, notes and all),
-//! and [`history`] (each History, its plays by track identity).
+//! [`preferences`] (the private settings, an area per record) and [`history`] (each History, its
+//! plays by track identity).
 
 pub mod history;
 pub mod merge;
+pub mod preferences;
 pub mod sets;
 
 use indexmap::IndexMap;
@@ -24,10 +26,12 @@ use chrono::{DateTime, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 use crate::atmosphere::personal_space::{self as remote, Host, Write};
 use crate::atmosphere::{self, lexicon};
 use crate::flags;
+use crate::plugin;
 use crate::store::Store;
 use crate::{Error, Result, fsutil};
 use merge::Merged;
@@ -45,16 +49,20 @@ pub const NO_SPACES: &str =
 pub enum Kind {
     /// Sets, published or not, with their notes.
     Sets,
+    /// The private settings: per-drive My Settings, the profile's choices, plugins' settings and
+    /// Automatically Restore Access.
+    Settings,
     /// Each History players recorded, or a log imported from another tool, with its plays.
     History,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 2] = [Kind::Sets, Kind::History];
+    pub const ALL: [Kind; 3] = [Kind::Sets, Kind::Settings, Kind::History];
 
     pub fn name(self) -> &'static str {
         match self {
             Kind::Sets => "sets",
+            Kind::Settings => "settings",
             Kind::History => "history",
         }
     }
@@ -69,6 +77,7 @@ impl Kind {
     fn collection(self) -> &'static str {
         match self {
             Kind::Sets => lexicon::DRAFT,
+            Kind::Settings => lexicon::PREFERENCES,
             Kind::History => lexicon::HISTORY,
         }
     }
@@ -77,6 +86,7 @@ impl Kind {
     fn field(self) -> &'static str {
         match self {
             Kind::Sets => "set",
+            Kind::Settings => "values",
             Kind::History => "history",
         }
     }
@@ -85,14 +95,16 @@ impl Kind {
     fn here(self, store: &Store, saved: &mut Saved) -> Result<IndexMap<String, Value>> {
         match self {
             Kind::Sets => sets::here(store),
+            Kind::Settings => preferences::here(store, saved),
             Kind::History => history::here(store, saved),
         }
     }
 
     /// Keeps `changes` (by record key, `None` to remove it) in the vault.
-    fn keep(self, store: &Store, _saved: &mut Saved, changes: &IndexMap<String, Option<Value>>) -> Result<()> {
+    fn keep(self, store: &Store, saved: &mut Saved, changes: &IndexMap<String, Option<Value>>) -> Result<()> {
         match self {
             Kind::Sets => sets::keep(store, changes),
+            Kind::Settings => preferences::keep(store, saved, changes),
             Kind::History => history::keep(store, changes),
         }
     }
@@ -103,9 +115,12 @@ impl Kind {
     }
 
     /// The content of the record in the space under `key`, or why it can't be read.
-    fn content(self, _key: &str, record: &Value) -> std::result::Result<Value, String> {
+    fn content(self, key: &str, record: &Value) -> std::result::Result<Value, String> {
         let text = record[self.field()].as_str().ok_or_else(|| format!("it has no {}", self.field()))?;
         let content = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        if self == Kind::Settings {
+            preferences::check(key, &content).map_err(|e| e.to_string())?;
+        }
         Ok(content)
     }
 }
@@ -128,6 +143,15 @@ pub struct Saved {
     /// then record key.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub synced: IndexMap<String, IndexMap<String, Value>>,
+    /// My Settings overrides from the space for drives this computer doesn't know yet, by the
+    /// drive's id. They go to the drive once it's known here.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub waiting: IndexMap<Uuid, Value>,
+    /// Plugins' settings from the space that this computer can't tell are theirs (a plugin it
+    /// doesn't have, or a setting its version doesn't declare), by the plugin's id. They go to the
+    /// plugin once it says what they are.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub waiting_plugins: plugin::ByPlugin,
 }
 
 impl Saved {
@@ -236,6 +260,7 @@ pub fn sync(store: &Store, prefer: Option<Side>) -> Result<SyncReport> {
     }
     if saved.did.as_deref() != Some(&account.did) {
         saved.synced.clear();
+        saved.waiting_plugins.clear();
         saved.did = Some(account.did.clone());
     }
     let mut report = SyncReport::default();

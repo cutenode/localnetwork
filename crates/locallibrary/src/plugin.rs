@@ -85,6 +85,8 @@ pub use accounts::access::{Access, AccountId};
 pub use accounts::ensure::{AccessQuestion, AskAccess, EnteredKeys};
 pub use accounts::ready::Unready;
 pub use accounts::restore::{AutoRestore, Chosen, Restoring};
+#[cfg(feature = "account")]
+pub(crate) use accounts::restore::{auto_restore, set_auto_restore};
 pub use accounts::shared::{Account, AccountSignIn, AccountSignedIn, AccountSignedOut, Accounts};
 pub use accounts::{REFRESH_BEFORE, WARN_DAYS, due_soon};
 pub use analysis::{AnalysisPart, ApplyAnalysis, same_grid};
@@ -108,8 +110,12 @@ pub use imports::{PluginImport, PluginImported};
 pub use operations::OpPlanned;
 pub use providers::{Found, Offer, Pick, PlanProvided, Provide, Provided, auto_pick, plan_provided, set_auto_pick};
 pub(crate) use settings::{
-    all_saved_settings, host_settings, host_settings_to_change, save_host_settings, save_settings, set_host_setting,
+    all_saved_settings, brought, host_settings, host_settings_to_change, keep_portable, portable_of, portable_settings,
+    save_host_settings, save_settings, set_host_setting,
 };
+// For the personal space alone.
+#[cfg(feature = "account")]
+pub(crate) use settings::{ByPlugin, unknown_of};
 pub use sources::SourceExport;
 
 pub(crate) use process::THREAD_ELEVATED;
