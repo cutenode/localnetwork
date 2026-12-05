@@ -74,6 +74,13 @@ pub fn store_root() -> Option<PathBuf> {
     default_store_root()
 }
 
+/// The store folder whose feature flags apply to a call given `store` or none: that store's, else
+/// the one drive lookups consult (the CLI and the sidecar always name one). `None` when neither
+/// is known, as in a library caller that named none: every flag is off for it.
+pub(crate) fn flags_root(store: Option<&Store>) -> Option<PathBuf> {
+    store.map(|s| s.root().to_path_buf()).or_else(default_store_root)
+}
+
 /// The store whose registry drive lookups consult, if it exists.
 pub(crate) fn registry() -> Option<Store> {
     default_store_root().and_then(|r| Store::open(r).ok())
@@ -2003,12 +2010,16 @@ fn plan_format(
     Ok(Planned::new("format", plan, req.clone()).summary(summary).warnings(warnings).destructive(true))
 }
 
+/// What [`format::not_paused_here`] says is paused.
+const FORMATTING: &str = "formatting a drive";
+
 impl Operation for FormatPlan {
     type Request = FormatRequest;
     type Report = FormatReport;
 
     /// What the plan was made to protect stays protected, whatever `store` is now.
     fn apply(planned: &Planned<Self, FormatRequest>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<FormatReport> {
+        format::not_paused_here(store, FORMATTING)?;
         let req = planned.request();
         let mut protected = planned.plan.protected.clone();
         if let Some(s) = store {
@@ -2032,6 +2043,7 @@ pub struct FormatApply {
 /// `store_root`, as [`format_plan`] is.
 pub fn format_apply(store_root: &Path, req: &FormatApply, ctx: &Ctx<'_>) -> Result<FormatReport> {
     let store = Store::open(store_root).ok();
+    format::not_paused_here(store.as_ref(), FORMATTING)?;
     format::apply(
         find_disk(&req.drive)?,
         &req.identity,

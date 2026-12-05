@@ -278,6 +278,9 @@ impl Operation for RenamePlan {
 
     fn apply(planned: &Planned<Self, RenameDrive>, store: Option<&Store>, _: &Ctx<'_>) -> Result<RenameReport> {
         let req = planned.request();
+        if req.label {
+            format::not_paused_here(store, "changing a drive's volume label")?;
+        }
         fleet::rename(store, &mut planned.drive(0)?, &req.name, req.label)
     }
 }
@@ -666,6 +669,9 @@ pub struct FsCheckRequest {
 }
 
 pub fn drive_fs_check(store: Option<&Store>, req: &FsCheckRequest) -> Result<FsCheckReport> {
+    if req.repair {
+        format::not_paused_here(store, "repairing a drive's file system")?;
+    }
     let d = resolve_one_drive(&req.drive)?;
     let id = d.id();
     let report = fscheck::check(&d, req.repair)?;

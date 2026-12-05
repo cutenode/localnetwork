@@ -219,6 +219,8 @@ impl Fixture {
         let dir = tempfile::tempdir().unwrap();
         let store_root = dir.path().join("store");
         let store = Store::open_or_init(&store_root).unwrap();
+        // Every flag off, as just said: an export's flag check asks no website.
+        locallibrary::testing::flags_answered(&store_root, &[]);
         let volumes = common::isolate(dir.path(), Some(&store_root));
         let drive = common::demo_drive(&volumes, "USB");
         common::adopt(Some(&store), &drive, "USB");

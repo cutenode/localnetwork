@@ -1,0 +1,11 @@
+### Added
+
+- Feature flags decide what's on before it has been checked for real: `atmospherePublishing` for
+  publishing to an Atmosphere account and importing published settings,
+  `atmosphereRecordingUploads` for `sets publish --upload`, and `exportExtPdb` for writing
+  `exportExt.pdb` in `collection export`. While publishing or uploads are off, their
+  commands say they aren't available yet; while `exportExtPdb` is off, an export leaves the file
+  out and its plan says it removes the drive's old one.
+  The kill switches `pauseExperimentalDiskCommands` (formatting, `drive fsck --repair` and
+  `drive rename --label` on Linux and Windows) and `pauseLocallibraryBugReports` (`locallibrary
+  bug` opens GitHub's form) let Local Network pause those without a new version.

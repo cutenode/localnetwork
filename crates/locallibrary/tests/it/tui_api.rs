@@ -92,3 +92,44 @@ fn a_volume_label_change_warns_where_it_is_untested() {
     assert!(plain.is_empty(), "{plain:?}");
     assert!(on_macos.is_empty(), "tested on macOS: {on_macos:?}");
 }
+
+/// While `pauseExperimentalDiskCommands` is on, formatting, `drive fsck --repair` and relabelling
+/// a drive are refused on Linux and Windows before the disk is looked for, naming the flag; on
+/// macOS, or with it off, they go on to look (the drive here is gone, so nothing runs on a disk).
+#[hegel::test(test_cases = 30)]
+fn prop_the_disk_commands_pause_on_linux_and_windows(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    use locallibrary::error::Reason;
+    use locallibrary::flags::keys::PAUSE_EXPERIMENTAL_DISK_COMMANDS;
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let drive = common::demo_drive(dir.path(), "USB");
+    let os = tc.draw(gs::sampled_from(vec!["linux", "windows", "macos"]));
+    let paused = tc.draw(gs::booleans());
+    let command = tc.draw(gs::sampled_from(vec!["format", "fsck", "rename"]));
+    let on: &[&str] = if paused { &[PAUSE_EXPERIMENTAL_DISK_COMMANDS] } else { &[] };
+    locallibrary::testing::flags_answered(store.root(), on);
+    let spec = drive.display().to_string();
+    let rename = api::RenameDrive { drive: spec.clone(), name: "Club".into(), label: true };
+    let planned = api::drive_rename_plan(&rename).unwrap();
+    std::fs::remove_dir_all(&drive).unwrap();
+
+    locallibrary::testing::os_on_this_thread(Some(os));
+    let e = match command {
+        "format" => {
+            let req = api::FormatApply { drive: spec, identity: "x".into(), options: Default::default() };
+            api::format_apply(store.root(), &req, &Ctx::silent()).map(drop)
+        }
+        "fsck" => api::drive_fs_check(Some(&store), &api::FsCheckRequest { drive: spec, repair: true }).map(drop),
+        // The rename itself, past the check that the drive is as planned (it's gone).
+        _ => <api::RenamePlan as locallibrary::op::Operation>::apply(&planned, Some(&store), &Ctx::silent()).map(drop),
+    }
+    .unwrap_err();
+    locallibrary::testing::os_on_this_thread(None);
+    let refused = paused && os != "macos";
+    assert_eq!(e.reason() == Some(Reason::Unavailable), refused, "{command} on {os}: {e}");
+    if refused {
+        assert_eq!(e.detail().fields["flag"], PAUSE_EXPERIMENTAL_DISK_COMMANDS, "{e}");
+        assert!(e.to_string().ends_with(" is paused for now"), "{e}");
+    }
+}

@@ -508,10 +508,12 @@ fn signed_out_before_they_settle_nothing_is_published() {
     assert!(app.publishing.due.is_none() && !app.publishing.running && app.publishing.error.is_none());
 }
 
-/// The directory and the account's data server on this computer, for this test's process.
+/// The directory and the account's data server on this computer, for this test's process, with
+/// publishing to an account on (keys are loaded and published behind its flag).
 #[cfg(feature = "account")]
 fn network() -> mock_pds::MockPds {
     let pds = mock_pds::MockPds::start();
+    pds.set_flags(&[(locallibrary::flags::keys::ATMOSPHERE_PUBLISHING, true, 0)], &[]);
     directory_at(&pds.url);
     pds
 }
