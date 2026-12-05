@@ -760,9 +760,10 @@ impl Slot {
         ctx.check()?;
         let p = self.start(store)?;
         let _busy = Busy::new(&p);
+        let chosen = self.chosen_folders(store);
         let scratch = match p.live.has("blobs") {
-            true => p.live.scratches.make(&p.scratch, lent)?,
-            false => p.live.scratches.none(lent),
+            true => p.live.scratches.make(&p.scratch, lent, chosen)?,
+            false => p.live.scratches.none(lent, chosen),
         };
         for (name, bytes) in given {
             let dir = scratch

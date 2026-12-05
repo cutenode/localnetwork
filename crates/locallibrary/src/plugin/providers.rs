@@ -1,8 +1,9 @@
 //! Providers (`provide/candidates`, the `providers` feature): what plugins find for a drive's
 //! tracks, cover art or tags. The host asks every provider of a kind about the tracks the user
-//! chose, merges what they answer, best first for each track, and picks for the user the one
-//! candidate alone scoring the `providers.auto_pick` setting or more, when there's one. The user
-//! picks the others ([`Offer::choice`]), and the host makes the edits itself ([`plan_provided`]:
+//! chose, merges what they answer, best first for each track, and offers them as suggestions:
+//! none is applied until the user picks it, however high its score, unless they set
+//! `providers.auto_pick`, which picks the one candidate alone scoring it or more. The user picks
+//! the others ([`Offer::choice`]), and the host makes the edits itself ([`plan_provided`]:
 //! `SetArtwork` for an image, `EditTracks` for tags) as one edit plan, confirmed and applied as any
 //! is. A provider plans no edit and needs no capability to: the host has them, the user running
 //! it. An image is held once however many tracks it's offered for, by its id, and what a call
@@ -35,9 +36,6 @@ use crate::progress::Ctx;
 use crate::query::TrackSelector;
 use crate::store::Store;
 use crate::{Error, Result};
-
-/// What the `providers.auto_pick` setting is unless it's set.
-pub const AUTO_PICK: f64 = 0.9;
 
 /// The host's setting saying when a candidate is picked for the user.
 const AUTO_PICK_SETTING: &str = "providers.auto_pick";
@@ -168,14 +166,14 @@ fn said(m: &TrackMetadata) -> String {
 }
 
 /// The score a candidate alone at or above it is picked for the user with: the setting in
-/// `store`, else [`AUTO_PICK`].
-pub fn auto_pick(store: Option<&Store>) -> f64 {
-    host_settings(store).get(AUTO_PICK_SETTING).and_then(Value::as_f64).unwrap_or(AUTO_PICK)
+/// `store`. None unless the user set one: a suggestion is never applied by itself.
+pub fn auto_pick(store: Option<&Store>) -> Option<f64> {
+    host_settings(store).get(AUTO_PICK_SETTING).and_then(Value::as_f64)
 }
 
 /// Picks a candidate alone scoring `score` or more for the user (more than 1: never), or with
-/// `None` at [`AUTO_PICK`] again. Answers the setting then.
-pub fn set_auto_pick(store: &Store, score: Option<f64>) -> Result<f64> {
+/// `None` picks none again. Answers the setting then.
+pub fn set_auto_pick(store: &Store, score: Option<f64>) -> Result<Option<f64>> {
     if let Some(s) = score.filter(|s| !(s.is_finite() && *s >= 0.0)) {
         return Err(Error::invalid(format!("a score is 0 to 1 (more than 1: never), not {s}")));
     }
@@ -270,7 +268,7 @@ impl Plugins {
             if candidates.is_empty() {
                 return None;
             }
-            let sure = candidates.iter().filter(|c| c.score >= threshold).count();
+            let sure = threshold.map_or(0, |t| candidates.iter().filter(|c| c.score >= t).count());
             Some(Offer { track: t.id, name: t.display_name(), picked: (sure == 1).then_some(0), candidates })
         });
         let offers = offers.collect();

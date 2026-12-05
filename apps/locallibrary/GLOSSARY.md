@@ -112,7 +112,8 @@ A section a plugin adds to a track's details.
 _Avoid_: tab, widget, card
 
 **Suggestion**:
-An action a plugin proposes, offered and never applied by itself.
+An action a plugin proposes, offered and never applied by itself. A provider's proposed matches
+(covers, track details) are suggestions: one applies only once you pick it.
 _Avoid_: recommendation, auto-fix, hint
 
 ## The plugin registry

@@ -5,9 +5,7 @@
 use base64::prelude::*;
 use hegel::TestCase;
 use hegel::generators as gs;
-use locallibrary::plugin::{
-    AUTO_PICK, Found, PlanProvided, Provide, Provided, auto_pick, plan_provided, set_auto_pick,
-};
+use locallibrary::plugin::{Found, PlanProvided, Provide, Provided, auto_pick, plan_provided, set_auto_pick};
 use locallibrary::query::TrackSelector;
 use loclib_plugin::{ProviderKind, TrackMetadata};
 use rustc_hash::FxHashSet;
@@ -83,6 +81,7 @@ fn titles(p: &Provided) -> Vec<(u32, Vec<String>, Option<usize>)> {
 #[test]
 fn every_provider_is_asked_and_the_best_found_first() {
     let f = Fixture::providers(&["echo", "second"]);
+    set_auto_pick(&f.store, Some(0.9)).unwrap();
     let ids: Vec<u32> = common::library(&f.drive).tracks.iter().map(|t| t.id).collect();
     f.answer("echo", json!({ "each": [tags(0.5, "maybe")], "candidates": [for_track(ids[0], tags(0.95, "sure"))] }));
     f.answer("second", json!({ "each": [tags(0.6, "likely"), tags(0.5, "maybe")], "warnings": ["one missing"] }));
@@ -134,6 +133,7 @@ fn tracks_lacking_what_a_kind_finds_are_asked_about() {
 #[test]
 fn tags_changing_nothing_are_not_offered() {
     let f = Fixture::providers(&["echo"]);
+    set_auto_pick(&f.store, Some(0.9)).unwrap();
     let tracks = common::library(&f.drive).tracks;
     assert!(tracks.iter().all(|t| !t.title.is_empty() && t.year == 0), "{tracks:?}");
     let year = json!({ "score": 0.95, "source": "S", "label": "2001", "metadata": { "year": 2001 } });
@@ -192,6 +192,7 @@ fn a_provider_failing_is_a_warning_and_cancelling_cancels() {
 #[test]
 fn found_cover_art_is_set_by_the_host() {
     let f = Fixture::providers(&["echo"]);
+    set_auto_pick(&f.store, Some(0.9)).unwrap();
     let cover = jpeg(64);
     let image = json!({ "score": 1, "source": "Covers", "label": "front", "artwork": { "blob": "a.jpg" } });
     f.answer("echo", json!({ "blobs": { "a.jpg": cover }, "each": [image] }));
@@ -309,19 +310,24 @@ fn a_tracks_question_is_its_candidates_and_none() {
     }
 }
 
+/// A provider's candidates are suggestions: none is picked for the user, however sure it is,
+/// until they set a score a candidate alone at or above is picked with; put back, none is again.
 #[test]
-fn the_score_picked_for_the_user_is_a_setting() {
+fn the_score_picked_for_the_user_is_a_setting_and_none_by_default() {
     let f = Fixture::providers(&["echo"]);
-    assert_eq!(auto_pick(Some(&f.store)), AUTO_PICK);
-    assert_eq!(set_auto_pick(&f.store, Some(0.4)).unwrap(), 0.4);
+    assert_eq!(auto_pick(Some(&f.store)), None);
+    f.answer("echo", json!({ "each": [tags(1.0, "a")] }));
+    let p = f.provide(ProviderKind::Metadata, Some("echo.found"), true).unwrap();
+    assert!(!p.offers.is_empty() && p.offers.iter().all(|o| o.picked.is_none()), "picked by itself: {p:?}");
+    assert_eq!(set_auto_pick(&f.store, Some(0.4)).unwrap(), Some(0.4));
     f.answer("echo", json!({ "each": [tags(0.45, "a"), tags(0.2, "b")] }));
     let p = f.provide(ProviderKind::Metadata, Some("echo.found"), true).unwrap();
     assert!(p.offers.iter().all(|o| o.picked == Some(0)));
-    assert_eq!(set_auto_pick(&f.store, None).unwrap(), AUTO_PICK);
+    assert_eq!(set_auto_pick(&f.store, None).unwrap(), None);
     for wrong in [-0.1, f64::NAN] {
         assert!(set_auto_pick(&f.store, Some(wrong)).unwrap_err().to_string().starts_with("a score is 0 to 1"));
     }
-    assert_eq!(auto_pick(None), AUTO_PICK);
+    assert_eq!(auto_pick(None), None);
 }
 
 /// A candidate as the test plugin's script has it: a score, and a title or a year.
@@ -853,7 +859,7 @@ fn prop_providers_are_asked_about_what_tracks_lack_case(tc: &TestCase, kind: Pro
     }
     let one = f.provide(kind, Some("echo"), true).unwrap();
     for o in &one.offers {
-        assert_eq!(o.picked, (score >= AUTO_PICK).then_some(0));
+        assert_eq!(o.picked, None, "nothing is picked for the user unless they set a score");
         assert_eq!(o.pick().map(|p| p.candidate.label), o.picked.map(|_| "echo".to_string()));
     }
     let unselectable = TrackSelector { filter: Some("((".into()), ..TrackSelector::default() };
@@ -891,5 +897,5 @@ fn prop_the_score_picked_cant_be_set_where_it_cant_be_kept(tc: TestCase) {
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).unwrap();
     }
     assert_eq!((set.unwrap_err().code(), answered.unwrap_err().code()), ("io", "io"));
-    assert_eq!(auto_pick(Some(&f.store)), before);
+    assert_eq!(auto_pick(Some(&f.store)), Some(before));
 }

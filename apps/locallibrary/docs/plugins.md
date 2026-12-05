@@ -478,8 +478,10 @@ them (see [Sets](sets.md)).
 A plugin may listen for what locallibrary notices happen: a drive plugged in (`drive.mounted`),
 unplugged (`drive.unmounted`) or changed (`drive.changed`), saved into the store (`drive.pulled`,
 with the history lists the store lacked) or back from a set (`set.returned`), one of the sidecar's
-requests finishing (`job.finished`) and a plan applied (`plan.applied`). Each needs a capability,
-shown as any is: `events:drives`, `events:jobs` or `events:plans`. The player, the sidecar and the
+requests finishing (`job.finished`), a plan applied (`plan.applied`), rekordbox's collection on
+this computer changing (`collection.changed`) and rekordbox starting or quitting
+(`rekordbox.started`, `rekordbox.quit`). Each needs a capability, shown as any is:
+`events:drives`, `events:jobs`, `events:plans` or `events:collection`. The player, the sidecar and the
 `watch` agent tell it as they notice them, and any command tells it of the plans it applies. It's
 told by name or id, never where a drive is mounted, and whatever path it's told is said from its
 drive, the store or `~`. Events wait in a queue for each plugin (64 at most: past that the oldest
@@ -577,10 +579,10 @@ album, year, genre, label, ISRC). They ask every provider of that kind about a l
 (`--track`, `--playlist`, `--filter`... for some), only those without artwork, or missing a tag,
 unless `--replace`; `--from PLUGIN` (or `PLUGIN.PROVIDER`) asks only that one. What they find for
 each track is listed best first, with how sure each provider is, leaving out tags that would
-change nothing (what the track has, or a tag it has without `--replace`). One alone scoring `plugin
-providers`' auto-pick or more (0.9 unless `plugin providers --auto-pick 0.8`, or "provider
-settings…" in the player's palette, says otherwise, kept in the store as `providers.auto_pick`) is
-chosen for you; you pick the others, in a terminal, or with `--choose TRACK=N` (`--choose
+change nothing (what the track has, or a tag it has without `--replace`). Each is a suggestion: none is
+applied until you pick it, however high its score. Setting an auto-pick (`plugin providers
+--auto-pick 0.9`, or "provider settings…" in the player's palette, kept in the store as
+`providers.auto_pick`) has one alone scoring it or more chosen for you; you pick the rest, in a terminal, or with `--choose TRACK=N` (`--choose
 812=null` for none). Then locallibrary plans the changes itself, cover art set on the tracks or
 the tags they lack filled in (over what they have, with `--replace`), shown and asked about as any
 edit is, and `undo` takes them back. In the player, "fetch cover art…" and "fetch track details…"
@@ -795,6 +797,9 @@ manifest, its answers, its errors and what it tells you) is shown without contro
 terminal escape sequences, a newline or a tab as a space (but in a text view, or a command's
 answer that's only text, which keep their lines).
 
+A plugin runs other programs as you, as any program you start can: its `exec:` capabilities say
+which (`plugin info` lists them), and locallibrary can't hold it to them.
+
 A plugin goes online through locallibrary, which fetches only from the servers its `net:`
 capabilities name (`plugin info` lists them), at public https addresses without a user name or password, following redirects only
 to those, as `locallibrary/VERSION` with the plugin's contact setting if it has one, as often as
@@ -807,8 +812,10 @@ record there only of a type its capabilities name, once it fits its Lexicon and 
 it (see [Atmosphere records](#atmosphere-records)). What a server answers is passed on as it is, but for a secret or an
 account's token sent in the address, which comes back as the placeholder that named it, and a server
 refusing an account's token, which locallibrary answers itself (see [Accounts](#accounts)). The
-files a plugin sends are those in its request's folder (see below) and a set's recording while it
-publishes the set, nothing else. A destination is given stored files to read, never the store's
+files a plugin sends are those in its request's folder (see below), a set's recording while it
+publishes the set, and those below a folder you chose in one of its `directory` settings (a
+collection backup too big for the request's folder), nothing else. A manifest can't choose that
+folder for you: a `directory` setting has no default. A destination is given stored files to read, never the store's
 folder to write: what it gives back is checked before locallibrary keeps it.
 Images and other large answers come back as files in a folder locallibrary makes for each request
 (`plugins/ID/scratch/`), which it reads itself, never past the folder (nor a link, or a file with

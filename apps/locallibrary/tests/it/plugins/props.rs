@@ -12,8 +12,8 @@ use super::SHIPPED;
 use crate::props_rpc::{at, contract, violation};
 use crate::support::{Env, Rpc, path};
 
-/// Every capability a manifest can name but `net:<host>`.
-const CAPABILITIES: [&str; 24] = [
+/// Every capability a manifest can name but `net:<host>` and `exec:<program>`.
+const CAPABILITIES: [&str; 25] = [
     "library:read",
     "analysis:read",
     "artwork:read",
@@ -37,6 +37,7 @@ const CAPABILITIES: [&str; 24] = [
     "events:drives",
     "events:jobs",
     "events:plans",
+    "events:collection",
     "fs:read",
 ];
 
@@ -55,7 +56,7 @@ fn title(tc: &TestCase) -> String {
     }
 }
 
-/// A setting of a drawn kind, with a default or not, keyed `key`.
+/// A setting of a drawn kind, with a default or not (a directory never has one), keyed `key`.
 #[hegel::test_helper]
 fn setting(tc: &TestCase, key: &str) -> Value {
     let kind = tc.draw(gs::sampled_from(&["string", "number", "boolean", "enum", "file", "directory"][..]));
@@ -64,7 +65,7 @@ fn setting(tc: &TestCase, key: &str) -> Value {
     if kind == "enum" {
         s["choices"] = json!(choices);
     }
-    if tc.draw(gs::booleans()) {
+    if kind != "directory" && tc.draw(gs::booleans()) {
         s["default"] = match kind {
             "number" => match tc.draw(gs::booleans()) {
                 true => json!(tc.draw(gs::integers::<i64>().min_value(-500).max_value(500))),
@@ -72,7 +73,7 @@ fn setting(tc: &TestCase, key: &str) -> Value {
             },
             "boolean" => json!(tc.draw(gs::booleans())),
             "enum" => json!(tc.draw(gs::sampled_from(choices))),
-            "file" | "directory" => json!(tc.draw(gs::sampled_from(&["/tmp/x", "~/Music", "list.txt"][..]))),
+            "file" => json!(tc.draw(gs::sampled_from(&["/tmp/x", "~/Music", "list.txt"][..]))),
             _ => json!(title(tc)),
         };
     }

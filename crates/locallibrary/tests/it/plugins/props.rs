@@ -704,7 +704,8 @@ fn prop_a_plugins_settings_are_what_was_set_while_it_fits(tc: TestCase) {
         let choices = if kind == "enum" { vec!["deep", "peak"] } else { Vec::new() };
         let mut d = Declared { key: format!("s{i}"), kind, choices, default: None };
         let default = setting_value(&tc);
-        d.default = (tc.draw(gs::booleans()) && kind != "secret" && d.accepts(&default)).then_some(default);
+        let has_none = matches!(kind, "secret" | "directory");
+        d.default = (tc.draw(gs::booleans()) && !has_none && d.accepts(&default)).then_some(default);
         declared.push(d);
     }
     let settings: Vec<Value> = declared.iter().map(Declared::json).collect();

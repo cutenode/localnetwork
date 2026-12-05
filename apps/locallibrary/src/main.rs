@@ -956,8 +956,8 @@ ID`) puts them back (the last 5 embeds are kept).")]
     },
     /// Find cover art for tracks with the plugins' providers (online), choose, and set it
     #[command(after_help = FILTER_HELP, after_long_help = concat!(
-        "Without --replace, only tracks without artwork are looked up. A candidate alone scoring `locallibrary plugin \
-providers`' auto-pick or more is chosen for you; the others are asked about (or given with --choose).\n\n",
+        "Without --replace, only tracks without artwork are looked up. You pick each candidate (or give it with \
+--choose), unless `locallibrary plugin providers --auto-pick` sets a score a candidate alone at or above is chosen with.\n\n",
         filter_help!()
     ))]
     Fetch(plugin_cmd::FetchArgs),

@@ -130,8 +130,8 @@ fn the_flags_shipped_plugins_name_are_in_the_catalog() {
 }
 
 /// A manifest locallibrary ships fails its build, naming the file and what's wrong: one that isn't
-/// JSON, one with a key locallibrary doesn't know, and one naming a flag or kill switch
-/// flags/catalog/ hasn't got.
+/// JSON, one `Manifest::validate` refuses (here, a default on a `directory` setting), one with a
+/// key locallibrary doesn't know, and one naming a flag or kill switch flags/catalog/ hasn't got.
 #[test]
 fn a_manifest_locallibrary_ships_with_a_mistake_fails_the_build() {
     let dir = tempfile::tempdir().unwrap();
@@ -148,6 +148,10 @@ fn a_manifest_locallibrary_ships_with_a_mistake_fails_the_build() {
     };
     assert_eq!(built(&with(json!({}))), Ok("mine".into()));
     assert!(built("id = \"mine\"").unwrap_err().starts_with("expected value"));
+    let folder =
+        json!({ "contributes": { "settings": [{ "key": "to", "title": "To", "type": "directory", "default": "/" }] } });
+    let refused = "contributes.settings[0].default: a directory setting has none: the user chooses the folder";
+    assert_eq!(built(&with(folder)), Err(refused.into()));
     assert_eq!(built(&with(json!({ "colour": "red" }))), Err("colour: isn't a key locallibrary knows".into()));
     for at in ["flag", "kill_switch"] {
         let missing = format!("{at}: \"noSuchFlag\" isn't a flag in flags/catalog/");
@@ -445,9 +449,11 @@ fn formats_that_clash_are_refused() {
 /// Capabilities are said in plain words, a server by its name, each in words of its own.
 #[test]
 fn capabilities_are_said_plainly() {
-    let m = manifest("p", asking(&["library:read", "net:musicbrainz.org"]));
+    let m = manifest("p", asking(&["library:read", "net:musicbrainz.org", "exec:ffmpeg"]));
     let said: Vec<String> = CapabilityInfo::all(&m).into_iter().map(|g| g.means).collect();
-    assert_eq!(said, ["read your libraries' tracks and playlists", "talk to musicbrainz.org"]);
+    let plainly =
+        ["read your libraries' tracks and playlists", "talk to musicbrainz.org", "run ffmpeg on this computer"];
+    assert_eq!(said, plainly);
     assert!(CapabilityInfo::all(&m).iter().all(|c| c.reason == "R"), "each says why, as its manifest does");
     let mut all: Vec<String> = Capability::NAMED.iter().map(means).collect();
     all.sort();

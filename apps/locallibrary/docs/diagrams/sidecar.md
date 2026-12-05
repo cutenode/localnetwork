@@ -120,6 +120,7 @@ flowchart TD
     out --> serve["serve: store.serve's id and an event<br/>ready, with the code, connected, refused, done"]
     event --> drive["drive.attached, detached, changed<br/>store.changed"]
     event --> job["job.started, job.finished"]
+    event --> collection["collection.changed, rekordbox.started,<br/>rekordbox.quit, while a plugin listens for them"]
     event --> watch["watch.up_to_date, pending, pulled,<br/>synced, waiting, skipped, failed"]
     event --> plugin["plugin.notice"]
 ```

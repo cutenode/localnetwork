@@ -863,6 +863,46 @@ fn strs(args: &[String]) -> Vec<&str> {
     args.iter().map(String::as_str).collect()
 }
 
+/// `plugin info` names the programs youtube runs (`exec:`), each with its reason; says that
+/// rekordbox-backup's `collection:files` reads rekordbox's settings, sign-in tokens and all; and
+/// gives its copy of sign-in tokens a line of its own, apart from what it may do anyway, with the
+/// switch that agrees to it off until it's turned on.
+#[test]
+fn plugin_info_says_what_a_plugin_runs_and_what_it_needs_agreed_to() {
+    let env = Env::new();
+    let youtube = env.json(&["plugin", "info", "youtube"]);
+    let means: Vec<&str> =
+        youtube["capabilities"].as_array().unwrap().iter().filter_map(|c| c["means"].as_str()).collect();
+    assert!(
+        means.contains(&"run ffprobe on this computer") && means.contains(&"run ffmpeg on this computer"),
+        "{youtube}"
+    );
+    let text = env.ok(&["plugin", "info", "youtube"]);
+    assert!(text.contains("run ffmpeg on this computer") && text.contains("with ffmpeg"), "{text}");
+    let rekordbox = env.json(&["plugin", "info", "rekordbox-backup"]);
+    let capability = |name: &str| {
+        let found = rekordbox["capabilities"].as_array().unwrap().iter().find(|c| c["capability"] == name);
+        found.unwrap_or_else(|| panic!("{rekordbox}")).clone()
+    };
+    let files = capability("collection:files");
+    assert!(
+        files["means"].as_str().unwrap().contains("which hold your rekordbox and Dropbox sign-in tokens"),
+        "{files}"
+    );
+    assert_eq!(files["agreed_apart"], json!(false), "{files}");
+    let sign_in = capability("collection:sign-in");
+    assert!(
+        sign_in["means"].as_str().unwrap().contains("sign in to rekordbox's cloud and Dropbox as you"),
+        "{sign_in}"
+    );
+    assert_eq!(sign_in["agreed_apart"], json!(true), "{sign_in}");
+    assert_eq!(rekordbox["settings"]["capabilities.collection:sign-in"], json!(false), "{rekordbox}");
+    // Apart from what it may do anyway.
+    let text = env.ok(&["plugin", "info", "rekordbox-backup"]);
+    let (may, apart) = text.split_once("May once you agree").unwrap_or_else(|| panic!("{text}"));
+    assert!(apart.contains("sign in to rekordbox's cloud") && !may.contains("sign in to rekordbox's cloud"), "{text}");
+}
+
 /// Agreeing to a capability agreed to on its own is kept, and read back by later runs, until it's
 /// put back to off.
 #[test]

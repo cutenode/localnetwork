@@ -63,6 +63,9 @@ impl Event {
             }
             Notice::Watched(WatchAction::Pulled { drive, .. }) => (&[EventName::DrivePulled], Some(drive)),
             Notice::Job(JobEvent::Finished { .. }) => (&[EventName::JobFinished], None),
+            Notice::Watch(WatchEvent::CollectionChanged) => (&[EventName::CollectionChanged], None),
+            Notice::Watch(WatchEvent::RekordboxStarted) => (&[EventName::RekordboxStarted], None),
+            Notice::Watch(WatchEvent::RekordboxQuit) => (&[EventName::RekordboxQuit], None),
             _ => return Vec::new(),
         };
         let mut payload = serde_json::to_value(notice).unwrap_or_default();

@@ -395,7 +395,7 @@ pub(super) fn providers(
     }
     let change = match auto_pick {
         Some(score) => format!("choose a candidate alone scoring {score} or more"),
-        None => format!("choose a candidate alone scoring {} or more, as by default", locallibrary::plugin::AUTO_PICK),
+        None => "choose no candidate for you, as by default".to_string(),
     };
     out.one_step(
         &change,
@@ -419,5 +419,8 @@ fn show_providers(p: &Providers) {
         let name = format!("{}.{}", x.plugin, x.name);
         say!("{}  {}  {}", output::fit(&name, width), output::fit(x.kind.name(), kinds), dim(&x.title));
     }
-    say!("{}", dim(format!("a candidate alone scoring {} or more is chosen for you", p.auto_pick)));
+    match p.auto_pick {
+        Some(score) => say!("{}", dim(format!("a candidate alone scoring {score} or more is chosen for you"))),
+        None => say!("{}", dim("no candidate is chosen for you: you pick each one")),
+    }
 }

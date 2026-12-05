@@ -7,7 +7,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use locallibrary::api::{self, Notice};
 use locallibrary::plugin::{Event, Log, Notices};
+use locallibrary::watch::VolumeWatcher;
 use locallibrary::{Store, op};
+use loclib_plugin::EventName;
 
 /// Where what plugins tell the user goes, instead of their log, while a front end shows it.
 static NOTICES: Mutex<Option<Notices>> = Mutex::new(None);
@@ -36,6 +38,18 @@ pub(super) fn tell_applied() {
             plugins.deliver(&Event::applied(applied), store);
         }
     });
+}
+
+/// A watcher of the drives (the player's, the sidecar's, `watch`'s), and of rekordbox's library
+/// and process when a plugin listens for them (`events:collection`): looking for rekordbox's
+/// process costs more than the drives' `stat` calls, so it's done only then.
+pub fn volume_watcher() -> VolumeWatcher {
+    let heard = [EventName::CollectionChanged, EventName::RekordboxStarted, EventName::RekordboxQuit];
+    let listened = super::host().is_ok_and(|plugins| heard.into_iter().any(|e| plugins.listens(e)));
+    match listened {
+        true => VolumeWatcher::new().with_collection(),
+        false => VolumeWatcher::new(),
+    }
 }
 
 /// Tells the plugins listening of what `notice` says happened, if anything they hear of: in the

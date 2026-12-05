@@ -22,7 +22,7 @@ fn under_way() -> (tempfile::TempDir, Live, Scratch, PathBuf) {
     // SAFETY: nextest runs each test in a process of its own.
     unsafe { std::env::set_var(PATH_ENV, &master) };
     let live = Live::new(Some(Store::open_or_init(dir.path().join("store")).unwrap()));
-    let scratch = live.scratches.make(&dir.path().join("scratch"), &[]).unwrap();
+    let scratch = live.scratches.make(&dir.path().join("scratch"), &[], Vec::new()).unwrap();
     let folder = scratch.dir().unwrap().to_path_buf();
     (dir, live, scratch, folder)
 }

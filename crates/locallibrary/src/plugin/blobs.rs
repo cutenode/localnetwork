@@ -27,11 +27,15 @@ pub(crate) struct Scratches(Mutex<Vec<Arc<Under>>>);
 /// A file in a scratch folder under way: the call it's for, the folder, and its name there.
 type Found = (Arc<Under>, PathBuf, PathBuf);
 
-/// A hook call under way: its scratch folder, the files it was lent, and where the bytes its
-/// `net/fetch` requests send of them are reported.
+/// A hook call under way: its scratch folder, the files it was lent, the folders the user chose in
+/// its plugin's `directory` settings, and where the bytes its `net/fetch` requests send of them are
+/// reported.
 pub(crate) struct Under {
     dir: Option<PathBuf>,
     lent: Vec<PathBuf>,
+    /// Files below these may be sent too, however big: what's too big for the scratch folder (a
+    /// collection backup) is written where the user said.
+    chosen: Vec<PathBuf>,
     /// Its progress, once it has been sent (see [`Scratch::report_to`]).
     progress: OnceLock<Sender<ProgressReport>>,
 }
@@ -46,25 +50,32 @@ impl Under {
 }
 
 impl Scratches {
-    /// A new folder in `root`, with the files `lent`, until the [`Scratch`] is dropped. Its lock
-    /// is held before the folder is there, so `store gc` never takes it for a stopped host's.
-    pub(crate) fn make(self: &Arc<Self>, root: &Path, lent: &[&Path]) -> Result<Scratch> {
+    /// A new folder in `root`, with the files `lent` and the folders `chosen`, until the
+    /// [`Scratch`] is dropped. Its lock is held before the folder is there, so `store gc` never
+    /// takes it for a stopped host's.
+    pub(crate) fn make(self: &Arc<Self>, root: &Path, lent: &[&Path], chosen: Vec<PathBuf>) -> Result<Scratch> {
         let dir = root.join(uuid::Uuid::new_v4().to_string());
         std::fs::create_dir_all(root).at(root)?;
         let held = FileLock::wait(&dir.with_extension("lock"))?;
         std::fs::create_dir(&dir).at(&dir)?;
-        Ok(self.register(Some(dir), Some(held), lent))
+        Ok(self.register(Some(dir), Some(held), lent, chosen))
     }
 
-    /// No folder, but the files `lent`: for a plugin without the `blobs` feature, whose answers
-    /// name no files.
-    pub(crate) fn none(self: &Arc<Self>, lent: &[&Path]) -> Scratch {
-        self.register(None, None, lent)
+    /// No folder, but the files `lent` and the folders `chosen`: for a plugin without the `blobs`
+    /// feature, whose answers name no files.
+    pub(crate) fn none(self: &Arc<Self>, lent: &[&Path], chosen: Vec<PathBuf>) -> Scratch {
+        self.register(None, None, lent, chosen)
     }
 
-    fn register(self: &Arc<Self>, dir: Option<PathBuf>, held: Option<FileLock>, lent: &[&Path]) -> Scratch {
+    fn register(
+        self: &Arc<Self>,
+        dir: Option<PathBuf>,
+        held: Option<FileLock>,
+        lent: &[&Path],
+        chosen: Vec<PathBuf>,
+    ) -> Scratch {
         let lent = lent.iter().map(|p| p.to_path_buf()).collect();
-        let under = Arc::new(Under { dir, lent, progress: OnceLock::new() });
+        let under = Arc::new(Under { dir, lent, chosen, progress: OnceLock::new() });
         lock(&self.0).push(under.clone());
         Scratch { under, held, scratches: self.clone() }
     }
@@ -92,8 +103,9 @@ impl Scratches {
     }
 
     /// The file `path` (absolute) names, opened to read, with the call it's for: one lent to a
-    /// call under way, or one in a scratch folder under way, opened as [`Scratch::blob`] opens
-    /// one. What `net/fetch` sends (`body_blob`).
+    /// call under way, one in a scratch folder under way, or one below a folder the user chose
+    /// in a `directory` setting of the plugin (the first call under way's whose it is), opened as
+    /// [`Scratch::blob`] opens one. What `net/fetch` sends (`body_blob`).
     pub(crate) fn open(&self, path: &Path) -> Result<(File, Arc<Under>), String> {
         let shown = path.display();
         let lent = lock(&self.0).iter().find(|u| u.lent.iter().any(|l| l == path)).cloned();
@@ -101,10 +113,21 @@ impl Scratches {
             let opened = File::open(path).map_err(|e| format!("{shown}: {e}"))?;
             return Ok((opened, under));
         }
-        let not =
-            || Err(format!("{shown} isn't in the scratch folder of a request under way, nor a file one was given"));
-        let (under, dir, name) = self.find(path).unwrap_or_else(not)?;
-        Ok((open(&dir, &name.to_string_lossy())?, under))
+        if let Some(found) = self.find(path) {
+            let (under, dir, name) = found?;
+            return Ok((open(&dir, &name.to_string_lossy())?, under));
+        }
+        let chosen = lock(&self.0).iter().find_map(|u| {
+            let dir = u.chosen.iter().find(|d| path.starts_with(d))?;
+            Some((u.clone(), dir.clone(), path.strip_prefix(dir).ok()?.to_string_lossy().into_owned()))
+        });
+        let Some((under, dir, name)) = chosen else {
+            return Err(format!(
+                "{shown} isn't in the scratch folder of a request under way, a folder its settings chose, nor a file \
+                 one was given"
+            ));
+        };
+        Ok((open(&dir, &name)?, under))
     }
 }
 

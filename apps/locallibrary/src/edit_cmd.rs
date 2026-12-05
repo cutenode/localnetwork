@@ -414,8 +414,8 @@ locallibrary track upgrade Home --from ~/Music/Lossless --remove-old")]
     /// Find tracks' details (title, artist, album, year, genre, label, ISRC) with the plugins'
     /// providers (online), choose, and fill them in
     #[command(after_help = "Without --replace, only tracks missing one of those are looked up, and only what \
-they're missing is filled in. A candidate alone scoring `locallibrary plugin providers`' auto-pick or more is \
-chosen for you; the others are asked about (or given with --choose).")]
+they're missing is filled in. You pick each candidate (or give it with --choose), unless \
+`locallibrary plugin providers --auto-pick` sets a score a candidate alone at or above is chosen with.")]
     Fetch(crate::plugin_cmd::FetchArgs),
     /// Tracks that mix into a track: compatible key, close tempo
     #[command(allow_missing_positional = true)]

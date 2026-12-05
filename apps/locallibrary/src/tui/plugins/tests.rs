@@ -2159,3 +2159,24 @@ fn a_running_analysis_is_in_the_job_list() {
     assert!(app.job.is_none(), "cancelled");
     assert!(screen(&mut app, 120, 40).contains("Nothing's running."));
 }
+
+/// While a plugin listens for rekordbox's library (`events:collection`), the watcher of the
+/// player's drives follows the library too: writing it is an event.
+#[test]
+fn the_drives_watcher_follows_the_collection_while_a_plugin_listens() {
+    use super::super::app::testing::{also_asking, echo_plugin_with};
+    use locallibrary::watch::WatchEvent;
+
+    let dir = tempfile::tempdir().unwrap();
+    echo_plugin_with(dir.path(), |m| {
+        also_asking(m, &["events:collection"]);
+        m["contributes"]["events"] = json!([{ "on": ["collection.changed"] }]);
+    });
+    let master_db = dir.path().join("master.db");
+    // SAFETY: nextest runs each test in a process of its own, and this runs before the test
+    // starts a thread.
+    unsafe { std::env::set_var("LOCALLIBRARY_MASTERDB", &master_db) };
+    let mut watcher = crate::plugins::events::volume_watcher();
+    std::fs::write(&master_db, b"rekordbox's library").unwrap();
+    assert!(watcher.poll().contains(&WatchEvent::CollectionChanged));
+}

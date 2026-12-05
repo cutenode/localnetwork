@@ -735,6 +735,9 @@ fn means(c: &Capability) -> String {
         Capability::EventsDrives => "hear of drives plugged in, unplugged, changed and saved into the store",
         Capability::EventsJobs => "hear of the sidecar's requests finishing",
         Capability::EventsPlans => "hear of changes applied, and what they were",
+        Capability::EventsCollection => {
+            "hear of rekordbox's library here changing, and of rekordbox starting and quitting"
+        }
         Capability::FsRead => "read audio files in folders you choose, to build a drive from",
         Capability::Net(host) => {
             return match host.strip_prefix("*.") {
@@ -742,6 +745,7 @@ fn means(c: &Capability) -> String {
                 None => format!("talk to {host}"),
             };
         }
+        Capability::Exec(program) => return format!("run {program} on this computer"),
         Capability::AtmosphereWrite(nsid) => {
             return format!("write {nsid} records in your Atmosphere account, each one you confirm");
         }

@@ -47,11 +47,21 @@ pub enum EventName {
     /// A plan was applied (`payload.operation`, `payload.summary`).
     #[serde(rename = "plan.applied")]
     PlanApplied,
+    /// rekordbox's library on this computer changed: its `master.db` was written.
+    #[serde(rename = "collection.changed")]
+    CollectionChanged,
+    /// rekordbox started on this computer.
+    #[serde(rename = "rekordbox.started")]
+    RekordboxStarted,
+    /// rekordbox quit on this computer, when it rotates its own `master.backup*.db`: a good time
+    /// for a collection backup.
+    #[serde(rename = "rekordbox.quit")]
+    RekordboxQuit,
 }
 
 impl EventName {
     /// Every event.
-    pub const ALL: [EventName; 7] = [
+    pub const ALL: [EventName; 10] = [
         EventName::DriveMounted,
         EventName::DriveUnmounted,
         EventName::DriveChanged,
@@ -59,6 +69,9 @@ impl EventName {
         EventName::SetReturned,
         EventName::JobFinished,
         EventName::PlanApplied,
+        EventName::CollectionChanged,
+        EventName::RekordboxStarted,
+        EventName::RekordboxQuit,
     ];
 
     /// As a manifest names it (`drive.mounted`).
@@ -71,6 +84,9 @@ impl EventName {
             EventName::SetReturned => "set.returned",
             EventName::JobFinished => "job.finished",
             EventName::PlanApplied => "plan.applied",
+            EventName::CollectionChanged => "collection.changed",
+            EventName::RekordboxStarted => "rekordbox.started",
+            EventName::RekordboxQuit => "rekordbox.quit",
         }
     }
 
@@ -84,6 +100,9 @@ impl EventName {
             | EventName::SetReturned => Capability::EventsDrives,
             EventName::JobFinished => Capability::EventsJobs,
             EventName::PlanApplied => Capability::EventsPlans,
+            EventName::CollectionChanged | EventName::RekordboxStarted | EventName::RekordboxQuit => {
+                Capability::EventsCollection
+            }
         }
     }
 }
