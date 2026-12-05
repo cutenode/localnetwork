@@ -10272,7 +10272,8 @@
         "era",
         "signature",
         "prep",
-        "collection",
+        "library",
+        "players",
         "style"
       ]
     },
@@ -25518,8 +25519,15 @@
           ],
           "description": "`None` without analysis files."
         },
-        "collection": {
-          "$ref": "#/$defs/CollectionSection"
+        "library": {
+          "$ref": "#/$defs/LibrarySection"
+        },
+        "players": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The models the DJ plays on, as the store remembers them (`players.json`): what `check`\nchecks drives against."
         },
         "style": {
           "anyOf": [
@@ -25557,7 +25565,8 @@
         "era",
         "signature",
         "prep",
-        "collection",
+        "library",
+        "players",
         "style",
         "warnings"
       ]
@@ -25646,13 +25655,13 @@
         },
         {
           "type": "string",
-          "const": "sessions",
-          "description": "No sets declared (or the store left out): tracks as played in the sessions players\nrecorded with `min_set_tracks` or more tracks, which can be practice as well as gigs."
+          "const": "history",
+          "description": "No sets declared (or the store left out): tracks as played in the history lists players\nrecorded with `min_set_tracks` or more tracks, which can be practice as well as gigs."
         },
         {
           "type": "string",
-          "const": "collection",
-          "description": "Nothing played to count (no sets in the range, or no sets declared and no sessions): the\ncollection, each track once."
+          "const": "library",
+          "description": "Nothing played to count (no sets in the range, or no sets declared and no history lists):\nthe library, each track once."
         }
       ],
       "description": "What the numbers about plays describe (sets, tempo, keys, labels and the rest). Genres,\nartists, era and energy always count the collection, each track once."
@@ -26505,7 +26514,7 @@
         "loop_share"
       ]
     },
-    "CollectionSection": {
+    "LibrarySection": {
       "type": "object",
       "properties": {
         "tracks": {
@@ -26702,64 +26711,12 @@
         },
         "basis": {
           "$ref": "#/$defs/Basis",
-          "description": "`plays`, `sessions` or `collection` (see [`Basis`])."
-        },
-        "headline": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "tags": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
+          "description": "`plays`, `history` or `library` (see [`Basis`])."
         },
         "sets": {
           "anyOf": [
             {
               "$ref": "#/$defs/DocSets"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "tempo": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DocTempo"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "arc": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DocArc"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "mixing": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DocMixing"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "keys": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DocKeys"
             },
             {
               "type": "null"
@@ -26777,15 +26734,6 @@
           ]
         },
         "genres": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "items": {
-            "$ref": "#/$defs/DocShare"
-          }
-        },
-        "labels": {
           "type": [
             "array",
             "null"
@@ -26814,44 +26762,25 @@
             }
           ]
         },
-        "signature": {
+        "library": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DocLibrary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "players": {
           "type": [
             "array",
             "null"
           ],
           "items": {
-            "$ref": "#/$defs/DocTrack"
-          }
-        },
-        "prep": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DocPrep"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "collection": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DocCollection"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "style": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "additionalProperties": {
             "type": "string"
           },
-          "description": "Setting key → value, e.g. `{\"quantize\": \"off\", \"jogMode\": \"vinyl\"}`."
+          "description": "The models the DJ plays on, as the player table spells them (`CDJ-3000`)."
         }
       },
       "required": [
@@ -26911,111 +26840,6 @@
         "medianTracks"
       ]
     },
-    "DocTempo": {
-      "type": "object",
-      "properties": {
-        "low": {
-          "type": "number",
-          "format": "double"
-        },
-        "high": {
-          "type": "number",
-          "format": "double"
-        },
-        "median": {
-          "type": "number",
-          "format": "double"
-        }
-      },
-      "required": [
-        "low",
-        "high",
-        "median"
-      ]
-    },
-    "DocArc": {
-      "type": "object",
-      "properties": {
-        "shape": {
-          "$ref": "#/$defs/ArcShape"
-        },
-        "builds": {
-          "type": "number",
-          "format": "double"
-        },
-        "steady": {
-          "type": "number",
-          "format": "double"
-        },
-        "windsDown": {
-          "type": "number",
-          "format": "double"
-        }
-      },
-      "required": [
-        "shape",
-        "builds",
-        "steady",
-        "windsDown"
-      ]
-    },
-    "ArcShape": {
-      "type": "string",
-      "enum": [
-        "builds",
-        "steady",
-        "windsDown",
-        "varies"
-      ]
-    },
-    "DocMixing": {
-      "type": "object",
-      "properties": {
-        "harmonic": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "format": "double"
-        },
-        "smoothTempo": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "format": "double",
-          "description": "Transitions that change tempo by 3% or less."
-        },
-        "genreChanges": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "format": "double"
-        }
-      }
-    },
-    "DocKeys": {
-      "type": "object",
-      "properties": {
-        "top": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "minor": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "format": "double"
-        }
-      },
-      "required": [
-        "top"
-      ]
-    },
     "DocEnergy": {
       "type": "object",
       "properties": {
@@ -27073,44 +26897,7 @@
         }
       }
     },
-    "DocTrack": {
-      "type": "object",
-      "properties": {
-        "artist": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "artist",
-        "title"
-      ]
-    },
-    "DocPrep": {
-      "type": "object",
-      "properties": {
-        "hotCues": {
-          "type": "number",
-          "format": "double"
-        },
-        "memoryCues": {
-          "type": "number",
-          "format": "double"
-        },
-        "loops": {
-          "type": "number",
-          "format": "double"
-        }
-      },
-      "required": [
-        "hotCues",
-        "memoryCues",
-        "loops"
-      ]
-    },
-    "DocCollection": {
+    "DocLibrary": {
       "type": "object",
       "properties": {
         "tracks": {
