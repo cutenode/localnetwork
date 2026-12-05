@@ -403,6 +403,118 @@ fn playlist_publish_from_the_command_line() {
     assert!(pds.record(DID, "computer.localnetwork.dj.picks", "self").is_some());
 }
 
+/// `playlist unpublish DRIVE PLAYLIST` and `--picks`: a dry run shows what's published and
+/// deletes nothing; with --yes the record goes. It works with publishing off, and for a record the
+/// directory doesn't have.
+#[test]
+fn playlist_unpublish_from_the_command_line() {
+    const PLAYLIST: &str = "computer.localnetwork.dj.playlist";
+    const PICKS: &str = "computer.localnetwork.dj.picks";
+    let pds = crate::support::account::publishing_server();
+    let env = Env::new().with_directory(&pds.url);
+    let drive = env.drive("USB");
+    sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
+    let shared = env.json(&["--yes", "playlist", "publish", path(&drive), "Set"]);
+    let key = shared["report"]["uri"].as_str().unwrap().rsplit('/').next().unwrap().to_string();
+    env.json(&["--yes", "playlist", "publish", path(&drive), "Set", "--picks"]);
+
+    let out = env.ok(&["playlist", "unpublish", path(&drive), "Set", "--dry-run"]);
+    assert!(out.contains("Take down this playlist, published as @dj.example.com"), "{out}");
+    assert!(out.contains("  Name    Set") && out.contains("2 tracks"), "{out}");
+    let out = env.ok(&["playlist", "unpublish", "--picks", "--dry-run"]);
+    assert!(out.contains("Take down your Picks, published as @dj.example.com"), "{out}");
+    assert!(pds.calls(DELETE).is_empty(), "a dry run deletes nothing");
+    assert!(pds.record(DID, PLAYLIST, &key).is_some() && pds.record(DID, PICKS, "self").is_some());
+
+    // Another account's, with the same key.
+    let theirs = format!("at://did:plc:someoneelse/{PLAYLIST}/{key}");
+    let err = env.fails(1, &["--yes", "playlist", "unpublish", &theirs]);
+    assert!(err.contains("is on did:plc:someoneelse, and @dj.example.com"), "{err}");
+    assert!(pds.calls(DELETE).is_empty() && pds.record(DID, PLAYLIST, &key).is_some());
+
+    let v = env.json(&["--yes", "playlist", "unpublish", path(&drive), "Set"]);
+    assert_eq!((&v["outcome"], &v["report"]["deleted"]), (&json!("applied"), &json!(true)), "{v}");
+    assert!(pds.record(DID, PLAYLIST, &key).is_none());
+    // Gone already: the directory has none, and the data server didn't say it had one.
+    let out = env.ok(&["--yes", "playlist", "unpublish", path(&drive), "Set"]);
+    assert!(out.contains("Take down this playlist as @dj.example.com"), "{out}");
+    assert!(out.contains("Local Network's directory doesn't have it, so this asks your data server"), "{out}");
+    assert!(out.contains("your data server didn't say it had this playlist; nothing's published there now"), "{out}");
+    let v = env.json(&["--yes", "playlist", "unpublish", "--picks"]);
+    assert_eq!(v["outcome"], "applied", "{v}");
+    assert!(pds.record(DID, PICKS, "self").is_none());
+
+    // Publishing turned off since, and the directory hasn't read it: it comes down all the same.
+    pds.put_unindexed(DID, PICKS, "self", json!({ "$type": PICKS }));
+    pds.set_flags(&[], &[]);
+    env.ok(&["account", "flags", "--refresh"]);
+    let out = env.ok(&["--yes", "playlist", "unpublish", "--picks"]);
+    assert!(out.contains("took down your Picks"), "{out}");
+    assert!(pds.record(DID, PICKS, "self").is_none());
+}
+
+/// `playlist unpublish` signed out says how to sign in, and stops there; from a session that may
+/// not delete it says taking it down signs in again, which only a terminal can; with the directory
+/// out of reach it says so, and asks the data server once confirmed.
+#[test]
+fn playlist_unpublish_says_what_stands_in_its_way() {
+    let pds = crate::support::account::publishing_server();
+    let env = Env::new().with_directory(&pds.url);
+    let out = env.ok(&["playlist", "unpublish", "--picks", "--dry-run"]);
+    assert!(out.contains("Take down your Picks"), "{out}");
+    assert!(out.contains("not signed in: `locallibrary account login <handle> --publish` signs in"), "{out}");
+    let err = env.fails(1, &["--yes", "playlist", "unpublish", "--picks"]);
+    assert!(err.contains("not signed in to an Atmosphere account"), "{err}");
+
+    sign_in(&env.store, &pds.url, &["atproto"], json!({}));
+    let out = env.ok(&["playlist", "unpublish", "--picks", "--dry-run"]);
+    assert!(out.contains("this session can't take it down yet: taking it down signs in again"), "{out}");
+    let err = env.fails(1, &["--yes", "playlist", "unpublish", "--picks"]);
+    let again = "session doesn't allow publishing yet: sign in again with `locallibrary account login --publish`";
+    assert!(err.contains(again), "{err}");
+
+    sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
+    let out = env.with_directory("http://127.0.0.1:9").exits(3, &["playlist", "unpublish", "--picks"]);
+    assert!(out.contains("Local Network's directory couldn't be asked (couldn't reach"), "{out}");
+    assert!(pds.calls(DELETE).is_empty(), "not confirmed: nothing taken down");
+}
+
+/// In a terminal, from a session that may not delete, taking it down asks to sign in again first:
+/// said no, it stops there as declined.
+#[cfg(unix)]
+#[test]
+fn declining_to_sign_in_again_takes_nothing_down() {
+    let pds = crate::support::account::publishing_server();
+    let env = Env::new().with_directory(&pds.url);
+    sign_in(&env.store, &pds.url, &["atproto"], json!({}));
+    let r = env.typed_ahead(&["playlist", "unpublish", "--picks"], "n\n");
+    let said = format!("exited {}\n{}\n{}", r.code, r.out, r.err);
+    assert_eq!(r.code, 3, "{said}");
+    assert!(r.err.contains("? Sign in again to allow publishing? [y/N] "), "{said}");
+    assert!(pds.calls(DELETE).is_empty(), "{said}");
+}
+
+/// Deleting a set takes its records off the account with the directory out of reach too: it says
+/// it couldn't look them up, and asks.
+#[test]
+fn a_set_is_deleted_when_the_directory_cant_be_asked() {
+    let pds = crate::support::account::publishing_server();
+    let env = Env::new().with_directory(&pds.url);
+    sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
+    env.ok(&["--yes", "sets", "new", "--title", "Friday", "--date", "2026-10-03"]);
+    env.ok(&["--yes", "sets", "publish", "Friday"]);
+    let id = env.json(&["sets", "show", "Friday"])["id"].as_str().unwrap().to_string();
+    assert!(pds.record(DID, SET, &id).is_some());
+
+    let env = env.with_directory("http://127.0.0.1:9");
+    let out = env.exits(3, &["sets", "delete", "Friday"]);
+    assert!(out.contains("any records of it on your Atmosphere account, not looked up (couldn't reach"), "{out}");
+    assert!(pds.record(DID, SET, &id).is_some(), "not confirmed: still there");
+    env.ok(&["--yes", "sets", "delete", "Friday"]);
+    assert!(pds.record(DID, SET, &id).is_none());
+    assert_eq!(env.json(&["sets"]).as_array().map(Vec::len), Some(0));
+}
+
 #[test]
 fn rpc_publish_methods() {
     let pds = crate::support::account::publishing_server();
@@ -422,6 +534,8 @@ fn rpc_publish_methods() {
         "sets.lookup",
         "sets.publish.plan",
         "sets.publish.apply",
+        "playlist.unpublish.plan",
+        "playlist.unpublish.apply",
     ] {
         assert!(methods.contains(&Value::from(m)), "{m}");
     }
@@ -608,7 +722,7 @@ fn sign_in_publish_and_unpublish_end_to_end() {
     let out = env.ok(&["--yes", "sets", "delete", "Friday"]);
     assert!(out.contains("deleted"), "{out}");
     assert!(pds.record(DID, SET, &id).is_none() && pds.indexed(DID, SET, &id).is_none());
-    assert_eq!(pds.calls(DELETE).len(), 2, "told to use the server's nonce once");
+    assert_eq!(pds.calls(DELETE).len(), 4, "its record and its recording's, each told to use the server's nonce once");
     assert_eq!(env.json(&["sets"]).as_array().map(Vec::len), Some(0));
     // The rest stays.
     assert!(pds.record(DID, SETTINGS, "self").is_some());

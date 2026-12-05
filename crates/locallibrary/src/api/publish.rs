@@ -35,7 +35,7 @@ use crate::profile::{PREFS_FILE, ProfilePrefs};
 use crate::progress::Ctx;
 use crate::publish;
 use crate::publish::recording::{self, Audio, Encoding};
-pub use crate::publish::{PublishPlan, Published, PublishedSettings, SettingsImportPlan};
+pub use crate::publish::{PublishPlan, Published, PublishedSettings, SettingsImportPlan, UnpublishPlan, Unpublished};
 use crate::sets::chapters::Chapter;
 use crate::sets::export::shown_name;
 use crate::sets::{MusicBrainzIds, SETS_FILE, Set, SetBook, SetEntry, Unnamed, build, chapters, events};
@@ -541,9 +541,16 @@ pub fn set_published_uris(store_root: &Path, id: &str) -> Result<Vec<String>> {
 }
 
 /// Delete what's published for the set `id` on the signed-in account: its record, then its
-/// recording's, so the set's record never points at a recording that's gone.
+/// recording's, so the set's record never points at a recording that's gone. A session that may
+/// delete them asks the account's data server to, whatever the directory has (it may not have read
+/// them yet): one that isn't there stays so. One that may not can only go by the directory.
 pub(crate) fn set_unpublish(store_root: &Path, id: &str) -> Result<()> {
-    let Some((info, published)) = published_for_set(store_root, id)? else { return Ok(()) };
+    let Some(info) = atmosphere::status(store_root)? else { return Ok(()) };
+    let both = [lexicon::SET, lexicon::RECORDING];
+    let published = match both.iter().all(|c| atmosphere::may_delete(&info, c)) {
+        true => both.to_vec(),
+        false => published_for_set(store_root, id)?.map(|(_, published)| published).unwrap_or_default(),
+    };
     for collection in published {
         repo::delete_record(store_root, &info.did, collection, id)?;
     }

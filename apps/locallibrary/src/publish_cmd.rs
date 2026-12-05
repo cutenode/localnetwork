@@ -1,5 +1,5 @@
 //! Publishing to the Atmosphere account: `settings publish`, `settings import --from-handle` /
-//! `--from-account`, `profile publish` and `sets publish`.
+//! `--from-account`, `profile publish`, `sets publish`, and `playlist publish` and `unpublish`.
 //!
 //! Each shows exactly what will be published (or imported), asks first, and then publishes (or
 //! imports) exactly that, with the exit statuses every other write has. A session signed in
@@ -99,8 +99,8 @@ fn publish_flow(
     // In its last days, signing in again is offered first.
     if account.due_soon() {
         warn(format!("{}: {}", account.name(), crate::account_cmd::again(&account)));
-        if !out.yes && std::io::stdin().is_terminal() && out.confirm("Sign in again now?") {
-            crate::account_cmd::sign_in_again(root, &account, &[], "publishing", browser, out, ctx)?;
+        if !out.yes && at_a_terminal() && says_yes(out, "Sign in again now?") {
+            sign_in_again(Run { root, dry_run, browser, out, ctx }, &account, &[])?;
             p = plan()?;
         }
     }
@@ -149,15 +149,13 @@ const ASKS: &str = "Publishing needs your permission for locallibrary to write a
 
 /// Sign `account` in again allowing publishing, once the DJ says so: the account the browser
 /// approved, or the outcome when they don't.
-fn sign_in_to_publish(
-    Run { root, browser, out, ctx, .. }: Run<'_>,
-    account: &AccountInfo,
-) -> Result<std::result::Result<AccountInfo, Outcome>> {
+fn sign_in_to_publish(run: Run<'_>, account: &AccountInfo) -> Result<std::result::Result<AccountInfo, Outcome>> {
     // Signing in again can't get the permission while no server can grant it.
     if let Some(why) = not_open() {
         bail!("{why}. `--dry-run` shows what would be published");
     }
-    if out.json || !std::io::stdin().is_terminal() {
+    let out = run.out;
+    if out.json || !at_a_terminal() {
         bail!(
             "{}'s session doesn't allow publishing yet: sign in again with `locallibrary account login --publish`",
             account.name()
@@ -167,8 +165,51 @@ fn sign_in_to_publish(
     if let Some(o) = out.decide(false, "Sign in again to allow publishing?") {
         return Ok(Err(o));
     }
-    let publishing = locallibrary::atmosphere::publish_scopes();
-    Ok(Ok(crate::account_cmd::sign_in_again(root, account, &publishing, "publishing", browser, out, ctx)?))
+    Ok(Ok(sign_in_again(run, account, &locallibrary::atmosphere::publish_scopes())?))
+}
+
+/// Signing in again as a unit test does it: the account the browser approved.
+type SignsInAgain = fn(&Path, &AccountInfo) -> AccountInfo;
+
+#[cfg(test)]
+thread_local! {
+    /// For unit tests, which have no terminal or browser: someone at a terminal says yes to every
+    /// question here, and signing in again is as this does.
+    static SIGNS_IN_AGAIN: std::cell::Cell<Option<SignsInAgain>> = const { std::cell::Cell::new(None) };
+}
+
+/// What a unit test stands in for the terminal and the browser with, if anything.
+#[cfg(test)]
+fn standing_in() -> Option<SignsInAgain> {
+    SIGNS_IN_AGAIN.get()
+}
+
+#[cfg(not(test))]
+fn standing_in() -> Option<SignsInAgain> {
+    None
+}
+
+/// Whether someone is at a terminal to ask.
+fn at_a_terminal() -> bool {
+    standing_in().is_some() || std::io::stdin().is_terminal()
+}
+
+/// Whether the DJ says yes to `question` (see [`Output::confirm`]).
+fn says_yes(out: Output, question: &str) -> bool {
+    standing_in().is_some() || out.confirm(question)
+}
+
+/// Sign `account` in again in the browser, allowing what its session may do now and `more`: the
+/// account the browser approved.
+fn sign_in_again(
+    Run { root, browser, out, ctx, .. }: Run<'_>,
+    account: &AccountInfo,
+    more: &[String],
+) -> Result<AccountInfo> {
+    match standing_in() {
+        Some(signs_in) => Ok(signs_in(root, account)),
+        None => crate::account_cmd::sign_in_again(root, account, more, "publishing", browser, out, ctx),
+    }
 }
 
 /// A record's time stamp as a day on this computer's calendar.
@@ -433,6 +474,89 @@ pub fn playlist_publish(
     Ok(done.print(out))
 }
 
+fn render_unpublish(p: &api::UnpublishPlan, what: &str) {
+    match &p.account {
+        Some(a) if p.current.is_some() => heading(&format!("Take down {what}, published as {}", a.name())),
+        Some(a) => heading(&format!("Take down {what} as {}", a.name())),
+        None => {
+            heading(&format!("Take down {what}"));
+            crate::output::hint_at("  ", "not signed in: `locallibrary account login <handle> --publish` signs in");
+            return;
+        }
+    }
+    match &p.current {
+        Some(current) => {
+            let when = ["updatedAt", "createdAt"].iter().find_map(|f| date(&current.value, f));
+            let when = when.map_or("published".into(), |d| format!("published {d}"));
+            say!("  {}", dim(format!("{} · {when}", current.uri)));
+            render_list(&current.value, None);
+        }
+        None => {
+            say!("  {}", dim(p.uri.as_deref().unwrap_or_default()));
+            let directory = match &p.unasked {
+                None => "doesn't have it".to_string(),
+                Some(why) => format!("couldn't be asked ({why})"),
+            };
+            say!("  {}", dim(format!("Local Network's directory {directory}, so this asks your data server")));
+        }
+    }
+    if p.missing_scope.is_some() {
+        warn("this session can't take it down yet: taking it down signs in again");
+    }
+    say!("{}", dim("Copies other apps keep may stay on the network."));
+}
+
+/// `locallibrary playlist unpublish DRIVE PLAYLIST`, `playlist unpublish AT_URI` or `playlist
+/// unpublish --picks`: what's published, then (once confirmed, and signed in again if the session
+/// may not delete it) that record deleted from the account's own data server, which the directory
+/// may not have caught up with.
+pub fn playlist_unpublish(
+    store: &Option<PathBuf>,
+    req: &api::PlaylistUnpublishRequest,
+    dry_run: bool,
+    browser: BrowserArgs,
+    out: Output,
+    ctx: &Ctx<'_>,
+) -> Result<ExitCode> {
+    let root = root(store);
+    let what = if req.picks { "your Picks" } else { "this playlist" };
+    let mut p = api::playlist_unpublish_plan(&root, req)?;
+    if !out.json {
+        render_unpublish(&p, what);
+    }
+    if dry_run || (out.json && !out.yes) {
+        return Ok(out.not_applied(&p, if dry_run { Outcome::DryRun } else { Outcome::NotConfirmed }));
+    }
+    let Some(account) = p.account.clone() else {
+        bail!("not signed in to an Atmosphere account: `locallibrary account login <handle> --publish` signs in");
+    };
+    if p.missing_scope.is_some() {
+        let run = Run { root: &root, dry_run, browser, out, ctx };
+        let signed_in = match sign_in_to_publish(run, &account)? {
+            Ok(signed_in) => signed_in,
+            Err(o) => return Ok(out.not_applied(&p, o)),
+        };
+        p = api::playlist_unpublish_plan(&root, req)?;
+        if !out.json {
+            render_unpublish(&p, what);
+        }
+        if p.missing_scope.is_some() {
+            bail!("{} didn't allow taking it down (it wasn't granted when you signed in)", signed_in.name());
+        }
+    }
+    if let Some(o) = out.decide(false, "Take it down?") {
+        return Ok(out.not_applied(&p, o));
+    }
+    let done = p.apply(None, ctx)?;
+    Ok(out.applied(&p, &done, Outcome::Applied, || {
+        match done.deleted {
+            true => ok(format!("took down {what}")),
+            false => ok(format!("your data server didn't say it had {what}; nothing's published there now")),
+        }
+        say!("  {}", dim(&done.uri));
+    }))
+}
+
 // ---------------------------------------------------------------------------------------------
 // Sets
 // ---------------------------------------------------------------------------------------------
@@ -597,9 +721,7 @@ fn render_upload(p: &PlannedUpload) {
         say!("  {}", dim(note));
     }
     if p.missing_scope.is_some() {
-        warn(not_open().unwrap_or(
-            "this session can't upload yet: it was signed in without permission to (uploading signs in again)",
-        ));
+        warn("this session can't upload yet: it was signed in without permission to (uploading signs in again)");
     }
     say!("  {}", dim("then this set's record, pointing at it"));
     say!("{}", dim("Anyone can read what you publish, and copies stay on the network even after it's deleted."));

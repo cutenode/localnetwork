@@ -763,6 +763,9 @@ fn build() -> Registry {
         r.plan("playlist.publish.plan", |c, req| Ok(api::playlist_publish_plan(c.root, &req)?)).destructive();
         r.apply("playlist.publish.apply", PlanStore::None, |c, req| Ok(api::playlist_publish_apply(c.root, &req)?))
             .destructive();
+        r.plan("playlist.unpublish.plan", |c, req| Ok(api::playlist_unpublish_plan(c.root, &req)?)).destructive();
+        r.apply("playlist.unpublish.apply", PlanStore::None, |c, req| Ok(api::playlist_unpublish_apply(c.root, &req)?))
+            .destructive();
         r.plan("sets.publish.plan", |c, req| Ok(api::set_publish_plan(c.root, &req)?)).destructive();
         r.apply("sets.publish.apply", PlanStore::None, |c, req| Ok(api::set_publish_apply(c.root, &req)?))
             .destructive();

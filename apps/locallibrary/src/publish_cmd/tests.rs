@@ -146,3 +146,116 @@ fn prop_a_count_reads_as_its_number_or_floor(tc: hegel::TestCase) {
     };
     assert_eq!(super::count(&v), want, "{v}");
 }
+
+use crate::{mock_pds, session};
+
+/// What a sign-in that allows publishing asks for.
+const PUBLISHING: [&str; 3] = ["atproto", "include:computer.localnetwork.locallibraryPublishing", "blob:audio/*"];
+const PICKS: &str = "computer.localnetwork.dj.picks";
+const SETTINGS: &str = "computer.localnetwork.locallibrary.settings";
+
+/// Sign the DJ in at their data server, asking for `scopes` and granted them as a server grants them.
+fn signed_in(root: &Path, pds: &str, scopes: &[&str], info: Value) -> AccountInfo {
+    let key = serde_json::to_value(jacquard_oauth::utils::generate_key(&["ES256"]).unwrap()).unwrap();
+    session::sign_in_dj(root, pds, scopes, &mock_pds::granted(scopes), key, info);
+    locallibrary::atmosphere::status(root).unwrap().unwrap()
+}
+
+/// Signing in again in the browser, which allows publishing.
+fn allows(root: &Path, account: &AccountInfo) -> AccountInfo {
+    signed_in(root, &account.pds, &PUBLISHING, json!({}))
+}
+
+/// Signing in again in the browser, which doesn't allow publishing.
+fn doesnt_allow(root: &Path, account: &AccountInfo) -> AccountInfo {
+    signed_in(root, &account.pds, &["atproto"], json!({}))
+}
+
+/// Signing in again allowing publishing, with My Settings published meanwhile (from another
+/// computer, say): there's nothing left to publish.
+fn allows_and_publishes(root: &Path, account: &AccountInfo) -> AccountInfo {
+    let info = allows(root, account);
+    api::settings_publish_plan(root).unwrap().apply(None, &Ctx::silent()).unwrap();
+    info
+}
+
+/// A store whose DJ is signed in at a pretend data server (that's also Local Network's directory
+/// and website, publishing on and its permission set published), with `scopes` and `info`, and My
+/// Settings to publish; and someone at a terminal who says yes, and signs in again as `again` does.
+fn signed_in_store(scopes: &[&str], info: Value, again: SignsInAgain) -> (mock_pds::MockPds, tempfile::TempDir) {
+    let pds = mock_pds::MockPds::start();
+    pds.set_flags(&[(locallibrary::flags::keys::ATMOSPHERE_PUBLISHING, true, 0)], &[]);
+    locallibrary::testing::publishing_on_this_thread(Some(locallibrary::atmosphere::publishing::Availability::Open));
+    locallibrary::testing::directory_on_this_thread(Some(pds.url.clone()));
+    let dir = tempfile::tempdir().unwrap();
+    signed_in(dir.path(), &pds.url, scopes, info);
+    let store = Store::open(dir.path()).unwrap();
+    let values = indexmap::IndexMap::from([("quantize".to_string(), "off".to_string())]);
+    api::settings_set(&store, &api::SetSettings { values, drive: None }).unwrap();
+    SIGNS_IN_AGAIN.set(Some(again));
+    (pds, dir)
+}
+
+const BROWSER: BrowserArgs = BrowserArgs { no_browser: true, paste: false, timeout: 60 };
+
+fn out(yes: bool) -> Output {
+    Output { json: false, quiet: true, yes, pager: false }
+}
+
+/// Taking Picks down from a session that may not delete signs in again first: allowed, they come
+/// down; not allowed, it stops saying so, and they stay.
+#[test]
+fn unpublishing_signs_in_again_to_take_it_down() {
+    let picks = api::PlaylistUnpublishRequest { picks: true, ..Default::default() };
+    for (again, allowed) in [(allows as SignsInAgain, true), (doesnt_allow, false)] {
+        let (pds, dir) = signed_in_store(&["atproto"], json!({}), again);
+        pds.put(session::DID, PICKS, "self", json!({ "$type": PICKS }));
+        let store = Some(dir.path().to_path_buf());
+        let done = playlist_unpublish(&store, &picks, false, BROWSER, out(true), &Ctx::silent());
+        match allowed {
+            true => assert!(done.is_ok() && pds.record(session::DID, PICKS, "self").is_none(), "{done:?}"),
+            false => {
+                let err = done.unwrap_err().to_string();
+                assert!(err.ends_with("didn't allow taking it down (it wasn't granted when you signed in)"), "{err}");
+                assert!(pds.record(session::DID, PICKS, "self").is_some());
+            }
+        }
+    }
+}
+
+/// Publishing My Settings from a session that may not publish signs in again first: allowed, they
+/// go out; not allowed, it stops saying so; published meanwhile, there's nothing left to do.
+#[test]
+fn publishing_signs_in_again_to_publish() {
+    let cases = [(allows as SignsInAgain, "published"), (doesnt_allow, "refused"), (allows_and_publishes, "unchanged")];
+    for (again, ends) in cases {
+        let (pds, dir) = signed_in_store(&["atproto"], json!({}), again);
+        let done = settings_publish(&Some(dir.path().to_path_buf()), false, BROWSER, out(true), &Ctx::silent());
+        let published = pds.record(session::DID, SETTINGS, "self");
+        match ends {
+            "refused" => {
+                let err = done.unwrap_err().to_string();
+                assert!(err.ends_with("didn't allow publishing (it wasn't granted when you signed in)"), "{err}");
+                assert!(published.is_none());
+            }
+            // Written once, by the flow or meanwhile and not again: told to use the server's nonce,
+            // a write is asked twice.
+            _ => {
+                assert!(done.is_ok() && published.is_some(), "{ends}: {done:?}");
+                assert_eq!(pds.calls("com.atproto.repo.putRecord").len(), 2, "{ends}");
+            }
+        }
+    }
+}
+
+/// In a session's last days, publishing offers to sign in again first, and plans again for the
+/// new session: here it then isn't confirmed, so nothing goes out.
+#[test]
+fn publishing_in_a_sessions_last_days_offers_to_sign_in_again() {
+    let soon = (chrono::Utc::now() + chrono::Duration::days(1)).to_rfc3339();
+    let (pds, dir) = signed_in_store(&PUBLISHING, json!({ "sign_in_again_by": soon }), allows);
+    settings_publish(&Some(dir.path().to_path_buf()), false, BROWSER, out(false), &Ctx::silent()).unwrap();
+    let account = locallibrary::atmosphere::status(dir.path()).unwrap().unwrap();
+    assert!(!account.due_soon(), "signed in again");
+    assert!(pds.record(session::DID, SETTINGS, "self").is_none(), "not confirmed");
+}
