@@ -2,6 +2,9 @@
 
 - The profile gains a Players section: the models `players set` remembered, published on
   `computer.localnetwork.dj.profile` as `players`.
+- `sets publish` suggests the event a set was played at, from the shows on Local Network that
+  start that day or the day before, yours or announced for your project by another of its
+  managers, past ones included; `sets edit --event` links it.
 
 ### Changed
 
