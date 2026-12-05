@@ -19,6 +19,7 @@
           - "apps/web/src/lib/geo.*"
           - "apps/web/src/lib/directory-filters.*"
           - "apps/web/src/lib/supports.*"
+          - "apps/web/src/lib/track-identity.*"
           - "apps/web/src/lib/server/actor-search.*"
           - "apps/web/src/lib/server/services/listings.*"
           - "apps/web/src/lib/server/services/dj-listings.*"
