@@ -43,7 +43,7 @@ fn rows_with<'a>(screen: &'a str, text: &str) -> Vec<&'a str> {
 fn the_row_selected_is_told_of_beside_the_list_or_under_it() {
     let (mut app, _dir) = opened();
     let wide = screen(&mut app, 160, 45);
-    for said in ["Change keys", "PLAYBACK", "168 actions", "enter change", "esc close", "Kept on this computer"] {
+    for said in ["Change keys", "PLAYBACK", "169 actions", "enter change", "esc close", "Kept on this computer"] {
         assert!(wide.contains(said), "{said}:\n{wide}");
     }
     let heading = rows_with(&wide, "PLAYBACK");

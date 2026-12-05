@@ -1,5 +1,4 @@
 use std::fs::File;
-use std::time::Instant;
 
 use hegel::TestCase;
 use hegel::generators as gs;
@@ -109,33 +108,27 @@ fn a_list_it_cant_write_fails_the_rotation() {
     assert!(zip.exists());
 }
 
-/// A schedule that can't back up (here, run by a host that gives it no scratch folder) tells the
-/// user why, and makes nothing.
+/// A scheduled run that can't back up (here, run by a host that gives it no scratch folder) fails,
+/// saying why, and makes nothing.
 #[test]
-fn a_schedule_that_cant_back_up_says_why() {
+fn a_scheduled_run_that_cant_back_up_fails_saying_why() {
     stamped();
     let f = fixture();
     let host = host(&f);
     let settings = json!({ "destination": f.dest, "every_days": 1 });
-    let req = json!({ "service": "schedule", "context": { "settings": settings, "scratch": null } });
-    let running = host.send(method::SERVICE_START, &req);
-    let until = Instant::now() + Duration::from_secs(30);
-    while host.notices().is_empty() && Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    running.cancel();
-    assert_eq!(running.wait::<()>().unwrap_err().kind(), Some("cancelled"));
-    let notices: Vec<String> = host.notices().into_iter().map(|n| n.message).collect();
-    assert_eq!(notices, ["Couldn't back up rekordbox's library: no scratch folder"]);
+    let req = json!({ "command": "scheduled", "context": { "settings": settings, "scratch": null } });
+    let answer: Result<Value, RpcError> = host.request(method::RUN_COMMAND, &req);
+    let e = answer.unwrap_err();
+    assert_eq!((e.kind(), e.message.as_str()), (Some("incompatible"), "no scratch folder"), "{e:?}");
     assert!(list::find(&f.dest).is_empty());
     host.stop();
 }
 
-/// Started with a backup folder whose newest is older than `every_days`, the service makes one
-/// without music, tells the user, and removes the oldest of its own beyond `keep`. It then waits
-/// until cancelled.
+/// With a backup folder whose newest is older than `every_days`, a scheduled run makes one without
+/// music, answers where, and removes the oldest of its own beyond `keep`; run again at once, none
+/// is due and it makes nothing.
 #[test]
-fn the_schedule_backs_up_when_the_newest_is_old() {
+fn a_scheduled_run_backs_up_when_the_newest_is_old() {
     stamped();
     let f = fixture();
     let host = host(&f);
@@ -145,22 +138,28 @@ fn the_schedule_backs_up_when_the_newest_is_old() {
     rotate(&data, &mine, None).unwrap();
     let theirs = old(&f.dest, "rekordbox_bak_20260801.zip", 30);
     let settings = json!({ "destination": f.dest, "music": true, "every_days": 2, "keep": 1 });
-    let req = json!({ "service": "schedule", "context": { "settings": settings, "data_dir": data } });
-    let running = host.send(method::SERVICE_START, &req);
-    let until = Instant::now() + Duration::from_secs(30);
-    while host.notices().is_empty() && Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    running.cancel();
-    assert_eq!(running.wait::<()>().unwrap_err().kind(), Some("cancelled"));
-    let notices = host.notices();
-    assert_eq!(notices.len(), 1, "{notices:?}");
-    assert_eq!(notices[0].message, format!("Backed up rekordbox's library to {}", f.zip().display()));
+    let req = json!({ "command": "scheduled", "context": { "settings": settings, "data_dir": data } });
+    let answer: Value = host.request(method::RUN_COMMAND, &req).unwrap();
+    assert_eq!(answer, json!({ "made": f.zip() }));
     assert!(names(&f.zip()).contains(&"contents.xml".to_string()));
     assert!(!f.dest.join("rekordbox_bak").exists(), "no music, whatever the setting");
     assert!(!mine.exists() && theirs.exists());
-    // Its copy of master.db is gone from the scratch folder it keeps while it runs.
-    assert!(running.scratch().unwrap().read_dir().unwrap().next().is_none());
+    let again: Value = host.request(method::RUN_COMMAND, &req).unwrap();
+    assert_eq!(again, json!({ "made": null }), "today's is there");
+    host.stop();
+}
+
+/// With `every_days` off (0), a scheduled run backs nothing up.
+#[test]
+fn a_scheduled_run_makes_nothing_while_its_setting_is_off() {
+    stamped();
+    let f = fixture();
+    let host = host(&f);
+    let settings = json!({ "destination": f.dest, "every_days": 0 });
+    let req = json!({ "command": "scheduled", "context": { "settings": settings } });
+    let answer: Value = host.request(method::RUN_COMMAND, &req).unwrap();
+    assert_eq!(answer, json!({ "made": null }));
+    assert!(list::find(&f.dest).is_empty());
     host.stop();
 }
 

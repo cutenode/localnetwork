@@ -361,7 +361,7 @@ impl App {
                     continue;
                 }
                 if s.kind == SettingType::Secret || value.or(s.default.as_ref()) != now.get(&s.key) {
-                    plugins.set_setting(plugin, &store, &s.key, value.cloned())?;
+                    crate::plugins::schedules::set_setting(plugins, plugin, &store, &s.key, value.cloned())?;
                     changed += 1;
                 }
             }

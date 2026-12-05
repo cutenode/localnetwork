@@ -14,6 +14,7 @@ pub mod events;
 pub mod params;
 pub mod providers;
 pub mod roles;
+pub mod schedules;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -763,8 +764,8 @@ pub struct Listed {
     /// The account types it asks for (`accounts`).
     pub accounts: Vec<String>,
     /// What it adds: its account types by type, its commands, destinations, operations, panels,
-    /// analyzers, checks, providers, services, library sources and themes by name, the events it
-    /// listens for, its export and import formats and its settings' keys.
+    /// analyzers, checks, providers, schedules, services, library sources and themes by name, the
+    /// events it listens for, its export and import formats and its settings' keys.
     pub account_types: Vec<String>,
     pub commands: Vec<String>,
     pub destinations: Vec<String>,
@@ -776,6 +777,7 @@ pub struct Listed {
     pub exporters: Vec<String>,
     pub importers: Vec<String>,
     pub providers: Vec<String>,
+    pub schedules: Vec<String>,
     pub services: Vec<String>,
     pub sources: Vec<String>,
     pub themes: Vec<String>,
@@ -810,6 +812,7 @@ impl Listed {
             exporters: c.exporters.iter().map(|x| x.format.clone()).collect(),
             importers: c.importers.iter().map(|x| x.format.clone()).collect(),
             providers: c.providers.iter().map(|x| x.name.clone()).collect(),
+            schedules: c.schedules.iter().map(|x| x.name.clone()).collect(),
             services: c.services.iter().map(|x| x.name.clone()).collect(),
             sources: c.sources.iter().map(|x| x.name.clone()).collect(),
             themes: c.themes.iter().map(|x| x.name.clone()).collect(),

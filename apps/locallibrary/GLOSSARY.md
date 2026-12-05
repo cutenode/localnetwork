@@ -116,6 +116,15 @@ An action a plugin proposes, offered and never applied by itself. A provider's p
 (covers, track details) are suggestions: one applies only once you pick it.
 _Avoid_: recommendation, auto-fix, hint
 
+**Service**:
+Something a plugin keeps running while the player, the sidecar or `watch` is open.
+_Avoid_: daemon, background task
+
+**Schedule**:
+Something a plugin runs every so often, registered with the computer's own scheduler, so it runs
+with nothing of locallibrary open.
+_Avoid_: cron job, timer, service
+
 ## The plugin registry
 
 **Plugin registry**:

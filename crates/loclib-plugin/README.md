@@ -756,6 +756,15 @@ to 512 MiB (in base64), leaving out the rest with a warning.
   for tracks (`provide/candidates`). It's given their tags, so it needs `library:read`, and
   never a `:plan` capability for what it finds: the host plans that.
 
+### schedules
+
+No method: a schedule is one of the plugin's commands, which the computer's own scheduler runs
+once every so many hours (`command/run`, as from the command line) after the user turns it on
+(the setting `schedules.<name>`). The command decides whether there's anything to do.
+
+- `contributes.schedules`: `name`, `title`, `command` (one of its commands about the collection
+  alone, not planned first and requiring no params) and `every_hours`, 1 to 24.
+
 ### services
 
 `service/start {service, context}` runs the service until the host cancels it (`$/cancel`), and

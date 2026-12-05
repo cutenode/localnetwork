@@ -9271,8 +9271,8 @@ export type Listed = {
   accounts: string[];
   /**
    * What it adds: its account types by type, its commands, destinations, operations, panels,
-   * analyzers, checks, providers, services, library sources and themes by name, the events it
-   * listens for, its export and import formats and its settings' keys.
+   * analyzers, checks, providers, schedules, services, library sources and themes by name, the
+   * events it listens for, its export and import formats and its settings' keys.
    */
   account_types: string[];
   commands: string[];
@@ -9285,6 +9285,7 @@ export type Listed = {
   exporters: string[];
   importers: string[];
   providers: string[];
+  schedules: string[];
   services: string[];
   sources: string[];
   themes: string[];
@@ -9473,6 +9474,8 @@ export type Contributions = {
    * choose from.
    */
   providers: Provider[];
+  /** Its commands this computer's scheduler runs every few hours, once the user turns each on. */
+  schedules: Schedule[];
   /** What it keeps running while a host is open (`service/start`), once the user turns it on. */
   services: Service[];
   /**
@@ -9989,6 +9992,24 @@ export type Provider = {
   title: string;
   /** What it finds: `artwork` or `metadata`. */
   kind: ProviderKind;
+};
+
+/** `contributes.schedules`: a command of the plugin's own, run every `every_hours`. */
+export type Schedule = {
+  /**
+   * What it's called among the plugin's schedules: its switch is the setting
+   * `schedules.<name>`.
+   */
+  name: string;
+  /** What the user reads beside that switch. */
+  title: string;
+  /**
+   * One of its commands, about the collection alone (no drive is named), not planned first
+   * (nobody is there to confirm a plan) and requiring no params (none are given).
+   */
+  command: string;
+  /** Hours between runs, 1 to 24. */
+  every_hours: number;
 };
 
 /**
