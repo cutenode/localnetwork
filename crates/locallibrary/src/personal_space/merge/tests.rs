@@ -1,0 +1,131 @@
+use hegel::generators as gs;
+use serde_json::json;
+
+use super::*;
+
+/// One field's value: a number, a list, or (one level down) an object.
+#[hegel::test_helper]
+fn field(tc: &hegel::TestCase) -> Option<Value> {
+    match tc.draw(gs::integers::<u8>().max_value(3)) {
+        0 => None,
+        1 => Some(json!([tc.draw(gs::integers::<u8>().max_value(2))])),
+        2 => {
+            let inner: Map<String, Value> = ["x", "y"]
+                .into_iter()
+                .filter(|_| tc.draw(gs::booleans()))
+                .map(|k| (k.to_string(), json!(tc.draw(gs::integers::<u8>().max_value(2)))))
+                .collect();
+            Some(Value::Object(inner))
+        }
+        _ => Some(json!(tc.draw(gs::integers::<u8>().max_value(2)))),
+    }
+}
+
+/// A small record of up to three fields, or none.
+#[hegel::test_helper]
+fn record(tc: &hegel::TestCase) -> Option<Value> {
+    if tc.draw(gs::integers::<u8>().max_value(4)) == 0 {
+        return None;
+    }
+    let fields = ["a", "b", "c"].into_iter().filter_map(|k| field(tc).map(|v| (k.to_string(), v)));
+    Some(Value::Object(fields.collect()))
+}
+
+/// `base` with some of its fields changed, added or removed, so two such copies often share most
+/// fields and differ in a few (sometimes the same one); sometimes a record of its own.
+#[hegel::test_helper]
+fn changed(tc: &hegel::TestCase, base: &Option<Value>) -> Option<Value> {
+    let Some(Value::Object(b)) = base.as_ref().filter(|_| tc.draw(gs::integers::<u8>().max_value(5)) > 0) else {
+        return record(tc);
+    };
+    let mut out = Map::new();
+    for k in ["a", "b", "c"] {
+        let value = if tc.draw(gs::booleans()) { b.get(k).cloned() } else { field(tc) };
+        if let Some(v) = value {
+            out.insert(k.to_string(), v);
+        }
+    }
+    Some(Value::Object(out))
+}
+
+/// When only one side changed, the merge is that side, whatever the change was.
+#[hegel::test(test_cases = 300)]
+fn prop_the_side_that_changed_wins(tc: hegel::TestCase) {
+    let base = record(&tc);
+    let other = changed(&tc, &base);
+    assert_eq!(merge(base.as_ref(), other.as_ref(), base.as_ref()), Merged::Agreed(other.clone()));
+    assert_eq!(merge(base.as_ref(), base.as_ref(), other.as_ref()), Merged::Agreed(other));
+}
+
+/// Which side is this computer's doesn't change what they come to, nor which fields conflict.
+#[hegel::test(test_cases = 300)]
+fn prop_both_sides_count_the_same(tc: hegel::TestCase) {
+    let base = record(&tc);
+    let (ours, theirs) = (changed(&tc, &base), changed(&tc, &base));
+    let mut one = merge(base.as_ref(), ours.as_ref(), theirs.as_ref());
+    let mut other = merge(base.as_ref(), theirs.as_ref(), ours.as_ref());
+    for m in [&mut one, &mut other] {
+        if let Merged::Conflict(paths) = m {
+            paths.sort();
+        }
+    }
+    assert_eq!(one, other);
+}
+
+/// Every field of an agreed merge is one side's: nothing is made up, and a field neither side
+/// changed keeps its value.
+#[hegel::test(test_cases = 300)]
+fn prop_an_agreed_merge_holds_only_what_a_side_has(tc: hegel::TestCase) {
+    let base = record(&tc);
+    let (ours, theirs) = (changed(&tc, &base), changed(&tc, &base));
+    let Merged::Agreed(merged) = merge(base.as_ref(), ours.as_ref(), theirs.as_ref()) else { return };
+    let field = |r: &Option<Value>, k: &str| r.as_ref().and_then(|v| v.get(k)).cloned();
+    for k in ["a", "b", "c"] {
+        let m = field(&merged, k);
+        let (b, o, t) = (field(&base, k), field(&ours, k), field(&theirs, k));
+        if o == t {
+            assert_eq!(m, o, "{k}");
+        }
+        if m.as_ref().is_some_and(|m| !m.is_object()) {
+            assert!(m == o || m == t, "{k}: {m:?} is neither side's");
+        }
+        if o == b && t == b && merged.is_some() {
+            assert_eq!(m, b, "{k}: untouched");
+        }
+    }
+}
+
+#[test]
+fn changes_to_different_fields_both_stay() {
+    let base = json!({ "quantize": "on", "plugins": { "sound": { "bpm": 1 }, "ab": { "x": 1 } } });
+    let ours = json!({ "quantize": "off", "plugins": { "sound": { "bpm": 2 }, "ab": { "x": 1 } } });
+    let theirs = json!({ "quantize": "on", "plugins": { "sound": { "bpm": 1 }, "ab": { "x": 1, "y": 2 } }, "new": 1 });
+    let want = json!({ "quantize": "off", "plugins": { "sound": { "bpm": 2 }, "ab": { "x": 1, "y": 2 } }, "new": 1 });
+    assert_eq!(merge(Some(&base), Some(&ours), Some(&theirs)), Merged::Agreed(Some(want)));
+}
+
+#[test]
+fn the_same_field_changed_two_ways_is_a_conflict_named_by_its_path() {
+    let base = json!({ "a": { "b": 1, "c": 1 }, "list": [1] });
+    let ours = json!({ "a": { "b": 2, "c": 1 }, "list": [1, 2] });
+    let theirs = json!({ "a": { "b": 3, "c": 2 }, "list": [2, 1] });
+    assert_eq!(merge(Some(&base), Some(&ours), Some(&theirs)), Merged::Conflict(vec!["a.b".into(), "list".into()]));
+    // Deleted on one side and changed on the other: the whole record.
+    assert_eq!(merge(Some(&base), None, Some(&theirs)), Merged::Conflict(vec![String::new()]));
+    // Made on both sides apart: merged as if it had been empty, so only what both made differs.
+    let expected = vec!["a.b".into(), "a.c".into(), "list".into()];
+    assert_eq!(merge(None, Some(&ours), Some(&theirs)), Merged::Conflict(expected));
+    let (here, there) = (json!({ "a": 1, "b": 2 }), json!({ "b": 2, "c": 3 }));
+    assert_eq!(merge(None, Some(&here), Some(&there)), Merged::Agreed(Some(json!({ "a": 1, "b": 2, "c": 3 }))));
+    assert_eq!(merge(None, Some(&json!(1)), Some(&json!(2))), Merged::Conflict(vec![String::new()]));
+    // Deleted on both.
+    assert_eq!(merge(Some(&base), None, None), Merged::Agreed(None));
+}
+
+#[test]
+fn a_field_one_side_removed_goes() {
+    let base = json!({ "a": 1, "b": 1 });
+    let ours = json!({ "a": 1 });
+    let theirs = json!({ "a": 2, "b": 1 });
+    assert_eq!(merge(Some(&base), Some(&ours), Some(&theirs)), Merged::Agreed(Some(json!({ "a": 2 }))));
+}

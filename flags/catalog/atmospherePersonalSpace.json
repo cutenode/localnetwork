@@ -1,0 +1,7 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "atmospherePersonalSpace",
+	"description": "locallibrary in the personal space: a DJ's sets, private settings, play history, playlists and track prep on their Atmosphere account, once turned on, and sets shared with their managers in a backstage. Off, it reads and writes neither. Turn on once a real data server passes the spaces check.",
+	"type": "release",
+	"removeBy": "2027-03-01"
+}
