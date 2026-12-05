@@ -72,7 +72,9 @@ fn nothing_reaches_the_space_until_the_flag_and_the_dj_both_say_so() {
     assert_eq!(sync(&store, None).unwrap().skipped, Some(Skipped::Off));
     flag(dir.path(), false);
     turn(&store, true, &[]).unwrap();
-    assert_eq!(sync(&store, None).unwrap().skipped, Some(Skipped::NotYet));
+    let err = sync(&store, None).unwrap_err();
+    assert_eq!(err.reason(), Some(crate::error::Reason::Unavailable), "{err}");
+    assert_eq!(err.to_string(), "your personal space isn't available yet");
     assert!(pds.calls("com.atproto.space.getSpace").is_empty(), "nothing asked of the server");
 
     flag(dir.path(), true);
@@ -85,9 +87,11 @@ fn nothing_reaches_the_space_until_the_flag_and_the_dj_both_say_so() {
 
     // Signing out forgets the flags too; on for everyone, it's still nobody's to sync.
     crate::atmosphere::logout(dir.path()).unwrap();
-    assert_eq!(sync(&store, None).unwrap().skipped, Some(Skipped::NotYet));
+    let err = sync(&store, None).unwrap_err();
+    assert_eq!(err.reason(), Some(crate::error::Reason::Unavailable), "{err}");
     flag(dir.path(), true);
-    assert_eq!(sync(&store, None).unwrap().skipped, Some(Skipped::NotSignedIn));
+    let err = sync(&store, None).unwrap_err();
+    assert_eq!(err.reason(), Some(crate::error::Reason::NotSignedIn), "{err}");
 }
 
 #[test]
@@ -434,6 +438,37 @@ fn snapshot_labels_and_library_names_apply_where_the_vault_has_the_same_ids() {
     sync(&copy, None).unwrap();
     assert!(here.labels().unwrap().is_empty());
     assert_eq!(copy.libraries().unwrap()[0].name, "Club");
+}
+
+#[test]
+fn a_set_shared_with_managers_is_a_copy_in_the_projects_backstage() {
+    let pds = MockPds::start();
+    let (dir, store) = computer(&pds);
+    let id = new_set(&store, "check the second transition");
+    let project = "at://did:plc:root/computer.localnetwork.project/3kproject";
+    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kproject";
+    // The root holds the backstage; the DJ, a manager, writes their own repo in it.
+    pds.put_space_record(backstage, "did:plc:root", lexicon::SET_DRAFT, "x", None);
+
+    let shared = share::share(&store, "last", project).unwrap();
+    assert_eq!((shared.set.as_str(), shared.backstage.as_str(), shared.removed), (id.as_str(), backstage, false));
+    let draft = pds.space_record(backstage, DID, lexicon::SET_DRAFT, &id).unwrap();
+    assert_eq!(draft["set"]["$type"], lexicon::SET);
+    assert_eq!(draft["notes"], "check the second transition");
+    assert!(!draft.to_string().contains("set.wav"), "where the recording is stays here");
+    assert!(pds.space_records(&uri(DID), DID, lexicon::DRAFT).is_empty(), "the personal space isn't touched");
+
+    let removed = share::unshare(&store, &id, project).unwrap();
+    assert!(removed.removed);
+    assert!(pds.space_record(backstage, DID, lexicon::SET_DRAFT, &id).is_none());
+
+    let err = share::share(&store, "last", "at://did:plc:root/computer.localnetwork.epk/3k").unwrap_err();
+    assert!(err.to_string().contains("isn't a project's at:// URI"), "{err}");
+    flag(dir.path(), false);
+    let err = share::share(&store, "last", project).unwrap_err();
+    assert_eq!(err.reason(), Some(crate::error::Reason::Unavailable), "{err}");
+    assert_eq!(err.detail().fields["flag"], crate::flags::keys::ATMOSPHERE_PERSONAL_SPACE, "{err}");
+    assert_eq!(err.to_string(), "sharing sets with your managers isn't available yet");
 }
 
 #[test]

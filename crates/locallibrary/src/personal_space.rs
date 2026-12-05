@@ -14,7 +14,8 @@
 //! [`preferences`] (the private settings, an area per record), [`history`] (each History, its
 //! plays by track identity) and [`playlists`] (smart playlists' rules, and each library's
 //! playlists by track identity) and [`prep`] (each track's cues, loops, rating, colour and
-//! comment, by track identity).
+//! comment, by track identity). [`share`] copies a set
+//! into the DJ's project's backstage for their managers, outside the personal space.
 
 pub mod history;
 pub mod libraries;
@@ -23,6 +24,7 @@ pub mod playlists;
 pub mod preferences;
 pub mod prep;
 pub mod sets;
+pub mod share;
 
 use indexmap::IndexMap;
 use std::collections::BTreeSet;
@@ -233,15 +235,12 @@ pub enum Side {
     PersonalSpace,
 }
 
-/// Why a sync didn't reach the personal space.
+/// Why a sync had nothing to do with the personal space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Skipped {
-    /// The release flag is off for this account.
-    NotYet,
     /// The DJ hasn't turned it on.
     Off,
-    NotSignedIn,
     /// The account's data server doesn't support spaces ([`NO_SPACES`]).
     NoSpaces,
 }
@@ -281,19 +280,17 @@ pub struct SyncReport {
 }
 
 /// Syncs every kind the DJ keeps in the personal space (see the module's docs), keeping `prefer`'s
-/// side of a record both changed. Without the flag, the DJ's say-so, an account or a data server
-/// with spaces, it does nothing and says why.
+/// side of a record both changed. Refused without the release flag or an account; without the DJ's
+/// say-so or a data server with spaces, it does nothing and says why.
 pub fn sync(store: &Store, prefer: Option<Side>) -> Result<SyncReport> {
     let root = store.root();
     let skipped = |why| Ok(SyncReport { skipped: Some(why), ..SyncReport::default() });
-    if !flags::check(root, flags::keys::ATMOSPHERE_PERSONAL_SPACE) {
-        return skipped(Skipped::NotYet);
-    }
+    flags::require(root, flags::keys::ATMOSPHERE_PERSONAL_SPACE, "your personal space")?;
     let mut saved = Saved::load(store)?;
     if !saved.on {
         return skipped(Skipped::Off);
     }
-    let Some(account) = atmosphere::status(root)? else { return skipped(Skipped::NotSignedIn) };
+    let account = atmosphere::status(root)?.ok_or_else(atmosphere::not_signed_in)?;
     if remote::ensure(root, &account.did)? == Host::NoSpaces {
         return skipped(Skipped::NoSpaces);
     }

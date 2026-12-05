@@ -49,6 +49,9 @@ pub enum Outcome {
     Problems,
     /// Some of several drives failed.
     Partial,
+    /// A conflict left for the user to settle (`personal-space sync`).
+    #[cfg_attr(not(feature = "account"), allow(dead_code, reason = "only personal-space sync reports it"))]
+    Conflict,
 }
 
 impl Outcome {
@@ -61,11 +64,12 @@ impl Outcome {
             Outcome::NotConfirmed => "not_confirmed",
             Outcome::Problems => "problems",
             Outcome::Partial => "partial",
+            Outcome::Conflict => "conflict",
         }
     }
 
-    /// The exit status (see `locallibrary --help`): 0 done (or nothing to do, or a dry run), 3
-    /// not applied, 4 problems found, 5 some of several failed.
+    /// The exit status (see `locallibrary --help`): 0 done (or nothing to do, or a dry run), 1 a
+    /// conflict left to settle, 3 not applied, 4 problems found, 5 some of several failed.
     pub fn exit(self) -> ExitCode {
         ExitCode::from(self.code())
     }
@@ -73,6 +77,7 @@ impl Outcome {
     pub fn code(self) -> u8 {
         match self {
             Outcome::Applied | Outcome::NothingToDo | Outcome::DryRun => 0,
+            Outcome::Conflict => 1,
             Outcome::Declined | Outcome::NotConfirmed => 3,
             Outcome::Problems => 4,
             Outcome::Partial => 5,

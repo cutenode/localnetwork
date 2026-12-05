@@ -43,7 +43,7 @@ Source: [`crates/locallibrary/src/publish.rs`](../../../../crates/locallibrary/s
 
 ## What each command publishes
 
-The record types locallibrary writes to the DJ account. Per-drive overrides, notes, paths and histories stay on this computer.
+The record types locallibrary writes to the DJ account. Per-drive overrides, notes, paths and histories are never published: they stay on this computer, or go to the personal space once it's on.
 
 ```mermaid
 flowchart LR
@@ -56,6 +56,8 @@ flowchart LR
     upload["sets publish --to atmosphere:recording"] --> recording["computer.localnetwork.dj.recording<br/>the audio as a blob"]
     upload --> setrec
     delete["sets delete"] --> gone["Deletes both from the account"]
+    share["sets share --project"] --> draftrec["computer.localnetwork.dj.setDraft<br/>keyed by the set's id, in the project's<br/>backstage: only its managers read it"]
+    space["personal-space sync"] --> spacerecs["computer.localnetwork.locallibrary.draft,<br/>preferences, history, playlist, prep:<br/>in your personal space, never published"]
     unpublish["playlist unpublish"] --> takendown["Deletes a shared playlist,<br/>or with --picks, your Picks"]
     bug["bug"] --> discussion["app.userinput.discussion<br/>a bug report"]
     teal["teal.listened, with<br/>teal.fm plays on"] --> tealplay["fm.teal.feed.play<br/>keyed by when it started,<br/>identified tracks only"]

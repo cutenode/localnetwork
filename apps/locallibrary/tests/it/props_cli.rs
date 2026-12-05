@@ -57,6 +57,7 @@ fn flags(tc: &TestCase) -> Vec<String> {
 fn status_of(outcome: &str, kind: &Value) -> i32 {
     match outcome {
         "applied" | "nothing_to_do" | "dry_run" => 0,
+        "conflict" => 1,
         "declined" | "not_confirmed" => 3,
         "problems" => 4,
         "partial" => 5,

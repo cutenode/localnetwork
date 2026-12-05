@@ -313,6 +313,7 @@ fn prop_every_outcome_exits_as_the_help_says(tc: hegel::TestCase) {
         (Outcome::NotConfirmed, "not_confirmed", 3),
         (Outcome::Problems, "problems", 4),
         (Outcome::Partial, "partial", 5),
+        (Outcome::Conflict, "conflict", 1),
     ];
     let (o, name, status) = tc.draw(gs::sampled_from(&all[..]));
     assert_eq!((o.name(), o.code()), (name, status));

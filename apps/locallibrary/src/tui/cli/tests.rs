@@ -61,6 +61,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("convert", "LOC-167: screens of their own in the player"),
     ("collection", "LOC-167: screens of their own in the player"),
     ("players", "LOC-167: screens of their own in the player"),
+    ("personal-space", "behind a release flag: the player gets it once the flag is on for everyone"),
 ];
 
 /// Every top-level command the command line lists (its hidden ones are old spellings of others)

@@ -169,6 +169,12 @@ reports from. A set played as an act is handed to the website, which publishes i
 Other Atmosphere accounts in the vault are only for plugins.
 _Avoid_: main account, primary account, default account, your account
 
+**Personal space**:
+Your private space on your Atmosphere account, where locallibrary keeps what follows you between
+computers, such as your sets and the settings that say what your profile hides. Only you and
+the Local Network apps you sign in to can read it. It's off until you turn it on.
+_Avoid_: cloud, sync folder, backup, space (on its own: a drive's free space)
+
 **Default account**:
 The account a plugin uses for an account type unless a command names another. Each plugin has at
 most one per type.
