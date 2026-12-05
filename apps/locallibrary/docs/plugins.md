@@ -37,8 +37,10 @@ Installing and updating plugins from a registry is planned (see
   collection=FILE`), see [From Traktor](other-software.md#from-traktor).
 - **demos**: `locallibrary clean LIBRARY` removes rekordbox's demo tracks and their files (see
   [Editing](editing.md#clean)), and its check lists them in `check` and `doctor`, with `clean` as
-  the fix. `refresh` runs it first. Its `delete_unbacked` edit (`library:delete-unbacked`) leaves
-  the files out of the backup, which `edit.plan` refuses.
+  the fix. `refresh` runs it first. The undo copy keeps their files until you agree to
+  `library:delete-without-undo-copy` (see [Capabilities you agree to on their
+  own](#capabilities-you-agree-to-on-their-own)); then its `delete_unbacked` edit leaves them out,
+  as every export puts them back. `edit.plan` refuses that edit.
 - **coverart**: finds front covers on MusicBrainz and the Cover Art Archive for `locallibrary art
   fetch`, and track details on MusicBrainz for `locallibrary track fetch` (see
   [Providers](#providers)).
@@ -751,6 +753,26 @@ carries a `reason`, shown wherever you decide whether to trust it:
 A `locallibrary-plugin.toml` is refused (see [the decision](adr/0010-plugin-manifests-are-json.md)).
 The plugins locallibrary ships are checked when it's built, never as it runs.
 
+### Capabilities you agree to on their own
+
+Two capabilities do what can't be undone or leaves locallibrary's hands, so a plugin asking for
+them gets them only once you agree, on their own: `collection:sign-in` (copies of rekordbox's
+database with its sign-in tokens) and `library:delete-without-undo-copy` (removing tracks with no
+undo copy of their files). Each is a switch among the plugin's settings, off until you turn it
+on: `locallibrary plugin settings rekordbox-backup capabilities.collection:sign-in true`. While
+one's off, only what needs it fails; rekordbox-backup strips the tokens from its collection backups
+instead.
+
+### Flags
+
+A manifest may name a feature flag from the repository's `flags/catalog/`: `flag` while it's off,
+or `kill_switch` while it's on, leaves the plugin out, saying why. An account plugin left out signs
+nobody in. They're checked when a command
+first reaches the plugin, and again once the flags cache's answer is an hour old, so a running
+`watch`, sidecar or player follows a change within the hour. `plugin list` shows only what the
+flags cache last knew, and `plugin check` runs a plugin whatever they say. A key locallibrary
+doesn't know is refused.
+
 ## Safety
 
 A plugin is refused if it says it's something other than what locallibrary knows it as. It may
@@ -762,8 +784,9 @@ rekordbox's collection are is left out, and any other path is said from its driv
 (`<store>`) or your home folder (`~`). A plugin with `collection:files` is told where rekordbox's
 own files and its tracks' audio are, as backing them up needs, and can read them: its database and settings hold your
 rekordbox and Dropbox sign-in tokens. locallibrary still never writes to rekordbox's folders, and
-the copy of rekordbox's database it makes for the plugin leaves the cloud agent's sign-in out
-unless the plugin asks for it. An exporter alone is told where the drive it exports is, as
+the copy of rekordbox's database it makes for the plugin leaves the cloud agent's sign-in out.
+Keeping it takes `collection:sign-in` as well, agreed to on its own: without it the copy is refused
+and nothing is written (see [the decision](adr/0006-sign-in-tokens-in-copies-are-their-own-capability.md)). An exporter alone is told where the drive it exports is, as
 the files it writes name the audio there, and an importer only where the file it reads is. None is started from a process running as an administrator or
 root, and each runs in a folder of its own in the store (`plugins/ID/work/`), keeping what it
 needs between runs in another (`plugins/ID/data/`), which locallibrary makes and never removes. One that stops

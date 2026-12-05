@@ -93,8 +93,45 @@ fn the_manifests_locallibrary_ships_are_valid() {
     }
 }
 
+/// Every flag a plugin locallibrary ships names is in the repository's flags/catalog/, and the
+/// plugins held back or paused by one name the ones decided for them: the destinations still
+/// waiting on registered clients and their account plugins, the rekordbox backup going to staff
+/// first, and MusicBrainz's lookups, which a kill switch pauses.
+#[test]
+fn the_flags_shipped_plugins_name_are_in_the_catalog() {
+    let catalog = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../flags/catalog");
+    let mut named: Vec<(String, Option<String>, Option<String>)> = Vec::new();
+    for m in shipped() {
+        for key in [&m.flag, &m.kill_switch].into_iter().flatten() {
+            assert!(catalog.join(format!("{key}.json")).is_file(), "the {} plugin's {key} isn't in the catalog", m.id);
+            assert!(locallibrary::flags::keys::ALL.contains(&key.as_str()), "{key}");
+        }
+        if m.flag.is_some() || m.kill_switch.is_some() {
+            named.push((m.id.clone(), m.flag.clone(), m.kill_switch.clone()));
+        }
+    }
+    let flag = |id: &str, key: &str| (id.to_string(), Some(key.to_string()), None);
+    let paused = |id: &str| (id.to_string(), None, Some("pauseMusicbrainzLookups".to_string()));
+    named.sort();
+    assert_eq!(
+        named,
+        [
+            paused("coverart"),
+            flag("google-account", "youtubeDestination"),
+            flag("mixcloud", "mixcloudDestination"),
+            flag("mixcloud-account", "mixcloudDestination"),
+            paused("musicbrainz"),
+            flag("rekordbox-backup", "rekordboxBackup"),
+            flag("soundcloud", "soundcloudDestination"),
+            flag("soundcloud-account", "soundcloudDestination"),
+            flag("youtube", "youtubeDestination"),
+        ]
+    );
+}
+
 /// A manifest locallibrary ships fails its build, naming the file and what's wrong: one that isn't
-/// JSON, and one with a key locallibrary doesn't know.
+/// JSON, one with a key locallibrary doesn't know, and one naming a flag or kill switch
+/// flags/catalog/ hasn't got.
 #[test]
 fn a_manifest_locallibrary_ships_with_a_mistake_fails_the_build() {
     let dir = tempfile::tempdir().unwrap();
@@ -112,6 +149,10 @@ fn a_manifest_locallibrary_ships_with_a_mistake_fails_the_build() {
     assert_eq!(built(&with(json!({}))), Ok("mine".into()));
     assert!(built("id = \"mine\"").unwrap_err().starts_with("expected value"));
     assert_eq!(built(&with(json!({ "colour": "red" }))), Err("colour: isn't a key locallibrary knows".into()));
+    for at in ["flag", "kill_switch"] {
+        let missing = format!("{at}: \"noSuchFlag\" isn't a flag in flags/catalog/");
+        assert_eq!(built(&with(json!({ at: "noSuchFlag" }))), Err(missing));
+    }
 }
 
 /// A command line needs the plugins read only when it names a place one locallibrary ships adds

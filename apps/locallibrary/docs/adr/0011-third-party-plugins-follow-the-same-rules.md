@@ -12,10 +12,13 @@ under the rules everyone else does.
 This removes four things only built-in plugins could do:
 
 - **Deleting without an undo copy.** Only built-in plugins could ask to delete tracks without
-  keeping their files. Any plugin can now ask for it (`library:delete-unbacked`).
+  keeping their files. Any plugin can now ask for it (`library:delete-without-undo-copy`), agreed
+  to on its own apart from the plugin's other capabilities. `collection:sign-in` (ADR 0006) is
+  agreed to the same way. Until you agree, only the calls that need one fail.
 - **Commands on the command line.** A third-party plugin couldn't give its commands or operations a
   place (`cli`, as in `locallibrary playlist import`). Any plugin may, unless the name is taken by
-  locallibrary's own commands or another plugin's.
+  locallibrary's own commands or another plugin's, a plugin its flags leave out for now included,
+  so a flag turning on never changes what a command line runs.
 - **Local Network's token exchange.** Only built-in account plugins could use it, since it signs
   people in as Local Network (ADR 0001). It's open to any account plugin, and the server signs in
   only the account types it lists, so the server's list decides, not where the plugin came from.
@@ -27,6 +30,10 @@ A manifest locallibrary ships is checked by the same `Manifest::validate`, when 
 built rather than as it runs (ADR 0010). The one check left only for those is that they have no
 key locallibrary doesn't know: a newer plugin's is left out, a shipped plugin's is a mistake.
 
+Any plugin may name a feature flag (`flag`, `kill_switch`) from the repository's flag catalog, and
+one locallibrary doesn't know is refused. A flag paces a rollout; it keeps nobody out, since
+anyone can change what's on their own computer.
+
 ## Considered options
 
 - Keep the built-in exceptions: a third-party plugin could never do what Discogs or
@@ -34,3 +41,5 @@ key locallibrary doesn't know: a newer plugin's is left out, a shipped plugin's 
 - A list of trusted publishers who skip them: a list to keep, and two sets of rules again.
 - Install third-party plugins: something you named once would keep running on its own, before
   there's a way to vet or update it (ADR 0008's registry is that way).
+- Decline a capability agreed to on its own and lose the whole plugin: refusing the sign-in tokens
+  in a collection backup shouldn't cost the collection backup.

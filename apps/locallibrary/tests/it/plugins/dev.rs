@@ -78,6 +78,25 @@ fn a_plugin_given_for_the_run_answers_its_commands() {
     assert!(env.fails(2, &["echo", "echo"]).contains("unrecognized subcommand 'echo'"));
 }
 
+/// A plugin given for the run is held to the rules of a plugin locallibrary ships: its command
+/// may have a place of its own on the command line, and it may ask for deleting without an undo
+/// copy (agreed to apart, so asking alone changes nothing, as the warning says).
+#[test]
+fn a_plugin_given_for_the_run_follows_the_same_rules() {
+    let env = Env::new();
+    let placed = crate::manifests::edited(&echo_plugin(), |m| {
+        m["contributes"]["commands"][0]["cli"] = json!("say");
+        let capabilities = m["capabilities"].as_array_mut().unwrap();
+        capabilities.push(json!({ "capability": "library:delete-without-undo-copy", "reason": "Tests." }));
+    });
+    let file = written(&env, "placed.json", &placed);
+    let r = run_given(&env, &file, &["--json", "say", "--params", r#"{"n": 3}"#]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert_eq!(serde_json::from_str::<Value>(&r.out).unwrap()["n"], 3, "{}", r.out);
+    let apart = "library:delete-without-undo-copy (Tests.), off until you agree to it on its own";
+    assert!(r.err.contains(apart), "{}", r.err);
+}
+
 /// A plugin given for the run is held to a third party's rules, and can't have the id of one
 /// locallibrary ships or clash with locallibrary: one that breaks any fails every command, saying
 /// why, and so does a flag without a program or a manifest that can't be read.
@@ -90,6 +109,9 @@ fn a_plugin_given_for_the_run_that_cant_run_fails_the_run() {
         assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
         (file, r.err)
     };
+    let unknown_flag = crate::manifests::edited(&echo_plugin(), |m| m["flag"] = json!("noSuchFlag"));
+    let (_, err) = fails("flagged.json", &unknown_flag);
+    assert!(err.contains("flag: \"noSuchFlag\" isn't a flag locallibrary knows"), "{err}");
     let (file, err) = fails("locallibrary-plugin.toml", "id = \"echo\"\n");
     let json = file.with_file_name("locallibrary-plugin.json");
     assert!(err.contains("is JSON") && err.contains(&json.display().to_string()), "{err}");
@@ -142,6 +164,7 @@ fn plugin_check_says_whether_a_plugin_would_run() {
         "capability": "library:read",
         "means": "read your libraries' tracks and playlists",
         "reason": "It reads a drive's tracks for its commands.",
+        "agreed_apart": false,
     });
     assert_eq!(checked["capabilities"][0], first, "{checked}");
 
@@ -164,6 +187,21 @@ fn plugin_check_says_whether_a_plugin_would_run() {
     let r = env.run(&["plugin", "check", path(&manifest), "--", path(&env.outside("no-such-program"))]);
     assert_eq!(r.code, 4, "{}", r.err);
     assert!(r.out.contains("the Echo plugin failed: it couldn't be started: "), "{}", r.out);
+}
+
+/// `plugin check` tries the program whatever Local Network's flags say: a plugin naming a `flag`
+/// that's off, as every flag is with no store to ask with, still passes.
+#[test]
+fn plugin_check_runs_a_plugin_whatever_its_flags_say() {
+    let env = Env::new();
+    let flagged = crate::manifests::edited(&echo_plugin(), |m| m["flag"] = json!("youtubeDestination"));
+    let manifest = written(&env, "flagged.json", &flagged);
+    let program = program();
+    let args: [&OsStr; 5] =
+        ["plugin".as_ref(), "check".as_ref(), manifest.as_os_str(), "--".as_ref(), program.as_os_str()];
+    let r = run(&env, &manifest, &args);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(r.out.contains("the echo plugin 0.1.0 would run"), "{}", r.out);
 }
 
 /// `plugin check` lists the accounts a plugin asks for and the limits it keeps to each server,

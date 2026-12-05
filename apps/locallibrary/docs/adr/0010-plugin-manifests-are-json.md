@@ -19,9 +19,9 @@ at `crates/loclib-plugin/manifest.schema.json` for editors. Anything only mainta
 the plugin's README.
 
 locallibrary's own manifests are checked when it's built: its build script runs
-`Manifest::validate` over each one, refuses keys it doesn't know, and fails the build saying which.
-Nothing checks them again as locallibrary runs, which kept a millisecond of JSON Schema compiling
-out of every command.
+`Manifest::validate` over each one, refuses keys it doesn't know and flags missing from
+`flags/catalog/`, and fails the build saying which. Nothing checks them again as locallibrary
+runs, which kept a millisecond of JSON Schema compiling out of every command.
 This replaces the 2026-12-01 decision to check them again when a release first loads plugins and
 leave a bad one out (decided 2026-12-04): compiled-in manifests can't change after the build, so
 that check could never fail.

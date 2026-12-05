@@ -7402,7 +7402,7 @@
             "op",
             "tracks"
           ],
-          "description": "Delete tracks as `delete_tracks` does, leaving their files out of the backup: for tracks\nrekordbox's next export puts back, whose copies would only fill the drive. Undoing brings\nthe tracks back without their files, until that export. Only a plugin with the\n`library:delete-unbacked` capability can ask for it: `edit.plan` refuses it."
+          "description": "Delete tracks as `delete_tracks` does, leaving their files out of the backup: for tracks\nrekordbox's next export puts back, whose copies would only fill the drive. Undoing brings\nthe tracks back without their files, until that export. Only a plugin with the\n`library:delete-without-undo-copy` capability can ask for it: `edit.plan` refuses it."
         },
         {
           "type": "object",
@@ -20434,7 +20434,7 @@
             "op",
             "tracks"
           ],
-          "description": "Delete tracks as `delete_tracks` does, leaving their files out of the backup: for tracks\nrekordbox's next export puts back, whose copies would only fill the drive. Undoing brings\nthe tracks back without their files, until that export. Only a plugin with the\n`library:delete-unbacked` capability can ask for it: `edit.plan` refuses it."
+          "description": "Delete tracks as `delete_tracks` does, leaving their files out of the backup: for tracks\nrekordbox's next export puts back, whose copies would only fill the drive. Undoing brings\nthe tracks back without their files, until that export. Only a plugin with the\n`library:delete-without-undo-copy` capability can ask for it: `edit.plan` refuses it."
         },
         {
           "type": "object",
@@ -33091,6 +33091,13 @@
             "null"
           ],
           "description": "Why it's left out, if it is: what it clashes with. Then nothing it adds can be used. Only\nthe sidecar lists these: the command line says why as it starts."
+        },
+        "held_back": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why its flags hold it back, as the flags cache last knew (never asked for this): it's\nchecked when a command first reaches it."
         }
       },
       "required": [
@@ -33115,7 +33122,8 @@
         "themes",
         "settings",
         "running",
-        "left_out"
+        "left_out",
+        "held_back"
       ],
       "description": "A plugin, as `plugin list` and the sidecar's `plugins.list` show it."
     },
@@ -33132,12 +33140,17 @@
         "reason": {
           "type": "string",
           "description": "The plugin's own words, from its manifest."
+        },
+        "agreed_apart": {
+          "type": "boolean",
+          "description": "It's off until the user agrees to it on its own, with `capabilities.<name>` among the\nplugin's settings, apart from the rest."
         }
       },
       "required": [
         "capability",
         "means",
-        "reason"
+        "reason",
+        "agreed_apart"
       ],
       "description": "A capability a plugin asks for, what it lets the plugin do, and why the plugin says it needs it."
     },
@@ -33158,9 +33171,10 @@
             "account:status",
             "collection:read",
             "collection:files",
+            "collection:sign-in",
             "library:plan",
             "library:delete",
-            "library:delete-unbacked",
+            "library:delete-without-undo-copy",
             "tags:plan",
             "cues:plan",
             "artwork:plan",
@@ -33258,6 +33272,20 @@
         "protocol": {
           "type": "string",
           "description": "The protocol versions it speaks, as a semver requirement (`^0.3`)."
+        },
+        "flag": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A feature flag it needs on, by its key in the repository's `flags/catalog/`\n(`youtubeDestination`): while it's off for whoever is signed in, the host leaves the plugin\nout and says why."
+        },
+        "kill_switch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A kill switch, by its key there (`pauseMusicbrainzLookups`): while it's on, the host leaves\nthe plugin out."
         },
         "capabilities": {
           "$ref": "#/$defs/Capabilities",

@@ -13,7 +13,7 @@ use crate::props_rpc::{at, contract, violation};
 use crate::support::{Env, Rpc, path};
 
 /// Every capability a manifest can name but `net:<host>`.
-const CAPABILITIES: [&str; 22] = [
+const CAPABILITIES: [&str; 24] = [
     "library:read",
     "analysis:read",
     "artwork:read",
@@ -26,8 +26,10 @@ const CAPABILITIES: [&str; 22] = [
     "account:status",
     "collection:read",
     "collection:files",
+    "collection:sign-in",
     "library:plan",
     "library:delete",
+    "library:delete-without-undo-copy",
     "tags:plan",
     "cues:plan",
     "artwork:plan",
@@ -94,6 +96,9 @@ fn offered(tc: &TestCase, x: &mut Value) {
         x["where"] = json!(tc.draw(gs::subsequences(&["track", "playlist", "drive"][..]).min_size(1)));
     }
 }
+
+/// The capabilities agreed to on their own, each a switch among the settings of a plugin asking.
+const AGREED_APART: [&str; 2] = ["collection:sign-in", "library:delete-without-undo-copy"];
 
 /// `capabilities` as a manifest asks for them, each with a reason naming it.
 fn asked<S: AsRef<str>>(capabilities: &[S]) -> Value {
@@ -370,8 +375,12 @@ fn listed_text(listed: &[Value]) -> String {
             p["name"].as_str().unwrap(),
             p["version"].as_str().unwrap()
         ));
+        if let Some(why) = p["held_back"].as_str() {
+            out.push_str(&format!("  {why}\n"));
+        }
         for c in p["capabilities"].as_array().unwrap() {
-            out.push_str(&format!("  may {}  {}\n", c["means"].as_str().unwrap(), c["reason"].as_str().unwrap()));
+            let may = if c["agreed_apart"] == true { "may once you agree" } else { "may" };
+            out.push_str(&format!("  {may} {}  {}\n", c["means"].as_str().unwrap(), c["reason"].as_str().unwrap()));
         }
         let asked = names(&p["accounts"]);
         if !asked.is_empty() {
@@ -429,8 +438,12 @@ fn described_text(d: &Value) -> String {
         }
     };
     let list = |key: &str| m["contributes"][key].as_array().cloned().unwrap_or_default();
-    let means = d["capabilities"].as_array().unwrap().iter().map(|c| (str_of(&c["means"]), str_of(&c["reason"])));
-    section("May:".into(), means.collect());
+    let may = |apart: bool| {
+        let each = d["capabilities"].as_array().unwrap().iter().filter(|c| c["agreed_apart"] == apart);
+        each.map(|c| (str_of(&c["means"]), str_of(&c["reason"]))).collect()
+    };
+    section("May:".into(), may(false));
+    section(format!("May once you agree (locallibrary plugin settings {id} capabilities.NAME true):"), may(true));
     // No access to any, in a store of the test's own.
     let needs = m["accounts"].as_array().cloned().unwrap_or_default();
     let accounts = needs.iter().map(|n| {
@@ -668,10 +681,16 @@ fn prop_plugins_are_listed_and_described_in_text_as_in_json(tc: TestCase) {
         for s in m["contributes"]["services"].as_array().unwrap() {
             defaults.insert(format!("services.{}", s["name"].as_str().unwrap()), json!(false));
         }
+        // And each capability agreed to on its own, not agreed to.
+        for c in m["capabilities"].as_array().unwrap().iter().map(|c| c["capability"].as_str().unwrap()) {
+            if ["collection:sign-in", "library:delete-without-undo-copy"].contains(&c) {
+                defaults.insert(format!("capabilities.{c}"), json!(false));
+            }
+        }
         assert_eq!(described["settings"], Value::Object(defaults));
         assert_eq!(described["capabilities"], listed.iter().find(|p| p["id"] == id).unwrap()["capabilities"]);
         assert_eq!(env.ok(&["plugin", "info", id]), described_text(&described));
-        // Each service's switch, as a boolean setting.
+        // Each service's switch and each agreement, as a boolean setting.
         let switches: Vec<Value> = m["contributes"]["services"]
             .as_array()
             .unwrap()
@@ -680,6 +699,14 @@ fn prop_plugins_are_listed_and_described_in_text_as_in_json(tc: TestCase) {
                 let (name, title) = (s["name"].as_str().unwrap(), s["title"].as_str().unwrap());
                 json!({ "key": format!("services.{name}"), "title": format!("{title}: keep it running"), "default": false })
             })
+            .chain(m["capabilities"].as_array().unwrap().iter().filter_map(|c| {
+                let title = match c["capability"].as_str().unwrap() {
+                    "collection:sign-in" => "Keep rekordbox's sign-in tokens in copies of its collection",
+                    "library:delete-without-undo-copy" => "Delete tracks without keeping an undo copy of their files",
+                    _ => return None,
+                };
+                Some(json!({ "key": format!("capabilities.{}", c["capability"].as_str().unwrap()), "title": title, "default": false }))
+            }))
             .collect();
         let shown: Vec<&Value> = m["contributes"]["settings"].as_array().unwrap().iter().chain(&switches).collect();
         assert_eq!(env.ok(&["plugin", "settings", id]), settings_text(id, &shown, &described["settings"]));
@@ -712,8 +739,10 @@ fn prop_each_capability_is_said_in_words_of_its_own(tc: TestCase) {
     means.dedup();
     assert_eq!(means.len(), asking.len(), "{said:?}");
     let (text, list) = (env.ok(&["plugin", "info", "plug-a"]), env.ok(&["plugin", "list"]));
-    for (_, means) in &said {
-        assert!(text.contains(means) && list.contains(&format!("may {means}")), "{means}:\n{text}\n{list}");
+    for (g, (_, means)) in info["capabilities"].as_array().unwrap().iter().zip(&said) {
+        // One agreed to on its own says so.
+        let may = if g["agreed_apart"] == true { "may once you agree" } else { "may" };
+        assert!(text.contains(means) && list.contains(&format!("{may} {means}")), "{means}:\n{text}\n{list}");
     }
 
     let id = tc.draw(gs::sampled_from(&["plug-b", "nope", "echo"][..]));
@@ -797,8 +826,9 @@ fn prop_settings_read_back_as_last_set(tc: TestCase) {
         .map(|j| setting(&tc, &format!("k{j}")))
         .collect();
     m["contributes"]["settings"] = json!(settings);
-    // Its declared settings alone: services' switches are another property's.
+    // Its declared settings alone: the services' and agreements' switches are another property's.
     m["contributes"]["services"] = json!([]);
+    m["capabilities"].as_array_mut().unwrap().retain(|c| !AGREED_APART.contains(&c["capability"].as_str().unwrap()));
     // A command that answers what it's given, settings included.
     m["contributes"]["commands"] = json!([{ "name": "ask", "title": "Ask", "mode": "headless" }]);
     let env = env_with(&[m]);
@@ -1634,9 +1664,15 @@ fn prop_the_sidecar_hosts_plugins_as_the_command_line_does(tc: TestCase) {
         push(&mut c["settings"], setting(&tc, "k0"));
     }
     let settings = c["settings"].as_array().unwrap().clone();
-    // Each service's switch, off: set from the command line in another property.
-    let switches: Vec<String> =
+    // Each service's switch and each capability agreed to on its own, off: set from the command
+    // line in other properties.
+    let services: Vec<String> =
         c["services"].as_array().unwrap().iter().map(|x| format!("services.{}", x["name"].as_str().unwrap())).collect();
+    let apart = manifests[0]["capabilities"].as_array().unwrap().iter().filter_map(|x| {
+        let name = x["capability"].as_str().unwrap();
+        AGREED_APART.contains(&name).then(|| format!("capabilities.{name}"))
+    });
+    let switches: Vec<String> = services.into_iter().chain(apart).collect();
     // Its operation plans edits and its export reads the drive's tracks: each needs a capability.
     let caps = &mut manifests[0]["capabilities"];
     for cap in ["library:read", "library:plan"] {
@@ -1726,7 +1762,7 @@ fn prop_the_sidecar_hosts_plugins_as_the_command_line_does(tc: TestCase) {
     if !tracks.is_empty() {
         given.insert("tracks".into(), json!(tracks));
     }
-    // Never the services' switches.
+    // Never the switches.
     let mut hooked = now(&set);
     hooked.retain(|k, _| !switches.contains(k));
     if !hooked.is_empty() {

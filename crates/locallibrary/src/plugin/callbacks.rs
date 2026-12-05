@@ -137,7 +137,7 @@ pub(crate) fn answer(
                         false => check(&plugin.manifest, &|spec| plugin.drive(spec), &req.method, req.params),
                     };
                     let read = params.and_then(|p| match collection::answers(&req.method) {
-                        true => collection::answer(&live, plugin.host.options.max_blobs, &req.method, p),
+                        true => collection::answer(&plugin, &live, &req.method, p),
                         false => reads.read(&req.method, p, &Ctx::new(&NoProgress, req.cancel.clone())),
                     });
                     let roots = known_roots(live.store.as_ref(), &plugin.given());

@@ -44,8 +44,14 @@ fn read(lib: &Library, params: Value) -> Result<Value, RpcError> {
 }
 
 impl Session {
+    /// `clean` planned on `drive`, the user having agreed to `library:delete-without-undo-copy`.
     fn plan_on(&self, drive: Option<&str>) -> Result<OpPlan, RpcError> {
-        let op = json!({ "operation": "clean", "context": { "drive": drive } });
+        self.plan_agreed(drive, &["library:delete-without-undo-copy"])
+    }
+
+    /// `clean` planned on `drive`, the user having agreed to `agreed`.
+    fn plan_agreed(&self, drive: Option<&str>, agreed: &[&str]) -> Result<OpPlan, RpcError> {
+        let op = json!({ "operation": "clean", "context": { "drive": drive, "agreed": agreed } });
         self.host.request(method::PLAN_OP, &op)
     }
 
@@ -86,7 +92,26 @@ fn drive() -> Library {
     Library { tracks, ..Default::default() }
 }
 
-/// Removing tracks needs `library:delete`.
+/// Until the user agrees to deleting without an undo copy, a clean deletes the demo tracks as
+/// any delete does, its undo copy keeping their files; agreed, it leaves them out.
+#[test]
+fn a_clean_keeps_an_undo_copy_of_the_files_until_the_user_agrees() {
+    let s = start(drive());
+    let without = s.plan_agreed(Some("USB"), &[]).unwrap();
+    let agreed = s.plan();
+    s.stop();
+    assert_eq!(without.edits.len(), 1);
+    assert_eq!(without.edits[0]["op"], "delete_tracks");
+    assert_eq!(without.edits[0]["tracks"], agreed.edits[0]["tracks"]);
+    assert_eq!(agreed.edits[0]["op"], "delete_unbacked");
+    // Said, as a full drive can't take the copy: agreeing is how to go on.
+    let said = format!("the undo copy keeps their files, which needs room on the drive: {AGREE} leaves them out");
+    assert!(without.warnings.contains(&said), "{:?}", without.warnings);
+    assert!(!agreed.warnings.contains(&said), "{:?}", agreed.warnings);
+}
+
+/// Removing tracks needs `library:delete`; deleting without an undo copy is asked for too, and
+/// agreed to on its own.
 #[test]
 fn the_manifest_is_a_built_in_one_with_a_check_and_a_destructive_operation() {
     let manifest = Manifest::parse(MANIFEST).unwrap();
@@ -95,7 +120,7 @@ fn the_manifest_is_a_built_in_one_with_a_check_and_a_destructive_operation() {
         Capability::LibraryRead,
         Capability::LibraryPlan,
         Capability::LibraryDelete,
-        Capability::LibraryDeleteUnbacked,
+        Capability::LibraryDeleteWithoutUndoCopy,
     ];
     assert_eq!(manifest.capabilities, capabilities);
     let check = &manifest.contributes.checks[0];

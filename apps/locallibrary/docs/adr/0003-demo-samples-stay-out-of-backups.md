@@ -8,12 +8,12 @@ backup holds only the databases, and undoing it brings the tracks and their play
 without their files. The next export brings the files back, or another `clean` removes the tracks.
 
 `delete_unbacked` is its own edit, so the journal carries it and `edits replay` behaves as `clean`
-does. A plugin asks for it with `library:delete-unbacked` (only plugins locallibrary ships could,
-until ADR 0011), and `edit.plan`
-refuses it, since it deletes what no backup can bring back and a capability means little if the
-sidecar goes around it. A plan that deletes anything else as well backs up everything it deletes.
-Undo says which tracks come back without audio instead of refusing, because the refusal's `--force`
-also overrides "the drive changed since", which is the check worth keeping.
+does. A plugin asks for it with `library:delete-without-undo-copy`, which the person agrees to on
+its own (only plugins locallibrary ships could, until ADR 0011), and `edit.plan` refuses it, since
+it deletes what no backup can bring back and a capability means little if the sidecar goes around
+it. A plan that deletes anything else as well backs up everything it deletes. Undo says which tracks
+come back without audio instead of refusing, because the refusal's `--force` also overrides "the
+drive changed since", which is the check worth keeping.
 
 A journal holding the edit is version 5, so builds from before it refuse that drive's journal.
 

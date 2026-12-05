@@ -18,8 +18,9 @@ pub fn claimed(m: &Manifest) -> Vec<String> {
 }
 
 /// The manifest at `path`, or what's wrong with it: it doesn't parse, [`Manifest::validate`]
-/// refuses it, or it has a key locallibrary doesn't know (a mistake in a plugin it ships, where
-/// another's is left out).
+/// refuses it, it has a key locallibrary doesn't know (a mistake in a plugin it ships, where
+/// another's is left out), or its `flag` or `kill_switch` isn't a flag in the repository's
+/// `flags/catalog/`.
 pub fn checked(path: &Path) -> Result<Manifest, String> {
     println!("cargo:rerun-if-changed={}", path.display());
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
@@ -29,5 +30,14 @@ pub fn checked(path: &Path) -> Result<Manifest, String> {
     if let Some(key) = m.unknown().first() {
         return Err(wrong(format!("{key}: isn't a key locallibrary knows")));
     }
-    Ok(m)
+    let catalog = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../flags/catalog");
+    let keys = [("flag", m.flag.as_deref()), ("kill_switch", m.kill_switch.as_deref())];
+    let missing = keys.into_iter().find_map(|(at, key)| {
+        let key = key.filter(|key| !catalog.join(format!("{key}.json")).is_file())?;
+        Some(format!("{at}: {key:?} isn't a flag in flags/catalog/"))
+    });
+    match missing {
+        Some(problem) => Err(wrong(problem)),
+        None => Ok(m),
+    }
 }

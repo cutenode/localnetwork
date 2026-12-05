@@ -97,7 +97,7 @@ fn the_plan_lists_the_zip_and_the_music_with_what_to_know() {
     assert_eq!(plan.files, std::slice::from_ref(&zip));
     assert_eq!(plan.summary, format!("Back up rekordbox's library (5 tracks) to {}", f.zip().display()));
     let tokens = "the backup holds your rekordbox and Dropbox sign-in tokens, as rekordbox's own does: keep it \
-private, or set credentials to strip";
+private, or turn capabilities.collection:sign-in off to strip them";
     let escape = "track 6: /PIONEER/../../escape.DAT isn't in rekordbox's share folder, so it's left out";
     assert_eq!(plan.warnings, [tokens, escape]);
     assert!(std::fs::read_dir(&f.dest).unwrap().next().is_none(), "a plan writes nothing");
@@ -186,6 +186,20 @@ fn a_backup_is_laid_out_as_rekordboxs() {
     assert_eq!(pairs[4], Pair { label: "Music".into(), value: json!("0 copied, 3 there already") });
     assert_eq!(super::names(&zip), names);
     host.stop();
+}
+
+/// The user hasn't agreed to `collection:sign-in` until the host says so: a backup then strips the
+/// tokens and never asks for a copy with them, which the host would refuse.
+#[test]
+fn a_backup_strips_the_tokens_unless_the_user_agreed_to_keep_them() {
+    stamped();
+    let f = fixture();
+    let host = host(&f);
+    let req = json!({ "command": "backup", "params": {}, "context": { "settings": { "destination": f.dest } } });
+    host.request::<Value>(method::RUN_COMMAND, &req).unwrap();
+    assert_eq!(entry(&f.zip(), "rekordbox3.settings"), SETTINGS_STRIPPED.as_bytes());
+    let copy = host.calls().into_iter().find(|(m, _)| m == "collection.copy").unwrap();
+    assert_eq!(copy.1["with_credentials"], json!(false));
 }
 
 /// Stripped, the settings files lose the lines holding tokens and nothing else, and the host's

@@ -1,0 +1,7 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "soundcloudDestination",
+	"description": "locallibrary's SoundCloud destination and SoundCloud account plugins. Staff only until one real publish works with Local Network's registered SoundCloud client.",
+	"type": "release",
+	"removeBy": "2027-03-01"
+}

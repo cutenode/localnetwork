@@ -180,7 +180,8 @@ pub fn run(args: PluginArgs, store_path: &Option<PathBuf>, out: Output) -> Resul
     let plugins = plugins::host()?;
     match args.command.unwrap_or(PluginCommand::List) {
         PluginCommand::List => {
-            let listed: Vec<Listed> = plugins.manifests().map(|m| Listed::of(m, plugins)).collect();
+            let store = crate::diff_cmd::existing_store(store_path)?;
+            let listed: Vec<Listed> = plugins.manifests().map(|m| Listed::of(m, plugins, store.as_ref())).collect();
             out.emit(&listed, |l| listing::list(l));
         }
         PluginCommand::Info { plugin } => {

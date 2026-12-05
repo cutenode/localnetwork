@@ -1,0 +1,7 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "youtubeDestination",
+	"description": "locallibrary's YouTube destination and Google account plugins. Google's Testing mode allows 100 users and shares 100 uploads a day between them, so roll it out by percentage once Local Network's Google client is registered.",
+	"type": "release",
+	"removeBy": "2027-03-01"
+}

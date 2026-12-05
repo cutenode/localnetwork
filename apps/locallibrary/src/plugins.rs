@@ -674,6 +674,9 @@ pub struct CapabilityInfo {
     pub means: String,
     /// The plugin's own words, from its manifest.
     pub reason: String,
+    /// It's off until the user agrees to it on its own, with `capabilities.<name>` among the
+    /// plugin's settings, apart from the rest.
+    pub agreed_apart: bool,
 }
 
 impl CapabilityInfo {
@@ -682,8 +685,14 @@ impl CapabilityInfo {
             capability: n.capability.clone(),
             means: means(&n.capability),
             reason: n.reason.clone(),
+            agreed_apart: n.capability.agreed_apart(),
         };
         m.capabilities.needs().iter().map(info).collect()
+    }
+
+    /// How a listing says what follows: what it may do, or may once the user agrees.
+    pub fn may(&self) -> &'static str {
+        if self.agreed_apart { "may once you agree" } else { "may" }
     }
 }
 
@@ -707,11 +716,16 @@ fn means(c: &Capability) -> String {
         Capability::AccountStatus => "see whether you're signed in to your Atmosphere account",
         Capability::CollectionRead => "read rekordbox's collection on this computer",
         Capability::CollectionFiles => {
-            "read your rekordbox library's files here, including its rekordbox and Dropbox sign-in tokens"
+            "read rekordbox's own files and your tracks' audio here, including its settings, which hold your \
+             rekordbox and Dropbox sign-in tokens"
+        }
+        Capability::CollectionSignIn => {
+            "copy rekordbox's database with its sign-in tokens, a copy that can sign in to rekordbox's cloud and \
+             Dropbox as you"
         }
         Capability::LibraryPlan => "plan changes to playlists and tracks, which you confirm",
-        Capability::LibraryDeleteUnbacked => {
-            "remove tracks rekordbox's next export puts back, without backing up their files"
+        Capability::LibraryDeleteWithoutUndoCopy => {
+            "remove tracks rekordbox's next export puts back, without an undo copy of their files"
         }
         Capability::LibraryDelete => "plan removing tracks, playlists and their entries, which you confirm",
         Capability::TagsPlan => "plan My Tag changes, which you confirm",
@@ -767,10 +781,13 @@ pub struct Listed {
     /// Why it's left out, if it is: what it clashes with. Then nothing it adds can be used. Only
     /// the sidecar lists these: the command line says why as it starts.
     pub left_out: Option<String>,
+    /// Why its flags hold it back, as the flags cache last knew (never asked for this): it's
+    /// checked when a command first reaches it.
+    pub held_back: Option<String>,
 }
 
 impl Listed {
-    pub fn of(m: &Manifest, plugins: &Plugins) -> Listed {
+    pub fn of(m: &Manifest, plugins: &Plugins, store: Option<&locallibrary::Store>) -> Listed {
         let c = &m.contributes;
         Listed {
             id: m.id.clone(),
@@ -795,6 +812,7 @@ impl Listed {
             settings: c.settings.iter().map(|x| x.key.clone()).collect(),
             running: plugins.is_running(&m.id),
             left_out: None,
+            held_back: plugins.held_back_as_known(&m.id, store).ok().flatten(),
         }
     }
 }

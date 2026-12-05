@@ -18,7 +18,7 @@
 			"reason": "Removing the demo tracks deletes them and their files."
 		},
 		{
-			"capability": "library:delete-unbacked",
+			"capability": "library:delete-without-undo-copy",
 			"reason": "Every export puts the demo tracks back, so their files stay out of the undo copy."
 		}
 	],
