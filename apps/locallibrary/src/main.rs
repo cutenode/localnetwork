@@ -579,7 +579,7 @@ Examples:
 
 const PROFILE_HELP: &str = "Built from your sets (`locallibrary sets`; until you declare one, the sessions players
 record stand in), each track's rekordbox analysis and tags, and My Settings. The report stays on this computer;
-`profile document` is the part a public profile would show: rounded, without paths, list names or dates, and
+`profile export` is the part a public profile would show: rounded, without paths, list names or dates, and
 naming tracks only when you include `signature`. Choose what it shows with include/exclude, pin, hide, alias,
 headline and precision.
 
@@ -588,7 +588,7 @@ headline and precision.
   locallibrary profile -s tempo,mixing      just those sections
   locallibrary profile include signature    name your most-played tracks
   locallibrary profile hide \"ID - ID\" --exact
-  locallibrary profile document -o profile.json";
+  locallibrary profile export -o profile.json";
 
 const FILTER_HELP: &str = filter_help!();
 

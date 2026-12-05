@@ -228,7 +228,7 @@
 			<button type="button" class="btn-ghost btn-sm self-start" onclick={() => (mixes = [...mixes, { title: '', url: '', key: nextMixKey++ }])}><Plus class="size-4" />Add mix</button>
 		{/if}
 		<p class="hint">
-			A tracklist is a mix report from locallibrary (<code class="font-mono text-muted">locallibrary mix … --export set.mix.json</code>): what you played, when, and how you mixed it, shown
+			A tracklist is a mix report from locallibrary (<code class="font-mono text-muted">locallibrary mix export … -o set.mix.json</code>): what you played, when, and how you mixed it, shown
 			under the mix. <a class="link" href="/mixes/preview" target="_blank">Preview a file</a> before you add it.
 		</p>
 		{#if sets}

@@ -282,7 +282,7 @@ fn mix_keeps_its_fingerprints_in_a_store_it_makes() {
     std::fs::create_dir_all(set.parent().unwrap()).unwrap();
     std::fs::write(&set, tone(5)).unwrap();
     let out = env.root.join("out");
-    let (v, ok) = env.run(&["mix", path(&set), "--drive", path(&a), "--export", &format!("{}/", out.display())]);
+    let (v, ok) = env.run(&["mix", "export", path(&set), "--drive", path(&a), "-o", &format!("{}/", out.display())]);
     assert!(ok, "{v}");
     assert_eq!(v[0]["library"]["failed"].as_array().unwrap().len(), 2, "the placeholders don't decode: {v}");
     assert!(env.root.join("store/store.json").is_file());
@@ -297,8 +297,9 @@ fn mix_keeps_its_fingerprints_in_a_store_it_makes() {
 
     // Identified again into the same folder: the file there is replaced only with --replace.
     std::fs::write(&written[0], "mine").unwrap();
-    let again =
-        |more: &[&str]| env.run(&[&["mix", path(&set), "--drive", path(&a), "--export", path(&out)], more].concat());
+    let again = |more: &[&str]| {
+        env.run(&[&["mix", "export", path(&set), "--drive", path(&a), "-o", path(&out)], more].concat())
+    };
     let (v, ok) = again(&[]);
     assert_eq!((ok, &v["error"]["kind"]), (false, &"conflict".into()), "{v}");
     assert_eq!(std::fs::read_to_string(&written[0]).unwrap(), "mine");

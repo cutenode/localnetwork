@@ -1,6 +1,6 @@
-//! `locallibrary mix`: find a drive's tracks in recorded mixes, print the tracklist, and write
-//! the interactive HTML report, the report as data, or a mix's tracklist in a format a plugin
-//! adds.
+//! `locallibrary mix`: find a drive's tracks in recorded mixes, print the tracklist and write
+//! the interactive HTML report; `mix export` writes the report as data, or a mix's tracklist in a
+//! format a plugin adds.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -13,47 +13,82 @@ use locallibrary::mix::report::{self, Drive, playable_audio};
 use locallibrary::mix::{CoverSource, Identifier, MixReport, Options, Play, export};
 use locallibrary::profile::ProfilePrefs;
 use locallibrary::progress::Ctx;
+use locallibrary::store::TemporaryStore;
 use locallibrary::{Store, api, fsutil};
 use loclib_plugin::ExportSource;
 
 use crate::output::{self, Output, clock, dim};
 
+/// `mix`: identifies recordings and shows them; `mix export` writes them out.
 #[derive(Args)]
 #[command(
+    args_conflicts_with_subcommands = true,
     after_help = "Without a mix, fingerprints the drive's tracks ahead of time (identifying does it on demand).\n\
 Fingerprints are cached in the store, so each track is only decoded once."
 )]
 pub struct MixArgs {
+    #[command(subcommand)]
+    command: Option<MixCommand>,
     /// Recordings: WAV, AIFF, MP3, M4A or FLAC files, or Audacity projects (.aup3, .aup4)
     mixes: Vec<PathBuf>,
-    /// Library or drive to look in [default: the mounted rekordbox drive]
-    #[arg(long, short)]
-    drive: Option<String>,
+    #[command(flatten)]
+    identify: Identify,
     /// Write the interactive report here (a folder when there are several mixes)
     #[arg(long, value_name = "PATH")]
     html: Option<PathBuf>,
     /// Open the report in a browser (written to the store's reports folder without --html)
     #[arg(long)]
     open: bool,
-    /// Write the report as data for other software (Local Network renders it on a DJ profile):
-    /// a .json file, or a folder when there are several mixes; or, with --format, in a plugin's
-    /// format
-    #[arg(long, value_name = "PATH")]
-    export: Option<PathBuf>,
-    /// What --export writes of a single mix: a format a plugin adds for mixes (the report is
-    /// kept in the store for it) [default: the report as data]
-    #[arg(long, value_parser = formats(), requires = "export")]
-    format: Option<String>,
-    /// A plugin's format: an option for it, like key=value (repeatable; `locallibrary plugin
-    /// info` shows them)
-    #[arg(long = "option", value_name = "KEY=VALUE", requires = "format")]
-    options: Vec<String>,
-    /// Replace files --html and --export would write that are there already
+    /// Replace files --html would write that are there already
     #[arg(long)]
     replace: bool,
     /// Audio for the report's player [default: the mix itself, or an export next to a project]
     #[arg(long, value_name = "FILE")]
     audio: Option<PathBuf>,
+}
+
+#[derive(clap::Subcommand)]
+enum MixCommand {
+    /// Write the report as data for other software (Local Network renders it on a DJ profile),
+    /// or a mix's tracklist in a format a plugin adds
+    Export(MixExportArgs),
+}
+
+/// `mix export`.
+#[derive(Args)]
+struct MixExportArgs {
+    /// Recordings: WAV, AIFF, MP3, M4A or FLAC files, or Audacity projects (.aup3, .aup4)
+    #[arg(required = true)]
+    mixes: Vec<PathBuf>,
+    #[command(flatten)]
+    identify: Identify,
+    /// Where to write: a .json file (a folder when there are several mixes), or a plugin's
+    /// format's file or folder
+    #[arg(long, short, value_name = "PATH")]
+    output: PathBuf,
+    /// What to write of a single mix: a format a plugin adds for mixes (the report is kept in
+    /// the store for it) [default: the report as data]
+    #[arg(long, value_parser = formats())]
+    format: Option<String>,
+    /// A plugin's format: an option for it, like key=value (repeatable; `locallibrary plugin
+    /// info` shows them)
+    #[arg(long = "option", value_name = "KEY=VALUE", requires = "format")]
+    options: Vec<String>,
+    /// Replace files that are there already
+    #[arg(long)]
+    replace: bool,
+    /// A plugin's format: list what would be written to --output and write none of it; no report
+    /// is saved (a store there already keeps the fingerprints made)
+    #[arg(long, requires = "format")]
+    dry_run: bool,
+}
+
+/// How `mix` and `mix export` identify recordings.
+#[derive(Args)]
+struct Identify {
+    /// Library or drive to look in [default: the mounted rekordbox drive]
+    #[arg(long, short)]
+    drive: Option<String>,
     /// The mix's cover, a JPEG, PNG or WebP image, for its report and data [default: the one
     /// embedded in the recording]
     #[arg(long, value_name = "FILE")]
@@ -69,7 +104,115 @@ fn formats() -> clap::builder::PossibleValuesParser {
 }
 
 pub fn run(args: MixArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    for m in &args.mixes {
+    if let Some(MixCommand::Export(a)) = args.command {
+        return export(a, store, out, ctx);
+    }
+    // `mix` takes recordings, so a typo of `mix export` would be taken for one: say which command it
+    // looks like instead.
+    if let [first, ..] = args.mixes.as_slice()
+        && !first.exists()
+    {
+        crate::help::mistyped_subcommand("mix", &first.to_string_lossy(), "recording")?;
+    }
+    if args.audio.is_some() && args.mixes.len() != 1 {
+        bail!("--audio goes with a single mix");
+    }
+    let x = identify(&args.mixes, &args.identify, store, false, ctx)?;
+    if args.mixes.is_empty() {
+        out.emit(&x.id.report, |r| index_summary(&x.id.drive, r));
+        return Ok(ExitCode::SUCCESS);
+    }
+    let pages: Vec<PathBuf> = match args.html.is_some() || args.open {
+        true => x.reports.iter().map(|r| report_path(args.html.as_deref(), x.reports.len(), r, &x.store)).collect(),
+        false => Vec::new(),
+    };
+    // Every page named with --html is checked before any is written. The store's own copy of a
+    // page (--open alone) is the recording's, replaced each time it's identified.
+    if args.html.is_some() {
+        fsutil::refuse_to_replace(&pages.iter().map(PathBuf::as_path).collect::<Vec<_>>(), args.replace)?;
+    }
+    // A page written with --html is made to be shared: it names the recording by its file alone.
+    let shared = args.html.is_some();
+    write_each(&x, &pages, |r, drive, prefs, path| {
+        let audio = args.audio.clone().or_else(|| playable_audio(&r.mix.path));
+        Ok(report::page(r, drive, audio.as_deref(), path, prefs, shared).into_bytes())
+    })?;
+    show(&x, &pages, out);
+    if args.open {
+        for p in &pages {
+            if let Err(e) = locallibrary::opener::open_file(p) {
+                output::warn(format!("couldn't open {}: {e}", p.display()));
+            }
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `mix export`: the report as data, or a single mix in a plugin's format.
+fn export(a: MixExportArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+    if a.format.is_some() && a.mixes.len() != 1 {
+        bail!("--format goes with a single mix");
+    }
+    let x = identify(&a.mixes, &a.identify, store, a.dry_run, ctx)?;
+    let Some(format) = &a.format else {
+        let data: Vec<PathBuf> =
+            x.reports.iter().map(|r| in_folder(&a.output, x.reports.len(), r, "mix.json")).collect();
+        fsutil::refuse_to_replace(&data.iter().map(PathBuf::as_path).collect::<Vec<_>>(), a.replace)?;
+        write_each(&x, &data, |r, drive, prefs, _| Ok(serde_json::to_vec(&export::build(r, drive, prefs))?))?;
+        show(&x, &data, out);
+        return Ok(ExitCode::SUCCESS);
+    };
+    // With a plugin's format, what it writes is what's answered as JSON.
+    if !out.json {
+        show(&x, &[], out);
+    }
+    // The plugin reads the report by its id: a dry run's isn't kept.
+    let unsaved = a.dry_run.then(|| report::unsaved(&x.store, &x.reports[0])).transpose()?;
+    let mix = match &unsaved {
+        Some(report) => report.id.clone(),
+        None => report::save(&x.store, &x.reports[0])?,
+    };
+    let source =
+        ExportSource { drive: x.device.root().display().to_string(), mix: Some(mix), ..ExportSource::default() };
+    let written =
+        crate::export_cmd::Written { output: &a.output, options: &a.options, dry_run: a.dry_run, replace: a.replace };
+    crate::export_cmd::plugin_export(format, source, written, Some(&x.store), out, ctx)
+}
+
+/// What identifying found: the drive, the store its fingerprints are kept in, and a report for
+/// each recording.
+struct Identified {
+    device: locallibrary::Device,
+    store: Store,
+    id: Identifier,
+    reports: Vec<MixReport>,
+    _temporary: Option<Temporary>,
+}
+
+/// The store of a dry run where there's none: plugins running in it are stopped before it goes,
+/// as Windows removes no folder a program is in.
+struct Temporary {
+    _store: TemporaryStore,
+}
+
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        if let Ok(plugins) = crate::plugins::host() {
+            plugins.shutdown();
+        }
+    }
+}
+
+/// Identifies `mixes` on the drive `a` names (with none, only fingerprints the drive). A `dry_run`
+/// makes no store.
+fn identify(
+    mixes: &[PathBuf],
+    a: &Identify,
+    store: &Option<PathBuf>,
+    dry_run: bool,
+    ctx: &Ctx<'_>,
+) -> Result<Identified> {
+    for m in mixes {
         if !m.is_file() {
             bail!("{} doesn't exist", m.display());
         }
@@ -80,113 +223,80 @@ pub fn run(args: MixArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -
             );
         }
     }
-    if args.audio.is_some() && args.mixes.len() != 1 {
-        bail!("--audio goes with a single mix");
-    }
-    if args.format.is_some() && args.mixes.len() != 1 {
-        bail!("--format goes with a single mix");
-    }
-    if args.cover.is_some() && args.mixes.len() != 1 {
+    if a.cover.is_some() && mixes.len() != 1 {
         bail!("--cover goes with a single mix");
     }
     // Checked before the minutes identifying takes.
-    let cover = args.cover.as_deref().map(CoverSource::given).transpose()?;
-    let device = api::mix_drive(args.drive.as_deref())?;
-    // Fingerprints are cached in the store, made here if there's none yet.
-    let store = crate::open_store(store)?;
+    let cover = a.cover.as_deref().map(CoverSource::given).transpose()?;
+    let device = api::mix_drive(a.drive.as_deref())?;
+    // Fingerprints are cached in the store, made here if there's none yet, but for a dry run, whose
+    // own goes with it.
+    let there = if dry_run { crate::diff_cmd::existing_store(store)? } else { Some(crate::open_store(store)?) };
+    let (store, temporary) = match there {
+        Some(store) => (store, None),
+        None => {
+            let temporary = Store::temporary()?;
+            (temporary.store.clone(), Some(Temporary { _store: temporary }))
+        }
+    };
     let id = Identifier::new(&device, &Cache::in_store(&store), &MixPrefs::load(&store)?, ctx)?;
-    if args.mixes.is_empty() {
-        out.emit(&id.report, |r| index_summary(&id.drive, r));
-        return Ok(ExitCode::SUCCESS);
-    }
-
-    let options = Options { tempo_range: args.tempo_range / 100.0 };
+    let options = Options { tempo_range: a.tempo_range / 100.0 };
     let mut reports = Vec::new();
-    for m in &args.mixes {
+    for m in mixes {
         let mut r = id.identify(m, &options, ctx).with_context(|| format!("identifying {}", m.display()))?;
         if let Some(c) = &cover {
             r.mix.cover = Some(c.clone());
         }
         reports.push(r);
     }
+    Ok(Identified { device, store, id, reports, _temporary: temporary })
+}
 
-    let pages: Vec<PathBuf> = match args.html.is_some() || args.open {
-        true => reports.iter().map(|r| report_path(args.html.as_deref(), reports.len(), r, &store)).collect(),
-        false => Vec::new(),
-    };
-    // A plugin's format is written once the rest is (see below).
-    let data: Vec<PathBuf> = match (&args.export, &args.format) {
-        (Some(target), None) => reports.iter().map(|r| export_path(target, reports.len(), r)).collect(),
-        _ => Vec::new(),
-    };
-    // Every file named with --html or --export is checked before any is written. The store's own
-    // copy of a page (--open alone) is the recording's, replaced each time it's identified.
-    let named: Vec<&Path> = pages.iter().filter(|_| args.html.is_some()).chain(&data).map(PathBuf::as_path).collect();
-    fsutil::refuse_to_replace(&named, args.replace)?;
-    let prefs = ProfilePrefs::load(&store)?;
-    let shown = crate::plugins::shown_fields(Some(store.clone()));
-    let drive = Some(Drive { fields: Some(&shown), ..Drive::new(&device, &id.library) });
-    // A page written with --html is made to be shared: it names the recording by its file alone.
-    let shared = args.html.is_some();
-    for (r, path) in reports.iter().zip(&pages) {
-        let audio = args.audio.clone().or_else(|| playable_audio(&r.mix.path));
-        fsutil::write_atomic(path, report::page(r, drive, audio.as_deref(), path, &prefs, shared).as_bytes())?;
+/// Writes each of `paths`, one for each report, with what `content` makes of the report.
+fn write_each(
+    x: &Identified,
+    paths: &[PathBuf],
+    content: impl Fn(&MixReport, Option<Drive<'_>>, &ProfilePrefs, &Path) -> Result<Vec<u8>>,
+) -> Result<()> {
+    let prefs = ProfilePrefs::load(&x.store)?;
+    let shown = crate::plugins::shown_fields(Some(x.store.clone()));
+    let drive = Some(Drive { fields: Some(&shown), ..Drive::new(&x.device, &x.id.library) });
+    for (r, path) in x.reports.iter().zip(paths) {
+        fsutil::write_atomic(path, &content(r, drive, &prefs, path)?)?;
     }
-    for (r, path) in reports.iter().zip(&data) {
-        fsutil::write_atomic(path, &serde_json::to_vec(&export::build(r, drive, &prefs))?)?;
-    }
-    let written: Vec<&PathBuf> = pages.iter().chain(&data).collect();
+    Ok(())
+}
 
-    // With a plugin's format, what it writes is what's answered as JSON.
-    if !(args.format.is_some() && out.json) {
-        out.emit(&reports, |reports| {
-            for (i, r) in reports.iter().enumerate() {
-                if i > 0 {
-                    say!();
-                }
-                tracklist(r);
+/// Each report's tracklist, what came from the cache, and the files `written` (as JSON, the
+/// reports).
+fn show(x: &Identified, written: &[PathBuf], out: Output) {
+    out.emit(&x.reports, |reports| {
+        for (i, r) in reports.iter().enumerate() {
+            if i > 0 {
+                say!();
             }
-            if reports.first().is_some_and(|r| r.library.fingerprinted > 0) {
-                let fingerprinted = reports[0].library.fingerprinted;
-                say!("{}", dim(format!("fingerprinted {fingerprinted} new track(s) on {}", id.drive)));
-            }
-            let heard = id.cache.heard.load(std::sync::atomic::Ordering::Relaxed);
-            let kept: Vec<String> = [
-                id.cache.index.then(|| "the library's index".to_string()),
-                (heard > 0).then(|| format!("{heard} recording(s) heard before")),
-            ]
-            .into_iter()
-            .flatten()
-            .collect();
-            if !kept.is_empty() {
-                say!("{}", dim(format!("from the cache: {}", kept.join(", "))));
-            }
-            for p in &written {
-                let what = if p.extension().is_some_and(|e| e == "json") { "data" } else { "report" };
-                output::ok(format!("{what}: {}", p.display()));
-            }
-        });
-    }
-    if args.open {
-        for p in written.iter().filter(|p| p.extension().is_some_and(|e| e == "html")) {
-            if let Err(e) = locallibrary::opener::open_file(p) {
-                output::warn(format!("couldn't open {}: {e}", p.display()));
-            }
+            tracklist(r);
         }
-    }
-    if let (Some(format), Some(target)) = (&args.format, &args.export) {
-        let mix = report::save(&store, &reports[0])?;
-        let source =
-            ExportSource { drive: device.root().display().to_string(), mix: Some(mix), ..ExportSource::default() };
-        let written = crate::export_cmd::Written {
-            output: target,
-            options: &args.options,
-            dry_run: false,
-            replace: args.replace,
-        };
-        return crate::export_cmd::plugin_export(format, source, written, Some(&store), out, ctx);
-    }
-    Ok(ExitCode::SUCCESS)
+        if reports.first().is_some_and(|r| r.library.fingerprinted > 0) {
+            let fingerprinted = reports[0].library.fingerprinted;
+            say!("{}", dim(format!("fingerprinted {fingerprinted} new track(s) on {}", x.id.drive)));
+        }
+        let heard = x.id.cache.heard.load(std::sync::atomic::Ordering::Relaxed);
+        let kept: Vec<String> = [
+            x.id.cache.index.then(|| "the library's index".to_string()),
+            (heard > 0).then(|| format!("{heard} recording(s) heard before")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if !kept.is_empty() {
+            say!("{}", dim(format!("from the cache: {}", kept.join(", "))));
+        }
+        for p in written {
+            let what = if p.extension().is_some_and(|e| e == "json") { "data" } else { "report" };
+            output::ok(format!("{what}: {}", p.display()));
+        }
+    });
 }
 
 fn index_summary(drive: &str, r: &IndexReport) {
@@ -298,11 +408,6 @@ fn report_path(html: Option<&Path>, count: usize, r: &MixReport, store: &Store) 
         Some(p) => in_folder(p, count, r, "html"),
         None => report::report_file(store, r, "html"),
     }
-}
-
-/// Where `--export` writes a mix's data.
-fn export_path(target: &Path, count: usize, r: &MixReport) -> PathBuf {
-    in_folder(target, count, r, "mix.json")
 }
 
 /// `target` as given, or `<id>.<ext>` inside it (see [`report::id`]) when it's a folder (one there,

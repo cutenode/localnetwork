@@ -316,8 +316,8 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   (`include`, `pin`, `hide`...; `profile reset`, which forgets them all, asks), `account login`
   and `account logout`; `sets new`, `sets edit`, `sets suggest --dismiss` and `plays import`,
   which only change the store's own records; `watch --pull` and `--sync-group`, which you opt
-  into; and `export`, `xml`, `art get`, `plays export`, `sets export -o`, `profile document -o`
-  and `mix --html`/`--export`, which write new files on this computer, never replacing one that's
+  into; and `export`, `xml`, `art get`, `plays export`, `sets export -o`, `profile export -o`
+  and `mix --html`, `mix export`, which write new files on this computer, never replacing one that's
   there without `--replace` (the player asks first; `mix --open` alone refreshes the store's own
   copy of a report). Then it makes the change it showed and
   no other: the plan remembers the state of every drive and file it touches, and if anything changed

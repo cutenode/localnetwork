@@ -337,6 +337,12 @@ pub struct Store {
     root: PathBuf,
 }
 
+/// A store in a temporary folder, which is removed on drop (see [`Store::temporary`]).
+pub struct TemporaryStore {
+    pub store: Store,
+    _dir: tempfile::TempDir,
+}
+
 /// Held while modifying the store. Released on drop.
 pub struct StoreLock {
     _lock: fsutil::FileLock,
@@ -382,6 +388,12 @@ impl Store {
             )?;
         }
         Store::open(root)
+    }
+
+    /// A new store in a temporary folder.
+    pub fn temporary() -> Result<TemporaryStore> {
+        let dir = tempfile::tempdir().at(std::env::temp_dir())?;
+        Ok(TemporaryStore { store: Store::open_or_init(dir.path().join("store"))?, _dir: dir })
     }
 
     /// Refuses `root` unless it holds only what locallibrary keeps beside a store, the lock for

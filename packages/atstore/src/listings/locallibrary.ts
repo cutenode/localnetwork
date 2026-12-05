@@ -101,7 +101,7 @@ async function analysis(bin: string, env: Env, drive: string, track: Track, sign
 	const recording = join(WORK, 'demo.wav');
 	const data = join(WORK, 'demo.mix.json');
 	copyFileSync(join(drive, track.file_path), recording);
-	await run(bin, ['--quiet', 'mix', '--drive', drive, '--export', data, recording], { env, signal });
+	await run(bin, ['--quiet', 'mix', 'export', '--drive', drive, '-o', data, recording], { env, signal });
 	const { plays }: { plays: { track: { title: string } }[] } = JSON.parse(readFileSync(data, 'utf8'));
 	const play = plays.find((p) => p.track.title === track.title);
 

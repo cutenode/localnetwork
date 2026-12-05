@@ -12,6 +12,9 @@ fn a_typo_in_place_of_a_drive_names_the_command_meant() {
     assert!(err.contains("no drive or command \"shwo\"; did you mean `locallibrary settings show`?"), "{err}");
     let err = env.fails(1, &["art", "qqqqqq"]);
     assert!(err.contains("no mounted drive matches \"qqqqqq\"") && !err.contains("did you mean"), "{err}");
+    // `mix` takes recordings the same way.
+    let err = env.fails(2, &["mix", "qxport"]);
+    assert!(err.contains("no recording or command \"qxport\"; did you mean `locallibrary mix export`?"), "{err}");
 }
 
 #[cfg(feature = "tui")]

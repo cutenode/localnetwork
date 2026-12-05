@@ -161,7 +161,7 @@ Signing in asks who you are. Signing in from the player also asks to publish the
 
 Each one shows what it will publish and asks first. Tracks you mark unnamed go out without a name, and a set's notes, file paths and recording (unless you upload it) stay on your computer. What's published is public, on [your Local Network profile](/@me). [Atmosphere account](docs/account.md#publishing) has the details.
 
-A mix exported with \`locallibrary mix … --export\` can go on your profile too, with its tracklist. [Preview its report](/mixes/preview) first.`
+A mix exported with \`locallibrary mix export … -o\` can go on your profile too, with its tracklist. [Preview its report](/mixes/preview) first.`
 		}
 	],
 	docs: loadDocs(

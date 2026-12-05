@@ -148,7 +148,7 @@ pub(super) fn info(d: &Described) {
     let of = [
         (ExportFrom::Drive, "Export formats (locallibrary export LIBRARY --format FORMAT -o ...):"),
         (ExportFrom::Set, "Set export formats (locallibrary sets export SET --format FORMAT -o ...):"),
-        (ExportFrom::Mix, "Mix export formats (locallibrary mix RECORDING --format FORMAT --export ...):"),
+        (ExportFrom::Mix, "Mix export formats (locallibrary mix export RECORDING --format FORMAT -o ...):"),
     ];
     for (source, title) in of {
         let exporters = c.exporters.iter().filter(|e| e.takes(source)).map(|e| {

@@ -1051,7 +1051,7 @@ fn a_drive_name_is_never_taken_for_a_folder_here() {
 }
 
 /// Regression: `library log --json` keyed its object by library name, so a library named
-/// `schema` was overwritten by the schema; `profile document` printed an object without it.
+/// `schema` was overwritten by the schema; `profile export` printed an object without it.
 #[test]
 fn every_json_object_keeps_its_schema() {
     let env = Env::new();
@@ -1059,7 +1059,7 @@ fn every_json_object_keeps_its_schema() {
     env.json(&["pull", path(&a), "--library", "schema", "--new-library"]);
     let v = env.json(&["library", "log", "schema"]);
     assert_eq!((v["schema"].as_u64(), v["libraries"]["schema"].as_array().map(Vec::len)), (Some(1), Some(1)), "{v}");
-    let v = env.json(&["profile", "document", path(&a)]);
+    let v = env.json(&["profile", "export", path(&a)]);
     assert_eq!(v["schema"], 1, "{v}");
 }
 

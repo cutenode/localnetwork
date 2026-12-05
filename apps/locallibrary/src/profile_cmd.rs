@@ -122,9 +122,8 @@ enum ProfileCommand {
         #[command(flatten)]
         view: ViewArgs,
     },
-    /// What a public profile would show, as JSON
-    #[command(alias = "doc")]
-    Document {
+    /// What a public profile would show, as JSON (printed, or written with -o)
+    Export {
         #[command(flatten)]
         source: SourceArgs,
         /// Write it to a file
@@ -235,7 +234,7 @@ pub fn run(args: ProfileArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             let v = api::profile(store.as_ref(), &source.request(), ctx)?;
             out.emit_paged(&v, |v| render(v, &view));
         }
-        ProfileCommand::Document { source, output, replace } => {
+        ProfileCommand::Export { source, output, replace } => {
             let store = crate::diff_cmd::existing_store(store_path)?;
             let doc = api::profile_document(store.as_ref(), &source.request(), ctx)?;
             match output {
@@ -537,7 +536,7 @@ fn render(v: &ProfileView, view: &ViewArgs) {
     }
     say!();
     crate::output::hint(
-        "`locallibrary profile document` shows exactly what a public profile would show · `profile sections` lists what each reveals",
+        "`locallibrary profile export` shows exactly what a public profile would show · `profile sections` lists what each reveals",
     );
 }
 
