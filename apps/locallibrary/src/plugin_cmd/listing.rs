@@ -18,7 +18,7 @@ use crate::jobs_cmd::usage;
 use crate::output::{self, Output, dim, heading, ok};
 use crate::plugins::params::{self, cell};
 use crate::plugins::providers::Providers;
-use crate::plugins::{Described, Listed, Secrets, Settings};
+use crate::plugins::{self, Described, Listed, Secrets, Settings};
 
 /// `name`s of a kind (`command`), in a phrase: `commands echo, titles`.
 fn named(what: &str, names: &[String]) -> Option<String> {
@@ -36,7 +36,7 @@ pub(super) fn list(all: &[Listed]) {
         }
         say!("{}  {} {}", style(&p.id).bold(), p.name, dim(&p.version));
         for g in &p.capabilities {
-            say!("  {} {}", dim("may"), g.means);
+            say!("  {} {}  {}", dim("may"), g.means, dim(&g.reason));
         }
         if !p.accounts.is_empty() {
             say!("  {} {} accounts", dim("asks for"), p.accounts.join(", "));
@@ -90,7 +90,7 @@ pub(super) fn info(d: &Described) {
             }
         }
     };
-    section("May:", d.capabilities.iter().map(|g| (g.means.clone(), String::new())).collect());
+    section("May:", d.capabilities.iter().map(|g| (g.means.clone(), g.reason.clone())).collect());
     for t in &c.account_types {
         section("Account type:", vec![(t.name.clone(), t.title.clone())]);
         section("Scopes:", t.scopes.iter().map(|(name, s)| (name.clone(), s.title.clone())).collect());
@@ -102,9 +102,10 @@ pub(super) fn info(d: &Described) {
             true => "no access".to_string(),
             false => format!("access to {}", names.join(", ")),
         };
-        (n.name.clone(), format!("{} ({}; {access})", n.why, n.scopes.join(", ")))
+        (n.name.clone(), format!("{} ({}; {access})", n.reason, n.scopes.join(", ")))
     });
     section(&format!("Accounts (locallibrary plugin access {}):", m.id), accounts.collect());
+    section("Limits:", m.net.iter().map(|l| (plugins::rate(l), l.reason.clone())).collect());
     // With the menus that offer it.
     let offered = |title: &str, places: &[Where]| {
         let places: Vec<&str> = places.iter().map(|w| w.name()).collect();

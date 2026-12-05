@@ -15,6 +15,19 @@ use serde_json::{Value, json};
 use crate::support::{Env, Rpc, line, path};
 
 /// The sound plugin's analyzer, at the version whose values are read.
+/// The echo plugin's analyzer `heard`, working out `fields`, a key read from its `tone`.
+#[cfg(debug_assertions)]
+fn heard(fields: Value) -> Value {
+    json!({ "name": "heard", "title": "Heard", "version": "1", "fields": fields, "roles": { "key": "tone" } })
+}
+
+/// The echo plugin's manifest with `analyzers` after its own.
+#[cfg(debug_assertions)]
+fn with_analyzers(analyzers: &[Value]) -> String {
+    let manifest = crate::support::echo_plugin();
+    analyzers.iter().fold(manifest, |m, a| crate::manifests::adding(&m, "/contributes/analyzers", a.clone()))
+}
+
 fn sound() -> Analyzer {
     let m = Manifest::parse(locallibrary_plugin_sound::MANIFEST).unwrap();
     let a = &m.contributes.analyzers[0];
@@ -216,11 +229,7 @@ fn plugin_roles_shows_and_chooses_where_each_role_is_read_from() {
 #[test]
 fn analyze_alone_stays_on_this_computer() {
     let mut env = Env::new();
-    let online = crate::support::echo_plugin().replacen(
-        "capabilities = [\"library:read\"",
-        "capabilities = [\"net:example.org\", \"library:read\"",
-        1,
-    );
+    let online = crate::manifests::asking_also(&crate::support::echo_plugin(), &["net:example.org"]);
     env.plugins(&[&online]);
     let root = analysed(&env, true);
     let r = env.run(&["analyze", path(&root)]);
@@ -337,7 +346,7 @@ fn the_sidecar_chooses_roles_and_writes_what_was_heard() {
 #[test]
 fn without_the_sound_plugin_its_analysis_says_so() {
     let mut env = Env::new();
-    env.plugins(&[&crate::support::echo_plugin().replace("id = \"echo\"", "id = \"sound\"")]);
+    env.plugins(&[&crate::support::echo_plugin().replace("\"id\": \"echo\"", "\"id\": \"sound\"")]);
     let root = env.demo("A");
     let r = env.run(&["doctor", path(&root), "--only", "analysis"]);
     assert_eq!(r.code, 1, "{}\n{}", r.out, r.err);
@@ -356,9 +365,7 @@ fn without_the_sound_plugin_its_analysis_says_so() {
 #[test]
 fn analyze_applies_from_the_analyzer_chosen_for_the_role() {
     let mut env = Env::new();
-    let heard = "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
-                 fields = { tone = \"string\" }\nroles = { key = \"tone\" }\n";
-    env.plugins(&[&(crate::support::echo_plugin() + heard)]);
+    env.plugins(&[&with_analyzers(&[heard(json!({ "tone": "string" }))])]);
     let root = analysed(&env, false);
     let out = env.ok(&["analyze", path(&root), "--apply", "key", "--dry-run"]);
     assert!(out.contains("tempo-key-loudness (sound)") && !out.contains("heard (echo)"), "{out}");
@@ -378,9 +385,7 @@ fn analyze_applies_from_the_analyzer_chosen_for_the_role() {
 #[test]
 fn analyze_writes_a_grid_into_the_analysis_files() {
     let mut env = Env::new();
-    let heard = "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
-                 fields = { grid = \"beats\", tone = \"string\" }\nroles = { key = \"tone\" }\n";
-    env.plugins(&[&(crate::support::echo_plugin() + heard)]);
+    env.plugins(&[&with_analyzers(&[heard(json!({ "grid": "beats", "tone": "string" }))])]);
     let root = env.demo("A");
     let grid: Vec<Value> =
         (0..16).map(|i| json!({ "beat_number": i % 4 + 1, "bpm": 125.0, "time_ms": 30 + i * 480 })).collect();
@@ -434,12 +439,9 @@ fn prop_analyze_apply_writes_the_parts_asked_where_it_can(tc: hegel::TestCase) {
     use hegel::generators as gs;
     use locallibrary::plugin::AnalysisPart;
     let mut env = Env::new();
-    let analyzers = "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
-                     fields = { grid = \"beats\", phrases = \"phrases\", wave = \"waveform\", tone = \"string\" }\n\
-                     roles = { key = \"tone\" }\n\n\
-                     [[contributes.analyzers]]\nname = \"beat\"\ntitle = \"Beat\"\nversion = \"1\"\n\
-                     fields = { beats = \"beats\" }\n";
-    env.plugins(&[&(crate::support::echo_plugin() + analyzers)]);
+    let heard = heard(json!({ "grid": "beats", "phrases": "phrases", "wave": "waveform", "tone": "string" }));
+    let beat = json!({ "name": "beat", "title": "Beat", "version": "1", "fields": { "beats": "beats" } });
+    env.plugins(&[&with_analyzers(&[heard, beat])]);
     let (overwrite, dry_run, as_json) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()), tc.draw(gs::booleans()));
     let flags = |mut args: Vec<&'static str>| {
         args.extend(overwrite.then_some("--overwrite"));
@@ -652,16 +654,14 @@ fn prop_plugin_roles_read_back_as_last_chosen(tc: hegel::TestCase) {
     let mut env = Env::new();
     let without_sound = cfg!(debug_assertions) && tc.draw(gs::booleans());
     if without_sound {
-        env.plugins(&[&crate::support::echo_plugin().replace("id = \"echo\"", "id = \"sound\"")]);
+        env.plugins(&[&crate::support::echo_plugin().replace("\"id\": \"echo\"", "\"id\": \"sound\"")]);
         let root = env.demo("A");
         let r = env.run(&["doctor", path(&root), "--only", "analysis"]);
         assert_eq!(r.code, 1, "{}\n{}", r.out, r.err);
         assert!(r.err.contains("error: no plugin works out bpm"), "{}", r.err);
     } else if cfg!(debug_assertions) {
         // A second analyzer of the key, beside the sound plugin's.
-        let heard = "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
-                     fields = { tone = \"string\" }\nroles = { key = \"tone\" }\n";
-        env.plugins(&[&(crate::support::echo_plugin() + heard)]);
+        env.plugins(&[&with_analyzers(&[heard(json!({ "tone": "string" }))])]);
         let key = env.ok(&["plugin", "roles", "key"]);
         assert!(key.trim_end().ends_with("default; also echo.heard"), "{key}");
     }

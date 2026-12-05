@@ -468,7 +468,7 @@ flowchart TD
     store ~~~ analyze
 ```
 
-Source: [`src/main.rs`](src/main.rs), [`src/library_cmd.rs`](src/library_cmd.rs), [`src/store_cmd.rs`](src/store_cmd.rs), [`src/diff_cmd.rs`](src/diff_cmd.rs), [`src/collection_cmd.rs`](src/collection_cmd.rs), [`src/export_cmd.rs`](src/export_cmd.rs), [`src/plugin_cmd/analyze.rs`](src/plugin_cmd/analyze.rs), [`plugins/rekordbox-backup/locallibrary-plugin.toml`](../../plugins/rekordbox-backup/locallibrary-plugin.toml)
+Source: [`src/main.rs`](src/main.rs), [`src/library_cmd.rs`](src/library_cmd.rs), [`src/store_cmd.rs`](src/store_cmd.rs), [`src/diff_cmd.rs`](src/diff_cmd.rs), [`src/collection_cmd.rs`](src/collection_cmd.rs), [`src/export_cmd.rs`](src/export_cmd.rs), [`src/plugin_cmd/analyze.rs`](src/plugin_cmd/analyze.rs), [`plugins/rekordbox-backup/locallibrary-plugin.json`](../../plugins/rekordbox-backup/locallibrary-plugin.json)
 
 ### Editing commands
 
@@ -495,7 +495,7 @@ flowchart TD
     edits ~~~ settings
 ```
 
-Source: [`src/edit_cmd.rs`](src/edit_cmd.rs), [`src/tags_cmd.rs`](src/tags_cmd.rs), [`src/cues_cmd.rs`](src/cues_cmd.rs), [`src/main.rs`](src/main.rs), [`plugins/demos/locallibrary-plugin.toml`](../../plugins/demos/locallibrary-plugin.toml), [`plugins/tracklist/locallibrary-plugin.toml`](../../plugins/tracklist/locallibrary-plugin.toml)
+Source: [`src/edit_cmd.rs`](src/edit_cmd.rs), [`src/tags_cmd.rs`](src/tags_cmd.rs), [`src/cues_cmd.rs`](src/cues_cmd.rs), [`src/main.rs`](src/main.rs), [`plugins/demos/locallibrary-plugin.json`](../../plugins/demos/locallibrary-plugin.json), [`plugins/tracklist/locallibrary-plugin.json`](../../plugins/tracklist/locallibrary-plugin.json)
 
 ### Plays and players commands
 

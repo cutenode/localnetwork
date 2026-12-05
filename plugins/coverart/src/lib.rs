@@ -30,8 +30,8 @@ use loclib_progress::{Event, Phase};
 
 use musicbrainz::{Found, Group, Lookup, ReleaseGroup};
 
-/// `locallibrary-plugin.toml`, which locallibrary compiles in and holds the plugin to.
-pub const MANIFEST: &str = include_str!("../locallibrary-plugin.toml");
+/// `locallibrary-plugin.json`, which locallibrary compiles in and holds the plugin to.
+pub const MANIFEST: &str = include_str!("../locallibrary-plugin.json");
 
 /// Serves the plugin over `input` and `output` (stdin and stdout, for a real plugin) until `input`
 /// closes.

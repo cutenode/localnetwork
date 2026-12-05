@@ -1,4 +1,4 @@
-//! Feature `accounts`: the accounts a plugin asks for by type, `[[accounts]]`, and the scopes of
+//! Feature `accounts`: the accounts a plugin asks for by type, `accounts`, and the scopes of
 //! each type it needs, saying why. The host signs the user in through an account plugin that
 //! provides the type (OAuth 2's authorization code flow with PKCE, the browser coming back to this
 //! computer, or keys the user enters, see `account_types`), keeps the tokens or keys, and gives the
@@ -52,7 +52,7 @@ pub(crate) const FEATURE: Feature =
     Feature { name: "accounts", methods: &[], sends: &[ACCOUNTS_ENSURE], contributed: |m| !m.accounts.is_empty() };
 
 /// `accounts/ensure`: that the plugin may use `scopes` (the type's, by name, of those its
-/// `[[accounts]]` asks for) of the account its access of the type names, its default for the type
+/// `accounts` asks for) of the account its access of the type names, its default for the type
 /// unless it names another. The host answers which it may use and which the user declined, asking
 /// the user about the rest first where it can (which takes as long as they do), and otherwise
 /// fails as a `net/fetch` request naming the account would (`access` or `scope`).
@@ -80,7 +80,7 @@ pub struct Ensured {
     pub declined: Vec<String>,
 }
 
-/// `[[accounts]]`: an account type a plugin asks for, the scopes of it it needs and why, and those
+/// `accounts`: an account type a plugin asks for, the scopes of it it needs and why, and those
 /// it can do without.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AccountNeed {
@@ -90,24 +90,24 @@ pub struct AccountNeed {
     /// The type's scopes it needs, by name (`youtube-upload`).
     pub scopes: Vec<String>,
     /// Why it needs them, shown when the user gives it access.
-    pub why: String,
+    pub reason: String,
     /// Scopes it asks for besides, which the user may leave out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub optional: Vec<OptionalScopes>,
 }
 
-/// `optional = [{ scopes = ["read"], why = "..." }]`: scopes a plugin can do without, and what
+/// `"optional": [{ "scopes": ["read"], "reason": "..." }]`: scopes a plugin can do without, and what
 /// they're for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct OptionalScopes {
     /// The type's scopes, by name.
     pub scopes: Vec<String>,
     /// What they're for, shown when the user is asked for them.
-    pub why: String,
+    pub reason: String,
 }
 
-/// Where an account type's access token goes in a `net/fetch` request: `token = { scheme =
-/// "OAuth" }` or `token = { query = "access_token" }`. The request names the account there, and
+/// Where an account type's access token goes in a `net/fetch` request: `"token": { "scheme":
+/// "OAuth" }` or `"token": { "query": "access_token" }`. The request names the account there, and
 /// only there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -176,7 +176,7 @@ fn is_exchange(url: &str) -> bool {
     ours && named && parsed.query().is_none() && parsed.fragment().is_none()
 }
 
-/// `[[accounts]]`: each type a name, asked for once; its scopes and each optional group's, one at
+/// `accounts`: each type a name, asked for once; its scopes and each optional group's, one at
 /// least, names, none asked for twice; why, for each; and a `net:` capability for the requests
 /// their tokens go into.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
@@ -184,10 +184,11 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     unique_names(at, "type", m.accounts.iter().map(|x| x.name.as_str()).enumerate())?;
     for (i, x) in m.accounts.iter().enumerate() {
         let at = format!("{at}[{i}]");
-        let optional = x.optional.iter().enumerate().map(|(k, o)| (format!("{at}.optional[{k}]"), &o.scopes, &o.why));
+        let optional =
+            x.optional.iter().enumerate().map(|(k, o)| (format!("{at}.optional[{k}]"), &o.scopes, &o.reason));
         let mut asked = FxHashSet::default();
-        for (at, scopes, why) in [(at.clone(), &x.scopes, &x.why)].into_iter().chain(optional) {
-            shown(format!("{at}.why"), why)?;
+        for (at, scopes, reason) in [(at.clone(), &x.scopes, &x.reason)].into_iter().chain(optional) {
+            shown(format!("{at}.reason"), reason)?;
             if scopes.is_empty() {
                 return Err(invalid(format!("{at}.scopes"), "asks for a scope at least"));
             }

@@ -46,7 +46,7 @@ thread_local! {
 pub(crate) struct Host {
     pub(crate) reads: Arc<dyn Reads>,
     pub(crate) options: Options,
-    /// When each host a `[[net]]` limit names lets a request go next, whichever plugin sends it.
+    /// When each host a `net` limit names lets a request go next, whichever plugin sends it.
     pub(crate) turns: Mutex<FxHashMap<String, Instant>>,
     /// The account plugins, by id, once every plugin is: those whose accounts plugins' requests
     /// name. Weak, since each holds the host.

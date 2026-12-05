@@ -49,9 +49,7 @@ use loclib_plugin::{Context, HelloReply, Incoming, Manifest, PROTOCOL_VERSION, P
 use serde_json::{Value, json};
 
 use crate::common;
-
-/// The echo plugin's manifest: the test plugin serves it unless told otherwise.
-const ECHO: &str = include_str!("../../../loclib-plugin/examples/echo/locallibrary-plugin.toml");
+use crate::manifests::{self, ECHO, echo, set, text};
 
 /// The test plugin, as cargo builds it with the tests. Its path is looked up when the test runs,
 /// not built in, so it holds when nextest runs the tests from an archive somewhere else.
@@ -67,7 +65,7 @@ fn spec(dir: &Path, manifest: &str, args: &[&str]) -> PluginSpec {
     let mut args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
     if manifest != ECHO {
         static WRITTEN: AtomicUsize = AtomicUsize::new(0);
-        let file = dir.join(format!("manifest-{}.toml", WRITTEN.fetch_add(1, Ordering::Relaxed)));
+        let file = dir.join(format!("manifest-{}.json", WRITTEN.fetch_add(1, Ordering::Relaxed)));
         std::fs::write(&file, manifest).unwrap();
         args.extend(["--manifest".into(), file.display().to_string()]);
     }
@@ -78,13 +76,14 @@ fn spec(dir: &Path, manifest: &str, args: &[&str]) -> PluginSpec {
     .unwrap()
 }
 
-/// The echo manifest, granting `capabilities` besides its own.
-fn granting(capabilities: &[&str]) -> String {
-    let more: String = capabilities.iter().map(|c| format!(", {c:?}")).collect();
-    ECHO.replace(
-        r#"capabilities = ["library:read", "library:plan""#,
-        &format!(r#"capabilities = ["library:read", "library:plan"{more}"#),
-    )
+/// The echo manifest, with `capabilities` besides its own.
+fn with_capabilities(capabilities: &[&str]) -> String {
+    text(&manifests::also_asking(echo(), capabilities))
+}
+
+/// The echo manifest with the id `id`.
+fn echo_as(id: &str) -> Value {
+    set(echo(), "/id", json!(id))
 }
 
 /// What the app reads for the plugins here: tracks from the drive, a failure for
@@ -244,9 +243,12 @@ impl Fixture {
     /// it says it writes in place of the export, `extra`, one it writes besides, and `sizes`, the
     /// sizes of the files it says it writes.
     fn exporting() -> Fixture {
-        let options = "options = { type = \"object\", properties = { extra = { type = \"string\" }, outside = { type = \"string\" }, sizes = { type = \"array\", items = { type = \"integer\" } } } }";
-        let manifest = ECHO.replace("extension = \"m3u\"\n", &format!("extension = \"m3u\"\n{options}\n"));
-        assert_ne!(manifest, ECHO);
+        let options = json!({ "type": "object", "properties": {
+            "extra": { "type": "string" },
+            "outside": { "type": "string" },
+            "sizes": { "type": "array", "items": { "type": "integer" } },
+        } });
+        let manifest = text(&set(echo(), "/contributes/exporters/0/options", options));
         Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default())
     }
 
@@ -349,11 +351,8 @@ fn plugins_are_hosted_by_the_rules_for_whoever_made_them() {
     assert_eq!(new(vec![echo.clone(), third]), "two plugins are called \"echo\"");
     assert_eq!(new(vec![echo.clone(), echo.clone()]), "two plugins are called \"echo\"");
     let cli = |id: &str| {
-        let toml = ECHO.replace("id = \"echo\"", &format!("id = \"{id}\"")).replace(
-            "name = \"echo\"\ntitle = \"Answer the params\"",
-            "name = \"echo\"\ntitle = \"Answer the params\"\ncli = \"say\"",
-        );
-        spec(dir.path(), &toml, &[])
+        let m = set(echo_as(id), "/contributes/commands/0/cli", json!("say"));
+        spec(dir.path(), &text(&m), &[])
     };
     assert_eq!(new(vec![cli("one"), cli("two")]), "the two plugin's command \"say\" is another plugin's too");
     let placed =
@@ -369,29 +368,33 @@ fn plugins_are_hosted_by_the_rules_for_whoever_made_them() {
     assert_eq!(said, Some(("one", true)));
     assert!(hosted.cli("echo").is_none());
     // A secret setting is kept in the keychain.
-    let secret = ECHO.replace("type = \"string\"\ndefault = \"hello\"", "type = \"secret\"");
-    let secret = PluginSpec { manifest: loclib_plugin::Manifest::parse(&secret).unwrap(), ..echo.clone() };
+    let secret = set(
+        manifests::echo(),
+        "/contributes/settings/0",
+        json!({ "key": "greeting", "title": "Greeting", "type": "secret" }),
+    );
+    let secret = PluginSpec { manifest: loclib_plugin::Manifest::parse(&text(&secret)).unwrap(), ..echo.clone() };
     assert_eq!(new(vec![secret]), "");
     let mut invalid = echo;
     invalid.manifest.name = " ".into();
     assert_eq!(new(vec![invalid]), "the echo plugin's manifest: name: is empty");
-    let e = PluginSpec::built_in("id = 1", launch_nothing()).unwrap_err().to_string();
+    let e = PluginSpec::built_in("{\"id\": 1}", launch_nothing()).unwrap_err().to_string();
     assert!(e.starts_with("a plugin's manifest: "), "{e}");
-    let e = PluginSpec::built_in(&ECHO.replace("name = \"Echo\"", "name = \"\""), launch_nothing()).unwrap_err();
+    let e = PluginSpec::built_in("id = \"echo\"", launch_nothing()).unwrap_err().to_string();
+    assert!(e.starts_with("a plugin's manifest: "), "a TOML manifest isn't read: {e}");
+    let e = PluginSpec::built_in(&text(&set(manifests::echo(), "/name", json!(""))), launch_nothing()).unwrap_err();
     assert_eq!(e.to_string(), "the echo plugin's manifest: name: is empty");
 }
 
 #[test]
 fn an_operation_has_a_place_on_the_command_line() {
     let dir = tempfile::tempdir().unwrap();
-    let placed = |id: &str, title: &str| {
-        let toml = ECHO
-            .replace("id = \"echo\"", &format!("id = \"{id}\""))
-            .replace(title, &format!("{title}\ncli = \"playlist make\""));
-        spec(dir.path(), &toml, &[])
+    let placed = |id: &str, hook: &str| {
+        let m = set(echo_as(id), &format!("/contributes/{hook}/0/cli"), json!("playlist make"));
+        spec(dir.path(), &text(&m), &[])
     };
-    let operation = |id: &str| placed(id, "title = \"Make a playlist\"");
-    let command = |id: &str| placed(id, "title = \"Answer the params\"");
+    let operation = |id: &str| placed(id, "operations");
+    let command = |id: &str| placed(id, "commands");
     let hosted = Plugins::new(vec![operation("one")], Arc::new(NoReads), Options::default()).unwrap();
     let found = hosted.cli("playlist make").map(|(id, c)| (id, matches!(c, Cli::Operation(o) if o.name == "playlist")));
     assert_eq!(found, Some(("one", true)));
@@ -441,10 +444,8 @@ fn a_plugins_error_keeps_its_kind_and_fields() {
 fn a_third_partys_plugin_runs_once_it_has_shaken_hands() {
     let f = Fixture::new(
         |dir| {
-            let third = |id: &str, args: &[&str]| PluginSpec {
-                built_in: false,
-                ..spec(dir, &ECHO.replace("id = \"echo\"", &format!("id = \"{id}\"")), args)
-            };
+            let third =
+                |id: &str, args: &[&str]| PluginSpec { built_in: false, ..spec(dir, &text(&echo_as(id)), args) };
             vec![third("echo", &[]), third("unchoosing", &["--without", "choose"])]
         },
         Options::default(),
@@ -477,8 +478,7 @@ impl Reads for NoReads {
 fn a_plugin_must_speak_the_protocol_and_be_what_its_manifest_says() {
     let f = Fixture::new(
         |dir| {
-            let other =
-                ECHO.replace("id = \"echo\"", "id = \"otherwise\"").replace("name = \"Echo\"", "name = \"Echoes\"");
+            let other = text(&set(echo_as("otherwise"), "/name", json!("Echoes")));
             let mut described_otherwise = spec(dir, &other, &[]);
             described_otherwise.manifest.name = "Echo".into();
             let mut another = spec(dir, ECHO, &["--protocol", "9.0.0"]);
@@ -487,7 +487,7 @@ fn a_plugin_must_speak_the_protocol_and_be_what_its_manifest_says() {
             stranger.manifest.id = "stranger".into();
             let mut missing = spec(dir, ECHO, &[]);
             (missing.manifest.id, missing.launch.program) = ("missing".into(), dir.join("no-such-program"));
-            let lacking = spec(dir, &ECHO.replace("id = \"echo\"", "id = \"lacking\""), &["--without", "analyzers"]);
+            let lacking = spec(dir, &text(&echo_as("lacking")), &["--without", "analyzers"]);
             vec![described_otherwise, another, stranger, missing, lacking]
         },
         Options::default(),
@@ -541,8 +541,12 @@ fn a_plugin_runs_in_a_folder_of_its_own() {
 /// given as null (cleared in a form) is left out.
 #[test]
 fn a_param_from_the_selection_is_filled_in() {
-    let from = r#"params = { type = "object", properties = { ids = { type = "array", items = { type = "integer" }, x-from = "selection.tracks" }, list = { type = "string", x-from = "selection.playlist" }, on = { type = "string", x-from = "selection.drive" } } }"#;
-    let manifest = ECHO.replacen("params = { type = \"object\" }", from, 1);
+    let from = json!({ "type": "object", "properties": {
+        "ids": { "type": "array", "items": { "type": "integer" }, "x-from": "selection.tracks" },
+        "list": { "type": "string", "x-from": "selection.playlist" },
+        "on": { "type": "string", "x-from": "selection.drive" },
+    } });
+    let manifest = text(&set(echo(), "/contributes/commands/0/params", from));
     let f = Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default());
     let context = Context { playlist: Some("Sets".into()), tracks: vec![2, 1], ..f.context() };
     let id = locallibrary::Device::open(&f.drive).unwrap().id().unwrap().to_string();
@@ -690,10 +694,8 @@ fn a_plugin_that_doesnt_shake_hands_in_time_is_stopped() {
 
 #[test]
 fn shutting_down_stops_every_plugin() {
-    let f = Fixture::new(
-        |dir| vec![spec(dir, ECHO, &[]), spec(dir, &ECHO.replace("id = \"echo\"", "id = \"other\""), &[])],
-        Options::default(),
-    );
+    let f =
+        Fixture::new(|dir| vec![spec(dir, ECHO, &[]), spec(dir, &text(&echo_as("other")), &[])], Options::default());
     for id in ["echo", "other"] {
         f.plugins.run_command(id, "echo", json!({}), Context::default(), None, &Ctx::silent(), &|_| {}).unwrap();
     }
@@ -752,9 +754,9 @@ fn a_plugin_starts_without_what_its_launch_leaves_out() {
 /// folder of its own.
 #[test]
 fn a_file_param_is_an_absolute_path() {
-    let file = r#"params = { type = "object", properties = { file = { type = "string", x-path = true } } }"#;
-    let toml = ECHO.replacen(r#"params = { type = "object" }"#, file, 1);
-    let f = Fixture::new(|dir| vec![spec(dir, &toml, &[])], Options::default());
+    let file = json!({ "type": "object", "properties": { "file": { "type": "string", "x-path": true } } });
+    let manifest = text(&set(echo(), "/contributes/commands/0/params", file));
+    let f = Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default());
     let e = f.echo_params(json!({ "file": "list.txt" })).unwrap_err();
     assert_eq!((e.code(), e.detail().fields["path"].clone()), ("invalid", json!("/file")));
     assert!(e.to_string().ends_with("\"list.txt\" isn't an absolute path"), "{e}");

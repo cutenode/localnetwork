@@ -9,6 +9,8 @@ use assert_cmd::cargo::CommandCargoExt;
 
 #[path = "../../../../crates/locallibrary/tests/support/files.rs"]
 mod files;
+#[path = "../../../../crates/locallibrary/tests/support/manifests.rs"]
+mod manifests;
 #[path = "../../../../crates/locallibrary/tests/support/mock_oauth.rs"]
 mod mock_oauth;
 #[cfg(feature = "account")]

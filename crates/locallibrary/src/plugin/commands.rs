@@ -2,7 +2,7 @@
 //! host draws its own way (read as panels' are, see `panels`), its rows (or items) shown as they
 //! come when the plugin sends them in parts, or first a question for the user ([`View::Choose`],
 //! the `choose` feature), after which the host runs the command again with what was chosen. A
-//! command planned first (`plan = true`) is asked for a dry run, whose plan (the files it would
+//! command planned first (`"plan": true`) is asked for a dry run, whose plan (the files it would
 //! write, as an exporter says them) is confirmed and then applied by running the same request
 //! without `dry_run`.
 
@@ -106,7 +106,7 @@ impl Plugins {
     /// command's rows (or items) sent in parts go to `shown` as they come; the view it answers
     /// has them too, first. A question it answers ([`View::Choose`]) is one the user can answer
     /// with a param it takes: answered, run it again with that param ([`loclib_plugin::Choice::answered`]).
-    /// One about the collection alone (`where = ["collection"]`) runs on no drive. A command
+    /// One about the collection alone (`"where": ["collection"]`) runs on no drive. A command
     /// planned first is refused: [`Plugins::plan_command`] plans it.
     #[allow(clippy::too_many_arguments)]
     pub fn run_command(
@@ -130,7 +130,7 @@ impl Plugins {
         slot.command(declared, &run, store, ctx, shown)
     }
 
-    /// Plans one of a plugin's commands planned first (`plan = true`), with `params` and `context`
+    /// Plans one of a plugin's commands planned first (`"plan": true`), with `params` and `context`
     /// as [`Plugins::run_command`] takes them: the plugin's dry run says what it would do and which
     /// files it would write, doing nothing. The plan (operation `<plugin>.command.<name>`) leads
     /// with its summary, is destructive when it would overwrite a file, and is stale once one of

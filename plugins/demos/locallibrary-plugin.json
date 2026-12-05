@@ -1,0 +1,45 @@
+{
+	"$schema": "../../crates/loclib-plugin/manifest.schema.json",
+	"id": "demos",
+	"name": "rekordbox's demo tracks",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"capabilities": [
+		{
+			"capability": "library:read",
+			"reason": "It finds rekordbox's demo tracks in a library."
+		},
+		{
+			"capability": "library:plan",
+			"reason": "It plans removing the demo tracks, which you confirm."
+		},
+		{
+			"capability": "library:delete",
+			"reason": "Removing the demo tracks deletes them and their files."
+		},
+		{
+			"capability": "library:delete-unbacked",
+			"reason": "Every export puts the demo tracks back, so their files stay out of the undo copy."
+		}
+	],
+	"contributes": {
+		"checks": [
+			{
+				"name": "tracks",
+				"title": "rekordbox's demo tracks on the drive",
+				"default_on": true,
+				"when": [
+					"check"
+				]
+			}
+		],
+		"operations": [
+			{
+				"name": "clean",
+				"title": "Remove rekordbox's demo tracks and their files",
+				"long_running": true,
+				"cli": "clean"
+			}
+		]
+	}
+}

@@ -68,7 +68,7 @@ fn an_operations_edits_need_their_capabilities() {
     );
 
     // Granted, the plan is destructive, as its edits are.
-    let f = Fixture::new(|dir| vec![spec(dir, &granting(&["library:delete"]), &[])], Options::default());
+    let f = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&["library:delete"]), &[])], Options::default());
     f.plan(json!({ "name": "Doomed" })).unwrap().apply(None, &Ctx::silent()).unwrap();
     let planned = f.plan(json!({ "name": "x", "edits": [delete] })).unwrap();
     assert!(planned.destructive());
@@ -262,11 +262,9 @@ fn an_analyzers_fields_must_be_of_their_types() {
 /// The echo plugin, with an analyzer (`order`) declaring `b` before `a`, which the test plugin
 /// answers the other way round.
 fn ordered() -> Fixture {
-    let manifest = ECHO.replace(
-        "fields = { bytes = \"integer\" }\n",
-        "fields = { bytes = \"integer\" }\n\n[[contributes.analyzers]]\nname = \"order\"\ntitle = \"Order\"\n\
-         version = \"7\"\nfields = { b = \"integer\", a = \"integer\" }\n",
-    );
+    let order =
+        json!({ "name": "order", "title": "Order", "version": "7", "fields": { "b": "integer", "a": "integer" } });
+    let manifest = text(&crate::manifests::push(echo(), "/contributes/analyzers", order));
     Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default())
 }
 
@@ -533,8 +531,8 @@ fn prop_an_operation_that_cant_be_planned_fails_saying_why_case(tc: &hegel::Test
         | Planning::ImageGiven
         | Planning::WaveGiven
         | Planning::Image
-        | Planning::Wave => granting(&["artwork:plan", "analysis:plan"]),
-        Planning::AsksAgain | Planning::Asks | Planning::AsksUnable => ECHO.replace(", required = [\"name\"] }", " }"),
+        | Planning::Wave => with_capabilities(&["artwork:plan", "analysis:plan"]),
+        Planning::AsksAgain | Planning::Asks | Planning::AsksUnable => crate::manifests::echo_name_optional(),
         _ => ECHO.to_string(),
     };
     let mut args = vec!["--partials"];

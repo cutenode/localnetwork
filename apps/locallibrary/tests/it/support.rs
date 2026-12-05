@@ -28,8 +28,8 @@ pub fn recording(seed: u32, secs: f64, rate: u32, bits: u16, delay_ms: usize) ->
 /// renamed: `m3u` is one of locallibrary's.
 #[cfg(debug_assertions)]
 pub fn echo_plugin() -> String {
-    const ECHO: &str = include_str!("../../../../crates/loclib-plugin/examples/echo/locallibrary-plugin.toml");
-    ECHO.replace("format = \"m3u\"", "format = \"echo-m3u\"")
+    const ECHO: &str = include_str!("../../../../crates/loclib-plugin/examples/echo/locallibrary-plugin.json");
+    ECHO.replace("\"format\": \"m3u\"", "\"format\": \"echo-m3u\"")
 }
 
 /// A JPEG, of `side` pixels square.
@@ -245,7 +245,7 @@ impl Env {
             .iter()
             .enumerate()
             .map(|(i, m)| {
-                let file = self.outside(&format!("plugin-{i}.toml"));
+                let file = self.outside(&format!("plugin-{i}.json"));
                 std::fs::write(&file, m).unwrap();
                 file
             })

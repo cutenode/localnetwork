@@ -1,0 +1,51 @@
+{
+	"$schema": "../../../crates/loclib-plugin/manifest.schema.json",
+	"id": "plyr-account",
+	"name": "plyr.fm Account",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"contributes": {
+		"account_types": [
+			{
+				"type": "plyr",
+				"title": "plyr.fm",
+				"kind": "keys",
+				"keys_url": "https://plyr.fm/settings#developer",
+				"authorization": "Bearer {token}",
+				"whoami": {
+					"url": "https://api.plyr.fm/auth/me",
+					"subject": "/did",
+					"name": "/handle"
+				},
+				"keys": {
+					"token": {
+						"title": "Developer token"
+					}
+				},
+				"scopes": {
+					"upload": {
+						"title": "upload tracks to plyr.fm",
+						"requests": [
+							{
+								"method": "POST",
+								"url": "https://api.plyr.fm/tracks/uploads"
+							},
+							{
+								"method": "POST",
+								"url": "https://api.plyr.fm/tracks/uploads/*"
+							},
+							{
+								"method": "PUT",
+								"url": "https://api.plyr.fm/tracks/uploads/*"
+							},
+							{
+								"method": "GET",
+								"url": "https://api.plyr.fm/tracks/uploads/*"
+							}
+						]
+					}
+				}
+			}
+		]
+	}
+}

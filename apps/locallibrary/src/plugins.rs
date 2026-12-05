@@ -28,7 +28,7 @@ use locallibrary::plugin::{
 };
 use locallibrary::progress::Ctx;
 use locallibrary::{Error, Result};
-use loclib_plugin::{AccountType, Capability, ExportFrom, Manifest, SettingType};
+use loclib_plugin::{AccountType, Capability, CapabilityNeed, ExportFrom, Manifest, NetLimit, SettingType};
 use rustc_hash::FxHashMap;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -39,7 +39,7 @@ use params::properties;
 /// Serves a plugin over stdin and stdout until its input closes (the SDK's `serve`).
 type Serve = fn(std::io::Stdin, std::io::Stdout);
 
-/// The plugins built into locallibrary: each one's manifest (its `locallibrary-plugin.toml`) and
+/// The plugins built into locallibrary: each one's manifest (its `locallibrary-plugin.json`) and
 /// how it serves, which an account plugin doesn't: locallibrary signs in from its manifest and
 /// never starts it. build.rs writes it from the folders in `plugins/`, so adding one is its folder
 /// and a dependency on its crate, or an account plugin's folder in `plugins/accounts/`.
@@ -186,8 +186,16 @@ fn dev_given() -> Result<Vec<(PathBuf, PathBuf)>> {
     Ok(given)
 }
 
-/// The manifest in `file`, of a plugin locallibrary doesn't ship.
+/// The manifest in `file`, of a plugin locallibrary doesn't ship. A manifest is JSON: a TOML one
+/// (as manifests once were) is refused, naming the file to write instead.
 pub fn dev_manifest(file: &Path) -> Result<Manifest> {
+    if file.extension().is_some_and(|e| e == "toml") {
+        return Err(Error::Invalid(format!(
+            "{}: a plugin's manifest is JSON now: write it as {} (manifest.schema.json in loclib-plugin says what it holds)",
+            file.display(),
+            file.with_file_name("locallibrary-plugin.json").display()
+        )));
+    }
     let text = std::fs::read_to_string(file).map_err(|source| Error::Io { path: file.to_path_buf(), source })?;
     Manifest::parse(&text).map_err(|e| Error::Parse { path: file.to_path_buf(), message: e.to_string() })
 }
@@ -626,18 +634,31 @@ pub fn shown_fields(
     }
 }
 
-/// A capability a plugin has, and what it lets the plugin do.
+/// A capability a plugin asks for, what it lets the plugin do, and why the plugin says it needs it.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Granted {
     pub capability: Capability,
     /// In plain words.
     pub means: String,
+    /// The plugin's own words, from its manifest.
+    pub reason: String,
 }
 
 impl Granted {
     pub fn all(m: &Manifest) -> Vec<Granted> {
-        m.capabilities.iter().map(|c| Granted { capability: c.clone(), means: means(c) }).collect()
+        let info = |n: &CapabilityNeed| Granted {
+            capability: n.capability.clone(),
+            means: means(&n.capability),
+            reason: n.reason.clone(),
+        };
+        m.capabilities.needs().iter().map(info).collect()
     }
+}
+
+/// A `net` limit as a listing says it: "1 request a second to api.discogs.com".
+pub fn rate(limit: &NetLimit) -> String {
+    let s = if limit.per_second == 1.0 { "" } else { "s" };
+    format!("{} request{s} a second to {}", limit.per_second, limit.host)
 }
 
 fn means(c: &Capability) -> String {
@@ -689,7 +710,7 @@ pub struct Listed {
     pub name: String,
     pub version: String,
     pub capabilities: Vec<Granted>,
-    /// The account types it asks for (`[[accounts]]`).
+    /// The account types it asks for (`accounts`).
     pub accounts: Vec<String>,
     /// What it adds: its account types by type, its commands, destinations, operations, panels,
     /// analyzers, checks, providers, services, library sources and themes by name, the events it

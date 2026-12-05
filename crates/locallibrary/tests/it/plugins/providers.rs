@@ -18,12 +18,14 @@ use super::*;
 /// an artwork provider `covers`, each answering as its `answer` setting says (see the test
 /// plugin's `provide`).
 fn providing(id: &str) -> String {
-    let more = "[[contributes.providers]]\nname = \"covers\"\ntitle = \"Covers\"\nkind = \"artwork\"\n\n\
-                [[contributes.settings]]\nkey = \"answer\"\ntitle = \"Answer\"\ntype = \"string\"\n\n\
-                [[contributes.settings]]";
-    ECHO.replace("id = \"echo\"", &format!("id = \"{id}\""))
-        .replace("name = \"tags\"\ntitle = \"The tags as they are\"", "name = \"found\"\ntitle = \"Found\"")
-        .replacen("[[contributes.settings]]", more, 1)
+    let mut m = set(echo(), "/id", json!(id));
+    m["contributes"]["providers"] = json!([
+        { "name": "found", "title": "Found", "kind": "metadata" },
+        { "name": "covers", "title": "Covers", "kind": "artwork" },
+    ]);
+    let answer = json!({ "key": "answer", "title": "Answer", "type": "string" });
+    m["contributes"]["settings"].as_array_mut().unwrap().insert(0, answer);
+    text(&m)
 }
 
 impl Fixture {

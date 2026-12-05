@@ -17,9 +17,10 @@ use crate::plugin::{Launch, Options};
 
 /// A plugin granted `capabilities`.
 fn granted(capabilities: &[&str]) -> Manifest {
-    let list: Vec<String> = capabilities.iter().map(|c| format!("{c:?}")).collect();
-    let head = "id = \"p\"\nname = \"P\"\nversion = \"0.1.0\"\nprotocol = \"^0.2\"";
-    Manifest::parse(&format!("{head}\ncapabilities = [{}]\n", list.join(", "))).unwrap()
+    let capabilities: Vec<Value> =
+        capabilities.iter().map(|c| serde_json::json!({ "capability": c, "reason": "Tests need it." })).collect();
+    let m = serde_json::json!({ "id": "p", "name": "P", "version": "0.1.0", "protocol": "^0.3", "capabilities": capabilities });
+    Manifest::parse(&m.to_string()).unwrap()
 }
 
 /// Reads with two drives, `USB` and `SD`, under `/Volumes`.

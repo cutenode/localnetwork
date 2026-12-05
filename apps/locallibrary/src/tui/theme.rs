@@ -343,7 +343,7 @@ pub fn ink_on(paper: [u8; 3]) -> [u8; 3] {
     better_ink(current().ink, current().text, paper)
 }
 
-/// The player's themes: the default, then each plugin's (`[[contributes.themes]]`), by
+/// The player's themes: the default, then each plugin's (`contributes.themes`), by
 /// `<plugin>.<name>`. Read from the plugins' manifests once, when first drawn: data, never a
 /// plugin's process.
 pub struct Named {

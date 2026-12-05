@@ -1,0 +1,56 @@
+{
+	"$schema": "../../crates/loclib-plugin/manifest.schema.json",
+	"id": "musicbrainz",
+	"name": "MusicBrainz IDs",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"capabilities": [
+		{
+			"capability": "library:read",
+			"reason": "It reads the track it's asked about: its ISRC, title, artist, album and length."
+		},
+		{
+			"capability": "net:musicbrainz.org",
+			"reason": "It asks MusicBrainz which recording an ISRC is."
+		}
+	],
+	"net": [
+		{
+			"host": "musicbrainz.org",
+			"per_second": 1,
+			"reason": "MusicBrainz asks for a request a second from each address, on average."
+		}
+	],
+	"contributes": {
+		"analyzers": [
+			{
+				"name": "ids",
+				"title": "MusicBrainz IDs, by ISRC",
+				"version": "2",
+				"fields": {
+					"recording": "string",
+					"release": "string",
+					"artists": "string[]",
+					"isrc": "string",
+					"credits": "string[]"
+				},
+				"roles": {
+					"recording": "recording",
+					"release": "release",
+					"artists": "artists",
+					"isrc": "isrc",
+					"credits": "credits",
+					"identity": "recording"
+				}
+			}
+		],
+		"settings": [
+			{
+				"key": "contact",
+				"title": "Contact for MusicBrainz (a web page or email address)",
+				"type": "string",
+				"default": "https://localnetwork.computer"
+			}
+		]
+	}
+}

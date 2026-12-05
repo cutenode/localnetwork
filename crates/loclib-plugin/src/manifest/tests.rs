@@ -15,18 +15,63 @@ use crate::{
     not_plain_https,
 };
 
-const HEAD: &str = "id = \"demo\"\nname = \"Demo\"\nversion = \"0.1.0\"\nprotocol = \"^0.2\"\n";
+const ECHO: &str = include_str!("../../examples/echo/locallibrary-plugin.json");
 
-const ECHO: &str = include_str!("../../examples/echo/locallibrary-plugin.toml");
+/// The protocol versions a manifest speaks to speak this one's (`^0.3`).
+fn protocol() -> String {
+    format!("^{}", PROTOCOL_VERSION.rsplit_once('.').unwrap().0)
+}
+
+/// A manifest saying who it is, and nothing else.
+fn head() -> Value {
+    json!({ "id": "demo", "name": "Demo", "version": "0.1.0", "protocol": protocol() })
+}
+
+/// `into` with `rest` put in: objects merged key by key, lists added to, anything else replaced.
+fn merge(into: &mut Value, rest: Value) {
+    match (into, rest) {
+        (Value::Object(into), Value::Object(rest)) => {
+            for (key, value) in rest {
+                match into.get_mut(&key) {
+                    Some(slot) => merge(slot, value),
+                    None => _ = into.insert(key, value),
+                }
+            }
+        }
+        (Value::Array(into), Value::Array(rest)) => into.extend(rest),
+        (slot, value) => *slot = value,
+    }
+}
+
+/// `a` with `b` put in (see [`merge`]): two parts of a manifest as one.
+fn and(mut a: Value, b: Value) -> Value {
+    merge(&mut a, b);
+    a
+}
+
+/// [`head`] with `rest` put in (see [`merge`]).
+fn with(rest: Value) -> Value {
+    and(head(), rest)
+}
 
 /// The capabilities a third-party plugin may have (`net:` aside).
 fn third_party_capabilities() -> Vec<Capability> {
     Capability::NAMED.into_iter().filter(|c| *c != Capability::LibraryDeleteUnbacked).collect()
 }
 
-/// What's wrong with `HEAD` followed by `rest`, for a third-party plugin (`""`: nothing).
-fn problem(rest: &str) -> String {
-    match Manifest::parse(&format!("{HEAD}{rest}")).and_then(|m| m.validate(false)) {
+/// [`with`], parsed.
+fn parsed(rest: Value) -> Manifest {
+    Manifest::parse(&with(rest).to_string()).unwrap()
+}
+
+/// Capabilities as a manifest asks for them, each with a reason.
+fn asking(names: &[&str]) -> Value {
+    names.iter().map(|name| json!({ "capability": name, "reason": "R" })).collect()
+}
+
+/// What's wrong with [`head`] with `rest` put in, for a third-party plugin (`""`: nothing).
+fn problem(rest: Value) -> String {
+    match Manifest::parse(&with(rest).to_string()).and_then(|m| m.validate(false)) {
         Ok(()) => String::new(),
         Err(e) => e.to_string(),
     }
@@ -59,13 +104,53 @@ fn a_manifest_reads_back_from_json_unchanged() {
     assert_eq!(back, m);
 }
 
+/// A manifest is JSON, and all of it: what follows it is refused.
+#[test]
+fn a_manifest_is_json_and_nothing_after_it() {
+    let json = with(json!({})).to_string();
+    assert!(Manifest::parse(&json).is_ok());
+    let e = Manifest::parse(&format!("{json} {{}}")).unwrap_err();
+    assert!(e.to_string().contains("trailing characters"), "{e}");
+    let toml = "id = \"demo\"\nname = \"Demo\"\n";
+    assert!(Manifest::parse(toml).is_err());
+}
+
+/// `$schema` points editors at manifest.schema.json: a key locallibrary knows, which nothing else
+/// reads.
+#[test]
+fn schema_is_a_key_a_manifest_may_have() {
+    let m = parsed(json!({ "$schema": "../../crates/loclib-plugin/manifest.schema.json" }));
+    assert!(m.unknown().is_empty(), "{:?}", m.unknown());
+    assert_eq!(m.schema.as_deref(), Some("../../crates/loclib-plugin/manifest.schema.json"));
+    m.validate(false).unwrap();
+}
+
+/// Every capability, permission and limit says why: someone deciding whether to trust the plugin
+/// reads it.
+#[test]
+fn every_capability_account_and_limit_says_why() {
+    let blank = json!({ "capabilities": [{ "capability": "library:read", "reason": " " }] });
+    assert_eq!(problem(blank), "capabilities[0].reason: is empty");
+    let missing = with(json!({ "capabilities": [{ "capability": "library:read" }] }));
+    assert!(Manifest::parse(&missing.to_string()).unwrap_err().to_string().contains("missing field `reason`"));
+    let limit = json!({
+        "capabilities": asking(&["net:a.org"]),
+        "net": [{ "host": "a.org", "per_second": 1, "reason": "" }],
+    });
+    assert_eq!(problem(limit), "net[0].reason: is empty");
+    let m = parsed(json!({ "capabilities": [{ "capability": "library:read", "reason": "It reads tracks." }] }));
+    assert_eq!(m.capabilities.needs()[0].reason, "It reads tracks.");
+    assert_eq!(m.capabilities, [Capability::LibraryRead]);
+}
+
 #[hegel::test(test_cases = 8)]
 fn prop_only_built_in_plugins_delete_without_a_backup(tc: TestCase) {
     let mut capabilities = tc.draw(gs::subsequences(third_party_capabilities()));
     let at = tc.draw(gs::integers::<usize>().max_value(capabilities.len()));
     capabilities.insert(at, Capability::LibraryDeleteUnbacked);
-    let names: Vec<String> = capabilities.iter().map(|c| format!("{:?}", c.to_string())).collect();
-    let m = Manifest::parse(&format!("{HEAD}capabilities = [{}]\n", names.join(", "))).unwrap();
+    let names: Vec<String> = capabilities.iter().map(ToString::to_string).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let m = parsed(json!({ "capabilities": asking(&names) }));
     m.validate(true).unwrap();
     let e = m.validate(false).unwrap_err().to_string();
     assert_eq!(e, format!("capabilities[{at}]: only plugins locallibrary ships delete without a backup"));
@@ -73,36 +158,36 @@ fn prop_only_built_in_plugins_delete_without_a_backup(tc: TestCase) {
 
 #[test]
 fn only_built_in_plugins_add_cli_commands() {
-    let m = Manifest::parse(&format!(
-        "{HEAD}[[contributes.commands]]\nname = \"import\"\ntitle = \"Import\"\nmode = \"headless\"\ncli = \"clean\"\n"
-    ))
-    .unwrap();
+    let m = parsed(json!({ "contributes": { "commands": [
+        { "name": "import", "title": "Import", "mode": "headless", "cli": "clean" },
+    ] } }));
     m.validate(true).unwrap();
     let e = m.validate(false).unwrap_err().to_string();
     assert_eq!(e, "contributes.commands[0].cli: only plugins locallibrary ships add CLI commands");
 }
 
+/// A command for the command line.
+fn command(name: &str, cli: &str) -> Value {
+    json!({ "contributes": { "commands": [{ "name": name, "title": "T", "mode": "headless", "cli": cli }] } })
+}
+
 #[test]
 fn cli_names_are_names_and_unique() {
-    let command = |name: &str, cli: &str| {
-        format!("[[contributes.commands]]\nname = \"{name}\"\ntitle = \"T\"\nmode = \"headless\"\ncli = \"{cli}\"\n")
-    };
-    let m = Manifest::parse(&format!("{HEAD}{}{}", command("a", "go"), command("b", "go"))).unwrap();
+    let m = parsed(and(command("a", "go"), command("b", "go")));
     assert_eq!(m.validate(true).unwrap_err().to_string(), "contributes.commands[1].cli: \"go\" is used twice");
-    let m = Manifest::parse(&format!("{HEAD}{}", command("a", "Go"))).unwrap();
+    let m = parsed(command("a", "Go"));
     assert!(m.validate(true).unwrap_err().to_string().contains("\"Go\" isn't one or two names"));
     // Commands and operations share the command line.
-    let operation = "[[contributes.operations]]\nname = \"a\"\ntitle = \"T\"\ncli = \"go\"\n";
-    let m = Manifest::parse(&format!("{HEAD}{}{operation}", command("a", "go"))).unwrap();
+    let operation = json!({ "contributes": { "operations": [{ "name": "a", "title": "T", "cli": "go" }] } });
+    let m = parsed(and(command("a", "go"), operation));
     assert_eq!(m.validate(true).unwrap_err().to_string(), "contributes.operations[0].cli: \"go\" is used twice");
 }
 
 #[test]
 fn only_built_in_plugins_give_operations_a_cli_place() {
-    let m = Manifest::parse(&format!(
-        "{HEAD}[[contributes.operations]]\nname = \"import\"\ntitle = \"Import\"\ncli = \"playlist import\"\n"
-    ))
-    .unwrap();
+    let m = parsed(json!({ "contributes": { "operations": [
+        { "name": "import", "title": "Import", "cli": "playlist import" },
+    ] } }));
     m.validate(true).unwrap();
     assert_eq!(m.contributes.operations[0].cli.as_deref(), Some("playlist import"));
     let e = m.validate(false).unwrap_err().to_string();
@@ -112,8 +197,8 @@ fn only_built_in_plugins_give_operations_a_cli_place() {
 #[test]
 fn a_cli_place_is_one_or_two_names() {
     let place = |cli: &str| {
-        let toml = format!("{HEAD}[[contributes.operations]]\nname = \"o\"\ntitle = \"O\"\ncli = {cli:?}\n");
-        match Manifest::parse(&toml).unwrap().validate(true) {
+        let m = parsed(json!({ "contributes": { "operations": [{ "name": "o", "title": "O", "cli": cli }] } }));
+        match m.validate(true) {
             Ok(()) => String::new(),
             Err(e) => e.to_string(),
         }
@@ -137,58 +222,65 @@ fn a_cli_place_is_one_or_two_names() {
     }
 }
 
+/// JSON written in a test.
+fn v(json: &str) -> Value {
+    serde_json::from_str(json).unwrap_or_else(|e| panic!("{json}: {e}"))
+}
+
+/// An operation `o` whose params have `properties`.
+fn operation_params(properties: Value) -> Value {
+    json!({ "contributes": { "operations": [
+        { "name": "o", "title": "O", "params": { "type": "object", "properties": properties } },
+    ] } })
+}
+
 /// `x-cli` is checked wherever params or options are, so the CLI can rely on it.
 #[test]
 fn property_cli_hints_are_checked() {
     let hinted = |hints: &str| {
-        problem(&format!(
-            "[[contributes.commands]]\nname = \"c\"\ntitle = \"C\"\nmode = \"headless\"\n\
-             params = {{ type = \"object\", properties = {{ from = {{ type = \"string\", x-cli = {hints} }} }} }}\n"
-        ))
+        problem(json!({ "contributes": { "commands": [{
+            "name": "c", "title": "C", "mode": "headless",
+            "params": { "type": "object", "properties": { "from": { "type": "string", "x-cli": v(hints) } } },
+        }] } }))
     };
-    assert_eq!(hinted("{ flag = \"source\", positional = true }"), "");
+    assert_eq!(hinted(r#"{ "flag": "source", "positional": true }"#), "");
     let at = "contributes.commands[0].params.properties.from.x-cli: ";
     for (hints, said) in [
-        ("{ short = \"f\" }", "unknown field `short`"),
-        ("{ flag = \"From\" }", "its flag \"From\" isn't a name: "),
-        ("{ flag = \"--from\" }", "its flag \"--from\" isn't a name: "),
-        ("{ positional = \"yes\" }", "invalid type: string \"yes\", expected a boolean"),
-        ("{ path = true }", "unknown field `path`"),
-        ("{ one_based = true }", "unknown field `one_based`"),
+        (r#"{ "short": "f" }"#, "unknown field `short`"),
+        (r#"{ "flag": "From" }"#, "its flag \"From\" isn't a name: "),
+        (r#"{ "flag": "--from" }"#, "its flag \"--from\" isn't a name: "),
+        (r#"{ "positional": "yes" }"#, "invalid type: string \"yes\", expected a boolean"),
+        (r#"{ "path": true }"#, "unknown field `path`"),
+        (r#"{ "one_based": true }"#, "unknown field `one_based`"),
         ("5", "invalid type: integer `5`"),
     ] {
         let e = hinted(hints);
         assert!(e.starts_with(&format!("{at}{said}")), "{hints}: {e}");
     }
-    let e = problem(
-        "[[contributes.exporters]]\nformat = \"f\"\ntitle = \"F\"\nfolder = true\n\
-         options = { type = \"object\", properties = { to = { x-cli = { flag = \"To\" } } } }\n",
-    );
+    let e = problem(json!({ "contributes": { "exporters": [{
+        "format": "f", "title": "F", "folder": true,
+        "options": { "type": "object", "properties": { "to": { "x-cli": { "flag": "To" } } } },
+    }] } }));
     assert!(e.starts_with("contributes.exporters[0].options.properties.to.x-cli: its flag \"To\""), "{e}");
 }
 
 /// A command line makes flags of params' names, and gives one of them without a flag at most.
 #[test]
 fn params_are_named_for_flags_and_one_is_positional() {
-    let params = |properties: &str| {
-        problem(&format!(
-            "[[contributes.operations]]\nname = \"o\"\ntitle = \"O\"\n\
-             params = {{ type = \"object\", properties = {{ {properties} }} }}\n"
-        ))
-    };
-    assert_eq!(params("min_bpm = { type = \"number\" }"), "");
-    for name in ["\"min-bpm\"", "\"Bpm\"", "\"2x\"", "\"a b\""] {
-        let e = params(&format!("{name} = {{ type = \"string\" }}"));
+    let params = |properties: Value| problem(operation_params(properties));
+    assert_eq!(params(json!({ "min_bpm": { "type": "number" } })), "");
+    for name in ["min-bpm", "Bpm", "2x", "a b"] {
+        let e = params(json!({ name: { "type": "string" } }));
         assert!(e.contains("isn't a param's name: lowercase letters, digits and _"), "{name}: {e}");
     }
-    let positional = "{ type = \"string\", x-cli = { positional = true } }";
-    assert_eq!(params(&format!("file = {positional}")), "");
+    let positional = json!({ "type": "string", "x-cli": { "positional": true } });
+    assert_eq!(params(json!({ "file": positional })), "");
     // Flags around it are fine.
-    let flag = "{ type = \"string\" }";
-    assert_eq!(params(&format!("dest = {flag}, file = {positional}, to = {flag}")), "");
-    let e = params(&format!("file = {positional}, list = {positional}"));
+    let flag = json!({ "type": "string" });
+    assert_eq!(params(json!({ "dest": flag, "file": positional, "to": flag })), "");
+    let e = params(json!({ "file": positional, "list": positional }));
     assert_eq!(e, "contributes.operations[0].params.properties.list.x-cli: \"file\" is positional already");
-    let e = params("n = { type = \"integer\", x-cli = { positional = true } }");
+    let e = params(json!({ "n": { "type": "integer", "x-cli": { "positional": true } } }));
     assert!(e.ends_with("only a string is positional"), "{e}");
 }
 
@@ -196,17 +288,12 @@ fn params_are_named_for_flags_and_one_is_positional() {
 /// an absolute path.
 #[test]
 fn paths_are_strings_and_absolute() {
-    let params = |properties: &str| {
-        problem(&format!(
-            "[[contributes.operations]]\nname = \"o\"\ntitle = \"O\"\n\
-             params = {{ type = \"object\", properties = {{ {properties} }} }}\n"
-        ))
-    };
-    assert_eq!(params("file = { type = \"string\", x-path = true }"), "");
-    assert_eq!(params("files = { type = \"array\", items = { type = \"string\" }, x-path = true }"), "");
+    let params = |properties: Value| problem(operation_params(properties));
+    assert_eq!(params(json!({ "file": { "type": "string", "x-path": true } })), "");
+    assert_eq!(params(json!({ "files": { "type": "array", "items": { "type": "string" }, "x-path": true } })), "");
     let wrong = "contributes.operations[0].params.properties.n.x-path: is true or false, on a string or a list of them";
-    assert_eq!(params("n = { type = \"integer\", x-path = true }"), wrong);
-    assert_eq!(params("n = { type = \"string\", x-path = \"yes\" }"), wrong);
+    assert_eq!(params(json!({ "n": { "type": "integer", "x-path": true } })), wrong);
+    assert_eq!(params(json!({ "n": { "type": "string", "x-path": "yes" } })), wrong);
 
     let schema = json!({ "type": "object", "properties": {
         "file": { "type": "string", "x-path": true },
@@ -233,46 +320,48 @@ fn cli_hints_are_read_from_a_property() {
     assert_eq!(CliHints::of(&json!({ "type": "string" })).unwrap(), CliHints::default());
 }
 
+/// One contribution of `kind` (`commands`), as a manifest has it.
+fn contributing(kind: &str, item: Value) -> Value {
+    json!({ "contributes": { kind: [item] } })
+}
+
+/// An analyzer `a` with `fields`.
+fn analyzer_of(fields: Value) -> Value {
+    contributing("analyzers", json!({ "name": "a", "title": "A", "version": "1", "fields": fields }))
+}
+
 /// An analyzer's fields are columns, in the order its manifest gives them.
 #[test]
 fn an_analyzers_fields_keep_the_manifests_order() {
-    let m = Manifest::parse(&format!(
-        "{HEAD}[[contributes.analyzers]]\nname = \"a\"\ntitle = \"A\"\nversion = \"1\"\n\
-         fields = {{ zeta = \"integer\", alpha = \"number\", mid = \"string\" }}\n"
-    ))
-    .unwrap();
+    let m = parsed(analyzer_of(json!({ "zeta": "integer", "alpha": "number", "mid": "string" })));
     let names: Vec<&str> = m.contributes.analyzers[0].fields.keys().map(String::as_str).collect();
     assert_eq!(names, ["zeta", "alpha", "mid"]);
 }
 
 #[test]
 fn ids_and_versions_are_checked() {
+    let changed = |key: &str, value: &str| {
+        let mut m = head();
+        m[key] = value.into();
+        Manifest::parse(&m.to_string()).unwrap().validate(false).map_err(|e| e.to_string())
+    };
     for (id, ok) in [("demo", true), ("demo-2_x", true), ("Demo", false), ("2demo", false), ("", false)] {
-        let m = Manifest::parse(&HEAD.replace("\"demo\"", &format!("{id:?}"))).unwrap();
-        assert_eq!(m.validate(false).is_ok(), ok, "{id:?}");
+        assert_eq!(changed("id", id).is_ok(), ok, "{id:?}");
     }
-    let long = "a".repeat(65);
-    let m = Manifest::parse(&HEAD.replace("demo", &long)).unwrap();
-    assert!(m.validate(false).unwrap_err().to_string().starts_with("id: "));
-
-    let m = Manifest::parse(&HEAD.replace("version = \"0.1.0\"", "version = \"one\"")).unwrap();
-    assert!(m.validate(false).unwrap_err().to_string().starts_with("version: "));
-    let m = Manifest::parse(&HEAD.replace("^0.2", "^^")).unwrap();
-    assert!(m.validate(false).unwrap_err().to_string().starts_with("protocol: "));
-    let m = Manifest::parse(&HEAD.replace("^0.2", "^0.1")).unwrap();
-    assert_eq!(
-        m.validate(false).unwrap_err().to_string(),
-        format!("protocol: \"^0.1\" doesn't include {PROTOCOL_VERSION}")
-    );
+    assert!(changed("id", &"a".repeat(65)).unwrap_err().starts_with("id: "));
+    assert!(changed("version", "one").unwrap_err().starts_with("version: "));
+    assert!(changed("protocol", "^^").unwrap_err().starts_with("protocol: "));
+    let e = changed("protocol", "^0.1").unwrap_err();
+    assert_eq!(e, format!("protocol: \"^0.1\" doesn't include {PROTOCOL_VERSION}"));
 }
 
 #[test]
 fn unknown_capabilities_are_refused() {
-    let e = problem("capabilities = [\"library:write\"]");
+    let e = problem(json!({ "capabilities": asking(&["library:write"]) }));
     assert!(e.contains("unknown capability \"library:write\": one of library:read, "), "{e}");
-    let e = problem("capabilities = [\"net:\"]");
+    let e = problem(json!({ "capabilities": asking(&["net:"]) }));
     assert!(e.contains("\"net:\" names no host"), "{e}");
-    assert!(problem("capabilities = [\"net:https://example.com\"]").contains("names no host"));
+    assert!(problem(json!({ "capabilities": asking(&["net:https://example.com"]) })).contains("names no host"));
 }
 
 /// A key a manifest has that this side doesn't know is left out, saying where it was: a mistake
@@ -280,18 +369,20 @@ fn unknown_capabilities_are_refused() {
 #[test]
 fn unknown_keys_are_left_out_and_refused_only_built_in() {
     // The host works out whether an operation is destructive from its edits.
-    let toml = format!(
-        "{HEAD}homepage = \"https://example.com\"\n[[contributes.operations]]\nname = \"o\"\ntitle = \"O\"\n\
-         destructive = true\n[[contributes.widgets]]\nname = \"w\"\n"
-    );
-    let m = Manifest::parse(&toml).unwrap();
+    let m = parsed(json!({
+        "homepage": "https://example.com",
+        "contributes": {
+            "operations": [{ "name": "o", "title": "O", "destructive": true }],
+            "widgets": [{ "name": "w" }],
+        },
+    }));
     assert_eq!(m.unknown(), ["homepage", "contributes.operations[0].destructive", "contributes.widgets"]);
     assert_eq!((m.contributes.operations[0].name.as_str(), m.validate(false).is_ok()), ("o", true));
     assert_eq!(m.validate(true).unwrap_err().to_string(), "homepage: isn't a key locallibrary knows");
     assert!(Manifest::parse(ECHO).unwrap().unknown().is_empty());
     // Plugins once had accounts of their own, which they now ask for by type: one still declaring
     // one is told where.
-    let own = Manifest::parse(&format!("{HEAD}[[contributes.accounts]]\nid = \"main\"\ntitle = \"Main\"\n")).unwrap();
+    let own = parsed(contributing("accounts", json!({ "id": "main", "title": "Main" })));
     assert_eq!(own.validate(true).unwrap_err().to_string(), "contributes.accounts: isn't a key locallibrary knows");
 }
 
@@ -309,48 +400,56 @@ fn capabilities_read_and_write_as_their_names() {
 
 #[test]
 fn contribution_names_are_names_and_unique() {
-    let twice = "[[contributes.operations]]\nname = \"x\"\ntitle = \"X\"\n[[contributes.operations]]\nname = \"x\"\ntitle = \"Y\"\n";
-    assert_eq!(problem(twice), "contributes.operations[1].name: \"x\" is used twice");
-    let e = problem("[[contributes.commands]]\nname = \"Hi there\"\ntitle = \"T\"\nmode = \"view\"\n");
+    let two = |kind: &str, a: Value, b: Value| problem(json!({ "contributes": { kind: [a, b] } }));
+    let twice = two("operations", json!({ "name": "x", "title": "X" }), json!({ "name": "x", "title": "Y" }));
+    assert_eq!(twice, "contributes.operations[1].name: \"x\" is used twice");
+    let e = problem(contributing("commands", json!({ "name": "Hi there", "title": "T", "mode": "view" })));
     assert!(e.starts_with("contributes.commands[0].name: \"Hi there\" isn't a name"), "{e}");
-    let twice = "[[contributes.exporters]]\nformat = \"nml\"\ntitle = \"A\"\nextension = \"nml\"\n\
-                 [[contributes.exporters]]\nformat = \"nml\"\ntitle = \"B\"\nfolder = true\n";
-    assert_eq!(problem(twice), "contributes.exporters[1].format: \"nml\" is used twice");
-    let twice = "[[contributes.settings]]\nkey = \"k\"\ntitle = \"A\"\ntype = \"string\"\n\
-                 [[contributes.settings]]\nkey = \"k\"\ntitle = \"B\"\ntype = \"string\"\n";
-    assert_eq!(problem(twice), "contributes.settings[1].key: \"k\" is used twice");
-    let twice = "[[contributes.analyzers]]\nname = \"a\"\ntitle = \"A\"\nversion = \"1\"\nfields = { x = \"number\" }\n\
-                 [[contributes.analyzers]]\nname = \"a\"\ntitle = \"B\"\nversion = \"1\"\nfields = { x = \"number\" }\n";
-    assert_eq!(problem(twice), "contributes.analyzers[1].name: \"a\" is used twice");
+    let twice = two(
+        "exporters",
+        json!({ "format": "nml", "title": "A", "extension": "nml" }),
+        json!({ "format": "nml", "title": "B", "folder": true }),
+    );
+    assert_eq!(twice, "contributes.exporters[1].format: \"nml\" is used twice");
+    let twice = two(
+        "settings",
+        json!({ "key": "k", "title": "A", "type": "string" }),
+        json!({ "key": "k", "title": "B", "type": "string" }),
+    );
+    assert_eq!(twice, "contributes.settings[1].key: \"k\" is used twice");
+    let twice = two(
+        "analyzers",
+        json!({ "name": "a", "title": "A", "version": "1", "fields": { "x": "number" } }),
+        json!({ "name": "a", "title": "B", "version": "1", "fields": { "x": "number" } }),
+    );
+    assert_eq!(twice, "contributes.analyzers[1].name: \"a\" is used twice");
 }
 
 #[test]
 fn params_and_options_are_schemas_for_objects() {
-    let e = problem(
-        "[[contributes.commands]]\nname = \"c\"\ntitle = \"C\"\nmode = \"view\"\nparams = { type = \"string\" }\n",
-    );
-    assert_eq!(e, "contributes.commands[0].params: must be a JSON Schema for an object (type = \"object\")");
-    let e = problem("[[contributes.operations]]\nname = \"o\"\ntitle = \"O\"\nparams = { properties = {} }\n");
+    let e = problem(contributing(
+        "commands",
+        json!({ "name": "c", "title": "C", "mode": "view", "params": { "type": "string" } }),
+    ));
+    assert_eq!(e, "contributes.commands[0].params: must be a JSON Schema for an object (\"type\": \"object\")");
+    let e = problem(contributing("operations", json!({ "name": "o", "title": "O", "params": { "properties": {} } })));
     assert!(e.starts_with("contributes.operations[0].params: "), "{e}");
-    let e = problem(
-        "[[contributes.exporters]]\nformat = \"f\"\ntitle = \"F\"\nfolder = true\noptions = { type = \"array\" }\n",
-    );
+    let e = problem(contributing(
+        "exporters",
+        json!({ "format": "f", "title": "F", "folder": true, "options": { "type": "array" } }),
+    ));
     assert!(e.starts_with("contributes.exporters[0].options: "), "{e}");
-    let ok = "[[contributes.operations]]\nname = \"o\"\ntitle = \"O\"\nparams = { type = \"object\" }\n";
+    let ok = contributing("operations", json!({ "name": "o", "title": "O", "params": { "type": "object" } }));
     assert_eq!(problem(ok), "");
 }
 
 #[test]
 fn analyzers_declare_typed_fields() {
-    let e = problem(
-        "[[contributes.analyzers]]\nname = \"a\"\ntitle = \"A\"\nversion = \"1\"\nfields = { bpm = \"float\" }\n",
-    );
+    let e = problem(analyzer_of(json!({ "bpm": "float" })));
     assert!(e.contains("unknown variant `float`"), "{e}");
-    let e = problem("[[contributes.analyzers]]\nname = \"a\"\ntitle = \"A\"\nversion = \"1\"\nfields = {}\n");
+    let e = problem(analyzer_of(json!({})));
     assert_eq!(e, "contributes.analyzers[0].fields: an analyzer needs a field");
-    let e = problem(
-        "[[contributes.analyzers]]\nname = \"a\"\ntitle = \"A\"\nversion = \"1\"\nfields = { BPM = \"number\" }\n",
-    );
+    let e = problem(analyzer_of(json!({ "BPM": "number" })));
     assert!(e.starts_with("contributes.analyzers[0].fields.BPM: isn't a name"), "{e}");
 }
 
@@ -382,57 +481,65 @@ fn field_types_accept_their_values() {
 /// it says it's off to start with.
 #[test]
 fn a_check_runs_with_the_check_and_is_on_unless_it_says() {
-    let m = Manifest::parse(&format!("{HEAD}[[contributes.checks]]\nname = \"c\"\ntitle = \"C\"\n")).unwrap();
+    let m = parsed(contributing("checks", json!({ "name": "c", "title": "C" })));
     assert_eq!(
         m.contributes.checks,
         [Check { name: "c".into(), title: "C".into(), default_on: true, when: vec![When::Check] }]
     );
-    let when = |when: &str| problem(&format!("[[contributes.checks]]\nname = \"c\"\ntitle = \"C\"\nwhen = {when}\n"));
-    assert_eq!(when(r#"["apply", "check"]"#), "");
-    assert_eq!(when("[]"), "contributes.checks[0].when: names no time: check, apply or both");
-    assert!(when(r#"["later"]"#).contains("unknown variant `later`"));
+    let when = |when: Value| problem(contributing("checks", json!({ "name": "c", "title": "C", "when": when })));
+    assert_eq!(when(json!(["apply", "check"])), "");
+    assert_eq!(when(json!([])), "contributes.checks[0].when: names no time: check, apply or both");
+    assert!(when(json!(["later"])).contains("unknown variant `later`"));
 }
 
 /// A provider is given tracks' tags: it's granted reading them, whatever it finds.
 #[test]
 fn a_provider_is_granted_reading_tracks() {
-    let provider = |grants: &str, kind: &str| {
-        problem(&format!(
-            "capabilities = [{grants}]\n[[contributes.providers]]\nname = \"p\"\ntitle = \"P\"\nkind = \"{kind}\"\n"
+    let provider = |capabilities: &[&str], kind: &str| {
+        problem(and(
+            json!({ "capabilities": asking(capabilities) }),
+            contributing("providers", json!({ "name": "p", "title": "P", "kind": kind })),
         ))
     };
-    assert_eq!(provider("\"library:read\", \"net:a.org\"", "artwork"), "");
-    assert_eq!(provider("\"library:read\"", "metadata"), "");
+    assert_eq!(provider(&["library:read", "net:a.org"], "artwork"), "");
+    assert_eq!(provider(&["library:read"], "metadata"), "");
     let said = "contributes.providers[0]: is given tracks' tags, which needs the library:read capability";
-    assert_eq!(provider("\"artwork:read\"", "artwork"), said);
-    assert_eq!(provider("", "metadata"), said);
-    assert!(provider("", "lyrics").contains("unknown variant `lyrics`"));
+    assert_eq!(provider(&["artwork:read"], "artwork"), said);
+    assert_eq!(provider(&[], "metadata"), said);
+    assert!(provider(&[], "lyrics").contains("unknown variant `lyrics`"));
 }
 
-/// An account plugin as locallibrary ships one: Google, with a scope for uploading videos.
-const GOOGLE: &str = r#"
-[[contributes.account_types]]
-type = "google"
-title = "Google"
-authorize_url = "https://accounts.google.com/o/oauth2/v2/auth"
-token_exchange = "https://localnetwork.computer/api/token-exchange/google"
-client_id = "local-network.apps.googleusercontent.com"
-revoke_url = "https://oauth2.googleapis.com/revoke"
-always = ["openid", "email"]
-whoami = { url = "https://openidconnect.googleapis.com/v1/userinfo", subject = "/sub", name = "/email" }
-one_account = { login_hint = "{subject}" }
-another_account = { prompt = "select_account" }
-params = { access_type = "offline" }
+/// An account type as a manifest has it: Google, with a scope for uploading videos, traded at
+/// Local Network's token exchange.
+fn google_type() -> Value {
+    json!({
+        "type": "google",
+        "title": "Google",
+        "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth",
+        "token_exchange": "https://localnetwork.computer/api/token-exchange/google",
+        "client_id": "local-network.apps.googleusercontent.com",
+        "revoke_url": "https://oauth2.googleapis.com/revoke",
+        "always": ["openid", "email"],
+        "whoami": { "url": "https://openidconnect.googleapis.com/v1/userinfo", "subject": "/sub", "name": "/email" },
+        "one_account": { "login_hint": "{subject}" },
+        "another_account": { "prompt": "select_account" },
+        "params": { "access_type": "offline" },
+        "scopes": { "youtube-upload": {
+            "title": "upload videos to YouTube",
+            "asks": ["https://www.googleapis.com/auth/youtube.upload"],
+            "requests": [{ "method": "POST", "url": "https://www.googleapis.com/upload/youtube/v3/videos*" }],
+        } },
+    })
+}
 
-[contributes.account_types.scopes.youtube-upload]
-title = "upload videos to YouTube"
-asks = ["https://www.googleapis.com/auth/youtube.upload"]
-requests = [{ method = "POST", url = "https://www.googleapis.com/upload/youtube/v3/videos*" }]
-"#;
+/// An account plugin providing [`google_type`].
+fn google() -> Manifest {
+    parsed(contributing("account_types", google_type()))
+}
 
-/// What's wrong with [`GOOGLE`] once `change` has been made to it, for a built-in plugin.
+/// What's wrong with [`google`] once `change` has been made to it, for a built-in plugin.
 fn google_with(change: impl FnOnce(&mut Manifest)) -> String {
-    let mut m = Manifest::parse(&format!("{HEAD}{GOOGLE}")).unwrap();
+    let mut m = google();
     change(&mut m);
     problem_with(&m, true)
 }
@@ -441,7 +548,7 @@ fn google_with(change: impl FnOnce(&mut Manifest)) -> String {
 /// exchange only when locallibrary ships it.
 #[test]
 fn an_account_plugin_provides_one_account_type_and_nothing_else() {
-    let m = Manifest::parse(&format!("{HEAD}{GOOGLE}")).unwrap();
+    let m = google();
     m.validate(true).unwrap();
     assert!(m.is_account_plugin());
     assert!(!Manifest::parse(ECHO).unwrap().is_account_plugin());
@@ -468,15 +575,16 @@ fn an_account_plugin_provides_one_account_type_and_nothing_else() {
         "{at}: makes an account plugin, which has nothing else: no capabilities, accounts, net limits or other \
          contributions"
     );
-    assert_eq!(google_with(|m| m.capabilities.push(Capability::Net("googleapis.com".into()))), alone);
+    let net = CapabilityNeed { capability: Capability::Net("googleapis.com".into()), reason: "R".into() };
+    assert_eq!(google_with(|m| m.capabilities = [net].into_iter().collect()), alone);
     let need = AccountNeed {
         name: "google".into(),
         scopes: vec!["youtube-upload".into()],
-        why: "To upload".into(),
+        reason: "To upload".into(),
         optional: Vec::new(),
     };
     assert_eq!(google_with(|m| m.accounts.push(need)), alone);
-    let limit = NetLimit { host: "googleapis.com".into(), per_second: 1.0 };
+    let limit = NetLimit { host: "googleapis.com".into(), per_second: 1.0, reason: "R".into() };
     assert_eq!(google_with(|m| m.net.push(limit)), alone);
     for kind in CONTRIBUTIONS {
         assert_eq!(google_with(|m| add(&mut m.contributes, kind, 1)), alone, "{kind}");
@@ -577,56 +685,66 @@ fn an_account_type_trades_tokens_at_its_token_endpoint_or_local_networks_exchang
 /// names one a program may listen on.
 #[test]
 fn an_account_type_says_where_its_token_goes_and_where_the_browser_comes_back() {
-    let google = |rest: &str| {
-        let manifest = GOOGLE.replacen("type = \"google\"\n", &format!("type = \"google\"\n{rest}"), 1);
-        Manifest::parse(&format!("{HEAD}{manifest}")).and_then(|m| {
+    let google = |rest: Value| {
+        let m = Manifest::parse(&with(contributing("account_types", and(google_type(), rest))).to_string());
+        m.and_then(|m| {
             m.validate(true)?;
             let google = &m.contributes.account_types[0];
             Ok((google.token.clone(), google.redirect_port))
         })
     };
     let bearer = TokenPlace::Scheme("Bearer".into());
-    assert_eq!(google("").unwrap(), (bearer.clone(), None));
-    assert_eq!(google("token = { scheme = \"Bearer\" }\n").unwrap(), (bearer, None));
-    let oauth = google("token = { scheme = \"OAuth\" }\nredirect_port = 8765\n").unwrap();
+    assert_eq!(google(json!({})).unwrap(), (bearer.clone(), None));
+    assert_eq!(google(json!({ "token": { "scheme": "Bearer" } })).unwrap(), (bearer, None));
+    let oauth = google(json!({ "token": { "scheme": "OAuth" }, "redirect_port": 8765 })).unwrap();
     assert_eq!(oauth, (TokenPlace::Scheme("OAuth".into()), Some(8765)));
-    let query = google("token = { query = \"access_token\" }\n").unwrap();
+    let query = google(json!({ "token": { "query": "access_token" } })).unwrap();
     assert_eq!(query, (TokenPlace::Query("access_token".into()), None));
-    let said = |rest: &str| google(rest).unwrap_err().to_string();
+    let said = |rest: Value| google(rest).unwrap_err().to_string();
     let at = "contributes.account_types[0]";
     assert_eq!(
-        said("token = { scheme = \"Bearer token\" }\n"),
+        said(json!({ "token": { "scheme": "Bearer token" } })),
         format!("{at}.token.scheme: \"Bearer token\" isn't a scheme: one word, like Bearer or OAuth")
     );
     assert_eq!(
-        said("token = { query = \"a=b\" }\n"),
+        said(json!({ "token": { "query": "a=b" } })),
         format!("{at}.token.query: \"a=b\" isn't a query parameter's name: letters, digits, -, ., _ and ~")
     );
-    assert!(said("token = { scheme = \"OAuth\", query = \"access_token\" }\n").contains("token"));
-    assert!(said("token = { header = \"X-Token\" }\n").contains("unknown variant `header`"));
-    assert!(said("token = \"OAuth\"\n").contains("token"));
-    assert_eq!(said("redirect_port = 80\n"), format!("{at}.redirect_port: is 1024 or more: 80 is a system service's"));
-    assert!(said("redirect_port = 70000\n").contains("redirect_port"));
+    assert!(said(json!({ "token": { "scheme": "OAuth", "query": "access_token" } })).contains("token"));
+    assert!(said(json!({ "token": { "header": "X-Token" } })).contains("unknown variant `header`"));
+    assert!(said(json!({ "token": "OAuth" })).contains("token"));
+    assert_eq!(
+        said(json!({ "redirect_port": 80 })),
+        format!("{at}.redirect_port: is 1024 or more: 80 is a system service's")
+    );
+    assert!(said(json!({ "redirect_port": 70000 })).contains("redirect_port"));
 }
 
-/// An account plugin for the Internet Archive's S3 API, signed in to with a pair of keys.
-const ARCHIVE: &str = r#"
-[[contributes.account_types]]
-type = "archive"
-title = "Internet Archive"
-kind = "keys"
-keys_url = "https://archive.org/account/s3.php"
-keys = { access = { title = "S3 access key" }, secret = { title = "S3 secret key" } }
-authorization = "LOW {access}:{secret}"
+/// An account type for the Internet Archive's S3 API, signed in to with a pair of keys.
+fn archive_type() -> Value {
+    json!({
+        "type": "archive",
+        "title": "Internet Archive",
+        "kind": "keys",
+        "keys_url": "https://archive.org/account/s3.php",
+        "keys": { "access": { "title": "S3 access key" }, "secret": { "title": "S3 secret key" } },
+        "authorization": "LOW {access}:{secret}",
+        "scopes": { "upload": {
+            "title": "upload items to the Internet Archive",
+            "requests": [{ "method": "PUT", "url": "https://s3.us.archive.org/*" }],
+        } },
+    })
+}
 
-[contributes.account_types.scopes.upload]
-title = "upload items to the Internet Archive"
-requests = [{ method = "PUT", url = "https://s3.us.archive.org/*" }]
-"#;
+/// An account plugin providing [`archive_type`].
+fn archive() -> Manifest {
+    parsed(contributing("account_types", archive_type()))
+}
 
-/// What's wrong with [`ARCHIVE`] once `change` has been made to it, for a third-party plugin.
+/// What's wrong with [`archive`] once `change` has been made to its account type, for a third-party
+/// plugin.
 fn archive_with(change: impl FnOnce(&mut AccountType)) -> String {
-    let mut m = Manifest::parse(&format!("{HEAD}{ARCHIVE}")).unwrap();
+    let mut m = archive();
     change(&mut m.contributes.account_types[0]);
     problem_with(&m, false)
 }
@@ -638,7 +756,7 @@ fn archive_with(change: impl FnOnce(&mut AccountType)) -> String {
 /// it has one, is at a host its scopes' requests go to.
 #[test]
 fn a_keys_account_type_names_its_keys_and_the_header_they_make() {
-    let m = Manifest::parse(&format!("{HEAD}{ARCHIVE}")).unwrap();
+    let m = archive();
     m.validate(false).unwrap();
     assert!(m.is_account_plugin());
     let archive = &m.contributes.account_types[0];
@@ -650,7 +768,7 @@ fn a_keys_account_type_names_its_keys_and_the_header_they_make() {
         (place.header.clone(), place.query.clone(), place.filled(key)),
         (header.clone(), None, "LOW AK:SK".into())
     );
-    let google = Manifest::parse(&format!("{HEAD}{GOOGLE}")).unwrap().contributes.account_types[0].clone();
+    let google = google().contributes.account_types[0].clone();
     let token = |place: TokenPlace| {
         let p = AccountType { token: place, ..google.clone() }.place();
         (p.header.clone(), p.query.clone(), p.filled(|_| "t"))
@@ -664,7 +782,7 @@ fn a_keys_account_type_names_its_keys_and_the_header_they_make() {
     assert_eq!(archive_with(|x| x.client_id = Some("x".into())), format!("{at}.client_id: {browser}"));
     assert_eq!(archive_with(|x| x.token = TokenPlace::Scheme("OAuth".into())), format!("{at}.token: {browser}"));
     assert_eq!(archive_with(|x| x.token = TokenPlace::default()), "");
-    let keyed = "is for an account type signed in to with keys (kind = \"keys\")";
+    let keyed = "is for an account type signed in to with keys (\"kind\": \"keys\")";
     let keys_url = google_with(|m| m.contributes.account_types[0].keys_url = Some("https://a.example/".into()));
     assert_eq!(keys_url, format!("{at}.keys_url: {keyed}"));
     let authorization = google_with(|m| m.contributes.account_types[0].authorization = Some("LOW {token}".into()));
@@ -676,9 +794,10 @@ fn a_keys_account_type_names_its_keys_and_the_header_they_make() {
     assert_eq!(archive_with(|x| x.keys_url = None), format!("{at}.keys_url: is missing"));
     assert_eq!(archive_with(|x| x.authorization = None), format!("{at}.authorization: is missing"));
     // Keys can't be put in the query: a type saying so says nothing about the header.
-    let query = ARCHIVE
-        .replace("authorization = \"LOW {access}:{secret}\"", "goes = [{ query = \"k\", value = \"{access}\" }]");
-    let m = Manifest::parse(&format!("{HEAD}{query}")).unwrap();
+    let mut query = archive_type();
+    query.as_object_mut().unwrap().remove("authorization");
+    query["goes"] = json!([{ "query": "k", "value": "{access}" }]);
+    let m = parsed(contributing("account_types", query));
     assert_eq!(problem_with(&m, false), format!("{at}.authorization: is missing"));
     for (value, why) in [
         ("LOW {access}:{secret}\n", "isn't printable ASCII"),
@@ -705,7 +824,8 @@ fn a_keys_account_type_names_its_keys_and_the_header_they_make() {
         whoami("https://archive.org/whoami"),
         format!("{at}.whoami.url: archive.org isn't a host its scopes' requests go to: it's sent the keys")
     );
-    let kind = Manifest::parse(&format!("{HEAD}{}", ARCHIVE.replace("\"keys\"", "\"password\""))).unwrap_err();
+    let password = with(contributing("account_types", and(archive_type(), json!({ "kind": "password" }))));
+    let kind = Manifest::parse(&password.to_string()).unwrap_err();
     assert!(kind.to_string().contains("unknown variant `password`"), "{kind}");
 }
 
@@ -857,109 +977,113 @@ fn a_scope_covers_the_requests_it_names_and_no_others() {
 /// A library source reads files in the folders the user grants it: it's granted that.
 #[test]
 fn a_source_is_granted_reading_folders() {
-    let source = |grants: &str| {
-        problem(&format!("capabilities = [{grants}]\n[[contributes.sources]]\nname = \"s\"\ntitle = \"S\"\n"))
+    let source = |capabilities: &[&str]| {
+        problem(and(
+            json!({ "capabilities": asking(capabilities) }),
+            contributing("sources", json!({ "name": "s", "title": "S" })),
+        ))
     };
-    assert_eq!(source("\"fs:read\""), "");
+    assert_eq!(source(&["fs:read"]), "");
     let said = "contributes.sources[0]: reads files in the folders it's granted, which needs the fs:read capability";
-    assert_eq!(source("\"library:read\""), said);
-    assert_eq!(source(""), said);
+    assert_eq!(source(&["library:read"]), said);
+    assert_eq!(source(&[]), said);
     assert_eq!("fs:read".parse::<Capability>().unwrap(), Capability::FsRead);
     assert_eq!(Capability::FsRead.to_string(), "fs:read");
 }
 
 #[test]
 fn exporters_write_a_file_or_a_folder() {
-    let both = "[[contributes.exporters]]\nformat = \"f\"\ntitle = \"F\"\nextension = \"x\"\nfolder = true\n";
-    assert_eq!(problem(both), "contributes.exporters[0]: an exporter has either an extension or folder = true");
-    let neither = "[[contributes.exporters]]\nformat = \"f\"\ntitle = \"F\"\n";
-    assert_eq!(problem(neither), "contributes.exporters[0]: an exporter has either an extension or folder = true");
+    let both = contributing("exporters", json!({ "format": "f", "title": "F", "extension": "x", "folder": true }));
+    assert_eq!(problem(both), "contributes.exporters[0]: an exporter has either an extension or \"folder\": true");
+    let neither = contributing("exporters", json!({ "format": "f", "title": "F" }));
+    assert_eq!(problem(neither), "contributes.exporters[0]: an exporter has either an extension or \"folder\": true");
 }
 
 #[test]
 fn an_exporter_of_sets_or_mixes_reads_sets() {
-    // `source` as TOML has it: one name, or a list.
-    let exporter = |source: &str, grants: &str| {
-        problem(&format!(
-            "capabilities = [{grants}]\n[[contributes.exporters]]\nformat = \"f\"\ntitle = \"F\"\nfolder = true\n\
-             source = {source}\n"
+    // `source`: one name, or a list.
+    let exporter = |source: Value, capabilities: &[&str]| {
+        problem(and(
+            json!({ "capabilities": asking(capabilities) }),
+            contributing("exporters", json!({ "format": "f", "title": "F", "folder": true, "source": source })),
         ))
     };
-    assert_eq!(exporter("\"drive\"", ""), "");
-    assert_eq!(exporter("\"set\"", "\"sets:read\""), "");
-    assert_eq!(exporter("[\"drive\", \"set\", \"mix\"]", "\"sets:read\""), "");
-    assert_eq!(exporter("[\"drive\"]", ""), "");
-    let m =
-        Manifest::parse(&format!("{HEAD}[[contributes.exporters]]\nformat = \"f\"\ntitle = \"F\"\nfolder = true\n"));
-    assert_eq!(m.unwrap().contributes.exporters[0].sources(), [ExportFrom::Drive], "unless it says");
+    assert_eq!(exporter(json!("drive"), &[]), "");
+    assert_eq!(exporter(json!("set"), &["sets:read"]), "");
+    assert_eq!(exporter(json!(["drive", "set", "mix"]), &["sets:read"]), "");
+    assert_eq!(exporter(json!(["drive"]), &[]), "");
+    let m = parsed(contributing("exporters", json!({ "format": "f", "title": "F", "folder": true })));
+    assert_eq!(m.contributes.exporters[0].sources(), [ExportFrom::Drive], "unless it says");
     let said =
         |what: &str| format!("contributes.exporters[0].source: reads {what}s, which needs the sets:read capability");
-    assert_eq!(exporter("\"set\"", ""), said("set"));
-    assert_eq!(exporter("\"mix\"", "\"library:read\""), said("mix"));
-    assert_eq!(exporter("[\"drive\", \"mix\"]", ""), said("mix"));
+    assert_eq!(exporter(json!("set"), &[]), said("set"));
+    assert_eq!(exporter(json!("mix"), &["library:read"]), said("mix"));
+    assert_eq!(exporter(json!(["drive", "mix"]), &[]), said("mix"));
     let wrong = |why: &str| format!("contributes.exporters[0].source: {why}");
-    assert_eq!(exporter("[]", ""), wrong("an exporter writes out a drive, a set or a mix"));
-    assert_eq!(exporter("[\"set\", \"drive\", \"set\"]", "\"sets:read\""), wrong("set is listed twice"));
-    assert!(!exporter("\"playlist\"", "").is_empty());
-    assert!(!exporter("[\"drive\", \"playlist\"]", "").is_empty());
+    assert_eq!(exporter(json!([]), &[]), wrong("an exporter writes out a drive, a set or a mix"));
+    assert_eq!(exporter(json!(["set", "drive", "set"]), &["sets:read"]), wrong("set is listed twice"));
+    assert!(!exporter(json!("playlist"), &[]).is_empty());
+    assert!(!exporter(json!(["drive", "playlist"]), &[]).is_empty());
 }
 
 #[test]
 fn an_importer_says_what_it_provides() {
-    let importer = |rest: &str| problem(&format!("[[contributes.importers]]\nformat = \"f\"\ntitle = \"F\"\n{rest}\n"));
-    assert_eq!(importer("extension = \"nml\"\nprovides = [\"fields\", \"cues\", \"tags\", \"sessions\"]"), "");
+    let importer = |rest: Value| problem(contributing("importers", and(json!({ "format": "f", "title": "F" }), rest)));
+    assert_eq!(importer(json!({ "extension": "nml", "provides": ["fields", "cues", "tags", "sessions"] })), "");
     assert_eq!(
-        importer("provides = []"),
+        importer(json!({ "provides": [] })),
         "contributes.importers[0].provides: names nothing: fields, cues, tags or sessions"
     );
-    assert_eq!(importer("provides = [\"cues\", \"cues\"]"), "contributes.importers[0].provides: cues is there twice");
-    assert!(importer("provides = [\"lyrics\"]").contains("unknown variant `lyrics`"));
-    assert!(importer("").contains("missing field `provides`"));
+    assert_eq!(
+        importer(json!({ "provides": ["cues", "cues"] })),
+        "contributes.importers[0].provides: cues is there twice"
+    );
+    assert!(importer(json!({ "provides": ["lyrics"] })).contains("unknown variant `lyrics`"));
+    assert!(importer(json!({})).contains("missing field `provides`"));
 }
 
 #[test]
 fn settings_have_known_types_and_fitting_defaults() {
-    let setting = |rest: &str| format!("[[contributes.settings]]\nkey = \"s\"\ntitle = \"S\"\n{rest}\n");
-    assert!(problem(&setting("type = \"color\"")).contains("unknown variant `color`"));
+    let setting = |rest: Value| problem(contributing("settings", and(json!({ "key": "s", "title": "S" }), rest)));
+    assert!(setting(json!({ "type": "color" })).contains("unknown variant `color`"));
     let fine = [
-        "type = \"string\"\ndefault = \"x\"",
-        "type = \"number\"\ndefault = 2.5",
-        "type = \"boolean\"\ndefault = false",
-        "type = \"file\"",
-        "type = \"directory\"\ndefault = \"/tmp\"",
-        "type = \"secret\"",
-        "type = \"enum\"\nchoices = [\"a\", \"b\"]\ndefault = \"b\"",
+        json!({ "type": "string", "default": "x" }),
+        json!({ "type": "number", "default": 2.5 }),
+        json!({ "type": "boolean", "default": false }),
+        json!({ "type": "file" }),
+        json!({ "type": "directory", "default": "/tmp" }),
+        json!({ "type": "secret" }),
+        json!({ "type": "enum", "choices": ["a", "b"], "default": "b" }),
     ];
     for rest in fine {
-        assert_eq!(problem(&setting(rest)), "", "{rest}");
+        assert_eq!(setting(rest.clone()), "", "{rest}");
     }
     let choices = "contributes.settings[0].choices: an enum setting has choices, and only an enum";
-    assert_eq!(problem(&setting("type = \"enum\"")), choices);
-    assert_eq!(problem(&setting("type = \"string\"\nchoices = [\"a\"]")), choices);
+    assert_eq!(setting(json!({ "type": "enum" })), choices);
+    assert_eq!(setting(json!({ "type": "string", "choices": ["a"] })), choices);
     let default = "contributes.settings[0].default: doesn't fit the setting's type (and a secret has none)";
     for rest in [
-        "type = \"enum\"\nchoices = [\"a\"]\ndefault = \"c\"",
-        "type = \"number\"\ndefault = \"2\"",
-        "type = \"boolean\"\ndefault = 1",
-        "type = \"secret\"\ndefault = \"hunter2\"",
+        json!({ "type": "enum", "choices": ["a"], "default": "c" }),
+        json!({ "type": "number", "default": "2" }),
+        json!({ "type": "boolean", "default": 1 }),
+        json!({ "type": "secret", "default": "hunter2" }),
     ] {
-        assert_eq!(problem(&setting(rest)), default, "{rest}");
+        assert_eq!(setting(rest.clone()), default, "{rest}");
     }
 }
 
 #[test]
 fn names_and_titles_arent_empty() {
-    let m = Manifest::parse(&HEAD.replace("name = \"Demo\"", "name = \" \"")).unwrap();
-    assert_eq!(m.validate(false).unwrap_err().to_string(), "name: is empty");
+    assert_eq!(problem(json!({ "name": " " })), "name: is empty");
     for (kind, rest) in [
-        ("commands", "name = \"c\"\nmode = \"view\""),
-        ("operations", "name = \"o\""),
-        ("analyzers", "name = \"a\"\nversion = \"1\"\nfields = { x = \"number\" }"),
-        ("exporters", "format = \"f\"\nfolder = true"),
-        ("sources", "name = \"s\""),
-        ("settings", "key = \"s\"\ntype = \"string\""),
+        ("commands", json!({ "name": "c", "mode": "view" })),
+        ("operations", json!({ "name": "o" })),
+        ("analyzers", json!({ "name": "a", "version": "1", "fields": { "x": "number" } })),
+        ("exporters", json!({ "format": "f", "folder": true })),
+        ("sources", json!({ "name": "s" })),
+        ("settings", json!({ "key": "s", "type": "string" })),
     ] {
-        let e = problem(&format!("[[contributes.{kind}]]\ntitle = \"\"\n{rest}\n"));
+        let e = problem(contributing(kind, and(json!({ "title": "" }), rest)));
         assert_eq!(e, format!("contributes.{kind}[0].title: is empty"));
     }
 }
@@ -982,36 +1106,42 @@ fn a_net_grant_reaches_its_host_or_those_below_its_domain() {
     let one = Capability::Net("MusicBrainz.org".into());
     assert!(one.reaches("musicbrainz.org") && !one.reaches("beta.musicbrainz.org"));
     assert!(!Capability::LibraryRead.reaches("musicbrainz.org"));
-    assert_eq!(problem("capabilities = [\"net:*.archive.org\", \"net:archive.org\"]"), "");
-    assert!(problem("capabilities = [\"net:*.\"]").contains("names no host"));
-    assert!(problem("capabilities = [\"net:a.*.org\"]").contains("names no host"));
+    assert_eq!(problem(json!({ "capabilities": asking(&["net:*.archive.org", "net:archive.org"]) })), "");
+    assert!(problem(json!({ "capabilities": asking(&["net:*."]) })).contains("names no host"));
+    assert!(problem(json!({ "capabilities": asking(&["net:a.*.org"]) })).contains("names no host"));
 }
 
-/// A `[[net]]` limit is for one of the plugin's `net:` hosts, as it's written, once, at a rate
-/// the host can keep.
+/// A `net` limit is for one of the plugin's `net:` hosts, as it's written, once, at a rate the
+/// host can keep, saying why.
 #[test]
 fn a_net_limit_is_for_a_host_the_plugin_talks_to() {
-    let limited =
-        |limits: &str| problem(&format!("capabilities = [\"net:musicbrainz.org\", \"net:*.archive.org\"]\n{limits}"));
-    let one = |host: &str, rate: &str| format!("[[net]]\nhost = \"{host}\"\nper_second = {rate}\n");
-    assert_eq!(limited(&one("musicbrainz.org", "1")), "");
-    assert_eq!(limited(&format!("{}{}", one("*.archive.org", "0.5"), one("musicbrainz.org", "1"))), "");
-    assert_eq!(limited(&one("archive.org", "1")), "net[0].host: net:archive.org isn't one of its capabilities");
-    let twice = format!("{}{}", one("musicbrainz.org", "1"), one("musicbrainz.org", "2"));
-    assert_eq!(limited(&twice), "net[1].host: \"musicbrainz.org\" is limited twice");
+    let limited = |limits: Vec<Value>| {
+        problem(json!({ "capabilities": asking(&["net:musicbrainz.org", "net:*.archive.org"]), "net": limits }))
+    };
+    let one = |host: &str, rate: f64| json!({ "host": host, "per_second": rate, "reason": "Its rule." });
+    assert_eq!(limited(vec![one("musicbrainz.org", 1.0)]), "");
+    assert_eq!(limited(vec![one("*.archive.org", 0.5), one("musicbrainz.org", 1.0)]), "");
+    assert_eq!(limited(vec![one("archive.org", 1.0)]), "net[0].host: net:archive.org isn't one of its capabilities");
+    let twice = vec![one("musicbrainz.org", 1.0), one("musicbrainz.org", 2.0)];
+    assert_eq!(limited(twice), "net[1].host: \"musicbrainz.org\" is limited twice");
     let rate = "net[0].per_second: is how many requests a second, at least 1/3600";
-    assert_eq!(limited(&one("musicbrainz.org", "0")), rate);
-    assert_eq!(limited(&one("musicbrainz.org", "0.0002")), rate);
-    let m = Manifest::parse(&format!("{HEAD}{}", one("musicbrainz.org", "1"))).unwrap();
-    assert_eq!(m.net, [NetLimit { host: "musicbrainz.org".into(), per_second: 1.0 }]);
+    assert_eq!(limited(vec![one("musicbrainz.org", 0.0)]), rate);
+    assert_eq!(limited(vec![one("musicbrainz.org", 0.0002)]), rate);
+    let m = parsed(json!({ "net": [one("musicbrainz.org", 1.0)] }));
+    assert_eq!(m.net, [NetLimit { host: "musicbrainz.org".into(), per_second: 1.0, reason: "Its rule.".into() }]);
 }
 
 /// A manifest's Lexicon for `nsid`, a record type of a title.
-fn record_lexicon(nsid: &str) -> String {
-    format!(
-        "[[lexicons]]\nlexicon = 1\nid = \"{nsid}\"\n[lexicons.defs.main]\ntype = \"record\"\nkey = \"tid\"\n\
-         [lexicons.defs.main.record]\ntype = \"object\"\nproperties = {{ title = {{ type = \"string\" }} }}\n"
-    )
+fn record_lexicon(nsid: &str) -> Value {
+    json!({
+        "lexicon": 1,
+        "id": nsid,
+        "defs": { "main": {
+            "type": "record",
+            "key": "tid",
+            "record": { "type": "object", "properties": { "title": { "type": "string" } } },
+        } },
+    })
 }
 
 /// `atmosphere:write:<nsid>` names one record type, an NSID with its authority in lowercase, and
@@ -1043,8 +1173,10 @@ fn an_atmosphere_write_names_one_record_type() {
         let e = s.parse::<Capability>().unwrap_err();
         assert!(e.starts_with(&format!("{s:?} names no record type: atmosphere:write:<nsid>")), "{e}");
     }
-    assert!(problem("capabilities = [\"atmosphere:write:fm.plyr.*\"]").contains("names no record type"));
-    assert!(problem("capabilities = [\"atmosphere:fm.plyr.track\"]").contains("unknown capability"));
+    assert!(
+        problem(json!({ "capabilities": asking(&["atmosphere:write:fm.plyr.*"]) })).contains("names no record type")
+    );
+    assert!(problem(json!({ "capabilities": asking(&["atmosphere:fm.plyr.track"]) })).contains("unknown capability"));
 }
 
 /// A plugin writes Local Network's records only when locallibrary ships it, with locallibrary's
@@ -1052,30 +1184,33 @@ fn an_atmosphere_write_names_one_record_type() {
 /// whose main definition is a record.
 #[test]
 fn an_atmosphere_write_is_of_a_record_type_with_a_lexicon() {
-    let writing = |nsid: &str, lexicons: &str, built_in: bool| {
-        let toml = format!("{HEAD}capabilities = [\"library:read\", \"atmosphere:write:{nsid}\"]\n{lexicons}");
-        Manifest::parse(&toml).unwrap().validate(built_in).err().map(|e| e.to_string()).unwrap_or_default()
+    let writing = |nsid: &str, lexicons: Vec<Value>, built_in: bool| {
+        let write = format!("atmosphere:write:{nsid}");
+        let capabilities = asking(&["library:read", write.as_str()]);
+        let m = parsed(json!({ "capabilities": capabilities, "lexicons": lexicons }));
+        m.validate(built_in).err().map(|e| e.to_string()).unwrap_or_default()
     };
     let own = "computer.localnetwork.dj.recording";
-    assert_eq!(writing(own, "", true), "");
+    assert_eq!(writing(own, vec![], true), "");
     assert_eq!(
-        writing(own, "", false),
+        writing(own, vec![], false),
         "capabilities[1]: only plugins locallibrary ships write Local Network's records"
     );
     let schema = "com.atproto.lexicon.schema";
     for built_in in [true, false] {
-        let e = writing(schema, &record_lexicon(schema), built_in);
+        let e = writing(schema, vec![record_lexicon(schema)], built_in);
         assert_eq!(e, "capabilities[1]: the AT Protocol's own records aren't a plugin's to write");
     }
     let track = "fm.plyr.track";
-    assert_eq!(writing(track, &record_lexicon(track), false), "");
+    assert_eq!(writing(track, vec![record_lexicon(track)], false), "");
     let lacks = "capabilities[1]: atmosphere:write:fm.plyr.track needs its record type's Lexicon in lexicons";
-    assert_eq!(writing(track, "", false), lacks);
-    assert_eq!(writing(track, "", true), lacks);
-    assert_eq!(writing(track, &record_lexicon("fm.plyr.album"), false), lacks);
-    let not_a_record = record_lexicon(track).replace("type = \"record\"", "type = \"object\"");
-    assert_eq!(writing(track, &not_a_record, false), lacks);
-    let m = Manifest::parse(&format!("{HEAD}{}", record_lexicon(track))).unwrap();
+    assert_eq!(writing(track, vec![], false), lacks);
+    assert_eq!(writing(track, vec![], true), lacks);
+    assert_eq!(writing(track, vec![record_lexicon("fm.plyr.album")], false), lacks);
+    let mut not_a_record = record_lexicon(track);
+    not_a_record["defs"]["main"]["type"] = "object".into();
+    assert_eq!(writing(track, vec![not_a_record], false), lacks);
+    let m = parsed(json!({ "lexicons": [record_lexicon(track)] }));
     assert_eq!(m.lexicon(track).unwrap()["defs"]["main"]["key"], "tid");
     assert!(m.lexicon("fm.plyr.album").is_none());
     let back: Manifest = serde_json::from_value(serde_json::to_value(&m).unwrap()).unwrap();
@@ -1086,14 +1221,17 @@ fn an_atmosphere_write_is_of_a_record_type_with_a_lexicon() {
 #[test]
 fn lexicons_are_lexicon_documents_each_once() {
     let track = record_lexicon("fm.plyr.track");
-    assert_eq!(problem(&track), "");
-    let not_one = "lexicons[0]: isn't a Lexicon document: lexicon = 1, an id and defs";
-    assert_eq!(problem(&track.replace("lexicon = 1", "lexicon = 2")), not_one);
-    assert_eq!(problem("[[lexicons]]\nlexicon = 1\nid = \"fm.plyr.track\"\n"), not_one);
-    assert_eq!(problem("lexicons = [\"fm.plyr.track\"]\n"), not_one);
-    let e = problem(&track.replace("fm.plyr.track", "fm.plyr.*"));
+    assert_eq!(problem(json!({ "lexicons": [track] })), "");
+    let not_one = "lexicons[0]: isn't a Lexicon document: \"lexicon\": 1, an id and defs";
+    assert_eq!(problem(json!({ "lexicons": [and(track.clone(), json!({ "lexicon": 2 }))] })), not_one);
+    assert_eq!(problem(json!({ "lexicons": [{ "lexicon": 1, "id": "fm.plyr.track" }] })), not_one);
+    assert_eq!(problem(json!({ "lexicons": ["fm.plyr.track"] })), not_one);
+    let e = problem(json!({ "lexicons": [and(track.clone(), json!({ "id": "fm.plyr.*" }))] }));
     assert_eq!(e, "lexicons[0].id: \"fm.plyr.*\" isn't an NSID, like \"fm.plyr.track\"");
-    assert_eq!(problem(&format!("{track}{track}")), "lexicons[1].id: \"fm.plyr.track\" is there twice");
+    assert_eq!(
+        problem(json!({ "lexicons": [track.clone(), track] })),
+        "lexicons[1].id: \"fm.plyr.track\" is there twice"
+    );
 }
 
 /// For any string, `atmosphere:write:` and it is a capability exactly when it's an NSID as the AT
@@ -1133,20 +1271,19 @@ fn prop_an_atmosphere_write_names_an_nsid_and_nothing_else(tc: TestCase) {
 
 #[test]
 fn a_capability_is_granted_once() {
-    let e = problem("capabilities = [\"library:read\", \"net:a.org\", \"net:a.org\"]");
+    let e = problem(json!({ "capabilities": asking(&["library:read", "net:a.org", "net:a.org"]) }));
     assert_eq!(e, "capabilities[2]: net:a.org is there twice");
-    assert_eq!(problem("capabilities = [\"library:read\", \"net:a.org\", \"net:b.org\"]"), "");
+    assert_eq!(problem(json!({ "capabilities": asking(&["library:read", "net:a.org", "net:b.org"]) })), "");
 }
 
 #[test]
 fn an_exporters_extension_is_plain() {
-    let exporter =
-        |ext: &str| format!("[[contributes.exporters]]\nformat = \"f\"\ntitle = \"F\"\nextension = {ext:?}\n");
+    let exporter = |ext: &str| contributing("exporters", json!({ "format": "f", "title": "F", "extension": ext }));
     for ext in ["nml", "m3u8", "xml"] {
-        assert_eq!(problem(&exporter(ext)), "", "{ext}");
+        assert_eq!(problem(exporter(ext)), "", "{ext}");
     }
     for ext in [".nml", "tar.gz", "a/b", "NML", "", "abcdefghijklmnopq"] {
-        let e = problem(&exporter(ext));
+        let e = problem(exporter(ext));
         assert!(e.starts_with("contributes.exporters[0].extension: "), "{ext}: {e}");
     }
 }
@@ -1154,24 +1291,25 @@ fn an_exporters_extension_is_plain() {
 /// Fields become columns, so two analyzers can't both fill one.
 #[test]
 fn field_names_are_unique_across_analyzers() {
-    let two = "[[contributes.analyzers]]\nname = \"a\"\ntitle = \"A\"\nversion = \"1\"\nfields = { bpm = \"number\" }\n\
-               [[contributes.analyzers]]\nname = \"b\"\ntitle = \"B\"\nversion = \"1\"\nfields = { key = \"string\", bpm = \"number\" }\n";
+    let two = json!({ "contributes": { "analyzers": [
+        { "name": "a", "title": "A", "version": "1", "fields": { "bpm": "number" } },
+        { "name": "b", "title": "B", "version": "1", "fields": { "key": "string", "bpm": "number" } },
+    ] } });
     assert_eq!(problem(two), "contributes.analyzers[1].fields.bpm: another analyzer has this field");
 }
 
 #[test]
 fn schemas_must_compile() {
-    let e = problem(
-        "[[contributes.operations]]\nname = \"o\"\ntitle = \"O\"\nparams = { type = \"object\", properties = 5 }\n",
-    );
+    let e = problem(operation_params(json!(5)));
     assert!(e.starts_with("contributes.operations[0].params: isn't a valid JSON Schema: "), "{e}");
 }
 
 #[test]
 fn an_enum_settings_choices_are_unique() {
-    let e = problem(
-        "[[contributes.settings]]\nkey = \"s\"\ntitle = \"S\"\ntype = \"enum\"\nchoices = [\"a\", \"b\", \"a\"]\n",
-    );
+    let e = problem(contributing(
+        "settings",
+        json!({ "key": "s", "title": "S", "type": "enum", "choices": ["a", "b", "a"] }),
+    ));
     assert_eq!(e, "contributes.settings[0].choices: \"a\" is there twice");
 }
 
@@ -1193,9 +1331,11 @@ fn params_are_checked_against_their_schema() {
 #[test]
 fn a_setting_accepts_values_of_its_type() {
     let setting = |kind: &str| {
-        let toml = format!("{HEAD}[[contributes.settings]]\nkey = \"s\"\ntitle = \"S\"\ntype = \"{kind}\"\n");
-        let toml = if kind == "enum" { format!("{toml}choices = [\"a\", \"b\"]\n") } else { toml };
-        Manifest::parse(&toml).unwrap().contributes.settings.remove(0)
+        let mut setting = json!({ "key": "s", "title": "S", "type": kind });
+        if kind == "enum" {
+            setting["choices"] = json!(["a", "b"]);
+        }
+        parsed(contributing("settings", setting)).contributes.settings.remove(0)
     };
     let cases = [
         ("string", json!("x"), true),
@@ -1218,18 +1358,16 @@ fn a_setting_accepts_values_of_its_type() {
 #[test]
 fn an_analyzer_has_a_version_of_its_own() {
     let analyzer = |version: &str| {
-        format!(
-            "[[contributes.analyzers]]\nname = \"a\"\ntitle = \"A\"\nversion = {version:?}\nfields = {{ x = \"number\" }}\n"
-        )
+        contributing("analyzers", json!({ "name": "a", "title": "A", "version": version, "fields": { "x": "number" } }))
     };
     for fine in ["3", "1.2.0", "2026-10_b+1"] {
-        assert_eq!(problem(&analyzer(fine)), "", "{fine}");
+        assert_eq!(problem(analyzer(fine)), "", "{fine}");
     }
     for wrong in ["", ".3", "a/b", "1 2"] {
-        let e = problem(&analyzer(wrong));
+        let e = problem(analyzer(wrong));
         assert!(e.starts_with(&format!("contributes.analyzers[0].version: {wrong:?} isn't a version")), "{e}");
     }
-    let e = problem("[[contributes.analyzers]]\nname = \"a\"\ntitle = \"A\"\nfields = { x = \"number\" }\n");
+    let e = problem(contributing("analyzers", json!({ "name": "a", "title": "A", "fields": { "x": "number" } })));
     assert!(e.contains("missing field `version`"), "{e}");
 }
 
@@ -1239,47 +1377,42 @@ fn commands_and_operations_say_where_they_are_offered() {
     let m = Manifest::parse(ECHO).unwrap();
     assert_eq!(m.contributes.commands[0].offered, [Where::Drive]);
     let operation =
-        |places: &str| problem(&format!("[[contributes.operations]]\nname = \"o\"\ntitle = \"O\"\nwhere = {places}\n"));
-    assert_eq!(operation("[\"track\", \"playlist\", \"drive\"]"), "");
+        |places: Value| problem(contributing("operations", json!({ "name": "o", "title": "O", "where": places })));
+    assert_eq!(operation(json!(["track", "playlist", "drive"])), "");
     assert_eq!(
-        operation("[]"),
+        operation(json!([])),
         "contributes.operations[0].where: names no place: track, playlist, drive or collection"
     );
-    assert_eq!(operation("[\"track\", \"track\"]"), "contributes.operations[0].where: track is there twice");
-    assert!(operation("[\"deck\"]").contains("unknown variant `deck`"));
-    let command = "[[contributes.commands]]\nname = \"c\"\ntitle = \"C\"\nmode = \"view\"\nwhere = []\n";
+    assert_eq!(operation(json!(["track", "track"])), "contributes.operations[0].where: track is there twice");
+    assert!(operation(json!(["deck"])).contains("unknown variant `deck`"));
+    let command = contributing("commands", json!({ "name": "c", "title": "C", "mode": "view", "where": [] }));
     assert_eq!(problem(command), "contributes.commands[0].where: names no place: track, playlist, drive or collection");
 }
 
 /// A param filled in from what's selected (`x-from`) is of a type that holds it.
 #[test]
 fn a_param_from_the_selection_holds_it() {
-    let param = |property: &str| {
-        problem(&format!(
-            "[[contributes.operations]]\nname = \"o\"\ntitle = \"O\"\n\
-             params = {{ type = \"object\", properties = {{ p = {property} }} }}\n"
-        ))
-    };
-    let tracks = "{ type = \"array\", items = { type = \"integer\" }, x-from = \"selection.tracks\" }";
+    let param = |property: Value| problem(operation_params(json!({ "p": property })));
+    let tracks = json!({ "type": "array", "items": { "type": "integer" }, "x-from": "selection.tracks" });
     assert_eq!(param(tracks), "");
-    assert_eq!(param("{ type = \"string\", x-from = \"selection.playlist\" }"), "");
-    assert_eq!(param("{ type = \"string\", x-from = \"selection.drive\" }"), "");
+    assert_eq!(param(json!({ "type": "string", "x-from": "selection.playlist" })), "");
+    assert_eq!(param(json!({ "type": "string", "x-from": "selection.drive" })), "");
     let at = "contributes.operations[0].params.properties.p.x-from: ";
     for (property, said) in [
         (
-            "{ type = \"string\", x-from = \"selection.deck\" }",
+            json!({ "type": "string", "x-from": "selection.deck" }),
             "is selection.tracks, selection.playlist or selection.drive",
         ),
         (
-            "{ type = \"string\", x-from = \"selection.tracks\" }",
+            json!({ "type": "string", "x-from": "selection.tracks" }),
             "\"selection.tracks\" is integers, which the param isn't",
         ),
         (
-            "{ type = \"integer\", x-from = \"selection.drive\" }",
+            json!({ "type": "integer", "x-from": "selection.drive" }),
             "\"selection.drive\" is a string, which the param isn't",
         ),
     ] {
-        assert_eq!(param(property), format!("{at}{said}"), "{property}");
+        assert_eq!(param(property.clone()), format!("{at}{said}"), "{property}");
     }
 }
 
@@ -1304,40 +1437,41 @@ fn a_selection_is_what_the_context_has() {
 /// that isn't one, or names a field it hasn't, is refused.
 #[test]
 fn analyzers_give_fields_roles_of_their_type() {
-    let analyzer = |fields: &str, roles: &str| {
-        format!(
-            "[[contributes.analyzers]]\nname = \"a\"\ntitle = \"A\"\nversion = \"1\"\nfields = {{ {fields} }}\nroles = {{ {roles} }}\n"
+    let analyzer = |fields: Value, roles: Value| {
+        contributing(
+            "analyzers",
+            json!({ "name": "a", "title": "A", "version": "1", "fields": fields, "roles": roles }),
         )
     };
     let ok = analyzer(
-        "tempo = \"number\", camelot = \"string\", runs = \"integer\"",
-        "bpm = \"tempo\", key = \"camelot\", clipped_runs = \"runs\"",
+        json!({ "tempo": "number", "camelot": "string", "runs": "integer" }),
+        json!({ "bpm": "tempo", "key": "camelot", "clipped_runs": "runs" }),
     );
-    let m = Manifest::parse(&format!("{HEAD}{ok}")).unwrap();
+    let m = parsed(ok);
     m.validate(true).unwrap();
     let roles: Vec<(Role, &str)> = m.contributes.analyzers[0].roles.iter().map(|(r, f)| (*r, f.as_str())).collect();
     assert_eq!(roles, [(Role::Bpm, "tempo"), (Role::Key, "camelot"), (Role::ClippedRuns, "runs")]);
     let back: Manifest = serde_json::from_value(serde_json::to_value(&m).unwrap()).unwrap();
     assert_eq!(back, m, "describe sends them as they are");
 
-    let e = problem(&analyzer("tempo = \"integer\"", "bpm = \"tempo\""));
+    let e = problem(analyzer(json!({ "tempo": "integer" }), json!({ "bpm": "tempo" })));
     assert_eq!(e, "contributes.analyzers[0].roles.bpm: tempo isn't a number, which the role is");
-    let e = problem(&analyzer("camelot = \"number\"", "key = \"camelot\""));
+    let e = problem(analyzer(json!({ "camelot": "number" }), json!({ "key": "camelot" })));
     assert_eq!(e, "contributes.analyzers[0].roles.key: camelot isn't a string, which the role is");
-    let e = problem(&analyzer("mbids = \"string\"", "artists = \"mbids\""));
+    let e = problem(analyzer(json!({ "mbids": "string" }), json!({ "artists": "mbids" })));
     assert_eq!(e, "contributes.analyzers[0].roles.artists: mbids isn't a string[], which the role is");
-    let e = problem(&analyzer("names = \"string\"", "credits = \"names\""));
+    let e = problem(analyzer(json!({ "names": "string" }), json!({ "credits": "names" })));
     assert_eq!(e, "contributes.analyzers[0].roles.credits: names isn't a string[], which the role is");
-    let e = problem(&analyzer("runs = \"number\"", "clipped_runs = \"runs\""));
+    let e = problem(analyzer(json!({ "runs": "number" }), json!({ "clipped_runs": "runs" })));
     assert_eq!(e, "contributes.analyzers[0].roles.clipped_runs: runs isn't an integer, which the role is");
     let ids = analyzer(
-        "song = \"string\", album = \"string\", mbids = \"string[]\", code = \"string\", names = \"string[]\"",
-        "recording = \"song\", release = \"album\", artists = \"mbids\", isrc = \"code\", credits = \"names\"",
+        json!({ "song": "string", "album": "string", "mbids": "string[]", "code": "string", "names": "string[]" }),
+        json!({ "recording": "song", "release": "album", "artists": "mbids", "isrc": "code", "credits": "names" }),
     );
-    Manifest::parse(&format!("{HEAD}{ids}")).unwrap().validate(true).unwrap();
-    let e = problem(&analyzer("tempo = \"number\"", "bpm = \"speed\""));
+    parsed(ids).validate(true).unwrap();
+    let e = problem(analyzer(json!({ "tempo": "number" }), json!({ "bpm": "speed" })));
     assert_eq!(e, "contributes.analyzers[0].roles.bpm: \"speed\" isn't its field");
-    let e = problem(&analyzer("tempo = \"number\"", "tempo = \"tempo\""));
+    let e = problem(analyzer(json!({ "tempo": "number" }), json!({ "tempo": "tempo" })));
     assert!(e.contains("unknown variant `tempo`"), "{e}");
     // Every role reads back from its name.
     assert!(Role::ALL.iter().all(|r| r.name().parse() == Ok(*r)));
@@ -1347,22 +1481,26 @@ fn analyzers_give_fields_roles_of_their_type() {
 /// A panel is shown with a track, unless it says otherwise, which is refused.
 #[test]
 fn panels_are_shown_with_a_track() {
-    let panel = |more: &str| format!("[[contributes.panels]]\nname = \"about\"\ntitle = \"About\"\n{more}");
-    let m = Manifest::parse(&format!("{HEAD}{}", panel(""))).unwrap();
+    let panel = |more: Value| problem(contributing("panels", and(json!({ "name": "about", "title": "About" }), more)));
+    let m = parsed(contributing("panels", json!({ "name": "about", "title": "About" })));
     m.validate(false).unwrap();
     assert_eq!(m.contributes.panels[0].offered, Where::Track);
-    let e = problem(&panel("where = \"drive\""));
-    assert_eq!(e, "contributes.panels[0].where: a panel is shown with a track: where = \"track\"");
+    let e = panel(json!({ "where": "drive" }));
+    assert_eq!(e, "contributes.panels[0].where: a panel is shown with a track: \"where\": [\"track\"]");
 }
 
-/// A theme's colours are tables of the names a theme sets them by, each over the default's.
+/// A theme's colours are objects of the names a theme sets them by, each over the default's.
 #[test]
 fn a_theme_sets_colours_by_their_names() {
-    let theme = |tokens: &str| {
-        format!("[[contributes.themes]]\nname = \"dusk\"\ntitle = \"Dusk\"\n[contributes.themes.tokens]\n{tokens}")
-    };
-    let tokens = "playhead = \"#ffeedd\"\ncues.hot = \"#00ff00\"\nstatus.dark.good = \"#010203\"\nui = { accent = \"#ff8800\" }\nwaveform.scope = [\"#000000\", \"#ffffff\"]";
-    let m = Manifest::parse(&format!("{HEAD}{}", theme(tokens))).unwrap();
+    let theme = |tokens: Value| contributing("themes", json!({ "name": "dusk", "title": "Dusk", "tokens": tokens }));
+    let tokens = json!({
+        "playhead": "#ffeedd",
+        "cues": { "hot": "#00ff00" },
+        "status": { "dark": { "good": "#010203" } },
+        "ui": { "accent": "#ff8800" },
+        "waveform": { "scope": ["#000000", "#ffffff"] },
+    });
+    let m = parsed(theme(tokens));
     m.validate(false).unwrap();
     let t = m.contributes.themes[0].theme().unwrap();
     assert_eq!((t.playhead, t.hot_cue, t.good, t.accent), ([255, 238, 221], [0, 255, 0], [1, 2, 3], [255, 136, 0]));
@@ -1370,59 +1508,65 @@ fn a_theme_sets_colours_by_their_names() {
     assert_eq!(t.memory_cue, loclib_model::theme::Theme::DEFAULT.memory_cue, "the rest as they are");
     let at = "contributes.themes[0].tokens";
     assert_eq!(
-        problem(&theme("ui.colour = \"#000000\"")),
+        problem(theme(json!({ "ui": { "colour": "#000000" } }))),
         format!("{at}.ui.colour: \"ui.colour\" isn't a colour a theme sets")
     );
     assert_eq!(
-        problem(&theme("playhead = \"white\"")),
+        problem(theme(json!({ "playhead": "white" }))),
         format!("{at}.playhead: isn't #rrggbb (lowercase), or a list of them")
     );
     assert_eq!(
-        problem(&theme("waveform.spectrum = [\"#000000\"]")),
+        problem(theme(json!({ "waveform": { "spectrum": ["#000000"] } }))),
         format!("{at}.waveform.spectrum: waveform.spectrum is a gradient: two colours or more")
     );
-    assert_eq!(problem(&theme("")), format!("{at}: a theme sets a colour at least"));
+    assert_eq!(problem(theme(json!({}))), format!("{at}: a theme sets a colour at least"));
 }
 
 /// How an analyzer's fields are shown: hints for its own fields, in a format that fits each.
 #[test]
 fn an_analyzers_fields_say_how_they_are_shown() {
-    let analyzer = |display: &str| {
-        format!(
-            "[[contributes.analyzers]]\nname = \"a\"\ntitle = \"A\"\nversion = \"1\"\nfields = {{ lufs = \"number\", camelot = \"string\", runs = \"integer\" }}\n{display}"
+    let analyzer = |display: Value| {
+        contributing(
+            "analyzers",
+            json!({
+                "name": "a", "title": "A", "version": "1",
+                "fields": { "lufs": "number", "camelot": "string", "runs": "integer" },
+                "display": display,
+            }),
         )
     };
-    let ok = analyzer(
-        "display.lufs = { unit = \"LUFS\", precision = 1 }\ndisplay.camelot = { format = \"key\", width = 4 }",
-    );
-    let m = Manifest::parse(&format!("{HEAD}{ok}")).unwrap();
+    let ok = analyzer(json!({
+        "lufs": { "unit": "LUFS", "precision": 1 },
+        "camelot": { "format": "key", "width": 4 },
+    }));
+    let m = parsed(ok);
     m.validate(false).unwrap();
     let d = &m.contributes.analyzers[0].display;
     assert_eq!(d["lufs"].show(&FieldValue::Number(-8.25)), "-8.2 LUFS");
     assert_eq!(d["camelot"].width, Some(4));
     let at = "contributes.analyzers[0].display";
     assert_eq!(
-        problem(&analyzer("display.tempo = { unit = \"BPM\" }")),
+        problem(analyzer(json!({ "tempo": { "unit": "BPM" } }))),
         format!("{at}.tempo: \"tempo\" isn't its field")
     );
     assert_eq!(
-        problem(&analyzer("display.lufs = { format = \"key\" }")),
+        problem(analyzer(json!({ "lufs": { "format": "key" } }))),
         format!("{at}.lufs.format: lufs is a number, which key isn't for")
     );
     assert_eq!(
-        problem(&analyzer("display.camelot = { format = \"db\" }")),
+        problem(analyzer(json!({ "camelot": { "format": "db" } }))),
         format!("{at}.camelot.format: camelot is a string, which db isn't for")
     );
     assert_eq!(
-        problem(&analyzer("display.runs = { format = \"key\" }")),
+        problem(analyzer(json!({ "runs": { "format": "key" } }))),
         format!("{at}.runs.format: runs is an integer, which key isn't for")
     );
     assert_eq!(
-        problem(&analyzer("display.lufs = { precision = 7 }")),
+        problem(analyzer(json!({ "lufs": { "precision": 7 } }))),
         format!("{at}.lufs.precision: is 0 to 6 places")
     );
-    assert_eq!(problem(&analyzer("display.lufs = { width = 0 }")), format!("{at}.lufs.width: is 1 to 40 cells"));
-    assert_eq!(problem(&analyzer("display.lufs = { unit = \" \" }")), format!("{at}.lufs.unit: is empty"));
+    assert_eq!(problem(analyzer(json!({ "lufs": { "width": 0 } }))), format!("{at}.lufs.width: is 1 to 40 cells"));
+    assert_eq!(problem(analyzer(json!({ "lufs": { "unit": " " } }))), format!("{at}.lufs.unit: is empty"));
 }
 
 #[test]
@@ -1951,6 +2095,7 @@ fn manifest(tc: &TestCase, built_in: bool) -> Manifest {
         .map(|host| NetLimit {
             host,
             per_second: tc.draw(gs::floats::<f64>().min_value(1.0 / 3600.0).max_value(100.0)),
+            reason: title(tc),
         })
         .collect();
     // Granted a server for the accounts' requests.
@@ -1959,16 +2104,30 @@ fn manifest(tc: &TestCase, built_in: bool) -> Manifest {
         capabilities.push(Capability::Net(ACCOUNT_HOST.into()));
     }
     capabilities.extend(hosts.into_iter().map(Capability::Net));
+    let capabilities = tc.draw(gs::permutations(capabilities));
     let pre = tc.draw(gs::optional(gs::from_regex("[a-z][a-z0-9]{0,4}"))).map(|p| format!("-{p}")).unwrap_or_default();
     let [major, minor, patch] = tc.draw(gs::arrays(gs::integers::<u16>()));
-    let exactly = format!("={PROTOCOL_VERSION}");
-    let protocols = vec!["^0.2", "0.2", "~0.2", "^0.2.0", &exactly, "*", ">=0.2.0, <0.3.0", ">=0.0.1"];
+    let ours = &protocol()[1..];
+    let protocols = vec![
+        format!("^{ours}"),
+        ours.to_string(),
+        format!("~{ours}"),
+        format!("^{ours}.0"),
+        format!("={PROTOCOL_VERSION}"),
+        "*".into(),
+        format!(">={ours}.0"),
+        ">=0.0.1".into(),
+    ];
     Manifest {
+        schema: tc.draw(gs::optional(gs::just("../../crates/loclib-plugin/manifest.schema.json".to_string()))),
         id: tc.draw(gs::from_regex(DRAWN_NAME)),
         name: title(tc),
         version: format!("{major}.{minor}.{patch}{pre}"),
-        protocol: tc.draw(gs::sampled_from(protocols)).to_string(),
-        capabilities: tc.draw(gs::permutations(capabilities)),
+        protocol: tc.draw(gs::sampled_from(protocols)),
+        capabilities: capabilities
+            .into_iter()
+            .map(|capability| CapabilityNeed { capability, reason: title(tc) })
+            .collect(),
         accounts: needs,
         contributes: Contributions {
             account_types: Vec::new(),
@@ -1993,34 +2152,6 @@ fn manifest(tc: &TestCase, built_in: bool) -> Manifest {
     }
 }
 
-/// `manifest` (as JSON) as TOML a plugin's author could write, a line for each key and inline
-/// tables below it.
-fn toml_of(manifest: &Value) -> String {
-    let lines = manifest
-        .as_object()
-        .unwrap()
-        .iter()
-        .map(|(key, value)| format!("{} = {}\n", inline(&key.as_str().into()), inline(value)));
-    lines.collect()
-}
-
-/// `value` as a TOML value on one line. A JSON string is a TOML basic string, but for DEL, which
-/// TOML wants escaped.
-fn inline(value: &Value) -> String {
-    let joined = |items: Vec<String>| items.join(", ");
-    match value {
-        Value::Object(table) => {
-            let pairs =
-                table.iter().map(|(key, value)| format!("{} = {}", inline(&key.as_str().into()), inline(value)));
-            format!("{{ {} }}", joined(pairs.collect()))
-        }
-        Value::Array(list) => format!("[{}]", joined(list.iter().map(inline).collect())),
-        Value::String(_) => value.to_string().replace('\u{7f}', "\\u007f"),
-        Value::Null => unreachable!("a manifest has no nulls: TOML has none"),
-        _ => value.to_string(),
-    }
-}
-
 /// Where the first place on the command line is, in the order they're checked.
 fn first_cli(m: &Manifest) -> Option<String> {
     let c = &m.contributes;
@@ -2029,17 +2160,17 @@ fn first_cli(m: &Manifest) -> Option<String> {
     commands.chain(operations).find(|(_, _, has)| *has).map(|(kind, i, _)| format!("contributes.{kind}[{i}].cli"))
 }
 
-/// Any manifest that keeps the rules validates, reads back as it was written from TOML and from
-/// JSON (what `describe` sends), and fits the manifest's JSON Schema. One that gives commands or
-/// operations places on the command line is valid only for a built-in plugin.
+/// Any manifest that keeps the rules validates, reads back as it was written from its JSON (what a
+/// plugin's author writes, and what `describe` sends), and fits the manifest's JSON Schema. One that
+/// gives commands or operations places on the command line is valid only for a built-in plugin.
 #[hegel::test(test_cases = 60)]
 fn prop_a_drawn_manifest_is_valid_and_reads_back_as_it_was_written(tc: TestCase) {
     let built_in = tc.draw(gs::booleans());
     let m = manifest(&tc, built_in);
     assert_eq!(problem_with(&m, built_in), "");
-    let toml = toml_of(&serde_json::to_value(&m).unwrap());
-    assert_eq!(Manifest::parse(&toml).unwrap(), m, "{toml}");
     let json = serde_json::to_value(&m).unwrap();
+    let text = serde_json::to_string_pretty(&json).unwrap();
+    assert_eq!(Manifest::parse(&text).unwrap(), m, "{text}");
     assert_eq!(serde_json::from_value::<Manifest>(json.clone()).unwrap(), m);
     let schema = serde_json::to_value(schemars::schema_for!(Manifest)).unwrap();
     assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&json), "{json}");
@@ -2049,6 +2180,18 @@ fn prop_a_drawn_manifest_is_valid_and_reads_back_as_it_was_written(tc: TestCase)
             assert_eq!(problem_with(&m, false), format!("{at}: only plugins locallibrary ships add CLI commands"));
         }
     }
+}
+
+/// `c` added to `capabilities`, with a reason.
+fn ask(capabilities: &mut Capabilities, c: Capability) {
+    let mut needs = capabilities.needs().to_vec();
+    needs.push(CapabilityNeed { capability: c, reason: "Added.".into() });
+    *capabilities = needs.into_iter().collect();
+}
+
+/// `capabilities` without `c`.
+fn unask(capabilities: &mut Capabilities, c: &Capability) {
+    *capabilities = capabilities.needs().iter().filter(|n| n.capability != *c).cloned().collect();
 }
 
 const CONTRIBUTIONS: [&str; 13] = [
@@ -2233,6 +2376,7 @@ const MISTAKES: &[&str] = &[
     "protocol range",
     "capability twice",
     "cli",
+    "capability reason",
     "cli place",
     "cli twice",
     "contribution name",
@@ -2307,17 +2451,32 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
             ("protocol: ".into(), true)
         }
         "protocol range" => {
-            let range = tc.draw(gs::tuples!(gs::integers::<u8>(), gs::integers::<u8>()).filter(|v| *v != (0, 2)));
+            let ours = protocol();
+            let range = tc.draw(gs::tuples!(gs::integers::<u8>(), gs::integers::<u8>()));
             m.protocol = format!("^{}.{}", range.0, range.1);
+            if m.protocol == ours {
+                m.protocol = "^1.0".into();
+            }
             (format!("protocol: {:?} doesn't include {PROTOCOL_VERSION}", m.protocol), false)
         }
         "capability twice" => {
             if m.capabilities.is_empty() {
-                m.capabilities.push(Capability::LibraryRead);
+                ask(&mut m.capabilities, Capability::LibraryRead);
             }
-            let again = m.capabilities[index(tc, m.capabilities.len())].clone();
-            m.capabilities.push(again.clone());
-            (format!("capabilities[{}]: {again} is there twice", m.capabilities.len() - 1), false)
+            let asked: Vec<Capability> = m.capabilities.iter().cloned().collect();
+            let again = asked[index(tc, asked.len())].clone();
+            ask(&mut m.capabilities, again.clone());
+            (format!("capabilities[{}]: {again} is there twice", asked.len()), false)
+        }
+        "capability reason" => {
+            if m.capabilities.is_empty() {
+                ask(&mut m.capabilities, Capability::LibraryRead);
+            }
+            let mut needs = m.capabilities.needs().to_vec();
+            let i = index(tc, needs.len());
+            needs[i].reason = tc.draw(gs::text().alphabet(" \t\r\n").max_size(3));
+            m.capabilities = needs.into_iter().collect();
+            (format!("capabilities[{i}].reason: is empty"), false)
         }
         "cli" | "cli place" | "cli twice" => {
             let at_least = if mistake == "cli twice" { 2 } else { 1 };
@@ -2376,10 +2535,10 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
             let kind = tc.draw(gs::sampled_from(CONTRIBUTIONS.to_vec()));
             add(c, kind, 1);
             if kind == "providers" && !m.capabilities.contains(&Capability::LibraryRead) {
-                m.capabilities.push(Capability::LibraryRead);
+                ask(&mut m.capabilities, Capability::LibraryRead);
             }
             if kind == "sources" && !m.capabilities.contains(&Capability::FsRead) {
-                m.capabilities.push(Capability::FsRead);
+                ask(&mut m.capabilities, Capability::FsRead);
             }
             let i = index(tc, len(c, kind));
             let key = name_key(kind);
@@ -2404,7 +2563,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
             let kind = tc.draw(gs::sampled_from(vec!["commands", "operations", "exporters", "importers", "sources"]));
             add(c, kind, 1);
             if kind == "sources" && !m.capabilities.contains(&Capability::FsRead) {
-                m.capabilities.push(Capability::FsRead);
+                ask(&mut m.capabilities, Capability::FsRead);
             }
             let i = index(tc, len(c, kind));
             let (slot, at) = schema_of(c, kind, i);
@@ -2420,7 +2579,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
                     *slot = Some(tc.draw(gs::sampled_from(wrong)));
                     return assert_eq!(
                         problem_with(&m, built_in),
-                        format!("{at}: must be a JSON Schema for an object (type = \"object\")")
+                        format!("{at}: must be a JSON Schema for an object (\"type\": \"object\")")
                     );
                 }
                 "bad schema" => {
@@ -2578,7 +2737,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
             if mistake == "file or folder" {
                 x.folder = tc.draw(gs::booleans());
                 x.extension = x.folder.then(|| "x".into());
-                (format!("contributes.exporters[{i}]: an exporter has either an extension or folder = true"), false)
+                (format!("contributes.exporters[{i}]: an exporter has either an extension or \"folder\": true"), false)
             } else {
                 let ext = match tc.draw(gs::integers::<u8>().max_value(2)) {
                     0 => String::new(),
@@ -2593,7 +2752,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
         "net host" | "net twice" | "net rate" => {
             // Longer than any host drawn.
             let host = "added-host.example".to_string();
-            let limit = |per_second| NetLimit { host: host.clone(), per_second };
+            let limit = |per_second| NetLimit { host: host.clone(), per_second, reason: "Its rule.".into() };
             let i = m.net.len();
             match mistake {
                 "net host" => {
@@ -2601,12 +2760,12 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
                     (format!("net[{i}].host: net:{host} isn't one of its capabilities"), false)
                 }
                 "net twice" => {
-                    m.capabilities.push(Capability::Net(host.clone()));
+                    ask(&mut m.capabilities, Capability::Net(host.clone()));
                     m.net.extend([limit(1.0), limit(2.0)]);
                     (format!("net[{}].host: {host:?} is limited twice", i + 1), false)
                 }
                 _ => {
-                    m.capabilities.push(Capability::Net(host.clone()));
+                    ask(&mut m.capabilities, Capability::Net(host.clone()));
                     let rate = tc.draw(gs::sampled_from(vec![0.0, -1.0, f64::NAN, f64::INFINITY, 1.0 / 7200.0]));
                     m.net.push(limit(rate));
                     (format!("net[{i}].per_second: is how many requests a second, at least 1/3600"), false)
@@ -2634,7 +2793,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
             add(c, "panels", 1);
             let i = index(tc, c.panels.len());
             c.panels[i].offered = tc.draw(gs::sampled_from(vec![Where::Playlist, Where::Drive]));
-            (format!("contributes.panels[{i}].where: a panel is shown with a track: where = \"track\""), false)
+            (format!("contributes.panels[{i}].where: a panel is shown with a track: \"where\": [\"track\"]"), false)
         }
         "no tokens" | "token name" | "token colour" | "token count" => {
             add(c, "themes", 1);
@@ -2725,12 +2884,12 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
         }
         "provider grant" => {
             add(c, "providers", 1);
-            m.capabilities.retain(|g| *g != Capability::LibraryRead);
+            unask(&mut m.capabilities, &Capability::LibraryRead);
             ("contributes.providers[0]: is given tracks' tags, which needs the library:read capability".into(), false)
         }
         "source grant" => {
             add(c, "sources", 1);
-            m.capabilities.retain(|g| *g != Capability::FsRead);
+            unask(&mut m.capabilities, &Capability::FsRead);
             let said =
                 "contributes.sources[0]: reads files in the folders it's granted, which needs the fs:read capability";
             (said.into(), false)
@@ -2743,7 +2902,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
                 true => ExportSources::One(read),
                 false => ExportSources::Several(vec![ExportFrom::Drive, read]),
             };
-            m.capabilities.retain(|g| *g != Capability::SetsRead);
+            unask(&mut m.capabilities, &Capability::SetsRead);
             let reads = |x: &Exporter| x.sources().iter().copied().find(|s| *s != ExportFrom::Drive);
             let (i, what) = c.exporters.iter().enumerate().find_map(|(i, x)| Some((i, reads(x)?.name()))).unwrap();
             (format!("contributes.exporters[{i}].source: reads {what}s, which needs the sets:read capability"), false)
@@ -2788,7 +2947,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
             };
             c.events.retain(|x| again || !x.on.contains(&event));
             if !m.capabilities.contains(&event.capability()) {
-                m.capabilities.push(event.capability());
+                ask(&mut m.capabilities, event.capability());
             }
             let on = if again { vec![event] } else { vec![event, event] };
             let at = format!("contributes.events[{}].on[{}]", c.events.len(), on.len() - 1);
@@ -2801,7 +2960,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
             // No other listener hears what it takes, so nothing else is refused first.
             c.events.iter_mut().for_each(|x| x.on.retain(|e| e.capability() != needs));
             c.events.retain(|x| !x.on.is_empty());
-            m.capabilities.retain(|g| *g != needs);
+            unask(&mut m.capabilities, &needs);
             let at = format!("contributes.events[{}].on[0]", c.events.len());
             c.events.push(Listener { on: vec![event] });
             (format!("{at}: {} needs the {needs} capability", event.name()), false)
@@ -3161,8 +3320,8 @@ fn prop_capabilities_read_back_from_their_names_and_nothing_else(tc: TestCase) {
     if let Ok(c) = &parsed {
         assert_eq!(c.to_string(), s);
     }
-    let toml = format!("{HEAD}capabilities = [{}]\n", inline(&s.as_str().into()));
-    match (Manifest::parse(&toml), parsed) {
+    let json = with(json!({ "capabilities": [{ "capability": s, "reason": "R" }] })).to_string();
+    match (Manifest::parse(&json), parsed) {
         (Ok(m), Ok(c)) => assert_eq!(m.capabilities, [c]),
         (Err(e), Err(said)) => assert!(e.to_string().contains(&said), "{e}"),
         (m, c) => panic!("{m:?} {c:?}"),
@@ -3259,11 +3418,12 @@ fn account_type(tc: &TestCase, built_in: bool) -> AccountType {
 #[hegel::test_helper]
 fn account_plugin(tc: &TestCase, built_in: bool) -> Manifest {
     Manifest {
+        schema: None,
         id: tc.draw(gs::from_regex(DRAWN_NAME)),
         name: title(tc),
         version: "0.1.0".into(),
-        protocol: "^0.2".into(),
-        capabilities: Vec::new(),
+        protocol: protocol(),
+        capabilities: Capabilities::default(),
         accounts: Vec::new(),
         contributes: Contributions { account_types: vec![account_type(tc, built_in)], ..Contributions::default() },
         net: Vec::new(),
@@ -3276,9 +3436,9 @@ fn account_plugin(tc: &TestCase, built_in: bool) -> Manifest {
 const NOT_OURS: &str = "contributes.account_types[0].token_exchange: is only for account plugins locallibrary \
                         ships: it signs people in as Local Network";
 
-/// Any account plugin that keeps the rules validates, reads back as it was written from TOML and
-/// from JSON, and fits the manifest's JSON Schema. One using Local Network's token exchange is
-/// valid only for a built-in plugin.
+/// Any account plugin that keeps the rules validates, reads back as it was written from its JSON,
+/// and fits the manifest's JSON Schema. One using Local Network's token exchange is valid only for
+/// a built-in plugin.
 #[hegel::test(test_cases = 100)]
 fn prop_a_drawn_account_plugin_is_valid_and_reads_back_as_it_was_written(tc: TestCase) {
     let built_in = tc.draw(gs::booleans());
@@ -3286,8 +3446,7 @@ fn prop_a_drawn_account_plugin_is_valid_and_reads_back_as_it_was_written(tc: Tes
     assert_eq!(problem_with(&m, built_in), "");
     assert!(m.is_account_plugin());
     let json = serde_json::to_value(&m).unwrap();
-    let toml = toml_of(&json);
-    assert_eq!(Manifest::parse(&toml).unwrap(), m, "{toml}");
+    assert_eq!(Manifest::parse(&json.to_string()).unwrap(), m, "{json}");
     assert_eq!(serde_json::from_value::<Manifest>(json.clone()).unwrap(), m);
     let schema = serde_json::to_value(schemars::schema_for!(Manifest)).unwrap();
     assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&json), "{json}");
@@ -3342,9 +3501,9 @@ fn prop_each_kind_of_account_type_mistake_is_refused_saying_where(tc: TestCase) 
         }
         "beside" => {
             match tc.draw(gs::sampled_from(vec!["capability", "accounts", "net", "contribution"])) {
-                "capability" => m.capabilities.push(tc.draw(gs::sampled_from(third_party_capabilities()))),
+                "capability" => ask(&mut m.capabilities, tc.draw(gs::sampled_from(third_party_capabilities()))),
                 "accounts" => m.accounts.push(account_need(&tc, tc.draw(gs::from_regex(DRAWN_NAME)))),
-                "net" => m.net.push(NetLimit { host: "a.example".into(), per_second: 1.0 }),
+                "net" => m.net.push(NetLimit { host: "a.example".into(), per_second: 1.0, reason: "R".into() }),
                 _ => add(&mut m.contributes, tc.draw(gs::sampled_from(CONTRIBUTIONS.to_vec())), 1),
             }
             let others = "no capabilities, accounts, net limits or other contributions";
@@ -3431,7 +3590,7 @@ fn prop_each_kind_of_account_type_mistake_is_refused_saying_where(tc: TestCase) 
                         "keys_url" => x.keys_url = Some(endpoint(&tc)),
                         _ => x.authorization = Some("LOW {access}".into()),
                     }
-                    format!("{at}.{key}: is for an account type signed in to with keys (kind = \"keys\")")
+                    format!("{at}.{key}: is for an account type signed in to with keys (\"kind\": \"keys\")")
                 }
                 "missing" => {
                     let key = tc.draw(gs::sampled_from(vec!["authorize_url", "client_id", "whoami"]));
@@ -3655,8 +3814,8 @@ fn keys_account_type(tc: &TestCase) -> AccountType {
 }
 
 /// Any account plugin signed in to with keys that keeps the rules validates, built in or not,
-/// reads back as it was written from TOML and from JSON, fits the manifest's JSON Schema, and goes
-/// in the `Authorization` header only, with the keys its value names; and any one thing wrong with it is
+/// reads back as it was written from its JSON, fits the manifest's JSON Schema, and goes in the
+/// `Authorization` header only, with the keys its value names; and any one thing wrong with it is
 /// refused, saying where it is and what's wrong with it.
 #[hegel::test(test_cases = 500)]
 fn prop_a_drawn_keys_account_type_is_valid_and_broken_in_one_place_is_refused_there(tc: TestCase) {
@@ -3664,8 +3823,7 @@ fn prop_a_drawn_keys_account_type_is_valid_and_broken_in_one_place_is_refused_th
     m.contributes.account_types = vec![keys_account_type(&tc)];
     assert_eq!((problem_with(&m, false), problem_with(&m, true)), (String::new(), String::new()));
     let json = serde_json::to_value(&m).unwrap();
-    let toml = toml_of(&json);
-    assert_eq!(Manifest::parse(&toml).unwrap(), m, "{toml}");
+    assert_eq!(Manifest::parse(&json.to_string()).unwrap(), m, "{json}");
     assert_eq!(serde_json::from_value::<Manifest>(json.clone()).unwrap(), m);
     let schema = serde_json::to_value(schemars::schema_for!(Manifest)).unwrap();
     assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&json), "{json}");
@@ -3829,16 +3987,21 @@ fn prop_a_pattern_covers_exactly_the_urls_it_prefixes(tc: TestCase) {
 /// capability for the requests their tokens go into.
 #[test]
 fn a_plugin_asking_for_accounts_needs_a_net_capability() {
-    let asking = |capabilities: &str| {
-        problem(&format!(
-            "capabilities = [{capabilities}]\n[[accounts]]\ntype = \"google\"\nscopes = [\"youtube-upload\"]\n\
-             why = \"To upload your sets\"\noptional = [{{ scopes = [\"read\"], why = \"To find an upload\" }}]\n"
-        ))
+    let needing = |capabilities: &[&str]| {
+        problem(json!({
+            "capabilities": asking(capabilities),
+            "accounts": [{
+                "type": "google",
+                "scopes": ["youtube-upload"],
+                "reason": "To upload your sets",
+                "optional": [{ "scopes": ["read"], "reason": "To find an upload" }],
+            }],
+        }))
     };
-    assert_eq!(asking("\"net:www.googleapis.com\""), "");
+    assert_eq!(needing(&["net:www.googleapis.com"]), "");
     let said = "accounts[0]: goes into net/fetch requests, which needs a net:<host> capability";
-    assert_eq!(asking(""), said);
-    assert_eq!(asking("\"library:read\""), said);
+    assert_eq!(needing(&[]), said);
+    assert_eq!(needing(&["library:read"]), said);
 }
 
 /// What a plugin asks for of an account type: its scopes, then groups of them it can do without,
@@ -3850,10 +4013,10 @@ fn account_need(tc: &TestCase, name: String) -> AccountNeed {
     let mut optional = Vec::new();
     while !rest.is_empty() {
         let after = rest.split_off(tc.draw(gs::integers::<usize>().min_value(1).max_value(rest.len())));
-        optional.push(OptionalScopes { scopes: rest, why: title(tc) });
+        optional.push(OptionalScopes { scopes: rest, reason: title(tc) });
         rest = after;
     }
-    AccountNeed { name, scopes, why: title(tc), optional }
+    AccountNeed { name, scopes, reason: title(tc), optional }
 }
 
 /// A plugin asking for an account type or more, granted a server for their requests, and nothing
@@ -3861,12 +4024,14 @@ fn account_need(tc: &TestCase, name: String) -> AccountNeed {
 #[hegel::test_helper]
 fn asking_plugin(tc: &TestCase) -> Manifest {
     let types = tc.draw(gs::vecs(gs::from_regex(DRAWN_NAME)).min_size(1).max_size(3).unique(true));
+    let net = CapabilityNeed { capability: Capability::Net(ACCOUNT_HOST.into()), reason: title(tc) };
     Manifest {
+        schema: None,
         id: tc.draw(gs::from_regex(DRAWN_NAME)),
         name: title(tc),
         version: "0.1.0".into(),
-        protocol: "^0.2".into(),
-        capabilities: vec![Capability::Net(ACCOUNT_HOST.into())],
+        protocol: protocol(),
+        capabilities: [net].into_iter().collect(),
         accounts: types.into_iter().map(|name| account_need(tc, name)).collect(),
         contributes: Contributions::default(),
         net: Vec::new(),
@@ -3876,7 +4041,7 @@ fn asking_plugin(tc: &TestCase) -> Manifest {
 }
 
 /// Any plugin asking for accounts that keeps the rules validates, has the `accounts` feature,
-/// reads back as it was written from TOML and from JSON, and fits the manifest's JSON Schema.
+/// reads back as it was written from its JSON, and fits the manifest's JSON Schema.
 #[hegel::test(test_cases = 100)]
 fn prop_a_drawn_plugin_asking_for_accounts_is_valid_and_reads_back(tc: TestCase) {
     let m = asking_plugin(&tc);
@@ -3884,8 +4049,7 @@ fn prop_a_drawn_plugin_asking_for_accounts_is_valid_and_reads_back(tc: TestCase)
     assert!(!m.is_account_plugin());
     assert!((hooks::accounts::FEATURE.contributed)(&m));
     let json = serde_json::to_value(&m).unwrap();
-    let toml = toml_of(&json);
-    assert_eq!(Manifest::parse(&toml).unwrap(), m, "{toml}");
+    assert_eq!(Manifest::parse(&json.to_string()).unwrap(), m, "{json}");
     assert_eq!(serde_json::from_value::<Manifest>(json.clone()).unwrap(), m);
     let schema = serde_json::to_value(schemars::schema_for!(Manifest)).unwrap();
     assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&json), "{json}");
@@ -3895,10 +4059,10 @@ fn prop_a_drawn_plugin_asking_for_accounts_is_valid_and_reads_back(tc: TestCase)
 /// the first, then each optional group.
 fn scope_group<'a>(x: &'a mut AccountNeed, at: &str, g: usize) -> (String, &'a mut Vec<String>, &'a mut String) {
     match g {
-        0 => (at.into(), &mut x.scopes, &mut x.why),
+        0 => (at.into(), &mut x.scopes, &mut x.reason),
         _ => {
             let o = &mut x.optional[g - 1];
-            (format!("{at}.optional[{}]", g - 1), &mut o.scopes, &mut o.why)
+            (format!("{at}.optional[{}]", g - 1), &mut o.scopes, &mut o.reason)
         }
     }
 }
@@ -3909,7 +4073,7 @@ fn scope_group<'a>(x: &'a mut AccountNeed, at: &str, g: usize) -> (String, &'a m
 fn prop_each_kind_of_accounts_mistake_is_refused_saying_where(tc: TestCase) {
     let mut m = asking_plugin(&tc);
     let mistakes =
-        vec!["type", "type twice", "why", "no scopes", "scope name", "scope twice", "no net", "account plugin"];
+        vec!["type", "type twice", "reason", "no scopes", "scope name", "scope twice", "no net", "account plugin"];
     let mistake = tc.draw(gs::sampled_from(mistakes));
     if mistake == "type twice" && m.accounts.len() < 2 {
         m.accounts.push(account_need(&tc, "added-account-type".into()));
@@ -3931,14 +4095,14 @@ fn prop_each_kind_of_accounts_mistake_is_refused_saying_where(tc: TestCase) {
             m.accounts[k].name = m.accounts[j].name.clone();
             format!("accounts[{k}].type: {:?} is used twice", m.accounts[j].name)
         }
-        "why" | "no scopes" | "scope name" => {
+        "reason" | "no scopes" | "scope name" => {
             let x = &mut m.accounts[i];
             let g = index(&tc, 1 + x.optional.len());
-            let (at, scopes, why) = scope_group(x, &at, g);
+            let (at, scopes, reason) = scope_group(x, &at, g);
             match mistake {
-                "why" => {
-                    *why = tc.draw(gs::text().alphabet(" \t\r\n").max_size(3));
-                    format!("{at}.why: is empty")
+                "reason" => {
+                    *reason = tc.draw(gs::text().alphabet(" \t\r\n").max_size(3));
+                    format!("{at}.reason: is empty")
                 }
                 "no scopes" => {
                     scopes.clear();
@@ -3962,11 +4126,11 @@ fn prop_each_kind_of_accounts_mistake_is_refused_saying_where(tc: TestCase) {
             format!("{at}.scopes[{}]: {again:?} is asked for twice", scopes.len() - 1)
         }
         "no net" => {
-            m.capabilities.clear();
+            m.capabilities = Capabilities::default();
             "accounts[0]: goes into net/fetch requests, which needs a net:<host> capability".into()
         }
         _ => {
-            m.capabilities.clear();
+            m.capabilities = Capabilities::default();
             m.contributes.account_types.push(account_type(&tc, false));
             let others = "no capabilities, accounts, net limits or other contributions";
             format!("contributes.account_types[0]: makes an account plugin, which has nothing else: {others}")
@@ -4016,7 +4180,7 @@ fn prop_every_kinds_names_and_titles_are_checked(tc: TestCase) {
                 _ => None,
             };
             if let Some(g) = granted.filter(|g| !m.capabilities.contains(g)) {
-                m.capabilities.push(g);
+                ask(&mut m.capabilities, g);
             }
             let c = &mut m.contributes;
             add(c, kind, 1);
@@ -4094,7 +4258,7 @@ fn prop_unknown_keys_are_left_out_saying_where_they_were(tc: TestCase) {
             }
             said.push(at);
         }
-        let read = Manifest::parse(&toml_of(&json)).unwrap();
+        let read = Manifest::parse(&json.to_string()).unwrap();
         let mut unknown = read.unknown().to_vec();
         unknown.sort();
         said.sort();
@@ -4106,17 +4270,23 @@ fn prop_unknown_keys_are_left_out_saying_where_they_were(tc: TestCase) {
     }
 }
 
-/// What isn't TOML, or isn't a manifest's shape (an id that isn't a string, a capability that
+/// What isn't JSON, or isn't a manifest's shape (an id that isn't a string, a capability that
 /// isn't one), isn't read as a manifest.
 #[hegel::test(test_cases = 30)]
 fn prop_what_isnt_a_manifest_isnt_read(tc: TestCase) {
     let n = tc.draw(gs::integers::<i64>());
-    let cut = tc.draw(gs::integers::<usize>().min_value(1).max_value(4));
-    let unended = &HEAD[..HEAD.find("demo").unwrap() + cut];
-    for wrong in [unended.to_string(), format!("id = {n}\n{}", &HEAD[HEAD.find('\n').unwrap() + 1..])] {
+    let whole = head().to_string();
+    let cut = tc.draw(gs::integers::<usize>().min_value(1).max_value(whole.len() - 1));
+    let unended = &whole[..cut];
+    let mut numbered = head();
+    numbered["id"] = n.into();
+    for wrong in [unended.to_string(), numbered.to_string()] {
         assert!(Manifest::parse(&wrong).is_err(), "{wrong}");
     }
-    assert!(Manifest::parse(&format!("{HEAD}capabilities = [{n}]\n")).is_err());
+    assert!(Manifest::parse(&with(json!({ "capabilities": [n] })).to_string()).is_err());
+    assert!(
+        Manifest::parse(&with(json!({ "capabilities": [{ "capability": n, "reason": "R" }] })).to_string()).is_err()
+    );
     assert!(serde_json::from_value::<Capability>(json!(n)).is_err());
 }
 
@@ -4543,7 +4713,7 @@ fn prop_every_schema_place_and_source_is_checked(tc: TestCase) {
         for mistake in ["not an object", "x-from", "flag", "positional", "hints"] {
             let mut m = drawn.clone();
             if kind == "sources" && !m.capabilities.contains(&Capability::FsRead) {
-                m.capabilities.push(Capability::FsRead);
+                ask(&mut m.capabilities, Capability::FsRead);
             }
             add(&mut m.contributes, kind, 1);
             let i = index(&tc, len(&m.contributes, kind));
@@ -4552,7 +4722,7 @@ fn prop_every_schema_place_and_source_is_checked(tc: TestCase) {
             let said = match mistake {
                 "not an object" => {
                     *slot = Some(json!({ "type": "string" }));
-                    format!("{at}: must be a JSON Schema for an object (type = \"object\")")
+                    format!("{at}: must be a JSON Schema for an object (\"type\": \"object\")")
                 }
                 "x-from" => {
                     *slot = property(json!({ "type": "string", "x-from": "selection.deck" }));

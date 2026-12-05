@@ -1,0 +1,186 @@
+{
+	"$schema": "../../manifest.schema.json",
+	"id": "echo",
+	"name": "Echo",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"capabilities": [
+		{
+			"capability": "library:read",
+			"reason": "It reads a drive's tracks for its commands."
+		},
+		{
+			"capability": "library:plan",
+			"reason": "It plans a playlist, which you confirm."
+		}
+	],
+	"contributes": {
+		"commands": [
+			{
+				"name": "echo",
+				"title": "Answer the params",
+				"mode": "headless",
+				"params": {
+					"type": "object"
+				}
+			},
+			{
+				"name": "titles",
+				"title": "List the drive's tracks",
+				"mode": "view"
+			},
+			{
+				"name": "steps",
+				"title": "Report progress in steps",
+				"mode": "headless"
+			},
+			{
+				"name": "ensure",
+				"title": "Ask for more of an account",
+				"mode": "headless",
+				"params": {
+					"type": "object",
+					"properties": {
+						"type": {
+							"type": "string"
+						},
+						"scopes": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"access": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"type",
+						"scopes"
+					]
+				}
+			},
+			{
+				"name": "wait",
+				"title": "Wait until cancelled",
+				"mode": "headless"
+			}
+		],
+		"operations": [
+			{
+				"name": "playlist",
+				"title": "Make a playlist",
+				"where": [
+					"track",
+					"playlist",
+					"drive"
+				],
+				"params": {
+					"type": "object",
+					"properties": {
+						"name": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"name"
+					]
+				}
+			}
+		],
+		"panels": [
+			{
+				"name": "about",
+				"title": "About the track"
+			}
+		],
+		"analyzers": [
+			{
+				"name": "size",
+				"title": "File size",
+				"version": "1",
+				"fields": {
+					"bytes": "integer"
+				}
+			}
+		],
+		"checks": [
+			{
+				"name": "untitled",
+				"title": "Tracks without a title"
+			},
+			{
+				"name": "edits",
+				"title": "Count a plan's edits",
+				"default_on": false,
+				"when": [
+					"apply"
+				]
+			}
+		],
+		"exporters": [
+			{
+				"format": "m3u",
+				"title": "M3U playlist",
+				"extension": "m3u"
+			}
+		],
+		"importers": [
+			{
+				"format": "lines",
+				"title": "Audio files, a line each",
+				"extension": "txt",
+				"provides": [
+					"tags"
+				]
+			}
+		],
+		"providers": [
+			{
+				"name": "tags",
+				"title": "The tags as they are",
+				"kind": "metadata"
+			}
+		],
+		"destinations": [
+			{
+				"name": "folder",
+				"title": "A folder of its own",
+				"kind": "store"
+			},
+			{
+				"name": "nowhere",
+				"title": "Nowhere, saying where",
+				"kind": "set"
+			}
+		],
+		"themes": [
+			{
+				"name": "night",
+				"title": "Night",
+				"tokens": {
+					"ui": {
+						"accent": "#ff8800"
+					},
+					"cues": {
+						"hot": "#00e5ff"
+					},
+					"waveform": {
+						"spectrum": [
+							"#102040",
+							"#ff8800"
+						]
+					}
+				}
+			}
+		],
+		"settings": [
+			{
+				"key": "greeting",
+				"title": "Greeting",
+				"type": "string",
+				"default": "hello"
+			}
+		]
+	}
+}

@@ -10,13 +10,15 @@ use super::*;
 /// The echo manifest granting `sets:read`, with a set exporter (`sheet`) and a mix exporter
 /// (`mixsheet`), each writing a tracklist, and one writing out any of the three (`anysheet`).
 fn tracklists() -> String {
-    granting(&["sets:read"]).replace(
-        "[[contributes.providers]]",
-        "[[contributes.exporters]]\nformat = \"sheet\"\ntitle = \"Set sheet\"\nextension = \"txt\"\nsource = \"set\"\n\n\
-         [[contributes.exporters]]\nformat = \"mixsheet\"\ntitle = \"Mix sheet\"\nextension = \"txt\"\n\
-         source = \"mix\"\n\n[[contributes.exporters]]\nformat = \"anysheet\"\ntitle = \"Any sheet\"\n\
-         extension = \"txt\"\nsource = [\"drive\", \"set\", \"mix\"]\n\n[[contributes.providers]]",
-    )
+    let mut m = crate::manifests::also_asking(echo(), &["sets:read"]);
+    for exporter in [
+        json!({ "format": "sheet", "title": "Set sheet", "extension": "txt", "source": "set" }),
+        json!({ "format": "mixsheet", "title": "Mix sheet", "extension": "txt", "source": "mix" }),
+        json!({ "format": "anysheet", "title": "Any sheet", "extension": "txt", "source": ["drive", "set", "mix"] }),
+    ] {
+        m = crate::manifests::push(m, "/contributes/exporters", exporter);
+    }
+    text(&m)
 }
 
 impl Fixture {
@@ -302,8 +304,9 @@ fn prop_an_export_that_cant_be_planned_or_written_fails_saying_why(tc: hegel::Te
 #[hegel::test_helper]
 fn prop_an_export_that_cant_be_planned_or_written_fails_saying_why_case(tc: &hegel::TestCase, exporting: Exporting) {
     use hegel::generators as gs;
-    let options = "options = { type = \"object\", properties = { extra = { type = \"string\" }, only_dry = { type = \"string\" } } }";
-    let manifest = tracklists().replace("extension = \"m3u\"\n", &format!("extension = \"m3u\"\n{options}\n"));
+    let options =
+        json!({ "type": "object", "properties": { "extra": { "type": "string" }, "only_dry": { "type": "string" } } });
+    let manifest = crate::manifests::edited(&tracklists(), |m| m["contributes"]["exporters"][0]["options"] = options);
     let f = Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default());
     let dir = f._dir.path();
     let name = format!("{}.m3u", tc.draw(gs::from_regex("[a-z]{1,6}").fullmatch(true)));

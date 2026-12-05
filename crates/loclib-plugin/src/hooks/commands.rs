@@ -1,5 +1,5 @@
 //! Feature `commands`: what a plugin adds to run, answering any JSON, or a view to draw. A command
-//! with `plan = true` is asked for its plan first (`dry_run`), which the user confirms before it
+//! with `"plan": true` is asked for its plan first (`dry_run`), which the user confirms before it
 //! runs.
 
 use schemars::JsonSchema;
@@ -24,7 +24,7 @@ pub(crate) const FEATURE: Feature = Feature {
     contributed: |m| !m.contributes.commands.is_empty(),
 };
 
-/// The SDK's own feature a host has when it plans a command with `plan = true` before running it:
+/// The SDK's own feature a host has when it plans a command with `"plan": true` before running it:
 /// a host without it would run one unasked, so the SDK refuses to there.
 pub(crate) const PLANS: &str = "plans";
 
@@ -37,7 +37,7 @@ pub struct RunCommand {
     #[serde(default)]
     pub params: Value,
     /// Answer what it would do (a [`CommandPlanAnswer`]), doing nothing: only for a command with
-    /// `plan = true`, which the host then runs with the same request but this, once the user
+    /// `"plan": true`, which the host then runs with the same request but this, once the user
     /// confirms.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dry_run: bool,
@@ -61,7 +61,7 @@ impl Hook for RunCommand {
     fn allowed(&self, c: &Contributions, host_has: &dyn Fn(&str) -> bool) -> Result<(), RpcError> {
         let planned = c.commands.iter().any(|x| x.name == self.command && x.plan);
         if self.dry_run && !planned {
-            return Err(RpcError::invalid_params(format!("{} isn't planned first (plan = true)", self.command)));
+            return Err(RpcError::invalid_params(format!("{} isn't planned first (\"plan\": true)", self.command)));
         }
         if planned && !host_has(PLANS) {
             let message = format!("{} is planned and confirmed first, which this host doesn't do", self.command);
@@ -71,7 +71,7 @@ impl Hook for RunCommand {
     }
 }
 
-/// What a command with `plan = true` answers a dry run: its plan, or first a question for the
+/// What a command with `"plan": true` answers a dry run: its plan, or first a question for the
 /// user (`{"choose": ...}`, feature `choose`), after which the host asks for the plan again with
 /// the param set (see [`Choice`]).
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
@@ -174,7 +174,7 @@ pub enum Mode {
     View,
 }
 
-/// `[[contributes.commands]]`: names, titles, places and params.
+/// `contributes.commands`: names, titles, places and params.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let (at, c) = ("contributes.commands", &m.contributes);
     unique_names(at, "name", c.commands.iter().map(|x| x.name.as_str()).enumerate())?;

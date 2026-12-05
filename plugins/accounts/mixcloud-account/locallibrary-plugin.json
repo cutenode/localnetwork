@@ -1,0 +1,41 @@
+{
+	"$schema": "../../../crates/loclib-plugin/manifest.schema.json",
+	"id": "mixcloud-account",
+	"name": "Mixcloud Account",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"contributes": {
+		"account_types": [
+			{
+				"type": "mixcloud",
+				"title": "Mixcloud",
+				"authorize_url": "https://www.mixcloud.com/oauth/authorize",
+				"token_exchange": "https://localnetwork.computer/api/token-exchange/mixcloud",
+				"client_id": "PLACEHOLDER-unregistered",
+				"token": {
+					"query": "access_token"
+				},
+				"whoami": {
+					"url": "https://api.mixcloud.com/me/",
+					"subject": "/username",
+					"name": "/name"
+				},
+				"scopes": {
+					"upload": {
+						"title": "upload shows to Mixcloud",
+						"requests": [
+							{
+								"method": "POST",
+								"url": "https://api.mixcloud.com/upload/"
+							},
+							{
+								"method": "POST",
+								"url": "https://api.mixcloud.com/upload/?*"
+							}
+						]
+					}
+				}
+			}
+		]
+	}
+}

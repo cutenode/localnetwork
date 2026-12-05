@@ -1,0 +1,37 @@
+{
+	"$schema": "../../../crates/loclib-plugin/manifest.schema.json",
+	"id": "archive-account",
+	"name": "Internet Archive Account",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"contributes": {
+		"account_types": [
+			{
+				"type": "archive",
+				"title": "Internet Archive",
+				"kind": "keys",
+				"keys_url": "https://archive.org/account/s3.php",
+				"authorization": "LOW {access}:{secret}",
+				"keys": {
+					"access": {
+						"title": "S3 access key"
+					},
+					"secret": {
+						"title": "S3 secret key"
+					}
+				},
+				"scopes": {
+					"upload": {
+						"title": "upload items to the Internet Archive",
+						"requests": [
+							{
+								"method": "PUT",
+								"url": "https://s3.us.archive.org/*"
+							}
+						]
+					}
+				}
+			}
+		]
+	}
+}

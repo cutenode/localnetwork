@@ -80,7 +80,7 @@ fn a_refresh_without_plugins_refuses_their_operations() {
 #[test]
 fn a_refresh_refuses_an_operation_that_asks() {
     // Its name not required, so it may be asked for.
-    let manifest = ECHO.replace(", required = [\"name\"] }", " }");
+    let manifest = crate::manifests::echo_name_optional();
     let f = Hosted::new(Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default()));
     let item = |v: &str| ChoiceItem { label: v.into(), detail: None, value: json!(v) };
     let ask = Choice {

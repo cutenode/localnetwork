@@ -1,4 +1,4 @@
-//! Accounts signed in to with keys (an account type's `kind = "keys"`): the keys the user enters,
+//! Accounts signed in to with keys (an account type's `"kind": "keys"`): the keys the user enters,
 //! checked against the type, kept where an account's tokens would be (see [`kept::keep_keys`]) and
 //! told to [`crate::plugin::net::State::scrub`] whenever they're entered or read; and what a
 //! request naming an account is filled in with, a token or keys ([`Credential`]). Nothing

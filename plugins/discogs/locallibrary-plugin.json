@@ -1,0 +1,59 @@
+{
+	"$schema": "../../crates/loclib-plugin/manifest.schema.json",
+	"id": "discogs",
+	"name": "Discogs",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"capabilities": [
+		{
+			"capability": "library:read",
+			"reason": "It reads the tracks it finds covers and tags for, and their record labels."
+		},
+		{
+			"capability": "net:api.discogs.com",
+			"reason": "It searches Discogs' database."
+		},
+		{
+			"capability": "net:i.discogs.com",
+			"reason": "It downloads covers from Discogs' image server."
+		}
+	],
+	"net": [
+		{
+			"host": "api.discogs.com",
+			"per_second": 1,
+			"reason": "Discogs allows 60 requests a minute from a signed-in account."
+		}
+	],
+	"accounts": [
+		{
+			"type": "discogs",
+			"scopes": [
+				"database"
+			],
+			"reason": "Discogs answers searches of its database only for a signed-in account."
+		}
+	],
+	"contributes": {
+		"providers": [
+			{
+				"name": "covers",
+				"title": "Discogs",
+				"kind": "artwork"
+			},
+			{
+				"name": "tags",
+				"title": "Discogs",
+				"kind": "metadata"
+			}
+		],
+		"settings": [
+			{
+				"key": "contact",
+				"title": "Contact for Discogs (a web page)",
+				"type": "string",
+				"default": "https://github.com/cutenode/localnetwork"
+			}
+		]
+	}
+}

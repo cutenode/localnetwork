@@ -15,8 +15,8 @@ use loclib_plugin::{FormPart, Hooks, Host, PublishSet, Published, RpcError};
 /// What the set's link is, as its record names it.
 const NAME: &str = "SoundCloud";
 
-/// `locallibrary-plugin.toml`, which locallibrary compiles in and holds the plugin to.
-pub const MANIFEST: &str = include_str!("../locallibrary-plugin.toml");
+/// `locallibrary-plugin.json`, which locallibrary compiles in and holds the plugin to.
+pub const MANIFEST: &str = include_str!("../locallibrary-plugin.json");
 
 /// The recordings SoundCloud takes, by extension (its help centre's "Upload Requirements"; ALAC
 /// is in `.m4a`).

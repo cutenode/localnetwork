@@ -1,0 +1,42 @@
+{
+	"$schema": "../../crates/loclib-plugin/manifest.schema.json",
+	"id": "archive",
+	"name": "Internet Archive",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"capabilities": [
+		{
+			"capability": "net:archive.org",
+			"reason": "It checks whether an identifier is free on archive.org."
+		},
+		{
+			"capability": "net:s3.us.archive.org",
+			"reason": "It sends a set's recording, title and tracklist to the Archive's S3 API."
+		}
+	],
+	"contributes": {
+		"destinations": [
+			{
+				"name": "item",
+				"title": "An item on the Internet Archive",
+				"kind": "set"
+			}
+		],
+		"settings": [
+			{
+				"key": "creator",
+				"title": "Your DJ name, as the item's creator",
+				"type": "string"
+			}
+		]
+	},
+	"accounts": [
+		{
+			"type": "archive",
+			"scopes": [
+				"upload"
+			],
+			"reason": "It uploads each set you publish to the Internet Archive as an item on your account."
+		}
+	]
+}

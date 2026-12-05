@@ -12,6 +12,7 @@ use locallibrary::sets::{Set, SetEntry};
 use locallibrary::{Device, DeviceInfo, Library, Playlist, Track, paths};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::super::audio::Audio;
@@ -645,133 +646,129 @@ impl locallibrary::op::AnyPlanned for Plan {
 /// form fills in, besides the test plugin's `log` and `context`, its `playlist` operation
 /// `tracks` from the selection too (which it leaves be), and a setting of each kind beside its
 /// greeting.
-const ECHO: &str = include_str!("../../../../../crates/loclib-plugin/examples/echo/locallibrary-plugin.toml");
+const ECHO: &str = include_str!("../../../../../crates/loclib-plugin/examples/echo/locallibrary-plugin.json");
 
 /// The plugins with the echo plugin among them, for this test: its manifest written in `dir` and
 /// named by `LOCALLIBRARY_TEST_PLUGINS`, which the host reads once, as it's first used. Call it
 /// before anything opens the palette or a menu.
 pub fn echo_plugin(dir: &Path) {
-    echo_plugin_with(dir, "");
+    echo_plugin_with(dir, |_| {});
 }
 
-/// [`echo_plugin`], its manifest ending with `more`.
-pub fn echo_plugin_with(dir: &Path, more: &str) {
-    let params = r#"params = { type = "object", required = ["name"], properties = { name = { type = "string", minLength = 2, description = "Who to greet" }, times = { type = "integer" }, loud = { type = "boolean" }, mood = { type = "string", enum = ["calm", "wild"] }, file = { type = "string", x-path = true }, tags = { type = "array", items = { type = "string" } }, log = { type = "string" }, context = { type = "boolean" } } }"#;
-    let operation = r#"params = { type = "object", properties = { name = { type = "string" }, tracks = { type = "array", items = { type = "integer" }, x-from = "selection.tracks" } }, required = ["name"] }"#;
-    let manifest = ECHO
-        .replace("format = \"m3u\"", "format = \"echo-m3u\"")
-        .replacen("params = { type = \"object\" }", params, 1)
-        .replace(
-            r#"params = { type = "object", properties = { name = { type = "string" } }, required = ["name"] }"#,
-            operation,
-        );
+/// The echo plugin's manifest file, in the folder [`echo_plugin`] writes it in.
+pub const ECHO_FILE: &str = "echo.json";
+
+/// [`echo_plugin`], its manifest then changed by `change`.
+pub fn echo_plugin_with(dir: &Path, change: impl FnOnce(&mut Value)) {
+    let params = json!({"type": "object", "required": ["name"], "properties": {"name": {"type": "string", "minLength": 2, "description": "Who to greet"}, "times": {"type": "integer"}, "loud": {"type": "boolean"}, "mood": {"type": "string", "enum": ["calm", "wild"]}, "file": {"type": "string", "x-path": true}, "tags": {"type": "array", "items": {"type": "string"}}, "log": {"type": "string"}, "context": {"type": "boolean"}}});
+    let operation = json!({"type": "object", "properties": {"name": {"type": "string"}, "tracks": {"type": "array", "items": {"type": "integer"}, "x-from": "selection.tracks"}}, "required": ["name"]});
+    let mut manifest: Value = serde_json::from_str(ECHO).unwrap();
+    manifest["contributes"]["exporters"][0]["format"] = json!("echo-m3u");
+    manifest["contributes"]["commands"][0]["params"] = params;
+    manifest["contributes"]["operations"][0]["params"] = operation;
     // Settings of each kind the player's form fills in, besides its greeting.
-    let settings = r#"
-[[contributes.settings]]
-key = "speed"
-title = "How fast"
-type = "number"
-default = 1.5
-
-[[contributes.settings]]
-key = "loud"
-title = "Shout"
-type = "boolean"
-
-[[contributes.settings]]
-key = "mood"
-title = "Mood"
-type = "enum"
-choices = ["calm", "wild"]
-default = "calm"
-"#;
-    let file = dir.join("echo.toml");
-    std::fs::write(&file, manifest + settings + more).unwrap();
+    let settings = manifest["contributes"]["settings"].as_array_mut().unwrap();
+    settings.push(json!({ "key": "speed", "title": "How fast", "type": "number", "default": 1.5 }));
+    settings.push(json!({ "key": "loud", "title": "Shout", "type": "boolean" }));
+    settings.push(
+        json!({ "key": "mood", "title": "Mood", "type": "enum", "choices": ["calm", "wild"], "default": "calm" }),
+    );
+    change(&mut manifest);
+    let file = dir.join(ECHO_FILE);
+    std::fs::write(&file, serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
     // SAFETY: nextest runs each test in a process of its own, and this runs before the test
     // starts a thread.
     unsafe { std::env::set_var("LOCALLIBRARY_TEST_PLUGINS", &file) };
 }
 
+/// The echo plugin's manifest that [`echo_plugin`] wrote in `dir`, changed by `change`.
+pub fn edit_echo(dir: &Path, change: impl FnOnce(&mut Value)) {
+    let file = dir.join(ECHO_FILE);
+    let mut manifest: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    change(&mut manifest);
+    std::fs::write(&file, serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
+}
+
+/// `capabilities` as a manifest asks for them, each with a reason.
+pub fn asking(capabilities: &[&str]) -> Vec<Value> {
+    capabilities.iter().map(|c| json!({ "capability": c, "reason": "Tests need it." })).collect()
+}
+
+/// `manifest` asking for `capabilities` besides what it asks for already.
+pub fn also_asking(manifest: &mut Value, capabilities: &[&str]) {
+    manifest["capabilities"].as_array_mut().unwrap().extend(asking(capabilities));
+}
+
 /// An account plugin providing the `mock` account type (`read`, titled "read things"), whose
 /// sign-in page is on this computer.
-const MOCK_ACCOUNTS: &str = r#"id = "mock-accounts"
-name = "Mock accounts"
-version = "0.1.0"
-protocol = "^0.2"
-
-[[contributes.account_types]]
-type = "mock"
-title = "Mock"
-authorize_url = "http://127.0.0.1:9/authorize"
-token_url = "http://127.0.0.1:9/token"
-client_id = "locallibrary-test"
-whoami = { url = "http://127.0.0.1:9/userinfo", subject = "/sub", name = "/email" }
-
-[contributes.account_types.scopes.read]
-title = "read things"
-asks = ["read"]
-requests = [{ method = "GET", url = "http://127.0.0.1:9/r/*" }]
-"#;
+fn mock_accounts() -> Value {
+    json!({
+        "id": "mock-accounts",
+        "name": "Mock accounts",
+        "version": "0.1.0",
+        "protocol": "^0.3",
+        "contributes": { "account_types": [{
+            "type": "mock",
+            "title": "Mock",
+            "authorize_url": "http://127.0.0.1:9/authorize",
+            "token_url": "http://127.0.0.1:9/token",
+            "client_id": "locallibrary-test",
+            "whoami": { "url": "http://127.0.0.1:9/userinfo", "subject": "/sub", "name": "/email" },
+            "scopes": { "read": {
+                "title": "read things",
+                "asks": ["read"],
+                "requests": [{ "method": "GET", "url": "http://127.0.0.1:9/r/*" }],
+            } },
+        }] },
+    })
+}
 
 /// The echo plugin [`echo_plugin`] wrote in `dir` asking for a `mock` account, which the account
-/// plugin [`MOCK_ACCOUNTS`] (written beside it) provides, its sign-in page on this computer,
+/// plugin [`mock_accounts`] (written beside it) provides, its sign-in page on this computer,
 /// which only tests' plugin hosts reach: signing in fails before anything is opened. Its secrets
 /// are kept in files.
 pub fn echo_account(dir: &Path) {
-    let file = dir.join("echo.toml");
-    let manifest = std::fs::read_to_string(&file).unwrap();
-    // First in the list, whatever a test granted after it.
-    let granted = "capabilities = [";
-    assert!(manifest.contains(granted));
-    let account = r#"
-[[accounts]]
-type = "mock"
-scopes = ["read"]
-why = "Tests"
-"#;
-    let manifest = manifest.replacen(granted, r#"capabilities = ["net:127.0.0.1", "#, 1) + account;
-    std::fs::write(&file, manifest).unwrap();
-    let mock = dir.join("mock-accounts.toml");
-    std::fs::write(&mock, MOCK_ACCOUNTS).unwrap();
+    edit_echo(dir, |m| {
+        // First in the list, whatever a test granted after it.
+        m["capabilities"].as_array_mut().unwrap().insert(0, asking(&["net:127.0.0.1"]).remove(0));
+        m["accounts"] = json!([{ "type": "mock", "scopes": ["read"], "reason": "Tests" }]);
+    });
+    let mock = dir.join("mock-accounts.json");
+    std::fs::write(&mock, mock_accounts().to_string()).unwrap();
     // SAFETY: as in `echo_plugin`.
     unsafe {
-        std::env::set_var("LOCALLIBRARY_TEST_PLUGINS", std::env::join_paths([file, mock]).unwrap());
+        std::env::set_var("LOCALLIBRARY_TEST_PLUGINS", std::env::join_paths([dir.join(ECHO_FILE), mock]).unwrap());
         std::env::set_var("LOCALLIBRARY_SESSION_STORE", "file");
     }
 }
 
 /// An account plugin providing the `mock-keys` account type, signed in to with an access and a
 /// secret key that don't say whose they are, got at a page on this computer.
-const KEYS_ACCOUNTS: &str = r#"id = "keys-accounts"
-name = "Keys accounts"
-version = "0.1.0"
-protocol = "^0.2"
+fn keys_accounts_manifest() -> Value {
+    json!({
+        "id": "keys-accounts",
+        "name": "Keys accounts",
+        "version": "0.1.0",
+        "protocol": "^0.3",
+        "contributes": { "account_types": [{
+            "type": "mock-keys",
+            "title": "Mock keys",
+            "kind": "keys",
+            "keys_url": "http://127.0.0.1:9/keys",
+            "authorization": "LOW {access}:{secret}",
+            "keys": { "access": { "title": "Access key" }, "secret": { "title": "Secret key" } },
+            "scopes": { "read": { "title": "read things", "requests": [{ "method": "GET", "url": "http://127.0.0.1:9/r/*" }] } },
+        }] },
+    })
+}
 
-[[contributes.account_types]]
-type = "mock-keys"
-title = "Mock keys"
-kind = "keys"
-keys_url = "http://127.0.0.1:9/keys"
-authorization = "LOW {access}:{secret}"
-
-[contributes.account_types.keys.access]
-title = "Access key"
-
-[contributes.account_types.keys.secret]
-title = "Secret key"
-
-[contributes.account_types.scopes.read]
-title = "read things"
-requests = [{ method = "GET", url = "http://127.0.0.1:9/r/*" }]
-"#;
-
-/// [`plugins_once`]'s plugins, and [`KEYS_ACCOUNTS`] written beside them, for this test's process
-/// (the first call sets it up). Call it before anything opens the palette or a menu.
+/// [`plugins_once`]'s plugins, and [`keys_accounts_manifest`] written beside them, for this test's
+/// process (the first call sets it up). Call it before anything opens the palette or a menu.
 pub fn keys_accounts() {
     static DONE: std::sync::Once = std::sync::Once::new();
     DONE.call_once(|| {
-        let file = plugins_once().join("keys-accounts.toml");
-        std::fs::write(&file, KEYS_ACCOUNTS).unwrap();
+        let file = plugins_once().join("keys-accounts.json");
+        std::fs::write(&file, keys_accounts_manifest().to_string()).unwrap();
         let listed = std::env::var_os("LOCALLIBRARY_TEST_PLUGINS").unwrap();
         let all: Vec<PathBuf> = std::env::split_paths(&listed).chain([file]).collect();
         // SAFETY: as in `echo_plugin`.
@@ -803,18 +800,17 @@ pub fn no_drives_or_collection() {
 /// them: set up as the first case starts, for every case after it (the host reads its plugins
 /// once a process, and the environment is best set before any thread runs).
 pub fn plugins_once() -> &'static Path {
-    plugins_once_with(|manifest| manifest)
+    plugins_once_with(|_| {})
 }
 
 /// [`plugins_once`], the echo plugin's manifest changed by `change` for this test's process (the
 /// first call sets it up).
-pub fn plugins_once_with(change: fn(String) -> String) -> &'static Path {
+pub fn plugins_once_with(change: fn(&mut Value)) -> &'static Path {
     static DIR: std::sync::OnceLock<TempDir> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
         let dir = tempfile::tempdir().unwrap();
         echo_plugin(dir.path());
-        let file = dir.path().join("echo.toml");
-        std::fs::write(&file, change(std::fs::read_to_string(&file).unwrap())).unwrap();
+        edit_echo(dir.path(), change);
         echo_account(dir.path());
         mounted(dir.path());
         dir

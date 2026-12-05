@@ -298,12 +298,14 @@ fn sets_publish_looks_up_musicbrainz_ids_first() {
     const RECORDING: &str = "8dfae998-efd4-4ebe-a482-1523ff687362";
     let pds = crate::support::account::publishing_server();
     let mut env = Env::new().with_directory(&pds.url);
-    let ids = "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
-               fields = { recording = \"string\", release = \"string\", artists = \"string[]\", \
-               isrc = \"string\", credits = \"string[]\" }\n\
-               roles = { recording = \"recording\", release = \"release\", artists = \"artists\", \
-               isrc = \"isrc\", credits = \"credits\" }\n";
-    env.plugins(&[&(crate::support::echo_plugin() + ids)]);
+    let ids = serde_json::json!({
+        "name": "heard",
+        "title": "Heard",
+        "version": "1",
+        "fields": { "recording": "string", "release": "string", "artists": "string[]", "isrc": "string", "credits": "string[]" },
+        "roles": { "recording": "recording", "release": "release", "artists": "artists", "isrc": "isrc", "credits": "credits" },
+    });
+    env.plugins(&[&crate::manifests::adding(&crate::support::echo_plugin(), "/contributes/analyzers", ids)]);
     // Over the musicbrainz plugin's, which would go online.
     for role in ["recording", "release", "artists", "isrc", "credits"] {
         env.ok(&["--yes", "plugin", "roles", role, "echo.heard"]);

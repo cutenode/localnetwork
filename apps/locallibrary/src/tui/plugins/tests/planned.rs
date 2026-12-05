@@ -7,16 +7,18 @@ use super::super::super::app::testing::{blank, confirming, echo_plugin_with, key
 use super::*;
 
 /// `keep`: the test plugin's command planned first, about the collection alone.
-const KEEP: &str = "
-[[contributes.commands]]
-name = \"keep\"
-title = \"Keep a copy\"
-mode = \"headless\"
-where = [\"collection\"]
-plan = true
-long_running = true
-params = { type = \"object\" }
-";
+fn keep(m: &mut serde_json::Value) {
+    let keep = serde_json::json!({
+        "name": "keep",
+        "title": "Keep a copy",
+        "mode": "headless",
+        "where": ["collection"],
+        "plan": true,
+        "long_running": true,
+        "params": { "type": "object" },
+    });
+    m["contributes"]["commands"].as_array_mut().unwrap().push(keep);
+}
 
 /// A command about the collection is in the palette with no drive open, and in no drive's menu.
 /// Planned first, it's confirmed as any plan is, saying who asks, and once confirmed it runs, its
@@ -24,7 +26,7 @@ params = { type = \"object\" }
 #[test]
 fn a_planned_command_about_the_collection_is_confirmed_then_runs() {
     let dir = tempfile::tempdir().unwrap();
-    echo_plugin_with(dir.path(), KEEP);
+    echo_plugin_with(dir.path(), keep);
     let (mut app, _store) = blank(Screen::Library);
     press(&mut app, ":");
     let (item, why) = entry(&app, "keep a copy");
@@ -59,7 +61,7 @@ fn suggests_command(message: &str, command: &str, params: serde_json::Value) -> 
 #[test]
 fn a_suggested_planned_command_asks_then_is_confirmed_and_runs() {
     let dir = tempfile::tempdir().unwrap();
-    echo_plugin_with(dir.path(), KEEP);
+    echo_plugin_with(dir.path(), keep);
     let (mut app, _store) = blank(Screen::Library);
     let item = json!({ "label": "Monday", "value": "monday" });
     let question = json!({ "title": "Which backup?", "param": "backup", "items": [item] });

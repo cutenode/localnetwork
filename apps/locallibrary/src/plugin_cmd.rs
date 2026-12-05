@@ -152,10 +152,10 @@ enum PluginCommand {
     /// third party's rules, and the program speaking the protocol and describing itself as its
     /// manifest does, given nothing to read, fetch or sign in with (exit status 4 when it wouldn't)
     #[command(after_long_help = "Examples:
-  locallibrary plugin check locallibrary-plugin.toml -- ./target/debug/my-plugin
-  locallibrary plugin check locallibrary-plugin.toml -- python3 plugin.py --verbose")]
+  locallibrary plugin check locallibrary-plugin.json -- ./target/debug/my-plugin
+  locallibrary plugin check locallibrary-plugin.json -- python3 plugin.py --verbose")]
     Check {
-        /// The plugin's manifest (locallibrary-plugin.toml)
+        /// The plugin's manifest (locallibrary-plugin.json)
         manifest: PathBuf,
         /// The program to run it with, and its arguments, after `--`
         #[arg(last = true, required = true, value_name = "PROGRAM")]

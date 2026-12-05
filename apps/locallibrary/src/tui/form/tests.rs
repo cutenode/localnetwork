@@ -8,18 +8,21 @@ use super::super::app::testing::{LEFT, blank, key, mouse, press, spot};
 use super::super::ui::screen;
 use super::*;
 
-/// A form for a command whose params are `params` (a JSON Schema, as TOML).
-fn form(params: &str) -> Form {
-    form_in(params, Context::default())
+/// A form for a command whose params are `params` (a JSON Schema; null for none).
+fn form(params: Value) -> Form {
+    form_in(&params, Context::default())
 }
 
 /// [`form`], where `context` says what's selected.
-fn form_in(params: &str, context: Context) -> Form {
-    let manifest = format!(
-        "id = \"t\"\nname = \"T\"\nversion = \"0.1.0\"\nprotocol = \"^0.2\"\n\
-         [[contributes.commands]]\nname = \"c\"\ntitle = \"Do it\"\nmode = \"headless\"\n{params}"
-    );
-    let manifest = Manifest::parse(&manifest).unwrap();
+fn form_in(params: &Value, context: Context) -> Form {
+    let mut command = json!({ "name": "c", "title": "Do it", "mode": "headless" });
+    if !params.is_null() {
+        command["params"] = params.clone();
+    }
+    let manifest = json!({
+        "id": "t", "name": "T", "version": "0.1.0", "protocol": "^0.3", "contributes": { "commands": [command] },
+    });
+    let manifest = Manifest::parse(&manifest.to_string()).unwrap();
     let command: &'static Command = Box::leak(Box::new(manifest.contributes.commands[0].clone()));
     Form::new(Run { plugin: "t", hook: Cli::Command(command), root: None, context })
 }
@@ -34,15 +37,15 @@ fn filled(f: &mut Form, texts: &[&str]) -> Result<Value, (usize, String)> {
 /// No params, or none named, is a form of no fields: the command runs without one.
 #[test]
 fn a_command_without_params_has_no_form() {
-    assert!(form("").fields.is_empty());
-    assert!(form("params = { type = \"object\" }").fields.is_empty());
+    assert!(form(Value::Null).fields.is_empty());
+    assert!(form(json!({ "type": "object" })).fields.is_empty());
 }
 
 /// Fields start at their defaults, a choice that can be left out at none and a switch at off.
 #[test]
 fn fields_start_at_their_defaults() {
     let f = form(
-        r#"params = { type = "object", required = ["kind"], properties = { n = { type = "integer", default = 4 }, kind = { type = "string", enum = ["a", "b"] }, maybe = { type = "string", enum = ["a", "b"] }, on = { type = "boolean" }, skip_it = { type = "boolean", default = true } } }"#,
+        json!({"type": "object", "required": ["kind"], "properties": {"n": {"type": "integer", "default": 4}, "kind": {"type": "string", "enum": ["a", "b"]}, "maybe": {"type": "string", "enum": ["a", "b"]}, "on": {"type": "boolean"}, "skip_it": {"type": "boolean", "default": true}}}),
     );
     let texts: Vec<&str> = f.fields.iter().map(|x| x.text.as_str()).collect();
     assert_eq!(texts, ["4", "a", "", "false", "true"]);
@@ -63,10 +66,13 @@ fn params_from_the_selection_start_as_it() {
         drive: Some("USB".into()),
         ..Context::default()
     };
-    let ids = r#"type = "array", items = { type = "integer" }"#;
-    let schema = format!(
-        r#"params = {{ type = "object", properties = {{ picked = {{ {ids}, x-from = "selection.tracks" }}, tracks = {{ {ids} }}, also = {{ {ids}, default = [1] }}, list = {{ type = "string", x-from = "selection.playlist" }}, on = {{ type = "string", x-from = "selection.drive" }} }} }}"#
-    );
+    let schema = json!({ "type": "object", "properties": {
+        "picked": { "type": "array", "items": { "type": "integer" }, "x-from": "selection.tracks" },
+        "tracks": { "type": "array", "items": { "type": "integer" } },
+        "also": { "type": "array", "items": { "type": "integer" }, "default": [1] },
+        "list": { "type": "string", "x-from": "selection.playlist" },
+        "on": { "type": "string", "x-from": "selection.drive" },
+    } });
     let f = form_in(&schema, selected);
     let texts: Vec<&str> = f.fields.iter().map(|x| x.text.as_str()).collect();
     assert_eq!(texts, ["3, 812", "", "1", "Sets/Friday", "USB"]);
@@ -84,8 +90,8 @@ fn params_from_the_selection_start_as_it() {
 #[test]
 fn a_cleared_param_from_the_selection_is_none() {
     let selected = Context { playlist: Some("Sets/Friday".into()), drive: Some("USB".into()), ..Context::default() };
-    let schema = r#"params = { type = "object", properties = { list = { type = "string", x-from = "selection.playlist" }, on = { type = "string", x-from = "selection.drive" }, note = { type = "string" } } }"#;
-    let mut f = form_in(schema, selected);
+    let schema = json!({"type": "object", "properties": {"list": {"type": "string", "x-from": "selection.playlist"}, "on": {"type": "string", "x-from": "selection.drive"}, "note": {"type": "string"}}});
+    let mut f = form_in(&schema, selected);
     let params = filled(&mut f, &["", "USB", ""]).unwrap();
     assert_eq!(params, json!({ "list": null, "on": "USB" }));
 }
@@ -95,7 +101,7 @@ fn a_cleared_param_from_the_selection_is_none() {
 #[test]
 fn what_is_typed_becomes_the_params() {
     let mut f = form(
-        r#"params = { type = "object", properties = { bpm = { type = "number" }, ids = { type = "array", items = { type = "integer" } }, pick = { type = "object", additionalProperties = { type = "integer" } }, file = { type = "string", x-path = true }, note = { type = "string" } } }"#,
+        json!({"type": "object", "properties": {"bpm": {"type": "number"}, "ids": {"type": "array", "items": {"type": "integer"}}, "pick": {"type": "object", "additionalProperties": {"type": "integer"}}, "file": {"type": "string", "x-path": true}, "note": {"type": "string"}}}),
     );
     let home = std::env::home_dir().unwrap();
     let params = filled(&mut f, &["120.5", "1, #2,3,", "1=4, 2=5", "~/list.m3u", ""]).unwrap();
@@ -114,7 +120,7 @@ fn what_is_typed_becomes_the_params() {
 fn fields_are_clicked_and_gone_round() {
     let (mut app, _dir) = blank(View::Library);
     let f = form(
-        r#"params = { type = "object", properties = { first = { type = "string" }, second = { type = "string", enum = ["a", "b"] } } }"#,
+        json!({"type": "object", "properties": {"first": {"type": "string"}, "second": {"type": "string", "enum": ["a", "b"]}}}),
     );
     app.modal = Some(Modal::Form(f));
     let selected = |app: &App| match &app.modal {
@@ -143,7 +149,7 @@ fn fields_are_clicked_and_gone_round() {
 #[test]
 fn the_schema_is_checked_on_the_field() {
     let mut f = form(
-        r#"params = { type = "object", properties = { a = { type = "string" }, n = { type = "integer", minimum = 1 } } }"#,
+        json!({"type": "object", "properties": {"a": {"type": "string"}, "n": {"type": "integer", "minimum": 1}}}),
     );
     assert_eq!(filled(&mut f, &["x", "0"]).unwrap_err(), (1, "n: 0 is less than the minimum of 1".into()));
     assert_eq!(filled(&mut f, &["x", "1"]).unwrap(), json!({ "a": "x", "n": 1 }));
@@ -155,11 +161,8 @@ fn the_schema_is_checked_on_the_field() {
 fn prop_a_whole_number_is_taken_when_it_reads_as_one(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let required = tc.draw(gs::booleans());
-    let schema = format!(
-        r#"params = {{ type = "object", required = [{}], properties = {{ n = {{ type = "integer" }} }} }}"#,
-        if required { "\"n\"" } else { "" }
-    );
-    let mut f = form(&schema);
+    let needed: Vec<&str> = if required { vec!["n"] } else { Vec::new() };
+    let mut f = form(json!({ "type": "object", "required": needed, "properties": { "n": { "type": "integer" } } }));
     let typed = tc.draw(gs::sampled_from(&["", " ", "7", " 42 ", "#9", "-3", "4.5", "x", "1e3", "99999999999"][..]));
     let read = typed.trim().strip_prefix('#').unwrap_or(typed.trim()).parse::<i64>();
     match (filled(&mut f, &[typed]), typed.trim().is_empty()) {
@@ -178,7 +181,7 @@ fn prop_keys_keep_the_form_whole(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let (mut app, _dir) = blank(View::Library);
     let f = form(
-        r#"params = { type = "object", properties = { a = { type = "string" }, on = { type = "boolean" }, pick = { type = "string", enum = ["x", "y"] }, b = { type = "string" } } }"#,
+        json!({"type": "object", "properties": {"a": {"type": "string"}, "on": {"type": "boolean"}, "pick": {"type": "string", "enum": ["x", "y"]}, "b": {"type": "string"}}}),
     );
     app.modal = Some(Modal::Form(f));
     let moves = [KeyCode::Up, KeyCode::Down, KeyCode::Tab, KeyCode::BackTab, KeyCode::Left, KeyCode::Right];
@@ -216,7 +219,7 @@ fn prop_keys_keep_the_form_whole(tc: hegel::TestCase) {
 fn prop_what_is_typed_reads_as_the_command_line_would(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let mut f = form(
-        r#"params = { type = "object", properties = { ids = { type = "array", items = { type = "integer" } }, pick = { type = "object", additionalProperties = { type = "integer" } }, file = { type = "string", x-path = true }, n = { type = "integer", minimum = 1 } } }"#,
+        json!({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "integer"}}, "pick": {"type": "object", "additionalProperties": {"type": "integer"}}, "file": {"type": "string", "x-path": true}, "n": {"type": "integer", "minimum": 1}}}),
     );
     let pad = |tc: &hegel::TestCase| tc.draw(gs::sampled_from(&["", " ", "  "][..]));
 
@@ -292,7 +295,7 @@ fn prop_a_click_selects_the_field_under_it_or_closes_the_form(tc: hegel::TestCas
     let (mut app, _dir) = blank(View::Library);
     let names = ["alpha", "bravo", "charlie"];
     let f = form(
-        r#"params = { type = "object", required = ["alpha"], properties = { alpha = { type = "string" }, bravo = { type = "boolean" }, charlie = { type = "string", enum = ["x", "y"] } } }"#,
+        json!({"type": "object", "required": ["alpha"], "properties": {"alpha": {"type": "string"}, "bravo": {"type": "boolean"}, "charlie": {"type": "string", "enum": ["x", "y"]}}}),
     );
     app.modal = Some(Modal::Form(f));
     let mut selected = 0;

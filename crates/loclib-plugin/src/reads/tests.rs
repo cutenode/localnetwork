@@ -9,18 +9,14 @@ use super::*;
 use crate::{Hooks, Incoming, Peer, READS, RunCommand, method, serve};
 
 /// A plugin with a command to read with.
-const MANIFEST: &str = r#"
-    id = "reader"
-    name = "Reader"
-    version = "0.1.0"
-    protocol = "^0.2"
-    capabilities = ["library:read"]
-
-    [[contributes.commands]]
-    name = "read"
-    title = "Read"
-    mode = "headless"
-"#;
+const MANIFEST: &str = r#"{
+    "id": "reader",
+    "name": "Reader",
+    "version": "0.1.0",
+    "protocol": "^0.3",
+    "capabilities": [{ "capability": "library:read", "reason": "It reads what its command asks." }],
+    "contributes": { "commands": [{ "name": "read", "title": "Read", "mode": "headless" }] }
+}"#;
 
 /// A callback: its method and params.
 type Call = (String, Value);

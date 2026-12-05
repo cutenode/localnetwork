@@ -52,7 +52,7 @@ pub struct Service {
     pub title: String,
 }
 
-/// `[[contributes.services]]`: names and titles.
+/// `contributes.services`: names and titles.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let (at, c) = ("contributes.services", &m.contributes);
     unique_names(at, "name", c.services.iter().map(|x| x.name.as_str()).enumerate())?;

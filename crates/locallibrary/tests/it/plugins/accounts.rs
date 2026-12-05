@@ -94,7 +94,17 @@ impl Mock {
 /// The account plugin `manifest` of the service at `server`, its tokens traded at Local Network's
 /// token exchange (the service's own, at `EXCHANGE`) in place of its token endpoint.
 fn exchanging(server: &str, manifest: String) -> String {
-    manifest.replace(&format!("token_url = \"{server}/token\""), &format!("token_exchange = \"{server}{EXCHANGE}\""))
+    trading(&manifest, format!("{server}{EXCHANGE}"), true)
+}
+
+/// The account plugin `manifest`, its account type trading codes at `at`: Local Network's token
+/// exchange there when `exchanges`, else a token endpoint.
+fn trading(manifest: &str, at: String, exchanges: bool) -> String {
+    crate::manifests::edited(manifest, |m| {
+        let t = m["contributes"]["account_types"][0].as_object_mut().unwrap();
+        t.remove("token_url");
+        t.insert(if exchanges { "token_exchange" } else { "token_url" }.into(), at.into());
+    })
 }
 
 /// A server saying `a` signed in, whatever it's asked with: for an account type whose token goes
@@ -106,13 +116,15 @@ fn anyone() -> Server {
 /// [`Mock`], the account type's token going where `token` says, with a scope `there` besides,
 /// asking the service for nothing and covering GETs to each of the servers `there`; the echo
 /// plugin needs `read` and `there`. The service says `a` signed in.
-fn reaching(token: &str, there: &[&str]) -> Mock {
-    let requests: Vec<String> = there.iter().map(|url| format!("{{ method = \"GET\", url = \"{url}/*\" }}")).collect();
-    let scope =
-        format!("[contributes.account_types.scopes.there]\ntitle = \"there\"\nrequests = [{}]\n", requests.join(", "));
+fn reaching(token: Value, there: &[&str]) -> Mock {
+    let requests: Vec<Value> = there.iter().map(|url| json!({ "method": "GET", "url": format!("{url}/*") })).collect();
+    let scope = json!({ "title": "there", "requests": requests });
     let whoami = anyone();
     let at = whoami.url.clone();
-    let manifest = move |server: &str| format!("{}\n{scope}", account_plugin(server, &at, token));
+    let manifest = move |server: &str| {
+        let manifest = account_plugin(server, &at, token);
+        crate::manifests::edited(&manifest, |m| m["contributes"]["account_types"][0]["scopes"]["there"] = scope)
+    };
     Mock { _whoami: Some(whoami), ..mock_with(3600, manifest, &asking(&["read", "there"], &[]), options()) }
 }
 
@@ -121,7 +133,7 @@ fn reaching(token: &str, there: &[&str]) -> Mock {
 /// a sign-in is finished once.
 #[test]
 fn a_sign_in_trades_the_code_the_browser_comes_back_with_once() {
-    let m = mock_for(3600, "/userinfo", "", &asking(&["read"], &[]));
+    let m = mock_for(3600, "/userinfo", json!({}), &asking(&["read"], &[]));
     let start = m.begin();
     let query = opened_at(&start.url);
     assert!(start.url.starts_with(&format!("{}/authorize?", m.server.url)), "{}", start.url);
@@ -153,7 +165,7 @@ fn a_sign_in_trades_the_code_the_browser_comes_back_with_once() {
 /// in.
 #[test]
 fn an_account_type_naming_the_token_exchange_signs_in_and_refreshes_there() {
-    let manifest = |server: &str| exchanging(server, account_plugin(server, &format!("{server}/userinfo"), ""));
+    let manifest = |server: &str| exchanging(server, account_plugin(server, &format!("{server}/userinfo"), json!({})));
     let m = mock_with(30, manifest, &asking(&["read"], &[]), options());
     assert!(m.sign_in(who(json!("a"), None), None, &[]).0.unwrap().account.refreshes);
     let traded = m.server.got()[0].clone();
@@ -180,7 +192,7 @@ fn an_account_type_naming_the_token_exchange_signs_in_and_refreshes_there() {
 /// refusing the code says why.
 #[test]
 fn a_declined_or_foreign_sign_in_keeps_nothing() {
-    let m = mock_for(3600, "/userinfo", "", &asking(&["read"], &[]));
+    let m = mock_for(3600, "/userinfo", json!({}), &asking(&["read"], &[]));
     let (e, told) = m.decline(&m.begin());
     assert_eq!(e.to_string(), "the sign-in was declined, so locallibrary wasn't given access");
     assert!(told.contains("locallibrary couldn't sign you in"));
@@ -205,7 +217,7 @@ fn a_declined_or_foreign_sign_in_keeps_nothing() {
 /// account plugin signs in only to the type it provides.
 #[test]
 fn an_account_type_is_only_reached_at_a_public_https_address_outside_tests() {
-    let manifest = |server: &str| account_plugin(server, &format!("{server}/userinfo"), "");
+    let manifest = |server: &str| account_plugin(server, &format!("{server}/userinfo"), json!({}));
     let outside = Options { secrets: Storage::File, ..Options::default() };
     let m = mock_with(3600, manifest, &asking(&["read"], &[]), outside);
     let begin = |kind: &str| m.f.plugins.begin_account_sign_in(kind, WITH, None, None, &[], None, &m.f.store);
@@ -221,7 +233,7 @@ fn an_account_type_is_only_reached_at_a_public_https_address_outside_tests() {
 #[hegel::test(test_cases = 2)]
 fn prop_a_sign_in_that_cant_be_read_is_signed_in_again_or_out(tc: TestCase) {
     let email = tc.draw(gs::sampled_from(vec![Some("a@mock.example"), None]));
-    let m = mock_for(3600, "/userinfo", "", &asking(&["read"], &[]));
+    let m = mock_for(3600, "/userinfo", json!({}), &asking(&["read"], &[]));
     let garble = || {
         let file = m.f.store.root().join("secrets/accounts.json");
         std::fs::write(&file, format!("{{\"account:{WITH}:a\": \"not json\"}}")).unwrap();
@@ -253,7 +265,7 @@ fn an_account_goes_only_where_its_type_says_and_never_to_another_origin() {
         headers: vec![("Location", format!("{to}/there"))],
         body: Vec::new(),
     });
-    let m = reaching("", &[&redirecting.url, &elsewhere.url]);
+    let m = reaching(json!({}), &[&redirecting.url, &elsewhere.url]);
     m.sign_in(who(json!("a"), None), None, &[]).0.unwrap();
     let url = format!("{}/r/x", m.server.url);
     let sent = m.server.got().len();
@@ -310,9 +322,11 @@ enum Signing {
 fn prop_an_account_is_signed_in_exactly_when_its_last_sign_in_finished(tc: TestCase) {
     let (revokes, exchanges) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()));
     let manifest = |server: &str| {
-        let mut manifest = account_plugin(server, &format!("{server}/userinfo"), "");
+        let mut manifest = account_plugin(server, &format!("{server}/userinfo"), json!({}));
         if !revokes {
-            manifest = manifest.replace(&format!("revoke_url = \"{server}/revoke\"\n"), "");
+            manifest = crate::manifests::edited(&manifest, |m| {
+                m["contributes"]["account_types"][0].as_object_mut().unwrap().remove("revoke_url");
+            });
         }
         if exchanges {
             manifest = exchanging(server, manifest);
@@ -433,20 +447,21 @@ enum Named {
 #[hegel::test(test_cases = 16)]
 fn prop_a_token_lands_exactly_where_its_account_type_says(tc: TestCase) {
     let token = tc.draw(gs::sampled_from(vec![
-        "",
-        "token = { scheme = \"Bearer\" }",
-        "token = { scheme = \"OAuth\" }",
-        "token = { query = \"access_token\" }",
-        "token = { query = \"oauth_token\" }",
+        json!({}),
+        json!({ "token": { "scheme": "Bearer" } }),
+        json!({ "token": { "scheme": "OAuth" } }),
+        json!({ "token": { "query": "access_token" } }),
+        json!({ "token": { "query": "oauth_token" } }),
     ]));
     let whoami = anyone();
+    let scheme = match token.get("token") {
+        None => Some("Bearer".to_string()),
+        Some(t) => t["scheme"].as_str().map(String::from),
+    };
+    let query = token["token"]["query"].as_str().map(String::from);
     let m = mock_with(3600, |server| account_plugin(server, &whoami.url, token), &asking(&["read"], &[]), options());
     m.sign_in(who(json!("a"), None), None, &[]).0.unwrap();
-    let scheme = match token {
-        "" => Some("Bearer"),
-        t => t.strip_prefix("token = { scheme = \"").and_then(|t| t.strip_suffix("\" }")),
-    };
-    let query = token.strip_prefix("token = { query = \"").and_then(|t| t.strip_suffix("\" }"));
+    let (scheme, query) = (scheme.as_deref(), query.as_deref());
     let named = [Named::Authorization, Named::Header, Named::Query("access_token"), Named::Query("oauth_token")];
     let steps = tc.draw(gs::vecs(gs::sampled_from([named.to_vec(), vec![Named::Body]].concat())).max_size(4));
     let mut answers = Vec::new();
@@ -514,7 +529,7 @@ fn a_token_in_the_query_stays_out_of_errors_logs_and_other_origins() {
         let headers = vec![("Link", format!("<{next}>; rel=\"next\""))];
         Reply { status: 200, headers, body: json!({ "next": next }).to_string().into_bytes() }
     });
-    let m = reaching("token = { query = \"access_token\" }", &[&closed, &echoing.url, &paging.url]);
+    let m = reaching(json!({ "token": { "query": "access_token" } }), &[&closed, &echoing.url, &paging.url]);
     m.sign_in(who(json!("a"), None), None, &[]).0.unwrap();
     let mut answers = Vec::new();
 
@@ -581,7 +596,7 @@ fn prop_an_account_type_naming_a_port_is_come_back_to_there(tc: TestCase) {
     let subject = tc.draw(gs::sampled_from(vec![json!("a"), json!(42)]));
     let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let manifests = |server: &str| {
-        let manifest = account_plugin(server, &format!("{server}/userinfo"), &format!("redirect_port = {port}"));
+        let manifest = account_plugin(server, &format!("{server}/userinfo"), json!({ "redirect_port": port }));
         vec![manifest, keys_plugin(server, "keyed-accounts", "keyed")]
     };
     let m = mock_among(3600, manifests, &asking(&["read"], &[]), options());
@@ -607,7 +622,7 @@ fn prop_an_account_type_naming_a_port_is_come_back_to_there(tc: TestCase) {
 #[hegel::test(test_cases = 2)]
 fn prop_a_browser_coming_back_without_a_code_signs_nobody_in(tc: TestCase) {
     let plugin = tc.draw(gs::sampled_from(vec![None, Some("echo")]));
-    let m = mock_for(3600, "/userinfo", "", &asking(&["read"], &[]));
+    let m = mock_for(3600, "/userinfo", json!({}), &asking(&["read"], &[]));
     let begin = || m.f.plugins.begin_account_sign_in("mock", WITH, plugin, None, &[], None, &m.f.store).unwrap();
     let finish = |start: &AccountSignIn, wait: u64| {
         let done = m.f.plugins.finish_account_sign_in(&start.id, Duration::from_secs(wait), &Ctx::silent());
@@ -632,7 +647,7 @@ fn prop_a_browser_coming_back_without_a_code_signs_nobody_in(tc: TestCase) {
 #[hegel::test(test_cases = 2)]
 fn prop_a_pasted_address_signs_in_only_when_its_this_sign_ins(tc: TestCase) {
     let subject = tc.draw(gs::sampled_from(vec!["a", "b"]));
-    let m = mock_for(3600, "/userinfo", "", &asking(&["read"], &[]));
+    let m = mock_for(3600, "/userinfo", json!({}), &asking(&["read"], &[]));
     let start = m.begin();
     let foreign = format!("{}?code=c0de&state=guess", back(&start));
     let e = m.f.plugins.finish_account_sign_in_with_url(&start.id, &foreign).unwrap_err();
@@ -643,7 +658,7 @@ fn prop_a_pasted_address_signs_in_only_when_its_this_sign_ins(tc: TestCase) {
     let done = m.f.plugins.finish_account_sign_in_with_url(&start.id, &pasted).unwrap();
     assert_eq!(done.account.subject, subject);
 
-    let manifest = |server: &str| account_plugin(server, &format!("{server}/userinfo"), "");
+    let manifest = |server: &str| account_plugin(server, &format!("{server}/userinfo"), json!({}));
     let outside =
         mock_with(3600, manifest, &asking(&["read"], &[]), Options { secrets: Storage::File, ..Options::default() });
     let e = outside.f.plugins.begin_account_sign_in("mock", WITH, None, None, &[], None, &outside.f.store).unwrap_err();
@@ -696,14 +711,9 @@ impl Scripted {
 /// in as `a`.
 pub(super) fn trading_at(base: &str, exchanges: bool) -> Mock {
     let whoami = anyone();
-    let at = whoami.url.clone();
-    let trades = match exchanges {
-        true => format!("token_exchange = \"{base}{EXCHANGE}\""),
-        false => format!("token_url = \"{base}/token\""),
-    };
-    let manifest = move |server: &str| {
-        account_plugin(server, &at, "").replace(&format!("token_url = \"{server}/token\""), &trades)
-    };
+    let who = whoami.url.clone();
+    let at = if exchanges { format!("{base}{EXCHANGE}") } else { format!("{base}/token") };
+    let manifest = move |server: &str| trading(&account_plugin(server, &who, json!({})), at, exchanges);
     Mock { _whoami: Some(whoami), ..mock_with(3600, manifest, &asking(&["read"], &[]), options()) }
 }
 
@@ -816,13 +826,13 @@ enum Refusing {
 /// longer kept or another host signed it in again since.
 #[hegel::test(test_cases = 2)]
 fn prop_a_store_damaged_as_a_service_refuses_a_token_says_so(tc: TestCase) {
-    let query = tc.draw(gs::sampled_from(vec!["", "token = { query = \"access_token\" }"]));
+    let query = tc.draw(gs::sampled_from(vec![json!({}), json!({ "token": { "query": "access_token" } })]));
     let damaged = Damage::here().filter(|d| *d != Damage::Lock).map(Refusing::Damaged);
     let others =
         [Refusing::Forgotten, Refusing::Replaced, Refusing::Scoped, Refusing::Unrefreshable, Refusing::SignedOut];
     for refusing in damaged.chain(others) {
         let there = Scripted::new();
-        let m = reaching(query, &[&there.url]);
+        let m = reaching(query.clone(), &[&there.url]);
         m.sign_in(who(json!("a"), None), None, &[]).0.unwrap();
         there.damages(&m);
         let challenge = |said: &str| vec![("WWW-Authenticate", format!("Bearer realm=\"mock\", {said}"))];
@@ -856,8 +866,8 @@ fn prop_a_store_damaged_as_a_service_refuses_a_token_says_so(tc: TestCase) {
             Refusing::SignedOut => vec![(None, first), (None, invalid)],
         };
         there.turns.lock().unwrap().extend(turns);
-        let answer = match query {
-            "" => m
+        let answer = match query.get("token") {
+            None => m
                 .f
                 .fetch(json!({ "url": format!("{}/x", there.url), "headers": { "Authorization": "{account:mock}" } })),
             _ => m.f.fetch(json!({ "url": format!("{}/x?access_token={{account:mock}}", there.url) })),

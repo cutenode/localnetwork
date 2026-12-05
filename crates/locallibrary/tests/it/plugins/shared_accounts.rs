@@ -20,12 +20,11 @@ use crate::mock_oauth::{account_plugin, holds_token};
 /// The echo plugin, talking to this computer, asking for `mock` accounts: for the scopes
 /// `needs`, and `optional` besides when there are any.
 pub(super) fn asking(needs: &[&str], optional: &[&str]) -> String {
-    let optional = match optional {
-        [] => String::new(),
-        scopes => format!("optional = [{{ scopes = {scopes:?}, why = \"More\" }}]\n"),
-    };
-    let accounts = format!("\n[[accounts]]\ntype = \"mock\"\nscopes = {needs:?}\nwhy = \"Tests\"\n{optional}");
-    format!("{}{accounts}", granting(&["net:127.0.0.1"]))
+    let mut need = json!({ "type": "mock", "scopes": needs, "reason": "Tests" });
+    if !optional.is_empty() {
+        need["optional"] = json!([{ "scopes": optional, "reason": "More" }]);
+    }
+    crate::manifests::edited(&with_capabilities(&["net:127.0.0.1"]), |m| m["accounts"] = json!([need]))
 }
 
 /// How the host runs the plugins here: reaching this computer, secrets in files.
@@ -45,13 +44,13 @@ pub(super) struct Mock {
 /// [`Mock`], its tokens lasting `expires_in` seconds, the account plugin asking `whoami` (a path
 /// at the service, or an address) who signed in, its token going where `token` says, the echo
 /// plugin needing `read` of a mock account and maybe `write`.
-fn mock_at(expires_in: u64, whoami: &str, token: &str) -> Mock {
+fn mock_at(expires_in: u64, whoami: &str, token: Value) -> Mock {
     mock_for(expires_in, whoami, token, &asking(&["read"], &["write"]))
 }
 
 /// [`mock_at`], the echo plugin's manifest `echo`.
-pub(super) fn mock_for(expires_in: u64, whoami: &str, token: &str, echo: &str) -> Mock {
-    let manifest = |server: &str| {
+pub(super) fn mock_for(expires_in: u64, whoami: &str, token: Value, echo: &str) -> Mock {
+    let manifest = move |server: &str| {
         let whoami = if whoami.starts_with('/') { format!("{server}{whoami}") } else { whoami.into() };
         account_plugin(server, &whoami, token)
     };
@@ -88,7 +87,10 @@ pub(super) fn mock_among(
 /// (see `keys_account_plugin`), saying nowhere who they're for.
 pub(super) fn keys_plugin(server: &str, id: &str, kind: &str) -> String {
     let manifest = crate::mock_oauth::keys_account_plugin(server, None);
-    manifest.replace(&format!("id = \"{WITH}\""), &format!("id = \"{id}\"")).replace("\"mock\"", &format!("{kind:?}"))
+    crate::manifests::edited(&manifest, |m| {
+        m["id"] = json!(id);
+        m["contributes"]["account_types"][0]["type"] = json!(kind);
+    })
 }
 
 /// Changes the JSON in `file` as `change` does.
@@ -100,7 +102,7 @@ pub(super) fn edit_json(file: &Path, change: impl FnOnce(&mut Value)) {
 
 /// [`mock_at`], asking `/userinfo` with `Bearer`.
 fn mock(expires_in: u64) -> Mock {
-    mock_at(expires_in, "/userinfo", "")
+    mock_at(expires_in, "/userinfo", json!({}))
 }
 
 /// How an account stops being signed in, which takes every plugin's access to it either way.
@@ -375,7 +377,7 @@ fn prop_refreshes_of_an_account_happen_one_at_a_time(tc: TestCase) {
     m.sign_in(who(json!("a"), None), None, &["read"]).0.unwrap();
     m.state.lock().unwrap().expires_in = Some(if lasting { 3600 } else { 30 });
     let dir = tempfile::tempdir().unwrap();
-    let manifest = account_plugin(&m.server.url, &format!("{}/userinfo", m.server.url), "");
+    let manifest = account_plugin(&m.server.url, &format!("{}/userinfo", m.server.url), json!({}));
     let specs = vec![spec(dir.path(), &manifest, &[])];
     let start = Barrier::new(hosts);
     let mut got: Vec<String> = std::thread::scope(|s| {
@@ -406,13 +408,13 @@ fn prop_refreshes_of_an_account_happen_one_at_a_time(tc: TestCase) {
 /// the account type says it goes; one to another origin is refused, and nothing is kept.
 #[test]
 fn whoami_follows_redirects_within_its_origin_only() {
-    for token in ["", "token = { query = \"access_token\" }"] {
-        let m = mock_at(3600, "/userinfo/moved", token);
+    for token in [json!({}), json!({ "token": { "query": "access_token" } })] {
+        let m = mock_at(3600, "/userinfo/moved", token.clone());
         let done = m.sign_in(who(json!("a"), None), None, &[]).0.unwrap();
         assert_eq!(done.account.subject, "a", "{token}");
         let asked: Vec<Got> = m.server.got().into_iter().filter(|g| g.target.starts_with("/userinfo")).collect();
-        let sent = |g: &Got| match token {
-            "" => g.headers.get("authorization").is_some_and(|a| a == "Bearer at-1"),
+        let sent = |g: &Got| match token.get("token") {
+            None => g.headers.get("authorization").is_some_and(|a| a == "Bearer at-1"),
             _ => g.target.ends_with("?access_token=at-1"),
         };
         assert!(asked.len() == 2 && asked.iter().all(sent), "{token}: not followed with the token");
@@ -424,7 +426,7 @@ fn whoami_follows_redirects_within_its_origin_only() {
         let to = format!("{server}/userinfo");
         let there =
             Server::new(move |_, _| Reply { status: 302, headers: vec![("Location", to.clone())], body: Vec::new() });
-        let plugin = account_plugin(server, &format!("{}/who", there.url), "");
+        let plugin = account_plugin(server, &format!("{}/who", there.url), json!({}));
         _away = Some(there);
         plugin
     };
@@ -472,7 +474,7 @@ fn a_service_that_doesnt_say_what_it_granted_granted_what_was_asked() {
 /// another account the browser signs in to.
 #[test]
 fn the_browser_is_asked_for_one_account_or_another() {
-    let m = mock_at(3600, "/userinfo", "params = { access_type = \"offline\" }");
+    let m = mock_at(3600, "/userinfo", json!({ "params": { "access_type": "offline" } }));
     let (_, first) = m.sign_in(who(json!("a"), None), None, &[]);
     assert!(!first.contains_key("prompt") && !first.contains_key("login_hint"));
     let (_, another) = m.sign_in(who(json!("b"), None), None, &[]);
@@ -522,7 +524,7 @@ fn a_refresh_the_service_wont_make_signs_the_account_out() {
 /// A whoami endpoint that doesn't say who signed in signs nobody in.
 #[test]
 fn a_whoami_that_doesnt_say_who_signs_nobody_in() {
-    let m = mock_at(3600, "/nobody", "");
+    let m = mock_at(3600, "/nobody", json!({}));
     let e = m.sign_in(who(json!("a"), None), None, &[]).0.unwrap_err();
     assert_eq!(e.to_string(), "asking Mock who signed in: its answer isn't JSON");
     assert!(m.listed().is_empty());
@@ -556,7 +558,7 @@ enum Whoami {
 fn prop_whoever_whoami_says_signed_in_is_kept_or_nobody_is(tc: TestCase) {
     use Whoami::*;
     let at = tc.draw(gs::sampled_from(vec![Service, Moved, NotJson, Away, Around, Broken, Refusing]));
-    let token = tc.draw(gs::sampled_from(vec!["", "token = { query = \"access_token\" }"]));
+    let token = tc.draw(gs::sampled_from(vec![json!({}), json!({ "token": { "query": "access_token" } })]));
     let subject = tc.draw(gs::sampled_from(vec![json!("a"), json!(42), json!(1.5), Value::Null]));
     let email = tc.draw(gs::sampled_from(vec![None, Some("a@mock.example")]));
     // Kept to the end: dropped, a server stops.
@@ -647,7 +649,7 @@ fn prop_a_whoami_out_of_reach_or_sending_nowhere_signs_nobody_in(tc: TestCase) {
             Unasked::Nowhere | Unasked::Around => format!("{}/who", nowhere.url),
         };
         let offline = Options { test_offline: true, ..options() };
-        let m = mock_with(3600, |server| account_plugin(server, &whoami, ""), &asking(&["read"], &[]), offline);
+        let m = mock_with(3600, |server| account_plugin(server, &whoami, json!({})), &asking(&["read"], &[]), offline);
         let e = m.sign_in(who(subject.clone(), None), None, &[]).0.unwrap_err().to_string();
         let why = match at {
             Unasked::Closed => "error sending request",
@@ -664,14 +666,14 @@ fn prop_a_whoami_out_of_reach_or_sending_nowhere_signs_nobody_in(tc: TestCase) {
 /// is neither a string nor an integer, or none, signs nobody in, saying so.
 #[hegel::test(test_cases = 2)]
 fn prop_a_whoami_answer_without_a_subject_signs_nobody_in(tc: TestCase) {
-    let token = tc.draw(gs::sampled_from(vec!["", "token = { query = \"access_token\" }"]));
+    let token = tc.draw(gs::sampled_from(vec![json!({}), json!({ "token": { "query": "access_token" } })]));
     for (whoami, said, why) in [
         ("/nobody", json!({ "sub": "a" }), "its answer isn't JSON"),
         ("/userinfo", json!({ "sub": 1.5 }), "its answer has no subject at /sub"),
         ("/userinfo", json!({ "sub": "" }), "its answer has no subject at /sub"),
         ("/userinfo", json!({ "email": "a@mock.example" }), "its answer has no subject at /sub"),
     ] {
-        let m = mock_at(3600, whoami, token);
+        let m = mock_at(3600, whoami, token.clone());
         let e = m.sign_in(said.clone(), None, &[]).0.unwrap_err();
         assert_eq!(e.to_string(), format!("asking Mock who signed in: {why}"), "{said}");
         assert!(m.listed().is_empty(), "{said}");
@@ -683,12 +685,12 @@ fn prop_a_whoami_answer_without_a_subject_signs_nobody_in(tc: TestCase) {
 /// is answered as the service answered, sent once, the account kept.
 #[hegel::test(test_cases = 2)]
 fn prop_an_account_without_a_refresh_token_isnt_refreshed(tc: TestCase) {
-    let token = tc.draw(gs::sampled_from(vec!["", "token = { query = \"access_token\" }"]));
+    let token = tc.draw(gs::sampled_from(vec![json!({}), json!({ "token": { "query": "access_token" } })]));
+    let query = token.get("token").map(|_| "access_token");
     let m = mock_at(3600, "/userinfo", token);
     m.state.lock().unwrap().refreshless = true;
     m.sign_in(who(json!("a"), None), None, &["read"]).0.unwrap();
     m.state.lock().unwrap().script.push_back(Reply { status: 401, headers: Vec::new(), body: Vec::new() });
-    let query = (!token.is_empty()).then_some("access_token");
     let sent = m.server.got().len();
     let answer = m.fetch_as("GET", "/r/x", "{account:mock}", query);
     assert_eq!(answer["result"]["status"], 401, "{answer}");
@@ -705,7 +707,7 @@ fn prop_whoami_keeps_its_query_but_where_the_token_goes(tc: TestCase) {
     let kept = tc.draw(gs::sampled_from(vec!["", "via=test&", "via=test&n=2&"]));
     let replaced = tc.draw(gs::booleans());
     let query = format!("{kept}{}", if replaced { "access_token=old" } else { "" });
-    let m = mock_at(3600, &format!("/userinfo?{query}"), "token = { query = \"access_token\" }");
+    let m = mock_at(3600, &format!("/userinfo?{query}"), json!({ "token": { "query": "access_token" } }));
     m.sign_in(who(json!("a"), None), None, &[]).0.unwrap();
     let asked = m.server.got().into_iter().find(|g| g.target.starts_with("/userinfo")).unwrap();
     assert_eq!(asked.target, format!("/userinfo?{kept}access_token=at-1"), "{query}");
@@ -953,8 +955,8 @@ impl Mock {
 #[hegel::test(test_cases = 2)]
 fn prop_a_damaged_store_fails_what_reads_it_and_changes_nothing(tc: TestCase) {
     let query = tc.draw(gs::sampled_from(vec![None, Some("access_token")]));
-    let place = query.map_or(String::new(), |name| format!("token = {{ query = \"{name}\" }}"));
-    let m = mock_for(3600, "/userinfo", &place, &asking(&["read"], &["write"]));
+    let place = query.map_or(json!({}), |name| json!({ "token": { "query": name } }));
+    let m = mock_for(3600, "/userinfo", place, &asking(&["read"], &["write"]));
     m.sign_in(who(json!("a"), None), None, &["read"]).0.unwrap();
     let snapshot = Snapshot::of(m.f.store.root());
     let mut answers = Vec::new();
@@ -1009,10 +1011,13 @@ fn prop_signing_out_tells_the_service_only_when_its_type_can_be_told(tc: TestCas
     let email = tc.draw(gs::sampled_from(vec![None, Some("a@mock.example")]));
     for revokes in [false, true] {
         let manifest = |server: &str| {
-            let manifest = account_plugin(server, &format!("{server}/userinfo"), "");
+            let manifest = account_plugin(server, &format!("{server}/userinfo"), json!({}));
             match revokes {
                 true => manifest,
-                false => manifest.replace(&format!("revoke_url = \"{server}/revoke\"\n"), ""),
+                false => crate::manifests::edited(&manifest, |m| {
+                    let kind = m["contributes"]["account_types"][0].as_object_mut().unwrap();
+                    assert!(kind.remove("revoke_url").is_some(), "the mock type can be told");
+                }),
             }
         };
         let m = mock_with(3600, manifest, &asking(&["read"], &[]), options());

@@ -1,6 +1,6 @@
 ### Added
 
-- **Accounts kept once per store.** Plugins ask for accounts by type (`[[accounts]]`, with the
+- **Accounts kept once per store.** Plugins ask for accounts by type (`accounts`, with the
   scopes they need and why): youtube for a google account, mixcloud and soundcloud for one of
   their own type, each to upload with. An account is signed in to once, through an account
   plugin, and kept in the store; a plugin uses it through the access you give it, which you can

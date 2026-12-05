@@ -14,17 +14,13 @@ use locallibrary::{Device, Track};
 
 use super::*;
 
-/// The echo manifest with an importer, `given`, providing `provides` (TOML's list): the test
+/// The echo manifest with an importer, `given`, providing `provides` (a JSON list): the test
 /// plugin answers a JSON file as it is.
 pub(super) fn given(provides: &str) -> String {
-    ECHO.replace(
-        "[[contributes.providers]]",
-        &format!(
-            "[[contributes.importers]]\nformat = \"given\"\ntitle = \"Given\"\nprovides = {provides}\n\
-             options = {{ type = \"object\", properties = {{ blob = {{ type = \"string\" }} }} }}\n\n\
-             [[contributes.providers]]"
-        ),
-    )
+    let provides: Value = serde_json::from_str(provides).expect("a JSON list");
+    let options = json!({ "type": "object", "properties": { "blob": { "type": "string" } } });
+    let importer = json!({ "format": "given", "title": "Given", "provides": provides, "options": options });
+    text(&crate::manifests::push(echo(), "/contributes/importers", importer))
 }
 
 const EVERYTHING: &str = r#"["fields", "cues", "tags", "sessions"]"#;

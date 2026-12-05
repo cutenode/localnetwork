@@ -120,7 +120,7 @@ pub struct Operation {
     pub cli: Option<String>,
 }
 
-/// `[[contributes.operations]]`: names, titles, places and params.
+/// `contributes.operations`: names, titles, places and params.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let (at, c) = ("contributes.operations", &m.contributes);
     unique_names(at, "name", c.operations.iter().map(|x| x.name.as_str()).enumerate())?;

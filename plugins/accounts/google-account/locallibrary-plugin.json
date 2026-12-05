@@ -1,0 +1,55 @@
+{
+	"$schema": "../../../crates/loclib-plugin/manifest.schema.json",
+	"id": "google-account",
+	"name": "Google Account",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"contributes": {
+		"account_types": [
+			{
+				"type": "google",
+				"title": "Google",
+				"authorize_url": "https://accounts.google.com/o/oauth2/v2/auth",
+				"token_exchange": "https://localnetwork.computer/api/token-exchange/google",
+				"client_id": "PLACEHOLDER-unregistered.apps.googleusercontent.com",
+				"revoke_url": "https://oauth2.googleapis.com/revoke",
+				"always": [
+					"openid",
+					"email"
+				],
+				"whoami": {
+					"url": "https://openidconnect.googleapis.com/v1/userinfo",
+					"subject": "/sub",
+					"name": "/email"
+				},
+				"one_account": {
+					"login_hint": "{subject}"
+				},
+				"another_account": {
+					"prompt": "select_account"
+				},
+				"params": {
+					"access_type": "offline"
+				},
+				"scopes": {
+					"youtube-upload": {
+						"title": "upload videos to YouTube",
+						"asks": [
+							"https://www.googleapis.com/auth/youtube.upload"
+						],
+						"requests": [
+							{
+								"method": "POST",
+								"url": "https://www.googleapis.com/upload/youtube/v3/videos?*"
+							},
+							{
+								"method": "PUT",
+								"url": "https://www.googleapis.com/upload/youtube/v3/videos?*"
+							}
+						]
+					}
+				}
+			}
+		]
+	}
+}

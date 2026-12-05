@@ -2,7 +2,7 @@
 //! its `net:` capabilities grant, at public https addresses ([`crate::net::public`]) naming no user
 //! or password, redirects followed by the host and each one checked the same way, as
 //! `locallibrary/<version>` (with the plugin's `contact` setting, when it has one), spaced out as
-//! its manifest's `[[net]]` limits say, together with every other plugin's to that host. Its
+//! its manifest's `net` limits say, together with every other plugin's to that host. Its
 //! secret settings go only where a request names them (`{secret:<key>}`), and its accounts' access
 //! tokens or keys only where a request names one by type (`{account:<type>}`, see
 //! [`super::accounts`]) and the account type says it goes: the `Authorization` header, or a query
@@ -28,8 +28,8 @@ use std::time::{Duration, Instant};
 
 use indexmap::IndexMap;
 use loclib_plugin::{
-    ACCOUNT_PLACEHOLDER, AccountNeed, Capability, Fetch, Fetched, FormPart, KeyPlace, RpcError, SettingType,
-    account_placeholder,
+    ACCOUNT_PLACEHOLDER, AccountNeed, Capabilities, Capability, Fetch, Fetched, FormPart, KeyPlace, RpcError,
+    SettingType, account_placeholder,
 };
 use reqwest::header::{
     AUTHORIZATION, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, COOKIE, HeaderMap, HeaderName, HeaderValue,
@@ -170,7 +170,7 @@ fn misplaced(place: Option<&KeyPlace>) -> RpcError {
 /// Why the plugin may not reach `url`, if it may not: it names a user or a password (as an
 /// account's endpoint may not), its host isn't one its capabilities grant, or [`unreachable`]
 /// says so.
-fn refused(capabilities: &[Capability], url: &Url, loopback: bool) -> Option<String> {
+fn refused(capabilities: &Capabilities, url: &Url, loopback: bool) -> Option<String> {
     if loclib_plugin::names_a_user(url) {
         return Some(loclib_plugin::not_plain_https(url.as_str()));
     }
@@ -210,7 +210,7 @@ impl Plugin {
         unpooled().map_err(|e| RpcError::internal(format!("the network: {e}")))
     }
 
-    /// Waits for the turn of a request to `url` under the `[[net]]` limit for its host, if it has
+    /// Waits for the turn of a request to `url` under the `net` limit for its host, if it has
     /// one, unless it's cancelled first. Turns are the host's, shared by every plugin limiting
     /// the same host: two plugins asking one server keep to its limit between them.
     fn wait_turn(&self, url: &Url, cancel: &CancelToken) -> Result<(), RpcError> {

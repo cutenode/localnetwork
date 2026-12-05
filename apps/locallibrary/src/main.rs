@@ -1129,12 +1129,11 @@ fn main() -> ExitCode {
             output::diag(format!("the {} plugin is left out: {why}", m.id));
         }
         for m in plugins::dev() {
-            let capabilities: Vec<String> = m.capabilities.iter().map(ToString::to_string).collect();
-            let with = match capabilities.is_empty() {
-                true => "no capabilities".to_string(),
-                false => format!("capabilities {}", capabilities.join(", ")),
-            };
+            let with = if m.capabilities.is_empty() { "no capabilities" } else { "these capabilities:" };
             output::diag(format!("the {} plugin isn't one locallibrary ships: it runs as you, with {with}", m.id));
+            for need in m.capabilities.needs() {
+                output::diag(format!("  {} ({})", need.capability, need.reason));
+            }
         }
     }
     #[cfg(target_os = "macos")]

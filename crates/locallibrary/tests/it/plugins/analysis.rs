@@ -16,11 +16,9 @@ use super::*;
 /// The echo manifest with the analyzer `heard` answering a beat grid, phrases, a waveform and a
 /// tempo: what the test writes in each audio file.
 fn structured() -> String {
-    ECHO.replace(
-        "fields = { bytes = \"integer\" }\n",
-        "fields = { bytes = \"integer\" }\n\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\n\
-         version = \"1\"\nfields = { grid = \"beats\", phrases = \"phrases\", wave = \"waveform\", tempo = \"number\" }\n",
-    )
+    let fields = json!({ "grid": "beats", "phrases": "phrases", "wave": "waveform", "tempo": "number" });
+    let heard = json!({ "name": "heard", "title": "Heard", "version": "1", "fields": fields });
+    text(&crate::manifests::push(echo(), "/contributes/analyzers", heard))
 }
 
 fn heard() -> Analyzer {
@@ -203,10 +201,11 @@ fn only_what_the_analyzer_works_out_is_written() {
 /// [`structured`] with a second analyzer after `heard`, `also`, working out a beat grid and a
 /// waveform of its own.
 fn competing() -> String {
-    structured().replace(
-        "tempo = \"number\" }\n",
-        "tempo = \"number\" }\n\n[[contributes.analyzers]]\nname = \"also\"\ntitle = \"Also\"\nversion = \"1\"\n\
-         fields = { also_grid = \"beats\", also_wave = \"waveform\" }\n",
+    let fields = json!({ "also_grid": "beats", "also_wave": "waveform" });
+    crate::manifests::adding(
+        &structured(),
+        "/contributes/analyzers",
+        json!({ "name": "also", "title": "Also", "version": "1", "fields": fields }),
     )
 }
 
@@ -385,7 +384,7 @@ fn an_operations_analysis_edit_takes_analysis_plan() {
     let wave = json!({ "op": "set_analysis", "track": file, "waveform": { "blob": "wave.bands" } });
     let e = failure(plan(&without, wave.clone()).unwrap_err());
     assert!(e.contains("its edit 0 needs the analysis:plan capability, which it doesn't have"), "{e}");
-    let with = Fixture::new(|dir| vec![spec(dir, &granting(&["analysis:plan"]), &[])], Options::default());
+    let with = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&["analysis:plan"]), &[])], Options::default());
     // Read from the file into the plan: the edit gives the waveform staged.
     let planned = plan(&with, wave).unwrap();
     let Edit::SetAnalysis { analysis, .. } = &planned.plan.recorded[0] else { panic!("{:?}", planned.plan.recorded) };
@@ -991,8 +990,9 @@ fn prop_an_analyzer_run_fails_a_track_or_the_run_saying_why_case(tc: &hegel::Tes
     use hegel::generators as gs;
     let f = Fixture::new(
         |dir| {
-            let order = "\n[[contributes.analyzers]]\nname = \"order\"\ntitle = \"Order\"\nversion = \"1\"\nfields = { a = \"integer\", b = \"integer\" }\n";
-            let mut s = spec(dir, &format!("{}{order}", structured()), &["--partials"]);
+            let order = json!({ "name": "order", "title": "Order", "version": "1", "fields": { "a": "integer", "b": "integer" } });
+            let manifest = crate::manifests::adding(&structured(), "/contributes/analyzers", order);
+            let mut s = spec(dir, &manifest, &["--partials"]);
             if meets == Meets::Unstarted {
                 s.launch.program = dir.join("no-such-program");
             }

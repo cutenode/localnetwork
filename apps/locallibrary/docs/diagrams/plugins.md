@@ -69,7 +69,7 @@ flowchart LR
     rekordboxbackup["rekordbox-backup"] --> rbadds["Commands collection backup, backups, verify<br/>Service schedule: a backup every few days"]
 ```
 
-Source: [`plugins/sound/locallibrary-plugin.toml`](../../../../plugins/sound/locallibrary-plugin.toml), [`plugins/musicbrainz/locallibrary-plugin.toml`](../../../../plugins/musicbrainz/locallibrary-plugin.toml), [`plugins/coverart/locallibrary-plugin.toml`](../../../../plugins/coverart/locallibrary-plugin.toml), [`plugins/discogs/locallibrary-plugin.toml`](../../../../plugins/discogs/locallibrary-plugin.toml), [`plugins/demos/locallibrary-plugin.toml`](../../../../plugins/demos/locallibrary-plugin.toml), [`plugins/tracklist/locallibrary-plugin.toml`](../../../../plugins/tracklist/locallibrary-plugin.toml), [`plugins/interop/locallibrary-plugin.toml`](../../../../plugins/interop/locallibrary-plugin.toml), [`plugins/rekordbox-backup/locallibrary-plugin.toml`](../../../../plugins/rekordbox-backup/locallibrary-plugin.toml)
+Source: [`plugins/sound/locallibrary-plugin.json`](../../../../plugins/sound/locallibrary-plugin.json), [`plugins/musicbrainz/locallibrary-plugin.json`](../../../../plugins/musicbrainz/locallibrary-plugin.json), [`plugins/coverart/locallibrary-plugin.json`](../../../../plugins/coverart/locallibrary-plugin.json), [`plugins/discogs/locallibrary-plugin.json`](../../../../plugins/discogs/locallibrary-plugin.json), [`plugins/demos/locallibrary-plugin.json`](../../../../plugins/demos/locallibrary-plugin.json), [`plugins/tracklist/locallibrary-plugin.json`](../../../../plugins/tracklist/locallibrary-plugin.json), [`plugins/interop/locallibrary-plugin.json`](../../../../plugins/interop/locallibrary-plugin.json), [`plugins/rekordbox-backup/locallibrary-plugin.json`](../../../../plugins/rekordbox-backup/locallibrary-plugin.json)
 
 ## Built-in plugins that publish a set
 
@@ -85,7 +85,7 @@ flowchart LR
     youtube --> ffmpeg["FFmpeg on this computer"]
 ```
 
-Source: [`plugins/plyr/locallibrary-plugin.toml`](../../../../plugins/plyr/locallibrary-plugin.toml), [`plugins/archive/locallibrary-plugin.toml`](../../../../plugins/archive/locallibrary-plugin.toml), [`plugins/mixcloud/locallibrary-plugin.toml`](../../../../plugins/mixcloud/locallibrary-plugin.toml), [`plugins/soundcloud/locallibrary-plugin.toml`](../../../../plugins/soundcloud/locallibrary-plugin.toml), [`plugins/youtube/locallibrary-plugin.toml`](../../../../plugins/youtube/locallibrary-plugin.toml), [`plugins/accounts`](../../../../plugins/accounts)
+Source: [`plugins/plyr/locallibrary-plugin.json`](../../../../plugins/plyr/locallibrary-plugin.json), [`plugins/archive/locallibrary-plugin.json`](../../../../plugins/archive/locallibrary-plugin.json), [`plugins/mixcloud/locallibrary-plugin.json`](../../../../plugins/mixcloud/locallibrary-plugin.json), [`plugins/soundcloud/locallibrary-plugin.json`](../../../../plugins/soundcloud/locallibrary-plugin.json), [`plugins/youtube/locallibrary-plugin.json`](../../../../plugins/youtube/locallibrary-plugin.json), [`plugins/accounts`](../../../../plugins/accounts)
 
 ## Loading plugins
 
@@ -215,7 +215,7 @@ flowchart TD
     host -->|no| denied["Refused"]
     account -->|no| denied
     account -->|yes| fill["Fill in the token, keys or secret settings,<br/>refreshing a token about to expire"]
-    fill --> send["Wait its turn under the [[net]] limit,<br/>send as locallibrary/VERSION"]
+    fill --> send["Wait its turn under its net limit,<br/>send as locallibrary/VERSION"]
     send -->|"401, token refused"| again["Refresh it, once"]
     again --> send
     send -->|"a redirect, 5 at most"| follow["Checked again. The token stops at<br/>another server, or where no scope covers"]

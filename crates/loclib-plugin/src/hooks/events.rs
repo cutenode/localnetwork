@@ -226,7 +226,7 @@ pub enum HostAction {
     #[serde(rename = "analyze")]
     Analyze(AnalyzeAction),
     /// Run one of its commands with these params, as from a menu where the user is: one planned
-    /// first (`plan = true`) is planned and confirmed as any.
+    /// first (`"plan": true`) is planned and confirmed as any.
     #[serde(rename = "command")]
     Command(CommandAction),
     /// Save a drive in the store as a snapshot (`locallibrary pull`).
@@ -406,14 +406,14 @@ impl HostAction {
     }
 }
 
-/// `[[contributes.events]]`: what the plugin is told of (`event/notify`).
+/// `contributes.events`: what the plugin is told of (`event/notify`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Listener {
     /// The events, none listened for twice, each needing its capability.
     pub on: Vec<EventName>,
 }
 
-/// `[[contributes.events]]`: each names an event, none twice, each granted.
+/// `contributes.events`: each names an event, none twice, each granted.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let at = "contributes.events";
     let mut seen = FxHashSet::default();

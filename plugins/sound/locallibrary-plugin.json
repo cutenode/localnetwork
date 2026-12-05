@@ -1,0 +1,81 @@
+{
+	"$schema": "../../crates/loclib-plugin/manifest.schema.json",
+	"id": "sound",
+	"name": "Sound analysis",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"capabilities": [
+		{
+			"capability": "library:read",
+			"reason": "It reads a drive's tracks, to suggest analysing the new ones."
+		},
+		{
+			"capability": "analysis:read",
+			"reason": "It reads which tracks already have its fields."
+		},
+		{
+			"capability": "events:drives",
+			"reason": "It suggests analysing a drive's new tracks once it's plugged in or changes."
+		}
+	],
+	"contributes": {
+		"events": [
+			{
+				"on": [
+					"drive.mounted",
+					"drive.changed"
+				]
+			}
+		],
+		"analyzers": [
+			{
+				"name": "tempo-key-loudness",
+				"title": "Tempo, key, loudness and beat grid",
+				"version": "6",
+				"fields": {
+					"bpm": "number",
+					"bpm_confidence": "number",
+					"key": "string",
+					"key_confidence": "number",
+					"integrated_lufs": "number",
+					"true_peak_dbtp": "number",
+					"clipped_runs": "integer",
+					"waveform": "waveform",
+					"beats": "beats"
+				},
+				"display": {
+					"bpm": {
+						"precision": 1
+					},
+					"bpm_confidence": {
+						"format": "percent"
+					},
+					"key": {
+						"format": "key"
+					},
+					"key_confidence": {
+						"format": "percent"
+					},
+					"integrated_lufs": {
+						"unit": "LUFS",
+						"precision": 1
+					},
+					"true_peak_dbtp": {
+						"format": "db",
+						"unit": "dBTP",
+						"precision": 1
+					}
+				},
+				"roles": {
+					"bpm": "bpm",
+					"bpm_confidence": "bpm_confidence",
+					"key": "key",
+					"key_confidence": "key_confidence",
+					"loudness": "integrated_lufs",
+					"true_peak": "true_peak_dbtp",
+					"clipped_runs": "clipped_runs"
+				}
+			}
+		]
+	}
+}

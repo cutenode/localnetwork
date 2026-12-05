@@ -183,8 +183,7 @@ fn signed_in_a_set_published_at_a_destination_offers_its_record_too() {
 
     let pds = crate::support::account::publishing_server();
     let mut env = Env::new().with_directory(&pds.url);
-    let answer_setting = "\n[[contributes.settings]]\nkey = \"answer\"\ntitle = \"Answer\"\ntype = \"string\"\n";
-    env.plugins(&[&format!("{}{answer_setting}", echo_plugin())]);
+    env.plugins(&[&crate::manifests::with_settings(&echo_plugin(), &[("answer", "string")])]);
     env.pulled("A");
     a_set(&env, None, &[false, true]);
     let publish = ["sets", "publish", "Friday", "--to", "echo:nowhere"];
