@@ -1,0 +1,20 @@
+name: Leave Windows unsigned
+description: >-
+  Deletes the [dist.azure-windows-sign] table from dist-workspace.toml for the rest of the job, so
+  `dist build` on Windows builds without signing. dist signs whenever that table is there and fails
+  without an Azure sign-in, which only a release with the AZURE_* secrets has.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        # The table runs from its header to the next one, wherever it sits in the file.
+        awk '/^\[/ { skip = ($0 == "[dist.azure-windows-sign]") } !skip' dist-workspace.toml > dist-workspace.toml.unsigned
+        mv dist-workspace.toml.unsigned dist-workspace.toml
+        if grep -q 'azure-windows-sign' dist-workspace.toml; then
+          echo "::error::dist-workspace.toml still names azure-windows-sign: give it a table of its own, [dist.azure-windows-sign]"
+          exit 1
+        fi
+        echo "Building Windows without signing"

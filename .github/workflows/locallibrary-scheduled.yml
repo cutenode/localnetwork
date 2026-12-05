@@ -701,7 +701,9 @@ jobs:
       # The archives include the notices, as locallibrary-release.yml's do.
       - uses: ./.github/actions/notices
       # dist only signs the macOS binaries when the CODESIGN_* variables are set, which they
-      # aren't here.
+      # aren't here, and Windows' whenever dist-workspace.toml asks, so that goes for this run.
+      - if: contains(join(matrix.targets, ','), 'windows')
+        uses: ./.github/actions/unsigned-windows
       - id: dist
         shell: bash
         env:

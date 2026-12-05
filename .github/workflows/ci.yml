@@ -281,13 +281,15 @@ jobs:
               - '**/Cargo.toml'
               - 'tools/crates-io/**'
               - '.github/workflows/locallibrary-ci.yml'
-            # What `dist plan` reads (see locallibrary-release.yml).
+            # What `dist plan` reads (see locallibrary-release.yml), and the action that takes
+            # Windows signing out of it.
             locallibrary_dist:
               - '**/Cargo.toml'
               - 'dist-workspace.toml'
               - 'rust-toolchain.toml'
               - '.github/build-setup.yml'
               - '.github/actions/install-dist/**'
+              - '.github/actions/unsigned-windows/**'
               - '.github/workflows/locallibrary-release.yml'
               - '.github/workflows/locallibrary-ci.yml'
             # What rust-cache keys main's caches on: the manifests, the lockfile, the toolchain and
@@ -309,6 +311,8 @@ jobs:
               - 'benchmarks/budgets/web.json'
               - 'apps/locallibrary/README.md'
               - 'apps/locallibrary/CHANGELOG.md'
+              # /privacy renders localtoolbox's Privacy section.
+              - 'apps/localtoolbox/README.md'
               - 'apps/*/docs/*.md'
               - 'README.md'
               - '.github/CONTRIBUTING.md'
@@ -478,6 +482,8 @@ jobs:
               # The playlist page's markup, which the marks capture draws from.
               - 'apps/localtoolbox/test/helpers/dom.ts'
               - 'apps/localtoolbox/test/helpers/json.ts'
+              # localtoolbox-scripts.test.ts reads the extension's manifest.
+              - 'apps/localtoolbox/src/manifest.json'
               - '.oxlintrc.json'
               - '.oxfmtrc.json'
               - 'tools/oxlint/**'

@@ -16,7 +16,17 @@ import { loadDocs } from './docs.ts';
 // Written by locallibrary, which signs in as https://<host>/oauth-client-metadata.json:
 //   locallibrary account client-metadata -o apps/web/src/lib/tools/locallibrary/oauth-client-metadata.json
 import clientMetadata from './locallibrary/oauth-client-metadata.json?raw';
+// Written by apps/web/scripts/locallibrary-version.ts as part of cutting a release.
+import shown from './locallibrary/version.json' with { type: 'json' };
 import type { Tool } from './types.ts';
+
+const { version } = shown;
+
+// The latest release, which a prerelease never is.
+const latest = 'https://github.com/cutenode/localnetwork/releases/latest';
+
+// Its installers.
+const releases = `${latest}/download`;
 
 export const locallibrary: Tool = {
 	id: 'locallibrary',
@@ -92,20 +102,44 @@ export const locallibrary: Tool = {
 		}
 	],
 	install: {
-		note: "There's no download yet. For now you build it from source with Rust, which takes a few minutes on a Mac:",
-		steps: [
-			{ text: "Install Apple's command line tools.", command: 'xcode-select --install' },
-			{
-				text: 'Install Rust and follow its prompts.',
-				command: "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"
-			},
-			{
-				text: 'Open a new Terminal window, then download and build it. The first build takes a few minutes.',
-				command:
-					'git clone https://github.com/cutenode/localnetwork.git\ncargo install --path localnetwork/apps/locallibrary --locked'
-			},
-			{ text: 'Plug in your drives and set it up.', command: 'locallibrary setup' }
-		]
+		ready: {
+			flag: 'locallibraryInstallers',
+			status: `Free. Version ${version}, with installers for macOS, Linux and Windows.`,
+			note: 'Linux and Windows are experimental.',
+			steps: [
+				{
+					text: 'Run the line for your computer in a terminal.',
+					command: [
+						'# macOS and Linux',
+						`curl --proto '=https' --tlsv1.2 -LsSf ${releases}/locallibrary-installer.sh | sh`,
+						'',
+						'# Homebrew',
+						'brew install cutenode/tap/locallibrary',
+						'',
+						'# Windows, in PowerShell',
+						`powershell -ExecutionPolicy Bypass -c "irm ${releases}/locallibrary-installer.ps1 | iex"`
+					].join('\n'),
+					link: { href: latest, label: 'All downloads' }
+				},
+				{ text: 'Open a new terminal window, plug in your drives and set it up.', command: 'locallibrary setup' }
+			]
+		},
+		source: {
+			note: 'Building it from source with Rust takes a few minutes on a Mac:',
+			steps: [
+				{ text: "Install Apple's command line tools.", command: 'xcode-select --install' },
+				{
+					text: 'Install Rust and follow its prompts.',
+					command: "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"
+				},
+				{
+					text: 'Open a new Terminal window, then download and build it. The first build takes a few minutes.',
+					command:
+						'git clone https://github.com/cutenode/localnetwork.git\ncargo install --path localnetwork/apps/locallibrary --locked'
+				},
+				{ text: 'Plug in your drives and set it up.', command: 'locallibrary setup' }
+			]
+		}
 	},
 	status: 'Free. No download yet: you build it from source on a Mac.',
 	sections: [

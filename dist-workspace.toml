@@ -16,20 +16,21 @@ tag-namespace = "locallibrary"
 # (Windows) installers, and a Homebrew formula.
 installers = ["shell", "powershell", "homebrew"]
 targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
-# The Homebrew tap the formula is pushed to. The repository doesn't exist yet: see
-# apps/locallibrary/CONTRIBUTING.md.
+# The Homebrew tap the formula is pushed to (see "Releasing" in apps/locallibrary/CONTRIBUTING.md).
 tap = "cutenode/homebrew-tap"
 publish-jobs = ["homebrew"]
-install-path = "CARGO_HOME"
+# Where the shell and PowerShell installers put the binary: the first of these that's set.
+# ~/.cargo/bin is cargo install's folder, which someone who isn't a Rust developer won't have.
+install-path = ["$XDG_BIN_HOME/", "~/.local/bin"]
 install-updater = false
 # Pull requests only plan a release, which checks this configuration.
 pr-run-mode = "plan"
 # Sign the macOS binaries before archiving them. locallibrary-release.yml sets the variables dist
-# signs with from the APPLE_* secrets, and leaves them unset (no signing) until those exist.
+# signs with from the APPLE_* secrets; a prerelease without them ships unsigned.
 macos-sign = true
-# locallibrary-release.yml has hand-written steps (macOS signing and notarization, the tap token
-# check), so dist must neither rewrite it nor fail the plan because it differs from the generated
-# one.
+# locallibrary-release.yml has hand-written steps (the release secrets check, macOS signing and
+# notarization, the signature checks), so dist must neither rewrite it nor fail the plan because it
+# differs from the generated one.
 allow-dirty = ["ci"]
 # The licences of what the binary is built from (about.toml), next to LICENSE in each archive. The
 # Homebrew formula installs it in share/locallibrary. `cargo notices` writes it: the step in
@@ -49,6 +50,15 @@ pkg-config = "*"
 "actions/checkout" = "3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
 "actions/upload-artifact" = "cf430e030ddbb5b0abf93d22962f4752f3646cd9" # v7.0.2
 "actions/download-artifact" = "9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
+"azure/login" = "a641126d1b8aa4d1fa005f4f92df94a3a4c4c906" # v3.1.0
+
+# Sign the Windows binary and the PowerShell installer with Azure Artifact Signing. None of these
+# names is a secret: the workflow signs in to Azure with the AZURE_* secrets. Without them,
+# .github/actions/unsigned-windows deletes this table for the build.
+[dist.azure-windows-sign]
+endpoint = "https://eus.codesigning.azure.net/"
+account-name = "localnetwork"
+certificate-profile-name = "locallibrary"
 
 # dist 0.33.0 builds Apple silicon on macos-14, which GitHub has retired ("The configuration
 # 'macos-14-arm64-us-default' is not supported"), so that job never gets a runner.

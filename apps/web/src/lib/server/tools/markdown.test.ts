@@ -13,7 +13,7 @@ const tool: Tool = {
 	pitch: '',
 	summary: '',
 	cues,
-	install: { steps: [] },
+	install: { source: { steps: [] } },
 	docs: loadDocs('apps/localthing', {
 		'../../../../localthing/README.md': '# localthing\n\nSee [the guide](docs/guide.md).\n',
 		'../../../../localthing/docs/guide.md': '# A guide\n\nBody.\n'

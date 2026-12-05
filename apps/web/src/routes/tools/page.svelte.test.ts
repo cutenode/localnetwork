@@ -9,7 +9,7 @@ import { hotkeyTarget, setHotkeysEnabled } from '#lib/hotkeys.svelte.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 import { capture, cues, track } from '#lib/testing/tools.ts';
 import { demoTrack, tools } from '#lib/tools/index.ts';
-import type { Cue } from '#lib/tools/types.ts';
+import type { Cue, InstallGuide } from '#lib/tools/types.ts';
 // Which row holds the tabs, and which capture is showing, is down to the site's classes.
 import '../layout.css';
 
@@ -158,8 +158,9 @@ describe('/tools', () => {
 const toolData = ({
 	id = 'localthing',
 	list = cues,
-	analysis = track
-}: { id?: string; list?: [Cue, ...Cue[]]; analysis?: Partial<typeof track> } = {}) => ({
+	analysis = track,
+	ready
+}: { id?: string; list?: [Cue, ...Cue[]]; analysis?: Partial<typeof track>; ready?: InstallGuide } = {}) => ({
 	...layout,
 	tool: {
 		id,
@@ -169,8 +170,11 @@ const toolData = ({
 		summary: 'It does the thing well.',
 		cues: list,
 		install: {
-			note: "There's no download yet.",
-			steps: [{ text: 'Build it.', command: 'cargo install localthing' }, { text: 'Open it.' }]
+			ready,
+			source: {
+				note: "There's no download yet.",
+				steps: [{ text: 'Build it.', command: 'cargo install localthing' }, { text: 'Open it.' }]
+			}
 		}
 	},
 	track: { ...track, ...analysis },
@@ -430,6 +434,40 @@ describe('/tools/[tool]', () => {
 			.element(nav.getByRole('link', { name: 'Installing localthing', includeHidden: true }))
 			.toHaveAttribute('href', '/tools/localthing/docs/install');
 	});
+
+	it('leads with the ready-made way, then building from source', async () => {
+		const ready = {
+			note: 'Version 1.0.0.',
+			steps: [
+				{
+					text: 'Get it from the store.',
+					link: { href: 'https://store.test/localthing', label: 'localthing in the store' }
+				}
+			]
+		};
+
+		await render(ToolPage, { params: { tool: 'localthing' }, form, data: toolData({ ready }) });
+		const install = page.getByRole('region', { name: 'Install' });
+		await expect.element(install.getByText('Version 1.0.0.')).toBeInTheDocument();
+		await expect
+			.element(install.getByRole('link', { name: 'localthing in the store' }))
+			.toHaveAttribute('href', 'https://store.test/localthing');
+		await expect.element(install.getByRole('heading', { name: 'Or build it from source' })).toBeInTheDocument();
+		await expect.element(install.getByText('cargo install localthing')).toBeInTheDocument();
+
+		const steps = install
+			.getByRole('listitem')
+			.elements()
+			.map((item) => item.textContent);
+
+		expect(steps[0]).toContain('Get it from the store.');
+		expect(steps[1]).toContain('Build it.');
+	});
+
+	it('has no source heading while building from source is the only way', async () => {
+		await renderTool();
+		await expect.element(page.getByRole('heading', { name: 'Or build it from source' })).not.toBeInTheDocument();
+	});
 });
 
 describe('every tool', () => {
@@ -599,7 +637,7 @@ describe('/tools/[tool] header', () => {
 					tagline: 'Does a thing.',
 					summary: 'It does the thing well.',
 					cues,
-					install: { steps: [{ text: 'Build it.' }] },
+					install: { source: { steps: [{ text: 'Build it.' }] } },
 					status: 'Free. No download yet.'
 				},
 				track,

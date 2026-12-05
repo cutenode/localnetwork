@@ -7,21 +7,12 @@ const { tracks } = PAGE.answers.EXTRACT_TRACKS;
 
 describe('marksStorage', () => {
 	const now = Date.parse('2026-11-01T12:00:00Z');
-	const { downloaded, details } = marksStorage(now);
+	const { downloaded } = marksStorage(now);
 
 	it('marks some of the tracks downloaded, at the time given', () => {
 		expect(Object.keys(downloaded).length).toBeGreaterThan(1);
 		expect(Object.keys(downloaded).every((permalink) => tracks.some((t) => t.permalink === permalink))).toBe(true);
 		expect(new Set(Object.values(downloaded))).toEqual(new Set(['2026-11-01T12:00:00.000Z']));
-	});
-
-	it('has every track looked up just now, and one of them with no download at all', () => {
-		expect(Object.keys(details)).toEqual(tracks.map((t) => t.permalink));
-		expect(Object.values(details).every((d) => d.at === now)).toBe(true);
-
-		const none = Object.values(details).filter((d) => !d.downloadable && !d.purchaseUrl);
-		expect(none.map((d) => d.permalink)).toEqual(['/velvet-arcade/night-bus-to-ostend']);
-		expect(downloaded).not.toHaveProperty(none[0].permalink);
 	});
 
 	it('expects a mark on each downloaded row, the row with no download, and the player bar', () => {
@@ -66,8 +57,29 @@ describe('marksPage', () => {
 		expect(await playing.getAttribute('href')).toBe(tracks[0].permalink);
 	});
 
+	it("has every track in the page's hydration, as SoundCloud serves a playlist, one with no download at all", async () => {
+		const hydration: Hydration = await page.evaluate('window.__sc_hydration');
+		const playlist = hydration.find((entry) => entry.hydratable === 'playlist');
+		const served = playlist?.data.tracks ?? [];
+
+		expect(served.map((t) => t.permalink_url)).toEqual(tracks.map((t) => `https://soundcloud.com${t.permalink}`));
+		expect(served.every((t) => t.kind === 'track')).toBe(true);
+
+		const none = served.filter((t) => !t.downloadable && !t.purchase_url);
+		expect(none.map((t) => t.permalink_url)).toEqual(['https://soundcloud.com/velvet-arcade/night-bus-to-ostend']);
+		expect(marksStorage(0).downloaded).not.toHaveProperty('/velvet-arcade/night-bus-to-ostend');
+	});
+
 	it('asks for nothing but artwork', () => {
 		expect(asked.length).toBeGreaterThan(tracks.length);
 		expect(asked.filter((url) => !url.startsWith(ARTWORK_HOST))).toEqual([]);
 	});
 });
+
+// Helpers
+
+/** The page's `window.__sc_hydration`, as far as these tests read it. */
+type Hydration = {
+	hydratable: string;
+	data: { tracks?: { kind: string; permalink_url: string; downloadable: boolean; purchase_url: string | null }[] };
+}[];

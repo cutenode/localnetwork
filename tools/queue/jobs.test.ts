@@ -319,7 +319,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 			modified('apps/web/src/lib/testing/flags.ts'),
 			[...WEB_CODE.filter((name) => name !== 'web_lighthouse'), POLICY]
 		],
-		["the extension's README", modified('apps/localtoolbox/README.md'), ['localtoolbox', POLICY]],
+		["the extension's README", modified('apps/localtoolbox/README.md'), ['localtoolbox', 'web_verify', POLICY]],
 		["the website's messages", modified('apps/web/messages/en.json'), [...WEB_CODE, POLICY]],
 		["what Vite's config loads from Storybook", modified('apps/web/.storybook/stub-players.ts'), [...WEB_CODE, POLICY]],
 		["the TUI stories' pinned browser", modified('apps/web/.storybook/tui-browser.ts'), [...WEB_CODE, POLICY]],

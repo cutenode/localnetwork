@@ -11,6 +11,7 @@ import { ROOT, run } from '../run.ts';
 import type { Capture, Listing } from '../types.ts';
 import { MARKS, marksPage, marksStorage } from './localtoolbox-marks.ts';
 import { ARTWORK_HOST, cover, installChrome, PAGE } from './localtoolbox-page.ts';
+import { contentScripts, type Manifest } from './localtoolbox-scripts.ts';
 
 const DIST = join(ROOT, 'apps/localtoolbox/dist');
 
@@ -36,7 +37,7 @@ const WINDOWS = {
 	marksPhone: { viewport: { width: 312, height: 560 }, deviceScaleFactor: 2.5 }
 } satisfies Record<string, Window>;
 
-/** When the pages think it is: fixed, so the marks' storage is fresh to the content script, and the same every run. */
+/** When the pages think it is: fixed, so the downloaded marks' times are the same every run. */
 const NOW = Date.parse('2026-11-01T12:00:00Z');
 
 /** How Chrome draws a popup over the page: under the toolbar, its extension's button above its right edge. */
@@ -138,6 +139,10 @@ async function popups(browser: Browser): Promise<Popup[]> {
 		const page = await ctx.newPage();
 		const shots: Popup[] = [];
 
+		// A fresh install's popup opens on its first-run notice until that has been read once.
+		await page.goto(`${ORIGIN}popup.html`);
+		await page.getByRole('button', { name: 'continue' }).click();
+
 		await open(page);
 		await tool(page, /manager/i, (p) => p.getByText('Glass Hours'), { add: true });
 		shots.push(await shot(page, 'manager'));
@@ -166,17 +171,18 @@ async function popups(browser: Browser): Promise<Popup[]> {
 async function marked(browser: Browser, options: BrowserContextOptions): Promise<{ ctx: BrowserContext; page: Page }> {
 	const ctx = await newContext(browser, options, marksStorage(NOW));
 	const page = await ctx.newPage();
+	const manifest: Manifest = JSON.parse(readFileSync(join(DIST, 'manifest.json'), 'utf8'));
+	const { start, css, js } = contentScripts(manifest, PAGE.tab.url);
+
+	// Every script runs in the page's own world, the one the chrome.* stand-in is installed in.
+	for (const script of start) await page.addInitScript({ path: join(DIST, script) });
 	await page.goto(PAGE.tab.url);
 
-	const manifest: { content_scripts: { js: string[]; css: string[] }[] } = JSON.parse(
-		readFileSync(join(DIST, 'manifest.json'), 'utf8')
-	);
+	for (const style of css) await page.addStyleTag({ path: join(DIST, style) });
 
-	for (const { js, css } of manifest.content_scripts) {
-		for (const style of css) await page.addStyleTag({ path: join(DIST, style) });
-
-		for (const script of js) await page.addScriptTag({ path: join(DIST, script) });
-	}
+	// Run as one source, not as <script> elements: Chrome's content scripts share one world and are
+	// no element of the page, whose scripts content.js reads for the hydration.
+	await page.evaluate(js.map((script) => readFileSync(join(DIST, script), 'utf8')).join(';\n'));
 
 	await page
 		.locator('.tbx-mark')

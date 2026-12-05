@@ -11,6 +11,13 @@ import playlistToTextPhone from './captures/localtoolbox/playlist-to-text-phone.
 import { loadDocs } from './docs.ts';
 import type { Tool } from './types.ts';
 
+/**
+ * localtoolbox's listing. The store names an item's page for its ID, which it gives once the item is uploaded; this is
+ * a placeholder until then, behind the localtoolboxInChromeWebStore flag. routes/tools/[tool]/page.server.test.ts
+ * marks its check of the ID `it.fails` until the ID is in.
+ */
+export const chromeWebStoreUrl = 'https://chromewebstore.google.com/detail/localtoolbox';
+
 export const localtoolbox: Tool = {
 	id: 'localtoolbox',
 	name: 'localtoolbox',
@@ -63,16 +70,28 @@ export const localtoolbox: Tool = {
 		}
 	],
 	install: {
-		note: "It isn't in the Chrome Web Store yet, so for now you build it and load it into Chrome yourself.",
-		steps: [
-			{
-				text: 'With Node.js 24 and pnpm installed, download it and build it.',
-				command:
-					'git clone https://github.com/cutenode/localnetwork.git\ncd localnetwork\npnpm install\npnpm -C apps/localtoolbox build'
-			},
-			{ text: 'In Chrome, open chrome://extensions and turn on Developer mode, top right.' },
-			{ text: 'Click Load unpacked and pick the apps/localtoolbox/dist folder.' }
-		]
+		ready: {
+			flag: 'localtoolboxInChromeWebStore',
+			status: 'Free, in the Chrome Web Store.',
+			steps: [
+				{
+					text: 'Add it to Chrome from its page in the Chrome Web Store.',
+					link: { href: chromeWebStoreUrl, label: 'Open the Chrome Web Store' }
+				}
+			]
+		},
+		source: {
+			note: 'You build it and load it into Chrome yourself:',
+			steps: [
+				{
+					text: 'With Node.js 24 and pnpm installed, download it and build it.',
+					command:
+						'git clone https://github.com/cutenode/localnetwork.git\ncd localnetwork\npnpm install\npnpm -C apps/localtoolbox build'
+				},
+				{ text: 'In Chrome, open chrome://extensions and turn on Developer mode, top right.' },
+				{ text: 'Click Load unpacked and pick the apps/localtoolbox/dist folder.' }
+			]
+		}
 	},
 	status: 'Free. Not in the Chrome Web Store yet: you build it and load it into Chrome.',
 	// Its README is the developers' spec, so the guides are docs/*.md, led by docs/overview.md.
