@@ -142,6 +142,9 @@ pub enum Reason {
     /// doesn't record what its change left, so that can't be told (`fields.changed` empty):
     /// putting it back would take that back too. Force it.
     ChangedSince,
+    /// Backups made since the one to go back to are gone, so what their changes touched can't be
+    /// put back as it was: force it to put back what's kept.
+    BackupsGone,
     /// The drive already has its own identity: re-identify it to replace it.
     HasIdentity,
     /// Another mounted drive holds that identity.

@@ -189,17 +189,42 @@ fn a_plan_refused_while_the_store_is_locked_stays() {
     assert!(s.ok("store.gc.apply", json!({ "plan_id": id }))["freed_bytes"].is_number());
 }
 
-/// Restoring a backup is planned as an undo, which it is, under its own name too.
+/// A change `undo.list` gives is taken back by its id alone: the plan finds the drive holding it,
+/// and going back to before an older change takes the later one back too.
 #[test]
-fn a_backup_is_restored_by_plan() {
+fn a_change_is_undone_by_its_id() {
+    let s = Sidecar::new();
+    let a = s.demo("A");
+    for name in ["Friday", "Saturday"] {
+        s.ok("edit.apply", json!({ "drive": a, "edits": [{ "op": "create_playlist", "path": name }] }));
+    }
+    assert_eq!(playlists(&a), ["Friday", "Saturday"]);
+    let changes = s.ok("undo.list", json!({ "drive": a }))["changes"].clone();
+    let (newer, older) = (changes[0]["id"].clone(), changes[1]["id"].clone());
+    let plan = s.ok("undo.plan", json!({ "backup": older }));
+    assert_eq!(plan["operation"], "undo", "{plan}");
+    assert_eq!(plan["backup"]["id"], older, "{plan}");
+    assert_eq!(plan["later"][0]["id"], newer, "{plan}");
+    s.ok("undo.apply", json!({ "plan_id": plan["plan_id"] }));
+    assert!(playlists(&a).is_empty());
+}
+
+/// A store that can't be read is in no drive's way: what can be undone is listed without its art,
+/// saying why, and one drive's list doesn't open it.
+#[test]
+fn undo_list_goes_without_a_store_it_cant_read() {
     let s = Sidecar::new();
     let a = s.demo("A");
     s.ok("edit.apply", json!({ "drive": a, "edits": [{ "op": "create_playlist", "path": "Friday" }] }));
-    assert_eq!(playlists(&a), ["Friday"]);
-    let plan = s.ok("drive.restore.plan", json!({ "drive": a }));
-    assert_eq!(plan["operation"], "undo", "{plan}");
-    s.ok("drive.restore.apply", json!({ "plan_id": plan["plan_id"] }));
-    assert!(playlists(&a).is_empty());
+    Store::open_or_init(s.store()).unwrap();
+    std::fs::write(s.store().join("store.json"), "{ not json").unwrap();
+
+    let one = s.ok("undo.list", json!({ "drive": a }));
+    assert_eq!((one["changes"].as_array().map(Vec::len), &one["warnings"]), (Some(1), &Value::Null), "{one}");
+    let all = s.ok("undo.list", json!({}));
+    assert_eq!(all["changes"][0]["id"], one["changes"][0]["id"], "{all}");
+    let said = all["warnings"][0].as_str().unwrap();
+    assert!(said.starts_with("the store can't be read, so art embedded on this computer is left out: "), "{all}");
 }
 
 /// A playlist deleted from a drive comes back from the store's snapshot of it, and the drive's
@@ -653,7 +678,7 @@ fn prop_changes_of_every_kind_do_what_they_say(tc: TestCase) {
                 assert_eq!(plan["operation"], "relocate", "{plan}");
             }
             "no backups" => {
-                let e = s.call("drive.restore.plan", json!({ "drive": b })).err().map(|e| e.kind);
+                let e = s.call("undo.plan", json!({ "drive": b })).err().map(|e| e.kind);
                 assert_eq!(e, Some("not_found"));
             }
             "alike" => {

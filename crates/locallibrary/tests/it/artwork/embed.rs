@@ -80,6 +80,33 @@ fn taking_art_back_out_skips_files_gone_since() {
     assert_eq!(artwork::embed_backups(&store).unwrap()[0].id, id, "kept for the file that's gone");
 }
 
+/// An embed that can't be read is in no other's way: what can be undone is listed without it,
+/// saying so, and the others still come back out by id. The latest one can't be told, though.
+#[test]
+fn an_unreadable_embed_is_left_out_and_the_others_come_back_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, files) = setup(dir.path(), &["a.wav"]);
+    let image = dir.path().join("cover.png");
+    let id = artwork::embed_with_backup(&store, &files, &art(), &image, &Ctx::silent()).unwrap().backup.unwrap();
+    let damaged = store.root().join("embed-backups/20300101T000000.000Z");
+    std::fs::create_dir_all(&damaged).unwrap();
+    std::fs::write(damaged.join("backup.json"), b"{ not json").unwrap();
+
+    locallibrary::testing::volumes_on_this_thread(Some(Vec::new()));
+    let list = api::undo_list(Some(&store), &api::UndoListRequest::default()).unwrap();
+    assert_eq!(list.changes.iter().map(|c| c.id()).collect::<Vec<_>>(), [id.as_str()]);
+    assert_eq!(list.warnings.len(), 1);
+    assert!(list.warnings[0].starts_with("the art embedded as 20300101T000000.000Z can't be read"), "{list:?}");
+
+    for backup in [None, Some("20300101T000000.000Z".to_string())] {
+        let err = api::artwork_unembed_plan(&store, &api::UnembedRequest { backup }).unwrap_err();
+        assert!(!matches!(err, Error::NotFound(_)), "it's there: {err}");
+    }
+    let plan = api::artwork_unembed_plan(&store, &api::UnembedRequest { backup: Some(id) }).unwrap();
+    plan.apply(Some(&store), &Ctx::silent()).unwrap();
+    assert_eq!(std::fs::read(&files[0]).unwrap(), wav());
+}
+
 /// Embedding leaves out what isn't a file it can rewrite, and taking it back out leaves a file
 /// that's gone since; with nothing embedded, or an embed that isn't there, it's refused.
 #[test]

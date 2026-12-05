@@ -405,7 +405,7 @@ fn a_refresh_leaves_no_demo_audio_in_a_backup() {
         assert_eq!(v["applied"], true, "{v}");
         assert!(!audio.exists());
     }
-    let backups = env.json(&["drive", "backups", path(&a)]);
+    let backups = env.json(&["undo", "--list", path(&a)])["changes"].clone();
     let backups = backups.as_array().unwrap();
     assert!(backups.len() >= 2, "{backups:?}");
     assert!(backups.iter().all(|b| b["audio"] == 0), "{backups:?}");
@@ -434,7 +434,7 @@ fn clean_and_refresh_run_on_a_drive_too_full_to_copy_the_demo_samples() {
     assert!(!audio.exists());
 }
 
-/// `clean` says up front what undoing it can't do, `drive backups` and `undo --list` say it of
+/// `clean` says up front what undoing it can't do, `undo --list` says it of
 /// the backup, and `undo` says which tracks come back without their audio. It's still undone.
 #[test]
 fn undoing_a_clean_says_what_it_cant_restore() {
@@ -451,7 +451,7 @@ fn undoing_a_clean_says_what_it_cant_restore() {
     assert!(plan.contains("delete 1 track(s) (rekordbox's next export brings their files back, undo can't)"), "{plan}");
     says(&["--yes", "clean", path(&a)]);
 
-    let listed = says(&["drive", "backups", path(&a)]);
+    let listed = says(&["undo", "--list", path(&a)]);
     assert!(listed.contains("file(s), 1 deleted not kept"), "{listed}");
     let undoing = says(&["undo", path(&a), "--dry-run"]);
     let said = "1 track(s) come back without their audio until rekordbox's next export (e.g. rekordbox - House 1)";
@@ -632,8 +632,24 @@ fn old_names_are_refused() {
         let out = env.locallibrary().args(old).output().unwrap();
         assert_eq!(out.status.code(), Some(2), "{old:?}: {}", String::from_utf8_lossy(&out.stderr));
     }
+    // The one undo list's predecessors, the verb-first import and the night-before job's old
+    // `set DRIVE` (`set` is `sets` now) are clap's unknowns, each named.
+    for (old, unknown) in [
+        (&["import", "rekordbox.xml"][..], "unrecognized subcommand 'import'"),
+        (&["set", "Main"], "unrecognized subcommand 'Main'"),
+        (&["sets", "--no-eject"], "unexpected argument '--no-eject'"),
+        (&["drive", "restore", "Main", "--playlist", "Friday", "--backup", "1"], "unexpected argument '--backup'"),
+        (&["drive", "restore", "Main", "--playlist", "Friday", "--snapshot", "1"], "unexpected argument '--snapshot'"),
+        (&["art", "unembed", "--backup", "1"], "unexpected argument '--backup'"),
+        (&["art", "unembed", "--list"], "unexpected argument '--list'"),
+    ] {
+        let out = env.locallibrary().args(old).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{old:?}: {err}");
+        assert!(err.contains(unknown), "{old:?}: {err}");
+    }
     // A group that takes a drive in place of a subcommand looks for one by the old name.
-    for old in [["drive", "list"], ["drive", "sets"], ["settings", "profile"]] {
+    for old in [["drive", "list"], ["drive", "sets"], ["drive", "backups"], ["settings", "profile"]] {
         let out = env.locallibrary().args(old).output().unwrap();
         let err = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(1), "{old:?}: {err}");
@@ -880,7 +896,6 @@ fn commands_that_only_read_make_no_store() {
         (&["export", "ls"], Some(&empty)),
         (&["export"], Some(&empty)),
         (&["sets", "suggest"], None),
-        (&["art", "unembed", "--list"], Some(&empty)),
     ] {
         let (code, v) = run(args);
         assert_eq!(code, Some(0), "{args:?}: {v}");

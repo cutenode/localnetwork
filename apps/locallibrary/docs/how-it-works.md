@@ -341,7 +341,11 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
 - **Undo** for every change made to a drive in place (playlist and track edits, My Tags, cues,
   merge, clean, convert, artwork, settings, the player name, the contact file, orphan removal) and
   packs: `locallibrary undo` puts back the backup of the last change the drive still holds, and run
-  again, the one before (`drive restore --backup ID` puts back any). Backups include every file a
+  again, the one before. `undo ID` goes back to before any: each file that change or a later one
+  touched (settings, cues, artwork, removed audio) comes from the backup nearest the change. It's
+  refused when a copy it needs is missing or damaged, and when a backup made since is gone (pruned
+  or unreadable). `--force` goes past a gone one: what the backups left hold goes back, what only it
+  held stays as it is, and the plan warns so. Backups include every file a
   change overwrote or deleted (artwork images, analysis files, settings files, removed tracks'
   files), with their modification times; a `clean`'s hold only the databases, as rekordbox's next
   export puts the demo samples back, so undoing one brings those tracks back without their files
@@ -355,9 +359,9 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   doesn't make them again; `undo --list` shows what can be undone. Putting a backup back goes
   through the same write routine as every change, and backs up what it replaces first: putting that
   backup back redoes the undo. Each drive keeps the newest 10 backups of each kind, counting those
-  holding removed tracks' audio (`drive backups` says which) and those undos took apart, so small
+  holding removed tracks' audio (`undo --list` says which) and those undos took apart, so small
   edits don't prune the only copy of a deleted track. Art `art embed` put in files on this computer
-  comes back out with `art unembed`. Repairs (`drive verify --repair`,
+  comes back out with `art unembed` (or `undo ID`, with the id `undo --list` gives it). Repairs (`drive verify --repair`,
   `drive fsck --repair`), `drive tidy`'s deletions, firmware files and collected recordings aren't
   backed up.
 - **One write routine.** Every change to a drive in place (but `drive tidy`'s deletions) locks it,
@@ -391,6 +395,9 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   (crate-digger, rekordcrate, pyrekordbox) and as rekordbox writes them in the fixtures, but
   haven't been loaded on every player model. Players don't use `export.pdb`'s index pages as far
   as is known; locallibrary doesn't maintain them, like rekordbox-pdb before it.
+- A `pack` or a collection export doesn't note the files it writes under a name an older backup
+  holds (a removed track's, say), so `undo ID` back past one of them takes such a file for
+  something else's change and is refused there unless `--force`.
 - Deleted rows' space in `export.pdb` isn't reused (rekordbox doesn't compact pages either), so a
   database grows a little with every rename or text edit until the next export.
 - Merged tracks bring their My Tags into both databases, from whichever of the source's

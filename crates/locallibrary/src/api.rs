@@ -20,7 +20,6 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::artwork::{self, Artwork};
-use crate::backup::{self, BackupInfo};
 use crate::compare::{self, Comparison, Relation, Side};
 use crate::convert;
 use crate::device::{self, Device, DeviceInfo};
@@ -373,26 +372,6 @@ pub struct LibraryView {
 pub fn drive_library(req: &DriveRef) -> Result<LibraryView> {
     let library = resolve_drive(&req.drive)?.library()?;
     Ok(LibraryView { summary: library.summary(), library })
-}
-
-pub fn list_backups(req: &DriveRef) -> Result<Vec<BackupInfo>> {
-    backup::list(&resolve_one_drive(&req.drive)?)
-}
-
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
-pub struct RestoreBackup {
-    pub drive: String,
-    #[serde(default)]
-    pub backup: Option<String>,
-    /// Restore even if the backup references files that are gone.
-    #[serde(default)]
-    pub force: bool,
-}
-
-/// Put a backup back (planned and applied in one go; see [`undo_plan`]).
-pub fn restore_backup(req: &RestoreBackup) -> Result<BackupInfo> {
-    let undo = UndoRequest { drive: Some(req.drive.clone()), backup: req.backup.clone(), force: req.force };
-    undo_apply(&undo, &Ctx::silent())
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1902,11 +1881,7 @@ pub struct UnembedPlan {
 }
 
 pub fn artwork_unembed_plan(store: &Store, req: &UnembedRequest) -> Result<Planned<UnembedPlan>> {
-    let backups = artwork::embed_backups(store)?;
-    let backup = match &req.backup {
-        Some(id) => backups.into_iter().find(|b| &b.id == id).ok_or_else(|| Error::NotFound(format!("embed {id}")))?,
-        None => backups.into_iter().next().ok_or_else(|| Error::NotFound("no embedded art to take back".into()))?,
-    };
+    let backup = artwork::embed(store, req.backup.as_deref())?;
     let (mut restored, mut skipped) = (Vec::new(), Vec::new());
     for f in &backup.files {
         match std::fs::metadata(&f.path) {

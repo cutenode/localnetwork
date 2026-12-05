@@ -15,11 +15,14 @@
 //! it undoes off the journal instead.
 //!
 //! Once its change is made, a backup notes what the change left in each file putting it back
-//! would replace or remove ([`BackupInfo::after`]); a replay notes it after each of its steps.
+//! would replace or remove ([`BackupInfo::after`]), and what it wrote under names older backups
+//! hold ([`BackupInfo::wrote`]); a replay notes it after each of its steps.
 //! Putting it back is refused, unless forced, while the drive holds something else there (a
 //! rekordbox export, a sync or push, history lists players recorded): that would be lost with
 //! the change ([`choose`]). Putting a backup back takes a backup of what it replaces first, so an
-//! undo can itself be put back (a redo), and `undo` again steps back to the change before.
+//! undo can itself be put back (a redo), and `undo` again steps back to the change before. Going
+//! back to before a chosen change takes the later ones back too, each file from the backup nearest
+//! that change (`back`).
 //!
 //! Backups are numbered in the order they're made on the drive (computers' clocks differ), and
 //! the newest [`KEEP`] of each kind are kept. Kinds split two ways: backups that hold removed
@@ -77,9 +80,15 @@ pub struct BackupInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<IndexMap<String, Option<Hash>>>,
     /// Files its change was to write in place that weren't there when it was taken (an image's
-    /// medium copy rekordbox didn't leave): putting it back removes them.
+    /// medium copy rekordbox didn't leave, audio going back to before its removal puts back):
+    /// putting it back removes them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub added: Vec<String>,
+    /// Other files its change wrote that weren't there, under names older backups hold (an image
+    /// where a removed track's was), by content. Putting it back leaves them; they say that what's
+    /// there is locallibrary's own.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub wrote: IndexMap<String, Hash>,
     /// Files its change deleted that it doesn't hold, as rekordbox's next export puts them back
     /// (see [`crate::edit::Edit::DeleteUnbacked`]): putting it back leaves their tracks without
     /// them until then.
@@ -210,6 +219,7 @@ pub(crate) fn create(
         hashes,
         after: None,
         added,
+        wrote: IndexMap::new(),
         unbacked: unbacked.to_vec(),
     };
     write_info(&dir, &info)?;
@@ -278,10 +288,210 @@ fn keys(info: &BackupInfo) -> BTreeSet<String> {
     paths::DATABASE_FILES.iter().map(|k| k.to_string()).chain(files).collect()
 }
 
-/// The files on the drive putting `info` back removes: database files it didn't have, and those
-/// its change added.
-pub(crate) fn removed(device: &Device, info: &BackupInfo) -> Vec<String> {
-    keys(info).into_iter().filter(|k| !info.files.contains(k) && device.path(k).is_file()).collect()
+/// A backup's copy of a file.
+pub(crate) struct Kept {
+    pub path: PathBuf,
+    /// What it held when it was backed up.
+    pub hash: Option<Hash>,
+}
+
+/// What an undo does to the drive.
+pub(crate) struct Back {
+    /// The backup chosen.
+    pub info: BackupInfo,
+    /// The changes since its change, newest first, taken back too.
+    pub later: Vec<BackupInfo>,
+    /// The files put back, by key.
+    pub files: IndexMap<String, Kept>,
+    /// The files on the drive that go: databases not there before, and those the changes added.
+    pub removed: Vec<String>,
+    /// Why some of what changed since can't be put back (forced).
+    pub gone: Option<String>,
+}
+
+/// What putting backup `id` back does (the one [`choose`] picks without one). `whole`: going back
+/// to before its change, each file as the backups since say it was then. Otherwise only what its
+/// own change took.
+///
+/// A file any change since touched is put back from the backup nearest `id`'s, which holds it as
+/// it was before any of them, or goes if that backup didn't have it. Refused unless `force` when
+/// one of those files changed since by something else, or a backup in between is gone. Refused
+/// anyway when a copy isn't there or isn't what it was.
+pub(crate) fn back(device: &Device, id: Option<&str>, whole: bool, force: bool) -> Result<Back> {
+    let info = choose(device, id, force)?;
+    let backups = match whole {
+        true => list(device)?,
+        false => vec![info.clone()],
+    };
+    let at = backups.iter().position(|b| b.id == info.id).unwrap_or(0);
+    let (since, made) = (&backups[..at], &backups[..=at]);
+    let later = standing(since, &backups[at..], &info);
+    let gone = match whole {
+        true => gone_since(device, since, &info)?,
+        false => None,
+    };
+    if let Some(gone) = gone.as_ref().filter(|_| !force) {
+        return Err(Error::conflict(Reason::BackupsGone, format!("{gone}. Force it to put back what's kept"))
+            .with("drive", device.root().display().to_string())
+            .with("backup", &info.id)
+            .action(Action::retry(serde_json::json!({ "force": true }), "Put back what's kept")));
+    }
+    // Every backup says what its files held before its change, an undone one's too: the nearest
+    // to `info` holding a file has it as it was before `info`'s.
+    let mut nearest: FxHashMap<String, &BackupInfo> = FxHashMap::default();
+    for b in made.iter().rev() {
+        for key in keys(b) {
+            nearest.entry(key).or_insert(b);
+        }
+    }
+    let walk: Vec<&BackupInfo> = std::iter::once(&info).chain(later.iter().rev().copied()).collect();
+    if whole && !force {
+        let changed = changed_under(device, &walk, since, &nearest)?;
+        if !changed.is_empty() {
+            return Err(changed_since(device, &info, Some(changed)));
+        }
+    }
+    let (mut files, mut removed, mut seen) = (IndexMap::new(), Vec::new(), FxHashSet::default());
+    for b in &walk {
+        for key in b.files.iter().cloned().chain(keys(b)) {
+            if !seen.insert(key.clone()) {
+                continue;
+            }
+            let from = nearest[&key];
+            match from.files.contains(&key) {
+                true => {
+                    let kept =
+                        Kept { path: paths::to_fs(&dir(device, &from.id), &key), hash: from.hashes.get(&key).copied() };
+                    if whole {
+                        device.checked_path(&key)?;
+                        still_kept(&kept, &key, from)?;
+                    }
+                    files.insert(key, kept);
+                }
+                false if device.path(&key).is_file() => removed.push(key),
+                false => {}
+            }
+        }
+    }
+    let later = later.into_iter().filter(|b| b.undoes.is_none()).cloned().collect();
+    Ok(Back { info, later, files, removed, gone })
+}
+
+/// Refuses a copy that's gone, or isn't what was backed up.
+fn still_kept(kept: &Kept, key: &str, from: &BackupInfo) -> Result<()> {
+    if !kept.path.is_file() {
+        return Err(Error::NotFound(format!("the copy of {key} kept in backup {} ({})", from.id, from.reason)));
+    }
+    let Some(expected) = kept.hash else { return Ok(()) };
+    let actual = hash::hash_file(&kept.path, &Ctx::silent(), Phase::Verify)?;
+    if actual != expected {
+        let (expected, actual) = (expected.to_string(), actual.to_string());
+        return Err(Error::Corrupt { path: kept.path.clone(), expected, actual });
+    }
+    Ok(())
+}
+
+/// Those of `since` (the backups made after `info`'s, newest first) whose changes are still on the
+/// drive: not those an undo of one of them (or of `info`'s) took back, nor that undo. `older`:
+/// `info` and the backups made before it.
+fn standing<'a>(since: &'a [BackupInfo], older: &[BackupInfo], info: &BackupInfo) -> Vec<&'a BackupInfo> {
+    // What `b` undid, by its place in `since` (its length: `info`'s change, or one before). One cut
+    // off may have put nothing back, and one of a backup gone from in between says nothing: only
+    // one that's gone goes by its id, its time by the clock that made it.
+    let undid = |b: &BackupInfo| {
+        let id = b.undoes.as_ref().filter(|_| b.after.is_some())?;
+        let before = || (older.iter().any(|o| o.id == *id) || *id <= info.id).then_some(since.len());
+        since.iter().position(|s| s.id == *id).or_else(before)
+    };
+    // Undos whose change hasn't come up yet, with its place.
+    let mut undos: Vec<(usize, &BackupInfo)> = Vec::new();
+    let mut out = Vec::new();
+    for (i, b) in since.iter().enumerate() {
+        undos.retain(|(of, _)| *of >= i);
+        let undoes = undid(b);
+        // Taken back by an undo of it, or of an older change that wrote all its files too. An undo
+        // that one went past still says its own change is gone, unless that's older still and back.
+        let undone = undos.iter().any(|(of, u)| *of == i || (took_back(u, b) && undoes.is_none_or(|at| *of < at)));
+        if undone {
+            continue;
+        }
+        if let Some(of) = undoes {
+            undos.push((of, b));
+        }
+        // An undo of none of these is a change since.
+        if undoes.is_none_or(|of| of == since.len()) {
+            out.push(b);
+        }
+    }
+    out
+}
+
+/// Whether `undo` wrote or removed every file the change of `b` did.
+fn took_back(undo: &BackupInfo, b: &BackupInfo) -> bool {
+    let wrote = keys(undo);
+    keys(b).iter().all(|k| wrote.contains(k))
+}
+
+/// The files the changes of `walk` (oldest first) touched that the drive holds neither as the last
+/// of them left them, nor as `nearest`, which goes back, has them, nor as a change of `since` wrote
+/// them. The databases are [`choose`]'s to check.
+fn changed_under(
+    device: &Device,
+    walk: &[&BackupInfo],
+    since: &[BackupInfo],
+    nearest: &FxHashMap<String, &BackupInfo>,
+) -> Result<Vec<String>> {
+    let cut_off = device.state().and_then(|s| s.pending.as_ref()).and_then(|p| p.backup.clone());
+    let (mut now, mut changed, mut seen) = (Contents::default(), Vec::new(), FxHashSet::default());
+    for b in walk.iter().rev() {
+        for key in keys(b) {
+            let checked = paths::DATABASE_FILES.contains(&key.as_str()) || cut_off.as_deref() == Some(b.id.as_str());
+            if !seen.insert(key.clone()) || checked {
+                continue;
+            }
+            let Some(after) = &b.after else { return Err(changed_since(device, b, None)) };
+            let differs = now.differs(device, &key, after.get(&key).copied().flatten());
+            if differs && !now.is_as_kept(device, &key, nearest[&key]) && !now.is_as_written(device, &key, since) {
+                changed.push(key);
+            }
+        }
+    }
+    changed.sort();
+    Ok(changed)
+}
+
+/// What's missing among the backups made after `info`'s (`since` are those there), if anything:
+/// one pruned leaves a gap in their numbers, and one that can't be read is none of them.
+fn gone_since(device: &Device, since: &[BackupInfo], info: &BackupInfo) -> Result<Option<String>> {
+    let dir = backups_dir(device);
+    let mut unreadable = Vec::new();
+    for e in std::fs::read_dir(&dir).at(&dir)? {
+        let e = e.at(&dir)?;
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name > info.id
+            && e.path().is_dir()
+            && fsutil::read_json_opt::<BackupInfo>(&e.path().join("backup.json")).is_err()
+        {
+            unreadable.push(name);
+        }
+    }
+    unreadable.sort();
+    let newest = since.first().map_or(info.seq, |b| b.seq);
+    let numbered = since.iter().filter(|b| b.seq > info.seq).count() as u64;
+    let gap = newest.saturating_sub(info.seq).saturating_sub(numbered);
+    let n = gap.max(unreadable.len() as u64);
+    if n == 0 {
+        return Ok(None);
+    }
+    let named =
+        if unreadable.is_empty() { String::new() } else { format!(" ({} can't be read)", unreadable.join(", ")) };
+    let kept: Vec<String> = since.iter().map(|b| format!("{} ({})", b.reason, b.id)).collect();
+    let kept = if kept.is_empty() { String::new() } else { format!("; those kept since: {}", kept.join(", ")) };
+    Ok(Some(format!(
+        "{n} backup(s) made since {}{named} are gone, so the files their changes touched can't be put back as they \
+         were{kept}",
+        info.id
+    )))
 }
 
 /// Files on the drive by content, each hashed once (`None`: absent or unreadable).
@@ -305,23 +515,49 @@ impl Contents {
             Some(_) => self.of(device, key) != expected,
         }
     }
+
+    /// Whether `key` is as `info` backed it up, so putting that back changes nothing: after a redo,
+    /// a file the undo before it put back may still be there.
+    fn is_as_kept(&mut self, device: &Device, key: &str, info: &BackupInfo) -> bool {
+        match info.files.iter().any(|f| f == key) {
+            true => info.hashes.get(key).is_some_and(|h| self.of(device, key) == Some(*h)),
+            false => !device.path(key).is_file(),
+        }
+    }
+
+    /// Whether `key` holds what the change of one of `since` wrote there (see
+    /// [`BackupInfo::wrote`]), undone since or not.
+    fn is_as_written(&mut self, device: &Device, key: &str, since: &[BackupInfo]) -> bool {
+        since.iter().filter_map(|b| b.wrote.get(key)).any(|h| self.of(device, key) == Some(*h))
+    }
 }
 
 /// Note in backup `id` what its change left, now that the change is made (see
-/// [`BackupInfo::after`]).
-pub(crate) fn seal(device: &Device, id: &str) -> Result<()> {
+/// [`BackupInfo::after`]), and of `new`, the files it wrote that weren't there, those under names
+/// older backups hold (see [`BackupInfo::wrote`]).
+pub(crate) fn seal(device: &Device, id: &str, new: &[String]) -> Result<()> {
     let dir = dir(device, id);
     let mut info: BackupInfo = fsutil::read_json(&dir.join("backup.json"))?;
     let mut now = Contents::default();
-    info.after = Some(keys(&info).into_iter().map(|k| (k.clone(), now.of(device, &k))).collect());
+    let own = keys(&info);
+    // An undo writes what was there before, and hashing the audio it puts back takes long.
+    let older = if new.is_empty() || info.undoes.is_some() { Vec::new() } else { list(device)? };
+    let held: FxHashSet<String> = older.iter().filter(|b| b.seq < info.seq).flat_map(keys).collect();
+    let noted = new.iter().filter(|k| held.contains(*k) && !own.contains(*k));
+    // What's noted stays: an edit's backup is sealed again once all its steps are made, with no
+    // new files, and a later step may have written one of an earlier one's again.
+    let noted: BTreeSet<String> = info.wrote.keys().chain(noted).cloned().collect();
+    info.wrote = noted.into_iter().filter_map(|k| now.of(device, &k).map(|h| (k, h))).collect();
+    info.after = Some(own.into_iter().map(|k| (k.clone(), now.of(device, &k))).collect());
     write_info(&dir, &info)
 }
 
-/// The files that differ from what `info`'s change left (empty: none), or `None` when the backup
-/// doesn't say what that was.
-fn changed(device: &Device, info: &BackupInfo, now: &mut Contents) -> Option<Vec<String>> {
+/// The files that differ from what `info`'s change left, but for those a change of `since` (the
+/// backups made after it) wrote (empty: none), or `None` when the backup doesn't say what that was.
+fn changed(device: &Device, info: &BackupInfo, since: &[BackupInfo], now: &mut Contents) -> Option<Vec<String>> {
+    let mut theirs = |k: &str, h: Option<Hash>| now.differs(device, k, h) && !now.is_as_written(device, k, since);
     let after = info.after.as_ref()?;
-    Some(after.iter().filter(|(k, h)| now.differs(device, k, **h)).map(|(k, _)| k.clone()).collect())
+    Some(after.iter().filter(|(k, h)| theirs(k, **h)).map(|(k, _)| k.clone()).collect())
 }
 
 /// Whether putting `info` back would leave every file as its change did: the change only added
@@ -338,21 +574,26 @@ fn takes_nothing_back(info: &BackupInfo) -> bool {
 ///
 /// Refused unless `force` when the drive changed since that change (see the module docs): a
 /// rekordbox export, a sync, or history players recorded would be lost with it. A given `id` may
-/// also be one before locallibrary's later changes the drive still holds: putting it back takes
-/// those back too, as the plan shows.
+/// also be one before locallibrary's later changes the drive still holds: going back to before it
+/// takes those back too (see `back`).
 pub fn choose(device: &Device, id: Option<&str>, force: bool) -> Result<BackupInfo> {
-    let mut backups = list(device)?;
+    let backups = list(device)?;
     let mut now = Contents::default();
     let cut_off = device.state().and_then(|s| s.pending.as_ref()).and_then(|p| p.backup.clone());
-    let mut holds = |b: &BackupInfo| {
-        cut_off.as_deref() == Some(b.id.as_str()) || changed(device, b, &mut now).is_some_and(|c| c.is_empty())
+    let mut holds = |i: usize| {
+        let (b, since) = (&backups[i], &backups[..i]);
+        cut_off.as_deref() == Some(b.id.as_str()) || changed(device, b, since, &mut now).is_some_and(|c| c.is_empty())
+    };
+    let refused = |i: usize| {
+        let files = changed(device, &backups[i], &backups[..i], &mut Contents::default());
+        Err(changed_since(device, &backups[i], files))
     };
     if let Some(id) = id {
         let i = backups.iter().position(|b| b.id == id).ok_or_else(|| Error::NotFound(format!("backup {id}")))?;
-        if force || backups[..=i].iter().any(&mut holds) {
-            return Ok(backups.swap_remove(i));
+        if force || (0..=i).any(&mut holds) {
+            return Ok(backups[i].clone());
         }
-        return Err(changed_since(device, &backups[i]));
+        return refused(i);
     }
     if backups.is_empty() {
         return Err(Error::NotFound(format!("anything to undo on {}: it has no backups", device.name())));
@@ -361,27 +602,28 @@ pub fn choose(device: &Device, id: Option<&str>, force: bool) -> Result<BackupIn
     if let Some(b) = backups.iter().find(|b| cut_off.as_deref() == Some(b.id.as_str())) {
         return Ok(b.clone());
     }
-    let undoable = |b: &&BackupInfo| b.undoes.is_none();
+    let undoable = |i: &usize| backups[*i].undoes.is_none();
+    let all = 0..backups.len();
     let pick = match force {
-        true => backups.iter().find(undoable),
+        true => all.clone().find(undoable),
         false => {
-            let held: Vec<&BackupInfo> = backups.iter().filter(undoable).filter(|b| holds(b)).collect();
-            held.iter().find(|b| !takes_nothing_back(b)).or(held.first()).copied()
+            let held: Vec<usize> = all.clone().filter(undoable).filter(|i| holds(*i)).collect();
+            held.iter().find(|i| !takes_nothing_back(&backups[**i])).or(held.first()).copied()
         }
     };
     match pick {
-        Some(b) => Ok(b.clone()),
-        None if backups.iter().any(&mut holds) => Err(Error::NotFound(format!(
+        Some(i) => Ok(backups[i].clone()),
+        None if all.clone().any(&mut holds) => Err(Error::NotFound(format!(
             "anything more to undo on {}: the changes its backups were taken for are undone already",
             device.name()
         ))),
-        None => Err(changed_since(device, backups.iter().find(undoable).unwrap_or(&backups[0]))),
+        None => refused(all.clone().find(undoable).unwrap_or(0)),
     }
 }
 
-/// Refusing to put `info` back over a drive that changed since its change, saying how.
-fn changed_since(device: &Device, info: &BackupInfo) -> Error {
-    let files = changed(device, info, &mut Contents::default());
+/// Refusing to put `info` back over a drive that changed since its change, in `files` (`None`:
+/// its backup doesn't say what its change left).
+fn changed_since(device: &Device, info: &BackupInfo, files: Option<Vec<String>>) -> Error {
     let message = match &files {
         Some(f) => {
             let more = if f.len() > 2 { format!(" and {} more file(s)", f.len() - 2) } else { String::new() };
@@ -426,24 +668,35 @@ fn changed_since(device: &Device, info: &BackupInfo) -> Error {
         .action(Action::retry(serde_json::json!({ "force": true }), "Put it back anyway"))
 }
 
-/// Restore a backup (the one `undo` puts back when `id` is `None`; see [`choose`]).
+/// Undo the last change (see [`choose`]), or go back to before the one `id` backed up.
 ///
 /// Refuses (unless `force`) when the drive changed since the backup's change, or the backed-up
-/// database references audio that is neither on the drive nor in the backup, e.g. because a
-/// later sync or push replaced the library.
+/// database references audio that is neither on the drive nor put back, e.g. because a later sync
+/// or push replaced the library.
 pub fn restore(device: &mut Device, id: Option<&str>, force: bool) -> Result<BackupInfo> {
     restore_with(device, id, force, &Ctx::silent())
 }
 
 /// [`restore`], reporting progress to `ctx`.
 pub fn restore_with(device: &mut Device, id: Option<&str>, force: bool, ctx: &Ctx<'_>) -> Result<BackupInfo> {
+    put_back(device, id, id.is_some(), force, ctx)
+}
+
+/// Make the change [`back`] works out.
+pub(crate) fn put_back(
+    device: &mut Device,
+    id: Option<&str>,
+    whole: bool,
+    force: bool,
+    ctx: &Ctx<'_>,
+) -> Result<BackupInfo> {
     let _lock = commit::lock(device, None)?;
     // The journal must be one this build can change, as the edits undone come off it.
     journal::list(device)?;
-    let info = choose(device, id, force)?;
-    let dir = backups_dir(device).join(&info.id);
+    let back = back(device, id, whole, force)?;
+    let info = &back.info;
     if !force {
-        let missing = missing_audio(device, &info)?;
+        let missing = missing_audio(device, &back)?;
         if !missing.is_empty() {
             return Err(Error::conflict(
                 Reason::MissingAudio,
@@ -466,40 +719,43 @@ pub fn restore_with(device: &mut Device, id: Option<&str>, force: bool, ctx: &Ct
     // the files its change added, didn't exist when it was taken, and go. What they replace is
     // backed up first.
     let mut files = Vec::new();
-    for key in &info.files {
-        let src = paths::to_fs(&dir, key);
-        let meta = std::fs::metadata(&src).at(&src)?;
+    for (key, kept) in &back.files {
+        let meta = std::fs::metadata(&kept.path).at(&kept.path)?;
         files.push(NewFile {
             key: key.clone(),
             mtime: Some(fsutil::mtime_secs(&meta)),
             size: meta.len(),
-            content: Content::Copy { path: src, expected: info.hashes.get(key).copied() },
+            content: Content::Copy { path: kept.path.clone(), expected: kept.hash },
             optional: false,
         });
     }
-    let deletes = removed(device, &info);
+    let deletes = back.removed.clone();
     let remove_first = vec![paths::LIBRARY_PLUS_WAL.to_string(), paths::LIBRARY_PLUS_SHM.to_string()];
     let changes = Changes { files, deletes, remove_first, ..Default::default() };
     let mut opts = Options::new(LineageOp::Restore, format!("restore backup {}", info.id))
         .backup(format!("before putting back {}", info.id));
     opts.undoes = Some(info.id.clone());
+    if whole {
+        // Noted as added: a redo takes them away again, and this undo is known to have put them back.
+        opts.in_place = back.files.keys().filter(|k| !device.path(k).is_file()).cloned().collect();
+    }
     // Read only when the drive remembers a player name and the backup doesn't carry it, as
     // reading it decrypts OneLibrary.
-    let remembers = device.state().is_some_and(|s| s.player.is_some()) && carried(device, &info)?.is_none();
+    let remembers = device.state().is_some_and(|s| s.player.is_some()) && carried(device, info)?.is_none();
     let shown = remembers.then(|| crate::player::db_identity(device.root())).flatten();
     commit::commit(device, changes, opts, ctx)?;
     // A merge it takes back no longer holds the other drive's state it took in.
     device.state_mut()?.lineage.retain(|e| e.op != LineageOp::MergedIn || e.at < info.created);
     device.save_state()?;
-    put_back_carried(device, &info, shown)?;
-    Ok(info)
+    put_back_carried(device, info, shown)?;
+    Ok(back.info)
 }
 
-/// Tracks a backup's database lists whose audio is neither on the drive nor in the backup, by
-/// name: those a change on this drive left out of its backup (`left_out`), or the others.
-fn audio_gone(device: &Device, info: &BackupInfo, left_out: bool) -> Result<Vec<String>> {
-    let old = Device::open(dir(device, &info.id))?.library()?;
-    let saved: FxHashSet<String> = info.files.iter().map(|f| f.to_lowercase()).collect();
+/// Tracks a backup's database lists whose audio is neither on the drive nor put back, by name:
+/// those a change on this drive left out of its backup (`left_out`), or the others.
+fn audio_gone(device: &Device, back: &Back, left_out: bool) -> Result<Vec<String>> {
+    let old = Device::open(dir(device, &back.info.id))?.library()?;
+    let saved: FxHashSet<String> = back.files.keys().map(|f| f.to_lowercase()).collect();
     let backups = list(device)?;
     let unbacked: FxHashSet<String> = backups.iter().flat_map(|b| &b.unbacked).map(|f| f.to_lowercase()).collect();
     Ok(old
@@ -515,12 +771,12 @@ fn audio_gone(device: &Device, info: &BackupInfo, left_out: bool) -> Result<Vec<
 
 /// Tracks a backup's database lists whose audio is gone, and no backup left it out on purpose
 /// (restoring refuses them unless forced), by name.
-pub fn missing_audio(device: &Device, info: &BackupInfo) -> Result<Vec<String>> {
-    audio_gone(device, info, false)
+pub(crate) fn missing_audio(device: &Device, back: &Back) -> Result<Vec<String>> {
+    audio_gone(device, back, false)
 }
 
 /// Tracks a backup's database lists that come back without the audio a change left out of its
 /// backup (see [`BackupInfo::unbacked`]), by name. Restoring lets them through, saying so.
-pub fn unbacked_audio(device: &Device, info: &BackupInfo) -> Result<Vec<String>> {
-    audio_gone(device, info, true)
+pub(crate) fn unbacked_audio(device: &Device, back: &Back) -> Result<Vec<String>> {
+    audio_gone(device, back, true)
 }

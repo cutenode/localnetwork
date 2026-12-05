@@ -212,16 +212,48 @@ fn embeds_dir(store: &Store) -> PathBuf {
 
 /// The embeds that can be taken back, newest first.
 pub fn embed_backups(store: &Store) -> Result<Vec<EmbedBackup>> {
-    let dir = embeds_dir(store);
-    let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(&dir) else { return Ok(out) };
-    for e in entries.flatten() {
-        if let Some(b) = fsutil::read_json_opt::<EmbedBackup>(&e.path().join("backup.json"))? {
-            out.push(b);
+    embeds(store).map(|(_, b)| b).collect::<Result<Vec<_>>>().map(newest_first)
+}
+
+/// [`embed_backups`], without those that can't be read: why each can't is the second list.
+pub fn readable_embeds(store: &Store) -> (Vec<EmbedBackup>, Vec<String>) {
+    let (mut out, mut warnings) = (Vec::new(), Vec::new());
+    for (id, b) in embeds(store) {
+        match b {
+            Ok(b) => out.push(b),
+            Err(e) => warnings.push(format!("the art embedded as {id} can't be read, so it's left out: {e}")),
         }
     }
-    out.sort_by_key(|b| std::cmp::Reverse(b.created));
-    Ok(out)
+    (newest_first(out), warnings)
+}
+
+/// The embed `id`, or the latest one. Any other that can't be read is in no one's way.
+pub(crate) fn embed(store: &Store, id: Option<&str>) -> Result<EmbedBackup> {
+    match id {
+        Some(id) => embeds(store)
+            .find_map(|(name, b)| match b {
+                Ok(b) => (b.id == id).then_some(Ok(b)),
+                Err(e) => (name == id).then_some(Err(e)),
+            })
+            .unwrap_or_else(|| Err(Error::NotFound(format!("embed backup {id}")))),
+        None => embed_backups(store)?
+            .into_iter()
+            .next()
+            .ok_or_else(|| Error::NotFound("no embedded art to take back".into())),
+    }
+}
+
+/// Each embed's folder name, and what it says.
+fn embeds(store: &Store) -> impl Iterator<Item = (String, Result<EmbedBackup>)> {
+    std::fs::read_dir(embeds_dir(store)).into_iter().flatten().flatten().filter_map(|e| {
+        let b = fsutil::read_json_opt(&e.path().join("backup.json")).transpose()?;
+        Some((e.file_name().to_string_lossy().into_owned(), b))
+    })
+}
+
+fn newest_first(mut embeds: Vec<EmbedBackup>) -> Vec<EmbedBackup> {
+    embeds.sort_by_key(|b| std::cmp::Reverse(b.created));
+    embeds
 }
 
 /// Space the embeds kept take in the store: whole copies of the files they rewrote.
@@ -323,13 +355,7 @@ pub struct UnembedReport {
 /// Put back the files an embed rewrote (the latest, or `id`), each only if it hasn't changed
 /// since. The backup goes once every file is back.
 pub fn restore_embedded(store: &Store, id: Option<&str>) -> Result<UnembedReport> {
-    let backups = embed_backups(store)?;
-    let b = match id {
-        Some(id) => {
-            backups.into_iter().find(|b| b.id == id).ok_or_else(|| Error::NotFound(format!("embed backup {id}")))?
-        }
-        None => backups.into_iter().next().ok_or_else(|| Error::NotFound("no embedded art to take back".into()))?,
-    };
+    let b = embed(store, id)?;
     let dir = embeds_dir(store).join(&b.id);
     let mut report = UnembedReport { backup: b.id.clone(), restored: Vec::new(), skipped: Vec::new() };
     for f in &b.files {

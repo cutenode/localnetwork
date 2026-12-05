@@ -705,8 +705,8 @@ pub fn on_applied(tell: impl Fn(&Applied<'_>, Option<&Store>) + Send + Sync + 's
 pub struct PlanFields<'a> {
     /// Names the plan in `*.apply {"plan_id": ...}`.
     pub plan_id: &'a str,
-    /// The RPC method's name without `.plan`, except `undo` for `drive.restore.plan`, `eject` for
-    /// `drive.eject.plan` and `set` for `prep.plan`; for a plugin's operation, its name.
+    /// The RPC method's name without `.plan`, except `eject` for `drive.eject.plan` and `set` for
+    /// `prep.plan`; for a plugin's operation, its name.
     pub operation: &'a str,
     /// What will change, in a few lines, for a confirmation dialog.
     pub summary: &'a [String],

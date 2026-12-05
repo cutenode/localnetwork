@@ -85,7 +85,6 @@ see [commands](#commands)).
    |  | `track.fields` | `drive` (a drive's id or name), `combined`, `tracks` (at most 1000), `plugin` |
    | `artwork:read` | `art.get` | `drive` (a drive's id or name), `combined`, `track`, `tracks` (at most 50) |
    | `drive:info` | `drive.info` | `drive` (a drive's id or name) |
-   |  | `drive.backups` | `drive` (a drive's id or name) |
    |  | `drive.space` | `drive` (a drive's id or name) |
    |  | `drives.list` | `all` |
    |  | `drives.mounted` | none |

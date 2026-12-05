@@ -238,26 +238,28 @@ export type MatchesRequest = {
   limit?: number | null;
 };
 
-export type RestoreBackup = {
-  drive: string;
-  backup?: string | null;
-  /** Restore even if the backup references files that are gone. */
-  force?: boolean;
-};
-
 export type UndoListRequest = {
-  /** Only this drive [default: every mounted drive]. */
+  /**
+   * Only this drive's changes [default: every mounted drive's, and art embedded on this
+   * computer].
+   */
   drive?: string | null;
 };
 
 export type UndoRequest = {
-  /** The drive [default: the only mounted drive with backups]. */
+  /**
+   * The drive [default: the mounted drive holding `backup`, else the only mounted drive with
+   * backups].
+   */
   drive?: string | null;
-  /** A backup other than the one `undo` takes (see [`super::list_backups`]). */
+  /**
+   * Go back to before this change, by its id in [`undo_list`], taking back every later one on
+   * its drive too [default: the last change].
+   */
   backup?: string | null;
   /**
-   * Put it back even if the drive changed since its change, or its database lists audio
-   * that's no longer on the drive (the library was replaced since).
+   * Put it back even if the drive changed since its change, a backup made since is gone, or its
+   * database lists audio that's no longer on the drive (the library was replaced since).
    */
   force?: boolean;
 };
@@ -1316,12 +1318,11 @@ export type PlaylistRestoreRequest = {
    */
   playlist: string;
   /**
-   * The snapshot to take it from: an id prefix or a label [default: the newest snapshot of the
+   * Where to take it from: a change's id (as [`super::undo_list`] gives it: the drive as it was
+   * before that change), or a snapshot's id prefix or label [default: the newest snapshot of the
    * drive's library that has it].
    */
-  snapshot?: string | null;
-  /** Take it from one of the drive's backups instead (see [`super::list_backups`]). */
-  backup?: string | null;
+  from?: string | null;
 };
 
 export type SetSettings = {
@@ -3422,8 +3423,8 @@ export type PlanFields = {
   /** Names the plan in `*.apply {"plan_id": ...}`. */
   plan_id: string;
   /**
-   * The RPC method's name without `.plan`, except `undo` for `drive.restore.plan`, `eject` for
-   * `drive.eject.plan` and `set` for `prep.plan`; for a plugin's operation, its name.
+   * The RPC method's name without `.plan`, except `eject` for `drive.eject.plan` and `set` for
+   * `prep.plan`; for a plugin's operation, its name.
    */
   operation: string;
   /** What will change, in a few lines, for a confirmation dialog. */
@@ -3998,6 +3999,131 @@ export type HarmonicMatch = {
   tempo_gap: number;
 };
 
+/** What can be undone: every change kept, newest first, each by the id `undo` takes. */
+export type UndoList = {
+  changes: KeptChange[];
+  /** Embeds left out, as they (or the store) can't be read. */
+  warnings?: string[];
+};
+
+/** A change kept so `undo` can take it back. */
+export type KeptChange =
+  /** A change to a drive, with its backup kept on the drive. */
+  | {
+    kind: "drive";
+    drive: string;
+    root: string;
+    id: string;
+    created: string;
+    reason: string;
+    files: string[];
+    /**
+     * Its place among the drive's backups, counting up (0: made by a version that didn't number
+     * them).
+     */
+    seq: number;
+    /** How many of `files` are audio (removed tracks' files, which may be their only copy). */
+    audio: number;
+    /**
+     * When an undo took it: the backup that undo put back. Putting this one back redoes what the
+     * undo took back; `undo` passes it by.
+     */
+    undoes?: string | null;
+    /** Each of `files` as it was backed up, by content. */
+    hashes?: { [key: string]: Hash };
+    /**
+     * What its change left in each file putting it back replaces or removes, by content (`null`:
+     * absent). Missing when the change didn't finish, or an earlier version made the backup.
+     */
+    after?: { [key: string]: Hash | null } | null;
+    /**
+     * Files its change was to write in place that weren't there when it was taken (an image's
+     * medium copy rekordbox didn't leave, audio going back to before its removal puts back):
+     * putting it back removes them.
+     */
+    added?: string[];
+    /**
+     * Other files its change wrote that weren't there, under names older backups hold (an image
+     * where a removed track's was), by content. Putting it back leaves them; they say that what's
+     * there is locallibrary's own.
+     */
+    wrote?: { [key: string]: Hash };
+    /**
+     * Files its change deleted that it doesn't hold, as rekordbox's next export puts them back
+     * (see [`crate::edit::Edit::DeleteUnbacked`]): putting it back leaves their tracks without
+     * them until then.
+     */
+    unbacked?: string[];
+    /** Recorded edits putting it back takes off the journal. */
+    journal: number;
+    /** It's the one `undo` takes back. */
+    next: boolean;
+  }
+  /**
+   * Art embedded in audio files on this computer, with the files as they were kept in the
+   * store.
+   */
+  | (EmbedBackup & {
+    kind: "art";
+  });
+
+export type EmbeddedFile = {
+  /** The audio file. */
+  path: string;
+  /** Its copy as it was, in the backup's folder. */
+  saved: string;
+  /** Its modification time before (put back with it). */
+  mtime_before: number;
+  /** The file once the art went in: it's only put back while it's still that. */
+  size: number;
+  mtime: number;
+  /**
+   * What it held once the art went in, by content: its size and mtime, taken moments after it
+   * was written, can't tell a rewrite in the same second or two (see [`fsutil::settled`]).
+   * Missing from embeds an earlier version made, which go by size and mtime alone.
+   */
+  hash?: Hash | null;
+};
+
+/**
+ * Copies of the audio files one embed rewrote, as they were, kept in the store
+ * (`embed-backups/<id>/`) so [`restore_embedded`] can put them back.
+ */
+export type EmbedBackup = {
+  id: string;
+  created: string;
+  /** The image that went in. */
+  image: string;
+  files: EmbeddedFile[];
+};
+
+/** What putting a backup back would change. */
+export type UndoPlan = {
+  drive: string;
+  root: string;
+  backup: BackupInfo;
+  /** Going back to before a change: the drive's changes since it, newest first, taken back too. */
+  later: BackupInfo[];
+  /** The files that change. */
+  files: FileChange[];
+  /** How the playlists and tracks change, from the drive as it is to the drive put back. */
+  diff: PlaylistDiff;
+  /** History lists on the drive that the backup doesn't have: putting it back drops them. */
+  history_lists: string[];
+  /** Recorded edits taken off the journal: `edits replay` won't make them again. */
+  journal: JournalEntry[];
+  /**
+   * Tracks that come back without the audio their change left out of its backup, which
+   * rekordbox's next export puts back.
+   */
+  unbacked_audio: string[];
+  /**
+   * Tracks the backup lists whose audio is neither on the drive nor in the backup: putting it
+   * back is refused unless forced.
+   */
+  missing_audio: string[];
+};
+
 export type BackupInfo = {
   id: string;
   created: string;
@@ -4024,9 +4150,16 @@ export type BackupInfo = {
   after?: { [key: string]: Hash | null } | null;
   /**
    * Files its change was to write in place that weren't there when it was taken (an image's
-   * medium copy rekordbox didn't leave): putting it back removes them.
+   * medium copy rekordbox didn't leave, audio going back to before its removal puts back):
+   * putting it back removes them.
    */
   added?: string[];
+  /**
+   * Other files its change wrote that weren't there, under names older backups hold (an image
+   * where a removed track's was), by content. Putting it back leaves them; they say that what's
+   * there is locallibrary's own.
+   */
+  wrote?: { [key: string]: Hash };
   /**
    * Files its change deleted that it doesn't hold, as rekordbox's next export puts them back
    * (see [`crate::edit::Edit::DeleteUnbacked`]): putting it back leaves their tracks without
@@ -4035,38 +4168,13 @@ export type BackupInfo = {
   unbacked?: string[];
 };
 
-/** What putting a backup back would change. */
-export type UndoPlan = {
-  drive: string;
-  root: string;
-  backup: BackupInfo;
-  /** The files that change. */
-  files: FileChange[];
-  /** How the playlists and tracks change, from the drive as it is to the drive put back. */
-  diff: PlaylistDiff;
-  /** History lists on the drive that the backup doesn't have: putting it back drops them. */
-  history_lists: string[];
-  /** Recorded edits taken off the journal: `edits replay` won't make them again. */
-  journal: JournalEntry[];
-  /**
-   * Tracks that come back without the audio their change left out of its backup, which
-   * rekordbox's next export puts back.
-   */
-  unbacked_audio: string[];
-  /**
-   * Tracks the backup lists whose audio is neither on the drive nor in the backup: putting it
-   * back is refused unless forced.
-   */
-  missing_audio: string[];
-};
-
 /** A file undoing changes. */
 export type FileChange = {
   /** The file, as a drive key. */
   path: string;
   /**
-   * `put back` (it's gone), `replaced` (it differs) or `removed` (a database the backup didn't
-   * have).
+   * `put back` (it's gone), `replaced` (it differs) or `removed` (it wasn't there before the
+   * change).
    */
   change: string;
   bytes: number;
@@ -4143,91 +4251,6 @@ export type MoveOutput = {
   from: number;
   /** 1-based position on the right. */
   to: number;
-};
-
-/** What can be undone: every mounted drive's backups, and art embedded in files on this computer. */
-export type UndoList = {
-  drives: DriveBackups[];
-  /** `art unembed` puts these files back. */
-  embeds: EmbedBackup[];
-};
-
-export type DriveBackups = {
-  drive: string;
-  root: string;
-  /** Newest first. */
-  backups: UndoableBackup[];
-};
-
-export type UndoableBackup = {
-  id: string;
-  created: string;
-  reason: string;
-  files: string[];
-  /**
-   * Its place among the drive's backups, counting up (0: made by a version that didn't number
-   * them).
-   */
-  seq: number;
-  /** How many of `files` are audio (removed tracks' files, which may be their only copy). */
-  audio: number;
-  /**
-   * When an undo took it: the backup that undo put back. Putting this one back redoes what the
-   * undo took back; `undo` passes it by.
-   */
-  undoes?: string | null;
-  /** Each of `files` as it was backed up, by content. */
-  hashes?: { [key: string]: Hash };
-  /**
-   * What its change left in each file putting it back replaces or removes, by content (`null`:
-   * absent). Missing when the change didn't finish, or an earlier version made the backup.
-   */
-  after?: { [key: string]: Hash | null } | null;
-  /**
-   * Files its change was to write in place that weren't there when it was taken (an image's
-   * medium copy rekordbox didn't leave): putting it back removes them.
-   */
-  added?: string[];
-  /**
-   * Files its change deleted that it doesn't hold, as rekordbox's next export puts them back
-   * (see [`crate::edit::Edit::DeleteUnbacked`]): putting it back leaves their tracks without
-   * them until then.
-   */
-  unbacked?: string[];
-  /** Recorded edits putting it back takes off the journal. */
-  journal: number;
-  /** It's the one `undo` puts back. */
-  next: boolean;
-};
-
-/**
- * Copies of the audio files one embed rewrote, as they were, kept in the store
- * (`embed-backups/<id>/`) so [`restore_embedded`] can put them back.
- */
-export type EmbedBackup = {
-  id: string;
-  created: string;
-  /** The image that went in. */
-  image: string;
-  files: EmbeddedFile[];
-};
-
-export type EmbeddedFile = {
-  /** The audio file. */
-  path: string;
-  /** Its copy as it was, in the backup's folder. */
-  saved: string;
-  /** Its modification time before (put back with it). */
-  mtime_before: number;
-  /** The file once the art went in: it's only put back while it's still that. */
-  size: number;
-  mtime: number;
-  /**
-   * What it held once the art went in, by content: its size and mtime, taken moments after it
-   * was written, can't tell a rewrite in the same second or two (see [`fsutil::settled`]).
-   * Missing from embeds an earlier version made, which go by size and mtime alone.
-   */
-  hash?: Hash | null;
 };
 
 export type Comparison = {
@@ -10912,6 +10935,11 @@ export type Reason =
    * putting it back would take that back too. Force it.
    */
   | "changed_since"
+  /**
+   * Backups made since the one to go back to are gone, so what their changes touched can't be
+   * put back as it was: force it to put back what's kept.
+   */
+  | "backups_gone"
   /** The drive already has its own identity: re-identify it to replace it. */
   | "has_identity"
   /** Another mounted drive holds that identity. */
@@ -11061,12 +11089,6 @@ export interface Methods {
   "track.show": { params: TrackDetailsRequest; result: TrackDetails[] };
   /** read method */
   "track.matches": { params: MatchesRequest; result: HarmonicMatch[] };
-  /** read method */
-  "drive.backups": { params: DriveRef; result: BackupInfo[] };
-  /** plan method; paired with `drive.restore.apply`; can delete or overwrite something */
-  "drive.restore.plan": { params: RestoreBackup & WriteOptions; result: UndoPlan & PlanFields };
-  /** apply method; paired with `drive.restore.plan`; can delete or overwrite something */
-  "drive.restore.apply": { params: ApplyPlan | (RestoreBackup & WriteOptions); result: BackupInfo };
   /** read method */
   "undo.list": { params: UndoListRequest; result: UndoList };
   /** plan method; paired with `undo.apply`; can delete or overwrite something */

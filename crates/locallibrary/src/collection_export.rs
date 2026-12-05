@@ -967,7 +967,7 @@ pub fn apply(
     (report.deleted, report.deleted_bytes) = library_write::delete(target, &plan.written, ctx)?;
 
     if let Some(id) = &report.backup {
-        backup::seal(target, id)?;
+        backup::seal(target, id, &[])?;
     }
     let library = target.library()?;
     let scanned = target.scan_fingerprinted(Some(&library), ctx)?;

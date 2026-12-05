@@ -68,8 +68,8 @@ fn doctor_reports_and_removes_orphans_only_with_yes() {
     assert_eq!(v["report"]["files_deleted"], 1);
     assert!(!orphan.exists());
 
-    // Undo: restore --dry-run shows what comes back, without restoring.
-    let v = env.json(&["drive", "restore", path(&a), "--dry-run"]);
+    // Undo: --dry-run shows what comes back, without restoring.
+    let v = env.json(&["undo", path(&a), "--dry-run"]);
     assert_eq!(v["plan"]["backup"]["reason"], "before removing orphaned files", "{v}");
     assert!(v["plan"]["diff"]["added_tracks"].as_array().unwrap().is_empty());
     let files = v["plan"]["files"].as_array().unwrap();
@@ -83,7 +83,7 @@ fn doctor_reports_and_removes_orphans_only_with_yes() {
     // The undo backed up what it replaced first (putting that back redoes it); nothing is left
     // to undo.
     let v = env.json(&["undo", "--list", path(&a)]);
-    let backups = v["drives"][0]["backups"].as_array().unwrap();
+    let backups = v["changes"].as_array().unwrap();
     assert_eq!(backups.len(), 2, "{v}");
     assert_eq!(backups[0]["undoes"], backups[1]["id"], "{v}");
     assert!(backups.iter().all(|b| b["next"] == false), "{v}");
@@ -240,7 +240,7 @@ fn rpc_lists_the_new_methods() {
         "plays.archive",
         "library.export",
         "diff",
-        "drive.restore.plan",
+        "undo.plan",
         "check",
         "players.set.plan",
         "players.clear.plan",

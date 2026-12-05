@@ -61,14 +61,15 @@ The edits a drive remembers making, so they can be put back after rekordbox expo
 _Avoid_: log, edit history
 
 **Undo copy**:
-What a change to a drive keeps on that drive so `undo` can reverse it: the databases and the files
-the change replaces or deletes.
-_Avoid_: backup, snapshot
+What a change keeps so `undo` can reverse it: on the drive for a drive's change, in the vault for
+art embedded on this computer. For a drive's change, it holds the databases and the files the
+change replaces or deletes.
+_Avoid_: backup, snapshot, backed up
 
-**Unbacked file**:
-A file a change deleted and left out of its undo copy, because rekordbox's next export puts it
-back. Only demo samples' files are. Undoing the change brings the track back without the file.
-_Avoid_: skipped file, excluded file
+**File left out of an undo copy**:
+A file a change deleted without keeping it in its undo copy, because rekordbox's next export puts
+it back. Only demo samples' files are. Undoing the change brings the track back without the file.
+_Avoid_: unbacked file, skipped file, excluded file
 
 ## Plugins
 

@@ -67,14 +67,12 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   one list of methods the sidecar dispatches from, and a test fails when the files in `docs/rpc`
   are out of date.
 - Names are `noun.verb` (`drive.info`, `tracks.query`); a change is `<op>.plan` and
-  `<op>.apply`. `drive.restore.plan` is the plan `drive.restore.apply` applies (an `undo`
-  plan), as `drive.eject.plan` makes `eject` plans. Names
+  `<op>.apply`, and `drive.eject.plan` makes `eject` plans. Names
   are noun-first, as the CLI's commands are (`library.export` is `library export`). A few
   methods are a single word, as their commands are: `status`, `compare`, `diff`, `check`, `doctor`;
   `refresh` and `prep` are jobs of several steps.
 - Every `*.plan` answers with the plan's own fields plus `plan_id`, `operation` (the method's name
-  without `.plan`, except `undo`, `eject` and `set` for `drive.restore.plan`, `drive.eject.plan` and
-  `prep.plan`), `summary` (a few lines for a dialog), `warnings` (all of them), `destructive` (it
+  without `.plan`, except `eject` and `set` for `drive.eject.plan` and `prep.plan`), `summary` (a few lines for a dialog), `warnings` (all of them), `destructive` (it
   deletes or overwrites something), `noop` (applying it changes nothing), `drives` (each `{root,
   name, writes, drive}`), `clones` and `planned_at`. A request's `drive` takes a library's name
   too, meaning its lead clone (the newest of its drives plugged in), except in methods about one
@@ -191,9 +189,8 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   both) and `rekordbox_sync` (rekordbox's automatic playlist sync to the drive). `drives.list`
   adds `library`, the store's name for the library `library_id` is.
 - `version` lists every method. They mirror the CLI: `status`, `drives.list`, `drive.info`,
-  `drive.adopt.plan/apply`, `drive.library`, `drive.backups`, `drive.restore.plan/apply` (`{drive,
-  backup?, force?}`), `undo.list`, `undo.plan/apply` (`{drive?, backup?, force?}`; either apply
-  takes the other's `plan_id`), `compare`, `sync.plan/apply`, `sync.many.plan/apply`,
+  `drive.adopt.plan/apply`, `drive.library`, `undo.list`, `undo.plan/apply` (`{drive?, backup?,
+  force?}`), `compare`, `sync.plan/apply`, `sync.many.plan/apply`,
   `pull.plan/apply` (refuses a `library` the store doesn't have unless `new_library: true`; `label`
   names the snapshot), `snapshot.label` (`{label, snapshot}`, or `{label, remove: true}`),
   `snapshot.library` (`{snapshot, offset?, limit?}`: the library players saw when it was taken,
