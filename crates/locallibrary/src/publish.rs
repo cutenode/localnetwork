@@ -1,6 +1,6 @@
 //! What locallibrary publishes to a DJ's Atmosphere account, as AT Protocol records: My Settings
 //! ([`settings_record`]), the public profile ([`profile_record`]), sets ([`set_record`]) and their
-//! recordings ([`recording`]).
+//! recordings ([`recording`]), and the DJ's Picks and the playlists they share ([`lists`]).
 //!
 //! Each record fits its Lexicon ([`crate::atmosphere::lexicon`]). Everything in an account's
 //! repository is public and copied around the network, so records only carry what the DJ chose
@@ -35,6 +35,8 @@ use crate::sets::{EntryOrigin, Set, SetEntry};
 use crate::settings::{self, BaseChange, Category};
 use crate::{Error, Result, flags};
 
+pub mod lists;
+pub mod lock;
 pub mod recording;
 
 pub use crate::profile::camel;

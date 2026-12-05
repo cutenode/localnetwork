@@ -39,9 +39,9 @@ pub struct AccountLoginRequest {
     /// [`atmosphere::FLAGS_SCOPE`], tokens for two methods of Local Network's website).
     #[serde(default)]
     pub scopes: Vec<String>,
-    /// Also allow publishing: writing the My Settings, profile, set and recording records to the
-    /// account ([`atmosphere::PUBLISH_SCOPES`]) and uploading recordings
-    /// ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.
+    /// Also allow publishing: writing and deleting the My Settings, profile, set, recording, Picks,
+    /// shared playlist and lock records in the account ([`atmosphere::PUBLISH_SCOPES`]), and
+    /// uploading recordings ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.
     #[serde(default)]
     pub publish: bool,
 }

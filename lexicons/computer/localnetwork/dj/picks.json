@@ -1,0 +1,29 @@
+{
+	"lexicon": 1,
+	"id": "computer.localnetwork.dj.picks",
+	"description": "A DJ's Picks: tracks they put on a public list one by one, to show what they're playing or rate. Charts are counted from everyone's sets; Picks are one DJ's choice.",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "literal:self",
+			"description": "One per account, while the DJ publishes Picks. Never holds file paths or the DJ's notes. Tracks the DJ chose not to name are present, unidentified.",
+			"record": {
+				"type": "object",
+				"required": ["tracks", "updatedAt"],
+				"properties": {
+					"tracks": {
+						"type": "array",
+						"maxLength": 50,
+						"description": "In the DJ's order, the first the one they'd play first.",
+						"items": { "type": "ref", "ref": "computer.localnetwork.dj.defs#track" }
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "datetime",
+						"description": "When the DJ last changed them."
+					}
+				}
+			}
+		}
+	}
+}

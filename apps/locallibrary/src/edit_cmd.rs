@@ -66,6 +66,25 @@ locallibrary playlist new Home Archive --folder"
         #[command(flatten)]
         dry: DryRun,
     },
+    /// Share a playlist on your Atmosphere account, where anyone can read it, or publish it as your
+    /// Picks. Sharing it again replaces it
+    #[cfg(feature = "account")]
+    #[command(after_long_help = "Examples:\n  locallibrary playlist publish Home \"Sets/Warm-up\"\n  \
+locallibrary playlist publish Home Picks --picks")]
+    Publish {
+        #[arg(help = LIBRARY_HELP)]
+        drive: String,
+        /// The playlist (path like Folder/Name, or a unique name)
+        playlist: String,
+        /// Publish its tracks as your Picks, replacing the ones published
+        #[arg(long)]
+        picks: bool,
+        /// Show what would be published without publishing
+        #[arg(long)]
+        dry_run: bool,
+        #[command(flatten)]
+        browser: crate::browser::BrowserArgs,
+    },
     /// Rename a playlist or folder
     Rename {
         #[arg(help = LIBRARY_HELP)]
@@ -662,7 +681,8 @@ pub fn tree(drive: Option<String>, out: Output) -> Result<ExitCode> {
     Ok(outcome.exit())
 }
 
-pub fn playlist(args: PlaylistArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+#[cfg_attr(not(feature = "account"), expect(unused_variables, reason = "only publishing reads the vault path"))]
+pub fn playlist(args: PlaylistArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let command = match (args.command, args.drive) {
         (Some(c), _) => c,
         (None, Some(drive)) => {
@@ -673,6 +693,11 @@ pub fn playlist(args: PlaylistArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCo
     };
     let (drive, edits, dry) = match command {
         PlaylistCommand::Ls { drive } => return tree(drive, out),
+        #[cfg(feature = "account")]
+        PlaylistCommand::Publish { drive, playlist, picks, dry_run, browser } => {
+            let req = api::PlaylistPublishRequest { library: drive.into(), playlist, picks };
+            return crate::publish_cmd::playlist_publish(store, &req, dry_run, browser, out, ctx);
+        }
         PlaylistCommand::New { drive, path, folder, select, dry } => {
             let mut edits = vec![Edit::CreatePlaylist { path: path.clone(), folder }];
             if !select.selector().is_empty() {

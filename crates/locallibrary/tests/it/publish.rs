@@ -19,6 +19,7 @@ use locallibrary::Track;
 use locallibrary::api::{self, ImportPublishedSettings, ProfileRequest, SetPublishRequest, SetRef, SetSettings};
 use locallibrary::atmosphere;
 use locallibrary::atmosphere::lexicon::{self, PROFILE, RECORDING, SET, SETTINGS};
+use locallibrary::edit::Edit;
 use locallibrary::error::Reason;
 use locallibrary::flags::keys;
 use locallibrary::mix::{Transition, report};
@@ -427,6 +428,7 @@ fn publishing_waits_on_its_flag() {
     let profile = ProfileRequest::default();
     let upload = api::SetUploadRequest { set: set.id.clone(), max_bytes: None, hide: vec![] };
     let import = ImportPublishedSettings { from: Some(DID.into()), replace: false };
+    let playlist = api::PlaylistPublishRequest { playlist: "Friday".into(), picks: true, ..Default::default() };
     let refused = [
         api::settings_publish_plan(&root).map(drop),
         api::settings_publish_apply(&root).map(drop),
@@ -435,6 +437,7 @@ fn publishing_waits_on_its_flag() {
         api::set_publish_apply(&root, &publish_set(&set.id)).map(drop),
         api::set_upload_plan(&root, &upload).map(drop),
         api::settings_import_published_plan(&root, &import).map(drop),
+        api::playlist_publish_plan(&root, &playlist).map(drop),
     ];
     for r in refused {
         assert_eq!(off(r.unwrap_err(), keys::ATMOSPHERE_PUBLISHING), publishing);
@@ -1012,4 +1015,55 @@ fn a_set_plan_suggests_the_shows_on_its_day_and_publishes_the_one_linked() {
     assert!(!plan.notes.iter().any(|n| n.starts_with("played at")), "linked: {:?}", plan.notes);
     assert!(api::set_publish_apply(&root, &publish_set("3m2abcdefgh22")).unwrap().written);
     assert_eq!(pds.record(DID, SET, &set.id).unwrap().0["event"], event("partner"));
+}
+
+/// A playlist goes out as its record under a key from its path, or as the DJ's Picks; sharing it
+/// again replaces the same record, and a folder or a playlist the drive hasn't got is refused.
+#[test]
+fn a_playlist_is_shared_or_published_as_picks() {
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    let scopes = format!(
+        "{PUBLISHING} repo:computer.localnetwork.dj.picks?action=create&action=update \
+         repo:computer.localnetwork.dj.playlist?action=create&action=update"
+    );
+    sign_in(&root, &pds.url, &scopes, LATER, Some("refresh-1"));
+    let drive = common::bigger_drive(dir.path(), "Main");
+    // In a folder, so its key is its path's, not its name's.
+    let name = common::library(&drive).playlists.iter().find(|p| !p.is_folder).expect("a playlist").name.clone();
+    common::apply(
+        &drive,
+        &[
+            Edit::CreatePlaylist { path: "Shared".into(), folder: true },
+            Edit::MovePlaylist { playlist: name, into: Some("Shared".into()), position: None },
+        ],
+    );
+    let lib = common::library(&drive);
+    let list = lib.playlists.iter().find(|p| !p.is_folder && !p.track_ids.is_empty()).expect("a playlist");
+    let path = lib.playlist_path(list.id);
+    assert!(path.starts_with("Shared/"), "{path}");
+    let req =
+        |picks| api::PlaylistPublishRequest { library: common::path(&drive).into(), playlist: path.clone(), picks };
+
+    let plan = api::playlist_publish_plan(&root, &req(false)).unwrap();
+    let key = publish::lists::playlist_key(&path);
+    assert_eq!(plan.uri, Some(format!("at://{DID}/{}/{key}", lexicon::PLAYLIST)));
+    assert_eq!(plan.record["tracks"].as_array().unwrap().len(), list.track_ids.len());
+    assert!(api::playlist_publish_apply(&root, &req(false)).unwrap().written);
+    let (shared, _) = pds.record(DID, lexicon::PLAYLIST, &key).unwrap();
+    assert_eq!(shared["name"], list.name.as_str());
+    assert!(!api::playlist_publish_apply(&root, &req(false)).unwrap().written, "as published: nothing to write");
+
+    let picks = api::playlist_publish_apply(&root, &req(true)).unwrap();
+    assert_eq!(picks.uri, format!("at://{DID}/{}/self", lexicon::PICKS));
+    let (record, _) = pds.record(DID, lexicon::PICKS, "self").unwrap();
+    assert_eq!(record["tracks"].as_array().unwrap().len(), list.track_ids.len());
+
+    let missing = api::PlaylistPublishRequest { playlist: "Nowhere/Nothing".into(), ..req(false) };
+    assert_eq!(api::playlist_publish_plan(&root, &missing).unwrap_err().code(), "not_found");
+    if let Some(folder) = lib.playlists.iter().find(|p| p.is_folder) {
+        let folder = api::PlaylistPublishRequest { playlist: lib.playlist_path(folder.id), ..req(false) };
+        assert!(api::playlist_publish_plan(&root, &folder).unwrap_err().to_string().contains("is a folder"));
+    }
 }

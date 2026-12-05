@@ -1,0 +1,30 @@
+{
+	"lexicon": 1,
+	"id": "computer.localnetwork.dj.playlist",
+	"description": "A playlist a DJ chose to share: its name and its tracks in order, as dev.openplaylist.playlist orders items, with teal.fm's track fields.",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "any",
+			"description": "One per playlist the DJ shares, keyed by its place in their library (a hash of its path), so sharing it again replaces it. Never holds file paths, folder names above it or the DJ's notes. Tracks the DJ chose not to name are present, unidentified.",
+			"record": {
+				"type": "object",
+				"required": ["name", "tracks", "createdAt"],
+				"properties": {
+					"name": { "type": "string", "minLength": 1, "maxLength": 1000, "maxGraphemes": 100 },
+					"tracks": {
+						"type": "array",
+						"maxLength": 500,
+						"description": "In the playlist's order.",
+						"items": { "type": "ref", "ref": "computer.localnetwork.dj.defs#track" }
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime",
+						"description": "When it was first shared."
+					}
+				}
+			}
+		}
+	}
+}

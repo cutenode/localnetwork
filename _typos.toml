@@ -28,6 +28,8 @@ extend-ignore-re = [
     '''[A-Za-z]+(\\u\{[0-9A-Fa-f]+\}|\\u[0-9A-Fa-f]{4}|\\x[89A-Fa-f][0-9A-Fa-f]|%[C-Fc-f][0-9A-Fa-f])''',
     # Heading slugs drop the apostrophe (#saving-drives-as-theyre-plugged-in)
     '''(#|id=")[0-9a-z]+(-[0-9a-z]+)+''',
+    # A slug that drops non-ASCII letters (Café Ölü is caf-l)
+    '''"caf-l"''',
     # Ordinal fractions (255ths, `1/to`ths)
     '''[0-9`]ths\b''',
     # Overmono's song title
