@@ -532,11 +532,19 @@ impl Contents {
     }
 }
 
+thread_local! {
+    /// For tests: [`seal`] on this thread fails, as a failing disk would.
+    pub(crate) static FAIL_SEAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Note in backup `id` what its change left, now that the change is made (see
 /// [`BackupInfo::after`]), and of `new`, the files it wrote that weren't there, those under names
 /// older backups hold (see [`BackupInfo::wrote`]).
 pub(crate) fn seal(device: &Device, id: &str, new: &[String]) -> Result<()> {
     let dir = dir(device, id);
+    if FAIL_SEAL.get() {
+        return Err(Error::Io { path: dir, source: std::io::Error::other("failed to seal (test)") });
+    }
     let mut info: BackupInfo = fsutil::read_json(&dir.join("backup.json"))?;
     let mut now = Contents::default();
     let own = keys(&info);

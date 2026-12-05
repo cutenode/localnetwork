@@ -469,6 +469,23 @@ fn a_recording_going_to_atmosphere_stops_once_publishing_is_cancelled() {
     assert!(SetBook::load(&store).unwrap().sets[0].recording_record.is_none());
 }
 
+/// The test plugin's `heard` analyzer, chosen for the MusicBrainz roles over the musicbrainz
+/// plugin's, which would go online. It answers what the test wrote in the audio file, as JSON.
+#[cfg(debug_assertions)]
+fn heard_for_musicbrainz(env: &mut Env) {
+    let ids = json!({
+        "name": "heard",
+        "title": "Heard",
+        "version": "1",
+        "fields": { "recording": "string", "release": "string", "artists": "string[]", "isrc": "string", "credits": "string[]" },
+        "roles": { "recording": "recording", "release": "release", "artists": "artists", "isrc": "isrc", "credits": "credits" },
+    });
+    env.plugins(&[&crate::manifests::adding(&crate::support::echo_plugin(), "/contributes/analyzers", ids)]);
+    for role in ["recording", "release", "artists", "isrc", "credits"] {
+        env.ok(&["--yes", "plugin", "roles", role, "echo.heard"]);
+    }
+}
+
 /// `sets publish` first runs the analyzer chosen for the MusicBrainz roles on the tracks it names
 /// that have no IDs, keeps what it finds in the set and publishes it as bare UUIDs: a track it
 /// fails on is a warning, tracks whose drive isn't plugged in are said once, and `--no-lookup`,
@@ -480,18 +497,7 @@ fn sets_publish_looks_up_musicbrainz_ids_first() {
     const RECORDING: &str = "8dfae998-efd4-4ebe-a482-1523ff687362";
     let pds = crate::support::account::publishing_server();
     let mut env = Env::new().with_directory(&pds.url);
-    let ids = serde_json::json!({
-        "name": "heard",
-        "title": "Heard",
-        "version": "1",
-        "fields": { "recording": "string", "release": "string", "artists": "string[]", "isrc": "string", "credits": "string[]" },
-        "roles": { "recording": "recording", "release": "release", "artists": "artists", "isrc": "isrc", "credits": "credits" },
-    });
-    env.plugins(&[&crate::manifests::adding(&crate::support::echo_plugin(), "/contributes/analyzers", ids)]);
-    // Over the musicbrainz plugin's, which would go online.
-    for role in ["recording", "release", "artists", "isrc", "credits"] {
-        env.ok(&["--yes", "plugin", "roles", role, "echo.heard"]);
-    }
+    heard_for_musicbrainz(&mut env);
     let root = env.demo("USB");
     let tracks = locallibrary::Device::open(&root).unwrap().library().unwrap().tracks;
     env.ok(&["sets", "new", "--title", "Friday", "--date", "2026-10-03"]);
@@ -551,6 +557,45 @@ fn sets_publish_looks_up_musicbrainz_ids_first() {
     let mut rpc = Rpc::start(env.command());
     let looked = rpc.call(1, "sets.lookup", json!({ "set": "Friday" }));
     assert_eq!(looked["result"], json!({ "asked": 1, "found": 0, "failed": 1, "unmounted": 1 }), "{looked}");
+}
+
+/// What the lookup kept for an audio file stops counting once it's about another ISRC than the
+/// set's track has (a library can retag a track without changing its file, and what's kept goes
+/// by the file): `sets.lookup` works that track out again, over what it kept, and finds its IDs.
+#[cfg(debug_assertions)]
+#[test]
+fn a_lookup_works_out_again_what_it_kept_for_another_isrc() {
+    const RECORDING: &str = "8dfae998-efd4-4ebe-a482-1523ff687362";
+    let mut env = Env::new();
+    heard_for_musicbrainz(&mut env);
+    let root = env.demo("USB");
+    let track = locallibrary::Device::open(&root).unwrap().library().unwrap().tracks.remove(0);
+    env.ok(&["sets", "new", "--title", "Friday", "--date", "2026-10-03"]);
+    env.ok(&["sets", "edit", "Friday", "--drive", path(&root), "--insert", &format!("1:{}", track.file_path)]);
+    let isrc = locallibrary::model::isrc(&track.isrc);
+    let other = ["GBCFB1700586", "USRC17607839"].into_iter().find(|i| isrc.as_deref() != Some(*i)).unwrap();
+    let credits = locallibrary::model::artist_credits(&track.artist);
+    let artists: Vec<String> = (0..credits.len()).map(|i| format!("e0ddb3c4-0a5c-44d5-9c38-04d9a2e4e8a{i}")).collect();
+    let heard = |isrc: Value| {
+        json!({ "recording": RECORDING, "release": null, "artists": artists, "isrc": isrc, "credits": credits })
+            .to_string()
+    };
+    // The same length both times, padded with spaces JSON ignores: with the same modification
+    // time too, it's the same file to what's kept.
+    let (stale, now) = (heard(json!(other)), heard(json!(isrc)));
+    let width = stale.len().max(now.len());
+    let audio = locallibrary::paths::to_fs(&root, &locallibrary::paths::key(&track.file_path));
+    std::fs::write(&audio, format!("{stale:<width$}")).unwrap();
+    let modified = std::fs::metadata(&audio).unwrap().modified().unwrap();
+
+    let mut rpc = Rpc::start(env.command());
+    let looked = rpc.call(1, "sets.lookup", json!({ "set": "Friday" }));
+    assert_eq!(looked["result"], json!({ "asked": 1, "found": 0, "failed": 0, "unmounted": 0 }), "{looked}");
+    std::fs::write(&audio, format!("{now:<width$}")).unwrap();
+    std::fs::File::options().write(true).open(&audio).unwrap().set_modified(modified).unwrap();
+    let looked = rpc.call(2, "sets.lookup", json!({ "set": "Friday" }));
+    assert_eq!(looked["result"], json!({ "asked": 1, "found": 1, "failed": 0, "unmounted": 0 }), "{looked}");
+    assert_eq!(env.json(&["sets", "show", "Friday"])["tracks"][0]["musicbrainz"]["recording"], RECORDING);
 }
 
 #[test]

@@ -171,6 +171,33 @@ fn a_failed_sign_in_says_so_as_an_error() {
     assert!(matches!(&app.toast, Some((m, Level::Error, _)) if m == "the server said no"), "{:?}", app.toast);
 }
 
+/// Enter on a typed handle starts signing in: the bar says it's finding the account's server
+/// until the thread reports back, and a server that can't be signed in at says so as an error.
+/// The server typed is on this computer, so the sign-in is refused before anything is sent.
+#[test]
+fn enter_on_a_handle_signs_in_and_says_how_it_went() {
+    // The development client and a session file: neither the client document's server nor the
+    // keychain is asked.
+    // SAFETY: nextest runs each test in a process of its own, and this runs before the test
+    // starts a thread.
+    unsafe {
+        std::env::set_var("LOCALLIBRARY_OAUTH_CLIENT_ID", "loopback");
+        std::env::set_var("LOCALLIBRARY_SESSION_STORE", "file");
+    }
+    let (mut app, _dir) = blank(View::Profile);
+    super::press(&mut app);
+    for c in "https://127.0.0.1:9".chars() {
+        assert!(input(&mut app, KeyCode::Char(c), KeyModifiers::NONE));
+    }
+    assert!(input(&mut app, KeyCode::Enter, KeyModifiers::NONE));
+    assert!(app.profile.account.busy() && !app.profile.account.typing());
+    assert!(shown(&app.profile.account, 120).contains("Finding your account's server…"));
+    wait(&mut app, |a| !a.profile.account.busy());
+    let said = last_message(&app);
+    assert!(app.toast.as_ref().is_some_and(|t| t.1 == Level::Error) && said.contains("127.0.0.1"), "{said}");
+    assert!(app.profile.account.info.is_none());
+}
+
 /// Signed in, the actions menu offers to sign out of the account, and signing out asks first:
 /// no keeps it signed in.
 #[test]

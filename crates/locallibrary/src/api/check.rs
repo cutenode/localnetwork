@@ -82,13 +82,6 @@ pub struct SetPlayers {
     pub library: Option<String>,
 }
 
-fn library_id(store: &Store, library: &str) -> Result<Uuid> {
-    match store.find_library(library)? {
-        Some(l) => Ok(l.id),
-        None => Err(unknown_library(library)),
-    }
-}
-
 fn unknown_library(library: &str) -> Error {
     Error::NotFound(format!("library {library:?}"))
         .because(Reason::UnknownLibrary)
@@ -127,16 +120,14 @@ fn players_plan(
         (Some(library), None) => return Err(unknown_library(library)),
         (Some(library), Some(store)) => {
             let r = store.player_models()?;
-            let id = library_id(store, library)?;
-            let name = store.library_by_id(id)?.map(|l| l.name);
-            (Some(id), name, r.libraries.get(&id).cloned().unwrap_or_default())
+            let l = store.find_library(library)?.ok_or_else(|| unknown_library(library))?;
+            (Some(l.id), Some(l.name), r.libraries.get(&l.id).cloned().unwrap_or_default())
         }
         (None, store) => (None, None, store.map(Store::player_models).transpose()?.unwrap_or_default().default),
     };
-    let whose = match (library, &library_name) {
-        (Some(_), Some(name)) => format!("drives of {name}"),
-        (Some(id), None) => format!("drives of library {id}"),
-        (None, _) => "every library without models of its own".to_string(),
+    let whose = match &library_name {
+        Some(name) => format!("drives of {name}"),
+        None => "every library without models of its own".to_string(),
     };
     let line = match (models.is_empty(), from.is_empty()) {
         (false, true) => format!("remember {} for {whose}", models.join(", ")),

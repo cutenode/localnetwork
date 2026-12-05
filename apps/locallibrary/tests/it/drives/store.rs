@@ -126,6 +126,23 @@ fn the_store_is_copied_brought_up_to_date_and_mirrored() {
     assert!(line(&env.ok(&["store", "copies"]), path(&copy)).ends_with("not there (unmounted?)"));
 }
 
+/// A copy whose record says it never finished (as a copy stopped part way leaves it) says to copy
+/// again.
+#[test]
+fn a_copy_stopped_part_way_says_to_copy_again() {
+    let env = Env::new();
+    env.pulled("Main");
+    let copy = env.outside("NAS");
+    env.ok(&["store", "copy", path(&copy)]);
+    // A copy records that it started before it begins, and that it finished once it has.
+    let records = env.store.join("copies.json");
+    let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&records).unwrap()).unwrap();
+    v[0]["finished"] = serde_json::Value::Null;
+    std::fs::write(&records, v.to_string()).unwrap();
+    let out = env.ok(&["store", "copies"]);
+    assert!(line(&out, path(&copy)).ends_with("stopped part way: run `store copy` again"), "{out}");
+}
+
 /// Snapshots: what a pull stored, the log, the store's size, and the store's upkeep.
 #[test]
 fn the_store_says_what_it_holds() {

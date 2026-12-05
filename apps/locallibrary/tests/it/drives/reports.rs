@@ -333,6 +333,11 @@ fn check_says_whether_drives_are_ready_for_the_players() {
     env.ok(&["--yes", "players", "set", "XDJ-AZ", "--library", "Main"]);
     let out = env.exits(4, &["check", "Main"]);
     assert!(out.starts_with("Main\n  players: XDJ-AZ (remembered for Main)"), "{out}");
+
+    // Remembered for a library the store no longer has a record of: said without its name.
+    std::fs::write(env.store.join("libraries.json"), "[]").unwrap();
+    let out = env.exits(4, &["check", "Main"]);
+    assert!(out.starts_with("Main\n  players: XDJ-AZ (remembered for its library)"), "{out}");
 }
 
 #[test]

@@ -286,6 +286,24 @@ pub mod testing {
     pub fn directory_on_this_thread(url: Option<String>) {
         crate::atmosphere::directory::THREAD_DIRECTORY.with(|d| *d.borrow_mut() = url);
     }
+
+    /// The system's keychain can't be used from this thread (`true`), as on a Linux without a
+    /// Secret Service, or it's as the system says.
+    #[cfg(feature = "account")]
+    pub fn no_keychain_on_this_thread(yes: bool) {
+        crate::atmosphere::store::NO_KEYCHAIN.set(yes);
+    }
+
+    /// Making a file read-only on this thread keeps nothing (`true`), as on FAT, exFAT and some
+    /// network shares, or it's as the disk does it.
+    pub fn no_read_only_on_this_thread(yes: bool) {
+        crate::fsutil::KEEPS_NO_READ_ONLY.set(yes);
+    }
+
+    /// Sealing a backup on this thread fails (`true`), as on a failing disk, or works.
+    pub fn fail_backup_seal(yes: bool) {
+        crate::backup::FAIL_SEAL.set(yes);
+    }
 }
 
 pub use loclib_model::{harmony, identity, model, theme, tokens};

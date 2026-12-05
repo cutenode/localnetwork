@@ -740,6 +740,26 @@ fn the_set_is_exported_from_its_drive() {
     assert!(last_message(&app).starts_with("the set's tracks are read from its drive"), "{}", last_message(&app));
 }
 
+/// Saving the report (in `e`) with the set's drive plugged in builds its page into the store's
+/// reports folder, and says why when it can't be written there: here a file is in the folder's way.
+/// (Written, the page would open in the browser, which a test mustn't do.)
+#[test]
+fn a_report_that_cant_be_written_says_why() {
+    let (mut app, dir) = blank(View::Mixes);
+    let drive = dir.path().join("drive");
+    std::fs::create_dir_all(&drive).unwrap();
+    app.mix = tab();
+    if let Some(Ok(o)) = &mut app.mix.opened {
+        o.root = drive;
+        o.report.drive = "drive".into();
+    }
+    let store = Store::open_or_init(&app.store_root).unwrap();
+    std::fs::write(store.root().join("reports"), "not a folder").unwrap();
+    app.perform(Act::MixReport, None);
+    wait(&mut app, |a| a.toast.as_ref().is_some_and(|t| t.1 == Level::Error));
+    assert!(last_message(&app).contains("reports"), "{}", last_message(&app));
+}
+
 /// Show in library (in `e`) with a set open goes to the selected track in the library,
 /// which is on the drive the set was matched against.
 #[test]

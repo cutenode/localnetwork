@@ -361,3 +361,17 @@ fn prop_serving_answers_only_what_the_protocol_asks(tc: TestCase) {
     let (status, body) = answers.last().unwrap().clone().unwrap();
     assert_eq!((status, body), (OK, std::fs::read(store.snapshot_path(&snapshots[1])).unwrap()));
 }
+
+/// A share code naming a computer this one has no way to reach (no address, and no relays on the
+/// local network) fails at once, asking whether that computer is still serving.
+#[test]
+fn a_computer_that_cant_be_reached_asks_whether_it_still_serves() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open_or_init(dir.path().join("here")).unwrap();
+    let key = iroh::SecretKey::from_bytes(&[7; 32]).public();
+    let code = ShareCode::new(iroh::EndpointAddr::new(key));
+    let opts = FetchOptions { local_only: true, ..Default::default() };
+    let err = fetch(&store, &code, &opts, &Ctx::silent()).unwrap_err();
+    assert_eq!(err.code(), "peer");
+    assert!(err.to_string().contains("is `locallibrary store serve` still running there?"), "{err}");
+}

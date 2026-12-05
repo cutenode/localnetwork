@@ -7,9 +7,9 @@ use crate::common;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use locallibrary::api::{self, WatchAction, WatchOptions, Watched, Watching};
+use locallibrary::api::{self, AutoPull, WatchAction, WatchOptions, Watched, Watching};
 use locallibrary::device::{Device, dunce_canonicalize};
-use locallibrary::progress::Ctx;
+use locallibrary::progress::{CancelToken, Ctx, Event, Phase};
 use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions};
 use locallibrary::watch::{VolumeWatcher, WatchEvent};
@@ -136,6 +136,35 @@ fn without_pull_it_says_what_it_would_save() {
     let [WatchAction::Pending { history_lists, beside: false, .. }] = &did[..] else { panic!("{did:?}") };
     assert_eq!(history_lists, &["HISTORY 001"]);
     assert_eq!(desk.snapshots(), 1);
+}
+
+/// A pull run elsewhere (from a terminal, say) can save the drive while watching is still
+/// deciding what to do with it. Once watching holds the store it finds that state saved: the
+/// drive is up to date, and no second snapshot is made.
+#[test]
+fn a_drive_pulled_elsewhere_while_watching_looks_is_up_to_date() {
+    let desk = Desk::new();
+    let main = desk.drive("Main");
+    pull(&desk.store, &main);
+    common::add_history(&main, "HISTORY 001", &track_ids(&main)[..1]);
+    let main = desk.plug(&main);
+    let store_root = desk.store_root().to_path_buf();
+    let elsewhere = std::sync::Once::new();
+    // The first scan is watching's own look at the drive, before it takes the store's lock.
+    let progress = |e: &Event| {
+        if matches!(e, Event::PhaseStart { phase: Phase::Scan, .. }) {
+            elsewhere.call_once(|| pull(&Store::open(&store_root).unwrap(), &main));
+        }
+    };
+    let mounted = VolumeWatcher::in_folders(vec![desk.volumes.clone()]).drives();
+    let mut auto = AutoPull::new(WatchOptions { settle: Duration::ZERO, ..desk.pulled() });
+    auto.check_now(&mounted);
+    let mut did = Vec::new();
+    let ctx = Ctx::new(&progress, CancelToken::new());
+    auto.run(desk.store_root(), &mounted, &ctx, &mut |a| did.push(a.clone())).unwrap();
+    assert!(elsewhere.is_completed());
+    assert_eq!(kinds(&did), ["watch.up_to_date"], "{did:?}");
+    assert_eq!(desk.snapshots(), 2, "saved once, by the other pull");
 }
 
 #[test]

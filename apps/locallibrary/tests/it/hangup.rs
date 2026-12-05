@@ -106,16 +106,16 @@ fn end_of(shown: &[u8], text: &[u8]) -> Option<usize> {
     shown.windows(text.len()).position(|w| w == text).map(|i| i + text.len())
 }
 
-/// `locallibrary tui` typed into a [`Session`] as a job of its own, once it waits for input
-/// between frames: the session, where the job's `sh` (which outlives a hangup or SIGTERM) writes
-/// how the player exited, and what the terminal is shown from then on.
-fn idle_player(fx: &Env) -> (Session, std::path::PathBuf, Receiver<&'static str>) {
+/// `locallibrary` with `args` (`tui`, or none) typed into a [`Session`] as a job of its own, once
+/// it waits for input between frames: the session, where the job's `sh` (which outlives a hangup
+/// or SIGTERM) writes how the player exited, and what the terminal is shown from then on.
+fn idle_player(fx: &Env, args: &str) -> (Session, std::path::PathBuf, Receiver<&'static str>) {
     let (mut session, seen) = Session::new(fx);
     assert_eq!(seen.recv_timeout(Duration::from_secs(30)), Ok("prompt"));
     // The `sh` says its process ID, the job's process group, first.
     let (job_file, status_file) = (fx.outside("job"), fx.outside("status"));
     let typed = format!(
-        "sh -c 'trap : HUP TERM; echo $$ > \"$0\"; \"$1\" tui; echo $? > \"$2\"' '{}' '{}' '{}'\n",
+        "sh -c 'trap : HUP TERM; echo $$ > \"$0\"; \"$1\" {args}; echo $? > \"$2\"' '{}' '{}' '{}'\n",
         job_file.display(),
         std::path::Path::new(fx.command().get_program()).display(),
         status_file.display()
@@ -150,7 +150,7 @@ fn exit_status(session: &Session, status_file: &std::path::Path) -> u8 {
 #[test]
 fn the_player_exits_when_its_terminal_closes() {
     let fx = Env::new();
-    let (session, status_file, _) = idle_player(&fx);
+    let (session, status_file, _) = idle_player(&fx, "tui");
     // As ttyd does when its page closes (and a terminal window, as it closes): the shell is hung
     // up, which hangs up its jobs and exits. The system then takes the terminal from the player.
     // SAFETY: a signal to the shell the test started, which hasn't been waited for yet.
@@ -167,7 +167,7 @@ fn the_player_exits_when_its_terminal_closes() {
 #[test]
 fn the_player_quits_on_esc_twice() {
     let fx = Env::new();
-    let (session, status_file, seen) = idle_player(&fx);
+    let (session, status_file, seen) = idle_player(&fx, "tui");
     (&session.terminal).write_all(b"\x1b").unwrap();
     assert_eq!(seen.recv_timeout(Duration::from_secs(10)), Ok("shown"), "the first esc drew nothing");
     (&session.terminal).write_all(b"\x1b").unwrap();
@@ -178,8 +178,20 @@ fn the_player_quits_on_esc_twice() {
 #[test]
 fn the_player_quits_on_sigterm() {
     let fx = Env::new();
-    let (session, status_file, _) = idle_player(&fx);
+    let (session, status_file, _) = idle_player(&fx, "tui");
     // SAFETY: a signal to the job the test typed, by its process group.
     assert_eq!(unsafe { libc::kill(-session.job.unwrap(), libc::SIGTERM) }, 0);
+    assert_eq!(exit_status(&session, &status_file), 0);
+}
+
+/// Bare `locallibrary` in a terminal is the player, as `locallibrary tui` is: it draws, and quits
+/// on esc twice.
+#[test]
+fn bare_locallibrary_in_a_terminal_is_the_player() {
+    let fx = Env::new();
+    let (session, status_file, seen) = idle_player(&fx, "");
+    (&session.terminal).write_all(b"\x1b").unwrap();
+    assert_eq!(seen.recv_timeout(Duration::from_secs(10)), Ok("shown"), "the first esc drew nothing");
+    (&session.terminal).write_all(b"\x1b").unwrap();
     assert_eq!(exit_status(&session, &status_file), 0);
 }

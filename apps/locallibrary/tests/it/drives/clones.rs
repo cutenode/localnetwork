@@ -90,6 +90,23 @@ fn sync_with_no_drives_syncs_every_mounted_library() {
     assert!(identical("Main", "Backup") && !identical("Other", "Spare"));
 }
 
+/// `sync` with no drives leaves out a library whose drives both changed while apart, saying why,
+/// and still syncs the others: the run comes out partial.
+#[test]
+fn sync_leaves_out_a_library_it_cant_plan() {
+    let env = Env::new();
+    let (_, backup) = library(&env, "Home", "Main", "Backup");
+    let (other, spare) = library(&env, "Away", "Other", "Spare");
+    without(&env, &backup, &["--yes", "track", "set", "Main", "--track", "1", "--rating", "3"]);
+    without(&env, &spare, &["--yes", "track", "set", "Other", "--track", "1", "--rating", "3"]);
+    without(&env, &other, &["--yes", "track", "set", "Spare", "--track", "2", "--rating", "1"]);
+    let out = env.exits(5, &["--yes", "sync"]);
+    assert!(out.contains("! Away left out: ") && !out.contains("! Home left out"), "{out}");
+    assert!(out.contains("Main is the newest\n") && !out.contains("Other is the newest"), "{out}");
+    assert!(env.ok(&["diff", "Main", "Backup", "--summary"]).starts_with("Main and Backup are identical"));
+    assert!(!env.ok(&["diff", "Other", "Spare", "--summary"]).contains("are identical"));
+}
+
 #[test]
 fn a_library_name_means_its_mounted_drives() {
     let env = Env::new();

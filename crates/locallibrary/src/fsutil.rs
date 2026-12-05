@@ -378,6 +378,12 @@ pub fn absolute(path: &Path) -> PathBuf {
 
 pub use loclib_model::paths::resolved;
 
+thread_local! {
+    /// For tests: [`seal`] on this thread says the disk kept nothing, as FAT, exFAT and some
+    /// network shares do, which mounting one would take root for.
+    pub(crate) static KEEPS_NO_READ_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Take the write permission off `path` for everyone, and say whether it's read-only now: some
 /// disks accept this and keep nothing. Being renamed over or deleted still works, since that
 /// writes its folder. Not on Windows, where a read-only file can't be replaced or deleted.
@@ -389,7 +395,7 @@ pub(crate) fn seal(path: &Path) -> std::io::Result<bool> {
             permissions.set_readonly(true);
             fs::set_permissions(path, permissions)?;
         }
-        Ok(fs::metadata(path)?.permissions().readonly())
+        Ok(fs::metadata(path)?.permissions().readonly() && !KEEPS_NO_READ_ONLY.get())
     }
     #[cfg(not(unix))]
     {

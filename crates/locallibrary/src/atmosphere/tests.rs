@@ -446,6 +446,23 @@ fn signing_in_only_reaches_public_https_servers() {
     assert!(listener.accept().is_err(), "no connection was made");
 }
 
+/// Signing in to keep the session in a keychain that can't be used (a Linux without a Secret
+/// Service) is refused before anything is asked, with the session file as the way on; a session
+/// kept in the file goes ahead.
+#[test]
+fn without_a_keychain_signing_in_offers_the_session_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = LoginOptions { client: Some(Client::Loopback), storage: Storage::Keychain, scopes: vec![] };
+    crate::testing::no_keychain_on_this_thread(true);
+    let refused = begin_login(dir.path(), "https://127.0.0.1:1", &options).unwrap_err();
+    let in_a_file = begin_login(dir.path(), "https://127.0.0.1:1", &LoginOptions { storage: Storage::File, ..options });
+    crate::testing::no_keychain_on_this_thread(false);
+    assert_eq!(refused.reason(), Some(Reason::NoKeychain), "{refused}");
+    assert!(refused.to_string().contains("no keychain (test)"), "{refused}");
+    let e = in_a_file.unwrap_err().to_string();
+    assert!(e.contains("on this computer or its local network"), "past the keychain: {e}");
+}
+
 /// The sign-in page a server sends prints as one line: the line breaks and tabs in it are left
 /// out, the control characters at its ends too, and the others percent-encoded, in the link and
 /// the server it names.
