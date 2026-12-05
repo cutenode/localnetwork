@@ -8,9 +8,9 @@
 //! (a set's recording), [`PICKS`] (the DJ's Picks, one per account) and [`PLAYLIST`] (a playlist
 //! the DJ shares) are shared by Local Network's tools, under the authority
 //! `dj.localnetwork.computer`, with the definitions they share in [`DEFS`]. The documents others
-//! maintain are copied in unchanged, in their own authority's folder: [`ADDRESS`], Lexicon
-//! Community's, where a set was played; [`DISCUSSION`], userinput.app's record type, which a bug
-//! report is; and [`STRONG_REF`] (a record's at:// URI and CID), which it uses.
+//! maintain come from the network ([`network`]): [`ADDRESS`], Lexicon Community's, where a set was
+//! played; [`DISCUSSION`], userinput.app's record type, which a bug report is; and [`STRONG_REF`]
+//! (a record's at:// URI and CID), which both use.
 //!
 //! [`validate`] checks a record against its document before it's written. It's strict, so a field
 //! the document doesn't define is an error, and it follows the AT Protocol's data model, which has
@@ -65,8 +65,11 @@ pub const STRONG_REF: &str = "com.atproto.repo.strongRef";
 /// Every record type locallibrary publishes.
 pub const COLLECTIONS: [&str; 8] = [SETTINGS, LOCK, PROFILE, SET, RECORDING, PICKS, PLAYLIST, KEYBINDS];
 
-/// The Lexicon documents locallibrary writes records of, by NSID, and the ones they share.
-pub const DOCUMENTS: [(&str, &str); 12] = [
+pub mod network;
+
+/// The Lexicon documents locallibrary writes records of, by NSID, and the ones they share. Other
+/// authorities' come from the network ([`network::NETWORK`]).
+pub const DOCUMENTS: [(&str, &str); 9] = [
     (SETTINGS, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/settings.json")),
     (KEYBINDS, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/keybinds.json")),
     (LOCK, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/lock.json")),
@@ -76,9 +79,6 @@ pub const DOCUMENTS: [(&str, &str); 12] = [
     (PICKS, include_str!("../../../../lexicons/computer/localnetwork/dj/picks.json")),
     (PLAYLIST, include_str!("../../../../lexicons/computer/localnetwork/dj/playlist.json")),
     (DEFS, include_str!("../../../../lexicons/computer/localnetwork/dj/defs.json")),
-    (ADDRESS, include_str!("../../../../lexicons/community/lexicon/location/address.json")),
-    (DISCUSSION, include_str!("../../../../lexicons/app/userinput/discussion.json")),
-    (STRONG_REF, include_str!("../../../../lexicons/com/atproto/repo/strongRef.json")),
 ];
 
 static PARSED: LazyLock<FxHashMap<&'static str, Value>> = LazyLock::new(|| {
@@ -127,8 +127,12 @@ pub fn validate(nsid: &str, record: &Value) -> Result<()> {
     validate_with(&[], nsid, record)
 }
 
-/// [`validate`], with the Lexicon documents `shipped` besides [`DOCUMENTS`], which come first.
+/// [`validate`], with the Lexicon documents `shipped` besides [`DOCUMENTS`] and the network's the
+/// record type refers to ([`network::document`]), which come first: a plugin can't change one.
 pub fn validate_with(shipped: &[Value], nsid: &str, record: &Value) -> Result<()> {
+    let mut all = network_documents(shipped, nsid)?;
+    all.extend(shipped.iter().cloned());
+    let shipped = all.as_slice();
     let bad = |why: String| Error::invalid(format!("the {} record doesn't fit its Lexicon: {why}", short_name(nsid)));
     let main = def(shipped, nsid, "main")
         .filter(|d| d["type"] == "record")
@@ -140,6 +144,49 @@ pub fn validate_with(shipped: &[Value], nsid: &str, record: &Value) -> Result<()
     let mut rest = fields.clone();
     rest.remove("$type");
     check(shipped, nsid, &main["record"], &Value::Object(rest), "", 0).map_err(bad)
+}
+
+/// The documents from the network ([`network::NETWORK`]) that `nsid`'s document refers to, itself
+/// included when it's one, following refs through [`DOCUMENTS`], what's fetched and `shipped`.
+fn network_documents(shipped: &[Value], nsid: &str) -> Result<Vec<Value>> {
+    let mut wanted = vec![nsid.to_string()];
+    let (mut seen, mut out) = (rustc_hash::FxHashSet::default(), Vec::new());
+    while let Some(id) = wanted.pop() {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let doc = if let Some(doc) = document(&id) {
+            doc.clone()
+        } else if network::NETWORK.contains(&id.as_str()) {
+            let doc = network::document(&id)?;
+            out.push(doc.clone());
+            doc
+        } else if let Some(doc) = shipped.iter().find(|d| d["id"] == id.as_str()) {
+            doc.clone()
+        } else {
+            continue;
+        };
+        refs_in(&doc, &mut wanted);
+    }
+    Ok(out)
+}
+
+/// The other documents `v` refers to (`ref`, and each of `refs`), by NSID.
+fn refs_in(v: &Value, found: &mut Vec<String>) {
+    match v {
+        Value::Object(fields) => {
+            let named =
+                fields.get("ref").into_iter().chain(fields.get("refs").and_then(Value::as_array).into_iter().flatten());
+            for r in named.filter_map(Value::as_str) {
+                if let Some(nsid) = r.split('#').next().filter(|n| !n.is_empty()) {
+                    found.push(nsid.to_string());
+                }
+            }
+            fields.values().for_each(|f| refs_in(f, found));
+        }
+        Value::Array(items) => items.iter().for_each(|i| refs_in(i, found)),
+        _ => {}
+    }
 }
 
 fn join(path: &str, key: &str) -> String {
