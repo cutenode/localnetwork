@@ -2,8 +2,11 @@
 //! record type (a collection, by NSID) the plugin's `atmosphere:write:<nsid>` capabilities allow.
 //! The host checks the record against its Lexicon (its own for the record types it knows, else
 //! the one the manifest ships in `lexicons`), shows it to the user and writes it only once they
-//! confirm, with the session's scopes. The plugin never sees the session. Uploading files to the
-//! account isn't part of it.
+//! confirm, with the session's scopes. The plugin never sees the session. It may also upload a
+//! file to the account first (`atmosphere/upload_blob`), for a record of its to link to: a file
+//! nothing links to shows nowhere, so only a record the user confirms makes it public.
+
+use std::path::PathBuf;
 
 use rustc_hash::FxHashSet;
 use schemars::JsonSchema;
@@ -16,6 +19,9 @@ use crate::{Capability, Feature, Manifest, ManifestError};
 /// Plugin to host (feature `atmosphere`): [`PutRecord`] -> [`crate::StrongRef`].
 pub const ATMOSPHERE_PUT_RECORD: &str = "atmosphere/put_record";
 
+/// Plugin to host (feature `atmosphere`): [`UploadBlob`] -> the blob, as a record links to it.
+pub const ATMOSPHERE_UPLOAD_BLOB: &str = "atmosphere/upload_blob";
+
 /// Local Network's authority: its record types are locallibrary's own, whose Lexicons it has, so
 /// a plugin writing one needn't carry them.
 const LOCAL_NETWORK: &str = "computer.localnetwork.";
@@ -26,8 +32,12 @@ const PROTOCOL: &str = "com.atproto.";
 
 // Every plugin written with the SDK has it: what's written is the host's to check and the user's
 // to confirm.
-pub(crate) const FEATURE: Feature =
-    Feature { name: "atmosphere", methods: &[], sends: &[ATMOSPHERE_PUT_RECORD], contributed: writes };
+pub(crate) const FEATURE: Feature = Feature {
+    name: "atmosphere",
+    methods: &[],
+    sends: &[ATMOSPHERE_PUT_RECORD, ATMOSPHERE_UPLOAD_BLOB],
+    contributed: writes,
+};
 
 /// Whether the manifest asks to write records.
 fn writes(m: &Manifest) -> bool {
@@ -55,6 +65,21 @@ pub struct PutRecord {
     /// The CID of the record replaced, with `rkey`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub swap: Option<String>,
+}
+
+/// `atmosphere/upload_blob`: upload the file at `path` (absolute: one the hook was lent, such as a
+/// set's recording, or one in its scratch folder) to the account signed in to the host, as
+/// `mime`, for a record written with [`PutRecord`] to link to. The host answers the blob as a
+/// record links to it (`$type`, `ref`, `mimeType`, `size`), the bytes sent being the hook's
+/// progress. It fails with kind `denied` for a plugin without an `atmosphere:write:` capability,
+/// `invalid` for a file it may not send, and `account` when nobody's signed in or the session may
+/// not upload that type.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UploadBlob {
+    /// The file to upload (absolute): one the hook may send, as `net/fetch`'s `body_blob` is.
+    pub path: PathBuf,
+    /// Its type, `audio/mp4`.
+    pub mime: String,
 }
 
 /// Whether `s` is an NSID (`fm.plyr.track`), as the AT Protocol's spec has one: a domain

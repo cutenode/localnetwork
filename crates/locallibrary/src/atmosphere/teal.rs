@@ -85,7 +85,9 @@ pub fn play_key(started: DateTime<Utc>) -> String {
 /// Write the play of `e`, started at `started` and listened to for `listened` seconds, to the
 /// signed-in account, when plays are on and it counts. `Ok(None)`: nothing written, because
 /// they're off, it doesn't count, the profile hides it or it can't be a play, or it's there already.
-/// An error, and nothing written, when what the profile hides can't be read.
+/// An error, and nothing written, when what the profile hides can't be read. A play is published
+/// like locallibrary's own records, so it's refused while publishing isn't
+/// [`crate::publish::available`].
 pub fn listened(root: &Path, e: &SetEntry, started: DateTime<Utc>, listened: u32) -> Result<Option<Written>> {
     let file = super::store::AccountFile::load(root)?;
     let Some(account) = file.account.filter(|_| file.teal_plays) else { return Ok(None) };
@@ -93,6 +95,7 @@ pub fn listened(root: &Path, e: &SetEntry, started: DateTime<Utc>, listened: u32
     if !e.may_name(&ProfilePrefs::load(&Store::open(root)?)?) {
         return Ok(None);
     }
+    crate::publish::available(root)?;
     match repo::put_checked(root, &account.info.did, PLAY, &play_key(started), &record, None) {
         Ok(written) => Ok(Some(written)),
         // There's a play with its key: this listen, written before.

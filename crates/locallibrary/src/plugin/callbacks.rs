@@ -124,6 +124,10 @@ pub(crate) fn answer(
                 method::ATMOSPHERE_PUT_RECORD if live.sends(method::ATMOSPHERE_PUT_RECORD) => {
                     plugin.put_record(&live, req.params)
                 }
+                #[cfg(feature = "account")]
+                method::ATMOSPHERE_UPLOAD_BLOB if live.sends(method::ATMOSPHERE_UPLOAD_BLOB) => {
+                    plugin.upload_blob(&live, req.params, &req.cancel)
+                }
                 _ => {
                     let params = match plugin.has_loose() && reads_library(&req.method) {
                         true => Err(RpcFailure::new(

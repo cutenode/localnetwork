@@ -487,7 +487,8 @@ impl Slot {
             let actions = access::actions(&self.host, &self.manifest, kind, p.live.store.as_ref(), &fields);
             actions.into_iter().fold(Error::Account(said.clone()).because(reason), Error::action)
         };
-        // Passed on from `atmosphere/put_record`: an account error only about a record it writes.
+        // Passed on from `atmosphere/put_record` or `upload_blob`: an account error only about a
+        // record it writes.
         #[cfg(feature = "account")]
         let written = match e.kind() {
             Some("account") => {

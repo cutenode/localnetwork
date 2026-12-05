@@ -17,6 +17,31 @@ const SETTINGS: &str = "computer.localnetwork.locallibrary.settings";
 const SET: &str = "computer.localnetwork.dj.set";
 const DELETE: &str = "com.atproto.repo.deleteRecord";
 
+/// Asked in a terminal to sign in again to publish, the browser can approve a sign-in that still
+/// doesn't allow it: that's said, and nothing is published.
+#[cfg(unix)]
+#[test]
+fn signing_in_again_without_allowing_publishing_publishes_nothing() {
+    use std::io::Write;
+    let pds = crate::support::account::publishing_server();
+    let env = Env::new().with_directory(&pds.url);
+    env.ok(&["--yes", "settings", "set", "quantize=on"]);
+    sign_in(&env.store, &pds.url, &["atproto"], json!({}));
+    // What the browser approves: the same account, again without publishing.
+    let approved = env.outside("approved");
+    sign_in(&approved, &pds.url, &["atproto"], json!({}));
+    let (mut keyboard, stdin) = crate::support::terminal();
+    keyboard.write_all(b"y\n").unwrap();
+    let mut publish = env.command();
+    publish.env("LOCALLIBRARY_TEST_SIGN_IN", &approved).args(["settings", "publish"]);
+    let out = publish.stdin(std::process::Stdio::from(stdin)).output().unwrap();
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    let said = "@dj.example.com didn't allow publishing (it wasn't allowed when you signed in)";
+    assert!(err.contains("? Sign in again to allow publishing? [y/N] ") && err.contains(said), "{err}");
+    assert!(pds.calls("com.atproto.repo.putRecord").is_empty());
+}
+
 /// With the website saying publishing is off, publishing, uploading and importing published
 /// settings say it isn't available yet, under `--json` as `invalid` naming the flag, and write
 /// nothing.

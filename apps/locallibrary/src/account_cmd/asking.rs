@@ -12,6 +12,9 @@ use crate::output::{Drawing, Output, dim};
 pub struct Terminal {
     pub out: Output,
     pub drawing: Drawing,
+    /// Whether a plugin wanting more of an account is asked about: not with `--yes` or without a
+    /// terminal, which only answer whether a record is written.
+    pub asks_access: bool,
 }
 
 /// What `q`'s plugin wants, and why.
@@ -23,6 +26,9 @@ pub fn wants(q: &AccessQuestion) -> String {
 
 impl AskAccess for Terminal {
     fn allow(&self, q: &AccessQuestion) -> Option<bool> {
+        if !self.asks_access {
+            return None;
+        }
         let allow = if q.sign_in { "Sign in again to allow it?" } else { "Allow it?" };
         Some(self.drawing.suspend(|| self.out.confirm(&format!("{}. {allow}", wants(q)))))
     }
