@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use anyhow::{Result, bail};
 use clap::{Args, Subcommand};
 use console::style;
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::api::{self, AccountInfo, AccountStatus, Client, Storage};
 use locallibrary::atmosphere;
 use locallibrary::local_time;
@@ -85,12 +85,12 @@ pub(super) struct LoginArgs {
     browser: BrowserArgs,
 }
 
-fn root(store: &Option<PathBuf>) -> PathBuf {
-    store.clone().unwrap_or_else(Store::default_root)
+fn root(vault: &Option<PathBuf>) -> PathBuf {
+    vault.clone().unwrap_or_else(Vault::default_root)
 }
 
-pub(super) fn run(command: AccountCommand, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let root = root(store);
+pub(super) fn run(command: AccountCommand, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+    let root = root(vault);
     match command {
         AccountCommand::Status { check: false } => {
             let s = api::account_status(&root)?;
@@ -232,19 +232,19 @@ pub fn sign_in(
     }
 }
 
-/// Set by the CLI's tests: signing in takes the account signed in to the store this names, as if
+/// Set by the CLI's tests: signing in takes the account signed in to the vault this names, as if
 /// the browser had approved it, since a real sign-in needs a public authorization server. Only in
 /// builds with debug assertions.
 #[cfg(debug_assertions)]
 const TEST_SIGN_IN: &str = "LOCALLIBRARY_TEST_SIGN_IN";
 
-/// [`TEST_SIGN_IN`]'s sign-in: the account files of the store at `from`, copied into `root`.
+/// [`TEST_SIGN_IN`]'s sign-in: the account files of the vault at `from`, copied into `root`.
 #[cfg(debug_assertions)]
 fn test_sign_in(root: &std::path::Path, from: &std::path::Path) -> Result<AccountInfo> {
-    for file in [atmosphere::store::ACCOUNT_FILE, atmosphere::store::SECRETS_FILE] {
+    for file in [atmosphere::session_store::ACCOUNT_FILE, atmosphere::session_store::SECRETS_FILE] {
         std::fs::copy(from.join(file), root.join(file))?;
     }
-    Ok(atmosphere::status(root)?.expect("the store named has an account signed in"))
+    Ok(atmosphere::status(root)?.expect("the vault named has an account signed in"))
 }
 
 /// Sign the signed-in account in again, asking for the scopes `more` too and keeping what its

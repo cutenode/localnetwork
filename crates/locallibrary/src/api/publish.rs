@@ -36,10 +36,10 @@ use crate::publish;
 pub use crate::publish::{PublishPlan, Published, PublishedSettings, SettingsImportPlan, UnpublishPlan, Unpublished};
 use crate::sets::{MusicBrainzIds, SETS_FILE, Set, SetBook, SetEntry, Unnamed, build, events};
 use crate::settings::SettingsProfile;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, paths};
 
-/// A record ready to publish, as [`Planned::apply`] takes it (with the store whose account
+/// A record ready to publish, as [`Planned::apply`] takes it (with the vault whose account
 /// publishes it).
 pub type PlannedPublish = Planned<PublishPlan, PathBuf>;
 
@@ -72,11 +72,11 @@ fn planned(operation: &'static str, what: &str, root: &Path, plan: PublishPlan) 
 }
 
 impl Operation for PublishPlan {
-    /// The store's root.
+    /// The vault's root.
     type Request = PathBuf;
     type Report = Published;
 
-    fn apply(planned: &PlannedPublish, _: Option<&Store>, _: &Ctx<'_>) -> Result<Published> {
+    fn apply(planned: &PlannedPublish, _: Option<&Vault>, _: &Ctx<'_>) -> Result<Published> {
         // Published in its place since the plan read it: not what the user confirmed replacing.
         publish::apply(planned.request(), planned).map_err(|e| match e {
             e if e.code() == "conflict" => Error::StalePlan(e.to_string()),
@@ -86,10 +86,10 @@ impl Operation for PublishPlan {
 }
 
 /// The settings profile's base values, as they'd be published (per-drive overrides stay here).
-pub fn settings_publish_plan(store_root: &Path) -> Result<PlannedPublish> {
-    publish::available(store_root)?;
-    let base = match Store::open(store_root) {
-        Ok(store) => store.settings_profile()?.base,
+pub fn settings_publish_plan(vault_root: &Path) -> Result<PlannedPublish> {
+    publish::available(vault_root)?;
+    let base = match Vault::open(vault_root) {
+        Ok(vault) => vault.settings_profile()?.base,
         Err(_) => Default::default(),
     };
     if base.is_empty() {
@@ -101,9 +101,9 @@ pub fn settings_publish_plan(store_root: &Path) -> Result<PlannedPublish> {
                 "Import a drive's settings",
             )));
     }
-    let plan = publish::plan(store_root, lexicon::SETTINGS, "self", publish::settings_record(&base, Utc::now()))?;
-    Ok(planned("settings.publish", "your My Settings", store_root, plan).touches(Touched::path(
-        store_root,
+    let plan = publish::plan(vault_root, lexicon::SETTINGS, "self", publish::settings_record(&base, Utc::now()))?;
+    Ok(planned("settings.publish", "your My Settings", vault_root, plan).touches(Touched::path(
+        vault_root,
         false,
         vec![Probe::Content(vec!["settings.json".into()])],
     )))
@@ -111,8 +111,8 @@ pub fn settings_publish_plan(store_root: &Path) -> Result<PlannedPublish> {
 
 /// Publish the settings profile's base values as the account's My Settings (planned and
 /// published in one go).
-pub fn settings_publish_apply(store_root: &Path) -> Result<Published> {
-    let plan = settings_publish_plan(store_root)?;
+pub fn settings_publish_apply(vault_root: &Path) -> Result<Published> {
+    let plan = settings_publish_plan(vault_root)?;
     publish::apply(plan.request(), &plan)
 }
 
@@ -128,8 +128,8 @@ pub struct ImportPublishedSettings {
 }
 
 /// Whose settings `req` imports, and the signed-in account when it's theirs.
-fn source(store_root: &Path, req: &ImportPublishedSettings) -> Result<(Resolved, Option<AccountInfo>)> {
-    let account = atmosphere::status(store_root)?;
+fn source(vault_root: &Path, req: &ImportPublishedSettings) -> Result<(Resolved, Option<AccountInfo>)> {
+    let account = atmosphere::status(vault_root)?;
     let from = req.from.as_deref().map(|f| f.trim().trim_start_matches('@')).filter(|f| !f.is_empty());
     let from = match (from, account.as_ref()) {
         (Some(id), _) => repo::resolve(id)?,
@@ -151,19 +151,19 @@ fn source(store_root: &Path, req: &ImportPublishedSettings) -> Result<(Resolved,
 /// imports exactly the values shown, and is refused (`stale_plan`) if the settings profile
 /// changed since.
 pub fn settings_import_published_plan(
-    store_root: &Path,
+    vault_root: &Path,
     req: &ImportPublishedSettings,
 ) -> Result<Planned<SettingsImportPlan, PathBuf>> {
-    publish::available(store_root)?;
-    let (from, own) = source(store_root, req)?;
+    publish::available(vault_root)?;
+    let (from, own) = source(vault_root, req)?;
     // Your own, published before the directory kept them, may need reading again first.
     let indexing = match own {
-        Some(info) => directory::request_index(store_root, &info)?,
+        Some(info) => directory::request_index(vault_root, &info)?,
         None => None,
     };
-    let store = Store::open(store_root).ok();
-    let base = match &store {
-        Some(store) => store.settings_profile()?.base,
+    let vault = Vault::open(vault_root).ok();
+    let base = match &vault {
+        Some(vault) => vault.settings_profile()?.base,
         None => Default::default(),
     };
     let plan = publish::import_plan(from, &base, req.replace)?;
@@ -184,52 +184,52 @@ pub fn settings_import_published_plan(
     warnings.extend(indexing);
     let noop = plan.changes.is_empty();
     let replaces = plan.changes.iter().any(|c| c.from.is_some());
-    let mut planned = Planned::new("settings.import_published", plan, store_root.to_path_buf())
+    let mut planned = Planned::new("settings.import_published", plan, vault_root.to_path_buf())
         .line(line)
         .warnings(warnings)
         .noop(noop)
         .destructive(replaces);
-    // Without a store yet, importing makes one.
-    if store.is_some() {
-        planned = planned.touches(Touched::path(store_root, true, vec![Probe::Content(vec!["settings.json".into()])]));
+    // Without a vault yet, importing makes one.
+    if vault.is_some() {
+        planned = planned.touches(Touched::path(vault_root, true, vec![Probe::Content(vec!["settings.json".into()])]));
     }
     Ok(planned)
 }
 
 impl Operation for SettingsImportPlan {
-    /// The store's root.
+    /// The vault's root.
     type Request = PathBuf;
     type Report = SettingsProfile;
 
-    fn apply(planned: &Planned<Self, PathBuf>, _: Option<&Store>, _: &Ctx<'_>) -> Result<SettingsProfile> {
-        let store = Store::open_or_init(planned.request())?;
-        let _lock = store.lock()?;
-        let mut profile = store.settings_profile()?;
+    fn apply(planned: &Planned<Self, PathBuf>, _: Option<&Vault>, _: &Ctx<'_>) -> Result<SettingsProfile> {
+        let vault = Vault::open_or_init(planned.request())?;
+        let _lock = vault.lock()?;
+        let mut profile = vault.settings_profile()?;
         profile.base = planned.imported(&profile.base);
-        store.save_settings_profile(&profile)?;
+        vault.save_settings_profile(&profile)?;
         Ok(profile)
     }
 }
 
 /// Import someone's published My Settings (yours by default) into the settings profile's base,
 /// planned and imported in one go. Per-drive overrides stay as they are.
-pub fn settings_import_published_apply(store_root: &Path, req: &ImportPublishedSettings) -> Result<SettingsProfile> {
-    settings_import_published_plan(store_root, req)?.apply(None, &Ctx::silent())
+pub fn settings_import_published_apply(vault_root: &Path, req: &ImportPublishedSettings) -> Result<SettingsProfile> {
+    settings_import_published_plan(vault_root, req)?.apply(None, &Ctx::silent())
 }
 
 /// The profile document (built as [`super::profile_document`] builds it, so only the sections
 /// the DJ included) as it would be published.
-pub fn profile_publish_plan(store_root: &Path, req: &ProfileRequest, ctx: &Ctx<'_>) -> Result<PlannedPublish> {
-    publish::available(store_root)?;
-    let store = Store::open(store_root).ok();
-    let doc = super::profile_document(store.as_ref(), req, ctx)?;
-    let plan = publish::plan(store_root, lexicon::PROFILE, "self", publish::profile_record(&doc))?;
-    Ok(planned("profile.publish", "your profile", store_root, plan))
+pub fn profile_publish_plan(vault_root: &Path, req: &ProfileRequest, ctx: &Ctx<'_>) -> Result<PlannedPublish> {
+    publish::available(vault_root)?;
+    let vault = Vault::open(vault_root).ok();
+    let doc = super::profile_document(vault.as_ref(), req, ctx)?;
+    let plan = publish::plan(vault_root, lexicon::PROFILE, "self", publish::profile_record(&doc))?;
+    Ok(planned("profile.publish", "your profile", vault_root, plan))
 }
 
 /// Publish the profile document as the account's profile (planned and published in one go).
-pub fn profile_publish_apply(store_root: &Path, req: &ProfileRequest, ctx: &Ctx<'_>) -> Result<Published> {
-    let plan = profile_publish_plan(store_root, req, ctx)?;
+pub fn profile_publish_apply(vault_root: &Path, req: &ProfileRequest, ctx: &Ctx<'_>) -> Result<Published> {
+    let plan = profile_publish_plan(vault_root, req, ctx)?;
     publish::apply(plan.request(), &plan)
 }
 
@@ -245,9 +245,9 @@ pub struct SetPublishRequest {
 
 /// The set `req` publishes, refused as publishing it is (a position to hide it hasn't, more tracks
 /// than a record holds), and which of its tracks go out unnamed ([`Set::unnamed`]).
-fn to_publish<'b>(store: &Store, book: &'b SetBook, req: &SetPublishRequest) -> Result<(&'b Set, Unnamed)> {
+fn to_publish<'b>(vault: &Vault, book: &'b SetBook, req: &SetPublishRequest) -> Result<(&'b Set, Unnamed)> {
     let set = book.find(&req.set)?;
-    let unnamed = set.unnamed(&req.hide, &ProfilePrefs::load(store)?)?;
+    let unnamed = set.unnamed(&req.hide, &ProfilePrefs::load(vault)?)?;
     if set.tracks.len() > publish::SET_TRACK_LIMIT {
         return Err(Error::invalid(format!(
             "the set has {} tracks, more than a set record holds ({}): drop some first (`sets edit --drop`)",
@@ -261,16 +261,16 @@ fn to_publish<'b>(store: &Store, book: &'b SetBook, req: &SetPublishRequest) -> 
 /// A set as its record: where and when it was played, who with, and its tracks in order
 /// (unidentified where the set, the request or the profile says not to name them), keyed by the
 /// set's id. Planned signed out, it can only be looked at.
-pub fn set_publish_plan(store_root: &Path, req: &SetPublishRequest) -> Result<PlannedPublish> {
-    // No store, no set: said before asking about the flag.
-    let store = Store::open(store_root)?;
-    publish::available(store_root)?;
-    let book = SetBook::load(&store)?;
-    let (set, unnamed) = to_publish(&store, &book, req)?;
+pub fn set_publish_plan(vault_root: &Path, req: &SetPublishRequest) -> Result<PlannedPublish> {
+    // No vault, no set: said before asking about the flag.
+    let vault = Vault::open(vault_root)?;
+    publish::available(vault_root)?;
+    let book = SetBook::load(&vault)?;
+    let (set, unnamed) = to_publish(&vault, &book, req)?;
     let mut notes = unnamed.notes;
-    // How tracks came in is in the recording's report: without it (gone from the store), it's left out.
+    // How tracks came in is in the recording's report: without it (gone from the vault), it's left out.
     let report =
-        set.recording.as_ref().and_then(|r| r.report.as_deref()).and_then(|id| report::load(store_root, id).ok());
+        set.recording.as_ref().and_then(|r| r.report.as_deref()).and_then(|id| report::load(vault_root, id).ok());
     let record = publish::set_record(set, &unnamed.positions, report.as_ref(), Utc::now());
     if record.get("location").is_none() && set.city.as_deref().is_some_and(|c| !c.trim().is_empty()) {
         notes.push("the city is left out: it goes out with a country (`sets edit --country`)".into());
@@ -284,10 +284,10 @@ pub fn set_publish_plan(store_root: &Path, req: &SetPublishRequest) -> Result<Pl
         ));
     }
 
-    let account = atmosphere::status(store_root)?;
+    let account = atmosphere::status(vault_root)?;
     let current = match &account {
         Some(info) => {
-            notes.extend(directory::request_index(store_root, info)?);
+            notes.extend(directory::request_index(vault_root, info)?);
             directory::get_record(&info.did, lexicon::SET, &set.id)?
         }
         None => None,
@@ -298,8 +298,8 @@ pub fn set_publish_plan(store_root: &Path, req: &SetPublishRequest) -> Result<Pl
     let mut plan = publish::plan_over(account, lexicon::SET, &set.id, record, current)?;
     plan.notes = notes;
     // The record is built from the set and the profile's choices: either changing makes it stale.
-    let read_from = Touched::path(store_root, false, vec![Probe::Content(vec![SETS_FILE.into(), PREFS_FILE.into()])]);
-    Ok(planned("sets.publish", "this set", store_root, plan).touches(read_from))
+    let read_from = Touched::path(vault_root, false, vec![Probe::Content(vec![SETS_FILE.into(), PREFS_FILE.into()])]);
+    Ok(planned("sets.publish", "this set", vault_root, plan).touches(read_from))
 }
 
 /// The events `set` may have been played at, from the shows announced on Local Network by
@@ -347,17 +347,17 @@ fn announced_shows(did: &str) -> Vec<serde_json::Value> {
 }
 
 /// Publish a set (planned and published in one go). Publishing it again replaces its record.
-pub fn set_publish_apply(store_root: &Path, req: &SetPublishRequest) -> Result<Published> {
-    let plan = set_publish_plan(store_root, req)?;
+pub fn set_publish_apply(vault_root: &Path, req: &SetPublishRequest) -> Result<Published> {
+    let plan = set_publish_plan(vault_root, req)?;
     publish::apply(plan.request(), &plan)
 }
 
 /// The signed-in account, and the record types published for the set `id` on it under its key, as
 /// Local Network's directory has them: its record and its recording's. `None` signed out.
-fn published_for_set(store_root: &Path, id: &str) -> Result<Option<(AccountInfo, Vec<&'static str>)>> {
-    let Some(info) = atmosphere::status(store_root)? else { return Ok(None) };
+fn published_for_set(vault_root: &Path, id: &str) -> Result<Option<(AccountInfo, Vec<&'static str>)>> {
+    let Some(info) = atmosphere::status(vault_root)? else { return Ok(None) };
     // What the account published before the directory kept sets, read first.
-    directory::request_index(store_root, &info)?;
+    directory::request_index(vault_root, &info)?;
     let mut published = Vec::new();
     for collection in [lexicon::SET, lexicon::RECORDING] {
         if directory::get_record(&info.did, collection, id)?.is_some() {
@@ -369,8 +369,8 @@ fn published_for_set(store_root: &Path, id: &str) -> Result<Option<(AccountInfo,
 
 /// The at:// URIs of what's published for the set `id` on the signed-in account: its record and
 /// its recording's. None signed out, or when neither is published.
-pub fn set_published_uris(store_root: &Path, id: &str) -> Result<Vec<String>> {
-    let Some((info, published)) = published_for_set(store_root, id)? else { return Ok(Vec::new()) };
+pub fn set_published_uris(vault_root: &Path, id: &str) -> Result<Vec<String>> {
+    let Some((info, published)) = published_for_set(vault_root, id)? else { return Ok(Vec::new()) };
     Ok(published.into_iter().map(|c| repo::at_uri(&info.did, c, id)).collect())
 }
 
@@ -378,15 +378,15 @@ pub fn set_published_uris(store_root: &Path, id: &str) -> Result<Vec<String>> {
 /// recording's, so the set's record never points at a recording that's gone. A session that may
 /// delete them asks the account's data server to, whatever the directory has (it may not have read
 /// them yet): one that isn't there stays so. One that may not can only go by the directory.
-pub(crate) fn set_unpublish(store_root: &Path, id: &str) -> Result<()> {
-    let Some(info) = atmosphere::status(store_root)? else { return Ok(()) };
+pub(crate) fn set_unpublish(vault_root: &Path, id: &str) -> Result<()> {
+    let Some(info) = atmosphere::status(vault_root)? else { return Ok(()) };
     let both = [lexicon::SET, lexicon::RECORDING];
     let published = match both.iter().all(|c| atmosphere::may_delete(&info, c)) {
         true => both.to_vec(),
-        false => published_for_set(store_root, id)?.map(|(_, published)| published).unwrap_or_default(),
+        false => published_for_set(vault_root, id)?.map(|(_, published)| published).unwrap_or_default(),
     };
     for collection in published {
-        repo::delete_record(store_root, &info.did, collection, id)?;
+        repo::delete_record(vault_root, &info.did, collection, id)?;
     }
     Ok(())
 }
@@ -416,16 +416,16 @@ pub struct SetLookup {
 /// without an analyzer for the `recording` role. An analyzer failing is a warning: the set
 /// publishes all the same, without those IDs.
 pub fn set_lookup(
-    store_root: &Path,
+    vault_root: &Path,
     req: &SetPublishRequest,
     analyze: impl Fn(&Device, &[u32], bool) -> Result<Analyzed>,
     ctx: &Ctx<'_>,
 ) -> Result<SetLookup> {
-    let store = Store::open(store_root)?;
-    let book = SetBook::load(&store)?;
-    let (set, unnamed) = to_publish(&store, &book, req)?;
+    let vault = Vault::open(vault_root)?;
+    let book = SetBook::load(&vault)?;
+    let (set, unnamed) = to_publish(&vault, &book, req)?;
     let mut out = SetLookup::default();
-    if roles::chosen(Some(&store), Role::Recording).is_none() {
+    if roles::chosen(Some(&vault), Role::Recording).is_none() {
         return Ok(out);
     }
     // The first track of each file the record names without IDs.
@@ -439,7 +439,7 @@ pub fn set_lookup(
         return Ok(out);
     }
     let drives = super::mounted_exports();
-    let libraries: Vec<Option<FxHashMap<String, Track>>> = drives
+    let exports: Vec<Option<FxHashMap<String, Track>>> = drives
         .iter()
         .map(|d| match d.library() {
             Ok(l) => Some(l.tracks.into_iter().map(|t| (paths::file_key(&t.file_path), t)).collect()),
@@ -449,13 +449,13 @@ pub fn set_lookup(
             }
         })
         .collect();
-    let read = roles::reader(&store, &MusicBrainzIds::ROLES);
+    let read = roles::reader(&vault, &MusicBrainzIds::ROLES);
     // By drive: the tracks to work out, those to work out again, and their files.
     let mut on: Vec<(Vec<u32>, Vec<u32>, FxHashSet<String>)> = vec![Default::default(); drives.len()];
     for (key, e) in &wanted {
         let audio = |i: usize, file: &str| drives[i].checked_path(&paths::key(file)).ok().filter(|p| p.is_file());
         let listed = (0..drives.len())
-            .find_map(|i| Some((i, libraries[i].as_ref()?.get(key).filter(|t| audio(i, &t.file_path).is_some())?)));
+            .find_map(|i| Some((i, exports[i].as_ref()?.get(key).filter(|t| audio(i, &t.file_path).is_some())?)));
         let Some((i, t)) = listed else {
             // On a drive whose library couldn't be read (warned), it isn't missing.
             out.unmounted +=
@@ -488,12 +488,12 @@ pub fn set_lookup(
         return Ok(out);
     }
     // Read again: analysing takes a while. Each track is read from the drive it was analysed on.
-    let mut book = SetBook::load(&store)?;
+    let mut book = SetBook::load(&vault)?;
     let tracks = &mut book.find_mut(&set.id)?.tracks;
     let had: Vec<bool> = tracks.iter().map(|e| !e.musicbrainz.is_empty()).collect();
     for (d, (_, _, files)) in drives.iter().zip(&on).filter(|(_, (_, _, files))| !files.is_empty()) {
         let analysed = |e: &&mut SetEntry| e.file_key().is_some_and(|k| files.contains(&k));
-        build::read_musicbrainz(&store, tracks.iter_mut().filter(analysed), std::slice::from_ref(d));
+        build::read_musicbrainz(&vault, tracks.iter_mut().filter(analysed), std::slice::from_ref(d));
     }
     let found: FxHashSet<String> = tracks
         .iter()
@@ -503,7 +503,7 @@ pub fn set_lookup(
         .collect();
     out.found = found.len();
     if out.found > 0 {
-        book.save(&store)?;
+        book.save(&vault)?;
     }
     Ok(out)
 }

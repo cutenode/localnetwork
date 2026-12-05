@@ -1,7 +1,7 @@
 //! The journal of edits: read back in each format it has had (a bare list, then versioned), and
 //! refused when a newer locallibrary wrote it; My Tag edits made with their own command, or as
 //! edits, and a replay after a new export makes them again together with the playlist edits
-//! recorded around them, under one backup.
+//! recorded around them, under one undo copy.
 
 use crate::common;
 
@@ -13,7 +13,7 @@ use locallibrary::device::Device;
 use locallibrary::edit::{self, Edit, EditOptions};
 use locallibrary::progress::Ctx;
 use locallibrary::tags::{self, TagChange};
-use locallibrary::{backup, paths};
+use locallibrary::{paths, undo_copy};
 
 #[hegel::test(test_cases = 40)]
 fn prop_the_journal_reads_back_in_every_format_it_has_had(tc: TestCase) {
@@ -72,7 +72,7 @@ fn draw_tag(tc: &TestCase, files: &[String]) -> TagChange {
 }
 
 #[hegel::test(test_cases = 8)]
-fn prop_a_replay_makes_my_tag_and_playlist_edits_again_under_one_backup(tc: TestCase) {
+fn prop_a_replay_makes_my_tag_and_playlist_edits_again_under_one_undo_copy(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = common::demo_drive(dir.path(), "Main");
     if tc.draw(gs::booleans()) {
@@ -124,14 +124,14 @@ fn prop_a_replay_makes_my_tag_and_playlist_edits_again_under_one_backup(tc: Test
     for (key, bytes) in &exported {
         fs::write(root.join(key), bytes).unwrap();
     }
-    let backups = backup::list(&d).unwrap().len();
+    let undo_copies = undo_copy::list(&d).unwrap().len();
     let mut d = Device::open_export(&root).unwrap();
     let edits = edit::journal::edits(&d).unwrap();
     let plan = edit::plan(&d, &edits, &EditOptions { lenient: true, no_journal: true }, &Ctx::silent()).unwrap();
     edit::apply(&plan, &mut d, &Ctx::silent()).unwrap();
     let d = Device::open_export(&root).unwrap();
     assert_eq!(state(&d), edited);
-    assert_eq!(backup::list(&d).unwrap().len(), backups + 1, "one backup for the replay");
+    assert_eq!(undo_copy::list(&d).unwrap().len(), undo_copies + 1, "one undo copy for the replay");
     assert_eq!(edit::journal::list(&d).unwrap().len(), journal, "a replay isn't recorded again");
 
     // Made as an edit, a My Tag edit is planned and recorded as given.

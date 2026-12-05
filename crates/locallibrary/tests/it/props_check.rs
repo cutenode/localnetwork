@@ -13,15 +13,15 @@ use locallibrary::check::{self, CheckOptions, CheckReport, Level};
 use locallibrary::device::{Device, LineageOp};
 use locallibrary::equipment::{self, Codec, MODELS};
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions};
+use locallibrary::vault::Vault;
 use locallibrary::{Library, paths};
 use rekordbox_pdb::PdbEditor;
 
 /// Every check, in the order the report gives a drive's items.
 const ORDER: &[&str] = &[
     "export",
-    "same_library",
+    "same_export",
     "databases",
     "files",
     "audio",
@@ -46,7 +46,7 @@ fn files_of(lib: &Library, ids: &FxHashSet<u32>) -> usize {
 #[hegel::test(test_cases = 8)]
 fn prop_the_check_names_exactly_the_faults_put_in(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let (a, _) = drawn::drive(&tc, dir.path(), "A");
     // Two more tracks in drawn formats, for the players to take or not.
     for n in 5..7 {
@@ -59,7 +59,7 @@ fn prop_the_check_names_exactly_the_faults_put_in(tc: TestCase) {
     }
     let pulled = tc.draw(gs::booleans());
     if pulled {
-        sync::pull(&store, &mut Device::open_export(&a).unwrap(), &PullOptions::default(), &Ctx::silent()).unwrap();
+        sync::pull(&vault, &mut Device::open_export(&a).unwrap(), &PullOptions::default(), &Ctx::silent()).unwrap();
     }
 
     // Faults: audio and analysis files taken away, OneLibrary left behind by an export.pdb edit.
@@ -109,7 +109,7 @@ fn prop_the_check_names_exactly_the_faults_put_in(tc: TestCase) {
     }
     let before: Vec<common::Files> = devices.iter().map(|d| common::drive_files(d.root())).collect();
     let opts = CheckOptions { players: given.clone(), audio };
-    let r = check::check(&devices, Some(&store), &opts, &Ctx::silent()).unwrap();
+    let r = check::check(&devices, Some(&vault), &opts, &Ctx::silent()).unwrap();
 
     // The tallies and the order.
     let names: Vec<String> = devices.iter().map(|d| d.name()).collect();
@@ -147,7 +147,7 @@ fn prop_the_check_names_exactly_the_faults_put_in(tc: TestCase) {
         let expect = if interrupted && name == names[0] { Level::Problem } else { Level::Info };
         assert_eq!(pending.iter().map(|(l, _)| *l).collect::<Vec<_>>(), [expect]);
 
-        // History lists are safe only once they're in the store.
+        // History lists are safe only once they're in the vault.
         let history = items(&r, &name, "history");
         let lists = !lib.history.is_empty();
         assert_eq!(history.len(), 1);
@@ -192,7 +192,7 @@ fn prop_the_check_names_exactly_the_faults_put_in(tc: TestCase) {
     }
 
     if copied {
-        let same = items(&r, "B", "same_library");
+        let same = items(&r, "B", "same_export");
         assert_eq!(same.len(), 1);
         assert_eq!(same[0].0 == Level::Info, !moved_on, "{same:?}");
     }
@@ -201,7 +201,7 @@ fn prop_the_check_names_exactly_the_faults_put_in(tc: TestCase) {
     for (d, files) in devices.iter().zip(&before) {
         assert!(common::changed_files(files, &common::drive_files(d.root())).is_empty());
     }
-    let again = check::check(&devices, Some(&store), &opts, &Ctx::silent()).unwrap();
+    let again = check::check(&devices, Some(&vault), &opts, &Ctx::silent()).unwrap();
     let flat = |r: &CheckReport| -> Vec<(String, String, Level, String)> {
         r.items.iter().map(|i| (i.drive.clone(), i.check.clone(), i.level, i.message.clone())).collect()
     };
@@ -227,7 +227,7 @@ fn prop_a_drive_without_an_export_is_one_problem(tc: TestCase) {
     assert!(r.unloadable.is_empty() && r.audio.is_empty());
 }
 
-/// Without models given, each drive is checked against those remembered for its library, else
+/// Without models given, each drive is checked against those remembered for its export, else
 /// the default ones; a drive packed from the first is up to date until the first changes.
 #[hegel::test(test_cases = 5)]
 fn prop_remembered_players_and_packs_are_checked_against(tc: TestCase) {
@@ -235,20 +235,20 @@ fn prop_remembered_players_and_packs_are_checked_against(tc: TestCase) {
     use locallibrary::equipment::Remembered;
     use locallibrary::pack::{self, PackOptions};
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let (a, lib) = drawn::drive(&tc, dir.path(), "A");
     let mut da = Device::open_export(&a).unwrap();
     da.adopt(Some("A")).unwrap();
-    sync::pull(&store, &mut da, &PullOptions::default(), &Ctx::silent()).unwrap();
-    let library = Device::open(&a).unwrap().state().unwrap().library_id.unwrap();
+    sync::pull(&vault, &mut da, &PullOptions::default(), &Ctx::silent()).unwrap();
+    let library = Device::open(&a).unwrap().state().unwrap().export_id.unwrap();
     let names: Vec<String> = MODELS.iter().map(|m| m.name.to_string()).collect();
     let own: Vec<String> = drawn::some(&tc, &names).into_iter().take(2).collect();
     let default: Vec<String> = drawn::some(&tc, &names).into_iter().take(2).collect();
     let mut remembered = Remembered { default: default.clone(), ..Default::default() };
     if !own.is_empty() {
-        remembered.libraries.insert(library, own.clone());
+        remembered.exports.insert(library, own.clone());
     }
-    store.save_player_models(&remembered).unwrap();
+    vault.save_player_models(&remembered).unwrap();
 
     // B: packed from A's playlist "Packed", which may then change.
     common::apply(
@@ -265,23 +265,23 @@ fn prop_remembered_players_and_packs_are_checked_against(tc: TestCase) {
     let (src, mut club) = (Device::open_export(&a).unwrap(), Device::open(&b).unwrap());
     let opts = PackOptions { playlists: vec!["Packed".into()], ..Default::default() };
     let plan = pack::plan(&src, &club, &opts, &Ctx::silent()).unwrap();
-    pack::apply(&plan, &src, &mut club, Some(&store), &Ctx::silent()).unwrap();
+    pack::apply(&plan, &src, &mut club, Some(&vault), &Ctx::silent()).unwrap();
     let moved_on = tc.draw(gs::booleans());
     if moved_on {
         common::export_new_track(&a, "Moved", "On");
     }
 
     let devices = vec![Device::open_export(&a).unwrap(), Device::open_export(&b).unwrap()];
-    let r = check::check(&devices, Some(&store), &CheckOptions::default(), &Ctx::silent()).unwrap();
+    let r = check::check(&devices, Some(&vault), &CheckOptions::default(), &Ctx::silent()).unwrap();
     let p = &r.players[0];
     let (want, from) = match (own.is_empty(), default.is_empty()) {
-        (false, _) => (own.clone(), PlayersFrom::Library),
+        (false, _) => (own.clone(), PlayersFrom::Export),
         (true, false) => (default.clone(), PlayersFrom::Default),
         (true, true) => (Vec::new(), PlayersFrom::None),
     };
     assert_eq!((&p.models, p.from), (&want, from));
-    assert_eq!(p.library.is_some(), from == PlayersFrom::Library);
-    let packed = items(&r, &r.drives[1], "same_library");
+    assert_eq!(p.export.is_some(), from == PlayersFrom::Export);
+    let packed = items(&r, &r.drives[1], "same_export");
     assert_eq!(packed.len(), 1);
     let (level, message) = packed[0];
     assert!(message.contains("packed from"), "{message}");

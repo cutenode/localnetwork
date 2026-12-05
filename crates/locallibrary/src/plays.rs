@@ -1,11 +1,11 @@
-//! What was played: the history lists players record on a drive, every history list the store
+//! What was played: the history lists players record on a drive, every history list the vault
 //! has ever archived, and play statistics.
 //!
 //! Players record one history list per session (`HISTORY 001`, `HISTORY 002`...) in the database
 //! they read: `export.pdb`, or OneLibrary on the CDJ-3000X, OPUS-QUAD, XDJ-AZ and the like. rekordbox
 //! imports them on its next sync and deletes them from the drive, but each `locallibrary pull`
 //! stores the drive's databases, so every list a pulled drive ever held can be read back from the
-//! store's snapshots ([`archive`]).
+//! vault's snapshots ([`archive`]).
 //!
 //! A list recorded on several drives or kept across several snapshots is the same list when its
 //! name and its sequence of tracks (by file path) are the same.
@@ -24,7 +24,7 @@ use crate::hash::Hash;
 use crate::model::{Library, Playlist, Track, TrackRef};
 use crate::paths::{self, file_key};
 use crate::progress::{Ctx, Event, Phase};
-use crate::store::{Snapshot, SnapshotInfo, SnapshotSource, Store};
+use crate::vault::{Snapshot, SnapshotInfo, SnapshotSource, Vault};
 
 /// One history list: the tracks a player played during one session, in order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -189,7 +189,7 @@ pub struct Sighting {
     pub snapshot: Hash,
     pub short_id: String,
     pub created: DateTime<Utc>,
-    pub library: String,
+    pub export: String,
     /// The drive the snapshot was pulled from.
     pub drive: Option<String>,
 }
@@ -218,7 +218,7 @@ pub struct HistoryArchive {
     /// When each drive's newest snapshot that was read was taken.
     #[serde(skip)]
     pulled: FxHashMap<DriveKey, DateTime<Utc>>,
-    /// Sets of databases whose lists came from the store's cache, of those read.
+    /// Sets of databases whose lists came from the vault's cache, of those read.
     #[serde(skip)]
     pub cached: (usize, usize),
 }
@@ -236,7 +236,7 @@ impl HistoryArchive {
     }
 }
 
-/// The history lists of a snapshot's databases, in `<store>/cache/histories`, by the databases'
+/// The history lists of a snapshot's databases, in `<vault>/cache/histories`, by the databases'
 /// hashes: a snapshot's files never change, so these never go stale.
 pub(crate) struct Histories;
 
@@ -277,20 +277,20 @@ impl DriveKey {
     }
 }
 
-/// Every history list in the store's snapshots (of one library, or all of them), each once, in
+/// Every history list in the vault's snapshots (of one export, or all of them), each once, in
 /// the order they were first seen.
-pub fn archive(store: &Store, library: Option<Uuid>, ctx: &Ctx<'_>) -> Result<HistoryArchive> {
-    archive_of(store, |l| library.is_none_or(|x| x == l), ctx)
+pub fn archive(vault: &Vault, library: Option<Uuid>, ctx: &Ctx<'_>) -> Result<HistoryArchive> {
+    archive_of(vault, |l| library.is_none_or(|x| x == l), ctx)
 }
 
-/// [`archive`] of the snapshots of the libraries `library` takes.
-pub(crate) fn archive_of(store: &Store, library: impl Fn(Uuid) -> bool, ctx: &Ctx<'_>) -> Result<HistoryArchive> {
-    let names: FxHashMap<Uuid, String> = store.libraries()?.into_iter().map(|l| (l.id, l.name)).collect();
+/// [`archive`] of the snapshots of the exports `library` takes.
+pub(crate) fn archive_of(vault: &Vault, library: impl Fn(Uuid) -> bool, ctx: &Ctx<'_>) -> Result<HistoryArchive> {
+    let names: FxHashMap<Uuid, String> = vault.exports()?.into_iter().map(|l| (l.id, l.name)).collect();
     // Which snapshots, without their file lists; each one's files are read in turn below.
     let mut snapshots: Vec<SnapshotInfo> = Vec::new();
-    for id in store.snapshot_ids()? {
-        let s = store.load_info(&id)?;
-        if library(s.library_id) {
+    for id in vault.snapshot_ids()? {
+        let s = vault.load_info(&id)?;
+        if library(s.export_id) {
             snapshots.push(s);
         }
     }
@@ -307,12 +307,12 @@ pub(crate) fn archive_of(store: &Store, library: impl Fn(Uuid) -> bool, ctx: &Ct
     // Snapshots of one state share their database files; read each set once, and keep what's in
     // them for next time.
     let mut cache: FxHashMap<Vec<Option<Hash>>, Vec<HistoryList>> = FxHashMap::default();
-    let kept = Cache::<Histories>::in_store(store);
+    let kept = Cache::<Histories>::in_vault(vault);
     ctx.phase_start(Phase::Scan, snapshots.len() as u64, 0);
     for info in &snapshots {
         ctx.check()?;
         ctx.emit(Event::Item { phase: Phase::Scan, path: info.short_id.clone(), bytes: 0 });
-        let s = store.load_snapshot(&info.id)?;
+        let s = vault.load_snapshot(&info.id)?;
         let databases: Vec<Option<Hash>> = [paths::EXPORT_PDB, paths::LIBRARY_PLUS_DB, paths::LIBRARY_PLUS_WAL]
             .iter()
             .map(|k| s.files.iter().find(|f| f.path == *k).and_then(|f| f.hash))
@@ -327,7 +327,7 @@ pub(crate) fn archive_of(store: &Store, library: impl Fn(Uuid) -> bool, ctx: &Ct
                     out.cached.0 += 1;
                     lists
                 }
-                None => match Databases::from_snapshot(store, &s) {
+                None => match Databases::from_snapshot(vault, &s) {
                     Ok(dbs) => {
                         let lists = histories(&dbs);
                         if let Err(e) = kept.put(&key, &lists) {
@@ -359,7 +359,7 @@ pub(crate) fn archive_of(store: &Store, library: impl Fn(Uuid) -> bool, ctx: &Ct
                             snapshot: s.id,
                             short_id: s.id.short(),
                             created: s.created,
-                            library: names.get(&s.library_id).cloned().unwrap_or_else(|| s.library_id.to_string()),
+                            export: names.get(&s.export_id).cloned().unwrap_or_else(|| s.export_id.to_string()),
                             drive: s.source.as_ref().map(|src| src.drive_name.clone()),
                         },
                         recorded_after,

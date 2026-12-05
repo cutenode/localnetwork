@@ -1,6 +1,6 @@
 //! Plugins' exporters (`export/write`): planned with a dry run, which says which files the export
 //! writes, so overwriting any is confirmed first; applied by the plugin writing them. An exporter
-//! writes out a drive's library, a set or a mix, or several of them, as its manifest's `source`
+//! writes out a drive's export, a set or a mix, or several of them, as its manifest's `source`
 //! says: the host checks the request names one it lists (and only one), and finds it.
 
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ use crate::error::IoContext;
 use crate::op::{Operation, Planned, Probe, Touched};
 use crate::progress::Ctx;
 use crate::sets::SetBook;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, fsutil};
 
 /// An export a plugin will write.
@@ -77,11 +77,11 @@ pub(super) fn size_said(slot: &Slot, files: &[ExportFile]) -> Result<String> {
 impl Plugins {
     /// Plans an export with one of a plugin's exporters, of what `source` names, when the
     /// exporter's `source` lists it: the set `source.set` names (as `sets show` finds one, the
-    /// plugin told its id), else the mix kept in `store` as `source.mix`, each with the drive its
+    /// plugin told its id), else the mix kept in `vault` as `source.mix`, each with the drive its
     /// tracks are on when it names one, else the drive `source.drive` names (by id, name or path;
     /// the plugin is told where it's mounted, whatever `source.root` says). To
     /// `output` (absolute), with `options` (checked against the exporter's schema; `null` is
-    /// none), never on a drive or in the store. The plugin says which files it would write,
+    /// none), never on a drive or in the vault. The plugin says which files it would write,
     /// writing none: the plan (operation `<plugin>.export.<exporter>`) is destructive when it
     /// would overwrite any, and stale once one of them changes. Applying it fails when the plugin
     /// writes other files than it said.
@@ -93,7 +93,7 @@ impl Plugins {
         source: ExportSource,
         output: &Path,
         options: Value,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
     ) -> Result<Planned<PluginExport>> {
         let slot = self.slot(plugin)?;
@@ -104,18 +104,18 @@ impl Plugins {
                 output.display()
             )));
         }
-        outside_drives(output, store)?;
-        let source = of(declared, source, store)?;
+        outside_drives(output, vault)?;
+        let source = of(declared, source, vault)?;
         let drive = Some(source.drive.clone()).filter(|d| !d.is_empty());
         let (context, device, _given) =
-            slot.context(Context { drive, set: source.set.clone(), ..Context::default() }, store)?;
+            slot.context(Context { drive, set: source.set.clone(), ..Context::default() }, vault)?;
         let options = super::fitting_options("format", declared.options.as_ref(), options, &context)?;
         let root = device.map(|d| d.root().to_path_buf()).unwrap_or_default();
         let given = context.drive.clone().map(|name| (name, root.clone()));
         let source = ExportSource { drive: context.drive.clone().unwrap_or_default(), root, ..source };
         let mut write =
             WriteExport { exporter: exporter.into(), source, output: output.into(), options, dry_run: true, context };
-        let Exported { files, counts, notes, warnings } = slot.call(method::WRITE_EXPORT, &write, store, ctx)?;
+        let Exported { files, counts, notes, warnings } = slot.call(method::WRITE_EXPORT, &write, vault, ctx)?;
         write.dry_run = false;
         // Checked again before it's written: the files in the folder the output is in (an output
         // that's a folder of its own may not be there yet).
@@ -159,21 +159,21 @@ impl Plugins {
     }
 }
 
-/// `source` as `exporter` writes it out: the set it names (by its id, found in `store`), else the
-/// mix kept there it names, else the drive's library; refused when the exporter doesn't list that
+/// `source` as `exporter` writes it out: the set it names (by its id, found in `vault`), else the
+/// mix kept there it names, else the drive's export; refused when the exporter doesn't list that
 /// source, or the request names more than it is.
-fn of(exporter: &Exporter, mut source: ExportSource, store: Option<&Store>) -> Result<ExportSource> {
+fn of(exporter: &Exporter, mut source: ExportSource, vault: Option<&Vault>) -> Result<ExportSource> {
     let writes = |name: fn(ExportFrom) -> String| either(exporter.sources().iter().map(|s| name(*s)));
     let named = || {
         let what =
-            writes(|s| if s == ExportFrom::Drive { "a drive's library".into() } else { format!("a {}", s.name()) });
+            writes(|s| if s == ExportFrom::Drive { "a drive's export".into() } else { format!("a {}", s.name()) });
         Error::invalid(format!("{} writes out {what}: say which", exporter.title))
     };
     let not = |what: &str| {
         Error::invalid(format!("{} writes out {}, not {what}", exporter.title, writes(|s| format!("a {}", s.name()))))
     };
     let lists = !source.playlists.is_empty() || !source.history.is_empty();
-    let store = || store.ok_or_else(|| Error::invalid("sets and mixes are kept in the store, and there's none"));
+    let vault = || vault.ok_or_else(|| Error::invalid("sets and mixes are kept in the vault, and there's none"));
     let from = match (&source.set, &source.mix) {
         (Some(_), _) => ExportFrom::Set,
         (None, Some(_)) => ExportFrom::Mix,
@@ -188,9 +188,9 @@ fn of(exporter: &Exporter, mut source: ExportSource, store: Option<&Store>) -> R
         _ if lists => return Err(not("a drive's playlists")),
         (Some(_), Some(_)) if !exporter.takes(ExportFrom::Mix) => return Err(not("a mix")),
         (Some(_), Some(_)) => return Err(Error::invalid("name a set or a mix to write out, not both")),
-        (Some(set), None) => source.set = Some(SetBook::load(store()?)?.find(set)?.id.clone()),
+        (Some(set), None) => source.set = Some(SetBook::load(vault()?)?.find(set)?.id.clone()),
         (None, Some(mix)) => {
-            crate::mix::report::load(store()?.root(), mix)?;
+            crate::mix::report::load(vault()?.root(), mix)?;
         }
     }
     Ok(source)
@@ -216,12 +216,12 @@ fn key(dir: &Path, file: &Path) -> Option<String> {
     }
 }
 
-/// Refuses `output` (absolute) on a drive mounted here or in the store: plugins never write
+/// Refuses `output` (absolute) on a drive mounted here or in the vault: plugins never write
 /// to either.
-fn outside_drives(output: &Path, store: Option<&Store>) -> Result<()> {
+fn outside_drives(output: &Path, vault: Option<&Vault>) -> Result<()> {
     let output = fsutil::resolved(output);
     let drives = api::list_drives(&api::ListDrives { all: true }).into_iter().map(|d| (d.root, "the drive at"));
-    let stores = store.cloned().into_iter().chain(api::registry()).map(|s| (s.root().to_path_buf(), "the store at"));
+    let stores = vault.cloned().into_iter().chain(api::registry()).map(|s| (s.root().to_path_buf(), "the vault at"));
     match drives.chain(stores).find(|(root, _)| output.starts_with(fsutil::resolved(root))) {
         Some((root, what)) => Err(Error::invalid(format!(
             "a plugin's export isn't written to {what} {}: choose a folder on this computer",
@@ -237,14 +237,14 @@ impl Operation for PluginExport {
 
     /// Has the plugin write the files it said it would, refusing (once written) any other. The
     /// folder the output is in is made first, as locallibrary's own exports make it.
-    fn apply(planned: &Planned<Self>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<Exported> {
+    fn apply(planned: &Planned<Self>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<Exported> {
         let e = &planned.plan;
-        outside_drives(&e.output, store)?;
+        outside_drives(&e.output, vault)?;
         let dir = e.output.parent().unwrap_or(&e.output);
         std::fs::create_dir_all(dir).at(dir)?;
         let slot = e.slot.upgrade().ok_or_else(|| Error::stale(format!("the {} plugin", e.plugin), "stopped"))?;
         let _given = slot.give(e.given.clone());
-        let written: Exported = slot.call(method::WRITE_EXPORT, &e.write, store, ctx)?;
+        let written: Exported = slot.call(method::WRITE_EXPORT, &e.write, vault, ctx)?;
         // By path: a file's size is known exactly only once it's written.
         let said: Vec<&Path> = e.files.iter().map(|f| f.file.path.as_path()).collect();
         let wrote: Vec<&Path> = written.files.iter().map(|f| f.path.as_path()).collect();

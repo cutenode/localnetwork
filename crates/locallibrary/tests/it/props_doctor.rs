@@ -14,7 +14,7 @@ use locallibrary::device::Device;
 use locallibrary::doctor::{self, DoctorOptions, DuplicateReason, Problem};
 use locallibrary::paths;
 use locallibrary::progress::Ctx;
-use locallibrary::{backup, pdb};
+use locallibrary::{pdb, undo_copy};
 use rekordbox_pdb::NewTrack;
 
 fn folded(keys: impl IntoIterator<Item = String>) -> BTreeSet<String> {
@@ -142,9 +142,9 @@ fn prop_the_doctor_finds_exactly_what_was_broken(tc: TestCase) {
     assert_eq!(gone.difference(&databases).cloned().collect::<BTreeSet<_>>(), found);
     let again = doctor::run(&d, &DoctorOptions::default(), &Ctx::silent()).unwrap();
     assert!(again.orphans.unwrap().is_empty());
-    if let Some(id) = done.backup {
+    if let Some(id) = done.undo_copy {
         // Forced: the audio taken away above makes it look like the library was replaced.
-        backup::restore(&mut d, Some(&id), true).unwrap();
+        undo_copy::restore(&mut d, Some(&id), true).unwrap();
         assert!(common::changed_files(&before, &common::drive_files(&root)).is_empty());
     }
 }

@@ -16,7 +16,7 @@ use locallibrary::profile::{
 };
 use locallibrary::progress::Ctx;
 
-use crate::open_store;
+use crate::open_vault;
 use crate::output::{BLOCKS, Output, bar, dim, fit, heading, ok, opt_pct, pct, plural, thousands, warn};
 
 #[derive(Args)]
@@ -32,14 +32,14 @@ pub struct ProfileArgs {
 
 #[derive(Args, Clone)]
 pub struct SourceArgs {
-    /// Drives to read [default: the mounted rekordbox drives the store knows, or all of them]
+    /// Drives to read [default: the mounted rekordbox drives the vault knows, or all of them]
     drives: Vec<String>,
-    /// Leave out the store (your sets, the history lists it archived, and its libraries)
+    /// Leave out the vault (your sets, the history lists it archived, and its exports)
     #[arg(long)]
-    no_store: bool,
-    /// Only this store library (repeatable) [default: the named drives' libraries, or all]
-    #[arg(long = "library", short = 'l', value_name = "LIBRARY")]
-    libraries: Vec<String>,
+    no_vault: bool,
+    /// Only this vault export (repeatable) [default: the named drives' exports, or all]
+    #[arg(long = "export", short = 'e', value_name = "EXPORT")]
+    exports: Vec<String>,
     /// Only sets played from this date: 2026, 2026-09 or 2026-09-30
     #[arg(long, value_name = "DATE")]
     since: Option<String>,
@@ -56,7 +56,7 @@ pub struct SourceArgs {
     #[arg(long)]
     no_analysis: bool,
     /// Leave out rekordbox's collection on this computer (master.db), read when no drive or
-    /// library is named
+    /// export is named
     #[arg(long)]
     no_collection: bool,
 }
@@ -65,8 +65,8 @@ impl SourceArgs {
     fn request(&self) -> ProfileRequest {
         ProfileRequest {
             drives: self.drives.clone(),
-            no_store: self.no_store,
-            libraries: self.libraries.clone(),
+            no_vault: self.no_vault,
+            exports: self.exports.clone(),
             since: self.since.clone(),
             until: self.until.clone(),
             min_set_tracks: Some(self.min_tracks),
@@ -226,17 +226,17 @@ fn parse_section(s: &str) -> Result<Section, String> {
     })
 }
 
-pub fn run(args: ProfileArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run(args: ProfileArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let command = args.command.unwrap_or(ProfileCommand::Show { source: args.source, view: args.view });
     match command {
         ProfileCommand::Show { source, view } => {
-            let store = crate::diff_cmd::existing_store(store_path)?;
-            let v = api::profile(store.as_ref(), &source.request(), ctx)?;
+            let vault = crate::diff_cmd::existing_vault(vault_path)?;
+            let v = api::profile(vault.as_ref(), &source.request(), ctx)?;
             out.emit_paged(&v, |v| render(v, &view));
         }
         ProfileCommand::Export { source, output, replace } => {
-            let store = crate::diff_cmd::existing_store(store_path)?;
-            let doc = api::profile_document(store.as_ref(), &source.request(), ctx)?;
+            let vault = crate::diff_cmd::existing_vault(vault_path)?;
+            let doc = api::profile_document(vault.as_ref(), &source.request(), ctx)?;
             match output {
                 Some(path) => {
                     let mut text = serde_json::to_string_pretty(&doc)?;
@@ -251,10 +251,10 @@ pub fn run(args: ProfileArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
         }
         #[cfg(feature = "account")]
         ProfileCommand::Publish { source, dry_run, browser } => {
-            return crate::publish_cmd::profile_publish(store_path, &source.request(), dry_run, browser, out, ctx);
+            return crate::publish_cmd::profile_publish(vault_path, &source.request(), dry_run, browser, out, ctx);
         }
         ProfileCommand::Sections => {
-            let on = crate::diff_cmd::read_or_empty(store_path, ProfilePrefs::load)?.published();
+            let on = crate::diff_cmd::read_or_empty(vault_path, ProfilePrefs::load)?.published();
             let rows: Vec<_> = Section::ALL
                 .iter()
                 .map(|s| {
@@ -278,39 +278,39 @@ pub fn run(args: ProfileArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             });
         }
         ProfileCommand::Include { sections } => {
-            update(store_path, PrefsUpdate { include: sections, ..Default::default() }, out, "sections updated")?
+            update(vault_path, PrefsUpdate { include: sections, ..Default::default() }, out, "sections updated")?
         }
         ProfileCommand::Exclude { sections } => {
-            update(store_path, PrefsUpdate { exclude: sections, ..Default::default() }, out, "sections updated")?
+            update(vault_path, PrefsUpdate { exclude: sections, ..Default::default() }, out, "sections updated")?
         }
         ProfileCommand::DefaultSections => update(
-            store_path,
+            vault_path,
             PrefsUpdate { default_sections: true, ..Default::default() },
             out,
             "back to the default sections",
         )?,
         ProfileCommand::Pin { query, exact, source } => {
-            let name = if exact { query } else { find_played(store_path, &source, &query, ctx)? };
+            let name = if exact { query } else { find_played(vault_path, &source, &query, ctx)? };
             let msg = format!("pinned {name}");
-            update(store_path, PrefsUpdate { pin: vec![name], ..Default::default() }, out, &msg)?;
+            update(vault_path, PrefsUpdate { pin: vec![name], ..Default::default() }, out, &msg)?;
         }
         ProfileCommand::Unpin { query } => {
-            let pinned = crate::diff_cmd::read_or_empty(store_path, ProfilePrefs::load)?.pinned;
+            let pinned = crate::diff_cmd::read_or_empty(vault_path, ProfilePrefs::load)?.pinned;
             let name = find_entry(&pinned, &query, "pinned")?;
             let msg = format!("unpinned {name}");
-            update(store_path, PrefsUpdate { unpin: vec![name], ..Default::default() }, out, &msg)?;
+            update(vault_path, PrefsUpdate { unpin: vec![name], ..Default::default() }, out, &msg)?;
         }
         ProfileCommand::Hide { query, artist: true, .. } => {
             let msg = format!("{query} won't be named");
-            update(store_path, PrefsUpdate { hide_artist: vec![query], ..Default::default() }, out, &msg)?;
+            update(vault_path, PrefsUpdate { hide_artist: vec![query], ..Default::default() }, out, &msg)?;
         }
         ProfileCommand::Hide { query, exact, source, .. } => {
-            let name = if exact { query } else { find_played(store_path, &source, &query, ctx)? };
+            let name = if exact { query } else { find_played(vault_path, &source, &query, ctx)? };
             let msg = format!("{name} won't be named (it still counts in the numbers)");
-            update(store_path, PrefsUpdate { hide: vec![name], ..Default::default() }, out, &msg)?;
+            update(vault_path, PrefsUpdate { hide: vec![name], ..Default::default() }, out, &msg)?;
         }
         ProfileCommand::Unhide { query, artist } => {
-            let prefs = crate::diff_cmd::read_or_empty(store_path, ProfilePrefs::load)?;
+            let prefs = crate::diff_cmd::read_or_empty(vault_path, ProfilePrefs::load)?;
             let u = if artist {
                 PrefsUpdate {
                     unhide_artist: vec![find_entry(&prefs.hidden_artists, &query, "hidden")?],
@@ -319,15 +319,15 @@ pub fn run(args: ProfileArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             } else {
                 PrefsUpdate { unhide: vec![find_entry(&prefs.hidden, &query, "hidden")?], ..Default::default() }
             };
-            update(store_path, u, out, "updated")?;
+            update(vault_path, u, out, "updated")?;
         }
         ProfileCommand::Alias { from, to: Some(to) } => {
             let msg = format!("{from:?} shows as {to:?}");
-            update(store_path, PrefsUpdate { alias: [(from, to)].into(), ..Default::default() }, out, &msg)?;
+            update(vault_path, PrefsUpdate { alias: [(from, to)].into(), ..Default::default() }, out, &msg)?;
         }
         ProfileCommand::Alias { from, to: None } => {
             let msg = format!("forgot the alias for {from:?}");
-            update(store_path, PrefsUpdate { unalias: vec![from], ..Default::default() }, out, &msg)?;
+            update(vault_path, PrefsUpdate { unalias: vec![from], ..Default::default() }, out, &msg)?;
         }
         ProfileCommand::Collab { credit, how } => {
             let (u, msg) = match how {
@@ -344,7 +344,7 @@ pub fn run(args: ProfileArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
                     (PrefsUpdate { unsplit: vec![credit], ..Default::default() }, msg)
                 }
             };
-            update(store_path, u, out, &msg)?;
+            update(vault_path, u, out, &msg)?;
         }
         ProfileCommand::Headline { text } => {
             let msg = if text.as_deref().is_some_and(|t| !t.trim().is_empty()) {
@@ -353,20 +353,20 @@ pub fn run(args: ProfileArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
                 "back to the generated headline"
             };
             update(
-                store_path,
+                vault_path,
                 PrefsUpdate { headline: Some(text.unwrap_or_default()), ..Default::default() },
                 out,
                 msg,
             )?;
         }
         ProfileCommand::Precision { precision } => update(
-            store_path,
+            vault_path,
             PrefsUpdate { precision: Some(precision.into()), ..Default::default() },
             out,
             "precision set",
         )?,
         ProfileCommand::Prefs => {
-            let prefs = crate::diff_cmd::read_or_empty(store_path, ProfilePrefs::load)?;
+            let prefs = crate::diff_cmd::read_or_empty(vault_path, ProfilePrefs::load)?;
             out.emit(&prefs, render_prefs);
         }
         ProfileCommand::Reset => {
@@ -375,16 +375,16 @@ pub fn run(args: ProfileArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             {
                 return Ok(out.not_applied(&serde_json::Value::Null, o));
             }
-            update(store_path, PrefsUpdate { reset: true, ..Default::default() }, out, "profile choices reset")?;
+            update(vault_path, PrefsUpdate { reset: true, ..Default::default() }, out, "profile choices reset")?;
         }
     }
     Ok(ExitCode::SUCCESS)
 }
 
-fn update(store_path: &Option<PathBuf>, u: PrefsUpdate, out: Output, done: &str) -> Result<()> {
-    let store = open_store(store_path)?;
+fn update(vault_path: &Option<PathBuf>, u: PrefsUpdate, out: Output, done: &str) -> Result<()> {
+    let vault = open_vault(vault_path)?;
     let sections_changed = u.reset || u.default_sections || !u.include.is_empty() || !u.exclude.is_empty();
-    let prefs = api::profile_prefs_update(&store, &u)?;
+    let prefs = api::profile_prefs_update(&vault, &u)?;
     out.done(&prefs, |p| {
         ok(done);
         if sections_changed {
@@ -396,12 +396,12 @@ fn update(store_path: &Option<PathBuf>, u: PrefsUpdate, out: Output, done: &str)
 }
 
 /// The "Artist - Title" of the one played track `query` names.
-fn find_played(store_path: &Option<PathBuf>, source: &SourceArgs, query: &str, ctx: &Ctx<'_>) -> Result<String> {
-    let store = crate::diff_cmd::existing_store(store_path)?;
+fn find_played(vault_path: &Option<PathBuf>, source: &SourceArgs, query: &str, ctx: &Ctx<'_>) -> Result<String> {
+    let vault = crate::diff_cmd::existing_vault(vault_path)?;
     // Names are all that's needed: skip the analysis files.
     let req = ProfileRequest { no_analysis: true, ..source.request() };
-    let prefs = store.as_ref().map(ProfilePrefs::load).transpose()?.unwrap_or_default();
-    let report = api::profile_report(store.as_ref(), &req, &prefs, ctx)?;
+    let prefs = vault.as_ref().map(ProfilePrefs::load).transpose()?.unwrap_or_default();
+    let report = api::profile_report(vault.as_ref(), &req, &prefs, ctx)?;
     pick(&report.signature.played, query)
 }
 

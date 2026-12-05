@@ -1,6 +1,6 @@
 //! Packs that can't be made as asked: onto the source itself, with nothing chosen for a drive never
 //! packed, from a source whose OneLibrary can't be read (the pack would lose it), without the
-//! room, or over a pack a player wrote to with no store to keep what it wrote. A source track whose
+//! room, or over a pack a player wrote to with no vault to keep what it wrote. A source track whose
 //! audio is gone is packed with a warning, and artwork comes with the tracks.
 
 use crate::common::{self, media};
@@ -67,7 +67,7 @@ fn prop_packs_that_cant_be_made_as_asked_are_refused_or_said(tc: TestCase) {
     assert!(art.is_some_and(|a| paths::to_fs(club.root(), &paths::key(&a)).is_file()), "the artwork comes along");
 
     // A player writes to the pack (its database, behind locallibrary's back): packing again would
-    // replace that, which needs the store to keep it first.
+    // replace that, which needs the vault to keep it first.
     let pdb = club.root().join(paths::EXPORT_PDB);
     let mut bytes = fs::read(&pdb).unwrap();
     bytes.extend([0; 4096]);

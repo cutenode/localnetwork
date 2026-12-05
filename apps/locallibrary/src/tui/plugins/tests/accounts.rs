@@ -1,5 +1,5 @@
 //! Accounts in the player: signing in to an account of a type (in the browser, or with keys in a
-//! form) and out of one the store keeps, and giving a plugin access to one, from the palette, in
+//! form) and out of one the vault keeps, and giving a plugin access to one, from the palette, in
 //! the background.
 
 use std::time::{Duration, Instant};
@@ -16,39 +16,39 @@ use super::super::super::edits::{Confirm, Modal};
 use super::super::super::ui::screen;
 use super::{entry, picker};
 
-/// The store at `app`'s keeping the mock accounts `subjects` (signed in through mock-accounts,
+/// The vault at `app`'s keeping the mock accounts `subjects` (signed in through mock-accounts,
 /// named `<subject>@mock.example`), as a sign-in leaves them, without their tokens.
 fn kept(app: &App, subjects: &[&str]) {
-    locallibrary::Store::open_or_init(&app.store_root).unwrap();
+    locallibrary::Vault::open_or_init(&app.vault_root).unwrap();
     let account = |s: &&str| {
         let name = format!("{s}@mock.example");
         serde_json::json!({ "type": "mock", "plugin": "mock-accounts", "subject": s, "name": name, "scopes": ["read"], "refreshes": true })
     };
     let book = serde_json::json!({ "accounts": subjects.iter().map(account).collect::<Vec<_>>(), "accesses": [] });
-    std::fs::write(app.store_root.join("accounts.json"), book.to_string()).unwrap();
+    std::fs::write(app.vault_root.join("accounts.json"), book.to_string()).unwrap();
 }
 
-/// The accounts the store keeps, by subject.
+/// The accounts the vault keeps, by subject.
 fn subjects(app: &App) -> Vec<String> {
-    let store = locallibrary::Store::open_or_init(&app.store_root).unwrap();
-    let kept = crate::plugins::host().unwrap().kept_accounts(&store).unwrap();
+    let vault = locallibrary::Vault::open_or_init(&app.vault_root).unwrap();
+    let kept = crate::plugins::host().unwrap().kept_accounts(&vault).unwrap();
     kept.into_iter().map(|a| a.subject).collect()
 }
 
 /// The account echo uses for mock accounts, by subject.
 fn echos_default(app: &App) -> Option<String> {
-    let store = locallibrary::Store::open_or_init(&app.store_root).unwrap();
-    let accesses = crate::plugins::host().unwrap().accesses(&store, Some("echo"), None).unwrap();
+    let vault = locallibrary::Vault::open_or_init(&app.vault_root).unwrap();
+    let accesses = crate::plugins::host().unwrap().accesses(&vault, Some("echo"), None).unwrap();
     accesses.into_iter().find(|a| a.default).map(|a| a.account.subject)
 }
 
 /// The palette signs in to an account of each type an account plugin provides (in the
 /// background, failing as it begins when its page is on this computer), signs out of each the
-/// store keeps, and opens echo's access.
+/// vault keeps, and opens echo's access.
 #[test]
 fn accounts_are_signed_in_to_and_out_of_from_the_palette() {
     plugins_once();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     kept(&app, &["a", "b"]);
     press(&mut app, ":");
     for (label, detail) in [
@@ -75,12 +75,12 @@ fn accounts_are_signed_in_to_and_out_of_from_the_palette() {
 }
 
 /// Echo's access is a form naming what echo needs a mock account for and why, offering the
-/// accounts the store keeps and signing in to another: the one chosen becomes echo's default,
+/// accounts the vault keeps and signing in to another: the one chosen becomes echo's default,
 /// and the form starts on it next time; signing in to another fails as it begins here.
 #[test]
 fn the_access_form_says_what_for_and_makes_the_account_chosen_the_default() {
     plugins_once();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     kept(&app, &["a", "b"]);
     press(&mut app, ":access for echo\n");
     let shown = screen(&mut app, 120, 30);
@@ -106,12 +106,12 @@ fn the_access_form_says_what_for_and_makes_the_account_chosen_the_default() {
     assert_eq!(echos_default(&app).as_deref(), Some("b"), "as it was");
 }
 
-/// For any accounts the store keeps and any one chosen in echo's access form (from the one it
+/// For any accounts the vault keeps and any one chosen in echo's access form (from the one it
 /// starts on, echo's default or the first), that one becomes echo's default.
 #[hegel::test(test_cases = 10)]
 fn prop_whichever_account_is_chosen_becomes_echos_default(tc: TestCase) {
     plugins_once();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     let all = ["a", "b", "c"];
     let n = tc.draw(gs::integers::<usize>().min_value(1).max_value(3));
     kept(&app, &all[..n]);
@@ -133,12 +133,12 @@ fn prop_whichever_account_is_chosen_becomes_echos_default(tc: TestCase) {
 /// For any steps (keeping a mock account as a sign-in leaves it, signing out of it, signing in
 /// to another) from the palette: signing out of it is offered exactly while it's kept, and leaves
 /// it signed out; signing in fails before the browser opens (its page is on this computer),
-/// keeping what was kept; and the store keeps the account exactly when it was kept since it was
+/// keeping what was kept; and the vault keeps the account exactly when it was kept since it was
 /// last signed out of.
 #[hegel::test(test_cases = 10)]
 fn prop_signing_in_and_out_from_the_palette_leaves_the_accounts_as_the_steps_say(tc: TestCase) {
     plugins_once();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     let mut signed_in = false;
     for _ in 0..tc.draw(gs::integers::<usize>().min_value(2).max_value(6)) {
         match tc.draw(gs::integers::<u8>().max_value(2)) {
@@ -171,19 +171,19 @@ fn prop_signing_in_and_out_from_the_palette_leaves_the_accounts_as_the_steps_say
     }
 }
 
-/// For a mock account the store keeps, refreshed or not, signing itself out in any number of
+/// For a mock account the vault keeps, refreshed or not, signing itself out in any number of
 /// hours (as its access token expires, or its refresh token runs out) or never: the player warns
 /// of it as it starts exactly when that's within `WARN_DAYS`, saying where to sign in again.
 #[hegel::test(test_cases = 20)]
 fn prop_the_player_warns_of_an_account_signing_itself_out_soon(tc: TestCase) {
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     plugins_once();
     let refreshes = tc.draw(gs::booleans());
     let hours = tc.draw(gs::optional(gs::integers::<i64>().min_value(1).max_value(24 * 30)));
     let at = hours.map(|h| chrono::Utc::now() + chrono::Duration::hours(h));
     let lasting = if refreshes { "refresh_expires_at" } else { "expires_at" };
     kept(&app, &["a"]);
-    let file = app.store_root.join("accounts.json");
+    let file = app.vault_root.join("accounts.json");
     let mut book: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     book["accounts"][0]["refreshes"] = refreshes.into();
     book["accounts"][0][lasting] = serde_json::json!(at);
@@ -228,7 +228,7 @@ fn wanting(sign_in: bool) -> AccessQuestion {
 /// browser, or says where to go when it can't.
 #[hegel::test(test_cases = 8)]
 fn prop_a_plugin_wanting_more_of_an_account_asks_in_a_form(tc: TestCase) {
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     let ask = app.plugin_asker();
     let sign_in = tc.draw(gs::booleans());
     let (keys, answered) = tc.draw(gs::sampled_from(vec![("\n", Some(true)), (" \n", Some(false)), ("\u{1b}", None)]));
@@ -251,7 +251,7 @@ fn prop_a_plugin_wanting_more_of_an_account_asks_in_a_form(tc: TestCase) {
 /// answered as ever.
 #[hegel::test(test_cases = 4)]
 fn prop_a_plugins_question_waits_for_the_dialog_open(tc: TestCase) {
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     let confirm = tc.draw(gs::booleans());
     if confirm {
         let plan = Plan { operation: "edit", summary: vec!["a line".into()], ..Default::default() };
@@ -313,12 +313,12 @@ fn type_keys(app: &mut App, named: Option<&str>) {
 
 /// Signing in to a Mock keys account from the palette opens a form, never the browser, saying
 /// where to get the keys and taking each unseen, then the account's name as it's typed; entered,
-/// the store keeps the account (the keys in its secrets alone), and the palette offers to sign out
+/// the vault keeps the account (the keys in its secrets alone), and the palette offers to sign out
 /// of it. Closed, the form ends the sign-in, keeping nothing more.
 #[test]
 fn a_keys_sign_in_is_typed_unseen_and_kept() {
     keys_accounts();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     press(&mut app, ":sign in to a mock keys account\n");
     assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Signing in"));
     wait(&mut app, |a| a.modal.is_some());
@@ -348,7 +348,7 @@ fn a_keys_sign_in_is_typed_unseen_and_kept() {
     let messages: Vec<&str> = app.log.iter().map(|(m, ..)| m.as_str()).collect();
     assert!(!messages.iter().any(|m| m.contains(ACCESS) || m.contains(SECRET)), "{messages:?}");
     assert_eq!(subjects(&app), ["me"]);
-    let kept = std::fs::read_to_string(app.store_root.join("accounts.json")).unwrap();
+    let kept = std::fs::read_to_string(app.vault_root.join("accounts.json")).unwrap();
     assert!(!kept.contains(ACCESS) && !kept.contains(SECRET), "a key is in accounts.json");
     press(&mut app, ":");
     assert_eq!(entry(&app, "sign out of me").0.detail, "Mock keys account");
@@ -370,7 +370,7 @@ fn a_keys_sign_in_is_typed_unseen_and_kept() {
 #[hegel::test(test_cases = 6)]
 fn prop_the_player_takes_keys_in_the_form(tc: TestCase) {
     keys_accounts();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     let named = tc.draw(gs::booleans());
     let entered = tc.draw(gs::booleans());
     let keys = IndexMap::from_iter([("access".into(), "Access key".into()), ("secret".into(), "Secret key".into())]);
@@ -399,10 +399,10 @@ fn prop_the_player_takes_keys_in_the_form(tc: TestCase) {
     assert_eq!(asking.join().unwrap(), Some((keys, named.then(|| "me".to_string()))));
 }
 
-/// The store at `app`'s remembering echo's access to the account `subject` (through `with`, of
+/// The vault at `app`'s remembering echo's access to the account `subject` (through `with`, of
 /// type `kind`), its default reading things, as signing out of the account leaves it.
 fn remembered(app: &App, with: &str, kind: &str, subject: &str) {
-    let file = app.store_root.join("accounts.json");
+    let file = app.vault_root.join("accounts.json");
     let mut book: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     let account = serde_json::json!({ "plugin": with, "subject": subject });
     book["remembered"] = serde_json::json!([{
@@ -412,10 +412,10 @@ fn remembered(app: &App, with: &str, kind: &str, subject: &str) {
     std::fs::write(&file, book.to_string()).unwrap();
 }
 
-/// What the store at `app`'s remembers of plugins' access, by plugin and subject.
+/// What the vault at `app`'s remembers of plugins' access, by plugin and subject.
 fn still_remembered(app: &App) -> Vec<(String, String)> {
-    let store = locallibrary::Store::open_or_init(&app.store_root).unwrap();
-    let all = crate::plugins::host().unwrap().accounts_and_accesses(&store).unwrap();
+    let vault = locallibrary::Vault::open_or_init(&app.vault_root).unwrap();
+    let all = crate::plugins::host().unwrap().accounts_and_accesses(&vault).unwrap();
     all.remembered.into_iter().map(|a| (a.plugin, a.account.subject)).collect()
 }
 
@@ -439,7 +439,7 @@ enum Picking {
 #[hegel::test(test_cases = 10)]
 fn prop_the_restore_form_does_what_its_picked_to(tc: TestCase) {
     plugins_once();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     kept(&app, &["a"]);
     remembered(&app, "mock-accounts", "mock", "a");
     let picking = tc.draw(gs::sampled_from(vec![
@@ -449,8 +449,8 @@ fn prop_the_restore_form_does_what_its_picked_to(tc: TestCase) {
         Picking::Reset,
         Picking::Closed,
     ]));
-    let store = locallibrary::Store::open_or_init(&app.store_root).unwrap();
-    let waiting = crate::plugins::host().unwrap().accounts_and_accesses(&store).unwrap().remembered;
+    let vault = locallibrary::Vault::open_or_init(&app.vault_root).unwrap();
+    let waiting = crate::plugins::host().unwrap().accounts_and_accesses(&vault).unwrap().remembered;
     let account = AccountId { plugin: "mock-accounts".into(), subject: "a".into() };
     app.ask_restore("a@mock.example".into(), account, waiting);
     let shown = screen(&mut app, 140, 30);
@@ -498,7 +498,7 @@ fn prop_the_restore_form_does_what_its_picked_to(tc: TestCase) {
 #[test]
 fn signing_in_again_from_the_palette_asks_to_restore() {
     keys_accounts();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     press(&mut app, ":sign in to a mock keys account\n");
     wait(&mut app, |a| a.modal.is_some());
     type_keys(&mut app, Some("me"));

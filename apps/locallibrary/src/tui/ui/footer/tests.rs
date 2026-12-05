@@ -22,7 +22,7 @@ fn prop_the_commands_and_the_help_are_always_there(tc: hegel::TestCase) {
     let (mut app, _dir) = app_with(library());
     app.set_view(tc.draw(gs::sampled_from(&View::ALL[..])));
     app.focus =
-        tc.draw(gs::sampled_from(&[Focus::Drives, Focus::Playlists, Focus::Tracks, Focus::Details, Focus::Crate][..]));
+        tc.draw(gs::sampled_from(&[Focus::Drives, Focus::Playlists, Focus::Tracks, Focus::Details, Focus::Queue][..]));
     app.deck_layout = tc.draw(gs::booleans());
     let width = tc.draw(gs::integers::<u16>().min_value(40).max_value(200));
     let (status, keys) = rows(&mut app, width);
@@ -82,7 +82,7 @@ fn the_status_row_says_what_and_where() {
     app.set_view(View::Profile);
     let (status, _) = rows(&mut app, 120);
     assert!(!status.contains("free"), "{status}");
-    let (mut none, _store) = blank(View::Library);
+    let (mut none, _vault) = blank(View::Library);
     let (status, _) = rows(&mut none, 120);
     assert!(status.trim().is_empty(), "no list without a drive: {status:?}");
 }

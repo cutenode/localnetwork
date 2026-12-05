@@ -20,7 +20,7 @@ use locallibrary::mix::{self, Identifier, MixReport, MixWaveform, Play, Transiti
 use locallibrary::profile::ProfilePrefs;
 use locallibrary::progress::{CancelToken, Ctx, Event, Phase};
 use locallibrary::tokens::bands;
-use locallibrary::{Device, Library, Store, Track, fsutil};
+use locallibrary::{Device, Library, Track, Vault, fsutil};
 use loclib_waveform::{Art, Pixels, cue_letter};
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
@@ -451,7 +451,7 @@ fn open_selected(app: &mut App) {
     }
 }
 
-/// Identify a recording against the open drive's library, in the background.
+/// Identify a recording against the open drive's export, in the background.
 pub fn open(app: &mut App, path: PathBuf) {
     if !path.is_file() {
         app.toast(format!("{} doesn't exist", path.display()), Level::Error);
@@ -465,11 +465,11 @@ pub fn open(app: &mut App, path: PathBuf) {
         return;
     }
     let Some(l) = app.loaded.as_ref().filter(|l| !l.stale) else {
-        app.toast("open a drive in the library first: the set's tracks are looked for in its library", Level::Info);
+        app.toast("open a drive in the library first: the set's tracks are looked for in its export", Level::Info);
         return;
     };
     let (root, library) = (l.root().to_path_buf(), l.library.clone());
-    let store_root = app.store_root.clone();
+    let vault_root = app.vault_root.clone();
     let t = &mut app.mix;
     t.cancel();
     t.generation += 1;
@@ -484,7 +484,7 @@ pub fn open(app: &mut App, path: PathBuf) {
     });
     let tx = t.tx.clone();
     let job = move || {
-        let r = identify(&store_root, &root, library, &path, &progress, cancel)
+        let r = identify(&vault_root, &root, library, &path, &progress, cancel)
             .map_err(|e| format!("{}: {e}", file_name(&path)));
         Msg::Mix(generation, Box::new(r))
     };
@@ -492,7 +492,7 @@ pub fn open(app: &mut App, path: PathBuf) {
 }
 
 fn identify(
-    store_root: &Path,
+    vault_root: &Path,
     root: &Path,
     library: Arc<Library>,
     path: &Path,
@@ -512,10 +512,10 @@ fn identify(
     };
     let ctx = Ctx::new(&on_event, cancel);
     let device = Device::open(root)?;
-    // Fingerprints are cached in the store, made here if there's none yet.
-    let store = Store::open_or_init(store_root)?;
+    // Fingerprints are cached in the vault, made here if there's none yet.
+    let vault = Vault::open_or_init(vault_root)?;
     let id =
-        Identifier::with_library(&device, library.clone(), &Cache::in_store(&store), &MixPrefs::load(&store)?, &ctx)?;
+        Identifier::with_library(&device, library.clone(), &Cache::in_vault(&vault), &MixPrefs::load(&vault)?, &ctx)?;
     let report = id.identify(path, &mix::Options::default(), &ctx)?;
     let analyses = report.plays.iter().map(|p| api::analysis_of(&device, &p.track)).collect();
     let cover = report.mix.cover.as_ref().and_then(|c| c.read().ok()).and_then(|b| Art::decode(&b));
@@ -670,17 +670,17 @@ fn locate(app: &mut App) {
     app.locate(&root, &path);
 }
 
-/// What writing the set's report or export (to the store's reports folder, as `locallibrary mix
-/// --open` and `mix export` do) needs, read on a worker: the store, the DJ's profile choices and the
+/// What writing the set's report or export (to the vault's reports folder, as `locallibrary mix
+/// --open` and `mix export` do) needs, read on a worker: the vault, the DJ's profile choices and the
 /// drive the set was matched against, which must still be the one at its root.
-fn for_writing(store_root: &Path, report: &MixReport, root: &Path) -> Result<(Store, ProfilePrefs, Device), String> {
+fn for_writing(vault_root: &Path, report: &MixReport, root: &Path) -> Result<(Vault, ProfilePrefs, Device), String> {
     let device = Device::open(root).map_err(|e| format!("the set's tracks are read from its drive: {e}"))?;
     if !report.matched_against(&device) {
         return Err(format!("the drive at {} isn't the one the set was matched against", root.display()));
     }
-    let store = Store::open_or_init(store_root).map_err(|e| e.to_string())?;
-    let prefs = api::profile_prefs(&store).map_err(|e| e.to_string())?;
-    Ok((store, prefs, device))
+    let vault = Vault::open_or_init(vault_root).map_err(|e| e.to_string())?;
+    let prefs = api::profile_prefs(&vault).map_err(|e| e.to_string())?;
+    Ok((vault, prefs, device))
 }
 
 /// Save the set as data for Local Network (as `locallibrary mix export` does), in the
@@ -691,16 +691,16 @@ fn export_data(app: &mut App) {
         return;
     };
     let (report, library, analyses, root) = (o.report.clone(), o.library.clone(), o.analyses.clone(), o.root.clone());
-    let store_root = app.store_root.clone();
+    let vault_root = app.vault_root.clone();
     app.toast(format!("saving {}.mix.json…", report::id(&report)), Level::Info);
     app.spawn(move || {
-        let (store, prefs, device) = match for_writing(&store_root, &report, &root) {
+        let (vault, prefs, device) = match for_writing(&vault_root, &report, &root) {
             Ok(w) => w,
             Err(e) => return Msg::Note(e, Level::Error),
         };
         let drive = Drive { device: &device, library: &library, analyses: Some(&analyses), fields: None };
         let doc = export::build(&report, Some(drive), &prefs);
-        let path = report::report_file(&store, &report, "mix.json");
+        let path = report::report_file(&vault, &report, "mix.json");
         let r = serde_json::to_vec(&doc).map_err(|e| e.to_string()).and_then(|json| write_file(&path, &json));
         match r {
             Ok(()) => {
@@ -715,7 +715,7 @@ fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
     fsutil::write_atomic(path, bytes).map_err(|e| e.to_string())
 }
 
-/// Write the HTML report to the store's reports folder and open it in a browser, in the
+/// Write the HTML report to the vault's reports folder and open it in a browser, in the
 /// background: it reads the drive's waveforms.
 fn html_report(app: &mut App) {
     let Some(Ok(o)) = &app.mix.opened else {
@@ -723,16 +723,16 @@ fn html_report(app: &mut App) {
         return;
     };
     let (report, library, analyses, root) = (o.report.clone(), o.library.clone(), o.analyses.clone(), o.root.clone());
-    let store_root = app.store_root.clone();
+    let vault_root = app.vault_root.clone();
     app.toast(format!("writing {}.html…", report::id(&report)), Level::Info);
     app.spawn(move || {
-        let (store, prefs, device) = match for_writing(&store_root, &report, &root) {
+        let (vault, prefs, device) = match for_writing(&vault_root, &report, &root) {
             Ok(w) => w,
             Err(e) => return Msg::Note(e, Level::Error),
         };
-        let shown = crate::plugins::shown_fields(Some(store.clone()));
+        let shown = crate::plugins::shown_fields(Some(vault.clone()));
         let drive = Drive { device: &device, library: &library, analyses: Some(&analyses), fields: Some(&shown) };
-        let path = report::report_file(&store, &report, "html");
+        let path = report::report_file(&vault, &report, "html");
         let audio = report::playable_audio(&report.mix.path);
         let page = report::page(&report, Some(drive), audio.as_deref(), &path, &prefs, false);
         if let Err(e) = write_file(&path, page.as_bytes()) {
@@ -968,7 +968,7 @@ fn draw_tab(f: &mut Frame, t: &mut MixTab, area: Rect, cx: &Context) {
             Line::styled(cx.status.clone().unwrap_or_default(), bold(theme::current().text)),
             Line::styled(format!("{}s", l.started.elapsed().as_secs()), faint()),
             Line::raw(""),
-            Line::styled("Fingerprints are kept in the store: only tracks new to it take time.", dim()),
+            Line::styled("Fingerprints are kept in the vault: only tracks new to it take time.", dim()),
         ];
         lines.push(Line::from(key_says(&MIXES, Act::Escape, " stops", dim())));
         let p = Paragraph::new(lines).alignment(Alignment::Center).wrap(Wrap { trim: true });
@@ -982,8 +982,8 @@ fn draw_tab(f: &mut Frame, t: &mut MixTab, area: Rect, cx: &Context) {
                 k => format!(" ({k})"),
             };
             let drive = match &cx.drive {
-                Some(d) => format!("Tracks are looked for in the open drive's library ({d})."),
-                None => format!("Open a drive in the library first{library}: tracks are looked for in its library."),
+                Some(d) => format!("Tracks are looked for in the open drive's export ({d})."),
+                None => format!("Open a drive in the library first{library}: tracks are looked for in its export."),
             };
             // The view's actions menu opens one; with no key for it, it's found by name.
             let open = match keymap::key_name(&MIXES, Act::PaneActions) {

@@ -1,6 +1,6 @@
 //! Properties of the service layer's reads (`api::reads`, `api::cache` and the read-only calls
 //! beside them): each answer agrees with the drive's library read directly, pages and trees
-//! account for every track and playlist once, and the cache of parsed libraries keeps the drives
+//! account for every track and playlist once, and the cache of parsed exports keeps the drives
 //! read last until their databases change.
 
 use crate::common::{self, path};
@@ -15,7 +15,7 @@ use hegel::TestCase;
 use hegel::generators as gs;
 use locallibrary::anlz::{WaveColumn, WaveLayer, Waveform, WaveformStyle};
 use locallibrary::api::{
-    self, AnalysisRequest, ArtworkRequest, DriveRef, LibraryCache, LibraryRef, LibraryRequest, ListCues,
+    self, AnalysisRequest, ArtworkRequest, DriveContentsRequest, DriveRef, LibraryCache, LibraryRef, ListCues,
     MatchesRequest, OneOrMany, PackedWaveform, PlaylistNode, TrackDetailsRequest, TrackRequest, TracksGet,
     WaveformChoice, WaveformData, WaveformEncoding,
 };
@@ -87,10 +87,12 @@ fn prop_reads_agree_with_the_library(tc: TestCase) {
     let cache = LibraryCache::new(1);
     let n = lib.tracks.len();
 
-    // Unpaged, as `drive.library`; paged, a slice of the tracks with the rest as it is.
-    let whole =
-        api::drive_library_cached(&cache, &LibraryRequest { library: drive.spec().into(), offset: None, limit: None })
-            .unwrap();
+    // Unpaged, as `drive.contents`; paged, a slice of the tracks with the rest as it is.
+    let whole = api::drive_contents_cached(
+        &cache,
+        &DriveContentsRequest { library: drive.spec().into(), offset: None, limit: None },
+    )
+    .unwrap();
     assert!(whole.page.is_none());
     assert_eq!(whole.library, lib);
     assert_eq!(
@@ -101,8 +103,8 @@ fn prop_reads_agree_with_the_library(tc: TestCase) {
     for _ in 0..4 {
         let offset = tc.draw(gs::optional(gs::integers::<usize>().max_value(n + 2)));
         let limit = tc.draw(gs::optional(gs::integers::<usize>().max_value(n + 2)));
-        let req = LibraryRequest { library: drive.spec().into(), offset, limit };
-        let page = api::drive_library_cached(&cache, &req).unwrap();
+        let req = DriveContentsRequest { library: drive.spec().into(), offset, limit };
+        let page = api::drive_contents_cached(&cache, &req).unwrap();
         let start = offset.unwrap_or(0).min(n);
         let end = limit.map_or(n, |l| (start + l).min(n));
         assert_eq!(page.library.tracks, lib.tracks[start..end]);
@@ -346,7 +348,7 @@ fn prop_packed_waveforms_hold_every_column(tc: TestCase) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The cache of parsed libraries
+// The cache of parsed exports
 // ---------------------------------------------------------------------------------------------
 
 struct CacheMachine {
@@ -354,7 +356,7 @@ struct CacheMachine {
     cache: LibraryCache,
     capacity: usize,
     drives: Vec<PathBuf>,
-    /// What the model keeps, least recently used first: each drive's library as last read, and
+    /// What the model keeps, least recently used first: each drive's export as last read, and
     /// whether its databases changed since (kept, taking its place, until it's next read).
     kept: Vec<(PathBuf, Arc<locallibrary::api::CachedLibrary>, bool)>,
     /// Tracks exported to each drive since it was made.
@@ -370,7 +372,7 @@ impl CacheMachine {
 #[hegel::state_machine]
 impl CacheMachine {
     /// A read answers the library kept from before when its databases haven't changed since,
-    /// else reads it again; either way it's the drive's library now, and the drive is the most
+    /// else reads it again; either way it's the drive's export now, and the drive is the most
     /// recently used.
     #[rule]
     fn get(&mut self, tc: TestCase) {
@@ -427,8 +429,8 @@ impl CacheMachine {
 }
 
 /// Any sequence of reads, exports, invalidations and clears leaves the cache keeping the
-/// libraries a least-recently-used list of its capacity would, and every read answers the
-/// drive's library as it is now.
+/// exports a least-recently-used list of its capacity would, and every read answers the
+/// drive's export as it is now.
 #[hegel::test(test_cases = 5)]
 fn prop_the_cache_is_a_least_recently_used_list(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();

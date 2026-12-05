@@ -10,7 +10,7 @@ use locallibrary::artwork;
 use locallibrary::device::Device;
 use locallibrary::pack::{self, PackOptions};
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 use locallibrary::{Error, paths};
 
 #[test]
@@ -57,7 +57,7 @@ fn a_pack_brings_its_tracks_artwork_and_says_which_have_no_audio() {
 #[test]
 fn a_drive_is_packed_for_a_set() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let club = common::bigger_drive(dir.path(), "Club");
     let stick = dir.path().join("Stick");
     std::fs::create_dir(&stick).unwrap();
@@ -72,10 +72,10 @@ fn a_drive_is_packed_for_a_set() {
     let plan = api::pack_plan(&req, &Ctx::silent()).unwrap();
     let count = playlist.track_ids.len();
     assert_eq!(plan.summary[0], format!("pack {} from Club onto Stick ({count} track(s))", playlist.name));
-    let report = api::pack_apply(Some(&store), &req, &Ctx::silent()).unwrap();
+    let report = api::pack_apply(Some(&vault), &req, &Ctx::silent()).unwrap();
     assert!(report.copied > 0);
     assert_eq!(Device::open(&stick).unwrap().library().unwrap().tracks.len(), count);
-    let written: Vec<u32> = store.drives().unwrap().into_values().map(|d| d.log.writes).collect();
+    let written: Vec<u32> = vault.drives().unwrap().into_values().map(|d| d.log.writes).collect();
     assert_eq!(written, [1], "the stick is registered with its write");
 }
 

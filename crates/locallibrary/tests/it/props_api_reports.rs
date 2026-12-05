@@ -22,7 +22,7 @@ use locallibrary::doctor::{self, DoctorOptions};
 use locallibrary::error::Reason;
 use locallibrary::export::{Format, PathStyle};
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 use locallibrary::{Library, plays};
 use loclib_model::diff;
 use uuid::Uuid;
@@ -33,22 +33,22 @@ use uuid::Uuid;
 
 const MODELS: &[&str] = &["CDJ-3000X", "cdj-2000nxs2", " XDJ-AZ ", "CDJ-3000", "CDJ-9999", ""];
 
-/// The models the store remembers follow a model of a default and one list per library: set
+/// The models the vault remembers follow a model of a default and one list per library: set
 /// replaces a list with the models named (each once, as the table spells them), clear forgets
 /// it, a plan says when it changes nothing, and naming no model, an unknown one or a library the
-/// store lacks is refused with the models as they were.
+/// vault lacks is refused with the models as they were.
 #[hegel::test(test_cases = 10)]
 fn prop_remembered_players_follow_a_model(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let libraries: Vec<(Uuid, String)> =
-        ["Main", "Club"].iter().map(|n| (store.create_library(n).unwrap().id, n.to_string())).collect();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let exports: Vec<(Uuid, String)> =
+        ["Main", "Club"].iter().map(|n| (vault.create_export(n).unwrap().id, n.to_string())).collect();
     let (mut default, mut by_library): (Vec<String>, IndexMap<Uuid, Vec<String>>) = (Vec::new(), IndexMap::new());
     for _ in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(8)) {
         let library = tc.draw(gs::optional(gs::sampled_from(vec!["Main", "club", "Nowhere"])));
-        let id = library.and_then(|l| libraries.iter().find(|(_, n)| n.eq_ignore_ascii_case(l)).map(|(id, _)| *id));
+        let id = library.and_then(|l| exports.iter().find(|(_, n)| n.eq_ignore_ascii_case(l)).map(|(id, _)| *id));
         let known = library.is_none() || id.is_some();
-        let before = api::players_show(&store).unwrap();
+        let before = api::players_show(&vault).unwrap();
         let result = if tc.draw(gs::weighted_booleans(0.7)) {
             let names: Vec<String> = tc
                 .draw(gs::vecs(gs::sampled_from(MODELS.to_vec())).max_size(3))
@@ -71,8 +71,8 @@ fn prop_remembered_players_follow_a_model(tc: TestCase) {
                     v.retain(|m| seen.insert(m.clone()));
                     v
                 });
-            let req = SetPlayers { models: names.clone(), library: library.map(String::from) };
-            let planned = api::players_set_plan(Some(&store), &req);
+            let req = SetPlayers { models: names.clone(), export: library.map(String::from) };
+            let planned = api::players_set_plan(Some(&vault), &req);
             match (&canonical, known) {
                 (Some(models), true) if !models.is_empty() => {
                     let p = planned.unwrap();
@@ -81,12 +81,12 @@ fn prop_remembered_players_follow_a_model(tc: TestCase) {
                         None => default.clone(),
                     };
                     assert_eq!((&p.plan.from, &p.plan.to, p.noop), (&from, models, from == *models));
-                    assert_eq!(p.plan.library, id);
+                    assert_eq!(p.plan.export, id);
                     match id {
                         Some(id) => drop(by_library.insert(id, models.clone())),
                         None => default = models.clone(),
                     }
-                    api::players_set(&store, &req).map(drop).map_err(drop)
+                    api::players_set(&vault, &req).map(drop).map_err(drop)
                 }
                 (Some(models), _) if models.is_empty() => {
                     assert_eq!(planned.unwrap_err().code(), "invalid", "no models");
@@ -98,16 +98,16 @@ fn prop_remembered_players_follow_a_model(tc: TestCase) {
                 }
                 (_, false) => {
                     let e = planned.unwrap_err();
-                    assert_eq!((e.code(), e.reason()), ("not_found", Some(Reason::UnknownLibrary)), "{e}");
+                    assert_eq!((e.code(), e.reason()), ("not_found", Some(Reason::UnknownExport)), "{e}");
                     Err(())
                 }
                 _ => unreachable!(),
             }
         } else {
-            let req = ClearPlayers { library: library.map(String::from) };
-            let planned = api::players_clear_plan(Some(&store), &req);
+            let req = ClearPlayers { export: library.map(String::from) };
+            let planned = api::players_clear_plan(Some(&vault), &req);
             if !known {
-                assert_eq!(planned.unwrap_err().reason(), Some(Reason::UnknownLibrary));
+                assert_eq!(planned.unwrap_err().reason(), Some(Reason::UnknownExport));
                 Err(())
             } else {
                 let from = match id {
@@ -116,10 +116,10 @@ fn prop_remembered_players_follow_a_model(tc: TestCase) {
                 };
                 let p = planned.unwrap();
                 assert_eq!((&p.plan.from, p.plan.to.is_empty(), p.noop), (&from, true, from.is_empty()));
-                api::players_clear(&store, &req).map(drop).map_err(drop)
+                api::players_clear(&vault, &req).map(drop).map_err(drop)
             }
         };
-        let shown = api::players_show(&store).unwrap();
+        let shown = api::players_show(&vault).unwrap();
         if result.is_err() {
             assert_eq!(
                 serde_json::to_value(&shown).unwrap(),
@@ -129,10 +129,10 @@ fn prop_remembered_players_follow_a_model(tc: TestCase) {
         }
         assert_eq!(shown.default, default);
         let listed: Vec<(Uuid, Option<String>, Vec<String>)> =
-            shown.libraries.iter().map(|l| (l.id, l.name.clone(), l.models.clone())).collect();
+            shown.exports.iter().map(|l| (l.id, l.name.clone(), l.models.clone())).collect();
         let expected: Vec<(Uuid, Option<String>, Vec<String>)> = by_library
             .iter()
-            .map(|(id, m)| (*id, libraries.iter().find(|(i, _)| i == id).map(|(_, n)| n.clone()), m.clone()))
+            .map(|(id, m)| (*id, exports.iter().find(|(i, _)| i == id).map(|(_, n)| n.clone()), m.clone()))
             .collect();
         assert_eq!(listed, expected);
     }
@@ -171,9 +171,9 @@ fn stats_model(lib: &Library, limit: usize) -> StatsModel {
     StatsModel { lists: lists.len(), played: n, never, most: played }
 }
 
-/// A drive pulled into the store, then given history lists, a new export and playlist edits at
-/// random: a diff with its snapshot, by id or by its library's name, is `diff`'s between their
-/// libraries and adds exactly the tracks and playlists the drive gained; play statistics count
+/// A drive pulled into the vault, then given history lists, a new export and playlist edits at
+/// random: a diff with its snapshot, by id or by its export's name, is `diff`'s between their
+/// exports and adds exactly the tracks and playlists the drive gained; play statistics count
 /// what a model of play counts and history lists does, and what was played since the snapshot
 /// (by id, or by a date after it) is the history lists recorded since; the history archive is
 /// `plays`' for the library however it's named.
@@ -181,11 +181,11 @@ fn stats_model(lib: &Library, limit: usize) -> StatsModel {
 fn prop_diffs_and_play_statistics_agree_with_the_libraries(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     common::isolate(dir.path(), None);
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let root = common::bigger_drive(dir.path(), "Main");
     common::add_history(&root, "HISTORY 001", &[1, 2]);
-    api::pull(&store, &PullRequest { drive: path(&root), ..Default::default() }, &Ctx::silent()).unwrap();
-    let head = store.find_library("Main").unwrap().unwrap().head.unwrap();
+    api::pull(&vault, &PullRequest { drive: path(&root), ..Default::default() }, &Ctx::silent()).unwrap();
+    let head = vault.find_export("Main").unwrap().unwrap().head.unwrap();
     let before = Device::open(&root).unwrap().library().unwrap();
     let ids: Vec<u32> = before.tracks.iter().map(|t| t.id).collect();
     let mut recorded = Vec::new();
@@ -215,11 +215,11 @@ fn prop_diffs_and_play_statistics_agree_with_the_libraries(tc: TestCase) {
     }
     let after = Device::open(&root).unwrap().library().unwrap();
 
-    // The diff, by snapshot id and by library name (Main isn't mounted: its latest snapshot).
+    // The diff, by snapshot id and by export name (Main isn't mounted: its latest snapshot).
     let short = head.to_string()[..8].to_string();
     for left in [format!("snapshot:{short}"), "Main".to_string()] {
         let d =
-            api::diff(Some(&store), &DiffRequest { left: left.clone(), right: path(&root), playlist: None }).unwrap();
+            api::diff(Some(&vault), &DiffRequest { left: left.clone(), right: path(&root), playlist: None }).unwrap();
         // The snapshot holds the library as it was pulled.
         let direct = diff::between(&before, &after, (&d.left, &d.right), None);
         assert_eq!(serde_json::to_value(&d).unwrap(), serde_json::to_value(&direct).unwrap(), "{left}");
@@ -256,9 +256,9 @@ fn prop_diffs_and_play_statistics_agree_with_the_libraries(tc: TestCase) {
     for since in sinces {
         let req = PlayStatsRequest { source: path(&root), since: since.clone(), limit };
         if since.is_some() {
-            assert_eq!(api::play_stats(None, &req).unwrap_err().reason(), Some(Reason::NoStore));
+            assert_eq!(api::play_stats(None, &req).unwrap_err().reason(), Some(Reason::NoVault));
         }
-        let stats = match api::play_stats(Some(&store), &req) {
+        let stats = match api::play_stats(Some(&vault), &req) {
             Err(e) if since.as_deref() == Some("1999-12") => {
                 assert!(e.code() == "not_found" && e.to_string().contains("the oldest is"), "{e}");
                 continue;
@@ -286,39 +286,36 @@ fn prop_diffs_and_play_statistics_agree_with_the_libraries(tc: TestCase) {
     }
     // The snapshot since a date after it: itself, with nothing recorded since.
     let req = PlayStatsRequest { source: format!("snapshot:{short}"), since: Some("2999-01-01".into()), limit };
-    let since = api::play_stats(Some(&store), &req).unwrap().since.unwrap();
+    let since = api::play_stats(Some(&vault), &req).unwrap().since.unwrap();
     assert!(since.snapshot == head && since.new_histories.is_empty());
     let other = common::demo_drive(dir.path(), "Other");
     let req = PlayStatsRequest { source: path(&other), since: Some("2999".into()), limit: None };
-    assert!(api::play_stats(Some(&store), &req).unwrap_err().to_string().contains("isn't linked"));
+    assert!(api::play_stats(Some(&vault), &req).unwrap_err().to_string().contains("isn't linked"));
 
-    // The archive, by library name, by the drive, and of every library.
-    let lib = store.find_library("Main").unwrap().unwrap();
-    let archive = serde_json::to_value(plays::archive(&store, Some(lib.id), &Ctx::silent()).unwrap()).unwrap();
+    // The archive, by export name, by the drive, and of every export.
+    let lib = vault.find_export("Main").unwrap().unwrap();
+    let archive = serde_json::to_value(plays::archive(&vault, Some(lib.id), &Ctx::silent()).unwrap()).unwrap();
     let by_name = api::history_archive(
-        &store,
-        &HistoryArchiveRequest { library: Some("main".into()), drive: None },
+        &vault,
+        &HistoryArchiveRequest { export: Some("main".into()), drive: None },
         &Ctx::silent(),
     )
     .unwrap();
-    let by_drive = api::history_archive(
-        &store,
-        &HistoryArchiveRequest { library: None, drive: Some(path(&root)) },
-        &Ctx::silent(),
-    )
-    .unwrap();
-    let every = api::history_archive(&store, &HistoryArchiveRequest::default(), &Ctx::silent()).unwrap();
+    let by_drive =
+        api::history_archive(&vault, &HistoryArchiveRequest { export: None, drive: Some(path(&root)) }, &Ctx::silent())
+            .unwrap();
+    let every = api::history_archive(&vault, &HistoryArchiveRequest::default(), &Ctx::silent()).unwrap();
     assert_eq!(serde_json::to_value(&by_name).unwrap(), archive);
     assert_eq!(serde_json::to_value(&by_drive).unwrap(), archive);
     assert_eq!(serde_json::to_value(&every).unwrap(), archive, "one library");
     assert_eq!(by_name.lists.iter().map(|l| l.list.name.as_str()).collect::<Vec<_>>(), ["HISTORY 001"]);
-    let nowhere = HistoryArchiveRequest { library: Some("Nowhere".into()), drive: None };
-    assert_eq!(api::history_archive(&store, &nowhere, &Ctx::silent()).unwrap_err().code(), "not_found");
+    let nowhere = HistoryArchiveRequest { export: Some("Nowhere".into()), drive: None };
+    assert_eq!(api::history_archive(&vault, &nowhere, &Ctx::silent()).unwrap_err().code(), "not_found");
     let history = api::drive_history(&DriveRef { drive: path(&root) }).unwrap();
     let names: Vec<&str> = history.lists.iter().map(|l| l.name.as_str()).collect();
     assert_eq!(names, ["HISTORY 001"].into_iter().chain(recorded.iter().map(String::as_str)).collect::<Vec<_>>());
 
-    // rekordbox imports the drive's history, deleting it: the store's archive still has it.
+    // rekordbox imports the drive's history, deleting it: the vault's archive still has it.
     let pdb = root.join(locallibrary::paths::EXPORT_PDB);
     let all: Vec<u32> = after.history.iter().map(|h| h.id).collect();
     let mut ed = rekordbox_pdb::PdbEditor::from_file(&pdb).unwrap();
@@ -338,8 +335,8 @@ fn prop_diffs_and_play_statistics_agree_with_the_libraries(tc: TestCase) {
     };
     assert_eq!(api::export_playlist(None, &req, &Ctx::silent()).unwrap_err().code(), "invalid");
     let unarchived = ExportPlaylist { archived: false, ..req.clone() };
-    assert_eq!(api::export_playlist(Some(&store), &unarchived, &Ctx::silent()).unwrap_err().code(), "not_found");
-    let report = api::export_playlist(Some(&store), &req, &Ctx::silent()).unwrap();
+    assert_eq!(api::export_playlist(Some(&vault), &unarchived, &Ctx::silent()).unwrap_err().code(), "not_found");
+    let report = api::export_playlist(Some(&vault), &req, &Ctx::silent()).unwrap();
     assert_eq!((report.files.len(), report.files[0].tracks), (1, 2));
     assert!(out.is_file());
 }
@@ -508,11 +505,11 @@ fn prop_checks_agree_with_check(tc: TestCase) {
 #[hegel::test(test_cases = 4)]
 fn prop_mix_reports_are_kept_once_per_save(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     common::isolate(dir.path(), None);
     let main = common::demo_drive(&dir.path().join("volumes"), "Main");
     let ctx = Ctx::silent();
-    let index = api::mix_index(&store, &api::IndexMixLibrary { drive: None }, &ctx).unwrap();
+    let index = api::mix_index(&vault, &api::IndexMixLibrary { drive: None }, &ctx).unwrap();
     assert_eq!((index.tracks, index.indexed, index.failed.len()), (2, 0, 2), "placeholder audio doesn't decode");
     let cache = api::LibraryCache::new(1);
     let mut saved = Vec::new();
@@ -533,7 +530,7 @@ fn prop_mix_reports_are_kept_once_per_save(tc: TestCase) {
         // The first is kept, so there's always one to read back.
         let save = n == 0 || tc.draw(gs::booleans());
         let req = api::IdentifyMixRequest { identify: identify.clone(), extras: tc.draw(gs::booleans()), save };
-        let found = api::mix_identify_cached(&cache, &store, &req, &ctx).unwrap();
+        let found = api::mix_identify_cached(&cache, &vault, &req, &ctx).unwrap();
         assert!(found.report.plays.is_empty() && found.extras.is_empty());
         assert_eq!(found.audio.as_deref(), Some(mix.as_path()));
         assert_eq!(found.saved.is_some(), save);
@@ -543,7 +540,7 @@ fn prop_mix_reports_are_kept_once_per_save(tc: TestCase) {
         // Written to a file, or only answered.
         let out = tc.draw(gs::booleans()).then(|| dir.path().join(format!("set {n}.json")));
         let export = |replace| api::ExportMix { identify: identify.clone(), output: out.clone(), replace };
-        let doc = api::mix_export_cached(&cache, &store, &export(false), &ctx).unwrap();
+        let doc = api::mix_export_cached(&cache, &vault, &export(false), &ctx).unwrap();
         assert_eq!(doc.mix.cover.is_some(), cover.is_some(), "the cover goes into the document");
         let Some(out) = &out else {
             assert!(!dir.path().join(format!("set {n}.json")).exists());
@@ -551,29 +548,29 @@ fn prop_mix_reports_are_kept_once_per_save(tc: TestCase) {
         };
         let written: serde_json::Value = serde_json::from_slice(&fs::read(out).unwrap()).unwrap();
         assert_eq!(written["format"], doc.format);
-        assert!(api::mix_export_cached(&cache, &store, &export(false), &ctx).is_err(), "replaced unasked");
-        assert!(api::mix_export_cached(&cache, &store, &export(true), &ctx).is_ok());
+        assert!(api::mix_export_cached(&cache, &vault, &export(false), &ctx).is_err(), "replaced unasked");
+        assert!(api::mix_export_cached(&cache, &vault, &export(true), &ctx).is_ok());
     }
-    let kept = api::mix_reports_list(store.root()).unwrap();
+    let kept = api::mix_reports_list(vault.root()).unwrap();
     let mut listed: Vec<String> = kept.iter().map(|r| r.id.clone()).collect();
     listed.sort();
     saved.sort();
     assert_eq!(listed, saved);
     for id in &saved {
-        let got = api::mix_report_get(store.root(), &api::ReportRef { id: id.clone(), extras: true }).unwrap();
+        let got = api::mix_report_get(vault.root(), &api::ReportRef { id: id.clone(), extras: true }).unwrap();
         assert_eq!(got.saved.as_deref(), Some(id.as_str()));
         let page =
-            api::mix_report_html(&store, &api::ReportHtml { id: id.clone(), inline: tc.draw(gs::booleans()) }, None)
+            api::mix_report_html(&vault, &api::ReportHtml { id: id.clone(), inline: tc.draw(gs::booleans()) }, None)
                 .unwrap();
         assert_eq!(fs::metadata(&page.path).unwrap().len(), page.bytes);
         assert!(page.html.is_none_or(|h| h.len() as u64 == page.bytes));
     }
-    assert!(api::mix_report_get(store.root(), &api::ReportRef { id: "nothing".into(), extras: false }).is_err());
+    assert!(api::mix_report_get(vault.root(), &api::ReportRef { id: "nothing".into(), extras: false }).is_err());
     assert!(api::mix_drive(Some(&path(&main))).is_ok() && api::mix_drive(None).is_ok());
 
     // With a file where the reports go, a report asked to be kept is answered all the same, saying
     // it wasn't kept; one not asked to be kept says nothing.
-    let reports = store.root().join("reports");
+    let reports = vault.root().join("reports");
     fs::remove_dir_all(&reports).unwrap();
     fs::write(&reports, b"").unwrap();
     let mix = dir.path().join("Set 0.wav");
@@ -581,7 +578,7 @@ fn prop_mix_reports_are_kept_once_per_save(tc: TestCase) {
     let warnings = common::Warnings::default();
     let save = tc.draw(gs::booleans());
     let req = api::IdentifyMixRequest { identify, extras: false, save };
-    assert!(api::mix_identify_cached(&cache, &store, &req, &warnings.ctx()).unwrap().saved.is_none());
+    assert!(api::mix_identify_cached(&cache, &vault, &req, &warnings.ctx()).unwrap().saved.is_none());
     let said = warnings.said().iter().any(|w| w.starts_with("the report wasn't kept: "));
     assert_eq!(said, save, "{:?}", warnings.said());
 }
@@ -743,8 +740,8 @@ fn prop_stored_keys_are_scored_as_mirex_scores_them(tc: TestCase) {
     let req = api::AnalysisBenchRequest { drive: Some(path(&root)), options };
     // No analyzer is offered: rekordbox alone.
     locallibrary::testing::roles_on_this_thread(Some(Default::default()));
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let r = api::analysis_bench(&req, &store, |_, _| unreachable!("nothing is measured"), &Ctx::silent()).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let r = api::analysis_bench(&req, &vault, |_, _| unreachable!("nothing is measured"), &Ctx::silent()).unwrap();
     let rb = &r.keys[locallibrary::sound::bench::REKORDBOX];
     assert_eq!((rb.tracks, r.unmatched), (n, strays));
     let mean = expected.iter().sum::<f64>() / n as f64;

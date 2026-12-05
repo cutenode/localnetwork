@@ -8,8 +8,8 @@ use crate::Result;
 use crate::device::Device;
 use crate::op::{Operation, Planned, Touched};
 use crate::progress::Ctx;
-use crate::store::Store;
 use crate::tags::{self, Edit, MyTags, TagPlan, TagReport};
+use crate::vault::Vault;
 
 /// A My Tag edit: `{"drive": "Home", "action": "add", "tag": "Genre/Deep House", "query": "..."}`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -85,7 +85,7 @@ impl Operation for TagPlan {
     type Request = ();
     type Report = TagReport;
 
-    fn apply(planned: &Planned<Self>, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<TagReport> {
+    fn apply(planned: &Planned<Self>, _: Option<&Vault>, ctx: &Ctx<'_>) -> Result<TagReport> {
         tags::apply(&planned.plan, &mut planned.drive(0)?, ctx)
     }
 }

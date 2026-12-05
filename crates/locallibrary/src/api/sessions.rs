@@ -1,4 +1,4 @@
-//! Sessions: what players logged, gathered from drives, the store and imported logs.
+//! Sessions: what players logged, gathered from drives, the vault and imported logs.
 
 use std::path::PathBuf;
 
@@ -13,12 +13,12 @@ use crate::progress::Ctx;
 use crate::sets::session::{self, Gathered};
 use crate::sets::suggest::{self, Candidate};
 use crate::sets::{ImportedSession, Session, SetBook, import};
-use crate::store::Store;
+use crate::vault::Vault;
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct SessionsRequest {
-    /// Only this drive's sessions and those of its library in the store. Default: every mounted
-    /// rekordbox drive's and the whole store's.
+    /// Only this drive's sessions and those of its export in the vault. Default: every mounted
+    /// rekordbox drive's and the whole vault's.
     #[serde(default)]
     pub drive: Option<String>,
     /// Only the sessions in no set that weren't dismissed (`sessions.dismiss`).
@@ -26,33 +26,33 @@ pub struct SessionsRequest {
     pub unassigned: bool,
 }
 
-/// Every session, newest first, each once: the history lists on drives, every list the store's
+/// Every session, newest first, each once: the history lists on drives, every list the vault's
 /// snapshots hold, and the logs imported from other tools, with the window each was recorded in
 /// and the sets built from it.
-pub fn sessions(store: Option<&Store>, req: &SessionsRequest, ctx: &Ctx<'_>) -> Result<Gathered> {
-    let book = store.map(SetBook::load).transpose()?.unwrap_or_default();
-    let (mut got, _) = gather(store, req.drive.as_deref(), &book, ctx)?;
+pub fn sessions(vault: Option<&Vault>, req: &SessionsRequest, ctx: &Ctx<'_>) -> Result<Gathered> {
+    let book = vault.map(SetBook::load).transpose()?.unwrap_or_default();
+    let (mut got, _) = gather(vault, req.drive.as_deref(), &book, ctx)?;
     if req.unassigned {
         got.sessions.retain(|s| s.sets.is_empty() && !s.dismissed);
     }
     Ok(got)
 }
 
-/// The sessions of `drive` and its library's in the store, else of every mounted rekordbox drive
-/// and the whole store; and the drives read.
+/// The sessions of `drive` and its library's in the vault, else of every mounted rekordbox drive
+/// and the whole vault; and the drives read.
 pub(super) fn gather(
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     drive: Option<&str>,
     book: &SetBook,
     ctx: &Ctx<'_>,
 ) -> Result<(Gathered, Vec<Device>)> {
     let Some(spec) = drive else {
         let drives = mounted_exports();
-        return Ok((session::gather(store, &drives, book, ctx)?, drives));
+        return Ok((session::gather(vault, &drives, book, ctx)?, drives));
     };
     let drives = vec![resolve_drive(spec)?];
-    let library = drives[0].state().and_then(|s| s.library_id);
-    let archive = store.map(|s| plays::archive(s, library, ctx)).transpose()?;
+    let library = drives[0].state().and_then(|s| s.export_id);
+    let archive = vault.map(|s| plays::archive(s, library, ctx)).transpose()?;
     let histories: Vec<DriveHistory> = drives.iter().map(DriveHistory::read).collect();
     Ok((session::gather_from(archive.as_ref(), &histories, book), drives))
 }
@@ -68,12 +68,12 @@ pub struct DismissSessions {
 
 /// Say sessions weren't a set, so `sets.suggest` leaves them out (or, with `undo`, that they
 /// might be). Answers their ids.
-pub fn sessions_dismiss(store: &Store, req: &DismissSessions, ctx: &Ctx<'_>) -> Result<Vec<String>> {
-    let (got, _) = gather(Some(store), None, &SetBook::load(store)?, ctx)?;
+pub fn sessions_dismiss(vault: &Vault, req: &DismissSessions, ctx: &Ctx<'_>) -> Result<Vec<String>> {
+    let (got, _) = gather(Some(vault), None, &SetBook::load(vault)?, ctx)?;
     let ids =
         req.sessions.iter().map(|q| Ok(session::find(&got.sessions, q)?.id.clone())).collect::<Result<Vec<_>>>()?;
     // Read again: finding the sessions takes a while, and the book may have changed since.
-    let mut book = SetBook::load(store)?;
+    let mut book = SetBook::load(vault)?;
     for id in &ids {
         if req.undo {
             book.dismissed.remove(id);
@@ -81,7 +81,7 @@ pub fn sessions_dismiss(store: &Store, req: &DismissSessions, ctx: &Ctx<'_>) -> 
             book.dismissed.insert(id.clone());
         }
     }
-    book.save(store)?;
+    book.save(vault)?;
     Ok(ids)
 }
 
@@ -90,7 +90,7 @@ pub struct ImportSessionLog {
     /// A Beat Link Trigger Playlist Writer CSV.
     pub file: PathBuf,
     /// The drive whose library the log's tracks are looked up in. Default: the only mounted
-    /// rekordbox drive, or the newest drive of the one library plugged in (with none, the log is
+    /// rekordbox drive, or the newest drive of the one export plugged in (with none, the log is
     /// kept as it is).
     #[serde(default)]
     pub drive: Option<String>,
@@ -99,21 +99,21 @@ pub struct ImportSessionLog {
     pub name: Option<String>,
 }
 
-/// Keep a play log from another tool in the store as a session. The same log imported again
+/// Keep a play log from another tool in the vault as a session. The same log imported again
 /// replaces its session.
-pub fn sessions_import(store: &Store, req: &ImportSessionLog) -> Result<ImportedSession> {
+pub fn sessions_import(vault: &Vault, req: &ImportSessionLog) -> Result<ImportedSession> {
     let library = super::sets::drive_library(req.drive.as_deref())?;
     let log = import::beat_link_trigger(&req.file, req.name.as_deref(), library.as_ref())?;
-    let mut book = SetBook::load(store)?;
+    let mut book = SetBook::load(vault)?;
     book.keep(log.clone());
-    book.save(store)?;
+    book.save(vault)?;
     Ok(log)
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct SuggestSets {
-    /// Only this drive's sessions and those of its library in the store. Default: every mounted
-    /// rekordbox drive's and the whole store's.
+    /// Only this drive's sessions and those of its export in the vault. Default: every mounted
+    /// rekordbox drive's and the whole vault's.
     #[serde(default)]
     pub drive: Option<String>,
 }
@@ -130,10 +130,10 @@ pub struct Suggestions {
 /// The sets the sessions suggest, newest first: the sessions in no set that weren't dismissed,
 /// grouped by night where their windows are narrow enough to tell, with the evidence that each
 /// was a performance.
-pub fn sets_suggest(store: Option<&Store>, req: &SuggestSets, ctx: &Ctx<'_>) -> Result<Suggestions> {
-    let book = store.map(SetBook::load).transpose()?.unwrap_or_default();
-    let (mut got, drives) = gather(store, req.drive.as_deref(), &book, ctx)?;
-    let candidates = suggest::suggest(store, &got.sessions, &drives)?;
+pub fn sets_suggest(vault: Option<&Vault>, req: &SuggestSets, ctx: &Ctx<'_>) -> Result<Suggestions> {
+    let book = vault.map(SetBook::load).transpose()?.unwrap_or_default();
+    let (mut got, drives) = gather(vault, req.drive.as_deref(), &book, ctx)?;
+    let candidates = suggest::suggest(vault, &got.sessions, &drives)?;
     got.sessions.retain(|s| candidates.iter().any(|c| c.sessions.contains(&s.id)));
     Ok(Suggestions { candidates, sessions: got.sessions })
 }

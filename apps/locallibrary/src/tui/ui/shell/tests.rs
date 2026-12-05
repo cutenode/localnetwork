@@ -443,19 +443,19 @@ fn panes_give_way_in_order() {
     press(&mut app, "ti");
 
     screen(&mut app, 120, 34);
-    assert!(app.areas.drives.height > 1 && app.areas.crate_panel.height > 1 && app.areas.details.height > 1);
+    assert!(app.areas.drives.height > 1 && app.areas.queue_panel.height > 1 && app.areas.details.height > 1);
 
     let s = screen(&mut app, 100, 28);
     assert_eq!(app.areas.drives.height, 1, "{s}");
-    assert_eq!(app.areas.crate_panel.height, 1, "{s}");
+    assert_eq!(app.areas.queue_panel.height, 1, "{s}");
     assert!(app.areas.playlists.height > 1 && app.areas.details.height > 1, "{s}");
     assert!(s.contains(" Drives ─") && s.contains(" Queue "), "{s}");
     tab_to(&mut app, Focus::Drives);
     screen(&mut app, 100, 28);
     assert!(app.areas.drives.height > 1 && app.areas.playlists.height == 1);
-    tab_to(&mut app, Focus::Crate);
+    tab_to(&mut app, Focus::Queue);
     screen(&mut app, 100, 28);
-    assert!(app.areas.crate_panel.height > 1 && app.areas.details.height == 1);
+    assert!(app.areas.queue_panel.height > 1 && app.areas.details.height == 1);
 
     // A click on a collapsed title opens it.
     tab_to(&mut app, Focus::Tracks);
@@ -478,7 +478,7 @@ fn panes_give_way_in_order() {
     tab_to(&mut app, Focus::Tracks);
 
     let s = screen(&mut app, 60, 20);
-    assert_eq!((app.areas.drives.height, app.areas.playlists.height, app.areas.crate_panel.height), (1, 1, 1), "{s}");
+    assert_eq!((app.areas.drives.height, app.areas.playlists.height, app.areas.queue_panel.height), (1, 1, 1), "{s}");
     assert!(app.areas.tracks.height > 1 && app.areas.tracks.width == 60, "{s}");
     assert!(app.areas.details.is_empty(), "{s}");
     tab_to(&mut app, Focus::Playlists);

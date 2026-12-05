@@ -15,7 +15,7 @@ use locallibrary::device::Device;
 use locallibrary::doctor::{self, DoctorOptions, DuplicateReason, Section};
 use locallibrary::edit::{Edit, journal};
 use locallibrary::progress::{CancelToken, Ctx, Event, Phase, Progress};
-use locallibrary::{Error, Store, backup, cue_edit, paths, testing};
+use locallibrary::{Error, Vault, cue_edit, paths, testing, undo_copy};
 use loclib_audio::Resampler;
 use loclib_mixid::fingerprint::RATE;
 use loclib_testkit::audio::{synth, wav_of};
@@ -76,11 +76,11 @@ fn drive_with_copies(dir: &Path) -> (std::path::PathBuf, [u32; 4]) {
     (root, ids)
 }
 
-/// A store for this thread's drive lookups, which keeps the fingerprints.
-pub(crate) fn store(dir: &Path) -> Store {
-    let store = Store::open_or_init(dir.join("store")).unwrap();
-    testing::store_root_on_this_thread(Some(store.root().to_path_buf()));
-    store
+/// A vault for this thread's drive lookups, which keeps the fingerprints.
+pub(crate) fn vault(dir: &Path) -> Vault {
+    let vault = Vault::open_or_init(dir.join("vault")).unwrap();
+    testing::vault_root_on_this_thread(Some(vault.root().to_path_buf()));
+    vault
 }
 
 /// Counts the tracks decoded for their fingerprints and the pairs compared.
@@ -104,7 +104,7 @@ impl Progress for Counted {
 fn the_same_recording_in_another_encoding_is_a_duplicate_by_sound() {
     let dir = tempfile::tempdir().unwrap();
     let (root, [original, hi_res, edit, other]) = drive_with_copies(dir.path());
-    let _store = store(dir.path());
+    let _vault = vault(dir.path());
     let d = Device::open_export(&root).unwrap();
     let opts = DoctorOptions { by_sound: true, only: vec![Section::Duplicates], ..Default::default() };
 
@@ -126,7 +126,7 @@ fn the_same_recording_in_another_encoding_is_a_duplicate_by_sound() {
     assert!(counted.decoded.load(Ordering::Relaxed) >= 4);
     assert_eq!(counted.compared.load(Ordering::Relaxed), 3);
 
-    // Fingerprinted once: the store keeps the prints.
+    // Fingerprinted once: the vault keeps the prints.
     let again = Counted::default();
     let r = doctor::run(&d, &opts, &Ctx::new(&again, CancelToken::new())).unwrap();
     assert_eq!(again.decoded.load(Ordering::Relaxed), 0);
@@ -140,7 +140,7 @@ fn the_same_recording_in_another_encoding_is_a_duplicate_by_sound() {
     cancel.cancel();
     let stopped = doctor::run(&d, &opts, &Ctx::new(&Counted::default(), cancel));
     assert!(stopped.is_err_and(|e| matches!(e.inner(), Error::Cancelled)));
-    testing::store_root_on_this_thread(None);
+    testing::vault_root_on_this_thread(None);
 }
 
 /// The cues `id` has in its analysis files: (hot cue slot, start, end).
@@ -183,7 +183,7 @@ fn replacing_a_copy_carries_its_cues_onto_a_keeper_without_any() {
     let dir = tempfile::tempdir().unwrap();
     let (root, [original, hi_res, _, _]) = drive_with_copies(dir.path());
     common::add_onelibrary(&root);
-    let _store = store(dir.path());
+    let _vault = vault(dir.path());
     set_cues(&root, original);
     let before = cues(&root, original);
     assert!(cues(&root, hi_res).is_empty());
@@ -218,12 +218,12 @@ fn replacing_a_copy_carries_its_cues_onto_a_keeper_without_any() {
     let recorded: Vec<Edit> = journal::list(&d).unwrap().into_iter().flat_map(|e| e.edits).collect();
     assert!(matches!(recorded.as_slice(), [Edit::Cues { .. }, Edit::ReplaceTrack { .. }]), "{recorded:?}");
 
-    // One backup for all of it: undo puts the copy and the keeper's empty cues back.
+    // One undo copy for all of it: undo puts the copy and the keeper's empty cues back.
     let mut d = Device::open_export(&root).unwrap();
-    backup::restore(&mut d, report.backup.as_deref(), false).unwrap();
+    undo_copy::restore(&mut d, report.undo_copy.as_deref(), false).unwrap();
     assert!(cues(&root, hi_res).is_empty());
     assert_eq!(cues(&root, original), before);
-    testing::store_root_on_this_thread(None);
+    testing::vault_root_on_this_thread(None);
 }
 
 /// Tracks that only share artist, title and length may be different recordings: the copy with
@@ -232,7 +232,7 @@ fn replacing_a_copy_carries_its_cues_onto_a_keeper_without_any() {
 fn a_copy_whose_cues_cant_be_carried_stays() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "Main");
-    let _store = store(dir.path());
+    let _vault = vault(dir.path());
     let original = add(&root, track("Song", ORIGINAL, 1, 40, 44_100, 16), &recording(7919, 40.0, 44_100, 16, 0, None));
     let lookalike = add(&root, track("Song", HI_RES, 2, 40, 48_000, 24), &recording(5, 40.0, 48_000, 24, 0, None));
     set_cues(&root, original);
@@ -246,7 +246,7 @@ fn a_copy_whose_cues_cant_be_carried_stays() {
     plan.apply(None, &Ctx::silent()).unwrap();
     assert!(cues(&root, lookalike).is_empty());
     assert_eq!(cues(&root, original).len(), 3);
-    testing::store_root_on_this_thread(None);
+    testing::vault_root_on_this_thread(None);
 }
 
 /// A keeper with cues of its own keeps them: a copy whose cues it has too (the same file in
@@ -256,7 +256,7 @@ fn a_copy_whose_cues_cant_be_carried_stays() {
 fn a_copy_with_cues_the_keeper_lacks_stays() {
     let dir = tempfile::tempdir().unwrap();
     let (root, [original, hi_res, _, _]) = drive_with_copies(dir.path());
-    let _store = store(dir.path());
+    let _vault = vault(dir.path());
     let twin = "/Contents/Copy/Song (48 kHz).wav";
     let copy = add(
         &root,
@@ -279,7 +279,7 @@ fn a_copy_with_cues_the_keeper_lacks_stays() {
         "{ORIGINAL} stays: its cues couldn't be carried onto {HI_RES}: it has cues of its own, and not all of these"
     );
     assert!(plan.warnings.contains(&why), "{:?}", plan.warnings);
-    testing::store_root_on_this_thread(None);
+    testing::vault_root_on_this_thread(None);
 }
 
 /// One file in two folders, with one name and time, is two tracks' audio: compared by sound like
@@ -288,7 +288,7 @@ fn a_copy_with_cues_the_keeper_lacks_stays() {
 fn the_same_file_in_two_folders_is_one_recording() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "Main");
-    let _store = store(dir.path());
+    let _vault = vault(dir.path());
     let audio = recording(7919, 40.0, 44_100, 16, 0, None);
     let a = add(&root, track("Song", "/Contents/A/Song.wav", 1, 40, 44_100, 16), &audio);
     let b = add(&root, track("Song (again)", "/Contents/B/Song.wav", 2, 40, 44_100, 16), &audio);
@@ -301,5 +301,5 @@ fn the_same_file_in_two_folders_is_one_recording() {
     let groups = doctor::run(&d, &opts, &Ctx::silent()).unwrap().duplicates.unwrap();
     let ids: Vec<Vec<u32>> = groups.iter().map(|g| g.tracks.iter().map(|t| t.track.id).collect()).collect();
     assert_eq!(ids, [vec![a, b]], "{groups:#?}");
-    testing::store_root_on_this_thread(None);
+    testing::vault_root_on_this_thread(None);
 }

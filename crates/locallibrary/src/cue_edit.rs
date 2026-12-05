@@ -4,7 +4,7 @@
 //! player reads, and in OneLibrary's `cue` table (see [`OneLibrary::replace_cues`]) for the
 //! players that read only `exportLibrary.db`; `export.pdb` holds none. An edit rewrites both.
 //! Positions are times or beats of the track's beat grid, and a loop can be a number of beats
-//! (its end lands on the grid). The analysis files and databases are backed up first, so
+//! (its end lands on the grid). The analysis files and databases are kept in an undo copy first, so
 //! `locallibrary undo` takes an edit back.
 //!
 //! rekordbox doesn't know about these edits: exporting the track again from rekordbox brings back
@@ -18,7 +18,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::anlz::{self, Beat, CueFile, CuePoint, DEFAULT_HOT_CUE_RGB, HOT_CUE_PALETTE};
-use crate::backup;
 use crate::commit::{Changes, NewDatabases, NewFile, Options};
 use crate::device::{Device, LineageOp};
 use crate::edit::Replayed;
@@ -28,6 +27,7 @@ use crate::model::{Library, Track, TrackColor, TrackRef};
 use crate::onelibrary::OneLibrary;
 use crate::paths::{self, FileClass};
 use crate::progress::Ctx;
+use crate::undo_copy;
 use crate::{Error, Result};
 use loclib_rekordbox_db::onelibrary::{CueRow, CueRowChanges};
 
@@ -218,7 +218,7 @@ impl CueChange {
 }
 
 /// The analysis files (keys) that hold the cues of the tracks of `library` at `files` (device
-/// paths): what editing them may rewrite, for a backup.
+/// paths): what editing them may rewrite, for an undo copy.
 pub(crate) fn analysis_files(device: &Device, library: &Library, files: &[String]) -> Vec<String> {
     let wanted: rustc_hash::FxHashSet<String> = files.iter().map(|f| paths::file_key(f)).collect();
     let mut out = Vec::new();
@@ -272,7 +272,7 @@ pub struct CuePlan {
     pub root: PathBuf,
     /// Tracks whose cues change.
     pub tracks: Vec<TrackCueChange>,
-    /// Space needed for the backup and the rewritten files.
+    /// Space needed for the undo copy and the rewritten files.
     pub needed_bytes: u64,
     pub free_space: Option<u64>,
     pub fits: bool,
@@ -332,7 +332,7 @@ pub struct CueReport {
     pub collection: Option<crate::collection_write::CollectionWrite>,
     pub files_written: Vec<String>,
     pub onelibrary: Option<CueRowChanges>,
-    pub backup: Option<String>,
+    pub undo_copy: Option<String>,
     pub fingerprint: Option<Hash>,
 }
 
@@ -912,7 +912,7 @@ fn edited(t: &Track, loaded: &Loaded, edit: &CueEdit, source: Option<&Loaded>) -
     Ok(drafts)
 }
 
-/// Everything a cue's entries store, to compare cue lists regardless of order and storage.
+/// Everything a cue's entries vault, to compare cue lists regardless of order and storage.
 type CueKey = (Option<u8>, u32, Option<u32>, Option<(u16, u16)>, String, u8, u8, [u8; 3], bool);
 
 fn key(c: &CuePoint, named: bool) -> CueKey {
@@ -1154,7 +1154,7 @@ pub fn plan(device: &Device, track_ids: &[u32], edit: &CueEdit, ctx: &Ctx<'_>) -
         });
     }
 
-    // The backup copies the databases and the analysis files; each analysis file, and OneLibrary's
+    // The undo copy copies the databases and the analysis files; each analysis file, and OneLibrary's
     // database when it changes, is staged before it replaces the old one.
     let cluster = fsutil::cluster_size(device.root());
     let round = |n: u64| n.div_ceil(cluster) * cluster;
@@ -1168,7 +1168,7 @@ pub fn plan(device: &Device, track_ids: &[u32], edit: &CueEdit, ctx: &Ctx<'_>) -
                 true => round(size(paths::LIBRARY_PLUS_DB) + size(paths::LIBRARY_PLUS_WAL)),
                 false => 0,
             };
-            backup::needed_bytes(device, analysis()) + staged + staged_plus
+            undo_copy::needed_bytes(device, analysis()) + staged + staged_plus
         }
     };
     let free_space = fsutil::available_space(device.root());
@@ -1219,7 +1219,7 @@ pub fn apply(plan: &CuePlan, device: &mut Device, ctx: &Ctx<'_>) -> Result<CueRe
     apply_locked(plan, device, Some((&recorded, &changes)), ctx)
 }
 
-/// Make an edit of a plan's, under the backup the plan made (see [`crate::edit::apply`]).
+/// Make an edit of a plan's, under the undo copy the plan made (see [`crate::edit::apply`]).
 /// Replaying (not `strict`), one that no longer applies is skipped with a warning; an error is a
 /// failure while writing.
 pub(crate) fn replay(
@@ -1276,7 +1276,7 @@ pub(crate) fn replay(
 }
 
 /// [`apply`] with the drive locked already. With `journal` (the edit as recorded, and what it
-/// did), the drive is backed up first and the edit recorded; a replay has backed it up already.
+/// did), an undo copy is kept first and the edit recorded; a replay has kept one already.
 fn apply_locked(
     plan: &CuePlan,
     device: &mut Device,
@@ -1351,7 +1351,7 @@ fn apply_locked(
     };
     ctx.check()?;
 
-    // 2. Back up (the databases and the analysis files replaced), swap the new files in, then
+    // 2. Keep an undo copy (the databases and the analysis files replaced), swap the new files in, then
     // the database, and record the new state (and the edit).
     let changes = Changes {
         databases: NewDatabases { plus: plus_bytes, ..Default::default() },
@@ -1360,11 +1360,11 @@ fn apply_locked(
     };
     let mut opts = Options::new(LineageOp::Edit, "edit cues");
     if journal.is_some() {
-        opts = opts.backup("before editing cues");
+        opts = opts.undo_copy("before editing cues");
     }
     opts.journal = journal;
     let done = crate::commit::commit(device, changes, opts, ctx)?;
-    report.backup = done.backup;
+    report.undo_copy = done.undo_copy;
     report.files_written = done.written;
     report.fingerprint = done.fingerprint;
     Ok(report)

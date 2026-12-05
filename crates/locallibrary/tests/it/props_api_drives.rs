@@ -3,7 +3,7 @@
 //! every step against a model of the drives mounted and the drives registered; looking after a
 //! drive (a contact, set recordings; `props_care` has the rest); checking and repairing a saved
 //! drive's files; and setting up a new drive. Drives are folders in a volumes folder named for the
-//! test's thread, and so is the store.
+//! test's thread, and so is the vault.
 
 use crate::common::{self, Template, path};
 use crate::props_fleet::{self, NAMES};
@@ -20,7 +20,7 @@ use locallibrary::device::dunce_canonicalize;
 use locallibrary::error::Reason;
 use locallibrary::fleet::Role;
 use locallibrary::progress::{CancelToken, Ctx, Event, Progress, Scope};
-use locallibrary::store::{DriveRecord, Store};
+use locallibrary::vault::{DriveRecord, Vault};
 use locallibrary::{Error, Result};
 use uuid::Uuid;
 
@@ -61,7 +61,7 @@ enum Means {
 
 struct Registry {
     _dir: tempfile::TempDir,
-    store: Store,
+    vault: Vault,
     volumes: PathBuf,
     away: PathBuf,
     slots: Vec<Slot>,
@@ -72,8 +72,8 @@ struct Registry {
 impl Registry {
     fn new() -> Registry {
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::open_or_init(dir.path().join("store")).unwrap();
-        locallibrary::testing::store_root_on_this_thread(Some(store.root().to_path_buf()));
+        let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+        locallibrary::testing::vault_root_on_this_thread(Some(vault.root().to_path_buf()));
         let (volumes, away) = (dir.path().join("volumes"), dir.path().join("away"));
         for d in [&volumes, &away] {
             std::fs::create_dir(d).unwrap();
@@ -82,7 +82,7 @@ impl Registry {
         let (volumes, away) = (dunce_canonicalize(&volumes), dunce_canonicalize(&away));
         locallibrary::testing::volumes_on_this_thread(Some(vec![volumes.clone()]));
         let mut r =
-            Registry { _dir: dir, store, volumes, away, slots: Vec::new(), registry: IndexMap::new(), folders: 0 };
+            Registry { _dir: dir, vault, volumes, away, slots: Vec::new(), registry: IndexMap::new(), folders: 0 };
         // Two drives to start with, one registered, so most steps have a drive to act on.
         r.adopt("Main", true);
         r.adopt("Club", false);
@@ -100,8 +100,8 @@ impl Registry {
     /// Adopt a blank drive as `name`, registered or not.
     fn adopt(&mut self, name: &str, registered: bool) {
         let root = self.blank();
-        let store = registered.then_some(&self.store);
-        let info = api::adopt_drive(store, &api::AdoptDrive { drive: path(&root), name: Some(name.into()) }).unwrap();
+        let vault = registered.then_some(&self.vault);
+        let info = api::adopt_drive(vault, &api::AdoptDrive { drive: path(&root), name: Some(name.into()) }).unwrap();
         assert_eq!(info.name.as_deref(), Some(name));
         self.slots.push(Slot { root, id: info.id.expect("adopted"), name: name.into(), mounted: true });
         if registered {
@@ -241,7 +241,7 @@ impl Registry {
     /// (with `all`) the registered drives that aren't.
     fn check_fleet(&self, tc: &TestCase) {
         let (all, retired) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()));
-        let st = api::fleet_status(Some(&self.store), &api::FleetRequest { all, retired }, &Ctx::silent()).unwrap();
+        let st = api::fleet_status(Some(&self.vault), &api::FleetRequest { all, retired }, &Ctx::silent()).unwrap();
         let mut roots: Vec<PathBuf> = st.mounted.iter().map(|d| d.status.drive.root.clone()).collect();
         let mut want: Vec<PathBuf> = self.mounted().map(|(_, s)| s.root.clone()).collect();
         roots.sort();
@@ -279,8 +279,8 @@ impl Registry {
         offline.sort();
         want.sort();
         assert_eq!(offline, want, "the registered drives not mounted (all: {all}, retired: {retired})");
-        assert!(st.libraries.is_empty());
-        assert!(api::drive_sets(Some(&self.store)).unwrap().is_empty(), "no drive is in a library");
+        assert!(st.exports.is_empty());
+        assert!(api::drive_sets(Some(&self.vault)).unwrap().is_empty(), "no drive is in a library");
     }
 
     /// The registry agrees with the model, and so does what a spec finds.
@@ -288,7 +288,7 @@ impl Registry {
         let retired = tc.draw(gs::booleans());
         let req = api::FleetRequest { all: true, retired };
         let listed = |r: &Rec| retired || !r.retired;
-        let known = api::drives_known(&self.store, &req).unwrap();
+        let known = api::drives_known(&self.vault, &req).unwrap();
         let mut ids: Vec<Uuid> = known.iter().map(|k| k.id).collect();
         let mut want: Vec<Uuid> = self.registry.iter().filter(|(_, r)| listed(r)).map(|(id, _)| *id).collect();
         ids.sort();
@@ -305,16 +305,16 @@ impl Registry {
 
         let spec = self.spec(tc);
         let drive = DriveRef { drive: spec.clone() };
-        self.agrees(&format!("drive_find({spec:?})"), self.find(&spec), api::drive_find(&self.store, &drive));
-        self.agrees(&format!("drive_log({spec:?})"), self.find(&spec), api::drive_log(&self.store, &drive));
+        self.agrees(&format!("drive_find({spec:?})"), self.find(&spec), api::drive_find(&self.vault, &drive));
+        self.agrees(&format!("drive_log({spec:?})"), self.find(&spec), api::drive_log(&self.vault, &drive));
         // What a role would change, written nowhere: a mounted drive the registry doesn't have
         // shows as it would be registered.
-        let shown = api::drive_to_change(&self.store, &drive);
+        let shown = api::drive_to_change(&self.vault, &drive);
         match self.named(&spec) {
             Means::Mounted(i) if !self.registry.contains_key(&self.slots[i].id) => {
                 let rec = shown.unwrap();
                 assert_eq!((rec.id, &rec.name, rec.role), (self.slots[i].id, &self.slots[i].name, None));
-                assert!(!self.store.drives().unwrap().contains_key(&rec.id), "nothing is written");
+                assert!(!self.vault.drives().unwrap().contains_key(&rec.id), "nothing is written");
             }
             Means::Mounted(i) => self.agrees("drive_to_change", Means::Registered(self.slots[i].id), shown),
             m => self.agrees("drive_to_change", m, shown),
@@ -324,7 +324,7 @@ impl Registry {
 
 #[hegel::state_machine]
 impl Registry {
-    /// Adopting a blank drive gives it an identity, registered when there's a store.
+    /// Adopting a blank drive gives it an identity, registered when there's a vault.
     #[rule(weight = 2)]
     fn adopt_new(&mut self, tc: TestCase) {
         let name = tc.draw(gs::sampled_from(NAMES)).to_string();
@@ -334,7 +334,7 @@ impl Registry {
 
     /// A rename is planned (an empty name refused, the same name nothing to do, an archive or
     /// retired drive kept as it is, the volume label it would get) and renames the drive, and
-    /// its record when there's a store; a volume label can't be written to a folder.
+    /// its record when there's a vault; a volume label can't be written to a folder.
     #[rule]
     fn rename(&mut self, tc: TestCase) {
         tc.assume(self.mounted().next().is_some());
@@ -344,7 +344,7 @@ impl Registry {
             true => pad.to_string(),
             false => format!("{pad}{}{pad}", tc.draw(gs::sampled_from(NAMES))),
         };
-        let with_store = tc.draw(gs::booleans());
+        let with_vault = tc.draw(gs::booleans());
         let label = tc.draw(gs::weighted_booleans(0.2));
         let req = api::RenameDrive { drive: spec.clone(), name: to.clone(), label };
         let plan = api::drive_rename_plan(&req);
@@ -364,24 +364,24 @@ impl Registry {
         let plan = plan.unwrap();
         assert_eq!(plan.noop, to.trim() == self.slots[i].name && !label, "{:?}", plan.summary);
         assert_eq!((plan.from.as_str(), plan.to.as_str()), (self.slots[i].name.as_str(), to.trim()));
-        let store = with_store.then_some(&self.store);
+        let vault = with_vault.then_some(&self.vault);
         if label {
             // The volume label it would get, which can't be written to a folder.
             assert_eq!(plan.label, Some(locallibrary::fleet::volume_label(to.trim())));
-            let e = plan.apply(store, &Ctx::silent()).expect_err("refused");
+            let e = plan.apply(vault, &Ctx::silent()).expect_err("refused");
             assert!(e.to_string().contains("LOCALLIBRARY_VOLUMES"), "{e}");
             return;
         }
         let report = match tc.draw(gs::booleans()) {
-            true => plan.apply(store, &Ctx::silent()).unwrap(),
-            false => api::drive_rename(store, &req).unwrap(),
+            true => plan.apply(vault, &Ctx::silent()).unwrap(),
+            false => api::drive_rename(vault, &req).unwrap(),
         };
         assert_eq!(
             (report.id, report.old_name.as_str(), report.label),
             (self.slots[i].id, self.slots[i].name.as_str(), None)
         );
         self.slots[i].name = to.trim().to_string();
-        if with_store {
+        if with_vault {
             self.register(i);
         }
     }
@@ -393,7 +393,7 @@ impl Registry {
         tc.assume(!self.slots.is_empty() || !self.registry.is_empty());
         let spec = self.spec(&tc);
         let role = tc.draw(gs::sampled_from(ROLES));
-        let got = api::drive_role(&self.store, &api::SetRole { drive: spec.clone(), role: role.map(Into::into) });
+        let got = api::drive_role(&self.vault, &api::SetRole { drive: spec.clone(), role: role.map(Into::into) });
         let parsed = match role.map(Role::parse).transpose() {
             Ok(r) => r,
             Err(_) => {
@@ -404,7 +404,7 @@ impl Registry {
         };
         let means = self.record(&spec);
         if let Means::Registered(id) = means {
-            // Every drive here is in no library, so they share one primary.
+            // Every drive here is in no export, so they share one primary.
             props_fleet::demote(self.registry.values_mut().map(|r| &mut r.role), parsed);
             self.registry[&id].role = parsed;
         }
@@ -417,7 +417,7 @@ impl Registry {
         tc.assume(!self.slots.is_empty() || !self.registry.is_empty());
         let spec = self.spec(&tc);
         let undo = tc.draw(gs::booleans());
-        let got = api::drive_retire(&self.store, &api::RetireDrive { drive: spec.clone(), undo });
+        let got = api::drive_retire(&self.vault, &api::RetireDrive { drive: spec.clone(), undo });
         let means = self.record(&spec);
         if let Means::Registered(id) = means {
             self.registry[&id].retired = !undo;
@@ -431,7 +431,7 @@ impl Registry {
         tc.assume(!self.slots.is_empty() || !self.registry.is_empty());
         let spec = self.spec(&tc);
         let means = self.find(&spec);
-        let got = api::drive_forget(&self.store, &DriveRef { drive: spec.clone() });
+        let got = api::drive_forget(&self.vault, &DriveRef { drive: spec.clone() });
         self.agrees(&format!("drive_forget({spec:?})"), means, got);
         if let Means::Registered(id) = means {
             self.registry.shift_remove(&id);
@@ -475,14 +475,14 @@ impl Registry {
         let i = i.unwrap();
         let force = tc.draw(gs::booleans());
         let name = tc.draw(gs::optional(gs::sampled_from(NAMES))).map(str::to_string);
-        let with_store = tc.draw(gs::booleans());
-        let store = with_store.then_some(&self.store);
+        let with_vault = tc.draw(gs::booleans());
+        let vault = with_vault.then_some(&self.vault);
         let by_name = api::Reidentify { drive: self.slots[i].name.clone(), name: None, force: true };
-        assert!(api::drive_reidentify_plan(store, &by_name).unwrap_err().to_string().contains("mount path"));
+        assert!(api::drive_reidentify_plan(vault, &by_name).unwrap_err().to_string().contains("mount path"));
         let req = api::Reidentify { drive: path(&self.slots[i].root), name: name.clone(), force };
         let old = self.slots[i].id;
         let copy = self.mounted().any(|(j, s)| j != i && s.id == old);
-        let plan = api::drive_reidentify_plan(store, &req);
+        let plan = api::drive_reidentify_plan(vault, &req);
         if !force && !copy {
             let e = plan.expect_err("refused");
             assert_eq!(e.reason(), Some(Reason::HasIdentity), "{e}");
@@ -493,20 +493,20 @@ impl Registry {
             return;
         }
         let plan = plan.unwrap();
-        let role = self.registry.get(&old).and_then(|r| r.role).filter(|_| with_store);
+        let role = self.registry.get(&old).and_then(|r| r.role).filter(|_| with_vault);
         assert_eq!(plan.warnings.len(), usize::from(role.is_some()), "{:?}", plan.warnings);
         let name = name.unwrap_or_else(|| format!("{} (copy)", self.slots[i].name));
         assert_eq!((plan.plan.id, &plan.plan.name), (old, &name));
         let info = match tc.draw(gs::booleans()) {
-            true => plan.apply(store, &Ctx::silent()).unwrap(),
-            false => api::drive_reidentify(store, &req).unwrap(),
+            true => plan.apply(vault, &Ctx::silent()).unwrap(),
+            false => api::drive_reidentify(vault, &req).unwrap(),
         };
         let id = info.id.unwrap();
         assert!(id != old && self.slots.iter().all(|s| s.id != id), "a new identity");
         assert_eq!(info.name.as_deref(), Some(name.as_str()));
         self.slots[i].id = id;
         self.slots[i].name = name;
-        if with_store {
+        if with_vault {
             self.register(i);
         }
     }
@@ -543,7 +543,7 @@ impl Registry {
             }
         };
         let got = api::drive_adopt_as(
-            &self.store,
+            &self.vault,
             &api::AdoptAs { drive: path(&root), known: known.clone() },
             &Ctx::silent(),
         );
@@ -596,7 +596,7 @@ impl Registry {
 }
 
 /// Random sequences of registry operations through the service layer (adopting drives, with
-/// a store or without; renaming, roles, retiring, forgetting; unplugging and plugging drives
+/// a vault or without; renaming, roles, retiring, forgetting; unplugging and plugging drives
 /// back in; copying a drive, identity file and all, and giving copies identities of their own or
 /// a known drive's) agree with a model of the mounted drives and the registry: the fleet view,
 /// the registered drives and what every kind of spec (a path, a name, an id or its prefix)
@@ -625,7 +625,7 @@ const APPLE_DOUBLE: &[u8] = &[0x00, 0x05, 0x16, 0x07, 0, 0, 0, 0];
 /// Contacts as a request gives them, valid or not.
 const CONTACTS: &[&str] = &["dj@example.com", "  +44 7700 900123 ", "Sam/Alex", "", "   ", "line\nbreak"];
 
-/// A blank drive, Main, in a volumes folder named for this thread, with no store.
+/// A blank drive, Main, in a volumes folder named for this thread, with no vault.
 fn blank_drive() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let root = common::blank(&common::isolate(dir.path(), None), "Main");
@@ -744,50 +744,50 @@ fn prop_recordings_are_listed_and_collected_as_asked(tc: TestCase) {
 // Checking a drive's files
 // ---------------------------------------------------------------------------------------------
 
-/// The demo export adopted as Main and saved in a store: the store's files and the drive's,
+/// The demo export adopted as Main and saved in a vault: the vault's files and the drive's,
 /// made once.
 pub(crate) fn saved_demo() -> &'static (Template, Template) {
     static SAVED: OnceLock<(Template, Template)> = OnceLock::new();
     SAVED.get_or_init(|| {
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::open_or_init(dir.path().join("store")).unwrap();
+        let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
         let root = common::demo_drive(dir.path(), "Main");
         // Written well before the pull, so the snapshot tells a rewrite since by its later mtime.
         common::age(&root);
-        common::adopt(Some(&store), &root, "Main");
+        common::adopt(Some(&vault), &root, "Main");
         let pull = api::PullRequest { drive: path(&root), ..Default::default() };
-        api::pull(&store, &pull, &Ctx::silent()).unwrap();
-        (Template::of(store.root()), Template::of(&root))
+        api::pull(&vault, &pull, &Ctx::silent()).unwrap();
+        (Template::of(vault.root()), Template::of(&root))
     })
 }
 
-/// A copy of the saved demo: a store named for this thread and Main mounted in `volumes`.
-pub(crate) fn saved_copy(dir: &Path) -> (Store, PathBuf) {
-    let (store, drive) = saved_demo();
-    let store = Store::open(store.write(&dir.join("store"))).unwrap();
-    locallibrary::testing::store_root_on_this_thread(Some(store.root().to_path_buf()));
+/// A copy of the saved demo: a vault named for this thread and Main mounted in `volumes`.
+pub(crate) fn saved_copy(dir: &Path) -> (Vault, PathBuf) {
+    let (vault, drive) = saved_demo();
+    let vault = Vault::open(vault.write(&dir.join("vault"))).unwrap();
+    locallibrary::testing::vault_root_on_this_thread(Some(vault.root().to_path_buf()));
     let volumes = dir.join("volumes");
     let root = drive.write(&volumes.join("Main"));
     locallibrary::testing::volumes_on_this_thread(Some(vec![dunce_canonicalize(&volumes)]));
-    (store, dunce_canonicalize(&root))
+    (vault, dunce_canonicalize(&root))
 }
 
-/// Damaging and deleting a saved drive's audio and analysis files: a check against the store
+/// Damaging and deleting a saved drive's audio and analysis files: a check against the vault
 /// finds exactly the files damaged and missing, and notes them in the drive's logbook; repairing
 /// them puts back every byte, as a write; then the check is clean. Around it, the drive's state
-/// is recognised as the snapshot saved, its space is weighed with the store and without, and checking
+/// is recognised as the snapshot saved, its space is weighed with the vault and without, and checking
 /// its file system or ejecting it (refused for a folder) leaves the logbook as it was.
 #[hegel::test(test_cases = 4)]
 fn prop_a_check_finds_the_damage_done_and_a_repair_mends_it(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let (store, root) = saved_copy(dir.path());
+    let (vault, root) = saved_copy(dir.path());
     let ctx = Ctx::silent();
     let drive = DriveRef { drive: path(&root) };
     let id = locallibrary::device::Device::open(&root).unwrap().id().unwrap();
-    let log = || store.drives().unwrap()[&id].log.clone();
+    let log = || vault.drives().unwrap()[&id].log.clone();
 
-    let seen = api::drive_recognise(Some(&store), &drive, &ctx).unwrap();
-    assert_eq!(seen.snapshot.as_ref().map(|s| s.library.as_str()), Some("Main"));
+    let seen = api::drive_recognise(Some(&vault), &drive, &ctx).unwrap();
+    assert_eq!(seen.snapshot.as_ref().map(|s| s.export.as_str()), Some("Main"));
     assert!(seen.best().is_none(), "its own identity isn't another drive's");
 
     let files = common::library_files(&root);
@@ -800,14 +800,14 @@ fn prop_a_check_finds_the_damage_done_and_a_repair_mends_it(tc: TestCase) {
         })
         .collect();
     let (mut damaged, mut missing) = crate::drawn::damage(&tc, &root, &audio_and_analysis, &audio_and_analysis);
-    let verify = |snapshot: Option<&str>, store: Option<&Store>| {
+    let verify = |snapshot: Option<&str>, vault: Option<&Vault>| {
         let req =
             api::VerifyRequest { drive: path(&root), snapshot: snapshot.map(Into::into), against: vec![path(&root)] };
-        api::drive_verify(store, &req, &ctx)
+        api::drive_verify(vault, &req, &ctx)
     };
-    assert!(matches!(verify(Some("abcd"), None), Err(Error::Invalid(_))), "a snapshot needs the store");
-    assert!(verify(Some("ffffffff"), Some(&store)).is_err(), "no such snapshot");
-    let report = verify(None, Some(&store)).unwrap();
+    assert!(matches!(verify(Some("abcd"), None), Err(Error::Invalid(_))), "a snapshot needs the vault");
+    assert!(verify(Some("ffffffff"), Some(&vault)).is_err(), "no such snapshot");
+    let report = verify(None, Some(&vault)).unwrap();
     let keys = |p: &[locallibrary::scrub::FileProblem]| {
         let mut k: Vec<String> = p.iter().map(|p| p.path.clone()).collect();
         k.sort();
@@ -834,7 +834,7 @@ fn prop_a_check_finds_the_damage_done_and_a_repair_mends_it(tc: TestCase) {
 
     let problems: Vec<_> = report.damaged.into_iter().chain(report.missing).collect();
     let req = api::RepairRequest { drive: path(&root), problems, against: Vec::new() };
-    let repaired = api::drive_repair(Some(&store), &req, &ctx).unwrap();
+    let repaired = api::drive_repair(Some(&vault), &req, &ctx).unwrap();
     let mut done = repaired.repaired.clone();
     done.sort();
     let mut want: Vec<String> = damaged.iter().chain(&missing).cloned().collect();
@@ -843,21 +843,21 @@ fn prop_a_check_finds_the_damage_done_and_a_repair_mends_it(tc: TestCase) {
     assert!(repaired.failed.is_empty(), "{:?}", repaired.failed);
     assert_eq!(log().writes, 1, "a repair is a write");
     assert_eq!(common::library_files(&root), files, "every byte is back");
-    assert!(verify(None, Some(&store)).unwrap().is_clean());
+    assert!(verify(None, Some(&vault)).unwrap().is_clean());
     assert_eq!(log().last_scrub.map(|c| c.ok), Some(true));
 
-    let with = api::drive_space(Some(&store), &drive, &ctx).unwrap();
+    let with = api::drive_space(Some(&vault), &drive, &ctx).unwrap();
     let without = api::drive_space(None, &drive, &ctx).unwrap();
     let sizes =
         |r: &locallibrary::space::SpaceReport| r.categories.iter().map(|c| (c.kind, c.bytes)).collect::<Vec<_>>();
     assert_eq!(sizes(&with), sizes(&without));
-    assert!(with.fits.is_empty() && without.fits.is_empty(), "no other drive of its library");
+    assert!(with.fits.is_empty() && without.fits.is_empty(), "no other drive of its export");
     assert!(with.forecast.is_none(), "one snapshot is no trend");
 
     let before = log();
-    let fs = api::drive_fs_check(Some(&store), &api::FsCheckRequest { drive: path(&root), repair: false });
+    let fs = api::drive_fs_check(Some(&vault), &api::FsCheckRequest { drive: path(&root), repair: false });
     assert!(fs.unwrap_err().to_string().contains("LOCALLIBRARY_VOLUMES"));
-    assert!(api::drive_eject(Some(&store), &api::EjectDrives { drives: vec![path(&root)] }).is_err());
+    assert!(api::drive_eject(Some(&vault), &api::EjectDrives { drives: vec![path(&root)] }).is_err());
     let after = log();
     assert_eq!(
         (after.clean_ejects, after.last_fs_check.is_some(), after.problems.len()),
@@ -873,7 +873,7 @@ fn prop_a_check_finds_the_damage_done_and_a_repair_mends_it(tc: TestCase) {
 const NEW_ROLES: &[Option<&str>] = &[None, Some("backup"), Some("Archive")];
 
 /// Setting up a drive (blank, or holding an export it replaces, which the plan warns about;
-/// pushed from the store's one library, named or not, or copied from Main) plans exactly the
+/// pushed from the vault's one library, named or not, or copied from Main) plans exactly the
 /// steps the request asks for, in order, and refuses what can't be done before anything is
 /// written (an unknown role or library; formatting, with the machine's disks hidden). Applied,
 /// it runs them until the first that can't run here (the name players show, with no OneLibrary
@@ -885,12 +885,12 @@ fn prop_setting_up_a_drive_runs_the_steps_asked_for(tc: TestCase) {
     // Linux and Windows) would fail the cases that eject there: answer as macOS on every platform.
     locallibrary::testing::os_on_this_thread(Some("macos"));
     let dir = tempfile::tempdir().unwrap();
-    let (store, main) = saved_copy(dir.path());
+    let (vault, main) = saved_copy(dir.path());
     let target = dunce_canonicalize(&common::blank(main.parent().unwrap(), "New"));
     // A request that doesn't say writes My Settings and checks the drive afterwards.
     let unsaid: api::ProvisionRequest = serde_json::from_value(serde_json::json!({ "target": path(&target) })).unwrap();
     assert!(unsaid.settings && unsaid.verify && !unsaid.format && !unsaid.eject);
-    // A drive holding an export already, which the new library replaces.
+    // A drive holding an export already, which the new export replaces.
     let over = tc.draw(gs::weighted_booleans(0.3));
     if over {
         let pdb = target.join(locallibrary::paths::EXPORT_PDB);
@@ -913,12 +913,12 @@ fn prop_setting_up_a_drive_runs_the_steps_asked_for(tc: TestCase) {
         (tc.draw(gs::booleans()), tc.draw(gs::weighted_booleans(0.3)), tc.draw(gs::weighted_booleans(0.1)));
     if profile {
         let values = IndexMap::from([("quantize".to_string(), "off".to_string())]);
-        api::settings_set(&store, &api::SetSettings { values, drive: None }).unwrap();
+        api::settings_set(&vault, &api::SetSettings { values, drive: None }).unwrap();
     }
     let req = api::ProvisionRequest {
         target: path(&target),
         like: like.then(|| path(&main)),
-        library: library.map(Into::into),
+        export: library.map(Into::into),
         name: name.map(Into::into),
         format,
         format_options: Default::default(),
@@ -930,7 +930,7 @@ fn prop_setting_up_a_drive_runs_the_steps_asked_for(tc: TestCase) {
         eject,
     };
     let ctx = Ctx::silent();
-    let plan = api::provision_plan(&store, &req, &ctx);
+    let plan = api::provision_plan(&vault, &req, &ctx);
     if role == Some("dj") {
         assert!(plan.expect_err("refused").to_string().contains("unknown role"));
         return;
@@ -981,7 +981,7 @@ fn prop_setting_up_a_drive_runs_the_steps_asked_for(tc: TestCase) {
     let warned = over.then(|| "New already holds a rekordbox library; it will be replaced".to_string());
     assert_eq!((plan.destructive, plan.warnings.first()), (over, warned.as_ref()), "{:?}", plan.warnings);
 
-    let report = api::provision_apply(&store, &req, None, &ctx).unwrap();
+    let report = api::provision_apply(&vault, &req, None, &ctx).unwrap();
     let stopped = match (player, eject) {
         (true, _) => Some("set the player name"),
         (false, true) => Some("eject it"),
@@ -994,9 +994,9 @@ fn prop_setting_up_a_drive_runs_the_steps_asked_for(tc: TestCase) {
     let named = name.unwrap_or("New");
     assert_eq!(report.drive.as_ref().map(|d| d.name.as_deref() == Some(named)), (!player).then_some(true));
     let d = locallibrary::device::Device::open(&target).unwrap();
-    let rec = store.drives().unwrap()[&d.id().expect("adopted")].clone();
+    let rec = vault.drives().unwrap()[&d.id().expect("adopted")].clone();
     let role = role.map(|r| Role::parse(r).unwrap());
-    assert_eq!((rec.name.as_str(), rec.role, rec.library_id), (named, role, d.state().unwrap().library_id));
+    assert_eq!((rec.name.as_str(), rec.role, rec.export_id), (named, role, d.state().unwrap().export_id));
     let titles = |root: &Path| -> Vec<String> {
         locallibrary::device::Device::open(root)
             .unwrap()
@@ -1042,13 +1042,13 @@ impl Progress for MishapAt<'_> {
     }
 }
 
-/// Setting up a drive (its library pushed from the store or copied from Main, with My Settings,
+/// Setting up a drive (its library pushed from the vault or copied from Main, with My Settings,
 /// a role, a check and an eject each asked for or not) that loses the drive as one of its steps
 /// begins stops at that step, saying which, with the steps before it done and reported and none
 /// after: naming it, writing or copying the library, the settings, the role, the check, the eject.
 /// Cancelled as a step begins, it ends cancelled when that step or one after it copies or checks
 /// files, and finishes otherwise (stopping at the eject, as a folder can't be ejected). Pushed
-/// from a library the store hasn't got, or one with nothing saved, it's refused before it starts.
+/// from a library the vault hasn't got, or one with nothing saved, it's refused before it starts.
 #[hegel::test(test_cases = 8)]
 #[hegel::explicit_test_case(like = false, settings = true, role = true, verify = true, eject = true, at = 5usize, mishap = Mishap::Unplugged)]
 #[hegel::explicit_test_case(like = true, settings = true, role = true, verify = true, eject = false, at = 1usize, mishap = Mishap::Unplugged)]
@@ -1060,7 +1060,7 @@ fn prop_setting_up_stops_at_the_step_the_drive_went_away_in(tc: TestCase) {
     let eject = tc.draw(gs::booleans());
     let running: Vec<&'static str> = [
         ("name", true),
-        ("library", true),
+        ("export", true),
         ("settings", settings),
         ("role", role),
         ("verify", verify),
@@ -1074,17 +1074,17 @@ fn prop_setting_up_stops_at_the_step_the_drive_went_away_in(tc: TestCase) {
     let step = running[at];
 
     let dir = tempfile::tempdir().unwrap();
-    let (store, main) = saved_copy(dir.path());
+    let (vault, main) = saved_copy(dir.path());
     let target = dunce_canonicalize(&common::blank(main.parent().unwrap(), "New"));
     if settings {
         let values = IndexMap::from([("quantize".to_string(), "off".to_string())]);
-        api::settings_set(&store, &api::SetSettings { values, drive: None }).unwrap();
+        api::settings_set(&vault, &api::SetSettings { values, drive: None }).unwrap();
     }
     let req = api::ProvisionRequest {
         target: path(&target),
         like: like.then(|| path(&main)),
-        // Named: the store holds another library, Empty, too.
-        library: Some("Main".into()),
+        // Named: the vault holds another library, Empty, too.
+        export: Some("Main".into()),
         name: Some("Spare".into()),
         format: false,
         format_options: Default::default(),
@@ -1095,12 +1095,12 @@ fn prop_setting_up_stops_at_the_step_the_drive_went_away_in(tc: TestCase) {
         verify,
         eject,
     };
-    // Pushed from a library the store hasn't got, or one with nothing saved yet, it's refused
+    // Pushed from a library the vault hasn't got, or one with nothing saved yet, it's refused
     // before it starts.
-    store.create_library("Empty").unwrap();
-    for (library, why) in [("Radio", "library \"Radio\""), ("Empty", "library \"Empty\" has no snapshots")] {
-        let other = api::ProvisionRequest { like: None, library: Some(library.into()), ..req.clone() };
-        let refused = api::provision_plan(&store, &other, &Ctx::silent()).map(|p| p.noop);
+    vault.create_export("Empty").unwrap();
+    for (library, why) in [("Radio", "export \"Radio\""), ("Empty", "export \"Empty\" has no snapshots")] {
+        let other = api::ProvisionRequest { like: None, export: Some(library.into()), ..req.clone() };
+        let refused = api::provision_plan(&vault, &other, &Ctx::silent()).map(|p| p.noop);
         assert!(matches!(&refused, Err(Error::NotFound(m)) if m == why), "{refused:?}");
     }
     let away = dir.path().join("away");
@@ -1113,13 +1113,13 @@ fn prop_setting_up_stops_at_the_step_the_drive_went_away_in(tc: TestCase) {
         happened: AtomicBool::new(false),
     };
     let ctx = Ctx::new(&progress, progress.cancel.clone());
-    let result = api::provision_apply(&store, &req, None, &ctx);
+    let result = api::provision_apply(&vault, &req, None, &ctx);
     assert!(progress.happened.load(Ordering::SeqCst), "{step} began");
     let past = |s: &str| running.iter().position(|r| *r == s).is_some_and(|i| i < at);
 
     if mishap == Mishap::Cancelled {
         // Copying the library and checking it look at the cancel token between files.
-        let checked = running[at..].iter().any(|s| ["library", "verify"].contains(s));
+        let checked = running[at..].iter().any(|s| ["export", "verify"].contains(s));
         match checked {
             true => assert!(matches!(result, Err(Error::Cancelled)), "{step}: {result:?}"),
             // A folder can't be ejected, cancelled or not.
@@ -1134,8 +1134,8 @@ fn prop_setting_up_stops_at_the_step_the_drive_went_away_in(tc: TestCase) {
     let stopped = report.stopped.as_ref().expect("stopped");
     let want = match step {
         "name" => "name it",
-        "library" if like => "copy the library",
-        "library" => "write the library",
+        "export" if like => "copy the export",
+        "export" => "write the export",
         "settings" => "write settings",
         "role" => "set the role",
         "verify" => "check it",
@@ -1143,14 +1143,14 @@ fn prop_setting_up_stops_at_the_step_the_drive_went_away_in(tc: TestCase) {
     };
     assert_eq!(stopped.step, want, "{stopped:?}");
     assert_ne!(stopped.kind, "cancelled");
-    assert_eq!(report.copy.is_some(), past("library"), "{step}");
+    assert_eq!(report.copy.is_some(), past("export"), "{step}");
     assert_eq!(report.settings.is_some(), past("settings"), "{step}");
     assert_eq!(report.verify.as_ref().map(|v| v.is_clean()), past("verify").then_some(true), "{step}");
     assert_eq!(report.drive.is_some(), step == "eject", "handed over only once checked");
     assert!(report.eject.is_none());
     // What was done before stays done: named and registered once the name step is past.
     let registered: Vec<Option<Role>> =
-        store.drives().unwrap().values().filter(|r| r.name == "Spare").map(|r| r.role).collect();
+        vault.drives().unwrap().values().filter(|r| r.name == "Spare").map(|r| r.role).collect();
     let want_role = (role && past("role")).then_some(Role::Backup);
     match past("name") {
         true => assert_eq!(registered, [want_role]),
@@ -1158,17 +1158,17 @@ fn prop_setting_up_stops_at_the_step_the_drive_went_away_in(tc: TestCase) {
     }
 }
 
-/// Main and Backup, clones of the library Main, Backup's database damaged (rewritten as garbage,
+/// Main and Backup, clones of the export Main, Backup's database damaged (rewritten as garbage,
 /// or cut short): the status and the fleet view still list Backup in Main, saying why it can't be
 /// compared with the newest snapshot, and Main as identical to it; the fleet view can't tell
 /// whether the two hold the same.
 #[hegel::test(test_cases = 3)]
 fn prop_a_drive_whose_database_cant_be_read_is_listed_with_why(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let (store, main) = saved_copy(dir.path());
+    let (vault, main) = saved_copy(dir.path());
     let backup = main.with_file_name("Backup");
     saved_demo().1.write(&backup);
-    crate::props_api_jobs::own_identity(&store, &mut locallibrary::device::Device::open(&backup).unwrap(), "Backup");
+    crate::props_api_jobs::own_identity(&vault, &mut locallibrary::device::Device::open(&backup).unwrap(), "Backup");
     let pdb = backup.join(locallibrary::paths::EXPORT_PDB);
     match tc.draw(gs::booleans()) {
         true => std::fs::write(&pdb, b"not a database").unwrap(),
@@ -1178,26 +1178,26 @@ fn prop_a_drive_whose_database_cant_be_read_is_listed_with_why(tc: TestCase) {
         }
     }
     let ctx = Ctx::silent();
-    let status = api::status(Some(&store), &ctx).unwrap();
+    let status = api::status(Some(&vault), &ctx).unwrap();
     let of = |root: &Path| status.iter().find(|s| s.drive.root == root).unwrap();
     let broken = of(&backup);
-    assert_eq!((broken.library.as_deref(), broken.relation), (Some("Main"), None));
+    assert_eq!((broken.export.as_deref(), broken.relation), (Some("Main"), None));
     assert!(broken.error.is_some(), "{broken:?}");
     let fine = of(&main);
     assert_eq!((fine.relation, fine.error.as_deref()), (Some(locallibrary::compare::Relation::Identical), None));
-    let fleet = api::fleet_status(Some(&store), &api::FleetRequest::default(), &ctx).unwrap();
-    let [lib] = fleet.libraries.as_slice() else { panic!("{:?}", fleet.libraries) };
+    let fleet = api::fleet_status(Some(&vault), &api::FleetRequest::default(), &ctx).unwrap();
+    let [lib] = fleet.exports.as_slice() else { panic!("{:?}", fleet.exports) };
     assert_eq!((lib.mounted.len(), lib.identical), (2, None));
 }
 
-/// A saved drive with an analysis file damaged, whose good copy in the store is damaged too: the
-/// check finds the file and names the store to repair it from, and the repair fails for it,
+/// A saved drive with an analysis file damaged, whose good copy in the vault is damaged too: the
+/// check finds the file and names the vault to repair it from, and the repair fails for it,
 /// writing nothing and noting the failure as a problem in the drive's logbook.
 #[hegel::test(test_cases = 3)]
 fn prop_a_repair_from_a_damaged_copy_fails_and_is_noted(tc: TestCase) {
     use locallibrary::paths::{FileClass, classify};
     let dir = tempfile::tempdir().unwrap();
-    let (store, root) = saved_copy(dir.path());
+    let (vault, root) = saved_copy(dir.path());
     let ctx = Ctx::silent();
     let analysis: Vec<String> = common::library_files(&root)
         .into_iter()
@@ -1207,10 +1207,10 @@ fn prop_a_repair_from_a_damaged_copy_fails_and_is_noted(tc: TestCase) {
     let key = tc.draw(gs::sampled_from(analysis));
     common::rot(&locallibrary::paths::to_fs(&root, &key));
     let verify = api::VerifyRequest { drive: path(&root), snapshot: None, against: Vec::new() };
-    let report = api::drive_verify(Some(&store), &verify, &ctx).unwrap();
+    let report = api::drive_verify(Some(&vault), &verify, &ctx).unwrap();
     let [problem] = report.damaged.as_slice() else { panic!("{:?}", report.damaged) };
     assert_eq!(problem.path, key);
-    let object = store.object_path(&problem.expected.unwrap());
+    let object = vault.object_path(&problem.expected.unwrap());
     let mut perms = std::fs::metadata(&object).unwrap().permissions();
     #[allow(clippy::permissions_set_readonly_false)]
     perms.set_readonly(false);
@@ -1219,24 +1219,24 @@ fn prop_a_repair_from_a_damaged_copy_fails_and_is_noted(tc: TestCase) {
     let before = std::fs::read(locallibrary::paths::to_fs(&root, &key)).unwrap();
 
     let req = api::RepairRequest { drive: path(&root), problems: report.damaged.clone(), against: Vec::new() };
-    let repaired = api::drive_repair(Some(&store), &req, &ctx).unwrap();
+    let repaired = api::drive_repair(Some(&vault), &req, &ctx).unwrap();
     assert!(repaired.repaired.is_empty(), "{:?}", repaired.repaired);
     assert_eq!(repaired.failed.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), [key.as_str()]);
     assert_eq!(std::fs::read(locallibrary::paths::to_fs(&root, &key)).unwrap(), before, "nothing written");
     let id = locallibrary::device::Device::open(&root).unwrap().id().unwrap();
-    let problems = store.drives().unwrap()[&id].log.problems.clone();
+    let problems = vault.drives().unwrap()[&id].log.problems.clone();
     assert!(problems.iter().any(|p| p.kind == "repair_failed"), "{problems:?}");
 }
 
-/// With the store's drive registry unreadable (garbage, or cut short), the drive commands that
+/// With the vault's drive registry unreadable (garbage, or cut short), the drive commands that
 /// read it fail, naming the file, rather than taking the registry as empty: the fleet view, a
 /// drive's logbook by name or path, the record a change would make, the known drives, forgetting
 /// a drive and giving it a role. The registry is left as it was.
 #[hegel::test(test_cases = 10)]
 fn prop_an_unreadable_drive_registry_fails_the_commands_that_read_it(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let (store, main) = saved_copy(dir.path());
-    let registry = store.root().join("drives.json");
+    let (vault, main) = saved_copy(dir.path());
+    let registry = vault.root().join("drives.json");
     let damaged = match tc.draw(gs::booleans()) {
         true => b"not json".to_vec(),
         false => {
@@ -1249,12 +1249,12 @@ fn prop_an_unreadable_drive_registry_fails_the_commands_that_read_it(tc: TestCas
     let drive = DriveRef { drive: spec.clone() };
     let ctx = Ctx::silent();
     let failed = match tc.draw(gs::integers::<u8>().max_value(5)) {
-        0 => api::fleet_status(Some(&store), &api::FleetRequest::default(), &ctx).map(|_| ()),
-        1 => api::drive_log(&store, &drive).map(|_| ()),
-        2 => api::drive_to_change(&store, &drive).map(|_| ()),
-        3 => api::drives_known(&store, &api::FleetRequest::default()).map(|_| ()),
-        4 => api::drive_forget(&store, &drive).map(|_| ()),
-        _ => api::drive_role(&store, &api::SetRole { drive: spec, role: Some("backup".into()) }).map(|_| ()),
+        0 => api::fleet_status(Some(&vault), &api::FleetRequest::default(), &ctx).map(|_| ()),
+        1 => api::drive_log(&vault, &drive).map(|_| ()),
+        2 => api::drive_to_change(&vault, &drive).map(|_| ()),
+        3 => api::drives_known(&vault, &api::FleetRequest::default()).map(|_| ()),
+        4 => api::drive_forget(&vault, &drive).map(|_| ()),
+        _ => api::drive_role(&vault, &api::SetRole { drive: spec, role: Some("backup".into()) }).map(|_| ()),
     };
     let e = failed.unwrap_err();
     assert!(e.to_string().contains("drives.json"), "{e}");

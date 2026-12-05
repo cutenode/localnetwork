@@ -158,14 +158,14 @@ pub fn plan_is_printed(p: &Value, out: &str, said: &str) {
     }
     // Plans with a summary of their own (`edits clear`) print it; the others print what follows.
     let mut own = false;
-    // A playlist brought back from a snapshot or a backup.
+    // A playlist brought back from a snapshot or an undo copy.
     if p.get("source").is_some() && p.get("untouched").is_some() {
         assert!(out.starts_with("Restoring "), "{said}");
     }
-    // A backup put back: the files it puts back.
-    if let Some(backup) = p["backup"]["id"].as_str() {
+    // An undo copy put back: the files it puts back.
+    if let Some(undo_copy) = p["undo_copy"]["id"].as_str() {
         own = true;
-        assert!(out.lines().next().is_some_and(|l| l.contains(&format!(": backup {backup} ("))), "{said}");
+        assert!(out.lines().next().is_some_and(|l| l.contains(&format!(": undo copy {undo_copy} ("))), "{said}");
         for f in p["files"].as_array().unwrap().iter().take(20) {
             assert!(out.contains(f["path"].as_str().unwrap()), "{f}: {said}");
         }
@@ -270,7 +270,7 @@ const EDITS: &[&[&str]] = &[
     &["undo", "@d"],
     &["undo", "@d", "--force"],
     &["drive", "restore", "@d", "--playlist", "@p"],
-    &["drive", "restore", "@d", "--playlist", "@p", "--from", "@backup"],
+    &["drive", "restore", "@d", "--playlist", "@p", "--from", "@undo_copy"],
     &["plays", "lists", "@d", "HISTORY 001", "--delete"],
     &["plays", "lists", "@d", "--delete", "--force"],
     &["cues", "set", "@d", "--track", "@t", "--hot", "B", "--at", "1.5", "--name", "Drop", "--colour", "red"],
@@ -309,7 +309,7 @@ fn fill(tc: &TestCase, fx: &Env, d: &Drive, words: &[&str]) -> Vec<String> {
             "@n" => pick(&names),
             "Folder/@n" => format!("Folder/{}", pick(&names)),
             // The drive's newest change kept, if it has one.
-            "@backup" => {
+            "@undo_copy" => {
                 let kept = fx.json(&["undo", "--list", d.name]);
                 let newest = kept["changes"].as_array().and_then(|c| c.first());
                 newest.and_then(|c| c["id"].as_str()).unwrap_or("none").to_string()

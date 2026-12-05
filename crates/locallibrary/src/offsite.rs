@@ -1,25 +1,25 @@
-//! Copies of the store somewhere else: a NAS, an external disk, a cloud-synced folder.
+//! Copies of the vault somewhere else: a NAS, an external disk, a cloud-synced folder.
 //!
-//! A copy has the store's own layout (and id), so `--store DIR` reads it as it would the store,
+//! A copy has the vault's own layout (and id), so `--vault DIR` reads it as it would the vault,
 //! to push a snapshot from it after losing this computer, say. Copying is incremental and can
 //! be stopped and started again: stored files are named by their content, so only the ones the
 //! copy lacks are copied, each hashed on the way against its name and renamed into place once
 //! whole. Snapshot manifests follow when every file they list is there and flushed, and
-//! `libraries.json` (the latest snapshot of each library, which makes the rest reachable) goes
+//! `exports.json` (the latest snapshot of each export, which makes the rest reachable) goes
 //! last. A copy stopped halfway still holds the state its last finished copy left, whole; its
-//! `copy.json` says when a copy last started and last finished. The store lists its copies in
-//! `copies.json` (`store copies`).
+//! `copy.json` says when a copy last started and last finished. The vault lists its copies in
+//! `copies.json` (`vault copies`).
 //!
-//! A snapshot whose files are damaged or missing in the store is left out of the copy (and
-//! reported) rather than copied broken; a library whose latest snapshot is left out keeps the
+//! A snapshot whose files are damaged or missing in the vault is left out of the copy (and
+//! reported) rather than copied broken; an export whose latest snapshot is left out keeps the
 //! latest the copy had.
 //!
-//! A copy is only written by `store copy`. One written to since (opened with `--store` and
+//! A copy is only written by `vault copy`. One written to since (opened with `--vault` and
 //! pulled into, labelled, given player models...) isn't copied over unless forced: `copy.json`
 //! keeps a hash of what the last finished copy left there.
 //!
-//! A plugin's store destination (see [`Destination`]) is copied to the same way, in the same
-//! order ([`copy_to`]), and what it holds is brought back into a store with [`restore`].
+//! A plugin's vault destination (see [`Destination`]) is copied to the same way, in the same
+//! order ([`copy_to`]), and what it holds is brought back into a vault with [`restore`].
 
 use indexmap::IndexMap;
 
@@ -38,10 +38,10 @@ use crate::error::{Action, Reason};
 use crate::fsutil;
 use crate::hash::{self, Hash};
 use crate::progress::{Ctx, Event, Phase};
-use crate::store::{LibraryRecord, SnapshotLabel, Store};
+use crate::vault::{ExportRecord, SnapshotLabel, Vault};
 use crate::{Error, Result};
 
-/// The store's own files a copy takes besides stored files, snapshots and `libraries.json`. Not
+/// The vault's own files a copy takes besides stored files, snapshots and `exports.json`. Not
 /// the accounts (`atmosphere*.json`, `accounts.json` and their secrets, which stay on this
 /// computer), the locks, caches or reports.
 const METADATA: &[&str] = &[
@@ -56,15 +56,15 @@ const METADATA: &[&str] = &[
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct CopyOptions {
-    /// Also remove from the copy what the store no longer has (pruned or collected snapshots,
-    /// and files nothing in the store uses).
+    /// Also remove from the copy what the vault no longer has (pruned or collected snapshots,
+    /// and files nothing in the vault uses).
     #[serde(default)]
     pub mirror: bool,
     /// Re-hash the files the copy has already, copying again any that changed.
     #[serde(default)]
     pub verify: bool,
-    /// Copy over a copy that was written to since it was last copied to (with `--store`), or that
-    /// has snapshots the store doesn't.
+    /// Copy over a copy that was written to since it was last copied to (with `--vault`), or that
+    /// has snapshots the vault doesn't.
     #[serde(default)]
     pub force: bool,
     /// Say what would be copied, and copy nothing.
@@ -88,76 +88,76 @@ pub struct CopyReport {
     /// With `mirror`: what was removed from the copy.
     pub removed_snapshots: usize,
     pub removed_objects: usize,
-    /// Snapshots left out because their files are damaged or missing in the store.
+    /// Snapshots left out because their files are damaged or missing in the vault.
     pub problems: Vec<String>,
     /// Whether the copy now holds every snapshot.
     pub complete: bool,
     pub dry_run: bool,
 }
 
-/// A copy of a store: kept in the copy as `copy.json`, and in the store's `copies.json`.
+/// A copy of a vault: kept in the copy as `copy.json`, and in the vault's `copies.json`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct CopyRecord {
     pub path: PathBuf,
-    /// The store copied: its id, and where it was.
-    pub store: Uuid,
+    /// The vault copied: its id, and where it was.
+    pub vault: Uuid,
     pub from: PathBuf,
     /// When the latest copy started.
     pub started: DateTime<Utc>,
     /// When the latest copy finished; `None` while one runs, or after one was stopped.
     pub finished: Option<DateTime<Utc>>,
-    /// When a copy last finished with every snapshot: the copy holds the store as it was then.
+    /// When a copy last finished with every snapshot: the copy holds the vault as it was then.
     pub last_complete: Option<DateTime<Utc>>,
     pub snapshots: usize,
     pub objects: usize,
     pub bytes: u64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub problems: Vec<String>,
-    /// A hash of what the copy held besides stored files (snapshots, libraries, labels, the
-    /// store's other records) when the latest copy finished: one that changed since was written
+    /// A hash of what the copy held besides stored files (snapshots, exports, labels, the
+    /// vault's other records) when the latest copy finished: one that changed since was written
     /// to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contents: Option<Hash>,
 }
 
-/// A copy the store made, and how it stands now.
+/// A copy the vault made, and how it stands now.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct CopyStatus {
     #[serde(flatten)]
     pub record: CopyRecord,
     /// Whether the copy is there now (its disk mounted, its share reachable).
     pub available: bool,
-    /// Whether it holds every library's latest snapshot, when available.
+    /// Whether it holds every export's latest snapshot, when available.
     pub up_to_date: Option<bool>,
 }
 
-/// The copy record a store holds when it is itself a copy.
+/// The copy record a vault holds when it is itself a copy.
 pub fn marker(root: &Path) -> Result<Option<CopyRecord>> {
     fsutil::read_json_opt(&root.join("copy.json"))
 }
 
-/// What to say before a change is made to the store at `root` when it's a copy `store copy`
-/// made: the next copy to it refuses what changed unless forced. `None` for any other store.
+/// What to say before a change is made to the vault at `root` when it's a copy `vault copy`
+/// made: the next copy to it refuses what changed unless forced. `None` for any other vault.
 pub fn written_copy_warning(root: &Path) -> Option<String> {
     let copy = marker(root).ok()??;
     Some(format!(
-        "{} is a copy of the store at {}: a change written to it makes the next `store copy` there refuse unless \
+        "{} is a copy of the vault at {}: a change written to it makes the next `vault copy` there refuse unless \
          forced (--force)",
         root.display(),
         copy.from.display()
     ))
 }
 
-/// The copies a store has made, most recent first.
-pub fn copies(store: &Store) -> Result<Vec<CopyStatus>> {
-    let id = store.id()?;
-    let heads: IndexMap<Uuid, Option<Hash>> = store.libraries()?.into_iter().map(|l| (l.id, l.head)).collect();
-    let mut out: Vec<CopyStatus> = records(store)?
+/// The copies a vault has made, most recent first.
+pub fn copies(vault: &Vault) -> Result<Vec<CopyStatus>> {
+    let id = vault.id()?;
+    let heads: IndexMap<Uuid, Option<Hash>> = vault.exports()?.into_iter().map(|l| (l.id, l.head)).collect();
+    let mut out: Vec<CopyStatus> = records(vault)?
         .into_iter()
         .map(|record| {
-            let copy = Store::open(&record.path).ok().filter(|c| c.id().is_ok_and(|c| c == id));
+            let copy = Vault::open(&record.path).ok().filter(|c| c.id().is_ok_and(|c| c == id));
             let up_to_date = copy.as_ref().map(|c| {
-                c.libraries()
+                c.exports()
                     .map(|libs| libs.into_iter().map(|l| (l.id, l.head)).collect::<IndexMap<_, _>>() == heads)
                     .unwrap_or(false)
             });
@@ -168,54 +168,54 @@ pub fn copies(store: &Store) -> Result<Vec<CopyStatus>> {
     Ok(out)
 }
 
-fn records(store: &Store) -> Result<Vec<CopyRecord>> {
-    Ok(fsutil::read_json_opt(&store.root().join("copies.json"))?.unwrap_or_default())
+fn records(vault: &Vault) -> Result<Vec<CopyRecord>> {
+    Ok(fsutil::read_json_opt(&vault.root().join("copies.json"))?.unwrap_or_default())
 }
 
-fn save_record(store: &Store, record: &CopyRecord) -> Result<()> {
-    let mut all = records(store)?;
+fn save_record(vault: &Vault, record: &CopyRecord) -> Result<()> {
+    let mut all = records(vault)?;
     all.retain(|r| r.path != record.path);
     all.push(record.clone());
-    fsutil::write_json_atomic(&store.root().join("copies.json"), &all)
+    fsutil::write_json_atomic(&vault.root().join("copies.json"), &all)
 }
 
-/// Copy the store to `dest` (see the module docs).
-pub fn copy(store: &Store, dest: &Path, opts: &CopyOptions, ctx: &Ctx<'_>) -> Result<CopyReport> {
-    let _lock = store.lock()?;
-    let id = store.id()?;
+/// Copy the vault to `dest` (see the module docs).
+pub fn copy(vault: &Vault, dest: &Path, opts: &CopyOptions, ctx: &Ctx<'_>) -> Result<CopyReport> {
+    let _lock = vault.lock()?;
+    let id = vault.id()?;
     let dest = fsutil::resolved(dest);
-    let root = fsutil::resolved(store.root());
+    let root = fsutil::resolved(vault.root());
     if dest.starts_with(&root) || root.starts_with(&dest) {
         return Err(Error::invalid(format!(
-            "{} and the store ({}) can't be inside one another",
+            "{} and the vault ({}) can't be inside one another",
             dest.display(),
             root.display()
         )));
     }
-    let existing = match Store::open(&dest) {
+    let existing = match Vault::open(&dest) {
         Ok(copy) if copy.id()? == id => Some(copy),
         Ok(_) => {
             return Err(Error::conflict(
-                Reason::DifferentStore,
-                format!("{} holds a different store; copy somewhere else", dest.display()),
+                Reason::DifferentVault,
+                format!("{} holds a different vault; copy somewhere else", dest.display()),
             )
             .with("path", &dest));
         }
-        // A copy cut off after its folders and before its `store.json` is carried on with.
+        // A copy cut off after its folders and before its `vault.json` is carried on with.
         Err(_)
-            if dest.is_dir() && fs::read_dir(&dest).at(&dest)?.any(|e| !e.is_ok_and(|e| Store::left_by_making(&e))) =>
+            if dest.is_dir() && fs::read_dir(&dest).at(&dest)?.any(|e| !e.is_ok_and(|e| Vault::left_by_making(&e))) =>
         {
-            return Err(Error::invalid(format!("{} isn't empty and isn't a copy of this store", dest.display())));
+            return Err(Error::invalid(format!("{} isn't empty and isn't a copy of this vault", dest.display())));
         }
         Err(_) => None,
     };
 
-    let libraries = store.libraries()?;
-    let pruned = store.pruned()?;
-    let (snapshots, wanted) = holding(store)?;
-    // A copy that moved on by itself (pulled into with --store) would lose that.
-    let copy_libraries = match &existing {
-        Some(copy) => copy.libraries()?,
+    let exports = vault.exports()?;
+    let pruned = vault.pruned()?;
+    let (snapshots, wanted) = holding(vault)?;
+    // A copy that moved on by itself (pulled into with --vault) would lose that.
+    let copy_exports = match &existing {
+        Some(copy) => copy.exports()?,
         None => Vec::new(),
     };
     if !opts.force {
@@ -224,7 +224,7 @@ pub fn copy(store: &Store, dest: &Path, opts: &CopyOptions, ctx: &Ctx<'_>) -> Re
             return Err(Error::conflict(
                 Reason::CopyAhead,
                 format!(
-                    "{} changed since it was last copied to (was it written to with --store?); force the copy to \
+                    "{} changed since it was last copied to (was it written to with --vault?); force the copy to \
                      replace what changed",
                     dest.display()
                 ),
@@ -232,7 +232,7 @@ pub fn copy(store: &Store, dest: &Path, opts: &CopyOptions, ctx: &Ctx<'_>) -> Re
             .with("path", &dest)
             .action(Action::retry(serde_json::json!({ "force": true }), "Replace what changed")));
         }
-        behind(&snapshots, &pruned, &copy_libraries)?;
+        behind(&snapshots, &pruned, &copy_exports)?;
     }
     let present: FxHashMap<Hash, u64> = match &existing {
         Some(copy) => copy.objects()?.into_iter().collect(),
@@ -280,9 +280,9 @@ pub fn copy(store: &Store, dest: &Path, opts: &CopyOptions, ctx: &Ctx<'_>) -> Re
         for d in ["objects", "snapshots"] {
             fs::create_dir_all(dest.join(d)).at(dest.join(d))?;
         }
-        fsutil::write_atomic(&dest.join("store.json"), &fs::read(store.root().join("store.json")).at(store.root())?)?;
+        fsutil::write_atomic(&dest.join("vault.json"), &fs::read(vault.root().join("vault.json")).at(vault.root())?)?;
     }
-    let copy = Store::open(&dest)?;
+    let copy = Vault::open(&dest)?;
     let _copy_lock = copy.lock()?;
     // What a stopped copy left half-written.
     for (p, _) in copy.leftovers()? {
@@ -290,7 +290,7 @@ pub fn copy(store: &Store, dest: &Path, opts: &CopyOptions, ctx: &Ctx<'_>) -> Re
     }
     let mut record = CopyRecord {
         path: dest.clone(),
-        store: id,
+        vault: id,
         from: root.clone(),
         started: Utc::now(),
         finished: None,
@@ -302,7 +302,7 @@ pub fn copy(store: &Store, dest: &Path, opts: &CopyOptions, ctx: &Ctx<'_>) -> Re
         contents: None,
     };
     fsutil::write_json_atomic(&dest.join("copy.json"), &record)?;
-    save_record(store, &record)?;
+    save_record(vault, &record)?;
 
     // Stored files, each checked against its name on the way.
     let mut todo = Vec::new();
@@ -327,9 +327,9 @@ pub fn copy(store: &Store, dest: &Path, opts: &CopyOptions, ctx: &Ctx<'_>) -> Re
     for (h, size, path) in todo {
         ctx.check()?;
         ctx.emit(Event::Item { phase: Phase::Copy, path: path.clone(), bytes: size });
-        let src = store.object_path(h);
+        let src = vault.object_path(h);
         if !src.is_file() {
-            broken.insert(*h, format!("{path} is missing from the store"));
+            broken.insert(*h, format!("{path} is missing from the vault"));
             continue;
         }
         let dst = copy.object_path(h);
@@ -340,7 +340,7 @@ pub fn copy(store: &Store, dest: &Path, opts: &CopyOptions, ctx: &Ctx<'_>) -> Re
                 written.push(dst);
             }
             Err(Error::Corrupt { .. }) => {
-                broken.insert(*h, format!("{path} is damaged in the store (see `store verify`)"));
+                broken.insert(*h, format!("{path} is damaged in the vault (see `vault verify`)"));
             }
             Err(e) => return Err(e),
         }
@@ -356,27 +356,27 @@ pub fn copy(store: &Store, dest: &Path, opts: &CopyOptions, ctx: &Ctx<'_>) -> Re
             continue;
         }
         if !copy_snapshots.contains(sid) {
-            let bytes = fsutil::read(&store.snapshot_path(sid)).at(store.snapshot_path(sid))?;
+            let bytes = fsutil::read(&vault.snapshot_path(sid)).at(vault.snapshot_path(sid))?;
             fsutil::write_atomic(&copy.snapshot_path(sid), &bytes)?;
             report.snapshots_copied += 1;
         }
         copied.insert(*sid);
     }
 
-    // The rest of the store's records, then the libraries' latest snapshots.
+    // The rest of the vault's records, then the exports' latest snapshots.
     for name in METADATA {
-        match fsutil::read(&store.root().join(name)) {
+        match fsutil::read(&vault.root().join(name)) {
             Ok(bytes) => fsutil::write_atomic(&dest.join(name), &bytes)?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 fsutil::remove_if_exists(&dest.join(name))?;
             }
-            Err(e) => return Err(Error::Io { path: store.root().join(name), source: e }),
+            Err(e) => return Err(Error::Io { path: vault.root().join(name), source: e }),
         }
     }
-    fsutil::write_json_atomic(&dest.join("labels.json"), &labels(store, &copied)?)?;
-    fsutil::write_json_atomic(&dest.join("libraries.json"), &heads(libraries, &copied, &copy_libraries))?;
+    fsutil::write_json_atomic(&dest.join("labels.json"), &labels(vault, &copied)?)?;
+    fsutil::write_json_atomic(&dest.join("exports.json"), &heads(exports, &copied, &copy_exports))?;
 
-    // What the store no longer has.
+    // What the vault no longer has.
     if opts.mirror && report.problems.is_empty() {
         for sid in copy_snapshots.iter().filter(|s| !snapshots.contains_key(*s)) {
             fsutil::remove_if_exists(&copy.snapshot_path(sid))?;
@@ -399,18 +399,18 @@ pub fn copy(store: &Store, dest: &Path, opts: &CopyOptions, ctx: &Ctx<'_>) -> Re
     record.problems = report.problems.clone();
     record.contents = Some(contents(&dest)?);
     fsutil::write_json_atomic(&dest.join("copy.json"), &record)?;
-    save_record(store, &record)?;
+    save_record(vault, &record)?;
     Ok(report)
 }
 
-/// What the store holds: each snapshot and the stored files it lists, and each stored file
+/// What the vault holds: each snapshot and the stored files it lists, and each stored file
 /// (once) with its size and a path it's at.
 #[allow(clippy::type_complexity)]
-fn holding(store: &Store) -> Result<(IndexMap<Hash, Vec<Hash>>, IndexMap<Hash, (u64, String)>)> {
+fn holding(vault: &Vault) -> Result<(IndexMap<Hash, Vec<Hash>>, IndexMap<Hash, (u64, String)>)> {
     let mut snapshots: IndexMap<Hash, Vec<Hash>> = IndexMap::new();
     let mut wanted: IndexMap<Hash, (u64, String)> = IndexMap::new();
-    for sid in store.snapshot_ids()? {
-        let s = store.load_snapshot(&sid)?;
+    for sid in vault.snapshot_ids()? {
+        let s = vault.load_snapshot(&sid)?;
         let mut hashes = Vec::new();
         for f in s.files {
             let h =
@@ -423,14 +423,14 @@ fn holding(store: &Store) -> Result<(IndexMap<Hash, Vec<Hash>>, IndexMap<Hash, (
     Ok((snapshots, wanted))
 }
 
-/// Refuses copying over a copy whose libraries' latest snapshots (`copy_libraries`) the store
+/// Refuses copying over a copy whose exports' latest snapshots (`copy_exports`) the vault
 /// has neither among its `snapshots` nor pruned: it was pulled into.
 fn behind(
     snapshots: &IndexMap<Hash, Vec<Hash>>,
-    pruned: &IndexMap<Hash, crate::store::PrunedSnapshot>,
-    copy_libraries: &[LibraryRecord],
+    pruned: &IndexMap<Hash, crate::vault::PrunedSnapshot>,
+    copy_exports: &[ExportRecord],
 ) -> Result<()> {
-    let foreign: Vec<String> = copy_libraries
+    let foreign: Vec<String> = copy_exports
         .iter()
         .filter_map(|l| l.head.map(|h| (l, h)))
         .filter(|(_, h)| !snapshots.contains_key(h) && !pruned.contains_key(h))
@@ -442,7 +442,7 @@ fn behind(
     Err(Error::conflict(
         Reason::CopyAhead,
         format!(
-            "the copy has snapshots this store doesn't: {}; was it pulled into? Force the copy to replace them",
+            "the copy has snapshots this vault doesn't: {}; was it pulled into? Force the copy to replace them",
             foreign.join(", ")
         ),
     )
@@ -450,29 +450,25 @@ fn behind(
     .action(Action::retry(serde_json::json!({ "force": true }), "Replace them")))
 }
 
-/// The store's labels of the snapshots `copied`.
-fn labels(store: &Store, copied: &FxHashSet<Hash>) -> Result<Vec<SnapshotLabel>> {
-    Ok(store.labels()?.into_iter().filter(|l| copied.contains(&l.snapshot)).collect())
+/// The vault's labels of the snapshots `copied`.
+fn labels(vault: &Vault, copied: &FxHashSet<Hash>) -> Result<Vec<SnapshotLabel>> {
+    Ok(vault.labels()?.into_iter().filter(|l| copied.contains(&l.snapshot)).collect())
 }
 
-/// The libraries a copy gets: each one's latest snapshot when it was `copied`, else the one the
-/// copy had (`copy_libraries`), if any.
-fn heads(
-    libraries: Vec<LibraryRecord>,
-    copied: &FxHashSet<Hash>,
-    copy_libraries: &[LibraryRecord],
-) -> Vec<LibraryRecord> {
-    libraries
+/// The exports a copy gets: each one's latest snapshot when it was `copied`, else the one the
+/// copy had (`copy_exports`), if any.
+fn heads(exports: Vec<ExportRecord>, copied: &FxHashSet<Hash>, copy_exports: &[ExportRecord]) -> Vec<ExportRecord> {
+    exports
         .into_iter()
         .filter_map(|l| match l.head {
-            Some(h) if !copied.contains(&h) => copy_libraries.iter().find(|c| c.id == l.id).cloned(),
+            Some(h) if !copied.contains(&h) => copy_exports.iter().find(|c| c.id == l.id).cloned(),
             _ => Some(l),
         })
         .collect()
 }
 
-/// A hash of what a copy holds besides stored files: its snapshots (by id), libraries, labels
-/// and the store's other records. Anything that writes to the copy changes one of them.
+/// A hash of what a copy holds besides stored files: its snapshots (by id), exports, labels
+/// and the vault's other records. Anything that writes to the copy changes one of them.
 fn contents(dest: &Path) -> Result<Hash> {
     let mut h = blake3::Hasher::new();
     let dir = dest.join("snapshots");
@@ -486,7 +482,7 @@ fn contents(dest: &Path) -> Result<Hash> {
     for id in &ids {
         h.update(id.as_bytes());
     }
-    for name in ["libraries.json", "labels.json"].iter().chain(METADATA) {
+    for name in ["exports.json", "labels.json"].iter().chain(METADATA) {
         h.update(b"\0");
         h.update(name.as_bytes());
         match fsutil::read(&dest.join(name)) {
@@ -503,10 +499,10 @@ fn contents(dest: &Path) -> Result<Hash> {
     Ok(h.finalize().into())
 }
 
-/// What a plugin keeps a copy of the store in (a store destination, see [`crate::plugin`]):
-/// stored files by hash, and the store's records by name, the names a copy's folder has them by
-/// (`libraries.json`, `snapshots/<id>.json`). Only [`copy_to`] decides what goes there, and only
-/// the host writes the store: what comes back is checked first.
+/// What a plugin keeps a copy of the vault in (a vault destination, see [`crate::plugin`]):
+/// stored files by hash, and the vault's records by name, the names a copy's folder has them by
+/// (`exports.json`, `snapshots/<id>.json`). Only [`copy_to`] decides what goes there, and only
+/// the host writes the vault: what comes back is checked first.
 pub trait Destination {
     /// Its plugin's id.
     fn plugin(&self) -> &str;
@@ -514,7 +510,7 @@ pub trait Destination {
     fn name(&self) -> &str;
     /// Of `hashes` (a [`BATCH`] at most), those it doesn't have.
     fn missing(&self, hashes: &[Hash], ctx: &Ctx<'_>) -> Result<Vec<Hash>>;
-    /// Keeps the stored file at `path` (in the store, read only), whose content is `hash`.
+    /// Keeps the stored file at `path` (in the vault, read only), whose content is `hash`.
     fn put(&self, hash: &Hash, path: &Path, ctx: &Ctx<'_>) -> Result<()>;
     /// Writes its stored file `hash` to `into`, as it has it: whoever asks checks it.
     fn get(&self, hash: &Hash, into: &Path, ctx: &Ctx<'_>) -> Result<()>;
@@ -532,8 +528,8 @@ pub trait Destination {
 /// The most hashes a destination is asked about at once.
 pub const BATCH: usize = 1000;
 
-/// A destination's index of the snapshots it holds, each with its library and parents: what
-/// [`restore`] fetches by, put before `libraries.json`.
+/// A destination's index of the snapshots it holds, each with its export and parents: what
+/// [`restore`] fetches by, put before `exports.json`.
 const INDEX: &str = "snapshots.json";
 
 /// Of `hashes`, those `dest` doesn't have, asked [`BATCH`] at a time.
@@ -560,35 +556,35 @@ fn put_json(dest: &dyn Destination, name: &str, value: &impl Serialize, ctx: &Ct
     dest.put_manifest(name, &serde_json::to_vec_pretty(value).map_err(|e| Error::invalid(e.to_string()))?, ctx)
 }
 
-/// Copy the store to a plugin's destination, or bring the copy there up to date, as [`copy`] does
+/// Copy the vault to a plugin's destination, or bring the copy there up to date, as [`copy`] does
 /// a folder (in the same order: stored files, then snapshots once every file they list is there,
-/// then the store's other records, and `libraries.json` last), but for what a destination can't
+/// then the vault's other records, and `exports.json` last), but for what a destination can't
 /// do: remove (`mirror`) and re-read (`verify`) what it has. Each stored file is checked against
 /// its hash before it goes; the account session never does. A destination holding another
-/// store's copy (this one's before it was restored into a new store, say) is only copied over
+/// vault's copy (this one's before it was restored into a new vault, say) is only copied over
 /// when forced.
-pub fn copy_to(store: &Store, dest: &dyn Destination, opts: &CopyOptions, ctx: &Ctx<'_>) -> Result<CopyReport> {
+pub fn copy_to(vault: &Vault, dest: &dyn Destination, opts: &CopyOptions, ctx: &Ctx<'_>) -> Result<CopyReport> {
     let shown = dest.shown();
     if opts.mirror || opts.verify {
         return Err(Error::invalid(format!(
             "{shown} keeps what it's given: a copy there can't be mirrored or verified"
         )));
     }
-    let _lock = store.lock()?;
-    let id = store.id()?;
-    let theirs: Option<serde_json::Value> = record(dest, "store.json", ctx)?;
+    let _lock = vault.lock()?;
+    let id = vault.id()?;
+    let theirs: Option<serde_json::Value> = record(dest, "vault.json", ctx)?;
     let ours = theirs.as_ref().is_some_and(|m| m["id"] == id.to_string());
     if theirs.is_some() && !ours && !opts.force {
-        let said = format!("{shown} holds a different store's copy; force the copy to replace it");
-        return Err(Error::conflict(Reason::DifferentStore, said)
+        let said = format!("{shown} holds a different vault's copy; force the copy to replace it");
+        return Err(Error::conflict(Reason::DifferentVault, said)
             .with("path", &shown)
             .action(Action::retry(serde_json::json!({ "force": true }), "Replace it")));
     }
-    let libraries = store.libraries()?;
-    let (snapshots, wanted) = holding(store)?;
-    let copy_libraries: Vec<LibraryRecord> = record(dest, "libraries.json", ctx)?.unwrap_or_default();
+    let exports = vault.exports()?;
+    let (snapshots, wanted) = holding(vault)?;
+    let copy_exports: Vec<ExportRecord> = record(dest, "exports.json", ctx)?.unwrap_or_default();
     if !opts.force {
-        behind(&snapshots, &store.pruned()?, &copy_libraries)?;
+        behind(&snapshots, &vault.pruned()?, &copy_exports)?;
     }
     let index: Vec<CatalogSnapshot> = record(dest, INDEX, ctx)?.unwrap_or_default();
     let had: FxHashSet<Hash> = index.iter().map(|s| s.id).collect();
@@ -611,8 +607,8 @@ pub fn copy_to(store: &Store, dest: &dyn Destination, opts: &CopyOptions, ctx: &
     for (h, (size, path)) in todo {
         ctx.check()?;
         ctx.emit(Event::Item { phase: Phase::Copy, path: path.clone(), bytes: *size });
-        let src = store.object_path(h);
-        let damaged = || format!("{path} is damaged in the store (see `store verify`)");
+        let src = vault.object_path(h);
+        let damaged = || format!("{path} is damaged in the vault (see `vault verify`)");
         match hash::hash_file(&src, ctx, Phase::Verify) {
             Ok(got) if got == *h => {}
             Ok(_) => {
@@ -620,7 +616,7 @@ pub fn copy_to(store: &Store, dest: &dyn Destination, opts: &CopyOptions, ctx: &
                 continue;
             }
             Err(Error::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
-                broken.insert(*h, format!("{path} is missing from the store"));
+                broken.insert(*h, format!("{path} is missing from the vault"));
                 continue;
             }
             Err(e) => return Err(e),
@@ -640,29 +636,29 @@ pub fn copy_to(store: &Store, dest: &dyn Destination, opts: &CopyOptions, ctx: &
         }
         if !had.contains(sid) {
             ctx.check()?;
-            let bytes = fsutil::read(&store.snapshot_path(sid)).at(store.snapshot_path(sid))?;
+            let bytes = fsutil::read(&vault.snapshot_path(sid)).at(vault.snapshot_path(sid))?;
             dest.put_manifest(&format!("snapshots/{}.json", sid.to_hex()), &bytes, ctx)?;
             report.snapshots_copied += 1;
         }
         copied.insert(*sid);
     }
     let mut index: Vec<CatalogSnapshot> = index;
-    index.extend(catalog::snapshots(store)?.into_iter().filter(|s| copied.contains(&s.id) && !had.contains(&s.id)));
+    index.extend(catalog::snapshots(vault)?.into_iter().filter(|s| copied.contains(&s.id) && !had.contains(&s.id)));
 
-    // The rest of the store's records, then the libraries' latest snapshots.
+    // The rest of the vault's records, then the exports' latest snapshots.
     if !ours {
-        dest.put_manifest("store.json", &fsutil::read(&store.root().join("store.json")).at(store.root())?, ctx)?;
+        dest.put_manifest("vault.json", &fsutil::read(&vault.root().join("vault.json")).at(vault.root())?, ctx)?;
     }
     for name in METADATA {
-        match fsutil::read(&store.root().join(name)) {
+        match fsutil::read(&vault.root().join(name)) {
             Ok(bytes) => dest.put_manifest(name, &bytes, ctx)?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(Error::Io { path: store.root().join(name), source: e }),
+            Err(e) => return Err(Error::Io { path: vault.root().join(name), source: e }),
         }
     }
-    put_json(dest, "labels.json", &labels(store, &copied)?, ctx)?;
+    put_json(dest, "labels.json", &labels(vault, &copied)?, ctx)?;
     put_json(dest, INDEX, &index, ctx)?;
-    put_json(dest, "libraries.json", &heads(libraries, &copied, &copy_libraries), ctx)?;
+    put_json(dest, "exports.json", &heads(exports, &copied, &copy_exports), ctx)?;
     report.snapshots = index.len();
     report.complete = report.problems.is_empty();
     Ok(report)
@@ -670,33 +666,33 @@ pub fn copy_to(store: &Store, dest: &dyn Destination, opts: &CopyOptions, ctx: &
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct RestoreOptions {
-    /// Libraries to bring back, by name or id. Empty: all of them.
+    /// Exports to bring back, by name or id. Empty: all of them.
     #[serde(default)]
-    pub libraries: Vec<String>,
+    pub exports: Vec<String>,
     /// Say what would be fetched, and fetch nothing.
     #[serde(default)]
     pub dry_run: bool,
 }
 
-/// Bring into the store what a copy of it at a plugin's destination has that it lacks (after
+/// Bring into the vault what a copy of it at a plugin's destination has that it lacks (after
 /// losing this computer, say), as a fetch from another computer does (see [`crate::catalog`]):
 /// snapshots and the stored files they list, each checked against its hash before it goes in,
-/// then the libraries and labels; and the store's other records where it has none. Nothing the
-/// store has is replaced.
-pub fn restore(store: &Store, dest: &dyn Destination, opts: &RestoreOptions, ctx: &Ctx<'_>) -> Result<FetchReport> {
-    let _lock = if opts.dry_run { None } else { Some(store.lock()?) };
+/// then the exports and labels; and the vault's other records where it has none. Nothing the
+/// vault has is replaced.
+pub fn restore(vault: &Vault, dest: &dyn Destination, opts: &RestoreOptions, ctx: &Ctx<'_>) -> Result<FetchReport> {
+    let _lock = if opts.dry_run { None } else { Some(vault.lock()?) };
     let shown = dest.shown();
     let theirs: serde_json::Value =
-        record(dest, "store.json", ctx)?.ok_or_else(|| Error::NotFound(format!("a copy of a store at {shown}")))?;
+        record(dest, "vault.json", ctx)?.ok_or_else(|| Error::NotFound(format!("a copy of a vault at {shown}")))?;
     let damaged = |why: String| Error::External { command: format!("the {shown} destination"), message: why };
     let catalog = Catalog {
-        store: serde_json::from_value(theirs["id"].clone()).map_err(|e| damaged(format!("its store.json: {e}")))?,
-        libraries: record(dest, "libraries.json", ctx)?.unwrap_or_default(),
+        vault: serde_json::from_value(theirs["id"].clone()).map_err(|e| damaged(format!("its vault.json: {e}")))?,
+        exports: record(dest, "exports.json", ctx)?.unwrap_or_default(),
         snapshots: record(dest, INDEX, ctx)?.unwrap_or_default(),
         labels: record(dest, "labels.json", ctx)?.unwrap_or_default(),
     };
-    let chosen = catalog::choose(&catalog, &opts.libraries)?;
-    let lacking = catalog::lacking(store, &catalog, &chosen)?;
+    let chosen = catalog::choose(&catalog, &opts.exports)?;
+    let lacking = catalog::lacking(vault, &catalog, &chosen)?;
     ctx.phase_start(Phase::Scan, lacking.len() as u64, 0);
     let mut manifests = Vec::new();
     for id in &lacking {
@@ -707,7 +703,7 @@ pub fn restore(store: &Store, dest: &dyn Destination, opts: &RestoreOptions, ctx
         manifests.push(catalog::checked(id, &bytes).map_err(damaged)?);
     }
     ctx.phase_end(Phase::Scan);
-    let (wanted, present) = catalog::needed(store, &manifests);
+    let (wanted, present) = catalog::needed(vault, &manifests);
     let mut report = FetchReport {
         peer: shown,
         snapshots: manifests.len(),
@@ -718,35 +714,35 @@ pub fn restore(store: &Store, dest: &dyn Destination, opts: &RestoreOptions, ctx
         ..Default::default()
     };
     if opts.dry_run {
-        report.libraries = catalog::settle(store, &catalog, &chosen, manifests, true)?;
+        report.exports = catalog::settle(vault, &catalog, &chosen, manifests, true)?;
         return Ok(report);
     }
     ctx.phase_start(Phase::Copy, wanted.len() as u64, report.bytes);
     let mut fetched = Vec::new();
     let got: Result<()> = wanted.iter().try_for_each(|(h, size)| {
         ctx.check()?;
-        fetch_object(store, dest, h, ctx)?;
+        fetch_object(vault, dest, h, ctx)?;
         ctx.emit(Event::Item { phase: Phase::Copy, path: h.short(), bytes: *size });
         fetched.push(*h);
         Ok(())
     });
     // What came before a failure is flushed, so the next restore can trust it.
-    store.flush_objects(&fetched)?;
+    vault.flush_objects(&fetched)?;
     got?;
     ctx.phase_end(Phase::Copy);
-    for name in METADATA.iter().filter(|n| !store.root().join(n).exists()) {
+    for name in METADATA.iter().filter(|n| !vault.root().join(n).exists()) {
         if let Some(bytes) = dest.get_manifest(name, ctx)? {
-            fsutil::write_atomic(&store.root().join(name), &bytes)?;
+            fsutil::write_atomic(&vault.root().join(name), &bytes)?;
         }
     }
-    report.libraries = catalog::settle(store, &catalog, &chosen, manifests, false)?;
+    report.exports = catalog::settle(vault, &catalog, &chosen, manifests, false)?;
     Ok(report)
 }
 
-/// Copies `dest`'s stored file `hash` into the store, refused unless it hashes to `hash`. The
-/// caller holds the store's lock and flushes it.
-pub(crate) fn fetch_object(store: &Store, dest: &dyn Destination, hash: &Hash, ctx: &Ctx<'_>) -> Result<()> {
-    let dir = store.root().join("objects").join("tmp");
+/// Copies `dest`'s stored file `hash` into the vault, refused unless it hashes to `hash`. The
+/// caller holds the vault's lock and flushes it.
+pub(crate) fn fetch_object(vault: &Vault, dest: &dyn Destination, hash: &Hash, ctx: &Ctx<'_>) -> Result<()> {
+    let dir = vault.root().join("objects").join("tmp");
     fs::create_dir_all(&dir).at(&dir)?;
     let tmp = fsutil::temp_in(tempfile::Builder::new().prefix("fetch-"), &dir)?;
     dest.get(hash, tmp.path(), ctx)?;
@@ -756,5 +752,5 @@ pub(crate) fn fetch_object(store: &Store, dest: &dyn Destination, hash: &Hash, c
             message: format!("a stored file came back damaged ({})", hash.short()),
         });
     }
-    store.keep_object(tmp.into_temp_path(), hash)
+    vault.keep_object(tmp.into_temp_path(), hash)
 }

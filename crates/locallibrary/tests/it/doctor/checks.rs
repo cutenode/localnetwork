@@ -84,7 +84,7 @@ fn databases_that_cant_be_read_are_errors() {
     assert!(matches!(check(&Device::open(&empty).unwrap()), Err(Error::NotAnExport(_))));
 }
 
-/// An orphan plan is only applied while it holds: nothing to do is nothing done, a backup that
+/// An orphan plan is only applied while it holds: nothing to do is nothing done, an undo copy that
 /// won't fit stops it, and a file a database uses since is no orphan any more.
 #[test]
 fn orphan_plans_are_applied_only_while_they_hold() {
@@ -112,7 +112,7 @@ fn orphan_plans_are_applied_only_while_they_hold() {
 }
 
 /// A file in the drive's Contents that no track uses is reported, planned for deletion, deleted
-/// (backed up), and then there's nothing left to delete.
+/// (kept in an undo copy), and then there's nothing left to delete.
 #[test]
 fn an_orphaned_file_is_reported_and_deleted_as_planned() {
     let dir = tempfile::tempdir().unwrap();
@@ -130,6 +130,6 @@ fn an_orphaned_file_is_reported_and_deleted_as_planned() {
     assert_eq!(plan.summary, ["delete 1 orphaned file(s) (14 B) from Main"]);
     let cleaned = api::doctor_orphans_apply(&drive, &Ctx::silent()).unwrap();
     assert_eq!(cleaned.files_deleted, 1);
-    assert!(cleaned.backup.is_some());
+    assert!(cleaned.undo_copy.is_some());
     assert!(api::doctor_orphans_plan(&drive, &Ctx::silent()).unwrap().noop);
 }

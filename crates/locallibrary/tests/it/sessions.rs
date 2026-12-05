@@ -14,16 +14,16 @@ use locallibrary::progress::Ctx;
 use locallibrary::sets::session::{self, Gathered};
 use locallibrary::sets::suggest::Candidate;
 use locallibrary::sets::{EntryOrigin, Set, SetBook, Window};
-use locallibrary::store::{SnapshotInfo, Store};
 use locallibrary::sync::{self, PullOptions};
+use locallibrary::vault::{SnapshotInfo, Vault};
 use locallibrary::{Library, Track, paths, pdb};
 use tempfile::TempDir;
 
-/// A store, and two drives of one library (Main and Backup) in the folder this thread's drives
+/// A vault, and two drives of one export (Main and Backup) in the folder this thread's drives
 /// are looked for in. Each drive has its own identity once it's pulled.
 struct Desk {
     dir: TempDir,
-    store: Store,
+    vault: Vault,
     main: PathBuf,
     backup: PathBuf,
 }
@@ -36,18 +36,18 @@ impl Desk {
         let backup = volumes.join("Backup");
         common::copy_dir(&main, &backup);
         locallibrary::testing::volumes_on_this_thread(Some(vec![volumes]));
-        let store = Store::open_or_init(dir.path().join("store")).unwrap();
-        Desk { dir, store, main, backup }
+        let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+        Desk { dir, vault, main, backup }
     }
 
     /// Save a drive into the library as its newest state, whichever drive was pulled last.
     fn pull(&self, root: &Path) -> SnapshotInfo {
-        let opts = PullOptions { library: Some("Club".into()), force: true, ..Default::default() };
-        sync::pull(&self.store, &mut Device::open(root).unwrap(), &opts, &Ctx::silent()).unwrap().snapshot.unwrap()
+        let opts = PullOptions { export: Some("Club".into()), force: true, ..Default::default() };
+        sync::pull(&self.vault, &mut Device::open(root).unwrap(), &opts, &Ctx::silent()).unwrap().snapshot.unwrap()
     }
 
     fn sessions(&self, req: &SessionsRequest) -> Gathered {
-        api::sessions(Some(&self.store), req, &Ctx::silent()).unwrap()
+        api::sessions(Some(&self.vault), req, &Ctx::silent()).unwrap()
     }
 
     fn library(&self) -> Library {
@@ -74,11 +74,11 @@ impl Desk {
     fn import(&self, file: &Path, drive: Option<&Path>, name: Option<&str>) -> locallibrary::sets::ImportedSession {
         let drive = drive.map(|d| d.display().to_string());
         let req = ImportSessionLog { file: file.to_path_buf(), drive, name: name.map(String::from) };
-        api::sessions_import(&self.store, &req).unwrap()
+        api::sessions_import(&self.vault, &req).unwrap()
     }
 
     fn suggest(&self) -> Vec<Candidate> {
-        api::sets_suggest(Some(&self.store), &SuggestSets::default(), &Ctx::silent()).unwrap().candidates
+        api::sets_suggest(Some(&self.vault), &SuggestSets::default(), &Ctx::silent()).unwrap().candidates
     }
 }
 
@@ -116,7 +116,7 @@ fn sessions_are_dated_by_their_own_drives_pulls_and_listed_once() {
     // Main's list: after Main's previous pull, though Backup was pulled since.
     let window = Window { after: Some(first.created), before: Some(second.created), exact: false };
     assert_eq!(main_list.window, window);
-    assert_eq!(main_list.drives, ["Main", "Spare"], "on two drives and in the store, listed once");
+    assert_eq!(main_list.drives, ["Main", "Spare"], "on two drives and in the vault, listed once");
     assert_eq!((backup_list.window.after, backup_list.window.before), (None, Some(backup_pull.created)));
     // In no snapshot: since the drives holding it were last pulled, either of them.
     let mut drives = unsaved.drives.clone();
@@ -130,7 +130,7 @@ fn sessions_are_dated_by_their_own_drives_pulls_and_listed_once() {
     );
     assert_eq!(main_list.tracks[0].file.as_deref(), Some(desk.library().track(1).unwrap().file_path.as_str()));
 
-    // One drive: its own lists, and its library's in the store.
+    // One drive: its own lists, and its library's in the vault.
     let req = SessionsRequest { drive: Some(desk.backup.display().to_string()), ..Default::default() };
     let got = desk.sessions(&req);
     assert_eq!(got.sessions.len(), 3);
@@ -140,12 +140,12 @@ fn sessions_are_dated_by_their_own_drives_pulls_and_listed_once() {
     );
     assert!(got.sessions[1].drives.is_empty(), "Main's list isn't on Backup");
 
-    // Without the store, what's on the drives: undated.
+    // Without the vault, what's on the drives: undated.
     let got = api::sessions(None, &SessionsRequest::default(), &Ctx::silent()).unwrap();
     assert_eq!(got.sessions.len(), 3);
     assert!(got.sessions.iter().all(|s| s.window.after.is_none() && s.first_seen_on.is_none()));
 
-    // rekordbox takes Main's lists off it; the store still has the one it saved.
+    // rekordbox takes Main's lists off it; the vault still has the one it saved.
     rekordbox_imports_history(&desk.main);
     let got = desk.sessions(&SessionsRequest::default());
     let names: Vec<(&str, Vec<String>)> = got.sessions.iter().map(|s| (s.name.as_str(), s.drives.clone())).collect();
@@ -240,7 +240,7 @@ fn logs_from_beat_link_trigger_are_sessions_with_their_times() {
     // The same log again is the same session.
     let again = desk.import(&file, None, Some("Warehouse"));
     assert_eq!(again.id, log.id);
-    let book = SetBook::load(&desk.store).unwrap();
+    let book = SetBook::load(&desk.vault).unwrap();
     assert_eq!(book.imported.len(), 1);
     assert_eq!(book.imported[0].name, "Warehouse");
 
@@ -258,13 +258,13 @@ fn logs_from_beat_link_trigger_are_sessions_with_their_times() {
 
     // A drive that isn't there is refused; the log is left as it was.
     let req = ImportSessionLog { file: file.clone(), drive: Some("Nowhere".into()), name: None };
-    assert_eq!(api::sessions_import(&desk.store, &req).unwrap_err().code(), "not_found");
+    assert_eq!(api::sessions_import(&desk.vault, &req).unwrap_err().code(), "not_found");
     // With no drive mounted, it's kept without files.
     locallibrary::testing::volumes_on_this_thread(Some(vec![]));
     let unmatched = desk.import(&file, None, None);
     assert_eq!(unmatched.id, log.id);
     assert!(unmatched.plays.iter().all(|p| p.entry.file.is_none()));
-    assert_eq!(SetBook::load(&desk.store).unwrap().imported.len(), 1);
+    assert_eq!(SetBook::load(&desk.vault).unwrap().imported.len(), 1);
 }
 
 #[test]
@@ -285,9 +285,9 @@ fn suggestions_group_a_night_and_leave_out_checks_and_decided_sessions() {
     common::add_history(&desk.main, "HISTORY 004", &[11, 12, 4]);
     common::add_history(&desk.backup, "HISTORY 002", &[5, 6]);
     let backup_id = Device::open(&desk.backup).unwrap().id().unwrap();
-    fleet::set_role(&desk.store, backup_id, Some(Role::Set)).unwrap();
+    fleet::set_role(&desk.vault, backup_id, Some(Role::Set)).unwrap();
     report::save(
-        &desk.store,
+        &desk.vault,
         &recording("Friday at the Warehouse", &[lib.track(1).unwrap(), lib.track(2).unwrap(), lib.track(3).unwrap()]),
     )
     .unwrap();
@@ -308,9 +308,9 @@ fn suggestions_group_a_night_and_leave_out_checks_and_decided_sessions() {
     let old = log("January", "2025-01-10", titles(&[10, 11, 12]));
     let check = log("February", "2025-02-01", titles(&[4, 5]));
     let written_up = log("March", "2025-03-01", titles(&[6, 7, 8]));
-    let mut book = SetBook::load(&desk.store).unwrap();
+    let mut book = SetBook::load(&desk.vault).unwrap();
     book.sets.push(set_from(&written_up));
-    book.save(&desk.store).unwrap();
+    book.save(&desk.vault).unwrap();
 
     let got = desk.sessions(&SessionsRequest::default());
     let id = |name: &str, drive: &str| {
@@ -359,7 +359,7 @@ fn suggestions_group_a_night_and_leave_out_checks_and_decided_sessions() {
     // Not a set: it's left out, until that's taken back.
     let dismiss = |undo: bool| {
         let req = DismissSessions { sessions: vec![old[..6].to_string()], undo };
-        api::sessions_dismiss(&desk.store, &req, &Ctx::silent()).unwrap()
+        api::sessions_dismiss(&desk.vault, &req, &Ctx::silent()).unwrap()
     };
     assert_eq!(dismiss(false), [old.as_str()]);
     assert_eq!(desk.suggest().len(), 2);
@@ -372,7 +372,7 @@ fn suggestions_group_a_night_and_leave_out_checks_and_decided_sessions() {
     assert_eq!(dismiss(true), [old.as_str()]);
     assert_eq!(desk.suggest().len(), 3);
     let req = DismissSessions { sessions: vec!["HISTORY 001".into()], undo: false };
-    assert_eq!(api::sessions_dismiss(&desk.store, &req, &Ctx::silent()).unwrap_err().code(), "invalid");
+    assert_eq!(api::sessions_dismiss(&desk.vault, &req, &Ctx::silent()).unwrap_err().code(), "invalid");
 }
 
 /// Saved by one pull, or with overlapping windows, sessions are one night only when what their
@@ -387,7 +387,7 @@ fn sessions_are_only_grouped_when_their_windows_fit_one_night() {
     common::add_history(&desk.main, "HISTORY 003", &[8]);
     let first = desk.pull(&desk.main);
     // Pulled again three days later: two lists from somewhere in those days.
-    let manifest = desk.store.root().join(format!("snapshots/{}.json", first.id.to_hex()));
+    let manifest = desk.vault.root().join(format!("snapshots/{}.json", first.id.to_hex()));
     let mut snapshot: serde_json::Value = serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
     snapshot["created"] = (first.created - chrono::TimeDelta::days(3)).to_rfc3339().into();
     std::fs::write(&manifest, serde_json::to_vec(&snapshot).unwrap()).unwrap();
@@ -427,7 +427,7 @@ fn sessions_are_only_grouped_when_their_windows_fit_one_night() {
 }
 
 #[test]
-fn the_sets_book_goes_with_copies_of_the_store() {
+fn the_sets_book_goes_with_copies_of_the_vault() {
     let desk = Desk::new();
     let lib = desk.library();
     let t = lib.track(1).unwrap();
@@ -437,12 +437,12 @@ fn the_sets_book_goes_with_copies_of_the_store() {
         None,
     );
     let dest = desk.dir.path().join("copy");
-    let copy = || offsite::copy(&desk.store, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
+    let copy = || offsite::copy(&desk.vault, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
     copy();
-    let copied = Store::open(&dest).unwrap();
+    let copied = Vault::open(&dest).unwrap();
     assert_eq!(SetBook::load(&copied).unwrap().imported, std::slice::from_ref(&log));
     let req = DismissSessions { sessions: vec![log.id.clone()], undo: false };
-    api::sessions_dismiss(&desk.store, &req, &Ctx::silent()).unwrap();
+    api::sessions_dismiss(&desk.vault, &req, &Ctx::silent()).unwrap();
     copy();
     assert!(SetBook::load(&copied).unwrap().dismissed.contains(&log.id));
 }

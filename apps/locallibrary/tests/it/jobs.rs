@@ -51,7 +51,7 @@ impl Env {
     }
 
     fn command(&self) -> Command {
-        crate::locallibrary(&self.root.join("store"), &[&self.volumes])
+        crate::locallibrary(&self.root.join("vault"), &[&self.volumes])
     }
 
     /// stdout, stderr and the exit status.
@@ -84,14 +84,14 @@ fn refresh_puts_back_what_rekordbox_exported_over() {
     let main = demo_drive(&env.volumes, "MAIN");
     let export = std::fs::read(main.join(PDB)).unwrap();
 
-    // The first run: no store yet, so a hint; `pull` with no drive starts the library.
+    // The first run: no vault yet, so a hint; `pull` with no drive starts the export.
     let (_, err, code) = env.run(&["--yes", "drive", "adopt", path(&main), "--name", "Main"]);
     assert_eq!(code, 0, "{err}");
     assert!(err.contains("`locallibrary setup`"), "{err}");
     let (v, code) = env.json(&["pull"]);
     assert_eq!(code, 0, "{v}");
     assert_eq!((&v["schema"], &v["plan"], &v["outcome"]), (&json!(1), &json!(null), &json!("applied")), "{v}");
-    assert!(v["report"]["steps"][0]["done"][0].as_str().unwrap().starts_with("saved Main in a new library"), "{v}");
+    assert!(v["report"]["steps"][0]["done"][0].as_str().unwrap().starts_with("saved Main in a new export"), "{v}");
     let (_, err, _) = env.run(&["drive", "ls"]);
     assert!(!err.contains("setup"), "{err}");
 
@@ -274,7 +274,7 @@ fn which_drive_a_command_means() {
     assert_eq!((code, &v["volume_name"]), (0, &json!("A")));
     let (_, err, code) = env.run(&["pull"]);
     assert_eq!(code, 2, "{err}");
-    assert!(err.contains("none belongs to a library"), "{err}");
+    assert!(err.contains("none belongs to an export"), "{err}");
 
     // A name nobody has, and a known drive that isn't plugged in.
     let (_, err, code) = env.run(&["drive", "info", "Nobody"]);
@@ -304,7 +304,7 @@ fn prep_saves_syncs_checks_and_keeps_problems_mounted() {
     let backup = env.volumes.join("BACKUP");
     std::fs::create_dir(&backup).unwrap();
     env.run(&["--yes", "drive", "adopt", path(&main), "--name", "Main"]);
-    env.run(&["pull", "Main", "--library", "Home", "--new-library"]);
+    env.run(&["pull", "Main", "--export", "Home", "--new-export"]);
     let (_, err, code) = env.run(&["--yes", "sync", path(&main), path(&backup)]);
     assert_eq!(code, 0, "{err}");
     env.run(&["--yes", "drive", "adopt", path(&backup), "--name", "Backup"]);
@@ -319,8 +319,8 @@ fn prep_saves_syncs_checks_and_keeps_problems_mounted() {
     let (out, _, code) = env.run(&["prep", "--dry-run"]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("Get Main, Backup ready for a set"), "{out}");
-    assert!(out.contains("2. Copy the newest library onto the other drives"), "{out}");
-    assert!(out.contains("Main holds the newest library"), "{out}");
+    assert!(out.contains("2. Copy the newest export onto the other drives"), "{out}");
+    assert!(out.contains("Main holds the newest export"), "{out}");
     assert!(out.contains("4. Eject the drives"), "{out}");
     let (v, code) = env.json(&["--yes", "prep", "--no-eject"]);
     assert_eq!((code, &v["outcome"]), (0, &json!("applied")), "{v}");
@@ -351,7 +351,7 @@ fn sync_says_how_many_sessions_a_drive_came_back_with() {
     let main = demo_drive(&env.volumes, "MAIN");
     let backup = env.volumes.join("BACKUP");
     std::fs::create_dir(&backup).unwrap();
-    env.run(&["pull", path(&main), "--library", "Home", "--new-library"]);
+    env.run(&["pull", path(&main), "--export", "Home", "--new-export"]);
     let (_, err, code) = env.run(&["--yes", "sync", path(&main), path(&backup)]);
     assert_eq!(code, 0, "{err}");
     for name in ["HISTORY 001", "HISTORY 002"] {
@@ -374,7 +374,7 @@ fn set_is_the_sets_you_played_and_prep_saves_sessions_first() {
     let env = Env::new();
     let main = demo_drive(&env.volumes, "MAIN");
     env.run(&["--yes", "drive", "adopt", path(&main), "--name", "Main"]);
-    env.run(&["pull", "Main", "--library", "Home", "--new-library"]);
+    env.run(&["pull", "Main", "--export", "Home", "--new-export"]);
     let (out, _, code) = env.run(&["set", "list"]);
     assert_eq!(
         (code, out.as_str()),
@@ -409,20 +409,20 @@ fn setup_names_drives_and_starts_the_library() {
     let backup = env.volumes.join("BACKUP");
     copy_dir(&main, &backup);
 
-    // No terminal: it needs --yes and the library's name.
+    // No terminal: it needs --yes and the export's name.
     let (_, err, code) = env.run(&["setup"]);
     assert_eq!(code, 2);
     assert!(err.contains("needs a terminal"), "{err}");
     let (_, err, code) = env.run(&["--yes", "setup"]);
     assert_eq!(code, 2);
-    assert!(err.contains("--library NAME"), "{err}");
-    let (_, err, code) = env.run(&["--yes", "setup", "--library", "Home", "--role", "NOPE=backup"]);
+    assert!(err.contains("--export NAME"), "{err}");
+    let (_, err, code) = env.run(&["--yes", "setup", "--export", "Home", "--role", "NOPE=backup"]);
     assert_eq!(code, 2, "{err}");
 
     let (out, err, code) = env.run(&[
         "--yes",
         "setup",
-        "--library",
+        "--export",
         "Home",
         "--primary",
         path(&main),
@@ -474,7 +474,7 @@ fn setup_names_the_sync_that_adds_a_drive_it_couldnt_save() {
     assert_eq!(code, 0, "{out}\n{err}");
     let (out, err, code) = env.run(&["--yes", "playlist", "new", path(&main), "Saturday"]);
     assert_eq!(code, 0, "{out}\n{err}");
-    let setup = ["--yes", "setup", path(&main), path(&other), "--library", "Home", "--primary", path(&main)];
+    let setup = ["--yes", "setup", path(&main), path(&other), "--export", "Home", "--primary", path(&main)];
     let (out, err, code) = env.run(&setup);
     assert_eq!(code, 0, "{out}\n{err}");
     // By where each is mounted, as setup reads them.
@@ -499,7 +499,7 @@ fn setup_refuses_a_name_two_drives_answer_to() {
     let (_, err, code) = env.run(&["--yes", "drive", "adopt", path(&other), "--name", "REKORDBOX"]);
     assert_eq!(code, 0, "{err}");
     for named in [&["REKORDBOX"][..], &[path(&main), "--name", "REKORDBOX=Main"]] {
-        let (_, err, code) = env.run(&[&["--yes", "setup", "--library", "Home"], named].concat());
+        let (_, err, code) = env.run(&[&["--yes", "setup", "--export", "Home"], named].concat());
         assert_ne!(code, 0, "{named:?}: {err}");
         assert!(err.contains("\"REKORDBOX\" matches 2 drives"), "{err}");
     }
@@ -514,7 +514,7 @@ fn setup_refuses_a_role_for_the_primary() {
     let main = demo_drive(&env.volumes, "REKORDBOX");
     let backup = env.volumes.join("BACKUP");
     copy_dir(&main, &backup);
-    let setup = |role: &str| env.run(&["--yes", "setup", "--library", "Home", "--primary", "BACKUP", "--role", role]);
+    let setup = |role: &str| env.run(&["--yes", "setup", "--export", "Home", "--primary", "BACKUP", "--role", role]);
     for role in ["BACKUP=backup", "BACKUP=nope"] {
         let (_, err, code) = setup(role);
         assert_eq!(code, 2, "{role}: {err}");
@@ -522,7 +522,7 @@ fn setup_refuses_a_role_for_the_primary() {
     }
     // Without --primary and a terminal, the first drive named is the primary.
     let role = format!("{}=set", path(&main));
-    let (_, err, code) = env.run(&["--yes", "setup", path(&main), "BACKUP", "--library", "Home", "--role", &role]);
+    let (_, err, code) = env.run(&["--yes", "setup", path(&main), "BACKUP", "--export", "Home", "--role", &role]);
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("it's the primary"), "{err}");
     assert!(!main.join(".locallibrary").exists() && !backup.join(".locallibrary").exists(), "nothing written");
@@ -549,7 +549,7 @@ fn setup_takes_the_drives_named_and_joins_their_library() {
         "setup",
         path(&main),
         "BACKUP",
-        "--library",
+        "--export",
         "Home",
         "--primary",
         path(&main),
@@ -568,31 +568,31 @@ fn setup_takes_the_drives_named_and_joins_their_library() {
     let (players, _) = env.json(&["players"]);
     assert_eq!(players["default"], json!(["CDJ-3000"]), "{players}");
 
-    // FRIEND holds another library in the store. Setting up again joins Home and leaves FRIEND
+    // FRIEND holds another export in the vault. Setting up again joins Home and leaves FRIEND
     // out.
-    let (_, err, code) = env.run(&["--yes", "pull", path(&friend), "--library", "Theirs", "--new-library"]);
+    let (_, err, code) = env.run(&["--yes", "pull", path(&friend), "--export", "Theirs", "--new-export"]);
     assert_eq!(code, 0, "{err}");
-    let (out, err, code) = env.run(&["--yes", "setup", "--library", "home", "--primary", path(&main)]);
+    let (out, err, code) = env.run(&["--yes", "setup", "--export", "home", "--primary", path(&main)]);
     assert_eq!(code, 0, "{out}\n{err}");
-    assert!(out.contains("the library it's in already"), "{out}");
-    assert!(out.contains("left out FRIEND, a drive of library \"Theirs\""), "{out}");
-    let libraries = || {
+    assert!(out.contains("the export it's in already"), "{out}");
+    assert!(out.contains("left out FRIEND, a drive of export \"Theirs\""), "{out}");
+    let exports = || {
         let (libs, _) = env.json(&["export", "ls"]);
         libs.as_array().unwrap().iter().map(|l| (l["name"].clone(), l["drives"].clone())).collect::<Vec<_>>()
     };
     let both = vec![(json!("Home"), json!(["REKORDBOX"])), (json!("Theirs"), json!(["FRIEND"]))];
-    assert_eq!(libraries(), both);
+    assert_eq!(exports(), both);
 
-    // Its primary in a new library would leave Home without it: refused.
-    let (_, err, code) = env.run(&["--yes", "setup", "REKORDBOX", "--library", "Mine"]);
+    // Its primary in a new export would leave Home without it: refused.
+    let (_, err, code) = env.run(&["--yes", "setup", "REKORDBOX", "--export", "Mine"]);
     assert_eq!(code, 2, "{err}");
-    assert!(err.contains("REKORDBOX is a drive of library \"Home\""), "{err}");
-    assert_eq!(libraries(), both);
+    assert!(err.contains("REKORDBOX is a drive of export \"Home\""), "{err}");
+    assert_eq!(exports(), both);
 
     // Regression: the refusal above looked at the first drive named, while the first one mounted
     // (REKORDBOX, of Home) became the primary. The first named is the primary.
     let zed = demo_drive(&env.volumes, "ZED");
-    let (out, err, code) = env.run(&["--yes", "setup", path(&zed), "REKORDBOX", "--library", "Mine", "--no-settings"]);
+    let (out, err, code) = env.run(&["--yes", "setup", path(&zed), "REKORDBOX", "--export", "Mine", "--no-settings"]);
     assert_eq!(code, 0, "{out}\n{err}");
     let (drives, _) = env.json(&["drive", "ls", "--known"]);
     let role = |name: &str| drives.as_array().unwrap().iter().find(|d| d["name"] == name).map(|d| d["role"].clone());
@@ -608,8 +608,8 @@ fn prop_a_group_command_says_which_drives_it_left_out(tc: hegel::TestCase) {
     let names = ["A", "B", "C"];
     for (i, name) in names.iter().enumerate() {
         let root = demo_drive(&env.volumes, name);
-        let more: &[&str] = if i == 0 { &["--new-library"] } else { &[] };
-        let (_, err, code) = env.run(&[&["pull", path(&root), "--library", "Main"][..], more].concat());
+        let more: &[&str] = if i == 0 { &["--new-export"] } else { &[] };
+        let (_, err, code) = env.run(&[&["pull", path(&root), "--export", "Main"][..], more].concat());
         assert_eq!(code, 0, "{err}");
     }
     let mut left: Vec<&str> = Vec::new();

@@ -1,5 +1,5 @@
 //! TUI state and input handling. Drawing lives in `ui.rs`, the sidebar tree and sorting in
-//! `browse.rs`, the crate in `crate_list.rs`, and changing the drive in `edits.rs`.
+//! `browse.rs`, the queue in `queue_picks.rs`, and changing the drive in `edits.rs`.
 
 mod background;
 mod chrome;
@@ -38,9 +38,9 @@ use uuid::Uuid;
 use super::audio::{self, Audio, Outputs};
 use super::browse::SavedNode;
 use super::choices::Hints;
-use super::crate_list::Crate;
 use super::drives::{DriveKey, DriveRow};
 use super::edits::{Job, Modal, Pick};
+use super::queue_picks::QueuePicks;
 use super::state::{self, Saved, SavedQueue};
 use super::terminal::LateAnswers;
 // What the test modules find through `use super::*`.
@@ -53,9 +53,9 @@ use {
     locallibrary::anlz::{self, PhraseKind, TrackAnalysis},
     locallibrary::fields::TrackValues,
     locallibrary::query::{Filter, SortField},
-    locallibrary::store::{LibraryRecord, SnapshotInfo},
+    locallibrary::vault::{ExportRecord, SnapshotInfo},
     locallibrary::watch::WatchEvent,
-    locallibrary::{Ctx, Device, Error, Library, Store, Track, paths},
+    locallibrary::{Ctx, Device, Error, Library, Track, Vault, paths},
     loclib_waveform::Art,
     ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind},
     ratatui::layout::Rect,
@@ -88,7 +88,7 @@ impl View {
         }
     }
 
-    /// The view a saved title names, as it was called in the run that saved it: the store's
+    /// The view a saved title names, as it was called in the run that saved it: the vault's
     /// snapshots had a view of their own, first as `History`, and these other names.
     fn from_title(s: &str) -> Option<View> {
         let s = match s {
@@ -105,7 +105,7 @@ impl View {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DrivePane {
     List,
-    /// The selected drive, or a library's clones.
+    /// The selected drive, or an export's clones.
     Info,
     Snapshots,
     /// What players recorded on the drive open in the library.
@@ -119,8 +119,8 @@ pub enum Focus {
     Tracks,
     /// The selected track's details panel (its matches list).
     Details,
-    /// The crate panel (a CDJ's TAG LIST).
-    Crate,
+    /// The queue panel (a CDJ's TAG LIST).
+    Queue,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,7 +172,7 @@ pub enum Level {
 pub const COLLECTION_NAME: &str = "rekordbox collection";
 
 pub struct App {
-    pub store_root: PathBuf,
+    pub vault_root: PathBuf,
     pub view: View,
     pub focus: Focus,
     pub drives: Vec<DeviceInfo>,
@@ -206,13 +206,13 @@ pub struct App {
     replay_dismissed: FxHashSet<PathBuf>,
     /// The library load whose edits were last looked at for replaying.
     replay_checked: u64,
-    pub crate_list: Crate,
-    /// The queue panel's selected row (see [`Crate::rows`]).
-    pub crate_state: ListState,
+    pub queue_picks: QueuePicks,
+    /// The queue panel's selected row (see [`QueuePicks::rows`]).
+    pub queue_state: ListState,
     /// The played picks are shown in the queue panel, not folded into one row. For this run.
-    pub crate_open: bool,
+    pub queue_open: bool,
     pub show_details: bool,
-    pub show_crate: bool,
+    pub show_queue: bool,
     /// The track list's rating column (hidden unless asked for, or sorted by).
     pub show_ratings: bool,
     /// The track list's My Tags column.
@@ -244,20 +244,20 @@ pub struct App {
     /// Publishing the keys to the account.
     pub publishing: super::keybinds::Publishing,
     pub job: Option<Job>,
-    /// The drive the last change that made a backup was made to: `u` takes it back.
-    pub(super) last_backup: Option<DriveKey>,
+    /// The drive the last change that made an undo copy was made to: `u` takes it back.
+    pub(super) last_undo_copy: Option<DriveKey>,
     /// Hot cues set or deleted from the pads, waiting to be written, and the one being written.
     pub(super) cue_saves: VecDeque<super::cue_saves::CueSave>,
     pub(super) cue_saving: Option<super::cue_saves::CueSave>,
     /// Every mounted drive's status, role, logbook and copies (the Drives view).
     pub status: Option<Result<Vec<api::FleetDrive>, String>>,
     pub status_loading: bool,
-    /// The mounted drives' libraries, each with its clones (those not plugged in too): read with
+    /// The mounted drives' exports, each with its clones (those not plugged in too): read with
     /// `status`.
-    pub fleet_libraries: Vec<api::FleetLibrary>,
-    /// The store's libraries' names by id, read with the drive list (a small file) so the Drives
+    pub fleet_exports: Vec<api::FleetExport>,
+    /// The vault's exports' names by id, read with the drive list (a small file) so the Drives
     /// view groups the drives under them at once.
-    pub library_names: FxHashMap<Uuid, String>,
+    pub export_names: FxHashMap<Uuid, String>,
     /// The Drives view's row of a library (or of the drives of none) when that's what's selected
     /// rather than a drive.
     pub drive_header: Option<DriveRow>,
@@ -377,7 +377,7 @@ pub struct App {
     pub steps: ListState,
     /// The queue's track was this far in when the last run ended: space carries on from there.
     pub resume: Option<Duration>,
-    /// The queue the last run had, until its drive's library is read.
+    /// The queue the last run had, until its drive's export is read.
     restore_queue: Option<SavedQueue>,
     /// Where to seek to once the track being opened is playing.
     pub(super) pending_seek: Option<Duration>,
@@ -406,11 +406,11 @@ pub struct App {
     listed: bool,
     /// Notices drives coming and going: a poll that finds any reads the list again.
     watcher: Watcher,
-    /// What plugins suggested, to review from the palette, oldest first, as the store keeps it
+    /// What plugins suggested, to review from the palette, oldest first, as the vault keeps it
     /// (see [`locallibrary::plugin::keep_suggested`]).
     pub(super) suggested: Vec<locallibrary::plugin::PluginNotice>,
-    /// The marks of suggestions reviewed or dismissed that the store may still keep: what's kept
-    /// is told the player after each change, and one told before the store forgot them leaves
+    /// The marks of suggestions reviewed or dismissed that the vault may still keep: what's kept
+    /// is told the player after each change, and one told before the vault forgot them leaves
     /// them out.
     pub(super) forgetting: Vec<u64>,
     drives_in_flight: bool,
@@ -439,9 +439,9 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(store_root: PathBuf, drive: Option<String>) -> App {
-        let read = state::load(&store_root);
-        let mut app = App::blank(store_root, None);
+    pub fn new(vault_root: PathBuf, drive: Option<String>) -> App {
+        let read = state::load(&vault_root);
+        let mut app = App::blank(vault_root, None);
         app.state_unreadable = read.is_none();
         let saved = read.unwrap_or_default();
         app.offline = false;
@@ -449,7 +449,7 @@ impl App {
         app.outputs = Outputs::from_env();
         app.apply_saved(&saved, drive.is_none());
         // Who's signed in, for the status line: a small file.
-        app.profile.account.load(&app.store_root);
+        app.profile.account.load(&app.vault_root);
         // The output picked last time, else (unplugged, say) the default.
         app.open_output();
         if let Some(v) = saved.view.as_deref().and_then(View::from_title) {
@@ -467,7 +467,7 @@ impl App {
 
     /// An app with nothing open, no background work started and no output devices (see
     /// `Outputs`): what the tests use.
-    pub(super) fn blank(store_root: PathBuf, audio: Option<Audio>) -> App {
+    pub(super) fn blank(vault_root: PathBuf, audio: Option<Audio>) -> App {
         // A test's app never sends the browser of whoever runs it anywhere, or reads their drives
         // or rekordbox's collection.
         #[cfg(all(test, debug_assertions))]
@@ -478,7 +478,7 @@ impl App {
         let seed =
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
         App {
-            store_root,
+            vault_root,
             view: View::Library,
             focus: Focus::Tracks,
             drives: Vec::new(),
@@ -501,11 +501,11 @@ impl App {
             replay_offer: None,
             replay_dismissed: FxHashSet::default(),
             replay_checked: 0,
-            crate_list: Crate::default(),
-            crate_state: ListState::default(),
-            crate_open: false,
+            queue_picks: QueuePicks::default(),
+            queue_state: ListState::default(),
+            queue_open: false,
             show_details: false,
-            show_crate: false,
+            show_queue: false,
             show_ratings: false,
             show_tags_column: false,
             field_columns: Vec::new(),
@@ -524,13 +524,13 @@ impl App {
             keys: None,
             publishing: Default::default(),
             job: None,
-            last_backup: None,
+            last_undo_copy: None,
             cue_saves: VecDeque::new(),
             cue_saving: None,
             status: None,
             status_loading: false,
-            fleet_libraries: Vec::new(),
-            library_names: FxHashMap::default(),
+            fleet_exports: Vec::new(),
+            export_names: FxHashMap::default(),
             drive_header: None,
             collection_db: None,
             collection_row: false,
@@ -637,7 +637,7 @@ impl App {
     /// no background polling.
     #[cfg(test)]
     pub(super) fn with_library(root: &Path, lib: Library) -> App {
-        let mut app = App::blank(root.join("store"), None);
+        let mut app = App::blank(root.join("vault"), None);
         // The volumes are polled only when a test asks: a poll (once a second of the clock, as
         // the background is waited for) takes a folder with no export for an unplugged drive, so
         // a test slowed past a second by a loaded machine would find its drive gone.

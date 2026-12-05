@@ -1,6 +1,6 @@
 # The player
 
-`locallibrary` on its own (or `locallibrary tui [<library>]`) opens a terminal UI for browsing and
+`locallibrary` on its own (or `locallibrary tui [<export>]`) opens a terminal UI for browsing and
 listening to your library the way the players see it. A handful of keys do what you'd do every
 session: `enter` plays, `space` pauses, `n` and `p` go to the next and previous track, `c` jumps to
 the next cue, `l` loops, `/` searches, `a` adds to the queue and `f` opens player mode. Everything
@@ -27,7 +27,7 @@ too).
 With rekordbox on this computer, the library opens rekordbox's collection (below) unless a drive
 was open at the last quit and is plugged in. A drive holding a copy of the whole collection (from
 `collection export`) never opens in its place: the collection itself is read as it is now. Without
-rekordbox, the drive open last time opens, else a library's lead clone, else the first drive. With
+rekordbox, the drive open last time opens, else an export's lead clone, else the first drive. With
 none, the library says what to do: plug one in (it opens as soon as it's here), or
 take a next step, at most three of open a folder, browse snapshots and sign in. The first library
 each version opens names `enter`, `e`, `:` and `?` in the footer until a key or a click. Nothing says
@@ -57,7 +57,7 @@ needs.
   brings them back. Each row has its cover's two main colours, read as the row comes on screen.
   **Browse** is a CDJ's top menu, the sidebar a drive opens on with All tracks shown: All tracks,
   the playlists, and the drive by artist, album, genre, key, BPM (5-BPM bands), rating, colour,
-  month added, My Tag, the sets in the store (newest first, each with its tracks on this drive in
+  month added, My Tag, the sets in the vault (newest first, each with its tracks on this drive in
   the order played, and a count of the rest), the history lists players recorded, and problems.
   `enter` on one lists what's in it in the sidebar (a folder of playlists the same, a folder at a
   time), and its title says where it is (`Browse › Artist`). `esc` in the sidebar goes back a
@@ -75,7 +75,7 @@ needs.
   reads it: its playlists, folders and history lists, with each track played from where it is on
   this computer and rekordbox's own waveforms, beat grids, cues, phrases and covers. It takes cue
   edits only: they're written to `master.db` once rekordbox and its agent have both quit, over a
-  backup kept in the store. Made while either runs, they wait in the store and show on the deck at
+  undo copy kept in the vault. Made while either runs, they wait in the vault and show on the deck at
   once; the status line says how many wait and whether rekordbox has quit. The player never writes
   them by itself: writing them, from the palette (`:`), shows every edit waiting first and writes
   them once that's confirmed. A track
@@ -99,8 +99,8 @@ needs.
   each shows about the track, asked for once the selection settles on it: "loading…" until it
   answers, and what went wrong in the messages when it fails), and the tracks that **mix into**
   it, which you can play or tag from there.
-- **Queue** (`t`): what plays next, a CDJ's TAG LIST (in the code and the saved state it's still the
-  crate). `q` puts the marked or selected tracks at the front of the queue, to play next, and `a`
+- **Queue** (`t`): what plays next, a CDJ's TAG LIST.
+  `q` puts the marked or selected tracks at the front of the queue, to play next, and `a`
   puts them at the end; marked tracks go in together, in the list's order. They work in the track
   list and search results, the details' matches, the queue itself and player mode's "mixes into"
   (where `enter` is `q`). Picks play in the order they're queued, after the playing track and before
@@ -127,7 +127,7 @@ needs.
   report in a panel, as a check does; `track dedupe`, `track relocate`, `track upgrade` and
   `refresh` show their plan first, and `u` takes them back. Relocating and upgrading ask for the
   folder to look in. `clean` is the demos plugin's operation, found by that name. What the player
-  doesn't do itself (`drive format`, `drive fsck`, `drive firmware`, `provision`, `store gc`,
+  doesn't do itself (`drive format`, `drive fsck`, `drive firmware`, `provision`, `vault gc`,
   `verify`, `prune` and `copy`, `bug`) shows the command to run in a terminal, the drive filled in.
 - **Actions** (`e`): what can be done to the selection, the likeliest first, and enter runs it. In
   the library that's the marked or selected tracks, the playlist selected or the queue; in the Drives
@@ -326,8 +326,8 @@ needs.
   drive has or a new `Category/Tag`, and the same item takes off one the tracks all have. My Tags
   are read once as the drive loads, so after changing them elsewhere, `f5` reads them again. Every
   change first shows its plan and is written only when you press `y`, the same change the
-  [commands](editing.md#editing-playlists-and-tracks) make (copied onto the library's other drives
-  plugged in), with a backup first; `u` takes the last one back, after showing what that puts back
+  [commands](editing.md#editing-playlists-and-tracks) make (copied onto the export's other drives
+  plugged in), with an undo copy first; `u` takes the last one back, after showing what that puts back
   (the playlists and tracks, the files, the recorded edits that come off the journal).
 - **After a rekordbox export**: when rekordbox exported to the drive after locallibrary last wrote
   to it, and replaying the [edits recorded on it](editing.md#when-rekordbox-exports-again) would
@@ -335,33 +335,33 @@ needs.
   Replay?": `y` shows the replay to confirm, `esc` puts the offer away for the run.
 - **Rule-based playlists**: in the palette, "smart new" makes a
   [rule](editing.md#rule-based-playlists) from the search box's filter and the list's sort (saved in
-  the store, then shown filling its playlist on the open drive), "smart apply" fills every rule on
+  the vault, then shown filling its playlist on the open drive), "smart apply" fills every rule on
   the drive, and "smart" lists them.
 - **Prepare** (`2`): the jobs that get a drive ready for a set, each with what it does. `enter`
   runs the one selected, on the drive open in the library, the same as in the palette: check it,
-  check every drive of its library together, sync, pack, save a snapshot, fill the rule-based
+  check every drive of its export together, sync, pack, save a snapshot, fill the rule-based
   playlists, read it again.
-- **Drives** (`3`): each library with its drives under it (how many are plugged in, whether they're
-  identical and saved), then the drives of no library. On a library, `enter` opens its newest drive
+- **Drives** (`3`): each export with its drives under it (how many are plugged in, whether they're
+  identical and saved), then the drives of no export. On a library, `enter` opens its newest drive
   in the library view, and `e` syncs (`g`), checks (`a`) or ejects (`d`) its drives plugged in; the
   pane beside it lists its drives, those not plugged in too. On a drive: identity, library summary,
-  space, store status, role, logbook (writes, clean ejects, the last verify and file-system check,
+  space, vault status, role, logbook (writes, clean ejects, the last verify and file-system check,
   problems), copies, My Settings files and interrupted operations, and the work: `e` lists what can
   be done to the selected drive, each planned in the background (with progress in the status line;
-  `esc` stops it) and confirmed like an edit. **Pull** saves it in the store. **Check** runs the
+  `esc` stops it) and confirmed like an edit. **Pull** saves it in the vault. **Check** runs the
   checklist of `locallibrary check` against the player models remembered for it, and **set prep**
-  checks it with the other mounted drives of its library, with the results in a panel. **Sync**
+  checks it with the other mounted drives of its export, with the results in a panel. **Sync**
   copies the newest drive of its group over the others plugged in, or says why none is newest.
   **Pack** puts the marked playlists (`m` in the sidebar), the playlist shown or the queue (saved as
   a playlist first) from the drive open in the library onto it, for a set. **Restore** brings back a
-  playlist or folder from a snapshot picked from its library's. **Replay** makes recorded edits
+  playlist or folder from a snapshot picked from its export's. **Replay** makes recorded edits
   again, **undo** takes its last change back (`u` undoes the last change made this run, on whichever
   drive it was made to, which may not be the selected one), and **eject** unmounts it and powers it
-  off (playback from it stops first). Beside the list are **Snapshots**, the store's snapshots,
+  off (playback from it stops first). Beside the list are **Snapshots**, the vault's snapshots,
   where `enter` brings a playlist back from the selected one onto the drive open in the library, and
   **History**, what players recorded on the drive open in the library, where `enter` opens a list
   there.
-- **localnetwork** (`5`): your [DJ profile](sets.md#dj-profile): an overview of your collection
+- **localnetwork** (`5`): your [DJ profile](sets.md#dj-profile): an overview of your library
   (tracks, genres, artists, release years, and how many sets; rekordbox's own when it's on this
   computer, built again when you come back to the tab after rekordbox saved), then the sections
   that can be published (Sets, Energy, Genres, Artists, Era and Collection), with what each would
@@ -432,7 +432,7 @@ Cover art is drawn in half blocks, in as many colours as the terminal has. The p
 panels and columns, colours and icons, shuffle, repeat, quantize, single play, auto cue and fill, the output,
 and the queue (its picks, which have played, and the list it plays on with) with how far into its track it got, to the last 15 seconds (`space` carries on
 from there). It saves them as they change, in the
-store once there is one and in a `locallibrary-player` folder beside it until then. A file it
+vault once there is one and in a `locallibrary-player` folder beside it until then. A file it
 can't read as it starts (a newer version's, say) is left as it is: that run uses the defaults and
 saves nothing. Messages show in the status row: errors stay until `esc`, and "messages" in the
 palette lists every message since starting. The keys row hints at the keys for where focus is, as
@@ -518,7 +518,7 @@ Changing the drive:
 
 | Keys | |
 | --- | --- |
-|  | The drive is backed up before a change is written. A change that u takes back is made at once and says so; any other shows what it will do and asks first. |
+|  | The drive keeps an undo copy before a change is written. A change that u takes back is made at once and says so; any other shows what it will do and asks first. |
 | `e` | actions for the marked or selected tracks, the playlist shown and the queue, the likeliest first (enter runs it): rating, colour, add to a playlist, remove, new / rename / delete a playlist or folder, sort a playlist on the drive, plugins' operations |
 | `right-click` | the same, for what's under the pointer |
 | `y` | after rekordbox exported over edits made here: replay them (it says so over the status line; esc puts it away) |
@@ -554,14 +554,14 @@ Drives:
 
 | Keys | |
 | --- | --- |
-| `enter` | open the drive in the library (a library: its newest clone) |
-| `e` | what can be done to the selected drive: save a snapshot, check, sync, pack, bring back a playlist, replay edits, undo, eject, plugins' commands; to a library's clones: sync, check, eject (each shows its plan and asks first) |
+| `enter` | open the drive in the library (an export: its newest clone) |
+| `e` | what can be done to the selected drive: save a snapshot, check, sync, pack, bring back a playlist, replay edits, undo, eject, plugins' commands; to an export's clones: sync, check, eject (each shows its plan and asks first) |
 
 Snapshots:
 
 | Keys | |
 | --- | --- |
-|  | every library in the store, its snapshots newest first (locallibrary pull adds one) |
+|  | every export in the vault, its snapshots newest first (locallibrary pull adds one) |
 | `enter` | bring back a playlist from the selected snapshot onto the drive open in the library |
 | `e` | actions for the selected snapshot |
 
@@ -610,8 +610,8 @@ By name, in :
 | --- | --- |
 | `:` | put the section in the document, or take it out |
 | `:` | show the document a public profile would get |
-| `:` | write the document as JSON in the store folder |
-| `:` | sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps; alpha); signed in, sign out (asks first) |
+| `:` | write the document as JSON in the vault folder |
+| `:` | sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps); signed in, sign out (asks first) |
 
 ## Keys everywhere
 

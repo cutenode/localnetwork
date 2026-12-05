@@ -305,7 +305,7 @@ fn prop_a_database_that_isnt_one_is_refused_or_left_out_of_an_edit(tc: TestCase)
 }
 
 /// An edit cancelled while it's planned or made stops with nothing changed on the drive and no
-/// backup left, whether it's made in one go or as steps under one backup.
+/// undo copy left, whether it's made in one go or as steps under one undo copy.
 #[hegel::test(test_cases = 6)]
 fn prop_a_cancelled_edit_stops_with_the_drive_as_it_was(tc: TestCase) {
     use locallibrary::progress::{CancelToken, NoProgress};
@@ -319,7 +319,7 @@ fn prop_a_cancelled_edit_stops_with_the_drive_as_it_was(tc: TestCase) {
     let while_planned = tc.draw(gs::booleans());
     let before = common::library_files(&root);
     let mut d = Device::open_export(&root).unwrap();
-    let backups = locallibrary::backup::list(&d).unwrap().len();
+    let undo_copies = locallibrary::undo_copy::list(&d).unwrap().len();
     let cancel = CancelToken::new();
     cancel.cancel();
     let cancelled = Ctx::new(&NoProgress, cancel);
@@ -332,5 +332,5 @@ fn prop_a_cancelled_edit_stops_with_the_drive_as_it_was(tc: TestCase) {
     };
     assert!(matches!(err, locallibrary::Error::Cancelled), "{err}");
     assert_eq!(common::library_files(&root), before);
-    assert_eq!(locallibrary::backup::list(&d).unwrap().len(), backups);
+    assert_eq!(locallibrary::undo_copy::list(&d).unwrap().len(), undo_copies);
 }

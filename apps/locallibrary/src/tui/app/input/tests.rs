@@ -105,9 +105,9 @@ fn esc_closes_the_pane_with_focus() {
     key(&mut app, KeyCode::Esc);
     assert!(!app.show_details && app.focus == Focus::Tracks && !app.quit_waiting());
     press(&mut app, "t");
-    app.focus = Focus::Crate;
+    app.focus = Focus::Queue;
     key(&mut app, KeyCode::Esc);
-    assert!(!app.show_crate && app.focus == Focus::Tracks && !app.quit_waiting());
+    assert!(!app.show_queue && app.focus == Focus::Tracks && !app.quit_waiting());
     app.set_view(View::Drives);
     app.show_drive_pane(DrivePane::Snapshots);
     key(&mut app, KeyCode::Esc);
@@ -147,7 +147,7 @@ fn a_clicked_hint_does_what_it_says() {
     let (mut app, _dir) = app_with(library());
     app.focus = Focus::Tracks;
     point(&mut app, LEFT, "play next");
-    let up: Vec<&str> = app.crate_list.up_next().map(|t| t.track.title.as_str()).collect();
+    let up: Vec<&str> = app.queue_picks.up_next().map(|t| t.track.title.as_str()).collect();
     assert_eq!(up.len(), 1, "the selected track is up next: {up:?}");
     assert!(app.now.is_none(), "nothing skipped to play");
 }
@@ -387,7 +387,7 @@ fn an_edit_on_a_key_wants_a_drive() {
     let (mut app, _dir) = blank(View::Library);
     let mut keys = locallibrary::keybinds::Keybinds::default();
     keys.keys.insert("edit.rating-menu".into(), vec!["]".into()]);
-    locallibrary::keybinds::save(&app.store_root, &keys).unwrap();
+    locallibrary::keybinds::save(&app.vault_root, &keys).unwrap();
     app.load_keybinds();
     press(&mut app, "]");
     assert_eq!(last_message(&app), "open a drive first");

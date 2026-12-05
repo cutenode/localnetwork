@@ -1,4 +1,4 @@
-//! Sessions: every history list on the mounted drives and in the store, and imported logs, each
+//! Sessions: every history list on the mounted drives and in the vault, and imported logs, each
 //! once, with the window it was recorded in.
 
 use chrono::Utc;
@@ -8,7 +8,7 @@ use crate::device::Device;
 use crate::plays::{self, DriveHistory, HistoryArchive, HistoryList};
 use crate::progress::Ctx;
 use crate::sets::{EntryOrigin, ImportedSession, Session, SetBook, SetEntry, TimedPlay, Window};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// Every session, newest first, and what couldn't be read.
@@ -18,15 +18,15 @@ pub struct Gathered {
     pub warnings: Vec<String>,
 }
 
-/// The sessions on `drives`, archived in `store` and imported into `book`, each once.
-pub(crate) fn gather(store: Option<&Store>, drives: &[Device], book: &SetBook, ctx: &Ctx<'_>) -> Result<Gathered> {
-    let archive = store.map(|s| plays::archive(s, None, ctx)).transpose()?;
+/// The sessions on `drives`, archived in `vault` and imported into `book`, each once.
+pub(crate) fn gather(vault: Option<&Vault>, drives: &[Device], book: &SetBook, ctx: &Ctx<'_>) -> Result<Gathered> {
+    let archive = vault.map(|s| plays::archive(s, None, ctx)).transpose()?;
     let drives: Vec<DriveHistory> = drives.iter().map(DriveHistory::read).collect();
     Ok(gather_from(archive.as_ref(), &drives, book))
 }
 
 /// The sessions in the history lists read from drives ([`DriveHistory::read`]), in `archive`
-/// (the store's lists, read already: of one library, say) and imported into `book`, each once.
+/// (the vault's lists, read already: of one export, say) and imported into `book`, each once.
 pub fn gather_from(archive: Option<&HistoryArchive>, drives: &[DriveHistory], book: &SetBook) -> Gathered {
     let mut out = Gathered::default();
     let mut index: FxHashMap<String, usize> = FxHashMap::default();

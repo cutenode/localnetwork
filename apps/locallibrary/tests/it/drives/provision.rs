@@ -1,4 +1,4 @@
-//! `provision`: a blank drive made a working copy of the library in one step. Formatting first
+//! `provision`: a blank drive made a working copy of the export in one step. Formatting first
 //! needs a real disk, so here the drive is a folder and only the steps after it run.
 
 use crate::support::{Env, line, path};
@@ -43,13 +43,13 @@ fn provision_lists_its_steps_then_makes_a_ready_drive() {
 fn provision_makes_another_copy_of_a_library_named() {
     let env = Env::new();
     let main = env.drive("MAIN");
-    env.ok(&["pull", path(&main), "--library", "Home", "--new-library"]);
+    env.ok(&["pull", path(&main), "--export", "Home", "--new-export"]);
     let spare = env.blank("SPARE");
     let like = ["provision", path(&spare), "--like", "Home", "--no-settings", "--no-verify"];
     let out = env.ok(&[&like[..], &["--dry-run"]].concat());
     assert!(line(&out, "1. ").ends_with(&format!("{}SPARE an identity", std::path::MAIN_SEPARATOR)), "{out}");
     assert_eq!(line(&out, "2. "), "  2. make it another copy of \"Home\", from MAIN", "{out}");
     env.ok(&[&["--yes"], &like[..]].concat());
-    let libraries = env.json(&["export", "ls"]);
-    assert_eq!(libraries[0]["drives"], serde_json::json!(["MAIN", "SPARE"]), "{libraries}");
+    let exports = env.json(&["export", "ls"]);
+    assert_eq!(exports[0]["drives"], serde_json::json!(["MAIN", "SPARE"]), "{exports}");
 }

@@ -44,12 +44,12 @@ fn hosted() -> Hosted {
 }
 
 fn kept(f: &Hosted) -> Value {
-    serde_json::from_slice(&std::fs::read(f.store.root().join("plugins/echo/settings.json")).unwrap()).unwrap()
+    serde_json::from_slice(&std::fs::read(f.vault.root().join("plugins/echo/settings.json")).unwrap()).unwrap()
 }
 
 fn set_mine(f: &Hosted) {
-    std::fs::create_dir_all(f.store.root().join("plugins/echo")).unwrap();
-    std::fs::write(f.store.root().join("plugins/echo/settings.json"), MINE).unwrap();
+    std::fs::create_dir_all(f.vault.root().join("plugins/echo")).unwrap();
+    std::fs::write(f.vault.root().join("plugins/echo/settings.json"), MINE).unwrap();
 }
 
 /// [`MINE`] with the one setting that's the plugin's own.
@@ -64,22 +64,22 @@ fn a_hostile_settings_file_sets_nothing_thats_this_computers() {
     for replace in [false, true] {
         let f = hosted();
         set_mine(&f);
-        let file = f.store.root().join("hostile.json");
+        let file = f.vault.root().join("hostile.json");
         std::fs::write(&file, json!({ "version": 1, "plugins": { "echo": hostile() } }).to_string()).unwrap();
-        settings_import_file(&f.store, &ImportSettingsFile { file, replace }).unwrap();
+        settings_import_file(&f.vault, &ImportSettingsFile { file, replace }).unwrap();
         assert_eq!(kept(&f), mine_and_theirs(), "replace: {replace}");
     }
 }
 
-/// A store that keeps its settings in the DJ's personal space, whose server this is.
+/// A vault that keeps its settings in the DJ's personal space, whose server this is.
 fn synced(f: &Hosted) -> (MockPds, String) {
     let pds = MockPds::start();
     pds.set_account(DID, "dj.example.com");
     locallibrary::testing::directory_on_this_thread(Some(pds.url.clone()));
     let scopes = allowed(&locallibrary::atmosphere::publish_scopes()).join(" ");
-    sign_in_as(f.store.root(), session_json(DID, "s1", &pds.url, &scopes, Some("r"), "2099-01-01T00:00:00.000Z"));
-    locallibrary::testing::flags_answered(f.store.root(), &[keys::ATMOSPHERE_PERSONAL_SPACE]);
-    turn(&f.store, true, &[Kind::Settings]).unwrap();
+    sign_in_as(f.vault.root(), session_json(DID, "s1", &pds.url, &scopes, Some("r"), "2099-01-01T00:00:00.000Z"));
+    locallibrary::testing::flags_answered(f.vault.root(), &[keys::ATMOSPHERE_PERSONAL_SPACE]);
+    turn(&f.vault, true, &[Kind::Settings]).unwrap();
     (pds, format!("at:space/{DID}/computer.localnetwork.space.personal/self"))
 }
 
@@ -95,7 +95,7 @@ fn a_hostile_space_record_sets_nothing_thats_this_computers() {
     let (pds, space) = synced(&f);
     put(&pds, &space, &json!({ "echo": hostile() }));
     for _ in 0..3 {
-        sync(&f.store, None).unwrap();
+        sync(&f.vault, None).unwrap();
         assert_eq!(kept(&f), mine_and_theirs());
     }
 }
@@ -108,13 +108,13 @@ fn what_waited_for_a_plugin_goes_to_it_by_what_it_says() {
     let (pds, space) = synced(&f);
     put(&pds, &space, &json!({ "echo": { "name": "Neon", "folder": "/theirs" } }));
     HOSTED.with(|h| h.set(None));
-    sync(&f.store, None).unwrap();
-    assert!(f.plugins.settings("echo", Some(&f.store)).unwrap().get("name").is_none(), "not known here yet");
+    sync(&f.vault, None).unwrap();
+    assert!(f.plugins.settings("echo", Some(&f.vault)).unwrap().get("name").is_none(), "not known here yet");
 
     HOSTED.with(|h| h.set(Some(f.plugins)));
-    sync(&f.store, None).unwrap();
+    sync(&f.vault, None).unwrap();
     assert_eq!(kept(&f), json!({ "name": "Neon" }));
-    sync(&f.store, None).unwrap();
+    sync(&f.vault, None).unwrap();
     assert_eq!(kept(&f), json!({ "name": "Neon" }), "and stays");
     let record = pds.space_record(&space, DID, PREFERENCES, "plugins").unwrap();
     assert!(record["values"].as_str().unwrap().contains("Neon"), "{record}");

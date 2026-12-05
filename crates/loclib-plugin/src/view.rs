@@ -243,7 +243,7 @@ pub enum ColumnKind {
     /// As they are.
     #[default]
     Text,
-    /// A track, by id: shown by its artist and title where the host has the drive's library.
+    /// A track, by id: shown by its artist and title where the host has the drive's export.
     Track,
     /// Seconds: shown as minutes and seconds (`3:07`).
     Duration,

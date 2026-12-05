@@ -2,7 +2,7 @@
 //! one go, keeping the old file or not.
 
 use crate::common;
-use crate::upgrade::{MP3, setup, store};
+use crate::upgrade::{MP3, setup, vault};
 
 use hegel::TestCase;
 use hegel::generators as gs;
@@ -12,7 +12,7 @@ use locallibrary::progress::Ctx;
 use locallibrary::upgrade::UpgradeOptions;
 
 /// The song as an MP3 on the drive and as a lossless WAV in a folder: the plan upgrades that
-/// track, deleting the MP3 (after backing it up) only when asked, which makes it destructive;
+/// track, deleting the MP3 (after keeping it in an undo copy) only when asked, which makes it destructive;
 /// applied, planned first or in one go, the track plays the WAV, and the MP3 is gone only when
 /// asked. Planned again, there's nothing to upgrade.
 #[hegel::test(test_cases = 2)]
@@ -24,7 +24,7 @@ fn prop_a_lossy_track_upgrades_to_its_lossless_file(tc: TestCase) {
 
     let dir = tempfile::tempdir().unwrap();
     let (root, lossless, song) = setup(dir.path());
-    let _store = store(dir.path());
+    let _vault = vault(dir.path());
     let req = UpgradeRequest {
         drive: common::path(&root),
         options: UpgradeOptions { folders: vec![lossless], remove_old, ..Default::default() },

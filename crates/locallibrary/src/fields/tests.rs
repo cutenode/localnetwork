@@ -23,8 +23,8 @@ fn analyzer(plugin: &str, version: &str, analyzer: &str) -> Analyzer {
     Analyzer { plugin: plugin.into(), version: version.into(), analyzer: analyzer.into() }
 }
 
-fn store(dir: &Path) -> FieldStore {
-    FieldStore::in_store(&Store::open_or_init(dir.join("store")).unwrap())
+fn vault(dir: &Path) -> FieldStore {
+    FieldStore::in_vault(&Vault::open_or_init(dir.join("vault")).unwrap())
 }
 
 /// Each analyzer's values come back with their types, beside the plugin's other analyzers' and
@@ -33,7 +33,7 @@ fn store(dir: &Path) -> FieldStore {
 #[test]
 fn fields_are_kept_by_file_plugin_and_analyzer() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let track = audio(&dir.path().join("A/Contents"), "Track.mp3", b"some audio");
     let tempo = fields(&[
         ("bpm", FieldValue::Number(128.0)),
@@ -45,49 +45,49 @@ fn fields_are_kept_by_file_plugin_and_analyzer() {
         ("moods", FieldValue::Strings(vec!["dark".into(), "driving".into()])),
     ]);
     let score = fields(&[("score", FieldValue::Number(0.5))]);
-    store.put(&track, &analyzer("analysis", "0.1.0", "tempo"), &tempo).unwrap();
-    store.put(&track, &analyzer("analysis", "0.1.0", "key"), &key).unwrap();
-    store.put(&track, &analyzer("other", "2.0.0", "score"), &score).unwrap();
+    vault.put(&track, &analyzer("analysis", "0.1.0", "tempo"), &tempo).unwrap();
+    vault.put(&track, &analyzer("analysis", "0.1.0", "key"), &key).unwrap();
+    vault.put(&track, &analyzer("other", "2.0.0", "score"), &score).unwrap();
 
     let all = [
         analyzer("analysis", "0.1.0", "tempo"),
         analyzer("analysis", "0.1.0", "key"),
         analyzer("other", "2.0.0", "score"),
     ];
-    assert!(store.get(&track, &all[..0]).is_empty(), "none asked for");
-    let got = store.get(&track, &all);
+    assert!(vault.get(&track, &all[..0]).is_empty(), "none asked for");
+    let got = vault.get(&track, &all);
     assert_eq!(got.keys().collect::<Vec<_>>(), ["analysis", "other"]);
     assert_eq!((&got["analysis"]["tempo"], &got["analysis"]["key"], &got["other"]["score"]), (&tempo, &key, &score));
-    assert_eq!(store.get(&track, &all[2..]).keys().collect::<Vec<_>>(), ["other"]);
-    assert!(store.get(&track, &[analyzer("nope", "0.1.0", "tempo")]).is_empty());
+    assert_eq!(vault.get(&track, &all[2..]).keys().collect::<Vec<_>>(), ["other"]);
+    assert!(vault.get(&track, &[analyzer("nope", "0.1.0", "tempo")]).is_empty());
 
     // The same file on another drive.
     let copy = audio(&dir.path().join("B/Contents/elsewhere"), "track.MP3", b"some audio");
-    assert_eq!(store.get(&copy, &all), got);
-    assert!(store.get(&dir.path().join("gone.mp3"), &all).is_empty());
+    assert_eq!(vault.get(&copy, &all), got);
+    assert!(vault.get(&dir.path().join("gone.mp3"), &all).is_empty());
 }
 
 /// Readers read the versions they ask for. A file that changed since has no values.
 #[test]
 fn versions_are_read_as_asked_and_changed_files_not_at_all() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let (a, b) = (audio(dir.path(), "a.mp3", b"first"), audio(dir.path(), "b.mp3", b"second"));
     let (old, new) = (analyzer("analysis", "0.1.0", "tempo"), analyzer("analysis", "0.2.0", "tempo"));
     let (slow, fast) = (fields(&[("bpm", FieldValue::Number(120.0))]), fields(&[("bpm", FieldValue::Number(121.5))]));
-    store.put(&a, &old, &slow).unwrap();
-    store.put(&b, &old, &slow).unwrap();
+    vault.put(&a, &old, &slow).unwrap();
+    vault.put(&b, &old, &slow).unwrap();
 
     // A new version writes b: a reader of 0.1.0 still has both.
-    store.put(&b, &new, &fast).unwrap();
-    assert_eq!(store.get(&a, std::slice::from_ref(&old))["analysis"]["tempo"], slow);
-    assert_eq!(store.get(&b, std::slice::from_ref(&old))["analysis"]["tempo"], slow);
-    assert!(store.get(&a, std::slice::from_ref(&new)).is_empty());
-    assert_eq!(store.get(&b, std::slice::from_ref(&new))["analysis"]["tempo"], fast);
+    vault.put(&b, &new, &fast).unwrap();
+    assert_eq!(vault.get(&a, std::slice::from_ref(&old))["analysis"]["tempo"], slow);
+    assert_eq!(vault.get(&b, std::slice::from_ref(&old))["analysis"]["tempo"], slow);
+    assert!(vault.get(&a, std::slice::from_ref(&new)).is_empty());
+    assert_eq!(vault.get(&b, std::slice::from_ref(&new))["analysis"]["tempo"], fast);
 
     // b changes: its values aren't its own any more.
     fs::write(&b, b"second, longer").unwrap();
-    assert!(store.get(&b, &[old, new]).is_empty());
+    assert!(vault.get(&b, &[old, new]).is_empty());
 }
 
 /// Names that can't be a folder, numbers JSON can't hold and audio that isn't there are
@@ -95,7 +95,7 @@ fn versions_are_read_as_asked_and_changed_files_not_at_all() {
 #[test]
 fn bad_fields_are_refused() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let track = audio(dir.path(), "a.mp3", b"audio");
     let ok = fields(&[("bpm", FieldValue::Number(120.0))]);
     for bad in [
@@ -105,30 +105,30 @@ fn bad_fields_are_refused() {
         analyzer("analysis", "1/2", "tempo"),
         analyzer("analysis", "0.1.0", ""),
     ] {
-        let e = store.put(&track, &bad, &ok).unwrap_err();
+        let e = vault.put(&track, &bad, &ok).unwrap_err();
         assert!(matches!(e, Error::Invalid(ref m) if m.contains("isn't a plugin id, version or analyzer")), "{e}");
     }
     let tempo = analyzer("analysis", "0.1.0", "tempo");
     let nan = fields(&[("bpm", FieldValue::Number(f64::NAN))]);
-    assert!(matches!(store.put(&track, &tempo, &nan), Err(Error::Invalid(m)) if m.contains("\"bpm\"")));
-    assert!(matches!(store.put(&dir.path().join("gone.mp3"), &tempo, &ok), Err(Error::NotFound(_))));
-    assert!(!store.root.exists(), "nothing was written");
+    assert!(matches!(vault.put(&track, &tempo, &nan), Err(Error::Invalid(m)) if m.contains("\"bpm\"")));
+    assert!(matches!(vault.put(&dir.path().join("gone.mp3"), &tempo, &ok), Err(Error::NotFound(_))));
+    assert!(!vault.root.exists(), "nothing was written");
 }
 
 /// A library's values, named by plugin and field (`sound.bpm`), from the analyzers asked for and
 /// by each track's audio file on the drive: a track whose file has none, or isn't there, has
-/// none; with no store, or no analyzer, no track has any, and the fields are still declared.
+/// none; with no vault, or no analyzer, no track has any, and the fields are still declared.
 #[test]
 fn library_values_are_named_by_plugin_and_field() {
     let dir = tempfile::tempdir().unwrap();
-    let st = Store::open_or_init(dir.path().join("store")).unwrap();
-    let store = FieldStore::in_store(&st);
+    let st = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let vault = FieldStore::in_vault(&st);
     let drive = dir.path().join("USB");
     let a = audio(&drive.join("Contents"), "a.mp3", b"first");
     audio(&drive.join("Contents"), "b.mp3", b"second");
     let tempo = analyzer("sound", "0.1.0", "tempo");
-    store.put(&a, &tempo, &fields(&[("bpm", FieldValue::Number(120.0))])).unwrap();
-    store.put(&a, &analyzer("other", "0.1.0", "x"), &fields(&[("bpm", FieldValue::Number(1.0))])).unwrap();
+    vault.put(&a, &tempo, &fields(&[("bpm", FieldValue::Number(120.0))])).unwrap();
+    vault.put(&a, &analyzer("other", "0.1.0", "x"), &fields(&[("bpm", FieldValue::Number(1.0))])).unwrap();
     let device = Device::open(&drive).unwrap();
     let track = |id, file: &str| loclib_model::test_util::track(id, "A", "T", file);
     let library = Library {
@@ -137,14 +137,14 @@ fn library_values_are_named_by_plugin_and_field() {
     };
     let declared: Declared = [("sound.bpm".to_string(), FieldType::Number)].into_iter().collect();
     let analyzers = [tempo];
-    let source = Source { store: Some(&st), analyzers: &analyzers, declared: &declared };
+    let source = Source { vault: Some(&st), analyzers: &analyzers, declared: &declared };
     let values = TrackValues::read(source, &device, &library);
     assert_eq!(values.declared, declared);
     assert_eq!(values.tracks.keys().copied().collect::<Vec<_>>(), [1]);
     assert_eq!(values.get(1, "sound.bpm"), Some(&FieldValue::Number(120.0)));
     assert_eq!(values.get(1, "other.bpm"), None, "not asked for");
     assert_eq!(values.get(2, "sound.bpm"), None);
-    for source in [Source { store: None, ..source }, Source { analyzers: &[], ..source }] {
+    for source in [Source { vault: None, ..source }, Source { analyzers: &[], ..source }] {
         let none = TrackValues::read(source, &device, &library);
         assert!(none.tracks.is_empty() && none.declared == declared);
     }
@@ -155,16 +155,16 @@ fn library_values_are_named_by_plugin_and_field() {
 #[test]
 fn a_null_value_is_kept_and_read_back() {
     let dir = tempfile::tempdir().unwrap();
-    let st = Store::open_or_init(dir.path().join("store")).unwrap();
+    let st = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let drive = dir.path().join("USB");
     let a = audio(&drive.join("Contents"), "a.mp3", b"silence");
     let tempo = analyzer("sound", "3", "tempo");
     let kept = fields(&[("bpm", FieldValue::Null), ("peak", FieldValue::Number(-1.0))]);
-    FieldStore::in_store(&st).put(&a, &tempo, &kept).unwrap();
+    FieldStore::in_vault(&st).put(&a, &tempo, &kept).unwrap();
     let library =
         Library { tracks: vec![loclib_model::test_util::track(1, "A", "T", "/Contents/a.mp3")], ..Default::default() };
     let analyzers = [tempo];
-    let source = Source { store: Some(&st), analyzers: &analyzers, declared: &Declared::default() };
+    let source = Source { vault: Some(&st), analyzers: &analyzers, declared: &Declared::default() };
     let values = TrackValues::read(source, &Device::open(&drive).unwrap(), &library);
     assert_eq!(values.get(1, "sound.bpm"), Some(&FieldValue::Null));
     assert_eq!((values.shown(1, "sound.bpm"), values.shown(1, "sound.peak")), (None, Some(&FieldValue::Number(-1.0))));
@@ -174,7 +174,7 @@ fn a_null_value_is_kept_and_read_back() {
 #[test]
 fn values_kept_at_once_all_land() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let a = analyzer("sound", "1.0.0", "tempo");
     let tracks: Vec<PathBuf> = (0..16)
         .map(|i| audio(&dir.path().join("A/Contents"), &format!("{i}.mp3"), format!("{i}").as_bytes()))
@@ -182,10 +182,10 @@ fn values_kept_at_once_all_land() {
     let bpm = fields(&[("bpm", FieldValue::Number(128.0))]);
     std::thread::scope(|s| {
         for t in &tracks {
-            s.spawn(|| store.put(t, &a, &bpm).unwrap());
+            s.spawn(|| vault.put(t, &a, &bpm).unwrap());
         }
     });
-    assert!(tracks.iter().all(|t| !store.get(t, std::slice::from_ref(&a)).is_empty()));
+    assert!(tracks.iter().all(|t| !vault.get(t, std::slice::from_ref(&a)).is_empty()));
 }
 
 /// The plugins, versions and analyzers (each with a field of its own) values are kept for, the
@@ -209,13 +209,13 @@ fn field_value(tc: &TestCase) -> FieldValue {
 
 /// For any sequence of values kept for a drive's audio files, by any plugin, version and
 /// analyzer, and of files changing: a value is kept only when its names can be folders and its
-/// numbers are finite and its file is there (one that isn't is named), and reads back (as the store has it, and named `plugin.field` for a
+/// numbers are finite and its file is there (one that isn't is named), and reads back (as the vault has it, and named `plugin.field` for a
 /// library's tracks) from the analyzers asked for, until its file changes.
 #[hegel::test(test_cases = 50)]
 fn prop_kept_fields_read_back_until_their_file_changes(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let st = Store::open_or_init(dir.path().join("store")).unwrap();
-    let store = FieldStore::in_store(&st);
+    let st = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let vault = FieldStore::in_vault(&st);
     let drive = dir.path().join("USB");
     let files: Vec<PathBuf> = (0..3).map(|i| audio(&drive.join("Contents"), &format!("{i}.mp3"), b"audio")).collect();
     let track = |id: u32, file: &str| loclib_model::test_util::track(id, "A", "T", file);
@@ -245,14 +245,14 @@ fn prop_kept_fields_read_back_until_their_file_changes(tc: TestCase) {
         // Now and then for a file that isn't there.
         if tc.draw(gs::integers::<u8>().max_value(5)) == 0 {
             let gone = drive.join("Contents/gone.mp3");
-            match (store.put(&gone, &a, &values), named, finite) {
+            match (vault.put(&gone, &a, &values), named, finite) {
                 (Err(Error::NotFound(m)), true, true) => assert_eq!(m, gone.display().to_string()),
                 (Err(Error::Invalid(_)), ..) if !(named && finite) => {}
                 (other, ..) => panic!("{a:?} {values:?} for a file that isn't there: {other:?}"),
             }
             continue;
         }
-        match (store.put(&files[file], &a, &values), named, finite) {
+        match (vault.put(&files[file], &a, &values), named, finite) {
             (Ok(()), true, true) => {
                 kept.retain(|(f, k, _)| (*f, k) != (file, &a));
                 kept.push((file, a, values));
@@ -279,11 +279,11 @@ fn prop_kept_fields_read_back_until_their_file_changes(tc: TestCase) {
             for (_, a, values) in kept.iter().filter(|(f, a, _)| *f == i && a.version == *version) {
                 want.entry(a.plugin.clone()).or_default().insert(a.analyzer.clone(), values.clone());
             }
-            assert_eq!(store.get(file, &of_version), want, "file {i}, version {version}");
+            assert_eq!(vault.get(file, &of_version), want, "file {i}, version {version}");
         }
     }
     let declared = Declared::new();
-    let source = Source { store: Some(&st), analyzers: &asked, declared: &declared };
+    let source = Source { vault: Some(&st), analyzers: &asked, declared: &declared };
     let values = TrackValues::read(source, &Device::open(&drive).unwrap(), &library);
     let mut want: FxHashMap<u32, Fields> = FxHashMap::default();
     for a in &asked {
@@ -295,19 +295,19 @@ fn prop_kept_fields_read_back_until_their_file_changes(tc: TestCase) {
     assert_eq!(values.tracks, want);
 }
 
-/// `store gc`'s unread folders are exactly the second-level folders whose name starts with a
+/// `vault gc`'s unread folders are exactly the second-level folders whose name starts with a
 /// digit (a plugin's version, as values were once kept by): never an analyzer's folder, a file,
 /// or anything deeper; with no values kept there are none.
 #[hegel::test(test_cases = 30)]
 fn prop_only_folders_named_by_a_plugins_version_are_unread(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
-    assert!(store.unread().is_empty());
+    let vault = vault(dir.path());
+    assert!(vault.unread().is_empty());
     let mut want = Vec::new();
     for _ in 0..tc.draw(gs::integers::<usize>().max_value(6)) {
         let plugin = tc.draw(gs::sampled_from(vec!["sound", "echo"]));
         let name = tc.draw(gs::sampled_from(vec!["0.1.0", "2", "tempo", "key", "x9"]));
-        let path = store.root.join(plugin).join(name);
+        let path = vault.root.join(plugin).join(name);
         if path.is_file() {
             continue;
         }
@@ -322,7 +322,7 @@ fn prop_only_folders_named_by_a_plugins_version_are_unread(tc: TestCase) {
         }
     }
     want.sort();
-    assert_eq!(store.unread(), want);
+    assert_eq!(vault.unread(), want);
 }
 
 /// A track whose path leads off the drive has no values, whatever is kept for the file it
@@ -330,19 +330,19 @@ fn prop_only_folders_named_by_a_plugins_version_are_unread(tc: TestCase) {
 #[hegel::test(test_cases = 10)]
 fn prop_a_track_off_the_drive_has_no_values(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let st = Store::open_or_init(dir.path().join("store")).unwrap();
+    let st = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let drive = dir.path().join("USB");
     let inside = audio(&drive.join("Contents"), "a.mp3", b"inside");
     let outside = audio(dir.path(), "b.mp3", b"outside");
     let tempo = analyzer("sound", "1", "tempo");
     for file in [&inside, &outside] {
-        FieldStore::in_store(&st).put(file, &tempo, &fields(&[("bpm", FieldValue::Number(120.0))])).unwrap();
+        FieldStore::in_vault(&st).put(file, &tempo, &fields(&[("bpm", FieldValue::Number(120.0))])).unwrap();
     }
     let off = tc.draw(gs::sampled_from(vec!["/../b.mp3", "/Contents/../../b.mp3"]));
     let track = |id, file: &str| loclib_model::test_util::track(id, "A", "T", file);
     let library = Library { tracks: vec![track(1, "/Contents/a.mp3"), track(2, off)], ..Default::default() };
     let analyzers = [tempo];
-    let source = Source { store: Some(&st), analyzers: &analyzers, declared: &Declared::default() };
+    let source = Source { vault: Some(&st), analyzers: &analyzers, declared: &Declared::default() };
     let values = TrackValues::read(source, &Device::open(&drive).unwrap(), &library);
     assert_eq!(values.tracks.keys().copied().collect::<Vec<_>>(), [1]);
 }

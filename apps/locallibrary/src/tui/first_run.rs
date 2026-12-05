@@ -1,7 +1,7 @@
 //! What someone new sees. With no drive open, the library says what to do: plug one in (the volume
 //! watcher opens it as it arrives), or one of at most three next steps. The first time a version
 //! opens a library, the footer names the keys to start with until a key or a click. What's been
-//! seen is kept in tui.json, in the store; it isn't a preference, so it stays out of `settings
+//! seen is kept in tui.json, in the vault; it isn't a preference, so it stays out of `settings
 //! export`. Nothing here shows until the first read of the drives has answered: a drive that's
 //! there mustn't be said to be missing for a moment.
 
@@ -17,16 +17,16 @@ use super::icons;
 use super::keymap::{self, Act, Scope};
 use super::theme::{self, bold, dim, fg, text};
 
-/// The keys a first library names.
+/// The keys a first export names.
 const STARTERS: [(Act, &str); 4] =
     [(Act::Activate, "play"), (Act::Actions, "actions"), (Act::Palette, "commands"), (Act::Help, "help")];
 
 impl App {
-    /// What can be done with no drive: a folder can always be opened; the store's snapshots while
+    /// What can be done with no drive: a folder can always be opened; the vault's snapshots while
     /// it has any; signing in until someone is.
     pub fn next_steps(&self) -> Vec<(Act, &'static str)> {
         let mut steps = vec![(Act::OpenFolder, "open a folder")];
-        if !self.library_names.is_empty() {
+        if !self.export_names.is_empty() {
             steps.push((Act::Snapshots, "browse snapshots"));
         }
         if cfg!(feature = "account") && self.profile.account.handle().is_none() {
@@ -70,7 +70,7 @@ impl App {
         self.modal = Some(Modal::Prompt(Prompt { label, text, purpose: PromptFor::OpenFolder, root }));
     }
 
-    /// The Drives view, on the store's snapshots.
+    /// The Drives view, on the vault's snapshots.
     pub(super) fn browse_snapshots(&mut self) {
         self.set_view(View::Drives);
         self.show_drive_pane(super::app::DrivePane::Snapshots);

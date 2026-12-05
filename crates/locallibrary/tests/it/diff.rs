@@ -3,13 +3,13 @@ use crate::common::{self, path};
 use std::fs;
 use std::path::Path;
 
-use locallibrary::api::{self, DiffRequest, LabelRequest, SnapshotLibraryRequest, UndoRequest};
+use locallibrary::api::{self, DiffRequest, LabelRequest, SnapshotContentsRequest, UndoRequest};
 use locallibrary::device::Device;
 use locallibrary::edit::{self, Edit, EditOptions};
 use locallibrary::progress::Ctx;
 use locallibrary::query::TrackSelector;
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions};
+use locallibrary::vault::Vault;
 use locallibrary::{Error, paths};
 use rekordbox_pdb::{NewTrack, PdbEditor};
 
@@ -67,40 +67,40 @@ fn entries_added_removed_and_moved_between_drives() {
 #[test]
 fn a_drive_against_a_snapshot() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let a = common::bigger_drive(dir.path(), "A");
     let mut d = Device::open_export(&a).unwrap();
-    let opts = PullOptions { library: Some("Club library".into()), ..Default::default() };
-    let snap = sync::pull(&store, &mut d, &opts, &Ctx::silent()).unwrap().snapshot.unwrap();
+    let opts = PullOptions { export: Some("Club library".into()), ..Default::default() };
+    let snap = sync::pull(&vault, &mut d, &opts, &Ctx::silent()).unwrap().snapshot.unwrap();
     set_entries(&a, aab(&a), &(1..=12).rev().collect::<Vec<_>>());
 
     let spec = format!("snapshot:{}", &snap.short_id[..6]);
-    let d = api::diff(Some(&store), &req(spec.clone(), path(&a), None)).unwrap();
+    let d = api::diff(Some(&vault), &req(spec.clone(), path(&a), None)).unwrap();
     assert_eq!(d.left, format!("snapshot {}", snap.short_id));
     // Reversed: one entry keeps its place, the other eleven moved.
     assert_eq!(d.changed_playlists[0].moved.len(), 11);
-    // A library name means its latest snapshot.
-    let by_name = api::diff(Some(&store), &req("Club library".into(), path(&a), None)).unwrap();
+    // An export name means its latest snapshot.
+    let by_name = api::diff(Some(&vault), &req("Club library".into(), path(&a), None)).unwrap();
     assert_eq!(by_name.left, d.left);
     assert!(matches!(api::diff(None, &req(spec, path(&a), None)), Err(Error::Invalid(_))));
 }
 
 /// A snapshot's library is the drive's as it was then, whatever the drive has since: the whole
-/// library, or its tracks a page at a time as `drive.library` pages them, the snapshot named by an
+/// library, or its tracks a page at a time as `drive.contents` pages them, the snapshot named by an
 /// id prefix (with or without `snapshot:`) or a label.
 #[test]
 fn a_snapshot_s_library_is_the_drive_s_as_it_was() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let a = common::bigger_drive(dir.path(), "A");
     let then = locallibrary::pdb::read_library(&a.join(paths::EXPORT_PDB)).unwrap();
     let mut d = Device::open_export(&a).unwrap();
-    let snap = sync::pull(&store, &mut d, &PullOptions::default(), &Ctx::silent()).unwrap().snapshot.unwrap();
+    let snap = sync::pull(&vault, &mut d, &PullOptions::default(), &Ctx::silent()).unwrap().snapshot.unwrap();
     set_entries(&a, aab(&a), &[1]);
     let label = LabelRequest { label: "gig".into(), snapshot: Some(snap.short_id.clone()), remove: false };
-    api::snapshot_label(&store, &label).unwrap();
+    api::snapshot_label(&vault, &label).unwrap();
     let read = |snapshot: &str, offset, limit| {
-        api::snapshot_library(&store, &SnapshotLibraryRequest { snapshot: snapshot.into(), offset, limit })
+        api::snapshot_contents(&vault, &SnapshotContentsRequest { snapshot: snapshot.into(), offset, limit })
     };
 
     let ids = |tracks: &[locallibrary::model::Track]| tracks.iter().map(|t| t.id).collect::<Vec<_>>();
@@ -138,20 +138,20 @@ fn undo_shows_what_deleting_a_track_would_bring_back() {
     edit::apply(&plan, &mut d, &Ctx::silent()).unwrap();
     let before = common::library_files(&root);
 
-    let undo = |backup: Option<&str>| {
-        api::undo_plan(&UndoRequest { drive: Some(path(&root)), backup: backup.map(Into::into), force: false })
+    let undo = |undo_copy: Option<&str>| {
+        api::undo_plan(&UndoRequest { drive: Some(path(&root)), undo_copy: undo_copy.map(Into::into), force: false })
     };
     let p = undo(None).unwrap().plan;
-    assert_eq!(p.backup.reason, "before editing");
+    assert_eq!(p.undo_copy.reason, "before editing");
     assert_eq!(p.diff.added_tracks.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["rekordbox - House 1"]);
     let entries = &p.diff.changed_playlists[0];
     assert_eq!((entries.path.as_str(), entries.added.len(), entries.added[0].position), ("aab", 1, 13));
-    assert!(p.missing_audio.is_empty(), "the backup holds the deleted audio");
+    assert!(p.missing_audio.is_empty(), "the undo copy holds the deleted audio");
     assert_eq!(common::library_files(&root), before, "a plan changes nothing");
     assert!(matches!(undo(Some("nope")), Err(Error::NotFound(_))));
 }
 
-/// A CDJ-3000X writes only to OneLibrary: diffs between drives, and what restoring a backup
+/// A CDJ-3000X writes only to OneLibrary: diffs between drives, and what restoring an undo copy
 /// would change, show its playlists too.
 #[test]
 fn diffs_show_what_changed_in_onelibrary() {
@@ -171,7 +171,7 @@ fn diffs_show_what_changed_in_onelibrary() {
     let mut added = d.added_playlists.clone();
     added.sort();
     assert_eq!(added, ["Booth", "Mine"], "{d:?}");
-    let p = api::undo_plan(&UndoRequest { drive: Some(path(&b)), backup: None, force: true }).unwrap().plan;
+    let p = api::undo_plan(&UndoRequest { drive: Some(path(&b)), undo_copy: None, force: true }).unwrap().plan;
     let mut removed = p.diff.removed_playlists.clone();
     removed.sort();
     assert_eq!(removed, ["Booth", "Mine"], "{:?}", p.diff);

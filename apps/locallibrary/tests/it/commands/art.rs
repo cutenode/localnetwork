@@ -38,8 +38,8 @@ fn art_commands_say_what_they_found() {
     let out = env.outside("saved.jpg");
     assert!(env.ok(&["art", "export", "A", "2", "-o", path(&out)]).contains("✓ wrote "));
     assert!(std::fs::read(&out).unwrap().starts_with(b"\xff\xd8\xff"), "a JPEG");
-    // Nothing embedded yet (here, not even a store to keep it in).
-    assert!(env.fails(1, &["art", "unembed", "--dry-run"]).contains("not found: no locallibrary store"));
+    // Nothing embedded yet (here, not even a vault to keep it in).
+    assert!(env.fails(1, &["art", "unembed", "--dry-run"]).contains("not found: no locallibrary vault"));
 
     // Embedded into a file on this computer, then taken back out.
     let song = env.outside("song.wav");
@@ -51,23 +51,28 @@ fn art_commands_say_what_they_found() {
     );
     let done = env.ok(&["--yes", "art", "embed", path(&image), path(&song)]);
     assert!(done.contains("✓ embedded into 1 file(s)\n"), "{done}");
-    let backup = line(&done, "locallibrary undo").split_whitespace().nth(2).unwrap().trim_end_matches('`').to_string();
+    let undo_copy =
+        line(&done, "locallibrary undo").split_whitespace().nth(2).unwrap().trim_end_matches('`').to_string();
     let embedded = std::fs::read(&song).unwrap();
     assert_ne!(embedded, silent_wav());
-    assert!(line(&env.ok(&["store"]), "  embeds ").ends_with(" KB kept for `art unembed`"), "a copy is kept");
+    assert!(line(&env.ok(&["vault"]), "  embeds ").ends_with(" KB kept for `art unembed`"), "a copy is kept");
     // Listed with the drives' changes, by the id `undo` and `art unembed --from` take.
-    assert!(line(&env.ok(&["undo", "--list"]), &backup).contains("  art embedded  this computer: 1 file(s), "));
+    assert!(line(&env.ok(&["undo", "--list"]), &undo_copy).contains("  art embedded  this computer: 1 file(s), "));
     // A dry run of either plans putting it back, and writes nothing.
-    for dry in [&["undo", &backup, "--dry-run"][..], &["art", "unembed", "--from", &backup, "--dry-run"]] {
+    for dry in [&["undo", &undo_copy, "--dry-run"][..], &["art", "unembed", "--from", &undo_copy, "--dry-run"]] {
         let v = env.json(dry);
-        assert_eq!((&v["outcome"], &v["plan"]["backup"]["id"]), (&json!("dry_run"), &json!(backup)), "{dry:?}: {v}");
+        assert_eq!(
+            (&v["outcome"], &v["plan"]["undo_copy"]["id"]),
+            (&json!("dry_run"), &json!(undo_copy)),
+            "{dry:?}: {v}"
+        );
         assert_eq!(std::fs::read(&song).unwrap(), embedded, "{dry:?} wrote");
     }
     // Forcing means nothing for art: a file changed since is always left as it is.
-    let forced = env.fails(1, &["--yes", "undo", &backup, "--force"]);
+    let forced = env.fails(1, &["--yes", "undo", &undo_copy, "--force"]);
     assert!(forced.contains("--force is for a drive's change"), "{forced}");
     assert_eq!(std::fs::read(&song).unwrap(), embedded, "refused");
-    assert!(env.ok(&["--yes", "undo", &backup]).ends_with("✓ put back 1 file(s)\n"));
+    assert!(env.ok(&["--yes", "undo", &undo_copy]).ends_with("✓ put back 1 file(s)\n"));
     assert_eq!(std::fs::read(&song).unwrap(), silent_wav());
 }
 

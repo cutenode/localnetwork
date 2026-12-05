@@ -349,8 +349,8 @@ fn a_library_not_exported_from_the_collection_is_only_replaced_when_asked() {
     let err = plan_err(&pc, &target, &CollectionExportOptions::default());
     assert!(err.to_string().contains("wasn't exported from rekordbox's collection"), "{err}");
     let (plan, report) = pc.export(&mut target, &CollectionExportOptions { replace: true, ..Default::default() });
-    assert!(plan.replaces_library);
-    assert!(report.backup.is_some(), "what it replaced is backed up");
+    assert!(plan.replaces_export);
+    assert!(report.undo_copy.is_some(), "what it replaced is in an undo copy");
     assert_eq!(target.library().unwrap().tracks.len(), 2);
 }
 
@@ -387,16 +387,16 @@ fn changes_since_the_last_export_are_saved_first() {
     let planned = plan(&pc.collection(), &pc.cloud(), &target, &Default::default(), true, &Ctx::silent()).unwrap();
     assert!(planned.unsaved.as_ref().is_some_and(|u| u.changed), "{:?}", planned.unsaved);
     let err = apply(&planned, &mut target, None, &Ctx::silent()).unwrap_err();
-    assert!(err.to_string().contains("keeping it needs the store"), "{err}");
-    let store = crate::store::Store::open_or_init(pc.dir.path().join("store")).unwrap();
-    let report = apply(&planned, &mut target, Some(&store), &Ctx::silent()).unwrap();
-    assert!(report.saved.is_some(), "the changed state is in the store");
+    assert!(err.to_string().contains("keeping it needs the vault"), "{err}");
+    let vault = crate::vault::Vault::open_or_init(pc.dir.path().join("vault")).unwrap();
+    let report = apply(&planned, &mut target, Some(&vault), &Ctx::silent()).unwrap();
+    assert!(report.saved.is_some(), "the changed state is in the vault");
     let again = plan(&pc.collection(), &pc.cloud(), &target, &Default::default(), true, &Ctx::silent()).unwrap();
     assert!(again.unsaved.is_none());
 }
 
 /// A OneLibrary on the target that can't be read may hold what a CDJ-3000X recorded there,
-/// which the export would build over: it's saved in the store first, as pack saves one.
+/// which the export would build over: it's saved in the vault first, as pack saves one.
 #[test]
 fn a_onelibrary_that_cant_be_read_is_saved_first() {
     let pc = Computer::new();
@@ -407,7 +407,7 @@ fn a_onelibrary_that_cant_be_read_is_saved_first() {
     let planned = plan(&pc.collection(), &pc.cloud(), &target, &Default::default(), true, &Ctx::silent()).unwrap();
     assert!(planned.unsaved.as_ref().is_some_and(|u| u.unreadable_onelibrary), "{:?}", planned.unsaved);
     let err = apply(&planned, &mut target, None, &Ctx::silent()).unwrap_err();
-    assert!(err.to_string().contains("keeping it needs the store"), "{err}");
+    assert!(err.to_string().contains("keeping it needs the vault"), "{err}");
     assert_eq!(std::fs::read(target.path(paths::LIBRARY_PLUS_DB)).unwrap(), b"not a database");
 }
 
@@ -465,7 +465,7 @@ fn an_export_cut_off_before_it_was_recorded_is_finished_without_asking() {
     forget(&target).unwrap();
     target.begin(LineageOp::Export, "export rekordbox's collection", None).unwrap();
     let planned = plan(&pc.collection(), &pc.cloud(), &target, &Default::default(), true, &Ctx::silent()).unwrap();
-    assert!(!planned.replaces_library);
+    assert!(!planned.replaces_export);
     apply(&planned, &mut target, None, &Ctx::silent()).unwrap();
     assert!(target.finished().is_ok() && record(&target).unwrap().is_some());
 }
@@ -612,8 +612,8 @@ fn prop_a_drawn_collection_exports_exactly_what_is_here(tc: hegel::TestCase) {
 
 /// What a target can hold before an export, and how the export takes it: nothing (it's made), a
 /// library not exported from the collection or the DJ's own files (refused unless replacing,
-/// then backed up first), or an earlier export a player wrote to or whose OneLibrary can't be
-/// read (saved in the store first, refused without one). A plan with no room is refused; the
+/// then kept in an undo copy first), or an earlier export a player wrote to or whose OneLibrary can't be
+/// read (saved in the vault first, refused without one). A plan with no room is refused; the
 /// collection's artwork and what Cloud Library Sync hasn't brought yet are said.
 #[hegel::test(test_cases = 2)]
 fn prop_an_export_takes_what_the_target_holds_as_it_should(tc: hegel::TestCase) {
@@ -657,8 +657,8 @@ fn an_export_takes_what_the_target_holds_as_it_should_with(tc: &hegel::TestCase,
         }
     }
     let replace = tc.draw(gs::booleans());
-    let store =
-        tc.draw(gs::booleans()).then(|| crate::store::Store::open_or_init(pc.dir.path().join("store")).unwrap());
+    let vault =
+        tc.draw(gs::booleans()).then(|| crate::vault::Vault::open_or_init(pc.dir.path().join("vault")).unwrap());
     let mut collection = pc.collection();
     let syncing = tc.draw(gs::booleans());
     if syncing {
@@ -690,7 +690,7 @@ fn an_export_takes_what_the_target_holds_as_it_should_with(tc: &hegel::TestCase,
         Ok(p) => p,
     };
     assert!(!not_ours || replace, "planned over what isn't the collection's export");
-    assert_eq!(planned.replaces_library, not_ours);
+    assert_eq!(planned.replaces_export, not_ours);
     assert_eq!(planned.syncing.is_empty(), !syncing);
     assert_eq!(
         planned.warnings.iter().any(|w| w.contains("hasn't finished bringing")),
@@ -702,10 +702,10 @@ fn an_export_takes_what_the_target_holds_as_it_should_with(tc: &hegel::TestCase,
 
     let mut full = planned.clone();
     full.fits = false;
-    assert!(matches!(apply(&full, &mut target, store.as_ref(), &Ctx::silent()), Err(Error::NoSpace { .. })));
-    match apply(&planned, &mut target, store.as_ref(), &Ctx::silent()) {
+    assert!(matches!(apply(&full, &mut target, vault.as_ref(), &Ctx::silent()), Err(Error::NoSpace { .. })));
+    match apply(&planned, &mut target, vault.as_ref(), &Ctx::silent()) {
         Err(e) => {
-            assert!(planned.unsaved.is_some() && store.is_none(), "{e}");
+            assert!(planned.unsaved.is_some() && vault.is_none(), "{e}");
             assert_eq!(e.reason(), Some(Reason::NotSaved), "{e}");
             let methods: Vec<_> = e.detail().actions.iter().map(|a| a.method.clone()).collect();
             assert_eq!(methods, [Some("pull.apply".to_string())]);
@@ -713,7 +713,7 @@ fn an_export_takes_what_the_target_holds_as_it_should_with(tc: &hegel::TestCase,
         }
         Ok(report) => {
             assert_eq!(report.saved.is_some(), planned.unsaved.is_some());
-            assert_eq!(report.backup.is_some(), before != 0 && before != 2, "{report:?}");
+            assert_eq!(report.undo_copy.is_some(), before != 0 && before != 2, "{report:?}");
             let lib = target.library().unwrap();
             let t = lib.tracks.iter().find(|t| t.title == "One More Time").unwrap();
             let art = t.artwork_path.as_deref().expect("its artwork");
@@ -756,7 +756,7 @@ fn prop_an_export_plan_says_what_it_leaves_out_and_what_it_needs(tc: hegel::Test
     assert_eq!(planned.unreadable, ["Daft Punk - One More Time"]);
     let says = |what: &str| planned.warnings.iter().any(|w| w.contains(what));
     assert!(says("1 track(s) have analysis files that can't be read (e.g. Daft Punk - One More Time)"));
-    assert!(planned.replaces_library && says("holds a library or files the export replaces"), "{:?}", planned.warnings);
+    assert!(planned.replaces_export && says("holds a library or files the export replaces"), "{:?}", planned.warnings);
     let one = planned.library.tracks.iter().find(|t| t.title == "One More Time").unwrap();
     assert_eq!(one.analyze_path.is_empty(), broken.contains(&"DAT"), "{broken:?}: {}", one.analyze_path);
     let dir = one.file_path.clone();
@@ -796,7 +796,7 @@ fn downloads_onto_the_targets_disk_count_in_its_space() {
     let dir = tempfile::tempdir().unwrap();
     let cloud = dir.path().join("Dropbox/track.mp3");
     let target = dir.path().join("rekordbox-export");
-    let source = |path: &Path| library_write::Source {
+    let source = |path: &Path| export_write::Source {
         path: path.to_path_buf(),
         size: 700,
         mtime: 0,
@@ -915,7 +915,7 @@ fn an_export_stopped_part_way_finishes_when_run_again() {
     }
 }
 
-/// With the store set to make copy-on-write copies, a pull of a drive holding what the collection
+/// With the vault set to make copy-on-write copies, a pull of a drive holding what the collection
 /// does stores no second copy: the audio's object is a clone of the collection's file, on a volume
 /// with clones, and the object keeps its bytes when that file is edited. A drive's file of the
 /// same size with other bytes is stored as it is, and so is every file with the setting off (the
@@ -924,7 +924,7 @@ fn an_export_stopped_part_way_finishes_when_run_again() {
 #[hegel::explicit_test_case(same = true, on = true)]
 #[hegel::explicit_test_case(same = true, on = false)]
 #[hegel::explicit_test_case(same = false, on = true)]
-fn prop_a_pull_clones_the_collections_audio_into_the_store_when_set_to(tc: hegel::TestCase) {
+fn prop_a_pull_clones_the_collections_audio_into_the_vault_when_set_to(tc: hegel::TestCase) {
     let same = tc.draw(hegel::generators::booleans());
     let on = tc.draw(hegel::generators::booleans());
     let pc = Computer::new();
@@ -939,26 +939,26 @@ fn prop_a_pull_clones_the_collections_audio_into_the_store_when_set_to(tc: hegel
     std::fs::remove_file(&on_drive).unwrap();
     std::fs::write(&on_drive, &bytes).unwrap();
     fsutil::set_mtime(&on_drive, fsutil::mtime_secs(&meta)).unwrap();
-    let store = Store::open_or_init(pc.dir.path().join("store")).unwrap();
-    crate::store::prefs::StorePrefs { copy_on_write: on }.save(&store).unwrap();
+    let vault = Vault::open_or_init(pc.dir.path().join("vault")).unwrap();
+    crate::vault::prefs::VaultPrefs { copy_on_write: on }.save(&vault).unwrap();
     // SAFETY: nextest runs each test in a process of its own, and Hegel runs its cases in turn.
     unsafe { std::env::set_var(masterdb::PATH_ENV, pc.dir.path().join("rekordbox/master.db")) };
-    let pulled = crate::sync::pull(&store, &mut target, &PullOptions::default(), &Ctx::silent()).unwrap();
+    let pulled = crate::sync::pull(&vault, &mut target, &PullOptions::default(), &Ctx::silent()).unwrap();
     unsafe { std::env::remove_var(masterdb::PATH_ENV) };
     assert!(pulled.imported_files > 0);
     assert_eq!(pulled.from_collection > 0, same && on, "{pulled:?}");
 
     let hash = Hash::of(&bytes);
-    assert_eq!(std::fs::read(store.object_path(&hash)).unwrap(), bytes);
+    assert_eq!(std::fs::read(vault.object_path(&hash)).unwrap(), bytes);
     let music = pc.dir.path().join("Music/One More Time.mp3");
     #[cfg(target_os = "macos")]
     assert_eq!(
-        volume_blocks(&store.object_path(&hash)) == volume_blocks(&music),
+        volume_blocks(&vault.object_path(&hash)) == volume_blocks(&music),
         same && on,
-        "a clone of the collection's file only when it holds the drive's bytes and the store's set to"
+        "a clone of the collection's file only when it holds the drive's bytes and the vault's set to"
     );
     std::fs::write(&music, b"ONE MORE TIME").unwrap();
-    assert_eq!(std::fs::read(store.object_path(&hash)).unwrap(), bytes);
+    assert_eq!(std::fs::read(vault.object_path(&hash)).unwrap(), bytes);
 }
 
 /// A test's pull never opens the collection of the computer it runs on. Here that collection, at
@@ -987,10 +987,10 @@ fn a_pull_under_test_leaves_this_computers_collection_alone() {
     }
     assert_eq!(masterdb::default_path(), None, "a release build would open rekordbox's own here");
 
-    let store = Store::open_or_init(pc.dir.path().join("store")).unwrap();
-    crate::store::prefs::StorePrefs { copy_on_write: true }.save(&store).unwrap();
-    crate::sync::pull(&store, &mut target, &PullOptions::default(), &Ctx::silent()).unwrap();
-    let object = store.object_path(&Hash::of(b"one more time"));
+    let vault = Vault::open_or_init(pc.dir.path().join("vault")).unwrap();
+    crate::vault::prefs::VaultPrefs { copy_on_write: true }.save(&vault).unwrap();
+    crate::sync::pull(&vault, &mut target, &PullOptions::default(), &Ctx::silent()).unwrap();
+    let object = vault.object_path(&Hash::of(b"one more time"));
     let music = pc.dir.path().join("Music/One More Time.mp3");
     assert_ne!(volume_blocks(&object), volume_blocks(&music), "the pull opened this computer's collection");
 }
@@ -1028,7 +1028,7 @@ enum Brings {
 /// for byte, analysis files made for those that bring cues, a beat grid or a waveform, and the
 /// track left without them (with a warning) when its cues can't be written; the waveforms'
 /// warnings are said once, with how many more. A track that wasn't checked, or whose file changed
-/// size since (or that's gone), is refused. Exporting again copies nothing and backs up the
+/// size since (or that's gone), is refused. Exporting again copies nothing and keeps an undo copy of the
 /// databases it replaces; another source's export is only replaced when asked; a damaged record
 /// of the last export is refused, and a forgotten one is gone.
 #[hegel::test(test_cases = 6)]
@@ -1140,14 +1140,14 @@ fn prop_a_library_source_exports_its_tracks_as_checked(tc: hegel::TestCase) {
     let again = plan_from(&source("p:lib", None, None), &target, &opts, true, &Ctx::silent()).unwrap();
     assert!(again.copies.is_empty() && again.deletes.is_empty(), "{:?} {:?}", again.copies, again.deletes);
     let report = apply(&again, &mut target, None, &Ctx::silent()).unwrap();
-    assert!(report.backup.is_some(), "the databases it replaces are backed up");
+    assert!(report.undo_copy.is_some(), "the databases it replaces are in an undo copy");
     assert_eq!(target.library().unwrap().tracks.len(), kinds.len());
     let other = plan_from(&source("p:other", None, None), &target, &opts, true, &Ctx::silent()).unwrap_err();
     assert_eq!(other.reason(), Some(Reason::Exists), "{other}");
     assert!(other.to_string().contains("a library that wasn't built from p:other"), "{other}");
     let replace = CollectionExportOptions { replace: true, ..Default::default() };
     assert!(
-        plan_from(&source("p:other", None, None), &target, &replace, true, &Ctx::silent()).unwrap().replaces_library
+        plan_from(&source("p:other", None, None), &target, &replace, true, &Ctx::silent()).unwrap().replaces_export
     );
 
     let token = crate::progress::CancelToken::new();
@@ -1281,7 +1281,7 @@ fn prop_downloads_count_in_the_space_only_on_the_targets_disk(tc: hegel::TestCas
         let from = if same_disk { dir.path().join(format!("Dropbox/{i}.mp3")) } else { PathBuf::from("/dev/null") };
         here += if same_disk { size } else { 0 };
         let copy = FileCopy { path: format!("Contents/{i}.mp3"), size };
-        written.sources.insert(copy.path.clone(), library_write::Source::file(from, size, 0));
+        written.sources.insert(copy.path.clone(), export_write::Source::file(from, size, 0));
         copies.push(copy);
     }
     let downloads: Vec<&FileCopy> = copies.iter().collect();
@@ -1335,7 +1335,7 @@ fn a_queue_is_exported_on_its_own() {
 }
 
 /// A queue added to a drive that has a library, as rekordbox's Export playlist adds one: only the
-/// tracks it lacks are copied, those it has are used as they are, and the rest of its library
+/// tracks it lacks are copied, those it has are used as they are, and the rest of its export
 /// stays.
 #[test]
 fn a_queue_added_to_a_drive_copies_only_the_tracks_it_lacks() {

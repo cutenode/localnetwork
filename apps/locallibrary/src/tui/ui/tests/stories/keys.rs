@@ -81,11 +81,11 @@ const STATES: &[State] = &[
     // A keybinds.json with three keys, two of them alt- keys the player doesn't take.
     ("file-problems", |app| {
         let bad = keys(&[("playback.next", &["]"]), ("playback.stop", &["alt-x"]), ("playback.shuffle", &["alt-y"])]);
-        locallibrary::keybinds::save(&app.store_root, &bad).unwrap();
+        locallibrary::keybinds::save(&app.vault_root, &bad).unwrap();
         loaded(app);
     }),
     ("file-unreadable", |app| {
-        let file = locallibrary::store::player_dir(&app.store_root).unwrap().join(locallibrary::store::KEYBINDS_FILE);
+        let file = locallibrary::vault::player_dir(&app.vault_root).unwrap().join(locallibrary::vault::KEYBINDS_FILE);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, "{ not json").unwrap();
         loaded(app);

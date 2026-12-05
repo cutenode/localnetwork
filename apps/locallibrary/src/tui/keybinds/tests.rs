@@ -28,7 +28,7 @@ fn binds(pairs: &[(&str, &[&str])]) -> Keybinds {
 
 /// What `keybinds.json` holds now.
 fn kept(app: &App) -> Keybinds {
-    keybinds::load(&app.store_root).unwrap()
+    keybinds::load(&app.vault_root).unwrap()
 }
 
 /// The Keys screen, narrowed to `typed`, waiting for the key for the first row.
@@ -191,13 +191,13 @@ fn the_azerty_keys_go_on_the_digit_row() {
 #[test]
 fn the_keys_are_read_at_the_start_and_an_unreadable_file_kept() {
     let (mut app, _dir) = app_with(library());
-    keybinds::save(&app.store_root, &binds(&[("playback.next", &["]"]), ("playback.stop", &["alt-x"])])).unwrap();
+    keybinds::save(&app.vault_root, &binds(&[("playback.next", &["]"]), ("playback.stop", &["alt-x"])])).unwrap();
     app.load_keybinds();
     assert_eq!(effective::current().keys(Act::Next), [K::Ch(']')]);
     assert_eq!(last_message(&app), "keybinds.json: playback.stop: \"alt-x\": the player doesn't take alt- keys");
 
     let (mut app, _dir) = app_with(library());
-    let file = locallibrary::store::player_dir(&app.store_root).unwrap().join(locallibrary::store::KEYBINDS_FILE);
+    let file = locallibrary::vault::player_dir(&app.vault_root).unwrap().join(locallibrary::vault::KEYBINDS_FILE);
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, "{ not json").unwrap();
     app.load_keybinds();
@@ -214,11 +214,11 @@ fn a_plugins_key_moves_to_keybinds_json_and_runs_its_command() {
     plugins_once();
     let drive = plugged();
     let mut app = app_on(&drive.0);
-    let store = Store::open_or_init(&app.store_root).unwrap();
-    let settings = app.store_root.join("plugins/echo/settings.json");
+    let vault = Vault::open_or_init(&app.vault_root).unwrap();
+    let settings = app.vault_root.join("plugins/echo/settings.json");
     std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
     std::fs::write(&settings, json!({ "keys.titles": "%" }).to_string()).unwrap();
-    drop(store);
+    drop(vault);
     app.load_keybinds();
     assert_eq!(kept(&app).keys["plugin.echo.titles"], ["%"]);
     app.modal = None;
@@ -335,7 +335,7 @@ fn other_keys_leave_the_answer_be() {
 #[test]
 fn a_key_that_cant_be_saved_says_so_and_works_for_now() {
     let (mut app, _dir) = app_with(library());
-    let file = locallibrary::store::player_dir(&app.store_root).unwrap().join(locallibrary::store::KEYBINDS_FILE);
+    let file = locallibrary::vault::player_dir(&app.vault_root).unwrap().join(locallibrary::vault::KEYBINDS_FILE);
     // A folder where the file goes.
     std::fs::create_dir_all(&file).unwrap();
     capturing(&mut app, "library.info");
@@ -349,8 +349,8 @@ fn a_key_that_cant_be_saved_says_so_and_works_for_now() {
 #[test]
 fn a_plugins_key_that_cant_move_is_said() {
     let plugin_settings = |app: &App, settings: serde_json::Value| {
-        Store::open_or_init(&app.store_root).unwrap();
-        let file = app.store_root.join("plugins/gone/settings.json");
+        Vault::open_or_init(&app.vault_root).unwrap();
+        let file = app.vault_root.join("plugins/gone/settings.json");
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, settings.to_string()).unwrap();
     };
@@ -362,7 +362,7 @@ fn a_plugins_key_that_cant_move_is_said() {
 
     let (mut app, _dir) = app_with(library());
     plugin_settings(&app, json!({ "keys.go": "%" }));
-    let file = locallibrary::store::player_dir(&app.store_root).unwrap().join(locallibrary::store::KEYBINDS_FILE);
+    let file = locallibrary::vault::player_dir(&app.vault_root).unwrap().join(locallibrary::vault::KEYBINDS_FILE);
     std::fs::write(&file, "{ not json").unwrap();
     app.load_keybinds();
     let said: Vec<&str> = app.log.iter().map(|(m, ..)| m.as_str()).collect();
@@ -540,8 +540,8 @@ fn signs_in(app: &mut App, pds: &str) {
     let scopes = locallibrary::atmosphere::player_scopes().join(" ");
     let session =
         session::session_json(session::DID, "s1", pds, &scopes, Some("refresh-1"), "2099-01-01T00:00:00.000Z");
-    session::sign_in_as(&app.store_root, session);
-    app.profile.account.load(&app.store_root);
+    session::sign_in_as(&app.vault_root, session);
+    app.profile.account.load(&app.vault_root);
     assert!(app.profile.account.signed_in());
     app.keys_after_sign_in();
 }

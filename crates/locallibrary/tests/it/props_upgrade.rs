@@ -20,8 +20,8 @@ use locallibrary::fields::{FieldValue, Role};
 use locallibrary::harmony::Camelot;
 use locallibrary::progress::Ctx;
 use locallibrary::sound;
-use locallibrary::store::Store;
 use locallibrary::upgrade::UpgradeOptions;
+use locallibrary::vault::Vault;
 use locallibrary::{paths, pdb, testing};
 use rekordbox_pdb::NewTrack;
 
@@ -32,8 +32,8 @@ const SECS: f64 = 30.0;
 #[hegel::test(test_cases = 2)]
 fn prop_only_the_same_recording_is_found(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    testing::store_root_on_this_thread(Some(store.root().to_path_buf()));
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    testing::vault_root_on_this_thread(Some(vault.root().to_path_buf()));
     let root = common::bigger_drive(dir.path(), "Main");
     // The drive's lossy tracks: one per recording drawn, perhaps two of one.
     let mut tracks: IndexMap<u32, u32> = IndexMap::new();
@@ -92,7 +92,7 @@ fn prop_only_the_same_recording_is_found(tc: TestCase) {
         let key = tc.draw(gs::optional(gs::sampled_from(vec!["8A", "9A", "8B", "2B"])));
         let mut heard = vec![(Role::Loudness, FieldValue::Number(-9.0))];
         heard.extend(key.map(|k| (Role::Key, FieldValue::String(k.into()))));
-        common::heard(&store, &root, &t.file_path, &heard);
+        common::heard(&vault, &root, &t.file_path, &heard);
         keys.extend(key.map(|k| (t.id, Camelot::parse(k).unwrap())));
     }
     let analyse = DoctorOptions { only: vec![Section::Analysis], ..Default::default() };
@@ -108,7 +108,7 @@ fn prop_only_the_same_recording_is_found(tc: TestCase) {
         assert!(heard.is_some() || !doubted.contains_key(&t.id));
     }
     let checked =
-        check::check(&[Device::open_export(&root).unwrap()], Some(&store), &Default::default(), &Ctx::silent())
+        check::check(&[Device::open_export(&root).unwrap()], Some(&vault), &Default::default(), &Ctx::silent())
             .unwrap();
     assert_eq!(checked.items.iter().any(|i| i.check == "loudness"), !tracks.is_empty());
 
@@ -123,7 +123,7 @@ fn prop_only_the_same_recording_is_found(tc: TestCase) {
     assert_eq!(upgraded.union(&refused).copied().collect::<BTreeSet<_>>(), want, "{:?}", plan.not_upgraded);
     assert_eq!(plan.unmatched, tracks.len() - want.len());
     if plan.upgrades.is_empty() {
-        testing::store_root_on_this_thread(None);
+        testing::vault_root_on_this_thread(None);
         return;
     }
     plan.apply(None, &Ctx::silent()).unwrap();
@@ -136,5 +136,5 @@ fn prop_only_the_same_recording_is_found(tc: TestCase) {
     // Upgraded, nothing is left to upgrade.
     let again = api::upgrade_plan(&req, &Ctx::silent()).unwrap();
     assert!(again.upgrades.is_empty());
-    testing::store_root_on_this_thread(None);
+    testing::vault_root_on_this_thread(None);
 }

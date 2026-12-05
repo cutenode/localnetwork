@@ -83,10 +83,10 @@ impl AnyPlanned for Fake {
     fn to_json(&self) -> Value {
         serde_json::json!({ "summary": self.summary })
     }
-    fn check(&self, _: Option<&Store>) -> Result<()> {
+    fn check(&self, _: Option<&Vault>) -> Result<()> {
         Ok(())
     }
-    fn apply_json(&self, _: Option<&Store>, _: &Ctx<'_>) -> Result<Value> {
+    fn apply_json(&self, _: Option<&Vault>, _: &Ctx<'_>) -> Result<Value> {
         match self.goes {
             Goes::Done | Goes::Later => Ok(serde_json::json!({ "done": self.summary })),
             Goes::Stale => Err(Error::StalePlan("the drive changed".into())),
@@ -275,10 +275,10 @@ impl AnyPlanned for OnDisk {
     fn to_json(&self) -> Value {
         serde_json::json!({ "summary": self.summary })
     }
-    fn check(&self, _: Option<&Store>) -> Result<()> {
+    fn check(&self, _: Option<&Vault>) -> Result<()> {
         Ok(())
     }
-    fn apply_json(&self, _: Option<&Store>, _: &Ctx<'_>) -> Result<Value> {
+    fn apply_json(&self, _: Option<&Vault>, _: &Ctx<'_>) -> Result<Value> {
         if let Some(f) = &self.outside {
             std::fs::write(f, "exported by rekordbox").unwrap();
         }

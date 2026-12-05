@@ -1,5 +1,5 @@
 //! Sets: the performances the DJ declares, built from sessions and recordings (see
-//! [`crate::sets`]). They live in the store's `sets.json`, written directly.
+//! [`crate::sets`]). They live in the vault's `sets.json`, written directly.
 
 use std::path::{Path, PathBuf};
 
@@ -24,7 +24,7 @@ use crate::sets::edit::{Changes, lookup};
 pub use crate::sets::export::SetFormat;
 use crate::sets::query::{Appearance, SetFilter};
 use crate::sets::{Recording, Session, Set, SetBook, build, export, new_id, session};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, fsutil};
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
@@ -35,14 +35,14 @@ pub struct NewSet {
     #[serde(default)]
     pub sessions: Vec<String>,
     /// A recording of the set: identified against `drive`'s library, its report kept in the
-    /// store. Its tracklist beats the sessions'.
+    /// vault. Its tracklist beats the sessions'.
     #[serde(default)]
     pub recording: Option<PathBuf>,
-    /// Or a report kept in the store already (`mix.reports.list`).
+    /// Or a report kept in the vault already (`mix.reports.list`).
     #[serde(default)]
     pub report: Option<String>,
     /// The drive whose library a recording is matched against (default: the only mounted
-    /// rekordbox drive, or the newest drive of the one library plugged in).
+    /// rekordbox drive, or the newest drive of the one export plugged in).
     #[serde(default)]
     pub drive: Option<String>,
 }
@@ -58,18 +58,18 @@ pub struct SetChange {
 /// Declare a set, from sessions and/or a recording (or neither, to type its tracks in). Its day
 /// is the one given, else the recording's, else the one its sessions' windows agree on; failing
 /// those, a note asks for it.
-pub fn set_new(store: &Store, req: &NewSet, ctx: &Ctx<'_>) -> Result<SetChange> {
+pub fn set_new(vault: &Vault, req: &NewSet, ctx: &Ctx<'_>) -> Result<SetChange> {
     let now = Utc::now();
     let today = now.with_timezone(&Local).date_naive();
     let mut set = Set { date: today, created_at: now, updated_at: now, ..Default::default() };
     req.fields.apply(&mut set)?;
-    let book = SetBook::load(store)?;
+    let book = SetBook::load(vault)?;
     let all = match req.sessions.is_empty() {
         true => Vec::new(),
-        false => sessions(store, &book, ctx)?,
+        false => sessions(vault, &book, ctx)?,
     };
     let from = find_sessions(&all, &req.sessions)?;
-    let recording = recording(store, req.recording.as_deref(), req.report.as_deref(), req.drive.as_deref(), ctx)?;
+    let recording = recording(vault, req.recording.as_deref(), req.report.as_deref(), req.drive.as_deref(), ctx)?;
     let logged = build::from_sessions(&from);
     let built = match &recording {
         Some((r, _)) => build::with_recording(&logged, r),
@@ -81,11 +81,11 @@ pub fn set_new(store: &Store, req: &NewSet, ctx: &Ctx<'_>) -> Result<SetChange> 
     set.sessions = from.iter().map(|s| s.id.clone()).collect();
     set.tracks = built.tracks;
     set.recording = recording.map(|(r, id)| Recording { path: r.mix.path, report: Some(id) });
-    build::read_musicbrainz(store, &mut set.tracks, &super::mounted_exports());
+    build::read_musicbrainz(vault, &mut set.tracks, &super::mounted_exports());
     // Read again: gathering sessions and identifying a recording take a while.
-    let mut book = SetBook::load(store)?;
+    let mut book = SetBook::load(vault)?;
     book.sets.push(set.clone());
-    book.save(store)?;
+    book.save(vault)?;
     Ok(SetChange { set, notes: built.notes.into_iter().chain(dated).collect() })
 }
 
@@ -131,7 +131,7 @@ pub struct EditSet {
     #[serde(default)]
     pub report: Option<String>,
     /// The drive inserted tracks are looked up on and a recording is matched against (default:
-    /// the only mounted rekordbox drive, or the newest drive of the one library plugged in).
+    /// the only mounted rekordbox drive, or the newest drive of the one export plugged in).
     #[serde(default)]
     pub drive: Option<String>,
     /// Positions to publish without naming the track.
@@ -143,8 +143,8 @@ pub struct EditSet {
 }
 
 /// Change a set's details and tracklist. Nothing is saved unless every change is valid.
-pub fn set_edit(store: &Store, req: &EditSet, ctx: &Ctx<'_>) -> Result<SetChange> {
-    let book = SetBook::load(store)?;
+pub fn set_edit(vault: &Vault, req: &EditSet, ctx: &Ctx<'_>) -> Result<SetChange> {
+    let book = SetBook::load(vault)?;
     let mut set = book.find(&req.set)?.clone();
     req.fields.apply(&mut set)?;
     let changes = Changes {
@@ -172,7 +172,7 @@ pub fn set_edit(store: &Store, req: &EditSet, ctx: &Ctx<'_>) -> Result<SetChange
         Ok(entry)
     })?;
     if !req.add_sessions.is_empty() {
-        let all = sessions(store, &book, ctx)?;
+        let all = sessions(vault, &book, ctx)?;
         let mut added = find_sessions(&all, &req.add_sessions)?;
         added.retain(|s| !set.sessions.contains(&s.id));
         let existing: Vec<&Session> = all.iter().filter(|s| set.sessions.contains(&s.id)).collect();
@@ -182,19 +182,19 @@ pub fn set_edit(store: &Store, req: &EditSet, ctx: &Ctx<'_>) -> Result<SetChange
         }
         set.sessions.extend(added.iter().map(|s| s.id.clone()));
     }
-    if let Some((r, id)) = recording(store, req.recording.as_deref(), req.report.as_deref(), req.drive.as_deref(), ctx)?
+    if let Some((r, id)) = recording(vault, req.recording.as_deref(), req.report.as_deref(), req.drive.as_deref(), ctx)?
     {
         let built = build::with_recording(&set.tracks, &r);
         set.tracks = built.tracks;
         notes.extend(built.notes);
         set.recording = Some(Recording { path: r.mix.path, report: Some(id) });
     }
-    build::read_musicbrainz(store, &mut set.tracks, &super::mounted_exports());
+    build::read_musicbrainz(vault, &mut set.tracks, &super::mounted_exports());
     set.updated_at = Utc::now();
     // Read again: gathering sessions and identifying a recording take a while.
-    let mut book = SetBook::load(store)?;
+    let mut book = SetBook::load(vault)?;
     *book.find_mut(&set.id)? = set.clone();
-    book.save(store)?;
+    book.save(vault)?;
     Ok(SetChange { set, notes })
 }
 
@@ -208,9 +208,9 @@ pub(super) fn drive_library(drive: Option<&str>) -> Result<Option<Library>> {
     }
 }
 
-/// Every session on the mounted rekordbox drives and in the store, each once.
-fn sessions(store: &Store, book: &SetBook, ctx: &Ctx<'_>) -> Result<Vec<Session>> {
-    let (gathered, _) = super::sessions::gather(Some(store), None, book, ctx)?;
+/// Every session on the mounted rekordbox drives and in the vault, each once.
+fn sessions(vault: &Vault, book: &SetBook, ctx: &Ctx<'_>) -> Result<Vec<Session>> {
+    let (gathered, _) = super::sessions::gather(Some(vault), None, book, ctx)?;
     for w in gathered.warnings {
         ctx.warn(w);
     }
@@ -230,9 +230,9 @@ fn find_sessions<'a>(all: &'a [Session], queries: &[String]) -> Result<Vec<&'a S
 }
 
 /// The recording a set is built from, with its report's id: identified against the drive's
-/// library and kept in the store's reports, or a report kept there already.
+/// library and kept in the vault's reports, or a report kept there already.
 fn recording(
-    store: &Store,
+    vault: &Vault,
     path: Option<&Path>,
     report: Option<&str>,
     drive: Option<&str>,
@@ -251,15 +251,15 @@ fn recording(
                 )));
             }
             let device = mix_drive(drive)?;
-            let r = Identifier::new(&device, &Cache::in_store(store), &MixPrefs::load(store)?, ctx)?.identify(
+            let r = Identifier::new(&device, &Cache::in_vault(vault), &MixPrefs::load(vault)?, ctx)?.identify(
                 path,
                 &Options::default(),
                 ctx,
             )?;
-            let id = report::save(store, &r)?;
+            let id = report::save(vault, &r)?;
             Ok(Some((r, id)))
         }
-        (None, Some(id)) => Ok(Some((report::load(store.root(), id)?, id.to_string()))),
+        (None, Some(id)) => Ok(Some((report::load(vault.root(), id)?, id.to_string()))),
         (None, None) => Ok(None),
     }
 }
@@ -285,20 +285,20 @@ fn find<'a>(book: &'a SetBook, req: &SetRef) -> Result<&'a Set> {
 }
 
 /// A set, by its id, title or day, or the latest at a venue.
-pub fn set_get(store: &Store, req: &SetRef) -> Result<Set> {
-    Ok(find(&SetBook::load(store)?, req)?.clone())
+pub fn set_get(vault: &Vault, req: &SetRef) -> Result<Set> {
+    Ok(find(&SetBook::load(vault)?, req)?.clone())
 }
 
 /// Delete a set (its sessions and recording stay), and its record and its recording's from the
 /// signed-in account when they're published there. Returns what was deleted.
-pub fn set_delete(store: &Store, req: &SetRef) -> Result<Set> {
-    let mut book = SetBook::load(store)?;
+pub fn set_delete(vault: &Vault, req: &SetRef) -> Result<Set> {
+    let mut book = SetBook::load(vault)?;
     let set = find(&book, req)?.clone();
     // The record first: once the set is gone, nothing here says what to take off the account.
     #[cfg(feature = "account")]
-    super::publish::set_unpublish(store.root(), &set.id)?;
+    super::publish::set_unpublish(vault.root(), &set.id)?;
     book.sets.retain(|s| s.id != set.id);
-    book.save(store)?;
+    book.save(vault)?;
     Ok(set)
 }
 
@@ -319,14 +319,14 @@ pub struct SetsQuery {
 }
 
 /// The DJ's sets, newest first.
-pub fn sets_list(store: &Store, req: &SetsQuery) -> Result<Vec<Set>> {
+pub fn sets_list(vault: &Vault, req: &SetsQuery) -> Result<Vec<Set>> {
     let filter = SetFilter {
         venue: req.venue.clone(),
         kind: req.kind.clone(),
         since: req.since.as_deref().map(|d| parse_day(d, false)).transpose()?,
         until: req.until.as_deref().map(|d| parse_day(d, true)).transpose()?,
     };
-    Ok(SetBook::load(store)?.sets.into_iter().filter(|s| filter.matches(s)).collect())
+    Ok(SetBook::load(vault)?.sets.into_iter().filter(|s| filter.matches(s)).collect())
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -334,7 +334,7 @@ pub struct SetExport {
     pub set: String,
     pub format: SetFormat,
     /// For `m3u8`: the drive the tracks are on (default: the only mounted rekordbox drive, or the
-    /// newest drive of the one library plugged in).
+    /// newest drive of the one export plugged in).
     #[serde(default)]
     pub drive: Option<String>,
     /// Write it to this file (otherwise it's answered as `text`). An M3U8's paths are relative
@@ -363,8 +363,8 @@ pub struct SetExportReport {
 /// Write a set out for publishing (text, Mixcloud, CUE, YouTube chapters, 1001Tracklists; a track
 /// marked unnamed or hidden by the profile is `ID - ID` there) or for the DJ (CSV, and M3U8 of the
 /// tracks on a drive).
-pub fn set_export(store: &Store, req: &SetExport) -> Result<SetExportReport> {
-    let book = SetBook::load(store)?;
+pub fn set_export(vault: &Vault, req: &SetExport) -> Result<SetExportReport> {
+    let book = SetBook::load(vault)?;
     let set = book.find(&req.set)?;
     let (device, library);
     let locator;
@@ -380,7 +380,7 @@ pub fn set_export(store: &Store, req: &SetExport) -> Result<SetExportReport> {
         }
         _ => None,
     };
-    let out = export::render(set, req.format, &ProfilePrefs::load(store)?, drive)?;
+    let out = export::render(set, req.format, &ProfilePrefs::load(vault)?, drive)?;
     if let Some(path) = &req.output {
         fsutil::write_output(path, out.text.as_bytes(), req.replace)?;
     }
@@ -400,11 +400,11 @@ pub struct TrackPlaysQuery {
 }
 
 /// When and where a track was played: every place it has in the DJ's sets, newest first.
-pub fn track_plays(store: &Store, req: &TrackPlaysQuery) -> Result<Vec<Appearance>> {
+pub fn track_plays(vault: &Vault, req: &TrackPlaysQuery) -> Result<Vec<Appearance>> {
     if req.track.trim().is_empty() {
         return Err(Error::invalid("say which track: part of Artist - Title, or its path"));
     }
-    Ok(crate::sets::query::played(&SetBook::load(store)?, &req.track))
+    Ok(crate::sets::query::played(&SetBook::load(vault)?, &req.track))
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -418,8 +418,8 @@ pub struct SetPlaylist {
 
 /// A playlist on a drive with a set's tracks that are on it, in set order (each once; one that
 /// exists already keeps its tracks and gains the rest). Tracks not on the drive are warned about.
-pub fn set_playlist_plan(store: &Store, req: &SetPlaylist, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
-    let book = SetBook::load(store)?;
+pub fn set_playlist_plan(vault: &Vault, req: &SetPlaylist, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
+    let book = SetBook::load(vault)?;
     let set = book.find(&req.set)?;
     let d = resolve_drive(&req.drive)?;
     let library = d.library()?;
@@ -450,6 +450,6 @@ pub fn set_playlist_plan(store: &Store, req: &SetPlaylist, ctx: &Ctx<'_>) -> Res
     .warnings(missing))
 }
 
-pub fn set_playlist_apply(store: &Store, req: &SetPlaylist, ctx: &Ctx<'_>) -> Result<EditReport> {
-    set_playlist_plan(store, req, ctx)?.apply(Some(store), ctx)
+pub fn set_playlist_apply(vault: &Vault, req: &SetPlaylist, ctx: &Ctx<'_>) -> Result<EditReport> {
+    set_playlist_plan(vault, req, ctx)?.apply(Some(vault), ctx)
 }

@@ -215,7 +215,7 @@ fn a_suggestion_the_plugin_may_not_make_is_refused() {
 }
 
 /// An export of a set is taken for an exporter whose sources include sets, and refused for one that
-/// writes out a drive's library alone; one naming both a set and a mix is refused either way.
+/// writes out a drive's export alone; one naming both a set and a mix is refused either way.
 #[test]
 fn a_suggested_export_takes_a_source_its_exporter_writes_out() {
     let manifest = echo_changed(|m| {

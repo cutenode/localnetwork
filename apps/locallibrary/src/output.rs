@@ -175,8 +175,8 @@ impl Output {
     /// Whether to go ahead with a planned change: `None` to go ahead, otherwise what the command
     /// came to (a dry run, or not confirmed).
     pub fn decide(&self, dry_run: bool, question: &str) -> Option<Outcome> {
-        if let Some(w) = STORE_COPY.get()
-            && !STORE_COPY_SAID.swap(true, Ordering::Relaxed)
+        if let Some(w) = VAULT_COPY.get()
+            && !VAULT_COPY_SAID.swap(true, Ordering::Relaxed)
         {
             warn(w);
         }
@@ -333,16 +333,16 @@ static JSON: AtomicBool = AtomicBool::new(false);
 static QUIET: AtomicBool = AtomicBool::new(false);
 static ASCII: AtomicBool = AtomicBool::new(false);
 static ALL: AtomicBool = AtomicBool::new(false);
-/// What every change's plan says once (see [`Output::decide`]) when the store is a copy of
-/// another (see [`store_is_copy`]).
-static STORE_COPY: OnceLock<String> = OnceLock::new();
-static STORE_COPY_SAID: AtomicBool = AtomicBool::new(false);
+/// What every change's plan says once (see [`Output::decide`]) when the vault is a copy of
+/// another (see [`vault_is_copy`]).
+static VAULT_COPY: OnceLock<String> = OnceLock::new();
+static VAULT_COPY_SAID: AtomicBool = AtomicBool::new(false);
 
-/// The store this run uses is a copy `store copy` made, which `warning` says (see
+/// The vault this run uses is a copy `vault copy` made, which `warning` says (see
 /// [`locallibrary::offsite::written_copy_warning`]): a change's plan says so before it's made.
-pub fn store_is_copy(warning: Option<String>) {
+pub fn vault_is_copy(warning: Option<String>) {
     if let Some(w) = warning {
-        let _ = STORE_COPY.set(w);
+        let _ = VAULT_COPY.set(w);
     }
 }
 
@@ -488,7 +488,7 @@ pub fn more_warnings<P, R>(plan: &Planned<P, R>, shown: &[String]) {
     }
 }
 
-/// For a plan shown its own way: the library's other clones applying it copies onto, and those
+/// For a plan shown its own way: the export's other clones applying it copies onto, and those
 /// left alone (see `Planned::reaching_clones`).
 pub fn clones<P, R>(plan: &Planned<P, R>) {
     if let Some(line) = plan.copied_onto() {

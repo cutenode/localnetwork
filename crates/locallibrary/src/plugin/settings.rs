@@ -1,4 +1,4 @@
-//! Plugins' settings, kept in the store (`<store>/plugins/<id>/settings.json`) and handed to
+//! Plugins' settings, kept in the vault (`<vault>/plugins/<id>/settings.json`) and handed to
 //! each hook in its context; secret ones are kept apart (see [`super::secrets`]). Beside them, a
 //! switch for each of a plugin's services (`services.<name>`), which no hook is given. And the
 //! host's own settings for plugins, beside their folders.
@@ -16,39 +16,39 @@ use serde_json::{Map, Value};
 use super::process::Plugin;
 use super::{AGREED, Plugins, SCHEDULES, SERVICES, hosted};
 use crate::error::IoContext;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, fsutil};
 
-fn file(store: &Store, plugin: &str) -> PathBuf {
-    store.root().join("plugins").join(plugin).join("settings.json")
+fn file(vault: &Vault, plugin: &str) -> PathBuf {
+    vault.root().join("plugins").join(plugin).join("settings.json")
 }
 
 /// The host's own settings for plugins (which analyzer each field role is read from, when a
-/// provider's candidate is picked for the user): `<store>/plugins/settings.json`.
-fn host_file(store: &Store) -> PathBuf {
-    store.root().join("plugins").join("settings.json")
+/// provider's candidate is picked for the user): `<vault>/plugins/settings.json`.
+fn host_file(vault: &Vault) -> PathBuf {
+    vault.root().join("plugins").join("settings.json")
 }
 
 /// The host's settings for plugins as they're kept: none when they can't be read.
-pub(crate) fn host_settings(store: Option<&Store>) -> IndexMap<String, Value> {
-    store.and_then(|s| fsutil::read_json_opt(&host_file(s)).ok().flatten()).unwrap_or_default()
+pub(crate) fn host_settings(vault: Option<&Vault>) -> IndexMap<String, Value> {
+    vault.and_then(|s| fsutil::read_json_opt(&host_file(s)).ok().flatten()).unwrap_or_default()
 }
 
 /// The host's settings for plugins, for something that writes them back: none when they're
 /// damaged, an error when they can't be read right now.
-pub(crate) fn host_settings_to_change(store: &Store) -> Result<IndexMap<String, Value>> {
-    Ok(fsutil::unless_damaged(fsutil::read_json_opt(&host_file(store)))?.unwrap_or_default())
+pub(crate) fn host_settings_to_change(vault: &Vault) -> Result<IndexMap<String, Value>> {
+    Ok(fsutil::unless_damaged(fsutil::read_json_opt(&host_file(vault)))?.unwrap_or_default())
 }
 
 /// Keeps one of the host's settings for plugins as `value`, or with `None` forgets it. Damaged
 /// settings are written anew.
-pub(crate) fn set_host_setting(store: &Store, key: &str, value: Option<Value>) -> Result<()> {
-    let mut kept = host_settings_to_change(store)?;
+pub(crate) fn set_host_setting(vault: &Vault, key: &str, value: Option<Value>) -> Result<()> {
+    let mut kept = host_settings_to_change(vault)?;
     match value {
         Some(v) => kept.insert(key.into(), v),
         None => kept.shift_remove(key),
     };
-    write(&host_file(store), &kept)
+    write(&host_file(vault), &kept)
 }
 
 /// Writes settings to `path`, its folder made first.
@@ -58,10 +58,10 @@ fn write(path: &Path, settings: &IndexMap<String, Value>) -> Result<()> {
     fsutil::write_json_atomic(path, settings)
 }
 
-/// Every plugin's settings the store keeps, by its id (in order), as they were written: whether
+/// Every plugin's settings the vault keeps, by its id (in order), as they were written: whether
 /// or not the plugin is here. An error when they can't be listed: importing writes them back.
-pub(crate) fn all_saved_settings(store: &Store) -> Result<IndexMap<String, IndexMap<String, Value>>> {
-    let folder = store.root().join("plugins");
+pub(crate) fn all_saved_settings(vault: &Vault) -> Result<IndexMap<String, IndexMap<String, Value>>> {
+    let folder = vault.root().join("plugins");
     let dirs = match std::fs::read_dir(&folder) {
         Ok(dirs) => dirs,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(IndexMap::new()),
@@ -69,14 +69,14 @@ pub(crate) fn all_saved_settings(store: &Store) -> Result<IndexMap<String, Index
     };
     let entries = dirs.collect::<std::io::Result<Vec<_>>>().at(&folder)?;
     let mut ids: Vec<String> = entries.iter().filter_map(|e| e.file_name().into_string().ok()).collect();
-    ids.retain(|id| crate::fields::is_name(id) && file(store, id).is_file());
+    ids.retain(|id| crate::fields::is_name(id) && file(vault, id).is_file());
     ids.sort();
-    ids.into_iter().map(|id| Ok((id.clone(), fsutil::read_json_opt(&file(store, &id))?.unwrap_or_default()))).collect()
+    ids.into_iter().map(|id| Ok((id.clone(), fsutil::read_json_opt(&file(vault, &id))?.unwrap_or_default()))).collect()
 }
 
 /// Keeps `settings` as the plugin `plugin`'s, whether or not it's here.
-pub(crate) fn save_settings(store: &Store, plugin: &str, settings: &IndexMap<String, Value>) -> Result<()> {
-    write(&file(store, plugin), settings)
+pub(crate) fn save_settings(vault: &Vault, plugin: &str, settings: &IndexMap<String, Value>) -> Result<()> {
+    write(&file(vault, plugin), settings)
 }
 
 /// What's kept for a plugin that stays on this computer: a switch for each of its services and
@@ -150,8 +150,8 @@ pub(crate) fn unknown_of(id: &str, settings: &IndexMap<String, Value>) -> IndexM
 
 /// Every plugin's settings that follow the user to another computer ([`portable_of`]), by its id,
 /// leaving out those with none.
-pub(crate) fn portable_settings(store: &Store) -> Result<ByPlugin> {
-    let mut all = all_saved_settings(store)?;
+pub(crate) fn portable_settings(vault: &Vault) -> Result<ByPlugin> {
+    let mut all = all_saved_settings(vault)?;
     for (id, settings) in &mut all {
         *settings = portable_of(id, settings);
     }
@@ -161,40 +161,40 @@ pub(crate) fn portable_settings(store: &Store) -> Result<ByPlugin> {
 
 /// Keeps `brought` (from another computer) as the plugin `plugin`'s settings that follow the
 /// user ([`portable_of`]) in place of those here, and what stays on this computer as it is.
-pub(crate) fn keep_portable(store: &Store, plugin: &str, brought: &IndexMap<String, Value>) -> Result<()> {
-    let mut kept: IndexMap<String, Value> = fsutil::read_json_opt(&file(store, plugin))?.unwrap_or_default();
+pub(crate) fn keep_portable(vault: &Vault, plugin: &str, brought: &IndexMap<String, Value>) -> Result<()> {
+    let mut kept: IndexMap<String, Value> = fsutil::read_json_opt(&file(vault, plugin))?.unwrap_or_default();
     let here = portable_of(plugin, &kept);
     kept.retain(|k, _| !here.contains_key(k));
     kept.extend(portable_of(plugin, brought));
-    save_settings(store, plugin, &kept)
+    save_settings(vault, plugin, &kept)
 }
 
 /// Keeps `settings` as the host's settings for plugins.
-pub(crate) fn save_host_settings(store: &Store, settings: &IndexMap<String, Value>) -> Result<()> {
-    write(&host_file(store), settings)
+pub(crate) fn save_host_settings(vault: &Vault, settings: &IndexMap<String, Value>) -> Result<()> {
+    write(&host_file(vault), settings)
 }
 
 impl Plugin {
     /// What's kept for the plugin, as it was written.
-    pub(super) fn saved(&self, store: &Store) -> Result<IndexMap<String, Value>> {
-        Ok(fsutil::read_json_opt(&file(store, &self.manifest.id))?.unwrap_or_default())
+    pub(super) fn saved(&self, vault: &Vault) -> Result<IndexMap<String, Value>> {
+        Ok(fsutil::read_json_opt(&file(vault, &self.manifest.id))?.unwrap_or_default())
     }
 
     /// The plugin's settings, as its hooks get them (see [`Plugin::values`]).
-    pub(crate) fn settings(&self, store: Option<&Store>) -> IndexMap<String, Value> {
-        self.values(store, &self.manifest.contributes.settings)
+    pub(crate) fn settings(&self, vault: Option<&Vault>) -> IndexMap<String, Value> {
+        self.values(vault, &self.manifest.contributes.settings)
     }
 
     /// Whether the user agreed to `capability`, one agreed to on its own
     /// ([`Capability::agreed_apart`]): its manifest asks for it and its switch,
     /// `capabilities.<name>`, is on. Why not, otherwise, saying how to agree: only the calls that
     /// need it fail.
-    pub(crate) fn agreed(&self, store: Option<&Store>, capability: &Capability) -> std::result::Result<(), String> {
+    pub(crate) fn agreed(&self, vault: Option<&Vault>, capability: &Capability) -> std::result::Result<(), String> {
         let id = &self.manifest.id;
         if !self.manifest.capabilities.contains(capability) {
             return Err(format!("this needs the {capability} capability, which the {id} plugin doesn't have"));
         }
-        match self.agreed_list(store).contains(capability) {
+        match self.agreed_list(vault).contains(capability) {
             true => Ok(()),
             false => Err(format!(
                 "this needs the {capability} capability, which you haven't agreed to: \
@@ -207,8 +207,8 @@ impl Plugin {
     /// `net/fetch` may send a file however big, as `body_blob`: a collection backup too big for
     /// the scratch folder is written there. Only what the user saved: a manifest's default would
     /// be the plugin choosing.
-    pub(crate) fn chosen_folders(&self, store: Option<&Store>) -> Vec<PathBuf> {
-        let saved = store.map(|s| self.saved(s).unwrap_or_default()).unwrap_or_default();
+    pub(crate) fn chosen_folders(&self, vault: Option<&Vault>) -> Vec<PathBuf> {
+        let saved = vault.map(|s| self.saved(s).unwrap_or_default()).unwrap_or_default();
         let folders = self.manifest.contributes.settings.iter().filter(|s| s.kind == SettingType::Directory);
         let chosen = folders.filter_map(|s| saved.get(&s.key).filter(|v| s.accepts(v))?.as_str().map(PathBuf::from));
         chosen.filter(|p| p.is_absolute()).collect()
@@ -216,8 +216,8 @@ impl Plugin {
 
     /// The capabilities agreed to on their own that its manifest asks for and the user agreed to
     /// (see [`Plugin::agreed`]), as its hooks are told them.
-    pub(crate) fn agreed_list(&self, store: Option<&Store>) -> Vec<Capability> {
-        let saved = store.map(|s| self.saved(s).unwrap_or_default()).unwrap_or_default();
+    pub(crate) fn agreed_list(&self, vault: Option<&Vault>) -> Vec<Capability> {
+        let saved = vault.map(|s| self.saved(s).unwrap_or_default()).unwrap_or_default();
         let on = |c: &&Capability| saved.get(&format!("{AGREED}{c}")) == Some(&Value::Bool(true));
         self.manifest.capabilities.iter().filter(|c| c.agreed_apart()).filter(on).cloned().collect()
     }
@@ -254,8 +254,8 @@ impl Plugin {
     /// The values of `settings`, by key: each one set (when what's kept still fits it), else
     /// its default; one with neither is left out, and so is every secret. What's kept that can't
     /// be read is logged, and the defaults are used.
-    fn values(&self, store: Option<&Store>, settings: &[Setting]) -> IndexMap<String, Value> {
-        let saved = store.map(|s| self.saved(s)).transpose().unwrap_or_else(|e| {
+    fn values(&self, vault: Option<&Vault>, settings: &[Setting]) -> IndexMap<String, Value> {
+        let saved = vault.map(|s| self.saved(s)).transpose().unwrap_or_else(|e| {
             self.host.log(&self.manifest.id, &format!("its settings are its defaults: {e}"));
             None
         });
@@ -272,11 +272,11 @@ impl Plugin {
 impl Plugins {
     /// A plugin's settings, as its hooks get them, then whether each of its services is on
     /// (`services.<name>`): each one set (when what's kept still fits it), else its default, and
-    /// never a secret (see [`Plugins::secrets`]). Without a store, or one whose file for them
+    /// never a secret (see [`Plugins::secrets`]). Without a vault, or one whose file for them
     /// can't be read, the defaults.
-    pub fn settings(&self, plugin: &str, store: Option<&Store>) -> Result<IndexMap<String, Value>> {
+    pub fn settings(&self, plugin: &str, vault: Option<&Vault>) -> Result<IndexMap<String, Value>> {
         let slot = self.slot(plugin)?;
-        Ok(slot.values(store, &slot.listed()))
+        Ok(slot.values(vault, &slot.listed()))
     }
 
     /// What a user sets of a plugin's: its settings, then a switch for each of its services
@@ -293,7 +293,7 @@ impl Plugins {
     pub fn set_setting(
         &self,
         plugin: &str,
-        store: &Store,
+        vault: &Vault,
         key: &str,
         value: Option<Value>,
     ) -> Result<IndexMap<String, Value>> {
@@ -315,18 +315,18 @@ impl Plugins {
                 }));
             }
             _ if setting.kind == SettingType::Secret => {
-                slot.set_secret(store, key, value.as_ref().and_then(Value::as_str))?;
-                return Ok(slot.values(Some(store), &listed));
+                slot.set_secret(vault, key, value.as_ref().and_then(Value::as_str))?;
+                return Ok(slot.values(Some(vault), &listed));
             }
             _ => {}
         }
-        let mut saved = fsutil::unless_damaged(slot.saved(store))?;
+        let mut saved = fsutil::unless_damaged(slot.saved(vault))?;
         match value {
             Some(v) => saved.insert(key.into(), v),
             None => saved.shift_remove(key),
         };
-        write(&file(store, &manifest.id), &saved)?;
-        Ok(slot.values(Some(store), &listed))
+        write(&file(vault, &manifest.id), &saved)?;
+        Ok(slot.values(Some(vault), &listed))
     }
 }
 

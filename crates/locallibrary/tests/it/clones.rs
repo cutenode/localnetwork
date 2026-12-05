@@ -1,4 +1,4 @@
-//! A library's drives are clones of it: a write to the library is made on its lead clone and
+//! An export's drives are clones of it: a write to the export is made on its lead clone and
 //! copied onto the others, one plan for all of them, and a sync brings the edits recorded on a
 //! drive along with its library.
 
@@ -11,13 +11,13 @@ use locallibrary::device::{Device, dunce_canonicalize};
 use locallibrary::edit::{Edit, EditOptions, journal};
 use locallibrary::fleet::{self, Role};
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 
-/// A store whose library Home has three clones mounted: Main (the primary), Backup and SD; and
+/// A vault whose library Home has three clones mounted: Main (the primary), Backup and SD; and
 /// Archive, a fourth, kept as an archive.
 pub(crate) struct Home {
     pub(crate) _dir: tempfile::TempDir,
-    pub(crate) store: Store,
+    pub(crate) vault: Vault,
     pub(crate) main: PathBuf,
     pub(crate) backup: PathBuf,
     pub(crate) sd: PathBuf,
@@ -29,26 +29,26 @@ pub(crate) fn home() -> Home {
     let volumes = dir.path().join("volumes");
     std::fs::create_dir_all(&volumes).unwrap();
     locallibrary::testing::volumes_on_this_thread(Some(vec![volumes.clone()]));
-    let store_root = dir.path().join("store");
-    let store = Store::open_or_init(&store_root).unwrap();
-    locallibrary::testing::store_root_on_this_thread(Some(store_root));
+    let vault_root = dir.path().join("vault");
+    let vault = Vault::open_or_init(&vault_root).unwrap();
+    locallibrary::testing::vault_root_on_this_thread(Some(vault_root));
     let main = common::demo_drive(&volumes, "Main");
-    common::adopt(Some(&store), &main, "Main");
+    common::adopt(Some(&vault), &main, "Main");
     let pull =
-        api::PullRequest { drive: path(&main), library: Some("Home".into()), new_library: true, ..Default::default() };
-    api::pull(&store, &pull, &Ctx::silent()).unwrap();
+        api::PullRequest { drive: path(&main), export: Some("Home".into()), new_export: true, ..Default::default() };
+    api::pull(&vault, &pull, &Ctx::silent()).unwrap();
     let clone = |name: &str| {
         let root = volumes.join(name);
         std::fs::create_dir(&root).unwrap();
-        api::sync_apply(Some(&store), &common::sync_pair(&main, &root), &Ctx::silent()).unwrap();
-        common::adopt(Some(&store), &root, name);
+        api::sync_apply(Some(&vault), &common::sync_pair(&main, &root), &Ctx::silent()).unwrap();
+        common::adopt(Some(&vault), &root, name);
         dunce_canonicalize(&root)
     };
     let (backup, sd, archive) = (clone("Backup"), clone("SD"), clone("Archive"));
     let id = |root: &Path| Device::open(root).unwrap().id().unwrap();
-    fleet::set_role(&store, id(&main), Some(Role::Primary)).unwrap();
-    fleet::set_role(&store, id(&archive), Some(Role::Archive)).unwrap();
-    Home { _dir: dir, store, main: dunce_canonicalize(&main), backup, sd, archive }
+    fleet::set_role(&vault, id(&main), Some(Role::Primary)).unwrap();
+    fleet::set_role(&vault, id(&archive), Some(Role::Archive)).unwrap();
+    Home { _dir: dir, vault, main: dunce_canonicalize(&main), backup, sd, archive }
 }
 
 fn playlists(root: &Path) -> Vec<String> {
@@ -81,7 +81,7 @@ fn a_write_to_a_library_reaches_every_clone() {
     );
     let written: Vec<&Path> = plan.drives.iter().filter(|t| t.writes).map(|t| t.root.as_path()).collect();
     assert_eq!(written, [&h.main, &h.backup, &h.sd]);
-    plan.apply(Some(&h.store), &ctx).unwrap();
+    plan.apply(Some(&h.vault), &ctx).unwrap();
     for root in [&h.main, &h.backup, &h.sd] {
         assert!(playlists(root).contains(&"Friday".to_string()), "{}", root.display());
         // The edit is recorded on each, as the journal goes with the library.
@@ -101,9 +101,9 @@ fn a_write_to_a_library_reaches_every_clone() {
         limit: None,
         drives: Vec::new(),
     };
-    api::smart_set(&h.store, &rule).unwrap();
+    api::smart_set(&h.vault, &rule).unwrap();
     let req = api::RefreshRequest { drive: Some(path(&h.main)), ..Default::default() };
-    let refresh = api::refresh_plan(&h.store, &req, &ctx).unwrap();
+    let refresh = api::refresh_plan(&h.vault, &req, &ctx).unwrap();
     let smart = refresh.steps.iter().find(|s| s.step == StepKind::Smart).unwrap();
     assert!(smart.runs && smart.plans[0].get("clones").is_none(), "{:?}", smart.plans);
     assert!(!refresh.summary.iter().any(|l| l.contains("then copied onto")), "{:?}", refresh.summary);
@@ -128,7 +128,7 @@ fn clones_that_cant_take_the_copy_are_left_alone() {
     let why = sd.left_alone.as_deref().expect("left alone");
     assert!(why.starts_with("not copying Main onto SD: "), "{why}");
     assert!(plan.warnings.iter().any(|w| w == why), "{:?}", plan.warnings);
-    plan.apply(Some(&h.store), &ctx).unwrap();
+    plan.apply(Some(&h.vault), &ctx).unwrap();
     assert!(playlists(&h.backup).contains(&"Main only".to_string()), "Backup was behind, so it gets both");
     assert!(!playlists(&h.sd).contains(&"Friday".to_string()));
 
@@ -157,7 +157,7 @@ fn a_sync_brings_the_recorded_edits_with_the_library() {
     let plan = api::sync_plan(&req, &ctx).unwrap();
     let forgotten = "Backup has 1 recorded edit(s) Main lacks, made to the library this replaces: they're forgotten";
     assert!(plan.warnings.iter().any(|w| w == forgotten), "{:?}", plan.warnings);
-    plan.apply(Some(&h.store), &ctx).unwrap();
+    plan.apply(Some(&h.vault), &ctx).unwrap();
     let recorded = |root: &Path| -> Vec<Vec<String>> {
         journal::list(&Device::open(root).unwrap()).unwrap().into_iter().map(|e| e.changes).collect()
     };
@@ -177,7 +177,7 @@ fn a_sync_brings_the_recorded_edits_with_the_library() {
     std::fs::File::options().write(true).open(pdb).unwrap().set_modified(later).unwrap();
     assert!(!playlists(&h.backup).contains(&"Friday".to_string()));
     let req = api::RefreshRequest { drive: Some(path(&h.backup)), ..Default::default() };
-    let report = api::refresh_apply(&h.store, &req, &ctx).unwrap();
+    let report = api::refresh_apply(&h.vault, &req, &ctx).unwrap();
     assert!(report.stopped.is_none(), "{:?}", report.stopped);
     assert!(playlists(&h.backup).contains(&"Friday".to_string()));
 }
@@ -186,11 +186,11 @@ fn a_sync_brings_the_recorded_edits_with_the_library() {
 fn an_undo_reaches_every_clone() {
     let h = home();
     let ctx = Ctx::silent();
-    api::edit_plan(&new_playlist("Home", "Friday"), &ctx).unwrap().apply(Some(&h.store), &ctx).unwrap();
+    api::edit_plan(&new_playlist("Home", "Friday"), &ctx).unwrap().apply(Some(&h.vault), &ctx).unwrap();
     let plan = api::undo_plan(&api::UndoRequest { drive: Some("Home".into()), ..Default::default() }).unwrap();
     assert_eq!(plan.copied_onto().as_deref(), Some("then copied onto Backup and SD"));
     let warnings = common::Warnings::default();
-    plan.apply(Some(&h.store), &warnings.ctx()).unwrap();
+    plan.apply(Some(&h.vault), &warnings.ctx()).unwrap();
     assert_eq!(warnings.said(), Vec::<String>::new());
     for root in [&h.main, &h.backup, &h.sd] {
         assert!(!playlists(root).contains(&"Friday".to_string()), "{}", root.display());
@@ -204,16 +204,16 @@ fn a_clone_without_an_export_isnt_written() {
     std::fs::remove_dir_all(h.sd.join("PIONEER")).unwrap();
     let plan = api::edit_plan(&new_playlist("Home", "Friday"), &ctx).unwrap();
     assert_eq!(plan.copied_onto().as_deref(), Some("then copied onto Backup"));
-    plan.apply(Some(&h.store), &ctx).unwrap();
+    plan.apply(Some(&h.vault), &ctx).unwrap();
     assert!(!Device::open(&h.sd).unwrap().has_export());
 }
 
-/// As the sidecar takes them too: a library's name is its clones, each once.
+/// As the sidecar takes them too: an export's name is its clones, each once.
 #[test]
 fn requests_for_several_drives_take_a_library_for_its_clones() {
     let h = home();
     let req = api::CheckRequest { drives: vec!["Home".into(), path(&h.backup)], options: Default::default() };
-    let report = api::check(Some(&h.store), &req, &Ctx::silent()).unwrap();
+    let report = api::check(Some(&h.vault), &req, &Ctx::silent()).unwrap();
     assert_eq!(report.drives, ["Main", "Backup", "SD"]);
     let req = api::SyncManyRequest { drives: vec!["Home".into()], ..Default::default() };
     let plan = api::sync_many_plan(&req, &Ctx::silent()).unwrap();
@@ -226,7 +226,7 @@ fn requests_for_several_drives_take_a_library_for_its_clones() {
 #[test]
 fn several_clones_named_are_their_library_once() {
     let h = home();
-    let named = |specs: &[&Path]| api::libraries_once(specs.iter().map(|p| path(p)).collect()).unwrap();
+    let named = |specs: &[&Path]| api::exports_once(specs.iter().map(|p| path(p)).collect()).unwrap();
     assert_eq!(named(&[&h.sd, &h.archive, &h.backup]), [path(&h.main), path(&h.archive)]);
     assert_eq!(named(&[&h.sd]), [path(&h.sd)], "one clone named is that drive");
     // The newest clone is the one written.
@@ -244,14 +244,14 @@ fn a_library_with_only_its_archive_plugged_in_has_no_clone_to_act_on() {
     }
     let err = api::resolve_drive("Home").unwrap_err();
     assert!(matches!(err, locallibrary::Error::NotFound(_)), "{err}");
-    assert!(err.to_string().contains("library \"Home\""), "{err}");
+    assert!(err.to_string().contains("export \"Home\""), "{err}");
 }
 
 /// The TUI opens a library by its id: the lead is among its clones, never its archive.
 #[test]
 fn a_library_by_its_id_is_read_from_its_lead_clone() {
     let h = home();
-    let id = h.store.find_library("Home").unwrap().unwrap().id.to_string();
+    let id = h.vault.find_export("Home").unwrap().unwrap().id.to_string();
     assert_eq!(api::resolve_drive(&id).unwrap().root(), h.main, "identical clones: the primary");
     edit_alone(&h.archive, "Archive only");
     assert_eq!(api::resolve_drive(&id).unwrap().root(), h.main);
@@ -259,7 +259,7 @@ fn a_library_by_its_id_is_read_from_its_lead_clone() {
     assert_eq!(api::resolve_drive(&id).unwrap().root(), h.sd, "the newest clone");
 }
 
-/// Given no drive, a mix (and a set's tracks) is matched against the one library plugged in, on
+/// Given no drive, a mix (and a set's tracks) is matched against the one export plugged in, on
 /// its lead clone, as other commands take it.
 #[test]
 fn a_mix_is_matched_against_the_one_library_plugged_in() {
@@ -269,8 +269,8 @@ fn a_mix_is_matched_against_the_one_library_plugged_in() {
     assert_eq!(api::mix_drive(None).unwrap().root(), h.sd, "the newest clone");
 }
 
-/// A smart playlist limited to a drive is limited to its library: every clone takes it, so
-/// keeping them identical doesn't undo it. A library's name limits it the same way.
+/// A smart playlist limited to a drive is limited to its export: every clone takes it, so
+/// keeping them identical doesn't undo it. An export's name limits it the same way.
 #[test]
 fn a_smart_playlist_limited_to_a_drive_applies_to_its_library() {
     let h = home();
@@ -282,13 +282,13 @@ fn a_smart_playlist_limited_to_a_drive_applies_to_its_library() {
         limit: None,
         drives: vec![drive.into()],
     };
-    api::smart_set(&h.store, &rule("Smart/Main", "Main")).unwrap();
-    api::smart_set(&h.store, &rule("Smart/Home", "Home")).unwrap();
-    let library = h.store.find_library("Home").unwrap().unwrap().id;
-    assert_eq!(api::smart_list(&h.store).unwrap().get("Smart/Home").unwrap().drives, [library]);
+    api::smart_set(&h.vault, &rule("Smart/Main", "Main")).unwrap();
+    api::smart_set(&h.vault, &rule("Smart/Home", "Home")).unwrap();
+    let library = h.vault.find_export("Home").unwrap().unwrap().id;
+    assert_eq!(api::smart_list(&h.vault).unwrap().get("Smart/Home").unwrap().drives, [library]);
     let lonely = common::demo_drive(h.main.parent().unwrap(), "Lonely");
     let fills = |root: &Path| -> Vec<String> {
-        match api::smart_apply_plan(&h.store, &api::DriveRef { drive: path(root) }, &ctx) {
+        match api::smart_apply_plan(&h.vault, &api::DriveRef { drive: path(root) }, &ctx) {
             Ok(plan) => plan.changes.clone(),
             Err(e) => vec![e.to_string()],
         }
@@ -301,7 +301,7 @@ fn a_smart_playlist_limited_to_a_drive_applies_to_its_library() {
     assert!(none.len() == 1 && none[0].contains("no smart playlists apply"), "{none:?}");
 }
 
-/// Removing orphaned files is a write to the library's drive: it reaches its clones too.
+/// Removing orphaned files is a write to the export's drive: it reaches its clones too.
 #[test]
 fn orphaned_files_are_removed_from_every_clone() {
     let h = home();
@@ -313,14 +313,14 @@ fn orphaned_files_are_removed_from_every_clone() {
     }
     let plan = api::doctor_orphans_plan(&api::DriveRef { drive: "Home".into() }, &ctx).unwrap();
     assert_eq!(plan.copied_onto().as_deref(), Some("then copied onto Backup and SD"));
-    plan.apply(Some(&h.store), &ctx).unwrap();
+    plan.apply(Some(&h.vault), &ctx).unwrap();
     for root in [&h.main, &h.backup, &h.sd] {
         assert!(!root.join(orphan).exists(), "{}", root.display());
     }
     assert!(h.archive.join(orphan).exists(), "archive drives are left alone");
 }
 
-/// A group sync is one plan, of one library: given none with two plugged in, it asks which (as
+/// A group sync is one plan, of one export: given none with two plugged in, it asks which (as
 /// the sidecar's `sync.group.plan` documents; `locallibrary sync` plans each in turn).
 #[test]
 fn a_group_sync_given_no_library_asks_which_when_two_are_plugged_in() {
@@ -328,18 +328,18 @@ fn a_group_sync_given_no_library_asks_which_when_two_are_plugged_in() {
     let ctx = Ctx::silent();
     let volumes = h.main.parent().unwrap();
     let other = common::demo_drive(volumes, "Other");
-    common::adopt(Some(&h.store), &other, "Other");
+    common::adopt(Some(&h.vault), &other, "Other");
     let pull =
-        api::PullRequest { drive: path(&other), library: Some("Away".into()), new_library: true, ..Default::default() };
-    api::pull(&h.store, &pull, &ctx).unwrap();
+        api::PullRequest { drive: path(&other), export: Some("Away".into()), new_export: true, ..Default::default() };
+    api::pull(&h.vault, &pull, &ctx).unwrap();
     let spare = volumes.join("Spare");
     std::fs::create_dir(&spare).unwrap();
-    api::sync_apply(Some(&h.store), &common::sync_pair(&other, &spare), &ctx).unwrap();
-    common::adopt(Some(&h.store), &spare, "Spare");
+    api::sync_apply(Some(&h.vault), &common::sync_pair(&other, &spare), &ctx).unwrap();
+    common::adopt(Some(&h.vault), &spare, "Spare");
 
-    let err = api::sync_set_plan(&h.store, &api::SyncSetRequest::default(), &ctx).unwrap_err();
-    assert_eq!(err.reason(), Some(locallibrary::error::Reason::ChooseLibrary), "{err}");
-    let mut libraries = err.detail().fields["libraries"].clone();
-    libraries.as_array_mut().unwrap().sort_by_key(|l| l.to_string());
-    assert_eq!(libraries, serde_json::json!(["Away", "Home"]));
+    let err = api::sync_set_plan(&h.vault, &api::SyncSetRequest::default(), &ctx).unwrap_err();
+    assert_eq!(err.reason(), Some(locallibrary::error::Reason::ChooseExport), "{err}");
+    let mut exports = err.detail().fields["exports"].clone();
+    exports.as_array_mut().unwrap().sort_by_key(|l| l.to_string());
+    assert_eq!(exports, serde_json::json!(["Away", "Home"]));
 }

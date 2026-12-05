@@ -176,36 +176,36 @@ impl PluginArgs {
     }
 }
 
-pub fn run(args: PluginArgs, store_path: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
+pub fn run(args: PluginArgs, vault_path: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
     let plugins = plugins::host()?;
     match args.command.unwrap_or(PluginCommand::List) {
         PluginCommand::List => {
-            let store = crate::diff_cmd::existing_store(store_path)?;
-            let listed: Vec<Listed> = plugins.manifests().map(|m| Listed::of(m, plugins, store.as_ref())).collect();
+            let vault = crate::diff_cmd::existing_vault(vault_path)?;
+            let listed: Vec<Listed> = plugins.manifests().map(|m| Listed::of(m, plugins, vault.as_ref())).collect();
             out.emit(&listed, |l| listing::list(l));
         }
         PluginCommand::Info { plugin } => {
-            let store = crate::diff_cmd::existing_store(store_path)?;
-            out.emit(&Described::of(&plugin, plugins, store.as_ref())?, listing::info);
+            let vault = crate::diff_cmd::existing_vault(vault_path)?;
+            out.emit(&Described::of(&plugin, plugins, vault.as_ref())?, listing::info);
         }
         PluginCommand::Settings { plugin, key, value, reset, secret } => {
             let change = listing::Change { value, reset, secret };
-            return listing::settings(plugins, plugin, key, change, store_path, out);
+            return listing::settings(plugins, plugin, key, change, vault_path, out);
         }
         PluginCommand::Access { plugin, default, take_away, give, scopes } => {
             let change = crate::account_cmd::access::Change { default, take_away, give, scopes };
-            return crate::account_cmd::access::access(&plugin, change, store_path, out);
+            return crate::account_cmd::access::access(&plugin, change, vault_path, out);
         }
         PluginCommand::Roles { role, analyzer, reset, none } => {
-            return listing::roles(role, analyzer, reset, none, store_path, out);
+            return listing::roles(role, analyzer, reset, none, vault_path, out);
         }
         PluginCommand::Checks { check, on, off, blocking, no_blocking, timeout, reset } => {
             let either = |yes: bool, no: bool| (yes || no).then_some(yes);
             let check_change = CheckChange { on: either(on, off), blocking: either(blocking, no_blocking), reset };
-            return checks::checks(plugins, checks::Change { check, check_change, timeout }, store_path, out);
+            return checks::checks(plugins, checks::Change { check, check_change, timeout }, vault_path, out);
         }
         PluginCommand::Providers { auto_pick, reset } => {
-            return listing::providers(plugins, auto_pick, reset, store_path, out);
+            return listing::providers(plugins, auto_pick, reset, vault_path, out);
         }
         PluginCommand::Check { manifest, program } => return dev::check(&manifest, program, out),
         PluginCommand::Serve { plugin } => plugins::serve(&plugin)?,

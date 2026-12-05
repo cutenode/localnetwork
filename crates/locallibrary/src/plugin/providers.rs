@@ -34,7 +34,7 @@ use crate::model::{Track, is_isrc};
 use crate::op::{Planned, Touched};
 use crate::progress::Ctx;
 use crate::query::TrackSelector;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// The host's setting saying when a candidate is picked for the user.
@@ -44,7 +44,7 @@ const AUTO_PICK_SETTING: &str = "providers.auto_pick";
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct Provide {
     pub kind: ProviderKind,
-    /// The library or drive whose tracks to find it for.
+    /// The export or drive whose tracks to find it for.
     pub drive: String,
     /// Which tracks [default: every one].
     #[serde(default)]
@@ -110,7 +110,7 @@ pub struct Found {
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct PlanProvided {
     pub kind: ProviderKind,
-    /// The library or drive whose tracks they're for.
+    /// The export or drive whose tracks they're for.
     pub drive: String,
     /// The candidates chosen, each for its track, as they were found.
     pub picks: Vec<Pick>,
@@ -166,19 +166,19 @@ fn said(m: &TrackMetadata) -> String {
 }
 
 /// The score a candidate alone at or above it is picked for the user with: the setting in
-/// `store`. None unless the user set one: a suggestion is never applied by itself.
-pub fn auto_pick(store: Option<&Store>) -> Option<f64> {
-    host_settings(store).get(AUTO_PICK_SETTING).and_then(Value::as_f64)
+/// `vault`. None unless the user set one: a suggestion is never applied by itself.
+pub fn auto_pick(vault: Option<&Vault>) -> Option<f64> {
+    host_settings(vault).get(AUTO_PICK_SETTING).and_then(Value::as_f64)
 }
 
 /// Picks a candidate alone scoring `score` or more for the user (more than 1: never), or with
 /// `None` picks none again. Answers the setting then.
-pub fn set_auto_pick(store: &Store, score: Option<f64>) -> Result<Option<f64>> {
+pub fn set_auto_pick(vault: &Vault, score: Option<f64>) -> Result<Option<f64>> {
     if let Some(s) = score.filter(|s| !(s.is_finite() && *s >= 0.0)) {
         return Err(Error::invalid(format!("a score is 0 to 1 (more than 1: never), not {s}")));
     }
-    set_host_setting(store, AUTO_PICK_SETTING, score.map(Value::from))?;
-    Ok(auto_pick(Some(store)))
+    set_host_setting(vault, AUTO_PICK_SETTING, score.map(Value::from))?;
+    Ok(auto_pick(Some(vault)))
 }
 
 /// Whether `t` lacks something a provider of `kind` finds: cover art, or a tag.
@@ -205,7 +205,7 @@ impl Plugins {
     /// `providers.auto_pick` setting or more picked. Tags that would change nothing on a track
     /// aren't offered, and a track left with nothing isn't asked about. A provider that fails is a
     /// warning: the others' are offered.
-    pub fn provide(&self, req: &Provide, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<Provided> {
+    pub fn provide(&self, req: &Provide, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<Provided> {
         let all = self.providers(Some(req.kind));
         let named = |(plugin, p): &(&str, &Provider)| format!("{plugin}.{}", p.name);
         let chosen: Vec<&(&str, &Provider)> =
@@ -238,12 +238,12 @@ impl Plugins {
                 tracks: tags.iter().map(|t| t.id).collect(),
                 ..Context::default()
             };
-            let (context, _, _given) = slot.context(context, store)?;
+            let (context, _, _given) = slot.context(context, vault)?;
             let ask =
                 ProvideCandidates { provider: provider.name.clone(), kind: req.kind, tracks: tags.clone(), context };
             let read =
                 |answer, scratch: &Scratch, _: &_| slot.candidates(provider, req.kind, &asked, answer, scratch, &held);
-            match slot.call_with(method::PROVIDE, &ask, store, ctx, &|_| {}, read) {
+            match slot.call_with(method::PROVIDE, &ask, vault, ctx, &|_| {}, read) {
                 Ok((candidates, images, said)) => {
                     warnings.extend(said.into_iter().map(|w| format!("{}: {w}", provider.title)));
                     held.images.extend(images);
@@ -255,7 +255,7 @@ impl Plugins {
                 Err(e) => warnings.push(format!("{}: {e}", provider.title)),
             }
         }
-        let threshold = auto_pick(store);
+        let threshold = auto_pick(vault);
         let offers = wanted.iter().filter_map(|t| {
             let mut candidates = held.found.remove(&t.id)?;
             // Best first, the providers' order kept between equals; the same found twice once.

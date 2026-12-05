@@ -13,7 +13,7 @@ use crate::mix::report::{self, Drive, PlayExtras, SavedReport, ShownFields};
 use crate::mix::{Identifier, MixReport};
 use crate::profile::ProfilePrefs;
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Result, fsutil};
 
 /// The drive whose library mixes are matched against: the one named, else the one a command
@@ -27,16 +27,16 @@ pub fn mix_drive(spec: Option<&str>) -> Result<Device> {
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct IndexMixLibrary {
-    /// Default: the only mounted rekordbox drive, or the newest drive of the one library plugged in.
+    /// Default: the only mounted rekordbox drive, or the newest drive of the one export plugged in.
     #[serde(default)]
     pub drive: Option<String>,
 }
 
 /// Fingerprint a drive's tracks ahead of identifying mixes (identifying does this on demand).
-/// Fingerprints are cached in the store, so each audio file is decoded once.
-pub fn mix_index(store: &Store, req: &IndexMixLibrary, ctx: &Ctx<'_>) -> Result<IndexReport> {
+/// Fingerprints are cached in the vault, so each audio file is decoded once.
+pub fn mix_index(vault: &Vault, req: &IndexMixLibrary, ctx: &Ctx<'_>) -> Result<IndexReport> {
     let device = mix_drive(req.drive.as_deref())?;
-    Ok(Identifier::new(&device, &Cache::in_store(store), &MixPrefs::load(store)?, ctx)?.report)
+    Ok(Identifier::new(&device, &Cache::in_vault(vault), &MixPrefs::load(vault)?, ctx)?.report)
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -63,7 +63,7 @@ pub struct IdentifyMixRequest {
     /// along without asking for every track's analysis.
     #[serde(default)]
     pub extras: bool,
-    /// Keep the report in the store's reports folder (`saved` is its id; see
+    /// Keep the report in the vault's reports folder (`saved` is its id; see
     /// [`mix_reports_list`]).
     #[serde(default)]
     pub save: bool,
@@ -93,7 +93,7 @@ pub struct IdentifiedMix {
     /// `plays` (asked for with `extras`; empty when the drive isn't mounted).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extras: Vec<PlayExtras>,
-    /// The id the report is kept under in the store's reports (`mix.reports.get`), when saved.
+    /// The id the report is kept under in the vault's reports (`mix.reports.get`), when saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved: Option<String>,
 }
@@ -126,14 +126,14 @@ pub struct ReportRef {
     pub extras: bool,
 }
 
-/// The reports kept in the store's reports folder, newest first.
-pub fn mix_reports_list(store_root: &Path) -> Result<Vec<SavedReport>> {
-    report::list(store_root)
+/// The reports kept in the vault's reports folder, newest first.
+pub fn mix_reports_list(vault_root: &Path) -> Result<Vec<SavedReport>> {
+    report::list(vault_root)
 }
 
-/// A report kept in the store's reports folder.
-pub fn mix_report_get(store_root: &Path, req: &ReportRef) -> Result<IdentifiedMix> {
-    let r = report::load(store_root, &req.id)?;
+/// A report kept in the vault's reports folder.
+pub fn mix_report_get(vault_root: &Path, req: &ReportRef) -> Result<IdentifiedMix> {
+    let r = report::load(vault_root, &req.id)?;
     let device = req.extras.then(|| report_drive(&r)).flatten();
     let library = device.as_ref().and_then(|d| d.library().ok());
     let drive = device.as_ref().zip(library.as_ref()).map(|(d, l)| Drive::new(d, l));
@@ -155,7 +155,7 @@ pub struct ReportHtml {
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct ReportPage {
     pub id: String,
-    /// `<id>.html` in the store's reports folder: open it in a browser or a webview.
+    /// `<id>.html` in the vault's reports folder: open it in a browser or a webview.
     pub path: PathBuf,
     pub bytes: u64,
     /// The page, when asked for with `inline`.
@@ -163,18 +163,18 @@ pub struct ReportPage {
     pub html: Option<String>,
 }
 
-/// Write a kept report's interactive page into the store's reports folder (again), with the
+/// Write a kept report's interactive page into the vault's reports folder (again), with the
 /// tracks' waveforms, cues, phrases, covers and the `fields` shown from the drive when it's
 /// mounted, the mix's audio linked relative to the page, and the tracks the profile hides
 /// unnamed.
-pub fn mix_report_html(store: &Store, req: &ReportHtml, fields: Option<ShownFields<'_>>) -> Result<ReportPage> {
-    let r = report::load(store.root(), &req.id)?;
+pub fn mix_report_html(vault: &Vault, req: &ReportHtml, fields: Option<ShownFields<'_>>) -> Result<ReportPage> {
+    let r = report::load(vault.root(), &req.id)?;
     let device = report_drive(&r);
     let library = device.as_ref().and_then(|d| d.library().ok());
     let drive = device.as_ref().zip(library.as_ref()).map(|(d, l)| Drive { fields, ..Drive::new(d, l) });
-    let path = report::reports_dir(store.root()).join(format!("{}.html", req.id));
+    let path = report::reports_dir(vault.root()).join(format!("{}.html", req.id));
     let audio = report::playable_audio(&r.mix.path).filter(|a| a.is_file());
-    let page = report::page(&r, drive, audio.as_deref(), &path, &ProfilePrefs::load(store)?, false);
+    let page = report::page(&r, drive, audio.as_deref(), &path, &ProfilePrefs::load(vault)?, false);
     fsutil::write_atomic(&path, page.as_bytes())?;
     Ok(ReportPage { id: req.id.clone(), path, bytes: page.len() as u64, html: req.inline.then_some(page) })
 }

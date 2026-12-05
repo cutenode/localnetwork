@@ -1,12 +1,12 @@
-//! Drives and libraries: finding what's mounted, reading a drive, and showing what's read.
+//! Drives and exports: finding what's mounted, reading a drive, and showing what's read.
 
 use std::path::{Path, PathBuf};
 use std::sync::PoisonError;
 use std::time::{Duration, Instant, SystemTime};
 
-use locallibrary::store::{LibraryRecord, SnapshotInfo};
 use locallibrary::tags::TagsByTrack;
-use locallibrary::{Ctx, Device, Store, paths};
+use locallibrary::vault::{ExportRecord, SnapshotInfo};
+use locallibrary::{Ctx, Device, Vault, paths};
 use locallibrary::{api, collection_export};
 use loclib_rekordbox_db::masterdb::{self, CloudFolders};
 use ratatui::widgets::TableState;
@@ -16,8 +16,8 @@ use crate::tui::keymap::{self, Act, Scope};
 
 use super::*;
 
-/// Every library in the store with its snapshots, newest first.
-pub type History = Vec<(LibraryRecord, Vec<SnapshotInfo>)>;
+/// Every export in the vault with its snapshots, newest first.
+pub type History = Vec<(ExportRecord, Vec<SnapshotInfo>)>;
 
 /// rekordbox exported over edits made to the open drive: replaying them is offered (`y`).
 pub struct ReplayOffer {
@@ -125,13 +125,13 @@ impl App {
             return;
         }
         self.status_loading = true;
-        let root = self.store_root.clone();
+        let root = self.vault_root.clone();
         // Saving a snapshot is in the drive's actions menu.
         let menu = keymap::key_name(&[Scope::Drives, Scope::Global], Act::DriveActions)
             .map_or_else(String::new, |k| format!(" ({k})"));
         let job = move || {
-            let r = Store::open(&root)
-                .map_err(|_| format!("no store yet: saving a snapshot of a drive{menu} makes one"))
+            let r = Vault::open(&root)
+                .map_err(|_| format!("no vault yet: saving a snapshot of a drive{menu} makes one"))
                 .and_then(|s| {
                     let req = api::FleetRequest::default();
                     api::fleet_status(Some(&s), &req, &Ctx::silent()).map_err(|e| e.to_string())
@@ -142,15 +142,15 @@ impl App {
     }
 
     pub(super) fn refresh_history(&mut self) {
-        let root = self.store_root.clone();
+        let root = self.vault_root.clone();
         let job = move || {
             let r = (|| -> Result<_, String> {
-                let store = Store::open(&root)
-                    .map_err(|_| "no store yet: `locallibrary pull <drive>` creates one".to_string())?;
+                let vault = Vault::open(&root)
+                    .map_err(|_| "no vault yet: `locallibrary pull <drive>` creates one".to_string())?;
                 let mut out = Vec::new();
-                for lib in store.libraries().map_err(|e| e.to_string())? {
-                    let req = api::HistoryRequest { library: lib.name.clone(), limit: Some(200) };
-                    let snaps = api::history(&store, &req).map_err(|e| e.to_string())?;
+                for lib in vault.exports().map_err(|e| e.to_string())? {
+                    let req = api::HistoryRequest { export: lib.name.clone(), limit: Some(200) };
+                    let snaps = api::history(&vault, &req).map_err(|e| e.to_string())?;
                     out.push((lib, snaps));
                 }
                 Ok(out)
@@ -160,7 +160,7 @@ impl App {
         self.spawn_or(job, |e| Msg::History(Err(e)));
     }
 
-    /// Read a drive's library in the background. Reading the open drive again keeps the view.
+    /// Read a drive's export in the background. Reading the open drive again keeps the view.
     /// Opening one drive and then another shows the other, even if the first takes longer.
     pub(in crate::tui) fn load_library(&mut self, root: PathBuf) {
         if root == collection_root() && self.collection_db.is_some() {
@@ -219,12 +219,12 @@ impl App {
         let load = self.load;
         let root = collection_root();
         let failed = root.clone();
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         let job = move || {
             let read = || -> Result<Box<Loaded>, locallibrary::Error> {
                 let mut c = masterdb::open(&db, &masterdb::resolve_key(None))?;
                 // Cue edits waiting to be written show as if they were.
-                super::collection_writes::with_waiting(&mut c, &store_root);
+                super::collection_writes::with_waiting(&mut c, &vault_root);
                 let library = c.library_from_root(&CloudFolders::this_computer());
                 let tags = TagsByTrack::from_collection(&c.tags, &library);
                 let mut l = Loaded::prepare(Device::open(&root)?, library);
@@ -332,11 +332,11 @@ impl App {
     /// left it.
     pub(super) fn install(&mut self, root: PathBuf, mut new: Loaded) {
         let keep = self.loaded.as_ref().filter(|l| l.root() == new.root()).map(|l| self.view_keep(l));
-        // The store's sets go with every drive: the ones read last stand in until they're read
+        // The vault's sets go with every drive: the ones read last stand in until they're read
         // again, so a set shown doesn't empty meanwhile.
         new.sets = self.loaded.as_mut().and_then(|l| l.sets.take());
-        new.collabs = browse::Collabs::load(&self.store_root);
-        self.keep_crate_pick(|list| list.refresh(new.root(), &new.library));
+        new.collabs = browse::Collabs::load(&self.vault_root);
+        self.keep_queue_pick(|list| list.refresh(new.root(), &new.library));
         self.queue_changed();
         self.loaded = Some(new);
         self.first_open();

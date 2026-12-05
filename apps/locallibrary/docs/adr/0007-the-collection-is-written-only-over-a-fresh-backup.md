@@ -6,7 +6,7 @@ than only on a drive exported from it. These rules hold for every write:
 
 - **Only while rekordbox and its agent are both closed.** While rekordbox or `rekordboxAgent`
   runs, the collection stays read-only, as it is now: edits made meanwhile are staged in the
-  store and shown on top of the collection as read, and applied together once both have quit.
+  vault and shown on top of the collection as read, and applied together once both have quit.
   The agent counts as open: it holds the database open and writes `agentRegistry` (sign-in
   refreshes, notification fetches), and it has outlived rekordbox by days. If its WAL were applied
   to the file we swap in, that file would be damaged.
@@ -30,7 +30,7 @@ The write itself works like a drive's: the change is made to a decrypted copy, t
 encrypted again, and swapped in as one rename, only if rekordbox and its agent are still closed and
 `master.db` and its WAL are still as they were when the backup was made. All of a write's changes
 go in one transaction on the copy, so rekordbox never sees half of one. Backups are kept in the
-store, the latest several of them.
+vault, the latest several of them.
 
 **Undo moves forward.** Each staged edit keeps what it replaced, so one edit can be undone after
 others, and undoing writes the old values back as a new change, with new stamps, as any other edit

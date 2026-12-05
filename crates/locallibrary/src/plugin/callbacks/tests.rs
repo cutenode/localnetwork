@@ -52,7 +52,7 @@ fn each_read_needs_its_capability() {
         ("art.get", "artwork:read"),
         ("drive.info", "drive:info"),
         ("doctor", "health:read"),
-        ("store.info", "store:read"),
+        ("vault.info", "vault:read"),
         ("settings.profile", "settings:read"),
         ("plays.stats", "plays:read"),
         ("sets.list", "sets:read"),
@@ -155,14 +155,14 @@ fn rekordbox_locations_come_as_they_are() {
 
 #[test]
 fn reads_come_in_pages_of_a_bounded_size() {
-    let m = allowed(&["library:read", "analysis:read", "artwork:read", "store:read", "plays:read"]);
+    let m = allowed(&["library:read", "analysis:read", "artwork:read", "vault:read", "plays:read"]);
     let limit = |method: &str, params: Value| check(&m, method, params).unwrap()["limit"].clone();
     assert_eq!(limit("tracks.query", json!({ "drive": "USB" })), 500);
     assert_eq!(limit("tracks.query", json!({ "drive": "USB", "limit": 20 })), 20);
-    assert_eq!(limit("drive.library", json!({ "drive": "USB", "limit": 100_000 })), 500);
-    assert_eq!(limit("drive.library", json!({ "drive": "USB", "limit": "all" })), 500);
+    assert_eq!(limit("drive.contents", json!({ "drive": "USB", "limit": 100_000 })), 500);
+    assert_eq!(limit("drive.contents", json!({ "drive": "USB", "limit": "all" })), 500);
     assert_eq!(limit("track.matches", json!({ "drive": "USB", "track": 1 })), 500);
-    assert_eq!(limit("store.history", json!({ "library": "Main" })), 500);
+    assert_eq!(limit("vault.history", json!({ "export": "Main" })), 500);
     assert_eq!(limit("plays.stats", json!({ "source": "USB", "limit": 3 })), 3);
     assert_eq!(limit("playlists.tree", json!({ "drive": "USB" })), Value::Null, "only paged reads");
 
@@ -190,7 +190,7 @@ fn errors_reach_plugins_without_paths_or_actions() {
         ("/Users/al", "~"),
         ("C:\\Users\\John Smith", "~"),
         ("C:/Users/John Smith", "~"),
-        ("/var/store", "<store>"),
+        ("/var/vault", "<vault>"),
     ]
     .into_iter()
     .map(|(r, s)| (r.to_string(), s.to_string()))
@@ -207,9 +207,9 @@ fn errors_reach_plugins_without_paths_or_actions() {
     assert_eq!(data, json!({ "kind": "io", "fields": fields }), "and no actions");
 
     let message =
-        r"C:\Users\John Smith\x and key=/Users/al/y, file:///C:/Users/John Smith/z; /Users/alex and /var/store";
+        r"C:\Users\John Smith\x and key=/Users/al/y, file:///C:/Users/John Smith/z; /Users/alex and /var/vault";
     let e = for_plugin(RpcFailure::from(Error::Conflict(message.into()).because(Reason::Diverged)), &roots);
-    assert_eq!(e.message, r"~\x and key=~/y, file:///~/z; /Users/alex and <store>");
+    assert_eq!(e.message, r"~\x and key=~/y, file:///~/z; /Users/alex and <vault>");
     assert_eq!(e.data.unwrap().reason.as_deref(), Some("diverged"));
 }
 
@@ -232,11 +232,11 @@ type Read = (&'static str, &'static str, bool, &'static [(&'static str, Param)])
 type Made = Result<Option<Value>, (&'static str, String)>;
 
 /// Every read a plugin may call, as the plugin host's spec has it: the capability it needs,
-/// whether it reads a drive's library (and so takes `drive` and `combined`), and its other params.
+/// whether it reads a drive's export (and so takes `drive` and `combined`), and its other params.
 const SPEC: &[Read] = {
     use Param::*;
     &[
-        ("drive.library", "library:read", true, &[("offset", Plain), ("limit", Limit(500))]),
+        ("drive.contents", "library:read", true, &[("offset", Plain), ("limit", Limit(500))]),
         ("playlists.tree", "library:read", true, &[]),
         ("tracks.get", "library:read", true, &[("ids", AtMost(1000))]),
         (
@@ -275,12 +275,12 @@ const SPEC: &[Read] = {
         ),
         ("check", "health:read", false, &[("drives", Drives), ("players", Plain), ("audio", Plain)]),
         ("drive.verify", "health:read", false, &[("drive", Drive), ("snapshot", Plain)]),
-        ("store.info", "store:read", false, &[]),
-        ("store.copies", "store:read", false, &[]),
-        ("library.list", "store:read", false, &[]),
-        ("smart.list", "store:read", false, &[]),
-        ("store.history", "store:read", false, &[("library", Plain), ("limit", Limit(500))]),
-        ("snapshot.library", "store:read", false, &[("snapshot", Plain), ("offset", Plain), ("limit", Limit(500))]),
+        ("vault.info", "vault:read", false, &[]),
+        ("vault.copies", "vault:read", false, &[]),
+        ("export.list", "vault:read", false, &[]),
+        ("smart.list", "vault:read", false, &[]),
+        ("vault.history", "vault:read", false, &[("export", Plain), ("limit", Limit(500))]),
+        ("snapshot.contents", "vault:read", false, &[("snapshot", Plain), ("offset", Plain), ("limit", Limit(500))]),
         ("settings.schema", "settings:read", false, &[]),
         ("settings.profile", "settings:read", false, &[]),
         ("players.models", "settings:read", false, &[]),
@@ -342,7 +342,7 @@ const REFUSED: &[&str] = &[
     "session_file",
 ];
 
-/// The params a read takes, as the spec lists them: a library's first.
+/// The params a read takes, as the spec lists them: an export's first.
 fn takes(library: bool, others: &[(&'static str, Param)]) -> Vec<(&'static str, Param)> {
     let library = if library { &[("drive", Param::Drive), ("combined", Param::Plain)][..] } else { &[] };
     library.iter().chain(others).copied().collect()
@@ -383,7 +383,7 @@ fn given(tc: &TestCase, param: Option<Param>) -> Value {
             tc.draw(gs::sampled_from(vec![json!(n), json!(most), json!(u64::MAX), json!("all"), json!(-1), json!(2.5)]))
         }
         Some(Param::Scratch) => tc.draw(gs::sampled_from(vec![
-            json!("/store/plugins/p/scratch/1/master.db"),
+            json!("/vault/plugins/p/scratch/1/master.db"),
             json!("master.db"),
             Value::Null,
             json!(4),
@@ -597,11 +597,11 @@ fn prop_only_the_tables_reads_and_params_get_through(tc: TestCase) {
     assert_eq!(result.is_err(), unlisted, "{method} {params:?}: {result:?}");
 }
 
-/// Roots here as [`known_roots`] has them, longest first: a store below the home folder, both
+/// Roots here as [`known_roots`] has them, longest first: a vault below the home folder, both
 /// spellings of a Windows home, a drive with a space in its name and a temporary folder resolved.
 fn roots() -> Vec<(String, String)> {
     let mut roots: Vec<(String, String)> = [
-        ("/Users/al/Library/Application Support/locallibrary", "<store>"),
+        ("/Users/al/Library/Application Support/locallibrary", "<vault>"),
         ("C:\\Users\\John Smith", "~"),
         ("C:/Users/John Smith", "~"),
         ("/Volumes/NO NAME", "NO NAME"),
@@ -811,17 +811,17 @@ fn prop_a_plugin_has_at_most_its_quota_of_calls_under_way(tc: TestCase) {
     answering.join().unwrap();
 }
 
-/// For any read's answer naming places on this computer (a store's copies, the store, a set's
+/// For any read's answer naming places on this computer (a vault's copies, the vault, a set's
 /// recording, a mix's, rekordbox's collection), what a plugin gets has none of them, and the
 /// rest as it was.
 #[hegel::test(test_cases = 50)]
 fn prop_a_reads_answer_names_no_place_here(tc: TestCase) {
     let method =
-        tc.draw(gs::sampled_from(vec!["store.copies", "store.info", "collection.info", "sets.get", "mix.reports.get"]));
+        tc.draw(gs::sampled_from(vec!["vault.copies", "vault.info", "collection.info", "sets.get", "mix.reports.get"]));
     let n: String = tc.draw(gs::from_regex("[a-z]{1,6}").fullmatch(true));
     let (answer, expected) = match method {
-        "store.copies" => (json!([{ "path": "/nas/copy", "from": "/store", "name": n }]), json!([{ "name": n }])),
-        "store.info" => (
+        "vault.copies" => (json!([{ "path": "/nas/copy", "from": "/vault", "name": n }]), json!([{ "name": n }])),
+        "vault.info" => (
             json!({ "copy_of": { "path": "/a", "from": "/b", "name": n }, "x": { "path": "kept" } }),
             json!({ "copy_of": { "name": n }, "x": { "path": "kept" } }),
         ),

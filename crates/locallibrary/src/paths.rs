@@ -24,7 +24,7 @@ pub const EXPORT_EXT_PDB: &str = "PIONEER/rekordbox/exportExt.pdb";
 /// OPUS-QUAD, XDJ-AZ and other newer players read (SQLCipher, see [`crate::onelibrary`]).
 pub const LIBRARY_PLUS_DB: &str = "PIONEER/rekordbox/exportLibrary.db";
 /// SQLite's write-ahead log for [`LIBRARY_PLUS_DB`]. rekordbox leaves committed changes in it, so
-/// it belongs to the database: the two are only ever copied, backed up and replaced together.
+/// it belongs to the database: the two are only ever copied, kept in undo copies and replaced together.
 pub const LIBRARY_PLUS_WAL: &str = "PIONEER/rekordbox/exportLibrary.db-wal";
 /// SQLite's shared-memory index of the WAL, rebuilt by whoever opens the database next.
 pub const LIBRARY_PLUS_SHM: &str = "PIONEER/rekordbox/exportLibrary.db-shm";
@@ -137,7 +137,7 @@ pub enum FileClass {
     Transient,
     /// `PIONEER/extracted/**`: per-drive data rekordbox writes when it first sets a drive up
     /// (`gcred.dat`, which looks like an account credential). Never copied between drives or into
-    /// the store, never deleted.
+    /// the vault, never deleted.
     Private,
     /// What players keep for themselves on a drive (`PIONEER/LOG`, `CDJ`, `MPJ` and `TRASHBOX`,
     /// and the track filter `PIONEER/rekordbox/RBFLTR.DAT`) and rekordbox's records of the

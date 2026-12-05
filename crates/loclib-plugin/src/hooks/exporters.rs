@@ -1,4 +1,4 @@
-//! Feature `exporters`: a drive's library, a set or a mix written in another program's format, on
+//! Feature `exporters`: a drive's export, a set or a mix written in another program's format, on
 //! this computer.
 
 use std::path::PathBuf;
@@ -42,7 +42,7 @@ pub struct WriteExport {
     pub context: Context,
 }
 
-/// What to export, as the exporter's `source` says: a drive's library, a set or a mix. A drive's
+/// What to export, as the exporter's `source` says: a drive's export, a set or a mix. A drive's
 /// export always reads its whole library as locallibrary combines it (`export.pdb` with
 /// `exportExt.pdb`, or OneLibrary); `playlists` and `history` only narrow which lists go in, and
 /// with neither, every list does. A set's or a mix's names the drive its tracks are on, when
@@ -130,7 +130,7 @@ pub struct Exporter {
     /// A JSON Schema for its options (an object).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<Value>,
-    /// What it writes out [default: a drive's library]: one source (`"set"`), or a list of them
+    /// What it writes out [default: a drive's export]: one source (`"set"`), or a list of them
     /// (`["drive", "set", "mix"]`) for an exporter that writes each out the same way.
     #[serde(default, skip_serializing_if = "ExportSources::is_default")]
     pub source: ExportSources,
@@ -177,7 +177,7 @@ impl ExportSources {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ExportFrom {
-    /// A drive's library.
+    /// A drive's export.
     #[default]
     Drive,
     /// A set the DJ declared (`locallibrary sets`).

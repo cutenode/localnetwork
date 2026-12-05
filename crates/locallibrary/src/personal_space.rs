@@ -17,8 +17,8 @@
 //! comment, by track identity). [`share`] copies a set
 //! into the DJ's project's backstage for their managers, outside the personal space.
 
+pub mod exports;
 pub mod history;
-pub mod libraries;
 pub mod merge;
 pub mod playlists;
 pub mod preferences;
@@ -39,7 +39,7 @@ use crate::atmosphere::personal_space::{self as remote, Host, Write};
 use crate::atmosphere::{self, lexicon};
 use crate::flags;
 use crate::plugin;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, fsutil};
 use merge::Merged;
 
@@ -109,23 +109,23 @@ impl Kind {
     }
 
     /// What the vault keeps of this kind, each record's content by its key.
-    fn here(self, store: &Store, saved: &mut Saved) -> Result<IndexMap<String, Value>> {
+    fn here(self, vault: &Vault, saved: &mut Saved) -> Result<IndexMap<String, Value>> {
         match self {
-            Kind::Sets => sets::here(store),
-            Kind::Settings => preferences::here(store, saved),
-            Kind::History => history::here(store, saved),
-            Kind::Playlists => playlists::here(store, saved),
-            Kind::Prep => prep::here(store, saved),
+            Kind::Sets => sets::here(vault),
+            Kind::Settings => preferences::here(vault, saved),
+            Kind::History => history::here(vault, saved),
+            Kind::Playlists => playlists::here(vault, saved),
+            Kind::Prep => prep::here(vault, saved),
         }
     }
 
     /// Keeps `changes` (by record key, `None` to remove it) in the vault.
-    fn keep(self, store: &Store, saved: &mut Saved, changes: &IndexMap<String, Option<Value>>) -> Result<()> {
+    fn keep(self, vault: &Vault, saved: &mut Saved, changes: &IndexMap<String, Option<Value>>) -> Result<()> {
         match self {
-            Kind::Sets => sets::keep(store, changes),
-            Kind::Settings => preferences::keep(store, saved, changes),
-            Kind::History => history::keep(store, changes),
-            Kind::Playlists => playlists::keep(store, changes),
+            Kind::Sets => sets::keep(vault, changes),
+            Kind::Settings => preferences::keep(vault, saved, changes),
+            Kind::History => history::keep(vault, changes),
+            Kind::Playlists => playlists::keep(vault, changes),
             // A copy: nothing on this computer changes.
             Kind::Prep => Ok(()),
         }
@@ -174,7 +174,7 @@ pub struct Saved {
     /// plugin once it says what they are.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub waiting_plugins: plugin::ByPlugin,
-    /// By record type, each library's latest snapshot when it was last read for the space: while
+    /// By record type, each export's latest snapshot when it was last read for the space: while
     /// it's the same, the space's copy stands (see [`playlists`] and [`prep`]).
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub heads: IndexMap<String, IndexMap<uuid::Uuid, crate::hash::Hash>>,
@@ -186,19 +186,19 @@ pub struct Saved {
 /// What a sync works out once for every kind, and what it couldn't read here.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Run {
-    /// Each library's tracks' identity keys, by the library's id ([`libraries`]).
-    keys: rustc_hash::FxHashMap<uuid::Uuid, std::sync::Arc<libraries::Keys>>,
+    /// Each library's tracks' identity keys, by the export's id ([`exports`]).
+    keys: rustc_hash::FxHashMap<uuid::Uuid, std::sync::Arc<exports::Keys>>,
     /// What this computer couldn't read for the space, the space's copy standing for it.
     left_out: Vec<String>,
 }
 
 impl Saved {
-    pub fn load(store: &Store) -> Result<Saved> {
-        Ok(fsutil::read_json_opt(&store.root().join(FILE))?.unwrap_or_default())
+    pub fn load(vault: &Vault) -> Result<Saved> {
+        Ok(fsutil::read_json_opt(&vault.root().join(FILE))?.unwrap_or_default())
     }
 
-    fn save(&self, store: &Store) -> Result<()> {
-        fsutil::write_json_atomic(&store.root().join(FILE), self)
+    fn save(&self, vault: &Vault) -> Result<()> {
+        fsutil::write_json_atomic(&vault.root().join(FILE), self)
     }
 
     /// Whether `kind` goes to the space.
@@ -209,8 +209,8 @@ impl Saved {
 
 /// Turns the personal space on or off (`kinds` empty), or one kind at a time. Turning a kind on
 /// turns the personal space on too.
-pub fn turn(store: &Store, on: bool, kinds: &[Kind]) -> Result<Saved> {
-    let mut saved = Saved::load(store)?;
+pub fn turn(vault: &Vault, on: bool, kinds: &[Kind]) -> Result<Saved> {
+    let mut saved = Saved::load(vault)?;
     match (kinds.is_empty(), on) {
         (true, _) => saved.on = on,
         (false, true) => {
@@ -221,7 +221,7 @@ pub fn turn(store: &Store, on: bool, kinds: &[Kind]) -> Result<Saved> {
         }
         (false, false) => saved.off.extend(kinds),
     }
-    saved.save(store)?;
+    saved.save(vault)?;
     Ok(saved)
 }
 
@@ -274,7 +274,7 @@ pub struct SyncReport {
     pub conflicts: Vec<Conflict>,
     /// Records in the space this version can't read, left as they are: `kind/key: why`.
     pub unreadable: Vec<String>,
-    /// What this computer couldn't read for the space (a library's snapshot missing an object
+    /// What this computer couldn't read for the space (an export's snapshot missing an object
     /// from the vault, say), so the space's copy stands until a sync can: `what of library: why`.
     pub left_out: Vec<String>,
 }
@@ -282,11 +282,11 @@ pub struct SyncReport {
 /// Syncs every kind the DJ keeps in the personal space (see the module's docs), keeping `prefer`'s
 /// side of a record both changed. Refused without the release flag or an account; without the DJ's
 /// say-so or a data server with spaces, it does nothing and says why.
-pub fn sync(store: &Store, prefer: Option<Side>) -> Result<SyncReport> {
-    let root = store.root();
+pub fn sync(vault: &Vault, prefer: Option<Side>) -> Result<SyncReport> {
+    let root = vault.root();
     let skipped = |why| Ok(SyncReport { skipped: Some(why), ..SyncReport::default() });
     flags::require(root, flags::keys::ATMOSPHERE_PERSONAL_SPACE, "your personal space")?;
-    let mut saved = Saved::load(store)?;
+    let mut saved = Saved::load(vault)?;
     if !saved.on {
         return skipped(Skipped::Off);
     }
@@ -302,16 +302,16 @@ pub fn sync(store: &Store, prefer: Option<Side>) -> Result<SyncReport> {
     let mut report = SyncReport::default();
     let kinds: Vec<Kind> = Kind::ALL.into_iter().filter(|k| saved.keeps(*k)).collect();
     for kind in kinds {
-        sync_kind(store, &account.did, kind, prefer, &mut saved, &mut report)?;
+        sync_kind(vault, &account.did, kind, prefer, &mut saved, &mut report)?;
     }
     report.left_out = std::mem::take(&mut saved.run.left_out);
     saved.synced_at = Some(Utc::now());
-    saved.save(store)?;
+    saved.save(vault)?;
     Ok(report)
 }
 
 fn sync_kind(
-    store: &Store,
+    vault: &Vault,
     did: &str,
     kind: Kind,
     prefer: Option<Side>,
@@ -319,8 +319,8 @@ fn sync_kind(
     report: &mut SyncReport,
 ) -> Result<()> {
     let collection = kind.collection();
-    let here = kind.here(store, saved)?;
-    let records = remote::list(store.root(), did, collection)?;
+    let here = kind.here(vault, saved)?;
+    let records = remote::list(vault.root(), did, collection)?;
     let mut there = IndexMap::new();
     for (key, record) in &records {
         match kind.content(key, record) {
@@ -366,8 +366,8 @@ fn sync_kind(
         }
     }
     // The space first: if that fails, this computer is as it was, and the next sync tries again.
-    remote::apply(store.root(), did, &writes)?;
-    kind.keep(store, saved, &kept)?;
+    remote::apply(vault.root(), did, &writes)?;
+    kind.keep(vault, saved, &kept)?;
     saved.synced.insert(collection.to_string(), agreed);
     Ok(())
 }

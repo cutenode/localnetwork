@@ -2,7 +2,7 @@
 // ttyd and headless Chrome, from locallibrary-tape.ts), wide and phone-sized, on fixture drives
 // with synthetic audio (each on a disk image mounted as a USB stick, sticks.ts), the HTML report of
 // a set recorded from them, and rekordbox's analysis of a demo track for the website's waveform.
-// Nothing it runs sees the machine's drives or store, and nothing plays aloud.
+// Nothing it runs sees the machine's drives or vault, and nothing plays aloud.
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -125,11 +125,11 @@ async function report(browser: Browser, html: string): Promise<Capture[]> {
 	return captures;
 }
 
-/** Everything there is to capture, made on the drives mounted in `volumes`, with the store and the rest in WORK. */
+/** Everything there is to capture, made on the drives mounted in `volumes`, with the vault and the rest in WORK. */
 async function record(browser: Browser, bin: string, volumes: string, signal: AbortSignal): Promise<Capture[]> {
 	const env = {
 		LOCALLIBRARY_VOLUMES: volumes,
-		LOCALLIBRARY_STORE: join(WORK, 'store'),
+		LOCALLIBRARY_VAULT: join(WORK, 'vault'),
 		LOCALLIBRARY_AUDIO: 'silent',
 		LOCALLIBRARY_REDUCED_MOTION: '1',
 		COLORTERM: 'truecolor',
@@ -153,7 +153,7 @@ async function record(browser: Browser, bin: string, volumes: string, signal: Ab
 	if (!track) throw new Error(`DEMO has no ${DEMO_TRACK}`);
 	const demoTrack = await analysis(bin, env, demo, track, signal);
 	await locallibrary('mix', '--drive', dj, '--html', join(WORK, 'set.html'), set);
-	// Snapshots in the store, for the Snapshots view and the Drives view's store status: DJ's as
+	// Snapshots in the vault, for the Snapshots view and the Drives view's vault status: DJ's as
 	// exported, and again once a track is upgraded to a file `check` finds the players can't load.
 	await locallibrary('pull', dj, '-m', "Friday's export");
 	const hiResTrack = djTracks.find((t) => t.title === HI_RES_TRACK);

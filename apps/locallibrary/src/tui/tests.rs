@@ -78,7 +78,7 @@ fn stderr_goes_to_the_messages_while_the_player_runs() {
 fn signals_quit_the_running_player() {
     assert!(!signal(), "not running yet");
     let dir = tempfile::tempdir().unwrap();
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     SIGNAL.store(RUNNING, Ordering::Relaxed);
     on_signal(&mut app);
     assert!(!app.quit);
@@ -95,7 +95,7 @@ fn signals_quit_the_running_player() {
 fn prop_signals_go_to_the_player_only_while_it_runs(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let dir = tempfile::tempdir().unwrap();
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     SIGNAL.store(IDLE, Ordering::Relaxed);
     let (mut running, mut pending) = (false, false);
     for _ in 0..tc.draw(gs::integers::<usize>().max_value(12)) {

@@ -32,8 +32,8 @@ fn classifies_files() {
     assert_eq!(classify("Music/b.mp3", "b.mp3", &referenced), SpaceKind::LooseAudio);
     assert_eq!(classify("Contents/._x.mp3", "._x.mp3", &referenced), SpaceKind::OsClutter);
     assert_eq!(
-        classify(".locallibrary/backups/1/export.pdb", "export.pdb", &referenced),
-        SpaceKind::LocallibraryBackups
+        classify(".locallibrary/undo-copies/1/export.pdb", "export.pdb", &referenced),
+        SpaceKind::LocallibraryUndoCopies
     );
     assert_eq!(classify("PIONEER/rekordbox/export.pdb", "export.pdb", &referenced), SpaceKind::Databases);
     assert_eq!(classify("PIONEER/MYSETTING.DAT", "MYSETTING.DAT", &referenced), SpaceKind::Settings);
@@ -61,7 +61,7 @@ fn system_folders_are_measured_whole() {
         std::fs::write(p, vec![0u8; len]).unwrap();
     };
     put("System Volume Information/IndexerVolumeGuid", 76);
-    put(".Spotlight-V100/Store-V2/store.db", 4096);
+    put(".Spotlight-V100/Vault-V2/vault.db", 4096);
     put("Music/.fseventsd/fseventsd-uuid", 36);
     put("PIONEER/Artwork/00001/a1.jpg", 900);
     put("notes.txt", 24);

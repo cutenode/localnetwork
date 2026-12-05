@@ -19,24 +19,24 @@ impl Reads for NoReads {
     }
 }
 
-/// A host for one plugin naming `key` as its `which` (`flag` or `kill_switch`), and a store.
-fn host(which: &str, key: &str) -> (Plugins, tempfile::TempDir, Store) {
+/// A host for one plugin naming `key` as its `which` (`flag` or `kill_switch`), and a vault.
+fn host(which: &str, key: &str) -> (Plugins, tempfile::TempDir, Vault) {
     let manifest = json!({ "id": "held", "name": "Held", "version": "0.1.0", "protocol": "^0.3", which: key });
     let launch = Launch { program: "nothing".into(), args: Vec::new(), env_remove: Vec::new() };
     let spec = PluginSpec::built_in(&manifest.to_string(), launch).unwrap();
     let plugins = Plugins::new(vec![spec], Arc::new(NoReads), Options::default()).unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
-    (plugins, dir, store)
+    let vault = Vault::open_or_init(dir.path()).unwrap();
+    (plugins, dir, vault)
 }
 
-/// The website's answer in `store`, given at `at`: `key` on for everyone, or off.
+/// The website's answer in `vault`, given at `at`: `key` on for everyone, or off.
 #[cfg(feature = "account")]
-fn answered(store: &Store, key: &str, on: bool, at: DateTime<Utc>) {
+fn answered(vault: &Vault, key: &str, on: bool, at: DateTime<Utc>) {
     let flags =
         json!([{ "key": key, "enabled": true, "signedOut": on, "everyone": on, "percentage": 0, "targeted": false }]);
     let cache = json!({ "did": null, "fetched_at": at, "last_attempt_at": at, "flags": flags });
-    std::fs::write(store.root().join(flags::CACHE_FILE), cache.to_string()).unwrap();
+    std::fs::write(vault.root().join(flags::CACHE_FILE), cache.to_string()).unwrap();
 }
 
 /// A plugin's flags are asked when a command first reaches it, and that answer stands until the
@@ -50,23 +50,23 @@ fn a_plugins_flags_are_asked_again_once_their_answer_is_due() {
     for (which, key, holding) in
         [("flag", keys::YOUTUBE_DESTINATION, false), ("kill_switch", keys::PAUSE_MUSICBRAINZ_LOOKUPS, true)]
     {
-        let (plugins, _dir, store) = host(which, key);
+        let (plugins, _dir, vault) = host(which, key);
         let plugin = &plugins.slot("held").unwrap().plugin;
-        answered(&store, key, holding, t0);
-        let refused = plugin.held_back_at(Some(&store), t0).unwrap_err().detail();
+        answered(&vault, key, holding, t0);
+        let refused = plugin.held_back_at(Some(&vault), t0).unwrap_err().detail();
         assert_eq!((refused.reason, refused.fields.get("flag")), (Some(Reason::Unavailable), Some(&json!(key))));
         // The website changes its mind, and the next answer says so.
-        answered(&store, key, !holding, t0 + flags::FRESH);
+        answered(&vault, key, !holding, t0 + flags::FRESH);
         let kept = t0 + flags::FRESH - TimeDelta::seconds(1);
-        assert!(plugin.held_back_at(Some(&store), kept).is_err(), "{which}: asked again before it was due");
-        assert!(plugin.held_back_at(Some(&store), t0 + flags::FRESH).is_ok(), "{which}: never asked again");
+        assert!(plugin.held_back_at(Some(&vault), kept).is_err(), "{which}: asked again before it was due");
+        assert!(plugin.held_back_at(Some(&vault), t0 + flags::FRESH).is_ok(), "{which}: never asked again");
     }
 }
 
-/// Without a store every flag is off: a plugin naming a `flag` is left out, one naming only a kill
+/// Without a vault every flag is off: a plugin naming a `flag` is left out, one naming only a kill
 /// switch isn't, and neither answer is kept, as there's no cache to say when it's due.
 #[test]
-fn without_a_store_every_flag_is_off() {
+fn without_a_vault_every_flag_is_off() {
     let (plugins, _dir, _) = host("flag", keys::YOUTUBE_DESTINATION);
     let plugin = &plugins.slot("held").unwrap().plugin;
     assert!(plugin.held_back_at(None, Utc::now()).is_err());

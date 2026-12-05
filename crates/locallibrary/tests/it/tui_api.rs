@@ -1,4 +1,4 @@
-//! The plans and reads the terminal player added to the api: saving a drive in the store,
+//! The plans and reads the terminal player added to the api: saving a drive in the vault,
 //! ejecting, and My Tags by track.
 
 use crate::common;
@@ -7,44 +7,44 @@ use locallibrary::api::{self, DriveRef, EjectDrives, PullRequest};
 use locallibrary::compare::Relation;
 use locallibrary::op::AnyPlanned;
 use locallibrary::progress::Ctx;
-use locallibrary::{Device, Store, tags};
+use locallibrary::{Device, Vault, tags};
 
 #[test]
 fn a_pull_is_planned_then_made_and_then_has_nothing_to_do() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::demo_drive(dir.path(), "USB");
-    let store_root = dir.path().join("store");
+    let vault_root = dir.path().join("vault");
     let req = PullRequest { drive: root.display().to_string(), ..Default::default() };
 
-    // No store yet: planning makes none, and says the pull starts a library.
-    let plan = api::pull_plan(&store_root, &req, &Ctx::silent()).unwrap();
-    assert!(!store_root.exists(), "planning writes nothing");
-    assert!(plan.new_library && plan.relation.is_none() && !plan.noop);
+    // No vault yet: planning makes none, and says the pull starts an export.
+    let plan = api::pull_plan(&vault_root, &req, &Ctx::silent()).unwrap();
+    assert!(!vault_root.exists(), "planning writes nothing");
+    assert!(plan.new_export && plan.relation.is_none() && !plan.noop);
     assert_eq!(plan.operation, "pull");
-    assert!(plan.summary[0].contains("starting the library"), "{:?}", plan.summary);
+    assert!(plan.summary[0].contains("starting the export"), "{:?}", plan.summary);
     let any: Box<dyn AnyPlanned> = Box::new(plan);
     let report = any.apply_json(None, &Ctx::silent()).unwrap();
     assert_eq!(report["up_to_date"], false);
-    let store = Store::open(&store_root).unwrap();
-    assert_eq!(store.libraries().unwrap().len(), 1);
+    let vault = Vault::open(&vault_root).unwrap();
+    assert_eq!(vault.exports().unwrap().len(), 1);
 
     // Saved: the next plan has nothing to do.
-    let again = api::pull_plan(&store_root, &req, &Ctx::silent()).unwrap();
+    let again = api::pull_plan(&vault_root, &req, &Ctx::silent()).unwrap();
     assert_eq!(again.relation, Some(Relation::Identical));
-    assert!(again.noop && !again.new_library);
-    assert!(again.summary[0].contains("saved in the store already"), "{:?}", again.summary);
+    assert!(again.noop && !again.new_export);
+    assert!(again.summary[0].contains("saved in the vault already"), "{:?}", again.summary);
 
-    // A library the store doesn't know is refused, unless it's to be started.
-    let named = PullRequest { library: Some("Elsewhere".into()), ..req.clone() };
-    assert!(api::pull_plan(&store_root, &named, &Ctx::silent()).is_err());
-    let new = PullRequest { new_library: true, ..named };
-    assert!(api::pull_plan(&store_root, &new, &Ctx::silent()).unwrap().new_library);
+    // A library the vault doesn't know is refused, unless it's to be started.
+    let named = PullRequest { export: Some("Elsewhere".into()), ..req.clone() };
+    assert!(api::pull_plan(&vault_root, &named, &Ctx::silent()).is_err());
+    let new = PullRequest { new_export: true, ..named };
+    assert!(api::pull_plan(&vault_root, &new, &Ctx::silent()).unwrap().new_export);
 
     // Not a rekordbox drive.
     let blank = dir.path().join("BLANK");
     std::fs::create_dir_all(&blank).unwrap();
     let req = PullRequest { drive: blank.display().to_string(), ..Default::default() };
-    assert!(api::pull_plan(&store_root, &req, &Ctx::silent()).is_err());
+    assert!(api::pull_plan(&vault_root, &req, &Ctx::silent()).is_err());
 }
 
 /// A folder holding an export isn't a volume: there's nothing to eject (and the commands would
@@ -102,13 +102,13 @@ fn prop_the_disk_commands_pause_on_linux_and_windows(tc: hegel::TestCase) {
     use locallibrary::error::Reason;
     use locallibrary::flags::keys::PAUSE_EXPERIMENTAL_DISK_COMMANDS;
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let drive = common::demo_drive(dir.path(), "USB");
     let os = tc.draw(gs::sampled_from(vec!["linux", "windows", "macos"]));
     let paused = tc.draw(gs::booleans());
     let command = tc.draw(gs::sampled_from(vec!["format", "fsck", "rename"]));
     let on: &[&str] = if paused { &[PAUSE_EXPERIMENTAL_DISK_COMMANDS] } else { &[] };
-    locallibrary::testing::flags_answered(store.root(), on);
+    locallibrary::testing::flags_answered(vault.root(), on);
     let spec = drive.display().to_string();
     let rename = api::RenameDrive { drive: spec.clone(), name: "Club".into(), label: true };
     let planned = api::drive_rename_plan(&rename).unwrap();
@@ -118,11 +118,11 @@ fn prop_the_disk_commands_pause_on_linux_and_windows(tc: hegel::TestCase) {
     let e = match command {
         "format" => {
             let req = api::FormatApply { drive: spec, identity: "x".into(), options: Default::default() };
-            api::format_apply(store.root(), &req, &Ctx::silent()).map(drop)
+            api::format_apply(vault.root(), &req, &Ctx::silent()).map(drop)
         }
-        "fsck" => api::drive_fs_check(Some(&store), &api::FsCheckRequest { drive: spec, repair: true }).map(drop),
+        "fsck" => api::drive_fs_check(Some(&vault), &api::FsCheckRequest { drive: spec, repair: true }).map(drop),
         // The rename itself, past the check that the drive is as planned (it's gone).
-        _ => <api::RenamePlan as locallibrary::op::Operation>::apply(&planned, Some(&store), &Ctx::silent()).map(drop),
+        _ => <api::RenamePlan as locallibrary::op::Operation>::apply(&planned, Some(&vault), &Ctx::silent()).map(drop),
     }
     .unwrap_err();
     locallibrary::testing::os_on_this_thread(None);

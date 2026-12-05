@@ -168,7 +168,7 @@ fn prop_only_the_sign_ins_own_redirect_ends_the_wait(tc: TestCase) {
     request.respond(ok, &message);
     let page = answer_to(browser);
     let (head, body) = page.split_once("\r\n\r\n").unwrap();
-    assert!(head.starts_with("HTTP/1.1 200 OK") && head.contains("cache-control: no-store"), "{head}");
+    assert!(head.starts_with("HTTP/1.1 200 OK") && head.contains("cache-control: no-vault"), "{head}");
     assert!(head.contains(&format!("content-length: {}\r\n", body.len())), "{head}");
     let heading = if ok { "You're signed in to locallibrary" } else { "locallibrary couldn't sign you in" };
     assert!(body.contains(&format!("<h1>{}</h1>", escape(heading))), "{body}");

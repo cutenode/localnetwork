@@ -102,22 +102,22 @@ fn a_drive_is_compared_with_the_collection() {
 /// it, a playlist, or one it lacks) to a folder that's there, to a new one the export makes, or
 /// to one on a drive that isn't mounted: the last is refused and nothing made; a playlist the
 /// collection lacks is refused, taking the new folder away again; otherwise the plan says what
-/// it exports where, and applied (planned first, or in one go, with the store or without), the
+/// it exports where, and applied (planned first, or in one go, with the vault or without), the
 /// folder holds exactly the tracks planned.
 ///
 /// Opening the encrypted collection is slow, so the explicit cases take each branch once.
 #[hegel::test(test_cases = 3)]
-#[hegel::explicit_test_case(target = 1u8, playlists = vec!["Nowhere".to_string()], with_store = false, in_one_go = false)]
-#[hegel::explicit_test_case(target = 0u8, playlists = vec!["Shows/Friday".to_string()], with_store = true, in_one_go = true)]
-#[hegel::explicit_test_case(target = 1u8, playlists = Vec::<String>::new(), with_store = true, in_one_go = false)]
-#[hegel::explicit_test_case(target = 2u8, playlists = Vec::<String>::new(), with_store = false, in_one_go = false)]
+#[hegel::explicit_test_case(target = 1u8, playlists = vec!["Nowhere".to_string()], with_vault = false, in_one_go = false)]
+#[hegel::explicit_test_case(target = 0u8, playlists = vec!["Shows/Friday".to_string()], with_vault = true, in_one_go = true)]
+#[hegel::explicit_test_case(target = 1u8, playlists = Vec::<String>::new(), with_vault = true, in_one_go = false)]
+#[hegel::explicit_test_case(target = 2u8, playlists = Vec::<String>::new(), with_vault = false, in_one_go = false)]
 fn prop_the_collection_exports_to_a_folder_or_says_why_not(tc: hegel::TestCase) {
     use hegel::generators as gs;
     // 0: a folder that's there; 1: a new one; 2: one whose parent isn't there.
     let target = tc.draw(gs::integers::<u8>().max_value(2));
     let playlists =
         tc.draw(gs::sampled_from(vec![vec![], vec!["Shows/Friday".to_string()], vec!["Nowhere".to_string()]]));
-    let with_store = tc.draw(gs::booleans());
+    let with_vault = tc.draw(gs::booleans());
     let in_one_go = tc.draw(gs::booleans());
 
     let dir = tempfile::tempdir().unwrap();
@@ -174,18 +174,18 @@ fn prop_the_collection_exports_to_a_folder_or_says_why_not(tc: hegel::TestCase) 
         plan.plan.target, plan.plan.tracks, plan.plan.playlist_count
     );
     assert_eq!(plan.summary[0], line);
-    let store = with_store.then(|| Store::open_or_init(dir.path().join("store")).unwrap());
+    let vault = with_vault.then(|| Vault::open_or_init(dir.path().join("vault")).unwrap());
     let report = match in_one_go {
-        true => collection_export_apply(store.as_ref(), &req, &ctx).unwrap(),
-        false => plan.apply(store.as_ref(), &ctx).unwrap(),
+        true => collection_export_apply(vault.as_ref(), &req, &ctx).unwrap(),
+        false => plan.apply(vault.as_ref(), &ctx).unwrap(),
     };
     assert_eq!(report.tracks, plan.plan.tracks);
     assert!(plan.plan.tracks <= view.library.tracks.len());
     let exported = crate::device::Device::open(&root).unwrap().library().unwrap();
     assert_eq!(exported.tracks.len(), plan.plan.tracks);
-    if let Some(store) = &store {
+    if let Some(vault) = &vault {
         let id = crate::device::Device::open(&root).unwrap().id();
-        assert!(id.is_none_or(|id| store.drives().unwrap().contains_key(&id)), "registered");
+        assert!(id.is_none_or(|id| vault.drives().unwrap().contains_key(&id)), "registered");
     }
 }
 
@@ -206,8 +206,8 @@ fn a_folder_under_a_file_cant_be_exported_into() {
 }
 
 /// An intelligent playlist a filter can say is exported with a smart rule for the drive it went
-/// to: the plan says so, and applying it with a store keeps the rule there for that drive alone,
-/// unless the store has a rule for the same path already (one for another drive), which stays as
+/// to: the plan says so, and applying it with a vault keeps the rule there for that drive alone,
+/// unless the vault has a rule for the same path already (one for another drive), which stays as
 /// it was and is warned of.
 #[hegel::test(test_cases = 2)]
 #[hegel::explicit_test_case(taken = false)]
@@ -238,7 +238,7 @@ fn prop_an_exports_smart_rules_are_kept_unless_another_rule_has_the_path(tc: heg
         drive: root.display().to_string(),
         options: CollectionExportOptions::default(),
     };
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let theirs = crate::smart::SmartPlaylist {
         path: "Recent".into(),
         filter: "bpm:120-130".into(),
@@ -247,9 +247,9 @@ fn prop_an_exports_smart_rules_are_kept_unless_another_rule_has_the_path(tc: heg
         drives: vec![uuid::Uuid::new_v4()],
     };
     if taken {
-        let mut all = store.smart_playlists().unwrap();
+        let mut all = vault.smart_playlists().unwrap();
         all.set(theirs.clone(), &Default::default()).unwrap();
-        store.save_smart_playlists(&all).unwrap();
+        vault.save_smart_playlists(&all).unwrap();
     }
     let warnings = std::sync::Mutex::new(Vec::new());
     let sink = |e: &crate::progress::Event| {
@@ -261,10 +261,10 @@ fn prop_an_exports_smart_rules_are_kept_unless_another_rule_has_the_path(tc: heg
     let plan = collection_export_plan(&req, &ctx).unwrap();
     let line = "keep a smart rule for 1 intelligent playlist(s), so `smart apply` keeps them up to date";
     assert!(plan.summary.iter().any(|l| l == line), "{:?}", plan.summary);
-    plan.apply(Some(&store), &ctx).unwrap();
+    plan.apply(Some(&vault), &ctx).unwrap();
 
     let id = crate::device::Device::open(&root).unwrap().id().expect("the export gave the drive an id");
-    let kept = store.smart_playlists().unwrap();
+    let kept = vault.smart_playlists().unwrap();
     let rule = kept.get("Recent").unwrap();
     let said = warnings.lock().unwrap().clone();
     let warned = said
@@ -447,7 +447,7 @@ fn prop_a_drive_differs_from_the_collection_in_what_it_lacks(tc: hegel::TestCase
     assert!(diff.added_playlists.is_empty() && diff.removed_playlists.is_empty(), "{diff:?}");
 }
 
-/// exportExt.pdb is written only while the `exportExtPdb` flag is on for the store the export
+/// exportExt.pdb is written only while the `exportExtPdb` flag is on for the vault the export
 /// runs with: with every flag off the drive has none, and once a fresh answer says it's on, the
 /// next export writes one that parses with export.pdb's tracks tagged. Off again, the next export
 /// takes it away rather than leave one that no longer matches export.pdb, and its plan says so;
@@ -474,31 +474,31 @@ fn export_ext_pdb_is_written_only_while_its_flag_is_on() {
         drive: root.display().to_string(),
         options: CollectionExportOptions::default(),
     };
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    crate::testing::store_root_on_this_thread(Some(store.root().to_path_buf()));
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    crate::testing::vault_root_on_this_thread(Some(vault.root().to_path_buf()));
     let ext = root.join(crate::paths::EXPORT_EXT_PDB);
-    let export = || collection_export_apply(Some(&store), &req, &Ctx::silent()).unwrap();
+    let export = || collection_export_apply(Some(&vault), &req, &Ctx::silent()).unwrap();
     let warns = || {
         let plan = collection_export_plan(&req, &Ctx::silent()).unwrap();
         plan.warnings.iter().any(|w| w.starts_with("the drive's exportExt.pdb is removed"))
     };
 
     // Every flag off, as just said, so nothing asks the website.
-    crate::testing::flags_answered(store.root(), &[]);
+    crate::testing::flags_answered(vault.root(), &[]);
     assert!(!warns(), "warned with no exportExt.pdb to take away");
     export();
     assert!(!ext.exists(), "written with the flag off");
 
-    crate::testing::flags_answered(store.root(), &[crate::flags::keys::EXPORT_EXT_PDB]);
+    crate::testing::flags_answered(vault.root(), &[crate::flags::keys::EXPORT_EXT_PDB]);
     export();
     let listed = crate::pdb::read_library(&root.join(crate::paths::EXPORT_PDB)).unwrap();
     let tags = crate::tags::DbTags::ext(&std::fs::read(&ext).unwrap(), &listed).unwrap();
     assert!(tags.tagged() > 0, "it parses, with export.pdb's tracks tagged");
     assert!(!warns(), "warned with the flag on");
 
-    crate::testing::flags_answered(store.root(), &[]);
+    crate::testing::flags_answered(vault.root(), &[]);
     assert!(warns(), "no warning that exportExt.pdb goes");
     export();
     assert!(!ext.exists(), "left behind once the flag is off");
-    crate::testing::store_root_on_this_thread(None);
+    crate::testing::vault_root_on_this_thread(None);
 }

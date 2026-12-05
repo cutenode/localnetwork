@@ -366,22 +366,22 @@ fn prop_a_set_is_dated_by_what_knows_best_whatever_it_has(tc: TestCase) {
     }
 }
 
-/// A track whose file no mounted drive holds gets the MusicBrainz IDs the tags of the store's copy
+/// A track whose file no mounted drive holds gets the MusicBrainz IDs the tags of the vault's copy
 /// hold, as the latest snapshot of a library keeps it (of the one changed most recently, when
-/// several hold the path, matched in any letter case): none when no library's latest has the
+/// several hold the path, matched in any letter case): none when no export's latest has the
 /// file, its copy is gone, or it has none. A track with IDs already keeps them.
 #[hegel::test(test_cases = 40)]
-fn prop_musicbrainz_ids_come_from_the_store_without_the_drive(tc: TestCase) {
+fn prop_musicbrainz_ids_come_from_the_vault_without_the_drive(tc: TestCase) {
     use crate::model::LibrarySummary;
     use crate::progress::Ctx;
-    use crate::store::Snapshot;
     use crate::tree::FileEntry;
+    use crate::vault::Snapshot;
     use lofty::config::WriteOptions;
     use lofty::tag::{ItemKey, Tag, TagExt, TagType};
     use uuid::Uuid;
 
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("s")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("s")).unwrap();
     let ids = [Uuid::from_u128(1), Uuid::from_u128(2)];
     // An audio file, tagged with a recording ID or not.
     let file = |name: &str, id: Option<Uuid>| {
@@ -392,16 +392,16 @@ fn prop_musicbrainz_ids_come_from_the_store_without_the_drive(tc: TestCase) {
             tag.insert_text(ItemKey::MusicBrainzRecordingId, id.to_string());
             tag.save_to_path(&path, WriteOptions::default()).unwrap();
         }
-        store.import_file(&path, None, &Ctx::silent()).unwrap().0
+        vault.import_file(&path, None, &Ctx::silent()).unwrap().0
     };
     // A library whose latest snapshot holds `h` at `path`.
     let library = |name: &str, path: &str, h: Hash| {
-        let lib = store.create_library(name).unwrap();
+        let lib = vault.create_export(name).unwrap();
         let entry = FileEntry { path: path.into(), size: 0, mtime: 0, class: FileClass::Audio, hash: Some(h) };
-        let s = store
+        let s = vault
             .save_snapshot(Snapshot {
                 id: Hash::of(b""),
-                library_id: lib.id,
+                export_id: lib.id,
                 parents: vec![],
                 created: Utc::now(),
                 message: None,
@@ -412,7 +412,7 @@ fn prop_musicbrainz_ids_come_from_the_store_without_the_drive(tc: TestCase) {
                 files: vec![entry],
             })
             .unwrap();
-        store.set_head(lib.id, s.id).unwrap();
+        vault.set_head(lib.id, s.id).unwrap();
     };
 
     let tagged = tc.draw(gs::booleans());
@@ -431,7 +431,7 @@ fn prop_musicbrainz_ids_come_from_the_store_without_the_drive(tc: TestCase) {
         library("Main", path, h);
     }
     if !kept {
-        std::fs::remove_file(store.object_path(&h)).unwrap();
+        std::fs::remove_file(vault.object_path(&h)).unwrap();
     }
     let before = MusicBrainzIds { recording: Some(Uuid::from_u128(3)), ..Default::default() };
     let mut tracks = vec![
@@ -441,7 +441,7 @@ fn prop_musicbrainz_ids_come_from_the_store_without_the_drive(tc: TestCase) {
     if had {
         tracks[0].musicbrainz = before.clone();
     }
-    read_musicbrainz(&store, &mut tracks, &[]);
+    read_musicbrainz(&vault, &mut tracks, &[]);
 
     let want = match (had, held, older) {
         (true, ..) => Some(before.recording.unwrap()),
@@ -454,35 +454,35 @@ fn prop_musicbrainz_ids_come_from_the_store_without_the_drive(tc: TestCase) {
 }
 
 /// A library with no snapshot yet, or whose latest snapshot lists the file without a hash (as
-/// nothing can be read back without one), gives a track no MusicBrainz IDs from the store, while
+/// nothing can be read back without one), gives a track no MusicBrainz IDs from the vault, while
 /// a library that keeps the tagged file does.
 #[hegel::test(test_cases = 10)]
 fn prop_libraries_without_a_hashed_copy_give_no_ids(tc: TestCase) {
     use crate::model::LibrarySummary;
     use crate::progress::Ctx;
-    use crate::store::Snapshot;
     use crate::tree::FileEntry;
+    use crate::vault::Snapshot;
     use lofty::config::WriteOptions;
     use lofty::tag::{ItemKey, Tag, TagExt, TagType};
     use uuid::Uuid;
 
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("s")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("s")).unwrap();
     let id = Uuid::from_u128(7);
     let path = dir.path().join("glue.wav");
     std::fs::write(&path, crate::probe::tests::wav(8_000, 16, 0.25)).unwrap();
     let mut tag = Tag::new(TagType::Id3v2);
     tag.insert_text(ItemKey::MusicBrainzRecordingId, id.to_string());
     tag.save_to_path(&path, WriteOptions::default()).unwrap();
-    let h = store.import_file(&path, None, &Ctx::silent()).unwrap().0;
+    let h = vault.import_file(&path, None, &Ctx::silent()).unwrap().0;
     let snapshot = |name: &str| {
-        let lib = store.create_library(name).unwrap();
+        let lib = vault.create_export(name).unwrap();
         let entry =
             FileEntry { path: "Contents/glue.wav".into(), size: 0, mtime: 0, class: FileClass::Audio, hash: Some(h) };
-        let s = store
+        let s = vault
             .save_snapshot(Snapshot {
                 id: Hash::of(b""),
-                library_id: lib.id,
+                export_id: lib.id,
                 parents: vec![],
                 created: Utc::now(),
                 message: None,
@@ -493,7 +493,7 @@ fn prop_libraries_without_a_hashed_copy_give_no_ids(tc: TestCase) {
                 files: vec![entry],
             })
             .unwrap();
-        store.set_head(lib.id, s.id).unwrap();
+        vault.set_head(lib.id, s.id).unwrap();
         s
     };
     let kept = tc.draw(gs::booleans());
@@ -501,14 +501,14 @@ fn prop_libraries_without_a_hashed_copy_give_no_ids(tc: TestCase) {
         snapshot("Main");
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    store.create_library("Empty").unwrap();
+    vault.create_export("Empty").unwrap();
     if tc.draw(gs::booleans()) {
         // Changed last, so looked at first: its copy has no hash to read.
         let mut s = snapshot("Unhashed");
         s.files[0].hash = None;
-        crate::fsutil::write_json_atomic(&store.snapshot_path(&s.id), &s).unwrap();
+        crate::fsutil::write_json_atomic(&vault.snapshot_path(&s.id), &s).unwrap();
     }
     let mut tracks = vec![SetEntry { file: Some("/Contents/glue.wav".into()), ..SetEntry::added("A - Glue") }];
-    read_musicbrainz(&store, &mut tracks, &[]);
+    read_musicbrainz(&vault, &mut tracks, &[]);
     assert_eq!(tracks[0].musicbrainz.recording, kept.then_some(id));
 }

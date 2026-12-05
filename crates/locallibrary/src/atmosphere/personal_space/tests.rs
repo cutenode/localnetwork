@@ -10,7 +10,7 @@ const DID: &str = "did:plc:abc";
 
 fn signed_in(pds: &MockPds) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    crate::store::Store::open_or_init(dir.path()).unwrap();
+    crate::vault::Vault::open_or_init(dir.path()).unwrap();
     pds.set_account(DID, "dj.example.com");
     save_session(dir.path(), DID, &pds.url, &allowed(&publish_scopes()).join(" "));
     dir

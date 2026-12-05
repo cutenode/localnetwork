@@ -1,10 +1,10 @@
 use super::*;
 
 #[test]
-fn a_format_never_erases_the_disk_holding_the_store_it_is_given() {
-    // Nothing in the library's own tests names a store for drive lookups: the store given
+fn a_format_never_erases_the_disk_holding_the_vault_it_is_given() {
+    // Nothing in the library's own tests names a vault for drive lookups: the vault given
     // is all the plan knows of.
-    assert!(default_store_root().is_none());
+    assert!(default_vault_root().is_none());
     let dir = tempfile::tempdir().unwrap();
     // As the OS reports it (`E:\` on Windows, which `canonicalize` would make `\\?\E:\`).
     let mount = device::dunce_canonicalize(dir.path());
@@ -12,16 +12,16 @@ fn a_format_never_erases_the_disk_holding_the_store_it_is_given() {
     disk.volumes[0].mount = Some(mount.clone());
     let req = FormatRequest { drive: "disk4".into(), options: FormatOptions::default() };
     let ctx = Ctx::silent();
-    let refused = |store_root: &Path| match plan_format(store_root, disk.clone(), &req, &ctx) {
+    let refused = |vault_root: &Path| match plan_format(vault_root, disk.clone(), &req, &ctx) {
         Err(e) => e.to_string().contains("it holds"),
         Ok(_) => false,
     };
 
-    let store = Store::open_or_init(mount.join("store")).unwrap();
-    assert!(refused(store.root()), "a store on the disk");
+    let vault = Vault::open_or_init(mount.join("vault")).unwrap();
+    assert!(refused(vault.root()), "a vault on the disk");
     // One that doesn't open (or isn't there yet) is kept all the same.
     assert!(refused(&mount.join("not yet")));
-    // A store elsewhere doesn't stop it.
+    // A vault elsewhere doesn't stop it.
     let elsewhere = tempfile::tempdir().unwrap();
     assert!(!refused(elsewhere.path()));
 }
@@ -31,23 +31,23 @@ fn a_format_never_erases_the_disk_holding_the_store_it_is_given() {
 #[test]
 fn a_format_keeps_archive_and_retired_drives_unless_allowed() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let mount = device::dunce_canonicalize(&dir.path().join("Vault"));
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let mount = device::dunce_canonicalize(&dir.path().join("Cold"));
     std::fs::create_dir(&mount).unwrap();
-    let mut vault = Device::open(&mount).unwrap();
-    vault.adopt(Some("Vault")).unwrap();
-    sync::register_drive(&store, &vault, None).unwrap();
-    let id = vault.id().unwrap();
+    let mut cold = Device::open(&mount).unwrap();
+    cold.adopt(Some("Cold")).unwrap();
+    sync::register_drive(&vault, &cold, None).unwrap();
+    let id = cold.id().unwrap();
     let mut disk = loclib_format::test_util::sample_disk();
     disk.volumes[0].mount = Some(mount);
     let req = FormatRequest { drive: "disk4".into(), options: FormatOptions::default() };
-    let plan = || plan_format(store.root(), disk.clone(), &req, &Ctx::silent());
+    let plan = || plan_format(vault.root(), disk.clone(), &req, &Ctx::silent());
 
-    crate::fleet::set_role(&store, id, Some(crate::fleet::Role::Archive)).unwrap();
+    crate::fleet::set_role(&vault, id, Some(crate::fleet::Role::Archive)).unwrap();
     let err = plan().unwrap_err();
     assert_eq!(err.detail().reason, Some(Reason::Archive), "{err}");
-    crate::fleet::set_role(&store, id, Some(crate::fleet::Role::Backup)).unwrap();
-    crate::fleet::retire(&store, id, false).unwrap();
+    crate::fleet::set_role(&vault, id, Some(crate::fleet::Role::Backup)).unwrap();
+    crate::fleet::retire(&vault, id, false).unwrap();
     assert_eq!(plan().unwrap_err().detail().reason, Some(Reason::Retired));
 
     // Allowed, the plan says what it erases. (On Linux a plan's steps come from lsblk, which
@@ -60,16 +60,16 @@ fn a_format_keeps_archive_and_retired_drives_unless_allowed() {
         let erased = &allowed.unwrap().erases[0];
         assert_eq!(
             (erased.drive_name.as_deref(), erased.role, erased.retired),
-            (Some("Vault"), Some(crate::fleet::Role::Backup), true)
+            (Some("Cold"), Some(crate::fleet::Role::Backup), true)
         );
     }
 }
 
-/// A format plan is refused for the disk holding the store it's given, wherever on the disk
-/// the store is and whether or not it's there yet, and for an archive or retired drive the
-/// store knows; a store elsewhere doesn't stop it.
+/// A format plan is refused for the disk holding the vault it's given, wherever on the disk
+/// the vault is and whether or not it's there yet, and for an archive or retired drive the
+/// vault knows; a vault elsewhere doesn't stop it.
 #[hegel::test(test_cases = 20)]
-fn prop_a_format_is_refused_for_the_store_s_disk_and_kept_drives(tc: hegel::TestCase) {
+fn prop_a_format_is_refused_for_the_vault_s_disk_and_kept_drives(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let (dir, elsewhere) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     std::fs::create_dir(dir.path().join("Disk")).unwrap();
@@ -78,27 +78,27 @@ fn prop_a_format_is_refused_for_the_store_s_disk_and_kept_drives(tc: hegel::Test
     disk.volumes[0].mount = Some(mount.clone());
     let on_disk = tc.draw(gs::booleans());
     let depth: Vec<&str> =
-        tc.draw(gs::vecs(gs::sampled_from(&["store", "My Store", ".hidden"][..])).min_size(1).max_size(3));
+        tc.draw(gs::vecs(gs::sampled_from(&["vault", "My Vault", ".hidden"][..])).min_size(1).max_size(3));
     // As the temporary folder is spelled, through a symlink on macOS (/var for /private/var),
     // where the OS reports the mount by its real path.
     let base = if on_disk { dir.path().join("Disk") } else { elsewhere.path().to_path_buf() };
-    let store_root = depth.iter().fold(base, |p, d| p.join(d));
+    let vault_root = depth.iter().fold(base, |p, d| p.join(d));
     let made = tc.draw(gs::booleans());
-    let store = made.then(|| Store::open_or_init(&store_root).unwrap());
-    let role = match (&store, on_disk) {
-        (Some(store), false) => {
+    let vault = made.then(|| Vault::open_or_init(&vault_root).unwrap());
+    let role = match (&vault, on_disk) {
+        (Some(vault), false) => {
             let mut d = Device::open(&mount).unwrap();
-            d.adopt(Some("Vault")).unwrap();
-            sync::register_drive(store, &d, None).unwrap();
+            d.adopt(Some("Cold")).unwrap();
+            sync::register_drive(vault, &d, None).unwrap();
             let id = d.id().unwrap();
             match tc.draw(gs::integers::<u8>().max_value(2)) {
                 0 => None,
                 1 => {
-                    crate::fleet::set_role(store, id, Some(crate::fleet::Role::Archive)).unwrap();
+                    crate::fleet::set_role(vault, id, Some(crate::fleet::Role::Archive)).unwrap();
                     Some(Reason::Archive)
                 }
                 _ => {
-                    crate::fleet::retire(store, id, false).unwrap();
+                    crate::fleet::retire(vault, id, false).unwrap();
                     Some(Reason::Retired)
                 }
             }
@@ -106,16 +106,16 @@ fn prop_a_format_is_refused_for_the_store_s_disk_and_kept_drives(tc: hegel::Test
         _ => None,
     };
     let req = FormatRequest { drive: "disk4".into(), options: FormatOptions::default() };
-    match plan_format(&store_root, disk, &req, &Ctx::silent()) {
+    match plan_format(&vault_root, disk, &req, &Ctx::silent()) {
         Ok(plan) => {
             assert!(!on_disk && role.is_none());
             assert!(plan.destructive && plan.summary[0].starts_with("erase"), "{:?}", plan.summary);
-            assert!(plan.plan.protected.contains(&fsutil::resolved(&store_root)));
+            assert!(plan.plan.protected.contains(&fsutil::resolved(&vault_root)));
         }
         Err(e) if on_disk => assert!(e.to_string().contains("it holds"), "{e}"),
         Err(e) if role.is_some() => assert_eq!(e.detail().reason, role, "{e}"),
         // Planning a format reads the disk with the system's tools, which may know none
-        // such (lsblk on Linux): that isn't a refusal for the store.
+        // such (lsblk on Linux): that isn't a refusal for the vault.
         Err(e) => assert!(!e.to_string().contains("it holds"), "{e}"),
     }
 }
@@ -216,7 +216,7 @@ fn prop_a_disk_to_erase_is_named_by_adopted_name_alone(tc: hegel::TestCase) {
 fn prop_disks_stay_hidden_while_drives_are(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let drive =
         tc.draw(gs::sampled_from(vec!["disk999".to_string(), "Backup".to_string(), dir.path().display().to_string()]));
     let req = FormatRequest { drive: drive.clone(), options: FormatOptions::default() };
@@ -224,42 +224,42 @@ fn prop_disks_stay_hidden_while_drives_are(tc: hegel::TestCase) {
         plan_format(&dir.path().join("elsewhere"), loclib_format::test_util::sample_disk(), &req, &Ctx::silent());
     crate::testing::volumes_on_this_thread(Some(vec![dir.path().join("volumes")]));
     let hidden = |e: Error| assert!(e.to_string().contains("LOCALLIBRARY_VOLUMES is set"), "{e}");
-    hidden(list_disks(store.root()).unwrap_err());
-    hidden(format_plan(store.root(), &req, &Ctx::silent()).unwrap_err());
+    hidden(list_disks(vault.root()).unwrap_err());
+    hidden(format_plan(vault.root(), &req, &Ctx::silent()).unwrap_err());
     // Planning reads the disk with the system's tools, which may know none such (lsblk on Linux).
     if let Ok(planned) = planned {
-        let with_store = tc.draw(gs::booleans());
-        hidden(planned.apply(with_store.then_some(&store), &Ctx::silent()).unwrap_err());
+        let with_vault = tc.draw(gs::booleans());
+        hidden(planned.apply(with_vault.then_some(&vault), &Ctx::silent()).unwrap_err());
     }
     let confirmed = FormatApply { drive, identity: "disk999".into(), options: FormatOptions::default() };
-    hidden(format_apply(store.root(), &confirmed, &Ctx::silent()).unwrap_err());
+    hidden(format_apply(vault.root(), &confirmed, &Ctx::silent()).unwrap_err());
     crate::testing::volumes_on_this_thread(None);
 }
 
 #[cfg(unix)]
 use loclib_format::test_util::FakeTools;
 
-/// A drive on a disk of its own, adopted and in the store: a store with it, and the drive.
+/// A drive on a disk of its own, adopted and in the vault: a vault with it, and the drive.
 #[cfg(unix)]
-fn drive_on_a_disk(fake: &mut FakeTools, store_on_it: bool) -> (Store, Device) {
+fn drive_on_a_disk(fake: &mut FakeTools, vault_on_it: bool) -> (Vault, Device) {
     std::fs::create_dir(fake.dir().join("DNA")).unwrap();
     let mut d = Device::open(fake.dir().join("DNA")).unwrap();
     d.adopt(Some("DNA")).unwrap();
-    let store_root = if store_on_it { d.root().join("store") } else { fake.dir().join("store") };
-    let store = Store::open_or_init(store_root).unwrap();
-    sync::register_drive(&store, &d, None).unwrap();
-    (store, d)
+    let vault_root = if vault_on_it { d.root().join("vault") } else { fake.dir().join("vault") };
+    let vault = Vault::open_or_init(vault_root).unwrap();
+    sync::register_drive(&vault, &d, None).unwrap();
+    (vault, d)
 }
 
 /// A drive's file system check, through the API, runs the platform's steps for its volume and
-/// goes in the drive's logbook in the store: the verdict as the last file-system check, and
+/// goes in the drive's logbook in the vault: the verdict as the last file-system check, and
 /// errors found as a problem too.
 #[cfg(unix)]
 #[hegel::test(test_cases = 10)]
 fn prop_a_drives_file_system_check_goes_in_its_logbook(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let mut fake = FakeTools::new();
-    let (store, d) = drive_on_a_disk(&mut fake, false);
+    let (vault, d) = drive_on_a_disk(&mut fake, false);
     let (volume, fs) = fake.volume_at(d.root(), "vfat", true);
     let repair = tc.draw(gs::booleans());
     let steps = loclib_disk::fscheck::steps(d.root(), Some(&volume), Some(&fs), repair).unwrap();
@@ -274,9 +274,9 @@ fn prop_a_drives_file_system_check_goes_in_its_logbook(tc: hegel::TestCase) {
     }
 
     let req = FsCheckRequest { drive: d.root().display().to_string(), repair };
-    let report = drive_fs_check(Some(&store), &req).unwrap();
+    let report = drive_fs_check(Some(&vault), &req).unwrap();
     assert_eq!(report.ok, consistent);
-    let log = store.drives().unwrap().shift_remove(&d.id().unwrap()).unwrap().log;
+    let log = vault.drives().unwrap().shift_remove(&d.id().unwrap()).unwrap().log;
     let last = log.last_fs_check.unwrap();
     assert_eq!((last.ok, last.summary.as_str()), (consistent, report.summary().as_str()));
     let problems: Vec<(&str, &str)> = log.problems.iter().map(|p| (p.kind.as_str(), p.detail.as_str())).collect();
@@ -285,15 +285,15 @@ fn prop_a_drives_file_system_check_goes_in_its_logbook(tc: hegel::TestCase) {
 }
 
 /// Ejecting a drive, through the API, plans the platform's commands for its root and applies
-/// them, counting a clean eject in the drive's logbook; a drive whose disk holds the store is
-/// refused before anything runs, as unmounting it would take the store away.
+/// them, counting a clean eject in the drive's logbook; a drive whose disk holds the vault is
+/// refused before anything runs, as unmounting it would take the vault away.
 #[cfg(unix)]
 #[hegel::test(test_cases = 10)]
 fn prop_ejecting_a_drive_is_planned_applied_and_counted(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let mut fake = FakeTools::new();
-    let store_on_it = tc.draw(gs::weighted_booleans(0.3));
-    let (store, d) = drive_on_a_disk(&mut fake, store_on_it);
+    let vault_on_it = tc.draw(gs::weighted_booleans(0.3));
+    let (vault, d) = drive_on_a_disk(&mut fake, vault_on_it);
     fake.volume_at(d.root(), "vfat", true);
     let cmds = crate::eject::commands(d.root()).unwrap();
     for c in &cmds {
@@ -303,9 +303,9 @@ fn prop_ejecting_a_drive_is_planned_applied_and_counted(tc: hegel::TestCase) {
     let drives = vec![d.root().display().to_string()];
     let before = fake.calls().len();
 
-    let planned = drive_eject_plan(Some(store.root()), &EjectDrives { drives: drives.clone() });
-    let ejects = || store.drives().unwrap().shift_remove(&d.id().unwrap()).unwrap().log.clean_ejects;
-    if store_on_it {
+    let planned = drive_eject_plan(Some(vault.root()), &EjectDrives { drives: drives.clone() });
+    let ejects = || vault.drives().unwrap().shift_remove(&d.id().unwrap()).unwrap().log.clean_ejects;
+    if vault_on_it {
         assert!(matches!(&planned, Err(Error::Invalid(m)) if m.contains("which holds")), "{planned:?}");
         let ran = fake.calls().split_off(before);
         assert!(ran.iter().all(|c| !cmds.contains(c)), "{ran:?}");
@@ -317,9 +317,9 @@ fn prop_ejecting_a_drive_is_planned_applied_and_counted(tc: hegel::TestCase) {
     assert_eq!(planned.plan.drives[0].commands, shown);
     assert_eq!(planned.summary, ["eject DNA: unmount it and power it off"]);
     let reports = if tc.draw(gs::booleans()) {
-        planned.apply(Some(&store), &Ctx::silent()).unwrap()
+        planned.apply(Some(&vault), &Ctx::silent()).unwrap()
     } else {
-        drive_eject(Some(&store), &EjectDrives { drives }).unwrap()
+        drive_eject(Some(&vault), &EjectDrives { drives }).unwrap()
     };
     assert_eq!(reports.iter().map(|r| r.commands.clone()).collect::<Vec<_>>(), [shown]);
     assert_eq!(ejects(), 1);
@@ -333,11 +333,11 @@ fn prop_ejecting_a_drive_is_planned_applied_and_counted(tc: hegel::TestCase) {
 fn prop_a_drives_disk_is_formatted_as_planned_through_the_api(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let mut fake = FakeTools::new();
-    let (store, d) = drive_on_a_disk(&mut fake, false);
+    let (vault, d) = drive_on_a_disk(&mut fake, false);
     fake.volume_at(d.root(), "vfat", true);
     let drive = d.root().display().to_string();
     let req = FormatRequest { drive: drive.clone(), options: FormatOptions::default() };
-    let planned = format_plan(store.root(), &req, &Ctx::silent()).unwrap();
+    let planned = format_plan(vault.root(), &req, &Ctx::silent()).unwrap();
     assert_eq!(planned.plan.keeps_name.as_deref(), Some("DNA"));
     let erase = ["eraseDisk", "MS-DOS FAT32", planned.plan.label.as_str(), "MBR", "disk4"];
     fake.then_after("diskutil", &erase);
@@ -355,9 +355,9 @@ fn prop_a_drives_disk_is_formatted_as_planned_through_the_api(tc: hegel::TestCas
     let confirmed = tc.draw(gs::weighted_booleans(0.8));
     let identity = if confirmed { planned.plan.identity.clone() } else { format!("{}0", planned.plan.identity) };
     let applied = match tc.draw(gs::booleans()) {
-        true if confirmed => planned.apply(Some(&store), &Ctx::silent()),
+        true if confirmed => planned.apply(Some(&vault), &Ctx::silent()),
         _ => format_apply(
-            store.root(),
+            vault.root(),
             &FormatApply { drive, identity, options: FormatOptions::default() },
             &Ctx::silent(),
         ),
@@ -375,22 +375,22 @@ fn prop_a_drives_disk_is_formatted_as_planned_through_the_api(tc: hegel::TestCas
 }
 
 /// The disks offered for formatting are the system's external ones, each with why it can't be
-/// formatted: the one holding the store can't, saying so.
+/// formatted: the one holding the vault can't, saying so.
 #[cfg(target_os = "macos")]
 #[hegel::test(test_cases = 6)]
-fn prop_the_disk_holding_the_store_is_listed_as_not_to_be_formatted(tc: hegel::TestCase) {
+fn prop_the_disk_holding_the_vault_is_listed_as_not_to_be_formatted(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let mut fake = FakeTools::new();
-    let store_on_it = tc.draw(gs::booleans());
-    let (store, d) = drive_on_a_disk(&mut fake, store_on_it);
+    let vault_on_it = tc.draw(gs::booleans());
+    let (vault, d) = drive_on_a_disk(&mut fake, vault_on_it);
     fake.volume_at(d.root(), "vfat", true);
     let external = serde_json::json!({ "WholeDisks": ["disk4"] }).to_string();
     fake.answer("diskutil", &["list", "-plist", "external", "physical"], &external);
 
-    let listed = list_disks(store.root()).unwrap();
+    let listed = list_disks(vault.root()).unwrap();
     assert_eq!(listed.iter().map(|v| v.disk.id.as_str()).collect::<Vec<_>>(), ["disk4"]);
-    let holds = format!("it holds {}", store.root().display());
-    assert_eq!(listed[0].problem, store_on_it.then_some(holds));
+    let holds = format!("it holds {}", vault.root().display());
+    assert_eq!(listed[0].problem, vault_on_it.then_some(holds));
 }
 
 /// Regression: `provision --format` showed each of the format's warnings twice, in the format's
@@ -402,19 +402,19 @@ fn prop_the_disk_holding_the_store_is_listed_as_not_to_be_formatted(tc: hegel::T
 )]
 fn a_provision_plan_keeps_the_formats_warnings_in_the_formats_plan() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let req = FormatRequest { drive: "disk4".into(), options: FormatOptions::default() };
     crate::format::THREAD_OS.with(|o| o.set(Some("linux")));
-    let format = plan_format(store.root(), loclib_format::test_util::sample_disk(), &req, &Ctx::silent());
+    let format = plan_format(vault.root(), loclib_format::test_util::sample_disk(), &req, &Ctx::silent());
     crate::format::THREAD_OS.with(|o| o.set(None));
     let untested = "formatting hasn't been tested on Linux yet; check the result";
-    // Copied from a drive, as the store has no library to write.
+    // Copied from a drive, as the vault has no library to write.
     let main = dir.path().join("Main");
     std::fs::create_dir(&main).unwrap();
     let req = ProvisionRequest {
         target: "disk4".into(),
         like: Some(main.display().to_string()),
-        library: None,
+        export: None,
         name: None,
         format: true,
         format_options: FormatOptions::default(),
@@ -425,7 +425,7 @@ fn a_provision_plan_keeps_the_formats_warnings_in_the_formats_plan() {
         verify: false,
         eject: false,
     };
-    let plan = drives::plan_provision(&store, &req, None, Some(format.unwrap())).unwrap();
+    let plan = drives::plan_provision(&vault, &req, None, Some(format.unwrap())).unwrap();
     let once = |w: &[String]| w.iter().filter(|w| *w == untested).count() == 1;
     assert!(once(&plan.format.as_ref().unwrap().warnings), "{:?}", plan.format);
     assert!(plan.plan.warnings.is_empty(), "its own: {:?}", plan.plan.warnings);
@@ -434,7 +434,7 @@ fn a_provision_plan_keeps_the_formats_warnings_in_the_formats_plan() {
 
 /// Provisioning with a format plans the format's steps first, and applies only with the plan's
 /// `format.identity`: none, or another disk's, is refused before anything is erased. Confirmed,
-/// the disk is erased and the new volume gets the drive's name and a copy of the library; one the
+/// the disk is erased and the new volume gets the drive's name and a copy of the export; one the
 /// system didn't mount stops the provision at the format, and an eject the system refuses stops
 /// it at the eject, the steps before it done; one it takes is reported.
 #[cfg(target_os = "macos")]
@@ -445,7 +445,7 @@ fn a_provision_plan_keeps_the_formats_warnings_in_the_formats_plan() {
 fn prop_a_provision_formats_only_the_confirmed_disk(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let mut fake = FakeTools::new();
-    let (store, d) = drive_on_a_disk(&mut fake, false);
+    let (vault, d) = drive_on_a_disk(&mut fake, false);
     fake.volume_at(d.root(), "vfat", true);
     let source = crate::format::tests::demo_drive(fake.dir(), "Source");
     let mounted = tc.draw(gs::weighted_booleans(0.8));
@@ -454,7 +454,7 @@ fn prop_a_provision_formats_only_the_confirmed_disk(tc: hegel::TestCase) {
     let req = ProvisionRequest {
         target: d.root().display().to_string(),
         like: Some(source.display().to_string()),
-        library: None,
+        export: None,
         name: Some("Gig".into()),
         format: true,
         format_options: FormatOptions::default(),
@@ -465,7 +465,7 @@ fn prop_a_provision_formats_only_the_confirmed_disk(tc: hegel::TestCase) {
         verify: false,
         eject,
     };
-    let planned = provision_plan(&store, &req, &Ctx::silent()).unwrap();
+    let planned = provision_plan(&vault, &req, &Ctx::silent()).unwrap();
     let format = planned.plan.format.clone().unwrap();
     assert!(planned.destructive);
     assert!(planned.plan.steps.iter().any(|s| s == "give it the name \"Gig\""), "{:?}", planned.plan.steps);
@@ -505,7 +505,7 @@ fn prop_a_provision_formats_only_the_confirmed_disk(tc: hegel::TestCase) {
         "another" => Some(format!("{}0", format.identity)),
         _ => Some(format.identity.clone()),
     };
-    let applied = provision_apply(&store, &req, identity.as_deref(), &Ctx::silent());
+    let applied = provision_apply(&vault, &req, identity.as_deref(), &Ctx::silent());
     match confirmed {
         "none" => assert!(matches!(&applied, Err(Error::Invalid(m)) if m.contains("format.identity")), "{applied:?}"),
         "another" => assert!(matches!(&applied, Err(Error::StalePlan(_))), "{applied:?}"),
@@ -526,7 +526,7 @@ fn prop_a_provision_formats_only_the_confirmed_disk(tc: hegel::TestCase) {
     let made = Device::open(&new).unwrap();
     assert_eq!(made.name(), "Gig");
     assert_eq!(made.library().unwrap(), Device::open(&source).unwrap().library().unwrap());
-    let role = store.drives().unwrap().shift_remove(&made.id().unwrap()).and_then(|r| r.role);
+    let role = vault.drives().unwrap().shift_remove(&made.id().unwrap()).and_then(|r| r.role);
     assert_eq!(role, Some(crate::fleet::Role::Backup));
     assert_eq!(report.drive.and_then(|i| i.name).as_deref(), Some("Gig"));
     assert_eq!(stopped, (eject && !ejects).then_some("eject it"), "{:?}", report.stopped);
@@ -549,10 +549,10 @@ fn prop_a_set_job_ejects_the_drive_once_it_is_checked(tc: hegel::TestCase) {
         std::fs::write(audio, "audio").unwrap();
     }
     let drive = root.display().to_string();
-    let store = Store::open_or_init(fake.dir().join("store")).unwrap();
+    let vault = Vault::open_or_init(fake.dir().join("vault")).unwrap();
     fake.volume_at(&root, "vfat", true);
-    adopt_drive(Some(&store), &AdoptDrive { drive: drive.clone(), name: Some("DNA".into()) }).unwrap();
-    pull(&store, &PullRequest { drive: drive.clone(), ..Default::default() }, &Ctx::silent()).unwrap();
+    adopt_drive(Some(&vault), &AdoptDrive { drive: drive.clone(), name: Some("DNA".into()) }).unwrap();
+    pull(&vault, &PullRequest { drive: drive.clone(), ..Default::default() }, &Ctx::silent()).unwrap();
     for c in crate::eject::commands(&root).unwrap() {
         fake.answer(&c.program, &c.args.iter().map(String::as_str).collect::<Vec<_>>(), "");
     }
@@ -560,21 +560,21 @@ fn prop_a_set_job_ejects_the_drive_once_it_is_checked(tc: hegel::TestCase) {
     let os = tc.draw(gs::sampled_from(vec![None, Some("linux"), Some("windows")]));
     crate::testing::os_on_this_thread(os);
     let req = SetJobRequest { drives: vec![drive], players: vec!["cdj-3000".into()], ..Default::default() };
-    let plan = set_job_plan(&store, &req, &Ctx::silent());
+    let plan = set_job_plan(&vault, &req, &Ctx::silent());
     crate::testing::os_on_this_thread(None);
     let plan = plan.unwrap();
     let eject = plan.plan.steps.iter().find(|s| s.step == StepKind::Eject).unwrap();
     assert_eq!(eject.summary, ["eject DNA once the check passes"]);
     assert_eq!(eject.warnings.len(), usize::from(os.is_some()), "{:?}", eject.warnings);
 
-    let report = plan.apply(Some(&store), &Ctx::silent()).unwrap();
+    let report = plan.apply(Some(&vault), &Ctx::silent()).unwrap();
     assert!(!report.problems && report.stopped.is_none(), "{:?}", report.stopped);
     let check = report.steps.iter().find(|s| s.step == StepKind::Check).unwrap();
     assert_eq!(check.done, ["ready"], "{:?}", report.check);
     let last = report.steps.last().unwrap();
     assert_eq!((last.step, &last.done[..]), (StepKind::Eject, &["DNA ejected; it can be pulled out".to_string()][..]));
     let id = Device::open(&root).unwrap().id().unwrap();
-    assert_eq!(store.drives().unwrap()[&id].log.clean_ejects, 1);
+    assert_eq!(vault.drives().unwrap()[&id].log.clean_ejects, 1);
 }
 
 /// A disk to format is named by the system's identifier for it as well as by the drive mounted
@@ -585,13 +585,13 @@ fn prop_a_set_job_ejects_the_drive_once_it_is_checked(tc: hegel::TestCase) {
 fn prop_a_disk_to_format_is_found_by_its_identifier_too(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let mut fake = FakeTools::new();
-    let (store, d) = drive_on_a_disk(&mut fake, false);
+    let (vault, d) = drive_on_a_disk(&mut fake, false);
     fake.volume_at(d.root(), "vfat", true);
     let label = tc.draw(gs::optional(gs::sampled_from(vec!["GIG", "DNA 2"])));
     let options = FormatOptions { label: label.map(String::from), ..FormatOptions::default() };
     let plan = |drive: String| {
         let req = FormatRequest { drive, options: options.clone() };
-        format_plan(store.root(), &req, &Ctx::silent()).unwrap().plan
+        format_plan(vault.root(), &req, &Ctx::silent()).unwrap().plan
     };
     let (by_id, by_path) = (plan("disk4".into()), plan(d.root().display().to_string()));
     for p in [&by_id, &by_path] {
@@ -601,26 +601,26 @@ fn prop_a_disk_to_format_is_found_by_its_identifier_too(tc: hegel::TestCase) {
     assert_eq!(by_id.label, label.unwrap_or("DNA"));
 }
 
-/// The store drive lookups consult by default is kept safe like the store a plan is given: a
-/// drive whose disk holds it isn't ejected, though the plan was given another store.
+/// The vault drive lookups consult by default is kept safe like the vault a plan is given: a
+/// drive whose disk holds it isn't ejected, though the plan was given another vault.
 #[cfg(unix)]
 #[hegel::test(test_cases = 6)]
-fn prop_the_default_store_s_disk_is_kept_too(tc: hegel::TestCase) {
+fn prop_the_default_vault_s_disk_is_kept_too(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let mut fake = FakeTools::new();
-    let (store, d) = drive_on_a_disk(&mut fake, true);
+    let (vault, d) = drive_on_a_disk(&mut fake, true);
     fake.volume_at(d.root(), "vfat", true);
     let given = fake.dir().join("elsewhere");
     let default = tc.draw(gs::sampled_from(vec!["none", "the given one", "the drive's"]));
     let root = match default {
         "none" => None,
         "the given one" => Some(given.clone()),
-        _ => Some(store.root().to_path_buf()),
+        _ => Some(vault.root().to_path_buf()),
     };
-    crate::testing::store_root_on_this_thread(root);
+    crate::testing::vault_root_on_this_thread(root);
     let planned =
         drive_eject_plan(Some(given.as_path()), &EjectDrives { drives: vec![d.root().display().to_string()] });
-    crate::testing::store_root_on_this_thread(None);
+    crate::testing::vault_root_on_this_thread(None);
     match default {
         "the drive's" => {
             assert!(matches!(&planned, Err(Error::Invalid(m)) if m.contains("which holds")), "{planned:?}")
@@ -652,8 +652,8 @@ fn prop_settings_are_imported_from_rekordbox_on_this_computer(tc: hegel::TestCas
             std::fs::copy(demo.join(f.file_name()), dir.join(f.file_name())).unwrap();
         }
     }
-    let store = Store::open_or_init(home.path().join("store")).unwrap();
-    let planned = settings_import_plan(&store, &ImportSettings { drive: None });
+    let vault = Vault::open_or_init(home.path().join("vault")).unwrap();
+    let planned = settings_import_plan(&vault, &ImportSettings { drive: None });
     if !installed {
         let e = planned.map(|p| p.noop).unwrap_err();
         assert!(matches!(&e, Error::NotFound(m) if m.contains("rekordbox's settings folder")), "{e}");
@@ -663,9 +663,9 @@ fn prop_settings_are_imported_from_rekordbox_on_this_computer(tc: hegel::TestCas
     let read = settings::read_all(&FlatSettings(&dir));
     assert_eq!((planned.plan.from.as_str(), planned.plan.values), ("rekordbox on this computer", read.values.len()));
     assert!(!planned.noop);
-    let profile = settings_import(&store, &ImportSettings::default()).unwrap();
+    let profile = settings_import(&vault, &ImportSettings::default()).unwrap();
     assert_eq!(profile.base.len(), planned.plan.changes.len());
-    assert!(settings_import_plan(&store, &ImportSettings::default()).unwrap().noop, "imported already");
+    assert!(settings_import_plan(&vault, &ImportSettings::default()).unwrap().noop, "imported already");
     unsafe { std::env::remove_var(loclib_rekordbox_db::masterdb::SETTINGS_ENV) };
     assert_eq!(settings::rekordbox_settings_dir(), None, "a test reads only the settings it names");
 }
@@ -686,7 +686,7 @@ fn prop_a_format_plan_says_first_what_it_erases(tc: hegel::TestCase) {
     fake.lsblk(Some(&disk.device), &serde_json::json!({ "blockdevices": [] }));
     let dir = tempfile::tempdir().unwrap();
     let req = FormatRequest { drive: disk.id.clone(), options: FormatOptions::default() };
-    let planned = plan_format(&dir.path().join("store"), disk.clone(), &req, &Ctx::silent()).unwrap();
+    let planned = plan_format(&dir.path().join("vault"), disk.clone(), &req, &Ctx::silent()).unwrap();
     assert!(planned.destructive);
     let (first, steps) = planned.summary.split_first().unwrap();
     assert_eq!(first, &format!("erase {} (everything on it)", format::describe(&disk)));

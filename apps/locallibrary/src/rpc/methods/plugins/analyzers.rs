@@ -9,13 +9,13 @@ use serde::Deserialize;
 
 use crate::plugins::host;
 use crate::rpc::RpcError;
-use crate::rpc::methods::{Call, PlanStore, Registry};
+use crate::rpc::methods::{Call, PlanVault, Registry};
 
 #[derive(Deserialize, JsonSchema)]
 struct AnalyzeWithPlugin {
     plugin: String,
     analyzer: String,
-    /// The library or drive whose tracks to analyse.
+    /// The export or drive whose tracks to analyse.
     drive: String,
     /// Only these tracks, by id [default: every one].
     #[serde(default)]
@@ -25,13 +25,13 @@ struct AnalyzeWithPlugin {
 pub(super) fn register(r: &mut Registry) {
     r.immediate("plugins.analyze", |c, req: AnalyzeWithPlugin| -> Result<Analyzed, _> {
         let tracks = req.tracks.as_deref();
-        Ok(host()?.analyze(&req.plugin, &req.analyzer, &req.drive, tracks, &c.store()?, c.ctx)?)
+        Ok(host()?.analyze(&req.plugin, &req.analyzer, &req.drive, tracks, &c.vault()?, c.ctx)?)
     })
     .long()
     .keeps_cache();
     // Overwriting what tracks have, when asked to.
     r.plan("plugins.apply_fields.plan", apply_fields_plan).long().destructive();
-    r.apply("plugins.apply_fields.apply", PlanStore::None, |c, req: ApplyFields| {
+    r.apply("plugins.apply_fields.apply", PlanVault::None, |c, req: ApplyFields| {
         Ok(apply_fields_plan(c, req)?.apply(None, c.ctx)?)
     })
     .long()
@@ -39,5 +39,5 @@ pub(super) fn register(r: &mut Registry) {
 }
 
 fn apply_fields_plan(c: &Call<'_>, req: ApplyFields) -> Result<Planned<EditPlan>, RpcError> {
-    Ok(host()?.plan_apply_fields(&req, &c.store()?, c.ctx)?)
+    Ok(host()?.plan_apply_fields(&req, &c.vault()?, c.ctx)?)
 }

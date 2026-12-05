@@ -1,5 +1,5 @@
 //! Plugins' events (`event/notify`): what the hosts already say happens (drives coming and going
-//! and saved into the store, the sidecar's requests finishing, plans applied), told to each
+//! and saved into the vault, the sidecar's requests finishing, plans applied), told to each
 //! plugin listening for it whose capabilities allow it. Each plugin's waiting events are a queue
 //! of their own, sent on a thread of its own (starting the plugin when it isn't running): a front
 //! end only adds to it, never waiting, and once it's full the oldest is dropped. What a plugin
@@ -23,7 +23,7 @@ use super::process::{Live, Plugin, Slot};
 use crate::api::{JobEvent, Notice, WatchAction};
 use crate::error::IoContext;
 use crate::op::Applied;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::watch::{MountedDrive, WatchEvent};
 use crate::{Result, fsutil, lock};
 
@@ -118,7 +118,7 @@ pub(crate) struct Queue {
 
 #[derive(Default)]
 struct Waiting {
-    events: VecDeque<(Event, Option<Store>)>,
+    events: VecDeque<(Event, Option<Vault>)>,
     /// A thread is sending them.
     worker: bool,
     /// It's sending one now.
@@ -133,12 +133,12 @@ impl Queue {
 
 impl Plugins {
     /// Tells every plugin listening for `event` (its capabilities allowing it) of it, starting
-    /// it (in `store`) if it isn't running. Never waits: each plugin's events are sent on a
+    /// it (in `vault`) if it isn't running. Never waits: each plugin's events are sent on a
     /// thread of their own, in order, and once [`super::Options::events`] wait the oldest is
     /// dropped (and logged).
-    pub fn deliver(&self, event: &Event, store: Option<&Store>) {
+    pub fn deliver(&self, event: &Event, vault: Option<&Vault>) {
         for slot in self.plugins.values().filter(|s| s.listens(event.name)) {
-            slot.queue(event.clone(), store);
+            slot.queue(event.clone(), vault);
         }
     }
 
@@ -155,9 +155,9 @@ impl Slot {
     }
 
     /// Adds `event` to the plugin's queue, starting its sending thread if none is.
-    fn queue(self: &Arc<Self>, event: Event, store: Option<&Store>) {
+    fn queue(self: &Arc<Self>, event: Event, vault: Option<&Vault>) {
         let mut waiting = self.events.lock();
-        waiting.events.push_back((event, store.cloned()));
+        waiting.events.push_back((event, vault.cloned()));
         let dropped = match waiting.events.len() > self.host.options.events {
             true => waiting.events.pop_front(),
             false => None,
@@ -177,10 +177,10 @@ impl Slot {
 
     /// `event/notify`, its payload saying nothing of where things are on this computer (as a
     /// read's answer doesn't, see [`answer_for_plugin`]). One that can't be sent is logged.
-    fn send_event(self: &Arc<Self>, event: Event, store: Option<&Store>) {
-        let payload = answer_for_plugin("", event.payload, &known_roots(store, &self.given()));
+    fn send_event(self: &Arc<Self>, event: Event, vault: Option<&Vault>) {
+        let payload = answer_for_plugin("", event.payload, &known_roots(vault, &self.given()));
         let notify = EventNotify { event: event.name, drive: event.drive, payload };
-        if let Err(e) = self.notify("events", method::EVENT_NOTIFY, &notify, store) {
+        if let Err(e) = self.notify("events", method::EVENT_NOTIFY, &notify, vault) {
             let said = format!("the {} event wasn't sent: {e}", event.name.name());
             self.host.log(&self.manifest.id, &said);
         }
@@ -243,8 +243,8 @@ impl Plugin {
             self.host.log(id, &refused);
             None
         });
-        let suggests = match (suggests, &live.store) {
-            (Some(s), Some(store)) => match unseen(store, id, s.clone()) {
+        let suggests = match (suggests, &live.vault) {
+            (Some(s), Some(vault)) => match unseen(vault, id, s.clone()) {
                 Ok(Some(new)) => Some(new),
                 Ok(None) => {
                     return self.host.log(id, "it suggests only what was reviewed, dismissed or is waiting: left out");
@@ -262,12 +262,12 @@ impl Plugin {
     /// `action` on the drive it names as this computer knows it, by id (else by name), so a front
     /// end never takes it for a folder; its tracks those the drive has, each once (the others left
     /// out, and logged). Why not, when the drive isn't one known here or given to a hook under
-    /// way, or has none of its tracks. Found as its reads find drives: in the store the plugin was
+    /// way, or has none of its tracks. Found as its reads find drives: in the vault the plugin was
     /// started in.
     fn on_known_drive(&self, live: &Live, mut action: HostAction) -> std::result::Result<HostAction, String> {
         let (Some(drive), tracks) = action.scope_mut() else { return Ok(action) };
-        let store = live.store.as_ref().map(|s| s.root().to_path_buf());
-        crate::api::THREAD_STORE_ROOT.with(|r| *r.borrow_mut() = store);
+        let vault = live.vault.as_ref().map(|s| s.root().to_path_buf());
+        crate::api::THREAD_VAULT_ROOT.with(|r| *r.borrow_mut() = vault);
         let device = self.drive(drive).and_then(|root| crate::Device::open(&root));
         let device =
             device.map_err(|e| format!("it suggests an action on {drive:?}, which isn't a drive known here: {e}"))?;
@@ -329,14 +329,14 @@ fn send_queued(slot: &Weak<Slot>, queue: &Queue) {
 /// each on its own thread. (Another process changing them too waits on `suggested.lock`.)
 static KEEPING: Mutex<()> = Mutex::new(());
 
-/// Where suggestions are kept for the player: `<store>/plugins/suggested.json`.
-fn suggested_file(store: &Store) -> std::path::PathBuf {
-    store.root().join("plugins").join("suggested.json")
+/// Where suggestions are kept for the player: `<vault>/plugins/suggested.json`.
+fn suggested_file(vault: &Vault) -> std::path::PathBuf {
+    vault.root().join("plugins").join("suggested.json")
 }
 
-/// Where suggestions reviewed or dismissed are remembered: `<store>/plugins/seen.json`.
-fn seen_file(store: &Store) -> std::path::PathBuf {
-    store.root().join("plugins").join("seen.json")
+/// Where suggestions reviewed or dismissed are remembered: `<vault>/plugins/seen.json`.
+fn seen_file(vault: &Vault) -> std::path::PathBuf {
+    vault.root().join("plugins").join("seen.json")
 }
 
 /// The most suggestions remembered as reviewed or dismissed (see [`forget_suggested`]), each
@@ -365,14 +365,14 @@ fn scope(suggests: &Suggestion) -> (Value, Vec<u32>) {
     (serde_json::to_value(&without).expect("JSON"), tracks)
 }
 
-/// `suggests` without what plugin `plugin` suggested before, still waiting in `store` or
+/// `suggests` without what plugin `plugin` suggested before, still waiting in `vault` or
 /// reviewed or dismissed since: none when that's all of it. An action on tracks keeps those not
 /// suggested before; any other suggestion is all new or none.
-fn unseen(store: &Store, plugin: &str, mut suggests: Suggestion) -> Result<Option<Suggestion>> {
+fn unseen(vault: &Vault, plugin: &str, mut suggests: Suggestion) -> Result<Option<Suggestion>> {
     let (key, tracks) = scope(&suggests);
     let (kept, seen) = {
         let _keeping = lock(&KEEPING);
-        (read_kept(&suggested_file(store))?.0, read_seen(store)?)
+        (read_kept(&suggested_file(vault))?.0, read_seen(vault)?)
     };
     let waiting = kept.iter().filter_map(|n| Some((n.plugin.as_str(), scope(n.suggests.as_ref()?))));
     let before = seen.iter().map(|s| (s.plugin.as_str(), (s.suggests.clone(), s.tracks.clone())));
@@ -400,8 +400,8 @@ fn unseen(store: &Store, plugin: &str, mut suggests: Suggestion) -> Result<Optio
 }
 
 /// The suggestions remembered as reviewed or dismissed.
-fn read_seen(store: &Store) -> Result<Vec<Seen>> {
-    Ok(fsutil::read_json_opt(&seen_file(store))?.unwrap_or_default())
+fn read_seen(vault: &Vault) -> Result<Vec<Seen>> {
+    Ok(fsutil::read_json_opt(&seen_file(vault))?.unwrap_or_default())
 }
 
 /// The suggestions kept for the player.
@@ -436,9 +436,9 @@ fn read_kept(file: &std::path::Path) -> Result<(Vec<PluginNotice>, Vec<Value>)> 
 
 /// The suggestions kept for the player to offer: none when none are kept, and an error when the
 /// file they're kept in can't be read (it's left as it is).
-pub fn suggested(store: &Store) -> Result<Suggestions> {
+pub fn suggested(vault: &Vault) -> Result<Suggestions> {
     let _keeping = lock(&KEEPING);
-    let (notices, unread) = read_kept(&suggested_file(store))?;
+    let (notices, unread) = read_kept(&suggested_file(vault))?;
     Ok(Suggestions { notices, unread: unread.len() })
 }
 
@@ -449,18 +449,18 @@ pub fn suggested(store: &Store) -> Result<Suggestions> {
 /// they're written whole, in place at once.) With `seen`, that suggestion is remembered as
 /// reviewed or dismissed first, under the same locks.
 fn change_kept(
-    store: &Store,
+    vault: &Vault,
     change: impl FnOnce(&mut Vec<PluginNotice>),
     seen: Option<&PluginNotice>,
 ) -> Result<Vec<PluginNotice>> {
     let _keeping = lock(&KEEPING);
-    let file = suggested_file(store);
+    let file = suggested_file(vault);
     let dir = file.parent().expect("in a folder");
     std::fs::create_dir_all(dir).at(dir)?;
     let _changing = fsutil::FileLock::wait(&dir.join("suggested.lock"))?;
     let (mut kept, unread) = read_kept(&file)?;
     if let Some(notice) = seen {
-        remember(store, notice)?;
+        remember(vault, notice)?;
     }
     change(&mut kept);
     let all: Vec<Value> =
@@ -472,9 +472,9 @@ fn change_kept(
 /// Keeps a plugin's suggestion (an operation or an action) for the player to offer until it's
 /// reviewed or dismissed ([`forget_suggested`]), as the player and the `watch` agent do with what
 /// they're told: the newest [`MAX_SUGGESTED`]. Answers those kept now.
-pub fn keep_suggested(store: &Store, notice: &PluginNotice) -> Result<Vec<PluginNotice>> {
+pub fn keep_suggested(vault: &Vault, notice: &PluginNotice) -> Result<Vec<PluginNotice>> {
     change_kept(
-        store,
+        vault,
         |kept| {
             kept.push(notice.clone());
             kept.drain(..kept.len().saturating_sub(MAX_SUGGESTED));
@@ -486,21 +486,21 @@ pub fn keep_suggested(store: &Store, notice: &PluginNotice) -> Result<Vec<Plugin
 /// No longer keeps a suggestion (the oldest the same as `notice`): it was reviewed or dismissed.
 /// It's remembered, so its plugin suggesting it again (or an action on the same tracks) is left
 /// out (the newest `MAX_SEEN` remembered). Answers those kept now.
-pub fn forget_suggested(store: &Store, notice: &PluginNotice) -> Result<Vec<PluginNotice>> {
+pub fn forget_suggested(vault: &Vault, notice: &PluginNotice) -> Result<Vec<PluginNotice>> {
     let forget = |kept: &mut Vec<PluginNotice>| {
         if let Some(i) = kept.iter().position(|k| k == notice) {
             kept.remove(i);
         }
     };
-    change_kept(store, forget, Some(notice))
+    change_kept(vault, forget, Some(notice))
 }
 
 /// Remembers `notice`'s suggestion as reviewed or dismissed: with its tracks added to those of
 /// the same action remembered before (every track, when either was on every one).
-fn remember(store: &Store, notice: &PluginNotice) -> Result<()> {
+fn remember(vault: &Vault, notice: &PluginNotice) -> Result<()> {
     let Some(suggests) = &notice.suggests else { return Ok(()) };
     let (key, tracks) = scope(suggests);
-    let mut seen = read_seen(store)?;
+    let mut seen = read_seen(vault)?;
     let before = seen.iter().position(|s| s.plugin == notice.plugin && s.suggests == key);
     let tracks = match before.map(|i| seen.remove(i).tracks) {
         None => tracks,
@@ -513,7 +513,7 @@ fn remember(store: &Store, notice: &PluginNotice) -> Result<()> {
     };
     seen.push(Seen { plugin: notice.plugin.clone(), suggests: key, tracks });
     seen.drain(..seen.len().saturating_sub(MAX_SEEN));
-    fsutil::write_json_atomic(&seen_file(store), &seen)
+    fsutil::write_json_atomic(&seen_file(vault), &seen)
 }
 
 #[cfg(test)]

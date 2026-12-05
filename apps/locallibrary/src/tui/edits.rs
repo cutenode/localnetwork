@@ -1,5 +1,5 @@
 //! Changing the drive from the player, always opt-in: an actions menu (`e`, or right-click) for
-//! the marked or selected tracks, the playlist in view and the crate (plugins' commands and
+//! the marked or selected tracks, the playlist in view and the queue (plugins' commands and
 //! operations for tracks or a playlist last);
 //! the prompts and playlist picking some actions need; and the job every write goes through: plan
 //! it in the background, show the plan and wait for a yes (a change `u` takes back whole needs none:
@@ -105,7 +105,7 @@ fn leaf(path: &str) -> &str {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
-    CrateAdd,
+    QueueAdd,
     RatingMenu,
     Rate(u8),
     ColourMenu,
@@ -118,8 +118,8 @@ pub enum Action {
     NewFolder,
     Rename,
     Delete,
-    SaveCrate,
-    ClearCrate,
+    SaveQueue,
+    ClearQueue,
     /// Replay the edits rekordbox exported over.
     Replay,
     /// Bring back a playlist from a snapshot.
@@ -133,7 +133,7 @@ pub enum Action {
     /// Fetch what plugins' providers of a kind find for the tracks.
     Fetch(loclib_plugin::ProviderKind),
     /// Keep the track's collaboration together as one artist, or count it for each (the DJ's
-    /// choice, in the store: tags aren't changed).
+    /// choice, in the vault: tags aren't changed).
     Collab,
 }
 
@@ -144,7 +144,7 @@ pub enum Selected {
     Tracks,
     /// A playlist or folder in the sidebar.
     List,
-    Crate,
+    Queue,
 }
 
 /// What an action works on, captured when the menu opens so moving about afterwards (picking a
@@ -163,10 +163,10 @@ pub struct Target {
     /// The folder new playlists go in, by path ("" for the top level).
     pub folder: String,
     pub sort: Option<SortKey>,
-    /// The crate's tracks on this drive, for saving it as a playlist.
-    pub crated: Vec<String>,
-    /// How many tracks the crate holds in all.
-    pub crate_total: usize,
+    /// The queue's tracks on this drive, for saving it as a playlist.
+    pub in_queue: Vec<String>,
+    /// How many tracks the queue holds in all.
+    pub queue_total: usize,
     /// The drive was unplugged.
     pub stale: bool,
     /// It's rekordbox's collection, which isn't written.
@@ -267,7 +267,7 @@ pub fn menu_items(t: &Target) -> Vec<MenuItem> {
     let no_node = because(t.node.is_none(), "select a playlist or folder");
     let into = if t.folder.is_empty() { String::new() } else { format!(" in {}", leaf(&t.folder)) };
     let items: Vec<MenuItem> = vec![
-        item("a", "add to the queue".into(), Action::CrateAdd, no_tracks.clone()),
+        item("a", "add to the queue".into(), Action::QueueAdd, no_tracks.clone()),
         item("q", keymap::name(Act::QueueNext).into(), Action::PlayNext, no_tracks),
         item("0-5", "set the rating…".into(), Action::RatingMenu, tracks.clone()),
         item("c", "set the colour…".into(), Action::ColourMenu, tracks.clone()),
@@ -316,10 +316,10 @@ pub fn menu_items(t: &Target) -> Vec<MenuItem> {
         item(
             "w",
             "save the queue as a playlist…".into(),
-            Action::SaveCrate,
-            stale.clone().or(because(t.crated.is_empty(), "the queue has nothing from this drive")),
+            Action::SaveQueue,
+            stale.clone().or(because(t.in_queue.is_empty(), "the queue has nothing from this drive")),
         ),
-        item("z", "clear the queue".into(), Action::ClearCrate, because(t.crate_total == 0, "the queue is empty")),
+        item("z", "clear the queue".into(), Action::ClearQueue, because(t.queue_total == 0, "the queue is empty")),
         item(
             "b",
             format!("bring back {} from a snapshot…", node_name.as_deref().unwrap_or("a playlist")),
@@ -327,7 +327,7 @@ pub fn menu_items(t: &Target) -> Vec<MenuItem> {
             stale.clone(),
         ),
         item("y", keymap::name(Act::Replay).into(), Action::Replay, stale.clone()),
-        // The store's choice, not the drive's: it works on rekordbox's collection and unplugged.
+        // The vault's choice, not the drive's: it works on rekordbox's collection and unplugged.
         match &t.collab {
             Some((c, true)) => item("&", format!("keep {c} together as one artist"), Action::Collab, None),
             Some((c, false)) => item("&", format!("count {c} for each artist"), Action::Collab, None),
@@ -363,7 +363,7 @@ pub fn menu_items(t: &Target) -> Vec<MenuItem> {
     let first: &[Action] = match t.selected {
         Selected::Tracks => &[],
         Selected::List => &[Action::Rename, Action::NewPlaylist, Action::NewFolder, Action::Delete, Action::Restore],
-        Selected::Crate => &[Action::SaveCrate, Action::ClearCrate],
+        Selected::Queue => &[Action::SaveQueue, Action::ClearQueue],
     };
     let mut items = items;
     items.sort_by_key(|i| first.iter().position(|a| *a == i.action).unwrap_or(first.len()));
@@ -377,10 +377,10 @@ pub fn menu_items(t: &Target) -> Vec<MenuItem> {
 /// The keymap's act for one of the library's actions: the one it duplicates, where it does.
 fn act_of(a: Action) -> Act {
     match a {
-        Action::CrateAdd => Act::CrateAdd,
+        Action::QueueAdd => Act::QueueAdd,
         Action::PlayNext => Act::QueueNext,
-        Action::SaveCrate => Act::CrateSave,
-        Action::ClearCrate => Act::CrateClear,
+        Action::SaveQueue => Act::QueueSave,
+        Action::ClearQueue => Act::QueueClear,
         Action::Replay => Act::Replay,
         Action::Restore => Act::RestorePlaylist,
         Action::Tag => Act::Tag,
@@ -401,15 +401,15 @@ pub enum PromptFor {
     Rename {
         playlist: String,
     },
-    SaveCrate {
+    SaveQueue {
         tracks: Vec<String>,
     },
-    /// The crate's tracks, saved as the playlist typed and then packed onto `target`.
-    CrateForPack {
+    /// The queue's tracks, saved as the playlist typed and then packed onto `target`.
+    QueuePicksForPack {
         tracks: Vec<String>,
         target: PathBuf,
     },
-    /// The crate's tracks from rekordbox's collection (their ids), packed onto the prompt's drive
+    /// The queue's tracks from rekordbox's collection (their ids), packed onto the prompt's drive
     /// as the playlist typed.
     QueueForPack {
         tracks: Vec<u32>,
@@ -493,7 +493,7 @@ impl Confirm {
     /// guard, other clones, and what a plugin plans are all still asked about.
     pub fn reversible(&self) -> bool {
         if let Some(p) = self.plan.as_any().downcast_ref::<Planned<CuePlan>>() {
-            // A cue set or deleted from the pads: undone from its backup, as a CDJ asks nothing.
+            // A cue set or deleted from the pads: undone from its undo copy, as a CDJ asks nothing.
             return p.plan.fits
                 && self.after.is_none()
                 && p.blocked.is_none()
@@ -684,8 +684,8 @@ pub fn wording(plan: &dyn AnyPlanned, drive: &str) -> Wording {
     }
     // Building a drive from a plugin's library source.
     if let Some(b) = plan.as_any().downcast_ref::<Planned<CollectionExportPlan, CollectionExportOptions>>() {
-        let ask = match b.plan.replaces_library {
-            true => format!("Replace the library on {drive} with {}?", b.plan.what()),
+        let ask = match b.plan.replaces_export {
+            true => format!("Replace the export on {drive} with {}?", b.plan.what()),
             false => format!("Build {drive} from {}?", b.plan.what()),
         };
         let what = "build it from a library source".into();
@@ -701,10 +701,10 @@ pub fn wording(plan: &dyn AnyPlanned, drive: &str) -> Wording {
         |ask: String, yes, what: &str, doing: String| Wording { ask, yes, who: who.clone(), what: what.into(), doing };
     match plan.operation() {
         "pull" => w(
-            format!("Save {drive} in the store?"),
+            format!("Save {drive} in the vault?"),
             "save",
-            "save it in the store",
-            format!("Saving {drive} in the store"),
+            "save it in the vault",
+            format!("Saving {drive} in the vault"),
         ),
         "eject" => w(format!("Eject {drive}?"), "eject", "unmount it and power it off", format!("Ejecting {drive}")),
         "sync.group" => {
@@ -752,9 +752,9 @@ impl App {
         let root = l.root().to_path_buf();
         let tracks: Vec<usize> = match self.focus {
             Focus::Details => self.selected_match().into_iter().collect(),
-            Focus::Crate => self
-                .crate_pick()
-                .and_then(|i| self.crate_list.items.get(i))
+            Focus::Queue => self
+                .queue_pick()
+                .and_then(|i| self.queue_picks.items.get(i))
                 .filter(|t| t.root == root)
                 .and_then(|t| l.index_of(&t.track.file_path))
                 .into_iter()
@@ -782,8 +782,8 @@ impl App {
             Some((p, false)) => p.rsplit_once('/').map(|(f, _)| f.to_string()).unwrap_or_default(),
             None => String::new(),
         };
-        let crated =
-            self.crate_list.items.iter().filter(|t| t.root == root).map(|t| t.track.file_path.clone()).collect();
+        let in_queue =
+            self.queue_picks.items.iter().filter(|t| t.root == root).map(|t| t.track.file_path.clone()).collect();
         // In an artist's folder, the collaboration crediting them; else the track's first.
         let artist = match &l.node {
             NodeId::Group(Category::Artist, key) => Some(key.as_str()),
@@ -802,13 +802,13 @@ impl App {
             node,
             folder,
             sort: self.sort,
-            crated,
-            crate_total: self.crate_list.len(),
+            in_queue,
+            queue_total: self.queue_picks.len(),
             stale: l.stale,
             collection: l.is_collection(),
             selected: match self.focus {
                 Focus::Playlists => Selected::List,
-                Focus::Crate => Selected::Crate,
+                Focus::Queue => Selected::Queue,
                 _ => Selected::Tracks,
             },
         })
@@ -1026,7 +1026,7 @@ impl App {
             |label: String, text: String, purpose| Modal::Prompt(Prompt { label, text, purpose, root: t.root.clone() });
         let in_folder = if t.folder.is_empty() { String::new() } else { format!("{}/", t.folder) };
         match action {
-            Action::CrateAdd => self.add_to_crate(&t.root, &t.tracks),
+            Action::QueueAdd => self.add_to_queue(&t.root, &t.tracks),
             Action::Rate(n) => self.plan_edits(t.root.clone(), vec![set_rating(&t.tracks, n)]),
             Action::Colour(c) => self.plan_edits(t.root.clone(), vec![set_colour(&t.tracks, c)]),
             Action::AddToPlaylist => {
@@ -1068,22 +1068,22 @@ impl App {
                     self.plan_edits(t.root.clone(), vec![delete(path)]);
                 }
             }
-            Action::SaveCrate => {
+            Action::SaveQueue => {
                 let label = format!(
                     "Save the queue's {} track{} as",
-                    t.crated.len(),
-                    if t.crated.len() == 1 { "" } else { "s" }
+                    t.in_queue.len(),
+                    if t.in_queue.len() == 1 { "" } else { "s" }
                 );
                 let text = format!("{in_folder}Queue");
-                self.modal = Some(prompt(label, text, PromptFor::SaveCrate { tracks: t.crated.clone() }));
+                self.modal = Some(prompt(label, text, PromptFor::SaveQueue { tracks: t.in_queue.clone() }));
             }
-            Action::ClearCrate => {
-                let q = format!("Clear the queue ({} tracks)? The drive isn't touched.", t.crate_total);
+            Action::ClearQueue => {
+                let q = format!("Clear the queue ({} tracks)? The drive isn't touched.", t.queue_total);
                 self.modal = Some(Modal::Ask(
                     q,
                     Box::new(|app: &mut App| {
-                        app.crate_list.clear();
-                        app.crate_state.select(None);
+                        app.queue_picks.clear();
+                        app.queue_state.select(None);
                         app.queue_changed();
                         app.toast("queue cleared", Level::Info);
                     }),
@@ -1114,12 +1114,12 @@ impl App {
         let edits = match &p.purpose {
             PromptFor::NewPlaylist { with } => clean_path(&p.text).map(|path| create(&path, false, with)),
             PromptFor::NewFolder => clean_path(&p.text).map(|path| create(&path, true, &[])),
-            PromptFor::SaveCrate { tracks } => clean_path(&p.text).map(|path| create(&path, false, tracks)),
+            PromptFor::SaveQueue { tracks } => clean_path(&p.text).map(|path| create(&path, false, tracks)),
             PromptFor::Rename { playlist } => {
                 let name = p.text.trim();
                 (!name.is_empty() && !name.contains('/')).then(|| vec![rename(playlist, name)])
             }
-            PromptFor::CrateForPack { tracks, target } => match clean_path(&p.text) {
+            PromptFor::QueuePicksForPack { tracks, target } => match clean_path(&p.text) {
                 Some(path) => {
                     let after = After::Pack { source: p.root.clone(), target: target.clone(), playlist: path.clone() };
                     let drive = p.root.display().to_string();
@@ -1290,7 +1290,7 @@ impl App {
     // -----------------------------------------------------------------------------------------
 
     /// The drive actions work on in the view shown: the open one in the library, the selected
-    /// one in the Drives view (none while a library's row is).
+    /// one in the Drives view (none while an export's row is).
     pub(super) fn action_drive(&self) -> Option<PathBuf> {
         match self.view {
             View::Drives if self.drive_header.is_some() => None,
@@ -1310,7 +1310,7 @@ impl App {
 
     /// The drive `u` undoes on: the one changed last this run, else the drive actions work on.
     pub(super) fn undo_drive(&self) -> Option<PathBuf> {
-        self.last_backup.as_ref().map(|k| k.root.clone()).or_else(|| self.action_drive())
+        self.last_undo_copy.as_ref().map(|k| k.root.clone()).or_else(|| self.action_drive())
     }
 
     /// Take back the last change made to the drive at `root`, after showing what that puts back
@@ -1514,7 +1514,7 @@ impl App {
             }
             Ok(plan) if plan.is_noop() => {
                 let msg = match (plan.operation(), plan.warnings().first()) {
-                    ("undo", _) => format!("nothing to undo on {drive}: it's as its last backup left it"),
+                    ("undo", _) => format!("nothing to undo on {drive}: it's as its last undo copy left it"),
                     ("pull", _) => plan.summary().first().cloned().unwrap_or_else(|| "saved already".into()),
                     _ if plan.as_any().is::<Planned<PluginExport>>() => "nothing to write".into(),
                     (_, Some(w)) => format!("nothing to change: {w}"),
@@ -1573,7 +1573,7 @@ impl App {
         let tx = self.sender();
         let plugin_command = c.command().is_some();
         let Confirm { root, plan, .. } = c;
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         let failed_root = root.clone();
         let job = move || {
             let _opened = opening.as_ref().map(|o| o.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
@@ -1585,9 +1585,9 @@ impl App {
             let result = if outer.is_cancelled() {
                 Err(Error::Cancelled)
             } else {
-                let store = locallibrary::Store::open(&store_root).ok();
+                let vault = locallibrary::Vault::open(&vault_root).ok();
                 let operation = plan.operation().to_string();
-                plan.apply_json(store.as_ref(), &ctx).map(|report| Box::new(Applied { operation, report }))
+                plan.apply_json(vault.as_ref(), &ctx).map(|report| Box::new(Applied { operation, report }))
             };
             Msg::Applied { job: id, root, result }
         };
@@ -1602,9 +1602,9 @@ impl App {
         let drive = self.drive_label(&root);
         let done = result.is_ok();
         if let Ok(a) = &result
-            && (a.report["backup"].is_string() || a.operation == "undo")
+            && (a.report["undo_copy"].is_string() || a.operation == "undo")
         {
-            self.last_backup = Some(self.drive_at(root.clone()));
+            self.last_undo_copy = Some(self.drive_at(root.clone()));
         }
         let saving_cue = self.cue_saving.is_some();
         match result.map(|a| *a) {
@@ -1617,15 +1617,15 @@ impl App {
                 self.cue_save_failed(!cancelled);
             }
             Ok(Applied { operation, report }) if operation == "pull" => {
-                let lib = report["library"].as_str().unwrap_or("its library");
+                let lib = report["export"].as_str().unwrap_or("its export");
                 let snap = report["snapshot"]["short_id"].as_str().map(|s| &s[..8.min(s.len())]).unwrap_or("");
                 let msg = if report["up_to_date"].as_bool() == Some(true) {
-                    format!("{drive} was saved in the store already ({lib}, {snap})")
+                    format!("{drive} was saved in the vault already ({lib}, {snap})")
                 } else {
                     let files = report["imported_files"].as_u64().unwrap_or(0);
                     let bytes = report["imported_bytes"].as_u64().unwrap_or(0);
                     format!(
-                        "saved {drive} in the store: snapshot {snap} of {lib} ({files} new file{}, {})",
+                        "saved {drive} in the vault: snapshot {snap} of {lib} ({files} new file{}, {})",
                         if files == 1 { "" } else { "s" },
                         locallibrary::op::bytes(bytes)
                     )
@@ -1666,7 +1666,7 @@ impl App {
             Ok(Applied { operation, report }) if operation == "tags" => {
                 let n = report["tracks_changed"].as_u64().unwrap_or(0);
                 let mut msg = format!("My Tags changed on {n} track{} on {drive}", if n == 1 { "" } else { "s" });
-                if report["backup"].is_string() {
+                if report["undo_copy"].is_string() {
                     msg.push_str(UNDO_HINT);
                 }
                 self.toast(msg, Level::Info);
@@ -1676,7 +1676,7 @@ impl App {
                 let had = report["tracks_matched"].as_u64().unwrap_or(0) as usize;
                 let mut msg =
                     format!("added the queue to {drive}: {} copied, {had} already there", plural(added, "track"));
-                if report["backup"].is_string() {
+                if report["undo_copy"].is_string() {
                     msg.push_str(UNDO_HINT);
                 }
                 self.toast(msg, Level::Info);
@@ -1690,7 +1690,7 @@ impl App {
                     if copied == 1 { "" } else { "s" },
                     locallibrary::op::bytes(bytes)
                 );
-                if report["backup"].is_string() {
+                if report["undo_copy"].is_string() {
                     msg.push_str(UNDO_HINT);
                 }
                 self.toast(msg, Level::Info);
@@ -1711,8 +1711,8 @@ impl App {
                 let sessions = report["sessions"].as_array().map_or(0, Vec::len);
                 let mut msg =
                     format!("{by}: {} written, {} kept", plural(changes, "change"), plural(sessions, "history list"));
-                if report["edits"]["backup"].is_string() {
-                    self.last_backup = Some(self.drive_at(root.clone()));
+                if report["edits"]["undo_copy"].is_string() {
+                    self.last_undo_copy = Some(self.drive_at(root.clone()));
                     msg.push_str(UNDO_HINT);
                 }
                 self.toast(msg, Level::Info);
@@ -1767,7 +1767,7 @@ impl App {
             Ok(Applied { operation, report }) if operation == "undo" => {
                 let when = report["created"].as_str().and_then(|t| t.get(..16)).unwrap_or("").replace('T', " ");
                 let why = report["reason"].as_str().unwrap_or("a change");
-                self.toast(format!("undone on {drive}: put back the backup ({why}, {when})"), Level::Info);
+                self.toast(format!("undone on {drive}: put back the undo copy ({why}, {when})"), Level::Info);
             }
             Ok(Applied { operation, report }) => {
                 let databases: Vec<&str> =
@@ -1780,7 +1780,7 @@ impl App {
                     ),
                     _ => format!("{operation}: done on {drive}"),
                 };
-                if report["backup"].is_string() {
+                if report["undo_copy"].is_string() {
                     msg.push_str(UNDO_HINT);
                 }
                 if let Some(w) = report["warnings"].as_array().and_then(|w| w.first()).and_then(|w| w.as_str()) {

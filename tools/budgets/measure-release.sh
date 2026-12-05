@@ -29,7 +29,7 @@ jq -n --argjson binary "$(wc -c < "$target/dist/locallibrary")" --argjson archiv
   '{"locallibrary": $binary, "archive": $archive}' > "$measured/size-x86_64-unknown-linux-gnu.json"
 rm "$measured/archive.tar.xz"
 
-# The commands run on two copies of the fixture, with a home and a store of their own.
+# The commands run on two copies of the fixture, with a home and a vault of their own.
 scratch=$(mktemp -d)
 for drive in LARGE LARGE2; do
   mkdir -p "$scratch/volumes/$drive/PIONEER/rekordbox"
@@ -37,14 +37,14 @@ for drive in LARGE LARGE2; do
 done
 mkdir -p "$scratch/home"
 counted() {
-  "$(dirname "$0")/cachegrind.sh" LOCALLIBRARY_VOLUMES="$scratch/volumes" LOCALLIBRARY_STORE="$scratch/store" \
+  "$(dirname "$0")/cachegrind.sh" LOCALLIBRARY_VOLUMES="$scratch/volumes" LOCALLIBRARY_VAULT="$scratch/vault" \
     HOME="$scratch/home" "$@" 2>/dev/null
 }
-# Plugins' checks off in that store, so the commands count locallibrary's own code. With one on,
+# Plugins' checks off in that vault, so the commands count locallibrary's own code. With one on,
 # check and doctor start its plugin and page the whole library to it, which CI counted as about 460M
 # of doctor's 710M instructions, moving by a million or more from one run to the next (LOC-836).
 plugin_checks() {
-  LOCALLIBRARY_VOLUMES="$scratch/volumes" LOCALLIBRARY_STORE="$scratch/store" HOME="$scratch/home" \
+  LOCALLIBRARY_VOLUMES="$scratch/volumes" LOCALLIBRARY_VAULT="$scratch/vault" HOME="$scratch/home" \
     "$target/dist/locallibrary" plugin checks "$@" 2>/dev/null
 }
 for check in $(plugin_checks --json | jq -r '.checks[] | select(.on) | "\(.plugin).\(.name)"'); do

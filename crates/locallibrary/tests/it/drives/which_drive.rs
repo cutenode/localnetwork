@@ -11,7 +11,7 @@ use locallibrary::device::{Device, dunce_canonicalize};
 use locallibrary::edit::Edit;
 use locallibrary::error::Reason;
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 use locallibrary::{Error, fleet};
 
 /// A folder of drives, the only one drives are looked for in on this thread.
@@ -28,14 +28,14 @@ fn adopted(dir: &Path, name: &str) -> PathBuf {
     root
 }
 
-fn store_in(dir: &Path) -> Store {
-    Store::open_or_init(dir.join("store")).unwrap()
+fn vault_in(dir: &Path) -> Vault {
+    Vault::open_or_init(dir.join("vault")).unwrap()
 }
 
-fn pull(store: &Store, root: &Path, library: &str) {
+fn pull(vault: &Vault, root: &Path, library: &str) {
     let req =
-        api::PullRequest { drive: path(root), library: Some(library.into()), new_library: true, ..Default::default() };
-    api::pull(store, &req, &Ctx::silent()).unwrap();
+        api::PullRequest { drive: path(root), export: Some(library.into()), new_export: true, ..Default::default() };
+    api::pull(vault, &req, &Ctx::silent()).unwrap();
 }
 
 /// A folder inside a drive's export means the drive; a name that's also a folder where the
@@ -56,9 +56,9 @@ fn a_drive_is_named_by_its_folders_and_a_name_that_is_also_a_folder_here_is_refu
 }
 
 /// Listing drives leaves out folders without an export unless all are asked for, and a drive's
-/// backups are listed and put back by name.
+/// undo copies are listed and put back by name.
 #[test]
-fn drives_are_listed_and_their_backups_put_back() {
+fn drives_are_listed_and_their_undo_copies_put_back() {
     let dir = volumes();
     let main = adopted(dir.path(), "Main");
     std::fs::create_dir(dir.path().join("Blank")).unwrap();
@@ -74,10 +74,10 @@ fn drives_are_listed_and_their_backups_put_back() {
     let changes = api::undo_list(None, &main_ref).unwrap().changes;
     assert_eq!(changes.len(), 1);
     let id = changes[0].id().to_string();
-    let req = api::UndoRequest { drive: Some("Main".into()), backup: Some(id.clone()), force: false };
+    let req = api::UndoRequest { drive: Some("Main".into()), undo_copy: Some(id.clone()), force: false };
     assert_eq!(api::undo_apply(&req, &Ctx::silent()).unwrap().id, id);
     let playlists = Device::open(&main).unwrap().library().unwrap().playlists;
-    assert!(playlists.iter().all(|p| p.name != "Friday"), "the playlist went with the backup");
+    assert!(playlists.iter().all(|p| p.name != "Friday"), "the playlist went with the undo copy");
 }
 
 /// A write that names no drive goes to every mounted rekordbox drive but archive ones, and says
@@ -85,53 +85,53 @@ fn drives_are_listed_and_their_backups_put_back() {
 #[test]
 fn unnamed_writes_leave_archive_drives_out() {
     let dir = volumes();
-    let store = store_in(dir.path());
-    let (main, vault) = (adopted(dir.path(), "Main"), adopted(dir.path(), "Vault"));
-    for root in [&main, &vault] {
-        locallibrary::sync::register_drive(&store, &Device::open(root).unwrap(), None).unwrap();
+    let vault = vault_in(dir.path());
+    let (main, cold) = (adopted(dir.path(), "Main"), adopted(dir.path(), "Cold"));
+    for root in [&main, &cold] {
+        locallibrary::sync::register_drive(&vault, &Device::open(root).unwrap(), None).unwrap();
     }
-    fleet::set_role(&store, Device::open(&vault).unwrap().id().unwrap(), Some(fleet::Role::Archive)).unwrap();
+    fleet::set_role(&vault, Device::open(&cold).unwrap().id().unwrap(), Some(fleet::Role::Archive)).unwrap();
 
-    let (targets, left) = api::unnamed_targets(Some(&store));
+    let (targets, left) = api::unnamed_targets(Some(&vault));
     assert_eq!(targets.iter().map(Device::name).collect::<Vec<_>>(), ["Main"]);
-    assert_eq!(left, ["Vault"]);
+    assert_eq!(left, ["Cold"]);
     assert_eq!(
         api::left_out(&left).as_deref(),
-        Some("left out Vault: archive and retired drives aren't taken unless named")
+        Some("left out Cold: archive and retired drives aren't taken unless named")
     );
     assert_eq!(api::left_out(&[]), None);
 }
 
 /// With several drives and nothing to choose by, the drive a command means is refused, listing
-/// them; so is a drive group of drives that belong to no library, or to several.
+/// them; so is a drive group of drives that belong to no export, or to several.
 #[test]
 fn the_default_drive_and_group_are_refused_when_ambiguous() {
     let dir = volumes();
-    let store = store_in(dir.path());
+    let vault = vault_in(dir.path());
     let lonely = adopted(dir.path(), "Lonely");
-    let group = api::drive_group(Some(&store), None).unwrap();
-    assert_eq!((group.library, group.drives), (None, vec![dunce_canonicalize(&lonely)]), "a group of its own");
+    let group = api::drive_group(Some(&vault), None).unwrap();
+    assert_eq!((group.export, group.drives), (None, vec![dunce_canonicalize(&lonely)]), "a group of its own");
     let err = api::drive_group(None, Some("Home")).unwrap_err();
-    assert!(err.to_string().contains("there's no store yet"), "{err}");
-    assert!(matches!(api::drive_group(Some(&store), Some("Home")), Err(Error::NotFound(_))));
+    assert!(err.to_string().contains("there's no vault yet"), "{err}");
+    assert!(matches!(api::drive_group(Some(&vault), Some("Home")), Err(Error::NotFound(_))));
 
     let other = adopted(dir.path(), "Other");
     let err = api::default_drive(None, "check").unwrap_err();
     assert_eq!(err.reason(), Some(Reason::ChooseDrive), "{err}");
     let listing = err.to_string();
-    assert!(listing.contains("say which drive to check") && listing.contains("(no library)"), "{listing}");
-    let err = api::drive_group(Some(&store), None).unwrap_err().to_string();
-    assert!(err.contains("none belongs to a library"), "{err}");
+    assert!(listing.contains("say which drive to check") && listing.contains("(no export)"), "{listing}");
+    let err = api::drive_group(Some(&vault), None).unwrap_err().to_string();
+    assert!(err.contains("none belongs to an export"), "{err}");
 
-    pull(&store, &lonely, "Home");
-    pull(&store, &other, "Away");
-    let err = api::drive_group(Some(&store), None).unwrap_err().to_string();
-    assert!(err.contains("drives of 2 libraries are mounted"), "{err}");
-    let home = api::drive_group(Some(&store), Some("Home")).unwrap();
+    pull(&vault, &lonely, "Home");
+    pull(&vault, &other, "Away");
+    let err = api::drive_group(Some(&vault), None).unwrap_err().to_string();
+    assert!(err.contains("drives of 2 exports are mounted"), "{err}");
+    let home = api::drive_group(Some(&vault), Some("Home")).unwrap();
     assert_eq!(home.specs(), [path(&dunce_canonicalize(&lonely))]);
     std::fs::remove_dir_all(&other).unwrap();
-    let err = api::drive_group(Some(&store), Some("Away")).unwrap_err();
-    assert!(matches!(&err, Error::NotFound(m) if m.contains("a mounted drive of library \"Away\"")), "{err}");
+    let err = api::drive_group(Some(&vault), Some("Away")).unwrap_err();
+    assert!(matches!(&err, Error::NotFound(m) if m.contains("a mounted drive of export \"Away\"")), "{err}");
 }
 
 /// A mix is matched against the only mounted rekordbox drive, or the one named.
@@ -160,7 +160,7 @@ fn a_change_two_copies_hold_needs_its_drive_named() {
     let id =
         api::undo_list(None, &api::UndoListRequest { drive: Some(path(&main)) }).unwrap().changes[0].id().to_string();
 
-    let req = api::UndoRequest { drive: None, backup: Some(id.clone()), force: false };
+    let req = api::UndoRequest { drive: None, undo_copy: Some(id.clone()), force: false };
     let err = api::undo_plan(&req).unwrap_err();
     assert_eq!(err.reason(), Some(Reason::ChooseDrive), "{err}");
     assert!(err.to_string().contains(&format!("2 drives hold change {id} (")), "{err}");
@@ -191,7 +191,7 @@ fn the_drive_an_undo_means() {
     let offered: Vec<Option<String>> = err.detail().actions.into_iter().map(|a| a.method).collect();
     assert_eq!(offered, [Some("undo.list".to_string())]);
     // A change no mounted drive holds isn't found, saying how to list the ones there are.
-    let gone = api::undo_plan(&api::UndoRequest { backup: Some("nope".into()), ..Default::default() }).unwrap_err();
+    let gone = api::undo_plan(&api::UndoRequest { undo_copy: Some("nope".into()), ..Default::default() }).unwrap_err();
     let said = "change nope on a mounted drive (`undo --list` lists them)";
     assert!(matches!(&gone, Error::NotFound(m) if m == said), "{gone}");
 }

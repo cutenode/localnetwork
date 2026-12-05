@@ -14,7 +14,7 @@ use locallibrary::op::AnyPlanned;
 use locallibrary::query::SortField;
 use locallibrary::sets::Set;
 use locallibrary::watch::{VolumeWatcher, WatchEvent};
-use locallibrary::{Device, DeviceInfo, Error, Store};
+use locallibrary::{Device, DeviceInfo, Error, Vault};
 use loclib_waveform::bar_layout;
 
 use crate::tui::audio::{self};
@@ -45,7 +45,7 @@ pub enum Msg {
     Fields(u64, Result<Box<TrackValues>, String>),
     /// Sort ranks and Browse's groups, for the library load with this generation.
     Indexed(u64, Box<Index>),
-    /// The store's sets, for the library load with this generation.
+    /// The vault's sets, for the library load with this generation.
     Sets(u64, Result<Vec<Set>, String>),
     /// A track's audio file opened (or not), for the play with this id.
     Opened(u64, Result<audio::OpenedFile, String>),
@@ -299,7 +299,7 @@ impl App {
         self.load_library(root);
     }
 
-    /// A track counts as played once it's been heard for a while, so looking through a crate
+    /// A track counts as played once it's been heard for a while, so looking through a queue
     /// marks nothing. Seeks don't count, and it's time that counts, not how far in it got.
     fn hear(&mut self, prev: f64, pos_ms: f64) {
         let Some(now) = &self.now else { return };
@@ -336,7 +336,7 @@ impl App {
                     .map(|d| d.root.clone())
                     .collect();
                 self.drives = list;
-                self.library_names = (Store::open(&self.store_root).and_then(|s| s.libraries()).unwrap_or_default())
+                self.export_names = (Vault::open(&self.vault_root).and_then(|s| s.exports()).unwrap_or_default())
                     .into_iter()
                     .map(|l| (l.id, l.name))
                     .collect();
@@ -345,8 +345,8 @@ impl App {
                 }
                 // The drive changed last has gone (ejected, unplugged): `u` goes back to the open or
                 // selected drive. Mounted somewhere else since, it's followed there.
-                let last = self.last_backup.take().and_then(|k| Some(DriveKey { root: self.mounted(&k)?, ..k }));
-                self.last_backup = last;
+                let last = self.last_undo_copy.take().and_then(|k| Some(DriveKey { root: self.mounted(&k)?, ..k }));
+                self.last_undo_copy = last;
                 if !added.is_empty() {
                     let names: Vec<String> = added.iter().map(|r| self.drive_label(r)).collect();
                     self.toast(format!("{} plugged in", names.join(", ")), Level::Info);
@@ -374,7 +374,7 @@ impl App {
                         .filter(with_export)
                         .filter(|r| !self.collection_copies.contains_key(r));
                     let library = self.drive_rows().into_iter().find_map(|r| match r {
-                        DriveRow::Library(id) => Some(id),
+                        DriveRow::Export(id) => Some(id),
                         _ => None,
                     });
                     let first = self.drives.iter().find(|d| d.has_export).map(|d| d.root.clone());
@@ -387,7 +387,7 @@ impl App {
                         self.load_collection();
                     } else if let Some(id) = library {
                         self.preferred_root = None;
-                        self.open_library(id);
+                        self.open_export(id);
                     } else if let Some(root) = first {
                         self.open_found(root);
                     }
@@ -522,7 +522,7 @@ impl App {
             Msg::Status(r) => {
                 self.status_loading = false;
                 let r = r.map(|s| {
-                    self.fleet_libraries = s.libraries;
+                    self.fleet_exports = s.exports;
                     s.mounted
                 });
                 self.status = Some(r);

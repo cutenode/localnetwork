@@ -1,4 +1,4 @@
-//! Drives for a set: a drive holding only some playlists of another drive's library (with the folders
+//! Drives for a set: a drive holding only some playlists of another drive's export (with the folders
 //! above them and the tracks they use), kept up to date incrementally. The databases are cut down
 //! in memory from the source's (see [`crate::edit`]), so tracks keep their analysis, cues and
 //! artwork; then only the files the subset needs are copied, and the rest removed from the target.
@@ -8,14 +8,14 @@
 //!
 //! The target remembers what it was packed from (`.locallibrary/pack.json`), so packing it again
 //! without naming playlists updates it with the same selection. A packed drive holds a different
-//! library state from its source: `sync` treats the two as different libraries.
+//! export state from its source: `sync` treats the two as different exports.
 //!
 //! A packed drive comes back from a set with what the players wrote to it: history lists, memory
 //! cues in its analysis files, TAG LIST playlists. Packing again would replace them with the
-//! source's, so before it does, the target's state is saved in the store when it holds history
+//! source's, so before it does, the target's state is saved in the vault when it holds history
 //! lists the packed library won't, or changed since it was last packed (see [`Unsaved`]). Like the
-//! other writers, it backs up the databases it replaces (and the analysis and artwork files it
-//! overwrites or removes) on the drive first. It replaces the target's library, so the edits
+//! other writers, it keeps an undo copy of the databases it replaces (and the analysis and artwork files it
+//! overwrites or removes) on the drive first. It replaces the target's export, so the edits
 //! recorded for that are forgotten (see [`crate::edit::journal`]), but the target keeps the player
 //! name and colour it had (see [`crate::player::stash`]).
 
@@ -29,20 +29,20 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::backup;
 use crate::device::{Device, LineageEntry, LineageOp, Scanned};
 use crate::edit;
 use crate::equipment::MODELS;
 use crate::error::{Action, Reason};
+use crate::export_write::{self, Databases, FileCopy, Made, Source};
 use crate::fsutil;
 use crate::hash::Hash;
-use crate::library_write::{self, Databases, FileCopy, Made, Source};
 use crate::model::Library;
 use crate::paths;
 use crate::progress::{Ctx, Phase};
-use crate::store::{SnapshotInfo, Store};
 use crate::sync::PullOptions;
 use crate::tree::FileTree;
+use crate::undo_copy;
+use crate::vault::{SnapshotInfo, Vault};
 use crate::{Error, Result};
 
 mod transcode;
@@ -76,7 +76,7 @@ pub struct PackOptions {
 /// Which players a packed drive's copies are for, and how they're made.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Transcode {
-    /// Player models (see `players models`); none: the ones remembered for the source's library.
+    /// Player models (see `players models`); none: the ones remembered for the source's export.
     #[serde(default)]
     pub players: Vec<String>,
     /// The container copies are written in: AIFF unless given.
@@ -96,7 +96,7 @@ pub struct PackRecord {
     pub playlists: Vec<String>,
     pub history: bool,
     pub at: DateTime<Utc>,
-    /// The source's library state when it was packed, so `check` can tell whether the pack is
+    /// The source's export state when it was packed, so `check` can tell whether the pack is
     /// still up to date.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_fingerprint: Option<Hash>,
@@ -116,7 +116,7 @@ pub fn forget(device: &Device) -> Result<()> {
 }
 
 /// What the target holds that packing would replace and that nothing else keeps: it is saved in
-/// the store first, as `sync` saves a drive back from a set before overwriting it.
+/// the vault first, as `sync` saves a drive back from a set before overwriting it.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Unsaved {
     /// History lists players recorded that the packed library won't have.
@@ -165,8 +165,8 @@ pub struct PackPlan {
     pub delete_bytes: u64,
     pub unchanged: usize,
     /// The target holds a library that isn't an earlier pack of this source.
-    pub replaces_library: bool,
-    /// What the target holds that only it has: saved in the store before packing.
+    pub replaces_export: bool,
+    /// What the target holds that only it has: saved in the vault before packing.
     pub unsaved: Option<Unsaved>,
     /// Tracks the players can't play, packed as copies they can.
     pub transcodes: Vec<PackTranscode>,
@@ -177,7 +177,7 @@ pub struct PackPlan {
     /// Tracks none of the players play that the pack leaves as they are.
     pub unplayable: Vec<PackUnplayable>,
     /// Space the pack needs on the target: the files it copies, the copies it makes, its new
-    /// databases and the backup of what it replaces.
+    /// databases and the undo copy of what it replaces.
     pub needed_bytes: u64,
     pub free_space: Option<u64>,
     pub fits: bool,
@@ -187,7 +187,7 @@ pub struct PackPlan {
     #[serde(skip)]
     history: bool,
     #[serde(skip)]
-    written: library_write::Planned,
+    written: export_write::Planned,
 }
 
 impl PackPlan {
@@ -238,9 +238,9 @@ pub fn plan(source: &Device, target: &Device, opts: &PackOptions, ctx: &Ctx<'_>)
     let mut warnings = subset.warnings.clone();
 
     // The files the packed library uses, found on the source.
-    let libraries: Vec<&Library> = std::iter::once(&subset.library).chain(subset.second.iter()).collect();
+    let exports: Vec<&Library> = std::iter::once(&subset.library).chain(subset.second.iter()).collect();
     let everything =
-        Library { tracks: libraries.iter().flat_map(|l| l.tracks.iter().cloned()).collect(), ..Default::default() };
+        Library { tracks: exports.iter().flat_map(|l| l.tracks.iter().cloned()).collect(), ..Default::default() };
     let mut src_tree = source.scan(Some(&everything), ctx)?;
     let mut wanted: IndexMap<String, Source> = IndexMap::new();
     let add = |key: &str, tree: &FileTree, wanted: &mut IndexMap<String, Source>| {
@@ -248,7 +248,7 @@ pub fn plan(source: &Device, target: &Device, opts: &PackOptions, ctx: &Ctx<'_>)
             wanted.insert(e.path.clone(), Source::file(tree.fs_path(&e.path), e.size, e.mtime));
         }
     };
-    for t in libraries.iter().flat_map(|l| l.tracks.iter()) {
+    for t in exports.iter().flat_map(|l| l.tracks.iter()) {
         add(&paths::key(&t.file_path), &src_tree, &mut wanted);
         for k in crate::track_files::analysis_files(&t.analyze_path, &src_tree) {
             add(&k, &src_tree, &mut wanted);
@@ -270,7 +270,7 @@ pub fn plan(source: &Device, target: &Device, opts: &PackOptions, ctx: &Ctx<'_>)
         add(paths::EXPORT_EXT_PDB, &src_tree, &mut wanted);
     }
     wanted.sort_unstable_keys();
-    let missing = libraries[0].tracks.iter().filter(|t| src_tree.resolve(&paths::key(&t.file_path)).is_none()).count();
+    let missing = exports[0].tracks.iter().filter(|t| src_tree.resolve(&paths::key(&t.file_path)).is_none()).count();
     if missing > 0 {
         warnings.push(format!("{missing} track(s) have no audio file on {}; players won't load them", source.name()));
     }
@@ -278,11 +278,11 @@ pub fn plan(source: &Device, target: &Device, opts: &PackOptions, ctx: &Ctx<'_>)
     // Against the target.
     let target_lib = target.library().ok();
     let scanned = target.scan_fingerprinted(target_lib.as_ref(), ctx)?;
-    let unsaved = unsaved(target, &scanned, same_source, LineageOp::Pack, &libraries)?;
+    let unsaved = unsaved(target, &scanned, same_source, LineageOp::Pack, &exports)?;
     let made = match &choice {
         None => transcode::Copies::default(),
         Some(c) => {
-            let tracks: Vec<&crate::model::Track> = libraries.iter().flat_map(|l| l.tracks.iter()).collect();
+            let tracks: Vec<&crate::model::Track> = exports.iter().flat_map(|l| l.tracks.iter()).collect();
             transcode::plan(source, target, &mut src_tree, &scanned.tree, &tracks, c, ctx)?
         }
     };
@@ -294,18 +294,18 @@ pub fn plan(source: &Device, target: &Device, opts: &PackOptions, ctx: &Ctx<'_>)
     let player_copies: Vec<Made<'_>> =
         made.transcodes.iter().map(|t| Made { path: &t.to, size: t.size, current: t.current }).collect();
     let written =
-        library_write::plan(target, &scanned.tree, &wanted, &player_copies, databases.written(), opts.keep_extra);
-    let replaces_library = target.has_export() && !same_source;
-    if replaces_library {
+        export_write::plan(target, &scanned.tree, &wanted, &player_copies, databases.written(), opts.keep_extra);
+    let replaces_export = target.has_export() && !same_source;
+    if replaces_export {
         warnings.push(format!(
-            "{} holds a library that wasn't packed from {}; packing replaces it (pull it into the store first to keep it)",
+            "{} holds a library that wasn't packed from {}; packing replaces it (pull it into the vault first to keep it)",
             target.name(),
             source.name()
         ));
     }
     if let Some(u) = &unsaved {
         warnings.push(format!(
-            "{} holds {} that packing replaces; its state is saved in the store first",
+            "{} holds {} that packing replaces; its state is saved in the vault first",
             target.name(),
             u.describe()
         ));
@@ -317,7 +317,7 @@ pub fn plan(source: &Device, target: &Device, opts: &PackOptions, ctx: &Ctx<'_>)
     let transcode_bytes: u64 = made.transcodes.iter().filter(|t| !t.current).map(|t| t.size).sum();
     if !written.fits {
         warnings.push(format!(
-            "the pack needs about {} bytes (its files, copies, databases and backup) but only {} are free on {}",
+            "the pack needs about {} bytes (its files, copies, databases and undo copy) but only {} are free on {}",
             written.needed_bytes,
             written.free_space.unwrap_or(0),
             target.name()
@@ -335,7 +335,7 @@ pub fn plan(source: &Device, target: &Device, opts: &PackOptions, ctx: &Ctx<'_>)
         copies: written.copies.clone(),
         deletes: written.deletes.clone(),
         unchanged: written.unchanged,
-        replaces_library,
+        replaces_export,
         unsaved,
         needed_bytes: written.needed_bytes,
         free_space: written.free_space,
@@ -352,7 +352,7 @@ pub fn plan(source: &Device, target: &Device, opts: &PackOptions, ctx: &Ctx<'_>)
 }
 
 /// What `target` holds that writing a whole library over it would replace and only it has (see
-/// [`Unsaved`]): history lists players recorded that none of `kept` (the libraries written) has, a
+/// [`Unsaved`]): history lists players recorded that none of `kept` (the exports written) has, a
 /// OneLibrary that can't be read, and, when it was written by the same kind of write (`op`) last
 /// (`rewrites`), changes since. Shared with [`crate::collection_export`].
 pub(crate) fn unsaved(
@@ -405,23 +405,23 @@ pub struct PackReport {
     pub deleted: usize,
     pub deleted_bytes: u64,
     pub fingerprint: Option<Hash>,
-    /// The target's state, saved in the store before packing (see [`PackPlan::unsaved`]).
+    /// The target's state, saved in the vault before packing (see [`PackPlan::unsaved`]).
     pub saved: Option<SnapshotInfo>,
-    /// The backup of what the pack replaced: `locallibrary undo` puts its databases, analysis and
+    /// The undo copy of what the pack replaced: `locallibrary undo` puts its databases, analysis and
     /// artwork back. Tracks the pack removed have no audio in it (their audio is on the source),
     /// so taking back a pack that removed tracks needs `--force` (and leaves them without audio)
     /// or packing again with the old selection.
-    pub backup: Option<String>,
+    pub undo_copy: Option<String>,
 }
 
-/// Write a pack: first the target's own state saved in the store when it needs to be (refused
-/// without a store) and its databases backed up, then files, then the databases, then removal of
+/// Write a pack: first the target's own state saved in the vault when it needs to be (refused
+/// without a vault) and its databases kept in an undo copy, then files, then the databases, then removal of
 /// what the target no longer needs (the same crash-safe order as a sync).
 pub fn apply(
     plan: &PackPlan,
     source: &Device,
     target: &mut Device,
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     ctx: &Ctx<'_>,
 ) -> Result<PackReport> {
     if !plan.fits {
@@ -433,12 +433,12 @@ pub fn apply(
     }
     let mut report = PackReport::default();
     if let Some(u) = &plan.unsaved {
-        let store = store.ok_or_else(|| {
+        let vault = vault.ok_or_else(|| {
             let drive = plan.target_root.display().to_string();
             Error::conflict(
                 Reason::NotSaved,
                 format!(
-                    "{} holds {} that packing would replace; keeping it needs the store, so pull the drive first",
+                    "{} holds {} that packing would replace; keeping it needs the vault, so pull the drive first",
                     plan.target,
                     u.describe()
                 ),
@@ -447,24 +447,24 @@ pub fn apply(
             .action(Action::call(
                 "pull.apply",
                 serde_json::json!({ "drive": drive }),
-                format!("Pull {} into the store", plan.target),
+                format!("Pull {} into the vault", plan.target),
             ))
         })?;
         let opts = PullOptions {
-            library: None,
+            export: None,
             message: Some(format!("{} before packing from {}: {}", plan.target, plan.source, u.describe())),
             force: true,
         };
-        report.saved = crate::sync::pull(store, target, &opts, ctx)?.snapshot;
+        report.saved = crate::sync::pull(vault, target, &opts, ctx)?.snapshot;
     }
     // The source's state, so `check` can tell later whether the pack is still up to date.
     let source_fingerprint = source.scan_fingerprinted(source.library().ok().as_ref(), ctx)?.fingerprint;
     let _lock = crate::commit::lock(target, None)?;
     if target.has_export() {
         let reason = format!("before packing from {}", plan.source);
-        report.backup = Some(backup::create(target, &reason, &plan.written.backed_up, &[], None)?.id);
+        report.undo_copy = Some(undo_copy::create(target, &reason, &plan.written.backed_up, &[], None)?.id);
     }
-    target.begin(LineageOp::Pack, format!("pack from {}", plan.source), report.backup.clone())?;
+    target.begin(LineageOp::Pack, format!("pack from {}", plan.source), report.undo_copy.clone())?;
     let identity = crate::player::stash(target, plan.databases.plus.is_some())?;
 
     // The files, then the copies made for the players, in one copy phase.
@@ -474,7 +474,7 @@ pub fn apply(
         (plan.copies.len() + new_copies.len()) as u64,
         plan.copy_bytes + new_copies.iter().map(|t| t.job.source_size).sum::<u64>(),
     );
-    (report.copied, report.copied_bytes) = library_write::copy(target, &plan.written, ctx)?;
+    (report.copied, report.copied_bytes) = export_write::copy(target, &plan.written, ctx)?;
     let moves = transcode::make(&plan.transcodes, target, ctx)?;
     report.transcoded = new_copies.len();
     ctx.phase_end(Phase::Copy);
@@ -492,12 +492,12 @@ pub fn apply(
     // The databases, then removal of what the pack no longer uses. The pack is made from here:
     // recording it isn't cancellable.
     let ctx = &ctx.uncancellable();
-    library_write::swap_databases(target, databases)?;
+    export_write::swap_databases(target, databases)?;
     crate::player::preserve(target, identity.as_ref())?;
-    (report.deleted, report.deleted_bytes) = library_write::delete(target, &plan.written, ctx)?;
+    (report.deleted, report.deleted_bytes) = export_write::delete(target, &plan.written, ctx)?;
 
-    if let Some(id) = &report.backup {
-        backup::seal(target, id, &[])?;
+    if let Some(id) = &report.undo_copy {
+        undo_copy::seal(target, id, &[])?;
     }
     let library = target.library()?;
     let scanned = target.scan_fingerprinted(Some(&library), ctx)?;
@@ -525,8 +525,8 @@ pub fn apply(
     fsutil::write_json_atomic(&target.state_dir().join(PACK_FILE), &rec)?;
     crate::collection_export::forget(target)?;
     edit::journal::forget(target)?;
-    if report.backup.is_some() {
-        backup::prune(target)?;
+    if report.undo_copy.is_some() {
+        undo_copy::prune(target)?;
     }
     Ok(report)
 }

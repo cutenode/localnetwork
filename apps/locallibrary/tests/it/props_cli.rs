@@ -2,7 +2,7 @@
 //! on a DJ's drive and its library, keep the exit status and output contract (`locallibrary
 //! --help`: JSON that parses with its `schema` and an `outcome` that says the status; errors on
 //! stderr), reads change no file, writes wait for `--yes`; and edits made through it agree with a
-//! model of the playlists, the store's records and the drives' details.
+//! model of the playlists, the vault's records and the drives' details.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -172,11 +172,11 @@ const READS: &[&[&str]] = &[
     &["players"],
     &["players", "models"],
     &["players", "show"],
-    &["store"],
-    &["store", "info"],
-    &["store", "verify"],
-    &["store", "copies"],
-    &["store", "index-limit"],
+    &["vault"],
+    &["vault", "info"],
+    &["vault", "verify"],
+    &["vault", "copies"],
+    &["vault", "index-limit"],
     &["tracks", "@d"],
     &["tracks", "@d", "-f", "@f", "--sort", "@s", "-n", "3"],
     &["tracks", "@d", "-p", "@p"],
@@ -214,10 +214,10 @@ const READS: &[&[&str]] = &[
     &["settings", "base"],
     &["settings", "export"],
     &["sets", "played", "demo"],
-    &["store", "gc", "--dry-run"],
-    &["store", "prune", "--keep-last", "1", "--dry-run"],
+    &["vault", "gc", "--dry-run"],
+    &["vault", "prune", "--keep-last", "1", "--dry-run"],
     &["export", "prune", "--keep-last", "1", "--dry-run"],
-    &["store", "copy", "@o", "--dry-run"],
+    &["vault", "copy", "@o", "--dry-run"],
     &["drive", "tidy", "@d", "--dry-run"],
     &["drive", "recordings", "@d", "--dry-run"],
     &["drive", "reidentify", "@d", "--dry-run"],
@@ -239,7 +239,7 @@ const READS: &[&[&str]] = &[
     &["tags", "delete", "@d", "Genre/Deep", "--dry-run"],
     &["convert", "@d", "--to", "device-library", "--dry-run"],
     &["pack", "@d", "Club", "--playlist", "@p", "--dry-run"],
-    &["setup", "--library", "A", "--dry-run"],
+    &["setup", "--export", "A", "--dry-run"],
     &["check", "--players", "CDJ-2000NXS2"],
     &["mix"],
     &["mix", "@o", "--drive", "@d"],
@@ -254,7 +254,7 @@ const READS: &[&[&str]] = &[
     &["settings", "import", "@d", "--dry-run"],
     &["track", "relocate", "@d", "--look-in", "@dir", "--dry-run"],
     &["track", "upgrade", "@d", "--from", "@dir", "--dry-run"],
-    &["provision", "Club", "--library", "A", "--dry-run"],
+    &["provision", "Club", "--export", "A", "--dry-run"],
     &["drive", "restore", "@d", "--playlist", "@p", "--dry-run"],
     // Refused while the machine's own disks are hidden (`LOCALLIBRARY_VOLUMES`).
     &["drive", "disks"],
@@ -284,7 +284,7 @@ fn prop_reads_keep_the_contract_and_change_no_drive(tc: TestCase) {
     }
 }
 
-/// Commands that change a drive or the store, and ask before they do.
+/// Commands that change a drive or the vault, and ask before they do.
 const WRITES: &[&[&str]] = &[
     &["playlist", "new", "@d", "Friday"],
     &["playlist", "rename", "@d", "@p", "Renamed"],
@@ -320,7 +320,7 @@ const WRITES: &[&[&str]] = &[
 
 /// Without `--yes`, a command that asks first (with no terminal to ask on) writes nothing: it
 /// says it wasn't confirmed (status 3), that there's nothing to do, or why it can't, and the
-/// drives and the store are as they were.
+/// drives and the vault are as they were.
 // One case runs every command in the list: each run tries other arguments, flags and order.
 #[hegel::test(test_cases = 1)]
 fn prop_writes_wait_for_yes(tc: TestCase) {
@@ -339,20 +339,20 @@ fn prop_writes_wait_for_yes(tc: TestCase) {
     }
 }
 
-/// Commands that change a drive or the store (with `--yes`), the ones above and those that
+/// Commands that change a drive or the vault (with `--yes`), the ones above and those that
 /// don't ask.
 const CHANGES: &[&[&str]] = &[
     &["pull", "@d"],
-    &["pull", "Club", "--library", "Club", "--new-library"],
+    &["pull", "Club", "--export", "Club", "--new-export"],
     &["watch", "--once", "--settle", "0"],
     &["refresh", "@d"],
     &["prep", "--no-eject"],
-    &["store", "gc"],
-    &["store", "prune", "--keep-last", "1"],
+    &["vault", "gc"],
+    &["vault", "prune", "--keep-last", "1"],
     &["export", "prune", "--keep-last", "1"],
-    &["store", "copy", "@o"],
-    &["store", "label", "A", "before"],
-    &["store", "unlabel", "before"],
+    &["vault", "copy", "@o"],
+    &["vault", "label", "A", "before"],
+    &["vault", "unlabel", "before"],
     &["cues", "set", "@d", "--track", "@t", "--hot", "B", "--at", "1.5"],
     &["cues", "set", "@d", "--track", "@t", "--memory", "--beat", "2", "--loop", "4"],
     &["cues", "rm", "@d", "--track", "@t", "--all"],
@@ -390,10 +390,10 @@ const CHANGES: &[&[&str]] = &[
     &["pack", "@d", "Club", "--playlist", "Set"],
     &["drive", "adopt", "Club", "--name", "Club"],
     &["account", "logout"],
-    &["provision", "Club", "--library", "A"],
+    &["provision", "Club", "--export", "A"],
     &["pull"],
     &["sync"],
-    &["sync", "-l", "A"],
+    &["sync", "-e", "A"],
     &["sync", "A", "Club", "Blank"],
     &["sync", "A", "Blank", "--verify", "--keep-extra"],
     &["art", "set", "@d", "@img", "--track", "@t"],
@@ -401,7 +401,7 @@ const CHANGES: &[&[&str]] = &[
     &["settings", "import", "@d"],
     &["drive", "restore", "@d", "--playlist", "@p"],
     // Never with `--watch`: that installs a login item.
-    &["setup", "@d", "--library", "A", "--players", "CDJ-3000"],
+    &["setup", "@d", "--export", "A", "--players", "CDJ-3000"],
 ];
 
 /// With `--yes`, every change (in any order, with any arguments and flags) keeps the output
@@ -516,23 +516,23 @@ fn json_of(fx: &Env, words: &[&str]) -> Value {
     serde_json::from_str(&r.out).unwrap()
 }
 
-/// What the model knows of the store and drive A's records.
+/// What the model knows of the vault and drive A's records.
 struct Records {
     smart: BTreeSet<String>,
     quantize: Option<&'static str>,
     players: Vec<&'static str>,
-    library: &'static str,
+    export: &'static str,
     role: Option<&'static str>,
     name: &'static str,
 }
 
-/// Rule-based playlists, My Settings, the players, the library's name and drive A's role and
+/// Rule-based playlists, My Settings, the players, the export's name and drive A's role and
 /// name, changed through the command line in any order, agree with a model after every step.
 #[hegel::test(test_cases = 4)]
-fn prop_store_and_drive_records_agree_with_a_model(tc: TestCase) {
+fn prop_vault_and_drive_records_agree_with_a_model(tc: TestCase) {
     let fx = Env::from_template();
     let mut m =
-        Records { smart: BTreeSet::new(), quantize: None, players: Vec::new(), library: "A", role: None, name: "A" };
+        Records { smart: BTreeSet::new(), quantize: None, players: Vec::new(), export: "A", role: None, name: "A" };
     for _ in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(6)) {
         let mut flags = vec!["--yes".to_string()];
         flags.extend(self::flags(&tc));
@@ -566,7 +566,7 @@ fn prop_store_and_drive_records_agree_with_a_model(tc: TestCase) {
             }
             5 => {
                 let name = tc.draw(gs::sampled_from(&["A", "Home"][..]));
-                let from = std::mem::replace(&mut m.library, name);
+                let from = std::mem::replace(&mut m.export, name);
                 run_checked(&tc, &fx, flags, &["export", "rename", from, name])
             }
             _ => {
@@ -596,9 +596,9 @@ fn prop_store_and_drive_records_agree_with_a_model(tc: TestCase) {
         assert_eq!(profile["base"]["quantize"].as_str(), m.quantize, "{profile}");
         let players = json_of(&fx, &["players"]);
         assert_eq!(players["default"], serde_json::json!(m.players), "{players}");
-        let libraries = json_of(&fx, &["export", "ls"]);
-        let names: Vec<&str> = libraries.as_array().unwrap().iter().filter_map(|l| l["name"].as_str()).collect();
-        assert_eq!(names, [m.library], "{libraries}");
+        let exports = json_of(&fx, &["export", "ls"]);
+        let names: Vec<&str> = exports.as_array().unwrap().iter().filter_map(|l| l["name"].as_str()).collect();
+        assert_eq!(names, [m.export], "{exports}");
         let log = json_of(&fx, &["drive", "log", m.name]);
         assert_eq!((log["name"].as_str(), log["role"].as_str()), (Some(m.name), m.role), "{log}");
     }
@@ -794,7 +794,7 @@ fn prop_published_records_are_what_was_planned(tc: TestCase) {
     use crate::support::account::{DID, PUBLISHING, sign_in};
     let pds = crate::support::account::publishing_server();
     let fx = Env::from_template().with_directory(&pds.url);
-    sign_in(&fx.store, &pds.url, &PUBLISHING, serde_json::json!({}));
+    sign_in(&fx.vault, &pds.url, &PUBLISHING, serde_json::json!({}));
     // Records written: the server turns away the first write of a session to hand out a DPoP
     // nonce, and accepts the ones that carry it.
     let writes = || {

@@ -287,7 +287,7 @@ fn the_collection_open_at_the_last_quit_opens_first_next_time() {
     let saved = app.saved_state();
 
     // The next run: a drive with an export is there, and still the collection opens.
-    let mut next = App::blank(app.store_root.clone(), None);
+    let mut next = App::blank(app.vault_root.clone(), None);
     next.view = View::Library;
     next.apply_saved(&saved, true);
     next.collection_db = Some(db);
@@ -388,7 +388,7 @@ fn cue_edits_waiting_for_rekordbox_show_and_are_counted_until_written() {
     app.collection_db = Some(db.clone());
     // Nothing is looked at in the background here: what a look finds is handed over below.
     app.collection_writes.in_flight = true;
-    let store = locallibrary::Store::open_or_init(&app.store_root).unwrap();
+    let vault = locallibrary::Vault::open_or_init(&app.vault_root).unwrap();
     let set = SetCue {
         hot_cue: Some(HotCue(1)),
         at: CuePosition::Ms(3000),
@@ -419,8 +419,8 @@ fn cue_edits_waiting_for_rekordbox_show_and_are_counted_until_written() {
     let key = locallibrary::collection_write::key_id(&loclib_rekordbox_db::masterdb::resolve_key(None));
     let db_at = locallibrary::collection_write::canonical(&db);
     let staged = vec![Staged { id: "s1".into(), at: chrono::Utc::now(), db: db_at, key, edit }];
-    std::fs::create_dir_all(store.root().join("collection")).unwrap();
-    std::fs::write(store.root().join("collection/staged.json"), serde_json::to_vec(&staged).unwrap()).unwrap();
+    std::fs::create_dir_all(vault.root().join("collection")).unwrap();
+    std::fs::write(vault.root().join("collection/staged.json"), serde_json::to_vec(&staged).unwrap()).unwrap();
     let before = std::fs::read(&db).unwrap();
 
     app.handle_msg(Msg::Drives(Vec::new()));
@@ -454,7 +454,7 @@ fn the_queue_from_the_collection_packs_onto_a_drive_as_a_playlist() {
     app.handle_msg(Msg::Drives(Vec::new()));
     wait(&mut app, showing_collection);
     let here = app.loaded.as_ref().unwrap().library.tracks.iter().find(|t| t.title == "Here").unwrap().clone();
-    app.crate_list.add(&collection_root(), "rekordbox", [here]);
+    app.queue_picks.add(&collection_root(), "rekordbox", [here]);
     let target = dir.path().join("SET");
     std::fs::create_dir_all(&target).unwrap();
     let target = locallibrary::Device::open(&target).unwrap();

@@ -82,7 +82,7 @@ fn an_unknown_key_is_off() {
 }
 
 /// With no account there's nothing to ask with: every flag is off, even with an answer a build
-/// with the account left in the same store, and nothing is written.
+/// with the account left in the same vault, and nothing is written.
 #[cfg(not(feature = "account"))]
 #[test]
 fn a_build_without_the_account_has_every_flag_off() {

@@ -128,7 +128,7 @@ fn the_sidecar_sends_the_actions_plugins_suggest() {
     let p = &fetch["params"];
     let provide = json!({ "kind": "metadata", "drive": p["drive"], "tracks": { "ids": p["tracks"] }, "from": "echo.tags", "replace": true });
     assert_eq!(rpc.call(3, "plugins.provide", provide)["result"]["asked"], 1);
-    let (p, out) = (&export["params"], env.store.with_file_name("USB.m3u"));
+    let (p, out) = (&export["params"], env.vault.with_file_name("USB.m3u"));
     let plan = json!({ "plugin": "echo", "exporter": p["format"], "drive": p["drive"], "output": out });
     let planned = rpc.call(4, "plugins.export.plan", plan);
     assert_eq!(planned["result"]["files"][0]["path"], json!(out), "{planned}");
@@ -174,7 +174,7 @@ fn the_watch_agent_tells_plugins_and_keeps_their_suggestions() {
     let _ = child.kill();
     let _ = child.wait();
     let kept: Value =
-        serde_json::from_slice(&std::fs::read(env.store.join("plugins/suggested.json")).unwrap()).unwrap();
+        serde_json::from_slice(&std::fs::read(env.vault.join("plugins/suggested.json")).unwrap()).unwrap();
     let kept = kept.as_array().unwrap();
     assert!(kept.iter().any(|k| k["operation"]["params"] == json!({ "name": "drive.pulled" })), "{kept:?}");
     let analyze = json!({ "name": "analyze", "params": { "analyzer": "size", "drive": "USB" } });
@@ -221,7 +221,7 @@ fn the_watch_agent_tells_plugins_when_the_collection_changes() {
 
 /// The `watch` agent, printing for people or as JSON, with the `suggests` service on or off: it
 /// says what each service tells the user, as a line each, saying which ones the player offers
-/// to review (as JSON, those with an action), and keeps those suggestions in the store, only
+/// to review (as JSON, those with an action), and keeps those suggestions in the vault, only
 /// when they're made.
 #[cfg(unix)]
 #[hegel::test(test_cases = 4)]
@@ -277,7 +277,7 @@ fn prop_the_watch_agent_says_what_services_tell_the_user(tc: hegel::TestCase) {
     // Stopped as Ctrl-C stops it, it exits cleanly (and a killed one writes no coverage).
     assert_eq!(unsafe { libc::kill(child.id() as i32, libc::SIGINT) }, 0);
     crate::support::end(&mut child, Duration::from_secs(30));
-    let kept: Value = std::fs::read(env.store.join("plugins/suggested.json"))
+    let kept: Value = std::fs::read(env.vault.join("plugins/suggested.json"))
         .map_or(json!([]), |bytes| serde_json::from_slice(&bytes).unwrap());
     let messages: Vec<&Value> = kept.as_array().unwrap().iter().map(|k| &k["message"]).collect();
     assert_eq!(messages.contains(&&json!("analyze USB")), suggests, "{kept}\n{said:?}");

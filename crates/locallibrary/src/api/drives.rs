@@ -28,9 +28,9 @@ use crate::recordings::{self, CollectOptions, CollectReport, Recording};
 use crate::scrub::{self, FileProblem, RepairReport, ScrubOptions, ScrubReport};
 use crate::settings::ApplyReport;
 use crate::space::{self, SpaceReport};
-use crate::store::{DriveRecord, SnapshotInfo, Store};
 use crate::sync::SyncReport;
 use crate::tidy::{self, TidyOptions, TidyPlan, TidyReport};
+use crate::vault::{DriveRecord, SnapshotInfo, Vault};
 use crate::{Error, Result};
 
 // ---------------------------------------------------------------------------------------------
@@ -63,14 +63,14 @@ pub struct FleetStatus {
     pub offline: Vec<KnownDrive>,
     /// Mounted drives sharing one identity (copies of each other).
     pub duplicates: Vec<Duplicate>,
-    /// The libraries of the mounted drives (with `all`, of every registered drive too), by name:
-    /// each with its clones. Drives of no library in the store are in none.
-    pub libraries: Vec<FleetLibrary>,
+    /// The exports of the mounted drives (with `all`, of every registered drive too), by name:
+    /// each with its clones. Drives of no export in the vault are in none.
+    pub exports: Vec<FleetExport>,
 }
 
-/// A library and its clones, the drives holding it: those plugged in, and those that aren't.
+/// An export and its clones, the drives holding it: those plugged in, and those that aren't.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
-pub struct FleetLibrary {
+pub struct FleetExport {
     pub id: Uuid,
     pub name: String,
     /// Its latest snapshot.
@@ -80,10 +80,10 @@ pub struct FleetLibrary {
     pub mounted: Vec<PathBuf>,
     /// Its registered clones that aren't plugged in (retired ones with `retired`).
     pub offline: Vec<KnownDrive>,
-    /// Whether its clones plugged in hold the same library: `None` with fewer than two, or when
-    /// one couldn't be compared with the store.
+    /// Whether its clones plugged in hold the same export: `None` with fewer than two, or when
+    /// one couldn't be compared with the vault.
     pub identical: Option<bool>,
-    /// Whether a clone plugged in holds changes the store doesn't have (it's newer than the latest
+    /// Whether a clone plugged in holds changes the vault doesn't have (it's newer than the latest
     /// snapshot, or diverged from it).
     pub unsaved: bool,
 }
@@ -99,15 +99,15 @@ pub struct FleetRequest {
 }
 
 /// [`super::status`] for mounted drives, plus roles, write protection, space, copies, each
-/// library with its clones (those not plugged in too) and (with `all`) every registered drive
-/// that isn't mounted. With no store, only the mounted drives, none of them registered.
-pub fn fleet_status(store: Option<&Store>, req: &FleetRequest, ctx: &Ctx<'_>) -> Result<FleetStatus> {
-    let registry = store.map(Store::drives).transpose()?.unwrap_or_default();
+/// export with its clones (those not plugged in too) and (with `all`) every registered drive
+/// that isn't mounted. With no vault, only the mounted drives, none of them registered.
+pub fn fleet_status(vault: Option<&Vault>, req: &FleetRequest, ctx: &Ctx<'_>) -> Result<FleetStatus> {
+    let registry = vault.map(Vault::drives).transpose()?.unwrap_or_default();
     let devices = known_drives(false);
     let duplicates = fleet::duplicates(&devices, &fleet::Hardware::of);
     let mut mounted = Vec::new();
     let mut states = Vec::new();
-    for (status, state) in super::statuses(store, ctx)? {
+    for (status, state) in super::statuses(vault, ctx)? {
         let same_identity_as = duplicates
             .iter()
             .filter(|d| d.roots.contains(&status.drive.root))
@@ -129,38 +129,38 @@ pub fn fleet_status(store: Option<&Store>, req: &FleetRequest, ctx: &Ctx<'_>) ->
         });
         states.push(state);
     }
-    let Some(store) = store else {
-        return Ok(FleetStatus { mounted, offline: Vec::new(), duplicates, libraries: Vec::new() });
+    let Some(vault) = vault else {
+        return Ok(FleetStatus { mounted, offline: Vec::new(), duplicates, exports: Vec::new() });
     };
     let linked: Vec<Uuid> =
-        (mounted.iter()).filter(|f| f.status.library.is_some()).filter_map(|f| f.status.drive.library_id).collect();
-    // Reading every library's history for where the drives not plugged in stand takes a while:
+        (mounted.iter()).filter(|f| f.status.export.is_some()).filter_map(|f| f.status.drive.export_id).collect();
+    // Reading every export's history for where the drives not plugged in stand takes a while:
     // only when there's one to show.
     let listed = |r: &DriveRecord| {
         (req.retired || r.log.retired.is_none())
             && !devices.iter().any(|d| d.id() == Some(r.id))
-            && (req.all || r.library_id.is_some_and(|id| linked.contains(&id)))
+            && (req.all || r.export_id.is_some_and(|id| linked.contains(&id)))
     };
     let known = match registry.values().any(listed) {
-        true => fleet::known(store, &devices, req.retired)?,
+        true => fleet::known(vault, &devices, req.retired)?,
         false => Vec::new(),
     };
     let offline: Vec<KnownDrive> = known.into_iter().filter(|k| k.mounted.is_none()).collect();
-    let mut libraries = Vec::new();
-    for lib in store.libraries()? {
+    let mut exports = Vec::new();
+    for lib in vault.exports()? {
         let mut clones: Vec<usize> = (0..mounted.len())
-            .filter(|&i| mounted[i].status.library.is_some() && mounted[i].status.drive.library_id == Some(lib.id))
+            .filter(|&i| mounted[i].status.export.is_some() && mounted[i].status.drive.export_id == Some(lib.id))
             .collect();
         clones.sort_by_key(|&i| (mounted[i].role.is_none(), mounted[i].role));
-        let away: Vec<KnownDrive> = offline.iter().filter(|k| k.library.as_ref() == Some(&lib.name)).cloned().collect();
+        let away: Vec<KnownDrive> = offline.iter().filter(|k| k.export.as_ref() == Some(&lib.name)).cloned().collect();
         let shown = !clones.is_empty() || (req.all && !away.is_empty());
         if !shown {
             continue;
         }
         let held: Option<Vec<Hash>> = clones.iter().map(|&i| states[i]).collect();
-        libraries.push(FleetLibrary {
+        exports.push(FleetExport {
             id: lib.id,
-            head: lib.head.map(|h| store.load_info(&h)).transpose()?,
+            head: lib.head.map(|h| vault.load_info(&h)).transpose()?,
             mounted: clones.iter().map(|&i| mounted[i].status.drive.root.clone()).collect(),
             offline: away,
             identical: held.filter(|h| h.len() > 1).map(|h| h.iter().all(|x| *x == h[0])),
@@ -170,14 +170,14 @@ pub fn fleet_status(store: Option<&Store>, req: &FleetRequest, ctx: &Ctx<'_>) ->
             name: lib.name,
         });
     }
-    libraries.sort_by_key(|l| l.name.to_lowercase());
+    exports.sort_by_key(|l| l.name.to_lowercase());
     let offline = if req.all { offline } else { Vec::new() };
-    Ok(FleetStatus { mounted, offline, duplicates, libraries })
+    Ok(FleetStatus { mounted, offline, duplicates, exports })
 }
 
 /// Every registered drive, mounted or not.
-pub fn drives_known(store: &Store, req: &FleetRequest) -> Result<Vec<KnownDrive>> {
-    fleet::known(store, &known_drives(false), req.retired)
+pub fn drives_known(vault: &Vault, req: &FleetRequest) -> Result<Vec<KnownDrive>> {
+    fleet::known(vault, &known_drives(false), req.retired)
 }
 
 /// Every mounted volume (blank ones too), described without reading a database (see
@@ -194,36 +194,36 @@ enum Named {
     Registered(DriveRecord),
 }
 
-fn named(store: &Store, spec: &str) -> Result<Named> {
+fn named(vault: &Vault, spec: &str) -> Result<Named> {
     match resolve_one_drive(spec) {
         Ok(d) if d.is_adopted() => Ok(Named::Mounted(d)),
-        Ok(_) | Err(Error::NotFound(_)) => fleet::find_record(store, spec).map(Named::Registered),
+        Ok(_) | Err(Error::NotFound(_)) => fleet::find_record(vault, spec).map(Named::Registered),
         Err(e) => Err(e),
     }
 }
 
 /// The record of the drive `spec` names ([`named`]), a mounted one registered (or its record
 /// brought up to date) first: for the registry writes that take it.
-fn drive_record(store: &Store, spec: &str) -> Result<DriveRecord> {
-    let mut d = match named(store, spec)? {
+fn drive_record(vault: &Vault, spec: &str) -> Result<DriveRecord> {
+    let mut d = match named(vault, spec)? {
         Named::Mounted(d) => d,
         Named::Registered(rec) => return Ok(rec),
     };
     fleet::note_hardware(&mut d)?;
-    crate::sync::register_drive(store, &d, None)?;
+    crate::sync::register_drive(vault, &d, None)?;
     let id = d.id().expect("adopted");
-    store.drives()?.shift_remove(&id).ok_or_else(|| Error::NotFound(format!("drive {id}")))
+    vault.drives()?.shift_remove(&id).ok_or_else(|| Error::NotFound(format!("drive {id}")))
 }
 
 /// The drive [`drive_role`] and [`drive_retire`] change, as the registry has it or, for a mounted
 /// drive it doesn't have yet, as it would be registered. Nothing is written: a front end shows
 /// it before asking.
-pub fn drive_to_change(store: &Store, req: &DriveRef) -> Result<DriveRecord> {
-    match named(store, &req.drive)? {
+pub fn drive_to_change(vault: &Vault, req: &DriveRef) -> Result<DriveRecord> {
+    match named(vault, &req.drive)? {
         Named::Registered(rec) => Ok(rec),
         Named::Mounted(d) => {
             let id = d.id().expect("adopted");
-            Ok(store
+            Ok(vault
                 .drives()?
                 .shift_remove(&id)
                 .unwrap_or_else(|| DriveRecord::new(id, d.name(), d.root().to_path_buf())))
@@ -276,18 +276,18 @@ impl Operation for RenamePlan {
     type Request = RenameDrive;
     type Report = RenameReport;
 
-    fn apply(planned: &Planned<Self, RenameDrive>, store: Option<&Store>, _: &Ctx<'_>) -> Result<RenameReport> {
+    fn apply(planned: &Planned<Self, RenameDrive>, vault: Option<&Vault>, _: &Ctx<'_>) -> Result<RenameReport> {
         let req = planned.request();
         if req.label {
-            format::not_paused_here(store, "changing a drive's volume label")?;
+            format::not_paused_here(vault, "changing a drive's volume label")?;
         }
-        fleet::rename(store, &mut planned.drive(0)?, &req.name, req.label)
+        fleet::rename(vault, &mut planned.drive(0)?, &req.name, req.label)
     }
 }
 
 /// Plan and rename in one go, for callers that don't confirm (see [`drive_rename_plan`]).
-pub fn drive_rename(store: Option<&Store>, req: &RenameDrive) -> Result<RenameReport> {
-    drive_rename_plan(req)?.apply(store, &Ctx::silent())
+pub fn drive_rename(vault: Option<&Vault>, req: &RenameDrive) -> Result<RenameReport> {
+    drive_rename_plan(req)?.apply(vault, &Ctx::silent())
 }
 
 /// A registered drive by mount path, name or id prefix: the record of the adopted drive mounted
@@ -295,18 +295,18 @@ pub fn drive_rename(store: Option<&Store>, req: &RenameDrive) -> Result<RenameRe
 /// registry's of that name or id. A drive mounted there that the registry doesn't have is never
 /// answered with another drive of its name, nor is a name several mounted drives share: those
 /// are refused, naming them. Nothing is written.
-pub fn drive_find(store: &Store, req: &DriveRef) -> Result<DriveRecord> {
-    let mounted = match named(store, &req.drive)? {
+pub fn drive_find(vault: &Vault, req: &DriveRef) -> Result<DriveRecord> {
+    let mounted = match named(vault, &req.drive)? {
         Named::Mounted(d) => d,
         Named::Registered(rec) => return Ok(rec),
     };
-    if let Some(rec) = store.drives()?.shift_remove(&mounted.id().expect("adopted")) {
+    if let Some(rec) = vault.drives()?.shift_remove(&mounted.id().expect("adopted")) {
         return Ok(rec);
     }
-    let others = fleet::records_named(store, &req.drive)?;
+    let others = fleet::records_named(vault, &req.drive)?;
     match others.is_empty() {
         true => Err(Error::NotFound(format!(
-            "{} (at {}) in the store's registry",
+            "{} (at {}) in the vault's registry",
             mounted.name(),
             mounted.root().display()
         ))),
@@ -314,8 +314,8 @@ pub fn drive_find(store: &Store, req: &DriveRef) -> Result<DriveRecord> {
     }
 }
 
-pub fn drive_forget(store: &Store, req: &DriveRef) -> Result<DriveRecord> {
-    fleet::forget(store, &drive_find(store, req)?.id.to_string())
+pub fn drive_forget(vault: &Vault, req: &DriveRef) -> Result<DriveRecord> {
+    fleet::forget(vault, &drive_find(vault, req)?.id.to_string())
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -326,10 +326,10 @@ pub struct SetRole {
     pub role: Option<String>,
 }
 
-pub fn drive_role(store: &Store, req: &SetRole) -> Result<DriveRecord> {
+pub fn drive_role(vault: &Vault, req: &SetRole) -> Result<DriveRecord> {
     let role = req.role.as_deref().map(Role::parse).transpose()?;
-    let rec = drive_record(store, &req.drive)?;
-    fleet::set_role(store, rec.id, role)
+    let rec = drive_record(vault, &req.drive)?;
+    fleet::set_role(vault, rec.id, role)
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -339,22 +339,22 @@ pub struct RetireDrive {
     pub undo: bool,
 }
 
-pub fn drive_retire(store: &Store, req: &RetireDrive) -> Result<DriveRecord> {
-    let rec = drive_record(store, &req.drive)?;
-    fleet::retire(store, rec.id, req.undo)
+pub fn drive_retire(vault: &Vault, req: &RetireDrive) -> Result<DriveRecord> {
+    let rec = drive_record(vault, &req.drive)?;
+    fleet::retire(vault, rec.id, req.undo)
 }
 
 /// A drive's registry record, logbook included, as the registry has it. Nothing is written, so
-/// reading a store copy's with `--store` doesn't count as writing to it (see [`crate::offsite`]).
-pub fn drive_log(store: &Store, req: &DriveRef) -> Result<DriveRecord> {
-    drive_find(store, req)
+/// reading a vault copy's with `--vault` doesn't count as writing to it (see [`crate::offsite`]).
+pub fn drive_log(vault: &Vault, req: &DriveRef) -> Result<DriveRecord> {
+    drive_find(vault, req)
 }
 
-/// Nothing is recognised with no store.
-pub fn drive_recognise(store: Option<&Store>, req: &DriveRef, ctx: &Ctx<'_>) -> Result<Recognition> {
+/// Nothing is recognised with no vault.
+pub fn drive_recognise(vault: Option<&Vault>, req: &DriveRef, ctx: &Ctx<'_>) -> Result<Recognition> {
     let device = resolve_one_drive(&req.drive)?;
-    let Some(store) = store else { return Ok(Recognition::default()) };
-    fleet::recognise(store, &device, ctx)
+    let Some(vault) = vault else { return Ok(Recognition::default()) };
+    fleet::recognise(vault, &device, ctx)
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -373,9 +373,9 @@ pub struct AdoptAsPlan {
     pub known: DriveRecord,
 }
 
-pub fn drive_adopt_as_plan(store: &Store, req: &AdoptAs) -> Result<Planned<AdoptAsPlan, AdoptAs>> {
+pub fn drive_adopt_as_plan(vault: &Vault, req: &AdoptAs) -> Result<Planned<AdoptAsPlan, AdoptAs>> {
     let d = resolve_one_drive(&req.drive)?;
-    let known = fleet::find_record(store, &req.known)?;
+    let known = fleet::find_record(vault, &req.known)?;
     let line = format!("give {} the identity of {} ({})", d.root().display(), known.name, known.id);
     let plan = AdoptAsPlan { drive: d.name(), root: d.root().into(), known };
     Ok(Planned::new("drive.adopt_as", plan, req.clone()).line(line).touches(Touched::drive(
@@ -389,16 +389,16 @@ impl Operation for AdoptAsPlan {
     type Request = AdoptAs;
     type Report = DeviceInfo;
 
-    fn apply(planned: &Planned<Self, AdoptAs>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<DeviceInfo> {
-        let store = store.ok_or_else(|| Error::invalid("a known drive's identity is in the store"))?;
+    fn apply(planned: &Planned<Self, AdoptAs>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<DeviceInfo> {
+        let vault = vault.ok_or_else(|| Error::invalid("a known drive's identity is in the vault"))?;
         let known = planned.plan.known.id.to_string();
-        fleet::adopt_as(store, &mut planned.drive(0)?, &known, &known_drives(false), ctx)
+        fleet::adopt_as(vault, &mut planned.drive(0)?, &known, &known_drives(false), ctx)
     }
 }
 
 /// Plan and give back an identity in one go, for callers that don't confirm.
-pub fn drive_adopt_as(store: &Store, req: &AdoptAs, ctx: &Ctx<'_>) -> Result<DeviceInfo> {
-    drive_adopt_as_plan(store, req)?.apply(Some(store), ctx)
+pub fn drive_adopt_as(vault: &Vault, req: &AdoptAs, ctx: &Ctx<'_>) -> Result<DeviceInfo> {
+    drive_adopt_as_plan(vault, req)?.apply(Some(vault), ctx)
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -423,7 +423,7 @@ pub struct ReidentifyPlan {
     pub name: String,
 }
 
-pub fn drive_reidentify_plan(store: Option<&Store>, req: &Reidentify) -> Result<Planned<ReidentifyPlan, Reidentify>> {
+pub fn drive_reidentify_plan(vault: Option<&Vault>, req: &Reidentify) -> Result<Planned<ReidentifyPlan, Reidentify>> {
     // A name or id is ambiguous between two copies: a path is required.
     if !std::path::Path::new(&req.drive).is_dir() {
         return Err(Error::invalid("give the copy's mount path (both copies answer to the same name)"));
@@ -445,7 +445,7 @@ pub fn drive_reidentify_plan(store: Option<&Store>, req: &Reidentify) -> Result<
     }
     let name = req.name.clone().unwrap_or_else(|| fleet::copy_name(&d));
     // Roles live on the registry's record of the identity, which stays with the original.
-    let kept = store.and_then(|s| s.drives().ok()).and_then(|mut r| r.shift_remove(&id));
+    let kept = vault.and_then(|s| s.drives().ok()).and_then(|mut r| r.shift_remove(&id));
     let warnings = kept.and_then(|rec| rec.role.map(|role| (rec.name, role))).map(|(was, role)| {
         format!("its role ({}) stays with {was}'s identity: give the copy one with `drive role`", role.name())
     });
@@ -456,38 +456,38 @@ pub fn drive_reidentify_plan(store: Option<&Store>, req: &Reidentify) -> Result<
         .line(line)
         .warnings(warnings)
         .touches(Touched::drive(&d, true, vec![Probe::Identity]))
-        .guard(store)
+        .guard(vault)
 }
 
 impl Operation for ReidentifyPlan {
     type Request = Reidentify;
     type Report = DeviceInfo;
 
-    fn apply(planned: &Planned<Self, Reidentify>, store: Option<&Store>, _: &Ctx<'_>) -> Result<DeviceInfo> {
-        fleet::reidentify(store, &mut planned.drive(0)?, Some(&planned.plan.name))
+    fn apply(planned: &Planned<Self, Reidentify>, vault: Option<&Vault>, _: &Ctx<'_>) -> Result<DeviceInfo> {
+        fleet::reidentify(vault, &mut planned.drive(0)?, Some(&planned.plan.name))
     }
 }
 
 /// Plan and give a new identity in one go, for callers that don't confirm (see
 /// [`drive_reidentify_plan`]).
-pub fn drive_reidentify(store: Option<&Store>, req: &Reidentify) -> Result<DeviceInfo> {
-    drive_reidentify_plan(store, req)?.apply(store, &Ctx::silent())
+pub fn drive_reidentify(vault: Option<&Vault>, req: &Reidentify) -> Result<DeviceInfo> {
+    drive_reidentify_plan(vault, req)?.apply(vault, &Ctx::silent())
 }
 
-/// The mounted drives grouped by the library each holds (see [`fleet::sets`]): with no store,
+/// The mounted drives grouped by the export each holds (see [`fleet::sets`]): with no vault,
 /// unnamed.
-pub fn drive_sets(store: Option<&Store>) -> Result<Vec<DriveSet>> {
-    fleet::sets(store, &known_drives(false))
+pub fn drive_sets(vault: Option<&Vault>) -> Result<Vec<DriveSet>> {
+    fleet::sets(vault, &known_drives(false))
 }
 
-/// Sync a drive group: every mounted member of a library's group (not archive or retired drives)
+/// Sync a drive group: every mounted member of an export's group (not archive or retired drives)
 /// from the newest of them, which should be the primary.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct SyncSetRequest {
-    /// The library whose group to sync [default: the only group with two or more drives mounted;
-    /// with several, refused as `choose_library`, listing them].
+    /// The export whose group to sync [default: the only group with two or more drives mounted;
+    /// with several, refused as `choose_export`, listing them].
     #[serde(default)]
-    pub library: Option<String>,
+    pub export: Option<String>,
     #[serde(default)]
     pub allow_low_confidence: bool,
     #[serde(default)]
@@ -500,33 +500,33 @@ pub struct SyncSetRequest {
 
 impl SyncSetRequest {
     /// The [`SyncManyRequest`] for the chosen group.
-    pub fn resolve(&self, store: &Store) -> Result<SyncManyRequest> {
-        let sets: Vec<DriveSet> = drive_sets(Some(store))?.into_iter().filter(|s| s.members.len() >= 2).collect();
-        let set = match &self.library {
+    pub fn resolve(&self, vault: &Vault) -> Result<SyncManyRequest> {
+        let sets: Vec<DriveSet> = drive_sets(Some(vault))?.into_iter().filter(|s| s.members.len() >= 2).collect();
+        let set = match &self.export {
             Some(name) => {
-                let lib = store.find_library(name)?.ok_or_else(|| Error::NotFound(format!("library {name:?}")))?;
+                let lib = vault.find_export(name)?.ok_or_else(|| Error::NotFound(format!("export {name:?}")))?;
                 sets.into_iter()
-                    .find(|s| s.library_id == Some(lib.id))
-                    .ok_or_else(|| Error::NotFound(format!("two or more mounted drives of library {name:?}")))?
+                    .find(|s| s.export_id == Some(lib.id))
+                    .ok_or_else(|| Error::NotFound(format!("two or more mounted drives of export {name:?}")))?
             }
             None => match sets.len() {
                 0 => {
                     return Err(Error::NotFound(
-                        "two or more mounted drives of one library (pull or sync drives to link them to a library)"
+                        "two or more mounted drives of one export (pull or sync drives to link them to an export)"
                             .into(),
                     ));
                 }
                 1 => sets.into_iter().next().expect("one"),
                 _ => {
-                    let libraries: Vec<String> = sets.iter().filter_map(|s| s.library.clone()).collect();
+                    let exports: Vec<String> = sets.iter().filter_map(|s| s.export.clone()).collect();
                     return Err(Error::invalid(format!(
-                        "drives of {} libraries are mounted; choose one ({})",
+                        "drives of {} exports are mounted; choose one ({})",
                         sets.len(),
-                        libraries.join(", ")
+                        exports.join(", ")
                     ))
-                    .because(Reason::ChooseLibrary)
-                    .with("libraries", &libraries)
-                    .action(Action::retry(serde_json::json!({ "library": null }), "Choose the library")));
+                    .because(Reason::ChooseExport)
+                    .with("exports", &exports)
+                    .action(Action::retry(serde_json::json!({ "export": null }), "Choose the export")));
                 }
             },
         };
@@ -545,16 +545,16 @@ impl SyncSetRequest {
 }
 
 pub fn sync_set_plan(
-    store: &Store,
+    vault: &Vault,
     req: &SyncSetRequest,
     ctx: &Ctx<'_>,
 ) -> Result<Planned<SyncManyPreview, SyncManyRequest>> {
-    super::many_planned("sync.group", &req.resolve(store)?, ctx)
+    super::many_planned("sync.group", &req.resolve(vault)?, ctx)
 }
 
 /// Plan and apply a drive group's sync in one go, for callers that don't confirm.
-pub fn sync_set_apply(store: &Store, req: &SyncSetRequest, ctx: &Ctx<'_>) -> Result<Vec<TargetResult>> {
-    sync_set_plan(store, req, ctx)?.apply(Some(store), ctx)
+pub fn sync_set_apply(vault: &Vault, req: &SyncSetRequest, ctx: &Ctx<'_>) -> Result<Vec<TargetResult>> {
+    sync_set_plan(vault, req, ctx)?.apply(Some(vault), ctx)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -563,20 +563,20 @@ pub fn sync_set_apply(store: &Store, req: &SyncSetRequest, ctx: &Ctx<'_>) -> Res
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct EjectDrives {
-    /// Drives, or a library's name for its mounted clones (but archive and retired ones).
+    /// Drives, or an export's name for its mounted clones (but archive and retired ones).
     pub drives: Vec<String>,
 }
 
 /// Eject drives, recording each eject in the drive's logbook. Refused as
 /// [`super::drive_eject_plan`] says.
-pub fn drive_eject(store: Option<&Store>, req: &EjectDrives) -> Result<Vec<EjectReport>> {
+pub fn drive_eject(vault: Option<&Vault>, req: &EjectDrives) -> Result<Vec<EjectReport>> {
     let mut out = Vec::new();
-    for spec in &super::expand_libraries(&req.drives)?.0 {
-        let (d, _) = super::tui::eject_target(spec, store.map(Store::root))?;
+    for spec in &super::expand_exports(&req.drives)?.0 {
+        let (d, _) = super::tui::eject_target(spec, vault.map(Vault::root))?;
         let id = d.id();
         let report = eject::eject(&d)?;
-        if let (Some(store), Some(id)) = (store, id) {
-            fleet::record_eject(store, id)?;
+        if let (Some(vault), Some(id)) = (vault, id) {
+            fleet::record_eject(vault, id)?;
         }
         out.push(report);
     }
@@ -610,24 +610,24 @@ fn siblings(specs: &[String], exclude: &Device) -> Result<Vec<Device>> {
 }
 
 /// Re-read every library file on a drive and compare it with a known-good copy.
-pub fn drive_verify(store: Option<&Store>, req: &VerifyRequest, ctx: &Ctx<'_>) -> Result<ScrubReport> {
+pub fn drive_verify(vault: Option<&Vault>, req: &VerifyRequest, ctx: &Ctx<'_>) -> Result<ScrubReport> {
     let d = resolve_one_drive(&req.drive)?;
     let against = siblings(&req.against, &d)?;
-    let snapshot = match (&req.snapshot, store) {
-        (Some(prefix), Some(store)) => Some(store.resolve_snapshot(prefix)?),
-        (Some(_), None) => return Err(Error::invalid("comparing with a snapshot needs the store")),
+    let snapshot = match (&req.snapshot, vault) {
+        (Some(prefix), Some(vault)) => Some(vault.resolve_snapshot(prefix)?),
+        (Some(_), None) => return Err(Error::invalid("comparing with a snapshot needs the vault")),
         _ => None,
     };
-    let report = scrub::scrub(&d, store, &against, &ScrubOptions { snapshot }, ctx)?;
-    if let (Some(store), Some(id)) = (store, d.id()) {
-        fleet::record_check(store, id, Check::Scrub, report.is_clean(), report.summary())?;
+    let report = scrub::scrub(&d, vault, &against, &ScrubOptions { snapshot }, ctx)?;
+    if let (Some(vault), Some(id)) = (vault, d.id()) {
+        fleet::record_check(vault, id, Check::Scrub, report.is_clean(), report.summary())?;
         for (kind, n) in [
             ("damaged_files", report.damaged.len()),
             ("unreadable_files", report.unreadable.len()),
             ("missing_files", report.missing.len()),
         ] {
             if n > 0 {
-                fleet::record_problem(store, id, kind, format!("{n} file(s)"))?;
+                fleet::record_problem(vault, id, kind, format!("{n} file(s)"))?;
             }
         }
     }
@@ -643,15 +643,15 @@ pub struct RepairRequest {
     pub against: Vec<String>,
 }
 
-pub fn drive_repair(store: Option<&Store>, req: &RepairRequest, ctx: &Ctx<'_>) -> Result<RepairReport> {
+pub fn drive_repair(vault: Option<&Vault>, req: &RepairRequest, ctx: &Ctx<'_>) -> Result<RepairReport> {
     let mut d = resolve_one_drive(&req.drive)?;
     let against = siblings(&req.against, &d)?;
-    let report = scrub::repair(&mut d, store, &against, &req.problems, ctx)?;
-    if let (Some(store), Some(id)) = (store, d.id()) {
-        fleet::record_write(store, &d, report.bytes)?;
+    let report = scrub::repair(&mut d, vault, &against, &req.problems, ctx)?;
+    if let (Some(vault), Some(id)) = (vault, d.id()) {
+        fleet::record_write(vault, &d, report.bytes)?;
         if !report.failed.is_empty() {
             fleet::record_problem(
-                store,
+                vault,
                 id,
                 "repair_failed",
                 format!("{} file(s) still wrong after being rewritten", report.failed.len()),
@@ -668,17 +668,17 @@ pub struct FsCheckRequest {
     pub repair: bool,
 }
 
-pub fn drive_fs_check(store: Option<&Store>, req: &FsCheckRequest) -> Result<FsCheckReport> {
+pub fn drive_fs_check(vault: Option<&Vault>, req: &FsCheckRequest) -> Result<FsCheckReport> {
     if req.repair {
-        format::not_paused_here(store, "repairing a drive's file system")?;
+        format::not_paused_here(vault, "repairing a drive's file system")?;
     }
     let d = resolve_one_drive(&req.drive)?;
     let id = d.id();
     let report = fscheck::check(&d, req.repair)?;
-    if let (Some(store), Some(id)) = (store, id) {
-        fleet::record_check(store, id, Check::FileSystem, report.ok, report.summary())?;
+    if let (Some(vault), Some(id)) = (vault, id) {
+        fleet::record_check(vault, id, Check::FileSystem, report.ok, report.summary())?;
         if !report.ok {
-            fleet::record_problem(store, id, "fs_errors", report.summary())?;
+            fleet::record_problem(vault, id, "fs_errors", report.summary())?;
         }
     }
     Ok(report)
@@ -688,18 +688,18 @@ pub fn drive_fs_check(store: Option<&Store>, req: &FsCheckRequest) -> Result<FsC
 // Space
 // ---------------------------------------------------------------------------------------------
 
-/// What's using a drive, its growth and whether its library fits on the rest of its group.
-pub fn drive_space(store: Option<&Store>, req: &DriveRef, ctx: &Ctx<'_>) -> Result<SpaceReport> {
+/// What's using a drive, its growth and whether its export fits on the rest of its group.
+pub fn drive_space(vault: Option<&Vault>, req: &DriveRef, ctx: &Ctx<'_>) -> Result<SpaceReport> {
     let d = resolve_one_drive(&req.drive)?;
     let mut report = space::breakdown(&d, ctx)?;
-    if let Some(store) = store {
-        report.forecast = space::forecast(store, &d, report.free)?;
+    if let Some(vault) = vault {
+        report.forecast = space::forecast(vault, &d, report.free)?;
         let library_bytes = report.bytes(space::SpaceKind::Audio)
             + report.bytes(space::SpaceKind::Analysis)
             + report.bytes(space::SpaceKind::Artwork)
             + report.bytes(space::SpaceKind::Databases)
             + report.bytes(space::SpaceKind::RekordboxOther);
-        report.fits = space::fits_on_set(store, &d, library_bytes, &known_drives(false))?;
+        report.fits = space::fits_on_set(vault, &d, library_bytes, &known_drives(false))?;
     }
     Ok(report)
 }
@@ -730,7 +730,7 @@ impl Operation for TidyPlan {
     type Request = ();
     type Report = TidyReport;
 
-    fn apply(planned: &Planned<Self>, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<TidyReport> {
+    fn apply(planned: &Planned<Self>, _: Option<&Vault>, ctx: &Ctx<'_>) -> Result<TidyReport> {
         tidy::apply(&planned.plan, &planned.drive(0)?, ctx)
     }
 }
@@ -814,7 +814,7 @@ impl Operation for CollectPlan {
     type Request = CollectOptions;
     type Report = CollectReport;
 
-    fn apply(planned: &Planned<Self, CollectOptions>, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<CollectReport> {
+    fn apply(planned: &Planned<Self, CollectOptions>, _: Option<&Vault>, ctx: &Ctx<'_>) -> Result<CollectReport> {
         let only = planned.plan.recordings.iter().map(|r| r.path.clone()).collect();
         let opts = CollectOptions { only, ..planned.request().clone() };
         recordings::collect(&mut planned.drive(0)?, &opts, ctx)
@@ -866,7 +866,7 @@ impl Operation for FirmwarePlan {
     type Request = bool;
     type Report = FirmwareReport;
 
-    fn apply(planned: &Planned<Self, bool>, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<FirmwareReport> {
+    fn apply(planned: &Planned<Self, bool>, _: Option<&Vault>, ctx: &Ctx<'_>) -> Result<FirmwareReport> {
         firmware::apply(&planned.plan, &mut planned.drive(0)?, *planned.request(), ctx)
     }
 }
@@ -905,7 +905,7 @@ impl Operation for FirmwareRemovePlan {
     type Request = ();
     type Report = Vec<String>;
 
-    fn apply(planned: &Planned<Self>, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<Vec<String>> {
+    fn apply(planned: &Planned<Self>, _: Option<&Vault>, ctx: &Ctx<'_>) -> Result<Vec<String>> {
         firmware::remove(&mut planned.drive(0)?, ctx)
     }
 }
@@ -963,7 +963,7 @@ impl Operation for PlayerPlan {
     type Request = ();
     type Report = PlayerIdentity;
 
-    fn apply(planned: &Planned<Self>, _: Option<&Store>, _: &Ctx<'_>) -> Result<PlayerIdentity> {
+    fn apply(planned: &Planned<Self>, _: Option<&Vault>, _: &Ctx<'_>) -> Result<PlayerIdentity> {
         player::set(&mut planned.drive(0)?, planned.plan.name.as_deref(), planned.plan.colour)
     }
 }
@@ -1019,7 +1019,7 @@ impl Operation for ContactPlan {
     type Request = SetContact;
     type Report = ContactReport;
 
-    fn apply(planned: &Planned<Self, SetContact>, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<ContactReport> {
+    fn apply(planned: &Planned<Self, SetContact>, _: Option<&Vault>, ctx: &Ctx<'_>) -> Result<ContactReport> {
         let req = planned.request();
         player::set_contact(&mut planned.drive(0)?, &req.contact, req.playlist, ctx)
     }
@@ -1042,13 +1042,13 @@ fn yes() -> bool {
 pub struct ProvisionRequest {
     /// The new drive: a mounted volume, or (with `format`) a disk such as `disk4`.
     pub target: String,
-    /// A drive to copy the library from [default: push the library's latest snapshot].
+    /// A drive to copy the export from [default: push the export's latest snapshot].
     #[serde(default)]
     pub like: Option<String>,
-    /// The library to push (without `like`) [default: the one library plugged in, else the only one
-    /// in the store].
+    /// The export to push (without `like`) [default: the one export plugged in, else the only one
+    /// in the vault].
     #[serde(default)]
-    pub library: Option<String>,
+    pub export: Option<String>,
     /// locallibrary name for the new drive.
     #[serde(default)]
     pub name: Option<String>,
@@ -1094,7 +1094,7 @@ pub struct ProvisionPlan {
 }
 
 pub fn provision_plan(
-    store: &Store,
+    vault: &Vault,
     req: &ProvisionRequest,
     ctx: &Ctx<'_>,
 ) -> Result<Planned<ProvisionPlan, ProvisionRequest>> {
@@ -1103,18 +1103,18 @@ pub fn provision_plan(
     let role = req.role.as_deref().map(Role::parse).transpose()?;
     let format = match req.format {
         true => Some(super::format_plan(
-            store.root(),
+            vault.root(),
             &FormatRequest { drive: req.target.clone(), options: req.format_options.clone() },
             ctx,
         )?),
         false => None,
     };
-    plan_provision(store, req, role, format)
+    plan_provision(vault, req, role, format)
 }
 
 /// [`provision_plan`] with the request's role, and the format's plan when formatting.
 pub(super) fn plan_provision(
-    store: &Store,
+    vault: &Vault,
     req: &ProvisionRequest,
     role: Option<Role>,
     format: Option<Planned<FormatPlan, FormatRequest>>,
@@ -1144,43 +1144,43 @@ pub(super) fn plan_provision(
     match &req.like {
         Some(spec) => {
             let src = resolve_drive(spec)?;
-            let library = src.state().and_then(|s| s.library_id).map(|id| store.library_by_id(id)).transpose()?;
-            steps.push(match library.flatten() {
+            let export = src.state().and_then(|s| s.export_id).map(|id| vault.export_by_id(id)).transpose()?;
+            steps.push(match export.flatten() {
                 Some(l) => format!("make it another copy of {:?}, from {}", l.name, src.name()),
-                None => format!("copy {}'s library onto it", src.name()),
+                None => format!("copy {}'s export onto it", src.name()),
             });
         }
         None => {
-            // The library plugged in first, as every command's default drive (`jobs::default_drive`).
-            let plugged = || super::jobs::drive_group(Some(store), None).ok().and_then(|g| g.library_id);
-            let lib = match (&req.library, req.library.is_none().then(plugged).flatten()) {
-                (Some(n), _) => store.find_library(n)?.ok_or_else(|| Error::NotFound(format!("library {n:?}")))?,
-                (None, Some(id)) => store.library_by_id(id)?.ok_or_else(|| Error::NotFound(format!("library {id}")))?,
-                (None, None) => match store.libraries()?.as_slice() {
+            // The export plugged in first, as every command's default drive (`jobs::default_drive`).
+            let plugged = || super::jobs::drive_group(Some(vault), None).ok().and_then(|g| g.export_id);
+            let lib = match (&req.export, req.export.is_none().then(plugged).flatten()) {
+                (Some(n), _) => vault.find_export(n)?.ok_or_else(|| Error::NotFound(format!("export {n:?}")))?,
+                (None, Some(id)) => vault.export_by_id(id)?.ok_or_else(|| Error::NotFound(format!("export {id}")))?,
+                (None, None) => match vault.exports()?.as_slice() {
                     [one] => one.clone(),
                     [] => {
                         return Err(Error::NotFound(
-                            "the store has no libraries yet; pull a drive first, or copy from one with `like`".into(),
+                            "the vault has no exports yet; pull a drive first, or copy from one with `like`".into(),
                         ));
                     }
                     _ => {
                         return Err(Error::invalid(
-                            "the store holds several libraries; choose one, or copy from a drive with `like`",
+                            "the vault holds several exports; choose one, or copy from a drive with `like`",
                         ));
                     }
                 },
             };
-            let head = lib.head.ok_or_else(|| Error::NotFound(format!("library {:?} has no snapshots", lib.name)))?;
-            let snap = store.load_snapshot(&head)?.info();
+            let head = lib.head.ok_or_else(|| Error::NotFound(format!("export {:?} has no snapshots", lib.name)))?;
+            let snap = vault.load_snapshot(&head)?.info();
             steps.push(format!(
                 "write {:?}'s latest snapshot ({}, {} tracks) onto it",
                 lib.name, snap.short_id, snap.summary.tracks
             ));
-            // Applied, it pushes the library planned, whatever is plugged in by then.
+            // Applied, it pushes the export planned, whatever is plugged in by then.
             pushed = Some(lib.name);
         }
     }
-    let profile = store.settings_profile()?;
+    let profile = vault.settings_profile()?;
     if req.settings && !(profile.base.is_empty() && profile.drives.is_empty()) {
         steps.push("write the My Settings profile".into());
     }
@@ -1193,7 +1193,7 @@ pub(super) fn plan_provision(
     if req.verify {
         steps.push("read every file back and check it".into());
     }
-    // A format or a library it replaces (the only warning so far) is destructive; the platform's
+    // A format or an export it replaces (the only warning so far) is destructive; the platform's
     // warning below isn't.
     let destructive = req.format || !warnings.is_empty();
     if req.eject {
@@ -1202,12 +1202,12 @@ pub(super) fn plan_provision(
     }
     let every: Vec<String> = format.iter().flat_map(|f| f.warnings.iter()).chain(&warnings).cloned().collect();
     let plan = ProvisionPlan { steps: steps.clone(), format, warnings };
-    let pinned = ProvisionRequest { library: pushed.or_else(|| req.library.clone()), ..req.clone() };
+    let pinned = ProvisionRequest { export: pushed.or_else(|| req.export.clone()), ..req.clone() };
     let mut planned = Planned::new("provision", plan, pinned).summary(steps).warnings(every).destructive(destructive);
     if let Some(t) = touched {
         planned = planned.touches(t);
     }
-    planned.guard(Some(store))
+    planned.guard(Some(vault))
 }
 
 impl Operation for ProvisionPlan {
@@ -1216,12 +1216,12 @@ impl Operation for ProvisionPlan {
 
     fn apply(
         planned: &Planned<Self, ProvisionRequest>,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
     ) -> Result<ProvisionReport> {
-        let store = store.ok_or_else(|| Error::invalid("setting up a drive needs the store"))?;
+        let vault = vault.ok_or_else(|| Error::invalid("setting up a drive needs the vault"))?;
         let identity = planned.plan.format.as_ref().map(|f| f.identity.as_str());
-        provision_run(store, planned.request(), identity, ctx)
+        provision_run(vault, planned.request(), identity, ctx)
     }
 }
 
@@ -1249,12 +1249,12 @@ pub struct ProvisionReport {
 /// retired target, before anything is written). When formatting, `format_identity` is the
 /// confirmed plan's `format.identity`, and the disk must still be that one.
 pub fn provision_apply(
-    store: &Store,
+    vault: &Vault,
     req: &ProvisionRequest,
     format_identity: Option<&str>,
     ctx: &Ctx<'_>,
 ) -> Result<ProvisionReport> {
-    let planned = provision_plan(store, req, ctx)?;
+    let planned = provision_plan(vault, req, ctx)?;
     if let Some(f) = &planned.plan.format
         && format_identity != Some(f.identity.as_str())
     {
@@ -1263,19 +1263,19 @@ pub fn provision_apply(
             Some(_) => crate::format::not_the_planned_disk(&f.disk),
         });
     }
-    planned.apply(Some(store), ctx)
+    planned.apply(Some(vault), ctx)
 }
 
 /// Run the steps of a checked [`provision_plan`]. `format_identity` is the plan's
 /// `format.identity`.
 fn provision_run(
-    store: &Store,
+    vault: &Vault,
     req: &ProvisionRequest,
     format_identity: Option<&str>,
     ctx: &Ctx<'_>,
 ) -> Result<ProvisionReport> {
     let mut report = ProvisionReport::default();
-    let result = provision_steps(store, req, format_identity, &mut report, ctx);
+    let result = provision_steps(vault, req, format_identity, &mut report, ctx);
     if let Err((step, e)) = result {
         if matches!(e, Error::Cancelled) {
             return Err(e);
@@ -1286,19 +1286,19 @@ fn provision_run(
 }
 
 fn provision_steps(
-    store: &Store,
+    vault: &Vault,
     req: &ProvisionRequest,
     format_identity: Option<&str>,
     report: &mut ProvisionReport,
     ctx: &Ctx<'_>,
 ) -> std::result::Result<(), (&'static str, Error)> {
     let role = req.role.as_deref().map(Role::parse).transpose().map_err(|e| ("check the role", e))?;
-    let profile = store.settings_profile();
+    let profile = vault.settings_profile();
     // The steps this request runs, numbered for progress events.
     let ids = [
         ("format", req.format),
         ("name", true),
-        ("library", true),
+        ("export", true),
         ("settings", req.settings && !profile.as_ref().is_ok_and(|p| p.base.is_empty() && p.drives.is_empty())),
         ("role", role.is_some()),
         ("player", req.player_name.is_some() || req.player_colour.is_some()),
@@ -1317,7 +1317,7 @@ fn provision_steps(
             identity: identity.to_string(),
             options: req.format_options.clone(),
         };
-        let r = super::format_apply(store.root(), &apply, ctx).map_err(|e| ("format", e))?;
+        let r = super::format_apply(vault.root(), &apply, ctx).map_err(|e| ("format", e))?;
         let mount = r.mount.clone();
         report.format = Some(r);
         mount.ok_or((
@@ -1336,14 +1336,14 @@ fn provision_steps(
     let mut d = Device::open(&root).map_err(|e| ("name it", e))?;
     d.adopt(req.name.as_deref()).map_err(|e| ("name it", e))?;
     fleet::note_hardware(&mut d).map_err(|e| ("name it", e))?;
-    crate::sync::register_drive(store, &d, None).map_err(|e| ("name it", e))?;
+    crate::sync::register_drive(vault, &d, None).map_err(|e| ("name it", e))?;
 
-    // 3. The library.
-    steps.begin("library");
+    // 3. The export.
+    steps.begin("export");
     let copy = match &req.like {
         Some(source) => {
             let r = super::sync_apply(
-                Some(store),
+                Some(vault),
                 &SyncRequest {
                     left: source.clone(),
                     right: target.clone(),
@@ -1357,17 +1357,17 @@ fn provision_steps(
                 },
                 ctx,
             )
-            .map_err(|e| ("copy the library", e))?;
+            .map_err(|e| ("copy the export", e))?;
             r.report
         }
         None => Some(
             super::push_apply(
-                store,
+                vault,
                 &PushRequest {
                     drive: target.clone(),
-                    library: req.library.clone(),
+                    export: req.export.clone(),
                     snapshot: None,
-                    // The confirmed plan said a library on the drive is replaced, saved or not
+                    // The confirmed plan said an export on the drive is replaced, saved or not
                     // (an archive or retired drive was refused with it).
                     force: true,
                     verify: false,
@@ -1376,7 +1376,7 @@ fn provision_steps(
                 },
                 ctx,
             )
-            .map_err(|e| ("write the library", e))?,
+            .map_err(|e| ("write the export", e))?,
         ),
     };
     report.copy = copy;
@@ -1386,7 +1386,7 @@ fn provision_steps(
     if req.settings && !(profile.base.is_empty() && profile.drives.is_empty()) {
         steps.begin("settings");
         let r = super::settings_apply(
-            store,
+            vault,
             &ApplySettings { drive: target.clone(), dry_run: false, create_missing: true },
         )
         .map_err(|e| ("write settings", e))?;
@@ -1397,7 +1397,7 @@ fn provision_steps(
     }
     let d = Device::open(&root).map_err(|e| ("set the role", e))?;
     if let (Some(role), Some(id)) = (role, d.id()) {
-        fleet::set_role(store, id, Some(role)).map_err(|e| ("set the role", e))?;
+        fleet::set_role(vault, id, Some(role)).map_err(|e| ("set the role", e))?;
     }
     if req.player_name.is_some() || req.player_colour.is_some() {
         steps.begin("player");
@@ -1414,7 +1414,7 @@ fn provision_steps(
     if req.verify {
         steps.begin("verify");
         let r = drive_verify(
-            Some(store),
+            Some(vault),
             &VerifyRequest { drive: target.clone(), snapshot: None, against: Vec::new() },
             ctx,
         )
@@ -1431,7 +1431,7 @@ fn provision_steps(
     report.drive = Some(Device::open(&root).map_err(|e| ("check it", e))?.info());
     if req.eject {
         steps.begin("eject");
-        let mut r = drive_eject(Some(store), &EjectDrives { drives: vec![target] }).map_err(|e| ("eject it", e))?;
+        let mut r = drive_eject(Some(vault), &EjectDrives { drives: vec![target] }).map_err(|e| ("eject it", e))?;
         report.eject = r.pop();
     }
     Ok(())

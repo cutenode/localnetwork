@@ -143,9 +143,9 @@ pub struct Context {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scratch: Option<PathBuf>,
     /// The plugin's own folder for what it keeps between requests (a list of its backups, say),
-    /// absolute: `<store>/plugins/<id>/data/`, made before the request. The host never removes
-    /// it, unlike the folder the plugin runs in, which is a temporary one without a store. None
-    /// without a store, or from a host older than it.
+    /// absolute: `<vault>/plugins/<id>/data/`, made before the request. The host never removes
+    /// it, unlike the folder the plugin runs in, which is a temporary one without a vault. None
+    /// without a vault, or from a host older than it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data_dir: Option<PathBuf>,
 }
@@ -254,7 +254,7 @@ pub enum StepTag {
     Step,
 }
 
-/// Step `index` of `total`, counting from 1. `id` names it (`format`, `library`, `verify`, ...).
+/// Step `index` of `total`, counting from 1. `id` names it (`format`, `export`, `verify`, ...).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "Step")]
 pub struct StepInfo {

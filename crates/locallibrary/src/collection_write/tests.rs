@@ -24,12 +24,12 @@ fn agent_log(mode: &str) -> String {
     )
 }
 
-/// A collection (`f`'s, encrypted, in WAL mode as rekordbox keeps it) and a store, in temporary
+/// A collection (`f`'s, encrypted, in WAL mode as rekordbox keeps it) and a vault, in temporary
 /// folders; rekordbox closed and its agent's log saying sync is off, until a test says otherwise.
 struct Lib {
     _dir: tempfile::TempDir,
     db: PathBuf,
-    store: Store,
+    vault: Vault,
 }
 
 impl Lib {
@@ -43,11 +43,11 @@ impl Lib {
         std::fs::write(&db, codec(DEFAULT_KEY).encrypt(&bytes).unwrap()).unwrap();
         let log = dir.path().join("log.log");
         std::fs::write(&log, agent_log("null => standalone")).unwrap();
-        let store = Store::open_or_init(dir.path().join("store")).unwrap();
+        let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
         TEST_TARGET.with(|t| *t.borrow_mut() = Some((running, Some(log))));
         RUNNING.with(|r| r.store(false, Ordering::Relaxed));
-        crate::api::THREAD_STORE_ROOT.with(|r| *r.borrow_mut() = Some(store.root().to_path_buf()));
-        Lib { _dir: dir, db, store }
+        crate::api::THREAD_VAULT_ROOT.with(|r| *r.borrow_mut() = Some(vault.root().to_path_buf()));
+        Lib { _dir: dir, db, vault }
     }
 
     fn reference(&self) -> CollectionRef {
@@ -73,7 +73,7 @@ impl Lib {
             color: None,
         };
         let plan = api::cues_plan(&self.edit(CueOp::Set(set)), &Ctx::silent()).unwrap();
-        plan.apply(Some(&self.store), &Ctx::silent()).unwrap()
+        plan.apply(Some(&self.vault), &Ctx::silent()).unwrap()
     }
 
     /// The track's cues as the collection reads them: (hot cue, start).
@@ -84,7 +84,7 @@ impl Lib {
 }
 
 #[test]
-fn a_cue_edit_is_written_over_a_backup_in_the_store() {
+fn a_cue_edit_is_written_over_a_backup_in_the_vault() {
     let lib = Lib::new(&writable());
     let before = lib.cues();
     assert_eq!(before, [(None, 500), (Some(0), 1000), (Some(1), 2000)]);
@@ -97,14 +97,14 @@ fn a_cue_edit_is_written_over_a_backup_in_the_store() {
     assert!(w.count.unwrap().1 > UPDATE_COUNT);
     // The other cues are as they were.
     assert_eq!(lib.cues(), [(None, 500), (Some(0), 1000), (Some(1), 2000), (Some(2), 3000)]);
-    // The backup is in the store, the file as it was.
+    // The backup is in the vault, the file as it was.
     let backup = w.backup.unwrap();
-    assert!(backup.starts_with(lib.store.root().join("collection/backups")));
+    assert!(backup.starts_with(lib.vault.root().join("collection/backups")));
     assert_eq!(std::fs::read(&backup).unwrap(), original);
-    let done = written(&lib.store, &lib.db).unwrap();
+    let done = written(&lib.vault, &lib.db).unwrap();
     assert_eq!(done.len(), 1);
     assert_eq!(done[0].what, "set hot cue C on 1 track(s)");
-    assert!(staged(&lib.store, &lib.db).unwrap().is_empty());
+    assert!(staged(&lib.vault, &lib.db).unwrap().is_empty());
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn edits_made_while_rekordbox_runs_wait_and_are_shown_until_written() {
     // A second one waits after it, planned on the cues as they'll be with the first.
     lib.set(3, 4000);
     assert_eq!(std::fs::read(&lib.db).unwrap(), original);
-    let waiting = staged(&lib.store, &lib.db).unwrap();
+    let waiting = staged(&lib.vault, &lib.db).unwrap();
     assert_eq!(waiting.len(), 2);
 
     // What the player shows meanwhile.
@@ -130,10 +130,10 @@ fn edits_made_while_rekordbox_runs_wait_and_are_shown_until_written() {
 
     // Once rekordbox has quit, both are written in one go, in order.
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
-    let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let w = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.waiting), (2, 0));
     assert_eq!(lib.cues(), [(None, 500), (Some(0), 1000), (Some(1), 2000), (Some(2), 3000), (Some(3), 4000)]);
-    assert_eq!(written(&lib.store, &lib.db).unwrap().len(), 2);
+    assert_eq!(written(&lib.vault, &lib.db).unwrap().len(), 2);
 }
 
 #[test]
@@ -142,23 +142,23 @@ fn undo_moves_forward_and_drops_what_waits() {
     let before = lib.cues();
     let first = lib.set(2, 3000).collection.unwrap().count.unwrap();
 
-    let plan = undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap();
+    let plan = undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap();
     assert!(!plan.noop && !plan.waiting);
-    let r = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    let r = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
     assert_eq!(lib.cues(), before);
     // A new change, counted after the first.
     let undo = r.write.count.unwrap();
     assert!(undo.0 == first.1 && undo.1 > first.1, "{first:?} then {undo:?}");
     // Nothing more to undo: an undo isn't undone, the first is marked undone.
-    assert!(undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap().noop);
+    assert!(undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap().noop);
 
     // One waiting is only dropped.
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
     lib.set(4, 5000);
-    let plan = undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap();
+    let plan = undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap();
     assert!(plan.waiting);
-    assert!(plan.apply(Some(&lib.store), &Ctx::silent()).unwrap().dropped);
-    assert!(staged(&lib.store, &lib.db).unwrap().is_empty());
+    assert!(plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap().dropped);
+    assert!(staged(&lib.vault, &lib.db).unwrap().is_empty());
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn an_undo_leaves_a_track_rekordbox_changed_since() {
     lib.rekordbox("UPDATE djmdCue SET Color = 5 WHERE ContentID = '84935471' AND Kind = 0");
     let was = std::fs::read(&lib.db).unwrap();
     let backups = lib.backups();
-    let r = undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap().apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    let r = undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap().apply(Some(&lib.vault), &Ctx::silent()).unwrap();
     assert_eq!(r.write.warnings.len(), 1, "{:?}", r.write.warnings);
     assert!(r.write.warnings[0].contains("changed since"));
     assert!(lib.cues().contains(&(Some(2), 3000)));
@@ -193,10 +193,10 @@ fn cloud_library_sync_refuses_and_keeps_nothing() {
         color: None,
     };
     let plan = api::cues_plan(&lib.edit(CueOp::Set(set)), &Ctx::silent()).unwrap();
-    let e = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap_err();
+    let e = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap_err();
     assert!(e.to_string().contains("Cloud Library Sync"), "{e}");
     assert_eq!(std::fs::read(&lib.db).unwrap(), original);
-    assert!(staged(&lib.store, &lib.db).unwrap().is_empty());
+    assert!(staged(&lib.vault, &lib.db).unwrap().is_empty());
 }
 
 /// With rekordbox open, an edit with Cloud Library Sync on is refused now rather than kept: it'd
@@ -216,9 +216,9 @@ fn cloud_library_sync_refuses_an_edit_that_would_wait_too() {
         color: None,
     };
     let plan = api::cues_plan(&lib.edit(CueOp::Set(set)), &Ctx::silent()).unwrap();
-    let e = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap_err();
+    let e = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap_err();
     assert!(e.to_string().contains("Cloud Library Sync"), "{e}");
-    assert!(staged(&lib.store, &lib.db).unwrap().is_empty());
+    assert!(staged(&lib.vault, &lib.db).unwrap().is_empty());
 }
 
 #[test]
@@ -232,23 +232,23 @@ fn repair_makes_the_lists_agree() {
     assert_eq!(t.changes, ["no list yet: one of 3 cue(s) is made"]);
     let was = std::fs::read(&lib.db).unwrap();
     let lists = |lib: &Lib| mw::cue_rows_at(&lib.db, DEFAULT_KEY, &["84935471"]).unwrap()[0].content_cue.clone();
-    let w = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    let w = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.tracks), (1, 1));
     assert!(lists(&lib).is_some());
     assert!(repair_plan(&lib.db, DEFAULT_KEY, true).unwrap().noop);
     // A repair is undone like an edit: the list it made goes again.
-    let undo = undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap();
+    let undo = undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap();
     assert!(undo.summary[0].contains("repair the cue lists of 1 track(s)"), "{:?}", undo.summary);
-    undo.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    undo.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
     assert_eq!(lists(&lib), None);
     assert!(std::fs::read(&lib.db).unwrap() != was, "a new change, not the backup put back");
-    assert!(undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap().noop);
+    assert!(undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap().noop);
 }
 
 #[test]
 fn only_the_latest_backups_are_kept_each_collection_its_own() {
     let lib = Lib::new(&writable());
-    let dir = backups_of(&lib.store, &canonical(&lib.db));
+    let dir = backups_of(&lib.vault, &canonical(&lib.db));
     std::fs::create_dir_all(&dir).unwrap();
     for i in 0..BACKUPS_KEPT + 3 {
         let name = format!("master.2020-01-01T0000{i:02}.000Z.db");
@@ -256,7 +256,7 @@ fn only_the_latest_backups_are_kept_each_collection_its_own() {
         std::fs::create_dir_all(dir.join(format!("{name}.share"))).unwrap();
     }
     // Another collection's backups, all older: never pruned by a write of this one.
-    let other = backups_of(&lib.store, Path::new("/elsewhere/master.db"));
+    let other = backups_of(&lib.vault, Path::new("/elsewhere/master.db"));
     std::fs::create_dir_all(&other).unwrap();
     for i in 0..BACKUPS_KEPT + 3 {
         std::fs::write(other.join(format!("master.2019-01-01T0000{i:02}.000Z.db")), b"other").unwrap();
@@ -281,8 +281,8 @@ fn only_the_latest_backups_are_kept_each_collection_its_own() {
 #[test]
 fn a_repairs_backup_outlives_later_writes() {
     let lib = Lib::new(&writable());
-    repair_plan(&lib.db, DEFAULT_KEY, true).unwrap().apply(Some(&lib.store), &Ctx::silent()).unwrap();
-    let repair = written(&lib.store, &lib.db).unwrap()[0].backup.clone();
+    repair_plan(&lib.db, DEFAULT_KEY, true).unwrap().apply(Some(&lib.vault), &Ctx::silent()).unwrap();
+    let repair = written(&lib.vault, &lib.db).unwrap()[0].backup.clone();
     assert!(repair.exists());
     for i in 0..BACKUPS_KEPT as u32 + 1 {
         lib.set(2, 3000 + i);
@@ -312,7 +312,7 @@ impl Lib {
     /// The collection's cues with what's waiting over them: what the player shows.
     fn shown(&self) -> Shown {
         let mut c = masterdb::open(&self.db, DEFAULT_KEY).unwrap();
-        let waiting = staged(&self.store, &self.db).unwrap();
+        let waiting = staged(&self.vault, &self.db).unwrap();
         crate::cue_edit::collection::overlay(&mut c.cues, &c.content_ids, waiting.iter().map(|s| &s.edit));
         shown(&c.cues)
     }
@@ -364,16 +364,16 @@ fn prop_collection_cue_edits_land_as_shown_and_undo_puts_them_back(tc: hegel::Te
             6 => Some(CueOp::Auto(AutoCues { style: CueStyle::Rekordbox, overwrite: false })),
             7 => {
                 // A written edit is undone only while rekordbox is closed: refused, not kept, else.
-                let plan = undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap();
-                match plan.apply(Some(&lib.store), &Ctx::silent()) {
+                let plan = undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap();
+                match plan.apply(Some(&lib.vault), &Ctx::silent()) {
                     Ok(r) => rose(&r.write),
                     Err(e) => assert!(running && !plan.waiting, "{e}"),
                 }
                 None
             }
             _ => {
-                let plan = apply_staged_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap();
-                rose(&plan.apply(Some(&lib.store), &Ctx::silent()).unwrap());
+                let plan = apply_staged_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap();
+                rose(&plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap());
                 None
             }
         };
@@ -384,7 +384,7 @@ fn prop_collection_cue_edits_land_as_shown_and_undo_puts_them_back(tc: hegel::Te
             }
             // An edit that doesn't apply (no such cue) is refused when planned.
             if let Ok(plan) = api::cues_plan(&req, &Ctx::silent()) {
-                let r = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+                let r = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
                 rose(r.collection.as_ref().unwrap_or(&CollectionWrite::default()));
             }
         }
@@ -396,18 +396,18 @@ fn prop_collection_cue_edits_land_as_shown_and_undo_puts_them_back(tc: hegel::Te
     // rekordbox quits: what's waiting is written as it was shown.
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
     let showing = lib.shown();
-    let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let w = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     rose(&w);
     assert!(w.held.is_empty(), "nothing changed in rekordbox, so nothing is held: {:?}", w.held);
     assert_eq!(lib.shown(), showing);
 
     // Every edit undone, newest first: the cues as they were.
     for _ in 0..20 {
-        let plan = undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap();
+        let plan = undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap();
         if plan.noop {
             break;
         }
-        let r = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+        let r = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
         assert!(r.write.warnings.is_empty(), "{:?}", r.write.warnings);
         rose(&r.write);
     }
@@ -416,13 +416,13 @@ fn prop_collection_cue_edits_land_as_shown_and_undo_puts_them_back(tc: hegel::Te
     // Giving every track with cues a list changes no cue, and undoing that changes none either.
     let plan = repair_plan(&lib.db, DEFAULT_KEY, true).unwrap();
     if !plan.noop {
-        rose(&plan.apply(Some(&lib.store), &Ctx::silent()).unwrap());
+        rose(&plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap());
         assert!(repair_plan(&lib.db, DEFAULT_KEY, true).unwrap().noop);
         assert_eq!(lib.shown(), original);
-        let r = undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap().apply(Some(&lib.store), &Ctx::silent()).unwrap();
+        let r = undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap().apply(Some(&lib.vault), &Ctx::silent()).unwrap();
         rose(&r.write);
     }
-    assert!(undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap().noop);
+    assert!(undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap().noop);
     assert_eq!(lib.shown(), original);
 }
 
@@ -531,9 +531,9 @@ impl Lib {
         std::fs::write(&self.db, codec(DEFAULT_KEY).encrypt(&bytes).unwrap()).unwrap();
     }
 
-    /// The backups in the store, by name.
+    /// The backups in the vault, by name.
     fn backups(&self) -> Vec<String> {
-        let Ok(dir) = std::fs::read_dir(folder(&self.store).join("backups")) else { return Vec::new() };
+        let Ok(dir) = std::fs::read_dir(folder(&self.vault).join("backups")) else { return Vec::new() };
         let mut names: Vec<String> = dir.map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         names.sort();
         names
@@ -543,7 +543,7 @@ impl Lib {
     fn apply(&self, tracks: &[u32], op: CueOp) -> crate::cue_edit::CueReport {
         let mut req = self.edit(op);
         req.tracks.ids = tracks.to_vec();
-        api::cues_plan(&req, &Ctx::silent()).unwrap().apply(Some(&self.store), &Ctx::silent()).unwrap()
+        api::cues_plan(&req, &Ctx::silent()).unwrap().apply(Some(&self.vault), &Ctx::silent()).unwrap()
     }
 
     /// The cues of track `id` as the collection reads them: (hot cue, start, name).
@@ -574,7 +574,7 @@ fn a_waiting_edit_is_held_back_where_rekordbox_changed_the_track_since() {
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
     let was = std::fs::read(&lib.db).unwrap();
 
-    let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let w = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.tracks, w.waiting), (0, 0, 1));
     assert_eq!(w.held.len(), 1, "{:?}", w.held);
     assert!(
@@ -586,14 +586,14 @@ fn a_waiting_edit_is_held_back_where_rekordbox_changed_the_track_since() {
     assert!(lib.cues_of(TRACK).contains(&(Some(0), 2025, "named in rekordbox later".into())));
     // Still held at the next write, which writes another edit made since, and shown as rekordbox has it.
     lib.apply(&[OTHER], CueOp::Set(set_cue(Some(0), 1000)));
-    let next = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let next = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert_eq!(next.held, w.held);
     assert_eq!(lib.cues_of(OTHER), [(Some(0), 1000, String::new())]);
     assert_eq!(lib.shown(), shown(&lib.collection().cues));
     // Dropped, it's gone.
-    let plan = undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap();
-    assert!(plan.waiting && plan.apply(Some(&lib.store), &Ctx::silent()).unwrap().dropped);
-    assert!(staged(&lib.store, &lib.db).unwrap().is_empty());
+    let plan = undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap();
+    assert!(plan.waiting && plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap().dropped);
+    assert!(staged(&lib.vault, &lib.db).unwrap().is_empty());
 }
 
 /// Tierney's track 250392: two first-bar memory cues a few ms apart. A waiting delete of the one at
@@ -612,7 +612,7 @@ fn a_waiting_delete_never_takes_the_cue_next_to_one_rekordbox_removed() {
     lib.rekordbox("DELETE FROM djmdCue WHERE ID = 'm15'");
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
 
-    let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let w = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.held.len()), (0, 1), "{:?}", w.held);
     assert!(w.held[0].contains("memory cue at 0:00.015 deleted"), "{:?}", w.held);
     assert!(lib.cues_of(TRACK).contains(&(None, 24, "1.1Bars".into())));
@@ -631,16 +631,16 @@ fn the_tracks_of_an_edit_rekordbox_left_alone_are_written_and_the_rest_held() {
     lib.rekordbox("UPDATE djmdCue SET Comment = 'kept' WHERE ContentID = '205356547'");
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
 
-    let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let w = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.tracks, w.waiting, w.held.len()), (1, 1, 1, 1), "{w:?}");
     assert!(w.held[0].contains("Floorplan"), "{:?}", w.held);
     assert!(lib.cues_of(TRACK).is_empty());
     assert_eq!(lib.cues_of(OTHER), [(Some(0), 1000, "kept".into())]);
     // What's left waiting is the held track alone; what was written can be undone.
-    let left = staged(&lib.store, &lib.db).unwrap();
+    let left = staged(&lib.vault, &lib.db).unwrap();
     assert_eq!(left[0].edit.tracks.len(), 1);
     assert!(left[0].edit.tracks[0].held.is_some());
-    assert_eq!(written(&lib.store, &lib.db).unwrap().last().unwrap().after.len(), 1);
+    assert_eq!(written(&lib.vault, &lib.db).unwrap().last().unwrap().after.len(), 1);
 }
 
 /// A second edit planned on a waiting one is written with it in one go, on what the first left;
@@ -651,12 +651,12 @@ fn an_edit_planned_on_a_waiting_one_goes_with_it() {
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
     lib.apply(&[TRACK], rename_a("first"));
     lib.apply(&[TRACK], CueOp::Set(set_cue(Some(2), 3000)));
-    let waiting = staged(&lib.store, &lib.db).unwrap();
+    let waiting = staged(&lib.vault, &lib.db).unwrap();
     assert_eq!(waiting[1].edit.tracks[0].base, Base::Waiting { edit: waiting[0].id.clone() });
     lib.rekordbox("UPDATE djmdCue SET Comment = 'rekordbox' WHERE ID = 'c3'");
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
 
-    let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let w = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.held.len()), (0, 2), "{:?}", w.held);
     assert!(w.held[1].contains("the edit it was planned after is held back"), "{:?}", w.held);
     assert!(!lib.cues_of(TRACK).iter().any(|c| c.0 == Some(2)));
@@ -670,14 +670,14 @@ fn an_edit_placed_by_beat_is_held_once_the_grid_is_analysed_again() {
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
     let by_beat = SetCue { at: CuePosition::Beat(5), ..set_cue(Some(2), 0) };
     lib.apply(&[TRACK], CueOp::Set(by_beat));
-    assert!(staged(&lib.store, &lib.db).unwrap()[0].edit.tracks[0].grid.is_some());
+    assert!(staged(&lib.vault, &lib.db).unwrap()[0].edit.tracks[0].grid.is_some());
     let dat = lib.db.parent().unwrap().join("share/PIONEER/USBANLZ/P016/0000875E/ANLZ0000.DAT");
     let mut bytes = std::fs::read(&dat).unwrap();
     *bytes.last_mut().unwrap() ^= 1;
     std::fs::write(&dat, bytes).unwrap();
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
 
-    let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let w = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.held.len()), (0, 1), "{:?}", w.held);
     assert!(w.held[0].contains("beat grid was analysed again"), "{:?}", w.held);
 }
@@ -690,11 +690,11 @@ fn an_edit_applied_after_its_track_changed_is_stale() {
     let plan = api::cues_plan(&lib.edit(rename_a("late")), &Ctx::silent()).unwrap();
     lib.rekordbox("UPDATE djmdCue SET Comment = 'rekordbox' WHERE ID = 'c1'");
     let was = std::fs::read(&lib.db).unwrap();
-    let e = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap_err();
+    let e = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap_err();
     assert!(matches!(e, Error::StalePlan(_)), "{e}");
     assert!(e.to_string().contains("hot cue A at 0:01.000 changed (Comment)"), "{e}");
     assert_eq!(std::fs::read(&lib.db).unwrap(), was);
-    assert!(staged(&lib.store, &lib.db).unwrap().is_empty());
+    assert!(staged(&lib.vault, &lib.db).unwrap().is_empty());
 }
 
 /// A written edit is undone only with rekordbox closed: refused while it runs, not kept waiting.
@@ -703,11 +703,11 @@ fn a_written_edit_is_undone_only_while_rekordbox_is_closed() {
     let lib = Lib::new(&writable());
     lib.set(2, 3000);
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
-    let plan = undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap();
+    let plan = undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap();
     assert!(!plan.waiting);
-    let e = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap_err();
+    let e = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap_err();
     assert!(e.to_string().contains("rekordbox is open"), "{e}");
-    assert!(staged(&lib.store, &lib.db).unwrap().is_empty());
+    assert!(staged(&lib.vault, &lib.db).unwrap().is_empty());
     assert!(lib.cues().contains(&(Some(2), 3000)));
 }
 
@@ -733,12 +733,12 @@ fn edits_wait_for_the_agent_and_for_a_rekordbox_that_starts_meanwhile() {
     let original = std::fs::read(&lib.db).unwrap();
     let log = TEST_TARGET.with(|t| t.borrow().clone().unwrap().1);
     TEST_TARGET.with(|t| *t.borrow_mut() = Some((agent, log.clone())));
-    let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let w = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.waiting), (0, 1));
     assert!(w.why.unwrap().contains("agent"));
 
     TEST_TARGET.with(|t| *t.borrow_mut() = Some((starts, log)));
-    let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let w = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.waiting), (0, 1));
     assert!(w.why.unwrap().contains("rekordbox is open"));
     assert_eq!(std::fs::read(&lib.db).unwrap(), original);
@@ -747,18 +747,18 @@ fn edits_wait_for_the_agent_and_for_a_rekordbox_that_starts_meanwhile() {
 #[test]
 fn an_undo_of_nothing_does_nothing_and_one_written_meanwhile_is_stale() {
     let lib = Lib::new(&writable());
-    let plan = undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap();
+    let plan = undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap();
     assert!(plan.noop);
-    let r = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    let r = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
     assert!(!r.dropped && r.write == CollectionWrite::default());
 
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
     lib.set(2, 3000);
-    let plan = undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap();
+    let plan = undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap();
     assert!(plan.waiting);
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
-    flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
-    let e = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap_err();
+    flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let e = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap_err();
     assert!(e.to_string().contains("written meanwhile"), "{e}");
 }
 
@@ -773,23 +773,23 @@ fn a_cue_edit_that_changes_nothing_writes_and_keeps_nothing() {
         RUNNING.with(|r| r.store(running, Ordering::Relaxed));
         let plan = api::cues_plan(&lib.edit(rename_a(&name)), &Ctx::silent()).unwrap();
         assert!(plan.noop, "running: {running}");
-        let r = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
-        assert_eq!((r.tracks_changed, r.collection, r.backup), (0, None, None), "running: {running}");
+        let r = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
+        assert_eq!((r.tracks_changed, r.collection, r.undo_copy), (0, None, None), "running: {running}");
     }
     assert_eq!(std::fs::read(&lib.db).unwrap(), was);
-    assert!(staged(&lib.store, &lib.db).unwrap().is_empty());
-    assert!(written(&lib.store, &lib.db).unwrap().is_empty());
+    assert!(staged(&lib.vault, &lib.db).unwrap().is_empty());
+    assert!(written(&lib.vault, &lib.db).unwrap().is_empty());
     assert_eq!(lib.backups(), Vec::<String>::new());
 }
 
-/// Writing needs a store for its backups: the one named when none is given.
+/// Writing needs a vault for its backups: the one named when none is given.
 #[test]
-fn a_write_keeps_its_backups_in_the_store_named() {
+fn a_write_keeps_its_backups_in_the_vault_named() {
     let lib = Lib::new(&writable());
-    assert_eq!(store_for(None).unwrap().root(), lib.store.root());
-    crate::api::THREAD_STORE_ROOT.with(|r| *r.borrow_mut() = None);
-    if crate::api::store_root().is_none() {
-        assert!(store_for(None).unwrap_err().to_string().contains("needs locallibrary's store"));
+    assert_eq!(vault_for(None).unwrap().root(), lib.vault.root());
+    crate::api::THREAD_VAULT_ROOT.with(|r| *r.borrow_mut() = None);
+    if crate::api::vault_root().is_none() {
+        assert!(vault_for(None).unwrap_err().to_string().contains("needs locallibrary's vault"));
     }
 }
 
@@ -801,12 +801,12 @@ fn the_api_plans_repair_apply_and_undo_of_the_collection_named() {
     assert_eq!(api::collection_repair_plan(&r, true).unwrap().tracks.len(), 1);
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
     lib.set(2, 3000);
-    assert_eq!(api::collection_apply_plan(&lib.store, &r).unwrap().edits, ["set hot cue C on 1 track(s)"]);
-    assert!(api::collection_undo_plan(&lib.store, &r).unwrap().waiting);
+    assert_eq!(api::collection_apply_plan(&lib.vault, &r).unwrap().edits, ["set hot cue C on 1 track(s)"]);
+    assert!(api::collection_undo_plan(&lib.vault, &r).unwrap().waiting);
 }
 
 /// A cue edit of the collection is planned over what's waiting,
-/// with or without a store, and a copy is from one track.
+/// with or without a vault, and a copy is from one track.
 #[test]
 fn collection_cue_edits_are_planned_over_what_waits() {
     use crate::cue_edit::{AutoCues, CueStyle};
@@ -823,8 +823,8 @@ fn collection_cue_edits_are_planned_over_what_waits() {
     let e = api::cues_plan(&copy, &Ctx::silent()).unwrap_err();
     assert!(e.to_string().contains("copy from one track (2 selected)"), "{e}");
 
-    crate::api::THREAD_STORE_ROOT.with(|r| *r.borrow_mut() = None);
-    if crate::api::store_root().is_none() {
+    crate::api::THREAD_VAULT_ROOT.with(|r| *r.borrow_mut() = None);
+    if crate::api::vault_root().is_none() {
         let set = lib.edit(CueOp::Set(set_cue(Some(2), 3000)));
         assert_eq!(api::cues_plan(&set, &Ctx::silent()).unwrap().tracks.len(), 1);
     }
@@ -875,22 +875,22 @@ fn a_write_cut_short_after_the_swap_is_finished_by_the_next() {
     lib.apply(&[TRACK], rename_a("cut short"));
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
     CUT.set(Some(Cut::AfterSwap));
-    assert!(flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).is_err());
+    assert!(flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).is_err());
     CUT.set(None);
-    assert!(writing_path(&lib.store, &canonical(&lib.db)).exists());
-    assert_eq!(staged(&lib.store, &lib.db).unwrap().len(), 1, "the store's files weren't written");
+    assert!(writing_path(&lib.vault, &canonical(&lib.db)).exists());
+    assert_eq!(staged(&lib.vault, &lib.db).unwrap().len(), 1, "the vault's files weren't written");
     let swapped = std::fs::read(&lib.db).unwrap();
     assert!(lib.cues_of(TRACK).contains(&(Some(0), 1000, "cut short".into())));
 
-    let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let w = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.waiting), (0, 0), "{w:?}");
     assert_eq!(std::fs::read(&lib.db).unwrap(), swapped, "not written again");
-    assert!(!writing_path(&lib.store, &canonical(&lib.db)).exists());
-    let done = written(&lib.store, &lib.db).unwrap();
+    assert!(!writing_path(&lib.vault, &canonical(&lib.db)).exists());
+    let done = written(&lib.vault, &lib.db).unwrap();
     assert_eq!(done.len(), 1);
-    assert!(done[0].backup.starts_with(folder(&lib.store).join("backups")), "{:?}", done[0].backup);
+    assert!(done[0].backup.starts_with(folder(&lib.vault).join("backups")), "{:?}", done[0].backup);
 
-    undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap().apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap().apply(Some(&lib.vault), &Ctx::silent()).unwrap();
     assert_eq!(lib.cues_of(TRACK), original);
 }
 
@@ -904,16 +904,16 @@ fn a_write_cut_short_before_the_swap_is_made_by_the_next() {
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
     let was = std::fs::read(&lib.db).unwrap();
     CUT.set(Some(Cut::BeforeSwap));
-    assert!(flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).is_err());
+    assert!(flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).is_err());
     CUT.set(None);
     assert_eq!(std::fs::read(&lib.db).unwrap(), was);
-    assert!(writing_path(&lib.store, &canonical(&lib.db)).exists());
+    assert!(writing_path(&lib.vault, &canonical(&lib.db)).exists());
 
-    let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let w = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.waiting), (1, 0), "{w:?}");
-    assert_eq!(written(&lib.store, &lib.db).unwrap().len(), 1);
+    assert_eq!(written(&lib.vault, &lib.db).unwrap().len(), 1);
     assert!(lib.cues_of(TRACK).contains(&(Some(0), 1000, "once".into())));
-    assert!(!writing_path(&lib.store, &canonical(&lib.db)).exists());
+    assert!(!writing_path(&lib.vault, &canonical(&lib.db)).exists());
 }
 
 /// The same collection named another way (through a link) is the same collection: an edit made
@@ -928,11 +928,11 @@ fn a_collection_is_known_by_its_canonical_path() {
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
     let mut req = lib.edit(rename_a("linked"));
     req.collection = Some(CollectionRef { db: Some(through.clone()), key: None });
-    api::cues_plan(&req, &Ctx::silent()).unwrap().apply(Some(&lib.store), &Ctx::silent()).unwrap();
-    assert_eq!(staged(&lib.store, &lib.db).unwrap().len(), 1);
-    assert_eq!(staged(&lib.store, &through).unwrap()[0].db, canonical(&lib.db));
+    api::cues_plan(&req, &Ctx::silent()).unwrap().apply(Some(&lib.vault), &Ctx::silent()).unwrap();
+    assert_eq!(staged(&lib.vault, &lib.db).unwrap().len(), 1);
+    assert_eq!(staged(&lib.vault, &through).unwrap()[0].db, canonical(&lib.db));
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
-    assert_eq!(flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap().written, 1);
+    assert_eq!(flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap().written, 1);
 }
 
 /// An edit made with another key waits for it, said, and so do edits of a collection that isn't
@@ -943,26 +943,26 @@ fn edits_wait_for_their_own_key_and_for_their_collection() {
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
     lib.set(2, 3000);
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
-    let mut all = all_staged(&lib.store).unwrap();
+    let mut all = all_staged(&lib.vault).unwrap();
     all[0].key = key_id("another key");
     let mut gone = all[0].clone();
     gone.id = "gone".into();
     gone.db = lib.db.parent().unwrap().join("moved/master.db");
     all.push(gone);
-    save(&staged_path(&lib.store), &all).unwrap();
+    save(&staged_path(&lib.vault), &all).unwrap();
 
-    let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let w = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.waiting), (0, 1), "{w:?}");
     assert!(w.warnings.iter().any(|n| n.contains("made with another key")), "{:?}", w.warnings);
     assert!(w.warnings.iter().any(|n| n.contains("moved/master.db, which isn't there now")), "{:?}", w.warnings);
     let moved = lib.db.parent().unwrap().join("moved/master.db");
-    assert_eq!(staged(&lib.store, &moved).unwrap().iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["gone"]);
-    assert_eq!(all_staged(&lib.store).unwrap().len(), 2);
+    assert_eq!(staged(&lib.vault, &moved).unwrap().iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["gone"]);
+    assert_eq!(all_staged(&lib.vault).unwrap().len(), 2);
     assert_ne!(key_id(DEFAULT_KEY), key_id("another key"));
-    assert!(!std::fs::read_to_string(staged_path(&lib.store)).unwrap().contains(DEFAULT_KEY));
+    assert!(!std::fs::read_to_string(staged_path(&lib.vault)).unwrap().contains(DEFAULT_KEY));
 }
 
-/// The store's collection files are its owner's only: they name tracks and the cues they had.
+/// The vault's collection files are its owner's only: they name tracks and the cues they had.
 #[cfg(unix)]
 #[test]
 fn the_stores_collection_files_are_private() {
@@ -971,8 +971,8 @@ fn the_stores_collection_files_are_private() {
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
     lib.set(2, 3000);
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
-    flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
-    for f in [staged_path(&lib.store), written_path(&lib.store)] {
+    flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    for f in [staged_path(&lib.vault), written_path(&lib.vault)] {
         assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600, "{}", f.display());
     }
 }
@@ -988,9 +988,9 @@ fn a_write_waiting_for_the_lock_says_so() {
         }
     };
     let ctx = Ctx::new(&progress, Default::default());
-    let held = lock(&lib.store, &ctx).unwrap();
+    let held = lock(&lib.vault, &ctx).unwrap();
     std::thread::scope(|s| {
-        let waiting = s.spawn(|| lock(&lib.store, &ctx).map(drop));
+        let waiting = s.spawn(|| lock(&lib.vault, &ctx).map(drop));
         let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while said.lock().unwrap().is_empty() && std::time::Instant::now() < until {
             std::thread::yield_now();
@@ -1001,10 +1001,10 @@ fn a_write_waiting_for_the_lock_says_so() {
     assert_eq!(*said.lock().unwrap(), ["waiting for another write of rekordbox's collection"]);
 }
 
-/// Runs `op` while another thread holds the store's lock, freeing it once `op` says it waits, and
-/// checks that `op` had changed none of the store's collection files by then.
+/// Runs `op` while another thread holds the vault's lock, freeing it once `op` says it waits, and
+/// checks that `op` had changed none of the vault's collection files by then.
 fn while_locked<T>(lib: &Lib, op: impl FnOnce(&Ctx<'_>) -> T) -> T {
-    let files = || [staged_path(&lib.store), written_path(&lib.store)].map(|p| std::fs::read(p).ok());
+    let files = || [staged_path(&lib.vault), written_path(&lib.vault)].map(|p| std::fs::read(p).ok());
     let before = files();
     let (held, is_held) = std::sync::mpsc::channel();
     let (free, is_free) = std::sync::mpsc::channel::<()>();
@@ -1022,7 +1022,7 @@ fn while_locked<T>(lib: &Lib, op: impl FnOnce(&Ctx<'_>) -> T) -> T {
     let ctx = Ctx::new(&progress, Default::default());
     let out = std::thread::scope(|s| {
         s.spawn(move || {
-            let taken = lock(&lib.store, &Ctx::silent()).unwrap();
+            let taken = lock(&lib.vault, &Ctx::silent()).unwrap();
             held.send(()).unwrap();
             let _ = is_free.recv();
             drop(taken);
@@ -1038,27 +1038,27 @@ fn while_locked<T>(lib: &Lib, op: impl FnOnce(&Ctx<'_>) -> T) -> T {
         let _free = Free(&free);
         op(&ctx)
     });
-    assert_eq!(seen.into_inner().unwrap(), Some(before), "it didn't wait for the lock before changing the store");
+    assert_eq!(seen.into_inner().unwrap(), Some(before), "it didn't wait for the lock before changing the vault");
     out
 }
 
-/// Every change to the edits waiting and the writes made waits for the store's lock first: staging
+/// Every change to the edits waiting and the writes made waits for the vault's lock first: staging
 /// an edit, dropping one, writing what waits, undoing a write and a repair.
 #[test]
-fn every_change_to_the_store_waits_for_its_lock() {
+fn every_change_to_the_vault_waits_for_its_lock() {
     let lib = Lib::new(&writable());
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
     lib.set(2, 3000);
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
     let db = canonical(&lib.db);
-    let first = staged(&lib.store, &db).unwrap().remove(0);
-    let id = while_locked(&lib, |ctx| stage(&lib.store, &db, DEFAULT_KEY, first.edit.clone(), ctx).unwrap());
-    assert!(while_locked(&lib, |ctx| drop_staged(&lib.store, &db, &id, ctx).unwrap()).is_some());
-    assert_eq!(while_locked(&lib, |ctx| flush(&lib.store, &db, DEFAULT_KEY, ctx).unwrap()).tracks, 1);
-    let undo = undo_plan(&lib.store, &db, DEFAULT_KEY).unwrap();
-    assert!(!while_locked(&lib, |ctx| undo.apply(Some(&lib.store), ctx).unwrap()).dropped);
+    let first = staged(&lib.vault, &db).unwrap().remove(0);
+    let id = while_locked(&lib, |ctx| stage(&lib.vault, &db, DEFAULT_KEY, first.edit.clone(), ctx).unwrap());
+    assert!(while_locked(&lib, |ctx| drop_staged(&lib.vault, &db, &id, ctx).unwrap()).is_some());
+    assert_eq!(while_locked(&lib, |ctx| flush(&lib.vault, &db, DEFAULT_KEY, ctx).unwrap()).tracks, 1);
+    let undo = undo_plan(&lib.vault, &db, DEFAULT_KEY).unwrap();
+    assert!(!while_locked(&lib, |ctx| undo.apply(Some(&lib.vault), ctx).unwrap()).dropped);
     let repair = repair_plan(&lib.db, DEFAULT_KEY, true).unwrap();
-    while_locked(&lib, |ctx| repair.apply(Some(&lib.store), ctx).unwrap());
+    while_locked(&lib, |ctx| repair.apply(Some(&lib.vault), ctx).unwrap());
 }
 
 /// A cue edit's plan says every edit waiting that's written with it.
@@ -1085,16 +1085,16 @@ fn the_apply_plan_says_what_it_holds_back_and_goes_stale() {
     lib.apply(&[TRACK], rename_a("waiting"));
     lib.rekordbox("UPDATE djmdCue SET Comment = 'rekordbox' WHERE ID = 'c1'");
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
-    let plan = apply_staged_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap();
+    let plan = apply_staged_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap();
     assert!(plan.noop);
     assert_eq!(plan.held.len(), 1, "{:?}", plan.held);
     assert!(plan.summary.iter().any(|l| l.starts_with("not written: ")), "{:?}", plan.summary);
 
-    let plan = apply_staged_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap();
+    let plan = apply_staged_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap();
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
     lib.set(2, 3000);
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
-    let e = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap_err();
+    let e = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap_err();
     assert!(matches!(e, Error::StalePlan(_)), "{e}");
 }
 
@@ -1121,7 +1121,7 @@ fn a_copy_lands_on_the_same_beats_of_the_targets_grid() {
     )
     .unwrap();
     assert!(plan.warnings.is_empty(), "{:?}", plan.warnings);
-    plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
     let starts: Vec<u32> = lib.cues_of(OTHER).iter().map(|c| c.1).collect();
     let mut want: Vec<u32> = lib.cues_of(TRACK).iter().map(|c| c.1 + 147).collect();
     want.sort();
@@ -1179,7 +1179,7 @@ fn a_tie_deletes_the_cue_the_plan_showed() {
         .unwrap();
     let shown: Vec<String> =
         plan.collection.as_ref().unwrap().tracks[0].after.iter().map(|c| c.comment.clone()).collect();
-    plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
     let names: Vec<String> = lib.cues_of(TRACK).into_iter().map(|c| c.2).collect();
     assert!(shown.iter().filter(|n| *n == "early" || *n == "late").count() == 1, "{shown:?}");
     for n in ["early", "late"] {
@@ -1194,7 +1194,7 @@ fn a_repair_planned_before_a_change_is_stale() {
     let plan = repair_plan(&lib.db, DEFAULT_KEY, true).unwrap();
     lib.rekordbox("UPDATE djmdCue SET Comment = 'rekordbox' WHERE ID = 'c1'");
     let was = std::fs::read(&lib.db).unwrap();
-    let e = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap_err();
+    let e = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap_err();
     assert!(matches!(e, Error::StalePlan(_)), "{e}");
     assert_eq!(std::fs::read(&lib.db).unwrap(), was);
 }
@@ -1212,11 +1212,11 @@ fn a_track_the_write_refuses_is_held_and_the_rest_written() {
     lib.apply(&[OTHER], rename_a("written"));
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
     // As if the plan had asked for a hot cue no write takes.
-    let mut all = all_staged(&lib.store).unwrap();
+    let mut all = all_staged(&lib.vault).unwrap();
     all[0].edit.tracks[0].after.push(CueEntry { hot_cue: Some(20), start_ms: 5000, ..Default::default() });
-    save(&staged_path(&lib.store), &all).unwrap();
+    save(&staged_path(&lib.vault), &all).unwrap();
 
-    let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let w = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.tracks, w.held.len()), (1, 1, 2), "{w:?}");
     assert!(w.held[0].contains("past P"), "{:?}", w.held);
     assert!(w.held[1].contains("an edit of it made before couldn't be written"), "{:?}", w.held);
@@ -1242,7 +1242,7 @@ fn a_change_between_the_look_and_the_write_is_held() {
     lib.apply(&[TRACK], rename_a("late"));
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
     MEANWHILE.set(Some(|db| rekordbox_at(db, "UPDATE djmdCue SET Comment = 'rekordbox' WHERE ID = 'c1'")));
-    let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let w = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.held.len()), (0, 1), "{w:?}");
     assert!(w.held[0].contains("hot cue A at 0:01.000 changed (Comment)"), "{:?}", w.held);
     assert!(lib.cues_of(TRACK).contains(&(Some(0), 1000, "rekordbox".into())));
@@ -1255,10 +1255,10 @@ fn an_edit_planned_after_a_dropped_one_is_held() {
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
     lib.apply(&[TRACK], rename_a("first"));
     lib.apply(&[TRACK], CueOp::Set(set_cue(Some(2), 3000)));
-    let first = staged(&lib.store, &lib.db).unwrap()[0].id.clone();
-    assert!(drop_staged(&lib.store, &lib.db, &first, &Ctx::silent()).unwrap().is_some());
+    let first = staged(&lib.vault, &lib.db).unwrap()[0].id.clone();
+    assert!(drop_staged(&lib.vault, &lib.db, &first, &Ctx::silent()).unwrap().is_some());
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
-    let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let w = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert!(w.held[0].contains("the edit it was planned after isn't waiting any more"), "{:?}", w.held);
 }
 
@@ -1269,9 +1269,9 @@ fn finishing_a_write_twice_remembers_it_once() {
     let db = canonical(&lib.db);
     let one = Written::new("w1", &db, "an edit".into(), Vec::new(), Vec::new());
     let writing = || Writing { at: Utc::now(), db: db.clone(), written: vec![one.clone()], done: Vec::new() };
-    finish(&lib.store, writing(), PathBuf::from("b"), (1, 2)).unwrap();
-    finish(&lib.store, writing(), PathBuf::from("b"), (1, 2)).unwrap();
-    assert_eq!(written(&lib.store, &db).unwrap().len(), 1);
+    finish(&lib.vault, writing(), PathBuf::from("b"), (1, 2)).unwrap();
+    finish(&lib.vault, writing(), PathBuf::from("b"), (1, 2)).unwrap();
+    assert_eq!(written(&lib.vault, &db).unwrap().len(), 1);
 }
 
 /// Two edits of one track cut short after the swap are both finished: the track's rows read as
@@ -1284,11 +1284,11 @@ fn two_edits_of_a_track_cut_short_are_finished_together() {
     lib.apply(&[TRACK], CueOp::Set(set_cue(Some(2), 3000)));
     RUNNING.with(|r| r.store(false, Ordering::Relaxed));
     CUT.set(Some(Cut::AfterSwap));
-    assert!(flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).is_err());
+    assert!(flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).is_err());
     CUT.set(None);
-    let w = flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let w = flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
     assert_eq!((w.written, w.waiting), (0, 0), "{w:?}");
-    assert_eq!(written(&lib.store, &lib.db).unwrap().len(), 2);
+    assert_eq!(written(&lib.vault, &lib.db).unwrap().len(), 2);
 }
 
 /// An undo planned twice is stale the second time; one the write refuses (Cloud Library Sync on
@@ -1298,18 +1298,18 @@ fn an_undo_applied_twice_is_stale_and_a_refused_one_leaves_nothing() {
     let lib = Lib::new(&writable());
     lib.set(2, 3000);
     lib.set(3, 4000);
-    let plan = undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap();
-    plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    let plan = undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap();
+    plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
     // The latest edit is taken back, and only it: the cues as the first left them.
     assert_eq!(lib.cues(), [(None, 500), (Some(0), 1000), (Some(1), 2000), (Some(2), 3000)]);
-    let e = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap_err();
+    let e = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap_err();
     assert!(e.to_string().contains("undone meanwhile"), "{e}");
 
     let log = lib.db.parent().unwrap().parent().unwrap().join("log.log");
     std::fs::write(&log, agent_log("standalone => cloud")).unwrap();
-    let e = undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap().apply(Some(&lib.store), &Ctx::silent()).unwrap_err();
+    let e = undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap().apply(Some(&lib.vault), &Ctx::silent()).unwrap_err();
     assert!(e.to_string().contains("Cloud Library Sync"), "{e}");
-    assert!(!writing_path(&lib.store, &canonical(&lib.db)).exists());
+    assert!(!writing_path(&lib.vault, &canonical(&lib.db)).exists());
     assert!(lib.cues().contains(&(Some(2), 3000)));
 }
 
@@ -1319,7 +1319,7 @@ fn a_repair_waits_for_nothing() {
     let lib = Lib::new(&writable());
     let plan = repair_plan(&lib.db, DEFAULT_KEY, true).unwrap();
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
-    let e = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap_err();
+    let e = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap_err();
     assert!(e.to_string().contains("rekordbox is open"), "{e}");
 }
 
@@ -1390,7 +1390,7 @@ fn a_look_counts_what_waits() {
     RUNNING.with(|r| r.store(true, Ordering::Relaxed));
     lib.set(2, 3000);
     TEST_TARGET.with(|t| *t.borrow_mut() = None);
-    assert_eq!(look(&lib.store, &lib.db).unwrap().waiting, 1);
+    assert_eq!(look(&lib.vault, &lib.db).unwrap().waiting, 1);
 }
 
 /// rekordbox writing its collection between the plan's read of the cues and its read of the rows
@@ -1419,7 +1419,7 @@ fn a_cue_edit_is_refused_while_rekordbox_keeps_writing() {
     let e = api::cues_plan(&lib.edit(CueOp::Set(set)), &Ctx::silent()).unwrap_err();
     api::BETWEEN_READS.set(None);
     assert!(matches!(&e, crate::Error::Conflict(why) if why.contains("kept writing")), "{e}");
-    assert!(staged(&lib.store, &lib.db).unwrap().is_empty());
+    assert!(staged(&lib.vault, &lib.db).unwrap().is_empty());
 }
 
 /// A cue edit of two tracks, one of which rekordbox changed between the plan and the write: that
@@ -1432,7 +1432,7 @@ fn a_track_held_at_its_write_is_not_counted_as_changed() {
     both.tracks.ids.push(OTHER);
     let plan = api::cues_plan(&both, &Ctx::silent()).unwrap();
     MEANWHILE.set(Some(|db| rekordbox_at(db, "UPDATE djmdCue SET Comment = 'rekordbox' WHERE ID = 'c1'")));
-    let report = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    let report = plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
     let w = report.collection.unwrap();
     assert_eq!((w.written, w.held.len()), (1, 1), "{w:?}");
     assert_eq!(report.tracks_changed, 1, "the other track only");
@@ -1445,17 +1445,17 @@ fn a_repair_cut_short_after_the_swap_is_finished_by_the_next() {
     let lib = Lib::new(&writable());
     let plan = repair_plan(&lib.db, DEFAULT_KEY, true).unwrap();
     CUT.set(Some(Cut::AfterSwap));
-    assert!(plan.apply(Some(&lib.store), &Ctx::silent()).is_err());
+    assert!(plan.apply(Some(&lib.vault), &Ctx::silent()).is_err());
     CUT.set(None);
     let lists = |lib: &Lib| mw::cue_rows_at(&lib.db, DEFAULT_KEY, &["84935471"]).unwrap()[0].content_cue.clone();
     assert!(lists(&lib).is_some(), "the repair went in");
-    assert!(written(&lib.store, &lib.db).unwrap().is_empty());
+    assert!(written(&lib.vault, &lib.db).unwrap().is_empty());
 
-    flush(&lib.store, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
-    let done = written(&lib.store, &lib.db).unwrap();
+    flush(&lib.vault, &lib.db, DEFAULT_KEY, &Ctx::silent()).unwrap();
+    let done = written(&lib.vault, &lib.db).unwrap();
     assert_eq!(done.len(), 1, "remembered once");
     assert!(done[0].repair && done[0].backup.is_file(), "{:?}", done[0]);
-    undo_plan(&lib.store, &lib.db, DEFAULT_KEY).unwrap().apply(Some(&lib.store), &Ctx::silent()).unwrap();
+    undo_plan(&lib.vault, &lib.db, DEFAULT_KEY).unwrap().apply(Some(&lib.vault), &Ctx::silent()).unwrap();
     assert_eq!(lists(&lib), None);
 }
 
@@ -1497,10 +1497,10 @@ fn prop_waiting_edits_never_write_over_rekordbox_and_finish_once(tc: hegel::Test
         req.tracks.ids = tracks;
         // An edit with nothing to do on a track (no such cue) is refused when planned.
         if let Ok(plan) = api::cues_plan(&req, &Ctx::silent()) {
-            plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+            plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
         }
     }
-    let waiting = staged(&lib.store, &lib.db).unwrap();
+    let waiting = staged(&lib.vault, &lib.db).unwrap();
     if waiting.is_empty() {
         return;
     }
@@ -1517,25 +1517,25 @@ fn prop_waiting_edits_never_write_over_rekordbox_and_finish_once(tc: hegel::Test
     let cut = tc.draw(gs::sampled_from(vec![None, Some(Cut::BeforeSwap), Some(Cut::AfterSwap)]));
     CUT.set(cut);
     let r = lib.reference();
-    let first = api::collection_apply_plan(&lib.store, &r).and_then(|p| p.apply(Some(&lib.store), &Ctx::silent()));
+    let first = api::collection_apply_plan(&lib.vault, &r).and_then(|p| p.apply(Some(&lib.vault), &Ctx::silent()));
     CUT.set(None);
     MEANWHILE.set(None);
     // After a cut, the next write finishes the cut one first: a plan made before that is stale.
-    let apply = || api::collection_apply_plan(&lib.store, &r)?.apply(Some(&lib.store), &Ctx::silent());
+    let apply = || api::collection_apply_plan(&lib.vault, &r)?.apply(Some(&lib.vault), &Ctx::silent());
     let w = match apply() {
         Err(crate::Error::StalePlan(_)) if cut.is_some() => apply(),
         other => other,
     }
     .unwrap();
     assert!(first.is_ok() || cut.is_some(), "{first:?}");
-    assert!(!writing_path(&lib.store, &canonical(&lib.db)).exists(), "nothing half done");
+    assert!(!writing_path(&lib.vault, &canonical(&lib.db)).exists(), "nothing half done");
 
     // rekordbox's change stays: every edit of the track it changed is held, never written over.
     let changed = when < 2 && touches(TRACK);
     if when < 2 {
         assert!(lib.cues_of(TRACK).iter().any(|(h, ms, c)| (*h, *ms, c.as_str()) == (None, 500, "rekordbox")));
     }
-    let held = api::collection_staged(&lib.store, &r).unwrap();
+    let held = api::collection_staged(&lib.vault, &r).unwrap();
     assert_eq!(held.is_empty(), !changed, "{held:?}");
     for s in &held {
         assert!(s.edit.tracks.iter().all(|t| t.held.is_some() || t.id != TRACK.to_string()), "{held:?}");
@@ -1545,7 +1545,7 @@ fn prop_waiting_edits_never_write_over_rekordbox_and_finish_once(tc: hegel::Test
         assert_eq!(lib.shown().into_iter().find(|(id, _)| *id == OTHER), other_shown, "{w:?}");
     }
     // Each edit is remembered once.
-    let done = written(&lib.store, &lib.db).unwrap();
+    let done = written(&lib.vault, &lib.db).unwrap();
     let mut ids: Vec<&str> = done.iter().map(|d| d.id.as_str()).collect();
     ids.sort();
     ids.dedup();
@@ -1554,20 +1554,20 @@ fn prop_waiting_edits_never_write_over_rekordbox_and_finish_once(tc: hegel::Test
     // What's held is dropped, by the start of its id; one that isn't there is said.
     for s in &held {
         assert_eq!(
-            api::collection_drop(&lib.store, &r, &s.id[..s.id.len() - 1], &Ctx::silent()).unwrap(),
+            api::collection_drop(&lib.vault, &r, &s.id[..s.id.len() - 1], &Ctx::silent()).unwrap(),
             s.edit.describe()
         );
     }
-    assert!(matches!(api::collection_drop(&lib.store, &r, "none", &Ctx::silent()), Err(crate::Error::NotFound(_))));
-    assert!(api::collection_staged(&lib.store, &r).unwrap().is_empty());
+    assert!(matches!(api::collection_drop(&lib.vault, &r, "none", &Ctx::silent()), Err(crate::Error::NotFound(_))));
+    assert!(api::collection_staged(&lib.vault, &r).unwrap().is_empty());
 
     // Everything undone, newest first: rekordbox's change is left as it is.
     for _ in 0..10 {
-        let plan = api::collection_undo_plan(&lib.store, &r).unwrap();
+        let plan = api::collection_undo_plan(&lib.vault, &r).unwrap();
         if plan.noop {
             break;
         }
-        plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
+        plan.apply(Some(&lib.vault), &Ctx::silent()).unwrap();
     }
     if when < 2 {
         assert!(lib.cues_of(TRACK).iter().any(|(h, ms, c)| (*h, *ms, c.as_str()) == (None, 500, "rekordbox")));

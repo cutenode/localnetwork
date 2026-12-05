@@ -1,4 +1,4 @@
-//! Merging one library into another: the answer for drives that hold *different* libraries
+//! Merging one library into another: the answer for drives that hold *different* exports
 //! (two DJs going back to back, a second laptop, an old drive).
 //!
 //! For every source track the target doesn't already have, the audio file, its analysis files
@@ -25,13 +25,13 @@
 //! embedded path is rewritten to match.
 //!
 //! A track already present keeps the target's details, analysis, file and My Tags; the plan lists
-//! those that differ. The source's library is its `export.pdb`'s when it has one, so the plan also
+//! those that differ. The source's export is its `export.pdb`'s when it has one, so the plan also
 //! lists tracks only its OneLibrary has, which aren't merged. When the merge leaves nothing of the
 //! source out (no such track among it), the source's state goes into the target's lineage, so the
 //! target counts as newer and `sync` copies it over the source, those differences included.
 //! Undoing the merge takes that back out.
 //!
-//! The target's database is backed up first (see [`crate::backup`]), so `locallibrary undo` takes back a
+//! The target's database is kept in an undo copy first (see [`crate::undo_copy`]), so `locallibrary undo` takes back a
 //! merge.
 
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -891,7 +891,7 @@ pub struct MergeReport {
     /// New tracks given My Tags (in either database).
     pub tagged_tracks: usize,
     pub copied_bytes: u64,
-    pub backup: Option<String>,
+    pub undo_copy: Option<String>,
     pub fingerprint: Option<Hash>,
 }
 
@@ -939,7 +939,7 @@ pub fn apply(
     }
 
     // 1. Databases: each one the target has is edited and verified in memory before anything on
-    // the drive changes (a merge that fails here leaves no backup, no interrupted operation and
+    // the drive changes (a merge that fails here leaves no undo copy, no interrupted operation and
     // no copied files). Artwork copies are only planned.
     let mut copies: Vec<(PathBuf, String)> = Vec::new();
     let target_lib = target.library()?;
@@ -1074,7 +1074,7 @@ pub fn apply(
     report.tagged_tracks = tagged.iter().flat_map(|c| &c.tracks).collect::<FxHashSet<_>>().len();
     ctx.phase_end(Phase::Write);
 
-    // 2. Back up, copy the files next to where they go, then swap them and the databases in.
+    // 2. Keep an undo copy, copy the files next to where they go, then swap them and the databases in.
     // Analysis files are pointed at the (possibly renamed) audio file as they're copied.
     let warnings = std::cell::RefCell::new(warnings);
     let mut files = Vec::new();
@@ -1110,7 +1110,7 @@ pub fn apply(
         remove_first: Vec::new(),
     };
     let mut opts = Options::new(LineageOp::Merge, format!("merge from {}", plan.source))
-        .backup(format!("before merging {}", plan.source));
+        .undo_copy(format!("before merging {}", plan.source));
     opts.source = source.id();
     // All of the source as planned is in the merge: the target has been through its state.
     if plan.takes_in_source && databases_seen(&src_tree) == plan.source_state {
@@ -1126,7 +1126,7 @@ pub fn apply(
     let done = commit::commit(target, changes, opts, ctx);
     warnings.into_inner().finish();
     let done = done?;
-    report.backup = done.backup;
+    report.undo_copy = done.undo_copy;
     report.fingerprint = done.fingerprint;
     report.copied_bytes = done.copied_bytes;
     Ok(report)
@@ -1139,7 +1139,7 @@ struct PlusMerge<'a> {
     src_plus: Option<&'a OneLibrary>,
     src_tree: &'a FileTree,
     target: &'a Device,
-    /// The target's library as [`Device::library`] reads it (`plan.matches` uses its ids).
+    /// The target's export as [`Device::library`] reads it (`plan.matches` uses its ids).
     target_lib: &'a Library,
     /// The target's OneLibrary library.
     plus_lib: &'a Library,

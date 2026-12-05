@@ -19,8 +19,8 @@ use crate::output::{Outcome, Output, dim, heading};
   locallibrary check SD --verbose            the tracks a player won't load
   locallibrary check Home --audio            also decode every file's end (slow)")]
 pub struct CheckArgs {
-    /// The drives you're taking (a library's name: its mounted drives); the first is the one the
-    /// others must match [default: the mounted drives of one library]
+    /// The drives you're taking (an export's name: its mounted drives); the first is the one the
+    /// others must match [default: the mounted drives of one export]
     drives: Vec<String>,
     /// Player models to check the drives against, e.g. CDJ-2000NXS2,CDJ-3000X (repeatable or comma-separated)
     /// [default: the ones `locallibrary players set` remembered]
@@ -36,12 +36,12 @@ pub struct CheckArgs {
 }
 
 /// Exits with 4 when there are problems, so scripts can gate on it.
-pub fn run(args: CheckArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let drives = crate::jobs_cmd::drives_or_group(args.drives, store, None)?;
-    let store = crate::diff_cmd::existing_store(store)?;
+pub fn run(args: CheckArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+    let drives = crate::jobs_cmd::drives_or_group(args.drives, vault, None)?;
+    let vault = crate::diff_cmd::existing_vault(vault)?;
     let options = CheckOptions { players: args.players, audio: args.audio };
     let req = api::CheckRequest { drives, options };
-    let report = api::check(store.as_ref(), &req, ctx)?;
+    let report = api::check(vault.as_ref(), &req, ctx)?;
     let outcome = if report.ok() { Outcome::Applied } else { Outcome::Problems };
     out.page();
     Ok(out.report(&report, outcome, |r| render(r, args.verbose)))
@@ -73,9 +73,9 @@ pub(crate) fn render(r: &CheckReport, verbose: bool) {
             heading(&i.drive);
             drive = Some(&i.root);
             if let Some(p) = r.players.iter().find(|p| p.drive == i.drive).filter(|p| p.from != PlayersFrom::Given) {
-                let from = match (p.from, &p.library) {
-                    (PlayersFrom::Library, Some(l)) => format!("remembered for {l}"),
-                    (PlayersFrom::Library, None) => "remembered for its library".into(),
+                let from = match (p.from, &p.export) {
+                    (PlayersFrom::Export, Some(l)) => format!("remembered for {l}"),
+                    (PlayersFrom::Export, None) => "remembered for its export".into(),
                     _ => "remembered".into(),
                 };
                 if !p.models.is_empty() {
@@ -122,7 +122,7 @@ pub(crate) fn render(r: &CheckReport, verbose: bool) {
     }
     if r.unloadable.iter().any(|u| u.transcodable) {
         crate::output::hint(
-            "`locallibrary pack <library> <drive> --playlist <set> --transcode` packs lossless tracks the players \
+            "`locallibrary pack <export> <drive> --playlist <set> --transcode` packs lossless tracks the players \
              can't play as copies they can.",
         );
     }

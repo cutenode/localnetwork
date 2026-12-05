@@ -53,7 +53,7 @@ impl Fixture {
 
     /// `keep` planned with `params`, about the collection: no drive.
     fn plan_keep(&self, params: Value) -> Result<CommandPlanned> {
-        self.plugins.plan_command("echo", "keep", params, Context::default(), Some(&self.store), &Ctx::silent())
+        self.plugins.plan_command("echo", "keep", params, Context::default(), Some(&self.vault), &Ctx::silent())
     }
 
     /// A file in the fixture's folder.
@@ -100,7 +100,7 @@ fn a_planned_command_is_planned_then_run_as_it_was_planned() {
     assert_eq!(plan.summary[1..], ["write 1 file(s) (7 B)".to_string()]);
     assert_eq!((plan.destructive, plan.files.len(), plan.files[0].exists), (false, 1, false));
     assert!(!out.exists(), "a dry run writes nothing");
-    let run = ran(plan.apply(Some(&f.store), &Ctx::silent()).unwrap());
+    let run = ran(plan.apply(Some(&f.vault), &Ctx::silent()).unwrap());
     assert_eq!(unscratched(run), RunCommand { dry_run: false, ..unscratched(dry) });
     assert_eq!(std::fs::read_to_string(&out).unwrap(), "written");
 }
@@ -158,12 +158,12 @@ fn overwriting_is_destructive_and_a_changed_file_makes_the_plan_stale() {
     assert!(plan.destructive);
     assert_eq!(plan.summary[1..], ["write 2 file(s) (14 B)".to_string(), "overwrite 1 of them".to_string()]);
     std::fs::write(&there, "changed since").unwrap();
-    let e = plan.apply(Some(&f.store), &Ctx::silent()).unwrap_err();
+    let e = plan.apply(Some(&f.vault), &Ctx::silent()).unwrap_err();
     assert_eq!(e.code(), "stale_plan", "{e}");
     assert!(!new.exists(), "nothing ran");
     let plan = f.plan_keep(writing(&[&new])).unwrap().plan().unwrap();
     std::fs::write(&new, "made since").unwrap();
-    assert_eq!(plan.apply(Some(&f.store), &Ctx::silent()).unwrap_err().code(), "stale_plan");
+    assert_eq!(plan.apply(Some(&f.vault), &Ctx::silent()).unwrap_err().code(), "stale_plan");
 }
 
 /// A dry run that fails, or answers what isn't a plan (one writing a relative path, say), is
@@ -192,7 +192,7 @@ fn planning_what_cant_be_planned_is_refused() {
     let f = Fixture::new(|dir| vec![spec(dir, &on_a_drive, &["--without", "choose"])], Options::default());
     let plan = |command: &str, params: Value, drive: &str| {
         let context = Context { drive: Some(drive.into()), ..Context::default() };
-        f.plugins.plan_command("echo", command, params, context, Some(&f.store), &Ctx::silent())
+        f.plugins.plan_command("echo", command, params, context, Some(&f.vault), &Ctx::silent())
     };
     let missing = plan("backup", json!({}), "USB").unwrap_err().to_string();
     assert!(missing.contains("backup"), "{missing}");
@@ -218,11 +218,11 @@ fn a_planned_command_on_a_drive_runs_on_it() {
     let on_a_drive = planning_where("keep", json!(["drive"]));
     let f = Fixture::new(|dir| vec![spec(dir, &on_a_drive, &[])], Options::default());
     let out = f.file("copy.txt");
-    let planned = f.plugins.plan_command("echo", "keep", writing(&[&out]), f.context(), Some(&f.store), &Ctx::silent());
+    let planned = f.plugins.plan_command("echo", "keep", writing(&[&out]), f.context(), Some(&f.vault), &Ctx::silent());
     let plan = planned.unwrap().plan().unwrap();
     let dry = dry_run_of(&plan);
     assert!(dry.context.drive.is_some(), "{dry:?}");
-    let run = ran(plan.apply(Some(&f.store), &Ctx::silent()).unwrap());
+    let run = ran(plan.apply(Some(&f.vault), &Ctx::silent()).unwrap());
     assert_eq!(run.context.drive, dry.context.drive);
     assert_eq!(std::fs::read_to_string(&out).unwrap(), "written");
 }
@@ -239,7 +239,7 @@ fn a_plan_whose_plugin_is_gone_is_stale() {
         assert!(said.contains(needle), "{needle:?} isn't in {said}");
     }
     drop(f.plugins);
-    let e = plan.apply(Some(&f.store), &Ctx::silent()).unwrap_err();
+    let e = plan.apply(Some(&f.vault), &Ctx::silent()).unwrap_err();
     assert_eq!(e.code(), "stale_plan", "{e}");
     assert!(e.to_string().contains("the echo plugin"), "{e}");
     assert!(!out.exists(), "nothing ran");
@@ -257,7 +257,7 @@ fn a_planned_command_asks_first_in_its_dry_run() {
     assert_eq!(choose.title, "Which backup?");
     let answered = choose.answered(params, vec![vec![json!("monday")]]);
     let plan = f.plan_keep(answered).unwrap().plan().unwrap();
-    assert_eq!(ran(plan.apply(Some(&f.store), &Ctx::silent()).unwrap()).params["backup"], "monday");
+    assert_eq!(ran(plan.apply(Some(&f.vault), &Ctx::silent()).unwrap()).params["backup"], "monday");
     // A caller that can't ask says how to answer it instead.
     let e = f.plan_keep(json!({ "plan": { "choose": { "title": "Which?", "param": "b", "items": [item] } } }));
     assert_eq!(e.unwrap().plan().unwrap_err().to_string(), "Which?: it asks which first, as `b` in its params");
@@ -297,37 +297,37 @@ fn a_long_running_command_has_longer_to_stop() {
         std::thread::sleep(Duration::from_millis(100));
         cancelling.cancel();
     });
-    let e = plan.apply(Some(&f.store), &Ctx::new(&locallibrary::progress::NoProgress, cancel));
+    let e = plan.apply(Some(&f.vault), &Ctx::new(&locallibrary::progress::NoProgress, cancel));
     asked.join().unwrap();
     assert!(matches!(e, Err(Error::Cancelled)), "{e:?}");
     assert!(f.plugins.is_running("echo"), "it stopped as asked");
 }
 
-/// With a store, each hook is given the plugin's folder for what it keeps, made first and kept
+/// With a vault, each hook is given the plugin's folder for what it keeps, made first and kept
 /// once the plugin stops; without one, none.
 #[test]
-fn a_hook_has_the_plugins_folder_with_a_store() {
+fn a_hook_has_the_plugins_folder_with_a_vault() {
     let f = Fixture::echo();
-    let context = |store: Option<&Store>| {
+    let context = |vault: Option<&Vault>| {
         let ran = f.plugins.run_command(
             "echo",
             "echo",
             json!({ "context": true }),
             f.context(),
-            store,
+            vault,
             &Ctx::silent(),
             &|_| {},
         );
         let CommandOutput::Headless(context) = ran.unwrap() else { panic!("headless") };
         context
     };
-    let data = f.store.root().join("plugins").join("echo").join("data");
+    let data = f.vault.root().join("plugins").join("echo").join("data");
     assert!(!data.exists());
-    assert_eq!(context(Some(&f.store))["data_dir"], json!(data));
+    assert_eq!(context(Some(&f.vault))["data_dir"], json!(data));
     assert!(data.is_dir(), "made first");
     std::fs::write(data.join("kept"), "x").unwrap();
     f.plugins.shutdown();
-    assert_eq!(context(Some(&f.store))["data_dir"], json!(data));
+    assert_eq!(context(Some(&f.vault))["data_dir"], json!(data));
     assert!(data.join("kept").exists(), "kept once it stopped");
     f.plugins.shutdown();
     assert_eq!(context(None).get("data_dir"), None);
@@ -359,7 +359,7 @@ fn a_plugin_suggests_one_of_its_commands() {
     ];
     for tell in tells {
         let event = Event { name: EventName::PlanApplied, drive: None, payload: json!({ "tell": tell }) };
-        f.plugins.deliver(&event, Some(&f.store));
+        f.plugins.deliver(&event, Some(&f.vault));
     }
     eventually("it tells the user", || notices.lock().unwrap().len() == 3);
     let said: Vec<(String, Option<Suggestion>)> =
@@ -400,6 +400,6 @@ fn prop_a_planned_command_runs_with_what_it_was_planned_with(tc: TestCase) {
     }
     let dry = dry_run_of(&plan);
     assert_eq!(dry.params, params);
-    let run = ran(plan.apply(Some(&f.store), &Ctx::silent()).unwrap());
+    let run = ran(plan.apply(Some(&f.vault), &Ctx::silent()).unwrap());
     assert_eq!(unscratched(run), RunCommand { dry_run: false, ..unscratched(dry) });
 }

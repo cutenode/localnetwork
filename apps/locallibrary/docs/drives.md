@@ -2,9 +2,9 @@
 
 ## Your library's drives
 
-Each drive holds a copy of a library: it's a clone of it. `status` shows each library with its
-drives under it, those not plugged in too, where each stands against the library's latest
-snapshot, and the drives of no library last:
+Each drive holds a copy of an export: it's a clone of it. `status` shows each export with its
+drives under it, those not plugged in too, where each stands against the export's latest
+snapshot, and the drives of no export last:
 
 ```text
 Home  3 of 4 clones plugged in · not identical · changes not saved
@@ -12,27 +12,27 @@ Home  3 of 4 clones plugged in · not identical · changes not saved
   BACKUP     backup   up to date
   SD         set      back from a set: 2 new sessions (pull saves them)
   Spare      backup   not plugged in · up to date
-No library
-  LOOSE               not in the store (locallibrary pull)
+No export
+  LOOSE               not in the vault (locallibrary pull)
 ```
 
-`status --all` adds the libraries with none of their drives plugged in, and drives of no library
+`status --all` adds the exports with none of their drives plugged in, and drives of no export
 that aren't plugged in; `drive ls` groups the mounted drives the same way. A drive's name is its
 volume name unless you gave it another (`setup --name`, `drive rename`), and it matters less than
-the library's: most commands take the library's name and mean its lead clone (see
+the export's: most commands take the export's name and mean its lead clone (see
 [Commands](commands.md#commands)).
 
 - `drive rename <drive> <name> [--label]` (`--label` changes the volume label too; experimental on
   Linux and Windows, see [Platforms](install.md#platforms)), `drive forget <drive>`,
   `drive retire <drive> [--undo]`, `drive ls --known` (every registered drive).
-- **Roles:** `drive role <drive> primary|backup|set|archive`. A library has one primary: a primary that joins a library which has one becomes a backup.
+- **Roles:** `drive role <drive> primary|backup|set|archive`. An export has one primary: a primary that joins an export which has one becomes a backup.
   Archive and retired drives are never written to (by a sync, an edit, a format or anything else)
   unless `--overwrite-archive` is given (`--force` also does for push); locallibrary still keeps
   its own notes in their `.locallibrary/` (the file index, what it last saw). `locallibrary sync`
-  with no drives syncs each library's drives plugged in (`drive groups`); it, a change copied onto
-  a library's other drives, `smart apply` and `settings apply` leave archive and retired drives
-  out. With no store, `drive groups` still groups the mounted drives by the library id each
-  holds, unnamed and without roles (the store keeps names and roles). A sync copies a drive byte
+  with no drives syncs each export's drives plugged in (`drive groups`); it, a change copied onto
+  an export's other drives, `smart apply` and `settings apply` leave archive and retired drives
+  out. With no vault, `drive groups` still groups the mounted drives by the export id each
+  holds, unnamed and without roles (the vault keeps names and roles). A sync copies a drive byte
   for byte, so it never transcodes: for a drive in a form the players play, use `pack
   --transcode` (see [Drives for a set](editing.md#drives-for-a-set)).
 - **Logbook:** `drive log <drive>`: data written by sync, push and repair, clean ejects, the last
@@ -40,7 +40,7 @@ the library's: most commands take the library's name and mean its lead clone (se
 - **A drive that lost its identity** (erased elsewhere, or cleaned of `.locallibrary/`) is matched
   to the drive it was by its contents or its disk's serial number (on macOS, a USB disk's, from the
   IORegistry): `drive recognise <drive>`,
-  then `drive adopt <drive> --as <name>` gives it back its id, name, library and history.
+  then `drive adopt <drive> --as <name>` gives it back its id, name, export and history.
 - **Copies:** copying a drive in Finder or with a cloning tool copies its identity file, so two
   drives claim one identity. `status` says so, and which is the original when the disk serial
   number recorded with the identity tells. `drive reidentify <path>` gives the copy its own, named
@@ -52,7 +52,7 @@ the library's: most commands take the library's name and mean its lead clone (se
 
 ```bash
 locallibrary drive verify REKORDBOX               # re-read every file and compare it with a known-good copy
-locallibrary drive verify REKORDBOX --repair      # rewrite what's damaged or missing (from the store, or --against another drive)
+locallibrary drive verify REKORDBOX --repair      # rewrite what's damaged or missing (from the vault, or --against another drive)
 locallibrary drive fsck REKORDBOX [--repair]      # the operating system's own file-system check
 locallibrary drive format disk4 --check-capacity  # catch a fake-capacity stick before using it
 ```
@@ -63,7 +63,7 @@ locallibrary drive format disk4 --check-capacity  # catch a fake-capacity stick 
   when the file's size and modification time haven't changed, or an older snapshot holding the same
   version of the file. A file a player or rekordbox rewrote has a new modification time and counts
   as unverified, not damaged. So does a file only a scan (`check`, `status`) has read, since
-  nothing says it was right then; `drive verify` takes what it reads as the reference next time. `exportLibrary.db` and its WAL are compared by the library they hold,
+  nothing says it was right then; `drive verify` takes what it reads as the reference next time. `exportLibrary.db` and its WAL are compared by the export they hold,
   as its bytes change with the drive's name and colour, or when a player checkpoints it, and any
   damage stops it decrypting. Unreadable files are reported too, with the tracks and playlists
   affected. `--repair` checks each file again, copies a good copy with every byte verified (keeping
@@ -96,10 +96,10 @@ locallibrary drive recordings SD --copy-to ~/Music/Sets --tracklist latest [--de
 ```
 
 - `drive space` sorts every file on the volume: audio, analysis, artwork, databases, settings,
-  locallibrary's undo backups, recordings made on the player, OS clutter, trash, and audio outside
-  the library (players list it when browsing folders, with no analysis). From the library's
+  locallibrary's undo copies, recordings made on the player, OS clutter, trash, and audio outside
+  the export (players list it when browsing folders, with no analysis). From the export's
   snapshots it fits a growth rate ("grows about 2.1 GB a month; full around March 2027"), and it
-  checks whether the library still fits on the other drives of its library.
+  checks whether the export still fits on the other drives of its export.
 - `drive tidy` removes AppleDouble `._*` files (only real ones, by their magic number; other devices
   list them as broken tracks), `.DS_Store`, `Thumbs.db`, `.TemporaryItems`, `.Spotlight-V100`,
   `.fseventsd`, and the `.locallibrary-tmp-*` and part-written files a cut-off write left (up to a whole track each).
@@ -133,13 +133,13 @@ locallibrary drive firmware REKORDBOX ~/Downloads/CDJ3000Xv150.UPD [--replace]  
 ```
 
 - `provision` is one plan: format, give it an identity (under its volume name, or `--name`), make it
-  another copy of a library from `--like` (a library's name or a drive) or write the latest
-  snapshot (of `--library`, else the one library plugged in, else the store's only one), write
+  another copy of an export from `--like` (an export's name or a drive) or write the latest
+  snapshot (of `--export`, else the one export plugged in, else the vault's only one), write
   the settings profile, set the role and player name, read everything back, eject.
   It stops at the first step that fails, and says which.
 - `eject` unmounts a drive and powers it off (`diskutil eject`, `udisksctl`, Explorer's Eject),
   which takes the disk's other volumes too: it names them first. It's refused while a
-  locallibrary operation is writing to the drive, and for a disk that also holds the store or
+  locallibrary operation is writing to the drive, and for a disk that also holds the vault or
   locallibrary itself. Only `diskutil` has run; on Linux and Windows it's experimental (see
   [Platforms](install.md#platforms)).
 - `drive firmware` checks an update file's name against the model it's for (CDJ-3000X, CDJ-3000,
@@ -176,10 +176,10 @@ locallibrary drive contact REKORDBOX "sam@example.com" --playlist
 Players write to the drive: a history list each time it goes in, memory cues, and on the CDJ-3000X
 playlist edits and TAG LIST playlists. If the primary got a new export in the meantime, both
 drives changed since they were last in sync, and a plain sync has to refuse. `sync` looks at what
-each drive changed since the last state both held, which must be in the store (pull before
+each drive changed since the last state both held, which must be in the vault (pull before
 sets). When one drive's changes are only things players do (new history lists, rewritten analysis
 files of tracks that were already there, player state files, TAG LIST playlists), it saves that
-drive as a snapshot, so its history lists and cues stay in the store, copies the newer library
+drive as a snapshot, so its history lists and cues stay in the vault, copies the newer export
 over it, and saves the result as the newest snapshot. Any other change still counts, and the sync
 refuses as before. On a drive with both databases it looks at both, since a CDJ-3000X writes
 only to OneLibrary: its playlist edits count as changes of the drive's own.
@@ -284,18 +284,18 @@ How each OS does it (only macOS's has run; Linux and Windows are experimental, s
   available.
 
 Only external or removable, physical, writable disks can be formatted; the system disk, the disk
-holding the store (the one `--store` names, even when it can't be opened) and the one holding
+holding the vault (the one `--vault` names, even when it can't be opened) and the one holding
 locallibrary itself are refused, and so is an archive or retired drive unless `--overwrite-archive`
-is given. Under `sudo`, the default store is root's on most systems, so `format` and `provision` ask
-for `--store` unless the default one is yours. The plan lists every volume that will be erased, the
-drive and role it was, and whether a rekordbox library on it is safely in the store (`locallibrary
+is given. Under `sudo`, the default vault is root's on most systems, so `format` and `provision` ask
+for `--vault` unless the default one is yours. The plan lists every volume that will be erased, the
+drive and role it was, and whether a rekordbox library on it is safely in the vault (`locallibrary
 pull` it first if not). Just before erasing, the disk is looked up again and must still be the one
 planned. On macOS and Windows, a drive locallibrary knew keeps its name and id, so `locallibrary
 sync REKORDBOX BACKUP` works right after.
 
 ## Doctor
 
-`locallibrary doctor` (or `doctor Home`) reports problems in a library and changes nothing
+`locallibrary doctor` (or `doctor Home`) reports problems in an export and changes nothing
 (`--hash-audio` keeps the hashes it makes in a named drive's `.locallibrary/` file index):
 duplicates (several rows for one file, Sync Manager's `Name-1.mp3` copies, the same
 artist/title/length, with `--hash-audio` identical audio, and with `--by-sound` the same recording
@@ -318,7 +318,7 @@ open, are cut short or don't decode at the end (see [Before a set](sets.md#befor
 duplicates,unfiled` runs just those sections, `--all` lists every group and file instead of the
 first few, and `--fix-orphans --dry-run` shows what it would delete.
 
-`--by-sound` fingerprints every track's audio the first time (the store keeps the prints, as
+`--by-sound` fingerprints every track's audio the first time (the vault keeps the prints, as
 `mix` does, so later runs decode only new files) and compares tracks whose lengths are within 2
 seconds: two are one recording when their fingerprints line up at one offset over at least 80% of
 each. A FLAC, an MP3 made from it and a 48 kHz copy all do; an extended mix and its radio edit share
@@ -326,7 +326,7 @@ most of their audio but not their length, so they never count as copies, and nor
 a stretch cut out, which lines up only in part.
 
 `--analyze` (or `--only analysis`) runs the sound plugin (or the analyzer chosen for each role,
-see [Roles](plugins.md#roles)) on every track the first time (the store keeps the results, so
+see [Roles](plugins.md#roles)) on every track the first time (the vault keeps the results, so
 later runs decode only new files and those that failed), which estimates its tempo and key with
 [stratum-dsp](https://github.com/HLLMR/stratum-dsp) and its loudness (EBU R 128), then lists:
 
@@ -348,7 +348,7 @@ doctor's exit status.
 `--fix-tempo` runs the same analysis, then doubles the beat grid of each track whose stored tempo
 is half what it heard (a beat halfway between each two) and halves it where it's double (every
 other beat, from a downbeat), setting the BPM from the new grid. It's an edit like any other: the
-plan lists it (`--dry-run` stops there), the drive is backed up first and `locallibrary undo`
+plan lists it (`--dry-run` stops there), the drive keeps an undo copy first and `locallibrary undo`
 takes it back. It leaves out tracks the library's other tempos favour the stored tempo for, tracks
 with no grid, and grids at another tempo than the stored one. Only the `.DAT`'s grid (`PQTZ`) is
 rescaled: the `.EXT`'s extended grid (`PQT2`) isn't decoded, so the edit takes it out, as any new
@@ -377,5 +377,5 @@ the parallel one) and the share of each mistake; tempos get Accuracy1 (within 4%
 (also double, half, triple or a third), and the share of each octave mistake. Fifths count in
 either direction, as MIREX has scored them since 2017; weighted scores published before then,
 such as the 2015 GiantSteps paper's, counted only a fifth above, so don't compare them directly.
-The files in `--audio` are on no drive, so an analyzer gets each with no library to read: one that
-reads the library as it analyses fails on them, and the file is listed with the error.
+The files in `--audio` are on no drive, so an analyzer gets each with no export to read: one that
+reads the export as it analyses fails on them, and the file is listed with the error.

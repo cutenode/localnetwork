@@ -1,6 +1,6 @@
-//! Parsed libraries kept between requests, for a long-running caller (the sidecar).
+//! Parsed exports kept between requests, for a long-running caller (the sidecar).
 //!
-//! Reading a drive's library means parsing `export.pdb` (or decrypting OneLibrary), which takes
+//! Reading a drive's export means parsing `export.pdb` (or decrypting OneLibrary), which takes
 //! a while on a big drive; a GUI paging through tracks or showing one track after another would
 //! pay it on every request. [`LibraryCache`] keeps the parsed library of the last few drives,
 //! keyed by the drive's root and the [`LibraryStamp`] of its database files: as soon as any of
@@ -46,7 +46,7 @@ impl From<String> for LibraryRef {
     }
 }
 
-/// The libraries of the drives read last, most recently used last.
+/// The exports of the drives read last, most recently used last.
 pub struct LibraryCache {
     capacity: usize,
     inner: Mutex<Inner>,
@@ -73,7 +73,7 @@ pub struct CachedLibrary {
     built: Condvar,
 }
 
-/// The mix identifier, by the store whose fingerprint cache built it.
+/// The mix identifier, by the vault whose fingerprint cache built it.
 #[derive(Default)]
 enum IdentifierSlot {
     #[default]
@@ -84,7 +84,7 @@ enum IdentifierSlot {
 }
 
 impl CachedLibrary {
-    /// Reads the drive's library now.
+    /// Reads the drive's export now.
     pub fn read(device: &Device) -> Result<CachedLibrary> {
         // Stamped before reading: a write while it's read shows as a change next time.
         let stamp = LibraryStamp::of(device.root());
@@ -142,20 +142,20 @@ impl CachedLibrary {
         Ok(t)
     }
 
-    /// The mix identifier built from this library with the fingerprint cache at `store_root`,
+    /// The mix identifier built from this library with the fingerprint cache at `vault_root`,
     /// built by `build` the first time. Building takes minutes on a big drive, so it's done
     /// outside the lock: a second request for it waits for the first (and can be cancelled while
     /// it does), then takes its result, or builds it when the first didn't finish.
     pub fn identifier(
         &self,
-        store_root: &Path,
+        vault_root: &Path,
         ctx: &Ctx<'_>,
         build: impl FnOnce(Library) -> Result<Identifier>,
     ) -> Result<Arc<Identifier>> {
         let mut slot = lock(&self.identifier);
         loop {
             match &*slot {
-                IdentifierSlot::Built(root, id) if root == store_root => return Ok(id.clone()),
+                IdentifierSlot::Built(root, id) if root == vault_root => return Ok(id.clone()),
                 IdentifierSlot::Building => {
                     ctx.check()?;
                     // Woken when the build ends; the timeout only lets a cancel be seen.
@@ -183,13 +183,13 @@ impl CachedLibrary {
         }
         let _ended = Ended(self);
         let id = Arc::new(build(Library::clone(&self.library))?);
-        *lock(&self.identifier) = IdentifierSlot::Built(store_root.to_path_buf(), id.clone());
+        *lock(&self.identifier) = IdentifierSlot::Built(vault_root.to_path_buf(), id.clone());
         Ok(id)
     }
 }
 
 impl LibraryCache {
-    /// Keeps the libraries of the last `capacity` drives read.
+    /// Keeps the exports of the last `capacity` drives read.
     pub const fn new(capacity: usize) -> LibraryCache {
         LibraryCache { capacity, inner: Mutex::new(Inner { generation: 0, entries: Vec::new() }) }
     }
@@ -215,7 +215,7 @@ impl LibraryCache {
         Ok((d, cached, lib))
     }
 
-    /// The drive's library, kept from before when its databases haven't changed since.
+    /// The drive's export, kept from before when its databases haven't changed since.
     pub fn get(&self, device: &Device) -> Result<Arc<CachedLibrary>> {
         let root = device.root();
         let generation = {
@@ -255,7 +255,7 @@ impl LibraryCache {
         inner.entries.clear();
     }
 
-    /// The roots of the drives whose libraries are kept, least recently used first.
+    /// The roots of the drives whose exports are kept, least recently used first.
     pub fn roots(&self) -> Vec<PathBuf> {
         lock(&self.inner).entries.iter().map(|e| e.root.clone()).collect()
     }

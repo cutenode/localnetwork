@@ -1,6 +1,6 @@
 //! More faults for the check before a set: audio cut short, artwork gone, a file too big for
 //! FAT32, a database that can't be read, a drive holding only OneLibrary, history lists with no
-//! store to keep them, and a second drive that went its own way or holds another library. Each
+//! vault to keep them, and a second drive that went its own way or holds another library. Each
 //! fault put in is named, at its level, with what fixes it when one does.
 
 use crate::common::{self, media};
@@ -15,8 +15,8 @@ use locallibrary::check::{self, CheckOptions, CheckReport, Level};
 use locallibrary::device::Device;
 use locallibrary::plugin::Fix;
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions};
+use locallibrary::vault::Vault;
 use locallibrary::{paths, pdb};
 use loclib_plugin::{DriveAction, HostAction};
 use rekordbox_pdb::NewTrack;
@@ -78,12 +78,12 @@ fn each_fault_put_in_is_named_with(tc: &TestCase, variant: u8) {
         }
         _ => fs::write(a.join(paths::EXPORT_PDB), vec![7u8; 8192]).unwrap(),
     }
-    // A store that keeps the history lists, or none. (Never with the 4 GiB file, which pulling
-    // would copy into the store.)
-    let store = tc.draw(gs::booleans()).then(|| Store::open_or_init(dir.path().join("store")).unwrap());
-    let pulled = store.is_some() && !big && databases != 3;
-    if let (Some(store), true) = (&store, pulled) {
-        sync::pull(store, &mut Device::open_export(&a).unwrap(), &PullOptions::default(), &Ctx::silent()).unwrap();
+    // A vault that keeps the history lists, or none. (Never with the 4 GiB file, which pulling
+    // would copy into the vault.)
+    let vault = tc.draw(gs::booleans()).then(|| Vault::open_or_init(dir.path().join("vault")).unwrap());
+    let pulled = vault.is_some() && !big && databases != 3;
+    if let (Some(vault), true) = (&vault, pulled) {
+        sync::pull(vault, &mut Device::open_export(&a).unwrap(), &PullOptions::default(), &Ctx::silent()).unwrap();
     }
     // A second drive: a copy that then changed as A did (both moved on), or another library.
     let second = match databases {
@@ -104,7 +104,7 @@ fn each_fault_put_in_is_named_with(tc: &TestCase, variant: u8) {
         }
         devices.push(Device::open(&b).unwrap());
     }
-    let r = check::check(&devices, store.as_ref(), &CheckOptions::default(), &Ctx::silent()).unwrap();
+    let r = check::check(&devices, vault.as_ref(), &CheckOptions::default(), &Ctx::silent()).unwrap();
     let notes = format!("{:#?}", r.items);
 
     match databases {
@@ -119,13 +119,13 @@ fn each_fault_put_in_is_named_with(tc: &TestCase, variant: u8) {
     assert_eq!(said(&r, "A", "files", Level::Problem, "stop short of their length"), cut, "{notes}");
     assert_eq!(said(&r, "A", "files", Level::Warning, "have no artwork image"), art_gone, "{notes}");
     assert_eq!(said(&r, "A", "large_files", Level::Warning, "won't fit on a FAT32 drive"), big, "{notes}");
-    assert_eq!(said(&r, "A", "history", Level::Warning, "aren't in the store"), !pulled, "{notes}");
+    assert_eq!(said(&r, "A", "history", Level::Warning, "aren't in the vault"), !pulled, "{notes}");
     match second {
-        Some(0) => assert!(said(&r, "B", "same_library", Level::Problem, "have both changed"), "{notes}"),
-        Some(_) => assert!(said(&r, "B", "same_library", Level::Problem, "holds a different library"), "{notes}"),
+        Some(0) => assert!(said(&r, "B", "same_export", Level::Problem, "have both changed"), "{notes}"),
+        Some(_) => assert!(said(&r, "B", "same_export", Level::Problem, "holds a different export"), "{notes}"),
         None => {}
     }
-    // Of these, only history lists the store lacks have a fix: pulling the drive. No plugin finds
+    // Of these, only history lists the vault lacks have a fix: pulling the drive. No plugin finds
     // cover art here, and drives that both changed or hold another library can't be synced.
     for i in &r.items {
         let pull = Fix::Host(HostAction::Pull(DriveAction { drive: i.drive.clone() }));
@@ -170,8 +170,8 @@ fn prop_formats_a_row_leaves_out_are_read_from_the_file(tc: TestCase) {
     }
 }
 
-/// History lists pulled into the store count as kept while the drive is as it was then, and
-/// after it changes too, list by list: only a list added since isn't in the store.
+/// History lists pulled into the vault count as kept while the drive is as it was then, and
+/// after it changes too, list by list: only a list added since isn't in the vault.
 #[hegel::test(test_cases = 2)]
 fn prop_history_lists_pulled_before_the_drive_changed_are_kept(tc: TestCase) {
     let played = tc.draw(gs::integers::<u32>().min_value(1).max_value(12));
@@ -179,15 +179,15 @@ fn prop_history_lists_pulled_before_the_drive_changed_are_kept(tc: TestCase) {
         let dir = tempfile::tempdir().unwrap();
         let a = common::bigger_drive(dir.path(), "A");
         common::add_history(&a, "HISTORY 001", &[played]);
-        let store = Store::open_or_init(dir.path().join("store")).unwrap();
-        sync::pull(&store, &mut Device::open_export(&a).unwrap(), &PullOptions::default(), &Ctx::silent()).unwrap();
+        let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+        sync::pull(&vault, &mut Device::open_export(&a).unwrap(), &PullOptions::default(), &Ctx::silent()).unwrap();
         match change {
             0 => {}
             1 => drop(common::export_new_track(&a, "New", "Since")),
             _ => common::add_history(&a, "HISTORY 002", &[played]),
         }
         let devices = [Device::open(&a).unwrap()];
-        let r = check::check(&devices, Some(&store), &CheckOptions::default(), &Ctx::silent()).unwrap();
+        let r = check::check(&devices, Some(&vault), &CheckOptions::default(), &Ctx::silent()).unwrap();
         let history: Vec<_> = r.items.iter().filter(|i| i.check == "history").collect();
         assert_eq!(history.len(), 1, "{history:#?}");
         let (level, message) = (history[0].level, history[0].message.as_str());
@@ -195,9 +195,9 @@ fn prop_history_lists_pulled_before_the_drive_changed_are_kept(tc: TestCase) {
             0 => {
                 assert!(level == Level::Info && message.starts_with("1 history list(s) saved in snapshot"), "{message}")
             }
-            1 => assert_eq!((level, message), (Level::Info, "1 history list(s), all in the store")),
+            1 => assert_eq!((level, message), (Level::Info, "1 history list(s), all in the vault")),
             _ => {
-                let kept = message.starts_with("1 of 2 history list(s) aren't in the store");
+                let kept = message.starts_with("1 of 2 history list(s) aren't in the vault");
                 assert!(level == Level::Warning && kept, "{message}");
             }
         }

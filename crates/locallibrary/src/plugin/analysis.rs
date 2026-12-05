@@ -2,7 +2,7 @@
 //! (`plugins.apply_analysis`, feature `analysis`): a beat grid, phrases and a waveform become an
 //! ordinary edit plan (each track's [`Edit::SetAnalysis`], with its BPM), shown and confirmed as
 //! any is, and journaled. No plugin is run: they're read from the [`crate::fields::overlay`]
-//! store, as it kept them.
+//! vault, as it kept them.
 
 use base64::prelude::*;
 use loclib_plugin::FieldType;
@@ -19,7 +19,7 @@ use crate::fields::{Analyzer, OverlayStore};
 use crate::model::Track;
 use crate::op::{Planned, Touched};
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, paths};
 
 /// A part of a track's analysis an analyzer can work out.
@@ -66,7 +66,7 @@ pub struct ApplyAnalysis {
     /// Its analyzer, named with the plugin.
     #[serde(default)]
     pub analyzer: Option<String>,
-    /// The library or drive whose tracks to write to.
+    /// The export or drive whose tracks to write to.
     pub drive: String,
     /// What to write, which the analyzer must work out: `grid`, `phrases`, `waveform`.
     pub parts: Vec<AnalysisPart>,
@@ -93,7 +93,7 @@ impl Plugins {
     /// counting another grid's beats than the one the track ends up with are left out; tracks no
     /// analyzer has worked them out for yet, and those whose files can't take them (none, or
     /// rekordbox's colour waveforms), are left out with a warning.
-    pub fn plan_apply_analysis(&self, req: &ApplyAnalysis, store: &Store, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
+    pub fn plan_apply_analysis(&self, req: &ApplyAnalysis, vault: &Vault, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
         let (analyzers, chosen, title) = match (&req.plugin, &req.analyzer) {
             (Some(plugin), Some(analyzer)) => {
                 let slot = self.slot(plugin)?;
@@ -107,7 +107,7 @@ impl Plugins {
                 (vec![a], PartsChosen::new(), declared.title.clone())
             }
             (None, None) => {
-                let chosen = roles::parts_chosen(Some(store));
+                let chosen = roles::parts_chosen(Some(vault));
                 let gives = |a: &Analyzer, declared: &loclib_plugin::Analyzer, p: &AnalysisPart| {
                     declared.fields.values().any(|t| *t == p.kind())
                         && chosen.get(p).is_none_or(|c| c.as_ref() == Some(a))
@@ -135,7 +135,7 @@ impl Plugins {
             Some(ids) => super::tracks_named(&library, ids)?,
             None => library.tracks.iter().collect(),
         };
-        let overlays = OverlayStore::in_store(store);
+        let overlays = OverlayStore::in_vault(vault);
         let wants = |p: AnalysisPart| req.parts.contains(&p);
         let (mut edits, mut unanalysed, mut had, mut other_grid) = (Vec::new(), 0, 0, 0);
         let mut refused: Vec<String> = Vec::new();

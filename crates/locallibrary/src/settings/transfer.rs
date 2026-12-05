@@ -1,7 +1,7 @@
 //! Everything set here in one file, to keep a copy or take it to another computer: the My Settings
 //! profile, the players `check` remembers, the profile's preferences, the player's preferences
 //! (never where it was: the drive, the list, the queue, its panels), what's set for identifying
-//! mixes and for the store, the host's settings for plugins and each plugin's own settings,
+//! mixes and for the vault, the host's settings for plugins and each plugin's own settings,
 //! installed here or not, and the keys set in the player ([`crate::keybinds`]). What's this
 //! computer's stays here: a plugin's folders, secrets, its services' and schedules' switches and
 //! the capabilities agreed to here (see [`crate::plugin`]), and importing leaves this computer's as
@@ -27,14 +27,14 @@ use crate::keybinds::{self, Keybinds};
 use crate::mix::prefs::{self as mix_prefs, MixPrefs};
 use crate::profile::{PREFS_FILE, ProfilePrefs, timestamp};
 use crate::query::SortKey;
-use crate::store::prefs::{self as store_prefs, StorePrefs};
-use crate::store::{KEYBINDS_FILE, PLAYER_FILE, Store, player_file};
+use crate::vault::prefs::{self as vault_prefs, VaultPrefs};
+use crate::vault::{KEYBINDS_FILE, PLAYER_FILE, Vault, player_file};
 use crate::{Error, Result, fsutil, plugin};
 
 /// The file's format.
 pub const VERSION: u32 = 1;
 
-/// What [`export`] writes and [`merge`] reads. Each section is as the store keeps it, with empty
+/// What [`export`] writes and [`merge`] reads. Each section is as the vault keeps it, with empty
 /// maps and lists left out.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SettingsExport {
@@ -43,7 +43,7 @@ pub struct SettingsExport {
     /// The My Settings profile: `base`, and per-drive `drives` overrides by drive id.
     #[serde(default)]
     pub my_settings: Map<String, Value>,
-    /// The player models `check` uses: `default`, and `libraries`' own by library id.
+    /// The player models `check` uses: `default`, and `exports`' own by export id.
     #[serde(default)]
     pub players: Map<String, Value>,
     /// The profile's preferences: its sections, precision, pinned and hidden tracks, hidden
@@ -57,10 +57,10 @@ pub struct SettingsExport {
     /// What's set for identifying mixes ([`MixPrefs`]): the largest fingerprint index kept.
     #[serde(default)]
     pub mix: Map<String, Value>,
-    /// What's set for the store ([`StorePrefs`]): whether a pull makes copy-on-write copies of
+    /// What's set for the vault ([`VaultPrefs`]): whether a pull makes copy-on-write copies of
     /// rekordbox's collection.
     #[serde(default)]
-    pub store: Map<String, Value>,
+    pub vault: Map<String, Value>,
     /// The host's settings for plugins: which analyzer each field role is read from, when a
     /// provider's candidate is picked, and whether each check runs.
     #[serde(default)]
@@ -83,7 +83,7 @@ impl Default for SettingsExport {
             profile: Map::new(),
             player: Map::new(),
             mix: Map::new(),
-            store: Map::new(),
+            vault: Map::new(),
             plugin_host: Map::new(),
             plugins: Map::new(),
             keybinds: Map::new(),
@@ -170,8 +170,8 @@ pub struct PlayerPrefs {
 
 /// What the player remembers, as a JSON object (none when it's missing or damaged: the player
 /// starts afresh then too). An error when it can't be read right now: importing writes it back.
-fn player_state(store: &Store) -> Result<Map<String, Value>> {
-    let Some(file) = player_file(store.root(), PLAYER_FILE) else { return Ok(Map::new()) };
+fn player_state(vault: &Vault) -> Result<Map<String, Value>> {
+    let Some(file) = player_file(vault.root(), PLAYER_FILE) else { return Ok(Map::new()) };
     Ok(fsutil::unless_damaged(fsutil::read_json_opt(&file))?.unwrap_or_default())
 }
 
@@ -213,16 +213,16 @@ pub struct Merged {
 }
 
 impl Merged {
-    /// Write what importing changes into `store`.
-    pub fn write(&self, store: &Store) -> Result<()> {
+    /// Write what importing changes into `vault`.
+    pub fn write(&self, vault: &Vault) -> Result<()> {
         for (target, value) in &self.writes {
-            target.write(store, value)?;
+            target.write(vault, value)?;
         }
         Ok(())
     }
 }
 
-/// Where a section lives in the store.
+/// Where a section lives in the vault.
 #[derive(Debug, Clone, PartialEq)]
 enum Target {
     MySettings,
@@ -230,7 +230,7 @@ enum Target {
     Profile,
     Player,
     Mix,
-    Store,
+    Vault,
     PluginHost,
     Plugin(String),
     Keybinds,
@@ -244,38 +244,38 @@ impl Target {
             Target::Profile => PREFS_FILE.into(),
             Target::Player => PLAYER_FILE.into(),
             Target::Mix => mix_prefs::PREFS_FILE.into(),
-            Target::Store => store_prefs::PREFS_FILE.into(),
+            Target::Vault => vault_prefs::PREFS_FILE.into(),
             Target::PluginHost => "plugins/settings.json".into(),
             Target::Plugin(id) => format!("plugins/{id}/settings.json"),
             Target::Keybinds => KEYBINDS_FILE.into(),
         }
     }
 
-    fn write(&self, store: &Store, value: &Map<String, Value>) -> Result<()> {
+    fn write(&self, vault: &Vault, value: &Map<String, Value>) -> Result<()> {
         match self {
             Target::MySettings => {
                 // Kept in order, as `settings set` keeps them.
                 let mut profile: SettingsProfile = typed(value)?;
                 profile.base.sort_unstable_keys();
                 profile.drives.values_mut().for_each(|o| o.values.sort_unstable_keys());
-                store.save_settings_profile(&profile)
+                vault.save_settings_profile(&profile)
             }
-            Target::Players => store.save_player_models(&typed(value)?),
-            Target::Profile => typed::<ProfilePrefs>(value)?.save(store),
+            Target::Players => vault.save_player_models(&typed(value)?),
+            Target::Profile => typed::<ProfilePrefs>(value)?.save(vault),
             Target::Player => {
                 // Into what the player remembers, where it was kept as it was.
-                let mut state = player_state(store)?;
+                let mut state = player_state(vault)?;
                 state.extend(untyped(&typed::<PlayerPrefs>(value)?));
-                fsutil::write_json_atomic(&store.root().join(PLAYER_FILE), &state)
+                fsutil::write_json_atomic(&vault.root().join(PLAYER_FILE), &state)
             }
-            Target::Mix => typed::<MixPrefs>(value)?.save(store),
-            Target::Store => typed::<StorePrefs>(value)?.save(store),
-            Target::PluginHost => plugin::save_host_settings(store, &typed(value)?),
-            Target::Plugin(id) => plugin::keep_portable(store, id, &typed(value)?),
+            Target::Mix => typed::<MixPrefs>(value)?.save(vault),
+            Target::Vault => typed::<VaultPrefs>(value)?.save(vault),
+            Target::PluginHost => plugin::save_host_settings(vault, &typed(value)?),
+            Target::Plugin(id) => plugin::keep_portable(vault, id, &typed(value)?),
             Target::Keybinds => {
                 // Importing them is changing them here.
                 let keybinds = Keybinds { updated_at: Some(timestamp(Utc::now())), ..typed(value)? };
-                keybinds::save(store.root(), &keybinds)
+                keybinds::save(vault.root(), &keybinds)
             }
         }
     }
@@ -283,10 +283,10 @@ impl Target {
 
 /// The sections, by their names in the file.
 const SECTIONS: [&str; 9] =
-    ["my_settings", "players", "profile", "player", "mix", "store", "plugin_host", "plugins", "keybinds"];
+    ["my_settings", "players", "profile", "player", "mix", "vault", "plugin_host", "plugins", "keybinds"];
 
 impl SettingsExport {
-    /// The store files its sections are kept in, below the store's folder: what importing it
+    /// The vault files its sections are kept in, below the vault's folder: what importing it
     /// reads and may write.
     pub fn files(&self) -> Vec<String> {
         let sections = [
@@ -295,7 +295,7 @@ impl SettingsExport {
             (Target::Profile, &self.profile),
             (Target::Player, &self.player),
             (Target::Mix, &self.mix),
-            (Target::Store, &self.store),
+            (Target::Vault, &self.vault),
             (Target::PluginHost, &self.plugin_host),
             (Target::Keybinds, &self.keybinds),
         ];
@@ -310,7 +310,7 @@ impl SettingsExport {
             "profile" => &self.profile,
             "player" => &self.player,
             "mix" => &self.mix,
-            "store" => &self.store,
+            "vault" => &self.vault,
             "plugin_host" => &self.plugin_host,
             "keybinds" => &self.keybinds,
             _ => &self.plugins,
@@ -324,7 +324,7 @@ impl SettingsExport {
             "profile" => &mut self.profile,
             "player" => &mut self.player,
             "mix" => &mut self.mix,
-            "store" => &mut self.store,
+            "vault" => &mut self.vault,
             "plugin_host" => &mut self.plugin_host,
             "keybinds" => &mut self.keybinds,
             _ => &mut self.plugins,
@@ -360,7 +360,7 @@ impl SettingsExport {
         // Only the preferences: what else a hand-made file has of the player's is left out.
         self.player = retyped::<PlayerPrefs>("player", &self.player)?;
         self.mix = retyped::<MixPrefs>("mix", &self.mix)?;
-        self.store = retyped::<StorePrefs>("store", &self.store)?;
+        self.vault = retyped::<VaultPrefs>("vault", &self.vault)?;
         // Only what follows the user: the rest of a plugin's is the computer's the file came from.
         let plugins = plugin::brought(&self.plugins).map_err(|e| in_section("plugins", e))?;
         let portable = plugins.iter().map(|(id, all)| (id.clone(), plugin::portable_of(id, all)));
@@ -387,7 +387,7 @@ fn typed<T: DeserializeOwned>(map: &Map<String, Value>) -> Result<T> {
 }
 
 /// `map` read as a `T` and written back (checked, in `T`'s order), or left empty: an empty section
-/// is one the store doesn't keep, not one with `T`'s defaults.
+/// is one the vault doesn't keep, not one with `T`'s defaults.
 fn retyped<T: DeserializeOwned + Serialize>(name: &str, map: &Map<String, Value>) -> Result<Map<String, Value>> {
     match map.is_empty() {
         true => Ok(Map::new()),
@@ -429,29 +429,29 @@ fn prune(path: &mut Vec<String>, map: &mut Map<String, Value>) {
     });
 }
 
-/// What the store keeps of a section, as the file has it (empty when it keeps none).
-fn kept<T: DeserializeOwned + Serialize>(store: &Store, file: &str) -> Result<Map<String, Value>> {
-    Ok(fsutil::read_json_opt::<T>(&store.root().join(file))?.map(|v| untyped(&v)).unwrap_or_default())
+/// What the vault keeps of a section, as the file has it (empty when it keeps none).
+fn kept<T: DeserializeOwned + Serialize>(vault: &Vault, file: &str) -> Result<Map<String, Value>> {
+    Ok(fsutil::read_json_opt::<T>(&vault.root().join(file))?.map(|v| untyped(&v)).unwrap_or_default())
 }
 
-/// Everything set in `store`.
-pub fn export(store: &Store) -> Result<SettingsExport> {
+/// Everything set in `vault`.
+pub fn export(vault: &Vault) -> Result<SettingsExport> {
     let plugins =
-        plugin::portable_settings(store)?.into_iter().map(|(id, s)| (id, Value::Object(s.into_iter().collect())));
+        plugin::portable_settings(vault)?.into_iter().map(|(id, s)| (id, Value::Object(s.into_iter().collect())));
     let doc = SettingsExport {
         version: VERSION,
-        my_settings: kept::<SettingsProfile>(store, &Target::MySettings.file())?,
-        players: kept::<Remembered>(store, &Target::Players.file())?,
-        profile: kept::<ProfilePrefs>(store, &Target::Profile.file())?,
+        my_settings: kept::<SettingsProfile>(vault, &Target::MySettings.file())?,
+        players: kept::<Remembered>(vault, &Target::Players.file())?,
+        profile: kept::<ProfilePrefs>(vault, &Target::Profile.file())?,
         // A value the player can't read means it starts afresh, so there are none to export.
-        player: serde_json::from_value::<PlayerPrefs>(player_state(store)?.into())
+        player: serde_json::from_value::<PlayerPrefs>(player_state(vault)?.into())
             .map(|p| untyped(&p))
             .unwrap_or_default(),
-        mix: kept::<MixPrefs>(store, mix_prefs::PREFS_FILE)?,
-        store: kept::<StorePrefs>(store, store_prefs::PREFS_FILE)?,
-        plugin_host: plugin::host_settings_to_change(store)?.into_iter().collect(),
+        mix: kept::<MixPrefs>(vault, mix_prefs::PREFS_FILE)?,
+        vault: kept::<VaultPrefs>(vault, vault_prefs::PREFS_FILE)?,
+        plugin_host: plugin::host_settings_to_change(vault)?.into_iter().collect(),
         plugins: plugins.collect(),
-        keybinds: untyped(&keybinds::load(store.root())?),
+        keybinds: untyped(&keybinds::load(vault.root())?),
     };
     doc.normalized()
 }
@@ -462,9 +462,9 @@ pub fn read(path: &Path) -> Result<SettingsExport> {
     doc.normalized().map_err(|e| Error::parse(path, e))
 }
 
-/// What importing `file` into `store` would do (see the module's docs).
-pub fn merge(store: &Store, file: &SettingsExport, replace: bool) -> Result<Merged> {
-    let here = export(store)?;
+/// What importing `file` into `vault` would do (see the module's docs).
+pub fn merge(vault: &Vault, file: &SettingsExport, replace: bool) -> Result<Merged> {
+    let here = export(vault)?;
     let mut merged = Merged { changes: Vec::new(), unchanged: 0, writes: Vec::new() };
     for name in SECTIONS {
         let mut section = here.section(name).clone();
@@ -482,7 +482,7 @@ pub fn merge(store: &Store, file: &SettingsExport, replace: bool) -> Result<Merg
             "profile" => Target::Profile,
             "player" => Target::Player,
             "mix" => Target::Mix,
-            "store" => Target::Store,
+            "vault" => Target::Vault,
             "plugin_host" => Target::PluginHost,
             "keybinds" => Target::Keybinds,
             _ => {

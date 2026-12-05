@@ -32,7 +32,7 @@ pub(super) struct PluginRef {
 /// Where the user is, for a plugin's command or operation.
 #[derive(Default, Deserialize, JsonSchema)]
 struct PluginContext {
-    /// A library's name, or a drive's mount path, name or id prefix. An operation needs one.
+    /// An export's name, or a drive's mount path, name or id prefix. An operation needs one.
     #[serde(default)]
     drive: Option<String>,
     /// The playlist they're on, as `playlists.tree` names it.
@@ -66,8 +66,8 @@ struct SetPluginSetting {
 pub(super) fn register(r: &mut Registry) {
     r.read("plugins.list", |c, _: locallibrary::api::NoParams| {
         let plugins = host()?;
-        let store = c.existing()?;
-        let listed = |m| Listed::of(m, plugins, store.as_ref());
+        let vault = c.existing()?;
+        let listed = |m| Listed::of(m, plugins, vault.as_ref());
         let left_out = left_out().iter().map(|(m, why)| Listed { left_out: Some(why.clone()), ..listed(m) });
         Ok(plugins.manifests().map(listed).chain(left_out).collect::<Vec<_>>())
     })
@@ -75,21 +75,21 @@ pub(super) fn register(r: &mut Registry) {
     r.read("plugins.describe", |c, req: PluginRef| Ok(Described::of(&req.plugin, host()?, c.existing()?.as_ref())?))
         .quick();
     r.read("plugins.settings", |c, req: PluginRef| {
-        let store = c.existing()?;
-        let settings = host()?.settings(&req.plugin, store.as_ref())?;
-        let secrets = Secrets::of(host()?, &req.plugin, store.as_ref())?;
+        let vault = c.existing()?;
+        let settings = host()?.settings(&req.plugin, vault.as_ref())?;
+        let secrets = Secrets::of(host()?, &req.plugin, vault.as_ref())?;
         Ok(Settings { plugin: req.plugin, settings, secrets })
     })
     .quick();
     r.immediate("plugins.settings.set", |c, req: SetPluginSetting| {
-        let store = c.store()?;
+        let vault = c.vault()?;
         let value = req.value.filter(|v| !v.is_null());
-        let settings = crate::plugins::schedules::set_setting(host()?, &req.plugin, &store, &req.key, value)?;
+        let settings = crate::plugins::schedules::set_setting(host()?, &req.plugin, &vault, &req.key, value)?;
         // A service turned on starts now, one turned off stops.
         if req.key.starts_with(locallibrary::plugin::SERVICES) {
-            host()?.run_services(Some(&store));
+            host()?.run_services(Some(&vault));
         }
-        let secrets = Secrets::of(host()?, &req.plugin, Some(&store))?;
+        let secrets = Secrets::of(host()?, &req.plugin, Some(&vault))?;
         Ok(Settings { plugin: req.plugin, settings, secrets })
     })
     .keeps_cache();

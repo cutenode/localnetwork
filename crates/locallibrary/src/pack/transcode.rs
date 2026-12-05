@@ -10,7 +10,7 @@
 //! are what they were, and makes it again when either changed: a master replaced by a better
 //! one at the same path (same name, new audio) is told by its content, not its path or time. The
 //! record lives on the drive because the copies do: a drive erased or packed elsewhere loses
-//! both together, where a record in the store would outlive the copies it describes.
+//! both together, where a record in the vault would outlive the copies it describes.
 
 use indexmap::IndexMap;
 use rustc_hash::FxHashSet;
@@ -25,9 +25,9 @@ use crate::device::Device;
 use crate::edit::Move;
 use crate::equipment::{self, Codec, Model, Unplayable};
 use crate::error::IoContext;
+use crate::export_write;
 use crate::fsutil;
 use crate::hash::Hash;
-use crate::library_write;
 use crate::model::AudioFile;
 use crate::model::{Track, TrackRef};
 use crate::paths;
@@ -104,7 +104,7 @@ pub(super) struct Copies {
     /// The analysis files of those tracks, by where they go (keys): rekordbox's place for them by
     /// the copy's path, recording that path and the copy's times (a decoded lossy file's are later:
     /// see [`crate::timeline`]). A new copy's are written whether or not they look current.
-    pub rewrites: IndexMap<String, library_write::Source>,
+    pub rewrites: IndexMap<String, export_write::Source>,
 }
 
 /// A copy as recorded on the target.
@@ -304,9 +304,8 @@ pub(super) fn plan(
                 continue;
             }
             let e = src_tree.resolve(&analysis).expect("listed from the tree");
-            let rewritten =
-                library_write::Source::analysis(src_tree.fs_path(&e.path), e.mtime, &copy_path, w.shift_ms)?;
-            out.rewrites.insert(to, library_write::Source { force: kept.is_none(), ..rewritten });
+            let rewritten = export_write::Source::analysis(src_tree.fs_path(&e.path), e.mtime, &copy_path, w.shift_ms)?;
+            out.rewrites.insert(to, export_write::Source { force: kept.is_none(), ..rewritten });
             out.replaced.insert(analysis);
         }
         out.replaced.insert(entry.path.clone());

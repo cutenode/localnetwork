@@ -27,11 +27,11 @@ impl Fixture {
     /// `analysis bench` with `options`, on the drive or not, measured through the host.
     fn bench(&self, options: BenchOptions, on_drive: bool) -> Result<BenchReport> {
         let req = AnalysisBenchRequest { drive: on_drive.then(|| common::path(&self.drive)), options };
-        let (plugins, store) = (&self.plugins, &self.store);
+        let (plugins, vault) = (&self.plugins, &self.vault);
         api::analysis_bench(
             &req,
-            store,
-            |a, audio| plugins.measure(&a.plugin, &a.analyzer, audio, store, &Ctx::silent()),
+            vault,
+            |a, audio| plugins.measure(&a.plugin, &a.analyzer, audio, vault, &Ctx::silent()),
             &Ctx::silent(),
         )
     }
@@ -82,9 +82,9 @@ fn a_drives_tracks_are_scored_through_the_chosen_analyzer() {
     assert!(r.failed.is_empty(), "{:?}", r.failed);
     let echo = Analyzer { plugin: "echo".into(), analyzer: "heard".into(), version: "1".into() };
     let audio = paths::to_fs(&f.drive, &paths::key(&tracks[0].file_path));
-    assert!(FieldStore::in_store(&f.store).get(&audio, &[echo]).is_empty(), "nothing is kept");
+    assert!(FieldStore::in_vault(&f.vault).get(&audio, &[echo]).is_empty(), "nothing is kept");
 
-    roles::choose(&f.store, Role::Key, Some("second.heard")).unwrap();
+    roles::choose(&f.vault, Role::Key, Some("second.heard")).unwrap();
     let r = f.bench(options, true).unwrap();
     assert_eq!(r.keys.keys().collect::<Vec<_>>(), [REKORDBOX, "second.heard"]);
     assert_eq!(r.tempos.keys().collect::<Vec<_>>(), [REKORDBOX, "echo.heard"]);
@@ -103,7 +103,7 @@ fn a_track_whose_audio_is_gone_is_measured_as_missing() {
     std::fs::remove_file(paths::to_fs(&f.drive, &paths::key(&tracks[0].file_path))).unwrap();
     let ids = [tracks[0].id, tracks[1].id];
     let audio = Audio::Tracks { drive: "USB", tracks: &ids };
-    let measured = f.plugins.measure("echo", "heard", audio, &f.store, &Ctx::silent()).unwrap();
+    let measured = f.plugins.measure("echo", "heard", audio, &f.vault, &Ctx::silent()).unwrap();
     let e = measured[0].as_ref().unwrap_err().to_string();
     assert!(e.ends_with("its audio file isn't on the drive"), "{e}");
     assert!(measured[1].is_ok(), "{:?}", measured[1]);
@@ -126,7 +126,7 @@ fn files_on_no_drive_are_measured_with_no_library_read() {
             folder.join(name)
         })
         .collect();
-    let measured = f.plugins.measure("echo", "heard", Audio::Files(&files), &f.store, &Ctx::silent()).unwrap();
+    let measured = f.plugins.measure("echo", "heard", Audio::Files(&files), &f.vault, &Ctx::silent()).unwrap();
     assert_eq!(measured[0].as_ref().unwrap()["tone"], FieldValue::String("8A".into()));
     let refused = measured[1].as_ref().unwrap_err().to_string();
     assert!(
@@ -137,7 +137,7 @@ fn files_on_no_drive_are_measured_with_no_library_read() {
     // The same read, from a drive's track, is answered.
     let t = &f.hear(&[json!({ "tone": "8A", "read": read })])[0];
     let on_drive = Audio::Tracks { drive: "USB", tracks: &[t.id] };
-    let measured = f.plugins.measure("echo", "heard", on_drive, &f.store, &Ctx::silent()).unwrap();
+    let measured = f.plugins.measure("echo", "heard", on_drive, &f.vault, &Ctx::silent()).unwrap();
     assert_eq!(measured[0].as_ref().unwrap()["tone"], FieldValue::String("8A".into()));
 
     // `analysis bench --audio`: both are scored, the one refused as a miss.
@@ -167,11 +167,11 @@ fn prop_the_chosen_analyzers_are_scored(tc: hegel::TestCase) {
         let choice = tc.draw(gs::sampled_from(vec![None, Some("echo.heard"), Some("second.heard"), Some("off")]));
         let scored = match choice {
             Some("off") => {
-                roles::turn_off(&f.store, role).unwrap();
+                roles::turn_off(&f.vault, role).unwrap();
                 vec![REKORDBOX]
             }
             Some(name) => {
-                roles::choose(&f.store, role, Some(name)).unwrap();
+                roles::choose(&f.vault, role, Some(name)).unwrap();
                 vec![REKORDBOX, name]
             }
             None => vec![REKORDBOX, "echo.heard"],

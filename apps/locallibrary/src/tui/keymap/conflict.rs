@@ -23,7 +23,7 @@ pub struct Place {
 pub fn places() -> &'static [Place] {
     static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
         let mut out: Vec<Place> = Vec::new();
-        let focuses = [Focus::Drives, Focus::Playlists, Focus::Tracks, Focus::Details, Focus::Crate];
+        let focuses = [Focus::Drives, Focus::Playlists, Focus::Tracks, Focus::Details, Focus::Queue];
         let panes = [DrivePane::List, DrivePane::Snapshots, DrivePane::History];
         for view in View::ALL {
             for (replay, deck, pads, empty) in (0..16).map(|n| (n & 1 > 0, n & 2 > 0, n & 4 > 0, n & 8 > 0)) {
@@ -76,7 +76,7 @@ fn place_name(s: Scope) -> Option<&'static str> {
         Scope::Steps => "the next steps",
         Scope::Tree => "the playlists",
         Scope::Details => "the details",
-        Scope::Crate => "the queue",
+        Scope::QueuePanel => "the queue",
         Scope::Pads => "pads on",
         Scope::Tracks | Scope::Library => "Library",
         Scope::Prepare => "Prepare",

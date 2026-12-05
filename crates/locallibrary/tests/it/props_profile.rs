@@ -20,8 +20,8 @@ use locallibrary::profile::{
 };
 use locallibrary::progress::Ctx;
 use locallibrary::sets::{self, EntryOrigin, Set, SetBook, SetEntry};
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions};
+use locallibrary::vault::Vault;
 use locallibrary::{paths, pdb};
 
 const NAMES: &[&str] = &["Bicep", "Clara La San", "Röyksopp", "Robyn", "Fred again..", "Four Tet", "İzel", "x", "A"];
@@ -358,7 +358,7 @@ fn prop_genres_are_distinct_and_stable(tc: TestCase) {
     }
 }
 
-/// The id of a track gone from the drive's library: a history list keeps its place.
+/// The id of a track gone from the drive's export: a history list keeps its place.
 const GONE: u32 = 999;
 
 /// What a set (or session) is in the drive's tracks, by id: the tracks left, and where those gone
@@ -374,9 +374,9 @@ fn present(ids: &[u32], lib: &FxHashMap<u32, Track>) -> (Vec<u32>, Vec<usize>) {
     (tracks, missing_at)
 }
 
-/// Declares `sets` (each its tracks by id, from `lib`) in `store`, played on successive days.
-fn declare(store: &Store, lib: &FxHashMap<u32, Track>, sets: &[Vec<u32>]) {
-    let mut book = SetBook::load(store).unwrap();
+/// Declares `sets` (each its tracks by id, from `lib`) in `vault`, played on successive days.
+fn declare(vault: &Vault, lib: &FxHashMap<u32, Track>, sets: &[Vec<u32>]) {
+    let mut book = SetBook::load(vault).unwrap();
     for (k, ids) in sets.iter().enumerate() {
         let date = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap() + chrono::Duration::days(k as i64);
         let at = Utc::now();
@@ -390,11 +390,11 @@ fn declare(store: &Store, lib: &FxHashMap<u32, Track>, sets: &[Vec<u32>]) {
             ..Default::default()
         });
     }
-    book.save(store).unwrap();
+    book.save(vault).unwrap();
 }
 
 /// The profile of a drive with random history lists (sound checks among them, and entries whose
-/// track is gone), with or without sets declared in the store, counts what a direct reading of
+/// track is gone), with or without sets declared in the vault, counts what a direct reading of
 /// the drive's tracks says: the declared sets, else the sessions long enough to stand in for
 /// them; their plays, distinct tracks, BPMs, keys, transitions (not across a gone track or a
 /// repeat) and every track played. The view's document is `profile::document` of its report,
@@ -413,9 +413,9 @@ fn prop_a_drives_profile_counts_what_its_sessions_and_sets_hold(tc: TestCase) {
         common::add_history(&root, &format!("HISTORY {k:03}"), list);
     }
     let declared: Vec<Vec<u32>> = tc.draw(gs::vecs(gs::vecs(gs::sampled_from(ids.clone())).max_size(7)).max_size(3));
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    declare(&store, &lib, &declared);
-    // Player settings: the drive's My Settings files, or the store's settings profile.
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    declare(&vault, &lib, &declared);
+    // Player settings: the drive's My Settings files, or the vault's settings profile.
     let (on_drive, profile): (bool, Vec<(&str, &str)>) = (
         tc.draw(gs::booleans()),
         tc.draw(
@@ -441,7 +441,7 @@ fn prop_a_drives_profile_counts_what_its_sessions_and_sets_hold(tc: TestCase) {
     for (k, v) in &profile {
         base.entry(k.to_string()).or_insert(v.to_string());
     }
-    store
+    vault
         .save_settings_profile(&locallibrary::settings::SettingsProfile { base: base.clone(), ..Default::default() })
         .unwrap();
     // A drive whose database can't be read is left out, saying so.
@@ -459,7 +459,7 @@ fn prop_a_drives_profile_counts_what_its_sessions_and_sets_hold(tc: TestCase) {
         no_analysis: tc.draw(gs::booleans()),
         ..Default::default()
     };
-    let v = api::profile(Some(&store), &req, &Ctx::silent()).unwrap();
+    let v = api::profile(Some(&vault), &req, &Ctx::silent()).unwrap();
     let r = &v.report;
 
     // The sets the model counts.
@@ -514,7 +514,7 @@ fn prop_a_drives_profile_counts_what_its_sessions_and_sets_hold(tc: TestCase) {
     assert_eq!(broken.is_some(), r.warnings.iter().any(|w| w.starts_with("Broken: ")), "{:?}", r.warnings);
     assert_eq!(r.sources.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Main"]);
 
-    // The style: the store's profile when it sets a known value, else the drive's files.
+    // The style: the vault's profile when it sets a known value, else the drive's files.
     let known: Vec<(&str, &str)> = locallibrary::profile::STYLE_SETTINGS
         .iter()
         .filter_map(|k| {
@@ -550,13 +550,13 @@ fn prop_a_drives_profile_counts_what_its_sessions_and_sets_hold(tc: TestCase) {
     assert_eq!(doc(&v.document), doc(&profile::document(r, &v.prefs)));
     assert_eq!(v.published, v.prefs.published().into_iter().collect::<Vec<_>>());
     if tc.draw(gs::weighted_booleans(0.3)) {
-        assert_eq!(doc(&api::profile_document(Some(&store), &req, &Ctx::silent()).unwrap()), doc(&v.document));
+        assert_eq!(doc(&api::profile_document(Some(&vault), &req, &Ctx::silent()).unwrap()), doc(&v.document));
     }
 }
 
-/// Sessions a pull archived in the store and those still on the drive are counted once each,
+/// Sessions a pull archived in the vault and those still on the drive are counted once each,
 /// whether the drive still has them or rekordbox took them off; the drive's tracks and the
-/// store's snapshot of them are one collection, and naming the library reads the same.
+/// vault's snapshot of them are one collection, and naming the library reads the same.
 #[hegel::test(test_cases = 2)]
 fn prop_archived_and_mounted_sessions_count_once_each(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
@@ -567,10 +567,10 @@ fn prop_archived_and_mounted_sessions_count_once_each(tc: TestCase) {
     for (k, l) in archived.iter().enumerate() {
         common::add_history(&root, &format!("HISTORY {k:03}"), l);
     }
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut d = Device::open(&root).unwrap();
-    let opts = PullOptions { library: Some("Club".into()), ..Default::default() };
-    sync::pull(&store, &mut d, &opts, &Ctx::silent()).unwrap();
+    let opts = PullOptions { export: Some("Club".into()), ..Default::default() };
+    sync::pull(&vault, &mut d, &opts, &Ctx::silent()).unwrap();
     // rekordbox imports the history (the lists leave the drive), or it stays.
     let taken_off = tc.draw(gs::booleans());
     let pdb_path = root.join(paths::EXPORT_PDB);
@@ -590,21 +590,21 @@ fn prop_archived_and_mounted_sessions_count_once_each(tc: TestCase) {
         no_analysis: tc.draw(gs::booleans()),
         ..Default::default()
     };
-    let r = api::profile(Some(&store), &req, &Ctx::silent()).unwrap().report;
-    // Named (in any case), the library reads the same; a library the store hasn't isn't found.
+    let r = api::profile(Some(&vault), &req, &Ctx::silent()).unwrap().report;
+    // Named (in any case), the library reads the same; a library the vault hasn't isn't found.
     let library = tc.draw(gs::sampled_from(vec!["club", "Club", "CLUB"]));
-    let named = ProfileRequest { libraries: vec![library.into()], ..req.clone() };
-    let by_name = api::profile(Some(&store), &named, &Ctx::silent()).unwrap().report;
+    let named = ProfileRequest { exports: vec![library.into()], ..req.clone() };
+    let by_name = api::profile(Some(&vault), &named, &Ctx::silent()).unwrap().report;
     assert_eq!(serde_json::to_value(&by_name.sets).unwrap(), serde_json::to_value(&r.sets).unwrap());
-    let nowhere = ProfileRequest { libraries: vec!["Nowhere".into()], ..req.clone() };
-    let e = api::profile(Some(&store), &nowhere, &Ctx::silent()).unwrap_err();
-    assert_eq!((e.code(), e.to_string().contains("library \"Nowhere\"")), ("not_found", true), "{e}");
+    let nowhere = ProfileRequest { exports: vec!["Nowhere".into()], ..req.clone() };
+    let e = api::profile(Some(&vault), &nowhere, &Ctx::silent()).unwrap_err();
+    assert_eq!((e.code(), e.to_string().contains("export \"Nowhere\"")), ("not_found", true), "{e}");
     assert_eq!(r.basis, profile::Basis::History);
     assert_eq!((r.sets.count, r.sets.not_archived), (archived.len() + fresh.len(), fresh.len()));
     assert_eq!(r.sets.plays, archived.iter().chain(&fresh).map(Vec::len).sum::<usize>());
     assert_eq!(r.sets.oldest.is_some(), !archived.is_empty());
     assert_eq!(r.library.tracks, 12, "the drive's tracks and the snapshot's are one collection");
-    assert_eq!(r.sources.iter().map(|s| s.kind).collect::<Vec<_>>(), ["store", "drive"]);
+    assert_eq!(r.sources.iter().map(|s| s.kind).collect::<Vec<_>>(), ["vault", "drive"]);
     assert_eq!(r.sources[0].history_lists, archived.len());
     // Newest first: the sessions still only on the drive.
     assert!(r.sets.list.iter().take(fresh.len()).all(|s| s.date.is_none()), "{:?}", r.sets.list);
@@ -665,7 +665,7 @@ fn prop_a_range_must_run_forwards(tc: TestCase) {
 #[hegel::test(test_cases = 10)]
 fn prop_saved_preferences_load_back(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut model = ProfilePrefs::default();
     for u in tc.draw(gs::vecs(update()).max_size(4)) {
         let mut u = u;
@@ -680,7 +680,7 @@ fn prop_saved_preferences_load_back(tc: TestCase) {
         u.unalias = tc.draw(gs::vecs(gs::sampled_from(vec!["dnb".to_string(), "house".to_string()])).max_size(1));
         let mut want = model.clone();
         let applied = want.apply(&u);
-        match api::profile_prefs_update(&store, &u) {
+        match api::profile_prefs_update(&vault, &u) {
             Ok(saved) => {
                 assert!(applied.is_ok());
                 assert_eq!(saved, want);
@@ -688,8 +688,8 @@ fn prop_saved_preferences_load_back(tc: TestCase) {
             }
             Err(e) => assert!(applied.is_err(), "{e}"),
         }
-        assert_eq!(api::profile_prefs(&store).unwrap(), model);
-        assert_eq!(ProfilePrefs::load(&store).unwrap(), model);
+        assert_eq!(api::profile_prefs(&vault).unwrap(), model);
+        assert_eq!(ProfilePrefs::load(&vault).unwrap(), model);
     }
     // Aliases are kept sorted, one per spelling.
     let keys: Vec<String> = model.genre_aliases.keys().map(|k| normalize(k)).collect();
@@ -725,13 +725,13 @@ fn prop_every_section_says_what_it_reveals(tc: TestCase) {
 }
 
 /// Without drives named, the profile reads the mounted drives that hold an export: those the
-/// store's registry knows once it knows any, else all of them. A drive named must hold an
-/// export, and with no drive and no store (or a store with no library) there's nothing to read.
+/// vault's registry knows once it knows any, else all of them. A drive named must hold an
+/// export, and with no drive and no vault (or a vault with no library) there's nothing to read.
 #[hegel::test(test_cases = 4)]
 fn prop_the_drives_read_are_the_mounted_ones_the_registry_knows(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let volumes = common::isolate(dir.path(), None);
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     // Each drive: whether it holds an export, and whether the registry knows it.
     let drives: Vec<(bool, bool)> = tc.draw(gs::vecs(gs::tuples!(gs::booleans(), gs::booleans())).max_size(3));
     for (i, &(export, known)) in drives.iter().enumerate() {
@@ -741,12 +741,12 @@ fn prop_the_drives_read_are_the_mounted_ones_the_registry_knows(tc: TestCase) {
             false => common::blank(&volumes, &name),
         };
         if known {
-            common::adopt(Some(&store), &root, &name);
+            common::adopt(Some(&vault), &root, &name);
         }
     }
-    let read = |store: Option<&Store>| {
+    let read = |vault: Option<&Vault>| {
         let req = ProfileRequest { no_analysis: true, no_collection: true, ..Default::default() };
-        api::profile(store, &req, &Ctx::silent()).map(|v| {
+        api::profile(vault, &req, &Ctx::silent()).map(|v| {
             let mut names: Vec<String> =
                 v.report.sources.iter().filter(|s| s.kind == "drive").map(|s| s.name.clone()).collect();
             names.sort();
@@ -756,18 +756,18 @@ fn prop_the_drives_read_are_the_mounted_ones_the_registry_knows(tc: TestCase) {
     let registry = drives.iter().any(|d| d.1);
     let want: Vec<String> =
         (0..drives.len()).filter(|&i| drives[i].0 && (!registry || drives[i].1)).map(|i| format!("D{i}")).collect();
-    match read(Some(&store)) {
+    match read(Some(&vault)) {
         Ok(names) => assert_eq!(names, want),
         Err(e) => assert!(want.is_empty() && e.to_string().contains("nothing to build a profile from"), "{e}"),
     }
     let all: Vec<String> = (0..drives.len()).filter(|&i| drives[i].0).map(|i| format!("D{i}")).collect();
     match read(None) {
-        Ok(names) => assert_eq!(names, all, "without a store, every mounted drive"),
-        Err(e) => assert!(all.is_empty() && e.reason() == Some(locallibrary::error::Reason::NoStore), "{e}"),
+        Ok(names) => assert_eq!(names, all, "without a vault, every mounted drive"),
+        Err(e) => assert!(all.is_empty() && e.reason() == Some(locallibrary::error::Reason::NoVault), "{e}"),
     }
     if let Some(i) = drives.iter().position(|d| !d.0) {
         let req = ProfileRequest { drives: vec![common::path(&volumes.join(format!("D{i}")))], ..Default::default() };
-        let err = api::profile(Some(&store), &req, &Ctx::silent()).unwrap_err();
+        let err = api::profile(Some(&vault), &req, &Ctx::silent()).unwrap_err();
         assert!(err.to_string().contains("has no rekordbox export"), "{err}");
     }
     locallibrary::testing::volumes_on_this_thread(None);
@@ -961,10 +961,10 @@ fn recording<'a>(
 }
 
 /// Pulls `drives` drives, each with its own random history lists of at least two tracks, into
-/// one store as libraries `Club 0`, `Club 1`...; returns the store and how many lists it holds.
+/// one vault as exports `Club 0`, `Club 1`...; returns the vault and how many lists it holds.
 #[hegel::test_helper]
-fn pulled_store(tc: &TestCase, dir: &std::path::Path, drives: usize) -> (Store, usize) {
-    let store = Store::open_or_init(dir.join("store")).unwrap();
+fn pulled_vault(tc: &TestCase, dir: &std::path::Path, drives: usize) -> (Vault, usize) {
+    let vault = Vault::open_or_init(dir.join("vault")).unwrap();
     let mut lists = 0;
     for k in 0..drives {
         // The demo drive's tracks have analysis files.
@@ -978,13 +978,13 @@ fn pulled_store(tc: &TestCase, dir: &std::path::Path, drives: usize) -> (Store, 
         }
         lists += drawn.len();
         let mut d = Device::open(&root).unwrap();
-        let opts = PullOptions { library: Some(format!("Club {k}")), force: true, ..Default::default() };
-        sync::pull(&store, &mut d, &opts, &Ctx::silent()).unwrap();
+        let opts = PullOptions { export: Some(format!("Club {k}")), force: true, ..Default::default() };
+        sync::pull(&vault, &mut d, &opts, &Ctx::silent()).unwrap();
     }
-    (store, lists)
+    (vault, lists)
 }
 
-/// A profile of the store alone reads its libraries' sessions and their tracks' analysis files
+/// A profile of the vault alone reads its exports' sessions and their tracks' analysis files
 /// from the snapshots, and keeps what it read: built again, it reads none of the files and says
 /// the same. When that can't be kept it warns (a few times, then sums up), and the next profile
 /// reads every file again.
@@ -993,19 +993,19 @@ fn prop_a_stores_profile_reads_its_snapshots_analysis_once(tc: TestCase) {
     // Both ways each time: whether the cache can be kept is no draw a few cases can miss.
     for unkept in [false, true] {
         let dir = tempfile::tempdir().unwrap();
-        let libraries = tc.draw(gs::integers::<usize>().min_value(1).max_value(2));
-        let (store, lists) = pulled_store(&tc, dir.path(), libraries);
+        let exports = tc.draw(gs::integers::<usize>().min_value(1).max_value(2));
+        let (vault, lists) = pulled_vault(&tc, dir.path(), exports);
         // A library nothing was ever pulled into has nothing to read, but counts as one.
         let empty = tc.draw(gs::booleans());
         if empty {
-            store.create_library("Empty").unwrap();
+            vault.create_export("Empty").unwrap();
         }
         if unkept {
             // The analysis cache's folder is a file.
-            std::fs::create_dir_all(store.root().join("cache")).unwrap();
-            std::fs::write(store.root().join("cache/profile"), b"").unwrap();
+            std::fs::create_dir_all(vault.root().join("cache")).unwrap();
+            std::fs::write(vault.root().join("cache/profile"), b"").unwrap();
         }
-        let sources = profile::Sources { drives: Vec::new(), store: Some(&store), libraries: None, collection: None };
+        let sources = profile::Sources { drives: Vec::new(), vault: Some(&vault), exports: None, collection: None };
         let options = ProfileOptions { min_set_tracks: 2, ..ProfileOptions::default() };
         let build = || {
             let warnings = std::sync::Mutex::new(Vec::new());
@@ -1020,12 +1020,12 @@ fn prop_a_stores_profile_reads_its_snapshots_analysis_once(tc: TestCase) {
         assert_eq!(cold.sets.count, lists);
         let names: Vec<(&str, &str, usize)> =
             cold.sources.iter().map(|s| (s.kind, s.name.as_str(), s.history_lists)).collect();
-        let name = match libraries + usize::from(empty) {
-            1 => "store (1 library)",
-            2 => "store (2 libraries)",
-            _ => "store (3 libraries)",
+        let name = match exports + usize::from(empty) {
+            1 => "vault (1 export)",
+            2 => "vault (2 exports)",
+            _ => "vault (3 exports)",
         };
-        assert_eq!(names, [("store", name, lists)]);
+        assert_eq!(names, [("vault", name, lists)]);
         let (kept, read) = cold.cached.analysis;
         assert!(kept == 0 && read > 0 && cold.prep.is_some(), "{:?}", cold.cached);
         let uncached = warned.iter().filter(|w| w.starts_with("couldn't cache")).count();
@@ -1116,8 +1116,8 @@ fn prop_declared_sets_count_when_played_in_the_range(tc: TestCase) {
     let ids: Vec<u32> = (1..=12).collect();
     let declared: Vec<Vec<u32>> =
         tc.draw(gs::vecs(gs::vecs(gs::sampled_from(ids)).min_size(1).max_size(4)).min_size(1).max_size(5));
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    declare(&store, &lib, &declared);
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    declare(&vault, &lib, &declared);
     // `declare` plays set k on day k of 2026.
     let day = |k: i64| NaiveDate::from_ymd_opt(2026, 1, 1).unwrap() + chrono::Duration::days(k);
     let edge = || gs::optional(gs::integers::<i64>().min_value(-1).max_value(5));
@@ -1125,8 +1125,8 @@ fn prop_declared_sets_count_when_played_in_the_range(tc: TestCase) {
     let options = ProfileOptions { since, until, analysis: false, ..ProfileOptions::default() };
     let sources = profile::Sources {
         drives: vec![Device::open(&root).unwrap()],
-        store: Some(&store),
-        libraries: None,
+        vault: Some(&vault),
+        exports: None,
         collection: None,
     };
     let r = profile::build(&sources, &options, &Ctx::silent()).unwrap();
@@ -1148,12 +1148,12 @@ fn prop_declared_sets_count_when_played_in_the_range(tc: TestCase) {
 #[hegel::test(test_cases = 3)]
 fn prop_a_cancelled_profile_stops_or_says_it_all(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let (store, _) = pulled_store(&tc, dir.path(), 1);
+    let (vault, _) = pulled_vault(&tc, dir.path(), 1);
     let drive = common::bigger_drive(dir.path(), "Mounted");
     let sources = profile::Sources {
         drives: vec![Device::open(&drive).unwrap()],
-        store: Some(&store),
-        libraries: None,
+        vault: Some(&vault),
+        exports: None,
         collection: None,
     };
     let options = ProfileOptions { min_set_tracks: 2, ..ProfileOptions::default() };
@@ -1180,67 +1180,67 @@ fn prop_a_cancelled_profile_stops_or_says_it_all(tc: TestCase) {
     }
 }
 
-/// A library whose latest snapshot's export.pdb is gone from the store is left out of the
+/// A library whose latest snapshot's export.pdb is gone from the vault is left out of the
 /// profile, saying so, and the others are read as before.
 #[hegel::test(test_cases = 3)]
 fn prop_a_library_whose_databases_are_gone_is_left_out_saying_so(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let (store, _) = pulled_store(&tc, dir.path(), 2);
-    let libraries = store.libraries().unwrap();
-    let gone = &libraries[tc.draw(gs::integers::<usize>().max_value(libraries.len() - 1))];
-    let snap = store.load_snapshot(&gone.head.unwrap()).unwrap();
+    let (vault, _) = pulled_vault(&tc, dir.path(), 2);
+    let exports = vault.exports().unwrap();
+    let gone = &exports[tc.draw(gs::integers::<usize>().max_value(exports.len() - 1))];
+    let snap = vault.load_snapshot(&gone.head.unwrap()).unwrap();
     let pdb = snap.files.iter().find(|f| f.path == paths::EXPORT_PDB).and_then(|f| f.hash).unwrap();
-    std::fs::remove_file(store.object_path(&pdb)).unwrap();
-    let sources = profile::Sources { drives: Vec::new(), store: Some(&store), libraries: None, collection: None };
+    std::fs::remove_file(vault.object_path(&pdb)).unwrap();
+    let sources = profile::Sources { drives: Vec::new(), vault: Some(&vault), exports: None, collection: None };
     let options = ProfileOptions { analysis: false, ..ProfileOptions::default() };
     let r = profile::build(&sources, &options, &Ctx::silent()).unwrap();
-    let left_out = format!("library {}: ", gone.name);
+    let left_out = format!("export {}: ", gone.name);
     assert!(r.warnings.iter().any(|w| w.starts_with(&left_out)), "{:?}", r.warnings);
-    // Both libraries hold the same recordings: the tracks read are one library's.
+    // Both exports hold the same recordings: the tracks read are one library's.
     assert_eq!(r.sources[0].tracks, r.library.tracks, "the other library's tracks alone");
 }
 
-/// Where in the store a profile reads from can't be read (its list of libraries, a library's
+/// Where in the vault a profile reads from can't be read (its list of exports, a library's
 /// latest snapshot, or the declared sets), the profile stops with that error rather than
 /// describe part of the DJ's playing.
 #[hegel::test(test_cases = 6)]
-fn prop_a_store_that_cant_be_read_stops_the_profile(tc: TestCase) {
+fn prop_a_vault_that_cant_be_read_stops_the_profile(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let (store, _) = pulled_store(&tc, dir.path(), 1);
-    let head = store.libraries().unwrap()[0].head.unwrap().to_hex();
-    let broken = tc.draw(gs::sampled_from(vec!["libraries", "snapshot", "sets"]));
+    let (vault, _) = pulled_vault(&tc, dir.path(), 1);
+    let head = vault.exports().unwrap()[0].head.unwrap().to_hex();
+    let broken = tc.draw(gs::sampled_from(vec!["exports", "snapshot", "sets"]));
     match broken {
-        "libraries" => std::fs::write(store.root().join("libraries.json"), b"{").unwrap(),
-        "snapshot" => std::fs::remove_file(store.root().join(format!("snapshots/{head}.json"))).unwrap(),
-        _ => std::fs::write(store.root().join(sets::SETS_FILE), b"[").unwrap(),
+        "exports" => std::fs::write(vault.root().join("exports.json"), b"{").unwrap(),
+        "snapshot" => std::fs::remove_file(vault.root().join(format!("snapshots/{head}.json"))).unwrap(),
+        _ => std::fs::write(vault.root().join(sets::SETS_FILE), b"[").unwrap(),
     }
-    let sources = profile::Sources { drives: Vec::new(), store: Some(&store), libraries: None, collection: None };
+    let sources = profile::Sources { drives: Vec::new(), vault: Some(&vault), exports: None, collection: None };
     let options = ProfileOptions { analysis: false, ..ProfileOptions::default() };
     let err = profile::build(&sources, &options, &Ctx::silent()).expect_err("no profile");
     let missing = matches!(&err, locallibrary::Error::NotFound(m) if m.starts_with("snapshot "));
     assert_eq!(missing, broken == "snapshot", "{broken}: {err}");
 }
 
-/// The style a store's settings profile gives names the player settings that describe how a DJ
+/// The style a vault's settings profile gives names the player settings that describe how a DJ
 /// plays and are set to a value the player knows, in display order; with none, there's no style
-/// (a store whose only library nothing was pulled into still makes a profile).
+/// (a vault whose only library nothing was pulled into still makes a profile).
 #[hegel::test(test_cases = 50)]
-fn prop_the_style_names_the_known_settings_the_store_sets(tc: TestCase) {
+fn prop_the_style_names_the_known_settings_the_vault_sets(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    store.create_library("Empty").unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    vault.create_export("Empty").unwrap();
     let keys: Vec<&str> = profile::STYLE_SETTINGS.iter().copied().chain(["waveform_color"]).collect();
     let set = gs::tuples!(gs::sampled_from(keys), gs::sampled_from(vec!["on", "off", "16", "wide", "nope"]));
     let mut base = IndexMap::new();
     for (k, v) in tc.draw(gs::vecs(set).max_size(5)) {
         base.insert(k.to_string(), v.to_string());
     }
-    store
+    vault
         .save_settings_profile(&locallibrary::settings::SettingsProfile { base: base.clone(), ..Default::default() })
         .unwrap();
-    let sources = profile::Sources { drives: Vec::new(), store: Some(&store), libraries: None, collection: None };
+    let sources = profile::Sources { drives: Vec::new(), vault: Some(&vault), exports: None, collection: None };
     let r = profile::build(&sources, &ProfileOptions::default(), &Ctx::silent()).unwrap();
-    assert_eq!(r.sources.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["store (1 library)"]);
+    assert_eq!(r.sources.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["vault (1 export)"]);
     let known: Vec<(&str, &str)> = profile::STYLE_SETTINGS
         .iter()
         .filter_map(|k| {

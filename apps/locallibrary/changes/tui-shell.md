@@ -13,7 +13,7 @@
 ### Changed
 
 - The player has five views, one for each job: Library, Prepare, Drives, Recordings and
-  localnetwork. Mixes is now Recordings, Profile is now localnetwork, and the store's snapshots are a pane of Drives.
+  localnetwork. Mixes is now Recordings, Profile is now localnetwork, and the vault's snapshots are a pane of Drives.
 - The deck strip takes the place of the Now playing pane, so the track list has more rows. `f` still
   opens the full deck.
 - Sessions are called History in the player.

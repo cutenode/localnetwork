@@ -57,9 +57,9 @@ pub struct Account {
 }
 
 impl Account {
-    /// Read who's signed in from the store folder (no network).
-    pub fn load(&mut self, store_root: &Path) {
-        let status = api::account_status(store_root).ok();
+    /// Read who's signed in from the vault folder (no network).
+    pub fn load(&mut self, vault_root: &Path) {
+        let status = api::account_status(vault_root).ok();
         (self.info, self.last_handle) = status.map(|s| (s.account, s.last_handle)).unwrap_or_default();
     }
 
@@ -199,7 +199,7 @@ impl Account {
                 [
                     vec![Span::styled(format!(" {} Not signed in", icons::RING.get()), dim())],
                     account_key(
-                        "sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps; alpha)",
+                        "sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps)",
                     ),
                 ]
                 .concat(),
@@ -254,7 +254,7 @@ pub fn press(app: &mut App) {
 }
 
 fn start_sign_in(app: &mut App, input: String) {
-    let root = app.store_root.clone();
+    let root = app.vault_root.clone();
     let cancel = CancelToken::new();
     app.profile.account.sign_in = Some(SignIn::Starting(cancel.clone()));
     let started = app.profile.tx.clone();
@@ -300,7 +300,7 @@ fn done(message: String, error: bool) -> Msg {
 }
 
 fn start_sign_out(app: &mut App) {
-    let root = app.store_root.clone();
+    let root = app.vault_root.clone();
     app.profile.account.sign_in = Some(SignIn::SigningOut);
     let job = move || {
         let (message, error) = match api::account_logout(&root) {
@@ -341,7 +341,7 @@ pub fn on_event(app: &mut App, e: AccountEvent) {
         AccountEvent::Done { message, error } => {
             let signing_in = matches!(t.sign_in, Some(SignIn::Waiting { .. } | SignIn::Starting(_)));
             t.sign_in = None;
-            t.load(&app.store_root);
+            t.load(&app.vault_root);
             app.toast(message, if error { Level::Error } else { Level::Info });
             if signing_in && !error && app.profile.account.info.is_some() {
                 app.keys_after_sign_in();

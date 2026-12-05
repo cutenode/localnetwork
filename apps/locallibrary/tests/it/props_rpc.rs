@@ -1,7 +1,7 @@
 //! Property tests of the `locallibrary rpc` sidecar against the contract it publishes
 //! (`rpc.describe`, docs/rpc/schema.json): every line it's sent, garbage included, gets the
 //! answer the protocol promises, in the shapes the contract gives; a read asked twice answers
-//! the same; and changes to the store made through it agree with a model.
+//! the same; and changes to the vault made through it agree with a model.
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::Stdio;
@@ -67,15 +67,15 @@ fn the_schema_checker_tells_right_from_wrong() {
 }
 
 /// Methods left out of random calls: they reach servers on the internet (the account,
-/// publishing, firmware, the providers locallibrary ships) or another computer (`store.fetch`),
+/// publishing, firmware, the providers locallibrary ships) or another computer (`vault.fetch`),
 /// touch this machine's disks (formatting, ejecting, fsck), take minutes (mix identification, the
-/// analysis benchmark) or run until cancelled (`store.serve`), are only for tests, or end the
+/// analysis benchmark) or run until cancelled (`vault.serve`), are only for tests, or end the
 /// session.
 pub(crate) fn excluded(m: &str) -> bool {
     let prefixes = ["account.", "firmware.", "format.", "provision.", "prep.", "drive.eject", "mix.", "$/test."];
     prefixes.iter().any(|p| m.starts_with(p))
         || m.contains("publish")
-        || ["drive.fsck", "drive.repair", "disks.list", "shutdown", "analysis.bench", "store.serve", "store.fetch"]
+        || ["drive.fsck", "drive.repair", "disks.list", "shutdown", "analysis.bench", "vault.serve", "vault.fetch"]
             .contains(&m)
         || m == "plugins.provide"
 }
@@ -114,7 +114,9 @@ fn string_for(tc: &TestCase, fx: &Env, key: &str, format: Option<&str>) -> Strin
         "name" | "title" | "label" | "message" | "headline" | "venue" | "city" => {
             pick(s(&["Friday", "Ünïcödé 日本", "", " padded ", "Main"]))
         }
-        "set" | "snapshot" | "id" | "session" | "backup" => pick(s(&["last", "0000", "deadbeef", "HISTORY 001", ""])),
+        "set" | "snapshot" | "id" | "session" | "undo_copy" => {
+            pick(s(&["last", "0000", "deadbeef", "HISTORY 001", ""]))
+        }
         "kind" | "kinds" => pick(s(&["club", "drive.attached", "job.finished", "nope"])),
         "models" | "players" | "model" => pick(s(&["CDJ-3000", "cdj-2000nxs2", "XDJ-AZ", "Nope"])),
         "keys" | "key" => pick(s(&["quantize", "jog_mode", "nope"])),
@@ -301,9 +303,9 @@ fn prop_every_line_gets_the_answer_the_contract_promises(tc: TestCase) {
 }
 
 /// Reads that change nothing, whose answer depends only on what's on the drives and in the
-/// store.
+/// vault.
 const STEADY_READS: &[&str] = &[
-    "drive.library",
+    "drive.contents",
     "playlists.tree",
     "tracks.get",
     "tracks.query",
@@ -324,8 +326,8 @@ const STEADY_READS: &[&str] = &[
     "settings.show",
     "players.models",
     "players.show",
-    "library.list",
-    "store.history",
+    "export.list",
+    "vault.history",
     "smart.list",
     "sets.list",
     "sets.get",
@@ -338,7 +340,7 @@ const STEADY_READS: &[&str] = &[
     "version",
 ];
 
-/// The same read, asked twice of the same drives and store (at once, on different workers),
+/// The same read, asked twice of the same drives and vault (at once, on different workers),
 /// gets the same answer, and changes no file.
 #[hegel::test(test_cases = 6)]
 fn prop_the_same_read_gets_the_same_answer(tc: TestCase) {
@@ -371,23 +373,23 @@ fn prop_the_same_read_gets_the_same_answer(tc: TestCase) {
     assert!(fx.files() == before, "a read changed a file");
 }
 
-/// What the model expects of the store's rule-based playlists, My Settings and players.
+/// What the model expects of the vault's rule-based playlists, My Settings and players.
 #[derive(Default)]
-struct StoreModel {
+struct VaultModel {
     smart: Vec<(String, String)>,
     settings: Vec<(String, String)>,
     players: Vec<String>,
-    library: String,
+    export: String,
 }
 
-/// The store's rule-based playlists, My Settings, default players and library name, changed
+/// The vault's rule-based playlists, My Settings, default players and export name, changed
 /// through the sidecar in any order (and plans applied by id, once), agree with a model after
 /// every step.
 #[hegel::test(test_cases = 6)]
-fn prop_store_edits_agree_with_a_model(tc: TestCase) {
+fn prop_vault_edits_agree_with_a_model(tc: TestCase) {
     let fx = Env::from_template();
     let mut rpc = Rpc::start(fx.command());
-    let mut model = StoreModel { library: "A".into(), ..Default::default() };
+    let mut model = VaultModel { export: "A".into(), ..Default::default() };
     let steps = tc.draw(gs::integers::<usize>().min_value(1).max_value(10));
     for step in 0..steps as i64 {
         let id = step * 10;
@@ -463,9 +465,9 @@ fn prop_store_edits_agree_with_a_model(tc: TestCase) {
             }
             _ => {
                 let name = tc.draw(gs::sampled_from(&["A", "Club", "Home"][..]));
-                let r = rpc.call(id, "library.rename", json!({"library": model.library, "name": name}));
+                let r = rpc.call(id, "export.rename", json!({"export": model.export, "name": name}));
                 assert_eq!(r["result"]["name"], name, "{r}");
-                model.library = name.into();
+                model.export = name.into();
             }
         }
         let smart = rpc.call(id + 5, "smart.list", Value::Null);
@@ -489,9 +491,9 @@ fn prop_store_edits_agree_with_a_model(tc: TestCase) {
         assert_eq!(got, want);
         let players = rpc.call(id + 7, "players.show", Value::Null);
         assert_eq!(players["result"]["default"], json!(model.players), "{players}");
-        let libraries = rpc.call(id + 8, "library.list", Value::Null);
-        let names: Vec<&Value> = libraries["result"].as_array().unwrap().iter().map(|l| &l["name"]).collect();
-        assert_eq!(names, [&json!(model.library)], "{libraries}");
+        let exports = rpc.call(id + 8, "export.list", Value::Null);
+        let names: Vec<&Value> = exports["result"].as_array().unwrap().iter().map(|l| &l["name"]).collect();
+        assert_eq!(names, [&json!(model.export)], "{exports}");
     }
 }
 
@@ -654,15 +656,15 @@ fn prop_input_that_cannot_be_read_ends_the_sidecar_with_an_error(tc: TestCase) {
     assert!(err.contains("reading requests"), "{err}");
 }
 
-/// Requests that each need the store, sent at once to a sidecar that has none yet, all find it:
+/// Requests that each need the vault, sent at once to a sidecar that has none yet, all find it:
 /// whichever makes it, the others open the same one.
 #[hegel::test(test_cases = 10)]
-fn prop_requests_making_the_store_at_once_all_find_it(tc: TestCase) {
+fn prop_requests_making_the_vault_at_once_all_find_it(tc: TestCase) {
     let fx = Env::new();
     let n = tc.draw(gs::integers::<usize>().min_value(2).max_value(6));
     let lines: Vec<Vec<u8>> = (0..n)
         .map(|id| {
-            // A change that makes the store and takes no lock (saving the profile choices as they are).
+            // A change that makes the vault and takes no lock (saving the profile choices as they are).
             json!({ "jsonrpc": "2.0", "id": id, "method": "profile.prefs.set", "params": {} }).to_string().into_bytes()
         })
         .collect();

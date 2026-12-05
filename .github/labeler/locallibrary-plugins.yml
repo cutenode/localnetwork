@@ -1,5 +1,5 @@
 # Area: Plugins add commands, edits, track analyzers, export formats, accounts and places to copy
-# the store to. This covers the plugin protocol and its Rust SDK, the host that runs plugins, and
+# the vault to. This covers the plugin protocol and its Rust SDK, the host that runs plugins, and
 # the plugins built in. Installing plugins from a reviewed registry is planned. For DJs using what
 # plugins add, and plugin writers ([plugins](apps/locallibrary/docs/plugins.md),
 # [loclib-plugin](crates/loclib-plugin/README.md)).

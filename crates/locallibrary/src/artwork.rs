@@ -42,7 +42,7 @@ use crate::pdb;
 use crate::progress::{Ctx, Event, Phase};
 use crate::schema::{Failure, Skip};
 use crate::staged::IMAGES;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 pub const THUMB_SIZE: u32 = 80;
@@ -161,10 +161,10 @@ pub fn embed_in_file(path: &Path, art: &Artwork) -> Result<()> {
 // Art embedded in the computer's audio files, and taking it back out
 // ---------------------------------------------------------------------------------------------
 
-/// Copies of the audio files one embed rewrote, as they were, kept in the store
-/// (`embed-backups/<id>/`) so [`restore_embedded`] can put them back.
+/// Copies of the audio files one embed rewrote, as they were, kept in the vault
+/// (`embed-undo-copies/<id>/`) so [`restore_embedded`] can put them back.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub struct EmbedBackup {
+pub struct EmbedUndoCopy {
     pub id: String,
     pub created: chrono::DateTime<chrono::Utc>,
     /// The image that went in.
@@ -176,7 +176,7 @@ pub struct EmbedBackup {
 pub struct EmbeddedFile {
     /// The audio file.
     pub path: PathBuf,
-    /// Its copy as it was, in the backup's folder.
+    /// Its copy as it was, in the undo copy's folder.
     pub saved: String,
     /// Its modification time before (put back with it).
     pub mtime_before: i64,
@@ -206,19 +206,19 @@ impl EmbeddedFile {
 /// Embeds kept, newest first.
 const KEEP_EMBEDS: usize = 5;
 
-fn embeds_dir(store: &Store) -> PathBuf {
-    store.root().join("embed-backups")
+fn embeds_dir(vault: &Vault) -> PathBuf {
+    vault.root().join("embed-undo-copies")
 }
 
 /// The embeds that can be taken back, newest first.
-pub fn embed_backups(store: &Store) -> Result<Vec<EmbedBackup>> {
-    embeds(store).map(|(_, b)| b).collect::<Result<Vec<_>>>().map(newest_first)
+pub fn embed_undo_copies(vault: &Vault) -> Result<Vec<EmbedUndoCopy>> {
+    embeds(vault).map(|(_, b)| b).collect::<Result<Vec<_>>>().map(newest_first)
 }
 
-/// [`embed_backups`], without those that can't be read: why each can't is the second list.
-pub fn readable_embeds(store: &Store) -> (Vec<EmbedBackup>, Vec<String>) {
+/// [`embed_undo_copies`], without those that can't be read: why each can't is the second list.
+pub fn readable_embeds(vault: &Vault) -> (Vec<EmbedUndoCopy>, Vec<String>) {
     let (mut out, mut warnings) = (Vec::new(), Vec::new());
-    for (id, b) in embeds(store) {
+    for (id, b) in embeds(vault) {
         match b {
             Ok(b) => out.push(b),
             Err(e) => warnings.push(format!("the art embedded as {id} can't be read, so it's left out: {e}")),
@@ -228,15 +228,15 @@ pub fn readable_embeds(store: &Store) -> (Vec<EmbedBackup>, Vec<String>) {
 }
 
 /// The embed `id`, or the latest one. Any other that can't be read is in no one's way.
-pub(crate) fn embed(store: &Store, id: Option<&str>) -> Result<EmbedBackup> {
+pub(crate) fn embed(vault: &Vault, id: Option<&str>) -> Result<EmbedUndoCopy> {
     match id {
-        Some(id) => embeds(store)
+        Some(id) => embeds(vault)
             .find_map(|(name, b)| match b {
                 Ok(b) => (b.id == id).then_some(Ok(b)),
                 Err(e) => (name == id).then_some(Err(e)),
             })
-            .unwrap_or_else(|| Err(Error::NotFound(format!("embed backup {id}")))),
-        None => embed_backups(store)?
+            .unwrap_or_else(|| Err(Error::NotFound(format!("embed undo copy {id}")))),
+        None => embed_undo_copies(vault)?
             .into_iter()
             .next()
             .ok_or_else(|| Error::NotFound("no embedded art to take back".into())),
@@ -244,21 +244,21 @@ pub(crate) fn embed(store: &Store, id: Option<&str>) -> Result<EmbedBackup> {
 }
 
 /// Each embed's folder name, and what it says.
-fn embeds(store: &Store) -> impl Iterator<Item = (String, Result<EmbedBackup>)> {
-    std::fs::read_dir(embeds_dir(store)).into_iter().flatten().flatten().filter_map(|e| {
-        let b = fsutil::read_json_opt(&e.path().join("backup.json")).transpose()?;
+fn embeds(vault: &Vault) -> impl Iterator<Item = (String, Result<EmbedUndoCopy>)> {
+    std::fs::read_dir(embeds_dir(vault)).into_iter().flatten().flatten().filter_map(|e| {
+        let b = fsutil::read_json_opt(&e.path().join("undo-copy.json")).transpose()?;
         Some((e.file_name().to_string_lossy().into_owned(), b))
     })
 }
 
-fn newest_first(mut embeds: Vec<EmbedBackup>) -> Vec<EmbedBackup> {
+fn newest_first(mut embeds: Vec<EmbedUndoCopy>) -> Vec<EmbedUndoCopy> {
     embeds.sort_by_key(|b| std::cmp::Reverse(b.created));
     embeds
 }
 
-/// Space the embeds kept take in the store: whole copies of the files they rewrote.
-pub fn embed_backup_bytes(store: &Store) -> u64 {
-    crate::space::dir_size(&embeds_dir(store)).1
+/// Space the embeds kept take in the vault: whole copies of the files they rewrote.
+pub fn embed_undo_copy_bytes(vault: &Vault) -> u64 {
+    crate::space::dir_size(&embeds_dir(vault)).1
 }
 
 /// What embedding art into files did.
@@ -267,14 +267,14 @@ pub struct EmbedReport {
     pub embedded: Vec<PathBuf>,
     pub failed: Vec<Failure>,
     /// The copies of the files as they were (see [`restore_embedded`]).
-    pub backup: Option<String>,
+    pub undo_copy: Option<String>,
 }
 
-/// Embed `art` in each file, keeping a copy of each as it was in the store first. A file that
-/// fails is reported, and the others go on. The backup lists each file as soon as it's done, so
+/// Embed `art` in each file, keeping a copy of each as it was in the vault first. A file that
+/// fails is reported, and the others go on. The undo copy lists each file as soon as it's done, so
 /// one stopped part way (cancelled between files, or a crash) can still be taken back.
-pub fn embed_with_backup(
-    store: &Store,
+pub fn embed_with_undo_copy(
+    vault: &Vault,
     files: &[PathBuf],
     art: &Artwork,
     image: &Path,
@@ -283,14 +283,14 @@ pub fn embed_with_backup(
     let created = chrono::Utc::now();
     let mut id = created.format("%Y%m%dT%H%M%S%.3fZ").to_string();
     let dir = loop {
-        let d = embeds_dir(store).join(&id);
+        let d = embeds_dir(vault).join(&id);
         if !d.exists() {
             break d;
         }
         id.push('_');
     };
-    let mut report = EmbedReport { embedded: Vec::new(), failed: Vec::new(), backup: None };
-    let mut backup = EmbedBackup { id: id.clone(), created, image: image.to_path_buf(), files: Vec::new() };
+    let mut report = EmbedReport { embedded: Vec::new(), failed: Vec::new(), undo_copy: None };
+    let mut undo_copy = EmbedUndoCopy { id: id.clone(), created, image: image.to_path_buf(), files: Vec::new() };
     let mut stopped = Ok(());
     ctx.phase_start(Phase::Write, files.len() as u64, 0);
     for (i, f) in files.iter().enumerate() {
@@ -322,22 +322,22 @@ pub fn embed_with_backup(
         match result {
             Ok(e) => {
                 report.embedded.push(f.clone());
-                backup.files.push(e);
-                fsutil::write_json_atomic(&dir.join("backup.json"), &backup)?;
+                undo_copy.files.push(e);
+                fsutil::write_json_atomic(&dir.join("undo-copy.json"), &undo_copy)?;
             }
             Err(e) => report.failed.push(Failure::new(f.display().to_string(), e)),
         }
     }
     ctx.phase_end(Phase::Write);
-    if backup.files.is_empty() {
+    if undo_copy.files.is_empty() {
         let _ = std::fs::remove_dir_all(&dir);
         stopped?;
         return Ok(report);
     }
     stopped?;
-    report.backup = Some(id);
-    for old in embed_backups(store)?.into_iter().skip(KEEP_EMBEDS) {
-        let d = embeds_dir(store).join(&old.id);
+    report.undo_copy = Some(id);
+    for old in embed_undo_copies(vault)?.into_iter().skip(KEEP_EMBEDS) {
+        let d = embeds_dir(vault).join(&old.id);
         std::fs::remove_dir_all(&d).at(&d)?;
     }
     Ok(report)
@@ -346,18 +346,18 @@ pub fn embed_with_backup(
 /// What taking embedded art back out did.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct UnembedReport {
-    pub backup: String,
+    pub undo_copy: String,
     pub restored: Vec<PathBuf>,
     /// Files changed since (or gone), left as they are.
     pub skipped: Vec<Skip>,
 }
 
 /// Put back the files an embed rewrote (the latest, or `id`), each only if it hasn't changed
-/// since. The backup goes once every file is back.
-pub fn restore_embedded(store: &Store, id: Option<&str>) -> Result<UnembedReport> {
-    let b = embed(store, id)?;
-    let dir = embeds_dir(store).join(&b.id);
-    let mut report = UnembedReport { backup: b.id.clone(), restored: Vec::new(), skipped: Vec::new() };
+/// since. The undo copy goes once every file is back.
+pub fn restore_embedded(vault: &Vault, id: Option<&str>) -> Result<UnembedReport> {
+    let b = embed(vault, id)?;
+    let dir = embeds_dir(vault).join(&b.id);
+    let mut report = UnembedReport { undo_copy: b.id.clone(), restored: Vec::new(), skipped: Vec::new() };
     for f in &b.files {
         match std::fs::metadata(&f.path) {
             Ok(m) if f.unchanged(&m) => {
@@ -383,7 +383,7 @@ pub struct ArtworkReport {
     pub tracks_updated: usize,
     pub artwork_rows_added: usize,
     pub files_written: Vec<String>,
-    pub backup: Option<String>,
+    pub undo_copy: Option<String>,
     pub fingerprint: Option<Hash>,
 }
 
@@ -425,15 +425,14 @@ pub(crate) fn stage(device: &Device, image: &ImageSource) -> Result<(Hash, Optio
 }
 
 /// The images, in each database, of the tracks of these audio files (device paths), with their
-/// medium copies: what setting their artwork may replace in place, for the backup made first
+/// medium copies: what setting their artwork may replace in place, for the undo copy made first
 /// (which notes those not there as added).
 pub(crate) fn image_files(device: &Device, files: &[String]) -> Result<Vec<String>> {
     let wanted: FxHashSet<String> = files.iter().map(|f| paths::file_key(f)).collect();
-    let mut libraries = vec![device.library()?];
-    libraries
-        .extend(crate::onelibrary::open_plus(device, device.has_device_library(), &mut Vec::new())?.map(|(l, _)| l));
+    let mut exports = vec![device.library()?];
+    exports.extend(crate::onelibrary::open_plus(device, device.has_device_library(), &mut Vec::new())?.map(|(l, _)| l));
     let mut out = Vec::new();
-    for t in libraries.iter().flat_map(|l| &l.tracks) {
+    for t in exports.iter().flat_map(|l| &l.tracks) {
         let Some(image) = t.artwork_path.as_deref().filter(|_| wanted.contains(&paths::file_key(&t.file_path))) else {
             continue;
         };
@@ -448,7 +447,7 @@ pub(crate) fn image_files(device: &Device, files: &[String]) -> Result<Vec<Strin
 }
 
 /// Make an artwork edit of a plan's on the tracks of these audio files (device paths), its image
-/// staged as `hash` (from `images`, else the drive's copy), under the backup and lock the plan
+/// staged as `hash` (from `images`, else the drive's copy), under the undo copy and lock the plan
 /// took (see [`crate::edit::apply`]). The image is staged first, for the journal entry to name.
 /// Replaying (not `strict`), one that no longer applies is skipped with a warning, and tracks that
 /// are gone are left out; an error is a failure while writing.
@@ -542,7 +541,7 @@ struct PlusBatches {
 }
 
 /// Give each batch of tracks (ids from [`Device::library`]) its image, on a drive the caller
-/// locked, backed up first with `backup` (the reason). If a batch's tracks are exactly the users
+/// locked, its undo copy made first with `undo_copy` (the reason). If a batch's tracks are exactly the users
 /// of one artwork row, its image files are replaced in place (no database change). Otherwise a
 /// new row is added and the tracks point at it, so tracks that merely shared the old art (the rest
 /// of an album, say) keep theirs. Both databases are updated when the drive has both (OneLibrary's
@@ -550,7 +549,7 @@ struct PlusBatches {
 fn apply_batches(
     device: &mut Device,
     batches: &[(Vec<u32>, Sizes)],
-    backup: Option<&str>,
+    undo_copy: Option<&str>,
     warnings: &mut Vec<String>,
     ctx: &Ctx<'_>,
 ) -> Result<(ArtworkReport, Vec<String>)> {
@@ -611,12 +610,12 @@ fn apply_batches(
         tracks_updated: sorted.iter().map(Vec::len).sum(),
         artwork_rows_added: 0,
         files_written: Vec::new(),
-        backup: None,
+        undo_copy: None,
         fingerprint: None,
     };
 
     // 1. The images rendered and the databases edited and read back in memory, before anything
-    // on the drive changes: a failure leaves no backup and no interrupted operation.
+    // on the drive changes: a failure leaves no undo copy and no interrupted operation.
     let root = device.root().to_path_buf();
     // Image key, thumbnail and medium size, to write.
     let mut images: Vec<(String, Vec<u8>, Vec<u8>)> = Vec::new();
@@ -630,7 +629,7 @@ fn apply_batches(
     let mut pdb_bytes = None;
     let mut editor = if has_pdb { Some(PdbEditor::from_bytes(device.pdb_bytes()?)) } else { None };
     let mut pdb_changed = false;
-    // Keys of images replaced in place, for the backup.
+    // Keys of images replaced in place, for the undo copy.
     let mut in_place = Vec::new();
     for (i, (_, Sizes { thumb, medium })) in batches.iter().enumerate() {
         ctx.check()?;
@@ -695,7 +694,7 @@ fn apply_batches(
 
     ctx.phase_end(Phase::Write);
 
-    // 2. Back up (with the images overwritten in place), then swap the images in before the
+    // 2. Keep an undo copy (with the images overwritten in place), then swap the images in before the
     // databases that name them.
     let mut files = Vec::new();
     for (key, thumb, medium) in images {
@@ -709,10 +708,10 @@ fn apply_batches(
         remove_first: Vec::new(),
     };
     let mut opts = Options::new(LineageOp::Artwork, "set artwork");
-    opts.backup = backup.map(str::to_string);
+    opts.undo_copy = undo_copy.map(str::to_string);
     opts.in_place = in_place.iter().flat_map(|k| [medium_variant(k), k.clone()]).collect();
     let done = commit::commit(device, changes, opts, ctx)?;
-    report.backup = done.backup;
+    report.undo_copy = done.undo_copy;
     report.fingerprint = done.fingerprint;
     report.files_written = done.written;
     Ok((report, done.databases))
@@ -818,13 +817,13 @@ pub fn apply_auto(device: &mut Device, plan: &AutoArtworkPlan, ctx: &Ctx<'_>) ->
         }
     }
     // Nothing to set (no art found, or none of it decodes): the drive isn't written, not even a
-    // backup.
+    // undo copy.
     if decoded.is_empty() {
         return Ok(ArtworkReport {
             tracks_updated: 0,
             artwork_rows_added: 0,
             files_written: Vec::new(),
-            backup: None,
+            undo_copy: None,
             fingerprint: None,
         });
     }

@@ -161,7 +161,7 @@ fn sets_hold_their_tracks_on_the_drive_newest_first() {
         count(&tree(&lib, &NodeId::Category(Category::Sets), &all)),
         ["2026-10-03 Friday at the Warehouse 2", "2026-10-03 1", "2026-09-12 Corsica Studios 1"]
     );
-    // No store, or no sets in it: nothing to show.
+    // No vault, or no sets in it: nothing to show.
     assert!(groups(&lib, Category::Sets, &ids, &Problems::default(), None, &[], &Collabs::default()).is_empty());
 }
 
@@ -583,7 +583,7 @@ fn prop_every_track_is_grouped_under_its_value(tc: hegel::TestCase) {
     }
 }
 
-/// My Tags, the store's sets, the sessions players recorded and the problems found each list
+/// My Tags, the vault's sets, the sessions players recorded and the problems found each list
 /// what they hold: a tag's tracks are those tagged with it, a set's those of its entries on the
 /// drive (the rest counted as left out), newest set first; a session its tracks on the drive in
 /// play order; missing files and copies of a recording under Problems.

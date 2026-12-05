@@ -31,7 +31,7 @@ pub enum Category {
     Added,
     /// rekordbox's My Tags, by `Category/Tag`.
     MyTags,
-    /// The sets kept in the store, with their tracks that are on the drive.
+    /// The sets kept in the vault, with their tracks that are on the drive.
     Sets,
     /// The lists players recorded. Saved as `history`.
     History,
@@ -218,7 +218,7 @@ fn collect(lib: &Library, none: &str, f: impl Fn(&Track) -> Option<(String, Stri
     (out, (!rest.tracks.is_empty()).then_some(rest))
 }
 
-/// The DJ's choices about collaborations (`profile collab`, kept in the store's `profile.json`):
+/// The DJ's choices about collaborations (`profile collab`, kept in the vault's `profile.json`):
 /// credits kept as one act, and ones split into theirs, whoever is credited alone.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Collabs {
@@ -227,9 +227,9 @@ pub struct Collabs {
 }
 
 impl Collabs {
-    /// The store's, or none when it has none (or can't be read).
-    pub fn load(store_root: &std::path::Path) -> Collabs {
-        let prefs = locallibrary::Store::open(store_root)
+    /// The vault's, or none when it has none (or can't be read).
+    pub fn load(vault_root: &std::path::Path) -> Collabs {
+        let prefs = locallibrary::Vault::open(vault_root)
             .ok()
             .and_then(|s| locallibrary::profile::ProfilePrefs::load(&s).ok())
             .unwrap_or_default();
@@ -274,7 +274,7 @@ pub fn collab_of(t: &Track, artist: Option<&str>, rule: &CollabRule) -> Option<(
 
 /// The values of `cat` on the drive with their tracks, in display order. `by_id` maps track ids
 /// to library indexes (for history lists); `tags` are the drive's My Tags (none until they're
-/// read); `sets` are the store's (none until they're read); `collabs` say how Artist splits a
+/// read); `sets` are the vault's (none until they're read); `collabs` say how Artist splits a
 /// collaboration.
 pub fn groups(
     lib: &Library,
@@ -397,7 +397,7 @@ pub fn groups(
         }
         Category::Sets => {
             if sets.is_empty() {
-                return Vec::new(); // no store, or no sets in it: no need to key every track
+                return Vec::new(); // no vault, or no sets in it: no need to key every track
             }
             // Tracks by their file as sessions key them; from the back, so the first of a file
             // that's in the library twice wins.

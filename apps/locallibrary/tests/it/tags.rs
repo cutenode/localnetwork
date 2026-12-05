@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::support::demo_drive;
 
 fn locallibrary(dir: &Path) -> Command {
-    crate::locallibrary(&dir.join("store"), &[])
+    crate::locallibrary(&dir.join("vault"), &[])
 }
 
 fn json(dir: &Path, args: &[&str]) -> Value {

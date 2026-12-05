@@ -17,7 +17,7 @@ use crate::plugin::Plugins;
 use crate::plugin::net::sending;
 use crate::plugin::process::Plugin;
 use crate::plugin::secrets::secret;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// How long a plugin's accounts have to stay signed in once it starts, besides sending its files.
@@ -49,11 +49,11 @@ impl Unready {
 }
 
 impl Plugin {
-    /// What keeps it from using its default access of each account type it asks for in `store`
+    /// What keeps it from using its default access of each account type it asks for in `vault`
     /// for as long as sending `bytes` of files may take, besides [`LASTING`]: the first of
     /// [`Unready`]'s, in its order, for each type.
-    fn unready(&self, store: &Store, bytes: u64) -> Result<Vec<Unready>> {
-        let book = kept::read(store)?;
+    fn unready(&self, vault: &Vault, bytes: u64) -> Result<Vec<Unready>> {
+        let book = kept::read(vault)?;
         // None: later than anything expires.
         let until =
             chrono::Duration::from_std(LASTING + sending(bytes)).ok().and_then(|d| Utc::now().checked_add_signed(d));
@@ -67,7 +67,7 @@ impl Plugin {
             };
             let k = book.account(&a.account.plugin, &a.account.subject);
             let tokens = match k {
-                Some(k) => secret(self.host.options.secrets, &kept::place(store, &k.plugin, &k.subject))?,
+                Some(k) => secret(self.host.options.secrets, &kept::place(vault, &k.plugin, &k.subject))?,
                 None => None,
             };
             let (Some(k), Some(_)) = (k, tokens) else {
@@ -94,13 +94,13 @@ impl Plugin {
         Ok(unready)
     }
 
-    /// Fails `account` when its accounts won't do for sending `bytes` of files in `store` (see
+    /// Fails `account` when its accounts won't do for sending `bytes` of files in `vault` (see
     /// [`Plugin::unready`]): of the first that won't, with the reason (`no_access`,
     /// `not_signed_in`, `missing_scope`), its type, and what resolves it (see [`actions`]). A
     /// plugin its flags hold back fails first, saying so: signing in wouldn't help.
-    pub(crate) fn check_accounts(&self, store: &Store, bytes: u64) -> Result<()> {
-        self.held_back(Some(store))?;
-        let Some(u) = self.unready(store, bytes)?.into_iter().next() else { return Ok(()) };
+    pub(crate) fn check_accounts(&self, vault: &Vault, bytes: u64) -> Result<()> {
+        self.held_back(Some(vault))?;
+        let Some(u) = self.unready(vault, bytes)?.into_iter().next() else { return Ok(()) };
         let name = &self.manifest.name;
         let (reason, why, about) = match &u {
             Unready::NoAccess(kind) => {
@@ -135,15 +135,15 @@ impl Plugin {
             about.map(|(a, needs)| Map::from_iter([("access".into(), json!(a.id)), ("needs".into(), json!(needs))]));
         let kind = u.kind();
         let e = Error::Account(why).because(reason).with("type", kind);
-        let actions = actions(&self.host, &self.manifest, Some(kind), Some(store), &said.unwrap_or_default());
+        let actions = actions(&self.host, &self.manifest, Some(kind), Some(vault), &said.unwrap_or_default());
         Err(actions.into_iter().fold(e, Error::action))
     }
 }
 
 impl Plugins {
     /// What keeps `plugin` from using its default access of each account type it asks for in
-    /// `store`, for an hour (see [`Unready`]).
-    pub fn unready(&self, plugin: &str, store: &Store) -> Result<Vec<Unready>> {
-        self.slot(plugin)?.unready(store, 0)
+    /// `vault`, for an hour (see [`Unready`]).
+    pub fn unready(&self, plugin: &str, vault: &Vault) -> Result<Vec<Unready>> {
+        self.slot(plugin)?.unready(vault, 0)
     }
 }

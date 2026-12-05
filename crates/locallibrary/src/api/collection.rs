@@ -15,7 +15,7 @@ use crate::merge::{self, MergeOptions, PlaylistMode};
 use crate::model::{Library, TrackRef};
 use crate::op::{AnyPlanned, Operation, Planned, Probe, Touched, bytes};
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 use loclib_drive_speed::Work;
 use loclib_model::diff::{self, PlaylistDiff};
@@ -112,7 +112,7 @@ pub struct DriveDiff {
     pub diff: PlaylistDiff,
 }
 
-/// What `drive` (a drive's library) lacks against `collection`, and what it has that the
+/// What `drive` (a drive's export) lacks against `collection`, and what it has that the
 /// collection doesn't: tracks, playlists and their entries, through [`diff::between`] with the
 /// drive on the left. Collection tracks are found on the drive by file name and the folders above
 /// it, then ISRC, then artist, title and length ([`import::Matcher`]); a track only a looser match
@@ -187,7 +187,7 @@ pub fn collection_export_plan(
 /// Adding the queue `req.options.queue` names to the drive `req.drive`, as rekordbox's Export
 /// playlist does: its tracks the drive already has (the same file, or the same artist, title and
 /// length) aren't copied again, the others are, with their analysis and artwork, and the playlist
-/// goes in at its path (added to, if the drive has one there). The rest of the drive's library is
+/// goes in at its path (added to, if the drive has one there). The rest of the drive's export is
 /// left as it is.
 ///
 /// The queue is exported to a folder on this computer first (cloned from the audio files where the
@@ -305,7 +305,7 @@ pub(crate) fn export_planned(
             plan.smart.len()
         ));
     }
-    let destructive = !plan.deletes.is_empty() || plan.replaces_library;
+    let destructive = !plan.deletes.is_empty() || plan.replaces_export;
     let warnings = plan.warnings.clone();
     let work = Work::copying(d.root(), plan.copies.iter().map(|c| (c.path.as_str(), c.size)));
     let estimate = write_estimate(&d, if plan.downloads > 0 { work.plus("downloads") } else { work }, ctx)?;
@@ -342,32 +342,32 @@ impl Operation for CollectionExportPlan {
 
     fn apply(
         planned: &Planned<Self, CollectionExportOptions>,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
     ) -> Result<CollectionExportReport> {
         let mut dst = planned.drive(0)?;
-        crate::fleet::check_target(store, &dst, planned.request().overwrite_archive)?;
-        let report = collection_export::apply(&planned.plan, &mut dst, store, ctx)?;
-        if let Some(store) = store {
-            crate::sync::register_drive(store, &dst, report.fingerprint)?;
-            crate::fleet::record_write(store, &dst, report.copied_bytes)?;
-            keep_smart_rules(store, &dst, &planned.plan, ctx)?;
+        crate::fleet::check_target(vault, &dst, planned.request().overwrite_archive)?;
+        let report = collection_export::apply(&planned.plan, &mut dst, vault, ctx)?;
+        if let Some(vault) = vault {
+            crate::sync::register_drive(vault, &dst, report.fingerprint)?;
+            crate::fleet::record_write(vault, &dst, report.copied_bytes)?;
+            keep_smart_rules(vault, &dst, &planned.plan, ctx)?;
         }
         Ok(report)
     }
 }
 
-/// Keep the smart rules of the intelligent playlists `plan` exported to `drive` in the store,
+/// Keep the smart rules of the intelligent playlists `plan` exported to `drive` in the vault,
 /// and take away those of the ones its last export had and this one doesn't.
-fn keep_smart_rules(store: &Store, drive: &Device, plan: &CollectionExportPlan, ctx: &Ctx<'_>) -> Result<()> {
+fn keep_smart_rules(vault: &Vault, drive: &Device, plan: &CollectionExportPlan, ctx: &Ctx<'_>) -> Result<()> {
     let Some(id) = drive.id().filter(|_| !plan.smart.is_empty() || !plan.smart_gone.is_empty()) else { return Ok(()) };
-    let _lock = store.lock()?;
-    let mut all = store.smart_playlists()?;
+    let _lock = vault.lock()?;
+    let mut all = vault.smart_playlists()?;
     let left = all.keep_for_drive(id, &plan.smart, &plan.smart_gone)?;
-    store.save_smart_playlists(&all)?;
+    vault.save_smart_playlists(&all)?;
     if let Some(first) = left.first() {
         ctx.warn(format!(
-            "{} intelligent playlist(s) got no smart rule, as the store has another rule for the same path (e.g. {first})",
+            "{} intelligent playlist(s) got no smart rule, as the vault has another rule for the same path (e.g. {first})",
             left.len()
         ));
     }
@@ -376,11 +376,11 @@ fn keep_smart_rules(store: &Store, drive: &Device, plan: &CollectionExportPlan, 
 
 /// Plan and export in one go, for callers that don't confirm (see [`collection_export_plan`]).
 pub fn collection_export_apply(
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     req: &CollectionExportRequest,
     ctx: &Ctx<'_>,
 ) -> Result<CollectionExportReport> {
-    collection_export_plan(req, ctx)?.apply(store, ctx)
+    collection_export_plan(req, ctx)?.apply(vault, ctx)
 }
 
 /// The collection `req` names, and its key, to write.
@@ -401,32 +401,32 @@ pub fn collection_repair_plan(
 
 /// Plan writing the collection's waiting edits now.
 pub fn collection_apply_plan(
-    store: &Store,
+    vault: &Vault,
     req: &CollectionRef,
 ) -> Result<Planned<collection_write::CollectionFlushPlan>> {
     let (db, key) = collection_target(req)?;
-    collection_write::apply_staged_plan(store, &db, &key)
+    collection_write::apply_staged_plan(vault, &db, &key)
 }
 
 /// Plan taking back the latest edit of the collection made here (see [`collection_write::undo_plan`]).
 pub fn collection_undo_plan(
-    store: &Store,
+    vault: &Vault,
     req: &CollectionRef,
 ) -> Result<Planned<collection_write::CollectionUndoPlan>> {
     let (db, key) = collection_target(req)?;
-    collection_write::undo_plan(store, &db, &key)
+    collection_write::undo_plan(vault, &db, &key)
 }
 
 /// The cue edits waiting for the collection, held ones too (see [`collection_write::staged`]).
-pub fn collection_staged(store: &Store, req: &CollectionRef) -> Result<Vec<collection_write::Staged>> {
+pub fn collection_staged(vault: &Vault, req: &CollectionRef) -> Result<Vec<collection_write::Staged>> {
     let (db, _) = collection_target(req)?;
-    collection_write::staged(store, &db)
+    collection_write::staged(vault, &db)
 }
 
 /// Drop the cue edit waiting for the collection whose id is `id`, or starts with it: what it was.
-pub fn collection_drop(store: &Store, req: &CollectionRef, id: &str, ctx: &Ctx<'_>) -> Result<String> {
+pub fn collection_drop(vault: &Vault, req: &CollectionRef, id: &str, ctx: &Ctx<'_>) -> Result<String> {
     let (db, _) = collection_target(req)?;
-    match collection_write::drop_staged(store, &db, id, ctx)? {
+    match collection_write::drop_staged(vault, &db, id, ctx)? {
         Some(dropped) => Ok(dropped.edit.describe()),
         None => Err(Error::NotFound(format!("a cue edit {id} waiting for rekordbox's collection"))),
     }

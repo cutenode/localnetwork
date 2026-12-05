@@ -1,4 +1,4 @@
-//! Plugins' access to the accounts the store keeps: `plugin access PLUGIN` lists a plugin's,
+//! Plugins' access to the accounts the vault keeps: `plugin access PLUGIN` lists a plugin's,
 //! gives it one, makes an account its default for the account's type or takes its access away;
 //! and before a plugin's destination is used, a terminal is asked about what keeps it from using
 //! an account of each type it needs.
@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use anyhow::Result;
 use indexmap::IndexSet;
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::plugin::{Access, Account, AccountId, Plugins, Unready, destination_spec};
 use locallibrary::progress::Ctx;
 use loclib_plugin::{AccountNeed, Choice, ChoiceItem};
@@ -36,33 +36,33 @@ pub struct Change {
 /// `plugin access PLUGIN`: its accesses; with `--default ACCOUNT`, that account made its default
 /// for its type; with `--take-away ACCOUNT`, its access to it taken away; with `--give ACCOUNT`,
 /// access to it given (no longer declined).
-pub fn access(plugin: &str, change: Change, store_path: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
+pub fn access(plugin: &str, change: Change, vault_path: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
     let plugins = plugins::host()?;
     let manifest = plugins.manifest(plugin)?;
     let Change { default, take_away, give, scopes } = change;
     let Some(named) = default.as_deref().or(take_away.as_deref()).or(give.as_deref()) else {
-        let store = crate::diff_cmd::existing_store(store_path)?;
-        let accesses = store.as_ref().map(|s| plugins.accesses(s, Some(plugin), None)).transpose()?;
+        let vault = crate::diff_cmd::existing_vault(vault_path)?;
+        let accesses = vault.as_ref().map(|s| plugins.accesses(s, Some(plugin), None)).transpose()?;
         out.emit(&accesses.unwrap_or_default(), |a| list(plugins, plugin, &manifest.accounts, a));
         return Ok(ExitCode::SUCCESS);
     };
-    let store = crate::open_store(store_path)?;
-    let all = plugins.accounts_and_accesses(&store)?;
+    let vault = crate::open_vault(vault_path)?;
+    let all = plugins.accounts_and_accesses(&vault)?;
     let mut kinds: IndexSet<&str> = manifest.accounts.iter().map(|n| n.name.as_str()).collect();
     kinds.extend(all.accesses.iter().filter(|a| a.plugin == plugin).map(|a| a.kind.as_str()));
     let a = named_among(&all.accounts, &kinds, named)?;
     let account = AccountId { plugin: a.plugin.clone(), subject: a.subject.clone() };
     if default.is_some() {
-        let access = plugins.set_default_access(plugin, &account, &store)?;
+        let access = plugins.set_default_access(plugin, &account, &vault)?;
         return Ok(out.done(&access, |_| ok(format!("{plugin} uses the {}", called(plugins, a)))));
     }
     if give.is_some() {
-        let access = plugins.give_access(plugin, &account, &scopes, &store)?;
+        let access = plugins.give_access(plugin, &account, &scopes, &vault)?;
         let gave =
             |x: &Access| ok(format!("Gave {plugin} access to the {}: {}", called(plugins, a), x.scopes.join(", ")));
         return Ok(out.done(&access, gave));
     }
-    let access = plugins.take_away_access(plugin, &account, &store)?;
+    let access = plugins.take_away_access(plugin, &account, &vault)?;
     Ok(out.done(&access, |_| ok(format!("Took {plugin}'s access to the {} away", called(plugins, a)))))
 }
 
@@ -114,7 +114,7 @@ fn list(plugins: &Plugins, plugin: &str, needs: &[AccountNeed], accesses: &[Acce
 /// asked elsewhere: the destination is refused, saying how to resolve it. Then each account it
 /// uses that signs itself out within `WARN_DAYS` is warned about, and signing in again offered
 /// in a terminal (see [`signing_out_soon`]).
-pub fn ask(spec: &str, store: &Store, out: Output, ctx: &Ctx<'_>) -> Result<()> {
+pub fn ask(spec: &str, vault: &Vault, out: Output, ctx: &Ctx<'_>) -> Result<()> {
     // A spec that names no destination is refused as it's used.
     let Ok((plugin, _)) = destination_spec(spec) else { return Ok(()) };
     let plugins = plugins::host()?;
@@ -122,14 +122,14 @@ pub fn ask(spec: &str, store: &Store, out: Output, ctx: &Ctx<'_>) -> Result<()> 
     // One turned down isn't asked again: the destination refuses it.
     let mut asked = Vec::new();
     while let Some(u) = plugins
-        .unready(plugin, store)?
+        .unready(plugin, vault)?
         .into_iter()
         .find(|u| asking && !asked.contains(&(u.kind().to_string(), discriminant(u))))
     {
         asked.push((u.kind().to_string(), discriminant(&u)));
-        resolve(plugins, plugin, u, store, out, ctx)?;
+        resolve(plugins, plugin, u, vault, out, ctx)?;
     }
-    signing_out_soon(plugins, plugin, store, asking, out, ctx)
+    signing_out_soon(plugins, plugin, vault, asking, out, ctx)
 }
 
 /// Warns of each account `plugin`'s default accesses use that signs itself out within `WARN_DAYS`,
@@ -137,14 +137,14 @@ pub fn ask(spec: &str, store: &Store, out: Output, ctx: &Ctx<'_>) -> Result<()> 
 fn signing_out_soon(
     plugins: &Plugins,
     plugin: &str,
-    store: &Store,
+    vault: &Vault,
     asking: bool,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<()> {
     // Without asking the keychain: one that lost its tokens is signed out, which `ask` resolves.
-    let accounts = plugins.kept_accounts(store)?;
-    for x in plugins.accesses(store, Some(plugin), None)?.into_iter().filter(|x| x.default) {
+    let accounts = plugins.kept_accounts(vault)?;
+    for x in plugins.accesses(vault, Some(plugin), None)?.into_iter().filter(|x| x.default) {
         let used = accounts.iter().find(|a| a.plugin == x.account.plugin && a.subject == x.account.subject);
         let Some((a, at)) = used.filter(|a| a.due_soon()).and_then(|a| Some((a, a.signs_out?))) else { continue };
         warn(format!("the {} {}", called(plugins, a), signing_out(at)));
@@ -152,23 +152,23 @@ fn signing_out_soon(
             continue;
         }
         let start =
-            plugins.begin_account_sign_in(&a.kind, &a.plugin, Some(plugin), Some(&a.subject), &[], None, store)?;
+            plugins.begin_account_sign_in(&a.kind, &a.plugin, Some(plugin), Some(&a.subject), &[], None, vault)?;
         let done = finish_sign_in(plugins, &start, BrowserArgs::default(), out, ctx)?;
         ok(format!("Signed in to the {}", called(plugins, &done.account)));
-        after_sign_in(plugins, &done, store, out)?;
+        after_sign_in(plugins, &done, vault, out)?;
     }
     Ok(())
 }
 
 /// Asks about what keeps `plugin` from using an account of a type (see [`ask`]), and resolves it
 /// as the user says.
-fn resolve(plugins: &Plugins, plugin: &str, u: Unready, store: &Store, out: Output, ctx: &Ctx<'_>) -> Result<()> {
+fn resolve(plugins: &Plugins, plugin: &str, u: Unready, vault: &Vault, out: Output, ctx: &Ctx<'_>) -> Result<()> {
     let manifest = plugins.manifest(plugin)?;
     let name = &manifest.name;
     let a = match &u {
         Unready::NoAccess(kind) => {
             let need = manifest.accounts.iter().find(|n| n.name == *kind);
-            return need.map_or(Ok(()), |need| give(plugins, plugin, need, store, out, ctx));
+            return need.map_or(Ok(()), |need| give(plugins, plugin, need, vault, out, ctx));
         }
         Unready::SignedOut(a) | Unready::Expiring(a) | Unready::Ungiven(a, _) | Unready::Ungranted(a, _) => a,
     };
@@ -181,7 +181,7 @@ fn resolve(plugins: &Plugins, plugin: &str, u: Unready, store: &Store, out: Outp
                 say!("{name} needs to {} with the {account}.", titles(t, scopes).join(", "));
             }
             if out.confirm("Give it access?") {
-                plugins.give_access(plugin, &a.account, &[], store)?;
+                plugins.give_access(plugin, &a.account, &[], vault)?;
                 ok(format!("{name} has access to the {account}"));
             }
             return Ok(());
@@ -205,19 +205,19 @@ fn resolve(plugins: &Plugins, plugin: &str, u: Unready, store: &Store, out: Outp
         Some(&a.account.subject),
         &[],
         None,
-        store,
+        vault,
     )?;
     let done = finish_sign_in(plugins, &start, BrowserArgs::default(), out, ctx)?;
     ok(format!("Signed in to the {}", called(plugins, &done.account)));
     declined(plugins, &done);
-    after_sign_in(plugins, &done, store, out)
+    after_sign_in(plugins, &done, vault, out)
 }
 
 /// Asks which account of the type `need` asks for `plugin` may use, and makes it its default.
-fn give(plugins: &Plugins, plugin: &str, need: &AccountNeed, store: &Store, out: Output, ctx: &Ctx<'_>) -> Result<()> {
+fn give(plugins: &Plugins, plugin: &str, need: &AccountNeed, vault: &Vault, out: Output, ctx: &Ctx<'_>) -> Result<()> {
     let (kind, name) = (&need.name, &plugins.manifest(plugin)?.name);
     let providing = plugins.providing(kind);
-    let kept = plugins.store_accounts(store)?;
+    let kept = plugins.vault_accounts(vault)?;
     let signed_in: Vec<&Account> = kept.iter().filter(|a| a.kind == *kind && a.signed_in).collect();
     let t = providing.iter().find_map(|with| account_type(plugins, with, kind));
     let title = t.map_or(kind.as_str(), |t| &t.title);
@@ -244,14 +244,14 @@ fn give(plugins: &Plugins, plugin: &str, need: &AccountNeed, store: &Store, out:
         Some(a) => (*a).clone(),
         None => {
             let with = &providing[i - signed_in.len()];
-            let start = plugins.begin_account_sign_in(kind, with, Some(plugin), None, &[], None, store)?;
+            let start = plugins.begin_account_sign_in(kind, with, Some(plugin), None, &[], None, vault)?;
             let done = finish_sign_in(plugins, &start, BrowserArgs::default(), out, ctx)?;
             declined(plugins, &done);
-            after_sign_in(plugins, &done, store, out)?;
+            after_sign_in(plugins, &done, vault, out)?;
             done.account
         }
     };
-    plugins.set_default_access(plugin, &AccountId { plugin: a.plugin.clone(), subject: a.subject.clone() }, store)?;
+    plugins.set_default_access(plugin, &AccountId { plugin: a.plugin.clone(), subject: a.subject.clone() }, vault)?;
     ok(format!("{name} uses the {}", called(plugins, &a)));
     Ok(())
 }

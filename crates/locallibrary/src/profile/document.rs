@@ -18,10 +18,10 @@ use serde::{Deserialize, Serialize};
 
 use super::{Basis, ProfileReport, credited_artists};
 use crate::model::{artist_credits, collab_parts, normalize};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, fsutil};
 
-/// The store file holding [`ProfilePrefs`].
+/// The vault file holding [`ProfilePrefs`].
 pub const PREFS_FILE: &str = "profile.json";
 
 /// Document format version.
@@ -201,7 +201,7 @@ pub enum Precision {
     Exact,
 }
 
-/// The DJ's choices about their profile, kept in the store.
+/// The DJ's choices about their profile, kept in the vault.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ProfilePrefs {
     /// Sections the document includes (`None`: the defaults, see
@@ -236,12 +236,12 @@ pub struct ProfilePrefs {
 }
 
 impl ProfilePrefs {
-    pub fn load(store: &Store) -> Result<ProfilePrefs> {
-        Ok(fsutil::read_json_opt(&store.root().join(PREFS_FILE))?.unwrap_or_default())
+    pub fn load(vault: &Vault) -> Result<ProfilePrefs> {
+        Ok(fsutil::read_json_opt(&vault.root().join(PREFS_FILE))?.unwrap_or_default())
     }
 
-    pub fn save(&self, store: &Store) -> Result<()> {
-        fsutil::write_json_atomic(&store.root().join(PREFS_FILE), self)
+    pub fn save(&self, vault: &Vault) -> Result<()> {
+        fsutil::write_json_atomic(&vault.root().join(PREFS_FILE), self)
     }
 
     /// The sections the document includes: never one that isn't [publishable](Section::publishable).

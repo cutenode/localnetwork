@@ -12,7 +12,7 @@ use super::*;
 impl Hosted {
     fn refresh(&self, operations: Vec<OperationStep>, skip: Vec<StepKind>) -> Result<Planned<JobPlan>> {
         let req = RefreshRequest { drive: Some(common::path(&self.drive)), skip, sync: false, operations };
-        locallibrary::api::refresh_plan(&self.store, &req, &Ctx::silent())
+        locallibrary::api::refresh_plan(&self.vault, &req, &Ctx::silent())
     }
 
     fn playlists(&self) -> Vec<String> {
@@ -47,7 +47,7 @@ fn a_refresh_runs_operations_on_the_drive_the_steps_before_left() {
     assert!(!f.playlists().contains(&"First".to_string()), "nothing done before it's applied");
 
     // Each operation's plan is stale once the step before it wrote the drive: planned again.
-    let report = plan.apply(Some(&f.store), &Ctx::silent()).unwrap();
+    let report = plan.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     assert!(report.stopped.is_none(), "{:?}", report.stopped);
     let ran: Vec<(StepKind, usize)> = report.steps.iter().map(|s| (s.step, s.reports.len())).collect();
     assert_eq!(ran, [(StepKind::Operations, 2), (StepKind::Pull, 1)]);
@@ -71,7 +71,7 @@ fn a_refresh_without_plugins_refuses_their_operations() {
         operations: vec![op("echo.playlist", json!({ "name": "x" }))],
         ..RefreshRequest::default()
     };
-    let e = locallibrary::api::refresh_plan(&f.store, &req, &Ctx::silent()).err().unwrap();
+    let e = locallibrary::api::refresh_plan(&f.vault, &req, &Ctx::silent()).err().unwrap();
     assert_eq!((e.code(), e.to_string()), ("not_found", "not found: plugin \"echo\"".into()));
     assert_eq!(e.detail().fields["operation"], "echo.playlist");
 }
@@ -156,7 +156,7 @@ fn prop_a_refresh_plans_its_operations_up_front(tc: TestCase) {
         return;
     }
     assert_eq!(step.plans.len(), ops.len());
-    let report = plan.apply(Some(&f.store), &Ctx::silent()).unwrap();
+    let report = plan.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     assert!(report.stopped.is_none(), "{:?}", report.stopped);
     let made: Vec<String> = (0..ops.len()).map(|i| format!("P{i}")).collect();
     assert_eq!(f.playlists(), [before, made].concat());

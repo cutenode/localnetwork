@@ -31,11 +31,11 @@ use crate::progress::{Ctx, NoProgress};
 /// (`tracks.query`), with its params and results.
 pub trait Reads: Send + Sync {
     /// Runs the read method `method` with `params`, as the RPC sidecar does: on a thread whose
-    /// store ([`api::store_root`]) is the one the host started the plugin in, when it had one.
+    /// vault ([`api::vault_root`]) is the one the host started the plugin in, when it had one.
     fn read(&self, method: &str, params: Value, ctx: &Ctx<'_>) -> Result<Value, RpcFailure>;
 
     /// The root of the drive a plugin names: one known here (by identity, adopted name or
-    /// volume name) or a library's lead clone, never a path or a folder
+    /// volume name) or an export's lead clone, never a path or a folder
     /// ([`api::resolve_known_drive`]). The host gives the app that root. A drive given to one of
     /// the plugin's hooks under way is found before this is asked (see `Plugin::drive`).
     fn drive(&self, spec: &str) -> Result<PathBuf> {
@@ -43,7 +43,7 @@ pub trait Reads: Send + Sync {
     }
 }
 
-/// Whether `method` reads a drive's library (its tracks, playlists and tags, or what's kept for
+/// Whether `method` reads a drive's export (its tracks, playlists and tags, or what's kept for
 /// its tracks): refused while the plugin has audio files on no drive (see [`Plugin::has_loose`]).
 fn reads_library(method: &str) -> bool {
     READS
@@ -110,10 +110,10 @@ pub(crate) fn answer(
         }
         let (plugin, live, peer) = (plugin.clone(), live.clone(), peer.clone());
         std::thread::spawn(move || {
-            // The app reads (and finds drives) in the store of the host that started the plugin,
-            // whichever store the process would default to.
-            let store = live.store.as_ref().map(|s| s.root().to_path_buf());
-            crate::api::THREAD_STORE_ROOT.with(|r| *r.borrow_mut() = store);
+            // The app reads (and finds drives) in the vault of the host that started the plugin,
+            // whichever vault the process would default to.
+            let vault = live.vault.as_ref().map(|s| s.root().to_path_buf());
+            crate::api::THREAD_VAULT_ROOT.with(|r| *r.borrow_mut() = vault);
             let reads = &*plugin.host.reads;
             let run = || match req.method.as_str() {
                 method::NET_FETCH if live.sends(method::NET_FETCH) => plugin.fetch(&live, req.params, &req.cancel),
@@ -144,7 +144,7 @@ pub(crate) fn answer(
                         true => collection::answer(&plugin, &live, &req.method, p),
                         false => reads.read(&req.method, p, &Ctx::new(&NoProgress, req.cancel.clone())),
                     });
-                    let roots = known_roots(live.store.as_ref(), &plugin.given());
+                    let roots = known_roots(live.vault.as_ref(), &plugin.given());
                     read.map(|answer| answer_for_plugin(&req.method, answer, &roots)).map_err(|e| for_plugin(e, &roots))
                 }
             };
@@ -207,22 +207,22 @@ pub(crate) fn check(manifest: &Manifest, drive: Drive<'_>, method: &str, params:
 const MOUNTS: [&str; 2] = ["root", "last_mount"];
 
 /// A read's answer as a plugin gets it, saying nothing of where things are on this computer:
-/// without a drive's mount point ([`MOUNTS`]) or the place of a file outside any drive (a store
+/// without a drive's mount point ([`MOUNTS`]) or the place of a file outside any drive (a vault
 /// copy's, a set's or a mix's recording and its cover, rekordbox's collection), and with any other
 /// path under one of `roots` said from there (see [`known_roots`]), as errors' are. But for
 /// `collection.locations` and `collection.tracks`, whose answers are where rekordbox's files and
 /// its tracks' audio are.
 pub(crate) fn answer_for_plugin(method: &str, mut answer: Value, roots: &[(String, String)]) -> Value {
     // Where rekordbox's files are (and its tracks' audio files), as they are: telling a plugin with
-    // `collection:files` that is the read's whole point, and a path said from `~` or `<store>`
+    // `collection:files` that is the read's whole point, and a path said from `~` or `<vault>`
     // names no file it can open.
     if method == "collection.locations" || method == "collection.tracks" {
         return answer;
     }
     // Each key, at any depth, in an object that's the value of the first key when one is given.
     let places: &[(Option<&str>, &str)] = match method {
-        "store.copies" => &[(None, "path"), (None, "from")],
-        "store.info" => &[(Some("copy_of"), "path"), (Some("copy_of"), "from")],
+        "vault.copies" => &[(None, "path"), (None, "from")],
+        "vault.info" => &[(Some("copy_of"), "path"), (Some("copy_of"), "from")],
         "sets.list" | "sets.get" => &[(Some("recording"), "path")],
         "mix.reports.get" => &[(Some("mix"), "path"), (Some("mix"), "cover"), (None, "audio")],
         "collection.info" => &[(None, "path")],
@@ -260,10 +260,10 @@ fn root(drive: Drive<'_>, name: &str, v: &Value) -> Result<Value, RpcFailure> {
 }
 
 /// What absolute paths here start with, longest first, each with what it's said as instead:
-/// the mounted drives' roots and those `given` to the plugin's hooks (their names), the store's and `store`'s (`<store>`), the temporary
+/// the mounted drives' roots and those `given` to the plugin's hooks (their names), the vault's and `vault`'s (`<vault>`), the temporary
 /// folder's (`<temp>`) and the home folder's (`~`), each as given and resolved (a drive in the
 /// temporary folder through either of its spellings too), with either separator.
-pub(crate) fn known_roots(store: Option<&crate::Store>, given: &[(String, PathBuf)]) -> Vec<(String, String)> {
+pub(crate) fn known_roots(vault: Option<&crate::Vault>, given: &[(String, PathBuf)]) -> Vec<(String, String)> {
     let (temp, home) = (std::env::temp_dir(), directories::BaseDirs::new().map(|b| b.home_dir().to_path_buf()));
     // Folders spelt otherwise once resolved (macOS's `/var` is `/private/var`).
     let aliases: Vec<(PathBuf, PathBuf)> = std::iter::once(temp.clone())
@@ -274,8 +274,8 @@ pub(crate) fn known_roots(store: Option<&crate::Store>, given: &[(String, PathBu
     let mut roots: Vec<(PathBuf, String)> =
         api::known_drives(true).into_iter().map(|d| (d.root().to_path_buf(), d.name())).collect();
     roots.extend(given.iter().map(|(name, root)| (root.clone(), name.clone())));
-    let stores = api::registry().map(|s| s.root().to_path_buf()).into_iter().chain(store.map(|s| s.root().into()));
-    roots.extend(stores.map(|root| (root, "<store>".into())));
+    let stores = api::registry().map(|s| s.root().to_path_buf()).into_iter().chain(vault.map(|s| s.root().into()));
+    roots.extend(stores.map(|root| (root, "<vault>".into())));
     roots.push((temp, "<temp>".into()));
     roots.extend(home.map(|h| (h, "~".into())));
     let mut out = Vec::new();

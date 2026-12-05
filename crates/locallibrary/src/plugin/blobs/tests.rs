@@ -127,13 +127,13 @@ fn prop_a_blob_is_a_file_in_the_scratch_folder_and_nothing_else(tc: TestCase) {
     assert_eq!(held.is_ok(), plain && !linked, "{name:?}: {held:?}");
 }
 
-/// A scratch folder a stopped host left (its lock held by nobody) goes with `store gc`, which
+/// A scratch folder a stopped host left (its lock held by nobody) goes with `vault gc`, which
 /// counts its files; one in use stays however old it is, and so does a folder without a lock.
 #[test]
-fn store_gc_removes_only_the_scratch_folders_a_stopped_host_left() {
+fn vault_gc_removes_only_the_scratch_folders_a_stopped_host_left() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("s")).unwrap();
-    let root = store.root().join("plugins/echo/scratch");
+    let vault = Vault::open_or_init(dir.path().join("s")).unwrap();
+    let root = vault.root().join("plugins/echo/scratch");
     let scratch = Arc::new(Scratches::default()).make(&root, &[], Vec::new()).unwrap();
     let live = scratch.dir().unwrap().to_path_buf();
     std::fs::write(live.join("a"), "in use").unwrap();
@@ -144,12 +144,12 @@ fn store_gc_removes_only_the_scratch_folders_a_stopped_host_left() {
     std::fs::write(root.join("left.lock"), "").unwrap();
     let unlocked = root.join("unlocked");
     std::fs::create_dir(&unlocked).unwrap();
-    assert_eq!(abandoned(&store), std::slice::from_ref(&left));
-    let plan = store.gc(true).unwrap();
+    assert_eq!(abandoned(&vault), std::slice::from_ref(&left));
+    let plan = vault.gc(true).unwrap();
     assert_eq!((plan.removed_objects, plan.freed_bytes), (1, 10));
     assert!(left.exists(), "a plan removes nothing");
-    let _lock = store.lock().unwrap();
-    assert_eq!(store.gc(false).unwrap().removed_objects, 1);
+    let _lock = vault.lock().unwrap();
+    assert_eq!(vault.gc(false).unwrap().removed_objects, 1);
     assert!(!left.exists() && !root.join("left.lock").exists());
     assert!(live.join("a").exists() && unlocked.exists());
     drop(scratch);
@@ -192,14 +192,14 @@ fn prop_bytes_sent_of_a_lent_file_are_progress_once_reported(tc: hegel::TestCase
     assert_eq!(scratch.blob("a.jpg").unwrap_err(), "it has no scratch folder for files (the blobs feature)");
 }
 
-/// For any scratch folders a stopped host left in a store (their locks held by nobody), `store gc`
+/// For any scratch folders a stopped host left in a vault (their locks held by nobody), `vault gc`
 /// finds exactly those: never one in use, nor a folder without a lock, nor a file.
 #[hegel::test(test_cases = 20)]
 fn prop_only_the_scratch_folders_a_stopped_host_left_are_abandoned(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("s")).unwrap();
-    let root = store.root().join("plugins/echo/scratch");
+    let vault = Vault::open_or_init(dir.path().join("s")).unwrap();
+    let root = vault.root().join("plugins/echo/scratch");
     let scratch = Arc::new(Scratches::default()).make(&root, &[], Vec::new()).unwrap();
     let names: Vec<String> = tc.draw(gs::vecs(gs::from_regex("[a-z]{1,6}").fullmatch(true)).max_size(4));
     let mut left: Vec<PathBuf> = Vec::new();
@@ -215,7 +215,7 @@ fn prop_only_the_scratch_folders_a_stopped_host_left_are_abandoned(tc: hegel::Te
             _ => std::fs::write(&folder, "").unwrap(),
         }
     }
-    let mut found = abandoned(&store);
+    let mut found = abandoned(&vault);
     found.sort();
     left.sort();
     assert_eq!(found, left);
@@ -280,7 +280,7 @@ fn prop_a_file_named_is_found_in_its_calls_folder_and_read_only_as_text(tc: Test
 #[test]
 fn a_file_below_a_chosen_folder_may_be_sent_and_nothing_outside_it() {
     let dir = tempfile::tempdir().unwrap();
-    let (chosen, outside) = (dir.path().join("backups"), dir.path().join("elsewhere"));
+    let (chosen, outside) = (dir.path().join("undo-copies"), dir.path().join("elsewhere"));
     std::fs::create_dir_all(chosen.join("2026")).unwrap();
     std::fs::create_dir_all(&outside).unwrap();
     std::fs::write(chosen.join("2026/lib.zip"), "zip").unwrap();

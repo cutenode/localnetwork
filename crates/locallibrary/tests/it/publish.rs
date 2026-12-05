@@ -26,7 +26,7 @@ use locallibrary::profile::PrefsUpdate;
 use locallibrary::progress::Ctx;
 use locallibrary::publish;
 use locallibrary::sets::{EntryOrigin, MusicBrainzIds, Partner, Recording, Set, SetBook, SetEntry, SetLink};
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 use loclib_plugin::StrongRef;
 use mock_pds::{MockPds, Writes, base64url};
 use serde_json::{Value, json};
@@ -71,9 +71,9 @@ fn sign_in(root: &Path, pds: &str, scopes: &str, expires_at: &str, refresh: Opti
 const LATER: &str = "2099-01-01T00:00:00.000Z";
 
 fn set(root: &Path, values: &[(&str, &str)]) {
-    let store = Store::open_or_init(root).unwrap();
+    let vault = Vault::open_or_init(root).unwrap();
     let values = values.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-    api::settings_set(&store, &SetSettings { values, drive: None }).unwrap();
+    api::settings_set(&vault, &SetSettings { values, drive: None }).unwrap();
 }
 
 fn without(mut v: Value, field: &str) -> Value {
@@ -85,7 +85,7 @@ fn without(mut v: Value, field: &str) -> Value {
 fn my_settings_go_out_in_a_dpop_bound_put_record_and_come_back() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     let key = sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
     set(&root, &[("quantize", "off"), ("jog_mode", "cdj"), ("crossfader_curve", "constant-power")]);
 
@@ -166,7 +166,7 @@ fn my_settings_go_out_in_a_dpop_bound_put_record_and_come_back() {
     assert!(plan.changes.iter().all(|c| c.from.is_none()));
     assert_eq!(plan.changes.len(), 4);
     let profile = api::settings_import_published_apply(&other, &from).unwrap();
-    assert_eq!(profile.base, Store::open(&root).unwrap().settings_profile().unwrap().base);
+    assert_eq!(profile.base, Vault::open(&root).unwrap().settings_profile().unwrap().base);
     // Signed in, it's the account's own by default.
     assert!(
         api::settings_import_published_plan(&root, &ImportPublishedSettings::default()).unwrap().changes.is_empty()
@@ -180,7 +180,7 @@ fn my_settings_go_out_in_a_dpop_bound_put_record_and_come_back() {
 fn refusals_say_how_to_go_on() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
     set(&root, &[("quantize", "off")]);
 
@@ -225,7 +225,7 @@ fn refusals_say_how_to_go_on() {
 fn a_session_that_ran_out_and_cant_be_refreshed_has_ended() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, PUBLISHING, "2026-01-01T00:00:00.000Z", None);
     set(&root, &[("quantize", "off")]);
     let err = api::settings_publish_apply(&root).unwrap_err();
@@ -238,14 +238,14 @@ fn a_session_that_ran_out_and_cant_be_refreshed_has_ended() {
     assert!(pds.calls(PUT).is_empty());
     // The session is gone from this computer.
     assert!(atmosphere::status(&root).unwrap().is_none());
-    assert!(!root.join(atmosphere::store::SECRETS_FILE).exists());
+    assert!(!root.join(atmosphere::session_store::SECRETS_FILE).exists());
 }
 
 /// The plyr.fm track a set's recording is, and its version.
 const PLYR_TRACK: &str = "at://did:plc:dj/fm.plyr.track/3m2plyrtrack2";
 const PLYR_TRACK_CID: &str = "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm";
 
-/// A set with every field, built from `sessions`, saved in the store at `root`.
+/// A set with every field, built from `sessions`, saved in the vault at `root`.
 fn save_set(root: &Path, id: &str, sessions: &[&str]) -> Set {
     let at = Utc::now();
     let entry = |text: &str, origin: EntryOrigin, start: u32| SetEntry {
@@ -293,18 +293,18 @@ fn save_set(root: &Path, id: &str, sessions: &[&str]) -> Set {
         created_at: at,
         updated_at: at,
     };
-    let store = Store::open_or_init(root).unwrap();
-    let mut book = SetBook::load(&store).unwrap();
+    let vault = Vault::open_or_init(root).unwrap();
+    let mut book = SetBook::load(&vault).unwrap();
     book.sets.push(set.clone());
-    book.save(&store).unwrap();
+    book.save(&vault).unwrap();
     set
 }
 
 /// A set of `n` tracks the recording `r` heard in turn, each blended in over the one before, with
 /// every field filled: names `len` characters long (as long as the Lexicon takes an artist or
-/// release), tagged with MusicBrainz IDs. Saved in the store at `root` with `r`.
+/// release), tagged with MusicBrainz IDs. Saved in the vault at `root` with `r`.
 fn save_heard_set(root: &Path, id: &str, n: usize, len: usize) {
-    let store = Store::open_or_init(root).unwrap();
+    let vault = Vault::open_or_init(root).unwrap();
     let tracks: Vec<Track> = (0..n)
         .map(|i| Track {
             title: format!("{i:0len$}"),
@@ -329,7 +329,7 @@ fn save_heard_set(root: &Path, id: &str, n: usize, len: usize) {
             tempo_change: Some(-15.9),
         })
         .collect();
-    let report = report::save(&store, &r).unwrap();
+    let report = report::save(&vault, &r).unwrap();
     let id_of = |i: usize| Uuid::from_u128(i as u128);
     let set = Set {
         id: id.into(),
@@ -353,9 +353,9 @@ fn save_heard_set(root: &Path, id: &str, n: usize, len: usize) {
         updated_at: Utc::now(),
         ..Default::default()
     };
-    let mut book = SetBook::load(&store).unwrap();
+    let mut book = SetBook::load(&vault).unwrap();
     book.sets.push(set);
-    book.save(&store).unwrap();
+    book.save(&vault).unwrap();
 }
 
 /// A set built from a recording says how each track came in, from the recording's report. As
@@ -365,7 +365,7 @@ fn save_heard_set(root: &Path, id: &str, n: usize, len: usize) {
 #[test]
 fn a_set_says_how_tracks_came_in_and_holds_as_many_as_a_record_can() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     save_heard_set(&root, "3m2abcdefgh22", 2, 12);
     locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);
     let plan = api::set_publish_plan(&root, &publish_set("3m2abcdefgh22")).unwrap();
@@ -413,7 +413,7 @@ fn publish_set(set: &str) -> SetPublishRequest {
 fn publishing_waits_on_its_flag() {
     let pds = network_with_flags_off();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
     set(&root, &[("quantize", "off")]);
     let set = save_set(&root, "3m2abcdefgh22", &[]);
@@ -456,16 +456,16 @@ fn publishing_waits_on_its_flag() {
 #[test]
 fn a_set_goes_out_as_its_record_with_nothing_private() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     let set = save_set(&root, "3m2abcdefgh22", &["0123456789abcdef0123456789abcdef"]);
     locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);
-    let store = Store::open(&root).unwrap();
+    let vault = Vault::open(&root).unwrap();
     let hide = PrefsUpdate {
         hide: vec!["floorplan - never grow old".into()],
         hide_artist: vec!["Rihanna".into()],
         ..Default::default()
     };
-    api::profile_prefs_update(&store, &hide).unwrap();
+    api::profile_prefs_update(&vault, &hide).unwrap();
 
     // Signed out, the record can be looked at (`--dry-run`), not published.
     let req = SetPublishRequest { set: "friday warm-up".into(), hide: vec![6] };
@@ -531,15 +531,15 @@ fn a_set_goes_out_as_its_record_with_nothing_private() {
     assert_eq!(bad(publish_set("Saturday")), "not_found");
     assert_eq!(api::set_publish_plan(&dir.path().join("nowhere"), &req).unwrap_err().code(), "not_found");
     // Without a country, there's no address to give the city in.
-    let mut book = SetBook::load(&store).unwrap();
+    let mut book = SetBook::load(&vault).unwrap();
     book.sets[0].country = None;
-    book.save(&store).unwrap();
+    book.save(&vault).unwrap();
     let plan = api::set_publish_plan(&root, &req).unwrap();
     assert!(plan.record.get("location").is_none() && plan.record["venue"] == "Fabric");
     assert_eq!(plan.notes.last().unwrap(), "the city is left out: it goes out with a country (`sets edit --country`)");
     // A set that doesn't fit the Lexicon isn't planned.
     book.sets[0].links = vec![SetLink { uri: "mixcloud dot com".into(), name: None, from: None }];
-    book.save(&store).unwrap();
+    book.save(&vault).unwrap();
     let err = api::set_publish_plan(&root, &req).unwrap_err().to_string();
     assert!(err.contains("links[0].uri isn't a URI"), "{err}");
 }
@@ -548,7 +548,7 @@ fn a_set_goes_out_as_its_record_with_nothing_private() {
 fn a_set_and_the_profile_go_where_they_should() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
     let set = save_set(&root, "3m2abcdefgh22", &[]);
 
@@ -567,23 +567,23 @@ fn a_set_and_the_profile_go_where_they_should() {
     assert!(!plan.changed && plan.noop, "{:?}", plan.notes);
     assert!(!api::set_publish_apply(&root, &publish_set("last")).unwrap().written);
     // Edited, it replaces its record, keeping when it was first published.
-    let store = Store::open(&root).unwrap();
-    let mut book = SetBook::load(&store).unwrap();
+    let vault = Vault::open(&root).unwrap();
+    let mut book = SetBook::load(&vault).unwrap();
     book.sets[0].title = Some("Friday closing".into());
-    book.save(&store).unwrap();
+    book.save(&vault).unwrap();
     let plan = api::set_publish_plan(&root, &publish_set("last")).unwrap();
     assert!(plan.changed && plan.destructive);
     assert!(plan.apply(None, &Ctx::silent()).unwrap().written);
     let (second, _) = pds.record(DID, SET, &set.id).unwrap();
     assert_eq!((second["title"].as_str(), &second["createdAt"]), (Some("Friday closing"), &first["createdAt"]));
     assert!(pds.calls(PUT).last().unwrap().json()["swapRecord"].is_string());
-    assert_eq!(SetBook::load(&store).unwrap().sets[0].id, set.id, "the set keeps its id");
+    assert_eq!(SetBook::load(&vault).unwrap().sets[0].id, set.id, "the set keeps its id");
 
     // The set changed since the plan read it: refused, nothing sent.
     let plan = api::set_publish_plan(&root, &SetPublishRequest { set: "last".into(), hide: vec![1] }).unwrap();
-    let mut book = SetBook::load(&store).unwrap();
+    let mut book = SetBook::load(&vault).unwrap();
     book.sets[0].title = Some("Friday".into());
-    book.save(&store).unwrap();
+    book.save(&vault).unwrap();
     let writes = pds.calls(PUT).len();
     assert_eq!(plan.apply(None, &Ctx::silent()).unwrap_err().code(), "stale_plan");
     assert_eq!(pds.calls(PUT).len(), writes);
@@ -607,11 +607,11 @@ fn a_set_and_the_profile_go_where_they_should() {
 fn deleting_a_published_set_deletes_its_record_and_recording() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     let id = "3m2abcdefgh22";
     let by_id = |id: &str| SetRef { set: Some(id.into()), venue: None };
     let left = |root: &Path| -> Vec<String> {
-        SetBook::load(&Store::open(root).unwrap()).unwrap().sets.into_iter().map(|s| s.id).collect()
+        SetBook::load(&Vault::open(root).unwrap()).unwrap().sets.into_iter().map(|s| s.id).collect()
     };
     // Its recording, as `sets upload` publishes it under the set's key.
     let recording = json!({
@@ -633,10 +633,10 @@ fn deleting_a_published_set_deletes_its_record_and_recording() {
     let uris = [format!("at://{DID}/{SET}/{id}"), format!("at://{DID}/{RECORDING}/{id}")];
     assert_eq!(api::set_published_uris(&root, id).unwrap(), uris);
     assert!(api::set_published_uris(&root, "3m2zzzzzzzz22").unwrap().is_empty());
-    let store = Store::open(&root).unwrap();
+    let vault = Vault::open(&root).unwrap();
     let on_account = |c: &str| pds.record(DID, c, id).is_some();
 
-    let err = api::set_delete(&store, &by_id(id)).unwrap_err();
+    let err = api::set_delete(&vault, &by_id(id)).unwrap_err();
     assert_eq!(err.reason(), Some(Reason::MissingScope), "{err}");
     assert!(err.to_string().contains("sign in again, allowing publishing"), "{err}");
     assert!(pds.calls(DELETE).is_empty(), "stopped before the server");
@@ -644,14 +644,14 @@ fn deleting_a_published_set_deletes_its_record_and_recording() {
 
     sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-2"));
     pds.set_writes(Writes::RefuseToken);
-    let err = api::set_delete(&store, &by_id(id)).unwrap_err();
+    let err = api::set_delete(&vault, &by_id(id)).unwrap_err();
     assert_eq!(err.reason(), Some(Reason::SessionEnded), "{err}");
     assert!(err.to_string().ends_with("; sign in again, allowing publishing"), "{err}");
     assert!(on_account(SET) && on_account(RECORDING) && left(&root).contains(&id.to_string()));
 
     pds.set_writes(Writes::Accept);
     let before = pds.calls(DELETE).len();
-    assert_eq!(api::set_delete(&store, &by_id(id)).unwrap().id, id);
+    assert_eq!(api::set_delete(&vault, &by_id(id)).unwrap().id, id);
     for c in [SET, RECORDING] {
         assert!(!on_account(c) && pds.indexed(DID, c, id).is_none(), "{c} is gone");
     }
@@ -667,13 +667,13 @@ fn deleting_a_published_set_deletes_its_record_and_recording() {
     assert!(api::set_published_uris(&root, id).unwrap().is_empty());
 
     // Never published: the server has none, so nothing on it changes.
-    api::set_delete(&store, &by_id("3m2zzzzzzzz22")).unwrap();
+    api::set_delete(&vault, &by_id("3m2zzzzzzzz22")).unwrap();
     assert!(left(&root).is_empty());
 
     // A recording published without the set's record: it goes too.
     save_set(&root, id, &[]);
     pds.put(DID, RECORDING, id, recording.clone());
-    api::set_delete(&store, &by_id(id)).unwrap();
+    api::set_delete(&vault, &by_id(id)).unwrap();
     assert!(!on_account(RECORDING) && left(&root).is_empty());
 
     // Both published, and the directory hasn't read them, or can't be reached: they go.
@@ -686,7 +686,7 @@ fn deleting_a_published_set_deletes_its_record_and_recording() {
         if !reachable {
             locallibrary::testing::directory_on_this_thread(Some("http://127.0.0.1:9".into()));
         }
-        api::set_delete(&store, &by_id(id)).unwrap();
+        api::set_delete(&vault, &by_id(id)).unwrap();
         assert!(!on_account(SET) && !on_account(RECORDING) && left(&root).is_empty(), "{reachable}");
     }
     locallibrary::testing::directory_on_this_thread(Some(pds.url.clone()));
@@ -697,7 +697,7 @@ fn deleting_a_published_set_deletes_its_record_and_recording() {
     sign_in(&root, &pds.url, "atproto", LATER, Some("refresh-3"));
     save_set(&root, id, &[]);
     let before = pds.calls(DELETE).len();
-    api::set_delete(&store, &by_id(id)).unwrap();
+    api::set_delete(&vault, &by_id(id)).unwrap();
     assert!(pds.calls(DELETE).len() == before && left(&root).is_empty());
     sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-4"));
 
@@ -706,7 +706,7 @@ fn deleting_a_published_set_deletes_its_record_and_recording() {
     api::set_publish_apply(&root, &publish_set(id)).unwrap();
     atmosphere::logout(&root).unwrap();
     let before = pds.requests().len();
-    api::set_delete(&store, &by_id(id)).unwrap();
+    api::set_delete(&vault, &by_id(id)).unwrap();
     assert_eq!(pds.requests().len(), before);
     assert!(on_account(SET) && left(&root).is_empty());
 }
@@ -715,7 +715,7 @@ fn deleting_a_published_set_deletes_its_record_and_recording() {
 fn a_first_publish_doesnt_replace_one_made_meanwhile() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
     set(&root, &[("quantize", "off")]);
     let plan = api::settings_publish_plan(&root).unwrap();
@@ -732,7 +732,7 @@ fn a_first_publish_doesnt_replace_one_made_meanwhile() {
 fn a_plan_is_written_only_to_the_account_it_was_for() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
     set(&root, &[("quantize", "off")]);
     let plan = api::settings_publish_plan(&root).unwrap();
@@ -749,7 +749,7 @@ fn a_plan_is_written_only_to_the_account_it_was_for() {
 fn checking_asks_the_server_and_says_when_it_refuses() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, "atproto", LATER, Some("refresh-1"));
     pds.set_account(DID, "dj.example.com");
     let info = api::account_check(&root, &Ctx::silent()).unwrap();
@@ -768,7 +768,7 @@ fn checking_asks_the_server_and_says_when_it_refuses() {
 fn signing_out_revokes_the_refresh_token_too() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, "atproto", LATER, Some("refresh-1"));
     let r = api::account_logout(&root).unwrap();
     assert!(r.revoked && r.left_behind.is_none());
@@ -794,7 +794,7 @@ fn signing_out_revokes_the_refresh_token_too() {
 fn signing_out_of_a_session_that_has_ended_says_whose_it_was() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     // Ran out, with nothing to refresh it: finding that out removes it.
     sign_in(&root, &pds.url, "atproto", "2026-01-01T00:00:00.000Z", None);
     let r = api::account_logout(&root).unwrap();
@@ -807,7 +807,7 @@ fn signing_out_of_a_session_that_has_ended_says_whose_it_was() {
 fn importing_adds_to_the_base_unless_asked_to_replace_it() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     set(&root, &[("quantize", "off"), ("jog_mode", "cdj")]);
     let mut unknown: serde_json::Map<String, Value> =
         (0..30).map(|i| (format!("newSetting{i}"), Value::from("on"))).collect();
@@ -845,7 +845,7 @@ fn importing_adds_to_the_base_unless_asked_to_replace_it() {
 fn what_was_published_before_the_directory_kept_it_is_read_again_once() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
     set(&root, &[("quantize", "off")]);
     let earlier = json!({ "$type": SETTINGS, "player": { "quantize": "on" }, "updatedAt": "2026-10-01T00:00:00.000Z" });
@@ -870,7 +870,7 @@ fn what_was_published_before_the_directory_kept_it_is_read_again_once() {
     assert_eq!(pds.calls(PUT).last().unwrap().json()["swapRecord"], cid.as_str());
     api::settings_publish_plan(&root).unwrap();
     assert_eq!(pds.calls(REQUEST_INDEX).len(), 1, "asked once");
-    assert_eq!(atmosphere::store::AccountFile::load(&root).unwrap().indexed, [DID]);
+    assert_eq!(atmosphere::session_store::AccountFile::load(&root).unwrap().indexed, [DID]);
     assert!(pds.calls(PDS_GET).is_empty());
 }
 
@@ -881,7 +881,7 @@ fn what_was_published_before_the_directory_kept_it_is_read_again_once() {
 fn a_directory_that_hasnt_read_the_account_yet_is_asked_again() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
     set(&root, &[("quantize", "off")]);
     pds.put_unindexed(DID, SETTINGS, "self", json!({ "$type": SETTINGS, "updatedAt": "2026-10-01T00:00:00.000Z" }));
@@ -923,7 +923,7 @@ fn a_directory_that_hasnt_read_the_account_yet_is_asked_again() {
 fn a_write_the_directory_hasnt_caught_up_with_isnt_written_over() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
     set(&root, &[("quantize", "off")]);
     assert!(api::settings_publish_apply(&root).unwrap().written);
@@ -947,7 +947,7 @@ fn a_write_the_directory_hasnt_caught_up_with_isnt_written_over() {
 fn someone_elses_settings_the_directory_doesnt_have_arent_found() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
     pds.put_unindexed("did:plc:someoneelse", SETTINGS, "self", json!({ "$type": SETTINGS }));
     let from = ImportPublishedSettings { from: Some("did:plc:someoneelse".into()), ..Default::default() };
@@ -969,7 +969,7 @@ fn a_listen_goes_to_teal_once_when_plays_are_on() {
     use locallibrary::atmosphere::teal;
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
     let mut track = SetEntry::added("Bicep - Glue");
     (track.duration_secs, track.isrc) = (300, "GBAHT1700123".into());
@@ -984,11 +984,11 @@ fn a_listen_goes_to_teal_once_when_plays_are_on() {
     assert_eq!(api::teal_listened(&root, &listen(149)).unwrap(), None, "auditioning doesn't count");
     let unidentified = api::TealListen { track: SetEntry { isrc: String::new(), ..track.clone() }, ..listen(300) };
     assert_eq!(api::teal_listened(&root, &unidentified).unwrap(), None, "no ISRC or recording ID");
-    let store = Store::open_or_init(&root).unwrap();
+    let vault = Vault::open_or_init(&root).unwrap();
     let hide = PrefsUpdate { hide_artist: vec!["Bicep".into()], ..Default::default() };
-    api::profile_prefs_update(&store, &hide).unwrap();
+    api::profile_prefs_update(&vault, &hide).unwrap();
     assert_eq!(api::teal_listened(&root, &listen(300)).unwrap(), None, "the profile hides it");
-    api::profile_prefs_update(&store, &PrefsUpdate { reset: true, ..Default::default() }).unwrap();
+    api::profile_prefs_update(&vault, &PrefsUpdate { reset: true, ..Default::default() }).unwrap();
     assert!(pds.record(DID, teal::PLAY, &teal::play_key(started)).is_none(), "nothing written for them");
     let written = api::teal_listened(&root, &listen(150)).unwrap().expect("a play");
     let key = teal::play_key(started);
@@ -1017,24 +1017,24 @@ fn a_listen_goes_to_teal_once_when_plays_are_on() {
     assert_eq!(api::teal_listened(&root, &api::TealListen { started: Utc::now(), ..listen(300) }).unwrap(), None);
 }
 
-/// While what the profile hides can't be read, no play is written: not with the store damaged, a
+/// While what the profile hides can't be read, no play is written: not with the vault damaged, a
 /// newer version's or gone, nor with the profile's choices damaged. Whole again, they hide it.
 #[test]
 fn a_listen_isnt_written_while_what_the_profile_hides_cant_be_read() {
     use locallibrary::atmosphere::teal;
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, &format!("{PUBLISHING} {}", teal::PLAY_SCOPE), LATER, Some("refresh-1"));
-    let store = Store::open_or_init(&root).unwrap();
+    let vault = Vault::open_or_init(&root).unwrap();
     let hide = PrefsUpdate { hide_artist: vec!["Bicep".into()], ..Default::default() };
-    api::profile_prefs_update(&store, &hide).unwrap();
+    api::profile_prefs_update(&vault, &hide).unwrap();
     api::teal_plays_set(&root, &api::TealPlaysRequest { on: true }).unwrap();
     let mut track = SetEntry::added("Bicep - Glue");
     (track.duration_secs, track.isrc) = (300, "GBAHT1700123".into());
     let listen = api::TealListen { track, started: "2026-10-03T22:15:00Z".parse().unwrap(), listened_secs: 300 };
 
-    let files = [root.join("store.json"), root.join(locallibrary::profile::PREFS_FILE)];
+    let files = [root.join("vault.json"), root.join(locallibrary::profile::PREFS_FILE)];
     let whole = files.each_ref().map(|f| std::fs::read(f).unwrap());
     let mut newer: Value = serde_json::from_slice(&whole[0]).unwrap();
     newer["format"] = json!(9999);
@@ -1067,13 +1067,13 @@ fn a_set_plan_suggests_the_shows_on_its_day_and_publishes_the_one_linked() {
     let (root_did, partner) = ("did:plc:root", "did:plc:partner");
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
     let set = save_set(&root, "3m2abcdefgh22", &[]);
-    let store = Store::open(&root).unwrap();
-    let mut book = SetBook::load(&store).unwrap();
+    let vault = Vault::open(&root).unwrap();
+    let mut book = SetBook::load(&vault).unwrap();
     book.sets[0].event = None;
-    book.save(&store).unwrap();
+    book.save(&vault).unwrap();
 
     let project = |rkey: &str| format!("at://{root_did}/{PROJECT}/{rkey}");
     pds.put(root_did, PROJECT, "3m2ours", json!({ "managers": [DID, partner] }));
@@ -1126,7 +1126,7 @@ fn a_set_plan_suggests_the_shows_on_its_day_and_publishes_the_one_linked() {
         fields: api::SetFields { event: Some(event("partner")), ..Default::default() },
         ..Default::default()
     };
-    api::set_edit(&store, &link, &Ctx::silent()).unwrap();
+    api::set_edit(&vault, &link, &Ctx::silent()).unwrap();
     let plan = api::set_publish_plan(&root, &publish_set("3m2abcdefgh22")).unwrap();
     assert!(!plan.notes.iter().any(|n| n.starts_with("played at")), "linked: {:?}", plan.notes);
     assert!(api::set_publish_apply(&root, &publish_set("3m2abcdefgh22")).unwrap().written);
@@ -1139,7 +1139,7 @@ fn a_set_plan_suggests_the_shows_on_its_day_and_publishes_the_one_linked() {
 fn a_playlist_is_shared_or_published_as_picks() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     let scopes = format!(
         "{PUBLISHING} repo:computer.localnetwork.dj.picks?action=create&action=update \
          repo:computer.localnetwork.dj.playlist?action=create&action=update"
@@ -1191,7 +1191,7 @@ fn a_playlist_is_shared_or_published_as_picks() {
 fn a_shared_playlist_or_the_picks_are_taken_down() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     let drive = common::bigger_drive(dir.path(), "Main");
     let lib = common::library(&drive);
     let list = lib.playlists.iter().find(|p| !p.is_folder && !p.track_ids.is_empty()).expect("a playlist");
@@ -1254,7 +1254,7 @@ fn a_shared_playlist_or_the_picks_are_taken_down() {
     }
     assert_eq!(pds.requests().len(), asked, "nothing asked");
     // Its own, by the account's handle.
-    let mut file = atmosphere::store::AccountFile::load(&root).unwrap();
+    let mut file = atmosphere::session_store::AccountFile::load(&root).unwrap();
     file.account.as_mut().unwrap().info.handle = Some("dj.example.com".into());
     file.save(&root).unwrap();
     let by_handle = uri.replace(DID, "dj.example.com");

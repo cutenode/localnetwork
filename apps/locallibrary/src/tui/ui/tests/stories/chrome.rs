@@ -23,7 +23,7 @@ type State = (&'static str, fn(&mut App));
 /// What makes a widget's story: its id, its width and the state it's drawn in.
 type Make = fn(String, u16, fn(&mut App)) -> Story<'static>;
 
-/// Each view as it opens (player mode is the library's other layout).
+/// Each view as it opens (player mode is the export's other layout).
 const VIEWS: [State; 6] = [
     ("library", |_| {}),
     ("prepare", |app| app.set_view(View::Prepare)),

@@ -3,7 +3,7 @@
 //! Hashing hundreds of gigabytes of audio on every run would make the tool unusable, so hashes
 //! are cached per path keyed by `(size, mtime)` (the same trick git's index uses). Library
 //! database and analysis files are small and always hashed; audio files are hashed lazily, only
-//! when a comparison or a store import actually needs their content identity.
+//! when a comparison or a vault import actually needs their content identity.
 
 use indexmap::IndexMap;
 
@@ -363,7 +363,7 @@ impl HashIndex {
         self.entries.get(&e.path).is_some_and(|i| i.baseline)
     }
 
-    /// Note that the file holds `e.hash`: it was just written with that hash, saved in the store,
+    /// Note that the file holds `e.hash`: it was just written with that hash, saved in the vault,
     /// or read by a scrub.
     pub fn record(&mut self, e: &FileEntry) {
         self.put(e, false);

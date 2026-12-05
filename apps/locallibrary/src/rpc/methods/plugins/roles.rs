@@ -22,10 +22,10 @@ struct ChooseRole {
 pub(super) fn register(r: &mut Registry) {
     r.read("plugins.roles", |c, _: locallibrary::api::NoParams| Ok(roles::choices(c.existing()?.as_ref()))).quick();
     r.immediate("plugins.roles.set", |c, req: ChooseRole| {
-        let store = c.store()?;
+        let vault = c.vault()?;
         Ok(match req.none {
-            true => roles::turn_off(&store, req.role)?,
-            false => roles::choose(&store, req.role, req.analyzer.as_deref())?,
+            true => roles::turn_off(&vault, req.role)?,
+            false => roles::choose(&vault, req.role, req.analyzer.as_deref())?,
         })
     })
     .keeps_cache();

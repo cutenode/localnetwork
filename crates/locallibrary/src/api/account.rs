@@ -2,7 +2,7 @@
 //!
 //! A GUI signs in in two steps: `account_login_begin` returns the URL to open in the browser,
 //! then `account_login_finish` waits for the browser to come back (cancel it to stop waiting).
-//! Account data lives in the store folder, which signing in creates if needed.
+//! Account data lives in the vault folder, which signing in creates if needed.
 
 use std::path::Path;
 use std::time::Duration;
@@ -15,7 +15,7 @@ pub use crate::atmosphere::{AccountInfo, Client, LoginStart, LogoutReport, Stora
 use crate::flags;
 pub use crate::flags::{FlagReport, FlagState, Freshness};
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
@@ -48,13 +48,13 @@ pub struct AccountLoginRequest {
 }
 
 /// Start signing in: returns the URL to open in the browser.
-pub fn account_login_begin(store_root: &Path, req: &AccountLoginRequest) -> Result<LoginStart> {
-    let store = Store::open_or_init(store_root)?;
+pub fn account_login_begin(vault_root: &Path, req: &AccountLoginRequest) -> Result<LoginStart> {
+    let vault = Vault::open_or_init(vault_root)?;
     let handle = req
         .handle
         .clone()
         .filter(|h| !h.trim().is_empty())
-        .or_else(|| atmosphere::last_handle(store.root()))
+        .or_else(|| atmosphere::last_handle(vault.root()))
         .ok_or_else(|| {
             Error::invalid(
                 "which Atmosphere account? Give a handle (alice.bsky.social) or a server (https://bsky.social)",
@@ -83,7 +83,7 @@ pub fn account_login_begin(store_root: &Path, req: &AccountLoginRequest) -> Resu
             req.scopes.clone()
         },
     };
-    atmosphere::begin_login(store.root(), &handle, &options)
+    atmosphere::begin_login(vault.root(), &handle, &options)
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -131,13 +131,13 @@ pub struct AccountStatus {
 }
 
 /// Who's signed in, as last saved (no network).
-pub fn account_status(store_root: &Path) -> Result<AccountStatus> {
-    Ok(AccountStatus { account: atmosphere::status(store_root)?, last_handle: atmosphere::last_handle(store_root) })
+pub fn account_status(vault_root: &Path) -> Result<AccountStatus> {
+    Ok(AccountStatus { account: atmosphere::status(vault_root)?, last_handle: atmosphere::last_handle(vault_root) })
 }
 
 /// Ask the account's server who's signed in, refreshing the session if needed.
-pub fn account_check(store_root: &Path, ctx: &Ctx<'_>) -> Result<AccountInfo> {
-    atmosphere::check(store_root, ctx)
+pub fn account_check(vault_root: &Path, ctx: &Ctx<'_>) -> Result<AccountInfo> {
+    atmosphere::check(vault_root, ctx)
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
@@ -155,8 +155,8 @@ pub struct TealPlays {
 
 /// Turn teal.fm plays of what the DJ listens to while preparing on or off for the signed-in
 /// account (see [`atmosphere::teal`]).
-pub fn teal_plays_set(store_root: &Path, req: &TealPlaysRequest) -> Result<TealPlays> {
-    let missing_scope = atmosphere::teal::set_plays(store_root, req.on)?;
+pub fn teal_plays_set(vault_root: &Path, req: &TealPlaysRequest) -> Result<TealPlays> {
+    let missing_scope = atmosphere::teal::set_plays(vault_root, req.on)?;
     Ok(TealPlays { on: req.on, missing_scope })
 }
 
@@ -172,13 +172,13 @@ pub struct TealListen {
 
 /// A listen in the player: written to teal.fm as a play when plays are on and it counts
 /// (`None` otherwise, or when it's there already).
-pub fn teal_listened(store_root: &Path, req: &TealListen) -> Result<Option<atmosphere::repo::Written>> {
-    atmosphere::teal::listened(store_root, &req.track, req.started, req.listened_secs)
+pub fn teal_listened(vault_root: &Path, req: &TealListen) -> Result<Option<atmosphere::repo::Written>> {
+    atmosphere::teal::listened(vault_root, &req.track, req.started, req.listened_secs)
 }
 
 /// Sign out: revoke the session and remove it from this computer.
-pub fn account_logout(store_root: &Path) -> Result<LogoutReport> {
-    atmosphere::logout(store_root)
+pub fn account_logout(vault_root: &Path) -> Result<LogoutReport> {
+    atmosphere::logout(vault_root)
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
@@ -190,8 +190,8 @@ pub struct AccountFlagsRequest {
 
 /// Every feature flag, on or off for whoever's signed in. Asks the website when the last answer
 /// is due, as a flag check does.
-pub fn account_flags(store_root: &Path, req: &AccountFlagsRequest) -> FlagReport {
-    flags::all(store_root, req.refresh)
+pub fn account_flags(vault_root: &Path, req: &AccountFlagsRequest) -> FlagReport {
+    flags::all(vault_root, req.refresh)
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]

@@ -11,10 +11,10 @@
 - `sets publish` suggests the event a set was played at, from the shows on Local Network that
   start that day or the day before, yours or announced for your project by another of its
   managers, past ones included; `sets edit --event` links it.
-- One key per track across libraries and teal.fm plays (`loclib_model::identity::track_key`): the
+- One key per track across exports and teal.fm plays (`loclib_model::identity::track_key`): the
   recording's MusicBrainz ID, else its ISRC, else its artists and title normalized as teal.fm does.
   Each named track in a published set, Picks or playlist carries it as `trackKey`.
-- Publishing's permission also covers locks of your libraries' snapshots
+- Publishing's permission also covers locks of your exports' snapshots
   (`computer.localnetwork.locallibrary.lock`, keyed by the lock's label), so publishing one later
   doesn't ask you to approve again.
 - Publishing's permission also lets locallibrary delete your My Settings, profile and player keys,

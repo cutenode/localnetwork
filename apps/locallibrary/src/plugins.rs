@@ -641,23 +641,23 @@ impl Reads for SidecarReads {
     }
 }
 
-/// The analyzers installed and what they worked out, kept in `store`, for filters and sorts
+/// The analyzers installed and what they worked out, kept in `vault`, for filters and sorts
 /// naming their fields (`sound.bpm:>120`).
-pub fn installed(store: Option<locallibrary::Store>) -> locallibrary::fields::Installed {
-    locallibrary::fields::Installed::new(store, host().ok())
+pub fn installed(vault: Option<locallibrary::Vault>) -> locallibrary::fields::Installed {
+    locallibrary::fields::Installed::new(vault, host().ok())
 }
 
-/// What analyzers worked out for a track on a drive, kept in `store`, that a page shows: each
+/// What analyzers worked out for a track on a drive, kept in `vault`, that a page shows: each
 /// field whose analyzer says how it's shown, so (see [`locallibrary::mix::report::ShownFields`]).
 pub fn shown_fields(
-    store: Option<locallibrary::Store>,
+    vault: Option<locallibrary::Vault>,
 ) -> impl Fn(&locallibrary::Device, &locallibrary::Track) -> Vec<ShownField> {
     let plugins = host().ok();
     let analyzers = plugins.map(Plugins::analyzers).unwrap_or_default();
     move |device, track| {
-        let (Some(plugins), Some(store)) = (plugins, &store) else { return Vec::new() };
+        let (Some(plugins), Some(vault)) = (plugins, &vault) else { return Vec::new() };
         let Ok(audio) = device.checked_path(&locallibrary::paths::key(&track.file_path)) else { return Vec::new() };
-        let kept = locallibrary::fields::FieldStore::in_store(store).get(&audio, &analyzers);
+        let kept = locallibrary::fields::FieldStore::in_vault(vault).get(&audio, &analyzers);
         let each = kept.iter().flat_map(|(plugin, by)| by.values().flatten().map(move |(field, v)| (plugin, field, v)));
         let shown = each.filter_map(|(plugin, field, v)| {
             let hint = plugins.display(plugin, field)?;
@@ -705,12 +705,12 @@ pub fn rate(limit: &NetLimit) -> String {
 
 fn means(c: &Capability) -> String {
     match c {
-        Capability::LibraryRead => "read your libraries' tracks and playlists",
+        Capability::LibraryRead => "read your exports' tracks and playlists",
         Capability::AnalysisRead => "read tracks' analysis (beat grids, waveforms) and what analyzers worked out",
         Capability::ArtworkRead => "read cover art",
         Capability::DriveInfo => "see your drives and their details",
         Capability::HealthRead => "check your drives' health",
-        Capability::StoreRead => "read the store's libraries and snapshots",
+        Capability::VaultRead => "read the vault's exports and snapshots",
         Capability::SettingsRead => "read My Settings and your player models",
         Capability::PlaysRead => "read what players recorded",
         Capability::SetsRead => "read your sets",
@@ -733,7 +733,7 @@ fn means(c: &Capability) -> String {
         Capability::CuesPlan => "plan cue changes, which you confirm",
         Capability::ArtworkPlan => "plan cover art changes, which you confirm",
         Capability::AnalysisPlan => "plan beat grid, phrase and waveform changes, which you confirm",
-        Capability::EventsDrives => "hear of drives plugged in, unplugged, changed and saved into the store",
+        Capability::EventsDrives => "hear of drives plugged in, unplugged, changed and saved into the vault",
         Capability::EventsJobs => "hear of the sidecar's requests finishing",
         Capability::EventsPlans => "hear of changes applied, and what they were",
         Capability::EventsCollection => {
@@ -793,7 +793,7 @@ pub struct Listed {
 }
 
 impl Listed {
-    pub fn of(m: &Manifest, plugins: &Plugins, store: Option<&locallibrary::Store>) -> Listed {
+    pub fn of(m: &Manifest, plugins: &Plugins, vault: Option<&locallibrary::Vault>) -> Listed {
         let c = &m.contributes;
         Listed {
             id: m.id.clone(),
@@ -819,7 +819,7 @@ impl Listed {
             settings: c.settings.iter().map(|x| x.key.clone()).collect(),
             running: plugins.is_running(&m.id),
             left_out: None,
-            held_back: plugins.held_back_as_known(&m.id, store).ok().flatten(),
+            held_back: plugins.held_back_as_known(&m.id, vault).ok().flatten(),
         }
     }
 }
@@ -834,21 +834,21 @@ pub struct Described {
     pub settings: IndexMap<String, Value>,
     #[serde(flatten)]
     pub secrets: Secrets,
-    /// Its access to the accounts the store keeps, of the types it asks for (`manifest.accounts`)
+    /// Its access to the accounts the vault keeps, of the types it asks for (`manifest.accounts`)
     /// or any other.
     pub accesses: Vec<Access>,
     pub running: bool,
 }
 
 impl Described {
-    pub fn of(plugin: &str, plugins: &Plugins, store: Option<&locallibrary::Store>) -> Result<Described> {
+    pub fn of(plugin: &str, plugins: &Plugins, vault: Option<&locallibrary::Vault>) -> Result<Described> {
         let manifest = plugins.manifest(plugin)?;
-        let secrets = Secrets::of(plugins, plugin, store)?;
-        let accesses = store.map(|s| plugins.accesses(s, Some(plugin), None)).transpose()?.unwrap_or_default();
+        let secrets = Secrets::of(plugins, plugin, vault)?;
+        let accesses = vault.map(|s| plugins.accesses(s, Some(plugin), None)).transpose()?.unwrap_or_default();
         Ok(Described {
             manifest: manifest.clone(),
             capabilities: CapabilityInfo::all(manifest),
-            settings: plugins.settings(plugin, store)?,
+            settings: plugins.settings(plugin, vault)?,
             secrets,
             accesses,
             running: plugins.is_running(plugin),
@@ -879,10 +879,10 @@ pub struct Secrets {
 }
 
 impl Secrets {
-    /// A plugin's, with `store`'s (none set without one).
-    pub fn of(plugins: &Plugins, plugin: &str, store: Option<&locallibrary::Store>) -> Result<Secrets> {
+    /// A plugin's, with `vault`'s (none set without one).
+    pub fn of(plugins: &Plugins, plugin: &str, vault: Option<&locallibrary::Vault>) -> Result<Secrets> {
         let manifest = plugins.manifest(plugin)?;
-        Ok(match plugins.secrets(plugin, store) {
+        Ok(match plugins.secrets(plugin, vault) {
             Ok(set) => Secrets { set: set.into_iter().map(|(key, set)| (key, Some(set))).collect(), unknown: None },
             Err(e) => {
                 let keys = manifest.contributes.settings.iter().filter(|s| s.kind == SettingType::Secret);

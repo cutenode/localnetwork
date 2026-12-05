@@ -69,7 +69,7 @@ fn a_plugin_fetches_from_a_server_it_may_talk_to_as_locallibrary() {
     assert_eq!(posted["result"]["body"], "POST sent");
 
     // Without its contact, it's only locallibrary.
-    f.plugins.set_setting("echo", &f.store, "contact", Some(json!(" "))).unwrap();
+    f.plugins.set_setting("echo", &f.vault, "contact", Some(json!(" "))).unwrap();
     f.fetch(json!({ "url": format!("{}/hello", server.url) }));
     assert_eq!(server.got()[2].headers["user-agent"], format!("locallibrary/{}", env!("CARGO_PKG_VERSION")));
 }
@@ -82,10 +82,10 @@ fn a_plugin_given_nothing_calls_back_for_nothing() {
     let server = Server::new(|_, _| ok("here"));
     let f = fixture(&talking(100.0), &[], Options { isolated: true, ..Options::default() });
     let fetched = f.fetch(json!({ "url": format!("{}/hello", server.url) }));
-    let read = f.echo_params(json!({ "call": "drive.library", "params": { "drive": "USB" } })).unwrap();
+    let read = f.echo_params(json!({ "call": "drive.contents", "params": { "drive": "USB" } })).unwrap();
     let ensure = json!({ "call": "accounts/ensure", "params": { "type": "google", "scopes": [] } });
     let ensured = f.echo_params(ensure).unwrap();
-    for (method, refused) in [("net/fetch", fetched), ("drive.library", read), ("accounts/ensure", ensured)] {
+    for (method, refused) in [("net/fetch", fetched), ("drive.contents", read), ("accounts/ensure", ensured)] {
         let why = format!("the echo plugin is given nothing to call back for here, {method} included");
         assert_eq!((&refused["error"]["data"]["kind"], &refused["error"]["message"]), (&json!("denied"), &json!(why)));
     }
@@ -206,7 +206,7 @@ fn a_secret_goes_only_where_a_request_names_it() {
     };
     let e = f.fetch(fetch());
     assert_eq!(e["error"]["message"], "its secret token isn't set (locallibrary plugin settings echo token --secret)");
-    f.plugins.set_setting("echo", &f.store, "token", Some(json!("hunter 2&"))).unwrap();
+    f.plugins.set_setting("echo", &f.vault, "token", Some(json!("hunter 2&"))).unwrap();
     let answer = f.fetch(fetch());
     let got = server.got().pop().unwrap();
     assert_eq!(got.target, "/q?key=hunter+2%26&plain=1");
@@ -228,14 +228,14 @@ fn a_secret_goes_only_where_a_request_names_it() {
     // The secret is never in the plugin's context.
     assert!(!f.echo_params(json!({ "context": true })).unwrap().to_string().contains("hunter"));
 
-    // Started without a store, it has none set; with secrets that can't be read, the request
+    // Started without a vault, it has none set; with secrets that can't be read, the request
     // fails saying so.
     let bare = fixture(&talking(100.0), &[], Options::default());
     let params = json!({ "fetch": fetch() });
     let without = bare.plugins.run_command("echo", "echo", params, bare.context(), None, &Ctx::silent(), &|_| {});
     let CommandOutput::Headless(e) = without.unwrap() else { panic!("headless") };
     assert!(e["error"]["message"].as_str().unwrap().starts_with("its secret token isn't set"), "{e}");
-    std::fs::write(f.store.root().join("secrets/plugins/echo.json"), "not json").unwrap();
+    std::fs::write(f.vault.root().join("secrets/plugins/echo.json"), "not json").unwrap();
     let e = f.fetch(fetch());
     assert_eq!(e["error"]["data"]["kind"], "external", "{e}");
     assert!(server.got().len() == 1, "nothing more was sent");
@@ -402,7 +402,7 @@ fn plugins_limiting_one_host_share_its_turns() {
     let f = Fixture::new(|dir| vec![spec(dir, &talking(2.0), &[]), spec(dir, &second, &[])], options);
     let run = |plugin: &str, params: Value| {
         let ctx = Ctx::silent();
-        match f.plugins.run_command(plugin, "echo", params, f.context(), Some(&f.store), &ctx, &|_| {}).unwrap() {
+        match f.plugins.run_command(plugin, "echo", params, f.context(), Some(&f.vault), &ctx, &|_| {}).unwrap() {
             CommandOutput::Headless(v) => v,
             view => panic!("a headless command answers JSON: {view:?}"),
         }
@@ -472,7 +472,7 @@ fn prop_any_fetch_is_answered_as_the_rules_say(tc: hegel::TestCase) {
     let allowed = tc.draw(gs::booleans());
     let set = tc.draw(gs::booleans());
     if set {
-        f.plugins.set_setting("echo", &f.store, "token", Some(json!("s3cret"))).unwrap();
+        f.plugins.set_setting("echo", &f.vault, "token", Some(json!("s3cret"))).unwrap();
     }
     let named = tc.draw(gs::sampled_from(vec!["", "header", "query"]));
     let status = tc.draw(gs::sampled_from(vec![200u16, 404, 500]));
@@ -535,7 +535,7 @@ fn prop_any_fetch_is_answered_as_the_rules_say(tc: hegel::TestCase) {
 fn a_request_sends_only_a_file_in_its_scratch_folder() {
     let server = Server::new(|_, got| ok(got.body.clone()));
     let f = fixture(&talking(100.0), &[], Options::default());
-    let outside = f.store.root().join("outside.txt");
+    let outside = f.vault.root().join("outside.txt");
     std::fs::write(&outside, "private").unwrap();
     let send = |made: Value| {
         let mut p = json!({ "fetch": { "url": format!("{}/echo", server.url), "method": "PUT", "body_blob": "sent" } });
@@ -589,7 +589,7 @@ fn redirecting() -> Server {
 fn a_secret_never_follows_a_redirect_to_another_server() {
     let server = redirecting();
     let f = fixture(&talking_to_two(), &[], Options::default());
-    f.plugins.set_setting("echo", &f.store, "token", Some(json!("s3cret"))).unwrap();
+    f.plugins.set_setting("echo", &f.vault, "token", Some(json!("s3cret"))).unwrap();
     let url = |path: &str| format!("{}{path}?key={{secret:token}}", server.url);
     let headers = json!({ "X-Token": "{secret:token}", "Authorization": "Basic plain", "Accept": "*/*" });
     let answer = f.fetch(json!({ "url": url("/r/302/same/r/302/other/end"), "headers": headers }));
@@ -623,7 +623,7 @@ fn prop_a_redirect_takes_a_secret_no_further_than_its_server(tc: hegel::TestCase
     use hegel::generators as gs;
     let server = redirecting();
     let f = fixture(&talking_to_two(), &[], Options::default());
-    f.plugins.set_setting("echo", &f.store, "token", Some(json!("s3cret"))).unwrap();
+    f.plugins.set_setting("echo", &f.vault, "token", Some(json!("s3cret"))).unwrap();
     let statuses = vec![301u16, 302, 303, 307, 308];
     let hops: Vec<(u16, bool)> = tc.draw(gs::vecs(gs::tuples!(gs::sampled_from(statuses), gs::booleans())).max_size(3));
     let post = tc.draw(gs::booleans());
@@ -751,7 +751,7 @@ fn prop_a_request_made_wrong_is_refused_saying_why(tc: hegel::TestCase) {
         "query" => json!({ "url": format!("{}/?k={text}", server.url) }),
         _ => json!({ "url": server.url.clone(), "method": "POST", "body": text }),
     };
-    let elsewhere = f.store.root().join("elsewhere").display().to_string();
+    let elsewhere = f.vault.root().join("elsewhere").display().to_string();
     let (mut params, kind, said) = match mistake {
         NoAddress => (json!({ "url": "no address" }), "invalid", "no address isn't a web address".to_string()),
         NotGranted => (json!({ "url": "https://example.org/" }), "denied", "example.org isn't a server".into()),
@@ -882,7 +882,7 @@ fn prop_a_form_is_sent_as_multipart_with_its_file(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let server = Server::new(|_, got| ok(got.body.clone()));
     let f = fixture(&talking(100.0), &[], Options::default());
-    f.plugins.set_setting("echo", &f.store, "token", Some(json!("s3cret"))).unwrap();
+    f.plugins.set_setting("echo", &f.vault, "token", Some(json!("s3cret"))).unwrap();
     let texts: Vec<(String, String)> = tc.draw(
         gs::vecs(gs::tuples!(
             gs::from_regex("[a-z]{1,6}").fullmatch(true),
@@ -969,7 +969,7 @@ fn prop_a_secret_with_control_characters_never_comes_back(tc: hegel::TestCase) {
     }
     let server = Server::new(|_, got| ok(format!("{} {}", got.method, got.body)));
     let f = fixture(&talking(100.0), &[], Options::default());
-    f.plugins.set_setting("echo", &f.store, "token", Some(json!(secret))).unwrap();
+    f.plugins.set_setting("echo", &f.vault, "token", Some(json!(secret))).unwrap();
     let post = json!({ "url": format!("{}/post", server.url), "method": "POST", "body": "{secret:token}" });
     assert_eq!(f.fetch(post)["result"]["status"], 200);
     assert_eq!(server.got()[0].body, secret, "the server gets it");
@@ -1141,7 +1141,7 @@ fn prop_a_fetch_that_cant_be_made_or_read_fails_saying_why_case(tc: &hegel::Test
     let answer = match fetching {
         Fetching::NotAFetch => f.echo_params(json!({ "call": "net/fetch", "params": { "url": 5 } })).unwrap(),
         Fetching::Contact => {
-            f.plugins.set_setting("echo", &f.store, "contact", Some(json!(format!("{name}\nx")))).unwrap();
+            f.plugins.set_setting("echo", &f.vault, "contact", Some(json!(format!("{name}\nx")))).unwrap();
             f.fetch(json!({ "url": url }))
         }
         Fetching::FormSecret => {
@@ -1190,7 +1190,7 @@ enum Asking {
     SecretUnset,
     /// Its secret, in a header, its query and its body.
     Secret,
-    /// Its secret, where the store's secrets can't be read.
+    /// Its secret, where the vault's secrets can't be read.
     SecretsUnreadable,
     /// A host off this computer, in tests kept offline.
     Offline,
@@ -1210,8 +1210,8 @@ enum Asking {
     WaitCancelled,
     /// Over https, to this computer.
     Https,
-    /// Its secret, run without a store.
-    NoStore,
+    /// Its secret, run without a vault.
+    NoVault,
     /// A header's value that can't be sent.
     BadHeader,
     /// A form's file of a type that isn't one.
@@ -1259,7 +1259,7 @@ fn prop_each_fetch_is_answered_as_its_rule_says(tc: hegel::TestCase) {
         Asking::SecretInBody,
         Asking::WaitCancelled,
         Asking::Https,
-        Asking::NoStore,
+        Asking::NoVault,
         Asking::BadHeader,
         Asking::BadType,
         Asking::SendCancelled,
@@ -1298,7 +1298,7 @@ fn prop_each_fetch_is_answered_as_its_rule_says_case(tc: &hegel::TestCase, askin
     let options = Options { max_body: 32, max_blobs: 100, test_offline: true, ..Options::default() };
     let f = fixture(&manifest, &[], options);
     if !matches!(asking, Asking::SecretUnset) {
-        f.plugins.set_setting("echo", &f.store, "token", Some(json!(secret))).unwrap();
+        f.plugins.set_setting("echo", &f.vault, "token", Some(json!(secret))).unwrap();
     }
     let url = |path: &str| format!("{}{path}", server.url);
     let secretly = json!({
@@ -1322,7 +1322,7 @@ fn prop_each_fetch_is_answered_as_its_rule_says_case(tc: &hegel::TestCase, askin
         Asking::IntoBlobElsewhere => f.fetch(json!({ "url": url("/image"), "into_blob": f._dir.path().join("a.jpg") })),
         Asking::SecretUnset | Asking::Secret => f.fetch(secretly),
         Asking::SecretsUnreadable => {
-            std::fs::write(f.store.root().join("secrets/plugins/echo.json"), "not json").unwrap();
+            std::fs::write(f.vault.root().join("secrets/plugins/echo.json"), "not json").unwrap();
             f.fetch(secretly)
         }
         Asking::Offline => f.fetch(json!({ "url": "https://example.org/" })),
@@ -1344,7 +1344,7 @@ fn prop_each_fetch_is_answered_as_its_rule_says_case(tc: &hegel::TestCase, askin
             f.fetch(json!({ "url": away.url.clone(), "method": "POST", "body": "t={secret:token}" }))
         }
         Asking::Https => f.fetch(json!({ "url": "https://127.0.0.1:1/" })),
-        Asking::NoStore => {
+        Asking::NoVault => {
             let params = json!({ "fetch": secretly });
             match f.plugins.run_command("echo", "echo", params, f.context(), None, &Ctx::silent(), &|_| {}).unwrap() {
                 CommandOutput::Headless(answer) => answer,
@@ -1421,7 +1421,7 @@ fn prop_each_fetch_is_answered_as_its_rule_says_case(tc: &hegel::TestCase, askin
         Asking::BodyUndeclared => assert_eq!(message, "\"greeting\" isn't one of its secret settings"),
         Asking::Unclosed => assert_eq!(message, "a {secret:<key>} placeholder isn't closed"),
         Asking::RangeWithoutBlob => assert_eq!(message, "a body_range is of a body_blob, which it doesn't send"),
-        Asking::NoStore => assert!(message.starts_with("its secret token isn't set"), "{answer}"),
+        Asking::NoVault => assert!(message.starts_with("its secret token isn't set"), "{answer}"),
         Asking::BadHeader => assert_eq!(message, "the x header's value can't be sent"),
         Asking::BadType => assert_eq!(message, "\"not a type\" isn't a content type", "{answer}"),
     }

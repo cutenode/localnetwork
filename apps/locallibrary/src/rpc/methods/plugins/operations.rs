@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::PluginContext;
 use crate::plugins::host;
 use crate::rpc::RpcError;
-use crate::rpc::methods::{Call, PlanStore, Registry};
+use crate::rpc::methods::{Call, PlanVault, Registry};
 
 #[derive(Deserialize, JsonSchema)]
 struct PlanPluginOp {
@@ -22,7 +22,7 @@ struct PlanPluginOp {
 
 pub(super) fn register(r: &mut Registry) {
     r.plan("plugins.op.plan", op_plan).long().destructive();
-    r.apply("plugins.op.apply", PlanStore::None, |c, req: PlanPluginOp| {
+    r.apply("plugins.op.apply", PlanVault::None, |c, req: PlanPluginOp| {
         Ok(op_plan(c, req)?.plan()?.apply(None, c.ctx)?)
     })
     .long()
@@ -31,6 +31,6 @@ pub(super) fn register(r: &mut Registry) {
 
 /// The operation's plan, or the question it asks first.
 fn op_plan(c: &Call<'_>, req: PlanPluginOp) -> Result<OpPlanned, RpcError> {
-    let store = c.existing()?;
-    Ok(host()?.plan_op(&req.plugin, &req.operation, req.params, req.context.into(), store.as_ref(), c.ctx)?)
+    let vault = c.existing()?;
+    Ok(host()?.plan_op(&req.plugin, &req.operation, req.params, req.context.into(), vault.as_ref(), c.ctx)?)
 }

@@ -1,7 +1,7 @@
 //! Plugins' events and services in the player: what they tell the user is a message, and what
 //! they suggest (one of their operations, or one of the player's own flows on their
 //! contributions, running one of their commands too) waits in the palette to be reviewed (started as the user would, then confirmed
-//! as any plan) or dismissed, kept in the store until it is, with what the `watch` agent kept for
+//! as any plan) or dismissed, kept in the vault until it is, with what the `watch` agent kept for
 //! it. The services the user turned on run while the player does.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -10,7 +10,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use locallibrary::plugin::{Cli, Notices, PluginNotice, forget_suggested, keep_suggested, suggested, tracks_on};
-use locallibrary::{Result, Store};
+use locallibrary::{Result, Vault};
 use loclib_plugin::{CommandAction, Context, HostAction, Manifest, Suggested, Suggestion};
 use serde_json::Value;
 
@@ -36,11 +36,11 @@ fn mark(notice: &PluginNotice) -> u64 {
 /// told last is what's kept.
 pub(super) static CHANGING: Mutex<()> = Mutex::new(());
 
-/// `change`s the suggestions kept in the store at `store_root`, and tells the player what they
+/// `change`s the suggestions kept in the vault at `vault_root`, and tells the player what they
 /// are then (or what went wrong).
-fn change_kept(tx: &Sender<Msg>, store_root: &Path, change: impl FnOnce(&Path) -> Result<Vec<PluginNotice>>) {
+fn change_kept(tx: &Sender<Msg>, vault_root: &Path, change: impl FnOnce(&Path) -> Result<Vec<PluginNotice>>) {
     let _one = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
-    let _ = tx.send(match change(store_root) {
+    let _ = tx.send(match change(vault_root) {
         Ok(kept) => Msg::Suggested(kept),
         Err(e) => Msg::Note(format!("suggestions: {e}"), Level::Error),
     });
@@ -48,12 +48,12 @@ fn change_kept(tx: &Sender<Msg>, store_root: &Path, change: impl FnOnce(&Path) -
 
 impl App {
     /// Where what plugins tell the user goes while the player runs: its messages, and what they
-    /// suggest kept in the store (on the thread reading the plugin, so in the order it's told).
+    /// suggest kept in the vault (on the thread reading the plugin, so in the order it's told).
     pub(in crate::tui) fn plugin_notices(&self) -> Notices {
-        let (tx, store_root) = (self.sender(), self.store_root.clone());
+        let (tx, vault_root) = (self.sender(), self.vault_root.clone());
         Arc::new(move |notice: PluginNotice| {
             if notice.suggests.is_some() {
-                change_kept(&tx, &store_root, |root| keep_suggested(&Store::open_or_init(root)?, &notice));
+                change_kept(&tx, &vault_root, |root| keep_suggested(&Vault::open_or_init(root)?, &notice));
             }
             let _ = tx.send(Msg::Notice(notice));
         })
@@ -61,8 +61,8 @@ impl App {
 
     /// [`change_kept`], in the background.
     fn change_kept(&self, change: impl FnOnce(&Path) -> Result<Vec<PluginNotice>> + Send + 'static) {
-        let (tx, store_root) = (self.sender(), self.store_root.clone());
-        std::thread::spawn(move || change_kept(&tx, &store_root, change));
+        let (tx, vault_root) = (self.sender(), self.vault_root.clone());
+        std::thread::spawn(move || change_kept(&tx, &vault_root, change));
     }
 
     /// Offers what plugins suggested before (in the player or the `watch` agent), saying how many
@@ -70,18 +70,18 @@ impl App {
     pub(in crate::tui) fn start_plugins(&self) {
         let tx = self.sender();
         self.change_kept(move |root| {
-            let Ok(store) = Store::open(root) else { return Ok(Vec::new()) };
-            let kept = suggested(&store)?;
+            let Ok(vault) = Vault::open(root) else { return Ok(Vec::new()) };
+            let kept = suggested(&vault)?;
             if kept.unread > 0 {
                 let unread = crate::output::plural(kept.unread, "suggestion");
                 let _ = tx.send(Msg::Note(format!("{unread} from another version can't be offered here"), Level::Info));
             }
             Ok(kept.notices)
         });
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         std::thread::spawn(move || {
             if let Ok(plugins) = crate::plugins::host() {
-                plugins.run_services(Store::open(&store_root).ok().as_ref());
+                plugins.run_services(Vault::open(&vault_root).ok().as_ref());
             }
         });
     }
@@ -111,7 +111,7 @@ impl App {
         self.suggested.iter().rev().flat_map(items).collect()
     }
 
-    /// The suggestion marked `marked`, no longer offered, and no longer kept once the store
+    /// The suggestion marked `marked`, no longer offered, and no longer kept once the vault
     /// forgets it in the background: none when it went since.
     fn forget(&mut self, marked: u64) -> Option<PluginNotice> {
         let i = self.suggested.iter().position(|n| mark(n) == marked)?;
@@ -119,7 +119,7 @@ impl App {
         self.forgetting.push(marked);
         let (tx, forgotten) = (self.sender(), notice.clone());
         self.change_kept(move |root| {
-            let kept = Store::open(root).and_then(|store| forget_suggested(&store, &forgotten));
+            let kept = Vault::open(root).and_then(|vault| forget_suggested(&vault, &forgotten));
             let _ = tx.send(Msg::Forgotten(marked));
             kept
         });
@@ -127,12 +127,12 @@ impl App {
     }
 
     /// What's kept now, told after a change to it: without what was reviewed or dismissed since
-    /// (the store forgets those in turn, and what it kept before it did would offer them again).
+    /// (the vault forgets those in turn, and what it kept before it did would offer them again).
     pub(in crate::tui) fn kept(&mut self, kept: Vec<PluginNotice>) {
         self.suggested = kept.into_iter().filter(|n| !self.forgetting.contains(&mark(n))).collect();
     }
 
-    /// The store has forgotten the suggestion marked `marked` (or failed to).
+    /// The vault has forgotten the suggestion marked `marked` (or failed to).
     pub(in crate::tui) fn forgotten(&mut self, marked: u64) {
         if let Some(i) = self.forgetting.iter().position(|m| *m == marked) {
             self.forgetting.swap_remove(i);

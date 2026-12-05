@@ -1065,7 +1065,7 @@ fn prop_a_play_without_lines_follows_its_tempo(tc: TestCase) {
     assert_eq!(t.is_blend(), overlap >= BLEND_SECS);
 }
 
-/// A drive with no library has nothing to identify a mix against: it says it isn't an export.
+/// A drive with no export has nothing to identify a mix against: it says it isn't an export.
 #[hegel::test(test_cases = 5)]
 fn prop_a_drive_without_a_library_identifies_nothing(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();

@@ -44,7 +44,7 @@ fn from_off_to_synced_and_what_it_says_on_the_way() {
     let err = env.fails(1, &["personal-space", "sync"]);
     assert!(err.contains("not signed in to an Atmosphere account"), "{err}");
 
-    sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
+    sign_in(&env.vault, &pds.url, &PUBLISHING, json!({}));
     pds.set_spaces(false);
     let out = env.ok(&["personal-space", "sync"]);
     assert!(out.contains("support"), "the line about the server: {out}");
@@ -80,7 +80,7 @@ fn two_computers_changing_the_same_thing_wait_for_the_dj_to_choose() {
     pds.set_flags(&[(FLAG, true, 0)], &[]);
     let (here, there) = (Env::new().with_directory(&pds.url), Env::new().with_directory(&pds.url));
     for env in [&here, &there] {
-        sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
+        sign_in(&env.vault, &pds.url, &PUBLISHING, json!({}));
         env.ok(&["personal-space", "on"]);
     }
     here.ok(&["--yes", "sets", "new", "--title", "Friday", "--date", "2026-10-03", "--notes", "first"]);
@@ -126,12 +126,12 @@ fn a_library_the_vault_cant_read_now_is_left_out_and_said() {
     pds.set_flags(&[(FLAG, true, 0)], &[]);
     let env = Env::new().with_directory(&pds.url);
     env.pulled("A");
-    sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
+    sign_in(&env.vault, &pds.url, &PUBLISHING, json!({}));
     env.ok(&["personal-space", "on"]);
-    let store = locallibrary::Store::open(&env.store).unwrap();
-    let snapshot = store.load_snapshot(&store.libraries().unwrap()[0].head.unwrap()).unwrap();
+    let vault = locallibrary::Vault::open(&env.vault).unwrap();
+    let snapshot = vault.load_snapshot(&vault.exports().unwrap()[0].head.unwrap()).unwrap();
     let analysis = snapshot.files.iter().find(|f| f.path.contains("USBANLZ") && f.path.ends_with(".DAT")).unwrap();
-    let object = store.object_path(&analysis.hash.unwrap());
+    let object = vault.object_path(&analysis.hash.unwrap());
     let bytes = std::fs::read(&object).unwrap();
     std::fs::remove_file(&object).unwrap();
 
@@ -150,7 +150,7 @@ fn a_set_is_shared_with_managers_and_taken_back() {
     pds.set_account(DID, "dj.example.com");
     pds.set_flags(&[(FLAG, true, 0)], &[]);
     let env = Env::new().with_directory(&pds.url);
-    sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
+    sign_in(&env.vault, &pds.url, &PUBLISHING, json!({}));
     let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kproject";
     pds.put_space_record(backstage, "did:plc:root", "computer.localnetwork.dj.setDraft", "x", None);
     env.ok(&["--yes", "sets", "new", "--title", "Friday", "--date", "2026-10-03"]);

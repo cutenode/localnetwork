@@ -1,5 +1,5 @@
 //! Drives drawn for the property tests: the twelve-track export with tracks in other formats,
-//! playlists, folders and history lists drawn on top, so properties see libraries of many shapes;
+//! playlists, folders and history lists drawn on top, so properties see exports of many shapes;
 //! for the reads, the two-track demo export too, with artwork and audio files gone missing.
 
 use crate::common;

@@ -1,4 +1,4 @@
-//! Accounts kept once per store, in the sidecar (`accounts.*`): signed in to through an account
+//! Accounts kept once per vault, in the sidecar (`accounts.*`): signed in to through an account
 //! plugin at a mock OAuth service on this computer (`LOCALLIBRARY_TEST_LOOPBACK`, the test playing
 //! the browser), for the echo plugin or not, signed out of, and the echo plugin's access to them
 //! made its default or taken away; and nothing answered holds a token.
@@ -363,7 +363,7 @@ fn the_sidecar_restores_access_as_asked() {
 /// Who the steps of the property tests here are about, by subject.
 pub(super) const PEOPLE: [&str; 2] = ["a", "b"];
 
-/// What the store keeps, as the model has it.
+/// What the vault keeps, as the model has it.
 #[derive(Default)]
 pub(super) struct Model {
     /// Subjects signed in, in the order they were first signed in since they were last signed

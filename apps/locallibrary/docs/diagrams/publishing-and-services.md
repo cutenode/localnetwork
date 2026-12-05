@@ -144,7 +144,7 @@ flowchart LR
     core --> happyview["happyview.localnetwork.computer:<br/>the directory"]
     core --> website["localnetwork.computer:<br/>requestIndex, getFlags"]
     core --> client["locallibrary.localnetwork.computer:<br/>client document"]
-    core --> iroh["iroh and n0's relays:<br/>store serve, store fetch"]
+    core --> iroh["iroh and n0's relays:<br/>vault serve, vault fetch"]
 ```
 
 Source: [`crates/locallibrary/src/atmosphere/mod.rs`](../../../../crates/locallibrary/src/atmosphere/mod.rs), [`crates/locallibrary/src/atmosphere/identity.rs`](../../../../crates/locallibrary/src/atmosphere/identity.rs), [`crates/locallibrary/src/atmosphere/directory.rs`](../../../../crates/locallibrary/src/atmosphere/directory.rs), [`crates/locallibrary/src/atmosphere/flags.rs`](../../../../crates/locallibrary/src/atmosphere/flags.rs), [`crates/locallibrary/src/atmosphere/repo.rs`](../../../../crates/locallibrary/src/atmosphere/repo.rs), [`crates/locallibrary/src/peers/mod.rs`](../../../../crates/locallibrary/src/peers/mod.rs)

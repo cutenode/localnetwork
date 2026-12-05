@@ -128,13 +128,13 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         Act::WriteCollection => s("library.write-collection"),
         Act::BrowseMenu => s("library.browse-menu"),
         Act::Remove => s("library.remove"),
-        Act::CrateAdd => s("queue.add"),
-        Act::CratePanel => s("queue.show"),
+        Act::QueueAdd => s("queue.add"),
+        Act::QueuePanel => s("queue.show"),
         Act::QueueNext => s("queue.play-next"),
-        Act::CrateMove(-1) => s("queue.move-up"),
-        Act::CrateMove(1) => s("queue.move-down"),
-        Act::CrateSave => s("queue.save"),
-        Act::CrateClear => s("queue.clear"),
+        Act::QueueMove(-1) => s("queue.move-up"),
+        Act::QueueMove(1) => s("queue.move-down"),
+        Act::QueueSave => s("queue.save"),
+        Act::QueueClear => s("queue.clear"),
         Act::Fill => s("queue.fill"),
         Act::PaneActions => s("pane.actions"),
         Act::DriveActions => s("drive.actions"),
@@ -150,7 +150,7 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         Act::SmartList => s("drive.smart-playlists"),
         Act::SmartApply => s("drive.smart-apply"),
         Act::SmartNew => s("drive.smart-new"),
-        Act::ExportList => s("drive.export-list"),
+        Act::ExportList => s("drive.list-export"),
         Act::Snapshots => s("drive.snapshots"),
         Act::Run(Cli::Doctor) => s("drive.doctor"),
         Act::Run(Cli::BySound) => s("drive.duplicates-by-sound"),
@@ -176,7 +176,7 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         Act::MixForget => s("recordings.forget"),
         Act::MixGoTo => s("recordings.show-in-library"),
         Act::MixReport => s("recordings.save-report"),
-        Act::MixExport => s("recordings.export-set"),
+        Act::MixExport => s("recordings.set-export"),
         Act::Answer(true) => s("dialog.yes"),
         Act::Answer(false) => s("dialog.no"),
         Act::Change(1) => s("dialog.next-choice"),
@@ -195,7 +195,7 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         | Act::Move(_)
         | Act::Page(_)
         | Act::End(_)
-        | Act::CrateMove(_)
+        | Act::QueueMove(_)
         | Act::Change(_) => None,
         // What carries a value found at runtime, a look, or a plugin's list item.
         Act::Bands(_)
@@ -247,9 +247,9 @@ fn edit_id(a: Action) -> Option<Cow<'static, str>> {
         Action::Rename => s("edit.rename"),
         Action::Delete => s("edit.delete"),
         Action::Rate(_)
-        | Action::CrateAdd
-        | Action::SaveCrate
-        | Action::ClearCrate
+        | Action::QueueAdd
+        | Action::SaveQueue
+        | Action::ClearQueue
         | Action::Replay
         | Action::Restore
         | Action::Tag
@@ -267,10 +267,10 @@ fn copy_id(command: &str) -> Option<Cow<'static, str>> {
         ["drive", "fsck"] => "terminal.drive-fsck",
         ["drive", "firmware"] => "terminal.drive-firmware",
         ["provision", _] => "terminal.provision",
-        ["store", "gc"] => "terminal.vault-gc",
-        ["store", "verify"] => "terminal.vault-verify",
-        ["store", "prune"] => "terminal.vault-prune",
-        ["store", "copy"] => "terminal.vault-copy",
+        ["vault", "gc"] => "terminal.vault-gc",
+        ["vault", "verify"] => "terminal.vault-verify",
+        ["vault", "prune"] => "terminal.vault-prune",
+        ["vault", "copy"] => "terminal.vault-copy",
         ["bug"] => "terminal.bug",
         _ => return None,
     };

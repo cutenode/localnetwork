@@ -2144,7 +2144,7 @@ fn manifest(tc: &TestCase) -> Manifest {
         })
         .collect::<Vec<_>>();
     let settings = drawn_names(tc, 3).into_iter().map(|key| setting(tc, key)).collect();
-    let destination_kinds = vec![DestinationKind::Store, DestinationKind::Set];
+    let destination_kinds = vec![DestinationKind::Vault, DestinationKind::Set];
     let destinations = drawn_names(tc, 3)
         .into_iter()
         .map(|name| Destination { name, title: title(tc), kind: tc.draw(gs::sampled_from(destination_kinds.clone())) })
@@ -2354,7 +2354,7 @@ fn add(c: &mut Contributions, kind: &str, n: usize) {
         let title = "Added".to_string();
         match kind {
             // Allowed a net: capability by the caller.
-            "destinations" => c.destinations.push(Destination { name, title, kind: DestinationKind::Store }),
+            "destinations" => c.destinations.push(Destination { name, title, kind: DestinationKind::Vault }),
             "commands" => {
                 let offered = on_a_drive();
                 let mode = Mode::Headless;
@@ -3386,7 +3386,7 @@ fn prop_capabilities_read_back_from_their_names_and_nothing_else(tc: TestCase) {
         "artwork:read",
         "drive:info",
         "health:read",
-        "store:read",
+        "vault:read",
         "settings:read",
         "plays:read",
         "sets:read",

@@ -1,4 +1,4 @@
-//! One plan mixing playlist, track, My Tag and cue edits: one backup, one journal entry, one undo,
+//! One plan mixing playlist, track, My Tag and cue edits: one undo copy, one journal entry, one undo,
 //! and a replay that makes all of it again.
 
 use crate::common;
@@ -12,7 +12,7 @@ use locallibrary::model::TrackFields;
 use locallibrary::progress::Ctx;
 use locallibrary::query::TrackSelector;
 use locallibrary::tags::{self, TagChange};
-use locallibrary::{backup, paths};
+use locallibrary::{paths, undo_copy};
 
 /// What the edits change on the first track: its My Tags, hot cues, the playlist and its rating.
 fn state(root: &Path, file: &str) -> (Vec<String>, Vec<Option<String>>, Option<usize>, u8) {
@@ -61,18 +61,18 @@ fn a_plan_mixing_my_tag_cue_playlist_and_track_edits_is_one_change() {
         ]
     );
     assert!(matches!(&plan.recorded[..2], [Edit::MyTag(_), Edit::Cues { .. }]), "{:?}", plan.recorded);
-    let backups = backup::list(&d).unwrap().len();
+    let undo_copies = undo_copy::list(&d).unwrap().len();
     let report = edit::apply(&plan, &mut d, &Ctx::silent()).unwrap();
     let edited = state(&root, &first);
     assert_eq!(edited, (vec!["Genre/Deep".to_string()], vec![Some("A".to_string())], Some(1), 5));
     let d = Device::open_export(&root).unwrap();
-    assert_eq!(backup::list(&d).unwrap().len(), backups + 1, "one backup");
+    assert_eq!(undo_copy::list(&d).unwrap().len(), undo_copies + 1, "one undo copy");
     let journal = edit::journal::list(&d).unwrap();
     assert_eq!(journal.len(), 1, "one journal entry");
-    assert_eq!((journal[0].edits.clone(), journal[0].backup.clone()), (plan.recorded.clone(), report.backup));
+    assert_eq!((journal[0].edits.clone(), journal[0].undo_copy.clone()), (plan.recorded.clone(), report.undo_copy));
 
     // One undo takes all of it back, and off the journal.
-    backup::restore(&mut Device::open_export(&root).unwrap(), None, false).unwrap();
+    undo_copy::restore(&mut Device::open_export(&root).unwrap(), None, false).unwrap();
     assert_eq!(state(&root, &first), before);
     assert!(edit::journal::list(&Device::open_export(&root).unwrap()).unwrap().is_empty());
 
@@ -87,7 +87,7 @@ fn a_plan_mixing_my_tag_cue_playlist_and_track_edits_is_one_change() {
 }
 
 /// Planning the edits as given, a cue edit that can't be made stops the plan before the edits
-/// after it, saying how far it got. Having written nothing, it leaves no backup; once it has,
+/// after it, saying how far it got. Having written nothing, it leaves no undo copy; once it has,
 /// undoing takes that back.
 #[test]
 fn a_mixed_edit_that_fails_as_it_is_made_stops_the_plan() {
@@ -115,15 +115,15 @@ fn a_mixed_edit_that_fails_as_it_is_made_stops_the_plan() {
     let journal = edit::journal::list(&d).unwrap();
     assert_eq!(journal.len(), 1);
     assert_eq!((journal[0].edits.clone(), journal[0].changes.clone()), (vec![tag], vec![plan.changes[0].clone()]));
-    backup::restore(&mut Device::open_export(&root).unwrap(), None, false).unwrap();
+    undo_copy::restore(&mut Device::open_export(&root).unwrap(), None, false).unwrap();
     assert_eq!(common::changed_files(&before.files, &common::drive_files(&root)), Vec::<String>::new());
 }
 
 /// A write that fails once it changed the drive (here just after its swap, as a full drive can
-/// while it deletes or records what it did) keeps the backup made before the plan, and says so:
+/// while it deletes or records what it did) keeps the undo copy made before the plan, and says so:
 /// undoing puts the drive back.
 #[test]
-fn a_mixed_edit_that_fails_after_changing_the_drive_keeps_its_backup() {
+fn a_mixed_edit_that_fails_after_changing_the_drive_keeps_its_undo_copy() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::demo_drive(dir.path(), "Main");
     let mut d = Device::open_export(&root).unwrap();
@@ -139,9 +139,9 @@ fn a_mixed_edit_that_fails_after_changing_the_drive_keeps_its_backup() {
         "{err}"
     );
     assert_eq!(state(&root, &first).0, ["Genre/Deep"]);
-    let backups = backup::list(&Device::open_export(&root).unwrap()).unwrap();
-    assert_eq!(backups.len(), 1, "{backups:?}");
-    backup::restore(&mut Device::open_export(&root).unwrap(), None, false).unwrap();
+    let undo_copies = undo_copy::list(&Device::open_export(&root).unwrap()).unwrap();
+    assert_eq!(undo_copies.len(), 1, "{undo_copies:?}");
+    undo_copy::restore(&mut Device::open_export(&root).unwrap(), None, false).unwrap();
     assert_eq!(common::changed_files(&before.files, &common::drive_files(&root)), Vec::<String>::new());
     assert!(state(&root, &first).0.is_empty());
 }

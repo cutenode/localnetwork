@@ -1,6 +1,6 @@
 [package]
 name = "locallibrary-core"
-description = "Store, sync, compare, merge and configure rekordbox USB library exports"
+description = "Snapshot, sync, compare, merge and configure rekordbox USB library exports"
 # Not on crates.io: it's built on the vendored rekordbox-pdb, which isn't published either, and it
 # carries the test plugin below. The loclib-* crates are its parts that can be.
 publish = false
@@ -41,7 +41,7 @@ account = [
     "dep:jacquard-oauth",
     "dep:unicode-segmentation",
 ]
-# Fetching snapshots from another computer's store (`store serve`, `store fetch`): iroh's
+# Fetching snapshots from another computer's vault (`vault serve`, `vault fetch`): iroh's
 # encrypted QUIC connections, which reach the other computer through n0's relays when they can't
 # connect directly, or stay on the local network.
 peers = ["dep:iroh", "dep:iroh-tickets"]
@@ -62,7 +62,7 @@ jacquard-identity = { workspace = true, optional = true }
 jacquard-oauth = { workspace = true, optional = true }
 # The keychain, for the account's session and plugins' secrets.
 keyring.workspace = true
-# The keychain entries themselves, from whichever store is the default: the system's, which
+# The keychain entries themselves, from whichever vault is the default: the system's, which
 # `keyring` sets, or the tests' in-memory one.
 keyring-core = { version = "1" }
 # `stream`: files plugins' `net/fetch` and set uploads send, read as they're sent; `multipart`: the
@@ -126,7 +126,7 @@ binrw = "0.14"
 quick-xml = { version = "0.42", features = ["serialize"] }
 loclib-model = { workspace = true, features = ["test-util"] }
 jsonschema.workspace = true
-# The interop plugin's rekordbox XML writer, which tests read fixture drives' libraries through.
+# The interop plugin's rekordbox XML writer, which tests read fixture drives' exports through.
 loclib-interop.workspace = true
 # The demos plugin, served in the tests that apply its plans to drives (`props_demos`).
 locallibrary-plugin-demos = { path = "../../plugins/demos" }

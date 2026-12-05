@@ -14,7 +14,7 @@ use hegel::generators as gs;
 use locallibrary::artwork::{self, Artwork};
 use locallibrary::device::Device;
 use locallibrary::progress::Ctx;
-use locallibrary::{Library, Store, paths};
+use locallibrary::{Library, Vault, paths};
 
 /// The picture of shade `n`, small so encoding stays quick.
 fn picture(n: u8) -> Vec<u8> {
@@ -206,7 +206,7 @@ fn prop_art_found_beside_the_audio_goes_on_exactly_the_tracks_without(tc: TestCa
 #[hegel::test(test_cases = 8)]
 fn prop_embedded_art_is_taken_back_exactly(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let image = dir.path().join("cover.png");
     let kinds = [("wav", media::wav()), ("mp3", media::mp3()), ("txt.mp3", b"not audio".to_vec())];
     let mut files = Vec::new();
@@ -222,7 +222,7 @@ fn prop_embedded_art_is_taken_back_exactly(tc: TestCase) {
     let mut ids = Vec::new();
     for n in 0..embeds {
         let a = art(n as u8);
-        let r = artwork::embed_with_backup(&store, &files, &a, &image, &Ctx::silent()).unwrap();
+        let r = artwork::embed_with_undo_copy(&vault, &files, &a, &image, &Ctx::silent()).unwrap();
         let takes: Vec<PathBuf> = files.iter().filter(|f| originals[*f] != b"not audio").cloned().collect();
         assert_eq!(r.embedded, takes);
         assert_eq!(r.failed.len(), files.len() - takes.len());
@@ -230,11 +230,11 @@ fn prop_embedded_art_is_taken_back_exactly(tc: TestCase) {
             let pic = artwork::read_embedded(f).unwrap().expect("embedded");
             assert_eq!(image::load_from_memory(&pic).unwrap().width(), 24u32.max(artwork::THUMB_SIZE));
         }
-        ids.extend(r.backup);
+        ids.extend(r.undo_copy);
     }
-    let kept: Vec<String> = artwork::embed_backups(&store).unwrap().into_iter().map(|b| b.id).collect();
+    let kept: Vec<String> = artwork::embed_undo_copies(&vault).unwrap().into_iter().map(|b| b.id).collect();
     assert_eq!(kept, ids.iter().rev().take(5).cloned().collect::<Vec<_>>());
-    assert_eq!(artwork::embed_backup_bytes(&store) > 0, !kept.is_empty());
+    assert_eq!(artwork::embed_undo_copy_bytes(&vault) > 0, !kept.is_empty());
 
     // One file changes again; undoing every embed kept, newest first, puts the others back.
     let touched = files.iter().find(|f| tc.draw(gs::booleans()) && originals[*f] != b"not audio").cloned();
@@ -242,7 +242,7 @@ fn prop_embedded_art_is_taken_back_exactly(tc: TestCase) {
         std::fs::write(f, b"changed since").unwrap();
     }
     for id in &kept {
-        let r = artwork::restore_embedded(&store, Some(id)).unwrap();
+        let r = artwork::restore_embedded(&vault, Some(id)).unwrap();
         assert!(r.restored.iter().all(|p| Some(p) != touched.as_ref()));
     }
     for f in &files {
@@ -301,7 +301,7 @@ fn shown_by_file(root: &std::path::Path, files: &[String]) -> Vec<Option<Vec<u8>
 }
 
 /// Art set again on tracks that have some (as a new row, with its medium copy gone; or in
-/// place), is backed up first with the images it may replace: restoring that backup shows exactly
+/// place), keeps an undo copy first, with the images it may replace: restoring that undo copy shows exactly
 /// the art from before.
 #[hegel::test(test_cases = 6)]
 fn prop_restoring_an_artwork_edit_shows_the_art_before_it(tc: TestCase) {
@@ -325,7 +325,7 @@ fn prop_restoring_an_artwork_edit_shows_the_art_before_it(tc: TestCase) {
     for (f, (b, a)) in all.iter().zip(before.iter().zip(&after)) {
         assert_eq!(a != b, again.contains(f), "{f}");
     }
-    locallibrary::backup::restore(&mut d, report.backup.as_deref(), false).unwrap();
+    locallibrary::undo_copy::restore(&mut d, report.undo_copy.as_deref(), false).unwrap();
     assert_eq!(shown_by_file(&root, &all), before);
 }
 

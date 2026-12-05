@@ -4,7 +4,7 @@
 use crate::support::{Env, path, play};
 
 #[test]
-fn with_no_store_there_are_no_sets_and_nothing_played() {
+fn with_no_vault_there_are_no_sets_and_nothing_played() {
     let env = Env::ascii();
     let out = env.ok(&["sets"]);
     assert!(out.contains("no sets yet\n`locallibrary sets suggest` finds them"), "{out}");
@@ -97,7 +97,7 @@ fn sessions_are_dismissed_and_a_set_is_made_of_two() {
     let d = path(&club);
     play(&club, "HISTORY 001", &[1, 2, 3, 4, 5, 6]);
     play(&club, "HISTORY 002", &[7, 8, 9, 10, 11, 12]);
-    env.ok(&["pull", d, "--library", "Club", "--new-library"]);
+    env.ok(&["pull", d, "--export", "Club", "--new-export"]);
     let sessions = env.json(&["plays", d])["sessions"].clone();
     let ids: Vec<&str> = sessions.as_array().unwrap().iter().map(|s| &s["id"].as_str().unwrap()[..8]).collect();
 

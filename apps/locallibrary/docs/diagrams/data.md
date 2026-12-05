@@ -27,10 +27,10 @@ flowchart TD
     ext["exportExt.pdb"] --> tags["My Tags"]
     decrypt --> tags
     anlz["Analysis files"] --> analysis["Beat grid, cues, waveforms, phrases"]
-    fields["The store's analyzer fields"] --> filter["Filters and sorts:<br/>bpm:120-128 sound.bpm:>120"]
+    fields["The vault's analyzer fields"] --> filter["Filters and sorts:<br/>bpm:120-128 sound.bpm:>120"]
     library --> filter
     tags --> filter
-    library --> cache["Sidecar: parsed libraries of the last 4 drives,<br/>read again when a database changes"]
+    library --> cache["Sidecar: parsed exports of the last 4 drives,<br/>read again when a database changes"]
 ```
 
 Source: [`crates/locallibrary/src/device.rs`](../../../../crates/locallibrary/src/device.rs), [`crates/locallibrary/src/pdb.rs`](../../../../crates/locallibrary/src/pdb.rs), [`crates/loclib-rekordbox-db/src/onelibrary/mod.rs`](../../../../crates/loclib-rekordbox-db/src/onelibrary/mod.rs), [`crates/locallibrary/src/anlz.rs`](../../../../crates/locallibrary/src/anlz.rs), [`crates/loclib-anlz/src/lib.rs`](../../../../crates/loclib-anlz/src/lib.rs), [`crates/locallibrary/src/query.rs`](../../../../crates/locallibrary/src/query.rs), [`crates/locallibrary/src/api/cache.rs`](../../../../crates/locallibrary/src/api/cache.rs)
@@ -46,7 +46,7 @@ flowchart TD
     file["A file from settings export"] -->|"settings import FILE"| profile
     published["Published My Settings"] -->|"--from-handle, --from-account"| profile
     cli["settings set, unset"] --> profile
-    profile -->|"settings apply, refresh, provision"| patched["Patched into each drive's files,<br/>backed up first"]
+    profile -->|"settings apply, refresh, provision"| patched["Patched into each drive's files,<br/>with an undo copy first"]
     profile -->|"settings publish: base values"| record["The DJ account"]
     profile -->|"settings export"| out["One file, for another computer"]
     profile <-->|"personal-space sync:<br/>per-drive overrides"| space[("Your personal space")]
@@ -74,7 +74,7 @@ Source: [`crates/locallibrary/src/api/publish.rs`](../../../../crates/locallibra
 
 ## rekordbox's collection
 
-How `collection` reads `master.db` without touching it, `collection export` makes a library from it, and cue edits (from `cues ... collection`, `collection repair` and `collection undo`, or the player) go through the one write path (`masterdb::write`) over a fresh backup kept in the store, waiting there while rekordbox or its agent runs. The same write path changes a track's analysis files beside it (`collection_analysis`, which nothing calls yet).
+How `collection` reads `master.db` without touching it, `collection export` makes a library from it, and cue edits (from `cues ... collection`, `collection repair` and `collection undo`, or the player) go through the one write path (`masterdb::write`) over a fresh backup kept in the vault, waiting there while rekordbox or its agent runs. The same write path changes a track's analysis files beside it (`collection_analysis`, which nothing calls yet).
 
 ```mermaid
 flowchart TD
@@ -88,44 +88,44 @@ flowchart TD
     master -.->|"rekordbox saves: the open<br/>collection is read again"| player
     export --> write["Copy what differs, build both databases,<br/>swap them in"]
     write --> target["A drive, or a folder laid out like one"]
-    target -->|"pull"| store[("Store")]
-    store -->|"export push"| drive["Any drive"]
-    cue["A cue edit, planned on master.db's cues<br/>and those waiting"] --> staged[("Store: staged.json")]
+    target -->|"pull"| vault[("Vault")]
+    vault -->|"export push"| drive["Any drive"]
+    cue["A cue edit, planned on master.db's cues<br/>and those waiting"] --> staged[("Vault: staged.json")]
     staged -.->|"shown as if written"| player
     staged -->|"rekordbox or its agent running:<br/>waits, the player tries every 5 s"| staged
     staged -->|"both closed: every waiting edit,<br/>in order, as one write"| backup
-    master -.->|"rekordbox and its agent closed, no unsaved WAL"| backup["Backed up into the store's<br/>collection/backups (latest 10), read back whole"]
+    master -.->|"rekordbox and its agent closed, no unsaved WAL"| backup["Backed up into the vault's<br/>collection/backups (latest 10), read back whole"]
     backup --> synced{"Cloud Library Sync<br/>on, or might be?"}
     synced -->|"yes: refused, nothing written"| master
     synced -->|no| edit["The decrypted backup edited in one transaction,<br/>stamped from localUpdateCount"]
     edit --> swap["Checked, encrypted with its salt, read back,<br/>renamed over master.db if it hasn't changed"]
     swap --> master
-    swap --> written[("Store: written.json,<br/>what each write replaced")]
+    swap --> written[("Vault: written.json,<br/>what each write replaced")]
     written -->|"undo: put back as a new change,<br/>a track changed since is left"| cue
     edit -.->|"an analysis edit (collection_analysis)"| anlz["Each analysis file replaced is backed up beside the backup,<br/>its new bytes put beside it, its contentFile row given its MD5"]
     anlz -->|"after master.db, if the old files haven't changed<br/>(listed beside master.db until they're in:<br/>the next write finishes any left)"| share["The track's ANLZ files in rekordbox's share folder"]
 ```
 
-Source: [`crates/loclib-rekordbox-db/src/masterdb.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb.rs), [`crates/loclib-rekordbox-db/src/masterdb/write.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb/write.rs), [`crates/loclib-rekordbox-db/src/masterdb/write/share.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb/write/share.rs), [`crates/locallibrary/src/collection_analysis.rs`](../../../../crates/locallibrary/src/collection_analysis.rs), [`crates/locallibrary/src/collection_export.rs`](../../../../crates/locallibrary/src/collection_export.rs), [`crates/locallibrary/src/library_write.rs`](../../../../crates/locallibrary/src/library_write.rs), [`crates/locallibrary/src/collection_write.rs`](../../../../crates/locallibrary/src/collection_write.rs), [`crates/locallibrary/src/cue_edit/collection.rs`](../../../../crates/locallibrary/src/cue_edit/collection.rs), [`src/collection_cmd.rs`](../../src/collection_cmd.rs), [`src/tui/app/drives.rs`](../../src/tui/app/drives.rs), [`src/tui/app/collection_writes.rs`](../../src/tui/app/collection_writes.rs)
+Source: [`crates/loclib-rekordbox-db/src/masterdb.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb.rs), [`crates/loclib-rekordbox-db/src/masterdb/write.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb/write.rs), [`crates/loclib-rekordbox-db/src/masterdb/write/share.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb/write/share.rs), [`crates/locallibrary/src/collection_analysis.rs`](../../../../crates/locallibrary/src/collection_analysis.rs), [`crates/locallibrary/src/collection_export.rs`](../../../../crates/locallibrary/src/collection_export.rs), [`crates/locallibrary/src/export_write.rs`](../../../../crates/locallibrary/src/export_write.rs), [`crates/locallibrary/src/collection_write.rs`](../../../../crates/locallibrary/src/collection_write.rs), [`crates/locallibrary/src/cue_edit/collection.rs`](../../../../crates/locallibrary/src/cue_edit/collection.rs), [`src/collection_cmd.rs`](../../src/collection_cmd.rs), [`src/tui/app/drives.rs`](../../src/tui/app/drives.rs), [`src/tui/app/collection_writes.rs`](../../src/tui/app/collection_writes.rs)
 
 ## Exporting a collection
 
-`collection export`, as a writer of whole libraries. `--from PLUGIN:SOURCE` fills the same writer from a plugin's library source.
+`collection export`, as a writer of whole exports. `--from PLUGIN:SOURCE` fills the same writer from a plugin's library source.
 
 ```mermaid
 flowchart TD
     source["master.db, or a plugin's source<br/>with the folders you give it"] --> plan["Plan the files that differ, with how long it'll take.<br/>A library it holds from elsewhere is replaced only when asked"]
     queue["The player's queue from master.db:<br/>one playlist of its tracks"] --> has{"Target has a library?"}
     has -->|no| plan
-    has -->|"yes: exported to a folder here,<br/>then merged in (see merge)"| merged["Only the tracks it lacks copied,<br/>the rest of its library kept"]
-    plan --> saved["Save what only the target has in the store"]
-    saved --> backup["Back up what it replaces, not audio,<br/>if it holds a library. Mark it as being written"]
-    backup --> copy["Copy what differs: library_write, as pack does"]
+    has -->|"yes: exported to a folder here,<br/>then merged in (see merge)"| merged["Only the tracks it lacks copied,<br/>the rest of its export kept"]
+    plan --> saved["Save what only the target has in the vault"]
+    saved --> undo_copy["Keep an undo copy of what it replaces, not audio,<br/>if it holds a library. Mark it as being written"]
+    undo_copy --> copy["Copy what differs: export_write, as pack does"]
     copy --> build["Build both databases and exportExt.pdb,<br/>checked, then swapped in"]
     build --> delete["Delete what's no longer used, record the<br/>new state, write collection.json, forget the journal"]
 ```
 
-Source: [`crates/locallibrary/src/collection_export.rs`](../../../../crates/locallibrary/src/collection_export.rs), [`crates/locallibrary/src/library_write.rs`](../../../../crates/locallibrary/src/library_write.rs), [`crates/locallibrary/src/plugin/sources.rs`](../../../../crates/locallibrary/src/plugin/sources.rs), [`crates/locallibrary/src/api/collection.rs`](../../../../crates/locallibrary/src/api/collection.rs), [`crates/loclib-drive-speed/src/lib.rs`](../../../../crates/loclib-drive-speed/src/lib.rs), [`src/collection_cmd.rs`](../../src/collection_cmd.rs)
+Source: [`crates/locallibrary/src/collection_export.rs`](../../../../crates/locallibrary/src/collection_export.rs), [`crates/locallibrary/src/export_write.rs`](../../../../crates/locallibrary/src/export_write.rs), [`crates/locallibrary/src/plugin/sources.rs`](../../../../crates/locallibrary/src/plugin/sources.rs), [`crates/locallibrary/src/api/collection.rs`](../../../../crates/locallibrary/src/api/collection.rs), [`crates/loclib-drive-speed/src/lib.rs`](../../../../crates/loclib-drive-speed/src/lib.rs), [`src/collection_cmd.rs`](../../src/collection_cmd.rs)
 
 ## Sets from histories and recordings
 
@@ -157,7 +157,7 @@ Source: [`crates/locallibrary/src/sets/mod.rs`](../../../../crates/locallibrary/
 
 ```mermaid
 flowchart TD
-    source["A library (its newest drive, else its latest<br/>snapshot), a drive, or snapshot:ID"] --> stats["Tracks, history lists, played,<br/>never played, most played"]
+    source["An export (its newest drive, else its latest<br/>snapshot), a drive, or snapshot:ID"] --> stats["Tracks, history lists, played,<br/>never played, most played"]
     source -->|"--since a snapshot or a date"| since["New history lists since,<br/>and the tracks played since"]
 ```
 
@@ -169,7 +169,7 @@ How `mix` and the player's Mixes view find which tracks a recording plays.
 
 ```mermaid
 flowchart TD
-    tracks["The drive's tracks up to 20 minutes"] --> prints["Fingerprints, each track decoded once,<br/>cached in the store"]
+    tracks["The drive's tracks up to 20 minutes"] --> prints["Fingerprints, each track decoded once,<br/>cached in the vault"]
     prints --> index["A hash index for the drive,<br/>kept while under the limit"]
     mix["A recording, or an Audacity project"] --> listen["Decoded and fingerprinted"]
     listen --> match["Matcher: where each track sits,<br/>at what speed"]
@@ -177,7 +177,7 @@ flowchart TD
     match --> report["Mix report: plays, transitions,<br/>tempo, keys, a 3-band waveform"]
     report --> html["--html, --open: the interactive page"]
     report --> data["mix export: JSON for Local Network,<br/>or a plugin's format"]
-    report -.->|"--format, --open, sets new --recording,<br/>a save in the player or sidecar"| kept["Kept in the store's reports/"]
+    report -.->|"--format, --open, sets new --recording,<br/>a save in the player or sidecar"| kept["Kept in the vault's reports/"]
     report --> set["sets new, from the recording"]
 ```
 
@@ -192,10 +192,10 @@ flowchart TD
     sets["Declared sets"] --> plays["Plays: sets, tempo, keys, mixing,<br/>signature tracks..."]
     sessions["Histories, until sets are declared"] --> plays
     masterdb[("rekordbox's master.db on this computer,<br/>when no drive or library is named")] -->|"read: it's the collection"| collection
-    copies["Drives' libraries and the store's latest<br/>snapshots: copies from their export"] -->|"only without master.db"| collection
+    copies["Drives' exports and the vault's latest<br/>snapshots: copies from their export"] -->|"only without master.db"| collection
     copies -->|"find what sets and histories played"| plays
     collection["The collection, each track once"] --> owned["Genres, artists, era, energy"]
-    analysis["Analysis and tags: rekordbox's share folder,<br/>mounted drives and the store's snapshots"] --> plays
+    analysis["Analysis and tags: rekordbox's share folder,<br/>mounted drives and the vault's snapshots"] --> plays
     analysis --> owned
     settings["The drives' My Settings"] --> report["Profile report: stays on this computer"]
     plays --> report
@@ -219,7 +219,7 @@ flowchart LR
     export -->|"--format rekordbox"| rekordbox["interop plugin:<br/>rekordbox XML"]
     mix["mix export --format"] --> format
     sets["sets export"] --> format
-    format --> traktor["interop plugin: Traktor, Serato, Engine DJ,<br/>and rekordbox for a drive's library"]
+    format --> traktor["interop plugin: Traktor, Serato, Engine DJ,<br/>and rekordbox for a drive's export"]
     plays["plays export"] --> own
     plays --> format
     sets --> setformats["Text, Mixcloud, CUE, YouTube, 1001Tracklists,<br/>Podcasting 2.0, CSV, M3U8"]

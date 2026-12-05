@@ -1,8 +1,5 @@
 # Atmosphere account
 
-Signing in and publishing are alpha: so far they've only been tested against a mock server, so
-expect rough edges and changes.
-
 ```bash
 locallibrary account login dj.example.com    # sign in in the browser
 locallibrary account                         # who's signed in, and until when (then the accounts plugins use)
@@ -61,8 +58,8 @@ writes records needs permission for each type it writes, which `account login --
   SSH), `--paste` takes the address it ends up on instead; `--no-browser` only prints the link.
   Only `https://` sign-in pages are opened.
 - **The session is kept in the system keychain** (macOS Keychain, Windows Credential Manager, the
-  Secret Service on Linux), one item per store folder and account: the key every token is tied to
-  and the refresh token. The rest is in `atmosphere.json` in the store folder. Without a keychain,
+  Secret Service on Linux), one item per vault folder and account: the key every token is tied to
+  and the refresh token. The rest is in `atmosphere.json` in the vault folder. Without a keychain,
   `--session-file` (or `LOCALLIBRARY_SESSION_STORE=file`, which the player and the sidecar go by)
   keeps it all in files only you can read. Signing out revokes both tokens at the server and removes
   them here; if the keychain doesn't answer, it says what's left and the next `account logout` tries
@@ -161,7 +158,7 @@ by in every set and in teal.fm plays, so a reader can group them: its recording'
 else its ISRC, else its artists, title and mix name, normalized. Its MusicBrainz IDs go out (as
 `mbid:<uuid>`, the way teal.fm writes them) when the set has them. rekordbox keeps no MusicBrainz
 IDs, so they're read from the files on the mounted drives when a set is made or
-edited (as MusicBrainz Picard tags files), or from the store's copy of a file no mounted drive
+edited (as MusicBrainz Picard tags files), or from the vault's copy of a file no mounted drive
 holds (its tags only), else from what a plugin's analyzer worked out for the
 `recording`, `release` and `artists` [roles](plugins.md#roles): the musicbrainz plugin's unless
 you choose another, which looks a track up on MusicBrainz by its ISRC. Before publishing, `sets
@@ -188,8 +185,8 @@ ones. The plan says when a record is bigger than that.
 With teal.fm plays on, a track you listen to while preparing goes to your account as a teal.fm play
 (`fm.teal.feed.play`) once you've heard half of it (all of a track under two minutes, four minutes
 at most). Only an identified track goes: one with an ISRC or a recording MusicBrainz ID, a title
-and an artist, that your profile doesn't hide. What it hides is kept in the store, so while that
-can't be read, or there's no store yet, none goes. A listen is written once, keyed by when it
+and an artist, that your profile doesn't hide. What it hides is kept in the vault, so while that
+can't be read, or there's no vault yet, none goes. A listen is written once, keyed by when it
 started, and nothing is backfilled. Plays are off until you turn them on (`account.teal.set` in the
 [sidecar](sidecar.md)), which asks to sign in again for permission to write them.
 
@@ -223,14 +220,14 @@ It keeps five kinds of data, and `personal-space off <kind>` keeps one on this c
 | Kind | Record | Holds |
 | --- | --- | --- |
 | `sets` | `computer.localnetwork.locallibrary.draft`, keyed by the set's id | each set as you keep it, published or not, notes and all, with each track's path on its drive, but not where its recording is on this computer |
-| `settings` | `computer.localnetwork.locallibrary.preferences`, keyed by area | `driveOverrides` (the My Settings that differ on a drive, by the drive's id, so a renamed drive keeps them), `profile` (what your profile hides, genre spellings, pinned tracks and its other choices), `plugins` (each plugin's own settings, but not a folder or a file it was given), `accounts` (Automatically Restore Access) and `vault` (snapshot labels and library names, which only mean something to a vault copied from this one: each applies where the same snapshot or library is there, and is skipped otherwise) |
+| `settings` | `computer.localnetwork.locallibrary.preferences`, keyed by area | `driveOverrides` (the My Settings that differ on a drive, by the drive's id, so a renamed drive keeps them), `profile` (what your profile hides, genre spellings, pinned tracks and its other choices), `plugins` (each plugin's own settings, but not a folder or a file it was given), `accounts` (Automatically Restore Access) and `vault` (snapshot labels and export names, which only mean something to a vault copied from this one: each applies where the same snapshot or export is there, and is skipped otherwise) |
 | `history` | `computer.localnetwork.locallibrary.history`, keyed by its fingerprint | each History the vault keeps (rekordbox deletes them from drives), and each play log you imported: its name, when it was recorded, whether you said it wasn't a set, and each play's track by its identity key with when it started, never a file's path. A History this vault no longer has stays in the space. Dismissing a session goes with it, so a computer that keeps `sets` but not `history` doesn't hear of sessions dismissed elsewhere |
-| `playlists` | `computer.localnetwork.locallibrary.playlist`, a rule keyed by a hash of its path and a library's playlists by `export.<export id>` | each smart playlist's rule (its path, filter, sort and limit; one limited to some libraries names them by id, so on a computer whose vault didn't come from this one it applies to no drive until you edit it there), and each library's playlists as its latest snapshot holds them, each track by its identity key: a copy kept in the space, which a sync never writes to a drive. The player's queue isn't kept yet |
-| `prep` | `computer.localnetwork.locallibrary.prep`, keyed `export.<export id>.<batch>` | each track's cues and loops, rating, colour, comment and My Tags, by its identity key, as each library's latest snapshot holds them, spread over 64 records a library (more for a big one, so each fits a request to your data server) so one track's change rewrites one. A copy, like playlists: a sync never writes it to a drive |
+| `playlists` | `computer.localnetwork.locallibrary.playlist`, a rule keyed by a hash of its path and an export's playlists by `export.<export id>` | each smart playlist's rule (its path, filter, sort and limit; one limited to some exports names them by id, so on a computer whose vault didn't come from this one it applies to no drive until you edit it there), and each export's playlists as its latest snapshot holds them, each track by its identity key: a copy kept in the space, which a sync never writes to a drive. The player's queue isn't kept yet |
+| `prep` | `computer.localnetwork.locallibrary.prep`, keyed `export.<export id>.<batch>` | each track's cues and loops, rating, colour, comment and My Tags, by its identity key, as each export's latest snapshot holds them, spread over 64 records an export (more for a big one, so each fits a request to your data server) so one track's change rewrites one. A copy, like playlists: a sync never writes it to a drive |
 
 A track's identity key is the one a set it's in is published with: its MusicBrainz recording ID
 (from its file's tags or the analyzer you chose, as for a set), else its ISRC, else its artists,
-title and mix name. A set kept here holds each track's path in its library (`/Contents/...`), which
+title and mix name. A set kept here holds each track's path in its export (`/Contents/...`), which
 only you and the Local Network apps you sign in to read; a published set never does.
 
 My Settings themselves stay a public record (`settings publish`), and so do the player's keys.
@@ -304,7 +301,7 @@ every account has it, and a kill switch has it whenever every account does, ever
 flag staff turned off is off for everyone.
 
 Only a command that depends on a flag asks, and nothing else goes to the network because of them.
-The website's answer is kept in `flags.json` in the store folder for an hour, or until the next
+The website's answer is kept in `flags.json` in the vault folder for an hour, or until the next
 check after you sign in, which asks again as your account. Between attempts it waits 15 minutes,
 and offline the last answer holds for two weeks. After that, or with no answer at all, every flag
 is off. Signing out removes the file.

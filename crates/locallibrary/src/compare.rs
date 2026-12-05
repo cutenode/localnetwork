@@ -15,7 +15,7 @@
 //! * the most recent "date added" among tracks.
 //!
 //! Tracks are matched by file path, which rekordbox keeps stable across exports of one library.
-//! If the libraries barely overlap they are reported as *unrelated*, which is the cue to merge
+//! If the exports barely overlap they are reported as *unrelated*, which is the cue to merge
 //! rather than sync.
 
 use chrono::{DateTime, Utc};
@@ -32,8 +32,8 @@ use crate::model::{Library, LibraryDiff};
 use crate::paths;
 use crate::pdb;
 use crate::progress::Ctx;
-use crate::store::{Snapshot, Store};
 use crate::tree::FileTree;
+use crate::vault::{Snapshot, Vault};
 use crate::{Error, Result};
 
 /// One side of a comparison: a drive or a stored snapshot.
@@ -41,7 +41,7 @@ use crate::{Error, Result};
 pub struct Side {
     pub label: String,
     pub id: Option<Uuid>,
-    pub library_id: Option<Uuid>,
+    pub export_id: Option<Uuid>,
     pub fingerprint: Option<Hash>,
     /// Other fingerprints of the same state: lineage recorded by earlier versions of
     /// locallibrary may hold these (see [`crate::device::Scanned::legacy_fingerprints`]), and a
@@ -60,15 +60,15 @@ pub struct Side {
     pub packed_from: Option<Uuid>,
 }
 
-/// A file of `snapshot` from the store: where it is and its bytes (`None`: the snapshot lacks it).
+/// A file of `snapshot` from the vault: where it is and its bytes (`None`: the snapshot lacks it).
 pub(crate) fn snapshot_object(
-    store: &Store,
+    vault: &Vault,
     snapshot: &Snapshot,
     key: &str,
 ) -> Result<Option<(std::path::PathBuf, Vec<u8>)>> {
     let Some(entry) = snapshot.files.iter().find(|f| f.path == key) else { return Ok(None) };
     let hash = entry.hash.ok_or_else(|| Error::invalid(format!("{} has no hash", entry.path)))?;
-    let path = store.object_path(&hash);
+    let path = vault.object_path(&hash);
     let bytes = std::fs::read(&path).map_err(|e| Error::Io { path: path.clone(), source: e })?;
     Ok(Some((path, bytes)))
 }
@@ -85,7 +85,7 @@ impl Side {
         let side = Side {
             label: device.name(),
             id: device.id(),
-            library_id: device.state().and_then(|s| s.library_id),
+            export_id: device.state().and_then(|s| s.export_id),
             fingerprint: scanned.fingerprint,
             aliases: scanned.legacy_fingerprints.into_iter().chain(scanned.alias).collect(),
             lineage: device.state().map(|s| s.lineage.clone()).unwrap_or_default(),
@@ -102,19 +102,19 @@ impl Side {
         Ok((side, scanned.tree))
     }
 
-    pub fn from_snapshot(store: &Store, snapshot: &Snapshot, label: impl Into<String>) -> Result<Side> {
+    pub fn from_snapshot(vault: &Vault, snapshot: &Snapshot, label: impl Into<String>) -> Result<Side> {
         // Like a drive: export.pdb when the snapshot has one, otherwise OneLibrary.
-        let (library, sequence) = match snapshot_object(store, snapshot, paths::EXPORT_PDB)? {
+        let (library, sequence) = match snapshot_object(vault, snapshot, paths::EXPORT_PDB)? {
             Some((path, bytes)) => {
                 let sequence = pdb::read_header(&bytes).map(|h| h.sequence);
                 (pdb::into_library(pdb::parse_database(bytes, &path)?), sequence)
             }
-            None => (Databases::from_snapshot(store, snapshot)?.primary().clone(), None),
+            None => (Databases::from_snapshot(vault, snapshot)?.primary().clone(), None),
         };
         Ok(Side {
             label: label.into(),
             id: None,
-            library_id: Some(snapshot.library_id),
+            export_id: Some(snapshot.export_id),
             fingerprint: Some(snapshot.fingerprint),
             aliases: Vec::new(),
             lineage: snapshot.lineage.clone(),
@@ -154,7 +154,7 @@ impl Side {
         SideSummary {
             label: self.label.clone(),
             id: self.id,
-            library_id: self.library_id,
+            export_id: self.export_id,
             fingerprint: self.fingerprint,
             tracks: self.library.tracks.len(),
             playlists: self.library.playlists.iter().filter(|p| !p.is_folder).count(),
@@ -171,7 +171,7 @@ impl Side {
 pub struct SideSummary {
     pub label: String,
     pub id: Option<Uuid>,
-    pub library_id: Option<Uuid>,
+    pub export_id: Option<Uuid>,
     pub fingerprint: Option<Hash>,
     pub tracks: usize,
     pub playlists: usize,
@@ -191,7 +191,7 @@ pub enum Relation {
     RightNewer,
     /// Same library, but both sides changed independently.
     Diverged,
-    /// Different libraries (little overlap): merge rather than sync.
+    /// Different exports (little overlap): merge rather than sync.
     Unrelated,
     /// Same library, no way to tell which is newer.
     Undetermined,
@@ -351,7 +351,7 @@ fn decide(left: &Side, right: &Side, overlap: f64, ev: &mut Vec<Evidence>) -> (R
             0,
         ));
     }
-    // A drive packed from the other holds some of its playlists: a different library, which
+    // A drive packed from the other holds some of its playlists: a different export, which
     // a sync would replace with the whole one.
     for (packed, from) in [(right, left), (left, right)] {
         if packed.packed_from.is_some() && packed.packed_from == from.id {
@@ -384,10 +384,10 @@ fn decide(left: &Side, right: &Side, overlap: f64, ev: &mut Vec<Evidence>) -> (R
         }
         _ => {}
     }
-    if let (Some(a), Some(b)) = (left.library_id, right.library_id)
+    if let (Some(a), Some(b)) = (left.export_id, right.export_id)
         && a != b
     {
-        ev.push(evidence("library", Favors::Neither, "the drives are linked to different libraries in the store", 0));
+        ev.push(evidence("export", Favors::Neither, "the drives are linked to different exports in the vault", 0));
         return (Relation::Unrelated, Confidence::High);
     }
     let r_fps: FxHashSet<Hash> = right.lineage.iter().map(|e| e.fingerprint).collect();

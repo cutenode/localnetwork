@@ -27,10 +27,10 @@ export type RequestId = number | string;
 
 /** `events.subscribe`. */
 export type Subscribe = {
-  /** Event kinds (`drive.attached`) or groups (`drive`, `store`, `job`, `watch`); empty: all. */
+  /** Event kinds (`drive.attached`) or groups (`drive`, `vault`, `job`, `watch`); empty: all. */
   kinds?: string[];
   /**
-   * How often drives and the store are looked at, in milliseconds (at least 100; default
+   * How often drives and the vault are looked at, in milliseconds (at least 100; default
    * 1000).
    */
   interval_ms?: number | null;
@@ -38,7 +38,7 @@ export type Subscribe = {
 
 /** `watch.start`'s parameters (see [`super::WatchOptions`]). */
 export type StartWatch = {
-  /** Pull drives that hold changes the store lacks. */
+  /** Pull drives that hold changes the vault lacks. */
   pull?: boolean;
   /** Then sync the rest of the drive's group from it. */
   sync_group?: boolean;
@@ -85,8 +85,8 @@ export type ApplyPlan = {
   plan_id: string;
 };
 
-/** `drive.library`, optionally paged: without `offset` or `limit` every track comes, as before. */
-export type LibraryRequest = {
+/** `drive.contents`, optionally paged: without `offset` or `limit` every track comes, as before. */
+export type DriveContentsRequest = {
   drive: string;
   /**
    * The whole library, as exports have it: on a drive with both databases, with the tracks,
@@ -248,17 +248,17 @@ export type UndoListRequest = {
 
 export type UndoRequest = {
   /**
-   * The drive [default: the mounted drive holding `backup`, else the only mounted drive with
-   * backups].
+   * The drive [default: the mounted drive holding `undo_copy`, else the only mounted drive with
+   * undo copies].
    */
   drive?: string | null;
   /**
    * Go back to before this change, by its id in [`undo_list`], taking back every later one on
    * its drive too [default: the last change].
    */
-  backup?: string | null;
+  undo_copy?: string | null;
   /**
-   * Put it back even if the drive changed since its change, a backup made since is gone, or its
+   * Put it back even if the drive changed since its change, an undo copy made since is gone, or its
    * database lists audio that's no longer on the drive (the library was replaced since).
    */
   force?: boolean;
@@ -281,7 +281,7 @@ export type SyncRequest = {
   /** Write to an archive or retired drive (see [`crate::fleet::Role`]). */
   overwrite_archive?: boolean;
   /**
-   * With an explicit direction: the target came back from a set, so save it in the store
+   * With an explicit direction: the target came back from a set, so save it in the vault
    * first (as an automatic sync does; see [`SyncPreview::after_set`]).
    */
   keep_player_changes?: boolean;
@@ -297,7 +297,7 @@ export type Direction =
 
 /** Sync any number of drives: the single newest one is copied onto all the others. */
 export type SyncManyRequest = {
-  /** Drives, or a library's name for its mounted clones (but archive and retired ones). */
+  /** Drives, or an export's name for its mounted clones (but archive and retired ones). */
   drives: string[];
   allow_low_confidence?: boolean;
   verify?: boolean;
@@ -307,15 +307,15 @@ export type SyncManyRequest = {
 };
 
 /**
- * Sync a drive group: every mounted member of a library's group (not archive or retired drives)
+ * Sync a drive group: every mounted member of an export's group (not archive or retired drives)
  * from the newest of them, which should be the primary.
  */
 export type SyncSetRequest = {
   /**
-   * The library whose group to sync [default: the only group with two or more drives mounted;
-   * with several, refused as `choose_library`, listing them].
+   * The export whose group to sync [default: the only group with two or more drives mounted;
+   * with several, refused as `choose_export`, listing them].
    */
-  library?: string | null;
+  export?: string | null;
   allow_low_confidence?: boolean;
   verify?: boolean;
   keep_extra?: boolean;
@@ -324,16 +324,16 @@ export type SyncSetRequest = {
 
 export type PullRequest = {
   drive: string;
-  /** The library to pull into [default: the drive's, else a new one named after the drive]. */
-  library?: string | null;
+  /** The export to pull into [default: the drive's, else a new one named after the drive]. */
+  export?: string | null;
   /**
-   * Start a new library when no library has the name `library` gives. Without it, an unknown
-   * name is refused, so a typo doesn't start a new library.
+   * Start a new export when no export has the name `export` gives. Without it, an unknown
+   * name is refused, so a typo doesn't start a new export.
    */
-  new_library?: boolean;
+  new_export?: boolean;
   message?: string | null;
   /**
-   * Label the snapshot (see [`Store::add_label`]); when the drive is already saved, the label
+   * Label the snapshot (see [`Vault::add_label`]); when the drive is already saved, the label
    * goes on the snapshot it matches.
    */
   label?: string | null;
@@ -342,7 +342,7 @@ export type PullRequest = {
 
 export type PushRequest = {
   drive: string;
-  library?: string | null;
+  export?: string | null;
   snapshot?: string | null;
   force?: boolean;
   verify?: boolean;
@@ -401,42 +401,42 @@ export type Target =
   | "device_library";
 
 export type HistoryRequest = {
-  library: string;
+  export: string;
   limit?: number | null;
 };
 
-/** `store.gc` with a request (rather than a `plan_id`). */
+/** `vault.gc` with a request (rather than a `plan_id`). */
 export type GcRequest = {
   /** Say what would go, without deleting it. */
   dry_run?: boolean;
 };
 
 export type PruneOptions = {
-  /** Keep each library's newest N snapshots. */
+  /** Keep each export's newest N snapshots. */
   keep_last?: number | null;
   /** Keep the newest snapshot of each of the last N days that have one. */
   keep_daily?: number | null;
   /** Keep the newest snapshot of each of the last N weeks that have one. */
   keep_weekly?: number | null;
-  /** Only this library (name or id) [default: every library]. */
-  library?: string | null;
+  /** Only this export (name or id) [default: every export]. */
+  export?: string | null;
   /** Say what would go, and remove nothing (for callers that plan and prune in one go). */
   dry_run?: boolean;
 };
 
-export type StoreCopyRequest = {
+export type VaultCopyRequest = {
   /** Where the copy goes: a folder on a NAS, another disk, a cloud-synced folder. */
   path: string;
   /**
-   * Also remove from the copy what the store no longer has (pruned or collected snapshots,
-   * and files nothing in the store uses).
+   * Also remove from the copy what the vault no longer has (pruned or collected snapshots,
+   * and files nothing in the vault uses).
    */
   mirror?: boolean;
   /** Re-hash the files the copy has already, copying again any that changed. */
   verify?: boolean;
   /**
-   * Copy over a copy that was written to since it was last copied to (with `--store`), or that
-   * has snapshots the store doesn't.
+   * Copy over a copy that was written to since it was last copied to (with `--vault`), or that
+   * has snapshots the vault doesn't.
    */
   force?: boolean;
   /** Say what would be copied, and copy nothing. */
@@ -451,8 +451,8 @@ export type LabelRequest = {
   remove?: boolean;
 };
 
-/** `snapshot.library`, optionally paged as `drive.library` is. */
-export type SnapshotLibraryRequest = {
+/** `snapshot.contents`, optionally paged as `drive.contents` is. */
+export type SnapshotContentsRequest = {
   /** A label, or an id or its first 4 or more characters, with or without `snapshot:` in front. */
   snapshot: string;
   offset?: number | null;
@@ -467,21 +467,21 @@ export type ServeOptions = {
   local_only?: boolean;
 };
 
-/** `store.fetch`: the code to fetch with, and what to fetch. */
+/** `vault.fetch`: the code to fetch with, and what to fetch. */
 export type FetchRequest = {
-  /** The share code the other computer's `store.serve` gave (its `ready` event). */
+  /** The share code the other computer's `vault.serve` gave (its `ready` event). */
   code: string;
-  /** Libraries to fetch, by name or id on the other computer. Empty: all of them. */
-  libraries?: string[];
+  /** Exports to fetch, by name or id on the other computer. Empty: all of them. */
+  exports?: string[];
   /** Stay on the local network: no relays. */
   local_only?: boolean;
   /** Say what would be copied, and copy nothing. */
   dry_run?: boolean;
 };
 
-export type RenameLibrary = {
-  /** The library's name (any case) or id. */
-  library: string;
+export type RenameExport = {
+  /** The export's name (any case) or id. */
+  export: string;
   name: string;
 };
 
@@ -498,7 +498,7 @@ export type EditRequest = {
 };
 
 /**
- * One change to a drive's library. Playlists are given as paths (`Folder/Name`) or unique
+ * One change to a drive's export. Playlists are given as paths (`Folder/Name`) or unique
  * names; positions in a playlist count from 1.
  */
 export type Edit =
@@ -529,7 +529,7 @@ export type Edit =
   /**
    * Delete a playlist, or a folder with everything in it. Tracks stay in the library unless
    * `with_tracks`: then tracks no playlist outside it (and no history list) uses go too, with
-   * their files, as when removing a guest's crate after a back-to-back set.
+   * their files, as when removing a guest's playlist after a back-to-back set.
    */
   | {
     op: "delete_playlist";
@@ -632,13 +632,13 @@ export type Edit =
     keep_files?: boolean;
   }
   /**
-   * Delete tracks as `delete_tracks` does, leaving their files out of the backup: for tracks
+   * Delete tracks as `delete_tracks` does, leaving their files out of the undo copy: for tracks
    * rekordbox's next export puts back, whose copies would only fill the drive. Undoing brings
    * the tracks back without their files, until that export. Only a plugin with the
    * `library:delete-without-undo-copy` capability can ask for it: `edit.plan` refuses it.
    */
   | {
-    op: "delete_unbacked";
+    op: "delete_without_undo_copy";
     tracks: TrackSelector;
   }
   /**
@@ -1065,7 +1065,7 @@ export type SetSmartPlaylist = {
   sort?: string | null;
   limit?: number | null;
   /**
-   * Only for these libraries, or the libraries of these drives (names, ids or mount paths);
+   * Only for these exports, or the exports of these drives (names, ids or mount paths);
    * every drive when empty.
    */
   drives?: string[];
@@ -1104,11 +1104,11 @@ export type UpgradeRequest = {
   drive: string;
   /** Folders of lossless files (on this computer or another drive), with everything below them. */
   folders: string[];
-  /** Delete the lossy files the tracks used (they're backed up first). */
+  /** Delete the lossy files the tracks used (they're kept in an undo copy first). */
   remove_old?: boolean;
   /**
    * The players the drive is for: a lossless file one of them can't play isn't used. None: the
-   * ones remembered for the drive's library (none remembered: not checked).
+   * ones remembered for the drive's export (none remembered: not checked).
    */
   players?: string[];
 };
@@ -1117,7 +1117,7 @@ export type DeleteHistoryRequest = {
   drive: string;
   /** History lists by name; all of them when empty. */
   names?: string[];
-  /** Delete lists the store hasn't kept (`locallibrary pull` keeps them). */
+  /** Delete lists the vault hasn't kept (`locallibrary pull` keeps them). */
   force?: boolean;
 };
 
@@ -1144,7 +1144,7 @@ export type PackRequest = {
 
 /** Which players a packed drive's copies are for, and how they're made. */
 export type Transcode = {
-  /** Player models (see `players models`); none: the ones remembered for the source's library. */
+  /** Player models (see `players models`); none: the ones remembered for the source's export. */
   players?: string[];
   /** The container copies are written in: AIFF unless given. */
   container?: Container;
@@ -1254,7 +1254,7 @@ export type EditCues = {
   /**
    * Edit rekordbox's collection on this computer instead of a drive (`{}` for rekordbox's own
    * `master.db`). It's written only while rekordbox and its agent are closed, over a fresh
-   * backup in the store; an edit made while either runs waits in the store until both have quit.
+   * backup in the vault; an edit made while either runs waits in the vault until both have quit.
    */
   collection?: CollectionRef | null;
   ids?: number[];
@@ -1314,13 +1314,13 @@ export type PlaylistRestoreRequest = {
   drive: string;
   /**
    * The playlist or folder: its path (`Folder/Name`), or its name when that's unique, as the
-   * snapshot or backup has it.
+   * snapshot or undo copy has it.
    */
   playlist: string;
   /**
    * Where to take it from: a change's id (as [`super::undo_list`] gives it: the drive as it was
    * before that change), or a snapshot's id prefix or label [default: the newest snapshot of the
-   * drive's library that has it].
+   * drive's export that has it].
    */
   from?: string | null;
 };
@@ -1340,7 +1340,7 @@ export type UnsetSettings = {
 /** Writing the settings profile to several drives. */
 export type SettingsApplyRequest = {
   /**
-   * Drives, or libraries: each of a library's mounted clones (settings are each drive's own) but
+   * Drives, or exports: each of an export's mounted clones (settings are each drive's own) but
    * archive and retired ones [default: every mounted rekordbox drive but archive and retired
    * ones].
    */
@@ -1423,7 +1423,7 @@ export type EmbedArtwork = {
 
 export type UnembedRequest = {
   /** Which embed to take back [default: the latest]. */
-  backup?: string | null;
+  undo_copy?: string | null;
 };
 
 export type ExportPlaylist = {
@@ -1435,7 +1435,7 @@ export type ExportPlaylist = {
   playlist?: string | null;
   /** A history list (name or path) instead. */
   history?: string | null;
-  /** Also look for `history` among the lists archived in the store. */
+  /** Also look for `history` among the lists archived in the vault. */
   archived?: boolean;
   /** Default: from `output`'s extension, else M3U8. */
   format?: ExportFormat | null;
@@ -1464,7 +1464,7 @@ export type PathStyle =
 
 export type DiffRequest = {
   /**
-   * A library (its newest drive plugged in, else its latest snapshot), a drive, or
+   * An export (its newest drive plugged in, else its latest snapshot), a drive, or
    * `snapshot:<id prefix>`.
    */
   left: string;
@@ -1482,7 +1482,7 @@ export type DoctorRequest = {
   hash_audio?: boolean;
   /**
    * Also find the same recording in other files and encodings (a FLAC and an MP3 of it) by its
-   * sound: every track is fingerprinted (once: the store keeps the prints) and tracks of about
+   * sound: every track is fingerprinted (once: the vault keeps the prints) and tracks of about
    * the same length are compared. Decoding a library's audio the first time takes a while.
    */
   by_sound?: boolean;
@@ -1518,13 +1518,13 @@ export type DoctorSection =
 
 export type CheckRequest = {
   /**
-   * The drives going to the set (a library's name: its mounted clones, but archive and retired
+   * The drives going to the set (an export's name: its mounted clones, but archive and retired
    * ones); the first is the reference the others must match.
    */
   drives: string[];
   /**
    * Player models to check the drives against (`CDJ-2000NXS2`, `CDJ-3000X`...). Without any,
-   * each drive is checked against the models remembered for its library, if any.
+   * each drive is checked against the models remembered for its export, if any.
    */
   players?: string[];
   /**
@@ -1555,22 +1555,22 @@ export type AnalysisBenchRequest = {
 };
 
 export type HistoryArchiveRequest = {
-  /** Only this library (name or id). */
-  library?: string | null;
-  /** Only the library this drive is linked to (every library when it isn't linked). */
+  /** Only this export (name or id). */
+  export?: string | null;
+  /** Only the export this drive is linked to (every export when it isn't linked). */
   drive?: string | null;
 };
 
 export type PlayStatsRequest = {
   /**
-   * A library (its newest drive plugged in, else its latest snapshot), a drive, or
+   * An export (its newest drive plugged in, else its latest snapshot), a drive, or
    * `snapshot:<id prefix>`.
    */
   source: string;
   /**
    * Also report what was played since this snapshot (a label, `snapshot:<id prefix>` or an id
    * prefix), or since this date (`2026`, `2026-09` or `2026-09-30`: since the newest snapshot
-   * of the source's library from before it).
+   * of the source's export from before it).
    */
   since?: string | null;
   /** How many of the most played tracks to list (default 20). */
@@ -1580,13 +1580,13 @@ export type PlayStatsRequest = {
 export type SetPlayers = {
   /** Model names (`CDJ-3000X`, `cdj-2000nxs2`...); stored as the table spells them. */
   models: string[];
-  /** The library (name or id) they're for; without one, every library without models of its own. */
-  library?: string | null;
+  /** The export (name or id) they're for; without one, every export without models of its own. */
+  export?: string | null;
 };
 
 export type ClearPlayers = {
-  /** The library (name or id) whose models to forget; without one, the default. */
-  library?: string | null;
+  /** The export (name or id) whose models to forget; without one, the default. */
+  export?: string | null;
 };
 
 export type FormatRequest = {
@@ -1765,18 +1765,18 @@ export type ClientMetadataRequest = {
 
 export type ProfileRequest = {
   /**
-   * Drives to read. Default: the mounted rekordbox drives in the store's registry, so a drive
+   * Drives to read. Default: the mounted rekordbox drives in the vault's registry, so a drive
    * someone else plugged in doesn't count as the DJ's; every mounted rekordbox drive when the
    * registry is empty.
    */
   drives?: string[];
-  /** Leave the store out (its sets, archived history lists and libraries). */
-  no_store?: boolean;
+  /** Leave the vault out (its sets, archived history lists and exports). */
+  no_vault?: boolean;
   /**
-   * Only these store libraries (names or ids). Default: the libraries the named drives are
-   * linked to, or every library.
+   * Only these vault exports (names or ids). Default: the exports the named drives are
+   * linked to, or every export.
    */
-  libraries?: string[];
+  exports?: string[];
   /**
    * Only sets played from this day: `2026`, `2026-09` or `2026-09-30`. Without declared sets,
    * sessions first archived from it.
@@ -1792,8 +1792,8 @@ export type ProfileRequest = {
   no_analysis?: boolean;
   /**
    * Leave out rekordbox's collection on this computer (`master.db`). It's read only when no
-   * drive or library is named: then it's the collection the profile describes, as rekordbox
-   * shows it now, rather than the copies on drives and in the store.
+   * drive or export is named: then it's the collection the profile describes, as rekordbox
+   * shows it now, rather than the copies on drives and in the vault.
    */
   no_collection?: boolean;
 };
@@ -1927,14 +1927,14 @@ export type NewSet = {
   sessions?: string[];
   /**
    * A recording of the set: identified against `drive`'s library, its report kept in the
-   * store. Its tracklist beats the sessions'.
+   * vault. Its tracklist beats the sessions'.
    */
   recording?: string | null;
-  /** Or a report kept in the store already (`mix.reports.list`). */
+  /** Or a report kept in the vault already (`mix.reports.list`). */
   report?: string | null;
   /**
    * The drive whose library a recording is matched against (default: the only mounted
-   * rekordbox drive, or the newest drive of the one library plugged in).
+   * rekordbox drive, or the newest drive of the one export plugged in).
    */
   drive?: string | null;
 };
@@ -1984,7 +1984,7 @@ export type EditSet = {
   report?: string | null;
   /**
    * The drive inserted tracks are looked up on and a recording is matched against (default:
-   * the only mounted rekordbox drive, or the newest drive of the one library plugged in).
+   * the only mounted rekordbox drive, or the newest drive of the one export plugged in).
    */
   drive?: string | null;
   /** Positions to publish without naming the track. */
@@ -2012,7 +2012,7 @@ export type SetExport = {
   format: SetFormat;
   /**
    * For `m3u8`: the drive the tracks are on (default: the only mounted rekordbox drive, or the
-   * newest drive of the one library plugged in).
+   * newest drive of the one export plugged in).
    */
   drive?: string | null;
   /**
@@ -2060,16 +2060,16 @@ export type SetPlaylist = {
 
 export type SuggestSets = {
   /**
-   * Only this drive's sessions and those of its library in the store. Default: every mounted
-   * rekordbox drive's and the whole store's.
+   * Only this drive's sessions and those of its export in the vault. Default: every mounted
+   * rekordbox drive's and the whole vault's.
    */
   drive?: string | null;
 };
 
 export type SessionsRequest = {
   /**
-   * Only this drive's sessions and those of its library in the store. Default: every mounted
-   * rekordbox drive's and the whole store's.
+   * Only this drive's sessions and those of its export in the vault. Default: every mounted
+   * rekordbox drive's and the whole vault's.
    */
   drive?: string | null;
   /** Only the sessions in no set that weren't dismissed (`sessions.dismiss`). */
@@ -2088,7 +2088,7 @@ export type ImportSessionLog = {
   file: string;
   /**
    * The drive whose library the log's tracks are looked up in. Default: the only mounted
-   * rekordbox drive, or the newest drive of the one library plugged in (with none, the log is
+   * rekordbox drive, or the newest drive of the one export plugged in (with none, the log is
    * kept as it is).
    */
   drive?: string | null;
@@ -2097,7 +2097,7 @@ export type ImportSessionLog = {
 };
 
 export type IndexMixLibrary = {
-  /** Default: the only mounted rekordbox drive, or the newest drive of the one library plugged in. */
+  /** Default: the only mounted rekordbox drive, or the newest drive of the one export plugged in. */
   drive?: string | null;
 };
 
@@ -2122,7 +2122,7 @@ export type IdentifyMixRequest = {
    */
   extras?: boolean;
   /**
-   * Keep the report in the store's reports folder (`saved` is its id; see
+   * Keep the report in the vault's reports folder (`saved` is its id; see
    * [`mix_reports_list`]).
    */
   save?: boolean;
@@ -2204,7 +2204,7 @@ export type Reidentify = {
 };
 
 export type EjectDrives = {
-  /** Drives, or a library's name for its mounted clones (but archive and retired ones). */
+  /** Drives, or an export's name for its mounted clones (but archive and retired ones). */
   drives: string[];
 };
 
@@ -2270,7 +2270,7 @@ export type FileClass =
   /**
    * `PIONEER/extracted/**`: per-drive data rekordbox writes when it first sets a drive up
    * (`gcred.dat`, which looks like an account credential). Never copied between drives or into
-   * the store, never deleted.
+   * the vault, never deleted.
    */
   | "private"
   /**
@@ -2285,7 +2285,7 @@ export type FileClass =
 
 /** Where a file's expected content came from. */
 export type ReferenceKind =
-  /** A snapshot of exactly this library state. */
+  /** A snapshot of exactly this export state. */
   | "snapshot"
   /** The drive's hash cache. */
   | "cache"
@@ -2295,14 +2295,14 @@ export type ReferenceKind =
 /** Where a damaged or missing file can be rewritten from. */
 export type RepairSource =
   | {
-    from: "store";
+    from: "vault";
   }
   | {
     from: "drive";
     name: string;
     root: string;
   }
-  /** The copy of the store at a plugin's destination, from which it's fetched into the store. */
+  /** The copy of the vault at a plugin's destination, from which it's fetched into the vault. */
   | {
     from: "destination";
     plugin: string;
@@ -2367,13 +2367,13 @@ export type FirmwareRequest = {
 export type ProvisionRequest = {
   /** The new drive: a mounted volume, or (with `format`) a disk such as `disk4`. */
   target: string;
-  /** A drive to copy the library from [default: push the library's latest snapshot]. */
+  /** A drive to copy the export from [default: push the export's latest snapshot]. */
   like?: string | null;
   /**
-   * The library to push (without `like`) [default: the one library plugged in, else the only one
-   * in the store].
+   * The export to push (without `like`) [default: the one export plugged in, else the only one
+   * in the vault].
    */
-  library?: string | null;
+  export?: string | null;
   /** locallibrary name for the new drive. */
   name?: string | null;
   /** Erase and format it first. */
@@ -2401,13 +2401,13 @@ export type ProvisionRequest = {
 export type ProvisionApply = {
   /** The new drive: a mounted volume, or (with `format`) a disk such as `disk4`. */
   target: string;
-  /** A drive to copy the library from [default: push the library's latest snapshot]. */
+  /** A drive to copy the export from [default: push the export's latest snapshot]. */
   like?: string | null;
   /**
-   * The library to push (without `like`) [default: the one library plugged in, else the only one
-   * in the store].
+   * The export to push (without `like`) [default: the one export plugged in, else the only one
+   * in the vault].
    */
-  library?: string | null;
+  export?: string | null;
   /** locallibrary name for the new drive. */
   name?: string | null;
   /** Erase and format it first. */
@@ -2442,7 +2442,7 @@ export type RefreshRequest = {
    * `sync`).
    */
   skip?: StepKind[];
-  /** Then copy the drive onto the other mounted drives of its library, when it's the newest. */
+  /** Then copy the drive onto the other mounted drives of its export, when it's the newest. */
   sync?: boolean;
   /**
    * Plugins' operations to run on the drive after the steps that put it right, in this order,
@@ -2465,9 +2465,9 @@ export type StepKind =
   | "settings"
   /** Run plugins' operations (`locallibrary PLUGIN OPERATION`). */
   | "operations"
-  /** Save drives in the store (`pull`). */
+  /** Save drives in the vault (`pull`). */
   | "pull"
-  /** Copy the newest library onto the other drives (`sync`). */
+  /** Copy the newest export onto the other drives (`sync`). */
   | "sync"
   /** Check the drives for the players (`check`). */
   | "check"
@@ -2488,12 +2488,12 @@ export type OperationStep = {
 /** Getting drives ready for a set. */
 export type SetJobRequest = {
   /**
-   * The drives you're taking, or a library's name for its mounted clones [default: the mounted
-   * drives of one library, see [`drive_group`]].
+   * The drives you're taking, or an export's name for its mounted clones [default: the mounted
+   * drives of one export, see [`drive_group`]].
    */
   drives?: string[];
-  /** The library whose mounted drives to take, when `drives` is empty. */
-  library?: string | null;
+  /** The export whose mounted drives to take, when `drives` is empty. */
+  export?: string | null;
   /** Player models to check against [default: the ones remembered, see `players set`]. */
   players?: string[];
   /** Also decode the end of every audio file (slow). */
@@ -2570,7 +2570,7 @@ export type BeginSignIn = {
    */
   for?: string | null;
   /**
-   * An account the store keeps, or one signed out that plugins had access to, by subject, to
+   * An account the vault keeps, or one signed out that plugins had access to, by subject, to
    * sign in to again (asking for more scopes, say).
    */
   account?: string | null;
@@ -2624,7 +2624,7 @@ export type SignOut = {
   account: AccountId;
 };
 
-/** An account kept in a store: the account plugin that signed it in, and its subject there. */
+/** An account kept in a vault: the account plugin that signed it in, and its subject there. */
 export type AccountId = {
   plugin: string;
   subject: string;
@@ -2696,7 +2696,7 @@ export type ApplyAnalysis = {
   plugin?: string | null;
   /** Its analyzer, named with the plugin. */
   analyzer?: string | null;
-  /** The library or drive whose tracks to write to. */
+  /** The export or drive whose tracks to write to. */
   drive: string;
   /** What to write, which the analyzer must work out: `grid`, `phrases`, `waveform`. */
   parts: AnalysisPart[];
@@ -2725,7 +2725,7 @@ export type RunPluginCommand = {
 
 /** Where the user is, for a plugin's command or operation. */
 export type PluginContext = {
-  /** A library's name, or a drive's mount path, name or id prefix. An operation needs one. */
+  /** An export's name, or a drive's mount path, name or id prefix. An operation needs one. */
   drive?: string | null;
   /** The playlist they're on, as `playlists.tree` names it. */
   playlist?: string | null;
@@ -2736,9 +2736,9 @@ export type PluginContext = {
 };
 
 export type CopyTo = {
-  /** `<plugin>:<destination>`: one of a plugin's store destinations. */
+  /** `<plugin>:<destination>`: one of a plugin's vault destinations. */
   destination: string;
-  /** Copy over a copy that has snapshots the store doesn't, or that's another store's. */
+  /** Copy over a copy that has snapshots the vault doesn't, or that's another vault's. */
   force?: boolean;
   /** Say what would be copied, and copy nothing. */
   dry_run?: boolean;
@@ -2746,14 +2746,14 @@ export type CopyTo = {
 
 export type RestoreFrom = {
   destination: string;
-  /** Libraries to bring back, by name or id. Empty: all of them. */
-  libraries?: string[];
+  /** Exports to bring back, by name or id. Empty: all of them. */
+  exports?: string[];
   /** Say what would be fetched, and fetch nothing. */
   dry_run?: boolean;
 };
 
 export type VerifyFrom = {
-  /** Whose good copies the files the store and the drives lack are offered from. */
+  /** Whose good copies the files the vault and the drives lack are offered from. */
   destination: string;
   drive: string;
   /** Compare with this snapshot (id prefix) [default: the snapshot of the drive's state]. */
@@ -2763,7 +2763,7 @@ export type VerifyFrom = {
 };
 
 export type RepairFrom = {
-  /** Whose good copies are fetched into the store first. */
+  /** Whose good copies are fetched into the vault first. */
   destination: string;
   drive: string;
   /** The problems a [`drive_verify`] found (each is checked again before anything is written). */
@@ -2795,7 +2795,7 @@ export type RenderPluginPanel = {
   plugin: string;
   /** One of the plugin's panels (`plugins.describe`). */
   panel: string;
-  /** A library's name, or a drive's mount path, name or id prefix. */
+  /** An export's name, or a drive's mount path, name or id prefix. */
   drive: string;
   /** The track, by id. */
   track: number;
@@ -2806,7 +2806,7 @@ export type PlanPluginExport = {
   /** The exporter's format. */
   exporter: string;
   /**
-   * The library or drive to export, or (for a set's or a mix's exporter) whose tracks to give
+   * The export or drive to export, or (for a set's or a mix's exporter) whose tracks to give
    * it.
    */
   drive?: string;
@@ -2816,11 +2816,11 @@ export type PlanPluginExport = {
   history?: string[];
   /** A set's exporter's set: its id, title or day, or `last` (as `sets.get` takes it). */
   set?: string | null;
-  /** A mix's exporter's mix: the id of its report in the store (`mix.reports.list`). */
+  /** A mix's exporter's mix: the id of its report in the vault (`mix.reports.list`). */
   mix?: string | null;
   /**
    * The file, or folder, to write (absolute), on this computer: never on a drive or in the
-   * store.
+   * vault.
    */
   output: string;
   /** As the exporter's `options` schema says (`plugins.describe`). */
@@ -2833,7 +2833,7 @@ export type PlanPluginImport = {
   importer: string;
   /** The file to read (absolute), on this computer. */
   file: string;
-  /** The library or drive whose tracks it's about. */
+  /** The export or drive whose tracks it's about. */
   drive: string;
   /** As the importer's `options` schema says (`plugins.describe`). */
   options?: unknown;
@@ -2842,7 +2842,7 @@ export type PlanPluginImport = {
 export type AnalyzeWithPlugin = {
   plugin: string;
   analyzer: string;
-  /** The library or drive whose tracks to analyse. */
+  /** The export or drive whose tracks to analyse. */
   drive: string;
   /** Only these tracks, by id [default: every one]. */
   tracks?: number[] | null;
@@ -2852,7 +2852,7 @@ export type AnalyzeWithPlugin = {
 export type ApplyFields = {
   plugin: string;
   analyzer: string;
-  /** The library or drive whose tracks to write to. */
+  /** The export or drive whose tracks to write to. */
   drive: string;
   /** The roles to write, which the analyzer must have: `key`, `bpm` (what a track has of them). */
   fields: FieldRole[];
@@ -2940,7 +2940,7 @@ export type SetTimeout = {
 /** What to find, and for which tracks. */
 export type Provide = {
   kind: ProviderKind;
-  /** The library or drive whose tracks to find it for. */
+  /** The export or drive whose tracks to find it for. */
   drive: string;
   /** Which tracks [default: every one]. */
   tracks?: TrackSelector;
@@ -2963,7 +2963,7 @@ export type ProviderKind =
 /** The edits to make of what was found. */
 export type PlanProvided = {
   kind: ProviderKind;
-  /** The library or drive whose tracks they're for. */
+  /** The export or drive whose tracks they're for. */
   drive: string;
   /** The candidates chosen, each for its track, as they were found. */
   picks: Pick[];
@@ -3147,14 +3147,14 @@ export type WatchStopped = {
   stopped: boolean;
 };
 
-/** One drive's standing relative to its library's latest snapshot. */
+/** One drive's standing relative to its export's latest snapshot. */
 export type DriveStatus = {
   drive: DeviceInfo;
-  library: string | null;
+  export: string | null;
   /**
-   * The library head (left) vs. the drive (right): `identical`, `left_newer` (the drive is
+   * The export head (left) vs. the drive (right): `identical`, `left_newer` (the drive is
    * behind: push), `right_newer` (the drive has newer changes: pull them), `diverged`... `None`
-   * if not linked to a library.
+   * if not linked to an export.
    */
   relation: Relation | null;
   head: SnapshotInfo | null;
@@ -3174,7 +3174,7 @@ export type DeviceInfo = {
   volume_name: string;
   id: string | null;
   name: string | null;
-  library_id: string | null;
+  export_id: string | null;
   /** Either database below. */
   has_export: boolean;
   /** `export.pdb` present (the Device Library every player reads, except the newest). */
@@ -3232,8 +3232,8 @@ export type PendingOp = {
   op: LineageOp;
   started: string;
   description: string;
-  /** The backup it made before changing anything: putting it back takes it back. */
-  backup?: string | null;
+  /** The undo copy it made before changing anything: putting it back takes it back. */
+  undo_copy?: string | null;
   /**
    * The player name and colour the drive had before a sync, push or pack replaced its
    * `exportLibrary.db`, put back once it's done (see [`crate::player::stash`]).
@@ -3249,7 +3249,7 @@ export type LineageOp =
   | "convert"
   /** Playlists, tracks or cues edited in place (see [`crate::edit`]). */
   | "edit"
-  /** A subset of another drive's library written to this one (see [`crate::pack`]). */
+  /** A subset of another drive's export written to this one (see [`crate::pack`]). */
   | "pack"
   /** rekordbox's collection written to this drive (see [`crate::collection_export`]). */
   | "export"
@@ -3283,7 +3283,7 @@ export type LineageEntry = {
 /**
  * Differences between a drive's two databases. rekordbox exports the same collection to both,
  * but they can drift apart (rekordbox applies some edits to only one of them), and then players
- * that read OneLibrary (CDJ-3000X, OPUS-QUAD...) show a different library from the others.
+ * that read OneLibrary (CDJ-3000X, OPUS-QUAD...) show a different export from the others.
  */
 export type LibraryDrift = {
   /** Tracks only `export.pdb` lists: OneLibrary players don't see them. */
@@ -3350,7 +3350,7 @@ export type Relation =
   | "identical"
   /** Same library, but both sides changed independently. */
   | "diverged"
-  /** Different libraries (little overlap): merge rather than sync. */
+  /** Different exports (little overlap): merge rather than sync. */
   | "unrelated"
   /** Same library, no way to tell which is newer. */
   | "undetermined";
@@ -3359,7 +3359,7 @@ export type Relation =
 export type SnapshotInfo = {
   id: Hash;
   short_id: string;
-  library_id: string;
+  export_id: string;
   parents: Hash[];
   created: string;
   message: string | null;
@@ -3369,12 +3369,12 @@ export type SnapshotInfo = {
   files: number;
   bytes: number;
   /**
-   * Its labels (see [`Store::add_label`]). Empty from [`Snapshot::info`]; the store's
+   * Its labels (see [`Vault::add_label`]). Empty from [`Snapshot::info`]; the vault's
    * listings fill them in.
    */
   labels?: string[];
   /**
-   * Off the line back from the library's latest: saved beside it (a drive back from a set, see
+   * Off the line back from the export's latest: saved beside it (a drive back from a set, see
    * [`crate::sync::pull_beside`]). False from [`Snapshot::info`]; [`crate::api::history`]
    * fills it in.
    */
@@ -3386,13 +3386,13 @@ export type SnapshotSource = {
   drive_name: string;
 };
 
-/** A drive [`list_drives`] lists, with the name of the library it's a clone of. */
+/** A drive [`list_drives`] lists, with the name of the export it's a clone of. */
 export type ListedDrive = {
   root: string;
   volume_name: string;
   id: string | null;
   name: string | null;
-  library_id: string | null;
+  export_id: string | null;
   /** Either database below. */
   has_export: boolean;
   /** `export.pdb` present (the Device Library every player reads, except the newest). */
@@ -3415,8 +3415,8 @@ export type ListedDrive = {
   drift: LibraryDrift | null;
   /** rekordbox's automatic playlist sync to this drive, per database. */
   rekordbox_sync: RekordboxSync[];
-  /** The store's name for the library `library_id` is, when the store has it. */
-  library: string | null;
+  /** The vault's name for the export `export_id` is, when the vault has it. */
+  export: string | null;
 };
 
 /** What adopting a drive would do: give it an identity (`.locallibrary/state.json`), or a name. */
@@ -3457,7 +3457,7 @@ export type PlanFields = {
   /** The drives (and files on this computer) it reads or writes, its clones included. */
   drives: Touched[];
   /**
-   * The library's other mounted clones, which applying copies the drive it writes onto, but
+   * The export's other mounted clones, which applying copies the drive it writes onto, but
    * those `left_alone`.
    */
   clones?: CloneTarget[];
@@ -3481,7 +3481,7 @@ export type Touched = {
 };
 
 /**
- * A mounted clone of the library a plan writes, which applying the plan copies the drive it wrote
+ * A mounted clone of the export a plan writes, which applying the plan copies the drive it wrote
  * onto unless it's left alone (see `Planned::reaching_clones`).
  */
 export type CloneTarget = {
@@ -4013,13 +4013,13 @@ export type HarmonicMatch = {
 /** What can be undone: every change kept, newest first, each by the id `undo` takes. */
 export type UndoList = {
   changes: KeptChange[];
-  /** Embeds left out, as they (or the store) can't be read. */
+  /** Embeds left out, as they (or the vault) can't be read. */
   warnings?: string[];
 };
 
 /** A change kept so `undo` can take it back. */
 export type KeptChange =
-  /** A change to a drive, with its backup kept on the drive. */
+  /** A change to a drive, with its undo copy kept on the drive. */
   | {
     kind: "drive";
     drive: string;
@@ -4029,22 +4029,22 @@ export type KeptChange =
     reason: string;
     files: string[];
     /**
-     * Its place among the drive's backups, counting up (0: made by a version that didn't number
+     * Its place among the drive's undo copies, counting up (0: made by a version that didn't number
      * them).
      */
     seq: number;
     /** How many of `files` are audio (removed tracks' files, which may be their only copy). */
     audio: number;
     /**
-     * When an undo took it: the backup that undo put back. Putting this one back redoes what the
+     * When an undo took it: the undo copy that undo put back. Putting this one back redoes what the
      * undo took back; `undo` passes it by.
      */
     undoes?: string | null;
-    /** Each of `files` as it was backed up, by content. */
+    /** Each of `files` as the undo copy holds it, by content. */
     hashes?: { [key: string]: Hash };
     /**
      * What its change left in each file putting it back replaces or removes, by content (`null`:
-     * absent). Missing when the change didn't finish, or an earlier version made the backup.
+     * absent). Missing when the change didn't finish, or an earlier version made the undo copy.
      */
     after?: { [key: string]: Hash | null } | null;
     /**
@@ -4054,17 +4054,17 @@ export type KeptChange =
      */
     added?: string[];
     /**
-     * Other files its change wrote that weren't there, under names older backups hold (an image
+     * Other files its change wrote that weren't there, under names older undo copies hold (an image
      * where a removed track's was), by content. Putting it back leaves them; they say that what's
      * there is locallibrary's own.
      */
     wrote?: { [key: string]: Hash };
     /**
      * Files its change deleted that it doesn't hold, as rekordbox's next export puts them back
-     * (see [`crate::edit::Edit::DeleteUnbacked`]): putting it back leaves their tracks without
+     * (see [`crate::edit::Edit::DeleteWithoutUndoCopy`]): putting it back leaves their tracks without
      * them until then.
      */
-    unbacked?: string[];
+    without_undo_copy?: string[];
     /** Recorded edits putting it back takes off the journal. */
     journal: number;
     /** It's the one `undo` takes back. */
@@ -4072,16 +4072,16 @@ export type KeptChange =
   }
   /**
    * Art embedded in audio files on this computer, with the files as they were kept in the
-   * store.
+   * vault.
    */
-  | (EmbedBackup & {
+  | (EmbedUndoCopy & {
     kind: "art";
   });
 
 export type EmbeddedFile = {
   /** The audio file. */
   path: string;
-  /** Its copy as it was, in the backup's folder. */
+  /** Its copy as it was, in the undo copy's folder. */
   saved: string;
   /** Its modification time before (put back with it). */
   mtime_before: number;
@@ -4097,10 +4097,10 @@ export type EmbeddedFile = {
 };
 
 /**
- * Copies of the audio files one embed rewrote, as they were, kept in the store
- * (`embed-backups/<id>/`) so [`restore_embedded`] can put them back.
+ * Copies of the audio files one embed rewrote, as they were, kept in the vault
+ * (`embed-undo-copies/<id>/`) so [`restore_embedded`] can put them back.
  */
-export type EmbedBackup = {
+export type EmbedUndoCopy = {
   id: string;
   created: string;
   /** The image that went in. */
@@ -4108,55 +4108,55 @@ export type EmbedBackup = {
   files: EmbeddedFile[];
 };
 
-/** What putting a backup back would change. */
+/** What putting an undo copy back would change. */
 export type UndoPlan = {
   drive: string;
   root: string;
-  backup: BackupInfo;
+  undo_copy: UndoCopyInfo;
   /** Going back to before a change: the drive's changes since it, newest first, taken back too. */
-  later: BackupInfo[];
+  later: UndoCopyInfo[];
   /** The files that change. */
   files: FileChange[];
   /** How the playlists and tracks change, from the drive as it is to the drive put back. */
   diff: PlaylistDiff;
-  /** History lists on the drive that the backup doesn't have: putting it back drops them. */
+  /** History lists on the drive that the undo copy doesn't have: putting it back drops them. */
   history_lists: string[];
   /** Recorded edits taken off the journal: `edits replay` won't make them again. */
   journal: JournalEntry[];
   /**
-   * Tracks that come back without the audio their change left out of its backup, which
+   * Tracks that come back without the audio their change left out of its undo copy, which
    * rekordbox's next export puts back.
    */
-  unbacked_audio: string[];
+  audio_without_undo_copy: string[];
   /**
-   * Tracks the backup lists whose audio is neither on the drive nor in the backup: putting it
+   * Tracks the undo copy lists whose audio is neither on the drive nor in the undo copy: putting it
    * back is refused unless forced.
    */
   missing_audio: string[];
 };
 
-export type BackupInfo = {
+export type UndoCopyInfo = {
   id: string;
   created: string;
   reason: string;
   files: string[];
   /**
-   * Its place among the drive's backups, counting up (0: made by a version that didn't number
+   * Its place among the drive's undo copies, counting up (0: made by a version that didn't number
    * them).
    */
   seq: number;
   /** How many of `files` are audio (removed tracks' files, which may be their only copy). */
   audio: number;
   /**
-   * When an undo took it: the backup that undo put back. Putting this one back redoes what the
+   * When an undo took it: the undo copy that undo put back. Putting this one back redoes what the
    * undo took back; `undo` passes it by.
    */
   undoes?: string | null;
-  /** Each of `files` as it was backed up, by content. */
+  /** Each of `files` as the undo copy holds it, by content. */
   hashes?: { [key: string]: Hash };
   /**
    * What its change left in each file putting it back replaces or removes, by content (`null`:
-   * absent). Missing when the change didn't finish, or an earlier version made the backup.
+   * absent). Missing when the change didn't finish, or an earlier version made the undo copy.
    */
   after?: { [key: string]: Hash | null } | null;
   /**
@@ -4166,17 +4166,17 @@ export type BackupInfo = {
    */
   added?: string[];
   /**
-   * Other files its change wrote that weren't there, under names older backups hold (an image
+   * Other files its change wrote that weren't there, under names older undo copies hold (an image
    * where a removed track's was), by content. Putting it back leaves them; they say that what's
    * there is locallibrary's own.
    */
   wrote?: { [key: string]: Hash };
   /**
    * Files its change deleted that it doesn't hold, as rekordbox's next export puts them back
-   * (see [`crate::edit::Edit::DeleteUnbacked`]): putting it back leaves their tracks without
+   * (see [`crate::edit::Edit::DeleteWithoutUndoCopy`]): putting it back leaves their tracks without
    * them until then.
    */
-  unbacked?: string[];
+  without_undo_copy?: string[];
 };
 
 /** A file undoing changes. */
@@ -4250,8 +4250,8 @@ export type JournalEntry = {
   edits: EditOutput[];
   /** What the edits did, as described when they were applied. */
   changes: string[];
-  /** The backup made before them, which `restore` undoes them with. */
-  backup?: string | null;
+  /** The undo copy made before them, which `restore` undoes them with. */
+  undo_copy?: string | null;
 };
 
 /** A playlist entry both sides have, in a different place. */
@@ -4288,7 +4288,7 @@ export type Suggestion =
 export type SideSummary = {
   label: string;
   id: string | null;
-  library_id: string | null;
+  export_id: string | null;
   fingerprint: Hash | null;
   tracks: number;
   playlists: number;
@@ -4334,7 +4334,7 @@ export type SyncPreview = {
   plan: SyncPlan | null;
   /**
    * The drives diverged, but the target's changes are all player-made (it came back from a
-   * set): it is saved in the store before being overwritten (see [`crate::after_set`]).
+   * set): it is saved in the vault before being overwritten (see [`crate::after_set`]).
    */
   after_set?: AfterSet | null;
 };
@@ -4455,34 +4455,34 @@ export type TargetError = {
   message: string;
 };
 
-/** What saving a drive in the store (`pull`) would do. */
+/** What saving a drive in the vault (`pull`) would do. */
 export type PullPlan = {
   drive: string;
   root: string;
-  /** The library it's saved into. */
-  library: string;
-  /** The store has no such library yet (or no store at all): pulling starts it. */
-  new_library: boolean;
+  /** The export it's saved into. */
+  export: string;
+  /** The vault has no such export yet (or no vault at all): pulling starts it. */
+  new_export: boolean;
   /**
-   * The library's latest snapshot (left) against the drive (right): `right_newer` means the
-   * drive holds changes the store lacks, `identical` that it's saved already. `None` when the
-   * library has no snapshot yet.
+   * The export's latest snapshot (left) against the drive (right): `right_newer` means the
+   * drive holds changes the vault lacks, `identical` that it's saved already. `None` when the
+   * export has no snapshot yet.
    */
   relation: Relation | null;
-  /** The library's latest snapshot. */
+  /** The export's latest snapshot. */
   head: SnapshotInfo | null;
 };
 
 export type PullReport = {
-  library: string;
-  library_id: string;
+  export: string;
+  export_id: string;
   snapshot: SnapshotInfo | null;
   up_to_date: boolean;
   imported_files: number;
   imported_bytes: number;
   /**
    * Of the new files, those made from rekordbox's collection's copy of the file, copy-on-write
-   * where the volume can (with [`crate::store::prefs::StorePrefs::copy_on_write`] on); the rest
+   * where the volume can (with [`crate::vault::prefs::VaultPrefs::copy_on_write`] on); the rest
    * were copied from the drive.
    */
   from_collection: number;
@@ -4570,7 +4570,7 @@ export type MergeReport = {
   /** New tracks given My Tags (in either database). */
   tagged_tracks: number;
   copied_bytes: number;
-  backup: string | null;
+  undo_copy: string | null;
   fingerprint: Hash | null;
 };
 
@@ -4600,7 +4600,7 @@ export type ConvertPlan = {
    * adding).
    */
   tagged_tracks: number;
-  /** Space needed: the new database, copied artwork, and the backup of the database files. */
+  /** Space needed: the new database, copied artwork, and the undo copy of the database files. */
   needed_bytes: number;
   free_space: number | null;
   fits: boolean;
@@ -4617,29 +4617,29 @@ export type ConvertReport = {
   tagged_tracks: number;
   /** OneLibrary cue rows made from analysis files. */
   cues: number;
-  backup: string | null;
+  undo_copy: string | null;
   fingerprint: Hash | null;
 };
 
-export type StoreInfo = {
+export type VaultInfo = {
   root: string;
-  stats: StoreStats;
+  stats: VaultStats;
   /** Size of the copies `art embed` keeps of the files it rewrote, for `art unembed`. */
-  embed_backup_bytes: number;
-  libraries: LibraryRecord[];
-  /** When this store is a copy of another (`store copy`): when it was made. */
+  embed_undo_copy_bytes: number;
+  exports: ExportRecord[];
+  /** When this vault is a copy of another (`vault copy`): when it was made. */
   copy_of?: CopyRecord | null;
 };
 
-export type StoreStats = {
-  libraries: number;
+export type VaultStats = {
+  exports: number;
   snapshots: number;
   objects: number;
   object_bytes: number;
   drives: number;
 };
 
-export type LibraryRecord = {
+export type ExportRecord = {
   id: string;
   name: string;
   head: Hash | null;
@@ -4647,25 +4647,25 @@ export type LibraryRecord = {
   updated: string;
 };
 
-/** A copy of a store: kept in the copy as `copy.json`, and in the store's `copies.json`. */
+/** A copy of a vault: kept in the copy as `copy.json`, and in the vault's `copies.json`. */
 export type CopyRecord = {
   path: string;
-  /** The store copied: its id, and where it was. */
-  store: string;
+  /** The vault copied: its id, and where it was. */
+  vault: string;
   from: string;
   /** When the latest copy started. */
   started: string;
   /** When the latest copy finished; `None` while one runs, or after one was stopped. */
   finished: string | null;
-  /** When a copy last finished with every snapshot: the copy holds the store as it was then. */
+  /** When a copy last finished with every snapshot: the copy holds the vault as it was then. */
   last_complete: string | null;
   snapshots: number;
   objects: number;
   bytes: number;
   problems?: string[];
   /**
-   * A hash of what the copy held besides stored files (snapshots, libraries, labels, the
-   * store's other records) when the latest copy finished: one that changed since was written
+   * A hash of what the copy held besides stored files (snapshots, exports, labels, the
+   * vault's other records) when the latest copy finished: one that changed since was written
    * to.
    */
   contents?: Hash | null;
@@ -4687,7 +4687,7 @@ export type VerifyReport = {
 };
 
 export type PruneReport = {
-  libraries: LibraryPrune[];
+  exports: ExportPrune[];
   removed_snapshots: number;
   /**
    * Stored files removed: no snapshot left uses them. With `dry_run`, the ones that would
@@ -4699,8 +4699,8 @@ export type PruneReport = {
   warnings: string[];
 };
 
-export type LibraryPrune = {
-  library: string;
+export type ExportPrune = {
+  export: string;
   /** Newest first. */
   kept: KeptSnapshot[];
   /** Newest first. */
@@ -4719,7 +4719,7 @@ export type KeptSnapshot = {
 /** Why a snapshot stays. */
 export type KeepReason =
   | ("label" | "last" | "daily" | "weekly")
-  /** The library's latest. */
+  /** The export's latest. */
   | "latest"
   /** A drive was last seen holding it. */
   | "drive"
@@ -4743,43 +4743,43 @@ export type CopyReport = {
   /** With `mirror`: what was removed from the copy. */
   removed_snapshots: number;
   removed_objects: number;
-  /** Snapshots left out because their files are damaged or missing in the store. */
+  /** Snapshots left out because their files are damaged or missing in the vault. */
   problems: string[];
   /** Whether the copy now holds every snapshot. */
   complete: boolean;
   dry_run: boolean;
 };
 
-/** A copy the store made, and how it stands now. */
+/** A copy the vault made, and how it stands now. */
 export type CopyStatus = {
   path: string;
-  /** The store copied: its id, and where it was. */
-  store: string;
+  /** The vault copied: its id, and where it was. */
+  vault: string;
   from: string;
   /** When the latest copy started. */
   started: string;
   /** When the latest copy finished; `None` while one runs, or after one was stopped. */
   finished: string | null;
-  /** When a copy last finished with every snapshot: the copy holds the store as it was then. */
+  /** When a copy last finished with every snapshot: the copy holds the vault as it was then. */
   last_complete: string | null;
   snapshots: number;
   objects: number;
   bytes: number;
   problems?: string[];
   /**
-   * A hash of what the copy held besides stored files (snapshots, libraries, labels, the
-   * store's other records) when the latest copy finished: one that changed since was written
+   * A hash of what the copy held besides stored files (snapshots, exports, labels, the
+   * vault's other records) when the latest copy finished: one that changed since was written
    * to.
    */
   contents?: Hash | null;
   /** Whether the copy is there now (its disk mounted, its share reachable). */
   available: boolean;
-  /** Whether it holds every library's latest snapshot, when available. */
+  /** Whether it holds every export's latest snapshot, when available. */
   up_to_date: boolean | null;
 };
 
 /**
- * A name given to a snapshot (`pull --label "before NYE"`). Labels are unique in a store (any
+ * A name given to a snapshot (`pull --label "before NYE"`). Labels are unique in a vault (any
  * case), stand in for the snapshot's id wherever one is asked for, and keep the snapshot from
  * being pruned or collected.
  */
@@ -4789,8 +4789,8 @@ export type SnapshotLabel = {
   created: string;
 };
 
-/** A library in the store, for listings. */
-export type LibraryListing = {
+/** An export in the vault, for listings. */
+export type ExportListing = {
   id: string;
   name: string;
   created: string;
@@ -4812,42 +4812,42 @@ export type ServeReport = {
 
 export type FetchReport = {
   /**
-   * Where it was fetched from: the other computer's key, shortened, or a plugin's store
+   * Where it was fetched from: the other computer's key, shortened, or a plugin's vault
    * destination (`<plugin>:<destination>`).
    */
   peer: string;
-  libraries: FetchedLibrary[];
+  exports: FetchedExport[];
   snapshots: number;
-  /** Stored files copied, and the store had already. */
+  /** Stored files copied, and the vault had already. */
   files: number;
   bytes: number;
   present: number;
   dry_run: boolean;
 };
 
-export type FetchedLibrary = {
-  /** Its name in this store. */
+export type FetchedExport = {
+  /** Its name in this vault. */
   name: string;
   /** Its name on the other computer, when that was taken here. */
   was?: string | null;
   id: string;
   /** The other computer's latest snapshot. */
   head: Hash | null;
-  outcome: LibraryOutcome;
+  outcome: ExportOutcome;
 };
 
-export type LibraryOutcome =
-  /** This store didn't have it. */
+export type ExportOutcome =
+  /** This vault didn't have it. */
   | "added"
   /** It moved to the other computer's newer latest snapshot. */
   | "updated"
-  /** This store was as new, or newer. */
+  /** This vault was as new, or newer. */
   | "up_to_date"
-  /** Both changed: this store keeps its latest, and has the other's beside it. */
+  /** Both changed: this vault keeps its latest, and has the other's beside it. */
   | "diverged"
   /**
    * The other computer's latest snapshot couldn't be had (removed there during the fetch, or
-   * missing from its store): the library is left as it was.
+   * missing from its vault): the export is left as it was.
    */
   | "unavailable";
 
@@ -4864,8 +4864,8 @@ export type EditPlan = {
   history_removed: number;
   /** Files to delete (removed tracks' audio, analysis and artwork), as drive keys. */
   files: string[];
-  /** Those of `files` the backup leaves out (see [`Edit::DeleteUnbacked`]). */
-  unbacked?: string[];
+  /** Those of `files` the undo copy leaves out (see [`Edit::DeleteWithoutUndoCopy`]). */
+  without_undo_copy?: string[];
   bytes: number;
   /** `export.pdb` and/or `exportLibrary.db`. */
   databases: string[];
@@ -4901,7 +4901,7 @@ export type EditReport = {
   databases: string[];
   files_deleted: number;
   freed_bytes: number;
-  backup: string | null;
+  undo_copy: string | null;
   fingerprint: Hash | null;
   warnings: string[];
 };
@@ -4929,8 +4929,8 @@ export type SmartPlaylist = {
   sort?: string | null;
   limit?: number | null;
   /**
-   * The libraries it's limited to, by a library's id or one of its drives' (any clone of that
-   * drive's library takes it, as clones are kept identical); every drive when empty.
+   * The exports it's limited to, by an export's id or one of its drives' (any clone of that
+   * drive's export takes it, as clones are kept identical); every drive when empty.
    */
   drives?: string[];
 };
@@ -4949,7 +4949,7 @@ export type RelocatePlan = {
   not_found: TrackRef[];
   /** Audio copied onto the drive. */
   copy_bytes: number;
-  /** Space needed for that, the backup and the new databases. */
+  /** Space needed for that, the undo copy and the new databases. */
   needed_bytes: number;
   free_space: number | null;
   fits: boolean;
@@ -4987,7 +4987,7 @@ export type UpgradePlan = {
   /** Lossy files deleted (with `remove_old`), as keys. */
   removed: string[];
   copy_bytes: number;
-  /** Space for the copies, the backup and the new databases. */
+  /** Space for the copies, the undo copy and the new databases. */
   needed_bytes: number;
   free_space: number | null;
   fits: boolean;
@@ -5030,8 +5030,8 @@ export type PackPlan = {
   delete_bytes: number;
   unchanged: number;
   /** The target holds a library that isn't an earlier pack of this source. */
-  replaces_library: boolean;
-  /** What the target holds that only it has: saved in the store before packing. */
+  replaces_export: boolean;
+  /** What the target holds that only it has: saved in the vault before packing. */
   unsaved: Unsaved | null;
   /** Tracks the players can't play, packed as copies they can. */
   transcodes: PackTranscode[];
@@ -5043,7 +5043,7 @@ export type PackPlan = {
   unplayable: PackUnplayable[];
   /**
    * Space the pack needs on the target: the files it copies, the copies it makes, its new
-   * databases and the backup of what it replaces.
+   * databases and the undo copy of what it replaces.
    */
   needed_bytes: number;
   free_space: number | null;
@@ -5059,7 +5059,7 @@ export type FileCopy = {
 
 /**
  * What the target holds that packing would replace and that nothing else keeps: it is saved in
- * the store first, as `sync` saves a drive back from a set before overwriting it.
+ * the vault first, as `sync` saves a drive back from a set before overwriting it.
  */
 export type Unsaved = {
   /** History lists players recorded that the packed library won't have. */
@@ -5094,7 +5094,7 @@ export type PackTranscode = {
 };
 
 /**
- * One change to a drive's library. Playlists are given as paths (`Folder/Name`) or unique
+ * One change to a drive's export. Playlists are given as paths (`Folder/Name`) or unique
  * names; positions in a playlist count from 1.
  */
 export type EditOutput =
@@ -5125,7 +5125,7 @@ export type EditOutput =
   /**
    * Delete a playlist, or a folder with everything in it. Tracks stay in the library unless
    * `with_tracks`: then tracks no playlist outside it (and no history list) uses go too, with
-   * their files, as when removing a guest's crate after a back-to-back set.
+   * their files, as when removing a guest's playlist after a back-to-back set.
    */
   | {
     op: "delete_playlist";
@@ -5228,13 +5228,13 @@ export type EditOutput =
     keep_files: boolean;
   }
   /**
-   * Delete tracks as `delete_tracks` does, leaving their files out of the backup: for tracks
+   * Delete tracks as `delete_tracks` does, leaving their files out of the undo copy: for tracks
    * rekordbox's next export puts back, whose copies would only fill the drive. Undoing brings
    * the tracks back without their files, until that export. Only a plugin with the
    * `library:delete-without-undo-copy` capability can ask for it: `edit.plan` refuses it.
    */
   | {
-    op: "delete_unbacked";
+    op: "delete_without_undo_copy";
     tracks: TrackSelector;
   }
   /**
@@ -5331,15 +5331,15 @@ export type PackReport = {
   deleted: number;
   deleted_bytes: number;
   fingerprint: Hash | null;
-  /** The target's state, saved in the store before packing (see [`PackPlan::unsaved`]). */
+  /** The target's state, saved in the vault before packing (see [`PackPlan::unsaved`]). */
   saved: SnapshotInfo | null;
   /**
-   * The backup of what the pack replaced: `locallibrary undo` puts its databases, analysis and
+   * The undo copy of what the pack replaced: `locallibrary undo` puts its databases, analysis and
    * artwork back. Tracks the pack removed have no audio in it (their audio is on the source),
    * so taking back a pack that removed tracks needs `--force` (and leaves them without audio)
    * or packing again with the old selection.
    */
-  backup: string | null;
+  undo_copy: string | null;
 };
 
 /** A drive's My Tags, from both databases. */
@@ -5396,7 +5396,7 @@ export type TagReport = {
   /** The databases written. */
   databases: Source[];
   tracks_changed: number;
-  backup: string | null;
+  undo_copy: string | null;
   fingerprint: Hash | null;
 };
 
@@ -5432,7 +5432,7 @@ export type CuePlan = {
   root: string;
   /** Tracks whose cues change. */
   tracks: TrackCueChange[];
-  /** Space needed for the backup and the rewritten files. */
+  /** Space needed for the undo copy and the rewritten files. */
   needed_bytes: number;
   free_space: number | null;
   fits: boolean;
@@ -5455,7 +5455,7 @@ export type CueReport = {
   collection?: CollectionWrite | null;
   files_written: string[];
   onelibrary: CueRowChanges | null;
-  backup: string | null;
+  undo_copy: string | null;
   fingerprint: Hash | null;
 };
 
@@ -5511,10 +5511,10 @@ export type PlaylistRestorePreview = {
 export type RestoreSource = {
   kind: "snapshot";
   snapshot: SnapshotInfo;
-  library: string | null;
+  export: string | null;
 } | {
-  kind: "backup";
-  backup: BackupInfo;
+  kind: "undo_copy";
+  undo_copy: UndoCopyInfo;
 };
 
 /** An entry the source has whose track isn't on the drive any more. */
@@ -5713,7 +5713,7 @@ export type BaseChange = {
 };
 
 /**
- * What [`export`] writes and [`merge`] reads. Each section is as the store keeps it, with empty
+ * What [`export`] writes and [`merge`] reads. Each section is as the vault keeps it, with empty
  * maps and lists left out.
  */
 export type SettingsExport = {
@@ -5721,7 +5721,7 @@ export type SettingsExport = {
   version: number;
   /** The My Settings profile: `base`, and per-drive `drives` overrides by drive id. */
   my_settings: { [key: string]: unknown };
-  /** The player models `check` uses: `default`, and `libraries`' own by library id. */
+  /** The player models `check` uses: `default`, and `exports`' own by export id. */
   players: { [key: string]: unknown };
   /**
    * The profile's preferences: its sections, precision, pinned and hidden tracks, hidden
@@ -5736,10 +5736,10 @@ export type SettingsExport = {
   /** What's set for identifying mixes ([`MixPrefs`]): the largest fingerprint index kept. */
   mix: { [key: string]: unknown };
   /**
-   * What's set for the store ([`StorePrefs`]): whether a pull makes copy-on-write copies of
+   * What's set for the vault ([`VaultPrefs`]): whether a pull makes copy-on-write copies of
    * rekordbox's collection.
    */
-  store: { [key: string]: unknown };
+  vault: { [key: string]: unknown };
   /**
    * The host's settings for plugins: which analyzer each field role is read from, when a
    * provider's candidate is picked, and whether each check runs.
@@ -5830,7 +5830,7 @@ export type ArtworkReport = {
   tracks_updated: number;
   artwork_rows_added: number;
   files_written: string[];
-  backup: string | null;
+  undo_copy: string | null;
   fingerprint: Hash | null;
 };
 
@@ -5840,8 +5840,8 @@ export type EmbedPlan = {
   files: EmbedTarget[];
   /** Files left alone, and why (on a rekordbox export, missing...). */
   skipped: Skip[];
-  /** Kept in the store before they're rewritten, so `art unembed` can put them back. */
-  backup_bytes: number;
+  /** Kept in the vault before they're rewritten, so `art unembed` can put them back. */
+  undo_copy_bytes: number;
 };
 
 /** A file art would be embedded in. */
@@ -5859,14 +5859,14 @@ export type EmbedReport = {
   embedded: string[];
   failed: Failure[];
   /** The copies of the files as they were (see [`restore_embedded`]). */
-  backup: string | null;
+  undo_copy: string | null;
 };
 
 export type Failure = [path: string, error: string];
 
 /** What taking embedded art back out would do. */
 export type UnembedPlan = {
-  backup: EmbedBackup;
+  undo_copy: EmbedUndoCopy;
   /** Files put back as they were. */
   restored: string[];
   /** Files changed since the art went in (or gone): left as they are. */
@@ -5875,7 +5875,7 @@ export type UnembedPlan = {
 
 /** What taking embedded art back out did. */
 export type UnembedReport = {
-  backup: string;
+  undo_copy: string;
   restored: string[];
   /** Files changed since (or gone), left as they are. */
   skipped: Skip[];
@@ -6193,7 +6193,7 @@ export type Verdict =
   | "unknown";
 
 /**
- * What a check found on one of the drives. Its `check` is `export`, `same_library`, `databases`,
+ * What a check found on one of the drives. Its `check` is `export`, `same_export`, `databases`,
  * `files`, `audio`, `loudness`, `large_files`, `interrupted`, `history`, `file_system`, `players`
  * or `formats`, or a plugin's `<plugin>.<check>`; what was found fine is `info`.
  */
@@ -6278,12 +6278,12 @@ export type HostAction =
     name: "command";
     params: CommandAction;
   }
-  /** Save a drive in the store as a snapshot (`locallibrary pull`). */
+  /** Save a drive in the vault as a snapshot (`locallibrary pull`). */
   | {
     name: "pull";
     params: DriveAction;
   }
-  /** Sync a drive's library's drives plugged in from the newest of them (`locallibrary sync`). */
+  /** Sync a drive's export's drives plugged in from the newest of them (`locallibrary sync`). */
   | {
     name: "sync";
     params: DriveAction;
@@ -6303,7 +6303,7 @@ export type FetchAction = {
 };
 
 /**
- * `export`'s params: what its exporter writes out (a drive's library, a set or a mix, as
+ * `export`'s params: what its exporter writes out (a drive's export, a set or a mix, as
  * `export/write`'s source names them) and its options. Where to is the user's to pick.
  */
 export type ExportAction = {
@@ -6349,7 +6349,7 @@ export type OrphanPlan = {
   files: OrphanFile[];
   /** Total size of `files`. */
   bytes: number;
-  /** Space needed for the backup of the database and the deleted files. */
+  /** Space needed for the undo copy of the database and the deleted files. */
   needed_bytes: number;
   free_space: number | null;
   fits: boolean;
@@ -6359,7 +6359,7 @@ export type OrphanPlan = {
 export type OrphanCleanReport = {
   files_deleted: number;
   freed_bytes: number;
-  backup: string | null;
+  undo_copy: string | null;
   fingerprint: Hash | null;
 };
 
@@ -6386,16 +6386,16 @@ export type DrivePlayers = {
   models: string[];
   from: PlayersFrom;
   /** The library they're remembered for (with `from: library`). */
-  library?: string | null;
+  export?: string | null;
 };
 
 /** Where a drive's player models came from. */
 export type PlayersFrom =
   /** `--players`. */
   | "given"
-  /** Remembered for the drive's library. */
-  | "library"
-  /** Remembered for every library. */
+  /** Remembered for the drive's export. */
+  | "export"
+  /** Remembered for every export. */
   | "default"
   /** None given or remembered. */
   | "none";
@@ -6579,7 +6579,7 @@ export type Sighting = {
   snapshot: Hash;
   short_id: string;
   created: string;
-  library: string;
+  export: string;
   /** The drive the snapshot was pulled from. */
   drive: string | null;
 };
@@ -6712,14 +6712,14 @@ export type Codec =
 
 /** The player models `check` uses when none are given. */
 export type RememberedPlayers = {
-  /** For drives of a library without models of its own. */
+  /** For drives of an export without models of its own. */
   default: string[];
-  libraries: LibraryPlayers[];
+  exports: ExportPlayers[];
 };
 
-export type LibraryPlayers = {
+export type ExportPlayers = {
   id: string;
-  /** `None` when the library is no longer in the store. */
+  /** `None` when the export is no longer in the vault. */
   name: string | null;
   models: string[];
 };
@@ -6727,11 +6727,11 @@ export type LibraryPlayers = {
 /** What remembering (or forgetting) player models would change. */
 export type PlayersPlan = {
   /**
-   * The library they're for; `None` for the default (every library without models of its
+   * The export they're for; `None` for the default (every export without models of its
    * own).
    */
-  library: string | null;
-  library_name: string | null;
+  export: string | null;
+  export_name: string | null;
   /** The models remembered now. */
   from: string[];
   /** The models remembered after (empty: forgotten). */
@@ -6855,16 +6855,16 @@ export type ErasedVolume = {
   /** locallibrary's name for the drive, if it was adopted. */
   drive_name: string | null;
   /**
-   * Its role in the store. An archive or retired drive is only erased when writing to one is
+   * Its role in the vault. An archive or retired drive is only erased when writing to one is
    * allowed (see [`crate::fleet::check_target`]).
    */
   role: Role | null;
-  /** Retired in the store. */
+  /** Retired in the vault. */
   retired: boolean;
   /** Tracks in the rekordbox library on it, if any. */
   tracks: number | null;
-  /** Whether that library's current state is in the store (`None`: no library, or no store). */
-  in_store: boolean | null;
+  /** Whether that library's current state is in the vault (`None`: no library, or no vault). */
+  in_vault: boolean | null;
 };
 
 /** What a drive is for. */
@@ -6936,7 +6936,7 @@ export type Storage =
   /** macOS Keychain, Windows Credential Manager, or the Secret Service on Linux. */
   | "keychain"
   /**
-   * Files in the store folder, readable only by you (`atmosphere-session.json`,
+   * Files in the vault folder, readable only by you (`atmosphere-session.json`,
    * `secrets/plugins/<id>.json`): for computers without a keychain (a Linux server without a
    * desktop session).
    */
@@ -7048,11 +7048,11 @@ export type ProfileReport = {
   prep: PrepSection | null;
   library: LibrarySection;
   /**
-   * The models the DJ plays on, as the store remembers them (`players.json`): what `check`
+   * The models the DJ plays on, as the vault remembers them (`players.json`): what `check`
    * checks drives against.
    */
   players: string[];
-  /** `None` when no drive has My Settings files and the store has no settings profile. */
+  /** `None` when no drive has My Settings files and the vault has no settings profile. */
   style: StyleSection | null;
   warnings: string[];
 };
@@ -7089,7 +7089,7 @@ export type Basis =
   /** Tracks as played in the DJ's sets (a track played in three sets counts three times). */
   | "plays"
   /**
-   * No sets declared (or the store left out): tracks as played in the history lists players
+   * No sets declared (or the vault left out): tracks as played in the history lists players
    * recorded with `min_set_tracks` or more tracks, which can be practice as well as gigs.
    */
   | "history"
@@ -7100,7 +7100,7 @@ export type Basis =
   | "library";
 
 export type SourceInfo = {
-  /** `collection` (rekordbox's `master.db` on this computer), `drive` or `store`. */
+  /** `collection` (rekordbox's `master.db` on this computer), `drive` or `vault`. */
   kind: string;
   name: string;
   /** History lists (sessions) read. */
@@ -7134,7 +7134,7 @@ export type SetsSection = {
   /** The days of the oldest and newest sets ([`SetInfo::date`]). */
   oldest: string | null;
   newest: string | null;
-  /** Sessions only on a drive, which the store hasn't archived yet. */
+  /** Sessions only on a drive, which the vault hasn't archived yet. */
   not_archived: number;
   /** Sessions left out for having fewer than `min_set_tracks` tracks. */
   too_short: number;
@@ -7340,7 +7340,7 @@ export type LibrarySection = {
 };
 
 export type StyleSection = {
-  /** `settings profile` (the store's) or the drive the files were read from. */
+  /** `settings profile` (the vault's) or the drive the files were read from. */
   source: string;
   values: StyleValue[];
 };
@@ -7352,7 +7352,7 @@ export type StyleValue = {
   value_label: string;
 };
 
-/** The DJ's choices about their profile, kept in the store. */
+/** The DJ's choices about their profile, kept in the vault. */
 export type ProfilePrefs = {
   /**
    * Sections the document includes (`None`: the defaults, see
@@ -7641,13 +7641,13 @@ export type StrongRef = {
 /** A recording of a set. */
 export type SetRecording = {
   path: string;
-  /** The mix report kept in the store for it (`mix.reports.get`). */
+  /** The mix report kept in the vault for it (`mix.reports.get`). */
   report?: string | null;
 };
 
 /** Which players a packed drive's copies are for, and how they're made. */
 export type TranscodeOutput = {
-  /** Player models (see `players models`); none: the ones remembered for the source's library. */
+  /** Player models (see `players models`); none: the ones remembered for the source's export. */
   players: string[];
   /** The container copies are written in: AIFF unless given. */
   container: Container;
@@ -7841,7 +7841,7 @@ export type IdentifiedMix = {
    * `plays` (asked for with `extras`; empty when the drive isn't mounted).
    */
   extras?: PlayExtras[];
-  /** The id the report is kept under in the store's reports (`mix.reports.get`), when saved. */
+  /** The id the report is kept under in the vault's reports (`mix.reports.get`), when saved. */
   saved?: string | null;
 };
 
@@ -8192,7 +8192,7 @@ export type ExportSpan = {
   end: number;
 };
 
-/** A report kept in the store's `reports` folder. */
+/** A report kept in the vault's `reports` folder. */
 export type SavedReport = {
   /**
    * Names it in `mix.reports.get` and `mix.reports.html`: its files' name, the title's slug
@@ -8225,7 +8225,7 @@ export type SavedReport = {
 /** Where a report's interactive page was written. */
 export type ReportPage = {
   id: string;
-  /** `<id>.html` in the store's reports folder: open it in a browser or a webview. */
+  /** `<id>.html` in the vault's reports folder: open it in a browser or a webview. */
   path: string;
   bytes: number;
   /** The page, when asked for with `inline`. */
@@ -8239,20 +8239,20 @@ export type FleetStatus = {
   /** Mounted drives sharing one identity (copies of each other). */
   duplicates: Duplicate[];
   /**
-   * The libraries of the mounted drives (with `all`, of every registered drive too), by name:
-   * each with its clones. Drives of no library in the store are in none.
+   * The exports of the mounted drives (with `all`, of every registered drive too), by name:
+   * each with its clones. Drives of no export in the vault are in none.
    */
-  libraries: FleetLibrary[];
+  exports: FleetExport[];
 };
 
 /** A mounted drive's status, with what the registry knows about it. */
 export type FleetDrive = {
   drive: DeviceInfo;
-  library: string | null;
+  export: string | null;
   /**
-   * The library head (left) vs. the drive (right): `identical`, `left_newer` (the drive is
+   * The export head (left) vs. the drive (right): `identical`, `left_newer` (the drive is
    * behind: push), `right_newer` (the drive has newer changes: pull them), `diverged`... `None`
-   * if not linked to a library.
+   * if not linked to an export.
    */
   relation: Relation | null;
   head: SnapshotInfo | null;
@@ -8279,7 +8279,7 @@ export type FleetDrive = {
   exported_over_edits: number;
 };
 
-/** A drive's logbook, kept in the store's registry. */
+/** A drive's logbook, kept in the vault's registry. */
 export type DriveLog = {
   first_seen?: string | null;
   /** Bytes written to it by sync, push and repair. */
@@ -8313,7 +8313,7 @@ export type KnownDrive = {
   id: string;
   name: string;
   role: Role | null;
-  library: string | null;
+  export: string | null;
   /** Where it is mounted now, if it is. */
   mounted: string | null;
   last_mount: string;
@@ -8323,7 +8323,7 @@ export type KnownDrive = {
   log: DriveLog;
 };
 
-/** Where a drive stood against its library's latest snapshot when it was last seen. */
+/** Where a drive stood against its export's latest snapshot when it was last seen. */
 export type Standing =
   /** It held the latest snapshot. */
   | {
@@ -8331,7 +8331,7 @@ export type Standing =
   }
   /**
    * It held an older state: `snapshots` newer ones have been saved since. `held` is the
-   * snapshot holding it, none when the library's latest went through it unsaved.
+   * snapshot holding it, none when the export's latest went through it unsaved.
    */
   | {
     standing: "behind";
@@ -8339,13 +8339,13 @@ export type Standing =
     held: string | null;
   }
   /**
-   * It held a state the store never saved, which the library's latest never went through (a
+   * It held a state the vault never saved, which the export's latest never went through (a
    * later export or edit that wasn't pulled).
    */
   | {
     standing: "unsaved";
   }
-  /** Not linked to a library, or the library has no snapshots. */
+  /** Not linked to an export, or the export has no snapshots. */
   | {
     standing: "unknown";
   };
@@ -8359,8 +8359,8 @@ export type Duplicate = {
   original: string | null;
 };
 
-/** A library and its clones, the drives holding it: those plugged in, and those that aren't. */
-export type FleetLibrary = {
+/** An export and its clones, the drives holding it: those plugged in, and those that aren't. */
+export type FleetExport = {
   id: string;
   name: string;
   /** Its latest snapshot. */
@@ -8373,12 +8373,12 @@ export type FleetLibrary = {
   /** Its registered clones that aren't plugged in (retired ones with `retired`). */
   offline: KnownDrive[];
   /**
-   * Whether its clones plugged in hold the same library: `None` with fewer than two, or when
-   * one couldn't be compared with the store.
+   * Whether its clones plugged in hold the same export: `None` with fewer than two, or when
+   * one couldn't be compared with the vault.
    */
   identical: boolean | null;
   /**
-   * Whether a clone plugged in holds changes the store doesn't have (it's newer than the latest
+   * Whether a clone plugged in holds changes the vault doesn't have (it's newer than the latest
    * snapshot, or diverged from it).
    */
   unsaved: boolean;
@@ -8405,7 +8405,7 @@ export type RenameReport = {
 export type DriveRecord = {
   id: string;
   name: string;
-  library_id: string | null;
+  export_id: string | null;
   last_mount: string;
   last_seen: string;
   last_fingerprint: Hash | null;
@@ -8440,7 +8440,7 @@ export type DriveSpeedReport = {
 
 /** What an unadopted (or re-identified) drive matches. */
 export type Recognition = {
-  /** Its library state is a stored snapshot. */
+  /** Its export state is a stored snapshot. */
   snapshot: SnapshotMatch | null;
   /** A registered drive last seen holding exactly this state. */
   drive_by_content: RegisteredRef | null;
@@ -8449,7 +8449,7 @@ export type Recognition = {
 };
 
 export type SnapshotMatch = {
-  library: string;
+  export: string;
   snapshot: SnapshotInfo;
 };
 
@@ -8478,12 +8478,12 @@ export type ReidentifyPlan = {
 };
 
 /**
- * A drive group: the mounted drives that share a library and can be synced together (not
- * archive or retired), plus the library's primary if it's mounted.
+ * A drive group: the mounted drives that share an export and can be synced together (not
+ * archive or retired), plus the export's primary if it's mounted.
  */
 export type DriveSet = {
-  library_id: string | null;
-  library: string | null;
+  export_id: string | null;
+  export: string | null;
   primary: string | null;
   members: string[];
   /** Mounted members left out: archive or retired. */
@@ -8612,7 +8612,7 @@ export type SpaceReport = {
   /** Files that couldn't be measured (no permission). */
   unreadable: number;
   forecast: Forecast | null;
-  /** Whether this drive's library fits on the other drives of its library. */
+  /** Whether this drive's export fits on the other drives of its export. */
   fits: DriveFit[];
 };
 
@@ -8628,8 +8628,8 @@ export type SpaceKind =
   | "settings"
   /** Everything else rekordbox keeps under `PIONEER/`. */
   | "rekordbox_other"
-  /** `.locallibrary/backups`: undo copies taken before merges, cleans and edits. */
-  | "locallibrary_backups"
+  /** `.locallibrary/undo-copies`: undo copies taken before merges, cleans and edits. */
+  | "locallibrary_undo_copies"
   /** The rest of `.locallibrary/` (identity, hash cache). */
   | "locallibrary"
   /** WAV files recorded on the player (`PIONEER REC`, `ALPHATHETA REC`). */
@@ -8638,7 +8638,7 @@ export type SpaceKind =
   | "os_clutter"
   /** `.Trashes`, `$RECYCLE.BIN`: deleted files still using space. */
   | "trash"
-  /** Audio files outside the library. */
+  /** Audio files outside the export. */
   | "loose_audio";
 
 export type LooseFile = {
@@ -8647,8 +8647,8 @@ export type LooseFile = {
 };
 
 export type Forecast = {
-  library: string;
-  /** Library size in the newest snapshot. */
+  export: string;
+  /** Export size in the newest snapshot. */
   library_bytes: number;
   /** Average growth, bytes per 30 days (negative when it shrinks). */
   per_month: number;
@@ -8661,7 +8661,7 @@ export type Forecast = {
 export type DriveFit = {
   name: string;
   capacity: number;
-  /** The library plus the players' headroom. */
+  /** The export plus the players' headroom. */
   needed: number;
   fits: boolean;
   mounted: boolean;
@@ -8874,7 +8874,7 @@ export type JobStep = {
   runs: boolean;
   reason?: string | null;
   /**
-   * What it will change, in a line each; the pull step also names the drives the store holds
+   * What it will change, in a line each; the pull step also names the drives the vault holds
    * already, which it leaves alone. A step after one that writes to the same drive is planned
    * on the drive as it is now, and planned again when it runs.
    */
@@ -9029,9 +9029,9 @@ export type CollectionExportPlan = {
   unreadable: string[];
   /**
    * The target holds a library that wasn't exported from the collection, or files the export
-   * removes though it holds no library.
+   * removes though it holds no export.
    */
-  replaces_library: boolean;
+  replaces_export: boolean;
   /**
    * The folder exported to was made for this export (see
    * [`crate::api::collection_export_plan`]): a caller that doesn't apply the plan takes it away.
@@ -9039,11 +9039,11 @@ export type CollectionExportPlan = {
   made_folder: boolean;
   /**
    * What the target holds that the export replaces and only it has (history lists players
-   * recorded, changes since the last export): saved in the store first.
+   * recorded, changes since the last export): saved in the vault first.
    */
   unsaved: Unsaved | null;
   /**
-   * Space the export needs on the target: the files it copies, its new databases, the backup
+   * Space the export needs on the target: the files it copies, its new databases, the undo copy
    * of what it replaces, and the online-only files it downloads when their cloud folder is on
    * the same disk.
    */
@@ -9053,7 +9053,7 @@ export type CollectionExportPlan = {
   warnings: string[];
   /**
    * Intelligent playlists exported with a smart rule for the target (see [`crate::smart`]),
-   * which `smart apply` keeps up to date: kept in the store once the export is applied.
+   * which `smart apply` keeps up to date: kept in the vault once the export is applied.
    */
   smart: SmartPlaylist[];
 };
@@ -9071,21 +9071,21 @@ export type CollectionExportReport = {
   tagged_tracks: number;
   fingerprint: Hash | null;
   /**
-   * The target's state, saved in the store before the export (see
+   * The target's state, saved in the vault before the export (see
    * [`CollectionExportPlan::unsaved`]).
    */
   saved: SnapshotInfo | null;
-  /** The backup of what the export replaced (its databases, analysis and artwork). */
-  backup: string | null;
+  /** The undo copy of what the export replaced (its databases, analysis and artwork). */
+  undo_copy: string | null;
 };
 
-/** The accounts a store keeps and the accesses plugins were given to them, as hosts show them. */
+/** The accounts a vault keeps and the accesses plugins were given to them, as hosts show them. */
 export type Accounts = {
   /**
    * Those it keeps, in the order they were first signed in, then those signed out that plugins
    * had access to.
    */
-  accounts: StoreAccount[];
+  accounts: VaultAccount[];
   accesses: Access[];
   /**
    * The access plugins had to accounts before they were signed out, until it's restored or
@@ -9096,8 +9096,8 @@ export type Accounts = {
   restore_automatically?: AutoRestore[];
 };
 
-/** An account a store keeps, as hosts show it: never a token. */
-export type StoreAccount = {
+/** An account a vault keeps, as hosts show it: never a token. */
+export type VaultAccount = {
   type: string;
   /** The account plugin it was signed in through. */
   plugin: string;
@@ -9338,7 +9338,7 @@ export type Described = {
   /** Why the keychain can't say, when it can't: the rest is answered all the same. */
   secrets_unknown?: string | null;
   /**
-   * Its access to the accounts the store keeps, of the types it asks for (`manifest.accounts`)
+   * Its access to the accounts the vault keeps, of the types it asks for (`manifest.accounts`)
    * or any other.
    */
   accesses: Access[];
@@ -9440,7 +9440,7 @@ export type Contributions = {
   /** The commands it adds, run with `command/run`: each answers any JSON, or a view to draw. */
   commands: Command[];
   /**
-   * Where it keeps things for the user somewhere else: copies of the store (`store`), or sets
+   * Where it keeps things for the user somewhere else: copies of the vault (`vault`), or sets
    * it publishes (`set`).
    */
   destinations: Destination[];
@@ -9461,7 +9461,7 @@ export type Contributions = {
    */
   checks: Check[];
   /**
-   * The formats of other programs it writes a drive's library, a set or a mix in, on this
+   * The formats of other programs it writes a drive's export, a set or a mix in, on this
    * computer (`export/write`).
    */
   exporters: Exporter[];
@@ -9480,7 +9480,7 @@ export type Contributions = {
   /** What it keeps running while a host is open (`service/start`), once the user turns it on. */
   services: Service[];
   /**
-   * The libraries it reads from somewhere on this computer (`library/read`), which the host
+   * The exports it reads from somewhere on this computer (`library/read`), which the host
    * builds a drive from.
    */
   sources: LibrarySource[];
@@ -9692,7 +9692,7 @@ export type Where =
   | "collection";
 
 /**
- * `contributes.destinations`: somewhere the user copies their store to (`store`), or
+ * `contributes.destinations`: somewhere the user copies their vault to (`vault`), or
  * publishes sets at (`set`).
  */
 export type Destination = {
@@ -9703,14 +9703,14 @@ export type Destination = {
   name: string;
   /** What hosts show it as. */
   title: string;
-  /** What it keeps: `store` or `set`. */
+  /** What it keeps: `vault` or `set`. */
   kind: DestinationKind;
 };
 
 /** What a destination keeps. */
 export type DestinationKind =
-  /** Copies of the store: `blobs/*` and `manifest/*`. */
-  | "store"
+  /** Copies of the vault: `blobs/*` and `manifest/*`. */
+  | "vault"
   /** Sets, published: `set/publish`. */
   | "set";
 
@@ -9732,11 +9732,11 @@ export type EventName =
   /** A drive's databases or its locallibrary state changed (`payload.changed` says which). */
   | "drive.changed"
   /**
-   * A drive was saved into the store as a new snapshot (`payload.history_lists`: the
-   * history lists the store lacked).
+   * A drive was saved into the vault as a new snapshot (`payload.history_lists`: the
+   * history lists the vault lacked).
    */
   | "drive.pulled"
-  /** A drive back from a set was saved beside its library's newest snapshot. */
+  /** A drive back from a set was saved beside its export's newest snapshot. */
   | "set.returned"
   /** A request to the sidecar finished (`payload.method`, `payload.ok`). */
   | "job.finished"
@@ -9922,7 +9922,7 @@ export type Exporter = {
   /** A JSON Schema for its options (an object). */
   options?: unknown;
   /**
-   * What it writes out [default: a drive's library]: one source (`"set"`), or a list of them
+   * What it writes out [default: a drive's export]: one source (`"set"`), or a list of them
    * (`["drive", "set", "mix"]`) for an exporter that writes each out the same way.
    */
   source?: ExportSources;
@@ -9937,7 +9937,7 @@ export type ExportSources =
 
 /** What an exporter writes out. */
 export type ExportFrom =
-  /** A drive's library. */
+  /** A drive's export. */
   | "drive"
   /** A set the DJ declared (`locallibrary sets`). */
   | "set"
@@ -10272,7 +10272,7 @@ export type TypedColumn = {
 export type ColumnKind =
   /** As they are. */
   | "text"
-  /** A track, by id: shown by its artist and title where the host has the drive's library. */
+  /** A track, by id: shown by its artist and title where the host has the drive's export. */
   | "track"
   /** Seconds: shown as minutes and seconds (`3:07`). */
   | "duration"
@@ -10472,7 +10472,7 @@ export type PluginImport = {
   plays: ImportSummary;
   /** What's added to the tracks found, planned on the drive. */
   edits: EditPlan;
-  /** The sessions it keeps in the store, as `sessions.list` will list them. */
+  /** The sessions it keeps in the vault, as `sessions.list` will list them. */
   sessions: ImportedSession[];
 };
 
@@ -10718,7 +10718,7 @@ export type StepStarted = {
 /** A step's start's `event`: always `step`. */
 export type StepTag = "step";
 
-/** Step `index` of `total`, counting from 1. `id` names it (`format`, `library`, `verify`, ...). */
+/** Step `index` of `total`, counting from 1. `id` names it (`format`, `export`, `verify`, ...). */
 export type Step = {
   /** The step's position, from 1. */
   index: number;
@@ -10729,7 +10729,7 @@ export type Step = {
 };
 
 /**
- * An `event` notification's parameters: drives and the store (after `events.subscribe`),
+ * An `event` notification's parameters: drives and the vault (after `events.subscribe`),
  * requests starting and finishing, what `watch.start` does, and what plugins tell the user.
  */
 export type Notice = WatchEvent | JobEvent | WatchAction | PluginEvent;
@@ -10757,11 +10757,11 @@ export type WatchEvent =
     changed: DriveChange[];
   }
   /**
-   * The store's libraries, snapshots, labels, drive registry, settings, smart playlists or
+   * The vault's exports, snapshots, labels, drive registry, settings, smart playlists or
    * sets changed.
    */
   | {
-    event: "store.changed";
+    event: "vault.changed";
     root: string;
     changed: string[];
   }
@@ -10805,7 +10805,7 @@ export type JobEvent = {
 
 /** What watching did about a drive. */
 export type WatchAction =
-  /** The store holds the drive's state already. */
+  /** The vault holds the drive's state already. */
   | {
     event: "watch.up_to_date";
     root: string;
@@ -10815,9 +10815,9 @@ export type WatchAction =
     name: string;
     /** Whether it holds a rekordbox export (either database). */
     has_export: boolean;
-    library: string;
+    export: string;
   }
-  /** The drive holds a state the store lacks, and it wasn't pulled (watching without `pull`). */
+  /** The drive holds a state the vault lacks, and it wasn't pulled (watching without `pull`). */
   | {
     event: "watch.pending";
     root: string;
@@ -10827,13 +10827,13 @@ export type WatchAction =
     name: string;
     /** Whether it holds a rekordbox export (either database). */
     has_export: boolean;
-    library: string;
-    /** History lists the store lacks. */
+    export: string;
+    /** History lists the vault lacks. */
     history_lists: string[];
-    /** It would be saved beside the library's newest snapshot (back from a set). */
+    /** It would be saved beside the export's newest snapshot (back from a set). */
     beside: boolean;
   }
-  /** The drive's state was pulled into the store as a new snapshot. */
+  /** The drive's state was pulled into the vault as a new snapshot. */
   | {
     event: "watch.pulled";
     root: string;
@@ -10843,14 +10843,14 @@ export type WatchAction =
     name: string;
     /** Whether it holds a rekordbox export (either database). */
     has_export: boolean;
-    library: string;
+    export: string;
     snapshot: SnapshotInfo;
-    /** History lists the store lacked. */
+    /** History lists the vault lacked. */
     history_lists: string[];
-    /** Saved beside the library's newest snapshot, which stays the newest. */
+    /** Saved beside the export's newest snapshot, which stays the newest. */
     beside: boolean;
   }
-  /** The library's other mounted drives were synced from this one. */
+  /** The export's other mounted drives were synced from this one. */
   | {
     event: "watch.synced";
     root: string;
@@ -10860,11 +10860,11 @@ export type WatchAction =
     name: string;
     /** Whether it holds a rekordbox export (either database). */
     has_export: boolean;
-    library: string;
+    export: string;
     targets: TargetResult[];
   }
   /**
-   * Another operation holds the store or the drive: it's looked at again once that's done.
+   * Another operation holds the vault or the drive: it's looked at again once that's done.
    * Said once per wait.
    */
   | {
@@ -10930,9 +10930,9 @@ export type PluginNotice = {
   action?: HostAction;
 };
 
-/** A `serve` notification's parameters: what `store.serve` is doing. */
+/** A `serve` notification's parameters: what `vault.serve` is doing. */
 export type ServeParams = {
-  /** The `store.serve` request it's about. */
+  /** The `vault.serve` request it's about. */
   id: RequestId | null;
   event: ServeEvent;
 };
@@ -10993,29 +10993,29 @@ export type Reason =
    * other side's changes are lost).
    */
   | "diverged"
-  /** The drives hold different libraries: merge them, or choose a direction to overwrite one. */
+  /** The drives hold different exports: merge them, or choose a direction to overwrite one. */
   | "unrelated"
   /**
    * A drive came back from a set with changes players made: sync it as a pair first, which
-   * keeps them in the store.
+   * keeps them in the vault.
    */
   | "back_from_set"
   /**
-   * What would be overwritten (a library state, history lists) isn't saved in the store:
+   * What would be overwritten (an export state, history lists) isn't saved in the vault:
    * pull the drive first, or force it.
    */
   | "not_saved"
   /**
-   * The drive holds an older state of the library than the store: one its latest went
+   * The drive holds an older state of the library than the vault: one its latest went
    * through, or an earlier snapshot's (`fields.snapshot`, when a snapshot holds it). Push to
    * update it, or force the pull to record it as the newest.
    */
-  | "older_than_store"
+  | "older_than_vault"
   /**
-   * The drive's library has diverged from the store's: force the pull, pull into another
+   * The drive's export has diverged from the vault's: force the pull, pull into another
    * library, or merge.
    */
-  | "diverged_from_store"
+  | "diverged_from_vault"
   /** The drive is retired (`fields.drive`): bring it back, or force the write. */
   | "retired"
   /** The drive is an archive drive, kept as it is: force the write. */
@@ -11027,35 +11027,35 @@ export type Reason =
   | "exists"
   /** Files of the drive's own are where the library would go (`fields.paths`): move them. */
   | "in_the_way"
-  /** A backup lists audio that's no longer on the drive (`fields.missing`): force it. */
+  /** An undo copy lists audio that's no longer on the drive (`fields.missing`): force it. */
   | "missing_audio"
   /**
-   * The drive changed since the change a backup takes back (`fields.changed`), or the backup
+   * The drive changed since the change an undo copy takes back (`fields.changed`), or the undo copy
    * doesn't record what its change left, so that can't be told (`fields.changed` empty):
    * putting it back would take that back too. Force it.
    */
   | "changed_since"
   /**
-   * Backups made since the one to go back to are gone, so what their changes touched can't be
+   * Undo copies made since the one to go back to are gone, so what their changes touched can't be
    * put back as it was: force it to put back what's kept.
    */
-  | "backups_gone"
+  | "undo_copies_gone"
   /** The drive already has its own identity: re-identify it to replace it. */
   | "has_identity"
   /** Another mounted drive holds that identity. */
   | "identity_in_use"
   /** An interrupted operation must be finished first. */
   | "interrupted"
-  /** The copy holds a different store. */
-  | "different_store"
+  /** The copy holds a different vault. */
+  | "different_vault"
   /**
-   * The copy has snapshots this store doesn't, or changed since it was last copied to: force
+   * The copy has snapshots this vault doesn't, or changed since it was last copied to: force
    * it to replace them.
    */
   | "copy_ahead"
   /** The label is on another snapshot: take it off first. */
   | "label_taken"
-  /** The snapshot is a library's latest or labelled, and stays. */
+  /** The snapshot is an export's latest or labelled, and stays. */
   | "snapshot_kept"
   /** The update file has problems (`fields.problems`): force it. */
   | "firmware_problems"
@@ -11072,14 +11072,14 @@ export type Reason =
    * something about the plan: deal with what it found, or stop the guard blocking.
    */
   | "blocked"
-  /** Several libraries could be meant: name one (`fields.libraries`). */
-  | "choose_library"
+  /** Several exports could be meant: name one (`fields.exports`). */
+  | "choose_export"
   /** Several drives could be meant: name one (`fields.drives`). */
   | "choose_drive"
-  /** No library has that name (`fields.library`): start one, or name another. */
-  | "unknown_library"
-  /** It needs the store, and there's none (or it isn't given). */
-  | "no_store"
+  /** No export has that name (`fields.export`): start one, or name another. */
+  | "unknown_export"
+  /** It needs the vault, and there's none (or it isn't given). */
+  | "no_vault"
   /** A parameter it needs is missing (`fields.param`). */
   | "missing_param"
   /** The drive has no OneLibrary database (`exportLibrary.db`): convert to add one. */
@@ -11172,7 +11172,7 @@ export interface Methods {
   /** apply method; paired with `drive.adopt.plan` */
   "drive.adopt.apply": { params: ApplyPlan | (AdoptDrive & WriteOptions); result: DeviceInfo };
   /** read method */
-  "drive.library": { params: LibraryRequest; result: LibraryPage };
+  "drive.contents": { params: DriveContentsRequest; result: LibraryPage };
   /** read method */
   "playlists.tree": { params: LibraryRef; result: PlaylistTree };
   /** read method */
@@ -11194,7 +11194,7 @@ export interface Methods {
   /** plan method; paired with `undo.apply`; can delete or overwrite something */
   "undo.plan": { params: UndoRequest & WriteOptions; result: UndoPlan & PlanFields };
   /** apply method; paired with `undo.plan`; can delete or overwrite something */
-  "undo.apply": { params: ApplyPlan | (UndoRequest & WriteOptions); result: BackupInfo };
+  "undo.apply": { params: ApplyPlan | (UndoRequest & WriteOptions); result: UndoCopyInfo };
   /** read method; long running: sends `progress`, can be cancelled */
   compare: { params: ComparePair; result: Comparison };
   /** plan method; paired with `sync.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
@@ -11226,35 +11226,35 @@ export interface Methods {
   /** apply method; paired with `convert.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
   "convert.apply": { params: ApplyPlan | (ConvertRequest & WriteOptions); result: ConvertReport };
   /** read method */
-  "store.info": { params: NoParams; result: StoreInfo };
+  "vault.info": { params: NoParams; result: VaultInfo };
   /** read method */
-  "store.history": { params: HistoryRequest; result: SnapshotInfo[] };
-  /** plan method; paired with `store.gc.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "store.gc.plan": { params: NoParams & WriteOptions; result: GcReport & PlanFields };
-  /** apply method; paired with `store.gc.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "store.gc.apply": { params: ApplyPlan | (GcRequest & WriteOptions); result: GcReport };
+  "vault.history": { params: HistoryRequest; result: SnapshotInfo[] };
+  /** plan method; paired with `vault.gc.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
+  "vault.gc.plan": { params: NoParams & WriteOptions; result: GcReport & PlanFields };
+  /** apply method; paired with `vault.gc.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
+  "vault.gc.apply": { params: ApplyPlan | (GcRequest & WriteOptions); result: GcReport };
   /** read method; long running: sends `progress`, can be cancelled */
-  "store.verify": { params: NoParams; result: VerifyReport };
-  /** plan method; paired with `store.prune.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "store.prune.plan": { params: PruneOptions & WriteOptions; result: PruneReport & PlanFields };
-  /** apply method; paired with `store.prune.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "store.prune.apply": { params: ApplyPlan | (PruneOptions & WriteOptions); result: PruneReport };
+  "vault.verify": { params: NoParams; result: VerifyReport };
+  /** plan method; paired with `vault.prune.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
+  "vault.prune.plan": { params: PruneOptions & WriteOptions; result: PruneReport & PlanFields };
+  /** apply method; paired with `vault.prune.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
+  "vault.prune.apply": { params: ApplyPlan | (PruneOptions & WriteOptions); result: PruneReport };
   /** immediate method; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "store.copy": { params: StoreCopyRequest & WriteOptions; result: CopyReport };
+  "vault.copy": { params: VaultCopyRequest & WriteOptions; result: CopyReport };
   /** read method */
-  "store.copies": { params: NoParams; result: CopyStatus[] };
+  "vault.copies": { params: NoParams; result: CopyStatus[] };
   /** immediate method */
   "snapshot.label": { params: LabelRequest & WriteOptions; result: SnapshotLabel };
   /** read method */
-  "snapshot.library": { params: SnapshotLibraryRequest; result: LibraryPage };
+  "snapshot.contents": { params: SnapshotContentsRequest; result: LibraryPage };
   /** read method */
-  "library.list": { params: NoParams; result: LibraryListing[] };
+  "export.list": { params: NoParams; result: ExportListing[] };
   /** read method; long running: sends `progress`, can be cancelled */
-  "store.serve": { params: ServeOptions; result: ServeReport };
+  "vault.serve": { params: ServeOptions; result: ServeReport };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  "store.fetch": { params: FetchRequest & WriteOptions; result: FetchReport };
+  "vault.fetch": { params: FetchRequest & WriteOptions; result: FetchReport };
   /** immediate method */
-  "library.rename": { params: RenameLibrary & WriteOptions; result: LibraryRecord };
+  "export.rename": { params: RenameExport & WriteOptions; result: ExportRecord };
   /** plan method; paired with `edit.apply`; can delete or overwrite something */
   "edit.plan": { params: EditRequest & WriteOptions; result: EditPlan & PlanFields };
   /** apply method; paired with `edit.plan`; can delete or overwrite something */
@@ -11630,13 +11630,13 @@ export interface Methods {
   /** apply method; paired with `plugins.command.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
   "plugins.command.apply": { params: ApplyPlan | (RunPluginCommand & WriteOptions); result: CommandOutput };
   /** immediate method; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.store.copy": { params: CopyTo & WriteOptions; result: CopyReport };
+  "plugins.vault.copy": { params: CopyTo & WriteOptions; result: CopyReport };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  "plugins.store.restore": { params: RestoreFrom & WriteOptions; result: FetchReport };
+  "plugins.vault.restore": { params: RestoreFrom & WriteOptions; result: FetchReport };
   /** read method; long running: sends `progress`, can be cancelled */
-  "plugins.store.verify": { params: VerifyFrom; result: ScrubReport };
+  "plugins.vault.verify": { params: VerifyFrom; result: ScrubReport };
   /** immediate method; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.store.repair": { params: RepairFrom & WriteOptions; result: RepairReport };
+  "plugins.vault.repair": { params: RepairFrom & WriteOptions; result: RepairReport };
   /** plan method; paired with `plugins.publish.apply`; long running: sends `progress`, can be cancelled */
   "plugins.publish.plan": { params: PublishSetAt & WriteOptions; result: SetPublish & PlanFields };
   /** apply method; paired with `plugins.publish.plan`; long running: sends `progress`, can be cancelled */

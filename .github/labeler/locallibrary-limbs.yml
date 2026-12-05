@@ -1,7 +1,7 @@
-# Area: Copying a library's snapshots from one computer's store to another over the network
-# (`store serve` and `store fetch`), and the record of every drive you own, mounted or not. Head
+# Area: Copying an export's snapshots from one computer's vault to another over the network
+# (`vault serve` and `vault fetch`), and the record of every drive you own, mounted or not. Head
 # and limb mode, where one installation controls others, is planned. For DJs with their library
-# on more than one computer ([store](apps/locallibrary/docs/store.md#from-another-computer),
+# on more than one computer ([vault](apps/locallibrary/docs/vault.md#from-another-computer),
 # [peers](crates/locallibrary/src/peers/mod.rs)).
 "locallibrary: limbs":
   - changed-files:

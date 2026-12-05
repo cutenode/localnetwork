@@ -1,7 +1,7 @@
 //! Writing what an analyzer worked out to the tracks themselves (`plugins.apply_fields`): the
 //! values of its key and BPM roles become an ordinary edit plan (each track's `EditTracks`),
 //! shown and confirmed as any is, and journaled. The plugin isn't run: its values are read from
-//! the [`crate::fields`] store, as it kept them.
+//! the [`crate::fields`] vault, as it kept them.
 
 use loclib_plugin::{FieldValue, Role};
 use schemars::JsonSchema;
@@ -17,7 +17,7 @@ use crate::model::TrackFields;
 use crate::op::{Planned, Touched};
 use crate::progress::Ctx;
 use crate::query::TrackSelector;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, paths};
 
 /// What to write to a drive's tracks, from what one analyzer kept.
@@ -25,7 +25,7 @@ use crate::{Error, Result, paths};
 pub struct ApplyFields {
     pub plugin: String,
     pub analyzer: String,
-    /// The library or drive whose tracks to write to.
+    /// The export or drive whose tracks to write to.
     pub drive: String,
     /// The roles to write, which the analyzer must have: `key`, `bpm` (what a track has of them).
     pub fields: Vec<Role>,
@@ -70,7 +70,7 @@ impl Plugins {
     /// one it has in another notation either way; a key is written as rekordbox names it (`Am`),
     /// a BPM to hundredths. Values the analyzer is less sure of than `req.min_confidence`, and
     /// tracks it hasn't analysed yet, are left out with a warning.
-    pub fn plan_apply_fields(&self, req: &ApplyFields, store: &Store, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
+    pub fn plan_apply_fields(&self, req: &ApplyFields, vault: &Vault, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
         let slot = self.slot(&req.plugin)?;
         let declared = slot.declared("analyzer", &req.analyzer, &slot.manifest.contributes.analyzers, |a| &a.name)?;
         if req.fields.is_empty() {
@@ -90,7 +90,7 @@ impl Plugins {
         };
         let analyzer =
             Analyzer { plugin: req.plugin.clone(), analyzer: req.analyzer.clone(), version: declared.version.clone() };
-        let fields = FieldStore::in_store(store);
+        let fields = FieldStore::in_vault(vault);
         let (mut edits, mut unanalysed, mut unsure) = (Vec::new(), 0, 0);
         for t in selected {
             let kept = device

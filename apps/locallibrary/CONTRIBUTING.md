@@ -149,18 +149,18 @@ month.
 The library's integration tests are one test binary, `crates/locallibrary/tests/it/` (a module
 for each area: `edit`, `sync`, `props_pdb`..., with an area's submodules in a folder of its name,
 like `edit/refusals.rs`, and the helpers they share in `tests/common/`), so the library is linked
-once and every test runs at once. Tests that need the mounted volumes, or the store drive
+once and every test runs at once. Tests that need the mounted volumes, or the vault drive
 lookups consult, name them for their own thread (`locallibrary::testing::volumes_on_this_thread`
-and `store_root_on_this_thread`), not with `$LOCALLIBRARY_VOLUMES` or `api::set_store_root`,
+and `vault_root_on_this_thread`), not with `$LOCALLIBRARY_VOLUMES` or `api::set_vault_root`,
 which hold for the process. The CLI's are one binary too, `tests/it/`,
-running the `locallibrary` cargo built for them with a store of their own and
+running the `locallibrary` cargo built for them with a vault of their own and
 `LOCALLIBRARY_VOLUMES` set, so they never see the machine's drives. What they share is in
-`support.rs`: the demo drives, and `Env`, a store and folder of drives for one test that runs
+`support.rs`: the demo drives, and `Env`, a vault and folder of drives for one test that runs
 commands in them.
 
 `LOCALLIBRARY_VOLUMES` (a path list, like `PATH`) is a test switch, set together with
-`LOCALLIBRARY_STORE`: drives are looked for only in the folders it names (set empty, nowhere),
-never among the machine's mount points or where the store last saw them outside those folders,
+`LOCALLIBRARY_VAULT`: drives are looked for only in the folders it names (set empty, nowhere),
+never among the machine's mount points or where the vault last saw them outside those folders,
 and `drive disks`, `drive format`, `drive fsck` and `drive rename --label` refuse to run. Every
 command warns when it's set. Tests sharing a process name their folders for their own thread
 (`locallibrary::testing::volumes_on_this_thread`). `LOCALLIBRARY_AUDIO=silent` is another: the
@@ -279,7 +279,7 @@ cargo bench -p loclib-mixid --bench mixid -- matcher/find   # one group
 
 Crates with work that grows with a library or a recording have
 [criterion](https://bheisler.github.io/criterion.rs/book/) benchmarks in their `benches/`:
-`locallibrary` (reading, querying, comparing, profiling, scanning, writing and converting libraries
+`locallibrary` (reading, querying, comparing, profiling, scanning, writing and converting exports
 of 5k to 20k made-up tracks), `loclib-mixid` (fingerprinting, resampling, indexing and finding
 tracks in a mix), `loclib-model`, `loclib-tracklist` and `loclib-interop` (over
 `loclib_model::test_util::library`), `loclib-waveform` (a frame of each widget),
@@ -308,7 +308,7 @@ The `props_*` modules in every crate's tests, and many of the unit tests beside 
 every input, Hegel generates hundreds of inputs and, when one fails, shrinks it to the smallest
 example. They run with `cargo test` like any other test. The bigger ones are model tests: random
 sequences of edits to `export.pdb`, `exportExt.pdb`, OneLibrary cue rows, analysis files, whole
-drives (plan, apply, undo) and the store, checked after every step against an in-memory model and,
+drives (plan, apply, undo) and the vault, checked after every step against an in-memory model and,
 where it can, rekordcrate's independent parser. `props_sync` does the same for sync, push, pack
 and merge, with the DJ's own files around the library and runs cancelled, or cut off as by a pulled
 plug, at any progress checkpoint. The CLI's own, in `apps/locallibrary/tests/it/props_cli.rs` and
@@ -317,7 +317,7 @@ output contract, commands without `--yes` against the files they mustn't touch, 
 model, and the sidecar against the contract in `docs/rpc/schema.json`. `props_cli_human.rs` and
 `props_cli_changes.rs` check that each command's text says what its `--json` says, on drawn drives
 and stores; `props_cli_asked.rs` answers `setup`'s questions in a terminal and stops `watch` and
-`store serve` with Ctrl-C.
+`vault serve` with Ctrl-C.
 
 ```bash
 cargo test -p locallibrary-core --test it props_pdb::          # one module
@@ -431,7 +431,7 @@ node report.mjs             # needs Chrome: npx -y playwright@1.63.0 install --o
 ```
 
 `tui.mjs` runs the TUI on a throwaway copy of a fixture drive with `LOCALLIBRARY_VOLUMES` pointing
-at the folder that holds only that copy, an empty store, `open` stubbed out and a home and
+at the folder that holds only that copy, an empty vault, `open` stubbed out and a home and
 working folder of its own, so files it writes stay in the run's folder; it lets the run write
 edits to that copy and checks afterwards that the drive still reads. `report.mjs` writes
 synthetic audio for a fixture drive's tracks, records a "set" from four of them

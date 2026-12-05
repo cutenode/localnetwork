@@ -38,18 +38,18 @@ fn every_drive_is_compared_with_the_first() {
 
     common::export_new_track(b.root(), "New", "On B");
     let r = check(&[a.root(), b.root(), &other]);
-    let (level, message) = item(&r, "B", "same_library");
+    let (level, message) = item(&r, "B", "same_export");
     assert_eq!(level, Level::Problem);
     let sync = command_line::locallibrary(&["sync", &common::path(a.root()), &common::path(b.root())]);
     assert_eq!(message, format!("newer than A (1 track(s) and 0 playlist(s) differ); `{sync}` brings A up to date"));
-    assert_eq!(item(&r, "Other", "same_library"), (Level::Problem, "holds a different library from A".into()));
+    assert_eq!(item(&r, "Other", "same_export"), (Level::Problem, "holds a different export from A".into()));
     // A sync fixes the newer drive; nothing syncs another library.
-    let fix = |drive: &str| r.items.iter().find(|i| i.drive == drive && i.check == "same_library").unwrap().fix.clone();
+    let fix = |drive: &str| r.items.iter().find(|i| i.drive == drive && i.check == "same_export").unwrap().fix.clone();
     assert_eq!(fix("B"), Some(Fix::Host(HostAction::Sync(DriveAction { drive: "B".into() }))));
     assert_eq!(fix("Other"), None);
 
     common::export_new_track(a.root(), "New", "On A");
-    let (level, message) = item(&check(&[a.root(), b.root()]), "B", "same_library");
+    let (level, message) = item(&check(&[a.root(), b.root()]), "B", "same_export");
     assert_eq!(level, Level::Problem);
     assert!(message.starts_with("B and A have both changed ("), "{message}");
 }

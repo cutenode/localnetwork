@@ -5,8 +5,8 @@ use hegel::{Generator, TestCase};
 use loclib_model::test_util::{keys, track};
 
 /// The test's analyzers, `a.heard` and `b.heard`, each with a key (`tone`) and a tempo (`tempo`),
-/// offered to this thread's readers in that order; and a store to choose among them in.
-fn offered(dir: &Path) -> Store {
+/// offered to this thread's readers in that order; and a vault to choose among them in.
+fn offered(dir: &Path) -> Vault {
     let field = |plugin: &str, field: &str| RoleField {
         analyzer: Analyzer { plugin: plugin.into(), analyzer: "heard".into(), version: "1".into() },
         field: field.into(),
@@ -16,7 +16,7 @@ fn offered(dir: &Path) -> Store {
     crate::testing::roles_on_this_thread(Some(
         [(role(Role::Key), both("tone")), (role(Role::Bpm), both("tempo"))].into(),
     ));
-    Store::open_or_init(dir.join("store")).unwrap()
+    Vault::open_or_init(dir.join("vault")).unwrap()
 }
 
 /// What the test's analyzers hear in each audio file handed to them (the drive's, as `library`
@@ -95,7 +95,7 @@ fn prop_scores_count_every_annotated_track_once(tc: TestCase) {
     for d in [root.join("Contents"), folder.clone(), keys_dir.clone(), tempos_dir.clone()] {
         std::fs::create_dir_all(d).unwrap();
     }
-    let store = offered(dir.path());
+    let vault = offered(dir.path());
     let in_folder = tc.draw(gs::booleans());
     let (mtg, with_tempos) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()));
     // Files that aren't annotations are passed over.
@@ -153,7 +153,7 @@ fn prop_scores_count_every_annotated_track_once(tc: TestCase) {
     };
     let device = Device::open(&root).unwrap();
     let library = Library { tracks, ..Default::default() };
-    let result = bench(&opts, Some((&device, &library)), &store, hear(&library, &root), &Ctx::silent());
+    let result = bench(&opts, Some((&device, &library)), &vault, hear(&library, &root), &Ctx::silent());
     if keyed.is_empty() && timed.is_empty() {
         let err = result.unwrap_err();
         return assert!(err.to_string().contains("no key or tempo annotations"), "{err}");
@@ -179,7 +179,7 @@ fn prop_scores_count_every_annotated_track_once(tc: TestCase) {
     assert!(r.tempos.get(REKORDBOX).is_none_or(|t| t.count(TempoOutcome::Correct) == t.tracks));
 
     let nowhere = BenchOptions { audio: None, ..opts.clone() };
-    let e = bench(&nowhere, None, &store, hear(&library, &root), &Ctx::silent()).unwrap_err();
+    let e = bench(&nowhere, None, &vault, hear(&library, &root), &Ctx::silent()).unwrap_err();
     assert!(e.to_string().contains("give a drive"), "{e}");
 }
 
@@ -205,8 +205,8 @@ fn prop_annotations_that_dont_read_are_refused_naming_the_file(tc: TestCase) {
         tempos: Some(tempos_dir.clone()),
         audio: None,
     };
-    let (store, library) = (offered(dir.path()), Library::default());
-    let run = |opts: &BenchOptions| bench(opts, None, &store, hear(&library, dir.path()), &Ctx::silent()).unwrap_err();
+    let (vault, library) = (offered(dir.path()), Library::default());
+    let run = |opts: &BenchOptions| bench(opts, None, &vault, hear(&library, dir.path()), &Ctx::silent()).unwrap_err();
     let fine = run(&opts);
     assert!(fine.to_string().contains("give a drive"), "{fine}");
 
@@ -272,8 +272,8 @@ fn prop_what_has_no_id_or_leaves_the_drive_is_passed_over(tc: TestCase) {
         ..Default::default()
     };
     let device = Device::open(&root).unwrap();
-    let store = offered(dir.path());
-    let r = bench(&opts, Some((&device, &library)), &store, hear(&library, &root), &Ctx::silent()).unwrap();
+    let vault = offered(dir.path());
+    let r = bench(&opts, Some((&device, &library)), &vault, hear(&library, &root), &Ctx::silent()).unwrap();
     assert_eq!(r.keys.get(REKORDBOX).map(|r| r.tracks), Some(2));
     assert_eq!(r.keys.get(HEARD).map_or(0, |r| r.tracks), 0);
     assert!(r.tempos.is_empty());
@@ -293,7 +293,7 @@ fn prop_a_cancelled_benchmark_scores_nothing(tc: TestCase) {
         std::fs::write(folder.join(format!("{id}.LOFI.wav")), heard_as(Camelot::parse("5A").unwrap(), 1.0)).unwrap();
     }
     let opts = BenchOptions { keys: Some(keys_dir), tempos: None, audio: Some(folder) };
-    let store = offered(dir.path());
+    let vault = offered(dir.path());
     // Before, or as the analyzer is on one of the files.
     let (before, on) = (tc.draw(gs::booleans()), tc.draw(gs::integers::<usize>().max_value(1)));
     let library = Library::default();
@@ -306,12 +306,12 @@ fn prop_a_cancelled_benchmark_scores_nothing(tc: TestCase) {
         answers[on] = Err(Error::Cancelled);
         Ok(answers)
     };
-    let e = bench(&opts, None, &store, measure, &Ctx::silent()).unwrap_err();
+    let e = bench(&opts, None, &vault, measure, &Ctx::silent()).unwrap_err();
     assert_eq!(e.code(), "cancelled", "{e}");
 }
 
 /// The analyzer chosen for each role is the one scored, under its name, by what it heard: the one
-/// the store's settings choose, else the first offered; none when the role is turned off. With
+/// the vault's settings choose, else the first offered; none when the role is turned off. With
 /// neither role's, a folder of audio has nothing to score.
 #[hegel::test(test_cases = 20)]
 fn prop_the_analyzer_chosen_for_a_role_is_scored(tc: TestCase) {
@@ -320,7 +320,7 @@ fn prop_the_analyzer_chosen_for_a_role_is_scored(tc: TestCase) {
     for d in [&folder, &keys_dir, &tempos_dir] {
         std::fs::create_dir_all(d).unwrap();
     }
-    let store = offered(dir.path());
+    let vault = offered(dir.path());
     let annotated = tc.draw(keys());
     std::fs::write(keys_dir.join("1.LOFI.key"), spelled(annotated)).unwrap();
     std::fs::write(tempos_dir.join("1.LOFI.bpm"), "120.0").unwrap();
@@ -343,11 +343,11 @@ fn prop_the_analyzer_chosen_for_a_role_is_scored(tc: TestCase) {
         let chosen = match choice {
             None => Some(&hears[0]),
             Some(None) => {
-                roles::turn_off(&store, role).unwrap();
+                roles::turn_off(&vault, role).unwrap();
                 None
             }
             Some(Some(i)) => {
-                roles::choose(&store, role, Some(hears[i].0.as_str())).unwrap();
+                roles::choose(&vault, role, Some(hears[i].0.as_str())).unwrap();
                 Some(&hears[i])
             }
         };
@@ -355,7 +355,7 @@ fn prop_the_analyzer_chosen_for_a_role_is_scored(tc: TestCase) {
     }
     let opts = BenchOptions { keys: Some(keys_dir), tempos: Some(tempos_dir), audio: Some(folder) };
     let library = Library::default();
-    let result = bench(&opts, None, &store, hear(&library, dir.path()), &Ctx::silent());
+    let result = bench(&opts, None, &vault, hear(&library, dir.path()), &Ctx::silent());
     if expected.iter().all(Option::is_none) {
         let e = result.unwrap_err();
         return assert_eq!(e.to_string(), "no plugin works out key, bpm (`locallibrary plugin` lists what they do)");
@@ -379,7 +379,7 @@ fn without_an_analyzer_rekordbox_is_scored_alone() {
     std::fs::create_dir_all(&keys_dir).unwrap();
     std::fs::write(keys_dir.join("1.LOFI.key"), "C minor").unwrap();
     std::fs::write(root.join("Contents/1.LOFI.wav"), heard_as(Camelot::parse("5A").unwrap(), 1.0)).unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     crate::testing::roles_on_this_thread(Some(Default::default()));
     let library = Library { tracks: vec![track(1, "A", "1", "/Contents/1.LOFI.wav")], ..Default::default() };
     let warnings = std::sync::Mutex::new(Vec::new());
@@ -391,7 +391,7 @@ fn without_an_analyzer_rekordbox_is_scored_alone() {
     let opts = BenchOptions { keys: Some(keys_dir), tempos: None, audio: None };
     let device = Device::open(&root).unwrap();
     let ctx = Ctx::new(&progress, crate::progress::CancelToken::new());
-    let r = bench(&opts, Some((&device, &library)), &store, hear(&library, &root), &ctx).unwrap();
+    let r = bench(&opts, Some((&device, &library)), &vault, hear(&library, &root), &ctx).unwrap();
     assert_eq!(r.keys.keys().collect::<Vec<_>>(), [REKORDBOX]);
     assert_eq!(
         *warnings.lock().unwrap(),

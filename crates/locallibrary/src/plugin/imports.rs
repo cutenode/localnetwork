@@ -6,7 +6,7 @@
 //! to what the tracks have: a key and a BPM where a track has none, as an analyzer's are written
 //! ([`super::apply`]), cues in slots (or at places) a track has none in (in one edit a track; one
 //! the edit can't set is left out, saying why), and My Tags it lacks.
-//! The plays are kept in the store as sessions, as Beat Link Trigger's logs are
+//! The plays are kept in the vault as sessions, as Beat Link Trigger's logs are
 //! ([`crate::sets::import`]).
 //! It's all one plan (`<plugin>.import.<importer>`), confirmed and applied as an edit is, and stale
 //! once the file changes. A plugin's answer with what its manifest doesn't say it `provides` is
@@ -37,8 +37,8 @@ use crate::progress::Ctx;
 use crate::query::TrackSelector;
 use crate::sets::import::log_id;
 use crate::sets::{EntryOrigin, ImportedSession, SetBook, SetEntry, TimedPlay};
-use crate::store::Store;
 use crate::tags::TagChange;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// An import a plugin read, as the host plans it.
@@ -55,7 +55,7 @@ pub struct PluginImport {
     pub plays: Summary,
     /// What's added to the tracks found, planned on the drive.
     pub edits: EditPlan,
-    /// The sessions it keeps in the store, as `sessions.list` will list them.
+    /// The sessions it keeps in the vault, as `sessions.list` will list them.
     pub sessions: Vec<ImportedSession>,
 }
 
@@ -81,7 +81,7 @@ impl Plugins {
     /// Plans importing `file` (absolute) with one of a plugin's importers, with `options`
     /// (checked against its schema; `null` is none), onto the drive `drive` names: the edits of
     /// what it read, adding to what the tracks found have (see the module's docs), and the
-    /// sessions it read, kept in `store`. The plan (operation `<plugin>.import.<importer>`) is
+    /// sessions it read, kept in `vault`. The plan (operation `<plugin>.import.<importer>`) is
     /// stale once the file or the drive changes, and never writes to an archive or retired drive.
     #[allow(clippy::too_many_arguments)]
     pub fn import_plan(
@@ -91,7 +91,7 @@ impl Plugins {
         file: &Path,
         drive: &str,
         options: Value,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
     ) -> Result<Planned<PluginImport>> {
         let slot = self.slot(plugin)?;
@@ -104,7 +104,7 @@ impl Plugins {
             return Err(Error::invalid(format!("{} isn't a file", file.display())));
         }
         let (context, device, _given) =
-            slot.context(Context { drive: Some(drive.into()), ..Context::default() }, store)?;
+            slot.context(Context { drive: Some(drive.into()), ..Context::default() }, vault)?;
         let options = super::fitting_options("format", declared.options.as_ref(), options, &context)?;
         let device = device.expect("a drive was named");
         let req = ReadImport { importer: importer.into(), file: file.into(), options, context };
@@ -115,7 +115,7 @@ impl Plugins {
                 printable_json(opened).map_err(|e| slot.misbehaved(format!("its answer in {} isn't one: {e}", b.blob)))
             }
         };
-        let read: Imported = slot.call_with(method::READ_IMPORT, &req, store, ctx, &|_| {}, read)?;
+        let read: Imported = slot.call_with(method::READ_IMPORT, &req, vault, ctx, &|_| {}, read)?;
         slot.provided(declared, &read)?;
         let library = device.library()?;
         let mut found = Found::new(&library);
@@ -132,8 +132,8 @@ impl Plugins {
         let (edits, left_out, refused) = edits(&device, &library, &gathered)?;
         let tool = format!("{plugin}.{importer}");
         let (sessions, mut warnings) = slot.sessions(&tool, file, &read.sessions, &mut found)?;
-        if !sessions.is_empty() && store.is_none() {
-            return Err(Error::invalid("sessions are kept in the store, and there's none"));
+        if !sessions.is_empty() && vault.is_none() {
+            return Err(Error::invalid("sessions are kept in the vault, and there's none"));
         }
         let plays = Summary::of(&found.matched);
         let missing = tracks.ambiguous + tracks.missing;
@@ -252,7 +252,7 @@ impl Slot {
         }
     }
 
-    /// The sessions `logs` (read from `file` with `tool`) as the store keeps them, their plays
+    /// The sessions `logs` (read from `file` with `tool`) as the vault keeps them, their plays
     /// found on the drive with `found`, and why any is left out: one without plays, with a play
     /// that has no time (nor the session), or with the plays of one before it (the same session).
     fn sessions(
@@ -429,20 +429,20 @@ impl Operation for PluginImport {
     type Request = ();
     type Report = PluginImported;
 
-    /// Makes the edits, then keeps the sessions in `store`.
-    fn apply(planned: &Planned<Self>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<PluginImported> {
+    /// Makes the edits, then keeps the sessions in `vault`.
+    fn apply(planned: &Planned<Self>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<PluginImported> {
         let p = &planned.plan;
         let edits = match p.edits.is_noop() {
             true => None,
             false => Some(edit::apply(&p.edits, &mut planned.drive(0)?, ctx)?),
         };
         if !p.sessions.is_empty() {
-            let store = store.ok_or_else(|| Error::invalid("sessions are kept in the store, and there's none"))?;
-            let mut book = SetBook::load(store)?;
+            let vault = vault.ok_or_else(|| Error::invalid("sessions are kept in the vault, and there's none"))?;
+            let mut book = SetBook::load(vault)?;
             for s in &p.sessions {
                 book.keep(s.clone());
             }
-            book.save(store)?;
+            book.save(vault)?;
         }
         Ok(PluginImported { edits, sessions: p.sessions.iter().map(|s| s.id.clone()).collect() })
     }

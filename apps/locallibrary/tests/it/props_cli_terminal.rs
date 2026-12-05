@@ -1,5 +1,5 @@
 //! Property tests of what the command line does in a shell and a terminal: Tab offers what the
-//! listings list (playlists, My Tags, history lists, sets, sessions, libraries, models, steps),
+//! listings list (playlists, My Tags, history lists, sets, sessions, exports, models, steps),
 //! the completion scripts and man pages are what `--json` says they are, a long listing paged is
 //! the listing printed, and a question asked in a terminal is answered by what's typed.
 
@@ -52,7 +52,7 @@ fn prop_tab_offers_what_the_listings_list(tc: TestCase) {
         fx.ok(&["--yes", "sets", "new", "--title", "Friday", "--date", "2026-10-03"]);
     }
     // A library named unlike any drive.
-    fx.ok(&["pull", "Club", "--library", "Clubland", "--new-library"]);
+    fx.ok(&["pull", "Club", "--export", "Clubland", "--new-export"]);
 
     // Naming the drive narrows playlists, tags and lists to its own.
     let drive = tc.draw(gs::sampled_from(&["A", "Club"][..]));
@@ -104,15 +104,15 @@ fn prop_tab_offers_what_the_listings_list(tc: TestCase) {
     for s in sessions.as_array().into_iter().flatten().flat_map(|d| d["sessions"].as_array().into_iter().flatten()) {
         assert!(values(&tab).contains(&s["id"].as_str().unwrap()[..8]), "{s}: {tab:?}");
     }
-    let tab = offered(&fx, &["pull", "--library"]);
-    let libraries: BTreeSet<String> = fx
+    let tab = offered(&fx, &["pull", "--export"]);
+    let exports: BTreeSet<String> = fx
         .json(&["export", "ls"])
         .as_array()
         .unwrap()
         .iter()
         .filter_map(|l| l["name"].as_str().map(String::from))
         .collect();
-    assert_eq!(values(&tab), libraries, "{tab:?}");
+    assert_eq!(values(&tab), exports, "{tab:?}");
     let tab = offered(&fx, &["players", "set"]);
     let models: BTreeSet<String> = fx
         .json(&["players", "models"])
@@ -125,20 +125,20 @@ fn prop_tab_offers_what_the_listings_list(tc: TestCase) {
     let tab = offered(&fx, &["refresh", "--skip"]);
     assert!(!tab.is_empty() && !values(&tab).contains("check") && !values(&tab).contains("eject"), "{tab:?}");
 
-    // A drive the store knows that isn't plugged in is offered as such.
+    // A drive the vault knows that isn't plugged in is offered as such.
     let gone = tc.draw(gs::booleans());
     if gone {
         std::fs::rename(fx.volumes.join("A"), fx.outside("A-unplugged")).unwrap();
     }
     let tab = offered(&fx, &["sync"]);
     let a = tab.iter().find(|(v, _)| v == "A").unwrap_or_else(|| panic!("{tab:?}"));
-    assert_eq!(a.1 == "not mounted" || a.1 == "library", gone, "{tab:?}");
-    assert!(tab.contains(&("Clubland".into(), "library".into())), "{tab:?}");
+    assert_eq!(a.1 == "not mounted" || a.1 == "export", gone, "{tab:?}");
+    assert!(tab.contains(&("Clubland".into(), "export".into())), "{tab:?}");
 }
 
-/// Drives plugged in, some adopted into a store (or no store at all) and some of those unplugged
+/// Drives plugged in, some adopted into a vault (or no vault at all) and some of those unplugged
 /// again: where a drive goes, Tab offers each mounted drive by its name (described by its path)
-/// and by its path (described by its name), and each drive the store knows that isn't mounted as
+/// and by its path (described by its name), and each drive the vault knows that isn't mounted as
 /// not mounted, and nothing else.
 #[hegel::test(test_cases = 6)]
 fn prop_tab_offers_the_drives_mounted_and_known(tc: TestCase) {
@@ -241,7 +241,7 @@ fn prop_completion_scripts_run_the_binary_found(tc: TestCase) {
     let mut by_name = Command::new("locallibrary");
     by_name
         .env("PATH", exe.parent().unwrap())
-        .env("LOCALLIBRARY_STORE", &fx.store)
+        .env("LOCALLIBRARY_VAULT", &fx.vault)
         .env("LOCALLIBRARY_VOLUMES", &fx.volumes)
         .args(&args);
     let found = String::from_utf8(by_name.output().unwrap().stdout).unwrap();

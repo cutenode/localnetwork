@@ -1,7 +1,7 @@
 //! Writing rekordbox's collection (`master.db` on this computer, see [`loclib_rekordbox_db::masterdb`]) to a
 //! drive or a folder, as rekordbox's Export does, so a library can be had from this computer
 //! without a drive rekordbox exported to. A folder written this way is a drive like any other:
-//! `pull` saves it in the store, and `export push` writes it to any drive. A plugin's library
+//! `pull` saves it in the vault, and `export push` writes it to any drive. A plugin's library
 //! source is written the same way (a `Collected` library, filled by [`crate::plugin`]'s host): its
 //! audio files hashed before they're copied, and checked as they are, and analysis files made for
 //! tracks that come with cues, beat grids or waveforms.
@@ -9,7 +9,7 @@
 //! The export holds every track (or those of the chosen playlists), the playlists and folders,
 //! cues and My Tags. An intelligent playlist holds the tracks its rules match (see
 //! [`loclib_rekordbox_db::masterdb::smartlist`]); one a filter can say gets a smart rule for the target too
-//! ([`crate::smart`], kept in the store), which `smart apply` keeps up to date, and the plan says
+//! ([`crate::smart`], kept in the vault), which `smart apply` keeps up to date, and the plan says
 //! which are only their tracks as they are now. One whose rules can't be read stays behind. Audio goes in
 //! `Contents/<artist>/<album>/`, and each track's analysis files (`.DAT`, `.EXT`, `.2EX`) are
 //! rekordbox's own from its `share` folder, in the `PIONEER/USBANLZ` folder rekordbox gives that
@@ -23,7 +23,7 @@
 //! that hasn't finished syncing is
 //! copied as it is, with a warning, and a track whose audio isn't on this computer is left out.
 //!
-//! Writing goes through [`crate::library_write`], as [`crate::pack`] does: only files that
+//! Writing goes through [`crate::export_write`], as [`crate::pack`] does: only files that
 //! differ are copied, so exporting again is quick, and a run stopped part way finishes when it's
 //! run again. The databases are built on the target from what was copied (see
 //! `convert::build_databases`), with `exportExt.pdb` beside `export.pdb` for players that read
@@ -32,7 +32,7 @@
 //! exported from (`.locallibrary/collection.json`) and which image got which key, so images keep
 //! theirs. A library it held that wasn't exported from the collection (or loose files the export
 //! would remove) is only replaced when asked, and what only it has (history lists players
-//! recorded, changes since the last export) is saved in the store first, as [`crate::pack`] does.
+//! recorded, changes since the last export) is saved in the vault first, as [`crate::pack`] does.
 
 use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -49,17 +49,17 @@ use crate::artwork::{image_key, medium_variant};
 use crate::device::{Device, LineageEntry, LineageOp};
 use crate::error::IoContext;
 use crate::error::{Action, Reason};
+use crate::export_write::{self, FileCopy, Planned, Source, Written};
 use crate::hash::Hash;
-use crate::library_write::{self, FileCopy, Planned, Source, Written};
 use crate::model::{Library, Track};
 use crate::pack::Unsaved;
 use crate::paths;
 use crate::progress::{Ctx, Event, Phase};
 use crate::smart::SmartPlaylist;
-use crate::store::{SnapshotInfo, Store};
 use crate::sync::PullOptions;
 use crate::tags::{DbTags, TagsByTrack};
-use crate::{Error, Result, backup, convert, edit, fsutil, hash, merge, workers};
+use crate::vault::{SnapshotInfo, Vault};
+use crate::{Error, Result, convert, edit, fsutil, hash, merge, undo_copy, workers};
 use loclib_rekordbox_db::masterdb::{CloudFolders, Collection, SmartList, TagCategory};
 
 const RECORD_FILE: &str = "collection.json";
@@ -173,15 +173,15 @@ pub struct CollectionExportPlan {
     /// beat grid or waveform can't be written: exported without it.
     pub unreadable: Vec<String>,
     /// The target holds a library that wasn't exported from the collection, or files the export
-    /// removes though it holds no library.
-    pub replaces_library: bool,
+    /// removes though it holds no export.
+    pub replaces_export: bool,
     /// The folder exported to was made for this export (see
     /// [`crate::api::collection_export_plan`]): a caller that doesn't apply the plan takes it away.
     pub made_folder: bool,
     /// What the target holds that the export replaces and only it has (history lists players
-    /// recorded, changes since the last export): saved in the store first.
+    /// recorded, changes since the last export): saved in the vault first.
     pub unsaved: Option<Unsaved>,
-    /// Space the export needs on the target: the files it copies, its new databases, the backup
+    /// Space the export needs on the target: the files it copies, its new databases, the undo copy
     /// of what it replaces, and the online-only files it downloads when their cloud folder is on
     /// the same disk.
     pub needed_bytes: u64,
@@ -189,7 +189,7 @@ pub struct CollectionExportPlan {
     pub fits: bool,
     pub warnings: Vec<String>,
     /// Intelligent playlists exported with a smart rule for the target (see [`crate::smart`]),
-    /// which `smart apply` keeps up to date: kept in the store once the export is applied.
+    /// which `smart apply` keeps up to date: kept in the vault once the export is applied.
     pub smart: Vec<SmartPlaylist>,
     /// The paths of the smart rules the target's last export kept that this one doesn't.
     #[serde(skip)]
@@ -316,11 +316,11 @@ pub struct CollectionExportReport {
     /// Tracks with My Tags.
     pub tagged_tracks: usize,
     pub fingerprint: Option<Hash>,
-    /// The target's state, saved in the store before the export (see
+    /// The target's state, saved in the vault before the export (see
     /// [`CollectionExportPlan::unsaved`]).
     pub saved: Option<SnapshotInfo>,
-    /// The backup of what the export replaced (its databases, analysis and artwork).
-    pub backup: Option<String>,
+    /// The undo copy of what the export replaced (its databases, analysis and artwork).
+    pub undo_copy: Option<String>,
 }
 
 /// Plan writing `collection` (its tracks' files found through `cloud`) to `target`.
@@ -425,14 +425,14 @@ pub(crate) fn plan_from(
     let entries: usize = library.playlists.iter().map(|p| p.track_ids.len()).sum();
     let database = 256 * 1024 + (library.tracks.len() + entries) as u64 * 1024;
     let databases = Written { pdb: Some(database), ext: ext.then_some(database), plus: Some(database) };
-    let mut written = library_write::plan(target, &scanned.tree, &layout.files, &[], databases, false);
+    let mut written = export_write::plan(target, &scanned.tree, &layout.files, &[], databases, false);
     hash_checked(&mut written, &layout.checked, ctx)?;
     let downloads: Vec<&FileCopy> = written.copies.iter().filter(|c| layout.online_only.contains(&c.path)).collect();
     let (downloaded_here, needed_bytes, fits) = space(&written, &downloads, target.root());
     // Without a record of an earlier export, whatever the target holds (a library, or loose audio
     // the export would remove) is only replaced when asked.
-    let replaces_library = !exported && (target.has_export() || !written.deletes.is_empty());
-    if replaces_library && !opts.replace {
+    let replaces_export = !exported && (target.has_export() || !written.deletes.is_empty());
+    if replaces_export && !opts.replace {
         let what = match (target.has_export(), &from.source) {
             (true, None) => "a library that wasn't exported from rekordbox's collection".to_string(),
             (true, Some(source)) => format!("a library that wasn't built from {source}"),
@@ -441,19 +441,19 @@ pub(crate) fn plan_from(
         return Err(Error::conflict(
             Reason::Exists,
             format!(
-                "{} holds {what}; replace it to export over it (pull it into the store first to keep a library)",
+                "{} holds {what}; replace it to export over it (pull it into the vault first to keep a library)",
                 target.name()
             ),
         )
         .with("drive", target.root().display().to_string())
         .action(Action::retry(serde_json::json!({ "replace": true }), "Replace it")));
     }
-    if replaces_library {
+    if replaces_export {
         warnings.push(format!("{} holds a library or files the export replaces", target.name()));
     }
     if let Some(u) = &unsaved {
         warnings.push(format!(
-            "{} holds {} that the export replaces; it's saved in the store first",
+            "{} holds {} that the export replaces; it's saved in the vault first",
             target.name(),
             u.describe()
         ));
@@ -474,7 +474,7 @@ pub(crate) fn plan_from(
             n => format!(", and {n} bytes of online-only files downloading onto the same disk"),
         };
         warnings.push(format!(
-            "the export needs about {needed_bytes} bytes (its files, databases and backup{downloads}) but only {} are \
+            "the export needs about {needed_bytes} bytes (its files, databases and undo copy{downloads}) but only {} are \
              free on {}",
             written.free_space.unwrap_or(0),
             target.name()
@@ -504,7 +504,7 @@ pub(crate) fn plan_from(
         missing: layout.missing,
         syncing: layout.syncing,
         unreadable: layout.unreadable,
-        replaces_library,
+        replaces_export,
         made_folder: false,
         unsaved,
         needed_bytes,
@@ -686,7 +686,7 @@ fn analysis_slots(from: &Collected<'_>, library: &Library) -> FxHashMap<PathBuf,
         files.map(|f| collection.share_file(&f)).collect::<Vec<_>>()
     };
     let paths: Vec<PathBuf> = library.tracks.iter().flat_map(share).collect();
-    workers::map(paths, |p| (library_write::path_slot(&p), p)).into_iter().map(|(slot, p)| (p, slot)).collect()
+    workers::map(paths, |p| (export_write::path_slot(&p), p)).into_iter().map(|(slot, p)| (p, slot)).collect()
 }
 
 /// Where the exported library's files go on the target, and where they come from.
@@ -893,13 +893,13 @@ fn mtime(meta: &std::fs::Metadata) -> i64 {
     filetime::FileTime::from_last_modification_time(meta).unix_seconds()
 }
 
-/// Write the export: the target's history lists saved in the store first when it has some
-/// (refused without a store) and its databases backed up, then the files, then the databases built
+/// Write the export: the target's history lists saved in the vault first when it has some
+/// (refused without a vault) and its databases kept in an undo copy, then the files, then the databases built
 /// from them, then removal of what the exported library doesn't use.
 pub fn apply(
     plan: &CollectionExportPlan,
     target: &mut Device,
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     ctx: &Ctx<'_>,
 ) -> Result<CollectionExportReport> {
     if !plan.fits {
@@ -912,12 +912,12 @@ pub fn apply(
     let mut report = CollectionExportReport::default();
     if let Some(u) = &plan.unsaved {
         let drive = plan.target_root.display().to_string();
-        let store =
-            store.ok_or_else(|| {
+        let vault =
+            vault.ok_or_else(|| {
                 Error::conflict(
                 Reason::NotSaved,
                 format!(
-                    "{} holds {} that the export would replace; keeping it needs the store, so pull the drive first",
+                    "{} holds {} that the export would replace; keeping it needs the vault, so pull the drive first",
                     plan.target,
                     u.describe()
                 ),
@@ -926,21 +926,21 @@ pub fn apply(
             .action(Action::call("pull.apply", serde_json::json!({ "drive": drive }), format!("Pull {}", plan.target)))
             })?;
         let opts = PullOptions {
-            library: None,
+            export: None,
             message: Some(format!("{} before exporting {} to it: {}", plan.target, plan.what(), u.describe())),
             force: true,
         };
-        report.saved = crate::sync::pull(store, target, &opts, ctx)?.snapshot;
+        report.saved = crate::sync::pull(vault, target, &opts, ctx)?.snapshot;
     }
     let _lock = crate::commit::lock(target, None)?;
     if target.has_export() {
         let reason = format!("before exporting {}", plan.what());
-        report.backup = Some(backup::create(target, &reason, &plan.written.backed_up, &[], None)?.id);
+        report.undo_copy = Some(undo_copy::create(target, &reason, &plan.written.backed_up, &[], None)?.id);
     }
-    target.begin(LineageOp::Export, format!("export {}", plan.what()), report.backup.clone())?;
+    target.begin(LineageOp::Export, format!("export {}", plan.what()), report.undo_copy.clone())?;
     let identity = crate::player::stash(target, true)?;
     ctx.phase_start(Phase::Copy, plan.written.copies.len() as u64, plan.written.copy_bytes);
-    (report.copied, report.copied_bytes) = library_write::copy(target, &plan.written, ctx)?;
+    (report.copied, report.copied_bytes) = export_write::copy(target, &plan.written, ctx)?;
     ctx.phase_end(Phase::Copy);
 
     // The databases, built from the files now on the target and checked before they're swapped
@@ -961,13 +961,13 @@ pub fn apply(
         false => None,
     };
     let ctx = &ctx.uncancellable();
-    let databases = library_write::Databases { pdb: Some(pdb), ext, plus: Some(plus) };
-    library_write::swap_databases(target, &databases)?;
+    let databases = export_write::Databases { pdb: Some(pdb), ext, plus: Some(plus) };
+    export_write::swap_databases(target, &databases)?;
     crate::player::preserve(target, identity.as_ref())?;
-    (report.deleted, report.deleted_bytes) = library_write::delete(target, &plan.written, ctx)?;
+    (report.deleted, report.deleted_bytes) = export_write::delete(target, &plan.written, ctx)?;
 
-    if let Some(id) = &report.backup {
-        backup::seal(target, id, &[])?;
+    if let Some(id) = &report.undo_copy {
+        undo_copy::seal(target, id, &[])?;
     }
     let library = target.library()?;
     let scanned = target.scan_fingerprinted(Some(&library), ctx)?;
@@ -995,8 +995,8 @@ pub fn apply(
     fsutil::write_json_atomic(&target.state_dir().join(RECORD_FILE), &rec)?;
     crate::pack::forget(target)?;
     edit::journal::forget(target)?;
-    if report.backup.is_some() {
-        backup::prune(target)?;
+    if report.undo_copy.is_some() {
+        undo_copy::prune(target)?;
     }
     report.tracks = library.tracks.len();
     report.playlists = plan.playlist_count;

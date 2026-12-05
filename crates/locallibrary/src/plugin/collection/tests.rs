@@ -8,11 +8,11 @@ use crate::plugin::blobs::Scratch;
 use crate::plugin::process::{Host, Slot};
 use crate::plugin::{AGREED, Launch, Options, Reads};
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use loclib_rekordbox_db::masterdb::{DEFAULT_KEY, PATH_ENV};
 use loclib_rekordbox_db::test_util::{SECRET, has, library, plain, registry};
 
-/// A process's state with one request under way (in a store), its scratch folder, and
+/// A process's state with one request under way (in a vault), its scratch folder, and
 /// rekordbox's `master.db` (the sample library) where [`PATH_ENV`] says, outside the folder.
 fn under_way() -> (tempfile::TempDir, Live, Scratch, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
@@ -21,7 +21,7 @@ fn under_way() -> (tempfile::TempDir, Live, Scratch, PathBuf) {
     std::fs::write(&master, library().encrypted(DEFAULT_KEY)).unwrap();
     // SAFETY: nextest runs each test in a process of its own.
     unsafe { std::env::set_var(PATH_ENV, &master) };
-    let live = Live::new(Some(Store::open_or_init(dir.path().join("store")).unwrap()));
+    let live = Live::new(Some(Vault::open_or_init(dir.path().join("vault")).unwrap()));
     let scratch = live.scratches.make(&dir.path().join("scratch"), &[], Vec::new()).unwrap();
     let folder = scratch.dir().unwrap().to_path_buf();
     (dir, live, scratch, folder)
@@ -45,11 +45,11 @@ fn plugin(capabilities: &[&str], most: u64) -> Slot {
     Slot::new(Manifest::parse(&m.to_string()).unwrap(), launch, host)
 }
 
-/// The plugin with sign-in tokens agreed to in `live`'s store.
+/// The plugin with sign-in tokens agreed to in `live`'s vault.
 fn agreed(live: &Live) -> Slot {
     let p = plugin(&["collection:files", "collection:sign-in"], 512 << 20);
-    let store = live.store.as_ref().unwrap();
-    let file = store.root().join("plugins/backup/settings.json");
+    let vault = live.vault.as_ref().unwrap();
+    let file = vault.root().join("plugins/backup/settings.json");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     let settings: serde_json::Map<String, Value> =
         [(format!("{AGREED}collection:sign-in"), json!(true))].into_iter().collect();

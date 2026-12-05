@@ -1,5 +1,5 @@
 //! The Library view's state: the tracks shown, searching and sorting, a track's details, marks and
-//! the crate.
+//! the queue.
 
 use rustc_hash::FxHashSet;
 use std::path::Path;
@@ -9,11 +9,11 @@ use locallibrary::api;
 use locallibrary::fields::TrackValues;
 use locallibrary::model::normalize;
 use locallibrary::query::{Filter, SortField};
-use locallibrary::{Device, Store, Track};
+use locallibrary::{Device, Track, Vault};
 
 use crate::tui::browse::{self, Category, NodeId};
-use crate::tui::crate_list::{Crate, Row};
 use crate::tui::edits::{Action, Menu};
+use crate::tui::queue_picks::{QueuePicks, Row};
 
 use super::*;
 
@@ -180,14 +180,14 @@ impl App {
         }
     }
 
-    /// Read the store's sets in the background, for Browse › Sets. Without a store there are
+    /// Read the vault's sets in the background, for Browse › Sets. Without a vault there are
     /// none.
     pub(in crate::tui) fn read_sets(&mut self) {
         let Some(l) = &self.loaded else { return };
-        let (store_root, generation) = (self.store_root.clone(), l.generation);
+        let (vault_root, generation) = (self.vault_root.clone(), l.generation);
         let job = move || {
-            let sets = match Store::open(&store_root) {
-                Ok(store) => api::sets_list(&store, &api::SetsQuery::default()).map_err(|e| e.to_string()),
+            let sets = match Vault::open(&vault_root) {
+                Ok(vault) => api::sets_list(&vault, &api::SetsQuery::default()).map_err(|e| e.to_string()),
                 Err(_) => Ok(Vec::new()),
             };
             Msg::Sets(generation, sets)
@@ -213,10 +213,10 @@ impl App {
         let Some(l) = self.loaded.as_mut().filter(|l| matches!(l.fields, Fields::Unread)) else { return };
         l.fields = Fields::Reading;
         let (root, library, generation) = (l.root().to_path_buf(), l.library.clone(), l.generation);
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         let job = move || {
             let read = Device::open(&root).map(|device| {
-                let installed = crate::plugins::installed(Store::open(&store_root).ok());
+                let installed = crate::plugins::installed(Vault::open(&vault_root).ok());
                 Box::new(TrackValues::read(installed.source(), &device, &library))
             });
             Msg::Fields(generation, read.map_err(|e| e.to_string()))
@@ -353,57 +353,57 @@ impl App {
     }
 
     /// Add tracks on the drive at `root` (by file path) to the end of the queue.
-    pub(in crate::tui) fn add_to_crate(&mut self, root: &Path, paths: &[String]) {
+    pub(in crate::tui) fn add_to_queue(&mut self, root: &Path, paths: &[String]) {
         let Some(l) = self.loaded.as_ref().filter(|l| l.root() == root) else { return };
         let tracks: Vec<Track> =
             paths.iter().filter_map(|p| l.index_of(p)).map(|i| l.library.tracks[i].clone()).collect();
         self.queue_tracks(root, tracks, false);
     }
 
-    /// The queue panel's rows, as [`Crate::rows`] gives them with the played picks open or not.
-    pub(in crate::tui) fn crate_rows(&self) -> Vec<Row> {
-        self.crate_list.rows(self.crate_open)
+    /// The queue panel's rows, as [`QueuePicks::rows`] gives them with the played picks open or not.
+    pub(in crate::tui) fn queue_rows(&self) -> Vec<Row> {
+        self.queue_picks.rows(self.queue_open)
     }
 
     /// The entry of the queue's selected row; none on the played picks' row.
-    pub(in crate::tui) fn crate_pick(&self) -> Option<usize> {
-        match self.crate_rows().get(self.crate_state.selected()?)? {
+    pub(in crate::tui) fn queue_pick(&self) -> Option<usize> {
+        match self.queue_rows().get(self.queue_state.selected()?)? {
             Row::Pick(i) => Some(*i),
             Row::Played(_) => None,
         }
     }
 
-    /// Select entry `i`'s row in the queue, or the nearest shown (see [`Crate::row_near`]).
-    pub(in crate::tui) fn select_crate_near(&mut self, i: usize) {
-        self.crate_state.select(Crate::row_near(&self.crate_rows(), i));
+    /// Select entry `i`'s row in the queue, or the nearest shown (see [`QueuePicks::row_near`]).
+    pub(in crate::tui) fn select_queue_near(&mut self, i: usize) {
+        self.queue_state.select(QueuePicks::row_near(&self.queue_rows(), i));
     }
 
     /// Select the queue's first pick still to play, else its first row (the played picks').
-    pub(in crate::tui) fn select_crate_start(&mut self) {
-        let rows = self.crate_rows();
-        let up = rows.iter().position(|r| matches!(r, Row::Pick(i) if !self.crate_list.items[*i].played));
-        self.crate_state.select(up.or((!rows.is_empty()).then_some(0)));
+    pub(in crate::tui) fn select_queue_start(&mut self) {
+        let rows = self.queue_rows();
+        let up = rows.iter().position(|r| matches!(r, Row::Pick(i) if !self.queue_picks.items[*i].played));
+        self.queue_state.select(up.or((!rows.is_empty()).then_some(0)));
     }
 
     /// Change the queue's entries with `change`, keeping the selection on the pick it was on
     /// wherever that went, as entries before it come and go (and the played picks' row with
     /// them). A pick taken out leaves the selection on a row the queue still has.
-    pub(in crate::tui) fn keep_crate_pick<R>(&mut self, change: impl FnOnce(&mut Crate) -> R) -> R {
-        let pick = self.crate_pick().map(|i| &self.crate_list.items[i]);
+    pub(in crate::tui) fn keep_queue_pick<R>(&mut self, change: impl FnOnce(&mut QueuePicks) -> R) -> R {
+        let pick = self.queue_pick().map(|i| &self.queue_picks.items[i]);
         let pick = pick.map(|t| (t.root.clone(), t.track.file_path.clone()));
-        let out = change(&mut self.crate_list);
-        match pick.and_then(|(root, path)| self.crate_list.position(&root, &path)) {
-            Some(i) => self.select_crate_near(i),
-            None => self.fit_crate_selection(),
+        let out = change(&mut self.queue_picks);
+        match pick.and_then(|(root, path)| self.queue_picks.position(&root, &path)) {
+            Some(i) => self.select_queue_near(i),
+            None => self.fit_queue_selection(),
         }
         out
     }
 
     /// Keep the queue's selection on a row it has, after picks were played, added or taken out.
-    pub(in crate::tui) fn fit_crate_selection(&mut self) {
-        let len = self.crate_rows().len();
-        let sel = self.crate_state.selected();
-        self.crate_state.select(match sel {
+    pub(in crate::tui) fn fit_queue_selection(&mut self) {
+        let len = self.queue_rows().len();
+        let sel = self.queue_state.selected();
+        self.queue_state.select(match sel {
             _ if len == 0 => None,
             Some(r) => Some(r.min(len - 1)),
             None => None,
@@ -412,14 +412,14 @@ impl App {
 
     /// Open or close the played picks in the queue panel, from their row, which stays first.
     pub(in crate::tui) fn toggle_played(&mut self) {
-        self.crate_open = !self.crate_open;
+        self.queue_open = !self.queue_open;
     }
 
     /// Move the selected pick up (negative) or down past `delta` of the picks shown, so ones
     /// folded away don't take a press.
-    pub(super) fn shift_crate(&mut self, delta: isize) {
-        let Some(i) = self.crate_pick() else { return };
-        let shown: Vec<usize> = (self.crate_rows().into_iter())
+    pub(super) fn shift_queue(&mut self, delta: isize) {
+        let Some(i) = self.queue_pick() else { return };
+        let shown: Vec<usize> = (self.queue_rows().into_iter())
             .filter_map(|r| match r {
                 Row::Pick(j) => Some(j),
                 Row::Played(_) => None,
@@ -427,15 +427,15 @@ impl App {
             .collect();
         let Some(at) = shown.iter().position(|&j| j == i) else { return };
         let to_at = (at as isize + delta).clamp(0, shown.len() as isize - 1) as usize;
-        let to = self.crate_list.shift(i, shown[to_at] as isize - i as isize);
-        self.select_crate_near(to);
+        let to = self.queue_picks.shift(i, shown[to_at] as isize - i as isize);
+        self.select_queue_near(to);
         self.queue_changed();
     }
 
-    pub(super) fn remove_from_crate(&mut self) {
-        let Some(i) = self.crate_pick() else { return };
-        if self.crate_list.remove(i).is_some() {
-            self.select_crate_near(i);
+    pub(super) fn remove_from_queue(&mut self) {
+        let Some(i) = self.queue_pick() else { return };
+        if self.queue_picks.remove(i).is_some() {
+            self.select_queue_near(i);
             self.queue_changed();
         }
     }

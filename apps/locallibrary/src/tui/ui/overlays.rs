@@ -438,14 +438,14 @@ fn edit_lines(p: &locallibrary::edit::EditPlan, lines: &mut Vec<Line<'static>>) 
     }
 }
 
-/// Undoing, in detail: the backup, the files, how playlists and tracks change, and the
+/// Undoing, in detail: the undo copy, the files, how playlists and tracks change, and the
 /// recorded edits that come off the journal.
 fn undo_lines(c: &crate::tui::edits::Confirm, lines: &mut Vec<Line<'static>>) {
     let Some(u) = c.undo() else { return };
-    let b = &u.backup;
+    let b = &u.undo_copy;
     lines.push(Line::from(vec![
         Span::styled(format!("{}: ", c.drive), bold(theme::current().accent)),
-        Span::styled(format!("put back the backup ({})", b.reason), text()),
+        Span::styled(format!("put back the undo copy ({})", b.reason), text()),
     ]));
     lines.push(Line::styled(format!("made {}  ·  {}", local_time(b.created, "%Y-%m-%d %H:%M"), b.id), faint()));
     lines.push(Line::raw(""));
@@ -594,7 +594,7 @@ pub(super) fn draw_confirm(f: &mut Frame, app: &mut App, area: Rect) {
             }
             lines.extend(blocked);
             lines.push(Line::raw(""));
-            lines.push(Line::styled("The drive is backed up first: u takes this back.", dim()));
+            lines.push(Line::styled("An undo copy is kept first: u takes this back.", dim()));
             let replay = locallibrary::command_line::locallibrary(&["edits", "replay", &c.drive]);
             lines.push(Line::styled(
                 format!("rekordbox's next export to this drive replaces edits made here; `{replay}` makes them again."),

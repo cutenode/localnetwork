@@ -10,19 +10,19 @@ use crate::atmosphere::tests::save_session;
 use crate::flags::{CACHE_FILE, Cache, Flag, Gates};
 use crate::profile::ProfilePrefs;
 use crate::sets::{Set, SetBook};
-use crate::store::DriveRecord;
+use crate::vault::DriveRecord;
 
 const DID: &str = "did:plc:abc";
 
 /// A computer: its vault, signed in to the DJ's account on `pds`, with the release flag on.
-fn computer(pds: &MockPds) -> (tempfile::TempDir, Store) {
+fn computer(pds: &MockPds) -> (tempfile::TempDir, Vault) {
     crate::testing::directory_on_this_thread(Some(pds.url.clone()));
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
     pds.set_account(DID, "dj.example.com");
     save_session(dir.path(), DID, &pds.url, &allowed(&publish_scopes()).join(" "));
     flag(dir.path(), true);
-    (dir, store)
+    (dir, vault)
 }
 
 /// The website's answer, as the flag check keeps it, with the personal space's flag `on`.
@@ -34,10 +34,10 @@ fn flag(root: &std::path::Path, on: bool) {
     fsutil::write_json_atomic(&root.join(CACHE_FILE), &cache).unwrap();
 }
 
-fn new_set(store: &Store, notes: &str) -> String {
+fn new_set(vault: &Vault, notes: &str) -> String {
     let date = NaiveDate::from_ymd_opt(2026, 10, 3).unwrap();
     let id = crate::sets::new_id(date).unwrap();
-    let mut book = SetBook::load(store).unwrap();
+    let mut book = SetBook::load(vault).unwrap();
     let recording = Some(crate::sets::Recording { path: "/Users/dj/Music/set.wav".into(), report: None });
     let now = Utc::now();
     let set = Set {
@@ -50,47 +50,47 @@ fn new_set(store: &Store, notes: &str) -> String {
         ..Set::default()
     };
     book.sets.push(set);
-    book.save(store).unwrap();
+    book.save(vault).unwrap();
     id
 }
 
-fn edit(store: &Store, id: &str, f: impl FnOnce(&mut Set)) {
-    let mut book = SetBook::load(store).unwrap();
+fn edit(vault: &Vault, id: &str, f: impl FnOnce(&mut Set)) {
+    let mut book = SetBook::load(vault).unwrap();
     f(book.sets.iter_mut().find(|s| s.id == id).unwrap());
-    book.save(store).unwrap();
+    book.save(vault).unwrap();
 }
 
-fn set(store: &Store, id: &str) -> Option<Set> {
-    SetBook::load(store).unwrap().sets.into_iter().find(|s| s.id == id)
+fn set(vault: &Vault, id: &str) -> Option<Set> {
+    SetBook::load(vault).unwrap().sets.into_iter().find(|s| s.id == id)
 }
 
 #[test]
 fn nothing_reaches_the_space_until_the_flag_and_the_dj_both_say_so() {
     let pds = MockPds::start();
-    let (dir, store) = computer(&pds);
-    new_set(&store, "warm-up");
-    assert_eq!(sync(&store, None).unwrap().skipped, Some(Skipped::Off));
+    let (dir, vault) = computer(&pds);
+    new_set(&vault, "warm-up");
+    assert_eq!(sync(&vault, None).unwrap().skipped, Some(Skipped::Off));
     flag(dir.path(), false);
-    turn(&store, true, &[]).unwrap();
-    let err = sync(&store, None).unwrap_err();
+    turn(&vault, true, &[]).unwrap();
+    let err = sync(&vault, None).unwrap_err();
     assert_eq!(err.reason(), Some(crate::error::Reason::Unavailable), "{err}");
     assert_eq!(err.to_string(), "your personal space isn't available yet");
     assert!(pds.calls("com.atproto.space.getSpace").is_empty(), "nothing asked of the server");
 
     flag(dir.path(), true);
-    let report = sync(&store, None).unwrap();
+    let report = sync(&vault, None).unwrap();
     assert_eq!((report.skipped, report.pushed.len()), (None, 1));
 
     // A server without spaces: it says so, and everything stays here.
     pds.set_spaces(false);
-    assert_eq!(sync(&store, None).unwrap().skipped, Some(Skipped::NoSpaces));
+    assert_eq!(sync(&vault, None).unwrap().skipped, Some(Skipped::NoSpaces));
 
     // Signing out forgets the flags too; on for everyone, it's still nobody's to sync.
     crate::atmosphere::logout(dir.path()).unwrap();
-    let err = sync(&store, None).unwrap_err();
+    let err = sync(&vault, None).unwrap_err();
     assert_eq!(err.reason(), Some(crate::error::Reason::Unavailable), "{err}");
     flag(dir.path(), true);
-    let err = sync(&store, None).unwrap_err();
+    let err = sync(&vault, None).unwrap_err();
     assert_eq!(err.reason(), Some(crate::error::Reason::NotSignedIn), "{err}");
 }
 
@@ -122,8 +122,8 @@ fn sets_follow_the_dj_to_another_computer_without_this_ones_paths() {
     sync(&here, None).unwrap();
     sync(&there, None).unwrap();
     sync(&here, None).unwrap();
-    for store in [&here, &there] {
-        let s = set(store, &id).unwrap();
+    for vault in [&here, &there] {
+        let s = set(vault, &id).unwrap();
         assert_eq!((s.notes.as_deref(), s.title.as_deref()), (Some("closing set"), Some("Friday")));
     }
     assert!(set(&here, &id).unwrap().recording.is_some());
@@ -204,8 +204,8 @@ fn private_settings_follow_the_dj_and_drive_overrides_find_the_drive_by_id() {
     turn(&here, true, &[]).unwrap();
     turn(&there, true, &[]).unwrap();
     let (sd, other) = (Uuid::new_v4(), Uuid::new_v4());
-    let register = |store: &Store, id: Uuid, name: &str| {
-        store
+    let register = |vault: &Vault, id: Uuid, name: &str| {
+        vault
             .update_drives(|d| {
                 d.insert(id, DriveRecord::new(id, name, "/Volumes/SD".into()));
                 Ok(())
@@ -251,7 +251,7 @@ fn private_settings_follow_the_dj_and_drive_overrides_find_the_drive_by_id() {
 
 /// What's this computer's stays here: a plugin's schedules, services, the capabilities agreed to
 /// here and the player's keys, which another computer keeps its own of, and sign-in tokens, the
-/// analyzer each role is read from and backups, which never go. A plugin's own settings travel.
+/// analyzer each role is read from and undo copies, which never go. A plugin's own settings travel.
 #[test]
 fn only_what_isnt_this_computers_goes_to_the_space() {
     let pds = MockPds::start();
@@ -276,8 +276,8 @@ fn only_what_isnt_this_computers_goes_to_the_space() {
     // Where a secret setting is kept without a keychain.
     std::fs::create_dir_all(here.root().join("secrets/plugins")).unwrap();
     std::fs::write(here.root().join("secrets/plugins/echo.json"), r#"{"token":"s3cret-token"}"#).unwrap();
-    std::fs::create_dir_all(here.root().join("backups")).unwrap();
-    std::fs::write(here.root().join("backups/collection.zip"), b"PK").unwrap();
+    std::fs::create_dir_all(here.root().join("undo-copies")).unwrap();
+    std::fs::write(here.root().join("undo-copies/collection.zip"), b"PK").unwrap();
 
     sync(&here, None).unwrap();
     let sent = serde_json::to_string(&pds.space_records(&uri(DID), DID, lexicon::PREFERENCES)).unwrap();
@@ -293,7 +293,7 @@ fn only_what_isnt_this_computers_goes_to_the_space() {
 }
 
 /// A record whose plugin id names another folder is refused and left as it is: nothing of it is
-/// written, in the store or outside it, and the rest syncs.
+/// written, in the vault or outside it, and the rest syncs.
 #[test]
 fn a_record_naming_another_folder_for_a_plugin_writes_nothing() {
     let pds = MockPds::start();
@@ -373,13 +373,13 @@ fn a_settings_area_removed_here_goes_there_and_a_newer_versions_area_stays() {
     assert!(crate::plugin::all_saved_settings(&there).unwrap().values().all(IndexMap::is_empty));
     assert!(crate::plugin::auto_restore(&there).unwrap().is_empty());
 
-    for store in [&here, &there, &here] {
-        sync(store, None).unwrap();
+    for vault in [&here, &there, &here] {
+        sync(vault, None).unwrap();
     }
     assert_eq!(pds.space_record(&uri(DID), DID, lexicon::PREFERENCES, "lighting"), Some(newer));
 }
 
-/// Labels and library names reach a vault copied from this one (the same snapshot and library
+/// Labels and export names reach a vault copied from this one (the same snapshot and library
 /// ids), and skip one that isn't, which leaves them in the space.
 #[test]
 fn snapshot_labels_and_library_names_apply_where_the_vault_has_the_same_ids() {
@@ -388,32 +388,32 @@ fn snapshot_labels_and_library_names_apply_where_the_vault_has_the_same_ids() {
     let (_b, copy) = computer(&pds);
     let (_c, other) = computer(&pds);
     // Only settings: these snapshots are bare files, which the other kinds would read.
-    for store in [&here, &copy, &other] {
-        turn(store, true, &[]).unwrap();
-        turn(store, false, &[Kind::Sets, Kind::History, Kind::Playlists, Kind::Prep]).unwrap();
+    for vault in [&here, &copy, &other] {
+        turn(vault, true, &[]).unwrap();
+        turn(vault, false, &[Kind::Sets, Kind::History, Kind::Playlists, Kind::Prep]).unwrap();
     }
     let (library, snapshot) = (Uuid::new_v4(), crate::hash::Hash::of(b"before NYE"));
     let now = Utc::now();
-    let named = |name: &str| crate::store::LibraryRecord {
+    let named = |name: &str| crate::vault::ExportRecord {
         id: library,
         name: name.into(),
         head: None,
         created: now,
         updated: now,
     };
-    for (store, name) in [(&here, "Home"), (&copy, "Home")] {
-        store.save_libraries(&[named(name)]).unwrap();
-        let file = store.snapshot_path(&snapshot);
+    for (vault, name) in [(&here, "Home"), (&copy, "Home")] {
+        vault.save_exports(&[named(name)]).unwrap();
+        let file = vault.snapshot_path(&snapshot);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, "{}").unwrap();
     }
     here.add_label(&snapshot, "before NYE").unwrap();
-    other.save_libraries(&[crate::store::LibraryRecord { id: Uuid::new_v4(), ..named("Laptop") }]).unwrap();
+    other.save_exports(&[crate::vault::ExportRecord { id: Uuid::new_v4(), ..named("Laptop") }]).unwrap();
 
     sync(&here, None).unwrap();
     let report = sync(&copy, None).unwrap();
     assert!(report.conflicts.is_empty(), "{report:?}");
-    assert_eq!(copy.libraries().unwrap()[0].name, "Home");
+    assert_eq!(copy.exports().unwrap()[0].name, "Home");
     assert_eq!(
         copy.labels().unwrap().iter().map(|l| (&l.name, l.snapshot)).collect::<Vec<_>>(),
         [(&"before NYE".to_string(), snapshot)]
@@ -422,35 +422,35 @@ fn snapshot_labels_and_library_names_apply_where_the_vault_has_the_same_ids() {
     // Another vault has neither: nothing applies there, and the space keeps both.
     sync(&other, None).unwrap();
     assert!(other.labels().unwrap().is_empty());
-    assert_eq!(other.libraries().unwrap()[0].name, "Laptop");
+    assert_eq!(other.exports().unwrap()[0].name, "Laptop");
     assert!(sync(&other, None).unwrap().pushed.is_empty(), "skipping isn't a change");
     let record = pds.space_record(&uri(DID), DID, lexicon::PREFERENCES, "vault").unwrap();
     let vault: Value = serde_json::from_str(record["values"].as_str().unwrap()).unwrap();
-    assert_eq!(vault["libraries"][library.to_string()], "Home");
-    assert_eq!(vault["libraries"].as_object().unwrap().len(), 2, "this vault's library joins them");
+    assert_eq!(vault["exports"][library.to_string()], "Home");
+    assert_eq!(vault["exports"].as_object().unwrap().len(), 2, "this vault's export joins them");
     assert!(vault["labels"]["before NYE"].is_string());
 
     // A label taken off on the copy comes off here; a library renamed here is renamed there.
     copy.remove_label("before NYE").unwrap();
-    here.rename_library(library, "Club").unwrap();
+    here.rename_export(library, "Club").unwrap();
     sync(&copy, None).unwrap();
     sync(&here, None).unwrap();
     sync(&copy, None).unwrap();
     assert!(here.labels().unwrap().is_empty());
-    assert_eq!(copy.libraries().unwrap()[0].name, "Club");
+    assert_eq!(copy.exports().unwrap()[0].name, "Club");
 }
 
 #[test]
 fn a_set_shared_with_managers_is_a_copy_in_the_projects_backstage() {
     let pds = MockPds::start();
-    let (dir, store) = computer(&pds);
-    let id = new_set(&store, "check the second transition");
+    let (dir, vault) = computer(&pds);
+    let id = new_set(&vault, "check the second transition");
     let project = "at://did:plc:root/computer.localnetwork.project/3kproject";
     let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kproject";
     // The root holds the backstage; the DJ, a manager, writes their own repo in it.
     pds.put_space_record(backstage, "did:plc:root", lexicon::SET_DRAFT, "x", None);
 
-    let shared = share::share(&store, "last", project).unwrap();
+    let shared = share::share(&vault, "last", project).unwrap();
     assert_eq!((shared.set.as_str(), shared.backstage.as_str(), shared.removed), (id.as_str(), backstage, false));
     let draft = pds.space_record(backstage, DID, lexicon::SET_DRAFT, &id).unwrap();
     assert_eq!(draft["set"]["$type"], lexicon::SET);
@@ -458,14 +458,14 @@ fn a_set_shared_with_managers_is_a_copy_in_the_projects_backstage() {
     assert!(!draft.to_string().contains("set.wav"), "where the recording is stays here");
     assert!(pds.space_records(&uri(DID), DID, lexicon::DRAFT).is_empty(), "the personal space isn't touched");
 
-    let removed = share::unshare(&store, &id, project).unwrap();
+    let removed = share::unshare(&vault, &id, project).unwrap();
     assert!(removed.removed);
     assert!(pds.space_record(backstage, DID, lexicon::SET_DRAFT, &id).is_none());
 
-    let err = share::share(&store, "last", "at://did:plc:root/computer.localnetwork.epk/3k").unwrap_err();
+    let err = share::share(&vault, "last", "at://did:plc:root/computer.localnetwork.epk/3k").unwrap_err();
     assert!(err.to_string().contains("isn't a project's at:// URI"), "{err}");
     flag(dir.path(), false);
-    let err = share::share(&store, "last", project).unwrap_err();
+    let err = share::share(&vault, "last", project).unwrap_err();
     assert_eq!(err.reason(), Some(crate::error::Reason::Unavailable), "{err}");
     assert_eq!(err.detail().fields["flag"], crate::flags::keys::ATMOSPHERE_PERSONAL_SPACE, "{err}");
     assert_eq!(err.to_string(), "sharing sets with your managers isn't available yet");
@@ -525,10 +525,10 @@ fn smart_playlists_follow_the_dj_keeping_their_order() {
         limit: Some(50),
         drives: Vec::new(),
     };
-    let save = |store: &Store, rules: Vec<crate::smart::SmartPlaylist>| {
-        let mut smart = store.smart_playlists().unwrap();
+    let save = |vault: &Vault, rules: Vec<crate::smart::SmartPlaylist>| {
+        let mut smart = vault.smart_playlists().unwrap();
         smart.playlists = rules;
-        store.save_smart_playlists(&smart).unwrap();
+        vault.save_smart_playlists(&smart).unwrap();
     };
     save(&here, vec![rule("Smart/Peak time", "bpm:126-132"), rule("Smart/Warm-up", "bpm:118-124")]);
     sync(&here, None).unwrap();
@@ -559,17 +559,17 @@ fn key(track: &crate::model::Track) -> Option<String> {
 }
 
 /// Each of `lib`'s tracks' keys ([`key`]), by track id.
-fn keys(lib: &crate::model::Library) -> libraries::Keys {
+fn keys(lib: &crate::model::Library) -> exports::Keys {
     lib.tracks.iter().filter_map(|t| Some((t.id, key(t)?))).collect()
 }
 
-/// A library in `store` whose latest snapshot holds the export `pdb`, as `message` saved it.
-fn library_with_snapshot(store: &Store, pdb: &str, message: &str) -> (Uuid, crate::hash::Hash) {
+/// A library in `vault` whose latest snapshot holds the export `pdb`, as `message` saved it.
+fn library_with_snapshot(vault: &Vault, pdb: &str, message: &str) -> (Uuid, crate::hash::Hash) {
     let bytes = std::fs::read(fixture(pdb)).unwrap();
-    let hash = store.import_bytes(&bytes).unwrap();
-    let library = match store.libraries().unwrap().first() {
+    let hash = vault.import_bytes(&bytes).unwrap();
+    let library = match vault.exports().unwrap().first() {
         Some(l) => l.id,
-        None => store.create_library("Home").unwrap().id,
+        None => vault.create_export("Home").unwrap().id,
     };
     let entry = crate::tree::FileEntry {
         path: crate::paths::EXPORT_PDB.into(),
@@ -578,10 +578,10 @@ fn library_with_snapshot(store: &Store, pdb: &str, message: &str) -> (Uuid, crat
         class: crate::paths::FileClass::Database,
         hash: Some(hash),
     };
-    let snapshot = store
-        .save_snapshot(crate::store::Snapshot {
+    let snapshot = vault
+        .save_snapshot(crate::vault::Snapshot {
             id: crate::hash::Hash::of(b""),
-            library_id: library,
+            export_id: library,
             parents: vec![],
             created: Utc::now(),
             message: Some(message.into()),
@@ -592,7 +592,7 @@ fn library_with_snapshot(store: &Store, pdb: &str, message: &str) -> (Uuid, crat
             files: vec![entry],
         })
         .unwrap();
-    store.set_head(library, snapshot.id).unwrap();
+    vault.set_head(library, snapshot.id).unwrap();
     (library, snapshot.id)
 }
 
@@ -612,7 +612,7 @@ fn playlists_in_a_library_are_kept_by_track_identity_and_never_written_to_a_driv
     let text = record["playlist"].as_str().unwrap();
     assert!(!text.contains("/Contents"), "no paths: {text}");
     let kept: Value = serde_json::from_str(text).unwrap();
-    assert_eq!(kept["library"], "Home");
+    assert_eq!(kept["export"], "Home");
     let lists = kept["playlists"].as_array().unwrap();
     assert!(!lists.is_empty());
     let lib = crate::pdb::read_library(&fixture(PLAYLIST_PDB)).unwrap();
@@ -628,7 +628,7 @@ fn playlists_in_a_library_are_kept_by_track_identity_and_never_written_to_a_driv
 
     // Another computer without the library keeps the copy and writes nothing anywhere.
     sync(&there, None).unwrap();
-    assert!(there.libraries().unwrap().is_empty());
+    assert!(there.exports().unwrap().is_empty());
     assert!(sync(&there, None).unwrap().pushed.is_empty());
 
     // A newer snapshot of the same export reads the same playlists: nothing to send.
@@ -745,7 +745,7 @@ fn track_prep_is_batched_by_track_identity_and_follows_a_newer_snapshot() {
         let text = record["prep"].as_str().unwrap();
         assert!(!text.contains("/Contents") && !text.contains("USBANLZ"), "{text}");
         let batch: Value = serde_json::from_str(text).unwrap();
-        assert_eq!(batch["library"], "Home");
+        assert_eq!(batch["export"], "Home");
         kept.extend(batch["tracks"].as_object().unwrap().clone());
     }
     let prepped: Vec<_> = lib
@@ -772,7 +772,7 @@ fn track_prep_is_batched_by_track_identity_and_follows_a_newer_snapshot() {
     assert!(sync(&here, None).unwrap().pushed.is_empty());
     library_with_snapshot(&here, DEMO_PDB, "again");
     assert!(sync(&here, None).unwrap().pushed.is_empty());
-    assert_eq!(Saved::load(&here).unwrap().heads[lexicon::PREP][&library], here.libraries().unwrap()[0].head.unwrap());
+    assert_eq!(Saved::load(&here).unwrap().heads[lexicon::PREP][&library], here.exports().unwrap()[0].head.unwrap());
 }
 
 /// A drive with only OneLibrary, whose tracks have no analysis files yet, keeps its My Tags with
@@ -801,7 +801,7 @@ fn a_onelibrary_drives_my_tags_are_kept_with_track_prep() {
     assert!(kept.values().all(|prep| prep.get("cues").is_none()), "{kept:?}");
 }
 
-/// A vault missing an analysis file its library's snapshot lists can't make that library's prep:
+/// A vault missing an analysis file its export's snapshot lists can't make that library's prep:
 /// the sync goes on with everything else, says which file, and sends none of that library's prep
 /// until it can.
 #[test]
@@ -813,7 +813,7 @@ fn prep_waits_while_the_vault_is_missing_an_analysis_file() {
     crate::tags::tests::tagged_drive(drive.path());
     let mut device = crate::Device::open(drive.path()).unwrap();
     crate::sync::pull(&here, &mut device, &Default::default(), &crate::Ctx::silent()).unwrap();
-    let head = here.libraries().unwrap()[0].head.unwrap();
+    let head = here.exports().unwrap()[0].head.unwrap();
     let snapshot = here.load_snapshot(&head).unwrap();
     let object = |ext: &str| {
         let file = snapshot.files.iter().find(|f| f.path.contains("USBANLZ") && f.path.ends_with(ext)).unwrap();
@@ -825,7 +825,7 @@ fn prep_waits_while_the_vault_is_missing_an_analysis_file() {
         let bytes = std::fs::read(&missing).unwrap();
         std::fs::remove_file(&missing).unwrap();
         let report = sync(&here, None).unwrap();
-        let said = format!("prep of {}: {}", here.libraries().unwrap()[0].name, missing.display());
+        let said = format!("prep of {}: {}", here.exports().unwrap()[0].name, missing.display());
         assert!(report.left_out.len() == 1 && report.left_out[0].starts_with(&said), "{:?}", report.left_out);
         assert!(pds.space_records(&uri(DID), DID, lexicon::PREP).is_empty());
         assert!(!pds.space_records(&uri(DID), DID, lexicon::SPACE_PLAYLIST).is_empty(), "the rest went");
@@ -886,7 +886,7 @@ fn my_tags_cues_rating_and_colour_from_a_pulled_drive_are_kept_with_track_prep()
 }
 
 /// An imported play log of two plays a minute apart, the first with an ISRC.
-fn imported(store: &Store) -> String {
+fn imported(vault: &Vault) -> String {
     let start = Utc::now() - chrono::TimeDelta::hours(3);
     let entry = |text: &str, isrc: &str| {
         let mut e = crate::sets::SetEntry::added(text);
@@ -914,9 +914,9 @@ fn imported(store: &Store) -> String {
         imported_at: Utc::now(),
         plays,
     };
-    let mut book = SetBook::load(store).unwrap();
+    let mut book = SetBook::load(vault).unwrap();
     book.imported.push(log.clone());
-    book.save(store).unwrap();
+    book.save(vault).unwrap();
     log.id
 }
 

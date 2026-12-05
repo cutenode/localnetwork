@@ -28,7 +28,7 @@ impl Fixture {
 
     /// Plans the echo plugin's `playlist` operation with `params`.
     fn plan_asking(&self, params: Value) -> Result<OpPlanned> {
-        self.plugins.plan_op("echo", "playlist", params, self.context(), Some(&self.store), &Ctx::silent())
+        self.plugins.plan_op("echo", "playlist", params, self.context(), Some(&self.vault), &Ctx::silent())
     }
 }
 
@@ -140,7 +140,7 @@ fn questions_asked_together_are_answered_in_one_run() {
     let asks_name = Choice { more: vec![choice("name", vec![json!("x")])], ..choice("other", vec![json!(1)]) };
     let params = json!({ "ask": asks_name, "name": "Kept" });
     let e =
-        required.plugins.plan_op("echo", "playlist", params, required.context(), Some(&required.store), &Ctx::silent());
+        required.plugins.plan_op("echo", "playlist", params, required.context(), Some(&required.vault), &Ctx::silent());
     assert_eq!(failure(e.unwrap_err()), "the Echo plugin failed: it asks again for name, which it was given");
 }
 
@@ -231,7 +231,7 @@ fn prop_a_command_runs_on_a_known_drive_and_asks_only_if_it_can_case(tc: &TestCa
         let count = |_| {
             shown.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         };
-        f.plugins.run_command("echo", command, params, context, Some(&f.store), &Ctx::silent(), &count)
+        f.plugins.run_command("echo", command, params, context, Some(&f.vault), &Ctx::silent(), &count)
     };
     match case {
         0 => {

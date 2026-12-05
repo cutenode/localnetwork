@@ -3,7 +3,7 @@
 //! its own that aren't these.
 
 use crate::common::{self, add_track as add};
-use crate::doctor::sound::{DELAY_MS, HI_RES, ORIGINAL, cues, recording, set_points, store, track};
+use crate::doctor::sound::{DELAY_MS, HI_RES, ORIGINAL, cues, recording, set_points, track, vault};
 
 use hegel::TestCase;
 use hegel::generators as gs;
@@ -48,7 +48,7 @@ fn prop_cues_of_a_copy_are_carried_onto_a_keeper_without_any(tc: TestCase) {
 
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "Main");
-    let _store = store(dir.path());
+    let _vault = vault(dir.path());
     let original = add(&root, track("Song", ORIGINAL, 1, 20, 44_100, 16), &recording(7919, 20.0, 44_100, 16, 0, None));
     let hi_res = add(
         &root,
@@ -106,5 +106,5 @@ fn prop_cues_of_a_copy_are_carried_onto_a_keeper_without_any(tc: TestCase) {
         }
         _ => assert_eq!(after, kept_before, "the keeper's own cues stay"),
     }
-    testing::store_root_on_this_thread(None);
+    testing::vault_root_on_this_thread(None);
 }

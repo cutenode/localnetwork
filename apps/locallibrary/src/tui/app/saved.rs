@@ -7,11 +7,11 @@ use locallibrary::Track;
 use locallibrary::query::FieldName;
 
 use crate::tui::choices::Hints;
-use crate::tui::crate_list::CrateTrack;
 use crate::tui::deck::{BandMode, END_WARNING};
 use crate::tui::icons::IconSet;
 use crate::tui::keys::{KeyPalette, Notation};
-use crate::tui::state::{self, Saved, SavedCrateTrack, SavedQueue};
+use crate::tui::queue_picks::QueuePick;
+use crate::tui::state::{self, Saved, SavedQueue, SavedQueuePick};
 use crate::tui::terminal::Answers;
 use crate::tui::theme::Tier;
 
@@ -22,7 +22,7 @@ impl App {
         self.sort = s.sort;
         self.search_all = s.search_all;
         self.show_details = s.details;
-        self.show_crate = s.crate_panel;
+        self.show_queue = s.queue_panel;
         self.show_ratings = s.ratings;
         self.show_tags_column = s.tags_column;
         self.field_columns = s.field_columns.iter().map(|f| FieldName::new(f)).collect();
@@ -38,14 +38,14 @@ impl App {
         };
         self.mix.set_recent(&s.mixes);
         self.mix.folders = s.mix_folders.clone();
-        self.crate_list.items = s.crate_list.iter().map(crate_track).collect();
-        self.select_crate_start();
+        self.queue_picks.items = s.queue_picks.iter().map(queue_pick).collect();
+        self.select_queue_start();
         self.fill = s.fill;
         self.restore_queue = s.queue.clone();
         // The pick it was on carries on with space, from where it was.
-        if let Some(p) = s.crate_playing.as_ref().filter(|_| self.now.is_none()) {
-            self.crate_list.playing = Some(crate_track(p));
-            self.resume = Some(Duration::from_millis(s.crate_at_ms));
+        if let Some(p) = s.queue_playing.as_ref().filter(|_| self.now.is_none()) {
+            self.queue_picks.playing = Some(queue_pick(p));
+            self.resume = Some(Duration::from_millis(s.queue_at_ms));
         }
         if let Some(v) = s.vis.as_deref().and_then(Vis::from_name) {
             self.vis = v;
@@ -77,7 +77,7 @@ impl App {
     }
 
     /// What to remember for next time: the drive, list, view, sort, volume, visualiser, panels,
-    /// crate and queue.
+    /// queue's picks and the list it plays on with.
     pub(in crate::tui) fn saved_state(&self) -> Saved {
         let l = self.loaded.as_ref();
         Saved {
@@ -89,7 +89,7 @@ impl App {
             volume: Some(self.volume),
             vis: Some(self.vis.name().to_string()),
             details: self.show_details,
-            crate_panel: self.show_crate,
+            queue_panel: self.show_queue,
             ratings: self.show_ratings,
             tags_column: self.show_tags_column,
             field_columns: self.field_columns.iter().map(|f| f.as_str().to_string()).collect(),
@@ -115,9 +115,9 @@ impl App {
             intro_seen: self.intro_seen.clone(),
             mixes: self.mix.recent.clone(),
             mix_folders: self.mix.folders.clone(),
-            crate_list: self.crate_list.items.iter().map(saved_crate_track).collect(),
-            crate_playing: self.crate_list.playing.as_ref().map(saved_crate_track),
-            crate_at_ms: match &self.crate_list.playing {
+            queue_picks: self.queue_picks.items.iter().map(saved_queue_pick).collect(),
+            queue_playing: self.queue_picks.playing.as_ref().map(saved_queue_pick),
+            queue_at_ms: match &self.queue_picks.playing {
                 Some(_) => self.current_at().as_millis() as u64 / 15_000 * 15_000,
                 None => 0,
             },
@@ -146,7 +146,7 @@ impl App {
         let start = q.pos.saturating_sub(state::QUEUE_KEPT / 10).min(len.saturating_sub(state::QUEUE_KEPT));
         let end = (start + state::QUEUE_KEPT).min(len);
         // (While a pick plays, the list waits at the start of its next.)
-        let at = if self.crate_list.playing.is_some() { Duration::ZERO } else { self.current_at() };
+        let at = if self.queue_picks.playing.is_some() { Duration::ZERO } else { self.current_at() };
         Some(SavedQueue {
             root: q.root.clone(),
             drive: q.drive.clone(),
@@ -163,7 +163,7 @@ impl App {
             return;
         }
         let saved = self.saved_state();
-        state::save(&self.store_root, &saved);
+        state::save(&self.vault_root, &saved);
         self.saved = Some(saved);
     }
 
@@ -178,7 +178,7 @@ impl App {
         self.last_save_check = Instant::now();
         let saved = self.saved_state();
         if self.saved.as_ref() != Some(&saved) {
-            state::save(&self.store_root, &saved);
+            state::save(&self.vault_root, &saved);
             self.saved = Some(saved);
         }
     }
@@ -209,7 +209,7 @@ impl App {
         let (library, order) = (l.library.clone(), (0..items.len()).collect());
         self.queue = Queue { order, library, items, root: q.root, drive: q.drive, pos, name: q.name };
         // (A pick to carry on with has its own place.)
-        if self.crate_list.playing.is_none() {
+        if self.queue_picks.playing.is_none() {
             self.resume = Some(Duration::from_millis(q.at_ms));
         }
     }
@@ -221,13 +221,13 @@ impl App {
     }
 }
 
-fn crate_track(t: &SavedCrateTrack) -> CrateTrack {
-    let mut c = CrateTrack::new(&t.root, &t.drive, t.track.clone());
+fn queue_pick(t: &SavedQueuePick) -> QueuePick {
+    let mut c = QueuePick::new(&t.root, &t.drive, t.track.clone());
     (c.played, c.filled) = (t.played, t.filled);
     c
 }
 
-fn saved_crate_track(t: &CrateTrack) -> SavedCrateTrack {
+fn saved_queue_pick(t: &QueuePick) -> SavedQueuePick {
     let (root, drive, track) = (t.root.clone(), t.drive.clone(), t.track.clone());
-    SavedCrateTrack { root, drive, track, played: t.played, filled: t.filled }
+    SavedQueuePick { root, drive, track, played: t.played, filled: t.filled }
 }

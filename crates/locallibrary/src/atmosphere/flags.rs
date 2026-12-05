@@ -15,7 +15,7 @@ use reqwest::StatusCode;
 use serde::Deserialize;
 
 use super::directory::{service_did, service_token, website};
-use super::{AccountInfo, allows, block_on, net, status, store};
+use super::{AccountInfo, allows, block_on, net, session_store, status};
 use crate::error::Reason;
 use crate::flags::{CACHE_FILE, Cache, Flag, PUBLIC_TIMEOUT};
 
@@ -86,7 +86,7 @@ fn fetch(website: &str, token: Option<&str>, limit: Duration) -> Result<Vec<Flag
 fn targeting(root: &Path, website: &str) -> Targeting {
     let Some(aud) = service_did(website) else { return Targeting::Refused };
     let token = {
-        let Ok(Some(lock)) = store::try_lock(root) else { return Targeting::Unknown };
+        let Ok(Some(lock)) = session_store::try_lock(root) else { return Targeting::Unknown };
         service_token(&lock, root, &aud, GET_FLAGS)
     };
     match token.map(|token| fetch(website, Some(&token), TOKEN_TIMEOUT)) {
@@ -106,8 +106,8 @@ fn with_targeted(previous: &[Flag], mut public: Vec<Flag>) -> Vec<Flag> {
     public
 }
 
-/// Keep the answer in the store. When it can't be, the next check just asks again, which is also
-/// what happens with no store yet: asking about a flag doesn't make one, and writing would.
+/// Keep the answer in the vault. When it can't be, the next check just asks again, which is also
+/// what happens with no vault yet: asking about a flag doesn't make one, and writing would.
 fn save(root: &Path, cache: &Cache) {
     if root.is_dir() {
         let _ = crate::fsutil::write_json_atomic(&root.join(CACHE_FILE), cache);

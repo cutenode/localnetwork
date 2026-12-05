@@ -1,5 +1,5 @@
-//! Taking changes back: `undo` puts a backup back, saying what it changes first; `drive restore
-//! --playlist` brings back one playlist or folder from a snapshot or a backup.
+//! Taking changes back: `undo` puts an undo copy back, saying what it changes first; `drive restore
+//! --playlist` brings back one playlist or folder from a snapshot or an undo copy.
 
 use rekordbox_pdb::PdbEditor;
 
@@ -15,11 +15,11 @@ fn undo_alone_takes_back_the_last_change_of_the_drive_plugged_in() {
     env.ok(&["--yes", "playlist", "new", "A", "Fresh"]);
     let last = env.json(&["undo", "--list", path(&a)])["changes"][0]["id"].clone();
     let v = env.json(&["undo", "--dry-run"]);
-    assert_eq!((&v["outcome"], &v["plan"]["backup"]["id"]), (&serde_json::json!("dry_run"), &last), "{v}");
+    assert_eq!((&v["outcome"], &v["plan"]["undo_copy"]["id"]), (&serde_json::json!("dry_run"), &last), "{v}");
 }
 
 #[test]
-fn undo_says_what_putting_the_backup_back_changes_and_loses() {
+fn undo_says_what_putting_the_undo_copy_back_changes_and_loses() {
     let env = Env::new();
     let main = env.drive("Main");
     assert!(env.ok(&["undo", "--list"]).contains("Nothing to undo on the mounted drives."));
@@ -28,16 +28,16 @@ fn undo_says_what_putting_the_backup_back_changes_and_loses() {
     env.ok(&["--yes", "playlist", "new", path(&main), "Extra"]);
     let out = env.ok(&["undo", "--list"]);
     assert!(line(&out, "before editing").ends_with("Main: 2 file(s), 1 recorded edit(s) <- undo"), "{out}");
-    // Since the backup: a player recorded a history list, and an audio file went.
+    // Since the undo copy: a player recorded a history list, and an audio file went.
     let mut ed = PdbEditor::from_file(main.join(PDB)).unwrap();
     ed.create_history_playlist("HISTORY 002").unwrap();
     ed.save(main.join(PDB)).unwrap();
     std::fs::remove_file(main.join(TRACK_2)).unwrap();
 
     // The drive changed since: only with --force.
-    assert!(env.fails(1, &["undo", path(&main), "--dry-run"]).contains("Main changed since backup"));
+    assert!(env.fails(1, &["undo", path(&main), "--dry-run"]).contains("Main changed since undo copy"));
     let out = env.ok(&["undo", path(&main), "--dry-run", "--force"]);
-    assert!(out.starts_with("Main: backup ") && out.contains("(before editing, "), "{out}");
+    assert!(out.starts_with("Main: undo copy ") && out.contains("(before editing, "), "{out}");
     assert!(line(&out, "PIONEER/rekordbox/export.pdb").trim_start().starts_with("replaced"), "{out}");
     assert!(out.contains("- playlists (1):\n    Extra"), "{out}");
     assert!(line(&out, "Recorded edits taken off").ends_with(":"), "{out}");
@@ -45,7 +45,7 @@ fn undo_says_what_putting_the_backup_back_changes_and_loses() {
     assert!(out.contains("history lists players recorded since are dropped: HISTORY 002"), "{out}");
     assert!(line(&out, "no audio on the drive for").contains("Demo Track 2"), "{out}");
 
-    assert!(env.ok(&["--yes", "undo", path(&main), "--force"]).contains("put back backup"));
+    assert!(env.ok(&["--yes", "undo", path(&main), "--force"]).contains("put back undo copy"));
     assert!(!env.ok(&["playlist", "ls", path(&main)]).contains("Extra"));
 }
 
@@ -62,7 +62,7 @@ fn undo_by_id_goes_back_to_before_that_change_and_the_ones_since() {
 
     let v = env.json(&["undo", &first, "--dry-run"]);
     assert_eq!(v["outcome"], "dry_run", "{v}");
-    assert_eq!(v["plan"]["backup"]["id"], first.as_str(), "{v}");
+    assert_eq!(v["plan"]["undo_copy"]["id"], first.as_str(), "{v}");
     let later = v["plan"]["later"].as_array().unwrap();
     assert_eq!(later.len(), 1, "{v}");
     let said = format!("also takes back 1 later change(s): before editing ({})", later[0]["id"].as_str().unwrap());
@@ -101,7 +101,7 @@ fn undo_by_id_on_a_drive_at_a_path_of_its_own() {
 
     env.fails(1, &["undo", &first, "--dry-run"]);
     let v = env.json(&["undo", &first, "--drive", d, "--dry-run"]);
-    assert_eq!((&v["plan"]["backup"]["id"], &v["plan"]["root"]), (&first.as_str().into(), &d.into()), "{v}");
+    assert_eq!((&v["plan"]["undo_copy"]["id"], &v["plan"]["root"]), (&first.as_str().into(), &d.into()), "{v}");
     env.ok(&["--yes", "undo", &first, "--drive", d]);
     assert!(!has_playlist(&env, d, "First") && !has_playlist(&env, d, "Second"));
 
@@ -134,9 +134,9 @@ fn undo_by_id_asks_which_of_two_copies() {
     assert!(has_playlist(&env, path(&main), "First"));
 }
 
-/// A backup gone from in between is refused; forced, the plan says so before anything is put back.
+/// An undo copy gone from in between is refused; forced, the plan says so before anything is put back.
 #[test]
-fn undo_by_id_says_what_a_backup_gone_since_leaves() {
+fn undo_by_id_says_what_an_undo_copy_gone_since_leaves() {
     let env = Env::new();
     let main = env.drive("Main");
     let ids: Vec<String> = ["First", "Second", "Third"]
@@ -146,29 +146,29 @@ fn undo_by_id_says_what_a_backup_gone_since_leaves() {
             newest(&env, path(&main))
         })
         .collect();
-    std::fs::remove_dir_all(main.join(".locallibrary/backups").join(&ids[1])).unwrap();
-    let said = format!("1 backup(s) made since {} are gone", ids[0]);
+    std::fs::remove_dir_all(main.join(".locallibrary/undo-copies").join(&ids[1])).unwrap();
+    let said = format!("1 undo copy(s) made since {} are gone", ids[0]);
     assert!(env.fails(1, &["undo", &ids[0], "--dry-run"]).contains(&said));
     let out = env.ok(&["undo", &ids[0], "--dry-run", "--force"]);
     assert!(out.contains(&format!("! {said}")), "{out}");
 }
 
-/// A damaged embed or a store that can't be read is in no drive's way: what's left out is said,
+/// A damaged embed or a vault that can't be read is in no drive's way: what's left out is said,
 /// and a drive's changes are listed and taken back, by id or by drive. One drive's list needs no
-/// store.
+/// vault.
 #[test]
-fn a_damaged_embed_or_store_is_in_no_drives_way() {
+fn a_damaged_embed_or_vault_is_in_no_drives_way() {
     let env = Env::new();
     let main = env.pulled("Main");
     let d = path(&main);
-    let embed = env.store.join("embed-backups/20300101T000000.000Z");
+    let embed = env.vault.join("embed-undo-copies/20300101T000000.000Z");
     std::fs::create_dir_all(&embed).unwrap();
-    std::fs::write(embed.join("backup.json"), "{ not json").unwrap();
+    std::fs::write(embed.join("undo-copy.json"), "{ not json").unwrap();
     let embed_out = "the art embedded as 20300101T000000.000Z can't be read, so it's left out";
-    let store_out = "the store can't be read, so art embedded on this computer is left out";
-    for (damaged, said) in [(false, embed_out), (true, store_out)] {
+    let vault_out = "the vault can't be read, so art embedded on this computer is left out";
+    for (damaged, said) in [(false, embed_out), (true, vault_out)] {
         if damaged {
-            std::fs::write(env.store.join("store.json"), "{ not json").unwrap();
+            std::fs::write(env.vault.join("vault.json"), "{ not json").unwrap();
         }
         env.ok(&["--yes", "playlist", "new", d, "First"]);
         let first = newest(&env, d);
@@ -188,13 +188,13 @@ fn a_damaged_embed_or_store_is_in_no_drives_way() {
 }
 
 #[test]
-fn a_backup_that_matches_the_drive_has_nothing_to_put_back() {
+fn an_undo_copy_that_matches_the_drive_has_nothing_to_put_back() {
     let env = Env::new();
     let main = env.drive("Main");
     env.ok(&["--yes", "drive", "contact", path(&main), "sam@example.com"]);
     std::fs::remove_file(main.join("IF FOUND.txt")).unwrap();
     let out = env.ok(&["undo", path(&main)]);
-    assert!(out.contains("no file differs from the backup"), "{out}");
+    assert!(out.contains("no file differs from the undo copy"), "{out}");
 }
 
 #[test]
@@ -228,18 +228,18 @@ fn a_playlist_comes_back_from_a_snapshot_without_the_tracks_that_left() {
 }
 
 #[test]
-fn a_playlist_comes_back_from_a_backup() {
+fn a_playlist_comes_back_from_an_undo_copy() {
     let env = Env::new();
     let main = env.drive("Main");
     env.ok(&["--yes", "playlist", "new", path(&main), "Gigs/Friday", "--playlist", "Set"]);
     env.ok(&["--yes", "playlist", "delete", path(&main), "Set"]);
-    let backup = env.ok(&["undo", "--list", path(&main)]).split_whitespace().next().unwrap().to_string();
+    let undo_copy = env.ok(&["undo", "--list", path(&main)]).split_whitespace().next().unwrap().to_string();
     env.ok(&["--yes", "playlist", "new", path(&main), "Gigs/Saturday"]);
-    let out = env.ok(&["drive", "restore", path(&main), "--playlist", "Gigs", "--from", &backup, "--dry-run"]);
-    assert!(out.contains("Left as they are (not in the backup): Gigs/Saturday"), "{out}");
+    let out = env.ok(&["drive", "restore", path(&main), "--playlist", "Gigs", "--from", &undo_copy, "--dry-run"]);
+    assert!(out.contains("Left as they are (not in the undo copy): Gigs/Saturday"), "{out}");
 
-    let out = env.ok(&["drive", "restore", path(&main), "--playlist", "Set", "--from", &backup, "--dry-run"]);
-    assert!(line(&out, "Restoring Set from backup").contains(&format!("{backup} (before editing, ")), "{out}");
-    env.ok(&["--yes", "drive", "restore", path(&main), "--playlist", "Set", "--from", &backup]);
+    let out = env.ok(&["drive", "restore", path(&main), "--playlist", "Set", "--from", &undo_copy, "--dry-run"]);
+    assert!(line(&out, "Restoring Set from undo copy").contains(&format!("{undo_copy} (before editing, ")), "{out}");
+    env.ok(&["--yes", "drive", "restore", path(&main), "--playlist", "Set", "--from", &undo_copy]);
     assert!(line(&env.ok(&["playlist", "ls", path(&main)]), "Set").contains("(2)"));
 }

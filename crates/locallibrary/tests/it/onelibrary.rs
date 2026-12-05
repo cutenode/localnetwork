@@ -14,9 +14,9 @@ use locallibrary::device::Device;
 use locallibrary::merge::{self, MergeOptions};
 use locallibrary::onelibrary::OneLibrary;
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions, SyncOptions};
-use locallibrary::{Library, backup, paths};
+use locallibrary::vault::Vault;
+use locallibrary::{Library, paths, undo_copy};
 
 fn fixture(name: &str) -> Vec<u8> {
     fs::read(common::fixtures().join("onelibrary").join(name)).unwrap()
@@ -107,10 +107,10 @@ fn onelibrary_only_drives_are_exports() {
     assert!(a.scan_fingerprinted(Some(&lib), &Ctx::silent()).unwrap().fingerprint.is_some());
 
     // Snapshots of it can be read back and compared.
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let pulled = sync::pull(&store, &mut a, &PullOptions::default(), &Ctx::silent()).unwrap();
-    let snap = store.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
-    let side = Side::from_snapshot(&store, &snap, "store").unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let pulled = sync::pull(&vault, &mut a, &PullOptions::default(), &Ctx::silent()).unwrap();
+    let snap = vault.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
+    let side = Side::from_snapshot(&vault, &snap, "vault").unwrap();
     assert_eq!(side.library.tracks.len(), 12);
     let now = Side::from_device(&a, &Ctx::silent()).unwrap();
     assert_eq!(compare::compare(&side, &now).relation, Relation::Identical);
@@ -222,11 +222,11 @@ fn edits_replace_the_wal_and_restores_bring_it_back() {
     assert_eq!(image::open(d.path(&artwork::medium_variant(&key))).unwrap().width(), 240);
     assert!(lib.track(1).unwrap().artwork_id.is_none());
 
-    // The backup holds the database and its WAL; restoring puts both back.
-    let saved = backup::list(&d).unwrap().remove(0);
+    // The undo copy holds the database and its WAL; restoring puts both back.
+    let saved = undo_copy::list(&d).unwrap().remove(0);
     assert!(saved.files.iter().any(|f| f == paths::LIBRARY_PLUS_WAL));
     let mut d = Device::open_export(&root).unwrap();
-    backup::restore(&mut d, None, false).unwrap();
+    undo_copy::restore(&mut d, None, false).unwrap();
     assert_eq!(read(&root, paths::LIBRARY_PLUS_DB).unwrap(), db);
     assert_eq!(read(&root, paths::LIBRARY_PLUS_WAL).unwrap(), wal);
     assert!(d.library().unwrap().track(2).unwrap().artwork_id.is_none());
@@ -323,7 +323,7 @@ fn merge_adds_tracks_and_playlists_to_onelibrary() {
     assert_eq!(count, 14);
 
     // Undo restores both databases.
-    backup::restore(&mut dst, report.backup.as_deref(), true).unwrap();
+    undo_copy::restore(&mut dst, report.undo_copy.as_deref(), true).unwrap();
     assert_eq!(common::plus_library(&dst_root).tracks.len(), 12);
     assert_eq!(dst.library().unwrap().tracks.len(), 12);
 }
@@ -367,7 +367,7 @@ fn checkpoints_and_reencryption_keep_the_fingerprint() {
     let dir = tempfile::tempdir().unwrap();
     let a = common::wal_drive(dir.path(), "A");
     let b = common::wal_drive(dir.path(), "B");
-    // B holds the same library after a checkpoint: one re-encrypted file, no WAL (as a player
+    // B holds the same export after a checkpoint: one re-encrypted file, no WAL (as a player
     // closing the database may leave it).
     let one = locallibrary::onelibrary::open_root(&b).unwrap();
     fs::write(b.join(paths::LIBRARY_PLUS_DB), one.to_encrypted().unwrap()).unwrap();
@@ -407,10 +407,10 @@ fn private_rekordbox_files_stay_on_their_drive() {
     sync::sync_drive_to_drive(&mut a, &mut c, &SyncOptions::default(), &Ctx::silent()).unwrap();
     assert!(!c.path(key).exists());
 
-    // Nor does it go into the store.
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let pulled = sync::pull(&store, &mut a, &PullOptions::default(), &Ctx::silent()).unwrap();
-    let snap = store.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
+    // Nor does it go into the vault.
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let pulled = sync::pull(&vault, &mut a, &PullOptions::default(), &Ctx::silent()).unwrap();
+    let snap = vault.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
     assert!(snap.files.iter().all(|f| !f.path.contains("extracted")));
 }
 

@@ -18,7 +18,7 @@ use crate::output::{Outcome, Output, dim, ok, warn};
 pub struct TagsArgs {
     #[command(subcommand)]
     command: Option<TagsCommand>,
-    /// Library or drive whose My Tags to list (same as `tags list`) [default: each library plugged
+    /// Export or drive whose My Tags to list (same as `tags list`) [default: each export plugged
     /// in, and each rekordbox drive of none]
     drive: Option<String>,
     /// Also list the tracks carrying each tag
@@ -30,7 +30,7 @@ pub struct TagsArgs {
 enum TagsCommand {
     /// Categories and tags, how many tracks carry each, and where the two databases disagree
     List {
-        #[arg(help = crate::DEFAULT_LIBRARY_HELP)]
+        #[arg(help = crate::DEFAULT_EXPORT_OR_DRIVE_HELP)]
         drive: Option<String>,
         /// Also list the tracks carrying each tag
         #[arg(long)]
@@ -64,7 +64,7 @@ enum TagsCommand {
     },
     /// Rename a tag ("Genre/Deep" "Deep House") or a category ("Untitled Column" "Mood")
     Rename {
-        #[arg(help = crate::LIBRARY_HELP)]
+        #[arg(help = crate::EXPORT_OR_DRIVE_HELP)]
         drive: String,
         /// Category/Tag, or Category
         tag: String,
@@ -87,7 +87,7 @@ enum TagsCommand {
     },
 }
 
-pub fn run(args: TagsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run(args: TagsArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let (drive, action, dry_run) = match args.command {
         None => {
             if let Some(drive) = &args.drive {
@@ -105,7 +105,7 @@ pub fn run(args: TagsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
         Some(TagsCommand::Rename { drive, tag, to, dry_run }) => (Some(drive), TagAction::Rename { tag, to }, dry_run),
         Some(TagsCommand::Delete { drive, tag, dry_run }) => (drive, TagAction::Delete { tag }, dry_run),
     };
-    let drive = crate::jobs_cmd::drive_or_default(drive, store_path, "edit My Tags on")?;
+    let drive = crate::jobs_cmd::drive_or_default(drive, vault_path, "edit My Tags on")?;
     let req = TagsEdit { drive, action };
     let plan = api::tags_plan(&req)?;
     if plan.noop {
@@ -220,9 +220,9 @@ fn render_plan(p: &TagPlan) {
 fn render_report(r: &TagReport, drive: &str) {
     let tracks = if r.tracks_changed > 0 { format!(" ({} track(s))", r.tracks_changed) } else { String::new() };
     ok(format!("updated My Tags in {}{tracks}", files(&r.databases)));
-    if let Some(b) = &r.backup {
+    if let Some(b) = &r.undo_copy {
         crate::output::hint(format!(
-            "undo with: {} (backup {b})",
+            "undo with: {} (undo copy {b})",
             locallibrary::command_line::locallibrary(&["undo", drive])
         ));
     }

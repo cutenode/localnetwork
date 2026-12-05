@@ -94,10 +94,10 @@ pub struct JobInfo {
 /// `events.subscribe`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Subscribe {
-    /// Event kinds (`drive.attached`) or groups (`drive`, `store`, `job`, `watch`); empty: all.
+    /// Event kinds (`drive.attached`) or groups (`drive`, `vault`, `job`, `watch`); empty: all.
     #[serde(default)]
     pub kinds: Vec<String>,
-    /// How often drives and the store are looked at, in milliseconds (at least 100; default
+    /// How often drives and the vault are looked at, in milliseconds (at least 100; default
     /// 1000).
     #[serde(default)]
     pub interval_ms: Option<u64>,
@@ -120,7 +120,7 @@ pub struct Unsubscribed {
 /// `watch.start`'s parameters (see [`super::WatchOptions`]).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct StartWatch {
-    /// Pull drives that hold changes the store lacks.
+    /// Pull drives that hold changes the vault lacks.
     #[serde(default)]
     pub pull: bool,
     /// Then sync the rest of the drive's group from it.
@@ -161,7 +161,7 @@ pub struct Shutdown {
     pub cancel: bool,
 }
 
-/// `store.gc` with a request (rather than a `plan_id`).
+/// `vault.gc` with a request (rather than a `plan_id`).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct GcRequest {
     /// Say what would go, without deleting it.
@@ -258,11 +258,11 @@ pub struct ProgressParams {
     pub event: ProgressEvent,
 }
 
-/// A `serve` notification's parameters: what `store.serve` is doing.
+/// A `serve` notification's parameters: what `vault.serve` is doing.
 #[cfg(feature = "peers")]
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct ServeParams {
-    /// The `store.serve` request it's about.
+    /// The `vault.serve` request it's about.
     #[schemars(with = "Option<RequestId>")]
     pub id: Value,
     pub event: crate::peers::ServeEvent,
@@ -271,7 +271,7 @@ pub struct ServeParams {
 // The plugin protocol's: a plugin sends the same events.
 pub use loclib_plugin::{ProgressEvent, Progressed, StepInfo, StepStarted, StepTag};
 
-/// An `event` notification's parameters: drives and the store (after `events.subscribe`),
+/// An `event` notification's parameters: drives and the vault (after `events.subscribe`),
 /// requests starting and finishing, what `watch.start` does, and what plugins tell the user.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(untagged)]

@@ -15,7 +15,7 @@ use locallibrary::edit::EditPlan;
 use locallibrary::op::{AnyPlanned, Operation, Planned};
 use locallibrary::plugin::{CommandPlanned, OpPlanned, PluginCommand};
 use locallibrary::progress::{Ctx, Event, Phase};
-use locallibrary::{Store, api};
+use locallibrary::{Vault, api};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -34,22 +34,22 @@ pub enum Kind {
     Plan,
     /// Makes a change: the plan `plan_id` names, or a request planned and applied in one go.
     Apply,
-    /// Makes a change at once, with no plan step (small changes to the store, signing in).
+    /// Makes a change at once, with no plan step (small changes to the vault, signing in).
     Immediate,
     /// About the sidecar itself: the handshake, cancelling, jobs, events, shutting down.
     Control,
 }
 
-/// Where applying a plan by id finds the store.
+/// Where applying a plan by id finds the vault.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PlanStore {
+pub enum PlanVault {
     /// It doesn't use one.
     None,
-    /// The store if there is one; none is made.
+    /// The vault if there is one; none is made.
     Existing,
-    /// The store, made if there's none yet; without it if that fails.
+    /// The vault, made if there's none yet; without it if that fails.
     Optional,
-    /// The store, made if there's none yet.
+    /// The vault, made if there's none yet.
     Required,
 }
 
@@ -80,38 +80,38 @@ pub struct Call<'a> {
 }
 
 impl Call<'_> {
-    /// The store, made if there's none yet.
-    fn store(&self) -> Result<Store, RpcError> {
-        Ok(Store::open_or_init(self.root)?)
+    /// The vault, made if there's none yet.
+    fn vault(&self) -> Result<Vault, RpcError> {
+        Ok(Vault::open_or_init(self.root)?)
     }
 
-    /// The store, made if there's none yet; `None` if that fails.
-    fn store_opt(&self) -> Option<Store> {
-        Store::open_or_init(self.root).ok()
+    /// The vault, made if there's none yet; `None` if that fails.
+    fn vault_opt(&self) -> Option<Vault> {
+        Vault::open_or_init(self.root).ok()
     }
 
-    /// The store, for a read about it or a change to what it holds already: with none,
+    /// The vault, for a read about it or a change to what it holds already: with none,
     /// `not_found` (none is made).
-    fn to_read(&self) -> Result<Store, RpcError> {
-        Ok(Store::open(self.root)?)
+    fn to_read(&self) -> Result<Vault, RpcError> {
+        Ok(Vault::open(self.root)?)
     }
 
-    /// The store if there is one (read-only methods never make one).
-    fn existing(&self) -> Result<Option<Store>, RpcError> {
-        Ok(Store::open_existing(self.root)?)
+    /// The vault if there is one (read-only methods never make one).
+    fn existing(&self) -> Result<Option<Vault>, RpcError> {
+        Ok(Vault::open_existing(self.root)?)
     }
 
-    /// What `read` finds in the store, or nothing (its empty value) when there's none.
-    fn or_empty<T: Default>(&self, read: impl FnOnce(&Store) -> locallibrary::Result<T>) -> Result<T, RpcError> {
+    /// What `read` finds in the vault, or nothing (its empty value) when there's none.
+    fn or_empty<T: Default>(&self, read: impl FnOnce(&Vault) -> locallibrary::Result<T>) -> Result<T, RpcError> {
         Ok(self.existing()?.as_ref().map(read).transpose()?.unwrap_or_default())
     }
 
-    fn plan_store(&self, which: PlanStore) -> Result<Option<Store>, RpcError> {
+    fn plan_vault(&self, which: PlanVault) -> Result<Option<Vault>, RpcError> {
         Ok(match which {
-            PlanStore::None => None,
-            PlanStore::Existing => self.existing()?,
-            PlanStore::Optional => self.store_opt(),
-            PlanStore::Required => Some(self.store()?),
+            PlanVault::None => None,
+            PlanVault::Existing => self.existing()?,
+            PlanVault::Optional => self.vault_opt(),
+            PlanVault::Required => Some(self.vault()?),
         })
     }
 }
@@ -354,9 +354,9 @@ impl Registry {
         m
     }
 
-    /// `<op>.apply`: the plan `plan_id` names (found with `store`), or the request planned and
+    /// `<op>.apply`: the plan `plan_id` names (found with `vault`), or the request planned and
     /// applied in one go.
-    fn apply<P, R, F>(&mut self, name: &'static str, store: PlanStore, f: F) -> &mut Method
+    fn apply<P, R, F>(&mut self, name: &'static str, vault: PlanVault, f: F) -> &mut Method
     where
         P: DeserializeOwned + JsonSchema,
         R: Serialize + JsonSchema,
@@ -367,18 +367,18 @@ impl Registry {
             let Some(id) = v.get("plan_id") else { return ok(f(c, params(v)?)?) };
             let id = id.as_str().ok_or_else(|| invalid_params("plan_id is a string"))?;
             let operation = registry().get(name).and_then(|m| m.operation).unwrap_or(operation);
-            // The store first: a plan taken out is only put back by a refusal below.
-            let store = c.plan_store(store)?;
+            // The vault first: a plan taken out is only put back by a refusal below.
+            let vault = c.plan_vault(vault)?;
             let (made, plan) = c.plans.take(name, id, operation)?;
             // Refused before anything was written (a changed or archive drive, or one in use), the
             // plan stays, to be applied again (with `overwrite_archive`, say).
-            if let Err(e) = plan.check(store.as_ref()) {
+            if let Err(e) = plan.check(vault.as_ref()) {
                 c.plans.put_back(name, made, plan);
                 return Err(e.into());
             }
-            match plan.apply_json(store.as_ref(), c.ctx) {
+            match plan.apply_json(vault.as_ref(), c.ctx) {
                 Ok(report) => ok(report),
-                Err(e @ locallibrary::Error::Locked(_)) if plan.check(store.as_ref()).is_ok() => {
+                Err(e @ locallibrary::Error::Locked(_)) if plan.check(vault.as_ref()).is_ok() => {
                     c.plans.put_back(name, made, plan);
                     Err(e.into())
                 }
@@ -487,7 +487,7 @@ struct Waited {
 }
 
 fn build() -> Registry {
-    use PlanStore::{Existing, Optional, Required};
+    use PlanVault::{Existing, Optional, Required};
     use api::NoParams;
 
     let mut r = Registry { methods: Vec::new(), by_name: FxHashMap::default() };
@@ -510,14 +510,14 @@ fn build() -> Registry {
     r.control::<api::StopWatch, api::WatchStopped>("watch.stop");
     r.control::<api::Shutdown, ()>("shutdown");
 
-    // Drives and their libraries.
+    // Drives and their exports.
     r.read("status", |c, _: NoParams| Ok(api::status(c.existing()?.as_ref(), c.ctx)?)).long();
-    r.read("drives.list", |c, req| Ok(api::list_drives_in_libraries(c.existing()?.as_ref(), &req))).quick();
+    r.read("drives.list", |c, req| Ok(api::list_drives_in_exports(c.existing()?.as_ref(), &req))).quick();
     r.read("drives.mounted", |_, _: NoParams| Ok(api::drives_mounted())).quick();
     r.read("drive.info", |_, req| Ok(api::drive_info(&req)?)).quick();
     r.plan("drive.adopt.plan", |_, req| Ok(api::adopt_plan(&req)?));
-    r.apply("drive.adopt.apply", Optional, |c, req| Ok(api::adopt_drive(c.store_opt().as_ref(), &req)?));
-    r.read("drive.library", |_, req| Ok(api::drive_library_cached(&LIBRARIES, &req)?)).quick();
+    r.apply("drive.adopt.apply", Optional, |c, req| Ok(api::adopt_drive(c.vault_opt().as_ref(), &req)?));
+    r.read("drive.contents", |_, req| Ok(api::drive_contents_cached(&LIBRARIES, &req)?)).quick();
     r.read("playlists.tree", |_, req| Ok(api::playlists_tree(&LIBRARIES, &req)?)).quick();
     r.read("tracks.get", |_, req| Ok(api::tracks_get(&LIBRARIES, &req)?)).quick();
     r.read("tracks.query", |c, req| {
@@ -535,104 +535,104 @@ fn build() -> Registry {
     r.read("track.show", |_, req| Ok(api::track_details_cached(&LIBRARIES, &req)?)).quick();
     r.read("track.matches", |_, req| Ok(api::harmonic_matches_cached(&LIBRARIES, &req)?)).quick();
 
-    // Backups and undo.
+    // Undo copies and undo.
     r.read("undo.list", |c, req: api::UndoListRequest| {
-        // One drive's list holds no art, so it needs no store.
-        let store = if req.drive.is_none() { c.existing() } else { Ok(None) };
-        let mut list = api::undo_list(store.as_ref().ok().and_then(Option::as_ref), &req)?;
-        list.warnings.extend(store.err().map(|e| crate::restore_cmd::store_left_out(e.message)));
+        // One drive's list holds no art, so it needs no vault.
+        let vault = if req.drive.is_none() { c.existing() } else { Ok(None) };
+        let mut list = api::undo_list(vault.as_ref().ok().and_then(Option::as_ref), &req)?;
+        list.warnings.extend(vault.err().map(|e| crate::restore_cmd::vault_left_out(e.message)));
         Ok(list)
     })
     .quick();
     r.plan("undo.plan", |_, req| Ok(api::undo_plan(&req)?)).destructive();
-    r.apply("undo.apply", PlanStore::None, |c, req| Ok(api::undo_apply(&req, c.ctx)?)).destructive();
+    r.apply("undo.apply", PlanVault::None, |c, req| Ok(api::undo_apply(&req, c.ctx)?)).destructive();
 
     // Comparing and syncing.
     r.read("compare", |c, req| Ok(api::compare(&req, c.ctx)?)).long();
     r.plan("sync.plan", |c, req| Ok(api::sync_plan(&req, c.ctx)?)).long().destructive();
-    r.apply("sync.apply", Optional, |c, req| Ok(api::sync_apply(c.store_opt().as_ref(), &req, c.ctx)?))
+    r.apply("sync.apply", Optional, |c, req| Ok(api::sync_apply(c.vault_opt().as_ref(), &req, c.ctx)?))
         .long()
         .destructive();
     r.plan("sync.many.plan", |c, req| Ok(api::sync_many_plan(&req, c.ctx)?)).long().destructive();
     r.apply("sync.many.apply", Optional, |c, req| {
-        Ok(api::sync_many_plan(&req, c.ctx)?.apply(c.store_opt().as_ref(), c.ctx)?)
+        Ok(api::sync_many_plan(&req, c.ctx)?.apply(c.vault_opt().as_ref(), c.ctx)?)
     })
     .long()
     .destructive();
-    r.plan("sync.group.plan", |c, req| Ok(api::sync_set_plan(&c.store()?, &req, c.ctx)?)).long().destructive();
-    r.apply("sync.group.apply", Required, |c, req| Ok(api::sync_set_apply(&c.store()?, &req, c.ctx)?))
+    r.plan("sync.group.plan", |c, req| Ok(api::sync_set_plan(&c.vault()?, &req, c.ctx)?)).long().destructive();
+    r.apply("sync.group.apply", Required, |c, req| Ok(api::sync_set_apply(&c.vault()?, &req, c.ctx)?))
         .long()
         .destructive();
     r.plan("pull.plan", |c, req| Ok(api::pull_plan(c.root, &req, c.ctx)?)).long();
-    r.apply("pull.apply", Optional, |c, req| Ok(api::pull(&c.store()?, &req, c.ctx)?)).long();
+    r.apply("pull.apply", Optional, |c, req| Ok(api::pull(&c.vault()?, &req, c.ctx)?)).long();
     r.plan("push.plan", |c, req| Ok(api::push_plan(&c.to_read()?, &req, c.ctx)?)).long().destructive();
     r.apply("push.apply", Required, |c, req| Ok(api::push_apply(&c.to_read()?, &req, c.ctx)?)).long().destructive();
     r.plan("merge.plan", |c, req| Ok(api::merge_plan(&req, c.ctx)?)).long();
-    r.apply("merge.apply", PlanStore::None, |c, req| Ok(api::merge_apply(&req, c.ctx)?)).long();
+    r.apply("merge.apply", PlanVault::None, |c, req| Ok(api::merge_apply(&req, c.ctx)?)).long();
     r.plan("convert.plan", |c, req| Ok(api::convert_plan(&req, c.ctx)?)).long().destructive();
-    r.apply("convert.apply", PlanStore::None, |c, req| Ok(api::convert_apply(&req, c.ctx)?)).long().destructive();
+    r.apply("convert.apply", PlanVault::None, |c, req| Ok(api::convert_apply(&req, c.ctx)?)).long().destructive();
 
-    // The store.
-    r.read("store.info", |c, _: NoParams| Ok(api::store_info(&c.to_read()?)?)).quick();
-    r.read("store.history", |c, req| Ok(api::history(&c.to_read()?, &req)?)).quick();
-    r.plan("store.gc.plan", |c, _: NoParams| Ok(api::store_gc_plan(&c.to_read()?)?)).long().destructive();
-    r.apply("store.gc.apply", Required, |c, req: api::GcRequest| {
+    // The vault.
+    r.read("vault.info", |c, _: NoParams| Ok(api::vault_info(&c.to_read()?)?)).quick();
+    r.read("vault.history", |c, req| Ok(api::history(&c.to_read()?, &req)?)).quick();
+    r.plan("vault.gc.plan", |c, _: NoParams| Ok(api::vault_gc_plan(&c.to_read()?)?)).long().destructive();
+    r.apply("vault.gc.apply", Required, |c, req: api::GcRequest| {
         let s = c.to_read()?;
         let _lock = s.lock()?;
         Ok(s.gc(req.dry_run)?)
     })
     .long()
     .destructive();
-    r.read("store.verify", |c, _: NoParams| Ok(c.to_read()?.verify(c.ctx)?)).long();
-    r.plan("store.prune.plan", |c, req| Ok(api::store_prune_plan(&c.to_read()?, &req, c.ctx)?)).long().destructive();
-    r.apply("store.prune.apply", Required, |c, req| Ok(api::store_prune(&c.to_read()?, &req, c.ctx)?))
+    r.read("vault.verify", |c, _: NoParams| Ok(c.to_read()?.verify(c.ctx)?)).long();
+    r.plan("vault.prune.plan", |c, req| Ok(api::vault_prune_plan(&c.to_read()?, &req, c.ctx)?)).long().destructive();
+    r.apply("vault.prune.apply", Required, |c, req| Ok(api::vault_prune(&c.to_read()?, &req, c.ctx)?))
         .long()
         .destructive();
-    r.immediate("store.copy", |c, req| Ok(api::store_copy(&c.to_read()?, &req, c.ctx)?))
+    r.immediate("vault.copy", |c, req| Ok(api::vault_copy(&c.to_read()?, &req, c.ctx)?))
         .long()
         .destructive()
         .writes_to("path");
-    r.read("store.copies", |c, _: NoParams| c.or_empty(api::store_copies)).quick();
+    r.read("vault.copies", |c, _: NoParams| c.or_empty(api::vault_copies)).quick();
     r.immediate("snapshot.label", |c, req| Ok(api::snapshot_label(&c.to_read()?, &req)?));
-    r.read("snapshot.library", |c, req| Ok(api::snapshot_library(&c.to_read()?, &req)?));
-    r.read("library.list", |c, _: NoParams| c.or_empty(api::libraries_list)).quick();
-    // Fetching snapshots from another computer's store, as `store serve` and `store fetch` do:
+    r.read("snapshot.contents", |c, req| Ok(api::snapshot_contents(&c.to_read()?, &req)?));
+    r.read("export.list", |c, _: NoParams| c.or_empty(api::exports_list)).quick();
+    // Fetching snapshots from another computer's vault, as `vault serve` and `vault fetch` do:
     // serving runs until it's cancelled, telling what happens in `serve` notifications.
     #[cfg(feature = "peers")]
     {
         use locallibrary::peers;
-        r.read("store.serve", |c, req: peers::ServeOptions| {
+        r.read("vault.serve", |c, req: peers::ServeOptions| {
             let told = |e: &peers::ServeEvent| (c.notify)("serve", serde_json::json!(e));
             Ok(peers::serve(&c.to_read()?, &req, c.ctx, &mut |e| told(e))?)
         })
         .long();
-        r.immediate("store.fetch", |c, req: peers::FetchRequest| {
-            Ok(peers::fetch(&c.store()?, &req.code.parse()?, &req.options, c.ctx)?)
+        r.immediate("vault.fetch", |c, req: peers::FetchRequest| {
+            Ok(peers::fetch(&c.vault()?, &req.code.parse()?, &req.options, c.ctx)?)
         })
         .long()
         .keeps_cache();
     }
-    r.immediate("library.rename", |c, req| Ok(api::library_rename(&c.to_read()?, &req)?));
+    r.immediate("export.rename", |c, req| Ok(api::export_rename(&c.to_read()?, &req)?));
 
-    // Editing a drive's library.
+    // Editing a drive's export.
     r.plan("edit.plan", |c, req| Ok(api::edit_plan(&req, c.ctx)?)).destructive();
-    r.apply("edit.apply", PlanStore::None, |c, req| Ok(api::edit_apply(&req, c.ctx)?)).destructive();
+    r.apply("edit.apply", PlanVault::None, |c, req| Ok(api::edit_apply(&req, c.ctx)?)).destructive();
     r.read("edits.list", |_, req| Ok(api::edits_list(&req)?)).quick();
     r.plan("edits.replay.plan", |c, req| Ok(api::edits_replay_plan(&req, c.ctx)?));
-    r.apply("edits.replay.apply", PlanStore::None, |c, req| Ok(api::edits_replay_apply(&req, c.ctx)?));
+    r.apply("edits.replay.apply", PlanVault::None, |c, req| Ok(api::edits_replay_apply(&req, c.ctx)?));
     r.plan("edits.clear.plan", |_, req| Ok(api::edits_clear_plan(&req)?)).destructive();
-    r.apply("edits.clear.apply", PlanStore::None, |_, req| Ok(api::edits_clear(&req)?)).destructive();
+    r.apply("edits.clear.apply", PlanVault::None, |_, req| Ok(api::edits_clear(&req)?)).destructive();
     r.read("smart.list", |c, _: NoParams| c.or_empty(api::smart_list)).quick();
-    r.immediate("smart.set", |c, req| Ok(api::smart_set(&c.store()?, &req)?));
+    r.immediate("smart.set", |c, req| Ok(api::smart_set(&c.vault()?, &req)?));
     r.immediate("smart.remove", |c, req| Ok(api::smart_remove(&c.to_read()?, &req)?)).destructive();
     r.plan("smart.write.plan", |c, req| Ok(api::smart_apply_plan(&c.to_read()?, &req, c.ctx)?)).destructive();
     r.apply("smart.write.apply", Required, |c, req| Ok(api::smart_apply(&c.to_read()?, &req, c.ctx)?)).destructive();
     r.plan("dedupe.plan", |c, req| Ok(api::dedupe_plan(&req, c.ctx)?)).destructive();
-    r.apply("dedupe.apply", PlanStore::None, |c, req| Ok(api::dedupe_apply(&req, c.ctx)?)).destructive();
+    r.apply("dedupe.apply", PlanVault::None, |c, req| Ok(api::dedupe_apply(&req, c.ctx)?)).destructive();
     r.plan("relocate.plan", |c, req| Ok(api::relocate_plan(&req, c.ctx)?)).long().destructive();
-    r.apply("relocate.apply", PlanStore::None, |c, req| Ok(api::relocate_apply(&req, c.ctx)?)).long().destructive();
+    r.apply("relocate.apply", PlanVault::None, |c, req| Ok(api::relocate_apply(&req, c.ctx)?)).long().destructive();
     r.plan("upgrade.plan", |c, req| Ok(api::upgrade_plan(&req, c.ctx)?)).long().destructive();
-    r.apply("upgrade.apply", PlanStore::None, |c, req| Ok(api::upgrade_apply(&req, c.ctx)?)).long().destructive();
+    r.apply("upgrade.apply", PlanVault::None, |c, req| Ok(api::upgrade_apply(&req, c.ctx)?)).long().destructive();
     r.plan("history.delete.plan", |c, req| Ok(api::delete_history_plan(c.existing()?.as_ref(), &req, c.ctx)?))
         .destructive();
     r.apply("history.delete.apply", Existing, |c, req| {
@@ -640,15 +640,15 @@ fn build() -> Registry {
     })
     .destructive();
     r.plan("pack.plan", |c, req| Ok(api::pack_plan(&req, c.ctx)?)).long().destructive();
-    r.apply("pack.apply", Optional, |c, req| Ok(api::pack_apply(c.store_opt().as_ref(), &req, c.ctx)?))
+    r.apply("pack.apply", Optional, |c, req| Ok(api::pack_apply(c.vault_opt().as_ref(), &req, c.ctx)?))
         .long()
         .destructive();
     r.read("tags.list", |_, req| Ok(Shared(api::tags_list_cached(&LIBRARIES, &req)?))).quick();
     r.plan("tags.plan", |_, req| Ok(api::tags_plan(&req)?)).destructive();
-    r.apply("tags.apply", PlanStore::None, |c, req| Ok(api::tags_apply(&req, c.ctx)?)).destructive();
+    r.apply("tags.apply", PlanVault::None, |c, req| Ok(api::tags_apply(&req, c.ctx)?)).destructive();
     r.read("cues.list", |_, req| Ok(api::cues_list_cached(&LIBRARIES, &req)?)).quick();
     r.plan("cues.plan", |c, req| Ok(api::cues_plan(&req, c.ctx)?)).destructive().writes_to("collection.db");
-    r.apply("cues.apply", PlanStore::None, |c, req| Ok(api::cues_apply(&req, c.ctx)?))
+    r.apply("cues.apply", PlanVault::None, |c, req| Ok(api::cues_apply(&req, c.ctx)?))
         .destructive()
         .writes_to("collection.db");
     r.plan("playlist.restore.plan", |c, req| Ok(api::playlist_restore_plan(c.existing()?.as_ref(), &req, c.ctx)?))
@@ -660,17 +660,17 @@ fn build() -> Registry {
 
     // My Settings.
     r.read("settings.schema", |_, _: NoParams| Ok(locallibrary::settings::SCHEMA)).quick();
-    r.read("settings.profile", |c, _: NoParams| c.or_empty(Store::settings_profile)).quick();
-    r.immediate("settings.set", |c, req| Ok(api::settings_set(&c.store()?, &req)?));
-    r.immediate("settings.unset", |c, req| Ok(api::settings_unset(&c.store()?, &req)?));
+    r.read("settings.profile", |c, _: NoParams| c.or_empty(Vault::settings_profile)).quick();
+    r.immediate("settings.set", |c, req| Ok(api::settings_set(&c.vault()?, &req)?));
+    r.immediate("settings.unset", |c, req| Ok(api::settings_unset(&c.vault()?, &req)?));
     r.read("settings.show", |c, req| Ok(api::settings_show(c.existing()?.as_ref(), &req)?)).quick();
-    r.plan("settings.write.plan", |c, req| Ok(api::settings_apply_plan(&c.store()?, &req)?)).destructive();
-    r.apply("settings.write.apply", Required, |c, req| Ok(api::settings_apply(&c.store()?, &req)?)).destructive();
-    r.plan("settings.import.plan", |c, req| Ok(api::settings_import_plan(&c.store()?, &req)?)).destructive();
-    r.apply("settings.import.apply", Required, |c, req| Ok(api::settings_import(&c.store()?, &req)?)).destructive();
+    r.plan("settings.write.plan", |c, req| Ok(api::settings_apply_plan(&c.vault()?, &req)?)).destructive();
+    r.apply("settings.write.apply", Required, |c, req| Ok(api::settings_apply(&c.vault()?, &req)?)).destructive();
+    r.plan("settings.import.plan", |c, req| Ok(api::settings_import_plan(&c.vault()?, &req)?)).destructive();
+    r.apply("settings.import.apply", Required, |c, req| Ok(api::settings_import(&c.vault()?, &req)?)).destructive();
     r.read("settings.export", |c, _: NoParams| c.or_empty(api::settings_export)).quick();
-    r.plan("settings.import_file.plan", |c, req| Ok(api::settings_import_file_plan(&c.store()?, &req)?)).destructive();
-    r.apply("settings.import_file.apply", Required, |c, req| Ok(api::settings_import_file(&c.store()?, &req)?))
+    r.plan("settings.import_file.plan", |c, req| Ok(api::settings_import_file_plan(&c.vault()?, &req)?)).destructive();
+    r.apply("settings.import_file.apply", Required, |c, req| Ok(api::settings_import_file(&c.vault()?, &req)?))
         .destructive();
 
     // Cover art.
@@ -678,11 +678,11 @@ fn build() -> Registry {
     r.read("art.get", |_, req| Ok(api::artwork_get_cached(&LIBRARIES, &req)?)).quick();
     r.read("art.path", |_, req| Ok(api::artwork_path(&LIBRARIES, &req)?)).quick();
     r.plan("art.set.plan", |c, req| Ok(api::artwork_set_plan(&req, c.ctx)?)).destructive();
-    r.apply("art.set.apply", PlanStore::None, |c, req| Ok(api::artwork_set(&req, c.ctx)?)).destructive();
+    r.apply("art.set.apply", PlanVault::None, |c, req| Ok(api::artwork_set(&req, c.ctx)?)).destructive();
     r.plan("art.auto.plan", |_, req| Ok(api::artwork_auto_plan(&req)?));
-    r.apply("art.auto.apply", PlanStore::None, |c, req| Ok(api::artwork_auto_apply(&req, c.ctx)?)).long();
+    r.apply("art.auto.apply", PlanVault::None, |c, req| Ok(api::artwork_auto_apply(&req, c.ctx)?)).long();
     r.plan("art.embed.plan", |_, req| Ok(api::artwork_embed_plan(&req)?)).destructive().writes_to("files");
-    r.apply("art.embed.apply", Required, |c, req| Ok(api::artwork_embed(&c.store()?, &req)?))
+    r.apply("art.embed.apply", Required, |c, req| Ok(api::artwork_embed(&c.vault()?, &req)?))
         .destructive()
         .writes_to("files");
     r.plan("art.unembed.plan", |c, req| Ok(api::artwork_unembed_plan(&c.to_read()?, &req)?)).destructive();
@@ -701,29 +701,29 @@ fn build() -> Registry {
         .writes_to("output");
     r.read("diff", |c, req| Ok(api::diff(c.existing()?.as_ref(), &req)?));
     r.read("doctor", |c, req: api::DoctorRequest| {
-        let store = req.options.wants(locallibrary::doctor::Section::Analysis).then(|| c.store()).transpose()?;
-        Ok(crate::plugins::roles::doctor(&req, store.as_ref(), c.ctx)?)
+        let vault = req.options.wants(locallibrary::doctor::Section::Analysis).then(|| c.vault()).transpose()?;
+        Ok(crate::plugins::roles::doctor(&req, vault.as_ref(), c.ctx)?)
     })
     .long();
     r.plan("doctor.orphans.plan", |c, req| Ok(api::doctor_orphans_plan(&req, c.ctx)?)).long().destructive();
-    r.apply("doctor.orphans.apply", PlanStore::None, |c, req| Ok(api::doctor_orphans_apply(&req, c.ctx)?))
+    r.apply("doctor.orphans.apply", PlanVault::None, |c, req| Ok(api::doctor_orphans_apply(&req, c.ctx)?))
         .long()
         .destructive();
     r.read("check", |c, req| Ok(api::check(c.existing()?.as_ref(), &req, c.ctx)?)).long();
-    r.read("analysis.bench", |c, req| Ok(crate::plugins::roles::bench(&req, &c.store()?, c.ctx)?)).long();
+    r.read("analysis.bench", |c, req| Ok(crate::plugins::roles::bench(&req, &c.vault()?, c.ctx)?)).long();
     r.read("plays.history", |_, req| Ok(api::drive_history(&req)?)).quick();
     r.read("plays.archive", |c, req| Ok(api::history_archive(&c.to_read()?, &req, c.ctx)?)).long();
     r.read("plays.stats", |c, req| Ok(api::play_stats(c.existing()?.as_ref(), &req)?));
     r.read("players.models", |_, _: NoParams| Ok(api::player_models()));
     r.read("players.show", |c, _: NoParams| c.or_empty(api::players_show));
     r.plan("players.set.plan", |c, req| Ok(api::players_set_plan(c.existing()?.as_ref(), &req)?));
-    r.apply("players.set.apply", Required, |c, req| Ok(api::players_set(&c.store()?, &req)?));
+    r.apply("players.set.apply", Required, |c, req| Ok(api::players_set(&c.vault()?, &req)?));
     r.plan("players.clear.plan", |c, req| Ok(api::players_clear_plan(c.existing()?.as_ref(), &req)?));
-    r.apply("players.clear.apply", Required, |c, req| Ok(api::players_clear(&c.store()?, &req)?));
+    r.apply("players.clear.apply", Required, |c, req| Ok(api::players_clear(&c.vault()?, &req)?));
 
     // Formatting.
     r.read("disks.list", |c, _: NoParams| Ok(api::list_disks(c.root)?));
-    // Only an existing store is consulted; formatting never creates one, nor erases its disk.
+    // Only an existing vault is consulted; formatting never creates one, nor erases its disk.
     r.plan("format.plan", |c, req| Ok(api::format_plan(c.root, &req, c.ctx)?)).long().destructive();
     r.apply("format.apply", Existing, |c, req| Ok(api::format_apply(c.root, &req, c.ctx)?)).long().destructive();
 
@@ -748,13 +748,13 @@ fn build() -> Registry {
     r.read("profile.build", |c, req| Ok(api::profile(c.existing()?.as_ref(), &req, c.ctx)?)).long();
     r.read("profile.document", |c, req| Ok(api::profile_document(c.existing()?.as_ref(), &req, c.ctx)?)).long();
     r.read("profile.prefs", |c, _: NoParams| c.or_empty(api::profile_prefs)).quick();
-    r.immediate("profile.prefs.set", |c, req| Ok(api::profile_prefs_update(&c.store()?, &req)?));
+    r.immediate("profile.prefs.set", |c, req| Ok(api::profile_prefs_update(&c.vault()?, &req)?));
     #[cfg(feature = "account")]
     {
         r.plan("profile.publish.plan", |c, req| Ok(api::profile_publish_plan(c.root, &req, c.ctx)?))
             .long()
             .destructive();
-        r.apply("profile.publish.apply", PlanStore::None, |c, req| {
+        r.apply("profile.publish.apply", PlanVault::None, |c, req| {
             Ok(api::profile_publish_apply(c.root, &req, c.ctx)?)
         })
         .long()
@@ -763,56 +763,56 @@ fn build() -> Registry {
             .long()
             .keeps_cache();
         r.plan("playlist.publish.plan", |c, req| Ok(api::playlist_publish_plan(c.root, &req)?)).destructive();
-        r.apply("playlist.publish.apply", PlanStore::None, |c, req| Ok(api::playlist_publish_apply(c.root, &req)?))
+        r.apply("playlist.publish.apply", PlanVault::None, |c, req| Ok(api::playlist_publish_apply(c.root, &req)?))
             .destructive();
         r.plan("playlist.unpublish.plan", |c, req| Ok(api::playlist_unpublish_plan(c.root, &req)?)).destructive();
-        r.apply("playlist.unpublish.apply", PlanStore::None, |c, req| Ok(api::playlist_unpublish_apply(c.root, &req)?))
+        r.apply("playlist.unpublish.apply", PlanVault::None, |c, req| Ok(api::playlist_unpublish_apply(c.root, &req)?))
             .destructive();
         r.plan("sets.publish.plan", |c, req| Ok(api::set_publish_plan(c.root, &req)?)).destructive();
-        r.apply("sets.publish.apply", PlanStore::None, |c, req| Ok(api::set_publish_apply(c.root, &req)?))
+        r.apply("sets.publish.apply", PlanVault::None, |c, req| Ok(api::set_publish_apply(c.root, &req)?))
             .destructive();
         r.plan("settings.publish.plan", |c, _: NoParams| Ok(api::settings_publish_plan(c.root)?)).destructive();
-        r.apply("settings.publish.apply", PlanStore::None, |c, _: NoParams| Ok(api::settings_publish_apply(c.root)?))
+        r.apply("settings.publish.apply", PlanVault::None, |c, _: NoParams| Ok(api::settings_publish_apply(c.root)?))
             .destructive();
         r.plan("settings.import_published.plan", |c, req| Ok(api::settings_import_published_plan(c.root, &req)?))
             .destructive();
-        r.apply("settings.import_published.apply", PlanStore::None, |c, req| {
+        r.apply("settings.import_published.apply", PlanVault::None, |c, req| {
             Ok(api::settings_import_published_apply(c.root, &req)?)
         })
         .destructive();
     }
 
-    // Sets, in the store's `sets.json` (written at once), and the sessions they're made from.
+    // Sets, in the vault's `sets.json` (written at once), and the sessions they're made from.
     r.read("sets.list", |c, req| c.or_empty(|s| api::sets_list(s, &req))).quick();
     r.read("sets.get", |c, req| Ok(api::set_get(&c.to_read()?, &req)?)).quick();
-    r.immediate("sets.new", |c, req| Ok(api::set_new(&c.store()?, &req, c.ctx)?)).long().keeps_cache();
-    r.immediate("sets.edit", |c, req| Ok(api::set_edit(&c.store()?, &req, c.ctx)?)).long().keeps_cache();
+    r.immediate("sets.new", |c, req| Ok(api::set_new(&c.vault()?, &req, c.ctx)?)).long().keeps_cache();
+    r.immediate("sets.edit", |c, req| Ok(api::set_edit(&c.vault()?, &req, c.ctx)?)).long().keeps_cache();
     r.immediate("sets.delete", |c, req| Ok(api::set_delete(&c.to_read()?, &req)?)).destructive().keeps_cache();
     r.immediate("sets.export", |c, req| Ok(api::set_export(&c.to_read()?, &req)?)).keeps_cache().writes_to("output");
     r.read("sets.played", |c, req| c.or_empty(|s| api::track_plays(s, &req))).quick();
     r.plan("sets.playlist.plan", |c, req| Ok(api::set_playlist_plan(&c.to_read()?, &req, c.ctx)?));
-    r.apply("sets.playlist.apply", PlanStore::None, |c, req| Ok(api::set_playlist_apply(&c.to_read()?, &req, c.ctx)?));
+    r.apply("sets.playlist.apply", PlanVault::None, |c, req| Ok(api::set_playlist_apply(&c.to_read()?, &req, c.ctx)?));
     r.read("sets.suggest", |c, req| Ok(api::sets_suggest(c.existing()?.as_ref(), &req, c.ctx)?)).long();
     r.read("sessions.list", |c, req| Ok(api::sessions(c.existing()?.as_ref(), &req, c.ctx)?)).long();
-    r.immediate("sessions.dismiss", |c, req| Ok(api::sessions_dismiss(&c.store()?, &req, c.ctx)?)).long().keeps_cache();
-    r.immediate("sessions.import", |c, req| Ok(api::sessions_import(&c.store()?, &req)?)).keeps_cache();
+    r.immediate("sessions.dismiss", |c, req| Ok(api::sessions_dismiss(&c.vault()?, &req, c.ctx)?)).long().keeps_cache();
+    r.immediate("sessions.import", |c, req| Ok(api::sessions_import(&c.vault()?, &req)?)).keeps_cache();
 
     // Mixes.
-    // These keep fingerprints (and reports, exports) in the store, so they make one.
-    r.immediate("mix.index", |c, req| Ok(api::mix_index(&c.store()?, &req, c.ctx)?)).long().keeps_cache();
-    r.immediate("mix.identify", |c, req| Ok(api::mix_identify_cached(&LIBRARIES, &c.store()?, &req, c.ctx)?))
+    // These keep fingerprints (and reports, exports) in the vault, so they make one.
+    r.immediate("mix.index", |c, req| Ok(api::mix_index(&c.vault()?, &req, c.ctx)?)).long().keeps_cache();
+    r.immediate("mix.identify", |c, req| Ok(api::mix_identify_cached(&LIBRARIES, &c.vault()?, &req, c.ctx)?))
         .long()
         .keeps_cache();
-    r.immediate("mix.export", |c, req| Ok(api::mix_export_cached(&LIBRARIES, &c.store()?, &req, c.ctx)?))
+    r.immediate("mix.export", |c, req| Ok(api::mix_export_cached(&LIBRARIES, &c.vault()?, &req, c.ctx)?))
         .long()
         .keeps_cache()
         .writes_to("output");
     r.read("mix.reports.list", |c, _: NoParams| Ok(api::mix_reports_list(c.root)?)).quick();
     r.read("mix.reports.get", |c, req| Ok(api::mix_report_get(c.root, &req)?));
     r.immediate("mix.reports.html", |c, req| {
-        let store = c.store()?;
-        let shown = crate::plugins::shown_fields(Some(store.clone()));
-        Ok(api::mix_report_html(&store, &req, Some(&shown))?)
+        let vault = c.vault()?;
+        let shown = crate::plugins::shown_fields(Some(vault.clone()));
+        Ok(api::mix_report_html(&vault, &req, Some(&shown))?)
     })
     .keeps_cache();
 
@@ -820,7 +820,7 @@ fn build() -> Registry {
     r.read("fleet.status", |c, req| Ok(api::fleet_status(c.existing()?.as_ref(), &req, c.ctx)?)).long();
     r.read("drives.known", |c, req| c.or_empty(|s| api::drives_known(s, &req))).quick();
     r.plan("drive.rename.plan", |_, req| Ok(api::drive_rename_plan(&req)?));
-    r.apply("drive.rename.apply", Optional, |c, req| Ok(api::drive_rename(c.store_opt().as_ref(), &req)?));
+    r.apply("drive.rename.apply", Optional, |c, req| Ok(api::drive_rename(c.vault_opt().as_ref(), &req)?));
     r.immediate("drive.forget", |c, req| Ok(api::drive_forget(&c.to_read()?, &req)?)).destructive();
     r.immediate("drive.role", |c, req| Ok(api::drive_role(&c.to_read()?, &req)?));
     r.immediate("drive.retire", |c, req| Ok(api::drive_retire(&c.to_read()?, &req)?));
@@ -831,53 +831,53 @@ fn build() -> Registry {
     r.plan("drive.adopt_as.plan", |c, req| Ok(api::drive_adopt_as_plan(&c.to_read()?, &req)?)).destructive();
     r.apply("drive.adopt_as.apply", Required, |c, req| Ok(api::drive_adopt_as(&c.to_read()?, &req, c.ctx)?))
         .destructive();
-    r.plan("drive.reidentify.plan", |c, req| Ok(api::drive_reidentify_plan(c.store_opt().as_ref(), &req)?))
+    r.plan("drive.reidentify.plan", |c, req| Ok(api::drive_reidentify_plan(c.vault_opt().as_ref(), &req)?))
         .destructive();
-    r.apply("drive.reidentify.apply", Optional, |c, req| Ok(api::drive_reidentify(c.store_opt().as_ref(), &req)?))
+    r.apply("drive.reidentify.apply", Optional, |c, req| Ok(api::drive_reidentify(c.vault_opt().as_ref(), &req)?))
         .destructive();
     r.read("drive.groups", |c, _: NoParams| Ok(api::drive_sets(c.existing()?.as_ref())?)).quick();
     r.plan("drive.eject.plan", |c, req| Ok(api::drive_eject_plan(Some(c.root), &req)?)).operation("eject");
-    r.apply("drive.eject.apply", Optional, |c, req| Ok(api::drive_eject(c.store_opt().as_ref(), &req)?))
+    r.apply("drive.eject.apply", Optional, |c, req| Ok(api::drive_eject(c.vault_opt().as_ref(), &req)?))
         .operation("eject");
     r.read("drive.verify", |c, req| Ok(api::drive_verify(c.existing()?.as_ref(), &req, c.ctx)?)).long();
-    r.immediate("drive.repair", |c, req| Ok(api::drive_repair(c.store_opt().as_ref(), &req, c.ctx)?))
+    r.immediate("drive.repair", |c, req| Ok(api::drive_repair(c.vault_opt().as_ref(), &req, c.ctx)?))
         .long()
         .destructive();
     // With `repair`, the drive is unmounted and damaged files may be truncated or removed.
     r.immediate("drive.fsck", |c, req| Ok(api::drive_fs_check(c.existing()?.as_ref(), &req)?)).long().destructive();
     r.read("drive.space", |c, req| Ok(api::drive_space(c.existing()?.as_ref(), &req, c.ctx)?)).long();
     r.plan("drive.contact.plan", |c, req| Ok(api::drive_contact_plan(&req, c.ctx)?));
-    r.apply("drive.contact.apply", PlanStore::None, |c, req| Ok(api::drive_contact(&req, c.ctx)?));
+    r.apply("drive.contact.apply", PlanVault::None, |c, req| Ok(api::drive_contact(&req, c.ctx)?));
     r.read("player.show", |_, req| Ok(api::player_show(&req)?)).quick();
     r.plan("player.set.plan", |_, req| Ok(api::player_set_plan(&req)?));
-    r.apply("player.set.apply", PlanStore::None, |_, req| Ok(api::player_set(&req)?));
+    r.apply("player.set.apply", PlanVault::None, |_, req| Ok(api::player_set(&req)?));
     r.plan("tidy.plan", |c, req| Ok(api::tidy_plan(&req, c.ctx)?)).long().destructive();
-    r.apply("tidy.apply", PlanStore::None, |c, req| Ok(api::tidy_apply(&req, c.ctx)?)).long().destructive();
+    r.apply("tidy.apply", PlanVault::None, |c, req| Ok(api::tidy_apply(&req, c.ctx)?)).long().destructive();
     r.read("recordings.list", |_, req| Ok(api::recordings_list(&req)?)).quick();
     r.plan("recordings.collect.plan", |_, req| Ok(api::recordings_collect_plan(&req)?)).writes_to("to");
-    r.apply("recordings.collect.apply", PlanStore::None, |c, req| Ok(api::recordings_collect(&req, c.ctx)?))
+    r.apply("recordings.collect.apply", PlanVault::None, |c, req| Ok(api::recordings_collect(&req, c.ctx)?))
         .writes_to("to")
         .long();
     r.plan("firmware.plan", |_, req| Ok(api::firmware_plan(&req)?));
-    r.apply("firmware.apply", PlanStore::None, |c, req| Ok(api::firmware_apply(&req, c.ctx)?)).long();
+    r.apply("firmware.apply", PlanVault::None, |c, req| Ok(api::firmware_apply(&req, c.ctx)?)).long();
     r.plan("firmware.remove.plan", |_, req| Ok(api::firmware_remove_plan(&req)?)).destructive();
-    r.apply("firmware.remove.apply", PlanStore::None, |c, req| Ok(api::firmware_remove(&req, c.ctx)?)).destructive();
-    r.plan("provision.plan", |c, req| Ok(api::provision_plan(&c.store()?, &req, c.ctx)?)).long().destructive();
+    r.apply("firmware.remove.apply", PlanVault::None, |c, req| Ok(api::firmware_remove(&req, c.ctx)?)).destructive();
+    r.plan("provision.plan", |c, req| Ok(api::provision_plan(&c.vault()?, &req, c.ctx)?)).long().destructive();
     r.apply("provision.apply", Required, |c, req: api::ProvisionApply| {
-        Ok(api::provision_apply(&c.store()?, &req.request, req.format_identity.as_deref(), c.ctx)?)
+        Ok(api::provision_apply(&c.vault()?, &req.request, req.format_identity.as_deref(), c.ctx)?)
     })
     .long()
     .destructive();
 
     // Jobs: several steps planned and applied as one.
-    r.plan("refresh.plan", |c, req| Ok(api::refresh_plan(&c.store()?, &req, c.ctx)?)).long().destructive();
-    r.apply("refresh.apply", Required, |c, req| Ok(api::refresh_apply(&c.store()?, &req, c.ctx)?)).long().destructive();
+    r.plan("refresh.plan", |c, req| Ok(api::refresh_plan(&c.vault()?, &req, c.ctx)?)).long().destructive();
+    r.apply("refresh.apply", Required, |c, req| Ok(api::refresh_apply(&c.vault()?, &req, c.ctx)?)).long().destructive();
     // `prep` was `set`: its plans keep that name.
-    r.plan("prep.plan", |c, req| Ok(api::set_job_plan(&c.store()?, &req, c.ctx)?))
+    r.plan("prep.plan", |c, req| Ok(api::set_job_plan(&c.vault()?, &req, c.ctx)?))
         .operation("set")
         .long()
         .destructive();
-    r.apply("prep.apply", Required, |c, req| Ok(api::set_job_apply(&c.store()?, &req, c.ctx)?))
+    r.apply("prep.apply", Required, |c, req| Ok(api::set_job_apply(&c.vault()?, &req, c.ctx)?))
         .operation("set")
         .long()
         .destructive();
@@ -888,7 +888,7 @@ fn build() -> Registry {
     r.read("collection.diff", |_, req| Ok(api::collection_diff(&req)?)).long();
     r.plan("collection.export.plan", |c, req| Ok(api::collection_export_plan(&req, c.ctx)?)).long().destructive();
     r.apply("collection.export.apply", Optional, |c, req| {
-        Ok(api::collection_export_apply(c.store_opt().as_ref(), &req, c.ctx)?)
+        Ok(api::collection_export_apply(c.vault_opt().as_ref(), &req, c.ctx)?)
     })
     .long()
     .destructive();

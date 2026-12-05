@@ -8,7 +8,7 @@
 //! ([`PluginSpec::built_in`]) has its manifest compiled in and is the locallibrary binary itself
 //! (`plugin serve <id>`); one it doesn't, which a developer gives for a run, is held to a third
 //! party's rules ([`Manifest::validate`]). A plugin starts when it's first used, in a folder of its
-//! own in the store, and must speak the protocol, describe itself exactly as its manifest does and
+//! own in the vault, and must speak the protocol, describe itself exactly as its manifest does and
 //! have the features (kinds of hooks) what it contributes needs (see [`Plugins::start`]); it's
 //! stopped once it has been idle a while, started again after it crashed, and killed when it
 //! doesn't stop as asked. None starts from an elevated process.
@@ -24,16 +24,16 @@
 //! and what a command planned first says it will do (see [`Plugins::plan_command`]), are confirmed
 //! first. Answers too big for a message are files in a folder the host makes for each request
 //! (`scratch`), which it reads itself; what a plugin keeps between requests goes in a folder of
-//! its own in the store (`plugins/<id>/data/`, its hooks' `data_dir`).
-//! Analyzers' values go to the [`crate::fields`] store, their beat grids, phrases and waveforms
-//! to its overlay store. What providers find for tracks, the host offers the user and makes the
+//! its own in the vault (`plugins/<id>/data/`, its hooks' `data_dir`).
+//! Analyzers' values go to the [`crate::fields`] vault, their beat grids, phrases and waveforms
+//! to its overlay vault. What providers find for tracks, the host offers the user and makes the
 //! edits of itself (see [`Plugins::provide`]), as it does of what importers read (see
 //! [`Plugins::import_plan`]). A library source's tracks are copied to a drive only from the
 //! folders the user chooses for it, each file checked by the host (see [`Plugins::plan_source_export`]).
 //! What checks find joins the check before a set and doctor, and guards say what they make of an
-//! edit plan before it's confirmed (see [`Plugins::run_checks`], [`Plugins::guard`]). A store
-//! destination keeps a copy of the store, which the host alone decides the content of and checks
-//! what it fetches back from ([`Plugins::store_destination`]); a set destination publishes a set
+//! edit plan before it's confirmed (see [`Plugins::run_checks`], [`Plugins::guard`]). A vault
+//! destination keeps a copy of the vault, which the host alone decides the content of and checks
+//! what it fetches back from ([`Plugins::vault_destination`]); a set destination publishes a set
 //! once the user confirms, and the host keeps its link ([`Plugins::publish_plan`]). Plugins are
 //! told of what happens as the front ends notice it ([`Plugins::deliver`]), and services run while
 //! a front end that stays open does ([`Plugins::run_services`]); what either tells the user, the
@@ -101,7 +101,7 @@ pub use checks::{
     set_hosted,
 };
 pub use commands::{CommandOutput, CommandPlanned, PluginCommand};
-pub use destinations::{SetPublish, SetPublished, StoreDestination, destination_spec};
+pub use destinations::{SetPublish, SetPublished, VaultDestination, destination_spec};
 pub use events::{
     Event, MAX_SUGGESTED, PluginNotice, Suggestions, forget_suggested, keep_suggested, suggested, tracks_on,
 };
@@ -579,7 +579,7 @@ fn fitting(schema: Option<&Value>, params: Value, context: &Context) -> Result<V
     Ok(params)
 }
 
-/// A library's tracks by id, for finding many: [`Library::track`] for each would scan the library
+/// An export's tracks by id, for finding many: [`Library::track`] for each would scan the library
 /// each time. Collected from the back, so the first of a repeated id wins, as there.
 fn by_id(library: &Library) -> FxHashMap<u32, &Track> {
     library.tracks.iter().rev().map(|t| (t.id, t)).collect()

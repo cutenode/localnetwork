@@ -35,8 +35,8 @@ use crate::progress::Ctx;
 use crate::schema::{Failure, Skip};
 pub use crate::settings::BaseChange;
 use crate::settings::{self, DriveSettings, FlatSettings, SettingsProfile};
-use crate::store::{LibraryRecord, SnapshotInfo, Store, StoreStats};
 use crate::sync::{self, PullOptions, PullReport, PushOptions, SyncOptions, SyncPlan, SyncReport};
+use crate::vault::{ExportRecord, SnapshotInfo, Vault, VaultStats};
 use crate::{Error, Result, fsutil};
 use loclib_drive_speed::Work;
 
@@ -44,45 +44,45 @@ use loclib_drive_speed::Work;
 // Drives
 // ---------------------------------------------------------------------------------------------
 
-static STORE_ROOT: OnceLock<PathBuf> = OnceLock::new();
+static VAULT_ROOT: OnceLock<PathBuf> = OnceLock::new();
 
 thread_local! {
-    /// [`set_store_root`] for one thread: a plugin's callbacks', the store of the host that
+    /// [`set_vault_root`] for one thread: a plugin's callbacks', the vault of the host that
     /// started it, and tests', sharing a process, each naming their own
-    /// (`testing::store_root_on_this_thread`).
-    pub(crate) static THREAD_STORE_ROOT: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    /// (`testing::vault_root_on_this_thread`).
+    pub(crate) static THREAD_VAULT_ROOT: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
-/// The store drive lookups consult: this thread's, else the one [`set_store_root`] named.
-fn default_store_root() -> Option<PathBuf> {
-    THREAD_STORE_ROOT.with(|r| r.borrow().clone()).or_else(|| STORE_ROOT.get().cloned())
+/// The vault drive lookups consult: this thread's, else the one [`set_vault_root`] named.
+fn default_vault_root() -> Option<PathBuf> {
+    THREAD_VAULT_ROOT.with(|r| r.borrow().clone()).or_else(|| VAULT_ROOT.get().cloned())
 }
 
-/// Tell drive resolution which store's registry to consult (drives mounted outside the usual
+/// Tell drive resolution which vault's registry to consult (drives mounted outside the usual
 /// places, e.g. `/mnt/usb`, are found by their last known mount point). Set once, by the CLI: a
-/// default for lookups that aren't given a store. Keeping the store safe never depends on it:
-/// [`format_plan`], [`list_disks`] and [`drive_eject_plan`] are given the store's folder,
-/// [`provision_plan`] and [`drive_eject`] the store.
-pub fn set_store_root(root: PathBuf) {
-    let _ = STORE_ROOT.set(root);
+/// default for lookups that aren't given a vault. Keeping the vault safe never depends on it:
+/// [`format_plan`], [`list_disks`] and [`drive_eject_plan`] are given the vault's folder,
+/// [`provision_plan`] and [`drive_eject`] the vault.
+pub fn set_vault_root(root: PathBuf) {
+    let _ = VAULT_ROOT.set(root);
 }
 
-/// The store's folder [`set_store_root`] named (this thread's, for a plugin's callback and in
+/// The vault's folder [`set_vault_root`] named (this thread's, for a plugin's callback and in
 /// tests), if it was named.
-pub fn store_root() -> Option<PathBuf> {
-    default_store_root()
+pub fn vault_root() -> Option<PathBuf> {
+    default_vault_root()
 }
 
-/// The store folder whose feature flags apply to a call given `store` or none: that store's, else
+/// The vault folder whose feature flags apply to a call given `vault` or none: that vault's, else
 /// the one drive lookups consult (the CLI and the sidecar always name one). `None` when neither
-/// is known, as in a library caller that named none: every flag is off for it.
-pub(crate) fn flags_root(store: Option<&Store>) -> Option<PathBuf> {
-    store.map(|s| s.root().to_path_buf()).or_else(default_store_root)
+/// is known, as in an export caller that named none: every flag is off for it.
+pub(crate) fn flags_root(vault: Option<&Vault>) -> Option<PathBuf> {
+    vault.map(|s| s.root().to_path_buf()).or_else(default_vault_root)
 }
 
-/// The store whose registry drive lookups consult, if it exists.
-pub(crate) fn registry() -> Option<Store> {
-    default_store_root().and_then(|r| Store::open(r).ok())
+/// The vault whose registry drive lookups consult, if it exists.
+pub(crate) fn registry() -> Option<Vault> {
+    default_vault_root().and_then(|r| Vault::open(r).ok())
 }
 
 /// Mounted drives, plus registered drives still present at their last mount point (while
@@ -112,43 +112,43 @@ pub(crate) fn mounted_exports() -> Vec<Device> {
     known_drives(false).into_iter().filter(Device::has_export).collect()
 }
 
-/// Find what a command acting on a library means by `spec`: a drive by mount path, adopted name
-/// (case-insensitive), volume name or id prefix, or else a library's name, meaning its lead clone
+/// Find what a command acting on an export means by `spec`: a drive by mount path, adopted name
+/// (case-insensitive), volume name or id prefix, or else an export's name, meaning its lead clone
 /// (see [`jobs::lead_clone`]). A bare word (no `/`, not starting with `.` or `~`) is a drive's
 /// name first: a folder of that name in the working directory is taken only when no drive or
-/// library has the name, and is refused as ambiguous when a drive does (`sync Main Backup` run
+/// export has the name, and is refused as ambiguous when a drive does (`sync Main Backup` run
 /// where a `Backup/` folder is must not write there).
 pub fn resolve_drive(spec: &str) -> Result<Device> {
     resolve(spec, true, true)
 }
 
 /// [`resolve_drive`] for a name from somewhere less trusted (a plugin): a drive known here (by
-/// adopted name, volume name or id prefix) or a library's name, never a path or a folder.
+/// adopted name, volume name or id prefix) or an export's name, never a path or a folder.
 pub fn resolve_known_drive(spec: &str) -> Result<Device> {
     found(find(spec, true, true, false)?)
 }
 
-/// [`resolve_drive`] for commands about one particular drive rather than its library (its role,
-/// name, file system, backups, player history): a library's name isn't taken.
+/// [`resolve_drive`] for commands about one particular drive rather than its export (its role,
+/// name, file system, undo copies, player history): an export's name isn't taken.
 pub fn resolve_one_drive(spec: &str) -> Result<Device> {
     resolve(spec, true, false)
 }
 
-/// The mounted clones `spec` means when it names a library rather than a drive (as
-/// [`resolve_drive`] takes it): the library's drive group (see [`jobs::drive_group`]). `None`
+/// The mounted clones `spec` means when it names an export rather than a drive (as
+/// [`resolve_drive`] takes it): the export's drive group (see [`jobs::drive_group`]). `None`
 /// when it names a drive.
-pub fn library_clones(spec: &str) -> Result<Option<DriveGroup>> {
+pub fn export_clones(spec: &str) -> Result<Option<DriveGroup>> {
     Ok(match find(spec, true, true, true)? {
         Found::Drive(_) => None,
-        Found::Library(_, group) => Some(group),
+        Found::Export(_, group) => Some(group),
     })
 }
 
 /// The drives a command that takes several (`sync`, `check`, `eject`, `prep`, `settings apply`) means by
-/// `specs`: a library's name as its mounted clones (see [`library_clones`]), and a clone named
-/// besides its library once. A drive named twice is left for the command to refuse. With them,
-/// the libraries' mounted drives left out: archive and retired ones.
-pub fn expand_libraries(specs: &[String]) -> Result<(Vec<String>, Vec<String>)> {
+/// `specs`: an export's name as its mounted clones (see [`export_clones`]), and a clone named
+/// besides its export once. A drive named twice is left for the command to refuse. With them,
+/// the exports' mounted drives left out: archive and retired ones.
+pub fn expand_exports(specs: &[String]) -> Result<(Vec<String>, Vec<String>)> {
     let (mut drives, mut left_out) = (Vec::new(), Vec::new());
     let (mut named, mut cloned): (Vec<PathBuf>, Vec<PathBuf>) = (Vec::new(), Vec::new());
     for spec in specs {
@@ -158,7 +158,7 @@ pub fn expand_libraries(specs: &[String]) -> Result<(Vec<String>, Vec<String>)> 
                 named.push(d.root().to_path_buf());
                 drives.push(spec.clone());
             }
-            Found::Library(_, group) => {
+            Found::Export(_, group) => {
                 for root in group.drives {
                     if !named.contains(&root) && !cloned.contains(&root) {
                         drives.push(root.display().to_string());
@@ -174,29 +174,29 @@ pub fn expand_libraries(specs: &[String]) -> Result<(Vec<String>, Vec<String>)> 
 
 /// [`resolve_drive`]. Without `labels`, a name must be an adopted drive's, and a folder here is
 /// taken only as a path (`./Backup`): for erasing, where the label of an unrelated volume could
-/// match while the drive meant isn't plugged in. Without `libraries`, a library's name isn't taken.
-fn resolve(spec: &str, labels: bool, libraries: bool) -> Result<Device> {
-    found(find(spec, labels, libraries, true)?)
+/// match while the drive meant isn't plugged in. Without `exports`, an export's name isn't taken.
+fn resolve(spec: &str, labels: bool, exports: bool) -> Result<Device> {
+    found(find(spec, labels, exports, true)?)
 }
 
-/// The drive what was found means: a library's lead clone.
+/// The drive what was found means: an export's lead clone.
 fn found(found: Found) -> Result<Device> {
     match found {
         Found::Drive(d) => Ok(*d),
-        Found::Library(store, group) => jobs::lead_clone(Some(&store), &group, &Ctx::silent()),
+        Found::Export(vault, group) => jobs::lead_clone(Some(&vault), &group, &Ctx::silent()),
     }
 }
 
 /// What a spec names (see [`resolve`]).
 enum Found {
     Drive(Box<Device>),
-    /// A library, with the store that has it and its mounted clones.
-    Library(Store, DriveGroup),
+    /// An export, with the vault that has it and its mounted clones.
+    Export(Vault, DriveGroup),
 }
 
 /// What `spec` names, as [`resolve`] takes it. Without `folders`, neither a path nor a folder
 /// here is taken.
-fn find(spec: &str, labels: bool, libraries: bool, folders: bool) -> Result<Found> {
+fn find(spec: &str, labels: bool, exports: bool, folders: bool) -> Result<Found> {
     let p = Path::new(spec);
     // A folder inside an export (e.g. `/Volumes/USB/Contents`) means the export's drive.
     let open = |p: &Path| match p.ancestors().skip(1).find(|a| crate::paths::is_export_root(a)) {
@@ -206,7 +206,7 @@ fn find(spec: &str, labels: bool, libraries: bool, folders: bool) -> Result<Foun
     let path_like = p.is_absolute() || spec.contains(['/', '\\']) || spec.starts_with(['.', '~']);
     if path_like && !folders {
         return Err(Error::invalid(format!(
-            "{spec:?} is a path: name a drive by its name or identity, or a library by its name"
+            "{spec:?} is a path: name a drive by its name or identity, or an export by its name"
         )));
     }
     if path_like && p.is_dir() {
@@ -224,12 +224,12 @@ fn find(spec: &str, labels: bool, libraries: bool, folders: bool) -> Result<Foun
         .partition(|d| named(d) || (spec.len() >= 4 && d.id().is_some_and(|id| id.to_string().starts_with(&lower))));
     let same = |d: &Device| p.canonicalize().ok().zip(d.root().canonicalize().ok()).is_some_and(|(a, b)| a == b);
     if matches.is_empty()
-        && libraries
-        && let Some(store) = registry()
-        && let Some(library) = store.find_library(spec)?
+        && exports
+        && let Some(vault) = registry()
+        && let Some(export) = vault.find_export(spec)?
     {
-        let group = jobs::drive_group(Some(&store), Some(&library.name))?;
-        return Ok(Found::Library(store, group));
+        let group = jobs::drive_group(Some(&vault), Some(&export.name))?;
+        return Ok(Found::Export(vault, group));
     }
     // A folder here is taken only when folders are.
     let folder = folders && p.is_dir();
@@ -265,31 +265,31 @@ pub fn list_drives(req: &ListDrives) -> Vec<DeviceInfo> {
     known_drives(req.all).iter().map(Device::info).collect()
 }
 
-/// A drive [`list_drives`] lists, with the name of the library it's a clone of.
+/// A drive [`list_drives`] lists, with the name of the export it's a clone of.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct ListedDrive {
     #[serde(flatten)]
     pub drive: DeviceInfo,
-    /// The store's name for the library `library_id` is, when the store has it.
-    pub library: Option<String>,
+    /// The vault's name for the export `export_id` is, when the vault has it.
+    pub export: Option<String>,
 }
 
-/// [`list_drives`], each with its library's name from `store` (none without a store, or when
-/// its libraries can't be read: the drives are listed all the same).
-pub fn list_drives_in_libraries(store: Option<&Store>, req: &ListDrives) -> Vec<ListedDrive> {
-    let libraries = store.and_then(|s| s.libraries().ok()).unwrap_or_default();
-    let name = |id: Option<Uuid>| libraries.iter().find(|l| Some(l.id) == id).map(|l| l.name.clone());
-    list_drives(req).into_iter().map(|drive| ListedDrive { library: name(drive.library_id), drive }).collect()
+/// [`list_drives`], each with its export's name from `vault` (none without a vault, or when
+/// its exports can't be read: the drives are listed all the same).
+pub fn list_drives_in_exports(vault: Option<&Vault>, req: &ListDrives) -> Vec<ListedDrive> {
+    let exports = vault.and_then(|s| s.exports().ok()).unwrap_or_default();
+    let name = |id: Option<Uuid>| exports.iter().find(|l| Some(l.id) == id).map(|l| l.name.clone());
+    list_drives(req).into_iter().map(|drive| ListedDrive { export: name(drive.export_id), drive }).collect()
 }
 
 /// The mounted rekordbox drives a write that names none goes to (`smart apply`, `settings
 /// apply`), and the names of those left out: archive and retired drives are written only when
 /// named, or when writes to them are allowed.
-pub fn unnamed_targets(store: Option<&Store>) -> (Vec<Device>, Vec<String>) {
+pub fn unnamed_targets(vault: Option<&Vault>) -> (Vec<Device>, Vec<String>) {
     let (writable, kept): (Vec<Device>, Vec<Device>) = known_drives(false)
         .into_iter()
         .filter(Device::has_export)
-        .partition(|d| crate::fleet::check_target(store, d, false).is_ok());
+        .partition(|d| crate::fleet::check_target(vault, d, false).is_ok());
     (writable, kept.iter().map(Device::name).collect())
 }
 
@@ -347,20 +347,20 @@ impl Operation for AdoptPlan {
     type Request = AdoptDrive;
     type Report = DeviceInfo;
 
-    fn apply(planned: &Planned<Self, AdoptDrive>, store: Option<&Store>, _: &Ctx<'_>) -> Result<DeviceInfo> {
+    fn apply(planned: &Planned<Self, AdoptDrive>, vault: Option<&Vault>, _: &Ctx<'_>) -> Result<DeviceInfo> {
         let mut d = planned.drive(0)?;
         d.adopt(Some(&planned.plan.name))?;
         crate::fleet::note_hardware(&mut d)?;
-        if let Some(store) = store {
-            sync::register_drive(store, &d, None)?;
+        if let Some(vault) = vault {
+            sync::register_drive(vault, &d, None)?;
         }
         Ok(d.info())
     }
 }
 
 /// Plan and adopt in one go, for callers that don't confirm (see [`adopt_plan`]).
-pub fn adopt_drive(store: Option<&Store>, req: &AdoptDrive) -> Result<DeviceInfo> {
-    adopt_plan(req)?.apply(store, &Ctx::silent())
+pub fn adopt_drive(vault: Option<&Vault>, req: &AdoptDrive) -> Result<DeviceInfo> {
+    adopt_plan(req)?.apply(vault, &Ctx::silent())
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -420,7 +420,7 @@ pub struct SyncRequest {
     /// Write to an archive or retired drive (see [`crate::fleet::Role`]).
     #[serde(default)]
     pub overwrite_archive: bool,
-    /// With an explicit direction: the target came back from a set, so save it in the store
+    /// With an explicit direction: the target came back from a set, so save it in the vault
     /// first (as an automatic sync does; see [`SyncPreview::after_set`]).
     #[serde(default)]
     pub keep_player_changes: bool,
@@ -440,7 +440,7 @@ pub struct SyncPreview {
     pub target: Option<PathBuf>,
     pub plan: Option<SyncPlan>,
     /// The drives diverged, but the target's changes are all player-made (it came back from a
-    /// set): it is saved in the store before being overwritten (see [`crate::after_set`]).
+    /// set): it is saved in the vault before being overwritten (see [`crate::after_set`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after_set: Option<crate::after_set::AfterSet>,
 }
@@ -583,7 +583,7 @@ fn sync_endpoints(req: &SyncRequest, ctx: &Ctx<'_>) -> Result<Endpoints> {
                         Error::conflict(
                             Reason::Unrelated,
                             format!(
-                                "{ln} and {rn} hold different libraries: merging brings one's tracks into the \
+                                "{ln} and {rn} hold different exports: merging brings one's tracks into the \
                                  other, or copying {ln} onto {rn} overwrites {rn}"
                             ),
                         ),
@@ -608,7 +608,7 @@ pub fn sync_plan(req: &SyncRequest, ctx: &Ctx<'_>) -> Result<Planned<SyncPreview
         let preview = SyncPreview { comparison, source: None, target: None, plan: None, after_set: None };
         return Ok(Planned::new("sync", preview, req.clone())
             .noop(true)
-            .line("the drives already hold the same library"));
+            .line("the drives already hold the same export"));
     };
     let (plan, _) = sync::plan_drive_to_drive(&src, &dst, &req.options(), ctx)?;
     // Applying copies this way round, as confirmed.
@@ -624,7 +624,7 @@ pub fn sync_plan(req: &SyncRequest, ctx: &Ctx<'_>) -> Result<Planned<SyncPreview
         summary.insert(
             0,
             format!(
-                "{} came back from a set ({}): it's saved in the store first",
+                "{} came back from a set ({}): it's saved in the vault first",
                 g.back_from_set.drive,
                 g.back_from_set.describe()
             ),
@@ -665,10 +665,10 @@ impl Operation for SyncPreview {
     type Request = SyncRequest;
     type Report = SyncResult;
 
-    fn apply(planned: &Planned<Self, SyncRequest>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<SyncResult> {
+    fn apply(planned: &Planned<Self, SyncRequest>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<SyncResult> {
         match &planned.plan.plan {
             None => Ok(SyncResult { source: None, target: None, report: None, saved: Vec::new() }),
-            Some(plan) => sync_pinned(store, planned.request(), plan, ctx),
+            Some(plan) => sync_pinned(vault, planned.request(), plan, ctx),
         }
     }
 }
@@ -685,49 +685,49 @@ pub struct SyncResult {
 }
 
 /// Plan and apply a sync in one go, for callers that don't confirm (see [`sync_plan`]).
-pub fn sync_apply(store: Option<&Store>, req: &SyncRequest, ctx: &Ctx<'_>) -> Result<SyncResult> {
-    sync_plan(req, ctx)?.apply(store, ctx)
+pub fn sync_apply(vault: Option<&Vault>, req: &SyncRequest, ctx: &Ctx<'_>) -> Result<SyncResult> {
+    sync_plan(req, ctx)?.apply(vault, ctx)
 }
 
 /// Sync with the direction `req` gives, copying exactly what `confirmed` does.
-fn sync_pinned(store: Option<&Store>, req: &SyncRequest, confirmed: &SyncPlan, ctx: &Ctx<'_>) -> Result<SyncResult> {
+fn sync_pinned(vault: Option<&Vault>, req: &SyncRequest, confirmed: &SyncPlan, ctx: &Ctx<'_>) -> Result<SyncResult> {
     let Endpoints { drives, after_set, .. } = sync_endpoints(req, ctx)?;
     // Only `Direction::Auto` finds nothing to do, and a confirmed sync is pinned to a direction.
     let (mut src, mut dst) = drives.expect("a pinned sync names both drives");
-    // Back from a set: keep the players' changes in the store before overwriting them.
+    // Back from a set: keep the players' changes in the vault before overwriting them.
     let mut saved = Vec::new();
-    // Both snapshots go into the library of the state the drives last shared.
+    // Both snapshots go into the export of the state the drives last shared.
     let mut set_library = None;
     if let Some(g) = &after_set {
-        let store = store.ok_or_else(|| {
+        let vault = vault.ok_or_else(|| {
             let drive = dst.root().display().to_string();
-            Error::conflict(Reason::NotSaved, "keeping the changes players made needs the store; pull the drive first")
+            Error::conflict(Reason::NotSaved, "keeping the changes players made needs the vault; pull the drive first")
                 .with("drive", &drive)
                 .action(Action::call(
                     "pull.apply",
                     serde_json::json!({ "drive": drive }),
-                    format!("Pull {} into the store", dst.name()),
+                    format!("Pull {} into the vault", dst.name()),
                 ))
         })?;
-        set_library = store.library_by_id(g.common.library_id)?.map(|l| l.name);
+        set_library = vault.export_by_id(g.common.export_id)?.map(|l| l.name);
         let message = format!("{} after a set: {}", dst.name(), g.back_from_set.describe());
-        let opts = PullOptions { library: set_library.clone(), message: Some(message), force: true };
-        saved.extend(sync::pull(store, &mut dst, &opts, ctx)?.snapshot);
+        let opts = PullOptions { export: set_library.clone(), message: Some(message), force: true };
+        saved.extend(sync::pull(vault, &mut dst, &opts, ctx)?.snapshot);
     }
     let report = sync::sync_drive_to_drive_as_planned(&mut src, &mut dst, &req.options(), confirmed, ctx)?;
-    if let Some(store) = store {
-        sync::register_drive(store, &src, None)?;
-        sync::register_drive(store, &dst, report.fingerprint)?;
-        crate::fleet::record_write(store, &dst, report.copied_bytes)?;
+    if let Some(vault) = vault {
+        sync::register_drive(vault, &src, None)?;
+        sync::register_drive(vault, &dst, report.fingerprint)?;
+        crate::fleet::record_write(vault, &dst, report.copied_bytes)?;
         if after_set.is_some() {
-            // The newer library becomes the head, after the state the drive came back with.
+            // The newer export becomes the head, after the state the drive came back with.
             let opts = PullOptions {
-                library: set_library.clone(),
+                export: set_library.clone(),
                 message: Some(format!("{} (synced after a set)", src.name())),
                 force: true,
             };
-            saved.extend(sync::pull(store, &mut src, &opts, ctx)?.snapshot);
-            sync::register_drive(store, &dst, report.fingerprint)?;
+            saved.extend(sync::pull(vault, &mut src, &opts, ctx)?.snapshot);
+            sync::register_drive(vault, &dst, report.fingerprint)?;
         }
     }
     Ok(SyncResult { source: Some(src.root().into()), target: Some(dst.root().into()), report: Some(report), saved })
@@ -736,7 +736,7 @@ fn sync_pinned(store: Option<&Store>, req: &SyncRequest, confirmed: &SyncPlan, c
 /// Sync any number of drives: the single newest one is copied onto all the others.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct SyncManyRequest {
-    /// Drives, or a library's name for its mounted clones (but archive and retired ones).
+    /// Drives, or an export's name for its mounted clones (but archive and retired ones).
     pub drives: Vec<String>,
     #[serde(default)]
     pub allow_low_confidence: bool,
@@ -779,9 +779,9 @@ pub struct SyncManyPreview {
 }
 
 /// Find the newest drive. Fails with `conflict` if two drives diverged, hold different
-/// libraries, or can't be ordered with confidence.
+/// exports, or can't be ordered with confidence.
 fn newest_of(req: &SyncManyRequest, ctx: &Ctx<'_>) -> Result<(Device, Vec<Device>)> {
-    let specs = expand_libraries(&req.drives)?.0;
+    let specs = expand_exports(&req.drives)?.0;
     if specs.len() < 2 {
         return Err(Error::invalid("give at least two drives"));
     }
@@ -836,7 +836,7 @@ fn newest_of(req: &SyncManyRequest, ctx: &Ctx<'_>) -> Result<(Device, Vec<Device
                     Some(g) => Error::conflict(
                         Reason::BackFromSet,
                         format!(
-                            "{} came back from a set ({}); sync {l} and {r} as a pair first, which keeps those changes in the store",
+                            "{} came back from a set ({}); sync {l} and {r} as a pair first, which keeps those changes in the vault",
                             if g.left_is_back_from_set { &l } else { &r },
                             g.back_from_set.describe()
                         ),
@@ -852,7 +852,7 @@ fn newest_of(req: &SyncManyRequest, ctx: &Ctx<'_>) -> Result<(Device, Vec<Device
                 });
             }
             Relation::Unrelated => {
-                return Err(Error::conflict(Reason::Unrelated, format!("{l} and {r} hold different libraries"))
+                return Err(Error::conflict(Reason::Unrelated, format!("{l} and {r} hold different exports"))
                     .with("left", devices[b].root())
                     .with("right", devices[i].root()));
             }
@@ -920,10 +920,10 @@ impl Operation for SyncManyPreview {
 
     fn apply(
         planned: &Planned<Self, SyncManyRequest>,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
     ) -> Result<Vec<TargetResult>> {
-        sync_many_apply(store, planned.request(), &planned.plan, ctx)
+        sync_many_apply(vault, planned.request(), &planned.plan, ctx)
     }
 }
 
@@ -953,7 +953,7 @@ impl From<Error> for TargetError {
 /// once, each exactly as planned (see [`sync::sync_drive_to_many_as_planned`]). A target that
 /// fails doesn't stop the others.
 pub fn sync_many_apply(
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     req: &SyncManyRequest,
     preview: &SyncManyPreview,
     ctx: &Ctx<'_>,
@@ -992,61 +992,61 @@ pub fn sync_many_apply(
             Ok(r) => (Some(r), None),
             Err(e) => (None, Some(TargetError::from(e))),
         };
-        if let (Some(store), Some(r)) = (store, &report) {
-            sync::register_drive(store, dst, r.fingerprint)?;
-            crate::fleet::record_write(store, dst, r.copied_bytes)?;
+        if let (Some(vault), Some(r)) = (vault, &report) {
+            sync::register_drive(vault, dst, r.fingerprint)?;
+            crate::fleet::record_write(vault, dst, r.copied_bytes)?;
         }
         out.push(TargetResult { target: dst.root().to_path_buf(), name: dst.name(), report, error });
     }
-    if let Some(store) = store {
-        sync::register_drive(store, &source, None)?;
+    if let Some(vault) = vault {
+        sync::register_drive(vault, &source, None)?;
     }
     Ok(out)
 }
 
 // ---------------------------------------------------------------------------------------------
-// Store
+// Vault
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
-pub struct StoreInfo {
+pub struct VaultInfo {
     pub root: PathBuf,
-    pub stats: StoreStats,
+    pub stats: VaultStats,
     /// Size of the copies `art embed` keeps of the files it rewrote, for `art unembed`.
-    pub embed_backup_bytes: u64,
-    pub libraries: Vec<LibraryRecord>,
-    /// When this store is a copy of another (`store copy`): when it was made.
+    pub embed_undo_copy_bytes: u64,
+    pub exports: Vec<ExportRecord>,
+    /// When this vault is a copy of another (`vault copy`): when it was made.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copy_of: Option<crate::offsite::CopyRecord>,
 }
 
-pub fn store_info(store: &Store) -> Result<StoreInfo> {
-    Ok(StoreInfo {
-        root: store.root().to_path_buf(),
-        stats: store.stats()?,
-        embed_backup_bytes: artwork::embed_backup_bytes(store),
-        libraries: store.libraries()?,
-        copy_of: crate::offsite::marker(store.root())?,
+pub fn vault_info(vault: &Vault) -> Result<VaultInfo> {
+    Ok(VaultInfo {
+        root: vault.root().to_path_buf(),
+        stats: vault.stats()?,
+        embed_undo_copy_bytes: artwork::embed_undo_copy_bytes(vault),
+        exports: vault.exports()?,
+        copy_of: crate::offsite::marker(vault.root())?,
     })
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct HistoryRequest {
-    pub library: String,
+    pub export: String,
     #[serde(default)]
     pub limit: Option<usize>,
 }
 
-/// A library's snapshots, newest first: its latest back through first parents, and the ones
+/// An export's snapshots, newest first: its latest back through first parents, and the ones
 /// saved beside that line (drives back from a set), marked `beside`.
-pub fn history(store: &Store, req: &HistoryRequest) -> Result<Vec<SnapshotInfo>> {
-    let lib = store.find_library(&req.library)?.ok_or_else(|| Error::NotFound(format!("library {:?}", req.library)))?;
-    let mut out = store.history(&lib, None)?;
+pub fn history(vault: &Vault, req: &HistoryRequest) -> Result<Vec<SnapshotInfo>> {
+    let lib = vault.find_export(&req.export)?.ok_or_else(|| Error::NotFound(format!("export {:?}", req.export)))?;
+    let mut out = vault.history(&lib, None)?;
     let line: FxHashSet<_> = out.iter().map(|s| s.id).collect();
-    let labels = store.labels_by_snapshot()?;
-    for id in store.snapshot_ids()?.into_iter().filter(|id| !line.contains(id)) {
-        let info = store.load_info(&id)?;
-        if info.library_id == lib.id {
+    let labels = vault.labels_by_snapshot()?;
+    for id in vault.snapshot_ids()?.into_iter().filter(|id| !line.contains(id)) {
+        let info = vault.load_info(&id)?;
+        if info.export_id == lib.id {
             out.push(SnapshotInfo { labels: labels.get(&id).cloned().unwrap_or_default(), beside: true, ..info });
         }
     }
@@ -1058,16 +1058,16 @@ pub fn history(store: &Store, req: &HistoryRequest) -> Result<Vec<SnapshotInfo>>
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct PullRequest {
     pub drive: String,
-    /// The library to pull into [default: the drive's, else a new one named after the drive].
+    /// The export to pull into [default: the drive's, else a new one named after the drive].
     #[serde(default)]
-    pub library: Option<String>,
-    /// Start a new library when no library has the name `library` gives. Without it, an unknown
-    /// name is refused, so a typo doesn't start a new library.
+    pub export: Option<String>,
+    /// Start a new export when no export has the name `export` gives. Without it, an unknown
+    /// name is refused, so a typo doesn't start a new export.
     #[serde(default)]
-    pub new_library: bool,
+    pub new_export: bool,
     #[serde(default)]
     pub message: Option<String>,
-    /// Label the snapshot (see [`Store::add_label`]); when the drive is already saved, the label
+    /// Label the snapshot (see [`Vault::add_label`]); when the drive is already saved, the label
     /// goes on the snapshot it matches.
     #[serde(default)]
     pub label: Option<String>,
@@ -1075,18 +1075,18 @@ pub struct PullRequest {
     pub force: bool,
 }
 
-pub fn pull(store: &Store, req: &PullRequest, ctx: &Ctx<'_>) -> Result<PullReport> {
-    if let Some(name) = &req.library
-        && !req.new_library
-        && store.find_library(name)?.is_none()
+pub fn pull(vault: &Vault, req: &PullRequest, ctx: &Ctx<'_>) -> Result<PullReport> {
+    if let Some(name) = &req.export
+        && !req.new_export
+        && vault.find_export(name)?.is_none()
     {
         return Err(Error::NotFound(format!(
-            "library {name:?} in the store ({}); pull into a new library to start one",
-            snapshots::known_libraries(store)?
+            "export {name:?} in the vault ({}); pull into a new export to start one",
+            snapshots::known_exports(vault)?
         ))
-        .because(Reason::UnknownLibrary)
-        .with("library", name)
-        .action(Action::retry(serde_json::json!({ "new_library": true }), format!("Start the library {name:?}"))));
+        .because(Reason::UnknownExport)
+        .with("export", name)
+        .action(Action::retry(serde_json::json!({ "new_export": true }), format!("Start the export {name:?}"))));
     }
     // Checked before the pull, which can take a while.
     let label = req.label.as_deref().map(str::trim);
@@ -1094,19 +1094,19 @@ pub fn pull(store: &Store, req: &PullRequest, ctx: &Ctx<'_>) -> Result<PullRepor
         if l.is_empty() {
             return Err(Error::invalid("a label can't be empty"));
         }
-        if let Some(taken) = store.find_label(l)? {
-            return Err(crate::store::label_taken(&taken));
+        if let Some(taken) = vault.find_label(l)? {
+            return Err(crate::vault::label_taken(&taken));
         }
     }
     let mut d = resolve_drive(&req.drive)?;
-    let opts = PullOptions { library: req.library.clone(), message: req.message.clone(), force: req.force };
-    let mut report = sync::pull(store, &mut d, &opts, ctx)?;
+    let opts = PullOptions { export: req.export.clone(), message: req.message.clone(), force: req.force };
+    let mut report = sync::pull(vault, &mut d, &opts, ctx)?;
     if let Some(snap) = report.snapshot.as_mut() {
         if let Some(l) = label {
-            let _lock = store.lock()?;
-            store.add_label(&snap.id, l)?;
+            let _lock = vault.lock()?;
+            vault.add_label(&snap.id, l)?;
         }
-        snap.labels = store.labels_by_snapshot()?.shift_remove(&snap.id).unwrap_or_default();
+        snap.labels = vault.labels_by_snapshot()?.shift_remove(&snap.id).unwrap_or_default();
     }
     Ok(report)
 }
@@ -1115,7 +1115,7 @@ pub fn pull(store: &Store, req: &PullRequest, ctx: &Ctx<'_>) -> Result<PullRepor
 pub struct PushRequest {
     pub drive: String,
     #[serde(default)]
-    pub library: Option<String>,
+    pub export: Option<String>,
     #[serde(default)]
     pub snapshot: Option<String>,
     #[serde(default)]
@@ -1131,7 +1131,7 @@ pub struct PushRequest {
 impl PushRequest {
     fn options(&self) -> PushOptions {
         PushOptions {
-            library: self.library.clone(),
+            export: self.export.clone(),
             snapshot: self.snapshot.clone(),
             force: self.force,
             sync: SyncOptions { delete: !self.keep_extra, verify: self.verify, delete_first: self.delete_first },
@@ -1146,12 +1146,12 @@ pub struct PushPreview {
 }
 
 /// What writing a snapshot onto a drive would do. Applying it writes that snapshot (even if the
-/// library has a newer one by then), exactly as planned.
-pub fn push_plan(store: &Store, req: &PushRequest, ctx: &Ctx<'_>) -> Result<Planned<PushPreview, PushRequest>> {
+/// export has a newer one by then), exactly as planned.
+pub fn push_plan(vault: &Vault, req: &PushRequest, ctx: &Ctx<'_>) -> Result<Planned<PushPreview, PushRequest>> {
     let d = resolve_one_drive(&req.drive)?;
     let opts = req.options();
-    let snap = sync::resolve_push_snapshot(store, &d, &opts)?;
-    let plan = sync::plan_push(store, &snap, &d, &opts, ctx)?;
+    let snap = sync::resolve_push_snapshot(vault, &d, &opts)?;
+    let plan = sync::plan_push(vault, &snap, &d, &opts, ctx)?;
     let pinned = PushRequest { drive: d.root().display().to_string(), snapshot: Some(snap.id.to_hex()), ..req.clone() };
     let info = snap.info();
     let summary =
@@ -1167,41 +1167,41 @@ pub fn push_plan(store: &Store, req: &PushRequest, ctx: &Ctx<'_>) -> Result<Plan
         .noop(noop)
         .overwrite_archive(req.force)
         .touches(Touched::library(&d, true))
-        .guard(Some(store))
+        .guard(Some(vault))
 }
 
 impl Operation for PushPreview {
     type Request = PushRequest;
     type Report = SyncReport;
 
-    fn apply(planned: &Planned<Self, PushRequest>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<SyncReport> {
-        let store = store.ok_or_else(|| Error::invalid("writing a snapshot needs the store"))?;
-        push_pinned(store, planned.request(), &planned.plan.plan, ctx)
+    fn apply(planned: &Planned<Self, PushRequest>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<SyncReport> {
+        let vault = vault.ok_or_else(|| Error::invalid("writing a snapshot needs the vault"))?;
+        push_pinned(vault, planned.request(), &planned.plan.plan, ctx)
     }
 }
 
 /// Plan and apply a push in one go, for callers that don't confirm (see [`push_plan`]).
-pub fn push_apply(store: &Store, req: &PushRequest, ctx: &Ctx<'_>) -> Result<SyncReport> {
-    push_plan(store, req, ctx)?.apply(Some(store), ctx)
+pub fn push_apply(vault: &Vault, req: &PushRequest, ctx: &Ctx<'_>) -> Result<SyncReport> {
+    push_plan(vault, req, ctx)?.apply(Some(vault), ctx)
 }
 
-fn push_pinned(store: &Store, req: &PushRequest, confirmed: &SyncPlan, ctx: &Ctx<'_>) -> Result<SyncReport> {
+fn push_pinned(vault: &Vault, req: &PushRequest, confirmed: &SyncPlan, ctx: &Ctx<'_>) -> Result<SyncReport> {
     let mut d = resolve_one_drive(&req.drive)?;
-    crate::fleet::check_target(Some(store), &d, req.force)?;
+    crate::fleet::check_target(Some(vault), &d, req.force)?;
     let opts = req.options();
-    let snap = sync::resolve_push_snapshot(store, &d, &opts)?;
-    let report = sync::push_as_planned(store, &snap, &mut d, &opts, confirmed, ctx)?;
-    crate::fleet::record_write(store, &d, report.copied_bytes)?;
+    let snap = sync::resolve_push_snapshot(vault, &d, &opts)?;
+    let report = sync::push_as_planned(vault, &snap, &mut d, &opts, confirmed, ctx)?;
+    crate::fleet::record_write(vault, &d, report.copied_bytes)?;
     Ok(report)
 }
-/// One drive's standing relative to its library's latest snapshot.
+/// One drive's standing relative to its export's latest snapshot.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct DriveStatus {
     pub drive: DeviceInfo,
-    pub library: Option<String>,
-    /// The library head (left) vs. the drive (right): `identical`, `left_newer` (the drive is
+    pub export: Option<String>,
+    /// The export head (left) vs. the drive (right): `identical`, `left_newer` (the drive is
     /// behind: push), `right_newer` (the drive has newer changes: pull them), `diverged`... `None`
-    /// if not linked to a library.
+    /// if not linked to an export.
     pub relation: Option<Relation>,
     pub head: Option<SnapshotInfo>,
     /// Back from a set: the drive is newer than the head only by what players add (history
@@ -1212,17 +1212,17 @@ pub struct DriveStatus {
     pub error: Option<String>,
 }
 
-/// Every mounted drive against its library's head snapshot, plus settings drift. With no store,
-/// no drive has a library or drifts.
-pub fn status(store: Option<&Store>, ctx: &Ctx<'_>) -> Result<Vec<DriveStatus>> {
-    Ok(statuses(store, ctx)?.into_iter().map(|(s, _)| s).collect())
+/// Every mounted drive against its export's head snapshot, plus settings drift. With no vault,
+/// no drive has an export or drifts.
+pub fn status(vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<Vec<DriveStatus>> {
+    Ok(statuses(vault, ctx)?.into_iter().map(|(s, _)| s).collect())
 }
 
-/// [`status`], with the library state each drive holds, to tell which hold the same: the head's
+/// [`status`], with the export state each drive holds, to tell which hold the same: the head's
 /// fingerprint when it's identical to it (a drive synced with `--keep-extra` also goes by it),
 /// else its own. `None` when it wasn't compared.
-fn statuses(store: Option<&Store>, ctx: &Ctx<'_>) -> Result<Vec<(DriveStatus, Option<Hash>)>> {
-    let profile = store.map(Store::settings_profile).transpose()?.unwrap_or_default();
+fn statuses(vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<Vec<(DriveStatus, Option<Hash>)>> {
+    let profile = vault.map(Vault::settings_profile).transpose()?.unwrap_or_default();
     let mut out = Vec::new();
     for d in known_drives(false) {
         let info = d.info();
@@ -1234,7 +1234,7 @@ fn statuses(store: Option<&Store>, ctx: &Ctx<'_>) -> Result<Vec<(DriveStatus, Op
         };
         let mut st = DriveStatus {
             drive: info,
-            library: None,
+            export: None,
             relation: None,
             head: None,
             back_from_set: None,
@@ -1242,22 +1242,22 @@ fn statuses(store: Option<&Store>, ctx: &Ctx<'_>) -> Result<Vec<(DriveStatus, Op
             error: None,
         };
         let mut state = None;
-        let lib = match (store, d.state().and_then(|s| s.library_id)) {
-            (Some(store), Some(id)) => store.library_by_id(id)?,
+        let lib = match (vault, d.state().and_then(|s| s.export_id)) {
+            (Some(vault), Some(id)) => vault.export_by_id(id)?,
             _ => None,
         };
-        if let (Some(store), Some(lib), true) = (store, lib, d.has_export()) {
-            st.library = Some(lib.name.clone());
+        if let (Some(vault), Some(lib), true) = (vault, lib, d.has_export()) {
+            st.export = Some(lib.name.clone());
             if let Some(head) = lib.head {
-                let snap = store.load_snapshot(&head)?;
+                let snap = vault.load_snapshot(&head)?;
                 st.head = Some(snap.info());
-                match Side::from_snapshot(store, &snap, "store").and_then(|s| Ok((s, Side::from_device(&d, ctx)?))) {
+                match Side::from_snapshot(vault, &snap, "vault").and_then(|s| Ok((s, Side::from_device(&d, ctx)?))) {
                     Ok((left, right)) => {
                         let relation = compare::compare(&left, &right).relation;
                         st.relation = Some(relation);
                         state = if relation == Relation::Identical { left.fingerprint } else { right.fingerprint };
                         if relation == Relation::RightNewer {
-                            let (then, now) = (Databases::from_snapshot(store, &snap), Databases::read(&d));
+                            let (then, now) = (Databases::from_snapshot(vault, &snap), Databases::read(&d));
                             match then.and_then(|then| Ok(crate::after_set::database_changes(&then, &now?))) {
                                 Ok(c) => st.back_from_set = c.player_only().then_some(c.history_lists.len()),
                                 Err(e) => st.error = Some(e.to_string()),
@@ -1285,7 +1285,7 @@ pub struct MergeRequest {
     pub options: MergeOptions,
 }
 
-/// What merging one drive's library into another's would add.
+/// What merging one drive's export into another's would add.
 pub fn merge_plan(req: &MergeRequest, ctx: &Ctx<'_>) -> Result<Planned<merge::MergePlan, MergeOptions>> {
     let src = resolve_drive(&req.source)?;
     let dst = resolve_drive(&req.target)?;
@@ -1320,7 +1320,7 @@ impl Operation for merge::MergePlan {
     type Request = MergeOptions;
     type Report = merge::MergeReport;
 
-    fn apply(planned: &Planned<Self, MergeOptions>, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<merge::MergeReport> {
+    fn apply(planned: &Planned<Self, MergeOptions>, _: Option<&Vault>, ctx: &Ctx<'_>) -> Result<merge::MergeReport> {
         let (mut dst, src) = (planned.drive(0)?, planned.drive(1)?);
         merge::apply(&planned.plan, &src, &mut dst, planned.request(), ctx)
     }
@@ -1383,7 +1383,7 @@ impl Operation for convert::ConvertPlan {
 
     fn apply(
         planned: &Planned<Self, convert::ConvertOptions>,
-        _: Option<&Store>,
+        _: Option<&Vault>,
         ctx: &Ctx<'_>,
     ) -> Result<convert::ConvertReport> {
         convert::apply(&planned.plan, &mut planned.drive(0)?, planned.request(), ctx)
@@ -1399,21 +1399,21 @@ pub fn convert_apply(req: &ConvertRequest, ctx: &Ctx<'_>) -> Result<convert::Con
 // ---------------------------------------------------------------------------------------------
 
 /// Identify the drive a per-drive override applies to: a mounted drive (adopted on the spot), or
-/// a drive in the store's registry by name or id.
-fn override_target(store: &Store, spec: &str) -> Result<(Uuid, String)> {
+/// a drive in the vault's registry by name or id.
+fn override_target(vault: &Vault, spec: &str) -> Result<(Uuid, String)> {
     if let Ok(mut d) = resolve_one_drive(spec) {
         let state = d.adopt(None)?;
         let out = (state.id, state.name.clone());
-        sync::register_drive(store, &d, None)?;
+        sync::register_drive(vault, &d, None)?;
         return Ok(out);
     }
     let lower = spec.to_lowercase();
-    store
+    vault
         .drives()?
         .into_values()
         .find(|r| r.name.to_lowercase() == lower || r.id.to_string().starts_with(&lower))
         .map(|r| (r.id, r.name))
-        .ok_or_else(|| Error::NotFound(format!("drive {spec:?} (not mounted and not in the store's registry)")))
+        .ok_or_else(|| Error::NotFound(format!("drive {spec:?} (not mounted and not in the vault's registry)")))
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -1425,14 +1425,14 @@ pub struct SetSettings {
     pub drive: Option<String>,
 }
 
-pub fn settings_set(store: &Store, req: &SetSettings) -> Result<SettingsProfile> {
-    let _lock = store.lock()?;
-    let mut profile = store.settings_profile()?;
-    let target = req.drive.as_deref().map(|d| override_target(store, d)).transpose()?;
+pub fn settings_set(vault: &Vault, req: &SetSettings) -> Result<SettingsProfile> {
+    let _lock = vault.lock()?;
+    let mut profile = vault.settings_profile()?;
+    let target = req.drive.as_deref().map(|d| override_target(vault, d)).transpose()?;
     for (k, v) in &req.values {
         profile.set(target.as_ref().map(|(id, n)| (*id, n.as_str())), k, v)?;
     }
-    store.save_settings_profile(&profile)?;
+    vault.save_settings_profile(&profile)?;
     Ok(profile)
 }
 
@@ -1443,14 +1443,14 @@ pub struct UnsetSettings {
     pub drive: Option<String>,
 }
 
-pub fn settings_unset(store: &Store, req: &UnsetSettings) -> Result<SettingsProfile> {
-    let _lock = store.lock()?;
-    let mut profile = store.settings_profile()?;
-    let target = req.drive.as_deref().map(|d| override_target(store, d)).transpose()?;
+pub fn settings_unset(vault: &Vault, req: &UnsetSettings) -> Result<SettingsProfile> {
+    let _lock = vault.lock()?;
+    let mut profile = vault.settings_profile()?;
+    let target = req.drive.as_deref().map(|d| override_target(vault, d)).transpose()?;
     for k in &req.keys {
         profile.unset(target.as_ref().map(|(id, _)| *id), k)?;
     }
-    store.save_settings_profile(&profile)?;
+    vault.save_settings_profile(&profile)?;
     Ok(profile)
 }
 
@@ -1462,11 +1462,11 @@ pub struct DriveSettingsView {
     pub drift: Vec<settings::Drift>,
 }
 
-/// A drive's settings, and how they differ from the profile (none with no store).
-pub fn settings_show(store: Option<&Store>, req: &DriveRef) -> Result<DriveSettingsView> {
+/// A drive's settings, and how they differ from the profile (none with no vault).
+pub fn settings_show(vault: Option<&Vault>, req: &DriveRef) -> Result<DriveSettingsView> {
     let d = resolve_one_drive(&req.drive)?;
     let current = settings::read_all(&DriveSettings(d.root()));
-    let profile = store.map(Store::settings_profile).transpose()?.unwrap_or_default();
+    let profile = vault.map(Vault::settings_profile).transpose()?.unwrap_or_default();
     let drift = settings::drift(&profile, d.id(), &current);
     Ok(DriveSettingsView { drive: d.name(), id: d.id(), current, drift })
 }
@@ -1481,9 +1481,9 @@ pub struct ApplySettings {
     pub create_missing: bool,
 }
 
-pub fn settings_apply(store: &Store, req: &ApplySettings) -> Result<settings::ApplyReport> {
+pub fn settings_apply(vault: &Vault, req: &ApplySettings) -> Result<settings::ApplyReport> {
     let mut d = resolve_drive(&req.drive)?;
-    let profile = store.settings_profile()?;
+    let profile = vault.settings_profile()?;
     if req.dry_run {
         let (report, _) = settings::changes(&DriveSettings(d.root()), &profile.effective(d.id()), req.create_missing)?;
         return Ok(settings::ApplyReport { dry_run: true, ..report });
@@ -1495,7 +1495,7 @@ pub fn settings_apply(store: &Store, req: &ApplySettings) -> Result<settings::Ap
 /// Writing the settings profile to several drives.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct SettingsApplyRequest {
-    /// Drives, or libraries: each of a library's mounted clones (settings are each drive's own) but
+    /// Drives, or exports: each of an export's mounted clones (settings are each drive's own) but
     /// archive and retired ones [default: every mounted rekordbox drive but archive and retired
     /// ones].
     #[serde(default)]
@@ -1528,12 +1528,12 @@ pub struct DriveSettingsResult {
 }
 
 /// What writing the settings profile to drives would change.
-pub fn settings_apply_plan(store: &Store, req: &SettingsApplyRequest) -> Result<Planned<SettingsApplyPlan, bool>> {
-    let profile = store.settings_profile()?;
+pub fn settings_apply_plan(vault: &Vault, req: &SettingsApplyRequest) -> Result<Planned<SettingsApplyPlan, bool>> {
+    let profile = vault.settings_profile()?;
     let (devices, left) = match req.drives.is_empty() {
-        true => unnamed_targets(Some(store)),
+        true => unnamed_targets(Some(vault)),
         false => {
-            let (specs, left) = expand_libraries(&req.drives)?;
+            let (specs, left) = expand_exports(&req.drives)?;
             (specs.iter().map(|s| resolve_drive(s)).collect::<Result<_>>()?, left)
         }
     };
@@ -1565,8 +1565,8 @@ pub fn settings_apply_plan(store: &Store, req: &SettingsApplyRequest) -> Result<
         planned = planned.touches(t);
     }
     planned
-        .touches(Touched::path(store.root(), false, vec![op::Probe::Content(vec!["settings.json".into()])]))
-        .guard(Some(store))
+        .touches(Touched::path(vault.root(), false, vec![op::Probe::Content(vec!["settings.json".into()])]))
+        .guard(Some(vault))
 }
 
 impl Operation for SettingsApplyPlan {
@@ -1574,9 +1574,9 @@ impl Operation for SettingsApplyPlan {
     type Request = bool;
     type Report = Vec<DriveSettingsResult>;
 
-    fn apply(planned: &Planned<Self, bool>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<Vec<DriveSettingsResult>> {
-        let store = store.ok_or_else(|| Error::invalid("writing settings needs the store's profile"))?;
-        let profile = store.settings_profile()?;
+    fn apply(planned: &Planned<Self, bool>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<Vec<DriveSettingsResult>> {
+        let vault = vault.ok_or_else(|| Error::invalid("writing settings needs the vault's profile"))?;
+        let profile = vault.settings_profile()?;
         let mut out = Vec::new();
         for (i, p) in planned.plan.targets.iter().enumerate() {
             if p.changes.files_written.is_empty() {
@@ -1617,11 +1617,11 @@ pub struct ImportSettings {
 
 /// What importing settings into the profile's base would change.
 pub fn settings_import_plan(
-    store: &Store,
+    vault: &Vault,
     req: &ImportSettings,
 ) -> Result<Planned<ImportSettingsPlan, ImportSettings>> {
     let (from, snap, source) = import_source(req)?;
-    let mut after = store.settings_profile()?;
+    let mut after = vault.settings_profile()?;
     let before = after.base.clone();
     let values = after.import_base(&snap);
     let changes: Vec<BaseChange> = after
@@ -1634,7 +1634,7 @@ pub fn settings_import_plan(
     let noop = changes.is_empty();
     let plan = ImportSettingsPlan { from, values, changes };
     Ok(Planned::new("settings.import", plan, req.clone()).line(line).noop(noop).touches(source).touches(Touched::path(
-        store.root(),
+        vault.root(),
         true,
         vec![op::Probe::Content(vec!["settings.json".into()])],
     )))
@@ -1644,9 +1644,9 @@ impl Operation for ImportSettingsPlan {
     type Request = ImportSettings;
     type Report = SettingsProfile;
 
-    fn apply(planned: &Planned<Self, ImportSettings>, store: Option<&Store>, _: &Ctx<'_>) -> Result<SettingsProfile> {
-        let store = store.ok_or_else(|| Error::invalid("importing settings needs the store"))?;
-        settings_import(store, planned.request())
+    fn apply(planned: &Planned<Self, ImportSettings>, vault: Option<&Vault>, _: &Ctx<'_>) -> Result<SettingsProfile> {
+        let vault = vault.ok_or_else(|| Error::invalid("importing settings needs the vault"))?;
+        settings_import(vault, planned.request())
     }
 }
 
@@ -1676,12 +1676,12 @@ fn import_source(req: &ImportSettings) -> Result<(String, settings::SettingsSnap
 
 /// Set the profile's base values from a drive's settings, or rekordbox's own, keeping the ones
 /// they don't have (planned and applied in one go; see [`settings_import_plan`]).
-pub fn settings_import(store: &Store, req: &ImportSettings) -> Result<SettingsProfile> {
+pub fn settings_import(vault: &Vault, req: &ImportSettings) -> Result<SettingsProfile> {
     let (_, snap, _) = import_source(req)?;
-    let _lock = store.lock()?;
-    let mut profile = store.settings_profile()?;
+    let _lock = vault.lock()?;
+    let mut profile = vault.settings_profile()?;
     profile.import_base(&snap);
-    store.save_settings_profile(&profile)?;
+    vault.save_settings_profile(&profile)?;
     Ok(profile)
 }
 
@@ -1741,7 +1741,7 @@ impl Operation for artwork::AutoArtworkPlan {
     type Request = ();
     type Report = artwork::ArtworkReport;
 
-    fn apply(planned: &Planned<Self>, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<artwork::ArtworkReport> {
+    fn apply(planned: &Planned<Self>, _: Option<&Vault>, ctx: &Ctx<'_>) -> Result<artwork::ArtworkReport> {
         artwork::apply_auto(&mut planned.drive(0)?, &planned.plan, ctx)
     }
 }
@@ -1790,8 +1790,8 @@ pub struct EmbedPlan {
     pub files: Vec<EmbedTarget>,
     /// Files left alone, and why (on a rekordbox export, missing...).
     pub skipped: Vec<Skip>,
-    /// Kept in the store before they're rewritten, so `art unembed` can put them back.
-    pub backup_bytes: u64,
+    /// Kept in the vault before they're rewritten, so `art unembed` can put them back.
+    pub undo_copy_bytes: u64,
 }
 
 pub fn artwork_embed_plan(req: &EmbedArtwork) -> Result<Planned<EmbedPlan>> {
@@ -1818,16 +1818,16 @@ pub fn artwork_embed_plan(req: &EmbedArtwork) -> Result<Planned<EmbedPlan>> {
             Err(e) => skipped.push(Skip::new(f.display().to_string(), e.to_string())),
         }
     }
-    let backup_bytes = files.iter().map(|f| f.size).sum();
+    let undo_copy_bytes = files.iter().map(|f| f.size).sum();
     let mut planned =
-        Planned::new("art.embed", EmbedPlan { image: req.image.clone(), files, skipped, backup_bytes }, ())
+        Planned::new("art.embed", EmbedPlan { image: req.image.clone(), files, skipped, undo_copy_bytes }, ())
             .destructive(true)
             .touches(Touched::path(&req.image, false, vec![op::Probe::Content(vec![String::new()])]));
     planned.summary = vec![format!(
-        "embed {} in {} file(s) on this computer (a copy of each, {}, is kept in the store first)",
+        "embed {} in {} file(s) on this computer (a copy of each, {}, is kept in the vault first)",
         req.image.display(),
         planned.plan.files.len(),
-        bytes(planned.plan.backup_bytes)
+        bytes(planned.plan.undo_copy_bytes)
     )];
     planned.warnings = planned.plan.skipped.iter().map(|s| format!("{}: {}", s.path, s.reason)).collect();
     planned.noop = planned.plan.files.is_empty();
@@ -1847,11 +1847,11 @@ impl Operation for EmbedPlan {
     type Request = ();
     type Report = artwork::EmbedReport;
 
-    fn apply(planned: &Planned<Self>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<artwork::EmbedReport> {
-        let store = store.ok_or_else(|| Error::invalid("embedding art keeps the files' copies in the store"))?;
+    fn apply(planned: &Planned<Self>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<artwork::EmbedReport> {
+        let vault = vault.ok_or_else(|| Error::invalid("embedding art keeps the files' copies in the vault"))?;
         let art = Artwork::from_path(&planned.plan.image)?;
         let files: Vec<PathBuf> = planned.plan.files.iter().map(|f| f.path.clone()).collect();
-        let mut report = artwork::embed_with_backup(store, &files, &art, &planned.plan.image, ctx)?;
+        let mut report = artwork::embed_with_undo_copy(vault, &files, &art, &planned.plan.image, ctx)?;
         report.failed.extend(planned.plan.skipped.iter().map(|s| Failure::new(s.path.clone(), &s.reason)));
         Ok(report)
     }
@@ -1859,43 +1859,43 @@ impl Operation for EmbedPlan {
 
 /// Embed art in audio files on this computer, keeping copies first (planned and applied in one
 /// go; see [`artwork_embed_plan`]).
-pub fn artwork_embed(store: &Store, req: &EmbedArtwork) -> Result<artwork::EmbedReport> {
-    artwork_embed_plan(req)?.apply(Some(store), &Ctx::silent())
+pub fn artwork_embed(vault: &Vault, req: &EmbedArtwork) -> Result<artwork::EmbedReport> {
+    artwork_embed_plan(req)?.apply(Some(vault), &Ctx::silent())
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct UnembedRequest {
     /// Which embed to take back [default: the latest].
     #[serde(default)]
-    pub backup: Option<String>,
+    pub undo_copy: Option<String>,
 }
 
 /// What taking embedded art back out would do.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct UnembedPlan {
-    pub backup: artwork::EmbedBackup,
+    pub undo_copy: artwork::EmbedUndoCopy,
     /// Files put back as they were.
     pub restored: Vec<PathBuf>,
     /// Files changed since the art went in (or gone): left as they are.
     pub skipped: Vec<Skip>,
 }
 
-pub fn artwork_unembed_plan(store: &Store, req: &UnembedRequest) -> Result<Planned<UnembedPlan>> {
-    let backup = artwork::embed(store, req.backup.as_deref())?;
+pub fn artwork_unembed_plan(vault: &Vault, req: &UnembedRequest) -> Result<Planned<UnembedPlan>> {
+    let undo_copy = artwork::embed(vault, req.undo_copy.as_deref())?;
     let (mut restored, mut skipped) = (Vec::new(), Vec::new());
-    for f in &backup.files {
+    for f in &undo_copy.files {
         match std::fs::metadata(&f.path) {
             Ok(m) if f.unchanged(&m) => restored.push(f.path.clone()),
             Ok(_) => skipped.push(Skip::new(f.path.display().to_string(), "changed since the art went in")),
             Err(_) => skipped.push(Skip::new(f.path.display().to_string(), "gone")),
         }
     }
-    let line = format!("put back {} file(s) as they were before embed {}", restored.len(), backup.id);
+    let line = format!("put back {} file(s) as they were before embed {}", restored.len(), undo_copy.id);
     let warnings: Vec<String> = skipped.iter().map(|s| format!("{}: {}", s.path, s.reason)).collect();
     let touched: Vec<Touched> =
         restored.iter().map(|f| Touched::path(f, true, vec![op::Probe::Stamp(vec![String::new()])])).collect();
     let noop = restored.is_empty();
-    let mut planned = Planned::new("art.unembed", UnembedPlan { backup, restored, skipped }, ())
+    let mut planned = Planned::new("art.unembed", UnembedPlan { undo_copy, restored, skipped }, ())
         .line(line)
         .warnings(warnings)
         .destructive(true)
@@ -1910,9 +1910,9 @@ impl Operation for UnembedPlan {
     type Request = ();
     type Report = artwork::UnembedReport;
 
-    fn apply(planned: &Planned<Self>, store: Option<&Store>, _: &Ctx<'_>) -> Result<artwork::UnembedReport> {
-        let store = store.ok_or_else(|| Error::invalid("the files' copies are in the store"))?;
-        artwork::restore_embedded(store, Some(&planned.plan.backup.id))
+    fn apply(planned: &Planned<Self>, vault: Option<&Vault>, _: &Ctx<'_>) -> Result<artwork::UnembedReport> {
+        let vault = vault.ok_or_else(|| Error::invalid("the files' copies are in the vault"))?;
+        artwork::restore_embedded(vault, Some(&planned.plan.undo_copy.id))
     }
 }
 
@@ -1920,23 +1920,23 @@ impl Operation for UnembedPlan {
 // Formatting
 // ---------------------------------------------------------------------------------------------
 
-/// What a format must never erase, nor an eject take away: the store at `store_root` (whether or
-/// not it opens, or exists yet), the one [`set_store_root`] named if that's another, and this
+/// What a format must never erase, nor an eject take away: the vault at `vault_root` (whether or
+/// not it opens, or exists yet), the one [`set_vault_root`] named if that's another, and this
 /// program.
-fn protected_paths(store_root: Option<&Path>) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = store_root.map(Path::to_path_buf).into_iter().collect();
-    out.extend(default_store_root().filter(|r| Some(r.as_path()) != store_root));
+fn protected_paths(vault_root: Option<&Path>) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = vault_root.map(Path::to_path_buf).into_iter().collect();
+    out.extend(default_vault_root().filter(|r| Some(r.as_path()) != vault_root));
     out.extend(std::env::current_exe().ok());
     // As the OS reports mount points (`E:\`, not `\\?\E:\`; `/private/var`, not `/var`), or none
-    // would ever match: resolved as far as the path exists, as the store may not yet.
+    // would ever match: resolved as far as the path exists, as the vault may not yet.
     out.iter().map(|p| fsutil::resolved(p)).collect()
 }
 
 /// External and removable disks, how players get on with each as it is, and whether it can be
-/// formatted (one holding the store at `store_root` can't be).
-pub fn list_disks(store_root: &Path) -> Result<Vec<DiskView>> {
+/// formatted (one holding the vault at `vault_root` can't be).
+pub fn list_disks(vault_root: &Path) -> Result<Vec<DiskView>> {
     device::disks_shown()?;
-    format::list(&protected_paths(Some(store_root)))
+    format::list(&protected_paths(Some(vault_root)))
 }
 
 /// A disk identifier, a mounted drive by path, or an adopted drive by name or id (never by a
@@ -1959,26 +1959,26 @@ pub struct FormatRequest {
 }
 
 /// What erasing and formatting a disk would do. Applying it erases that disk and no other: the
-/// plan's `identity` must still match. A disk holding the store at `store_root` is refused
-/// (whether or not the store opens), as is the one holding this program. Only a store that's
-/// there is read, to say whether a library on the disk is in it; none is made.
+/// plan's `identity` must still match. A disk holding the vault at `vault_root` is refused
+/// (whether or not the vault opens), as is the one holding this program. Only a vault that's
+/// there is read, to say whether an export on the disk is in it; none is made.
 pub fn format_plan(
-    store_root: &Path,
+    vault_root: &Path,
     req: &FormatRequest,
     ctx: &Ctx<'_>,
 ) -> Result<Planned<FormatPlan, FormatRequest>> {
-    plan_format(store_root, find_disk(&req.drive)?, req, ctx)
+    plan_format(vault_root, find_disk(&req.drive)?, req, ctx)
 }
 
 /// [`format_plan`] for the disk found.
 fn plan_format(
-    store_root: &Path,
+    vault_root: &Path,
     disk: format::Disk,
     req: &FormatRequest,
     ctx: &Ctx<'_>,
 ) -> Result<Planned<FormatPlan, FormatRequest>> {
-    let store = Store::open(store_root).ok();
-    let plan = format::plan(disk, &req.options, store.as_ref(), &protected_paths(Some(store_root)), ctx)?;
+    let vault = Vault::open(vault_root).ok();
+    let plan = format::plan(disk, &req.options, vault.as_ref(), &protected_paths(Some(vault_root)), ctx)?;
     let mut summary = vec![format!("erase {} (everything on it)", format::describe(&plan.disk))];
     summary.extend(plan.steps.iter().cloned());
     let warnings = plan.warnings.clone();
@@ -1992,16 +1992,16 @@ impl Operation for FormatPlan {
     type Request = FormatRequest;
     type Report = FormatReport;
 
-    /// What the plan was made to protect stays protected, whatever `store` is now.
-    fn apply(planned: &Planned<Self, FormatRequest>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<FormatReport> {
-        format::not_paused_here(store, FORMATTING)?;
+    /// What the plan was made to protect stays protected, whatever `vault` is now.
+    fn apply(planned: &Planned<Self, FormatRequest>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<FormatReport> {
+        format::not_paused_here(vault, FORMATTING)?;
         let req = planned.request();
         let mut protected = planned.plan.protected.clone();
-        if let Some(s) = store {
+        if let Some(s) = vault {
             protected.extend(protected_paths(Some(s.root())));
         }
         let disk = find_disk(&req.drive)?;
-        format::apply(disk, &planned.plan.identity, &req.options, store, &protected, ctx)
+        format::apply(disk, &planned.plan.identity, &req.options, vault, &protected, ctx)
     }
 }
 
@@ -2014,17 +2014,17 @@ pub struct FormatApply {
     pub options: FormatOptions,
 }
 
-/// Erase and format a disk. Destroys everything on it. Refused for the disk holding the store at
-/// `store_root`, as [`format_plan`] is.
-pub fn format_apply(store_root: &Path, req: &FormatApply, ctx: &Ctx<'_>) -> Result<FormatReport> {
-    let store = Store::open(store_root).ok();
-    format::not_paused_here(store.as_ref(), FORMATTING)?;
+/// Erase and format a disk. Destroys everything on it. Refused for the disk holding the vault at
+/// `vault_root`, as [`format_plan`] is.
+pub fn format_apply(vault_root: &Path, req: &FormatApply, ctx: &Ctx<'_>) -> Result<FormatReport> {
+    let vault = Vault::open(vault_root).ok();
+    format::not_paused_here(vault.as_ref(), FORMATTING)?;
     format::apply(
         find_disk(&req.drive)?,
         &req.identity,
         &req.options,
-        store.as_ref(),
-        &protected_paths(Some(store_root)),
+        vault.as_ref(),
+        &protected_paths(Some(vault_root)),
         ctx,
     )
 }

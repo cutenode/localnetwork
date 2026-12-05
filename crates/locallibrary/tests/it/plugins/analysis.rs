@@ -72,29 +72,29 @@ impl Fixture {
             tracks: None,
             overwrite,
         };
-        self.plugins.plan_apply_analysis(&req, &self.store, &Ctx::silent())
+        self.plugins.plan_apply_analysis(&req, &self.vault, &Ctx::silent())
     }
 }
 
 use locallibrary::edit::EditPlan;
 use locallibrary::op::Planned;
 
-/// The grid, phrases and waveform go to the overlay store (the waveform put at 150 columns a
+/// The grid, phrases and waveform go to the overlay vault (the waveform put at 150 columns a
 /// second), the tempo to the columns; the structured fields are no columns.
 #[test]
 fn structured_fields_are_kept_apart_from_the_columns() {
     let f = Fixture::new(|dir| vec![spec(dir, &structured(), &[])], Options::default());
     let tracks = f.hear_all(&[answer(64, 300), json!({ "grid": null, "phrases": null, "wave": null, "tempo": 1 })]);
-    let analyzed = f.plugins.analyze("echo", "heard", "USB", None, &f.store, &Ctx::silent()).unwrap();
+    let analyzed = f.plugins.analyze("echo", "heard", "USB", None, &f.vault, &Ctx::silent()).unwrap();
     assert_eq!((analyzed.analyzed, analyzed.failed), (2, 0));
-    let overlays = OverlayStore::in_store(&f.store);
+    let overlays = OverlayStore::in_vault(&f.vault);
     let kept = overlays.get(&f.audio(&tracks[0]), &heard()).unwrap();
     assert_eq!(kept.beats, Some(grid(64, 25)));
     assert_eq!(kept.phrases, Some(phrases()));
     let wave = kept.waveform.unwrap();
     assert_eq!((wave.0.len(), wave.0[0], wave.0[599]), (600, [0, 100, 200], [43, 100, 200]));
     assert_eq!(overlays.get(&f.audio(&tracks[1]), &heard()), None, "nothing to report, nothing kept");
-    let fields = FieldStore::in_store(&f.store).get(&f.audio(&tracks[0]), &[heard()]);
+    let fields = FieldStore::in_vault(&f.vault).get(&f.audio(&tracks[0]), &[heard()]);
     assert_eq!(serde_json::to_value(&fields["echo"]["heard"]).unwrap(), json!({ "tempo": 120.0 }));
     let columns: Vec<String> = f.plugins.fields().into_keys().collect();
     assert_eq!(columns, ["echo.bytes", "echo.tempo"]);
@@ -111,12 +111,12 @@ fn structured_fields_that_arent_what_they_say_fail_the_track() {
     let bad_beat = json!({ "grid": [{ "beat_number": 7, "bpm": 120.0, "time_ms": 0 }] });
     let not_beats = json!({ "grid": [1, 2] });
     let tracks = f.hear_all(&[bad_beat, not_beats]);
-    let analyzed = f.plugins.analyze("echo", "heard", "USB", None, &f.store, &Ctx::silent()).unwrap();
+    let analyzed = f.plugins.analyze("echo", "heard", "USB", None, &f.vault, &Ctx::silent()).unwrap();
     let errors: Vec<&str> = analyzed.failures.iter().map(|x| x.error.as_str()).collect();
     assert_eq!(errors.len(), 2);
     assert!(errors[0].ends_with("its grid: beat 1 is beat 7 of its bar: 1-4"), "{}", errors[0]);
     assert!(errors[1].ends_with("its field grid isn't the beats heard declares"), "{}", errors[1]);
-    let overlays = OverlayStore::in_store(&f.store);
+    let overlays = OverlayStore::in_vault(&f.vault);
     assert!(tracks.iter().all(|t| overlays.get(&f.audio(t), &heard()).is_none()));
     for (wave, why) in [
         (json!({ "blob": "gone.bands", "columns_per_sec": 75.0 }), "its wave: its file \"gone.bands\" isn't there"),
@@ -128,9 +128,9 @@ fn structured_fields_that_arent_what_they_say_fail_the_track() {
     ] {
         f.hear_all(&[json!({ "wave": wave, "blobs": { "two.bands": [1, 2] } })]);
         // Kept already: analysed again by a version of its own.
-        let _ = std::fs::remove_dir_all(f.store.root().join("cache/fields"));
+        let _ = std::fs::remove_dir_all(f.vault.root().join("cache/fields"));
         let analyzed =
-            f.plugins.analyze("echo", "heard", "USB", Some(&[tracks[0].id]), &f.store, &Ctx::silent()).unwrap();
+            f.plugins.analyze("echo", "heard", "USB", Some(&[tracks[0].id]), &f.vault, &Ctx::silent()).unwrap();
         let error = &analyzed.failures[0].error;
         assert!(error.contains(why), "{error}");
     }
@@ -144,7 +144,7 @@ fn the_analysis_is_written_as_an_edit() {
     let f = Fixture::new(|dir| vec![spec(dir, &structured(), &[])], Options::default());
     let tracks = f.hear_all(&[answer(64, 300), answer(64, 300)]);
     // Only the first is analysed yet.
-    f.plugins.analyze("echo", "heard", "USB", Some(&[tracks[0].id]), &f.store, &Ctx::silent()).unwrap();
+    f.plugins.analyze("echo", "heard", "USB", Some(&[tracks[0].id]), &f.vault, &Ctx::silent()).unwrap();
     let kept = f.apply_analysis(&[AnalysisPart::Grid, AnalysisPart::Phrases], false).unwrap();
     assert!(kept.noop, "the track has a grid and phrases: {:?}", kept.summary);
     assert_eq!(
@@ -154,7 +154,7 @@ fn the_analysis_is_written_as_an_edit() {
             "2 of what's asked the tracks have already, kept: overwrite to replace it"
         ]
     );
-    f.plugins.analyze("echo", "heard", "USB", None, &f.store, &Ctx::silent()).unwrap();
+    f.plugins.analyze("echo", "heard", "USB", None, &f.vault, &Ctx::silent()).unwrap();
 
     // Phrases alone count the analyzer's grid, not the tracks'.
     let alone = f.apply_analysis(&[AnalysisPart::Phrases], true).unwrap();
@@ -192,10 +192,10 @@ fn only_what_the_analyzer_works_out_is_written() {
         tracks: Some(vec![9999]),
         overwrite: false,
     };
-    let size = f.plugins.plan_apply_analysis(&req, &f.store, &Ctx::silent()).unwrap_err();
+    let size = f.plugins.plan_apply_analysis(&req, &f.vault, &Ctx::silent()).unwrap_err();
     assert_eq!(size.to_string(), "File size works out no grid");
     let req = ApplyAnalysis { analyzer: Some("heard".into()), ..req };
-    assert_eq!(f.plugins.plan_apply_analysis(&req, &f.store, &Ctx::silent()).unwrap_err().code(), "not_found");
+    assert_eq!(f.plugins.plan_apply_analysis(&req, &f.vault, &Ctx::silent()).unwrap_err().code(), "not_found");
 }
 
 /// [`structured`] with a second analyzer after `heard`, `also`, working out a beat grid and a
@@ -231,7 +231,7 @@ fn each_part_is_drawn_and_written_from_the_analyzer_chosen_for_it() {
     use locallibrary::fields::Overlay;
     let f = Fixture::new(|dir| vec![spec(dir, &competing(), &[])], Options::default());
     let tracks = f.hear_all(&[json!({}), json!({})]);
-    let overlays = OverlayStore::in_store(&f.store);
+    let overlays = OverlayStore::in_vault(&f.vault);
     let wave = |n: u8| Some(Bands(vec![[n, n, n]; 300]));
     for t in &tracks {
         let theirs = Overlay { beats: Some(grid(64, 25)), phrases: Some(phrases()), waveform: wave(1) };
@@ -246,7 +246,7 @@ fn each_part_is_drawn_and_written_from_the_analyzer_chosen_for_it() {
     assert_eq!(names(AnalysisPart::Phrases), ["echo.heard"]);
     locallibrary::testing::roles_on_this_thread(Some(offered.clone()));
     let drawn = |i: usize| {
-        let chosen = roles::parts_chosen(Some(&f.store));
+        let chosen = roles::parts_chosen(Some(&f.vault));
         overlays.first(&f.audio(&tracks[i]), &f.plugins.analyzers(), &chosen, true)
     };
     let named = ApplyAnalysis {
@@ -258,7 +258,7 @@ fn each_part_is_drawn_and_written_from_the_analyzer_chosen_for_it() {
         overwrite: true,
     };
     let unnamed = ApplyAnalysis { plugin: None, analyzer: None, ..named.clone() };
-    let plan = |req: &ApplyAnalysis| f.plugins.plan_apply_analysis(req, &f.store, &Ctx::silent());
+    let plan = |req: &ApplyAnalysis| f.plugins.plan_apply_analysis(req, &f.vault, &Ctx::silent());
 
     // None chosen: the first with each.
     let shown = drawn(0);
@@ -268,7 +268,7 @@ fn each_part_is_drawn_and_written_from_the_analyzer_chosen_for_it() {
     assert_eq!(grids_written(&planned), [Some(grid(64, 25)), Some(grid(64, 25))]);
 
     // Chosen: drawn from that one first, the other parts as they were; written from it alone.
-    roles::choose(&f.store, AnalysisPart::Grid, Some("echo.also")).unwrap();
+    roles::choose(&f.vault, AnalysisPart::Grid, Some("echo.also")).unwrap();
     let shown = drawn(0);
     assert_eq!(
         (shown.beats_from, shown.phrases_from, shown.waveform_from),
@@ -280,11 +280,11 @@ fn each_part_is_drawn_and_written_from_the_analyzer_chosen_for_it() {
     assert_eq!(planned.summary[0], "write the grid from Also to 1 track(s)");
     assert_eq!(grids_written(&planned), [Some(grid(64, 30))], "nor written from another");
     assert_eq!(grids_written(&plan(&named).unwrap()), [Some(grid(64, 25)), Some(grid(64, 25))], "named");
-    let e = roles::choose(&f.store, AnalysisPart::Phrases, Some("echo.also")).unwrap_err();
+    let e = roles::choose(&f.vault, AnalysisPart::Phrases, Some("echo.also")).unwrap_err();
     assert_eq!(e.to_string(), "echo.also doesn't work out phrases: echo.heard does");
 
     // Turned off: from none.
-    roles::turn_off(&f.store, AnalysisPart::Grid).unwrap();
+    roles::turn_off(&f.vault, AnalysisPart::Grid).unwrap();
     assert_eq!((drawn(0).beats_from, drawn(1).beats_from), (None, None));
     assert_eq!(
         plan(&unnamed).unwrap_err().to_string(),
@@ -305,8 +305,8 @@ fn prop_each_part_is_drawn_from_the_analyzer_chosen_for_it(tc: hegel::TestCase) 
     use hegel::generators as gs;
     use locallibrary::fields::Overlay;
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let overlays = OverlayStore::in_store(&store);
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let overlays = OverlayStore::in_vault(&vault);
     let audio = dir.path().join("a.mp3");
     std::fs::write(&audio, b"audio").unwrap();
     let analyzers = [heard(), Analyzer { analyzer: "other".into(), ..heard() }];
@@ -367,7 +367,7 @@ fn prop_each_part_is_drawn_from_the_analyzer_chosen_for_it(tc: hegel::TestCase) 
 #[test]
 fn structured_fields_need_the_analysis_feature() {
     let f = Fixture::new(|dir| vec![spec(dir, &structured(), &["--without", "analysis"])], Options::default());
-    let e = f.plugins.analyze("echo", "heard", "USB", None, &f.store, &Ctx::silent()).unwrap_err();
+    let e = f.plugins.analyze("echo", "heard", "USB", None, &f.vault, &Ctx::silent()).unwrap_err();
     assert!(failure(e).contains("it says it doesn't have the analysis feature, which its manifest needs"));
 }
 
@@ -377,7 +377,7 @@ fn structured_fields_need_the_analysis_feature() {
 fn an_operations_analysis_edit_takes_analysis_plan() {
     let plan = |f: &Fixture, edit: Value| {
         let params = json!({ "name": "x", "edits": [edit], "blobs": { "wave.bands": [1, 2, 3] } });
-        f.plugins.plan_op("echo", "playlist", params, f.context(), Some(&f.store), &Ctx::silent())?.plan()
+        f.plugins.plan_op("echo", "playlist", params, f.context(), Some(&f.vault), &Ctx::silent())?.plan()
     };
     let without = Fixture::echo();
     let file = common::library(&without.drive).tracks[0].file_path.clone();
@@ -488,9 +488,9 @@ fn prop_any_structured_answer_is_kept_and_planned_as_given(tc: hegel::TestCase) 
         "blobs": { "w.bands": bytes },
     });
     let tracks = f.hear_all(&[answer.clone(), answer]);
-    let analyzed = f.plugins.analyze("echo", "heard", "USB", None, &f.store, &Ctx::silent()).unwrap();
+    let analyzed = f.plugins.analyze("echo", "heard", "USB", None, &f.vault, &Ctx::silent()).unwrap();
     assert_eq!(analyzed.analyzed, 2, "{:?}", analyzed.failures);
-    let kept = OverlayStore::in_store(&f.store).get(&f.audio(&tracks[0]), &heard()).unwrap();
+    let kept = OverlayStore::in_vault(&f.vault).get(&f.audio(&tracks[0]), &heard()).unwrap();
     assert_eq!(kept.beats.as_ref(), Some(&beats));
     assert_eq!(kept.waveform, anlz::at_detail_rate(&Bands::unpack(&bytes).unwrap(), rate).ok());
     let planned = f.apply_analysis(&[AnalysisPart::Grid], true).unwrap();
@@ -515,8 +515,8 @@ fn prop_overlays_read_back_as_kept_and_refuse_what_isnt_theirs(tc: hegel::TestCa
     use hegel::generators as gs;
     use locallibrary::fields::Overlay;
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let overlays = OverlayStore::in_store(&store);
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let overlays = OverlayStore::in_vault(&vault);
     let audio = dir.path().join("a.mp3");
     std::fs::write(&audio, b"audio").unwrap();
     let drawn = || {
@@ -532,7 +532,7 @@ fn prop_overlays_read_back_as_kept_and_refuse_what_isnt_theirs(tc: hegel::TestCa
     let (first, second) = (drawn(), drawn());
     let other = Analyzer { analyzer: "other".into(), ..heard() };
     let stored = || {
-        walkdir::WalkDir::new(store.root().join("cache/overlay"))
+        walkdir::WalkDir::new(vault.root().join("cache/overlay"))
             .into_iter()
             .flatten()
             .filter(|e| e.file_type().is_file())
@@ -558,7 +558,7 @@ fn prop_overlays_read_back_as_kept_and_refuse_what_isnt_theirs(tc: hegel::TestCa
         }
         2 => {
             overlays.put(&audio, &heard(), &first).unwrap();
-            let file = walkdir::WalkDir::new(store.root().join("cache/overlay"))
+            let file = walkdir::WalkDir::new(vault.root().join("cache/overlay"))
                 .into_iter()
                 .flatten()
                 .find(|e| e.file_type().is_file())
@@ -617,7 +617,7 @@ fn prop_writing_an_analysis_is_refused_for_what_isnt_there(tc: hegel::TestCase) 
             (ApplyAnalysis { tracks: Some(vec![id]), ..req }, "not_found")
         }
     };
-    let e = f.plugins.plan_apply_analysis(&req, &f.store, &Ctx::silent()).unwrap_err();
+    let e = f.plugins.plan_apply_analysis(&req, &f.vault, &Ctx::silent()).unwrap_err();
     assert_eq!(e.code(), code, "{e}");
     if req.analyzer.as_deref() == Some("size") {
         assert_eq!(e.to_string(), format!("File size works out no {}", parts[0].name()));
@@ -637,10 +637,10 @@ fn prop_waveforms_over_a_day_fail_the_track(tc: hegel::TestCase) {
         "blobs": { "w.bands": vec![7u8; 3 * columns] },
     });
     let tracks = f.hear_all(&[answer]);
-    let analyzed = f.plugins.analyze("echo", "heard", "USB", Some(&[tracks[0].id]), &f.store, &Ctx::silent()).unwrap();
+    let analyzed = f.plugins.analyze("echo", "heard", "USB", Some(&[tracks[0].id]), &f.vault, &Ctx::silent()).unwrap();
     let error = &analyzed.failures[0].error;
     assert!(error.ends_with(&format!("its wave: {columns} columns at {rate} a second run over a day")), "{error}");
-    assert_eq!(OverlayStore::in_store(&f.store).get(&f.audio(&tracks[0]), &heard()), None);
+    assert_eq!(OverlayStore::in_vault(&f.vault).get(&f.audio(&tracks[0]), &heard()), None);
 }
 
 /// Any beat grid, phrases and waveform an analyzer answers are kept as it gave them (nulls and an
@@ -699,8 +699,8 @@ fn prop_any_structured_answer_is_kept_or_fails_the_track_saying_why(tc: hegel::T
     // The other track's answer is always kept: a grid and a waveform.
     let kept = json!({ "grid": grid(8, 0), "wave": wave("w.bands"), "blobs": { "w.bands": packed } });
     let tracks = f.hear_all(&[answer.clone(), kept]);
-    let analyzed = f.plugins.analyze("echo", "heard", "USB", None, &f.store, &Ctx::silent()).unwrap();
-    let overlays = OverlayStore::in_store(&f.store);
+    let analyzed = f.plugins.analyze("echo", "heard", "USB", None, &f.vault, &Ctx::silent()).unwrap();
+    let overlays = OverlayStore::in_vault(&f.vault);
     let (first, second) = (overlays.get(&f.audio(&tracks[0]), &heard()), overlays.get(&f.audio(&tracks[1]), &heard()));
     let second = second.unwrap();
     assert_eq!((second.beats, second.waveform.map(|w| w.0.len())), (Some(grid(8, 0)), Some(columns)));
@@ -758,7 +758,7 @@ fn prop_any_kept_analysis_is_planned_as_asked_and_left_out_as_said(tc: hegel::Te
         drawn.push((analysed, beats, phrased, waved));
     }
     f.hear_all(&answers);
-    f.plugins.analyze("echo", "heard", "USB", None, &f.store, &Ctx::silent()).unwrap();
+    f.plugins.analyze("echo", "heard", "USB", None, &f.vault, &Ctx::silent()).unwrap();
     let device = locallibrary::Device::open_export(&f.drive).unwrap();
     let before: Vec<_> = tracks.iter().map(|t| anlz::load(&device, t)).collect();
 
@@ -777,7 +777,7 @@ fn prop_any_kept_analysis_is_planned_as_asked_and_left_out_as_said(tc: hegel::Te
         tracks: only.map(|i| vec![tracks[i].id]),
         overwrite,
     };
-    let planned = f.plugins.plan_apply_analysis(&req, &f.store, &Ctx::silent()).unwrap();
+    let planned = f.plugins.plan_apply_analysis(&req, &f.vault, &Ctx::silent()).unwrap();
 
     let wants = |p| parts.contains(&p);
     let (mut unanalysed, mut had, mut other_grid) = (0, 0, 0);
@@ -897,7 +897,7 @@ impl Unplannable {
             }
             Unplannable::Archive => {
                 let role = api::SetRole { drive: "USB".into(), role: Some("archive".into()) };
-                api::drive_role(&f.store, &role).unwrap();
+                api::drive_role(&f.vault, &role).unwrap();
                 ("USB", "conflict")
             }
         }
@@ -928,7 +928,7 @@ fn prop_applying_analysis_to_a_drive_nothing_is_planned_for_fails_case(tc: &hege
         tracks: None,
         overwrite: tc.draw(gs::booleans()),
     };
-    let e = f.plugins.plan_apply_analysis(&req, &f.store, &Ctx::silent()).unwrap_err();
+    let e = f.plugins.plan_apply_analysis(&req, &f.vault, &Ctx::silent()).unwrap_err();
     assert_eq!(e.code(), code, "{how:?}: {e}");
 }
 
@@ -941,9 +941,9 @@ enum Meets {
     NoBeats,
     /// A waveform in a file that isn't in its scratch folder.
     NoWaveform,
-    /// The store's columns can't be kept (a file where their folder goes).
+    /// The vault's columns can't be kept (a file where their folder goes).
     NoColumns,
-    /// The store's beat grids can't be kept.
+    /// The vault's beat grids can't be kept.
     NoOverlay,
     /// Run again over what it kept.
     Again,
@@ -961,7 +961,7 @@ enum Meets {
 
 /// For any track the `heard` analyzer runs on, and what it meets: a field it doesn't declare
 /// or a waveform that isn't there fails the track (and only it), saying why; a grid without
-/// beats is no grid; a store that can't keep what it worked out, an analyzer or drive that isn't
+/// beats is no grid; a vault that can't keep what it worked out, an analyzer or drive that isn't
 /// there, a library that can't be read or a plugin that can't start fail the run. Run again,
 /// it works the track out over what it kept. Its parts of a view, sent as any request's may be,
 /// change nothing.
@@ -1008,7 +1008,7 @@ fn prop_an_analyzer_run_fails_a_track_or_the_run_saying_why_case(tc: &hegel::Tes
         _ => json!({ "tempo": tc.draw(gs::integers::<u8>().min_value(60)) }),
     };
     let t = f.hear_all(&[answer])[0].clone();
-    let cache = f.store.root().join("cache");
+    let cache = f.vault.root().join("cache");
     std::fs::create_dir_all(&cache).unwrap();
     let (mut analyzer, mut drive) = ("heard", "USB");
     match meets {
@@ -1026,10 +1026,10 @@ fn prop_an_analyzer_run_fails_a_track_or_the_run_saying_why_case(tc: &hegel::Tes
     let ids = [t.id];
     let ran = match meets {
         Meets::Again => {
-            f.plugins.analyze("echo", analyzer, drive, Some(&ids), &f.store, &Ctx::silent()).unwrap();
-            f.plugins.analyze_again("echo", analyzer, drive, &ids, &f.store, &Ctx::silent())
+            f.plugins.analyze("echo", analyzer, drive, Some(&ids), &f.vault, &Ctx::silent()).unwrap();
+            f.plugins.analyze_again("echo", analyzer, drive, &ids, &f.vault, &Ctx::silent())
         }
-        _ => f.plugins.analyze("echo", analyzer, drive, Some(&ids), &f.store, &Ctx::silent()),
+        _ => f.plugins.analyze("echo", analyzer, drive, Some(&ids), &f.vault, &Ctx::silent()),
     };
     match meets {
         Meets::Empty => {
@@ -1049,7 +1049,7 @@ fn prop_an_analyzer_run_fails_a_track_or_the_run_saying_why_case(tc: &hegel::Tes
             let ran = ran.unwrap();
             assert_eq!((ran.analyzed, ran.failed), (1, 0));
             let audio = f.audio(&t);
-            assert_eq!(OverlayStore::in_store(&f.store).get(&audio, &heard()).and_then(|o| o.beats), None);
+            assert_eq!(OverlayStore::in_vault(&f.vault).get(&audio, &heard()).and_then(|o| o.beats), None);
         }
         Meets::Unknown | Meets::Elsewhere => assert_eq!(ran.unwrap_err().code(), "not_found"),
         Meets::Unreadable => assert_eq!(ran.unwrap_err().code(), "parse"),
@@ -1094,7 +1094,7 @@ fn prop_applying_analysis_refuses_stops_or_leaves_out_what_it_has_case(tc: &hege
                     tracks: None,
                     overwrite: false,
                 };
-                let e = f.plugins.plan_apply_analysis(&req, &f.store, &Ctx::silent()).unwrap_err();
+                let e = f.plugins.plan_apply_analysis(&req, &f.vault, &Ctx::silent()).unwrap_err();
                 assert_eq!(e.to_string(), format!("File size works out no {}", part.name()));
             }
         }
@@ -1110,7 +1110,7 @@ fn prop_applying_analysis_refuses_stops_or_leaves_out_what_it_has_case(tc: &hege
                 overwrite: false,
             };
             let ctx = Ctx::new(&locallibrary::progress::NoProgress, cancel);
-            assert!(matches!(f.plugins.plan_apply_analysis(&req, &f.store, &ctx), Err(Error::Cancelled)));
+            assert!(matches!(f.plugins.plan_apply_analysis(&req, &f.vault, &ctx), Err(Error::Cancelled)));
         }
         3 => {
             let req = ApplyAnalysis {
@@ -1121,11 +1121,11 @@ fn prop_applying_analysis_refuses_stops_or_leaves_out_what_it_has_case(tc: &hege
                 tracks: Some(vec![999_999]),
                 overwrite: false,
             };
-            assert_eq!(f.plugins.plan_apply_analysis(&req, &f.store, &Ctx::silent()).unwrap_err().code(), "not_found");
+            assert_eq!(f.plugins.plan_apply_analysis(&req, &f.vault, &Ctx::silent()).unwrap_err().code(), "not_found");
         }
         6 => {
             let t = f.hear_all(&[answer(64, 300)])[0].clone();
-            f.plugins.analyze("echo", "heard", "USB", Some(&[t.id]), &f.store, &Ctx::silent()).unwrap();
+            f.plugins.analyze("echo", "heard", "USB", Some(&[t.id]), &f.vault, &Ctx::silent()).unwrap();
             // Without rekordbox's colour waveforms (its .EXT and .2EX), which can't be worked out
             // from one.
             let dat = paths::to_fs(&f.drive, &paths::key(&t.analyze_path));
@@ -1137,7 +1137,7 @@ fn prop_applying_analysis_refuses_stops_or_leaves_out_what_it_has_case(tc: &hege
         }
         5 => {
             let t = f.hear_all(&[answer(8, 300)])[0].clone();
-            f.plugins.analyze("echo", "heard", "USB", Some(&[t.id]), &f.store, &Ctx::silent()).unwrap();
+            f.plugins.analyze("echo", "heard", "USB", Some(&[t.id]), &f.vault, &Ctx::silent()).unwrap();
             let device = locallibrary::Device::open(&f.drive).unwrap();
             let dat = paths::to_fs(&f.drive, &paths::key(&t.analyze_path));
             for ext in ["DAT", "EXT", "2EX"] {
@@ -1152,7 +1152,7 @@ fn prop_applying_analysis_refuses_stops_or_leaves_out_what_it_has_case(tc: &hege
                 tracks: Some(vec![t.id]),
                 overwrite: false,
             };
-            let planned = f.plugins.plan_apply_analysis(&req, &f.store, &Ctx::silent()).unwrap();
+            let planned = f.plugins.plan_apply_analysis(&req, &f.vault, &Ctx::silent()).unwrap();
             assert!(!planned.plan.recorded.iter().any(writes_a_waveform), "{:?}", planned.summary);
             assert!(!planned.warnings.is_empty(), "{:?}", planned.summary);
         }
@@ -1165,11 +1165,11 @@ fn prop_applying_analysis_refuses_stops_or_leaves_out_what_it_has_case(tc: &hege
                 tracks: None,
                 overwrite: false,
             };
-            assert_eq!(f.plugins.plan_apply_analysis(&req, &f.store, &Ctx::silent()).unwrap_err().code(), "not_found");
+            assert_eq!(f.plugins.plan_apply_analysis(&req, &f.vault, &Ctx::silent()).unwrap_err().code(), "not_found");
         }
         _ => {
             f.hear_all(&[json!({ "grid": grid(64, 25) })]);
-            f.plugins.analyze("echo", "heard", "USB", None, &f.store, &Ctx::silent()).unwrap();
+            f.plugins.analyze("echo", "heard", "USB", None, &f.vault, &Ctx::silent()).unwrap();
             let once = f.apply_analysis(&[AnalysisPart::Grid], true).unwrap();
             assert!(!once.noop);
             once.apply(None, &Ctx::silent()).unwrap();

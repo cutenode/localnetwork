@@ -1,5 +1,5 @@
 //! The CLI's integration tests, in one test binary: each module was a file, and a binary, of its
-//! own. They run `locallibrary` (the binary cargo built for the tests) with a store and drives in
+//! own. They run `locallibrary` (the binary cargo built for the tests) with a vault and drives in
 //! a temporary folder. `cargo test -p locallibrary --test it rpc::` runs one module's.
 
 use std::path::Path;
@@ -61,9 +61,9 @@ mod props_cli_publish;
 mod props_cli_restore;
 mod props_cli_sets;
 mod props_cli_smart;
-mod props_cli_store;
 mod props_cli_terminal;
 mod props_cli_tracklist;
+mod props_cli_vault;
 #[cfg(unix)]
 mod props_cli_view;
 mod props_rpc;
@@ -87,7 +87,7 @@ const STAMPED: i64 = 1_790_000_000;
 /// An address nothing answers at.
 const NOWHERE: &str = "http://127.0.0.1:9";
 
-/// `locallibrary`, the binary cargo built for the tests, with its store at `store` and nothing to
+/// `locallibrary`, the binary cargo built for the tests, with its vault at `vault` and nothing to
 /// read on stdin. It looks for drives only in the folders `volumes` (none: it sees no drive), never
 /// among the ones plugged into the machine (see `LOCALLIBRARY_VOLUMES`), and has only the plugins
 /// it ships. The account settings of whoever runs the tests don't reach it, nor do their
@@ -97,16 +97,16 @@ const NOWHERE: &str = "http://127.0.0.1:9";
 /// Network's directory and website are at [`NOWHERE`] unless a test names its own. Traktor
 /// collections are stamped at one time ([`STAMPED`]), so a dry run's sizes are what's written
 /// however the clock moves between.
-fn locallibrary(store: &Path, volumes: &[&Path]) -> Command {
+fn locallibrary(vault: &Path, volumes: &[&Path]) -> Command {
     let mut c = Command::cargo_bin("locallibrary").unwrap();
-    c.env("LOCALLIBRARY_STORE", store)
+    c.env("LOCALLIBRARY_VAULT", vault)
         .env("LOCALLIBRARY_VOLUMES", std::env::join_paths(volumes).unwrap())
         .env("SOURCE_DATE_EPOCH", STAMPED.to_string())
         .env("LOCALLIBRARY_TEST_OFFLINE", "1")
         .env("LOCALLIBRARY_NO_OPEN", "1")
         // rekordbox's collection: none, so the player never opens the real one of the computer
         // the tests run on, unless a test gives its own.
-        .env("LOCALLIBRARY_MASTERDB", store.join("no-rekordbox").join("master.db"))
+        .env("LOCALLIBRARY_MASTERDB", vault.join("no-rekordbox").join("master.db"))
         .env_remove("LOCALLIBRARY_OAUTH_CLIENT_ID")
         .env_remove("LOCALLIBRARY_SESSION_STORE")
         .env_remove("LOCALLIBRARY_TEST_PLUGINS")

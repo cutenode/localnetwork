@@ -3,8 +3,8 @@
 - **Cue edits in rekordbox's collection.** `cues set`, `rename`, `colour`, `rm`, `auto` and `copy`
   take `collection` in place of a drive to edit the cues of rekordbox's collection on this
   computer (`master.db`). They're written only once rekordbox and its agent have both quit, over a
-  backup kept in the store (the latest 10 of each collection). Made while either runs, they wait in
-  the store, shown on the player's deck and counted in its status line, and are written together,
+  backup kept in the vault (the latest 10 of each collection). Made while either runs, they wait in
+  the vault, shown on the player's deck and counted in its status line, and are written together,
   in order, only when asked: `collection apply`, or from the player's palette, after showing every edit
   waiting. What's written is what the plan showed: a track whose cues rekordbox changed since is
   held back, never written over, and the rest is written. `collection staged` lists what waits and

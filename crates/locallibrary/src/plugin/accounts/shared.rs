@@ -1,5 +1,5 @@
 //! Accounts of a type, signed in to through the account plugins that provide it and kept once per
-//! store (see [`kept`]), for plugins to be given access to. Signing in asks the service for what
+//! vault (see [`kept`]), for plugins to be given access to. Signing in asks the service for what
 //! the type always asks for, what the account was given before and what every access to it
 //! needs, and what the scopes asked for ask for; whoever signed in is then asked of the service
 //! (see [`Plugin::whoami`]), and the same account signed in again through the same account plugin
@@ -28,12 +28,12 @@ use crate::plugin::Plugins;
 use crate::plugin::process::{Host, Plugin};
 use crate::plugin::secrets::secret;
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
-/// An account a store keeps, as hosts show it: never a token.
+/// An account a vault keeps, as hosts show it: never a token.
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
-#[schemars(rename = "StoreAccount")]
+#[schemars(rename = "VaultAccount")]
 pub struct Account {
     #[serde(rename = "type")]
     pub kind: String,
@@ -67,7 +67,7 @@ impl Account {
     }
 }
 
-/// The accounts a store keeps and the accesses plugins were given to them, as hosts show them.
+/// The accounts a vault keeps and the accesses plugins were given to them, as hosts show them.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, JsonSchema)]
 pub struct Accounts {
     /// Those it keeps, in the order they were first signed in, then those signed out that plugins
@@ -182,9 +182,9 @@ pub(super) fn not_kept(with: &str, subject: &str) -> Error {
     Error::NotFound(format!("the account {subject:?} signed in through the {with} plugin"))
 }
 
-/// The account `subject` that `with` signed in, of those `store` keeps.
-pub(super) fn find(store: &Store, with: &str, subject: &str) -> Result<Kept> {
-    kept::read(store)?.account(with, subject).cloned().ok_or_else(|| not_kept(with, subject))
+/// The account `subject` that `with` signed in, of those `vault` keeps.
+pub(super) fn find(vault: &Vault, with: &str, subject: &str) -> Result<Kept> {
+    kept::read(vault)?.account(with, subject).cloned().ok_or_else(|| not_kept(with, subject))
 }
 
 impl Plugin {
@@ -195,8 +195,8 @@ impl Plugin {
 
     /// The tokens kept for `kept`, with its expiry and scopes, told to
     /// [`crate::plugin::net::State::scrub`].
-    fn kept_tokens(&self, store: &Store, kept: &Kept) -> Result<Option<Tokens>> {
-        let secret = secret(self.host.options.secrets, &kept::place(store, &kept.plugin, &kept.subject))?;
+    fn kept_tokens(&self, vault: &Vault, kept: &Kept) -> Result<Option<Tokens>> {
+        let secret = secret(self.host.options.secrets, &kept::place(vault, &kept.plugin, &kept.subject))?;
         let read = |s: String| {
             let tokens = self.read_tokens(&kept.name, &s)?;
             let (expires_at, refresh_expires_at) = (kept.expires_at, kept.refresh_expires_at);
@@ -205,27 +205,27 @@ impl Plugin {
         secret.map(read).transpose()
     }
 
-    /// The access token of the account `subject` it signed in to in `store`, refreshed first when
-    /// it's about to expire: one refresh at a time, whichever host on the store asks, each reading
+    /// The access token of the account `subject` it signed in to in `vault`, refreshed first when
+    /// it's about to expire: one refresh at a time, whichever host on the vault asks, each reading
     /// the tokens again once it's its turn. One the service won't refresh any more is signed out.
-    pub(crate) fn account_token(&self, store: &Store, subject: &str) -> Result<String> {
-        self.token(store, subject, None)
+    pub(crate) fn account_token(&self, vault: &Vault, subject: &str) -> Result<String> {
+        self.token(vault, subject, None)
     }
 
-    /// The access token of the account `subject` it signed in to in `store` to use instead of
+    /// The access token of the account `subject` it signed in to in `vault` to use instead of
     /// `refused`, which its service refused: the one another host refreshed it to since, else
     /// `refused` refreshed (as [`Plugin::account_token`] refreshes), else, without a refresh
     /// token, `refused` itself. One the service won't refresh any more is signed out.
-    pub(crate) fn account_token_refused(&self, store: &Store, subject: &str, refused: &str) -> Result<String> {
-        self.token(store, subject, Some(refused))
+    pub(crate) fn account_token_refused(&self, vault: &Vault, subject: &str, refused: &str) -> Result<String> {
+        self.token(vault, subject, Some(refused))
     }
 
     /// [`Plugin::account_token`], or with `refused`, [`Plugin::account_token_refused`]. An account
     /// signed in to with keys has no token, and is never signed out here.
-    fn token(&self, store: &Store, subject: &str, refused: Option<&str>) -> Result<String> {
+    fn token(&self, vault: &Vault, subject: &str, refused: Option<&str>) -> Result<String> {
         let with = &self.manifest.id;
-        let _one = kept::hold(store, with, subject)?;
-        let k = find(store, with, subject)?;
+        let _one = kept::hold(vault, with, subject)?;
+        let k = find(vault, with, subject)?;
         let t = self.account_type(&k.kind)?;
         if t.kind == SignIn::Keys {
             return Err(Error::Account(format!(
@@ -237,7 +237,7 @@ impl Plugin {
             let why = format!("the {} account {} is signed out: sign in again", t.title, k.name);
             Error::Account(why).because(Reason::SessionEnded)
         };
-        let tokens = self.kept_tokens(store, &k)?.ok_or_else(signed_out)?;
+        let tokens = self.kept_tokens(vault, &k)?.ok_or_else(signed_out)?;
         let stale = match refused {
             Some(refused) => tokens.access_token == refused,
             None => tokens.expiring(Utc::now()),
@@ -252,31 +252,31 @@ impl Plugin {
             return refused.map(|_| tokens.access_token).ok_or_else(signed_out);
         };
         let Some(fresh) = self.refreshed(t, refresh, tokens)? else {
-            forget(store, storage, &k)?;
+            forget(vault, storage, &k)?;
             return Err(signed_out());
         };
-        kept::update(store, |book| {
+        kept::update(vault, |book| {
             book.accounts.iter_mut().filter(|x| x.is(with, subject)).for_each(|x| x.note_tokens(&fresh));
-            kept::keep(storage, store, &k, Some(&fresh))
+            kept::keep(storage, vault, &k, Some(&fresh))
         })?;
         Ok(fresh.access_token)
     }
 
-    /// Signs out of the account `subject` it signed in to in `store` when its access token is
+    /// Signs out of the account `subject` it signed in to in `vault` when its access token is
     /// still `refused`, which its service said is no good.
-    pub(crate) fn forget_refused(&self, store: &Store, subject: &str, refused: &str) -> Result<()> {
-        let _one = kept::hold(store, &self.manifest.id, subject)?;
-        let Some(k) = kept::read(store)?.account(&self.manifest.id, subject).cloned() else { return Ok(()) };
-        match self.kept_tokens(store, &k)? {
-            Some(tokens) if tokens.access_token == refused => forget(store, self.host.options.secrets, &k),
+    pub(crate) fn forget_refused(&self, vault: &Vault, subject: &str, refused: &str) -> Result<()> {
+        let _one = kept::hold(vault, &self.manifest.id, subject)?;
+        let Some(k) = kept::read(vault)?.account(&self.manifest.id, subject).cloned() else { return Ok(()) };
+        match self.kept_tokens(vault, &k)? {
+            Some(tokens) if tokens.access_token == refused => forget(vault, self.host.options.secrets, &k),
             _ => Ok(()),
         }
     }
 
-    /// The account `subject` it signed in to in `store` wasn't given `asks` after all, as its
+    /// The account `subject` it signed in to in `vault` wasn't given `asks` after all, as its
     /// service said.
-    pub(crate) fn not_granted(&self, store: &Store, subject: &str, asks: &[String]) -> Result<()> {
-        kept::update(store, |book| {
+    pub(crate) fn not_granted(&self, vault: &Vault, subject: &str, asks: &[String]) -> Result<()> {
+        kept::update(vault, |book| {
             let k = book.accounts.iter_mut().filter(|k| k.is(&self.manifest.id, subject));
             k.for_each(|k| k.scopes.retain(|s| !asks.contains(s)));
             Ok(())
@@ -285,27 +285,27 @@ impl Plugin {
 }
 
 impl Plugins {
-    /// The accounts `store` keeps, in the order they were first signed in.
-    pub fn store_accounts(&self, store: &Store) -> Result<Vec<Account>> {
+    /// The accounts `vault` keeps, in the order they were first signed in.
+    pub fn vault_accounts(&self, vault: &Vault) -> Result<Vec<Account>> {
         let listing = |k: Kept| {
-            let signed_in = secret(self.host.options.secrets, &kept::place(store, &k.plugin, &k.subject))?.is_some();
+            let signed_in = secret(self.host.options.secrets, &kept::place(vault, &k.plugin, &k.subject))?.is_some();
             Ok(listed(k, signed_in))
         };
-        kept::read(store)?.accounts.into_iter().map(listing).collect()
+        kept::read(vault)?.accounts.into_iter().map(listing).collect()
     }
 
-    /// The accounts `store` keeps, as [`Plugins::store_accounts`] lists them but without asking
+    /// The accounts `vault` keeps, as [`Plugins::vault_accounts`] lists them but without asking
     /// where their tokens are kept (the keychain, which may stop to ask): each `signed_in`, as
     /// it is unless the keychain lost its tokens.
-    pub fn kept_accounts(&self, store: &Store) -> Result<Vec<Account>> {
-        Ok(kept::read(store)?.accounts.into_iter().map(|k| listed(k, true)).collect())
+    pub fn kept_accounts(&self, vault: &Vault) -> Result<Vec<Account>> {
+        Ok(kept::read(vault)?.accounts.into_iter().map(|k| listed(k, true)).collect())
     }
 
-    /// The accounts `store` keeps (see [`Plugins::store_accounts`]), then those signed out that
+    /// The accounts `vault` keeps (see [`Plugins::vault_accounts`]), then those signed out that
     /// plugins had access to, signed out, every access and what's remembered of those.
-    pub fn accounts_and_accesses(&self, store: &Store) -> Result<Accounts> {
-        let mut accounts = self.store_accounts(store)?;
-        let kept::Book { accesses, remembered, restore_automatically, .. } = kept::read(store)?;
+    pub fn accounts_and_accesses(&self, vault: &Vault) -> Result<Accounts> {
+        let mut accounts = self.vault_accounts(vault)?;
+        let kept::Book { accesses, remembered, restore_automatically, .. } = kept::read(vault)?;
         for a in accesses.iter().chain(&remembered) {
             if !accounts.iter().any(|k| k.plugin == a.account.plugin && k.subject == a.account.subject) {
                 accounts.push(Account {
@@ -348,7 +348,7 @@ impl Plugins {
         }
     }
 
-    /// Starts signing in to an account of type `kind` in `store` through the account plugin
+    /// Starts signing in to an account of type `kind` in `vault` through the account plugin
     /// `with`, for the plugin `for_plugin` if it's for one: the address to open in the browser,
     /// which comes back to this computer. With `account`, it signs in again as that account (the
     /// subject of one `with` signed in, or of one signed out that plugins had access to);
@@ -374,10 +374,10 @@ impl Plugins {
         account: Option<&str>,
         scopes: &[String],
         restoring: Option<Restoring>,
-        store: &Store,
+        vault: &Vault,
     ) -> Result<AccountSignIn> {
         let for_plugin = for_plugin.map(|p| self.slot(p)).transpose()?;
-        self.slot(with)?.begin_sign_in(kind, for_plugin.map(|s| &*s.plugin), account, scopes, restoring, store)
+        self.slot(with)?.begin_sign_in(kind, for_plugin.map(|s| &*s.plugin), account, scopes, restoring, vault)
     }
 
     /// Waits for the browser to come back to sign-in `id` (at most `timeout`, an hour at most),
@@ -415,13 +415,13 @@ impl Plugin {
         account: Option<&str>,
         scopes: &[String],
         restoring: Option<Restoring>,
-        store: &Store,
+        vault: &Vault,
     ) -> Result<AccountSignIn> {
         // An account plugin its flags leave out signs nobody in, as its destination sends nothing.
-        self.held_back(Some(store))?;
+        self.held_back(Some(vault))?;
         let with = self.manifest.id.as_str();
         let t = self.account_type(kind)?;
-        let book = kept::read(store)?;
+        let book = kept::read(vault)?;
         let mut asking: IndexSet<String> = t.always.iter().cloned().collect();
         let mut params = t.params.clone();
         match account {
@@ -440,7 +440,7 @@ impl Plugin {
                 // The keychain can be used, before the browser is sent anywhere. Only whether it
                 // can, what it keeps dropped first: CodeQL follows a `?` on it into the sign-in
                 // link.
-                secret(self.host.options.secrets, &kept::place(store, with, subject)).map(drop)?;
+                secret(self.host.options.secrets, &kept::place(vault, with, subject)).map(drop)?;
             }
             None if book.accounts.iter().any(|k| k.plugin == with) => params.extend(t.another_account.clone()),
             None => {}
@@ -465,13 +465,13 @@ impl Plugin {
         };
         if t.kind == SignIn::Keys {
             let id =
-                self.host.wait(Waiting::Keys { asked: Box::new(asked), store: store.clone(), started: Instant::now() });
+                self.host.wait(Waiting::Keys { asked: Box::new(asked), vault: vault.clone(), started: Instant::now() });
             let keys = t.keys.iter().map(|(name, key)| (name.clone(), key.title.clone())).collect();
             let (url, named) = (t.keys_url.clone().unwrap_or_default(), t.whoami.is_none());
             let (kind, title, plugin) = (kind.into(), t.title.clone(), with.into());
             return Ok(AccountSignIn { id, kind, title, plugin, url, redirect_uri: None, keys, named });
         }
-        let (id, url, redirect_uri) = self.begin(t, &scopes, &params, asked, store)?;
+        let (id, url, redirect_uri) = self.begin(t, &scopes, &params, asked, vault)?;
         let (title, redirect_uri, keys) = (t.title.clone(), Some(redirect_uri), IndexMap::new());
         Ok(AccountSignIn { id, kind: kind.into(), title, plugin: with.into(), url, redirect_uri, keys, named: false })
     }
@@ -485,25 +485,25 @@ impl Plugin {
         let access_token = answer.access_token().secret();
         self.net.saw(access_token);
         let (subject, name) = self.whoami(t, &Credential::Token(access_token.clone()))?;
-        let (store, storage) = (&p.store, self.host.options.secrets);
-        let _one = kept::hold(store, &asked.with, &subject)?;
+        let (vault, storage) = (&p.vault, self.host.options.secrets);
+        let _one = kept::hold(vault, &asked.with, &subject)?;
         // Signed in again, it keeps the refresh token it had when the service answers none. One
         // that can't be read is signed in to anew.
-        let had = kept::read(store)?.account(&asked.with, &subject).cloned();
-        let had = had.and_then(|k| self.kept_tokens(store, &k).ok().flatten());
+        let had = kept::read(vault)?.account(&asked.with, &subject).cloned();
+        let had = had.and_then(|k| self.kept_tokens(vault, &k).ok().flatten());
         let mut tokens = Tokens::from(&answer, had);
         // A service that doesn't say what it gave gave what it was asked (RFC 6749 5.1).
         if answer.scopes().is_none() {
             tokens.scopes = std::mem::take(&mut asked.scopes);
         }
         self.seen(&tokens);
-        self.keep(asked, store, subject, name, |k| {
+        self.keep(asked, vault, subject, name, |k| {
             k.note_tokens(&tokens);
-            kept::keep(storage, store, k, Some(&tokens))
+            kept::keep(storage, vault, k, Some(&tokens))
         })
     }
 
-    /// Keeps the account `subject`, shown as `name`, that `asked` signed in to in `store`, with
+    /// Keeps the account `subject`, shown as `name`, that `asked` signed in to in `vault`, with
     /// what `keep` keeps of its sign-in (the caller holding [`kept::hold`]): changed in place when
     /// it's kept already, what plugins had of it before restored as `asked` says (see
     /// [`kept::Book::signed_in_again`]), and the plugin it was for given access to it, with what it
@@ -511,7 +511,7 @@ impl Plugin {
     pub(super) fn keep(
         &self,
         asked: Asked,
-        store: &Store,
+        vault: &Vault,
         subject: String,
         name: String,
         keep: impl FnOnce(&mut Kept) -> Result<()>,
@@ -522,7 +522,7 @@ impl Plugin {
         // through one not given says to sign in again), those it can do without only when
         // given, and nothing when the browser signed in to another account than asked.
         let for_plugin = asked.for_plugin.filter(|_| instead_of.is_none());
-        let (account, access, declined, restored, remembered) = kept::update(store, |book| {
+        let (account, access, declined, restored, remembered) = kept::update(vault, |book| {
             let all = &mut book.accounts;
             let i = match all.iter().position(|k| k.is(&asked.with, &subject)) {
                 Some(i) => i,
@@ -556,39 +556,39 @@ impl Plugin {
 }
 
 impl Plugins {
-    /// The access token of the account `subject` that `with` signed in to in `store`, as a
+    /// The access token of the account `subject` that `with` signed in to in `vault`, as a
     /// plugin's request gets it (see [`Plugin::account_token`]).
-    pub(crate) fn account_token(&self, store: &Store, with: &str, subject: &str) -> Result<String> {
-        self.slot(with)?.account_token(store, subject)
+    pub(crate) fn account_token(&self, vault: &Vault, with: &str, subject: &str) -> Result<String> {
+        self.slot(with)?.account_token(vault, subject)
     }
 
-    /// Signs out of the account `subject` that `with` signed in to in `store`: it's forgotten here,
+    /// Signs out of the account `subject` that `with` signed in to in `vault`: it's forgotten here,
     /// and its tokens are revoked at the service when its type has a revocation endpoint (as far
     /// as it answers: they're forgotten here all the same). An account signed in to with keys has
     /// nothing to revoke: they're forgotten. Every plugin's access to it is removed, and
     /// remembered until signing in again restores it, as the service ending its session does.
-    pub fn sign_out_account(&self, with: &str, subject: &str, store: &Store) -> Result<AccountSignedOut> {
+    pub fn sign_out_account(&self, with: &str, subject: &str, vault: &Vault) -> Result<AccountSignedOut> {
         let slot = self.slot(with)?;
-        let _one = kept::hold(store, with, subject)?;
-        let k = find(store, with, subject)?;
+        let _one = kept::hold(vault, with, subject)?;
+        let k = find(vault, with, subject)?;
         let t = slot.account_type(&k.kind)?;
         let storage = self.host.options.secrets;
-        let kept_secret = secret(storage, &kept::place(store, with, subject))?;
+        let kept_secret = secret(storage, &kept::place(vault, with, subject))?;
         // One that can't be read is forgotten all the same, with nothing to revoke it with.
         let tokens = kept_secret.as_deref().filter(|_| t.kind == SignIn::Oauth);
         let tokens = tokens.and_then(|s| slot.read_tokens(&k.name, s).ok());
         let revoked = tokens.is_some_and(|tokens| slot.revoke(t, &tokens));
-        forget(store, storage, &k)?;
+        forget(vault, storage, &k)?;
         Ok(AccountSignedOut { account: listed(k, kept_secret.is_some()), revoked })
     }
 }
 
 /// Forgets `kept` and its tokens, removing every plugin's access to it and remembering it (see
 /// [`kept::Book::remember`]): signing out, and the service ending its session.
-fn forget(store: &Store, storage: Storage, kept: &Kept) -> Result<()> {
-    kept::update(store, |book| {
+fn forget(vault: &Vault, storage: Storage, kept: &Kept) -> Result<()> {
+    kept::update(vault, |book| {
         book.remember(&AccountId::of(kept));
         book.accounts.retain(|k| !k.is(&kept.plugin, &kept.subject));
-        kept::keep(storage, store, kept, None)
+        kept::keep(storage, vault, kept, None)
     })
 }

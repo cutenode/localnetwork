@@ -28,7 +28,7 @@ use super::{Launch, Options, Reads, callbacks, net};
 use crate::device::Device;
 use crate::error::{IoContext, Reason};
 use crate::progress::{Ctx, Event};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, api, lock};
 
 /// How often a caller waiting for a plugin passes its progress on and looks for being cancelled.
@@ -164,16 +164,16 @@ impl std::ops::Deref for Slot {
 pub(crate) struct Live {
     /// The features it and the host both have, once it has shaken hands.
     features: OnceLock<Vec<String>>,
-    /// The store it was started in, for its settings and secrets.
-    pub(crate) store: Option<Store>,
+    /// The vault it was started in, for its settings and secrets.
+    pub(crate) vault: Option<Vault>,
     /// Its requests' scratch folders.
     pub(crate) scratches: Arc<Scratches>,
 }
 
 impl Live {
-    /// A process's, started in `store`, before it has shaken hands.
-    pub(crate) fn new(store: Option<Store>) -> Live {
-        Live { features: OnceLock::new(), store, scratches: Arc::default() }
+    /// A process's, started in `vault`, before it has shaken hands.
+    pub(crate) fn new(vault: Option<Vault>) -> Live {
+        Live { features: OnceLock::new(), vault, scratches: Arc::default() }
     }
 
     /// Whether it has the feature `name` (and the host does).
@@ -202,7 +202,7 @@ pub(crate) struct Process {
     live: Arc<Live>,
     /// Where its requests' scratch folders go.
     scratch: PathBuf,
-    /// Its folder when there's no store, removed once it has stopped.
+    /// Its folder when there's no vault, removed once it has stopped.
     _temp: Option<tempfile::TempDir>,
 }
 
@@ -405,7 +405,7 @@ pub(crate) fn printable_manifest(manifest: Manifest) -> serde_json::Result<Manif
 }
 
 impl super::Plugins {
-    /// Starts the plugin, if it isn't running (without a store, in a new folder in the temporary
+    /// Starts the plugin, if it isn't running (without a vault, in a new folder in the temporary
     /// folder), shaking hands with it: answers the features it and the host both have.
     pub fn start(&self, plugin: &str) -> Result<Vec<String>> {
         let p = self.slot(plugin)?.start(None)?;
@@ -438,7 +438,7 @@ impl Plugin {
     }
 
     /// Refuses the plugin's reads of a library until what this answers is dropped: a hook under
-    /// way has audio files on no drive, which no library has tracks for. Its callbacks can't say
+    /// way has audio files on no drive, which no export has tracks for. Its callbacks can't say
     /// which hook they're for, so its other hooks' are refused meanwhile too.
     pub(crate) fn hand_loose(self: &Arc<Self>) -> Loose {
         self.loose.fetch_add(1, Ordering::SeqCst);
@@ -471,7 +471,7 @@ impl Slot {
     /// plugin never runs elevated, so running locallibrary so can't help) and `stale_plan` (only
     /// the host's plans go stale) too. `access` and `scope` (its request couldn't use an account,
     /// see [`super::accounts::token`]) are `account` errors, whose actions come from its
-    /// manifest and the store: of what its fields say, they take only the type, which of its own
+    /// manifest and the vault: of what its fields say, they take only the type, which of its own
     /// accesses it used and the scopes it needs that the manifest asks for. So is `account` about
     /// a record type it writes (the Atmosphere account couldn't write it, see [`super::atmosphere`]).
     /// Its connection closing means it stopped. The secrets the host filled in for it are left out.
@@ -484,7 +484,7 @@ impl Slot {
         let signed_out = e.data.as_ref().is_some_and(|d| d.reason.as_deref() == Some("signed_out"));
         let account = |reason: Reason| {
             let kind = fields.get("type").and_then(Value::as_str);
-            let actions = access::actions(&self.host, &self.manifest, kind, p.live.store.as_ref(), &fields);
+            let actions = access::actions(&self.host, &self.manifest, kind, p.live.vault.as_ref(), &fields);
             actions.into_iter().fold(Error::Account(said.clone()).because(reason), Error::action)
         };
         // Passed on from `atmosphere/put_record` or `upload_blob`: an account error only about a
@@ -492,7 +492,7 @@ impl Slot {
         #[cfg(feature = "account")]
         let written = match e.kind() {
             Some("account") => {
-                super::atmosphere::account_error(&self.manifest, p.live.store.as_ref(), e.data.as_deref(), &said)
+                super::atmosphere::account_error(&self.manifest, p.live.vault.as_ref(), e.data.as_deref(), &said)
             }
             _ => None,
         };
@@ -530,9 +530,9 @@ impl Slot {
     }
 
     /// The process, started (and shaken hands with) if it isn't running: in its folder in
-    /// `store` (see [`Slot::spawn`]). Never an account plugin's: the host signs in from its
+    /// `vault` (see [`Slot::spawn`]). Never an account plugin's: the host signs in from its
     /// manifest, and nothing runs it.
-    pub(crate) fn start(self: &Arc<Self>, store: Option<&Store>) -> Result<Arc<Process>> {
+    pub(crate) fn start(self: &Arc<Self>, vault: Option<&Vault>) -> Result<Arc<Process>> {
         if self.manifest.is_account_plugin() {
             return Err(Error::invalid(format!(
                 "{} is an account plugin, which nothing runs: locallibrary signs in from its manifest",
@@ -541,7 +541,7 @@ impl Slot {
         }
         // `plugin check` tries the program itself, whatever Local Network's flags say now.
         if !self.host.options.isolated {
-            self.held_back(store)?;
+            self.held_back(vault)?;
         }
         if let Some(p) = self.running() {
             return Ok(p);
@@ -551,7 +551,7 @@ impl Slot {
         if let Some(p) = self.running() {
             return Ok(p);
         }
-        let p = Arc::new(self.spawn(store)?);
+        let p = Arc::new(self.spawn(vault)?);
         let features = self.handshake(&p)?;
         let _ = p.live.features.set(features);
         let (hosting, process, idle) = (Arc::downgrade(&self.hosting), Arc::downgrade(&p), self.host.options.idle);
@@ -572,19 +572,19 @@ impl Slot {
     }
 
     /// Starts the process in a folder of its own, `work/` in the plugin's folder (made if it isn't
-    /// there): `<store>/plugins/<id>/`, or without a store a new one in the temporary folder,
+    /// there): `<vault>/plugins/<id>/`, or without a vault a new one in the temporary folder,
     /// removed once it stops. The plugin's own files go there, and its relative paths are never
     /// another program's, nor the host's files about it (beside that folder, as its requests'
     /// scratch folders are, in `scratch/`).
-    fn spawn(self: &Arc<Self>, store: Option<&Store>) -> Result<Process> {
+    fn spawn(self: &Arc<Self>, vault: Option<&Vault>) -> Result<Process> {
         if elevated() {
             return Err(Error::invalid(format!(
                 "{} isn't started from a process running as an administrator (or root): run locallibrary as yourself",
                 self.label()
             )));
         }
-        let (base, temp) = match store {
-            Some(store) => (self.folder(store), None),
+        let (base, temp) = match vault {
+            Some(vault) => (self.folder(vault), None),
             None => {
                 let temp = std::env::temp_dir();
                 let made = tempfile::Builder::new()
@@ -624,7 +624,7 @@ impl Slot {
         let log = move |line: &str| host.log(&id, &net.scrub(line));
         let (peer, incoming) = Peer::with_intake(output, input, log, printable_value);
         let dead = Arc::new(AtomicBool::new(false));
-        let live = Arc::new(Live::new(store.cloned()));
+        let live = Arc::new(Live::new(vault.cloned()));
         let (answering, ended, slot, answered) = (peer.clone(), dead.clone(), Arc::downgrade(self), live.clone());
         let plugin = self.plugin.clone();
         std::thread::spawn(move || {
@@ -638,9 +638,9 @@ impl Slot {
         Ok(Process { child, peer, activity, dead, grace, live, scratch, _temp: temp })
     }
 
-    /// The plugin's folder in `store`: `<store>/plugins/<id>/`.
-    fn folder(&self, store: &Store) -> PathBuf {
-        store.root().join("plugins").join(&self.manifest.id)
+    /// The plugin's folder in `vault`: `<vault>/plugins/<id>/`.
+    fn folder(&self, vault: &Vault) -> PathBuf {
+        vault.root().join("plugins").join(&self.manifest.id)
     }
 
     /// How long a request asked to stop has to answer before the plugin is killed: a long-running
@@ -698,17 +698,17 @@ impl Slot {
         }
     }
 
-    /// Calls the hook `method` with `params`, starting the plugin (in `store`) if it isn't running.
+    /// Calls the hook `method` with `params`, starting the plugin (in `vault`) if it isn't running.
     /// Its progress goes to `ctx`; cancelling `ctx` asks it to stop, and kills it if it hasn't
     /// answered within its grace.
     pub(crate) fn call<R: DeserializeOwned>(
         self: &Arc<Self>,
         method: &str,
         params: &impl Serialize,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
     ) -> Result<R> {
-        self.call_lending(method, params, &[], store, ctx)
+        self.call_lending(method, params, &[], vault, ctx)
     }
 
     /// [`Slot::call`], lending the hook the files `lent` (absolute, as its params name them, to
@@ -718,15 +718,15 @@ impl Slot {
         method: &str,
         params: &impl Serialize,
         lent: &[&Path],
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
     ) -> Result<R> {
-        self.call_giving(method, params, &[], lent, store, ctx, &|_| {}, |answer, _, _| Ok(answer))
+        self.call_giving(method, params, &[], lent, vault, ctx, &|_| {}, |answer, _, _| Ok(answer))
     }
 
     /// [`Slot::call`], the hook's `params.context` given a scratch folder of its own (with the
-    /// `blobs` feature) and, with a store, the plugin's folder for what it keeps
-    /// (`<store>/plugins/<id>/data/`, made first), the view's rows it sends in parts shown with
+    /// `blobs` feature) and, with a vault, the plugin's folder for what it keeps
+    /// (`<vault>/plugins/<id>/data/`, made first), the view's rows it sends in parts shown with
     /// `shown` as they come, and
     /// its answer read by `read` with the files it left in that folder (see [`Scratch::blob`]),
     /// which is removed after, and what the process has (its features). A folder holding more
@@ -735,12 +735,12 @@ impl Slot {
         self: &Arc<Self>,
         method: &str,
         params: &impl Serialize,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
         shown: &dyn Fn(Partial),
         read: impl FnOnce(R, &Scratch, &Live) -> Result<T>,
     ) -> Result<T> {
-        self.call_giving(method, params, &[], &[], store, ctx, shown, read)
+        self.call_giving(method, params, &[], &[], vault, ctx, shown, read)
     }
 
     /// [`Slot::call_with`], the files `given` (by name, their bytes) written to the scratch
@@ -753,15 +753,15 @@ impl Slot {
         params: &impl Serialize,
         given: &[(&str, &[u8])],
         lent: &[&Path],
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
         shown: &dyn Fn(Partial),
         read: impl FnOnce(R, &Scratch, &Live) -> Result<T>,
     ) -> Result<T> {
         ctx.check()?;
-        let p = self.start(store)?;
+        let p = self.start(vault)?;
         let _busy = Busy::new(&p);
-        let chosen = self.chosen_folders(store);
+        let chosen = self.chosen_folders(vault);
         let scratch = match p.live.has("blobs") {
             true => p.live.scratches.make(&p.scratch, lent, chosen)?,
             false => p.live.scratches.none(lent, chosen),
@@ -777,8 +777,8 @@ impl Slot {
         if let Some(dir) = scratch.dir() {
             params["context"]["scratch"] = Value::from(dir.to_string_lossy().into_owned());
         }
-        if let Some(store) = store {
-            let data = self.folder(store).join("data");
+        if let Some(vault) = vault {
+            let data = self.folder(vault).join("data");
             std::fs::create_dir_all(&data).at(&data)?;
             params["context"]["data_dir"] = Value::from(data.to_string_lossy().into_owned());
         }
@@ -820,15 +820,15 @@ impl Slot {
     }
 
     /// Sends the plugin the notification `method`, if it has the feature `feature`, starting it
-    /// (in `store`) if it isn't running: it's been used then, for the idle reaper.
+    /// (in `vault`) if it isn't running: it's been used then, for the idle reaper.
     pub(crate) fn notify(
         self: &Arc<Self>,
         feature: &str,
         method: &str,
         params: &impl Serialize,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
     ) -> Result<()> {
-        let p = self.start(store)?;
+        let p = self.start(vault)?;
         if p.live.has(feature) {
             let _busy = Busy::new(&p);
             p.peer.notify(method, params);
@@ -856,12 +856,12 @@ impl Slot {
     pub(crate) fn context(
         &self,
         mut context: Context,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
     ) -> Result<(Context, Option<Device>, Given)> {
         let device = context.drive.as_deref().map(api::resolve_drive).transpose()?;
         context.drive = device.as_ref().map(|d| d.id().map_or_else(|| d.name(), |id| id.to_string()));
-        context.settings = self.settings(store);
-        context.agreed = self.agreed_list(store);
+        context.settings = self.settings(vault);
+        context.agreed = self.agreed_list(vault);
         let given = self.give(context.drive.clone().zip(device.as_ref().map(|d| d.root().to_path_buf())));
         Ok((context, device, given))
     }

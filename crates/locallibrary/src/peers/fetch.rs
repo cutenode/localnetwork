@@ -1,5 +1,5 @@
-//! The fetching end: copies what another computer's store has that this one lacks, then updates
-//! the libraries (see the [module docs](super)).
+//! The fetching end: copies what another computer's vault has that this one lacks, then updates
+//! the exports (see the [module docs](super)).
 
 use std::io::Write;
 
@@ -12,23 +12,23 @@ use crate::error::IoContext;
 use crate::fsutil;
 use crate::hash::Hash;
 use crate::progress::{Ctx, Event, Phase};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// Stored files asked for at once.
 const PARALLEL: usize = 8;
 
-/// Fetch from the computer serving `code` into `store`.
-pub fn fetch(store: &Store, code: &ShareCode, opts: &FetchOptions, ctx: &Ctx<'_>) -> Result<FetchReport> {
-    let _lock = if opts.dry_run { None } else { Some(store.lock()?) };
+/// Fetch from the computer serving `code` into `vault`.
+pub fn fetch(vault: &Vault, code: &ShareCode, opts: &FetchOptions, ctx: &Ctx<'_>) -> Result<FetchReport> {
+    let _lock = if opts.dry_run { None } else { Some(vault.lock()?) };
     runtime()?.block_on(async {
         let endpoint = endpoint(opts.local_only, Vec::new()).await?;
         let conn = endpoint.connect(code.addr().clone(), ALPN).await.map_err(|e| {
             Error::Peer(format!(
-                "couldn't reach the other computer (is `locallibrary store serve` still running there?): {e}"
+                "couldn't reach the other computer (is `locallibrary vault serve` still running there?): {e}"
             ))
         })?;
-        let report = fetch_from(store, &conn, code, opts, ctx).await;
+        let report = fetch_from(vault, &conn, code, opts, ctx).await;
         conn.close(0u32.into(), b"done");
         endpoint.close().await;
         report
@@ -36,7 +36,7 @@ pub fn fetch(store: &Store, code: &ShareCode, opts: &FetchOptions, ctx: &Ctx<'_>
 }
 
 async fn fetch_from(
-    store: &Store,
+    vault: &Vault,
     conn: &Connection,
     code: &ShareCode,
     opts: &FetchOptions,
@@ -48,24 +48,24 @@ async fn fetch_from(
         OK => {}
         protocol::REFUSED => {
             return Err(Error::Peer(
-                "the other computer refused the share code: run `locallibrary store serve` there again, and use the \
+                "the other computer refused the share code: run `locallibrary vault serve` there again, and use the \
                  code it prints"
                     .into(),
             ));
         }
         _ => {
             let why = String::from_utf8_lossy(&recv.read_to_end(4096).await.unwrap_or_default()).into_owned();
-            return Err(Error::Peer(format!("the other computer couldn't read its store: {why}")));
+            return Err(Error::Peer(format!("the other computer couldn't read its vault: {why}")));
         }
     }
     let catalog = protocol::catalog(&recv.read_to_end(JSON_LIMIT).await.map_err(protocol::net)?)?;
-    if catalog.store == store.id()? {
-        return Err(Error::invalid("that share code is this store's own"));
+    if catalog.vault == vault.id()? {
+        return Err(Error::invalid("that share code is this vault's own"));
     }
-    let chosen = catalog::choose(&catalog, &opts.libraries)?;
+    let chosen = catalog::choose(&catalog, &opts.exports)?;
 
-    // The snapshots this store lacks, checked against their ids.
-    let missing = catalog::lacking(store, &catalog, &chosen)?;
+    // The snapshots this vault lacks, checked against their ids.
+    let missing = catalog::lacking(vault, &catalog, &chosen)?;
     ctx.phase_start(Phase::Scan, missing.len() as u64, 0);
     let mut manifests = Vec::new();
     for id in &missing {
@@ -81,14 +81,14 @@ async fn fetch_from(
     }
     ctx.phase_end(Phase::Scan);
 
-    // The stored files they list that this store lacks.
-    let (wanted, present) = catalog::needed(store, &manifests);
+    // The stored files they list that this vault lacks.
+    let (wanted, present) = catalog::needed(vault, &manifests);
     report.snapshots = manifests.len();
     report.files = wanted.len();
     report.bytes = wanted.values().sum();
     report.present = present;
     if opts.dry_run {
-        report.libraries = catalog::settle(store, &catalog, &chosen, manifests, true)?;
+        report.exports = catalog::settle(vault, &catalog, &chosen, manifests, true)?;
         return Ok(report);
     }
 
@@ -100,9 +100,9 @@ async fn fetch_from(
         while fetching.len() < PARALLEL
             && let Some((hash, size)) = queue.next()
         {
-            let (conn, store) = (conn.clone(), store.clone());
+            let (conn, vault) = (conn.clone(), vault.clone());
             fetching.spawn(async move {
-                get_object(&conn, &store, hash, size).await.map(|_| (hash, size)).map_err(|e| store.refusing(e))
+                get_object(&conn, &vault, hash, size).await.map(|_| (hash, size)).map_err(|e| vault.refusing(e))
             });
         }
         let Some(done) = fetching.join_next().await else { break };
@@ -110,27 +110,27 @@ async fn fetch_from(
         let (hash, size) = match done.map_err(|e| Error::Peer(e.to_string())).and_then(|r| r) {
             Ok(got) => got,
             Err(e) => {
-                store.flush_objects(&fetched)?;
+                vault.flush_objects(&fetched)?;
                 return Err(e);
             }
         };
         ctx.emit(Event::Item { phase: Phase::Copy, path: hash.short(), bytes: size });
         fetched.push(hash);
         if let Err(e) = ctx.check() {
-            store.flush_objects(&fetched)?;
+            vault.flush_objects(&fetched)?;
             return Err(e.into());
         }
     }
-    store.flush_objects(&fetched)?;
+    vault.flush_objects(&fetched)?;
     ctx.phase_end(Phase::Copy);
 
-    // Manifests once every file they list is here, then the libraries and labels.
-    report.libraries = catalog::settle(store, &catalog, &chosen, manifests, false)?;
+    // Manifests once every file they list is here, then the exports and labels.
+    report.exports = catalog::settle(vault, &catalog, &chosen, manifests, false)?;
     Ok(report)
 }
 
-/// Copy one stored file into the store, hashed on the way and refused unless it's `hash`.
-async fn get_object(conn: &Connection, store: &Store, hash: Hash, size: u64) -> Result<()> {
+/// Copy one stored file into the vault, hashed on the way and refused unless it's `hash`.
+async fn get_object(conn: &Connection, vault: &Vault, hash: Hash, size: u64) -> Result<()> {
     let (status, mut recv) = ask(conn, &Request::Object { hash }).await?;
     if status != OK {
         return Err(Error::Peer(format!(
@@ -138,7 +138,7 @@ async fn get_object(conn: &Connection, store: &Store, hash: Hash, size: u64) -> 
             hash.short()
         )));
     }
-    let dir = store.root().join("objects").join("tmp");
+    let dir = vault.root().join("objects").join("tmp");
     std::fs::create_dir_all(&dir).at(&dir)?;
     let mut tmp = fsutil::temp_in(tempfile::Builder::new().prefix("fetch-"), &dir)?;
     let mut hasher = blake3::Hasher::new();
@@ -155,5 +155,5 @@ async fn get_object(conn: &Connection, store: &Store, hash: Hash, size: u64) -> 
     if n != size || got != hash {
         return Err(Error::Peer(format!("a stored file came back damaged ({})", hash.short())));
     }
-    store.keep_object(tmp.into_temp_path(), &hash)
+    vault.keep_object(tmp.into_temp_path(), &hash)
 }

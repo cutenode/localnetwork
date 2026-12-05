@@ -19,7 +19,7 @@ const CAPABILITIES: [&str; 25] = [
     "artwork:read",
     "drive:info",
     "health:read",
-    "store:read",
+    "vault:read",
     "settings:read",
     "plays:read",
     "sets:read",
@@ -200,7 +200,7 @@ fn manifest(tc: &TestCase, id: &str) -> Value {
                 true => e["extension"] = json!(tc.draw(gs::sampled_from(&["txt", "m3u8", "nml"][..]))),
                 false => e["folder"] = json!(true),
             }
-            // A drive's library unless it says.
+            // A drive's export unless it says.
             if let Some(source) = tc.draw(gs::optional(gs::sampled_from(&["set", "mix"][..]))) {
                 e["source"] = json!(source);
             }
@@ -246,7 +246,7 @@ fn manifest(tc: &TestCase, id: &str) -> Value {
         .collect();
     let destinations: Vec<Value> = (0..tc.draw(gs::integers::<usize>().max_value(2)))
         .map(|j| {
-            let kind = tc.draw(gs::sampled_from(&["store", "set"][..]));
+            let kind = tc.draw(gs::sampled_from(&["vault", "set"][..]));
             json!({ "name": format!("ds{j}"), "title": title(tc), "kind": kind })
         })
         .collect();
@@ -447,7 +447,7 @@ fn described_text(d: &Value) -> String {
     };
     section("May:".into(), may(false));
     section(format!("May once you agree (locallibrary plugin settings {id} capabilities.NAME true):"), may(true));
-    // No access to any, in a store of the test's own.
+    // No access to any, in a vault of the test's own.
     let needs = m["accounts"].as_array().cloned().unwrap_or_default();
     let accounts = needs.iter().map(|n| {
         let scopes: Vec<String> = n["scopes"].as_array().unwrap().iter().map(str_of).collect();
@@ -476,7 +476,7 @@ fn described_text(d: &Value) -> String {
         .map(|x| {
             let name = str_of(&x["name"]);
             let keeps = match x["kind"].as_str().unwrap() {
-                "store" => format!("a copy of the store, for locallibrary store copy --to {id}:{name}"),
+                "vault" => format!("a copy of the vault, for locallibrary vault copy --to {id}:{name}"),
                 _ => format!("sets, for locallibrary sets publish SET --to {id}:{name}"),
             };
             (name, format!("{}: {keeps}", str_of(&x["title"])))
@@ -510,7 +510,7 @@ fn described_text(d: &Value) -> String {
         .collect();
     section("Checks (locallibrary plugin checks):".into(), checks);
     for (source, title) in [
-        ("drive", "Export formats (locallibrary library export LIBRARY --format FORMAT -o ...):"),
+        ("drive", "Export formats (locallibrary library export DRIVE --format FORMAT -o ...):"),
         ("set", "Set export formats (locallibrary sets export SET --format FORMAT -o ...):"),
         ("mix", "Mix export formats (locallibrary mix export RECORDING --format FORMAT -o ...):"),
     ] {
@@ -532,7 +532,7 @@ fn described_text(d: &Value) -> String {
             (str_of(&i["format"]), format!("{}, {reads}: {}", str_of(&i["title"]), provides.join(", ")))
         })
         .collect();
-    section("Import formats (locallibrary library import FILE LIBRARY --format FORMAT):".into(), importers);
+    section("Import formats (locallibrary library import FILE DRIVE --format FORMAT):".into(), importers);
     let providers = list("providers")
         .iter()
         .map(|p| {
@@ -1774,7 +1774,7 @@ fn prop_the_sidecar_hosts_plugins_as_the_command_line_does(tc: TestCase) {
     }
     let ran = json!({ "plugin": id, "command": "ask", "params": { "context": true }, "context": context });
     let mut got = answer(&mut s, call, "plugins.run", ran).unwrap();
-    // And a scratch folder of its own, and its folder for what it keeps when there's a store.
+    // And a scratch folder of its own, and its folder for what it keeps when there's a vault.
     let kept = got.as_object_mut().unwrap();
     assert!(kept.shift_remove("scratch").is_some_and(|s| s.is_string()));
     let data = kept.shift_remove("data_dir").map(|d| std::path::PathBuf::from(d.as_str().unwrap()));

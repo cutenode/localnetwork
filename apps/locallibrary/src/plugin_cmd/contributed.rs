@@ -45,7 +45,7 @@ fn contributed(name: &str, hook: Cli<'_>) -> clap::Command {
     let (title, params) = (hook.title(), hook.params());
     let drive = match hook {
         Cli::Operation(_) => crate::ONE_LIBRARY_HELP,
-        Cli::Command(_) => "A library's name, or a drive's mount path, name or id prefix, for it to read",
+        Cli::Command(_) => "An export's name, or a drive's mount path, name or id prefix, for it to read",
     };
     let required: Vec<&str> =
         params.and_then(|p| p["required"].as_array()).into_iter().flatten().filter_map(Value::as_str).collect();
@@ -164,7 +164,7 @@ pub fn take(matches: &mut ArgMatches) -> Option<Contributed> {
 
 /// Runs a plugin's command (showing what it answers) or operation (planned, shown, asked about
 /// and applied as any edit is).
-pub fn run_contributed(c: Contributed, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run_contributed(c: Contributed, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let plugins = plugins::host()?;
     let (plugin, what, m) = match plugins.cli(&c.place) {
         Some((plugin, what)) => (plugin, what, &c.matches),
@@ -176,7 +176,7 @@ pub fn run_contributed(c: Contributed, store_path: &Option<PathBuf>, out: Output
             (manifest.id.as_str(), operation.or_else(command).context("a plugin's command")?, m)
         }
     };
-    let store = crate::diff_cmd::existing_store(store_path)?;
+    let vault = crate::diff_cmd::existing_vault(vault_path)?;
     // A command about the collection alone has no drive to give.
     let drive = m.try_get_one::<String>(DRIVE).ok().flatten().cloned();
     match what {
@@ -185,7 +185,7 @@ pub fn run_contributed(c: Contributed, store_path: &Option<PathBuf>, out: Output
             let context = Context { drive, ..Context::default() };
             let planned = loop {
                 let planning =
-                    plugins.plan_command(plugin, &command.name, params.clone(), context.clone(), store.as_ref(), ctx);
+                    plugins.plan_command(plugin, &command.name, params.clone(), context.clone(), vault.as_ref(), ctx);
                 match planning? {
                     CommandPlanned::Choose { choose: c } => params = c.answered(params, choose::ask(&c, out)?),
                     CommandPlanned::Plan(planned) => break planned,
@@ -197,7 +197,7 @@ pub fn run_contributed(c: Contributed, store_path: &Option<PathBuf>, out: Output
             if let Some(o) = out.decide(m.get_flag(DRY_RUN_ID), "Run it?") {
                 return Ok(out.not_applied(&planned, o));
             }
-            let answer = planned.apply(store.as_ref(), ctx)?;
+            let answer = planned.apply(vault.as_ref(), ctx)?;
             let names = view::names_on(context.drive.as_deref());
             Ok(out.applied(&planned, &answer, Outcome::Applied, || match &answer {
                 CommandOutput::Headless(v) => view::headless(v),
@@ -222,7 +222,7 @@ pub fn run_contributed(c: Contributed, store_path: &Option<PathBuf>, out: Output
                     &command.name,
                     params.clone(),
                     context.clone(),
-                    store.as_ref(),
+                    vault.as_ref(),
                     ctx,
                     &shown,
                 );
@@ -244,11 +244,11 @@ pub fn run_contributed(c: Contributed, store_path: &Option<PathBuf>, out: Output
             Ok(ExitCode::SUCCESS)
         }
         Cli::Operation(op) => {
-            let drive = crate::jobs_cmd::drive_or_default(drive, store_path, &op.name)?;
+            let drive = crate::jobs_cmd::drive_or_default(drive, vault_path, &op.name)?;
             let mut params = params_of(op.params.as_ref(), m)?;
             let context = Context { drive: Some(drive.clone()), ..Context::default() };
             let planned = loop {
-                match plugins.plan_op(plugin, &op.name, params.clone(), context.clone(), store.as_ref(), ctx)? {
+                match plugins.plan_op(plugin, &op.name, params.clone(), context.clone(), vault.as_ref(), ctx)? {
                     OpPlanned::Choose { choose: c } => params = c.answered(params, choose::ask(&c, out)?),
                     OpPlanned::Plan(planned) => break planned,
                 }

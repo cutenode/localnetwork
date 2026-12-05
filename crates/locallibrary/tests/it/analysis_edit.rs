@@ -21,7 +21,7 @@ use locallibrary::model::TrackFields;
 use locallibrary::progress::Ctx;
 use locallibrary::query::TrackSelector;
 use locallibrary::sound::{Plausible, TempoFinding, TempoRelation};
-use locallibrary::{Hash, backup, doctor, paths};
+use locallibrary::{Hash, doctor, paths, undo_copy};
 
 fn plan(root: &Path, edits: &[Edit]) -> locallibrary::Result<EditPlan> {
     edit::plan(&Device::open_export(root).unwrap(), edits, &EditOptions::default(), &Ctx::silent())
@@ -97,7 +97,7 @@ fn a_beat_grid_is_written_with_its_bpm_undone_and_replayed() {
     let journal = std::fs::read(root.join(paths::STATE_DIR).join("edits.json")).unwrap();
     assert_eq!(serde_json::from_slice::<serde_json::Value>(&journal).unwrap()["version"], 4);
 
-    backup::restore(&mut d, None, false).unwrap();
+    undo_copy::restore(&mut d, None, false).unwrap();
     assert_eq!(files(&root, &t), before);
     assert_eq!(track(&root, "Demo Track 1").bpm, t.bpm);
 
@@ -162,7 +162,7 @@ fn doctor_doubles_and_halves_grids_heard_at_double_or_half_tempo() {
     assert_eq!(track(&root, "Demo Track 2").bpm, tempo(&b));
     assert!((tempo(&a) - 2.0 * a.bpm).abs() < 0.02 && (tempo(&b) - b.bpm / 2.0).abs() < 0.02, "{} {}", a.bpm, b.bpm);
 
-    backup::restore(&mut Device::open_export(&root).unwrap(), None, false).unwrap();
+    undo_copy::restore(&mut Device::open_export(&root).unwrap(), None, false).unwrap();
     assert_eq!([files(&root, &a), files(&root, &b)], before);
     assert_eq!(track(&root, "Demo Track 1").bpm, a.bpm);
 
@@ -444,7 +444,7 @@ fn prop_any_grid_phrases_and_waveform_read_back_and_undo(tc: TestCase) {
         let staged = root.join(paths::STATE_DIR).join("waveforms").join(format!("{}.bands", Hash::of(&bytes)));
         assert_eq!(std::fs::read(staged).unwrap(), bytes);
     }
-    backup::restore(&mut d, None, false).unwrap();
+    undo_copy::restore(&mut d, None, false).unwrap();
     assert_eq!(files(&root, &t), before);
 }
 

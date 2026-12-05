@@ -31,9 +31,9 @@ pub struct Areas {
     pub details: Rect,
     /// The rows of the details panel's list of matches.
     pub matches: Rect,
-    pub crate_panel: Rect,
-    /// The rows of the crate.
-    pub crate_rows: Rect,
+    pub queue_panel: Rect,
+    /// The rows of the queue.
+    pub queue_rows: Rect,
     /// The actions menu, when open.
     pub menu: Rect,
     pub overview: Rect,
@@ -219,7 +219,7 @@ impl App {
                     }
                     self.point_at(f);
                     let clicked = self.click_row(f, m.row);
-                    if clicked.is_some() && f == Focus::Crate && self.crate_pick().is_none() {
+                    if clicked.is_some() && f == Focus::Queue && self.queue_pick().is_none() {
                         // The played picks' row opens and closes them at a click.
                         self.toggle_played();
                     } else if let Some(i) = clicked
@@ -292,7 +292,7 @@ impl App {
                 (self.areas.playlists, Focus::Playlists),
                 (self.areas.tracks, Focus::Tracks),
                 (self.areas.details, Focus::Details),
-                (self.areas.crate_panel, Focus::Crate),
+                (self.areas.queue_panel, Focus::Queue),
             ]
             .into_iter()
             .find(|(r, _)| r.contains(p))
@@ -331,7 +331,7 @@ impl App {
             (View::Library, Focus::Tracks) => (self.areas.tracks.y + 2, self.track_state.offset()),
             (View::Library, Focus::Playlists) => (self.areas.playlists.y + 1, self.playlist_state.offset()),
             (View::Library, Focus::Details) => (self.areas.matches.y, self.details_state.offset()),
-            (View::Library, Focus::Crate) => (self.areas.crate_rows.y, self.crate_state.offset()),
+            (View::Library, Focus::Queue) => (self.areas.queue_rows.y, self.queue_state.offset()),
             (View::Library, Focus::Drives) => (self.areas.drives.y + 1, self.source_offset),
             (View::Prepare, _) => (self.areas.prepare.y + 1, self.prepare.offset()),
             (View::Drives, Focus::Drives) => (self.areas.drive_list.y + 1, self.drive_rows.offset()),

@@ -9,12 +9,12 @@ use serde::{Deserialize, Serialize};
 use crate::op::{self, Operation, Planned, Touched};
 use crate::progress::Ctx;
 use crate::settings::transfer::{self, Action, Change, SettingsExport};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
-/// Everything set in the store, as `settings.import_file` takes it.
-pub fn settings_export(store: &Store) -> Result<SettingsExport> {
-    transfer::export(store)
+/// Everything set in the vault, as `settings.import_file` takes it.
+pub fn settings_export(vault: &Vault) -> Result<SettingsExport> {
+    transfer::export(vault)
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
@@ -38,13 +38,13 @@ pub struct ImportSettingsFilePlan {
 }
 
 /// What importing `req.file` would change. Applying it imports what the file held when planned,
-/// and is refused (`stale_plan`) if what it writes in the store changed since.
+/// and is refused (`stale_plan`) if what it writes in the vault changed since.
 pub fn settings_import_file_plan(
-    store: &Store,
+    vault: &Vault,
     req: &ImportSettingsFile,
 ) -> Result<Planned<ImportSettingsFilePlan, (SettingsExport, bool)>> {
     let doc = transfer::read(&req.file)?;
-    let merged = transfer::merge(store, &doc, req.replace)?;
+    let merged = transfer::merge(vault, &doc, req.replace)?;
     let count = |a: Action| merged.changes.iter().filter(|c| c.action == a).count();
     let (added, replaced, kept) = (count(Action::Add), count(Action::Replace), count(Action::Keep));
     let mut line = format!("import settings from {}: {added} to add", req.file.display());
@@ -64,31 +64,31 @@ pub fn settings_import_file_plan(
         planned = planned
             .warnings([format!("{kept} value(s) differ here and stay as they are (replacing takes the file's)")]);
     }
-    Ok(planned.touches(Touched::path(store.root(), true, probes)))
+    Ok(planned.touches(Touched::path(vault.root(), true, probes)))
 }
 
 impl Operation for ImportSettingsFilePlan {
     /// The file as it was read, and `replace`.
     type Request = (SettingsExport, bool);
-    /// Everything set in the store then.
+    /// Everything set in the vault then.
     type Report = SettingsExport;
 
     fn apply(
         planned: &Planned<Self, (SettingsExport, bool)>,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         _: &Ctx<'_>,
     ) -> Result<SettingsExport> {
-        let store = store.ok_or_else(|| Error::invalid("importing settings needs the store"))?;
+        let vault = vault.ok_or_else(|| Error::invalid("importing settings needs the vault"))?;
         let (doc, replace) = planned.request();
-        let _lock = store.lock()?;
-        // What's in the store is as it was planned (the plan is checked first), so this is the
+        let _lock = vault.lock()?;
+        // What's in the vault is as it was planned (the plan is checked first), so this is the
         // plan's merge again.
-        transfer::merge(store, doc, *replace)?.write(store)?;
-        transfer::export(store)
+        transfer::merge(vault, doc, *replace)?.write(vault)?;
+        transfer::export(vault)
     }
 }
 
 /// Import a settings file, planned and applied in one go (see [`settings_import_file_plan`]).
-pub fn settings_import_file(store: &Store, req: &ImportSettingsFile) -> Result<SettingsExport> {
-    settings_import_file_plan(store, req)?.apply(Some(store), &Ctx::silent())
+pub fn settings_import_file(vault: &Vault, req: &ImportSettingsFile) -> Result<SettingsExport> {
+    settings_import_file_plan(vault, req)?.apply(Some(vault), &Ctx::silent())
 }

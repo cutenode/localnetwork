@@ -74,7 +74,7 @@ fn the_collection_on_this_computer_is_the_one_counted() {
 
     std::fs::remove_dir_all(&drive).unwrap();
     let err = read(&ProfileRequest { no_collection: true, ..Default::default() }).unwrap_err();
-    assert_eq!(err.reason(), Some(Reason::NoStore), "{err}");
+    assert_eq!(err.reason(), Some(Reason::NoVault), "{err}");
     unsafe { std::env::remove_var(loclib_rekordbox_db::masterdb::PATH_ENV) };
 }
 

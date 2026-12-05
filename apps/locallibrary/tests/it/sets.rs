@@ -25,7 +25,7 @@ fn sessions_a_drive_came_back_with_become_a_set() {
     let main = env.club("Main");
     play(&main, "HISTORY 001", &[1, 2, 3, 4, 5, 6]);
     // The first pull keeps the session it found.
-    let out = env.ok(&["pull", path(&main), "--library", "Club", "--new-library"]);
+    let out = env.ok(&["pull", path(&main), "--export", "Club", "--new-export"]);
     assert!(out.contains("1 new session: `locallibrary sets suggest` says if it looks like a set"), "{out}");
     // Back from a set: `watch` saves the drive as it's plugged in.
     play(&main, "HISTORY 002", &[9, 10, 1, 2, 12, 7]);
@@ -45,7 +45,7 @@ fn sessions_a_drive_came_back_with_become_a_set() {
     let line = out.lines().find(|l| l.contains("HISTORY 002")).unwrap_or_else(|| panic!("{out}"));
     assert!(line.trim_start().starts_with(&newest[..8]), "{line}");
     assert!(
-        line.contains(&format!("on {today}")) && line.contains("6 tracks") && line.contains("in the store"),
+        line.contains(&format!("on {today}")) && line.contains("6 tracks") && line.contains("in the vault"),
         "{line}"
     );
     let line = out.lines().find(|l| l.contains("HISTORY 001")).unwrap();
@@ -180,14 +180,14 @@ fn sessions_a_drive_came_back_with_become_a_set() {
     assert_eq!(env.json(&["sets", "suggest"])["candidates"].as_array().unwrap().len(), 2);
 }
 
-/// Under a drive's heading, its sessions don't name the drive again; those only the store has
+/// Under a drive's heading, its sessions don't name the drive again; those only the vault has
 /// do. A count of one is singular.
 #[test]
 fn listings_name_the_drive_once_and_count_one_as_one() {
     let env = Env::new();
     let main = env.club("Main");
     play(&main, "HISTORY 001", &[1, 2, 3]);
-    env.ok(&["pull", path(&main), "--library", "Club", "--new-library"]);
+    env.ok(&["pull", path(&main), "--export", "Club", "--new-export"]);
     // rekordbox imports the drive's history, taking it off; then a player logs a track check.
     let lib = locallibrary::pdb::read_library(&main.join(PDB)).unwrap();
     let mut ed = PdbEditor::from_file(main.join(PDB)).unwrap();
@@ -196,7 +196,7 @@ fn listings_name_the_drive_once_and_count_one_as_one() {
     play(&main, "HISTORY 002", &[4]);
 
     let out = env.ok(&["plays", "lists", path(&main), "--all"]);
-    let (on_drive, stored) = out.split_once("Only in the store").unwrap_or_else(|| panic!("{out}"));
+    let (on_drive, stored) = out.split_once("Only in the vault").unwrap_or_else(|| panic!("{out}"));
     let line =
         |text: &str, name: &str| text.lines().find(|l| l.contains(name)).unwrap_or_else(|| panic!("{out}")).to_owned();
     let check = line(on_drive, "HISTORY 002");

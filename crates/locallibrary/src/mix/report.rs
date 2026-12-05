@@ -1,7 +1,7 @@
 //! A mix's report for people: the interactive HTML page (the mix's waveform with each track's
 //! lane, tempo, keys, and every track's own waveform, cues and phrases, playing the mix in sync
 //! when its audio can be found), what each play adds to it from the drive, and the reports kept
-//! in the store's `reports` folder.
+//! in the vault's `reports` folder.
 
 use std::borrow::Cow;
 use std::path::{Component, Path, PathBuf, Prefix};
@@ -22,7 +22,7 @@ use crate::device::Device;
 use crate::error::IoContext;
 use crate::model::{Library, Track};
 use crate::profile::ProfilePrefs;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, fsutil};
 
 const TEMPLATE: &str = include_str!("report.html");
@@ -31,12 +31,12 @@ const TEMPLATE: &str = include_str!("report.html");
 /// character can take four.
 const SLUG_BYTES: usize = 60;
 
-/// The name of the store's folder of reports.
+/// The name of the vault's folder of reports.
 pub(crate) const REPORTS_DIR: &str = "reports";
 
-/// The store's folder of reports.
-pub fn reports_dir(store_root: &Path) -> PathBuf {
-    store_root.join(REPORTS_DIR)
+/// The vault's folder of reports.
+pub fn reports_dir(vault_root: &Path) -> PathBuf {
+    vault_root.join(REPORTS_DIR)
 }
 
 /// A report's id, which names its files: the title's slug and a hash of the recording's path.
@@ -47,9 +47,9 @@ pub fn id(r: &MixReport) -> String {
     format!("{}_{}", slug(&r.mix.title), &hash[..8])
 }
 
-/// Where the store keeps `r`'s file `ext` (`html`, `json`, `mix.json`).
-pub fn report_file(store: &Store, r: &MixReport, ext: &str) -> PathBuf {
-    reports_dir(store.root()).join(format!("{}.{ext}", id(r)))
+/// Where the vault keeps `r`'s file `ext` (`html`, `json`, `mix.json`).
+pub fn report_file(vault: &Vault, r: &MixReport, ext: &str) -> PathBuf {
+    reports_dir(vault.root()).join(format!("{}.{ext}", id(r)))
 }
 
 /// A file name for a title: lowercase letters and digits, words joined by `-`, in at most 60
@@ -327,7 +327,7 @@ pub fn relative_url(page: &Path, target: &Path) -> String {
 ///
 /// A page holds only what it shows: no drive name or library counts, no comments or ratings, a
 /// cover only when one was given or the recording embeds one, and the tracks `prefs` hides from the DJ's profile
-/// as "ID - ID". The store's own pages, opened on this computer, link the audio relative to the
+/// as "ID - ID". The vault's own pages, opened on this computer, link the audio relative to the
 /// page. A `shared` page (`mix --html`, written to be moved or shared) holds no file paths at
 /// all: it links the audio by its file name alone, so it plays once the recording is next to it.
 pub fn page(
@@ -472,7 +472,7 @@ fn tokens_css() -> String {
     )
 }
 
-/// A report kept in the store's `reports` folder.
+/// A report kept in the vault's `reports` folder.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SavedReport {
     /// Names it in `mix.reports.get` and `mix.reports.html`: its files' name, the title's slug
@@ -505,9 +505,9 @@ fn json(r: &MixReport) -> Result<Vec<u8>> {
     serde_json::to_vec_pretty(r).map_err(|e| Error::invalid(e.to_string()))
 }
 
-/// Keep `r` in the store's reports folder (`<id>.json`). Returns its id.
-pub fn save(store: &Store, r: &MixReport) -> Result<String> {
-    fsutil::write_atomic(&report_file(store, r, "json"), &json(r)?)?;
+/// Keep `r` in the vault's reports folder (`<id>.json`). Returns its id.
+pub fn save(vault: &Vault, r: &MixReport) -> Result<String> {
+    fsutil::write_atomic(&report_file(vault, r, "json"), &json(r)?)?;
     Ok(id(r))
 }
 
@@ -519,7 +519,7 @@ fn unsaved_reports() -> MutexGuard<'static, Vec<(PathBuf, String, Vec<u8>)>> {
     UNSAVED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A report [`load`] finds in its store, without its being kept there, until this is dropped.
+/// A report [`load`] finds in its vault, without its being kept there, until this is dropped.
 pub struct Unsaved {
     root: PathBuf,
     pub id: String,
@@ -532,15 +532,15 @@ impl Drop for Unsaved {
 }
 
 /// `r` as [`load`] would read it once [`save`]d, for a dry run.
-pub fn unsaved(store: &Store, r: &MixReport) -> Result<Unsaved> {
-    let (root, id, json) = (store.root().to_path_buf(), id(r), json(r)?);
+pub fn unsaved(vault: &Vault, r: &MixReport) -> Result<Unsaved> {
+    let (root, id, json) = (vault.root().to_path_buf(), id(r), json(r)?);
     unsaved_reports().push((root.clone(), id.clone(), json));
     Ok(Unsaved { root, id })
 }
 
-/// The reports in the store's reports folder, newest first.
-pub fn list(store_root: &Path) -> Result<Vec<SavedReport>> {
-    let dir = reports_dir(store_root);
+/// The reports in the vault's reports folder, newest first.
+pub fn list(vault_root: &Path) -> Result<Vec<SavedReport>> {
+    let dir = reports_dir(vault_root);
     let entries = match std::fs::read_dir(&dir) {
         Ok(e) => e,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -558,7 +558,7 @@ pub fn list(store_root: &Path) -> Result<Vec<SavedReport>> {
     Ok(out)
 }
 
-/// What the store's reports folder has for `id`, if anything.
+/// What the vault's reports folder has for `id`, if anything.
 fn describe(dir: &Path, id: &str) -> Option<SavedReport> {
     let at = |ext: &str| Some(dir.join(format!("{id}.{ext}"))).filter(|p| p.is_file());
     let (report, html, export) = (at("json"), at("html"), at("mix.json"));
@@ -596,17 +596,17 @@ fn describe(dir: &Path, id: &str) -> Option<SavedReport> {
 }
 
 /// The report kept as `id`.
-pub fn load(store_root: &Path, id: &str) -> Result<MixReport> {
+pub fn load(vault_root: &Path, id: &str) -> Result<MixReport> {
     // Only what ids are made of: nothing that leads out of the folder (`..`, `/`, `C:`).
     if id.is_empty() || !id.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_') {
         return Err(Error::invalid(format!("{id:?} isn't a report's id")));
     }
-    let path = reports_dir(store_root).join(format!("{id}.json"));
-    let is = |(root, unsaved, _): &&(PathBuf, String, Vec<u8>)| root == store_root && unsaved == id;
+    let path = reports_dir(vault_root).join(format!("{id}.json"));
+    let is = |(root, unsaved, _): &&(PathBuf, String, Vec<u8>)| root == vault_root && unsaved == id;
     if let Some((_, _, json)) = unsaved_reports().iter().find(is) {
         return serde_json::from_slice(json).map_err(|e| Error::invalid(e.to_string()));
     }
-    fsutil::read_json_opt(&path)?.ok_or_else(|| Error::NotFound(format!("report {id:?} in the store")))
+    fsutil::read_json_opt(&path)?.ok_or_else(|| Error::NotFound(format!("report {id:?} in the vault")))
 }
 
 #[cfg(test)]

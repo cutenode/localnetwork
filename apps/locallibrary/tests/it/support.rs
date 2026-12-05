@@ -1,4 +1,4 @@
-//! What the modules share: the drives they run against, a store and a folder of drives of a test's
+//! What the modules share: the drives they run against, a vault and a folder of drives of a test's
 //! own, and running `locallibrary` in them.
 
 use std::io::{BufRead, BufReader, Lines, Write};
@@ -131,13 +131,13 @@ pub struct Run {
     pub code: i32,
 }
 
-/// A store, and a folder of drives that is the only place drives are looked for, in a temporary
+/// A vault, and a folder of drives that is the only place drives are looked for, in a temporary
 /// folder of the test's own.
 pub struct Env {
     _dir: tempfile::TempDir,
     /// The folder the commands look for drives in.
     pub volumes: PathBuf,
-    pub store: PathBuf,
+    pub vault: PathBuf,
     ascii: bool,
     /// The commands get a home folder of their own ([`Env::home`]).
     own_home: bool,
@@ -157,7 +157,7 @@ impl Env {
         Env {
             _dir: dir,
             volumes,
-            store: root.join("store"),
+            vault: root.join("vault"),
             ascii: false,
             own_home: false,
             plugins: Vec::new(),
@@ -165,8 +165,8 @@ impl Env {
         }
     }
 
-    /// Drives (A, [`dj_drive`] adopted and pulled into the library A; Club, [`club_drive`], not
-    /// adopted; Blank, [`blank_drive`]) and a store, made once and written out for each test case
+    /// Drives (A, [`dj_drive`] adopted and pulled into the export A; Club, [`club_drive`], not
+    /// adopted; Blank, [`blank_drive`]) and a vault, made once and written out for each test case
     /// of a property test; and a home folder of the commands' own with a cover image in it
     /// (`cover.png`) and a file `settings export` wrote (`settings.json`), so nothing of the
     /// person running the tests (rekordbox's settings and collection) is read.
@@ -228,7 +228,7 @@ impl Env {
         blank_drive(&self.volumes, name)
     }
 
-    /// [`Env::drive`], adopted as `name` and pulled into the store as the library `name`.
+    /// [`Env::drive`], adopted as `name` and pulled into the vault as the library `name`.
     pub fn pulled(&self, name: &str) -> PathBuf {
         let root = self.drive(name);
         self.ok(&["--yes", "drive", "adopt", path(&root), "--name", name]);
@@ -261,7 +261,7 @@ impl Env {
     }
 
     pub fn command(&self) -> Command {
-        let mut c = crate::locallibrary(&self.store, &[&self.volumes]);
+        let mut c = crate::locallibrary(&self.vault, &[&self.volumes]);
         if let Some(url) = &self.directory {
             c.env("LOCALLIBRARY_HAPPYVIEW_URL", url).env("LOCALLIBRARY_WEBSITE_URL", url);
         }
@@ -349,10 +349,10 @@ impl Env {
         out
     }
 
-    /// The bytes of every file on the drives and in the store, by path.
+    /// The bytes of every file on the drives and in the vault, by path.
     pub fn files(&self) -> Vec<(PathBuf, Vec<u8>)> {
         let mut out = Env::files_in(&self.volumes);
-        out.extend(Env::files_in(&self.store));
+        out.extend(Env::files_in(&self.vault));
         out
     }
 }
@@ -559,12 +559,12 @@ pub mod account {
     }
 
     /// Sign `DID` (@dj.example.com) in at `pds` with [`test_key`], asking for `scopes` and given
-    /// them as a server gives them ([`crate::mock_pds::allowed`]), with the store at `store`, in
+    /// them as a server gives them ([`crate::mock_pds::allowed`]), with the vault at `vault`, in
     /// place of whoever was (signing in over an account kept in the keychain would remove its
     /// keychain entry). `info` replaces what the account's details say (when to
     /// sign in again, the client, where the session is kept).
-    pub fn sign_in(store: &Path, pds: &str, scopes: &[&str], info: Value) {
-        crate::session::sign_in_dj(store, pds, scopes, &crate::mock_pds::allowed(scopes), test_key(), info);
+    pub fn sign_in(vault: &Path, pds: &str, scopes: &[&str], info: Value) {
+        crate::session::sign_in_dj(vault, pds, scopes, &crate::mock_pds::allowed(scopes), test_key(), info);
     }
 
     /// The feature flags `account flags` lists: the files in the repository's `flags/catalog/`,

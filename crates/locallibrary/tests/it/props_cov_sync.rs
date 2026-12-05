@@ -1,7 +1,7 @@
-//! Syncs, pulls and pushes that can't do what they must: a drive or store folder that can't be
-//! written, a state file or store list that doesn't parse, a store file a folder stands in for, a
+//! Syncs, pulls and pushes that can't do what they must: a drive or vault folder that can't be
+//! written, a state file or vault list that doesn't parse, a vault file a folder stands in for, a
 //! target folder that leads off the drive, a file that can't be read or removed, a snapshot whose
-//! files have no hash. Each stops with the error that says so, the target's library as it was
+//! files have no hash. Each stops with the error that says so, the target's export as it was
 //! unless the error came after the new one went in. Unix only: read-only folders and links stand
 //! in for what can't be written or leads off the drive.
 #![cfg(unix)]
@@ -17,8 +17,8 @@ use hegel::generators as gs;
 use locallibrary::device::Device;
 use locallibrary::paths::{self, FileClass};
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions, PushOptions, Source, SyncOptions};
+use locallibrary::vault::Vault;
 
 fn set_mode(p: &Path, mode: u32) {
     fs::set_permissions(p, fs::Permissions::from_mode(mode)).unwrap();
@@ -63,7 +63,7 @@ enum Unwritable {
 }
 
 /// A sync, to one drive or several, whose source or target can't be written or whose state
-/// doesn't parse is refused with the error that says so, and the target's library stays as it
+/// doesn't parse is refused with the error that says so, and the target's export stays as it
 /// was.
 #[hegel::test(test_cases = 2)]
 fn prop_a_sync_that_cant_write_a_drives_state_leaves_the_target_as_it_was(tc: TestCase) {
@@ -116,7 +116,7 @@ fn prop_a_sync_that_cant_write_a_drives_state_leaves_the_target_as_it_was(tc: Te
                 let e = got.expect_err(&format!("{case:?} (many {many}, verify {verify})"));
                 let want = if matches!(case, SourceState) { "parse" } else { "io" };
                 assert_eq!(e.code(), want, "{case:?} (many {many}, verify {verify}): {e}");
-                assert_eq!(common::library_files(&b), before, "{case:?}: the target's library is as it was");
+                assert_eq!(common::library_files(&b), before, "{case:?}: the target's export is as it was");
             }
         }
     }
@@ -132,19 +132,19 @@ enum PullBlock {
     /// The drive isn't adopted and its state folder can't be written.
     DriveUnadopted,
     /// The drive is adopted and its state folder can't be written: its hashes can't be saved, or
-    /// (pulled before, and up to date) its link to the library.
+    /// (pulled before, and up to date) its link to the export.
     DriveAdopted { again: bool },
-    /// The store's drive registry is held by a folder: the drive can't be recorded there.
+    /// The vault's drive registry is held by a folder: the drive can't be recorded there.
     Registry { again: bool },
-    /// The library head's snapshot file doesn't parse.
+    /// The export head's snapshot file doesn't parse.
     Head,
-    /// The store's list of libraries doesn't parse: the pull names a library, the drive is linked
+    /// The vault's list of exports doesn't parse: the pull names a library, the drive is linked
     /// to one, or neither.
-    Libraries { by: Lib },
-    /// The store's root can't be written (its objects and snapshots can): no library can be made
-    /// (named, linked to one this store lacks, or neither), nor a head set.
-    StoreRoot { into: Lib },
-    /// The store's snapshots folder can't be written.
+    Exports { by: Lib },
+    /// The vault's root can't be written (its objects and snapshots can): no library can be made
+    /// (named, linked to one this vault lacks, or neither), nor a head set.
+    VaultRoot { into: Lib },
+    /// The vault's snapshots folder can't be written.
     Snapshots,
 }
 
@@ -156,10 +156,10 @@ enum Lib {
     Existing,
 }
 
-/// A pull that can't lock or record the drive, or can't read or write what the store needs, is
-/// refused with the error that says so; the store's head stays where it was.
+/// A pull that can't lock or record the drive, or can't read or write what the vault needs, is
+/// refused with the error that says so; the vault's head stays where it was.
 #[hegel::test(test_cases = 2)]
-fn prop_a_pull_that_cant_write_the_drive_or_the_store_is_refused(tc: TestCase) {
+fn prop_a_pull_that_cant_write_the_drive_or_the_vault_is_refused(tc: TestCase) {
     use PullBlock::*;
     let message = tc.draw(gs::sampled_from(vec![None, Some("pulled".to_string())]));
     let cases = [
@@ -171,22 +171,22 @@ fn prop_a_pull_that_cant_write_the_drive_or_the_store_is_refused(tc: TestCase) {
         Registry { again: false },
         Registry { again: true },
         Head,
-        Libraries { by: Lib::Named },
-        Libraries { by: Lib::Linked },
-        Libraries { by: Lib::Unlinked },
-        StoreRoot { into: Lib::Named },
-        StoreRoot { into: Lib::Linked },
-        StoreRoot { into: Lib::Unlinked },
-        StoreRoot { into: Lib::Existing },
+        Exports { by: Lib::Named },
+        Exports { by: Lib::Linked },
+        Exports { by: Lib::Unlinked },
+        VaultRoot { into: Lib::Named },
+        VaultRoot { into: Lib::Linked },
+        VaultRoot { into: Lib::Unlinked },
+        VaultRoot { into: Lib::Existing },
         Snapshots,
     ];
     for case in cases {
         let dir = tempfile::tempdir().unwrap();
-        let store_root = dir.path().join("store");
-        let store = Store::open_or_init(&store_root).unwrap();
-        drop(store.lock().unwrap());
+        let vault_root = dir.path().join("vault");
+        let vault = Vault::open_or_init(&vault_root).unwrap();
+        drop(vault.lock().unwrap());
         let root = common::bigger_drive(dir.path(), "A");
-        let pull = |opts: &PullOptions| sync::pull(&store, &mut Device::open(&root).unwrap(), opts, &Ctx::silent());
+        let pull = |opts: &PullOptions| sync::pull(&vault, &mut Device::open(&root).unwrap(), opts, &Ctx::silent());
         let mut opts = PullOptions { message: message.clone(), ..Default::default() };
         let mut frozen = Vec::new();
         match case {
@@ -204,30 +204,30 @@ fn prop_a_pull_that_cant_write_the_drive_or_the_store_is_refused(tc: TestCase) {
                 if again {
                     pull(&opts).unwrap();
                 }
-                fs::remove_file(store_root.join("drives.lock")).ok();
-                fs::create_dir_all(store_root.join("drives.lock/held")).unwrap();
+                fs::remove_file(vault_root.join("drives.lock")).ok();
+                fs::create_dir_all(vault_root.join("drives.lock/held")).unwrap();
             }
             Head => {
                 pull(&opts).unwrap();
-                for e in fs::read_dir(store_root.join("snapshots")).unwrap() {
+                for e in fs::read_dir(vault_root.join("snapshots")).unwrap() {
                     fs::write(e.unwrap().path(), b"{").unwrap();
                 }
             }
-            Libraries { by } => {
+            Exports { by } => {
                 pull(&opts).unwrap();
-                fs::write(store_root.join("libraries.json"), b"{").unwrap();
+                fs::write(vault_root.join("exports.json"), b"{").unwrap();
                 match by {
-                    Lib::Named => opts.library = Some("Elsewhere".into()),
+                    Lib::Named => opts.export = Some("Elsewhere".into()),
                     Lib::Unlinked => fs::remove_dir_all(root.join(paths::STATE_DIR)).unwrap(),
                     _ => {}
                 }
             }
-            StoreRoot { into } => {
+            VaultRoot { into } => {
                 match into {
-                    Lib::Named => opts.library = Some("New".into()),
+                    Lib::Named => opts.export = Some("New".into()),
                     Lib::Linked => {
-                        // Linked to a library of another store.
-                        let other = Store::open_or_init(dir.path().join("other")).unwrap();
+                        // Linked to a library of another vault.
+                        let other = Vault::open_or_init(dir.path().join("other")).unwrap();
                         sync::pull(&other, &mut Device::open(&root).unwrap(), &opts, &Ctx::silent()).unwrap();
                     }
                     Lib::Unlinked => {}
@@ -236,17 +236,17 @@ fn prop_a_pull_that_cant_write_the_drive_or_the_store_is_refused(tc: TestCase) {
                         common::export_new_track(&root, "Later", "Track");
                     }
                 }
-                fs::create_dir_all(store_root.join("objects/tmp")).unwrap();
-                fs::create_dir_all(store_root.join("snapshots")).unwrap();
-                frozen.push(store_root.clone());
+                fs::create_dir_all(vault_root.join("objects/tmp")).unwrap();
+                fs::create_dir_all(vault_root.join("snapshots")).unwrap();
+                frozen.push(vault_root.clone());
             }
             Snapshots => {
                 pull(&opts).unwrap();
                 common::export_new_track(&root, "Later", "Track");
-                frozen.push(store_root.join("snapshots"));
+                frozen.push(vault_root.join("snapshots"));
             }
         }
-        let heads = || store.libraries().ok().map(|l| l.iter().filter_map(|l| l.head).collect::<Vec<_>>());
+        let heads = || vault.exports().ok().map(|l| l.iter().filter_map(|l| l.head).collect::<Vec<_>>());
         let before = heads();
         for f in &frozen {
             set_mode(f, 0o555);
@@ -257,13 +257,13 @@ fn prop_a_pull_that_cant_write_the_drive_or_the_store_is_refused(tc: TestCase) {
             fs::create_dir_all(root.join(paths::STATE_DIR)).unwrap();
             fs::write(root.join(paths::STATE_DIR).join("state.json"), b"[").unwrap();
         }
-        let got = sync::pull(&store, &mut d, &opts, &Ctx::silent());
+        let got = sync::pull(&vault, &mut d, &opts, &Ctx::silent());
         for f in &frozen {
             set_mode(f, 0o755);
         }
         let e = got.expect_err(&format!("{case:?}"));
         let want = match case {
-            DriveState | Head | Libraries { .. } => "parse",
+            DriveState | Head | Exports { .. } => "parse",
             _ => "io",
         };
         assert_eq!(e.code(), want, "{case:?}: {e}");
@@ -276,20 +276,20 @@ fn prop_a_pull_that_cant_write_the_drive_or_the_store_is_refused(tc: TestCase) {
 /// What stands in a push's way.
 #[derive(Debug, Clone, Copy)]
 enum PushBlock {
-    /// The store's list of libraries doesn't parse: the snapshot to push can't be found, by the
-    /// library named, the drive's own, or the store's only one; nor told saved or not.
-    Libraries { by: Lib },
-    /// A folder holds the store's lock file.
-    StoreLock,
+    /// The vault's list of exports doesn't parse: the snapshot to push can't be found, by the
+    /// library named, the drive's own, or the vault's only one; nor told saved or not.
+    Exports { by: Lib },
+    /// A folder holds the vault's lock file.
+    VaultLock,
     /// The drive's root can't be written.
     DriveRoot,
     /// The drive changed since the plan the user confirmed.
     Stale,
-    /// A folder holds the store's drive registry's lock: the drive can't be recorded there.
+    /// A folder holds the vault's drive registry's lock: the drive can't be recorded there.
     Registry,
 }
 
-/// A push that can't find its snapshot, lock the store or the drive, record the drive, or
+/// A push that can't find its snapshot, lock the vault or the drive, record the drive, or
 /// whose plan is stale is refused with the error that says so; refused before writing, the drive
 /// holds what it held.
 #[hegel::test(test_cases = 2)]
@@ -297,60 +297,60 @@ fn prop_a_push_that_cant_read_or_lock_what_it_needs_is_refused(tc: TestCase) {
     use PushBlock::*;
     let force = tc.draw(gs::booleans());
     let cases = [
-        Libraries { by: Lib::Named },
-        Libraries { by: Lib::Linked },
-        Libraries { by: Lib::Unlinked },
-        Libraries { by: Lib::Existing },
-        StoreLock,
+        Exports { by: Lib::Named },
+        Exports { by: Lib::Linked },
+        Exports { by: Lib::Unlinked },
+        Exports { by: Lib::Existing },
+        VaultLock,
         DriveRoot,
         Stale,
         Registry,
     ];
     for case in cases {
         let dir = tempfile::tempdir().unwrap();
-        let store_root = dir.path().join("store");
-        let store = Store::open_or_init(&store_root).unwrap();
+        let vault_root = dir.path().join("vault");
+        let vault = Vault::open_or_init(&vault_root).unwrap();
         let a = common::demo_drive(dir.path(), "A");
         let pulled =
-            sync::pull(&store, &mut Device::open(&a).unwrap(), &PullOptions::default(), &Ctx::silent()).unwrap();
-        let snap = store.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
+            sync::pull(&vault, &mut Device::open(&a).unwrap(), &PullOptions::default(), &Ctx::silent()).unwrap();
+        let snap = vault.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
         let b = match case {
-            Libraries { by: Lib::Linked } => a.clone(),
-            Libraries { by: Lib::Existing } => common::bigger_drive(dir.path(), "B"),
+            Exports { by: Lib::Linked } => a.clone(),
+            Exports { by: Lib::Existing } => common::bigger_drive(dir.path(), "B"),
             _ => common::blank(dir.path(), "B"),
         };
         let mut d = Device::open(&b).unwrap();
         let opts = PushOptions {
             force,
-            library: matches!(case, Libraries { by: Lib::Named }).then(|| pulled.library.clone()),
+            export: matches!(case, Exports { by: Lib::Named }).then(|| pulled.export.clone()),
             ..Default::default()
         };
         let before = common::library_files(&b);
         let mut frozen = Vec::new();
         let got = match case {
-            Libraries { by } => {
-                fs::write(store_root.join("libraries.json"), b"{").unwrap();
+            Exports { by } => {
+                fs::write(vault_root.join("exports.json"), b"{").unwrap();
                 match by {
-                    Lib::Existing => sync::plan_push(&store, &snap, &d, &PushOptions::default(), &Ctx::silent()),
-                    _ => sync::resolve_push_snapshot(&store, &d, &opts).map(|_| unreachable!()),
+                    Lib::Existing => sync::plan_push(&vault, &snap, &d, &PushOptions::default(), &Ctx::silent()),
+                    _ => sync::resolve_push_snapshot(&vault, &d, &opts).map(|_| unreachable!()),
                 }
             }
-            StoreLock | Registry => {
-                let held = store_root.join(if matches!(case, StoreLock) { "lock" } else { "drives.lock" });
+            VaultLock | Registry => {
+                let held = vault_root.join(if matches!(case, VaultLock) { "lock" } else { "drives.lock" });
                 fs::remove_file(&held).ok();
                 fs::create_dir_all(held.join("held")).unwrap();
-                sync::push(&store, &snap, &mut d, &opts, &Ctx::silent()).map(|_| unreachable!())
+                sync::push(&vault, &snap, &mut d, &opts, &Ctx::silent()).map(|_| unreachable!())
             }
             DriveRoot => {
                 frozen.push(b.clone());
                 set_mode(&b, 0o555);
-                sync::push(&store, &snap, &mut d, &opts, &Ctx::silent()).map(|_| unreachable!())
+                sync::push(&vault, &snap, &mut d, &opts, &Ctx::silent()).map(|_| unreachable!())
             }
             Stale => {
-                let plan = sync::plan_push(&store, &snap, &d, &opts, &Ctx::silent()).unwrap();
+                let plan = sync::plan_push(&vault, &snap, &d, &opts, &Ctx::silent()).unwrap();
                 fs::create_dir_all(b.join("Contents")).unwrap();
                 fs::write(b.join("Contents/Late.mp3"), b"late").unwrap();
-                sync::push_as_planned(&store, &snap, &mut d, &opts, &plan, &Ctx::silent()).map(|_| unreachable!())
+                sync::push_as_planned(&vault, &snap, &mut d, &opts, &plan, &Ctx::silent()).map(|_| unreachable!())
             }
         };
         for f in &frozen {
@@ -358,7 +358,7 @@ fn prop_a_push_that_cant_read_or_lock_what_it_needs_is_refused(tc: TestCase) {
         }
         let e = got.expect_err(&format!("{case:?}"));
         let want = match case {
-            Libraries { .. } => "parse",
+            Exports { .. } => "parse",
             Stale => "stale_plan",
             _ => "io",
         };
@@ -371,24 +371,24 @@ fn prop_a_push_that_cant_read_or_lock_what_it_needs_is_refused(tc: TestCase) {
     }
 }
 
-/// A snapshot whose file has no hash can't say where in the store its content is: pushing it is
+/// A snapshot whose file has no hash can't say where in the vault its content is: pushing it is
 /// refused naming the file, whether the file is copied (audio or a database) or compared with the
 /// target's copy of it, written moments ago (a database, never taken by size and time, must be
 /// hashed to be compared).
 #[hegel::test(test_cases = 3)]
 fn prop_a_snapshot_file_with_no_hash_stops_the_push_naming_it(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let a = common::demo_drive(dir.path(), "A");
-    let pulled = sync::pull(&store, &mut Device::open(&a).unwrap(), &PullOptions::default(), &Ctx::silent()).unwrap();
-    let snap = store.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
+    let pulled = sync::pull(&vault, &mut Device::open(&a).unwrap(), &PullOptions::default(), &Ctx::silent()).unwrap();
+    let snap = vault.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
     for (n, class) in [FileClass::Audio, FileClass::Database].into_iter().enumerate() {
         for compared in [false, true] {
             let b = common::blank(dir.path(), &format!("B{n}{compared}"));
             let mut d = Device::open(&b).unwrap();
             if compared {
                 // The target got the snapshot moments ago: its files' times say nothing of them.
-                sync::push(&store, &snap, &mut d, &PushOptions::default(), &Ctx::silent()).unwrap();
+                sync::push(&vault, &snap, &mut d, &PushOptions::default(), &Ctx::silent()).unwrap();
             }
             let of_class: Vec<usize> = (0..snap.files.len()).filter(|i| snap.files[*i].class == class).collect();
             let which = tc.draw(gs::sampled_from(of_class));
@@ -396,7 +396,7 @@ fn prop_a_snapshot_file_with_no_hash_stops_the_push_naming_it(tc: TestCase) {
             unhashed.files[which].hash = None;
             let path = unhashed.files[which].path.clone();
             let before = common::library_files(&b);
-            let e = sync::push(&store, &unhashed, &mut d, &PushOptions::default(), &Ctx::silent())
+            let e = sync::push(&vault, &unhashed, &mut d, &PushOptions::default(), &Ctx::silent())
                 .expect_err(&format!("{path} (compared {compared})"));
             assert_eq!(e.code(), "invalid", "{e}");
             // A database is never taken as it is by size and time: compared, it must be hashed.
@@ -639,28 +639,28 @@ fn prop_a_target_whose_free_space_cant_be_told_fits(tc: TestCase) {
     assert!(!plan.warnings.iter().any(|w| w.contains("free")), "{:?}", plan.warnings);
 }
 
-/// A drive that was never adopted has nothing to record in the store's registry: registering it
+/// A drive that was never adopted has nothing to record in the vault's registry: registering it
 /// leaves the registry as it was.
 #[hegel::test(test_cases = 3)]
 fn prop_a_drive_never_adopted_isnt_registered(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let d = Device::open(common::blank(dir.path(), "A")).unwrap();
     let fp = tc.draw(gs::booleans()).then(|| locallibrary::hash::Hash::of(b"a state"));
-    sync::register_drive(&store, &d, fp).unwrap();
-    assert!(store.drives().unwrap().is_empty());
+    sync::register_drive(&vault, &d, fp).unwrap();
+    assert!(vault.drives().unwrap().is_empty());
 }
 
-/// A file of the target's own state that a whole new library makes stale (its pack record and
+/// A file of the target's own state that a whole new export makes stale (its pack record and
 /// transcodes, its collection export record, its recorded edits) is forgotten once the library is
-/// in; when a folder stands where the file goes, the sync or push says so, the new library in.
+/// in; when a folder stands where the file goes, the sync or push says so, the new export in.
 #[hegel::test(test_cases = 2)]
 fn prop_a_folder_where_a_stale_state_file_goes_stops_the_copy_once_the_library_is_in(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let a = common::demo_drive(dir.path(), "A");
-    let pulled = sync::pull(&store, &mut Device::open(&a).unwrap(), &PullOptions::default(), &Ctx::silent()).unwrap();
-    let snap = store.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
+    let pulled = sync::pull(&vault, &mut Device::open(&a).unwrap(), &PullOptions::default(), &Ctx::silent()).unwrap();
+    let snap = vault.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
     let verify = tc.draw(gs::booleans());
     for (n, file) in ["pack.json", "transcodes.json", "collection.json", "edits.json"].into_iter().enumerate() {
         for push in [false, true] {
@@ -669,7 +669,7 @@ fn prop_a_folder_where_a_stale_state_file_goes_stops_the_copy_once_the_library_i
             let mut d = Device::open(&b).unwrap();
             let got = if push {
                 let opts = PushOptions { sync: SyncOptions { verify, ..SyncOptions::default() }, ..Default::default() };
-                sync::push(&store, &snap, &mut d, &opts, &Ctx::silent())
+                sync::push(&vault, &snap, &mut d, &opts, &Ctx::silent())
             } else {
                 let opts = SyncOptions { verify, ..SyncOptions::default() };
                 sync::sync_drive_to_drive(&mut Device::open(&a).unwrap(), &mut d, &opts, &Ctx::silent())

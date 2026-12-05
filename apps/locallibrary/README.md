@@ -70,15 +70,15 @@ locallibrary setup
 
 `setup` asks a few questions as it goes:
 
-1. which of the plugged-in drives are copies of your library, and what to call the library (the
-   one they're in already, else "My library"). Drives keep their volume names;
+1. which of the plugged-in drives are copies of your library, and what to call the export (the
+   one they're in already, else "My export"). Drives keep their volume names;
 2. which drive rekordbox exports to (your primary), and what the others are for: a backup, a
    drive you take to sets, or an archive that's never written to;
-3. whether to start your library in the store: the primary first, then the drives that hold the
+3. whether to start your library in the vault: the primary first, then the drives that hold the
    same library, but archives;
 4. whether to copy the primary's My Settings into your settings profile, set the name players
    show for each drive and your contact details, and remember which player models you play on;
-5. whether to save drives into the store whenever they're plugged in from then on, syncing the
+5. whether to save drives into the vault whenever they're plugged in from then on, syncing the
    other copies plugged in.
 
 Every change shows what it will do and asks first. It ends with the commands you'll use most.
@@ -88,34 +88,34 @@ Every change shows what it will do and asks first. It ends with the commands you
 | When | Run |
 | --- | --- |
 | You want to see your library, its drives and whether they're up to date | `locallibrary status` |
-| rekordbox just exported to your primary drive | `locallibrary refresh` (puts back your edits and settings, saves it in the store; `--sync` also updates your other drives) |
+| rekordbox just exported to your primary drive | `locallibrary refresh` (puts back your edits and settings, saves it in the vault; `--sync` also updates your other drives) |
 | You want every drive to match the newest one | `locallibrary sync` |
-| You want your library on another computer | `locallibrary store serve` here, then `locallibrary store fetch <code>` there |
+| You want your library on another computer | `locallibrary vault serve` here, then `locallibrary vault fetch <code>` there |
 | You want your library without a drive rekordbox exported to | `locallibrary collection export ~/rekordbox-export`, then `locallibrary pull ~/rekordbox-export` |
-| You want every drive saved in the store as soon as it's plugged in | `locallibrary watch --install` |
+| You want every drive saved in the vault as soon as it's plugged in | `locallibrary watch --install` |
 | It's the night before a set | `locallibrary prep` (saves, syncs, checks and ejects your library's drives) |
 | You want to check your drives for a particular player | `locallibrary check --players CDJ-3000X,CDJ-2000NXS2` |
 | You changed your mind about the last change | `locallibrary undo` |
 | You want to browse and listen | `locallibrary` |
-| You want a past version of a drive as a folder, nothing copied | `locallibrary store browse <snapshot>` |
+| You want a past version of a drive as a folder, nothing copied | `locallibrary vault browse <snapshot>` |
 | You want to know what a command does | `locallibrary help sync` |
 | Something went wrong | `locallibrary bug` (reports it, with your version and system filled in) |
 
-With one library plugged in, the commands above need nothing more. Edits name the library:
+With one export plugged in, the commands above need nothing more. Edits name the export:
 `locallibrary playlist new Home Friday` makes the playlist on its newest drive, then copies that
-onto the other drives of the library that are plugged in (one with changes of its own is left
+onto the other drives of the export that are plugged in (one with changes of its own is left
 alone, and the plan says so). Where you mean one particular stick, give its name (its volume name,
 such as `REKORDBOX`) or its mount path. `locallibrary --help` lists every command by what it's for.
 
 ## Is it safe?
 
-- Every command that changes a library on a drive shows its plan first and asks, but for `watch`,
+- Every command that changes an export on a drive shows its plan first and asks, but for `watch`,
   which you opt into. If the drive changed in between (rekordbox exported again, say), it writes
   nothing and asks you to plan again. A dry run writes nothing. Otherwise the one thing written
   before you say yes is a short test of a drive's speed, in its `.locallibrary/`, which the plan
   mentions and which is removed after ([Speed](docs/drives.md#speed)).
-- Edits, merges and other changes to a library made in place are backed up first, and `locallibrary undo` takes
-  the last one back. A `sync` or `export push` isn't backed up: it replaces the library, and `undo`
+- Edits, merges and other changes to an export made in place keep an undo copy first, and `locallibrary undo` takes
+  the last one back. A `sync` or `export push` keeps no undo copy: it replaces the export, and `undo`
   refuses after it.
 - It only writes inside the drive's `PIONEER/` and `Contents/` folders (and its own
   `.locallibrary/`), apart from a few commands made for it, such as `drive tidy`, which list what
@@ -131,11 +131,12 @@ such as `REKORDBOX`) or its mount path. `locallibrary --help` lists every comman
 
 | Word | Meaning |
 | --- | --- |
-| library | your music, playlists and analysis, as rekordbox exports them; most commands take a library's name |
-| drive | a USB stick or SD card holding a copy of a library (a clone of it) |
-| lead clone | the drive a command given a library's name uses: the newest of its drives plugged in (the primary when they're identical or can't be ordered) |
-| store | the folder on your computer where locallibrary keeps the history of your libraries (`~/Library/Application Support/locallibrary` on a Mac) |
-| snapshot | one saved state of a library in the store; `locallibrary pull` makes one |
+| library | your music, playlists and analysis, as rekordbox keeps them on your computer |
+| export | what one drive holds: the tracks and playlists exported from your library; most commands take an export's name |
+| drive | a USB stick or SD card holding a copy of an export (a clone of it) |
+| lead clone | the drive a command given an export's name uses: the newest of its drives plugged in (the primary when they're identical or can't be ordered) |
+| vault | the folder on your computer where locallibrary keeps the history of your exports (`~/Library/Application Support/locallibrary` on a Mac) |
+| snapshot | one saved state of an export in the vault; `locallibrary pull` makes one |
 | primary, backup, set, archive | a drive's role: the one rekordbox exports to, copies of it, drives you take to sets, and drives never written to |
 | history | a play history list a player recorded on the drive; commands call it a session |
 | set | what you played on a night, which you declare from one or more histories or a recording |
@@ -147,7 +148,7 @@ such as `REKORDBOX`) or its mount path. `locallibrary --help` lists every comman
 
 - [Commands](docs/commands.md): every command, its output, exit status and JSON
 - [The player](docs/player.md): the terminal player and its keys
-- [The store](docs/store.md): snapshots, saving drives as they're plugged in, pruning, off-site
+- [The vault](docs/vault.md): snapshots, saving drives as they're plugged in, pruning, off-site
   copies
 - [Editing your library](docs/editing.md): after rekordbox exports, playlists, tracks, filters, My
   Tags, cues, cover art
@@ -252,9 +253,9 @@ include `THIRD-PARTY-NOTICES.md`, the licences of every crate the binary is buil
 
 How locallibrary is put together, drawn from its code.
 
-- Overview and commands: [How the parts connect](#how-the-parts-connect), [What the binary is built from](#what-the-binary-is-built-from), [How a run starts](#how-a-run-starts), [Exit status](#exit-status), [Commands by heading](#commands-by-heading), [Everyday commands](#everyday-commands), [Drive commands](#drive-commands), [Library and store commands](#library-and-store-commands), [Editing commands](#editing-commands), [Plays and players commands](#plays-and-players-commands), [Other commands](#other-commands)
+- Overview and commands: [How the parts connect](#how-the-parts-connect), [What the binary is built from](#what-the-binary-is-built-from), [How a run starts](#how-a-run-starts), [Exit status](#exit-status), [Commands by heading](#commands-by-heading), [Everyday commands](#everyday-commands), [Drive commands](#drive-commands), [Library and vault commands](#library-and-vault-commands), [Editing commands](#editing-commands), [Plays and players commands](#plays-and-players-commands), [Other commands](#other-commands)
 - [Changing drives](docs/diagrams/changing-drives.md): plans, the write routine, syncs, undo, edits and jobs
-- [The store and drives](docs/diagrams/store-and-drives.md): what's in the store and on a drive, pull, push, copies, browsing and checks
+- [The vault and drives](docs/diagrams/vault-and-drives.md): what's in the vault and on a drive, pull, push, copies, browsing and checks
 - [Library data](docs/diagrams/data.md): reading a library, My Settings, sets, mixes and the DJ profile
 - [The player](docs/diagrams/player.md): first run, views, panes, jobs, threads, playback, the queue, deck controls, plugins, dialogs waiting their turn and what it remembers
 - [Plugins](docs/diagrams/plugins.md): loading, hooks, what a plugin can reach, events and services
@@ -279,7 +280,7 @@ flowchart TD
     rekordbox["rekordbox"] -->|"Export"| drives[("USB drives")]
     rekordbox --> master[("master.db<br/>cue edits only, rekordbox closed")]
     api --> drives
-    api --> store[("Store")]
+    api --> vault[("Vault")]
     api --> master
     api --> host["Plugin host"]
     host -->|"stdio: plugin serve ID,<br/>or a --dev-plugin program"| procs["Plugin processes"]
@@ -389,7 +390,7 @@ flowchart TD
     hub["locallibrary"]
     hub --> everyday["Everyday<br/>setup, status, refresh, prep, sync,<br/>pull, check, eject, undo, tui"]
     hub --> drives["Drives<br/>drive, provision, doctor, watch"]
-    hub --> library["Library and store<br/>tracks, export, library, store, diff,<br/>collection, analyze"]
+    hub --> library["Library and vault<br/>tracks, export, library, vault, diff,<br/>collection, analyze"]
     hub --> editing["Editing<br/>playlist, track, tags, cues, art, edits,<br/>smart, merge, pack, convert, clean, settings"]
     hub --> plays["Plays and players<br/>plays, sets, mix, profile, players"]
     hub --> other["Other<br/>account, plugin, bug, completions, help,<br/>personal-space, analysis"]
@@ -410,12 +411,12 @@ The commands for what a DJ does most, and what each does.
 ```mermaid
 flowchart TD
     hub["Everyday"]
-    hub --> setup["setup<br/>start a library from your drives"]
-    hub --> status["status<br/>each library and its drives"]
+    hub --> setup["setup<br/>start an export from your drives"]
+    hub --> status["status<br/>each export and its drives"]
     hub --> refresh["refresh<br/>after an export: put edits back, save"]
     hub --> prep["prep<br/>before a set: save, sync, check, eject"]
     hub --> sync["sync<br/>the newest drive onto the others"]
-    hub --> pull["pull<br/>snapshot a drive into the store"]
+    hub --> pull["pull<br/>snapshot a drive into the vault"]
     hub --> check["check<br/>is it ready for a set?"]
     hub --> eject["eject<br/>unmount and power off"]
     hub --> undo["undo<br/>take back the last change"]
@@ -428,7 +429,7 @@ flowchart TD
     pull ~~~ tui
 ```
 
-Source: [`src/main.rs`](src/main.rs), [`src/jobs_cmd.rs`](src/jobs_cmd.rs), [`src/check_cmd.rs`](src/check_cmd.rs), [`src/store_cmd.rs`](src/store_cmd.rs), [`src/restore_cmd.rs`](src/restore_cmd.rs), [`src/drive_cmd.rs`](src/drive_cmd.rs)
+Source: [`src/main.rs`](src/main.rs), [`src/jobs_cmd.rs`](src/jobs_cmd.rs), [`src/check_cmd.rs`](src/check_cmd.rs), [`src/vault_cmd.rs`](src/vault_cmd.rs), [`src/restore_cmd.rs`](src/restore_cmd.rs), [`src/drive_cmd.rs`](src/drive_cmd.rs)
 
 ### Drive commands
 
@@ -440,7 +441,7 @@ flowchart TD
     hub --> who["drive: who it is<br/>ls, info, adopt, rename, forget, role, retire, log, recognise, reidentify, groups"]
     hub --> shows["drive: what players show<br/>player, contact"]
     hub --> disk["drive: the disk<br/>disks, format, verify, fsck, space, speed, tidy"]
-    hub --> files["drive: files and backups<br/>recordings, firmware, restore"]
+    hub --> files["drive: files and undo copies<br/>recordings, firmware, restore"]
     hub --> provision["provision<br/>a blank drive into a working copy"]
     hub --> doctor["doctor<br/>health report"]
     hub --> watch["watch<br/>save drives as they're plugged in"]
@@ -451,26 +452,26 @@ flowchart TD
 
 Source: [`src/drive_cmd.rs`](src/drive_cmd.rs), [`src/doctor_cmd.rs`](src/doctor_cmd.rs), [`src/watch_cmd.rs`](src/watch_cmd.rs)
 
-### Library and store commands
+### Library and vault commands
 
-Reading a library, and looking after the store.
+Reading a library, and looking after the vault.
 
 ```mermaid
 flowchart TD
-    hub["Library and store"]
+    hub["Library and vault"]
     hub --> tracks["tracks<br/>list, search, filter, sort"]
     hub --> export["export<br/>ls, rename, log, push, prune"]
     hub --> library["library<br/>export, import"]
-    hub --> store["store<br/>info, gc, verify, index-limit, copy-on-write, label, unlabel, prune, copy, copies,<br/>browse, views, unbrowse, restore, serve, fetch"]
+    hub --> vault["vault<br/>info, gc, verify, index-limit, copy-on-write, label, unlabel, prune, copy, copies,<br/>browse, views, unbrowse, restore, serve, fetch"]
     hub --> diff["diff<br/>entries between two drives or snapshots"]
     hub --> collection["collection<br/>info, tracks, playlists, export, diff,<br/>and the rekordbox-backup plugin's backup, backups, verify"]
     hub --> analyze["analyze<br/>run plugins' analyzers"]
     tracks ~~~ collection
     export ~~~ diff
-    store ~~~ analyze
+    vault ~~~ analyze
 ```
 
-Source: [`src/main.rs`](src/main.rs), [`src/library_cmd.rs`](src/library_cmd.rs), [`src/store_cmd.rs`](src/store_cmd.rs), [`src/diff_cmd.rs`](src/diff_cmd.rs), [`src/collection_cmd.rs`](src/collection_cmd.rs), [`src/export_cmd.rs`](src/export_cmd.rs), [`src/plugin_cmd/analyze.rs`](src/plugin_cmd/analyze.rs), [`plugins/rekordbox-backup/locallibrary-plugin.json`](../../plugins/rekordbox-backup/locallibrary-plugin.json)
+Source: [`src/main.rs`](src/main.rs), [`src/export_group_cmd.rs`](src/export_group_cmd.rs), [`src/vault_cmd.rs`](src/vault_cmd.rs), [`src/diff_cmd.rs`](src/diff_cmd.rs), [`src/collection_cmd.rs`](src/collection_cmd.rs), [`src/export_cmd.rs`](src/export_cmd.rs), [`src/plugin_cmd/analyze.rs`](src/plugin_cmd/analyze.rs), [`plugins/rekordbox-backup/locallibrary-plugin.json`](../../plugins/rekordbox-backup/locallibrary-plugin.json)
 
 ### Editing commands
 
@@ -486,7 +487,7 @@ flowchart TD
     hub --> art["art<br/>missing, set, auto, embed, unembed, fetch, export"]
     hub --> edits["edits<br/>list, replay, clear"]
     hub --> smart["smart<br/>list, add, rm, apply"]
-    hub --> whole["Whole libraries<br/>merge, pack, convert"]
+    hub --> whole["Whole exports<br/>merge, pack, convert"]
     hub --> clean["clean<br/>the demos plugin's operation"]
     hub --> settings["settings<br/>schema, base, set, unset, show, apply, export, import, publish"]
     playlist ~~~ art

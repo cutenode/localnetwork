@@ -23,7 +23,7 @@ pub(super) fn headless(v: &Value) {
 /// The widest a table's column is.
 const MAX_COLUMN: usize = 48;
 
-/// A track's name (`Artist - Title`) by its id, where the drive's library is at hand.
+/// A track's name (`Artist - Title`) by its id, where the drive's export is at hand.
 pub(crate) type Names<'a> = &'a dyn Fn(u32) -> Option<String>;
 
 /// The names of the tracks on `drive`, read once a `track` cell asks for one: none without it.

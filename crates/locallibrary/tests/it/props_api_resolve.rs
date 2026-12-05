@@ -1,7 +1,7 @@
 //! Which drive a request means, and what it's told when it means none or several: a registered
 //! drive found where it was last seen, a known one that isn't plugged in, a drive named like a
 //! folder here, and the drives a command given none could mean, listed as a table, until they all
-//! belong to one library, whose lead clone it then means.
+//! belong to an export, whose lead clone it then means.
 
 use crate::common::{self, path};
 use crate::props_api_drives::{saved_copy, saved_demo};
@@ -15,7 +15,7 @@ use locallibrary::api;
 use locallibrary::device::{Device, dunce_canonicalize};
 use locallibrary::error::Reason;
 use locallibrary::fleet::{self, Role};
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 use locallibrary::{Error, sync};
 use uuid::Uuid;
 
@@ -55,7 +55,7 @@ fn any_case(tc: &TestCase, word: &str) -> String {
 }
 
 /// Mounted drives (rekordbox exports or adopted blank ones, one named like a folder here) and four
-/// drives the store knows, one at each kind of place: each, by name in any case or by its id's
+/// drives the vault knows, one at each kind of place: each, by name in any case or by its id's
 /// first characters, is found where it was last seen while that's inside the volumes folder and
 /// it's still there; otherwise it's known but not mounted, with when and where it was last seen,
 /// and what is mounted (only the drives locallibrary would use, the one found among them). A word
@@ -65,8 +65,8 @@ fn any_case(tc: &TestCase, word: &str) -> String {
 #[hegel::test(test_cases = 8)]
 fn prop_a_drive_is_found_where_it_was_last_seen_or_said_to_be_missing(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let volumes = dunce_canonicalize(&common::isolate(dir.path(), Some(store.root())));
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let volumes = dunce_canonicalize(&common::isolate(dir.path(), Some(vault.root())));
     let e = api::resolve_drive("Nobody").unwrap_err();
     assert!(
         e.to_string()
@@ -77,7 +77,7 @@ fn prop_a_drive_is_found_where_it_was_last_seen_or_said_to_be_missing(tc: TestCa
     // One drive named like a folder in the working directory (the crate's), and maybe others.
     let mut names = vec![tc.draw(gs::sampled_from(vec!["src", "tests"]))];
     names.extend(tc.draw(gs::vecs(gs::sampled_from(vec!["Main", "Club"])).max_size(2).unique(true)));
-    // Ours, the four the store knows, and the pretender.
+    // Ours, the four the vault knows, and the pretender.
     let mut id = ids(&tc, names.len() + 5).into_iter();
     let mut adopt = |d: &mut Device, name: &str| {
         d.adopt(Some(name)).unwrap().id = id.next().unwrap();
@@ -112,7 +112,7 @@ fn prop_a_drive_is_found_where_it_was_last_seen_or_said_to_be_missing(tc: TestCa
         let seen_at = dunce_canonicalize(&seen_at);
         let mut d = Device::open(&seen_at).unwrap();
         adopt(&mut d, name);
-        sync::register_drive(&store, &d, None).unwrap();
+        sync::register_drive(&vault, &d, None).unwrap();
         match place {
             Place::Nested | Place::Outside => {}
             Place::Gone => std::fs::remove_dir_all(&seen_at).unwrap(),
@@ -202,16 +202,16 @@ fn prop_a_drive_is_found_where_it_was_last_seen_or_said_to_be_missing(tc: TestCa
         assert!(e.to_string().contains(&format!("{as_path:?} is a path: name a drive by its name")), "{e}");
     }
     locallibrary::testing::volumes_on_this_thread(None);
-    locallibrary::testing::store_root_on_this_thread(None);
+    locallibrary::testing::vault_root_on_this_thread(None);
 }
 
-/// Drives the store knows, none of them plugged in, whose ids start alike: the first characters
+/// Drives the vault knows, none of them plugged in, whose ids start alike: the first characters
 /// they share don't pick one. The refusal names each, and asks for the id.
 #[hegel::test(test_cases = 8)]
 fn prop_a_prefix_unplugged_drives_share_names_them(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    common::isolate(dir.path(), Some(store.root()));
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    common::isolate(dir.path(), Some(vault.root()));
     let names = tc
         .draw(gs::vecs(gs::sampled_from(vec!["Lost stick", "Spare", "Old gig"])).min_size(2).max_size(3).unique(true));
     // The first eight characters, shared; the rest drawn, each drive's its own.
@@ -229,7 +229,7 @@ fn prop_a_prefix_unplugged_drives_share_names_them(tc: TestCase) {
         let mut d = Device::open(&seen_at).unwrap();
         d.adopt(Some(name)).unwrap().id = Uuid::from_u128((u128::from(shared) << 96) | rest);
         d.save_state().unwrap();
-        sync::register_drive(&store, &d, None).unwrap();
+        sync::register_drive(&vault, &d, None).unwrap();
         std::fs::remove_dir_all(&seen_at).unwrap();
         ids.push(d.id().unwrap());
     }
@@ -242,7 +242,7 @@ fn prop_a_prefix_unplugged_drives_share_names_them(tc: TestCase) {
     }
     assert!(e.to_string().ends_with(": give the id"), "{e}");
     locallibrary::testing::volumes_on_this_thread(None);
-    locallibrary::testing::store_root_on_this_thread(None);
+    locallibrary::testing::vault_root_on_this_thread(None);
 }
 
 /// The lines of a candidate table in a refusal: those after the first.
@@ -250,12 +250,12 @@ fn table(e: &Error) -> Vec<String> {
     e.to_string().lines().skip(1).map(str::to_string).collect()
 }
 
-/// Each line names a candidate (name, mount path, role, library) in columns, aligned.
+/// Each line names a candidate (name, mount path, role, export) in columns, aligned.
 fn assert_table(e: &Error, want: &[(String, PathBuf, Option<Role>, Option<&str>)]) {
     let lines = table(e);
     assert_eq!(lines.len(), want.len(), "{e}");
     let mut column = None;
-    for (name, root, role, library) in want {
+    for (name, root, role, export) in want {
         let root = path(root);
         let line = lines.iter().find(|l| l.contains(&root)).unwrap_or_else(|| panic!("{root} in {lines:?}"));
         let at = line.find(&root).unwrap();
@@ -263,7 +263,7 @@ fn assert_table(e: &Error, want: &[(String, PathBuf, Option<Role>, Option<&str>)
         assert!(line.trim_start().starts_with(name.as_str()), "{line:?}");
         let rest: Vec<&str> = line[at + root.len()..].split_whitespace().collect();
         assert_eq!(rest[0], role.map_or("-", Role::name), "{line:?}");
-        assert_eq!(rest[1..].join(" "), library.unwrap_or("(no library)"), "{line:?}");
+        assert_eq!(rest[1..].join(" "), export.unwrap_or("(no export)"), "{line:?}");
     }
 }
 
@@ -273,7 +273,7 @@ fn unplug(root: &Path, away: &Path) {
     std::fs::rename(root, away).unwrap();
 }
 
-/// One, then two or three rekordbox drives in no library, then with drives of two libraries,
+/// One, then two or three rekordbox drives in no export, then with drives of two exports,
 /// then only Main's two clones: one alone is the drive meant; else a command given no drive (or
 /// a group of drives) is refused, listing the
 /// candidates as a table of name, mount path, role and library, until the mounted drives of a
@@ -285,14 +285,14 @@ fn unplug(root: &Path, away: &Path) {
 #[hegel::test(test_cases = 4)]
 fn prop_a_command_given_no_drive_lists_the_drives_it_could_mean(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let (store, main) = saved_copy(dir.path());
-    // Named apart from its library, so that "Main" means the library.
-    fleet::rename(Some(&store), &mut Device::open(&main).unwrap(), "Home", false).unwrap();
+    let (vault, main) = saved_copy(dir.path());
+    // Named apart from its export, so that "Main" means the library.
+    fleet::rename(Some(&vault), &mut Device::open(&main).unwrap(), "Home", false).unwrap();
     let volumes = main.parent().unwrap().to_path_buf();
     let away = dir.path().join("away");
     unplug(&main, &away.join("Main"));
 
-    // Drives in no library.
+    // Drives in no export.
     let names =
         tc.draw(gs::vecs(gs::sampled_from(vec!["Gig", "Radio", "Spare stick"])).min_size(2).max_size(3).unique(true));
     let mut loose = Vec::new();
@@ -300,10 +300,10 @@ fn prop_a_command_given_no_drive_lists_the_drives_it_could_mean(tc: TestCase) {
         let root = volumes.join(name);
         bare_export(&root);
         if i == 0 {
-            // Alone, a drive in no library is a group of its own, and the drive meant.
-            let group = api::drive_group(Some(&store), None).unwrap();
-            assert_eq!((group.library, group.drives), (None, vec![dunce_canonicalize(&root)]));
-            assert_eq!(api::default_drive(Some(&store), "check").unwrap().root(), dunce_canonicalize(&root));
+            // Alone, a drive in no export is a group of its own, and the drive meant.
+            let group = api::drive_group(Some(&vault), None).unwrap();
+            assert_eq!((group.export, group.drives), (None, vec![dunce_canonicalize(&root)]));
+            assert_eq!(api::default_drive(Some(&vault), "check").unwrap().root(), dunce_canonicalize(&root));
         }
         if tc.draw(gs::booleans()) {
             Device::open(&root).unwrap().adopt(Some(&format!("{name} drive"))).unwrap();
@@ -311,14 +311,14 @@ fn prop_a_command_given_no_drive_lists_the_drives_it_could_mean(tc: TestCase) {
         let d = Device::open(&root).unwrap();
         loose.push((d.name(), d.root().to_path_buf(), None, None));
     }
-    let e = api::default_drive(Some(&store), "refresh").unwrap_err();
+    let e = api::default_drive(Some(&vault), "refresh").unwrap_err();
     assert_eq!(e.reason(), Some(Reason::ChooseDrive), "{e}");
     assert!(e.to_string().starts_with("say which drive to refresh ("), "{e}");
     assert!(e.to_string().contains(&format!(": {} rekordbox drives are mounted", names.len())), "{e}");
     assert_table(&e, &loose);
-    for store in [Some(&store), None] {
-        let e = api::drive_group(store, None).unwrap_err();
-        assert!(e.to_string().contains("none belongs to a library in the store yet"), "{e}");
+    for vault in [Some(&vault), None] {
+        let e = api::drive_group(vault, None).unwrap_err();
+        assert!(e.to_string().contains("none belongs to an export in the vault yet"), "{e}");
         assert_table(&e, &loose);
     }
 
@@ -328,25 +328,25 @@ fn prop_a_command_given_no_drive_lists_the_drives_it_could_mean(tc: TestCase) {
     unplug(&away.join("Main"), &main);
     let club = volumes.join("Club");
     bare_export(&club);
-    let library = store.create_library("Club").unwrap().id;
+    let library = vault.create_export("Club").unwrap().id;
     let mut d = Device::open(&club).unwrap();
     d.adopt(Some("Club")).unwrap();
-    d.state_mut().unwrap().library_id = Some(library);
+    d.state_mut().unwrap().export_id = Some(library);
     d.save_state().unwrap();
-    sync::register_drive(&store, &d, None).unwrap();
+    sync::register_drive(&vault, &d, None).unwrap();
     let roles = [None, Some(Role::Primary), Some(Role::Backup)];
     let mut all = loose.clone();
     for (root, name, lib) in [(&main, "Home", "Main"), (&club, "Club", "Club")] {
         let role = tc.draw(gs::sampled_from(&roles[..]));
-        fleet::set_role(&store, Device::open(root).unwrap().id().unwrap(), role).unwrap();
+        fleet::set_role(&vault, Device::open(root).unwrap().id().unwrap(), role).unwrap();
         all.push((name.to_string(), dunce_canonicalize(root), role, Some(lib)));
     }
-    let e = api::default_drive(Some(&store), "check").unwrap_err();
-    assert!(e.to_string().starts_with("say which library (Club, Main) or drive to check"), "{e}");
+    let e = api::default_drive(Some(&vault), "check").unwrap_err();
+    assert!(e.to_string().starts_with("say which export (Club, Main) or drive to check"), "{e}");
     assert_table(&e, &all);
-    let e = api::drive_group(Some(&store), None).unwrap_err();
-    assert!(e.to_string().starts_with("say which library ("), "{e}");
-    assert!(e.to_string().contains("drives of 2 libraries are mounted"), "{e}");
+    let e = api::drive_group(Some(&vault), None).unwrap_err();
+    assert!(e.to_string().starts_with("say which export ("), "{e}");
+    assert!(e.to_string().contains("drives of 2 exports are mounted"), "{e}");
     assert_table(&e, &all);
 
     // Only Main's clones.
@@ -356,39 +356,39 @@ fn prop_a_command_given_no_drive_lists_the_drives_it_could_mean(tc: TestCase) {
     std::fs::remove_dir_all(&club).unwrap();
     let backup = volumes.join("Backup");
     saved_demo().1.write(&backup);
-    own_identity(&store, &mut Device::open(&backup).unwrap(), "Backup");
+    own_identity(&vault, &mut Device::open(&backup).unwrap(), "Backup");
     let backup = dunce_canonicalize(&backup);
     let ids = [&main, &backup].map(|r| Device::open(r).unwrap().id().unwrap());
     for id in ids {
-        fleet::set_role(&store, id, None).unwrap();
+        fleet::set_role(&vault, id, None).unwrap();
     }
     // A read given no drive reads the library once.
-    let reads: Vec<String> = api::library_reads(Some(&store)).into_iter().map(|c| c.name).collect();
+    let reads: Vec<String> = api::library_reads(Some(&vault)).into_iter().map(|c| c.name).collect();
     assert_eq!(reads, ["Main"]);
-    let group = api::library_clones(&any_case(&tc, "main")).unwrap().expect("a library");
+    let group = api::export_clones(&any_case(&tc, "main")).unwrap().expect("a library");
     let mut clones = group.drives.clone();
     clones.sort();
     assert_eq!(clones, [backup.clone(), main.clone()]);
     let named = tc.draw(gs::sampled_from(vec![main.clone(), backup.clone()]));
-    let (drives, left_out) = api::expand_libraries(&[path(&named), "Main".into()]).unwrap();
+    let (drives, left_out) = api::expand_exports(&[path(&named), "Main".into()]).unwrap();
     let other = if named == main { &backup } else { &main };
     assert_eq!((drives, left_out), (vec![path(&named), path(other)], Vec::<String>::new()));
-    // Archive and retired clones aren't the library's lead.
+    // Archive and retired clones aren't the export's lead.
     let kept: Vec<bool> = (0..2).map(|_| tc.draw(gs::booleans())).collect();
     for (id, archive) in ids.iter().zip(&kept) {
         match archive {
-            true => fleet::set_role(&store, *id, Some(Role::Archive)).map(|_| ()).unwrap(),
-            false => fleet::retire(&store, *id, false).map(|_| ()).unwrap(),
+            true => fleet::set_role(&vault, *id, Some(Role::Archive)).map(|_| ()).unwrap(),
+            false => fleet::retire(&vault, *id, false).map(|_| ()).unwrap(),
         }
     }
     let e = api::resolve_drive("main").map(|d| d.root().to_path_buf()).unwrap_err();
-    assert!(e.to_string().contains("a mounted drive of library \"Main\" but archive and retired ones"), "{e}");
-    let (_, left_out) = api::expand_libraries(&["main".into()]).unwrap();
+    assert!(e.to_string().contains("a mounted drive of export \"Main\" but archive and retired ones"), "{e}");
+    let (_, left_out) = api::expand_exports(&["main".into()]).unwrap();
     assert_eq!(left_out.len(), 2, "{left_out:?}");
     for (id, archive) in ids.iter().zip(&kept) {
         match archive {
-            true => fleet::set_role(&store, *id, None).map(|_| ()).unwrap(),
-            false => fleet::retire(&store, *id, true).map(|_| ()).unwrap(),
+            true => fleet::set_role(&vault, *id, None).map(|_| ()).unwrap(),
+            false => fleet::retire(&vault, *id, true).map(|_| ()).unwrap(),
         }
     }
     // Both move on: the primary leads, and with none, there is no lead.
@@ -396,7 +396,7 @@ fn prop_a_command_given_no_drive_lists_the_drives_it_could_mean(tc: TestCase) {
     common::export_new_track(&backup, "Artist", "At the club");
     let primary = tc.draw(gs::optional(gs::sampled_from(vec![0usize, 1])));
     if let Some(p) = primary {
-        fleet::set_role(&store, ids[p], Some(Role::Primary)).unwrap();
+        fleet::set_role(&vault, ids[p], Some(Role::Primary)).unwrap();
     }
     let roots = [&main, &backup];
     match (primary, api::resolve_drive("Main")) {
@@ -404,7 +404,7 @@ fn prop_a_command_given_no_drive_lists_the_drives_it_could_mean(tc: TestCase) {
         (None, Err(e)) => assert_eq!(e.reason(), Some(Reason::Diverged), "{e}"),
         (p, got) => panic!("primary {p:?}: {:?}", got.map(|d| d.root().to_path_buf())),
     }
-    let once = api::libraries_once(vec![path(&named), path(other)]).unwrap();
+    let once = api::exports_once(vec![path(&named), path(other)]).unwrap();
     let want = primary.map_or(path(&named), |p| path(roots[p]));
     assert_eq!(once, [want]);
 }

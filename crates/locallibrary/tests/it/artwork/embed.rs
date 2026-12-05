@@ -8,15 +8,15 @@ use std::path::{Path, PathBuf};
 use locallibrary::api;
 use locallibrary::artwork::{self, Artwork};
 use locallibrary::progress::Ctx;
-use locallibrary::{Error, Store};
+use locallibrary::{Error, Vault};
 
 fn art() -> Artwork {
     Artwork::from_bytes(&png(200, 200, 7)).unwrap()
 }
 
-/// A store, and `names` written in the folder next to it (`.wav` ones as audio).
-fn setup(dir: &Path, names: &[&str]) -> (Store, Vec<PathBuf>) {
-    let store = Store::open_or_init(dir.join("store")).unwrap();
+/// A vault, and `names` written in the folder next to it (`.wav` ones as audio).
+fn setup(dir: &Path, names: &[&str]) -> (Vault, Vec<PathBuf>) {
+    let vault = Vault::open_or_init(dir.join("vault")).unwrap();
     let files = names
         .iter()
         .map(|n| {
@@ -25,59 +25,61 @@ fn setup(dir: &Path, names: &[&str]) -> (Store, Vec<PathBuf>) {
             p
         })
         .collect();
-    (store, files)
+    (vault, files)
 }
 
 /// A file that can't take art is reported and the others go on; a run where none could keeps
-/// no backup at all.
+/// no undo copy at all.
 #[test]
 fn files_that_cant_take_art_are_reported_and_leave_nothing_behind() {
     let dir = tempfile::tempdir().unwrap();
-    let (store, files) = setup(dir.path(), &["a.wav", "notes.mp3"]);
+    let (vault, files) = setup(dir.path(), &["a.wav", "notes.mp3"]);
     let image = dir.path().join("cover.png");
-    let r = artwork::embed_with_backup(&store, &files, &art(), &image, &Ctx::silent()).unwrap();
+    let r = artwork::embed_with_undo_copy(&vault, &files, &art(), &image, &Ctx::silent()).unwrap();
     assert_eq!(r.embedded, [files[0].clone()]);
     assert_eq!(r.failed.len(), 1);
-    let kept = artwork::embed_backups(&store).unwrap();
+    let kept = artwork::embed_undo_copies(&vault).unwrap();
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].files.iter().map(|f| &f.path).collect::<Vec<_>>(), [&files[0]]);
     assert_eq!(std::fs::read(&files[1]).unwrap(), b"not audio");
 
-    let r = artwork::embed_with_backup(&store, &files[1..], &art(), &image, &Ctx::silent()).unwrap();
-    assert!(r.embedded.is_empty() && r.backup.is_none());
-    assert_eq!(artwork::embed_backups(&store).unwrap().len(), 1, "no backup of nothing");
+    let r = artwork::embed_with_undo_copy(&vault, &files[1..], &art(), &image, &Ctx::silent()).unwrap();
+    assert!(r.embedded.is_empty() && r.undo_copy.is_none());
+    assert_eq!(artwork::embed_undo_copies(&vault).unwrap().len(), 1, "no undo copy of nothing");
 }
 
 /// Only the latest five embeds are kept: each holds whole copies of the files it rewrote.
 #[test]
 fn only_the_latest_embeds_are_kept() {
     let dir = tempfile::tempdir().unwrap();
-    let (store, files) = setup(dir.path(), &["a.wav"]);
+    let (vault, files) = setup(dir.path(), &["a.wav"]);
     let image = dir.path().join("cover.png");
     let ids: Vec<String> = (0..7)
-        .map(|_| artwork::embed_with_backup(&store, &files, &art(), &image, &Ctx::silent()).unwrap().backup.unwrap())
+        .map(|_| {
+            artwork::embed_with_undo_copy(&vault, &files, &art(), &image, &Ctx::silent()).unwrap().undo_copy.unwrap()
+        })
         .collect();
-    let kept: Vec<String> = artwork::embed_backups(&store).unwrap().into_iter().map(|b| b.id).collect();
+    let kept: Vec<String> = artwork::embed_undo_copies(&vault).unwrap().into_iter().map(|b| b.id).collect();
     let newest: Vec<String> = ids.iter().rev().take(5).cloned().collect();
     assert_eq!(kept, newest);
 }
 
 /// Taking art back out needs an embed to take back; a file gone since is left out, and its
-/// backup kept.
+/// undo copy kept.
 #[test]
 fn taking_art_back_out_skips_files_gone_since() {
     let dir = tempfile::tempdir().unwrap();
-    let (store, files) = setup(dir.path(), &["a.wav", "b.wav"]);
-    assert!(matches!(artwork::restore_embedded(&store, None), Err(Error::NotFound(_))));
+    let (vault, files) = setup(dir.path(), &["a.wav", "b.wav"]);
+    assert!(matches!(artwork::restore_embedded(&vault, None), Err(Error::NotFound(_))));
     let image = dir.path().join("cover.png");
-    let id = artwork::embed_with_backup(&store, &files, &art(), &image, &Ctx::silent()).unwrap().backup.unwrap();
-    assert!(matches!(artwork::restore_embedded(&store, Some("nope")), Err(Error::NotFound(_))));
+    let id = artwork::embed_with_undo_copy(&vault, &files, &art(), &image, &Ctx::silent()).unwrap().undo_copy.unwrap();
+    assert!(matches!(artwork::restore_embedded(&vault, Some("nope")), Err(Error::NotFound(_))));
     std::fs::remove_file(&files[1]).unwrap();
-    let r = artwork::restore_embedded(&store, Some(&id)).unwrap();
+    let r = artwork::restore_embedded(&vault, Some(&id)).unwrap();
     assert_eq!(r.restored, [files[0].clone()]);
     assert_eq!(r.skipped.iter().map(|s| s.reason.as_str()).collect::<Vec<_>>(), ["gone"]);
     assert_eq!(std::fs::read(&files[0]).unwrap(), wav());
-    assert_eq!(artwork::embed_backups(&store).unwrap()[0].id, id, "kept for the file that's gone");
+    assert_eq!(artwork::embed_undo_copies(&vault).unwrap()[0].id, id, "kept for the file that's gone");
 }
 
 /// An embed that can't be read is in no other's way: what can be undone is listed without it,
@@ -85,25 +87,25 @@ fn taking_art_back_out_skips_files_gone_since() {
 #[test]
 fn an_unreadable_embed_is_left_out_and_the_others_come_back_out() {
     let dir = tempfile::tempdir().unwrap();
-    let (store, files) = setup(dir.path(), &["a.wav"]);
+    let (vault, files) = setup(dir.path(), &["a.wav"]);
     let image = dir.path().join("cover.png");
-    let id = artwork::embed_with_backup(&store, &files, &art(), &image, &Ctx::silent()).unwrap().backup.unwrap();
-    let damaged = store.root().join("embed-backups/20300101T000000.000Z");
+    let id = artwork::embed_with_undo_copy(&vault, &files, &art(), &image, &Ctx::silent()).unwrap().undo_copy.unwrap();
+    let damaged = vault.root().join("embed-undo-copies/20300101T000000.000Z");
     std::fs::create_dir_all(&damaged).unwrap();
-    std::fs::write(damaged.join("backup.json"), b"{ not json").unwrap();
+    std::fs::write(damaged.join("undo-copy.json"), b"{ not json").unwrap();
 
     locallibrary::testing::volumes_on_this_thread(Some(Vec::new()));
-    let list = api::undo_list(Some(&store), &api::UndoListRequest::default()).unwrap();
+    let list = api::undo_list(Some(&vault), &api::UndoListRequest::default()).unwrap();
     assert_eq!(list.changes.iter().map(|c| c.id()).collect::<Vec<_>>(), [id.as_str()]);
     assert_eq!(list.warnings.len(), 1);
     assert!(list.warnings[0].starts_with("the art embedded as 20300101T000000.000Z can't be read"), "{list:?}");
 
-    for backup in [None, Some("20300101T000000.000Z".to_string())] {
-        let err = api::artwork_unembed_plan(&store, &api::UnembedRequest { backup }).unwrap_err();
+    for undo_copy in [None, Some("20300101T000000.000Z".to_string())] {
+        let err = api::artwork_unembed_plan(&vault, &api::UnembedRequest { undo_copy }).unwrap_err();
         assert!(!matches!(err, Error::NotFound(_)), "it's there: {err}");
     }
-    let plan = api::artwork_unembed_plan(&store, &api::UnembedRequest { backup: Some(id) }).unwrap();
-    plan.apply(Some(&store), &Ctx::silent()).unwrap();
+    let plan = api::artwork_unembed_plan(&vault, &api::UnembedRequest { undo_copy: Some(id) }).unwrap();
+    plan.apply(Some(&vault), &Ctx::silent()).unwrap();
     assert_eq!(std::fs::read(&files[0]).unwrap(), wav());
 }
 
@@ -112,11 +114,11 @@ fn an_unreadable_embed_is_left_out_and_the_others_come_back_out() {
 #[test]
 fn embedding_skips_what_it_cant_rewrite_and_unembedding_what_is_gone() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let image = dir.path().join("cover.png");
     std::fs::write(&image, png(300, 300, 40)).unwrap();
-    let unembed = |backup: Option<&str>| {
-        api::artwork_unembed_plan(&store, &api::UnembedRequest { backup: backup.map(Into::into) })
+    let unembed = |undo_copy: Option<&str>| {
+        api::artwork_unembed_plan(&vault, &api::UnembedRequest { undo_copy: undo_copy.map(Into::into) })
     };
     assert!(matches!(unembed(None), Err(Error::NotFound(m)) if m.contains("no embedded art")));
 
@@ -132,12 +134,12 @@ fn embedding_skips_what_it_cant_rewrite_and_unembedding_what_is_gone() {
     assert_eq!(skipped[0], (dir.path().display().to_string().as_str(), "not a file"));
     assert_eq!(skipped[1].0, nowhere.display().to_string(), "it isn't there");
 
-    let report = api::artwork_embed(&store, &req).unwrap();
+    let report = api::artwork_embed(&vault, &req).unwrap();
     assert_eq!(report.failed.len(), 2, "the skipped files are reported as not done: {:?}", report.failed);
-    let backup = report.backup.expect("kept");
+    let undo_copy = report.undo_copy.expect("kept");
     assert!(matches!(unembed(Some("nope")), Err(Error::NotFound(_))));
     std::fs::remove_file(&track).unwrap();
-    let plan = unembed(Some(&backup)).unwrap();
+    let plan = unembed(Some(&undo_copy)).unwrap();
     assert!(plan.restored.is_empty());
     assert_eq!(plan.skipped.iter().map(|s| s.reason.as_str()).collect::<Vec<_>>(), ["gone"]);
 }
@@ -149,9 +151,9 @@ fn embedding_skips_what_it_cant_rewrite_and_unembedding_what_is_gone() {
 #[test]
 fn a_file_rewritten_as_the_art_went_in_is_left_alone() {
     let dir = tempfile::tempdir().unwrap();
-    let (store, files) = setup(dir.path(), &["a.wav"]);
+    let (vault, files) = setup(dir.path(), &["a.wav"]);
     let image = dir.path().join("cover.png");
-    let id = artwork::embed_with_backup(&store, &files, &art(), &image, &Ctx::silent()).unwrap().backup.unwrap();
+    let id = artwork::embed_with_undo_copy(&vault, &files, &art(), &image, &Ctx::silent()).unwrap().undo_copy.unwrap();
     let mtime = locallibrary::fsutil::mtime_secs(&std::fs::metadata(&files[0]).unwrap());
     let mut rewritten = std::fs::read(&files[0]).unwrap();
     let last = rewritten.len() - 1;
@@ -159,9 +161,9 @@ fn a_file_rewritten_as_the_art_went_in_is_left_alone() {
     std::fs::write(&files[0], &rewritten).unwrap();
     locallibrary::fsutil::set_mtime(&files[0], mtime).unwrap();
 
-    let plan = api::artwork_unembed_plan(&store, &api::UnembedRequest { backup: Some(id.clone()) }).unwrap();
+    let plan = api::artwork_unembed_plan(&vault, &api::UnembedRequest { undo_copy: Some(id.clone()) }).unwrap();
     assert!(plan.restored.is_empty(), "{:?}", plan.restored);
-    let r = artwork::restore_embedded(&store, Some(&id)).unwrap();
+    let r = artwork::restore_embedded(&vault, Some(&id)).unwrap();
     assert_eq!(r.skipped.iter().map(|s| s.reason.as_str()).collect::<Vec<_>>(), ["changed since the art went in"]);
     assert_eq!(std::fs::read(&files[0]).unwrap(), rewritten);
 }

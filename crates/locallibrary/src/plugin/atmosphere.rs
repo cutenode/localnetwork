@@ -37,7 +37,7 @@ use crate::error::Reason;
 #[cfg(feature = "account")]
 use crate::progress::{CancelToken, Ctx, Event, Phase};
 #[cfg(feature = "account")]
-use crate::store::Store;
+use crate::vault::Vault;
 #[cfg(feature = "account")]
 use crate::{Error, lock};
 
@@ -117,10 +117,10 @@ impl Plugin {
             }
             _ => {}
         }
-        let roots = known_roots(live.store.as_ref(), &self.given());
+        let roots = known_roots(live.vault.as_ref(), &self.given());
         let failed = |e: Error| for_plugin(RpcFailure::from(e.with("collection", c)), &roots);
         lexicon::validate_with(&self.manifest.lexicons, c, &req.record).map_err(failed)?;
-        let root = live.store.as_ref().map(Store::root).ok_or_else(|| failed(atmosphere::not_signed_in()))?;
+        let root = live.vault.as_ref().map(Vault::root).ok_or_else(|| failed(atmosphere::not_signed_in()))?;
         let info = atmosphere::status(root).map_err(failed)?.ok_or_else(|| failed(atmosphere::not_signed_in()))?;
         // A plugin's record is published like locallibrary's own, so it waits on the same flag.
         crate::publish::available(root).map_err(failed)?;
@@ -184,9 +184,9 @@ impl Plugin {
             .scratches
             .open(&req.path)
             .map_err(|e| RpcError::invalid_params(format!("{}: {e}", req.path.display())))?;
-        let roots = known_roots(live.store.as_ref(), &self.given());
+        let roots = known_roots(live.vault.as_ref(), &self.given());
         let failed = |e: Error| for_plugin(RpcFailure::from(e.with("collection", c)), &roots);
-        let root = live.store.as_ref().map(Store::root).ok_or_else(|| failed(atmosphere::not_signed_in()))?;
+        let root = live.vault.as_ref().map(Vault::root).ok_or_else(|| failed(atmosphere::not_signed_in()))?;
         let info = atmosphere::status(root).map_err(failed)?.ok_or_else(|| failed(atmosphere::not_signed_in()))?;
         crate::publish::available(root).map_err(failed)?;
         if !atmosphere::may_upload(&info, &req.mime) {
@@ -216,7 +216,7 @@ fn scope_refused(info: &atmosphere::AccountInfo, c: &str) -> Error {
 /// and nobody is signed in, or the session may not write it ([`scope_refused`]): before it does any
 /// work (encoding a set's recording, say), not at its upload.
 #[cfg(feature = "account")]
-pub(super) fn may_write_all(manifest: &Manifest, store: &Store) -> crate::Result<()> {
+pub(super) fn may_write_all(manifest: &Manifest, vault: &Vault) -> crate::Result<()> {
     let publishing: Vec<&str> = manifest
         .capabilities
         .iter()
@@ -228,7 +228,7 @@ pub(super) fn may_write_all(manifest: &Manifest, store: &Store) -> crate::Result
     if publishing.is_empty() {
         return Ok(());
     }
-    let info = atmosphere::status(store.root())?.ok_or_else(atmosphere::not_signed_in)?;
+    let info = atmosphere::status(vault.root())?.ok_or_else(atmosphere::not_signed_in)?;
     match publishing.into_iter().find(|c| atmosphere::missing_scope(&info, c).is_some()) {
         Some(c) => Err(scope_refused(&info, c)),
         None => Ok(()),
@@ -243,7 +243,7 @@ pub(super) fn may_write_all(manifest: &Manifest, store: &Store) -> crate::Result
 #[cfg(feature = "account")]
 pub(super) fn account_error(
     manifest: &Manifest,
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     data: Option<&ErrorData>,
     said: &str,
 ) -> Option<Error> {
@@ -256,7 +256,7 @@ pub(super) fn account_error(
     if !manifest.capabilities.contains(&Capability::AtmosphereWrite(c.to_string())) {
         return None;
     }
-    let again = match store.and_then(|s| atmosphere::status(s.root()).ok().flatten()) {
+    let again = match vault.and_then(|s| atmosphere::status(s.root()).ok().flatten()) {
         Some(info) => repo::sign_in_again(&info, c),
         None => atmosphere::sign_in(),
     };

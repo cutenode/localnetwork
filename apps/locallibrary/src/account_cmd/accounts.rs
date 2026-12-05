@@ -1,4 +1,4 @@
-//! `account TYPE sign-in` and `account TYPE:NAME status|sign-out|restore`: the accounts the store
+//! `account TYPE sign-in` and `account TYPE:NAME status|sign-out|restore`: the accounts the vault
 //! keeps besides the DJ account, signed in to through account plugins in the browser or with keys
 //! (their tokens and keys never shown), and listed with the plugins that have access to them.
 //! Signing out removes that access, and signing in again restores it (see [`super::restoring`]).
@@ -64,7 +64,7 @@ pub(super) fn run(
     target: &str,
     action: Action,
     args: SignInArgs,
-    store_path: &Option<PathBuf>,
+    vault_path: &Option<PathBuf>,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
@@ -78,9 +78,9 @@ pub(super) fn run(
         return Err(usage("--with, --for, --scope, --restore and --reset go with sign-in"));
     }
     if action == Action::SignIn {
-        let store = crate::open_store(store_path)?;
+        let vault = crate::open_vault(vault_path)?;
         // Signed in again as an account kept, or one signed out that plugins had access to.
-        let known = plugins.accounts_and_accesses(&store)?.accounts;
+        let known = plugins.accounts_and_accesses(&vault)?.accounts;
         let again = named.map(|named| find(&known, kind, named)).transpose()?;
         let with = match (args.with, again) {
             (Some(with), _) => with,
@@ -94,16 +94,16 @@ pub(super) fn run(
             _ => None,
         };
         let for_plugin = args.for_plugin.as_deref();
-        let start = plugins.begin_account_sign_in(kind, &with, for_plugin, subject, &args.scopes, restoring, &store)?;
+        let start = plugins.begin_account_sign_in(kind, &with, for_plugin, subject, &args.scopes, restoring, &vault)?;
         let done = finish_sign_in(plugins, &start, args.browser, out, ctx)?;
         let code = out.done(&done, |d| signed_in(plugins, d, for_plugin));
-        super::restoring::after_sign_in(plugins, &done, &store, out)?;
+        super::restoring::after_sign_in(plugins, &done, &vault, out)?;
         return Ok(code);
     }
     let named =
         named.ok_or_else(|| usage(format!("name an account: {kind}:NAME (`locallibrary account` lists them)")))?;
-    let store = crate::diff_cmd::existing_store(store_path)?;
-    let all = store.as_ref().map(|s| plugins.accounts_and_accesses(s)).transpose()?.unwrap_or_default();
+    let vault = crate::diff_cmd::existing_vault(vault_path)?;
+    let all = vault.as_ref().map(|s| plugins.accounts_and_accesses(s)).transpose()?.unwrap_or_default();
     let a = find(&all.accounts, kind, named)?.clone();
     if action == Action::Status {
         let is_it = |x: &AccountId| x.plugin == a.plugin && x.subject == a.subject;
@@ -115,16 +115,16 @@ pub(super) fn run(
         out.emit(&one, |one| list(plugins, one));
         return Ok(ExitCode::SUCCESS);
     }
-    let store = store.ok_or_else(|| usage(format!("{} isn't signed in", a.name)))?;
+    let vault = vault.ok_or_else(|| usage(format!("{} isn't signed in", a.name)))?;
     if action == Action::Restore {
         let account = AccountId { plugin: a.plugin.clone(), subject: a.subject.clone() };
-        let back = plugins.restore_access(&account, None, &store)?;
+        let back = plugins.restore_access(&account, None, &vault)?;
         return Ok(out.done(&back, |back| match back.is_empty() {
             true => say!("{}", dim("No plugin had access to it to give back.")),
             false => super::restoring::restored(plugins, back),
         }));
     }
-    let r = plugins.sign_out_account(&a.plugin, &a.subject, &store)?;
+    let r = plugins.sign_out_account(&a.plugin, &a.subject, &vault)?;
     Ok(out.done(&r, |r| match r.revoked || !r.account.signed_in {
         true => ok(format!("Signed out of {}", r.account.name)),
         false => ok(format!("Signed out of {} on this computer", r.account.name)),
@@ -136,21 +136,21 @@ pub(super) fn run(
 pub(super) fn restore_automatically(
     target: Option<&str>,
     on: bool,
-    store_path: &Option<PathBuf>,
+    vault_path: &Option<PathBuf>,
     out: Output,
 ) -> Result<ExitCode> {
     let plugins = plugins::host()?;
-    let store = crate::open_store(store_path)?;
+    let vault = crate::open_vault(vault_path)?;
     let named = target.map(|target| {
         let (kind, named) = target
             .split_once(':')
             .ok_or_else(|| usage(format!("name an account: {target}:NAME (`locallibrary account` lists them)")))?;
-        let known = plugins.accounts_and_accesses(&store)?.accounts;
+        let known = plugins.accounts_and_accesses(&vault)?.accounts;
         let a = find(&known, kind, named)?;
         Ok::<_, anyhow::Error>((AccountId { plugin: a.plugin.clone(), subject: a.subject.clone() }, called(plugins, a)))
     });
     let named = named.transpose()?;
-    let setting = plugins.restore_automatically(named.as_ref().map(|(id, _)| id), on, &store)?;
+    let setting = plugins.restore_automatically(named.as_ref().map(|(id, _)| id), on, &vault)?;
     let which = named.map_or("every account".to_string(), |(_, called)| format!("the {called}"));
     let state = if on { "on" } else { "off" };
     Ok(out.done(&setting, |_| ok(format!("Automatically Restore Access is {state} for {which}"))))

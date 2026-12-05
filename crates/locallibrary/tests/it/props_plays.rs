@@ -17,8 +17,8 @@ use locallibrary::export::{self, Format, Locator, PathStyle};
 use locallibrary::model::TrackFields;
 use locallibrary::progress::Ctx;
 use locallibrary::query::TrackSelector;
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions};
+use locallibrary::vault::Vault;
 use locallibrary::{import, paths, pdb};
 
 fn set_plays(root: &Path, file: &str, n: u16) {
@@ -34,7 +34,7 @@ fn set_plays(root: &Path, file: &str, n: u16) {
 #[hegel::test(test_cases = 4)]
 fn prop_plays_are_counted_and_compared_with_a_snapshot(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let (root, lib) = drawn::drive(&tc, dir.path(), "A");
     let files: Vec<String> = lib.tracks.iter().map(|t| t.file_path.clone()).collect();
     for f in drawn::some(&tc, &files).into_iter().take(4) {
@@ -42,8 +42,8 @@ fn prop_plays_are_counted_and_compared_with_a_snapshot(tc: TestCase) {
     }
     let mut d = Device::open_export(&root).unwrap();
     d.adopt(Some("A")).unwrap();
-    sync::pull(&store, &mut d, &PullOptions::default(), &Ctx::silent()).unwrap();
-    let snapshot = store.libraries().unwrap()[0].head.unwrap();
+    sync::pull(&vault, &mut d, &PullOptions::default(), &Ctx::silent()).unwrap();
+    let snapshot = vault.exports().unwrap()[0].head.unwrap();
 
     // At a set: more plays, and a history list.
     let more: Vec<String> = drawn::some(&tc, &files).into_iter().take(3).collect();
@@ -62,7 +62,7 @@ fn prop_plays_are_counted_and_compared_with_a_snapshot(tc: TestCase) {
         since: Some(format!("snapshot:{}", snapshot.to_hex())),
         limit: Some(limit),
     };
-    let s = api::play_stats(Some(&store), &req).unwrap();
+    let s = api::play_stats(Some(&vault), &req).unwrap();
     let after = pdb::read_library(&root.join(paths::EXPORT_PDB)).unwrap();
     assert_eq!(s.tracks, after.tracks.len());
     assert_eq!(s.played + s.never_played.len(), s.tracks);

@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 
 use indexmap::IndexMap;
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::plugin::{
     Offer, Pick, PlanProvided, Plugins, Provide, Provided, auto_pick, plan_provided, set_auto_pick,
 };
@@ -64,12 +64,12 @@ impl App {
     /// The providers' settings in a form, as they're set now: the score a candidate alone at or
     /// above is picked for the user with (`plugin providers --auto-pick`).
     pub(in crate::tui) fn provider_settings(&mut self) {
-        let store = Store::open(&self.store_root).ok();
+        let vault = Vault::open(&self.vault_root).ok();
         let description = "Pick a candidate alone scoring this or more, 0 to 1 (empty: none)";
         let field = json!({ "type": "number", "minimum": 0, "description": description });
         let schema = json!({ "type": "object", "properties": { AUTO_PICK_FIELD: field } });
         // None set: the field starts empty, as saving it empty leaves it.
-        let filled = Map::from_iter(auto_pick(store.as_ref()).map(|s| (AUTO_PICK_FIELD.to_string(), Value::from(s))));
+        let filled = Map::from_iter(auto_pick(vault.as_ref()).map(|s| (AUTO_PICK_FIELD.to_string(), Value::from(s))));
         let form = Form::with("Provider settings".into(), Some(schema), &filled, For::ProviderSettings);
         self.modal = Some(Modal::Form(form));
     }
@@ -77,14 +77,14 @@ impl App {
     /// Keep the providers' settings as the form has them (`given`), in the background, kept where
     /// `plugin providers` keeps them; left empty, back to the default.
     pub(in crate::tui) fn save_provider_settings(&mut self, given: Value) {
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         let score = given[AUTO_PICK_FIELD].as_f64();
         self.task("Saving settings".into(), move |_| {
-            let store = Store::open_or_init(&store_root)?;
-            let said = match score == auto_pick(Some(&store)) {
+            let vault = Vault::open_or_init(&vault_root)?;
+            let said = match score == auto_pick(Some(&vault)) {
                 true => "nothing changed",
                 false => {
-                    set_auto_pick(&store, score)?;
+                    set_auto_pick(&vault, score)?;
                     "provider settings saved"
                 }
             };
@@ -133,7 +133,7 @@ impl App {
     /// at `root`, in the background: what they find is offered track by track.
     pub(in crate::tui) fn fetch(&mut self, kind: ProviderKind, root: PathBuf, tracks: Vec<u32>, given: Value) {
         let Ok(plugins) = crate::plugins::host() else { return };
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         let replace = given["replace"] == true;
         let req = Provide {
             kind,
@@ -143,7 +143,7 @@ impl App {
             replace,
         };
         self.task(format!("Fetching {}", kind.found()), move |ctx| {
-            let provided = plugins.provide(&req, Store::open(&store_root).ok().as_ref(), ctx)?;
+            let provided = plugins.provide(&req, Vault::open(&vault_root).ok().as_ref(), ctx)?;
             Ok(Box::new(move |app: &mut App| app.fetched(root, replace, provided)))
         });
     }

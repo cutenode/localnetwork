@@ -1,9 +1,9 @@
 //! Property tests of the human-readable output: a command run with and without `--json` on the
-//! same drives and store (or two copies of them, side by side) says the same things. Every name,
+//! same drives and vault (or two copies of them, side by side) says the same things. Every name,
 //! count, path and state the JSON holds (of those a person reads) is in the text, and the text
 //! names no drive, library, playlist or track the JSON doesn't. The fixture is drawn: drives with
-//! and without libraries, adopted or not, cloned, edited since their last pull, damaged,
-//! cluttered, with recordings and orphaned files, a store with history, labels, copies, settings
+//! and without exports, adopted or not, cloned, edited since their last pull, damaged,
+//! cluttered, with recordings and orphaned files, a vault with history, labels, copies, settings
 //! and players, so each printer's branches are taken.
 
 use std::path::Path;
@@ -25,18 +25,18 @@ pub const TRACK_2: &str = "Contents/Loopmasters/UnknownAlbum/Demo Track 2.mp3";
 /// empty). Each is made as a person, a player or the command line would leave it.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct State {
-    /// Club adopted, and pulled into a library of its own, Clubland.
+    /// Club adopted, and pulled into an export of its own, Clubland.
     pub club_adopted: bool,
     pub club_pulled: bool,
     /// Blank made a clone of A (`sync A Blank`).
     pub cloned: bool,
-    /// A playlist made on A since its pull: changes the store lacks, and a backup to undo.
+    /// A playlist made on A since its pull: changes the vault lacks, and an undo copy to undo.
     pub edited: bool,
     /// A second pull of A, with a message, and a label on the first.
     pub history: bool,
     /// A's first track damaged and its second gone.
     pub damaged: bool,
-    /// What computers leave on A: Finder's files, the trash, audio outside the library, notes.
+    /// What computers leave on A: Finder's files, the trash, audio outside the export, notes.
     pub clutter: bool,
     /// A recording made on a player, and an analysis file no track uses, on A.
     pub recording: bool,
@@ -44,12 +44,12 @@ pub struct State {
     pub onelibrary: bool,
     /// A's role, and Club retired (when adopted).
     pub roles: bool,
-    /// Settings in the store's profile that differ from A's, and remembered players.
+    /// Settings in the vault's profile that differ from A's, and remembered players.
     pub profile: bool,
     /// A drive whose export.pdb doesn't read.
     pub broken: bool,
-    /// Copies of the store, one of them gone since and one never finished.
-    pub store_copy: bool,
+    /// Copies of the vault, one of them gone since and one never finished.
+    pub vault_copy: bool,
     /// Track 1 on A rated, tagged, with an ISRC, cues and artwork.
     pub track_edits: bool,
     /// A player recorded a new history list on A since its pull: back from a set.
@@ -107,7 +107,7 @@ impl State {
             roles: f(9),
             profile: f(10),
             broken: f(11),
-            store_copy: f(12),
+            vault_copy: f(12),
             track_edits: f(13),
             played: f(14),
             interrupted: f(15),
@@ -140,7 +140,7 @@ pub fn write(path: &Path, bytes: &str) {
     filetime::set_file_mtime(path, filetime::FileTime::from_unix_time(1_790_000_000, 0)).unwrap();
 }
 
-/// The template's drives and store, with what `s` adds.
+/// The template's drives and vault, with what `s` adds.
 pub fn build(s: State) -> Env {
     let fx = Env::from_template();
     let a = fx.volumes.join("A");
@@ -152,7 +152,7 @@ pub fn build(s: State) -> Env {
         yes(&["drive", "adopt", "Club", "--name", "Club"]);
     }
     if s.club_pulled {
-        yes(&["pull", "Club", "--library", "Clubland", "--new-library"]);
+        yes(&["pull", "Club", "--export", "Clubland", "--new-export"]);
     }
     if s.onelibrary {
         yes(&["convert", "A", "--to", "onelibrary"]);
@@ -170,7 +170,7 @@ pub fn build(s: State) -> Env {
     }
     if s.history {
         let first = fx.json(&["export", "ls"])[0]["head"]["short_id"].as_str().unwrap().to_string();
-        yes(&["store", "label", &first, "pre-gig"]);
+        yes(&["vault", "label", &first, "pre-gig"]);
         yes(&["playlist", "new", "A", "Warm-ups"]);
         yes(&["pull", "A", "--message", "take-two"]);
     }
@@ -242,7 +242,7 @@ pub fn build(s: State) -> Env {
         yes(&["settings", "set", "quantize=off", "lcd_brightness=5"]);
         yes(&["settings", "set", "sync=on", "--drive", "A"]);
         yes(&["players", "set", "CDJ-3000,XDJ-AZ"]);
-        yes(&["players", "set", "CDJ-2000NXS2", "--library", "A"]);
+        yes(&["players", "set", "CDJ-2000NXS2", "--export", "A"]);
     }
     if s.broken {
         write(&fx.volumes.join("Broken/PIONEER/rekordbox/export.pdb"), "not a database");
@@ -321,12 +321,12 @@ pub fn build(s: State) -> Env {
     if s.twin_club {
         crate::support::copy_dir(&fx.volumes.join("Club"), &fx.volumes.join("Club2"));
     }
-    if s.store_copy {
-        yes(&["store", "copy", path(&fx.home("store-copy"))]);
-        yes(&["store", "copy", path(&fx.home("gone"))]);
+    if s.vault_copy {
+        yes(&["vault", "copy", path(&fx.home("vault-copy"))]);
+        yes(&["vault", "copy", path(&fx.home("gone"))]);
         std::fs::remove_dir_all(fx.home("gone")).unwrap();
         // One cut off before it was ever whole: its record of itself has no complete copy.
-        yes(&["store", "copy", path(&fx.home("half-copy"))]);
+        yes(&["vault", "copy", path(&fx.home("half-copy"))]);
         let marker = fx.home("half-copy/copy.json");
         let mut record: Value = serde_json::from_str(&std::fs::read_to_string(&marker).unwrap()).unwrap();
         record["last_complete"] = Value::Null;
@@ -335,7 +335,7 @@ pub fn build(s: State) -> Env {
     fx
 }
 
-/// A copy of `fx`'s drives, store and home in a folder of its own: the same drives and libraries
+/// A copy of `fx`'s drives, vault and home in a folder of its own: the same drives and exports
 /// (by id too), recorded where `fx`'s were.
 pub fn twin(fx: &Env) -> Env {
     let root = fx.volumes.parent().unwrap();
@@ -355,7 +355,7 @@ pub fn twin(fx: &Env) -> Env {
     let template = crate::files::Template::of(root);
     let other = Env::from_template();
     let to = other.volumes.parent().unwrap();
-    for dir in ["volumes", "store", "home"] {
+    for dir in ["volumes", "vault", "home"] {
         let _ = std::fs::remove_dir_all(to.join(dir));
     }
     template.write(to);
@@ -449,7 +449,7 @@ pub fn names(text: &str, name: &str) -> bool {
     })
 }
 
-/// The drives, playlists and tracks of a fixture, and the store's labels and messages, by name:
+/// The drives, playlists and tracks of a fixture, and the vault's labels and messages, by name:
 /// what a text may name only when its JSON does. Names of three characters or more (shorter
 /// ones are words of the text's own too).
 pub fn universe(fx: &Env) -> Vec<String> {
@@ -560,7 +560,7 @@ pub fn agree_runs(args: &[&str], human: &Run, json: &Run, spec: &[&str], univers
     Some(v)
 }
 
-/// `args` run as it is and with `--json` on the same drives and store: the same exit status; a
+/// `args` run as it is and with `--json` on the same drives and vault: the same exit status; a
 /// failure's message said the same way; a success's text holding what `spec` picks out of its
 /// JSON (see [`expected`]), and naming nothing of `universe` the JSON or `args` don't. The JSON, when it
 /// succeeded.
@@ -628,21 +628,21 @@ pub fn fill(fx: &Env, word: &str) -> String {
     }
 }
 
-/// [`Env::run`], but with `@empty` among the words on a computer with no drives and no store yet,
-/// with `@one` with only drive A plugged in, with `@default-store` without a store given, and with
+/// [`Env::run`], but with `@empty` among the words on a computer with no drives and no vault yet,
+/// with `@one` with only drive A plugged in, with `@default-vault` without a vault given, and with
 /// `@sudo` or `@sudo-me` as under sudo.
 pub fn run_in(fx: &Env, args: &[&str]) -> Run {
     let mut command = fx.command();
-    let marker = args.iter().copied().find(|a| ["@empty", "@one", "@default-store", "@sudo", "@sudo-me"].contains(a));
+    let marker = args.iter().copied().find(|a| ["@empty", "@one", "@default-vault", "@sudo", "@sudo-me"].contains(a));
     let args: Vec<&str> = args.iter().copied().filter(|a| Some(*a) != marker).collect();
     match marker {
-        // A store of its own for each command line: a write would make one for the rest. Named
-        // without `--json`, so both runs of a line name the same store when they say there's none.
+        // A vault of its own for each command line: a write would make one for the rest. Named
+        // without `--json`, so both runs of a line name the same vault when they say there's none.
         Some("@empty") => {
             std::fs::create_dir_all(fx.home("no-drives")).unwrap();
             let words: Vec<&str> = args.iter().copied().filter(|a| *a != "--json").collect();
-            let store = fx.home(&format!("no-store {}", words.join(" ").replace('/', "|")));
-            command.env("LOCALLIBRARY_VOLUMES", fx.home("no-drives")).env("LOCALLIBRARY_STORE", store);
+            let vault = fx.home(&format!("no-vault {}", words.join(" ").replace('/', "|")));
+            command.env("LOCALLIBRARY_VOLUMES", fx.home("no-drives")).env("LOCALLIBRARY_VAULT", vault);
         }
         // Only drive A plugged in (the folder of drives holds a link to it, or on Windows, where
         // a symlink takes a privilege, a copy of it made the first time).
@@ -657,23 +657,23 @@ pub fn run_in(fx: &Env, args: &[&str]) -> Run {
             }
             command.env("LOCALLIBRARY_VOLUMES", one);
         }
-        // No store given: the default one, in the commands' own home folder.
-        Some("@default-store") => {
-            command.env_remove("LOCALLIBRARY_STORE");
+        // No vault given: the default one, in the commands' own home folder.
+        Some("@default-vault") => {
+            command.env_remove("LOCALLIBRARY_VAULT");
         }
         // Run with sudo by someone else (a uid that owns nothing here), or by the user who owns
-        // the store.
+        // the vault.
         Some("@sudo") => {
-            command.env_remove("LOCALLIBRARY_STORE").env("SUDO_UID", "4242");
+            command.env_remove("LOCALLIBRARY_VAULT").env("SUDO_UID", "4242");
         }
         Some("@sudo-me") => {
             // SAFETY: getuid only reads this process's user id.
             #[cfg(unix)]
             let me = unsafe { libc::getuid() }.to_string();
-            // Windows has no uids: only Unix reads the value, to see whose the store is.
+            // Windows has no uids: only Unix reads the value, to see whose the vault is.
             #[cfg(not(unix))]
             let me = String::new();
-            command.env_remove("LOCALLIBRARY_STORE").env("SUDO_UID", me);
+            command.env_remove("LOCALLIBRARY_VAULT").env("SUDO_UID", me);
         }
         _ => return fx.run(&args),
     }
@@ -693,20 +693,20 @@ const DRIVE_READS: &[(&[&str], &[&str])] = &[
     (
         &["status"],
         &[
-            "libraries.[].name",
-            "saved ({libraries.[unsaved=false].head.short_id})",
+            "exports.[].name",
+            "saved ({exports.[unsaved=false].head.short_id})",
             "mounted.[].drive.name",
             "  {mounted.[settings_drift!=0].settings_drift} setting(s) differ",
             "offline.[].name",
             "duplicates.[].name",
         ],
     ),
-    (&["status", "--all", "--retired"], &["libraries.[].name", "mounted.[].drive.name", "offline.[].name"]),
-    (&["drive", "ls"], &["[].library", "[].root", "{[].summary.tracks} tracks", "{[].summary.playlists} playlists"]),
-    (&["drive", "ls", "--all"], &["[].library", "[].root"]),
-    (&["drive", "ls", "--known", "--retired"], &["[].name", "[].library", "[].mounted"]),
-    (&["drive", "ls", "--known"], &["[].name", "[].library"]),
-    (&["drive"], &["[].library", "[].root"]),
+    (&["status", "--all", "--retired"], &["exports.[].name", "mounted.[].drive.name", "offline.[].name"]),
+    (&["drive", "ls"], &["[].export", "[].root", "{[].summary.tracks} tracks", "{[].summary.playlists} playlists"]),
+    (&["drive", "ls", "--all"], &["[].export", "[].root"]),
+    (&["drive", "ls", "--known", "--retired"], &["[].name", "[].export", "[].mounted"]),
+    (&["drive", "ls", "--known"], &["[].name", "[].export"]),
+    (&["drive"], &["[].export", "[].root"]),
     (
         &["drive", "info", "A"],
         &[
@@ -729,31 +729,31 @@ const DRIVE_READS: &[(&[&str], &[&str])] = &[
         &["name", "id", "role", "last_mount", "in {log.writes} operation(s)", "{log.clean_ejects} clean eject(s)"],
     ),
     (&["drive", "log", "Club"], &["name", "id", "role", "last_mount"]),
-    (&["drive", "groups"], &["[].library", "[].members.[]"]),
+    (&["drive", "groups"], &["[].export", "[].members.[]"]),
     (&["drive", "space", "A"], &["drive", "{categories.[].files} files", "loose_audio.[..5].path", "fits.[].name"]),
     (&["drive", "space"], &["drive", "{categories.[].files} files"]),
     (&["drive", "recordings", "A"], &["[].path"]),
     (&["drive", "verify", "A"], &["drive", "{files} files", "damaged.[].path", "missing.[].path", "tracks.[].name"]),
     (&["drive", "verify", "Club", "--all"], &["drive", "{files} files", "missing.[].path"]),
     (&["drive", "player", "A"], &["drive", "{onelibrary.colour}"]),
-    (&["drive", "recognise", "Blank"], &["snapshot.library", "snapshot.snapshot.short_id", "drive_by_content.name"]),
-    (&["drive", "recognise", "Club"], &["snapshot.library", "drive_by_content.name"]),
+    (&["drive", "recognise", "Blank"], &["snapshot.export", "snapshot.snapshot.short_id", "drive_by_content.name"]),
+    (&["drive", "recognise", "Club"], &["snapshot.export", "drive_by_content.name"]),
     (&["undo", "--list"], &["changes.[].id"]),
     (&["undo", "A", "--list"], &["changes.[].id", "changes.[].reason"]),
     (&["drive", "fsck", "A"], &[]),
     // After a check, what the drive's log and the registry say of it.
     (&["drive", "ls", "--known"], &["[].name", "[].log.problems.[..1].detail"]),
     (&["drive", "log", "A"], &["name", "log.last_scrub.summary", "log.problems.[..10].detail"]),
-    (&["status"], &["libraries.[].name", "mounted.[].drive.name", "offline.[].name"]),
+    (&["status"], &["exports.[].name", "mounted.[].drive.name", "offline.[].name"]),
     // The top-level forms of the drive commands.
-    (&["drive", "ls"], &["[].library", "[].root"]),
+    (&["drive", "ls"], &["[].export", "[].root"]),
     (&["drive", "info", "A"], &["root"]),
     (&["drive", "space", "A"], &["drive"]),
     (&["drive", "recordings", "A"], &["[].path"]),
     (&["drive", "verify", "Blank"], &["drive"]),
     (&["drive", "fsck", "A"], &[]),
     (&["drive", "disks"], &[]),
-    // A computer with no drives and no store.
+    // A computer with no drives and no vault.
     (&["@empty", "status"], &[]),
     (&["@empty", "drive", "ls"], &[]),
     (&["@empty", "drive", "ls", "--known"], &[]),
@@ -763,7 +763,7 @@ const DRIVE_READS: &[(&[&str], &[&str])] = &[
 ];
 
 /// The commands that read drives (`drive ...`, `status`, `undo --list`) say what their JSON says,
-/// whatever the drives and the store hold.
+/// whatever the drives and the vault hold.
 #[hegel::test(test_cases = 1)]
 #[hegel::explicit_test_case(flags = vec![true; FLAGS])]
 #[hegel::explicit_test_case(flags = vec![false; FLAGS])]
@@ -779,33 +779,33 @@ fn prop_drive_reads_say_what_their_json_says(tc: TestCase) {
     reads_agree(&fx, &twin(&fx), DRIVE_READS, &universe);
 }
 
-/// What each read of the store, its libraries and the settings must say, from its JSON.
-const STORE_READS: &[(&[&str], &[&str])] = &[
+/// What each read of the vault, its exports and the settings must say, from its JSON.
+const VAULT_READS: &[(&[&str], &[&str])] = &[
     (&["export", "ls"], &["[].name", "{[].snapshots} snapshot(s)", "latest {[].head.short_id}", "[].drives.[]"]),
     (&["export"], &["[].name", "{[].snapshots} snapshot(s)"]),
     (
         &["export", "log"],
         &[
-            "libraries.&",
-            "libraries.*.[].short_id",
-            "{libraries.*.[].summary.tracks} tracks",
-            "[{libraries.*.[].labels.[]}]",
-            "from {libraries.*.[].source.drive_name}",
-            "libraries.*.[].message",
+            "exports.&",
+            "exports.*.[].short_id",
+            "{exports.*.[].summary.tracks} tracks",
+            "[{exports.*.[].labels.[]}]",
+            "from {exports.*.[].source.drive_name}",
+            "exports.*.[].message",
         ],
     ),
-    (&["export", "log", "A", "-n", "1"], &["libraries.&", "libraries.*.[].short_id"]),
-    (&["export", "A"], &["libraries.&", "libraries.*.[].short_id"]),
+    (&["export", "log", "A", "-n", "1"], &["exports.&", "exports.*.[].short_id"]),
+    (&["export", "A"], &["exports.&", "exports.*.[].short_id"]),
     (&["export", "Nope"], &[]),
-    (&["export", "log", "Club"], &["libraries.*.[].short_id"]),
+    (&["export", "log", "Club"], &["exports.*.[].short_id"]),
     (
-        &["store"],
-        &["root", "{stats.objects} files", "snapshots  {stats.snapshots}", "{stats.drives} known", "libraries.[].name"],
+        &["vault"],
+        &["root", "{stats.objects} files", "snapshots  {stats.snapshots}", "{stats.drives} known", "exports.[].name"],
     ),
-    (&["store", "copies"], &["[].path", "{[].snapshots} snapshot(s)", "in {[].objects} file(s)", "[].problems.[]"]),
-    (&["store", "verify"], &["corrupt.[]", "missing.[]"]),
-    (&["players"], &["default.[]", "libraries.[].name", "libraries.[].models.[]"]),
-    (&["players", "show"], &["default.[]", "libraries.[].models.[]"]),
+    (&["vault", "copies"], &["[].path", "{[].snapshots} snapshot(s)", "in {[].objects} file(s)", "[].problems.[]"]),
+    (&["vault", "verify"], &["corrupt.[]", "missing.[]"]),
+    (&["players"], &["default.[]", "exports.[].name", "exports.[].models.[]"]),
+    (&["players", "show"], &["default.[]", "exports.[].models.[]"]),
     (&["players", "models"], &["[].name"]),
     (&["players", "models", "CDJ-3000"], &["name", "source"]),
     (&["players", "models", "DJM-900NXS2"], &["name", "source"]),
@@ -818,29 +818,29 @@ const STORE_READS: &[(&[&str], &[&str])] = &[
     (&["settings", "show", "A"], &["drive", "drift.[].key", "drift.[].expected"]),
     (&["settings", "show"], &["drive", "drift.[].key"]),
     (&["settings", "Club"], &["drive", "drift.[].key"]),
-    (&["--store", "@h/store-copy", "store", "info"], &["root", "copy_of.from", "libraries.[].name"]),
-    (&["--store", "@h/half-copy", "store", "info"], &["root", "copy_of.from"]),
+    (&["--vault", "@h/vault-copy", "vault", "info"], &["root", "copy_of.from", "exports.[].name"]),
+    (&["--vault", "@h/half-copy", "vault", "info"], &["root", "copy_of.from"]),
     (&["@empty", "export", "ls"], &[]),
     (&["@empty", "export", "log"], &[]),
     (&["@empty", "players"], &[]),
-    (&["@empty", "store", "copies"], &[]),
+    (&["@empty", "vault", "copies"], &[]),
 ];
 
-/// The commands that read the store, its libraries, the settings profile and the players say
-/// what their JSON says, whatever the store holds.
+/// The commands that read the vault, its exports, the settings profile and the players say
+/// what their JSON says, whatever the vault holds.
 #[hegel::test(test_cases = 1)]
 #[hegel::explicit_test_case(flags = vec![true; FLAGS])]
 #[hegel::explicit_test_case(flags = vec![false; FLAGS])]
 #[hegel::explicit_test_case(flags = (0..FLAGS).map(|i| i % 2 == 0).collect::<Vec<bool>>())]
 #[hegel::explicit_test_case(flags = (0..FLAGS).map(|i| i % 2 == 1).collect::<Vec<bool>>())]
-fn prop_store_reads_say_what_their_json_says(tc: TestCase) {
+fn prop_vault_reads_say_what_their_json_says(tc: TestCase) {
     let flags = tc.draw(gs::vecs(gs::booleans()).min_size(FLAGS).max_size(FLAGS));
     let fx = build(State::from_flags(&flags));
     let universe = universe(&fx);
-    reads_agree(&fx, &twin(&fx), STORE_READS, &universe);
+    reads_agree(&fx, &twin(&fx), VAULT_READS, &universe);
 }
 
-/// What each read of a library's tracks, and the checks of a drive, must say, from its JSON.
+/// What each read of an export's tracks, and the checks of a drive, must say, from its JSON.
 const TRACK_READS: &[(&[&str], &[&str])] = &[
     (&["tracks", "A"], &["~tracks.[].title", "tracks.[].key", "{total} track(s)"]),
     (&["tracks", "Club", "-n", "3", "--sort", "-bpm"], &["~tracks.[].title", "of {total} track(s)"]),
@@ -946,7 +946,7 @@ const TRACK_READS: &[(&[&str], &[&str])] = &[
     (&["diff", "--summary", "Club", "A"], &["left.label", "right.label"]),
 ];
 
-/// The commands that list a library's tracks and playlists, show a track, and check a drive say
+/// The commands that list an export's tracks and playlists, show a track, and check a drive say
 /// what their JSON says, whatever the drives hold.
 #[hegel::test(test_cases = 1)]
 #[hegel::explicit_test_case(flags = vec![true; FLAGS])]
@@ -985,7 +985,7 @@ const DISPATCH: &[(&[&str], &[&str])] = &[
     (&["analysis", "bench", "@h/none"], &[]),
     (&["set", "A"], &[]),
     (&["sets", "--no-eject"], &[]),
-    (&["store", "fetch", "not-a-code"], &[]),
+    (&["vault", "fetch", "not-a-code"], &[]),
     (&["settings", "import", "A", "--replace"], &[]),
     (&["drive", "format", "A", "--dry-run"], &[]),
     (&["drive", "format", "A", "--filesystem", "fat32", "--cluster-size", "64KiB", "--dry-run"], &[]),
@@ -994,14 +994,14 @@ const DISPATCH: &[(&[&str], &[&str])] = &[
     (&["drive", "Nope"], &[]),
     (&["drive", "info", "Nope"], &[]),
     (&["sync", "A"], &[]),
-    (&["sync", "A", "--library", "A", "--dry-run"], &[]),
-    (&["pull", "A", "--library", "Club", "--label", "x"], &[]),
+    (&["sync", "A", "--export", "A", "--dry-run"], &[]),
+    (&["pull", "A", "--export", "Club", "--label", "x"], &[]),
     (&["pull", "--force"], &[]),
     (&["library", "export", "--replace"], &[]),
     (&["art", "export", "A", "2", "-o", "@h/none.jpg"], &[]),
     (&["art", "unembed", "--from", "x"], &[]),
     (&["players", "set", "NOPE-1"], &[]),
-    (&["players", "clear", "--library", "Nope"], &[]),
+    (&["players", "clear", "--export", "Nope"], &[]),
     (&["export", "rename", "Nope", "Other"], &[]),
     (&["export", "push", "Nope"], &[]),
     (&["doctor", "--fix-orphans"], &[]),
@@ -1010,28 +1010,28 @@ const DISPATCH: &[(&[&str], &[&str])] = &[
     (&["convert", "Blank", "--to", "onelibrary"], &[]),
     (&["clean", "Blank"], &[]),
     (&["undo", "Blank"], &[]),
-    (&["store", "label", "zz", "x"], &[]),
-    (&["store", "unlabel", "never-given"], &[]),
+    (&["vault", "label", "zz", "x"], &[]),
+    (&["vault", "unlabel", "never-given"], &[]),
     (&["settings", "set", "quantize"], &[]),
     (&["settings", "set", "quantize=sideways"], &[]),
     (&["watch", "--uninstall"], &[]),
-    (&["@empty", "--yes", "setup", "--library", "Fresh"], &[]),
+    (&["@empty", "--yes", "setup", "--export", "Fresh"], &[]),
     (&["@empty", "--yes", "art", "auto"], &[]),
-    (&["@sudo-me", "provision", "Blank", "--library", "A", "--dry-run"], &[]),
+    (&["@sudo-me", "provision", "Blank", "--export", "A", "--dry-run"], &[]),
     (&["@one", "tracks"], &["~tracks.[].title"]),
     (&["@one", "drive", "info"], &["root"]),
     (&["diff", "--summary", "--playlist", "Set", "A", "Blank"], &[]),
-    (&["@default-store", "drive", "format", "A", "--dry-run"], &[]),
+    (&["@default-vault", "drive", "format", "A", "--dry-run"], &[]),
     (&["@sudo", "drive", "format", "A", "--dry-run"], &[]),
-    (&["@sudo", "provision", "Blank", "--library", "A", "--dry-run"], &[]),
-    (&["--store", "@h/cover.png", "status"], &[]),
+    (&["@sudo", "provision", "Blank", "--export", "A", "--dry-run"], &[]),
+    (&["--vault", "@h/cover.png", "status"], &[]),
     (&["settings", "import", "--from-account"], &[]),
     (&["analysis", "bench", "A", "--keys", "@h/none"], &[]),
-    (&["sync", "Clubland", "--library", "A"], &[]),
-    (&["pull", "Clubland", "--library", "A"], &[]),
+    (&["sync", "Clubland", "--export", "A"], &[]),
+    (&["pull", "Clubland", "--export", "A"], &[]),
     (&["refresh", "--skip", "everything"], &[]),
-    (&["--yes", "setup", "A", "--library", "A", "--player-name", "Club=B"], &[]),
-    (&["--yes", "--store", "@h/cover.png", "settings", "set", "quantize=off"], &[]),
+    (&["--yes", "setup", "A", "--export", "A", "--player-name", "Club=B"], &[]),
+    (&["--yes", "--vault", "@h/cover.png", "settings", "set", "quantize=off"], &[]),
     (&["rpc", "--emit-schema", "@h/cover.png/schema"], &[]),
     (&["cues"], &[]),
 ];

@@ -3,9 +3,9 @@
 //! library is linked once and every test runs at once.
 //!
 //! `cargo test -p locallibrary-core --test it props_pdb::` runs one module's tests. Tests here that
-//! need the mounted volumes, or the store drive lookups consult, name them for their own thread
+//! need the mounted volumes, or the vault drive lookups consult, name them for their own thread
 //! (`common::isolate`, through `locallibrary::testing::volumes_on_this_thread` and
-//! `store_root_on_this_thread`): `$LOCALLIBRARY_VOLUMES` and `api::set_store_root` would hold for
+//! `vault_root_on_this_thread`): `$LOCALLIBRARY_VOLUMES` and `api::set_vault_root` would hold for
 //! every test in the process.
 
 #[path = "../common/mod.rs"]
@@ -74,12 +74,12 @@ mod props_api_resolve;
 mod props_api_set_job;
 mod props_api_set_reports;
 mod props_api_snapshots;
-mod props_api_store;
 mod props_api_sync;
 mod props_api_tui;
 mod props_api_undo;
 mod props_api_unembed;
 mod props_api_upgrade;
+mod props_api_vault;
 mod props_api_watch;
 mod props_artwork;
 mod props_artwork_more;
@@ -93,7 +93,6 @@ mod props_check_more;
 mod props_clones;
 mod props_convert;
 mod props_core2_artwork;
-mod props_core2_backup;
 mod props_core2_doctor;
 mod props_core2_player;
 mod props_core2_plays;
@@ -104,13 +103,14 @@ mod props_core2_replay;
 mod props_core2_settings;
 mod props_core2_smart;
 mod props_core2_space;
-mod props_core2_store;
 mod props_core2_tidy;
 mod props_core2_tree;
+mod props_core2_undo_copy;
+mod props_core2_vault;
 mod props_cov_merge;
 mod props_cov_offsite;
-mod props_cov_store;
 mod props_cov_sync;
+mod props_cov_vault;
 mod props_cues;
 mod props_cues_edges;
 mod props_cues_more;
@@ -172,9 +172,6 @@ mod props_settings_file;
 mod props_smart;
 mod props_sound;
 mod props_space;
-mod props_store;
-mod props_store_more;
-mod props_store_records;
 mod props_sync;
 mod props_sync_more;
 mod props_syncconv2_convert;
@@ -191,6 +188,9 @@ mod props_undo;
 mod props_untested;
 mod props_upgrade;
 mod props_upgrade_lead;
+mod props_vault;
+mod props_vault_more;
+mod props_vault_records;
 #[cfg(unix)]
 mod props_view;
 mod props_watch;
@@ -203,9 +203,9 @@ mod restore;
 mod sessions;
 mod sets;
 mod settings;
-mod store;
 mod sync;
 mod tags;
 mod tui_api;
 mod upgrade;
+mod vault;
 mod watch;

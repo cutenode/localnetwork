@@ -1,4 +1,4 @@
-//! Property tests for sets and sessions through the API: a store's sets declared, edited, found,
+//! Property tests for sets and sessions through the API: a vault's sets declared, edited, found,
 //! listed, asked about, written out and deleted, against an in-memory model after every step;
 //! `sets.json` round trips; set ids; play logs imported from Beat Link Trigger and history lists
 //! on drives gathered as sessions, found, dismissed, built into sets and suggested as a model of
@@ -25,32 +25,32 @@ use locallibrary::sets::{
     self, EntryOrigin, ImportedSession, MusicBrainzIds, Partner, Recording, SETS_FILE, Session, Set, SetBook, SetEntry,
     SetLink, TimedPlay, Window, session,
 };
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions};
+use locallibrary::vault::Vault;
 use locallibrary::{Library, paths, pdb};
 
-/// A store named for this thread, and the folder this thread's drives are looked for in (empty
+/// A vault named for this thread, and the folder this thread's drives are looked for in (empty
 /// unless a test puts drives there).
 struct Desk {
     dir: tempfile::TempDir,
-    store: Store,
+    vault: Vault,
     volumes: PathBuf,
 }
 
 impl Desk {
     fn new() -> Desk {
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::open_or_init(dir.path().join("store")).unwrap();
-        let volumes = common::isolate(dir.path(), Some(store.root()));
-        Desk { dir, store, volumes }
+        let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+        let volumes = common::isolate(dir.path(), Some(vault.root()));
+        Desk { dir, vault, volumes }
     }
 
     fn book_bytes(&self) -> Option<Vec<u8>> {
-        std::fs::read(self.store.root().join(SETS_FILE)).ok()
+        std::fs::read(self.vault.root().join(SETS_FILE)).ok()
     }
 
     fn book(&self) -> SetBook {
-        SetBook::load(&self.store).unwrap()
+        SetBook::load(&self.vault).unwrap()
     }
 }
 
@@ -410,7 +410,7 @@ impl SetsMachine {
         let want = with_details(&Set { date: today, ..Default::default() }, &d);
         let before = self.desk.book_bytes();
         let req = NewSet { fields: d.fields.clone(), ..Default::default() };
-        match (api::set_new(&self.desk.store, &req, &Ctx::silent()), want) {
+        match (api::set_new(&self.desk.vault, &req, &Ctx::silent()), want) {
             (Ok(made), Some(want)) => {
                 let set = made.set;
                 assert_eq!(set.created_at, set.updated_at);
@@ -454,7 +454,7 @@ impl SetsMachine {
             named: c.named.clone(),
             ..Default::default()
         };
-        match (api::set_edit(&self.desk.store, &req, &Ctx::silent()), want) {
+        match (api::set_edit(&self.desk.vault, &req, &Ctx::silent()), want) {
             (Ok(made), Some(want)) => {
                 let set = made.set;
                 assert!(set.updated_at >= current.updated_at);
@@ -480,8 +480,8 @@ impl SetsMachine {
     fn delete(&mut self, tc: TestCase) {
         let Some(id) = self.pick(&tc) else { return };
         let req = SetRef { set: Some(id.clone()), venue: None };
-        assert_eq!(api::set_delete(&self.desk.store, &req).unwrap(), self.sets.shift_remove(&id).unwrap());
-        assert_eq!(api::set_delete(&self.desk.store, &req).unwrap_err().code(), "not_found");
+        assert_eq!(api::set_delete(&self.desk.vault, &req).unwrap(), self.sets.shift_remove(&id).unwrap());
+        assert_eq!(api::set_delete(&self.desk.vault, &req).unwrap_err().code(), "not_found");
     }
 
     /// A set is found by `last`, its id, an id prefix of 4 or more, its title in any case or its
@@ -499,7 +499,7 @@ impl SetsMachine {
         }
         for query in queries {
             let req = SetRef { set: Some(query.clone()), venue: None };
-            match (api::set_get(&self.desk.store, &req), find(&self.sets, &query)) {
+            match (api::set_get(&self.desk.vault, &req), find(&self.sets, &query)) {
                 (Ok(got), Ok(want)) => assert_eq!(&got, want),
                 (Err(e), Err(code)) => assert_eq!(e.code(), code, "{query:?}: {e}"),
                 (got, want) => panic!("finding {query:?}: got {got:?}, the model has {want:?}"),
@@ -511,13 +511,13 @@ impl SetsMachine {
                 .sets
                 .values()
                 .filter(|s| s.venue.as_ref().is_some_and(|v| v.to_lowercase().contains(&venue.to_lowercase())));
-            match (api::set_get(&self.desk.store, &req), newest(at)) {
+            match (api::set_get(&self.desk.vault, &req), newest(at)) {
                 (Ok(got), Some(want)) => assert_eq!(&got, want),
                 (Err(e), None) => assert_eq!(e.code(), "not_found"),
                 (got, want) => panic!("the latest at {venue:?}: got {got:?}, the model has {want:?}"),
             }
         }
-        let neither = api::set_get(&self.desk.store, &SetRef::default());
+        let neither = api::set_get(&self.desk.vault, &SetRef::default());
         assert_eq!(neither.unwrap_err().code(), "invalid");
     }
 
@@ -541,7 +541,7 @@ impl SetsMachine {
             since: since.map(|(text, _)| text.into()),
             until: until.map(|(text, _)| text.into()),
         };
-        let got = api::sets_list(&self.desk.store, &req);
+        let got = api::sets_list(&self.desk.vault, &req);
         let (Some(since), Some(until)) = (
             since.map_or(Some(None), |(_, d)| d.map(|d| Some(d.0))),
             until.map_or(Some(None), |(_, d)| d.map(|d| Some(d.1))),
@@ -577,7 +577,7 @@ impl SetsMachine {
             " ",
             "nothing",
         ]));
-        let got = api::track_plays(&self.desk.store, &TrackPlaysQuery { track: query.into() });
+        let got = api::track_plays(&self.desk.vault, &TrackPlaysQuery { track: query.into() });
         let needle = query.trim().to_lowercase();
         if needle.is_empty() {
             assert_eq!(got.unwrap_err().code(), "invalid");
@@ -616,7 +616,7 @@ impl SetsMachine {
             output: to_file.then(|| self.output()),
             replace,
         };
-        let got = api::set_export(&self.desk.store, &req);
+        let got = api::set_export(&self.desk.vault, &req);
         if to_file && self.written && !replace {
             assert_eq!(got.unwrap_err().code(), "conflict");
             return;
@@ -688,11 +688,11 @@ fn prop_sets_through_the_api_match_the_model(tc: TestCase) {
                 venue: Some(venue.into()),
                 ..Default::default()
             };
-            let set = api::set_new(&desk.store, &NewSet { fields, ..Default::default() }, &Ctx::silent()).unwrap().set;
+            let set = api::set_new(&desk.vault, &NewSet { fields, ..Default::default() }, &Ctx::silent()).unwrap().set;
             // With tracks to move about.
             let insert = TYPED[..4].iter().map(|(text, _)| Insert { at: 1, track: text.to_string() }).collect();
             let req = EditSet { set: set.id.clone(), insert, ..Default::default() };
-            let set = api::set_edit(&desk.store, &req, &Ctx::silent()).unwrap().set;
+            let set = api::set_edit(&desk.vault, &req, &Ctx::silent()).unwrap().set;
             (set.id.clone(), set)
         })
         .collect();
@@ -836,7 +836,7 @@ fn prop_the_book_round_trips_through_sets_json(tc: TestCase) {
             .collect(),
     };
     let sets = book.sets.clone();
-    book.save(&desk.store).unwrap();
+    book.save(&desk.vault).unwrap();
     for w in book.sets.windows(2) {
         assert!((w[0].date, w[0].created_at) >= (w[1].date, w[1].created_at), "newest first");
     }
@@ -846,7 +846,7 @@ fn prop_the_book_round_trips_through_sets_json(tc: TestCase) {
     assert_eq!(loaded.sets, book.sets);
     assert_eq!(loaded.dismissed, book.dismissed);
     assert_eq!(loaded.imported, book.imported);
-    loaded.save(&desk.store).unwrap();
+    loaded.save(&desk.vault).unwrap();
     assert_eq!(desk.book_bytes().unwrap(), saved);
 }
 
@@ -1000,7 +1000,7 @@ fn import(desk: &Desk, logs: &mut Vec<Log>, file: &str, name: Option<&str>, rows
     let path = desk.dir.path().join(format!("{file}.csv"));
     write_log(&path, rows);
     let req = ImportSessionLog { file: path.clone(), drive: None, name: name.map(String::from) };
-    let log = api::sessions_import(&desk.store, &req).unwrap();
+    let log = api::sessions_import(&desk.vault, &req).unwrap();
     let mut plays = rows.to_vec();
     plays.sort_by_key(|p| p.started);
     let want_name = name.map(str::trim).filter(|n| !n.is_empty()).unwrap_or(file);
@@ -1104,23 +1104,23 @@ fn prop_imported_logs_are_the_sessions_the_model_predicts(tc: TestCase) {
         let from = tc.draw(gs::vecs(gs::sampled_from(ids.clone())).max_size(2));
         book.sets.push(set_from(&format!("set{k}"), from));
     }
-    book.save(&desk.store).unwrap();
+    book.save(&desk.vault).unwrap();
     let dismiss = tc.draw(gs::vecs(gs::sampled_from(ids.clone())).max_size(3));
     let undo = tc.draw(gs::vecs(gs::sampled_from(ids.clone())).max_size(2));
     for (list, undo) in [(&dismiss, false), (&undo, true)] {
         let queries = list.iter().map(|id| if tc.draw(gs::booleans()) { id.clone() } else { id[..8].to_uppercase() });
         let req = DismissSessions { sessions: queries.collect(), undo };
-        assert_eq!(&api::sessions_dismiss(&desk.store, &req, &Ctx::silent()).unwrap(), list);
+        assert_eq!(&api::sessions_dismiss(&desk.vault, &req, &Ctx::silent()).unwrap(), list);
     }
     let dismissed: BTreeSet<&String> = dismiss.iter().filter(|id| !undo.contains(id)).collect();
     assert_eq!(desk.book().dismissed.iter().collect::<BTreeSet<_>>(), dismissed);
 
     let want = gathered(&logs, &desk.book());
-    let all = api::sessions(Some(&desk.store), &SessionsRequest::default(), &Ctx::silent()).unwrap();
+    let all = api::sessions(Some(&desk.vault), &SessionsRequest::default(), &Ctx::silent()).unwrap();
     assert!(all.warnings.is_empty(), "{:?}", all.warnings);
     assert_sessions(&all.sessions, &want);
     let open =
-        api::sessions(Some(&desk.store), &SessionsRequest { unassigned: true, ..Default::default() }, &Ctx::silent());
+        api::sessions(Some(&desk.vault), &SessionsRequest { unassigned: true, ..Default::default() }, &Ctx::silent());
     let open_want: Vec<_> = want.iter().filter(|(_, sets, dismissed)| sets.is_empty() && !dismissed).cloned().collect();
     assert_sessions(&open.unwrap().sessions, &open_want);
 
@@ -1151,7 +1151,7 @@ fn prop_imported_logs_are_the_sessions_the_model_predicts(tc: TestCase) {
     let notes = desk.dir.path().join("notes.csv");
     std::fs::write(&notes, "Track Name,Artist Name(s)\nx,y\n").unwrap();
     let req = ImportSessionLog { file: notes, drive: None, name: None };
-    let err = api::sessions_import(&desk.store, &req).unwrap_err();
+    let err = api::sessions_import(&desk.vault, &req).unwrap_err();
     assert!(err.code() == "invalid" && err.to_string().contains("isn't a Beat Link Trigger playlist"), "{err}");
     assert_eq!(desk.book_bytes(), kept);
 }
@@ -1172,7 +1172,7 @@ fn prop_imported_logs_suggest_the_sets_the_model_predicts(tc: TestCase) {
         book.sets.push(set_from("set", vec![tc.draw(gs::sampled_from(ids.clone()))]));
     }
     book.dismissed.extend(tc.draw(gs::vecs(gs::sampled_from(ids)).max_size(1)));
-    book.save(&desk.store).unwrap();
+    book.save(&desk.vault).unwrap();
 
     let open: Vec<Log> = gathered(&logs, &book)
         .into_iter()
@@ -1219,7 +1219,7 @@ fn prop_imported_logs_suggest_the_sets_the_model_predicts(tc: TestCase) {
         .collect();
     want.sort_by_key(|c| std::cmp::Reverse((c.1.before, c.1.after)));
 
-    let got = api::sets_suggest(Some(&desk.store), &SuggestSets::default(), &Ctx::silent()).unwrap();
+    let got = api::sets_suggest(Some(&desk.vault), &SuggestSets::default(), &Ctx::silent()).unwrap();
     let candidates: Vec<(Vec<String>, Window, usize, u32, String)> = got
         .candidates
         .iter()
@@ -1281,7 +1281,7 @@ fn prop_sets_built_from_imported_logs_are_timed_from_the_first_play(tc: TestCase
     let queries = |logs: &[Log]| logs.iter().map(|l| l.id[..8].to_string()).collect();
 
     let made =
-        api::set_new(&desk.store, &NewSet { sessions: queries(&first), ..Default::default() }, &Ctx::silent()).unwrap();
+        api::set_new(&desk.vault, &NewSet { sessions: queries(&first), ..Default::default() }, &Ctx::silent()).unwrap();
     assert_eq!(made.set.sessions, from.iter().map(|l| l.id.clone()).collect::<Vec<_>>());
     assert_eq!(of(&made.set), tracks(&from));
     let local = |t: DateTime<Utc>| t.with_timezone(&Local).date_naive();
@@ -1296,13 +1296,13 @@ fn prop_sets_built_from_imported_logs_are_timed_from_the_first_play(tc: TestCase
     assert_eq!((made.set.date, made.notes), (date, note.into_iter().collect::<Vec<_>>()));
 
     let req = EditSet { set: made.set.id.clone(), add_sessions: queries(&then), ..Default::default() };
-    let grown = api::set_edit(&desk.store, &req, &Ctx::silent()).unwrap();
+    let grown = api::set_edit(&desk.vault, &req, &Ctx::silent()).unwrap();
     assert_eq!(grown.set.sessions, named.iter().map(|l| l.id.clone()).collect::<Vec<_>>());
     assert_eq!(of(&grown.set), tracks(&named));
     assert!(grown.notes.is_empty());
 
     let missing = NewSet { sessions: vec!["zzzzzzzz".into()], ..Default::default() };
-    assert_eq!(api::set_new(&desk.store, &missing, &Ctx::silent()).unwrap_err().code(), "not_found");
+    assert_eq!(api::set_new(&desk.vault, &missing, &Ctx::silent()).unwrap_err().code(), "not_found");
     assert_eq!(desk.book().sets.len(), 1);
 }
 
@@ -1345,9 +1345,9 @@ fn prop_history_lists_on_drives_are_sessions_once_each(tc: TestCase) {
     let mut pulled = None;
     for (phase, names) in [["HISTORY 001", "HISTORY 002"], ["HISTORY 003", "HISTORY 004"]].into_iter().enumerate() {
         if phase == 1 && tc.draw(gs::integers::<u8>().max_value(3)) > 0 {
-            let opts = PullOptions { library: Some("Club".into()), force: true, ..Default::default() };
+            let opts = PullOptions { export: Some("Club".into()), force: true, ..Default::default() };
             let mut device = Device::open(&main).unwrap();
-            let report = sync::pull(&desk.store, &mut device, &opts, &Ctx::silent()).unwrap();
+            let report = sync::pull(&desk.vault, &mut device, &opts, &Ctx::silent()).unwrap();
             pulled = Some(report.snapshot.unwrap().created);
             for l in lists.iter_mut().filter(|l| l.drives.contains("Main")) {
                 l.saved = true;
@@ -1420,7 +1420,7 @@ fn prop_history_lists_on_drives_are_sessions_once_each(tc: TestCase) {
     };
 
     let from = Utc::now();
-    let all = api::sessions(Some(&desk.store), &SessionsRequest::default(), &Ctx::silent()).unwrap();
+    let all = api::sessions(Some(&desk.vault), &SessionsRequest::default(), &Ctx::silent()).unwrap();
     check(&all.sessions, &lists, from);
     let warned: Vec<bool> = all.warnings.iter().map(|w| w.starts_with("Broken: ")).collect();
     assert_eq!(warned, [broken].repeat(broken.into()), "{:?}", all.warnings);
@@ -1431,7 +1431,7 @@ fn prop_history_lists_on_drives_are_sessions_once_each(tc: TestCase) {
         .map(|l| Listed { drives: l.drives.iter().filter(|d| *d == "Backup").cloned().collect(), ..l.clone() })
         .collect();
     let from = Utc::now();
-    check(&api::sessions(Some(&desk.store), &req, &Ctx::silent()).unwrap().sessions, &on_backup, from);
+    check(&api::sessions(Some(&desk.vault), &req, &Ctx::silent()).unwrap().sessions, &on_backup, from);
 
     // Lists on drives since they were pulled go together when they share a drive; a group whose
     // lists are all known to be since Main's pull is one night, any other each its own.
@@ -1466,7 +1466,7 @@ fn prop_history_lists_on_drives_are_sessions_once_each(tc: TestCase) {
         }
     }
     want.extend(lists.iter().filter(|l| l.saved && l.tracks.len() >= 3).map(|l| alone(l, true)));
-    let got = api::sets_suggest(Some(&desk.store), &SuggestSets::default(), &Ctx::silent()).unwrap();
+    let got = api::sets_suggest(Some(&desk.vault), &SuggestSets::default(), &Ctx::silent()).unwrap();
     let mut suggested: Vec<Suggested> = got
         .candidates
         .iter()
@@ -1488,7 +1488,7 @@ fn prop_history_lists_on_drives_are_sessions_once_each(tc: TestCase) {
     assert!(Device::open(&main).unwrap().has_export(), "the drives are only read");
 }
 
-/// A set's tracks typed in by their paths on the only drive there is go in from its library (on a
+/// A set's tracks typed in by their paths on the only drive there is go in from its export (on a
 /// drive that isn't there, nothing goes in); written out as an M3U8 for that drive (its paths
 /// relative to the file, or absolute), or made into a playlist on it (named for the set or its day,
 /// or as asked), the set lists those of its tracks the drive has, in set order (the playlist each once;
@@ -1503,11 +1503,11 @@ fn prop_sets_become_playlists_on_a_drive(tc: TestCase) {
         .collect();
     let title = tc.draw(gs::booleans()).then(|| "Fri/day".to_string());
     let fields = SetFields { title: title.clone(), date: Some("2026-10-03".into()), ..Default::default() };
-    let set = api::set_new(&desk.store, &NewSet { fields, ..Default::default() }, &Ctx::silent()).unwrap().set;
+    let set = api::set_new(&desk.vault, &NewSet { fields, ..Default::default() }, &Ctx::silent()).unwrap().set;
     let typed = |p: &Option<usize>| p.map_or("Someone - Dubplate".to_string(), |i| library.tracks[i].file_path.clone());
     let insert = picks.iter().map(|p| Insert { at: 1, track: typed(p) }).collect();
     let req = EditSet { set: set.id.clone(), insert, ..Default::default() };
-    let made = api::set_edit(&desk.store, &req, &Ctx::silent()).unwrap();
+    let made = api::set_edit(&desk.vault, &req, &Ctx::silent()).unwrap();
     let notes: Vec<String> = picks
         .iter()
         .map(|p| match p {
@@ -1528,13 +1528,13 @@ fn prop_sets_become_playlists_on_a_drive(tc: TestCase) {
         .collect();
 
     let nowhere = EditSet { insert: vec![Insert { at: 1, track: "x".into() }], drive: Some("Nowhere".into()), ..req };
-    assert_eq!(api::set_edit(&desk.store, &nowhere, &Ctx::silent()).unwrap_err().code(), "not_found");
+    assert_eq!(api::set_edit(&desk.vault, &nowhere, &Ctx::silent()).unwrap_err().code(), "not_found");
 
     // Written next to the drive's own folders, its paths are relative to it.
     let output = tc.draw(gs::booleans()).then(|| main.join("friday.m3u8"));
     let req =
         SetExport { set: set.id.clone(), format: SetFormat::M3u8, drive: None, output: output.clone(), replace: false };
-    let m3u8 = api::set_export(&desk.store, &req).unwrap();
+    let m3u8 = api::set_export(&desk.vault, &req).unwrap();
     let text = match &output {
         Some(path) => std::fs::read_to_string(path).unwrap(),
         None => m3u8.text.unwrap(),
@@ -1553,13 +1553,13 @@ fn prop_sets_become_playlists_on_a_drive(tc: TestCase) {
     }
 
     let req = api::SetPlaylist { set: set.id.clone(), drive: common::path(&main), name: None };
-    let planned = api::set_playlist_plan(&desk.store, &req, &Ctx::silent());
+    let planned = api::set_playlist_plan(&desk.vault, &req, &Ctx::silent());
     if found.is_empty() {
         assert_eq!(planned.unwrap_err().code(), "not_found");
         return;
     }
     assert_eq!(planned.unwrap().warnings, warnings);
-    api::set_playlist_apply(&desk.store, &req, &Ctx::silent()).unwrap();
+    api::set_playlist_apply(&desk.vault, &req, &Ctx::silent()).unwrap();
     let mut once: Vec<u32> = Vec::new();
     for t in &found {
         if !once.contains(&t.id) {
@@ -1570,11 +1570,11 @@ fn prop_sets_become_playlists_on_a_drive(tc: TestCase) {
         |name: &str| Device::open(&main).unwrap().library().unwrap().find_playlist(name).map(|p| p.track_ids.clone());
     let playlist = if title.is_some() { "Sets/2026-10-03 Fri-day" } else { "Sets/2026-10-03" };
     assert_eq!(tracks_of(playlist), Some(once.clone()));
-    let again = api::set_playlist_plan(&desk.store, &req, &Ctx::silent()).unwrap();
+    let again = api::set_playlist_plan(&desk.vault, &req, &Ctx::silent()).unwrap();
     assert!(again.noop, "made again, there's nothing to add");
     if tc.draw(gs::booleans()) {
         let named = api::SetPlaylist { name: Some("Gigs/Friday".into()), ..req };
-        api::set_playlist_apply(&desk.store, &named, &Ctx::silent()).unwrap();
+        api::set_playlist_apply(&desk.vault, &named, &Ctx::silent()).unwrap();
         assert_eq!(tracks_of("Gigs/Friday"), Some(once));
     }
 }
@@ -1597,11 +1597,11 @@ fn prop_logs_added_to_a_recorded_set_are_notes_not_tracks(tc: TestCase) {
         std::fs::write(&pdb, b"not a database").unwrap();
     }
     let new = NewSet { sessions: vec![logs[0].id.clone()], ..Default::default() };
-    let made = api::set_new(&desk.store, &new, &Ctx::silent()).unwrap();
+    let made = api::set_new(&desk.vault, &new, &Ctx::silent()).unwrap();
     let mut book = desk.book();
     let set = book.sets.iter_mut().find(|s| s.id == made.set.id).unwrap();
     set.recording = Some(Recording { path: desk.dir.path().join("set.wav"), report: None });
-    book.save(&desk.store).unwrap();
+    book.save(&desk.vault).unwrap();
 
     let added = &logs[1..];
     let req = EditSet {
@@ -1610,7 +1610,7 @@ fn prop_logs_added_to_a_recorded_set_are_notes_not_tracks(tc: TestCase) {
         ..Default::default()
     };
     let warnings = common::Warnings::default();
-    let grown = api::set_edit(&desk.store, &req, &warnings.ctx()).unwrap();
+    let grown = api::set_edit(&desk.vault, &req, &warnings.ctx()).unwrap();
     assert_eq!(warnings.said().iter().any(|w| w.contains("Broken")), broken, "{:?}", warnings.said());
     let names = |set: &Set| set.tracks.iter().map(SetEntry::name).collect::<Vec<_>>();
     assert_eq!(names(&grown.set), names(&made.set), "the recording's tracklist stays");

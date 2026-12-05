@@ -51,7 +51,7 @@ const COMMANDS: &[(&str, Act)] = &[
     (":keys for an azerty keyboard", Act::KeysPreset(super::keymap::Preset::Azerty)),
     (":sort", Act::Sort), (":sort back", Act::SortReverse), (":ratings", Act::Ratings),
     (":my tags", Act::TagsColumn), (":mark all", Act::MarkAll), (":my tag", Act::Tag),
-    (":save queue", Act::CrateSave), (":clear queue", Act::CrateClear), (":visualiser", Act::Visualiser),
+    (":save queue", Act::QueueSave), (":clear queue", Act::QueueClear), (":visualiser", Act::Visualiser),
     (":zoom out", Act::Zoom(false)), (":zoom in", Act::Zoom(true)), (":shuffle", Act::Shuffle),
     (":repeat", Act::Repeat), (":stop", Act::Stop), (":go to playing", Act::GoTo), (":pads", Act::Pads),
     (":next phrase", Act::Phrase(true)), (":previous phrase", Act::Phrase(false)),
@@ -308,8 +308,8 @@ fn check(app: &mut App, (w, h): (u16, u16)) {
         ("tracks", a.tracks),
         ("details", a.details),
         ("matches", a.matches),
-        ("crate", a.crate_panel),
-        ("crate rows", a.crate_rows),
+        ("queue", a.queue_panel),
+        ("queue rows", a.queue_rows),
         ("menu", a.menu),
         ("overview", a.overview),
     ];
@@ -333,7 +333,7 @@ fn state(app: &mut App) {
     let within = |sel: Option<usize>, len: usize, what: &str| {
         assert!(sel.is_none_or(|s| s < len), "{what}: {sel:?} selected of {len}");
     };
-    within(app.crate_state.selected(), app.crate_rows().len(), "crate");
+    within(app.queue_state.selected(), app.queue_rows().len(), "queue");
     within(app.drive_state.selected(), app.drives.len(), "drives");
     // Snapshots dropped to be read again (after a save) keep the selection until they're back.
     if app.history.is_some() {
@@ -344,8 +344,8 @@ fn state(app: &mut App) {
     if app.focus == Focus::Details {
         assert!(app.show_details, "focus on the details, hidden");
     }
-    if app.focus == Focus::Crate {
-        assert!(app.show_crate, "focus on the crate, hidden");
+    if app.focus == Focus::Queue {
+        assert!(app.show_queue, "focus on the queue, hidden");
     }
     match &app.modal {
         Some(Modal::Menu(m)) => within(m.state.selected(), m.items.len(), "menu"),
@@ -422,8 +422,8 @@ fn back_out(app: &mut App) {
     assert!(app.quit, "esc twice didn't quit");
 }
 
-/// The fixture's drive and store, and the drive's folder name: made once (pulling the drive into
-/// the store takes most of the time) and written out for each case.
+/// The fixture's drive and vault, and the drive's folder name: made once (pulling the drive into
+/// the vault takes most of the time) and written out for each case.
 fn template() -> &'static (Template, OsString) {
     static TEMPLATE: OnceLock<(Template, OsString)> = OnceLock::new();
     TEMPLATE.get_or_init(|| {
@@ -491,7 +491,7 @@ fn backing_out_peels_every_layer_then_quits() {
     for key in ["1", "f", "b", "/", "a", "<enter>", "m"] {
         app.on_key(key_event(key));
     }
-    (app.show_crate, app.focus) = (true, Focus::Crate);
+    (app.show_queue, app.focus) = (true, Focus::Queue);
     app.perform(Act::Pads, None);
     assert!(app.deck.pads && app.deck_layout && !app.deck_showing(), "browsing over player mode, the pads on");
     back_out(&mut app);
@@ -517,7 +517,7 @@ const LIBRARY_KEYS: &[&str] = &[
     "5", "?", ":messages", ":", ":", "<f5>", "<ins>",
 ];
 
-/// The library: browsing, searching, sorting, marking, the crate, the menus, dialogs and edits.
+/// The library: browsing, searching, sorting, marking, the queue, the menus, dialogs and edits.
 #[hegel::test(test_cases = 10)]
 fn prop_library_walks_keep_the_player_whole(tc: TestCase) {
     walk_in(&tc, "1", LIBRARY_KEYS, 30);
@@ -655,7 +655,7 @@ fn prop_keys_screen_walks_keep_the_keys_whole(tc: TestCase) {
     let clashes = super::keymap::conflict::clashes(&super::keymap::effective::current());
     assert!(clashes.is_empty(), "{clashes:?}");
     if !app.keybinds_unreadable {
-        let saved = locallibrary::keybinds::load(&app.store_root).unwrap();
+        let saved = locallibrary::keybinds::load(&app.vault_root).unwrap();
         assert_eq!(saved.keys, app.keybinds.keys, "what's saved is what's used");
     }
 }
@@ -715,7 +715,7 @@ struct Toggles {
     ratings: bool,
     tags: bool,
     details: bool,
-    crate_panel: bool,
+    queue_panel: bool,
     shuffle: bool,
     /// Off, all, one.
     repeat: u8,
@@ -738,7 +738,7 @@ impl Toggles {
             ratings: app.show_ratings,
             tags: app.show_tags_column,
             details: app.show_details,
-            crate_panel: app.show_crate,
+            queue_panel: app.show_queue,
             shuffle: app.shuffle,
             repeat: match app.repeat {
                 Repeat::Off => 0,
@@ -773,11 +773,11 @@ impl Toggles {
             }
             // Over player mode, the queue opens with Browse, with focus.
             "t" if self.deck_layout && !self.browsing => {
-                (self.crate_panel, self.browsing, self.focus) = (true, true, Focus::Crate);
+                (self.queue_panel, self.browsing, self.focus) = (true, true, Focus::Queue);
             }
             "t" => {
-                self.crate_panel = !self.crate_panel;
-                if !self.crate_panel && self.focus == Focus::Crate {
+                self.queue_panel = !self.queue_panel;
+                if !self.queue_panel && self.focus == Focus::Queue {
                     self.focus = Focus::Tracks;
                 }
             }
@@ -791,7 +791,7 @@ impl Toggles {
             ":pads" => self.pads = !self.pads,
             "<tab>" | "<backtab>" => {
                 let mut order = vec![Focus::Drives, Focus::Playlists, Focus::Tracks];
-                order.extend(self.crate_panel.then_some(Focus::Crate));
+                order.extend(self.queue_panel.then_some(Focus::Queue));
                 order.extend(self.details.then_some(Focus::Details));
                 let n = order.len();
                 let i = order.iter().position(|f| *f == self.focus).unwrap();
@@ -827,20 +827,20 @@ fn prop_toggles_do_what_they_say(tc: TestCase) {
     check(&mut app, (100, 30));
 }
 
-/// The keys of the marks and the crate, with moving about and between the panes.
+/// The keys of the marks and the queue, with moving about and between the panes.
 #[rustfmt::skip]
-const CRATE_KEYS: &[&str] = &[
+const QUEUE_KEYS: &[&str] = &[
     "j", "k", "<home>", "<end>", "m", "m", ":mark all", "a", "a", "t", "<tab>", "<S-up>", "<S-down>", "<del>",
     ":clear queue",
 ];
 
-/// The marks and the crate as a person keeping count would see them: which tracks are marked,
-/// what's in the crate in its order and which of it is selected, and where the cursor is.
+/// The marks and the queue as a person keeping count would see them: which tracks are marked,
+/// what's in the queue in its order and which of it is selected, and where the cursor is.
 #[derive(Debug)]
-struct Crated {
+struct InQueue {
     marks: FxHashSet<String>,
-    crate_list: Vec<String>,
-    crate_sel: Option<usize>,
+    queue_picks: Vec<String>,
+    queue_sel: Option<usize>,
     track: usize,
     tree: usize,
     list_marks: Vec<String>,
@@ -848,22 +848,22 @@ struct Crated {
     focus: Focus,
 }
 
-/// Marking, unmarking, adding to the crate, moving its tracks and taking them out, and clearing
-/// it, in any order, do what a person keeping count expects (with the crate showing or not).
+/// Marking, unmarking, adding to the queue, moving its tracks and taking them out, and clearing
+/// it, in any order, do what a person keeping count expects (with the queue showing or not).
 #[hegel::test(test_cases = 100)]
-fn prop_marks_and_the_crate_keep_count(tc: TestCase) {
+fn prop_marks_and_the_queue_keep_count(tc: TestCase) {
     let n = tc.draw(gs::integers::<usize>().max_value(40));
-    keep_count((0..n).map(|_| tc.draw(gs::sampled_from(CRATE_KEYS))));
+    keep_count((0..n).map(|_| tc.draw(gs::sampled_from(QUEUE_KEYS))));
 }
 
-/// What [`prop_marks_and_the_crate_keep_count`]'s walks seldom get to: shift and the arrows moving a
+/// What [`prop_marks_and_the_queue_keep_count`]'s walks seldom get to: shift and the arrows moving a
 /// track of the queue, with the queue's focus.
 #[test]
 fn a_track_moves_in_the_queue() {
     keep_count(["a", "j", "a", "t", "<tab>", "<S-down>", "<S-up>", "<S-up>"].into_iter());
 }
 
-/// Press `keys` (of [`CRATE_KEYS`]), checking after each that the marks and the crate are as a
+/// Press `keys` (of [`QUEUE_KEYS`]), checking after each that the marks and the queue are as a
 /// person keeping count expects.
 fn keep_count(keys: impl Iterator<Item = &'static str>) {
     use super::browse::NodeId;
@@ -877,10 +877,10 @@ fn keep_count(keys: impl Iterator<Item = &'static str>) {
             _ => None,
         })
         .collect();
-    let mut m = Crated {
+    let mut m = InQueue {
         marks: FxHashSet::default(),
-        crate_list: Vec::new(),
-        crate_sel: None,
+        queue_picks: Vec::new(),
+        queue_sel: None,
         track: 0,
         tree: app.playlist_state.selected().unwrap(),
         list_marks: Vec::new(),
@@ -904,18 +904,18 @@ fn keep_count(keys: impl Iterator<Item = &'static str>) {
         };
         match (key, m.focus) {
             // The queue's own: shift and the arrows move its track; elsewhere they move as the arrows.
-            ("<S-up>" | "<S-down>", Focus::Crate) => {
-                if let Some(i) = m.crate_sel {
-                    let to = clamp(i, step, m.crate_list.len());
-                    let p = m.crate_list.remove(i);
-                    m.crate_list.insert(to, p);
-                    m.crate_sel = Some(to);
+            ("<S-up>" | "<S-down>", Focus::Queue) => {
+                if let Some(i) = m.queue_sel {
+                    let to = clamp(i, step, m.queue_picks.len());
+                    let p = m.queue_picks.remove(i);
+                    m.queue_picks.insert(to, p);
+                    m.queue_sel = Some(to);
                 }
             }
             (_, Focus::Tracks) if step != 0 => m.track = clamp(m.track, step, n),
             (_, Focus::Playlists) if step != 0 => m.tree = clamp(m.tree, step, tree.len()),
-            ("j" | "k" | "<home>" | "<end>", Focus::Crate) if !m.crate_list.is_empty() => {
-                m.crate_sel = Some(clamp(m.crate_sel.unwrap_or(0), step, m.crate_list.len()))
+            ("j" | "k" | "<home>" | "<end>", Focus::Queue) if !m.queue_picks.is_empty() => {
+                m.queue_sel = Some(clamp(m.queue_sel.unwrap_or(0), step, m.queue_picks.len()))
             }
             ("m", Focus::Tracks) => {
                 let p = &paths[m.track];
@@ -940,7 +940,7 @@ fn keep_count(keys: impl Iterator<Item = &'static str>) {
                     m.marks.clear();
                 }
             }
-            ("a", f) if f != Focus::Crate => {
+            ("a", f) if f != Focus::Queue => {
                 // The marked tracks, those in the list first, else the one selected.
                 let add: Vec<&String> = if m.marks.is_empty() {
                     vec![&paths[m.track]]
@@ -948,53 +948,53 @@ fn keep_count(keys: impl Iterator<Item = &'static str>) {
                     paths.iter().chain(&all).filter(|p| m.marks.contains(*p)).collect()
                 };
                 for p in add {
-                    if !m.crate_list.contains(p) {
-                        m.crate_list.push(p.clone());
+                    if !m.queue_picks.contains(p) {
+                        m.queue_picks.push(p.clone());
                     }
                 }
-                if m.crate_sel.is_none() && !m.crate_list.is_empty() {
-                    m.crate_sel = Some(0);
+                if m.queue_sel.is_none() && !m.queue_picks.is_empty() {
+                    m.queue_sel = Some(0);
                 }
             }
             ("t", _) => {
                 m.shown = !m.shown;
-                if !m.shown && m.focus == Focus::Crate {
+                if !m.shown && m.focus == Focus::Queue {
                     m.focus = Focus::Tracks;
                 }
-                if m.crate_sel.is_none() && !m.crate_list.is_empty() {
-                    m.crate_sel = Some(0);
+                if m.queue_sel.is_none() && !m.queue_picks.is_empty() {
+                    m.queue_sel = Some(0);
                 }
             }
             ("<tab>", f) => {
-                let order = [Focus::Drives, Focus::Playlists, Focus::Tracks, Focus::Crate];
+                let order = [Focus::Drives, Focus::Playlists, Focus::Tracks, Focus::Queue];
                 let n = if m.shown { 4 } else { 3 };
                 m.focus = order[(order.iter().position(|o| *o == f).unwrap() + 1) % n];
             }
-            ("<del>", Focus::Crate) => {
-                if let Some(i) = m.crate_sel {
-                    m.crate_list.remove(i);
-                    let len = m.crate_list.len();
-                    m.crate_sel = (len > 0).then(|| i.min(len - 1));
+            ("<del>", Focus::Queue) => {
+                if let Some(i) = m.queue_sel {
+                    m.queue_picks.remove(i);
+                    let len = m.queue_picks.len();
+                    m.queue_sel = (len > 0).then(|| i.min(len - 1));
                 }
             }
             // From the palette, wherever the focus is.
-            (":clear queue", _) if !m.crate_list.is_empty() => {
+            (":clear queue", _) if !m.queue_picks.is_empty() => {
                 // It asks first: yes.
                 assert!(matches!(app.modal, Some(Modal::Ask(..))), "clearing the queue didn't ask");
                 app.on_key(key_event("y"));
-                m.crate_list.clear();
-                m.crate_sel = None;
+                m.queue_picks.clear();
+                m.queue_sel = None;
             }
             _ => {}
         }
-        let crated: Vec<String> = app.crate_list.items.iter().map(|t| t.track.file_path.clone()).collect();
+        let in_queue: Vec<String> = app.queue_picks.items.iter().map(|t| t.track.file_path.clone()).collect();
         assert_eq!(app.marks, m.marks, "marks after {key}");
         assert_eq!(app.list_marks, m.list_marks, "marked playlists after {key}");
-        assert_eq!(crated, m.crate_list, "the crate after {key}");
-        assert_eq!(app.crate_state.selected(), m.crate_sel, "the crate's selection after {key}");
+        assert_eq!(in_queue, m.queue_picks, "the queue after {key}");
+        assert_eq!(app.queue_state.selected(), m.queue_sel, "the queue's selection after {key}");
         assert_eq!(app.track_state.selected(), Some(m.track), "the track selected after {key}");
         assert_eq!(app.playlist_state.selected(), Some(m.tree), "the tree's row after {key}");
-        assert_eq!((app.focus, app.show_crate), (m.focus, m.shown), "after {key}");
+        assert_eq!((app.focus, app.show_queue), (m.focus, m.shown), "after {key}");
         assert!(app.modal.is_none(), "a dialog after {key}");
     }
     check(&mut app, (120, 30));
@@ -1385,7 +1385,7 @@ fn prop_edits_write_what_they_say(tc: TestCase) {
         settle(&mut app);
         let asked = matches!(app.modal, Some(Modal::Confirm(_)));
         match (&edit, &before) {
-            // Only what there is a backup for is undone.
+            // Only what there is an undo copy for is undone.
             (Edit::Undo, None) => {
                 if asked {
                     app.on_key(key_event("n"));
@@ -1589,7 +1589,7 @@ fn prop_the_drive_list_follows_what_is_plugged_in(tc: TestCase) {
         std::fs::create_dir(&root).unwrap();
         pool.push(locallibrary::Device::open(&root).unwrap().info());
     }
-    let (mut app, _store) = super::app::testing::blank(View::Drives);
+    let (mut app, _vault) = super::app::testing::blank(View::Drives);
     let mut shown: Vec<std::path::PathBuf> = Vec::new();
     let mut first = true;
     for _ in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(8)) {
@@ -1675,12 +1675,12 @@ fn prop_a_playlist_comes_back_from_a_snapshot_as_it_was(tc: TestCase) {
     app.on_key(key_event("<f5>"));
     wait(&mut app, |a| a.loading.is_none());
 
-    let store = locallibrary::Store::open(&app.store_root).unwrap();
-    let snapshots = |store: &locallibrary::Store| store.libraries().unwrap().iter().map(|l| l.head).collect::<Vec<_>>();
-    let before = snapshots(&store);
+    let vault = locallibrary::Vault::open(&app.vault_root).unwrap();
+    let snapshots = |vault: &locallibrary::Vault| vault.exports().unwrap().iter().map(|l| l.head).collect::<Vec<_>>();
+    let before = snapshots(&vault);
     command(&mut app, "save a snapshot of the drive");
     yes(&mut app);
-    assert_ne!(snapshots(&store), before, "the snapshot isn't the library's newest");
+    assert_ne!(snapshots(&vault), before, "the snapshot isn't the export's newest");
 
     match tc.draw(gs::integers::<u8>().max_value(2)) {
         0 => edit(vec![delete("Keep")]),
@@ -1713,14 +1713,14 @@ fn prop_a_playlist_comes_back_from_a_snapshot_as_it_was(tc: TestCase) {
     assert_eq!(lists(&root), kept, "the playlists after bringing Keep back");
 }
 
-/// The Drives view of any drives, of any libraries (or none), with whatever the store says of
+/// The Drives view of any drives, of any exports (or none), with whatever the vault says of
 /// them: it lists each library by name with its drives under it, then the drives of none; the
 /// arrows move along those rows; each row's actions are its own; and every drive and library is
 /// named on a screen big enough for them all.
 #[hegel::test(test_cases = 25)]
 fn prop_the_drives_view_lists_libraries_and_their_drives(tc: TestCase) {
     use super::drives::DriveRow;
-    use locallibrary::api::FleetLibrary;
+    use locallibrary::api::FleetExport;
     use locallibrary::compare::Relation;
     use locallibrary::fleet::{DriveLog, KnownDrive, Role, Standing};
     let (mut app, dir) = super::app::testing::blank(View::Drives);
@@ -1737,7 +1737,7 @@ fn prop_the_drives_view_lists_libraries_and_their_drives(tc: TestCase) {
         let lib = tc.draw(gs::optional(gs::integers::<usize>().max_value(names.len() - 1))).and_then(|i| libs.get(i));
         let info = locallibrary::DeviceInfo {
             has_export: tc.draw(gs::booleans()),
-            library_id: lib.map(|l| l.0),
+            export_id: lib.map(|l| l.0),
             ..locallibrary::Device::open(&root).unwrap().info()
         };
         let mut f = super::app::testing::fleet(info.clone(), lib.map(|l| l.1));
@@ -1758,19 +1758,19 @@ fn prop_the_drives_view_lists_libraries_and_their_drives(tc: TestCase) {
         app.drives.push(info);
         status.push(f);
     }
-    app.library_names = libs.iter().map(|(id, n)| (*id, n.to_string())).collect();
-    app.fleet_libraries = (libs.iter())
-        .map(|&(id, name)| FleetLibrary {
+    app.export_names = libs.iter().map(|(id, n)| (*id, n.to_string())).collect();
+    app.fleet_exports = (libs.iter())
+        .map(|&(id, name)| FleetExport {
             id,
             name: name.into(),
             head: None,
-            mounted: (app.drives.iter()).filter(|d| d.library_id == Some(id)).map(|d| d.root.clone()).collect(),
+            mounted: (app.drives.iter()).filter(|d| d.export_id == Some(id)).map(|d| d.root.clone()).collect(),
             offline: (0..tc.draw(gs::integers::<usize>().max_value(2)))
                 .map(|i| KnownDrive {
                     id: uuid::Uuid::new_v4(),
                     name: format!("Spare{i}"),
                     role: Some(Role::Backup),
-                    library: Some(name.into()),
+                    export: Some(name.into()),
                     mounted: None,
                     last_mount: dir.path().join("gone"),
                     last_seen: chrono::Utc::now(),
@@ -1786,17 +1786,17 @@ fn prop_the_drives_view_lists_libraries_and_their_drives(tc: TestCase) {
     app.status = tc.draw(gs::booleans()).then_some(Ok(status));
     app.drive_state.select(Some(0));
 
-    // The rows: the libraries with drives here, by name, each with its drives; then the rest.
+    // The rows: the exports with drives here, by name, each with its drives; then the rest.
     let mut named: Vec<&(uuid::Uuid, &str)> =
-        libs.iter().filter(|l| app.drives.iter().any(|d| d.library_id == Some(l.0))).collect();
+        libs.iter().filter(|l| app.drives.iter().any(|d| d.export_id == Some(l.0))).collect();
     named.sort_by_key(|l| l.1.to_lowercase());
     let mut rows = Vec::new();
     for l in &named {
-        rows.push(DriveRow::Library(l.0));
-        rows.extend((0..app.drives.len()).filter(|&i| app.drives[i].library_id == Some(l.0)).map(DriveRow::Drive));
+        rows.push(DriveRow::Export(l.0));
+        rows.extend((0..app.drives.len()).filter(|&i| app.drives[i].export_id == Some(l.0)).map(DriveRow::Drive));
     }
     let loose: Vec<DriveRow> =
-        (0..app.drives.len()).filter(|&i| app.drives[i].library_id.is_none()).map(DriveRow::Drive).collect();
+        (0..app.drives.len()).filter(|&i| app.drives[i].export_id.is_none()).map(DriveRow::Drive).collect();
     if !named.is_empty() && !loose.is_empty() {
         rows.push(DriveRow::Unlinked);
     }
@@ -1824,8 +1824,8 @@ fn prop_the_drives_view_lists_libraries_and_their_drives(tc: TestCase) {
         }
         if key == "e" {
             match (rows[at], &app.modal) {
-                (DriveRow::Library(id), Some(Modal::Pick(p))) => {
-                    assert_eq!(p.title, format!("Library · {}", app.library_names[&id]))
+                (DriveRow::Export(id), Some(Modal::Pick(p))) => {
+                    assert_eq!(p.title, format!("Export · {}", app.export_names[&id]))
                 }
                 (DriveRow::Drive(i), Some(Modal::Pick(p))) => {
                     assert_eq!(p.title, format!("Drive · {}", app.drive_label(&app.drives[i].root)))
@@ -1871,7 +1871,7 @@ fn prop_a_smart_playlist_holds_what_the_search_showed(tc: TestCase) {
     yes(&mut app);
     let lists = Drive::of(&locallibrary::Device::open_export(&root).unwrap().library().unwrap()).playlists;
     assert_eq!(lists.get(&path), Some(&shown), "{lists:?}");
-    // The store keeps the rule, listed with `:` "smart playlists".
+    // The vault keeps the rule, listed with `:` "smart playlists".
     command(&mut app, "smart playlists: the rules");
     wait(&mut app, |a| a.job.is_none());
     let Some(Modal::Report(r)) = &app.modal else { panic!("no rules listed") };
@@ -1963,7 +1963,7 @@ fn the_details_take_each_way_of_mixing_in_by_turns() {
     assert_eq!(app.queue.items, [1, 3, 2]);
 }
 
-/// Packing for a set (the playlist shown, the playlists marked in the tree, or the crate, saved
+/// Packing for a set (the playlist shown, the playlists marked in the tree, or the queue, saved
 /// as a playlist first) onto another drive leaves that drive with just those tracks, in that
 /// playlist and its order.
 #[hegel::test(test_cases = 4)]
@@ -2010,7 +2010,7 @@ fn prop_packing_puts_the_set_on_the_other_drive(tc: TestCase) {
             assert_eq!(app.list_marks, ["Set"]);
             "Set".to_string()
         }
-        // The crate, in the order added.
+        // The queue, in the order added.
         _ => {
             app.focus = Focus::Tracks;
             for p in &paths {
@@ -2032,8 +2032,8 @@ fn prop_packing_puts_the_set_on_the_other_drive(tc: TestCase) {
     assert_eq!(p.items.len(), 1, "the other drive, not the one packed from");
     app.on_key(key_event("<enter>"));
     if name == "Packed" {
-        // The crate's saved on the drive packed from first.
-        let Some(Modal::Prompt(p)) = &mut app.modal else { panic!("no name asked for the crate") };
+        // The queue's saved on the drive packed from first.
+        let Some(Modal::Prompt(p)) = &mut app.modal else { panic!("no name asked for the queue") };
         p.text = name.clone();
         app.on_key(key_event("<enter>"));
         yes(&mut app);

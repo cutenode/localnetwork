@@ -1,5 +1,5 @@
 //! Property tests of what's written out of a library: `library export` and `playlist export`
-//! (playlists, folders and whole libraries as M3U8, CSV or text, and for Traktor, Serato and
+//! (playlists, folders and whole exports as M3U8, CSV or text, and for Traktor, Serato and
 //! Engine DJ, the interop plugin's), rekordbox's own collection (`collection`: what's in it, what a drive lacks against it, exporting it), and
 //! `analysis bench`. Printed for people, each says what its `--json` does, and what it writes is
 //! what it said it would.
@@ -354,7 +354,7 @@ fn prop_the_collection_prints_what_its_json_says(tc: TestCase) {
 
     // Into a new folder, or over drive A's library (which wasn't exported from the collection,
     // so it's replaced only when asked, and the history players recorded on it is saved in the
-    // store first); all of it, or a playlist or a folder of them.
+    // vault first); all of it, or a playlist or a folder of them.
     let over_a = tc.draw(gs::booleans());
     let folder = if over_a { fx.volumes.join("A") } else { fx.home("export") };
     let playlist = tc.draw(gs::sampled_from(&[None, Some("Friday"), Some("Shows")][..]));
@@ -382,7 +382,7 @@ fn prop_the_collection_prints_what_its_json_says(tc: TestCase) {
     }
     assert!(over_a || !folder.exists(), "a dry run made {folder:?}");
     let p = &serde_json::from_str::<Value>(&planned.out).unwrap()["plan"];
-    assert_eq!(p["replaces_library"], json!(over_a), "{said}");
+    assert_eq!(p["replaces_export"], json!(over_a), "{said}");
     let copies = p["copies"].as_array().unwrap().len();
     assert!(printed.out.contains(&format!("  copy {copies} file(s), ")), "{said}");
     let what = match playlist {
@@ -412,7 +412,7 @@ fn prop_the_collection_prints_what_its_json_says(tc: TestCase) {
     if !json {
         assert!(r.out.contains(&format!("exported {} track(s) to ", p["tracks"])), "{}", r.out);
         assert!(r.out.contains(&format!("{copies} file(s) copied")), "{}", r.out);
-        // What the export replaced is in the store first.
+        // What the export replaced is in the vault first.
         assert_eq!(r.out.contains("saved snapshot "), over_a && !p["unsaved"].is_null(), "{}", r.out);
     }
 }

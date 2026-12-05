@@ -6,8 +6,8 @@
 //! command's planned first, are confirmed as any plan is (the operation's then applied as any edit
 //! is, and undone with `u`). A question either asks first is a
 //! list to choose from (several, one after another), after which it runs again with the answers.
-//! Each plugin's settings are a form, kept in the store, with a switch for each of its services,
-//! and its access to the store's accounts is beside them, as is signing in to and out of those; a
+//! Each plugin's settings are a form, kept in the vault, with a switch for each of its services,
+//! and its access to the vault's accounts is beside them, as is signing in to and out of those; a
 //! plugin wanting more of an account it has access to asks in a form of its own.
 //! What the other families of hooks add (cover art and tags from providers, analyzers, checks,
 //! exports, imports, what plugins tell the user and suggest) is in a module each. Nothing here tells one plugin from another: it's
@@ -30,7 +30,7 @@ mod themes;
 
 use std::path::{Path, PathBuf};
 
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::op::AnyPlanned;
 use locallibrary::plugin::{Cli, CommandOutput, CommandPlanned, Offer, OpPlanned};
 use loclib_plugin::{Capability, Choice, Command, Context, Mode, Partial, Setting, SettingType, View, Where};
@@ -306,8 +306,8 @@ impl App {
     }
 
     /// The settings of each plugin that has some (or a service), signing in to and out of its
-    /// accounts, giving it access to the store's and signing in to an account of each type an
-    /// account plugin provides, then signing out of each account the store keeps, the providers'
+    /// accounts, giving it access to the vault's and signing in to an account of each type an
+    /// account plugin provides, then signing out of each account the vault keeps, the providers'
     /// and the checks' settings when there are any, and the themes to draw in when a plugin has
     /// one, as the palette lists them, wherever it's open.
     pub(super) fn settings_items(&self) -> Vec<(Act, Item)> {
@@ -320,7 +320,7 @@ impl App {
             items.extend(access::items(m));
             items.extend(accounts::sign_in_items(m));
         }
-        items.extend(accounts::sign_out_items(plugins, &self.store_root));
+        items.extend(accounts::sign_out_items(plugins, &self.vault_root));
         let providers =
             providers::providing(plugins, None).map(|by| (Act::ProviderSettings, Item::new("provider settings…", by)));
         let checks = checks::checking(plugins).map(|by| (Act::CheckSettings, Item::new("check settings…", by)));
@@ -335,8 +335,8 @@ impl App {
     pub(super) fn plugin_settings(&mut self, plugin: &'static str) {
         let Ok(plugins) = crate::plugins::host() else { return };
         let (Ok(m), Ok(listed)) = (plugins.manifest(plugin), plugins.setting_list(plugin)) else { return };
-        let store = Store::open(&self.store_root).ok();
-        let now = plugins.settings(plugin, store.as_ref()).unwrap_or_default();
+        let vault = Vault::open(&self.vault_root).ok();
+        let now = plugins.settings(plugin, vault.as_ref()).unwrap_or_default();
         let filled: Map<String, Value> = now.into_iter().collect();
         let schema = Some(settings_schema(&listed));
         let form = Form::with(format!("{} settings", m.name), schema, &filled, For::Settings(plugin));
@@ -349,10 +349,10 @@ impl App {
     pub(super) fn save_settings(&mut self, plugin: &'static str, given: Value) {
         let Ok(plugins) = crate::plugins::host() else { return };
         let (Ok(m), Ok(listed)) = (plugins.manifest(plugin), plugins.setting_list(plugin)) else { return };
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         self.task("Saving settings".into(), move |_| {
-            let store = Store::open_or_init(&store_root)?;
-            let now = plugins.settings(plugin, Some(&store))?;
+            let vault = Vault::open_or_init(&vault_root)?;
+            let now = plugins.settings(plugin, Some(&vault))?;
             let mut changed = 0;
             for s in &listed {
                 let value = given.get(&s.key);
@@ -361,12 +361,12 @@ impl App {
                     continue;
                 }
                 if s.kind == SettingType::Secret || value.or(s.default.as_ref()) != now.get(&s.key) {
-                    crate::plugins::schedules::set_setting(plugins, plugin, &store, &s.key, value.cloned())?;
+                    crate::plugins::schedules::set_setting(plugins, plugin, &vault, &s.key, value.cloned())?;
                     changed += 1;
                 }
             }
             if changed > 0 && !m.contributes.services.is_empty() {
-                plugins.run_services(Some(&store));
+                plugins.run_services(Some(&vault));
             }
             let said = match changed {
                 0 => "nothing changed".to_string(),
@@ -466,13 +466,13 @@ impl App {
         let again = run.clone();
         let Run { plugin, hook, root, context } = run;
         let context = Context { drive: root.as_ref().map(|r| r.display().to_string()), ..context };
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         match hook {
             Cli::Command(command) if command.plan => {
                 self.task("Planning".into(), move |ctx| {
-                    let store = Store::open(&store_root).ok();
+                    let vault = Vault::open(&vault_root).ok();
                     let name = &command.name;
-                    let planned = plugins.plan_command(plugin, name, params.clone(), context, store.as_ref(), ctx);
+                    let planned = plugins.plan_command(plugin, name, params.clone(), context, vault.as_ref(), ctx);
                     Ok(Box::new(move |app: &mut App| match planned {
                         Ok(CommandPlanned::Choose { choose }) => {
                             app.ask(Asking::Hook { run: again, params, choice: choose, answers: Vec::new() })
@@ -488,14 +488,14 @@ impl App {
             Cli::Command(command) => {
                 let title = command.title.clone();
                 self.task_showing(title.clone(), move |ctx, show| {
-                    let store = Store::open(&store_root).ok();
+                    let vault = Vault::open(&vault_root).ok();
                     let partial = |p: Partial| {
                         let title = title.clone();
                         show(Box::new(move |app: &mut App| app.show_partial(title, p)));
                     };
                     let name = &command.name;
                     let answer =
-                        plugins.run_command(plugin, name, params.clone(), context, store.as_ref(), ctx, &partial)?;
+                        plugins.run_command(plugin, name, params.clone(), context, vault.as_ref(), ctx, &partial)?;
                     Ok(Box::new(move |app: &mut App| match answer {
                         CommandOutput::View(View::Choose(choice)) => {
                             app.ask(Asking::Hook { run: again, params, choice, answers: Vec::new() })
@@ -510,8 +510,8 @@ impl App {
                     return;
                 }
                 self.task("Planning".into(), move |ctx| {
-                    let store = Store::open(&store_root).ok();
-                    let planned = plugins.plan_op(plugin, &op.name, params.clone(), context, store.as_ref(), ctx);
+                    let vault = Vault::open(&vault_root).ok();
+                    let planned = plugins.plan_op(plugin, &op.name, params.clone(), context, vault.as_ref(), ctx);
                     Ok(Box::new(move |app: &mut App| match planned {
                         Ok(OpPlanned::Choose { choose }) => {
                             app.ask(Asking::Hook { run: again, params, choice: choose, answers: Vec::new() })

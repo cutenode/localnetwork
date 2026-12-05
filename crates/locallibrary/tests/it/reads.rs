@@ -7,12 +7,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use locallibrary::api::{
-    self, AnalysisRequest, ArtworkRequest, DriveRef, LibraryCache, LibraryRef, LibraryRequest, MatchesRequest,
+    self, AnalysisRequest, ArtworkRequest, DriveContentsRequest, DriveRef, LibraryCache, LibraryRef, MatchesRequest,
     OneOrMany, PluginFieldsRequest, TracksAnalysisRequest, TracksGet, TracksQuery, WaveformChoice, WaveformEncoding,
 };
 use locallibrary::device::{Device, dunce_canonicalize};
 use locallibrary::fields::{Analyzer, FieldStore, FieldValue, Fields};
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 use locallibrary::{Error, Track, paths};
 use serde_json::{Value, json};
 
@@ -68,13 +68,15 @@ fn the_library_in_pages_trees_and_by_id() {
     assert!(lib.tracks.len() > 5 && !lib.playlists.is_empty());
 
     // Unpaged: as before.
-    let whole =
-        api::drive_library_cached(&cache, &LibraryRequest { library: path(&root).into(), offset: None, limit: None });
+    let whole = api::drive_contents_cached(
+        &cache,
+        &DriveContentsRequest { library: path(&root).into(), offset: None, limit: None },
+    );
     let old = api::drive_library(&DriveRef { drive: path(&root) }).unwrap();
     assert_eq!(serde_json::to_value(whole.unwrap()).unwrap(), serde_json::to_value(old).unwrap());
     // A page of tracks; the rest of the library as it is.
-    let req = LibraryRequest { library: path(&root).into(), offset: Some(2), limit: Some(3) };
-    let page = api::drive_library_cached(&cache, &req).unwrap();
+    let req = DriveContentsRequest { library: path(&root).into(), offset: Some(2), limit: Some(3) };
+    let page = api::drive_contents_cached(&cache, &req).unwrap();
     let p = page.page.unwrap();
     assert_eq!((p.offset, p.count, p.total), (2, 3, lib.tracks.len()));
     assert_eq!(page.library.tracks, lib.tracks[2..5]);
@@ -363,15 +365,15 @@ fn the_whole_library_has_what_only_onelibrary_holds() {
     let library = |combined| LibraryRef { drive: path(&root), combined };
 
     let all = |combined| {
-        let req = LibraryRequest { library: library(combined), offset: None, limit: None };
-        api::drive_library_cached(&cache, &req).unwrap().library
+        let req = DriveContentsRequest { library: library(combined), offset: None, limit: None };
+        api::drive_contents_cached(&cache, &req).unwrap().library
     };
     assert_eq!(all(false), players);
     assert_eq!(all(true), whole_lib);
     let (d, cached, _) = cache.read(&whole(&root)).unwrap();
     assert!(Arc::ptr_eq(&cached.view(&d, true).unwrap(), &cached.view(&d, true).unwrap()), "read once, then kept");
-    let req = LibraryRequest { library: whole(&root), offset: Some(1), limit: Some(5) };
-    let page = api::drive_library_cached(&cache, &req).unwrap();
+    let req = DriveContentsRequest { library: whole(&root), offset: Some(1), limit: Some(5) };
+    let page = api::drive_contents_cached(&cache, &req).unwrap();
     assert_eq!(
         (page.library.tracks, page.page.unwrap().total),
         (whole_lib.tracks[1..].to_vec(), whole_lib.tracks.len())
@@ -413,9 +415,12 @@ fn the_whole_library_has_what_only_onelibrary_holds() {
     assert_eq!(cues[0].track.id, only.id);
 
     let plain = common::demo_drive(dir.path(), "B");
-    let req =
-        |combined| LibraryRequest { library: LibraryRef { drive: path(&plain), combined }, offset: None, limit: None };
-    let (a, b) = (api::drive_library_cached(&cache, &req(false)), api::drive_library_cached(&cache, &req(true)));
+    let req = |combined| DriveContentsRequest {
+        library: LibraryRef { drive: path(&plain), combined },
+        offset: None,
+        limit: None,
+    };
+    let (a, b) = (api::drive_contents_cached(&cache, &req(false)), api::drive_contents_cached(&cache, &req(true)));
     assert_eq!(a.unwrap().library, b.unwrap().library);
 }
 
@@ -457,7 +462,7 @@ fn several_tracks_analysis_at_once() {
 }
 
 /// The fields plugins' analyzers kept for a drive's tracks, for the tracks and plugin asked,
-/// with the ids the library lacks listed; no fields without a store.
+/// with the ids the library lacks listed; no fields without a vault.
 #[test]
 fn plugin_fields_are_read_for_a_drives_tracks() {
     let dir = tempfile::tempdir().unwrap();
@@ -465,7 +470,7 @@ fn plugin_fields_are_read_for_a_drives_tracks() {
     let d = Device::open(&root).unwrap();
     let whole_lib = locallibrary::convert::combined_library(&d).unwrap();
     let audio = |t: &Track| d.checked_path(&paths::key(&t.file_path)).unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let cache = LibraryCache::new(1);
     let req = |tracks: Option<Vec<u32>>, plugin: Option<&str>, combined| PluginFieldsRequest {
         library: LibraryRef { drive: path(&root), combined },
@@ -479,11 +484,11 @@ fn plugin_fields_are_read_for_a_drives_tracks() {
     };
     let installed = [analyzer("analysis", "tempo"), analyzer("analysis", "key"), analyzer("keys", "key")];
     let read =
-        |store, req| serde_json::to_value(api::track_fields_of(&cache, store, &req, &installed).unwrap()).unwrap();
+        |vault, req| serde_json::to_value(api::track_fields_of(&cache, vault, &req, &installed).unwrap()).unwrap();
     let none = json!({ "tracks": [], "missing": [] });
-    assert_eq!(read(Some(&store), req(None, None, false)), none, "nothing kept yet");
+    assert_eq!(read(Some(&vault), req(None, None, false)), none, "nothing kept yet");
 
-    let fields = FieldStore::in_store(&store);
+    let fields = FieldStore::in_vault(&vault);
     let bpm: Fields = [("bpm".to_string(), FieldValue::Number(128.0))].into_iter().collect();
     let key: Fields = [("key".to_string(), FieldValue::String("8A".into()))].into_iter().collect();
     let (first, only) = (&whole_lib.tracks[0], whole_lib.tracks.iter().find(|t| t.title == "Only Plus").unwrap());
@@ -494,12 +499,12 @@ fn plugin_fields_are_read_for_a_drives_tracks() {
 
     let both = json!({ "analysis": { "key": { "key": "8A" }, "tempo": { "bpm": 128.0 } }, "keys": { "key": { "key": "8A" } } });
     let kept = json!({ "tracks": [{ "track": first.id, "plugins": both }], "missing": [] });
-    assert_eq!(read(Some(&store), req(None, None, false)), kept);
+    assert_eq!(read(Some(&vault), req(None, None, false)), kept);
     assert_eq!(read(None, req(Some(vec![999]), None, false)), json!({ "tracks": [], "missing": [999] }));
     let keys = json!({ "tracks": [{ "track": first.id, "plugins": { "keys": { "key": { "key": "8A" } } } }], "missing": [999] });
-    assert_eq!(read(Some(&store), req(Some(vec![999, first.id]), Some("keys"), false)), keys);
-    assert_eq!(read(Some(&store), req(Some(vec![whole_lib.tracks[1].id]), None, false)), none);
-    let combined = read(Some(&store), req(Some(vec![only.id]), Some("analysis"), true));
+    assert_eq!(read(Some(&vault), req(Some(vec![999, first.id]), Some("keys"), false)), keys);
+    assert_eq!(read(Some(&vault), req(Some(vec![whole_lib.tracks[1].id]), None, false)), none);
+    let combined = read(Some(&vault), req(Some(vec![only.id]), Some("analysis"), true));
     let tempo = json!({ "analysis": { "tempo": { "bpm": 128.0 } } });
     assert_eq!(combined, json!({ "tracks": [{ "track": only.id, "plugins": tempo }], "missing": [] }));
 }

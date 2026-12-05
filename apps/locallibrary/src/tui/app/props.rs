@@ -377,7 +377,7 @@ fn snapshot(i: usize) -> SnapshotInfo {
     SnapshotInfo {
         id: Hash::of(&[i as u8]),
         short_id: format!("snap{i:02}"),
-        library_id: Uuid::nil(),
+        export_id: Uuid::nil(),
         parents: Vec::new(),
         created: chrono::Utc::now(),
         message: None,
@@ -407,7 +407,7 @@ fn prop_background_results_land_where_they_belong(tc: TestCase) {
     // The volumes are polled only when a step asks, and held off again after it, as they start.
     let later = just_now();
     let (mut failing, mut failures, mut unplugs, mut stale) = (false, 0, 0, false);
-    let record = LibraryRecord {
+    let record = ExportRecord {
         id: Uuid::nil(),
         name: "Demo".into(),
         head: None,
@@ -475,14 +475,14 @@ fn prop_background_results_land_where_they_belong(tc: TestCase) {
             4 => {
                 let ok = tc.draw(gs::booleans());
                 app.status_loading = true;
-                app.handle_msg(Msg::Status(if ok { Ok(Default::default()) } else { Err("no store yet".into()) }));
+                app.handle_msg(Msg::Status(if ok { Ok(Default::default()) } else { Err("no vault yet".into()) }));
                 assert!(!app.status_loading && app.status.as_ref().is_some_and(|s| s.is_ok() == ok));
             }
             5 => {
                 let before = app.history_state.selected();
                 let r = match tc.draw(gs::optional(gs::integers::<usize>().max_value(4))) {
                     Some(k) => Ok(vec![(record.clone(), (0..k).map(snapshot).collect::<Vec<_>>())]),
-                    None => Err("no store yet".to_string()),
+                    None => Err("no vault yet".to_string()),
                 };
                 let rows = r.as_ref().map_or(0, |l| l[0].1.len());
                 app.handle_msg(Msg::History(r));
@@ -691,8 +691,8 @@ fn prop_the_next_run_carries_on_with_the_queue(tc: TestCase) {
     let mut lib = library();
     lib.tracks = any_tracks(&tc, 6);
     let (mut app, _dir) = app_with(lib);
-    let store = tempfile::tempdir().unwrap();
-    app.store_root = store.path().join("store");
+    let vault = tempfile::tempdir().unwrap();
+    app.vault_root = vault.path().join("vault");
     let (library, root) = {
         let l = app.loaded.as_ref().unwrap();
         (l.library.clone(), l.root().to_path_buf())
@@ -715,11 +715,11 @@ fn prop_the_next_run_carries_on_with_the_queue(tc: TestCase) {
     };
     app.resume = Some(at);
     app.save_state();
-    let read = state::load(&app.store_root).unwrap();
+    let read = state::load(&app.vault_root).unwrap();
     assert_eq!(read, app.saved_state(), "saved as it is");
 
     // Unchanged, nothing is written; changed, it is.
-    let file = store.path().join("store-player/tui.json");
+    let file = vault.path().join("vault-player/tui.json");
     std::fs::remove_file(&file).unwrap();
     app.last_save_check = Instant::now() - Duration::from_secs(3);
     app.tick();
@@ -727,10 +727,10 @@ fn prop_the_next_run_carries_on_with_the_queue(tc: TestCase) {
     press(&mut app, "+");
     app.last_save_check = Instant::now() - Duration::from_secs(3);
     app.tick();
-    assert_eq!(state::load(&app.store_root).unwrap().volume, Some(app.volume));
+    assert_eq!(state::load(&app.vault_root).unwrap().volume, Some(app.volume));
 
-    let mut next = App::blank(app.store_root.clone(), None);
-    let mut saved = state::load(&app.store_root).unwrap();
+    let mut next = App::blank(app.vault_root.clone(), None);
+    let mut saved = state::load(&app.vault_root).unwrap();
     // The next run: as it was left, already playing something else, or with the drive's tracks
     // gone since; with the My Tags column shown, or not.
     let (how, tags) = (tc.draw(gs::integers::<u8>().max_value(2)), tc.draw(gs::booleans()));
@@ -742,7 +742,7 @@ fn prop_the_next_run_carries_on_with_the_queue(tc: TestCase) {
     saved.tags_column = tags;
     app.vis = tc.draw(gs::sampled_from(&[Vis::Bars, Vis::Mirror, Vis::Scope, Vis::Deck][..]));
     app.save_state();
-    assert_eq!(state::load(&app.store_root).unwrap().vis.as_deref(), Some(app.vis.name()), "the visualiser kept");
+    assert_eq!(state::load(&app.vault_root).unwrap().vis.as_deref(), Some(app.vis.name()), "the visualiser kept");
     // Showing a set last time, or not.
     let a_set = tc.draw(gs::booleans());
     if a_set {
@@ -813,7 +813,7 @@ const PLAY_KEYS: &[&str] = &[
 /// Playing a queue of short tracks (at two sample rates; some with no audio in them, some
 /// whose file has gone) with the player's keys as time passes, while its output goes away (and
 /// space plays on through another), glitches, or a track breaks as it plays; with matches to
-/// queue next full screen, the crate to play, a recorded set played on its own, and the drive let
+/// queue next full screen, the queue to play, a recorded set played on its own, and the drive let
 /// go of: the queue stays whole and in play order, what plays is the queue's (or the set), and
 /// each says what it does.
 #[hegel::test(test_cases = 12)]
@@ -1122,22 +1122,22 @@ fn prop_the_queue_plays_on_through_what_goes_wrong(tc: TestCase) {
             8 => {
                 // A track of the queue, played from the panel: it plays now, the others stay to play.
                 let paths: Vec<String> = app.queue.library.tracks.iter().map(|t| t.file_path.clone()).collect();
-                app.crate_list.clear();
-                app.add_to_crate(&root, &paths);
+                app.queue_picks.clear();
+                app.add_to_queue(&root, &paths);
                 let elsewhere = tc.draw(gs::booleans());
                 if elsewhere {
-                    app.crate_list.add(Path::new("/Volumes/OTHER"), "OTHER", [track(7, "DJ", "Elsewhere")]);
+                    app.queue_picks.add(Path::new("/Volumes/OTHER"), "OTHER", [track(7, "DJ", "Elsewhere")]);
                 }
                 let i = tc.draw(gs::integers::<usize>().max_value(paths.len() - 1));
-                (app.show_crate, app.focus, app.deck_layout) = (true, Focus::Crate, false);
+                (app.show_queue, app.focus, app.deck_layout) = (true, Focus::Queue, false);
                 (app.modal, app.picking, app.searching) = (None, None, false);
-                app.crate_state.select(Some(i));
+                app.queue_state.select(Some(i));
                 let was = app.now.as_ref().map(|n| n.id);
                 press(&mut app, "\n");
                 app.focus = Focus::Tracks;
                 if let Some(now) = app.now.as_ref().filter(|n| Some(n.id) != was) {
                     assert_eq!(now.track.file_path, paths[i], "the queue plays the one picked");
-                    let up = app.crate_list.up_next().count();
+                    let up = app.queue_picks.up_next().count();
                     assert_eq!(up, paths.len() - 1 + usize::from(elsewhere), "the others stay to play");
                 }
             }
@@ -1448,7 +1448,7 @@ fn prop_the_search_box_filters_as_the_library_does(tc: TestCase) {
     let words: Vec<&str> = tc.draw(gs::vecs(gs::sampled_from(FILTER_WORDS)).min_size(1).max_size(3));
     let query = words.join(" ");
     // With no drive open there's nothing to search.
-    let (mut none, _store) = blank(View::Library);
+    let (mut none, _vault) = blank(View::Library);
     press(&mut none, &format!("/{query}"));
     assert!(none.visible.is_empty() && none.searching);
     let mut lib = library();
@@ -1709,17 +1709,17 @@ fn prop_the_player_says_what_it_knows_of_the_track(tc: TestCase) {
 }
 
 /// A click does what it points at: a tab shows its view; a column's header sorts by it (then the
-/// other way, then not); a row of the tracks, the tree or the crate selects it there, and a second
+/// other way, then not); a row of the tracks, the tree or the queue selects it there, and a second
 /// click on it plays it or opens it; the overview seeks to where it's clicked or dragged; a right
 /// click opens the actions menu, whose rows are chosen by a click and which a click outside closes;
 /// the outputs listed close at a click.
 #[hegel::test(test_cases = 40)]
 fn prop_a_click_does_what_it_points_at(tc: TestCase) {
     let (mut app, _dir) = playing(TrackAnalysis::default());
-    app.show_crate = true;
+    app.show_queue = true;
     let paths: Vec<String> = app.loaded.as_ref().unwrap().library.tracks.iter().map(|t| t.file_path.clone()).collect();
     let root = app.loaded.as_ref().unwrap().root().to_path_buf();
-    app.add_to_crate(&root, &paths);
+    app.add_to_queue(&root, &paths);
     // The clicks need only where things were drawn, so a frame goes to one terminal kept for the case, without the
     // screen's text, at the smallest size that has every target: drawing is most of a case's time.
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 32)).unwrap();
@@ -1744,7 +1744,7 @@ fn prop_a_click_does_what_it_points_at(tc: TestCase) {
         match kind {
             13 => {
                 // The Drives view's snapshots, under their header.
-                let record = LibraryRecord {
+                let record = ExportRecord {
                     id: Uuid::nil(),
                     name: "Demo".into(),
                     head: None,
@@ -1819,7 +1819,7 @@ fn prop_a_click_does_what_it_points_at(tc: TestCase) {
                 let (v, r) = tc.draw(gs::sampled_from(&tabs[..]));
                 mouse(&mut app, LEFT, mid(r));
                 assert_eq!(app.view, v, "the tab clicked");
-                // (The Drives view reads what it shows from the store, here none.)
+                // (The Drives view reads what it shows from the vault, here none.)
                 wait(&mut app, |a| !a.status_loading && a.job.is_none());
             }
             1 => {
@@ -1869,13 +1869,13 @@ fn prop_a_click_does_what_it_points_at(tc: TestCase) {
                 }
             }
             4 => {
-                let (r, offset, n) = (a.crate_rows, app.crate_state.offset(), app.crate_list.len());
+                let (r, offset, n) = (a.queue_rows, app.queue_state.offset(), app.queue_picks.len());
                 if r.is_empty() || n == 0 {
                     continue;
                 }
                 let k = tc.draw(gs::integers::<usize>().max_value((n - 1).min(r.height as usize - 1)));
                 mouse(&mut app, LEFT, (r.x + 2, r.y + k as u16));
-                assert_eq!((app.focus, app.crate_state.selected()), (Focus::Crate, Some(offset + k)));
+                assert_eq!((app.focus, app.queue_state.selected()), (Focus::Queue, Some(offset + k)));
             }
             5 | 6 => {
                 let r = a.overview;
@@ -1939,18 +1939,18 @@ fn prop_a_click_does_what_it_points_at(tc: TestCase) {
     }
 }
 
-/// The marks and the crate answer to their keys, wherever focus is: m marks a track (or, in the
+/// The marks and the queue answer to their keys, wherever focus is: m marks a track (or, in the
 /// tree, a playlist or folder) or unmarks it and moves on, and does nothing elsewhere; a adds the
-/// selected track to the crate once; del takes the crate's selected track out (the selection
-/// staying in the crate), or in the tree, plans deleting the playlist; saving the crate asks what
-/// to call it and clearing it asks first, each saying why not when the crate has nothing.
+/// selected track to the queue once; del takes the queue's selected track out (the selection
+/// staying in the queue), or in the tree, plans deleting the playlist; saving the queue asks what
+/// to call it and clearing it asks first, each saying why not when the queue has nothing.
 #[hegel::test(test_cases = 60)]
-fn prop_the_marks_and_the_crate_answer_to_their_keys(tc: TestCase) {
+fn prop_the_marks_and_the_queue_answer_to_their_keys(tc: TestCase) {
     use std::collections::BTreeSet;
     let (mut app, _dir) = app_with(library());
-    app.show_crate = true;
+    app.show_queue = true;
     app.loaded.as_mut().unwrap().reveal(&NodeId::Playlist(2));
-    let (mut marks, mut lists, mut crated) = (BTreeSet::new(), Vec::<String>::new(), Vec::<String>::new());
+    let (mut marks, mut lists, mut in_queue) = (BTreeSet::new(), Vec::<String>::new(), Vec::<String>::new());
     let kinds = turns(&tc, 9);
     for step in 0..tc.draw(gs::integers::<usize>().min_value(9).max_value(18)) {
         wait(&mut app, |a| a.job.is_none());
@@ -1958,24 +1958,24 @@ fn prop_the_marks_and_the_crate_answer_to_their_keys(tc: TestCase) {
         let (n, rows) = (app.visible.len(), app.loaded.as_ref().unwrap().tree.len());
         match kinds[step % kinds.len()] {
             8 => {
-                // K and J move the crate's selected track up and down it; t hides the crate (focus
+                // K and J move the queue's selected track up and down it; t hides the queue (focus
                 // leaving it) and shows it again.
-                app.focus = Focus::Crate;
-                if crated.is_empty() {
+                app.focus = Focus::Queue;
+                if in_queue.is_empty() {
                     continue;
                 }
-                let k = tc.draw(gs::integers::<usize>().max_value(crated.len() - 1));
-                app.crate_state.select(Some(k));
+                let k = tc.draw(gs::integers::<usize>().max_value(in_queue.len() - 1));
+                app.queue_state.select(Some(k));
                 let up = tc.draw(gs::booleans());
                 press(&mut app, if up { "K" } else { "J" });
-                let to = if up { k.saturating_sub(1) } else { (k + 1).min(crated.len() - 1) };
-                let moved = crated.remove(k);
-                crated.insert(to, moved);
-                assert_eq!(app.crate_state.selected(), Some(to));
+                let to = if up { k.saturating_sub(1) } else { (k + 1).min(in_queue.len() - 1) };
+                let moved = in_queue.remove(k);
+                in_queue.insert(to, moved);
+                assert_eq!(app.queue_state.selected(), Some(to));
                 press(&mut app, "t");
-                assert!(!app.show_crate && app.focus == Focus::Tracks);
+                assert!(!app.show_queue && app.focus == Focus::Tracks);
                 press(&mut app, "t");
-                assert!(app.show_crate);
+                assert!(app.show_queue);
             }
             0 => {
                 app.focus = Focus::Tracks;
@@ -2014,9 +2014,9 @@ fn prop_the_marks_and_the_crate_answer_to_their_keys(tc: TestCase) {
                 app.perform(Act::Mark, None);
                 app.track_state.select(sel);
                 app.focus = if tc.draw(gs::booleans()) { Focus::Drives } else { Focus::Details };
-                let crate_sel = app.crate_state.selected();
+                let queue_sel = app.queue_state.selected();
                 app.perform(Act::Mark, None);
-                assert_eq!(app.crate_state.selected(), crate_sel, "m marks nothing here");
+                assert_eq!(app.queue_state.selected(), queue_sel, "m marks nothing here");
             }
             3 => {
                 app.focus = Focus::Tracks;
@@ -2027,20 +2027,20 @@ fn prop_the_marks_and_the_crate_answer_to_their_keys(tc: TestCase) {
                 app.marks.clear();
                 marks.clear();
                 press(&mut app, "a");
-                if !crated.contains(&path) {
-                    crated.push(path);
+                if !in_queue.contains(&path) {
+                    in_queue.push(path);
                 }
             }
             4 => {
-                app.focus = Focus::Crate;
-                if crated.is_empty() {
+                app.focus = Focus::Queue;
+                if in_queue.is_empty() {
                     continue;
                 }
-                let k = tc.draw(gs::integers::<usize>().max_value(crated.len() - 1));
-                app.crate_state.select(Some(k));
+                let k = tc.draw(gs::integers::<usize>().max_value(in_queue.len() - 1));
+                app.queue_state.select(Some(k));
                 key(&mut app, KeyCode::Delete);
-                crated.remove(k);
-                assert_eq!(app.crate_state.selected(), (!crated.is_empty()).then(|| k.min(crated.len() - 1)));
+                in_queue.remove(k);
+                assert_eq!(app.queue_state.selected(), (!in_queue.is_empty()).then(|| k.min(in_queue.len() - 1)));
             }
             5 => {
                 app.focus = Focus::Playlists;
@@ -2059,30 +2059,30 @@ fn prop_the_marks_and_the_crate_answer_to_their_keys(tc: TestCase) {
             }
             6 => {
                 app.focus = Focus::Tracks;
-                app.perform(Act::CrateSave, None);
+                app.perform(Act::QueueSave, None);
                 match &app.modal {
                     Some(Modal::Prompt(p)) => {
-                        let n = crated.len();
+                        let n = in_queue.len();
                         assert_eq!(p.label, format!("Save the queue's {n} track{} as", if n == 1 { "" } else { "s" }));
                     }
-                    _ => assert_eq!((crated.len(), last_message(&app)), (0, "the queue has nothing from this drive")),
+                    _ => assert_eq!((in_queue.len(), last_message(&app)), (0, "the queue has nothing from this drive")),
                 }
             }
             _ => {
                 app.focus = Focus::Tracks;
-                app.perform(Act::CrateClear, None);
-                if crated.is_empty() {
+                app.perform(Act::QueueClear, None);
+                if in_queue.is_empty() {
                     assert_eq!(last_message(&app), "the queue is empty");
                 } else {
                     assert!(matches!(app.modal, Some(Modal::Ask(..))), "asks first");
                     press(&mut app, "y");
-                    crated.clear();
+                    in_queue.clear();
                 }
             }
         }
         assert_eq!(app.marks.iter().cloned().collect::<BTreeSet<_>>(), marks);
         assert_eq!(app.list_marks, lists);
-        assert_eq!(app.crate_list.items.iter().map(|t| t.track.file_path.clone()).collect::<Vec<_>>(), crated);
+        assert_eq!(app.queue_picks.items.iter().map(|t| t.track.file_path.clone()).collect::<Vec<_>>(), in_queue);
     }
 }
 
@@ -2141,13 +2141,13 @@ fn prop_only_the_latest_start_is_opened(tc: TestCase) {
     assert!(rx.recv_timeout(Duration::from_millis(10)).is_err(), "nothing more");
 }
 
-/// What the store holds shows where it's asked for: f5 in the Drives view's snapshots lists every library's
+/// What the vault holds shows where it's asked for: f5 in the Drives view's snapshots lists every library's
 /// snapshots, and enter on one asks which playlist to bring back from it; the drive list arriving
 /// with no drive open opens the one open last time when it's there, else the library there is on
 /// it (by name), a library row no longer listed isn't selected any more, and a read of the list
 /// asked for meanwhile is made.
 #[hegel::test(test_cases = 6)]
-fn prop_the_store_shows_in_the_drives_and_snapshots_views(tc: TestCase) {
+fn prop_the_vault_shows_in_the_drives_and_snapshots_views(tc: TestCase) {
     use super::super::drives::DriveRow;
     use super::super::screens::Fixture;
     let Fixture { _dir, mut app, .. } = super::super::props::walk_fixture();
@@ -2159,14 +2159,14 @@ fn prop_the_store_shows_in_the_drives_and_snapshots_views(tc: TestCase) {
     app.history = None;
     app.on_key(key_of(KeyCode::F(5), false));
     wait(&mut app, |a| a.history.is_some());
-    let store = locallibrary::Store::open(&app.store_root).unwrap();
-    let want: usize = (store.libraries().unwrap().iter())
+    let vault = locallibrary::Vault::open(&app.vault_root).unwrap();
+    let want: usize = (vault.exports().unwrap().iter())
         .map(|l| {
-            let req = locallibrary::api::HistoryRequest { library: l.name.clone(), limit: Some(200) };
-            locallibrary::api::history(&store, &req).unwrap().len()
+            let req = locallibrary::api::HistoryRequest { export: l.name.clone(), limit: Some(200) };
+            locallibrary::api::history(&vault, &req).unwrap().len()
         })
         .sum();
-    assert_eq!(app.history_rows(), want, "every snapshot the store has");
+    assert_eq!(app.history_rows(), want, "every snapshot the vault has");
     let row = tc.draw(gs::integers::<usize>().max_value(want - 1));
     app.history_state.select(Some(row));
     app.on_key(key_of(KeyCode::Enter, false));
@@ -2183,18 +2183,18 @@ fn prop_the_store_shows_in_the_drives_and_snapshots_views(tc: TestCase) {
     // The drive list, with nothing open.
     let info = app.drives[0].clone();
     let info_root = info.root.clone();
-    let library = info.library_id.filter(|id| store.libraries().unwrap().iter().any(|l| l.id == *id));
+    let library = info.export_id.filter(|id| vault.exports().unwrap().iter().any(|l| l.id == *id));
     (app.loaded, app.loading, app.view) = (None, None, View::Drives);
     let last = tc.draw(gs::booleans());
     app.preferred_root = last.then(|| info.root.clone());
-    app.drive_header = Some(DriveRow::Library(uuid::Uuid::from_u128(99)));
+    app.drive_header = Some(DriveRow::Export(uuid::Uuid::from_u128(99)));
     app.drives_again = tc.draw(gs::booleans());
     app.drives.clear();
     app.handle_msg(Msg::Drives(vec![info]));
     assert_eq!(app.drive_header, None, "a library no longer listed");
     assert!(!app.drives_again, "read again as asked");
     let name = match library {
-        Some(id) if !last => app.library_names[&id].clone(),
+        Some(id) if !last => app.export_names[&id].clone(),
         _ => info_root.file_name().unwrap().to_string_lossy().into_owned(),
     };
     assert_eq!(app.loading, Some(format!("Reading {name}…")));
@@ -2202,15 +2202,15 @@ fn prop_the_store_shows_in_the_drives_and_snapshots_views(tc: TestCase) {
     assert!(app.loaded.is_some(), "{}", last_message(&app));
 }
 
-/// Tab goes round the Library's panes (the details and the crate among them while shown), each
+/// Tab goes round the Library's panes (the details and the queue among them while shown), each
 /// once before the first comes back, and shift-tab goes back the way it came; the Prepare view
 /// has one pane, so tab leaves it as it is.
 #[hegel::test(test_cases = 40)]
 fn prop_tab_goes_round_the_panes_there_are(tc: TestCase) {
     let (mut app, _dir) = app_with(library());
     let back = KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT);
-    (app.show_details, app.show_crate) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()));
-    let panes = 3 + usize::from(app.show_details) + usize::from(app.show_crate);
+    (app.show_details, app.show_queue) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()));
+    let panes = 3 + usize::from(app.show_details) + usize::from(app.show_queue);
     let start = app.focus;
     let mut seen = vec![start];
     for _ in 1..panes {
@@ -2258,8 +2258,8 @@ fn prop_an_analyzers_column_shows_sorts_filters_and_is_kept(tc: TestCase) {
     plugins_once();
     let drive = plugged();
     let mut app = app_on(&drive.0);
-    let store = tempfile::tempdir().unwrap();
-    app.store_root = store.path().join("store");
+    let vault = tempfile::tempdir().unwrap();
+    app.vault_root = vault.path().join("vault");
     let lib = app.loaded.as_ref().unwrap().library.clone();
     let sizes: Vec<Option<usize>> = lib
         .tracks
@@ -2339,9 +2339,9 @@ fn prop_an_analyzers_column_shows_sorts_filters_and_is_kept(tc: TestCase) {
 
     // The next run.
     app.save_state();
-    let saved = state::load(&app.store_root).unwrap();
+    let saved = state::load(&app.vault_root).unwrap();
     assert_eq!(saved.field_columns, ["echo.bytes"]);
-    let mut next = App::blank(app.store_root.clone(), None);
+    let mut next = App::blank(app.vault_root.clone(), None);
     next.apply_saved(&saved, false);
     assert_eq!(next.field_columns, [name]);
     // The drive opened again: its values read for the column at once.
@@ -2352,7 +2352,7 @@ fn prop_an_analyzers_column_shows_sorts_filters_and_is_kept(tc: TestCase) {
     assert_eq!((0..lib.tracks.len()).map(|i| bytes_of(&next, i)).collect::<Vec<_>>(), want);
     press(&mut app, ":hide the echo.bytes column\n");
     app.save_state();
-    assert!(app.field_columns.is_empty() && state::load(&app.store_root).unwrap().field_columns.is_empty());
+    assert!(app.field_columns.is_empty() && state::load(&app.vault_root).unwrap().field_columns.is_empty());
 }
 
 /// Plugins' fields of each kind, as an analyzer declares them.
@@ -2564,7 +2564,7 @@ fn prop_picks_play_in_the_order_picked(tc: TestCase) {
                 // A new list started: only what plays after the picks changes.
                 app.track_state.select(Some(tc.draw(gs::integers::<usize>().max_value(n - 1))));
                 press(&mut app, "\n");
-                assert!(app.crate_list.playing.is_none(), "the list's track plays");
+                assert!(app.queue_picks.playing.is_none(), "the list's track plays");
             }
             _ => {
                 let had_list = app.next_pos(false).is_some();
@@ -2572,18 +2572,18 @@ fn prop_picks_play_in_the_order_picked(tc: TestCase) {
                 if model.is_empty() {
                     assert_eq!(app.now.is_some(), had_list, "the list plays on, or it stops");
                     if had_list {
-                        assert!(app.crate_list.playing.is_none(), "no pick to play: the list's");
+                        assert!(app.queue_picks.playing.is_none(), "no pick to play: the list's");
                     }
                 } else {
                     let first = model.remove(0);
                     assert_eq!(app.now.as_ref().map(|n| n.track.file_path.clone()), Some(first), "the first pick");
-                    assert!(app.crate_list.playing.is_some() && app.playing_queue());
+                    assert!(app.queue_picks.playing.is_some() && app.playing_queue());
                 }
             }
         }
-        let up: Vec<String> = app.crate_list.up_next().map(|t| t.track.file_path.clone()).collect();
+        let up: Vec<String> = app.queue_picks.up_next().map(|t| t.track.file_path.clone()).collect();
         assert_eq!(up, model, "the picks to play, in order");
-        let mut seen: Vec<&str> = app.crate_list.items.iter().map(|t| t.track.file_path.as_str()).collect();
+        let mut seen: Vec<&str> = app.queue_picks.items.iter().map(|t| t.track.file_path.as_str()).collect();
         let all = seen.len();
         seen.sort_unstable();
         seen.dedup();

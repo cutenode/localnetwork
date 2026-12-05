@@ -718,7 +718,7 @@ fn extreme_positions_are_stored() {
 // ---------------------------------------------------------------------------------------------
 
 /// A new, empty database from `OneLibrary::create`, encrypted (built, and its keys derived, once).
-pub(crate) fn new_library() -> &'static [u8] {
+pub(crate) fn new_export() -> &'static [u8] {
     static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
     BYTES.get_or_init(|| OneLibrary::create().unwrap().to_encrypted().unwrap())
 }
@@ -821,7 +821,7 @@ impl Built {
 /// lookup rows with them as `unused_lookup_rows` said.
 #[hegel::test(test_cases = 12)]
 fn prop_built_libraries_read_back(tc: TestCase) {
-    let mut one = OneLibrary::from_encrypted(new_library(), None).unwrap();
+    let mut one = OneLibrary::from_encrypted(new_export(), None).unwrap();
     let defaults = one.content_defaults().unwrap();
     let mut model = Built::default();
     let mut made = 0;
@@ -854,7 +854,7 @@ fn prop_built_libraries_read_back(tc: TestCase) {
                 model.tracks.insert(t.id, t);
             }
             3 if !ids.is_empty() => {
-                // A copy of a track, as merging libraries makes one.
+                // A copy of a track, as merging exports makes one.
                 let from = tc.draw(gs::sampled_from(ids.clone()));
                 made += 1;
                 let rec = one.export_track(from).unwrap().unwrap();
@@ -1007,7 +1007,7 @@ fn tag_names(rows: &TagRows, links: &[(i64, i64)], track: i64) -> Vec<(String, S
 /// and its cues.
 #[hegel::test(test_cases = 25)]
 fn prop_my_tags_follow_edits(tc: TestCase) {
-    let mut one = OneLibrary::from_encrypted(new_library(), None).unwrap();
+    let mut one = OneLibrary::from_encrypted(new_export(), None).unwrap();
     let defaults = one.content_defaults().unwrap();
     let mut tracks = Vec::new();
     for n in 0..3 {
@@ -1175,12 +1175,12 @@ fn prop_my_tags_follow_edits(tc: TestCase) {
 
 /// A library's content hash names what it holds: encrypting it again (fresh IVs, every byte
 /// different) or renaming the drive in it keeps the hash, while the hash of every page as it is
-/// changes with the name; any edit to the library changes both. The files read back from a
+/// changes with the name; any edit to the export changes both. The files read back from a
 /// drive's folder as written, and a database rekordbox wouldn't have written (no `content`
 /// table, a view or a trigger) is refused when opened.
 #[hegel::test(test_cases = 3)]
 fn prop_content_hashes_name_the_library(tc: TestCase) {
-    let one = OneLibrary::from_encrypted(new_library(), None).unwrap();
+    let one = OneLibrary::from_encrypted(new_export(), None).unwrap();
     let (a, b) = (one.to_encrypted().unwrap(), one.to_encrypted().unwrap());
     assert_ne!(a, b);
     let hashes = onelibrary::content_hashes(&a, None).unwrap();

@@ -1,4 +1,4 @@
-//! `accounts.*`: the accounts a store keeps, signed in to through account plugins in the browser
+//! `accounts.*`: the accounts a vault keeps, signed in to through account plugins in the browser
 //! or with keys (the host keeps the tokens and keys, never answered) and out of, and the access
 //! plugins are given to them, which signing out removes and signing in again restores.
 
@@ -25,7 +25,7 @@ struct BeginSignIn {
     /// can do without.
     #[serde(default, rename = "for")]
     for_plugin: Option<String>,
-    /// An account the store keeps, or one signed out that plugins had access to, by subject, to
+    /// An account the vault keeps, or one signed out that plugins had access to, by subject, to
     /// sign in to again (asking for more scopes, say).
     #[serde(default)]
     account: Option<String>,
@@ -122,12 +122,12 @@ struct GiveAccess {
 }
 
 pub(super) fn register(r: &mut Registry) {
-    r.read("accounts.list", |c, _: NoParams| c.or_empty(|store| host()?.accounts_and_accesses(store))).quick();
+    r.read("accounts.list", |c, _: NoParams| c.or_empty(|vault| host()?.accounts_and_accesses(vault))).quick();
     r.immediate("accounts.sign_in.begin", |c, req: BeginSignIn| {
         let plugins = host()?;
         let with = plugins.provider(&req.kind, req.with.as_deref())?;
         let (for_plugin, again) = (req.for_plugin.as_deref(), req.account.as_deref());
-        Ok(plugins.begin_account_sign_in(&req.kind, &with, for_plugin, again, &req.scopes, req.restore, &c.store()?)?)
+        Ok(plugins.begin_account_sign_in(&req.kind, &with, for_plugin, again, &req.scopes, req.restore, &c.vault()?)?)
     })
     .keeps_cache();
     r.immediate("accounts.sign_in.finish", |c, req: FinishSignIn| {
@@ -149,31 +149,31 @@ pub(super) fn register(r: &mut Registry) {
     .quick()
     .keeps_cache();
     r.immediate("accounts.sign_out", |c, req: SignOut| {
-        Ok(host()?.sign_out_account(&req.account.plugin, &req.account.subject, &c.store()?)?)
+        Ok(host()?.sign_out_account(&req.account.plugin, &req.account.subject, &c.vault()?)?)
     })
     .keeps_cache();
     r.read("accounts.access.list", |c, req: ListAccesses| {
-        c.or_empty(|store| host()?.accesses(store, req.plugin.as_deref(), None))
+        c.or_empty(|vault| host()?.accesses(vault, req.plugin.as_deref(), None))
     })
     .quick();
     r.immediate("accounts.access.give", |c, req: GiveAccess| {
-        Ok(host()?.give_access(&req.plugin, &req.account, &req.scopes, &c.store()?)?)
+        Ok(host()?.give_access(&req.plugin, &req.account, &req.scopes, &c.vault()?)?)
     })
     .keeps_cache();
     r.immediate("accounts.access.set_default", |c, req: AccessRef| {
-        Ok(host()?.set_default_access(&req.plugin, &req.account, &c.store()?)?)
+        Ok(host()?.set_default_access(&req.plugin, &req.account, &c.vault()?)?)
     })
     .keeps_cache();
     r.immediate("accounts.access.take_away", |c, req: AccessRef| {
-        Ok(host()?.take_away_access(&req.plugin, &req.account, &c.store()?)?)
+        Ok(host()?.take_away_access(&req.plugin, &req.account, &c.vault()?)?)
     })
     .keeps_cache();
     r.immediate("accounts.access.restore", |c, req: RestoreAccess| {
-        Ok(host()?.restore_access(&req.account, req.plugins.as_deref(), &c.store()?)?)
+        Ok(host()?.restore_access(&req.account, req.plugins.as_deref(), &c.vault()?)?)
     })
     .keeps_cache();
     r.immediate("accounts.restore_automatically", |c, req: RestoreAutomatically| {
-        Ok(host()?.restore_automatically(req.account.as_ref(), req.on, &c.store()?)?)
+        Ok(host()?.restore_automatically(req.account.as_ref(), req.on, &c.vault()?)?)
     })
     .keeps_cache();
 }

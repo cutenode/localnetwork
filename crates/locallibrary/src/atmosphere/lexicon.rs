@@ -3,7 +3,7 @@
 //!
 //! Each type is a Lexicon document in the repo's `lexicons/`, in the folder its NSID names.
 //! [`SETTINGS`] (My Settings, one per account), [`KEYBINDS`] (the player's keys, one per account)
-//! and [`LOCK`] (a lock of a library's snapshot, one per label) are locallibrary's own, under the authority `locallibrary.localnetwork.computer`.
+//! and [`LOCK`] (a lock of an export's snapshot, one per label) are locallibrary's own, under the authority `locallibrary.localnetwork.computer`.
 //! [`PROFILE`] (the public profile, one per account), [`SET`] (a set, one per set), [`RECORDING`]
 //! (a set's recording), [`PICKS`] (the DJ's Picks, one per account) and [`PLAYLIST`] (a playlist
 //! the DJ shares) are shared by Local Network's tools, under the authority
@@ -41,7 +41,7 @@ use crate::{Error, Result};
 pub const SETTINGS: &str = "computer.localnetwork.locallibrary.settings";
 /// The keys someone set in the player (record key `self`; see [`crate::keybinds`]).
 pub const KEYBINDS: &str = "computer.localnetwork.locallibrary.keybinds";
-/// A lock of a library's snapshot: its content root, fingerprint and counts (record key: its
+/// A lock of an export's snapshot: its content root, fingerprint and counts (record key: its
 /// label's, [`crate::publish::lock::key`]).
 pub const LOCK: &str = "computer.localnetwork.locallibrary.lock";
 /// A DJ's public profile (record key `self`).
@@ -66,8 +66,8 @@ pub const HISTORY: &str = "computer.localnetwork.locallibrary.history";
 /// One playlist, in the personal space (record key: a hash of its path). [`PLAYLIST`] is one the
 /// DJ shares.
 pub const SPACE_PLAYLIST: &str = "computer.localnetwork.locallibrary.playlist";
-/// A library's tracks' prep, batched, in the personal space (record key:
-/// `export.<library>.<batch>`).
+/// An export's tracks' prep, batched, in the personal space (record key:
+/// `export.<export>.<batch>`).
 pub const PREP: &str = "computer.localnetwork.locallibrary.prep";
 /// A project's backstage: a space under Local Network's root account, keyed by the project's
 /// record key, that every current manager reads and writes. Not a record type.

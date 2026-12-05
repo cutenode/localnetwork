@@ -12,7 +12,10 @@ fn press(c: KeyCode) -> KeyEvent {
 #[test]
 fn the_most_specific_scope_wins() {
     let del = press(KeyCode::Delete);
-    assert_eq!(lookup(&[Scope::Crate, Scope::Library, Scope::Global], &del).map(|b| b.scope), Some(Scope::Crate));
+    assert_eq!(
+        lookup(&[Scope::QueuePanel, Scope::Library, Scope::Global], &del).map(|b| b.scope),
+        Some(Scope::QueuePanel)
+    );
     assert_eq!(lookup(&[Scope::Tracks, Scope::Library, Scope::Global], &del).map(|b| b.scope), Some(Scope::Library));
     let w = press(KeyCode::Char('w'));
     assert_eq!(lookup(&[Scope::Deck, Scope::Pads, Scope::Global], &w).map(|b| b.act), Some(Act::NextBands));
@@ -23,9 +26,9 @@ fn the_most_specific_scope_wins() {
     assert_eq!(lookup(&[Scope::Pads, Scope::Library, Scope::Global], &three).map(|b| b.act), Some(Act::HotCue));
     let nine = press(KeyCode::Char('9'));
     assert!(lookup(&[Scope::Pads, Scope::Global], &nine).is_none());
-    // Shift-up moves in the crate; plain up moves the selection.
+    // Shift-up moves in the queue; plain up moves the selection.
     let shift_up = KeyEvent::new(KeyCode::Up, KeyModifiers::SHIFT);
-    assert_eq!(lookup(&[Scope::Crate, Scope::Global], &shift_up).map(|b| b.act), Some(Act::CrateMove(-1)));
+    assert_eq!(lookup(&[Scope::QueuePanel, Scope::Global], &shift_up).map(|b| b.act), Some(Act::QueueMove(-1)));
     assert_eq!(lookup(&[Scope::Tracks, Scope::Global], &shift_up).map(|b| b.act), Some(Act::Move(-1)));
     let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
     assert_eq!(lookup(&[Scope::Global], &ctrl_c).map(|b| b.act), Some(Act::Quit));
@@ -97,9 +100,9 @@ const OWN_WAY: [(Scope, Act, Act, &str); 13] = [
     (Scope::Mixes, Act::PlayPause, Act::MixPlay, "space plays the set open, not the deck"),
     (Scope::Mixes, Act::Next, Act::MixTrack(true), "n skips the set's tracks"),
     (Scope::Mixes, Act::Prev, Act::MixTrack(false), "p goes back in the set's tracks"),
-    (Scope::Crate, Act::Remove, Act::Remove, "del takes the track out of the queue, not the playlist"),
-    (Scope::Crate, Act::Move(-1), Act::CrateMove(-1), "shift up moves the track up the queue"),
-    (Scope::Crate, Act::Move(1), Act::CrateMove(1), "shift down moves the track down the queue"),
+    (Scope::QueuePanel, Act::Remove, Act::Remove, "del takes the track out of the queue, not the playlist"),
+    (Scope::QueuePanel, Act::Move(-1), Act::QueueMove(-1), "shift up moves the track up the queue"),
+    (Scope::QueuePanel, Act::Move(1), Act::QueueMove(1), "shift down moves the track down the queue"),
     (Scope::Pads, Act::ShowView(View::Library), Act::HotCue, "the digits are hot cues with the pads on"),
     (Scope::Pads, Act::ShowView(View::Prepare), Act::HotCue, "the digits are hot cues with the pads on"),
     (Scope::Pads, Act::ShowView(View::Drives), Act::HotCue, "the digits are hot cues with the pads on"),
@@ -140,7 +143,7 @@ fn chain(s: Scope) -> Vec<Scope> {
         | Scope::Tree
         | Scope::Tracks
         | Scope::Details
-        | Scope::Crate
+        | Scope::QueuePanel
         | Scope::Replay => {
             vec![s, Scope::Library, Scope::Global]
         }
@@ -290,7 +293,7 @@ fn prop_hints_fit_the_footer_and_widen_with_it(tc: hegel::TestCase) {
     let (mut app, _dir) = app_with(library());
     app.view = tc.draw(gs::sampled_from(&View::ALL[..]));
     app.focus =
-        tc.draw(gs::sampled_from(&[Focus::Drives, Focus::Playlists, Focus::Tracks, Focus::Details, Focus::Crate][..]));
+        tc.draw(gs::sampled_from(&[Focus::Drives, Focus::Playlists, Focus::Tracks, Focus::Details, Focus::Queue][..]));
     app.deck_layout = tc.draw(gs::booleans());
     app.deck.pads = tc.draw(gs::booleans());
     let width = tc.draw(gs::integers::<usize>().max_value(200));
@@ -470,13 +473,13 @@ fn reached(act: Act) -> Reached {
         | Act::TagsColumn
         | Act::Tag
         | Act::Details
-        | Act::CratePanel
+        | Act::QueuePanel
         | Act::Mark
         | Act::MarkAll
-        | Act::CrateAdd
-        | Act::CrateMove(_)
-        | Act::CrateSave
-        | Act::CrateClear
+        | Act::QueueAdd
+        | Act::QueueMove(_)
+        | Act::QueueSave
+        | Act::QueueClear
         | Act::Undo
         | Act::Pull
         | Act::Check
@@ -586,8 +589,8 @@ fn the_hint_setting_decides_what_the_footer_holds() {
 fn the_help_starts_at_the_pane_with_focus_and_narrows() {
     let (mut app, _dir) = app_with(library());
     let first = |app: &App, q: &str| help_rows(app, q).first().map(|r| r.binding.shown);
-    app.focus = Focus::Crate;
-    assert_eq!(help_rows(&app, "")[0].binding.scope, Scope::Crate);
+    app.focus = Focus::Queue;
+    assert_eq!(help_rows(&app, "")[0].binding.scope, Scope::QueuePanel);
     app.focus = Focus::Tracks;
     assert_eq!(help_rows(&app, "")[0].binding.scope, Scope::Library);
     app.view = View::Drives;
@@ -778,8 +781,8 @@ fn setups() -> Vec<Setup> {
         ("the track list", |app| app.focus = Focus::Tracks),
         ("the playlists", |app| app.focus = Focus::Playlists),
         ("the queue", |app| {
-            app.show_crate = true;
-            app.focus = Focus::Crate;
+            app.show_queue = true;
+            app.focus = Focus::Queue;
         }),
         ("pads on", |app| app.deck.pads = true),
         ("player mode", |app| app.deck_layout = true),
@@ -848,11 +851,11 @@ fn the_palette_finds_actions_by_the_words_a_dj_uses() {
         ("full screen", Act::DeckLayout),
         ("fullscreen", Act::DeckLayout),
         ("visualizer", Act::Visualiser),
-        ("crate", Act::CrateAdd),
+        ("queue", Act::QueueAdd),
         ("profile", Act::ShowView(View::Profile)),
         ("delete", Act::Edit(crate::tui::edits::Action::Delete)),
         ("delete playlist", Act::Edit(crate::tui::edits::Action::Delete)),
-        ("tag list", Act::CrateAdd),
+        ("tag list", Act::QueueAdd),
         ("cancel", Act::Jobs),
         ("publish", Act::ShowView(View::Profile)),
         ("previous cue", Act::Cue(false)),
@@ -864,7 +867,7 @@ fn the_palette_finds_actions_by_the_words_a_dj_uses() {
         ("headphones", Act::Outputs),
         ("select all", Act::MarkAll),
         ("my tag", Act::Tag),
-        ("clear the queue", Act::CrateClear),
+        ("clear the queue", Act::QueueClear),
         ("waveform colours", Act::NextBands),
     ] {
         let mut p = Picker::new("Commands", items.clone(), Then::Act(acts.clone()));
@@ -966,8 +969,8 @@ fn every_view_has_the_standard_keys() {
         (("the playlists", |app| app.focus = Focus::Playlists), Act::Actions),
         (
             ("the queue", |app| {
-                app.show_crate = true;
-                app.focus = Focus::Crate;
+                app.show_queue = true;
+                app.focus = Focus::Queue;
             }),
             Act::Actions,
         ),
@@ -1185,18 +1188,18 @@ fn prop_an_act_has_an_id_only_when_a_key_can_be_set_for_it(tc: hegel::TestCase) 
                 Act::Move(n),
                 Act::Page(n),
                 Act::End(n),
-                Act::CrateMove(n),
+                Act::QueueMove(n),
                 Act::Change(n),
             ];
             tc.draw(gs::sampled_from(steps))
         }
         2 => Act::Edit(Action::Rate(tc.draw(gs::integers::<u8>()))),
         3 => {
-            let own = vec![Action::RatingMenu, Action::Delete, Action::CrateAdd, Action::Tag, Action::PlayNext];
+            let own = vec![Action::RatingMenu, Action::Delete, Action::QueueAdd, Action::Tag, Action::PlayNext];
             Act::Edit(tc.draw(gs::sampled_from(own)))
         }
         4 => {
-            let not_copied = ["store", "store y", "drive x", "bug report", "x"].map(Act::Copy);
+            let not_copied = ["vault", "vault y", "drive x", "bug report", "x"].map(Act::Copy);
             tc.draw(gs::sampled_from(copied.iter().copied().chain(not_copied).collect::<Vec<_>>()))
         }
         _ => tc.draw(gs::sampled_from(vec![Act::ProviderSettings, Act::CheckSettings, Act::None, Act::Help])),

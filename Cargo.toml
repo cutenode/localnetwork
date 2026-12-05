@@ -94,7 +94,7 @@ rustc-hash = "2.1"
 # JSON Schema for the API's requests and results: the RPC sidecar's machine-readable contract.
 schemars = { version = "1.2", default-features = false, features = ["derive", "std", "chrono04", "indexmap2", "uuid1"] }
 serde = { version = "1", features = ["derive"] }
-# `float_roundtrip`: an f64 written to the store (a report's coverage, a set's BPM) reads back as
+# `float_roundtrip`: an f64 written to the vault (a report's coverage, a set's BPM) reads back as
 # the same f64, not one bit off. (Test builds get it from jsonschema anyway; this is for the rest.)
 # `preserve_order`: JSON objects keep their order (a plugin's params and an analyzer's fields, the
 # sidecar's answers). Here, so every build of every crate writes JSON in one order.

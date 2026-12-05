@@ -81,7 +81,7 @@ fn only_what_can_be_published_is_listed() {
     let header = screen.lines().take(4).collect::<Vec<_>>().join("\n");
     assert!(header.contains("Profile") && !header.contains("Profile ·"), "{header}");
     assert!(header.contains(&format!("12 tracks · {} genres", r.genres.distinct)), "{header}");
-    for gone in ["every drive", "the store", "traits", "document:", "rounded", "BPM"] {
+    for gone in ["every drive", "the vault", "traits", "document:", "rounded", "BPM"] {
         assert!(!header.contains(gone), "{gone}:\n{header}");
     }
 }
@@ -104,8 +104,8 @@ fn history_lists_are_called_history_lists() {
 fn keys_change_the_view_and_save_choices() {
     use super::super::app::View;
 
-    let store = tempfile::tempdir().unwrap();
-    let mut app = App::blank(store.path().to_path_buf(), None);
+    let vault = tempfile::tempdir().unwrap();
+    let mut app = App::blank(vault.path().to_path_buf(), None);
     app.profile = fixture_tab();
     app.view = View::Profile;
     let published = |app: &App| match &app.profile.view {
@@ -120,7 +120,7 @@ fn keys_change_the_view_and_save_choices() {
     assert!(published(&app).contains(&Section::Sets));
     app.perform(Act::ProfileInclude, None);
     assert!(!published(&app).contains(&Section::Sets));
-    let saved = locallibrary::profile::ProfilePrefs::load(&Store::open(store.path()).unwrap()).unwrap();
+    let saved = locallibrary::profile::ProfilePrefs::load(&Vault::open(vault.path()).unwrap()).unwrap();
     assert!(!saved.published().contains(&Section::Sets), "choices are saved as they're made");
 
     // Into the artist list, and hide the top artist.
@@ -191,8 +191,8 @@ fn fit_counts_columns() {
 fn signing_in_takes_a_handle_and_signing_out_asks_first() {
     use super::super::app::View;
 
-    let store = tempfile::tempdir().unwrap();
-    let mut app = App::blank(store.path().to_path_buf(), None);
+    let vault = tempfile::tempdir().unwrap();
+    let mut app = App::blank(vault.path().to_path_buf(), None);
     app.profile = fixture_tab();
     app.view = View::Profile;
     assert!(render(&mut app.profile, 120, 30).contains("Not signed in"));
@@ -233,7 +233,7 @@ fn signing_in_takes_a_handle_and_signing_out_asks_first() {
     press(&mut app, "y");
     assert!(app.profile.account.busy(), "yes signs out");
 
-    // The sign-out thread's answer: nobody was signed in in this store folder.
+    // The sign-out thread's answer: nobody was signed in in this vault folder.
     let done = super::super::account::AccountEvent::Done { message: "not signed in".into(), error: false };
     super::super::account::on_event(&mut app, done);
     assert!(app.profile.account.info.is_none() && !app.profile.account.busy());
@@ -245,7 +245,7 @@ fn loading_and_errors_draw() {
     let mut t = ProfileTab::new(tx);
     t.loading = true;
     assert!(render(&mut t, 80, 10).contains("Building profile"));
-    t.view = Some(Err("no store".into()));
+    t.view = Some(Err("no vault".into()));
     assert!(render(&mut t, 80, 10).contains("R tries again"));
 }
 
@@ -363,7 +363,7 @@ fn empty_sections_say_what_they_need() {
     }
 }
 
-/// The app's Profile view showing `t`, its store in a temporary folder.
+/// The app's Profile view showing `t`, its vault in a temporary folder.
 fn profile_app(t: ProfileTab) -> (App, tempfile::TempDir) {
     let (mut app, dir) = blank(View::Profile);
     app.profile = t;
@@ -374,7 +374,7 @@ fn profile_app(t: ProfileTab) -> (App, tempfile::TempDir) {
 /// Outside that list, it says where to go.
 #[test]
 fn artists_are_hidden_and_named_again() {
-    let (mut app, _store) = profile_app(fixture_tab());
+    let (mut app, _vault) = profile_app(fixture_tab());
     press(&mut app, "eh");
     assert_eq!(last_message(&app), "select an artist under Artists (tab) to hide them");
 
@@ -390,12 +390,12 @@ fn artists_are_hidden_and_named_again() {
     assert!(v.prefs.hidden_artists.is_empty());
 }
 
-/// Saving the document (from `:` or the actions menu) writes it into the store folder, made there if there's none.
+/// Saving the document (from `:` or the actions menu) writes it into the vault folder, made there if there's none.
 #[test]
-fn w_writes_the_document_to_the_store() {
+fn w_writes_the_document_to_the_vault() {
     let (mut app, _dir) = profile_app(fixture_tab());
     app.perform(Act::ProfileWrite, None);
-    let path = app.store_root.join("profile-document.json");
+    let path = app.vault_root.join("profile-document.json");
     assert_eq!(last_message(&app), format!("wrote {}", path.display()));
     let doc: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     assert_eq!(doc["version"], locallibrary::profile::DOCUMENT_VERSION);
@@ -406,11 +406,11 @@ fn w_writes_the_document_to_the_store() {
     assert_eq!(last_message(&app), "nothing to export yet");
 }
 
-/// A choice that can't be saved (the store folder is a file) says why, and changes nothing.
+/// A choice that can't be saved (the vault folder is a file) says why, and changes nothing.
 #[test]
 fn a_choice_that_cant_be_saved_says_why() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("store");
+    let file = dir.path().join("vault");
     std::fs::write(&file, "not a folder").unwrap();
     let mut app = App::blank(file, None);
     app.profile = fixture_tab();
@@ -570,7 +570,7 @@ fn prop_the_tables_come_back_up_once_they_fit(tc: hegel::TestCase) {
     }
 }
 
-/// The full profile (see [`full_tab`]), worked out once, with the DJ's choices as a store
+/// The full profile (see [`full_tab`]), worked out once, with the DJ's choices as a vault
 /// without any has them.
 fn full_view() -> ProfileView {
     static VIEW: std::sync::OnceLock<ProfileView> = std::sync::OnceLock::new();
@@ -817,7 +817,7 @@ fn prop_the_profile_view_answers_to_its_keys_and_the_mouse(tc: hegel::TestCase) 
                 } else {
                     assert_eq!(
                         last_message(&app),
-                        format!("wrote {}", app.store_root.join("profile-document.json").display())
+                        format!("wrote {}", app.vault_root.join("profile-document.json").display())
                     );
                 }
             }
@@ -833,16 +833,16 @@ fn prop_the_profile_view_answers_to_its_keys_and_the_mouse(tc: hegel::TestCase) 
                 app.profile.view = view;
             }
             5 => {
-                // The store's folder a file: a choice can't be saved, nor the document written.
-                let store = std::mem::replace(&mut app.store_root, dir.path().join("a file"));
-                std::fs::write(&app.store_root, "not a folder").unwrap();
+                // The vault's folder a file: a choice can't be saved, nor the document written.
+                let vault = std::mem::replace(&mut app.vault_root, dir.path().join("a file"));
+                std::fs::write(&app.vault_root, "not a folder").unwrap();
                 app.profile.select_section(SECTIONS.iter().position(|s| *s == Section::Genres).unwrap());
                 app.perform(Act::ProfileInclude, None);
                 assert!(app.toast.as_ref().is_some_and(|t| t.1 == Level::Error), "{:?}", app.toast);
                 app.perform(Act::ProfileWrite, None);
                 assert!(app.toast.as_ref().is_some_and(|t| t.1 == Level::Error), "{:?}", app.toast);
-                std::fs::remove_file(&app.store_root).unwrap();
-                app.store_root = store;
+                std::fs::remove_file(&app.vault_root).unwrap();
+                app.vault_root = vault;
             }
             _ => {
                 let rows = screen(&mut app, tc.draw(gs::integers::<u16>().min_value(1).max_value(200)), 40);
@@ -878,8 +878,8 @@ fn a_save_in_rekordbox_makes_the_profile_stale() {
 fn with_no_actions_key_the_view_names_them_for_the_palette() {
     use super::super::keymap::ids;
     use locallibrary::keybinds::Keybinds;
-    let store = tempfile::tempdir().unwrap();
-    let mut app = App::blank(store.path().to_path_buf(), None);
+    let vault = tempfile::tempdir().unwrap();
+    let mut app = App::blank(vault.path().to_path_buf(), None);
     let mut binds = Keybinds::default();
     binds.keys.insert(ids::id(Act::PaneActions).unwrap().into_owned(), Vec::new());
     app.set_keybinds(binds);
@@ -889,5 +889,5 @@ fn with_no_actions_key_the_view_names_them_for_the_palette() {
     #[cfg(feature = "account")]
     assert!(screen.contains("  sign in with your Atmosphere account (") && !screen.contains("e sign in"), "{screen}");
     #[cfg(feature = "account")]
-    assert!(screen.contains("alpha) in :"), "{screen}");
+    assert!(screen.contains("apps) in :"), "{screen}");
 }

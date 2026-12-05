@@ -53,7 +53,7 @@
 <text x="0" y="104" fill="#5cd6ff">│</text>
 <text x="315" y="104" fill="#5cd6ff">│</text>
 <text x="324" y="104" fill="#5c5c74">│</text>
-<text x="342 351 360 369 378 387 396" y="104" fill="#5cd6ff" font-weight="bold">LIBRARY</text>
+<text x="342 351 360 369 378 387" y="104" fill="#5cd6ff" font-weight="bold">EXPORT</text>
 <text x="1431" y="104" fill="#5c5c74">│</text>
 <text x="0" y="122" fill="#5cd6ff">│</text>
 <text x="315" y="122" fill="#5cd6ff">│</text>
@@ -155,7 +155,7 @@
 <text x="0" y="320" fill="#5cd6ff">│</text>
 <text x="315" y="320" fill="#5cd6ff">│</text>
 <text x="324" y="320" fill="#5c5c74">│</text>
-<text x="342 351 360 369 378" y="320" fill="#5cd6ff" font-weight="bold">STORE</text>
+<text x="342 351 360 369 378" y="320" fill="#5cd6ff" font-weight="bold">VAULT</text>
 <text x="1431" y="320" fill="#5c5c74">│</text>
 <text x="0" y="338" fill="#5cd6ff">│</text>
 <text x="315" y="338" fill="#5cd6ff">│</text>
@@ -168,7 +168,7 @@
 <text x="0" y="356" fill="#5cd6ff">│</text>
 <text x="315" y="356" fill="#5cd6ff">│</text>
 <text x="324" y="356" fill="#5c5c74">│</text>
-<text x="360 369 378 387 396 405 414" y="356" fill="#9494a8">library</text>
+<text x="360 369 378 387 396 405" y="356" fill="#9494a8">export</text>
 <text x="468 477 486 495" y="356" fill="#e2e2ec">Demo</text>
 <text x="1431" y="356" fill="#5c5c74">│</text>
 <text x="0" y="374" fill="#5cd6ff">│</text>

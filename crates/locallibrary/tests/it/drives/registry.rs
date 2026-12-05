@@ -1,4 +1,4 @@
-//! The store's registry of drives: the logbook, drive groups, and telling drives (and copies of
+//! The vault's registry of drives: the logbook, drive groups, and telling drives (and copies of
 //! them) apart by their contents and their hardware.
 
 use std::path::Path;
@@ -11,11 +11,11 @@ use locallibrary::device::{Device, LineageOp};
 use locallibrary::error::Reason;
 use locallibrary::fleet::{self, Check, Hardware, Role, Standing};
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions, SyncOptions};
+use locallibrary::vault::Vault;
 
-fn store(dir: &Path) -> Store {
-    Store::open_or_init(dir.join("store")).unwrap()
+fn vault(dir: &Path) -> Vault {
+    Vault::open_or_init(dir.join("vault")).unwrap()
 }
 
 /// The demo drive `name`, adopted under that name.
@@ -26,9 +26,9 @@ fn drive(dir: &Path, name: &str) -> Device {
 }
 
 /// Pull `d` into the library `library` (`None`: its own).
-fn pull(store: &Store, d: &mut Device, library: Option<&str>) {
-    let opts = PullOptions { library: library.map(str::to_string), message: None, force: false };
-    sync::pull(store, d, &opts, &Ctx::silent()).unwrap();
+fn pull(vault: &Vault, d: &mut Device, library: Option<&str>) {
+    let opts = PullOptions { export: library.map(str::to_string), message: None, force: false };
+    sync::pull(vault, d, &opts, &Ctx::silent()).unwrap();
 }
 
 fn stick(serial: &str) -> Hardware {
@@ -38,18 +38,18 @@ fn stick(serial: &str) -> Hardware {
 #[test]
 fn the_logbook_keeps_ejects_checks_and_the_latest_problems() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let main = drive(dir.path(), "Main");
-    sync::register_drive(&store, &main, None).unwrap();
+    sync::register_drive(&vault, &main, None).unwrap();
     let id = main.id().unwrap();
-    fleet::record_eject(&store, id).unwrap();
-    fleet::record_eject(&store, id).unwrap();
-    fleet::record_check(&store, id, Check::FileSystem, false, "file system errors found").unwrap();
-    fleet::record_check(&store, id, Check::Scrub, true, "all files intact").unwrap();
+    fleet::record_eject(&vault, id).unwrap();
+    fleet::record_eject(&vault, id).unwrap();
+    fleet::record_check(&vault, id, Check::FileSystem, false, "file system errors found").unwrap();
+    fleet::record_check(&vault, id, Check::Scrub, true, "all files intact").unwrap();
     for n in 0..55 {
-        fleet::record_problem(&store, id, "fs_errors", format!("check {n}")).unwrap();
+        fleet::record_problem(&vault, id, "fs_errors", format!("check {n}")).unwrap();
     }
-    let log = store.drives().unwrap()[&id].log.clone();
+    let log = vault.drives().unwrap()[&id].log.clone();
     assert_eq!(log.clean_ejects, 2);
     let fs = log.last_fs_check.unwrap();
     assert_eq!((fs.ok, fs.summary.as_str()), (false, "file system errors found"));
@@ -58,61 +58,61 @@ fn the_logbook_keeps_ejects_checks_and_the_latest_problems() {
     assert_eq!((log.problems[0].detail.as_str(), log.problems[49].detail.as_str()), ("check 5", "check 54"));
 
     // A drive the registry doesn't have has no logbook to write to.
-    assert!(!fleet::update(&store, uuid::Uuid::nil(), |r| r.log.clean_ejects += 1).unwrap());
-    assert!(fleet::record_eject(&store, uuid::Uuid::nil()).is_ok());
+    assert!(!fleet::update(&vault, uuid::Uuid::nil(), |r| r.log.clean_ejects += 1).unwrap());
+    assert!(fleet::record_eject(&vault, uuid::Uuid::nil()).is_ok());
 }
 
 #[test]
 fn drives_not_linked_to_a_library_have_no_standing() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let (mut a, z) = (drive(dir.path(), "Zed"), drive(dir.path(), "alpha"));
-    sync::register_drive(&store, &z, None).unwrap();
-    pull(&store, &mut a, None);
+    sync::register_drive(&vault, &z, None).unwrap();
+    pull(&vault, &mut a, None);
     // Mounted drives first, then by name whatever its case.
-    let known = fleet::known(&store, std::slice::from_ref(&a), false).unwrap();
+    let known = fleet::known(&vault, std::slice::from_ref(&a), false).unwrap();
     let names: Vec<&str> = known.iter().map(|k| k.name.as_str()).collect();
     assert_eq!(names, ["Zed", "alpha"]);
     assert_eq!(known[0].mounted.as_deref(), Some(a.root()));
     assert!(matches!(known[1].standing, Standing::Unknown), "{:?}", known[1].standing);
-    let known = fleet::known(&store, &[], false).unwrap();
+    let known = fleet::known(&vault, &[], false).unwrap();
     assert_eq!(known.iter().map(|k| k.name.as_str()).collect::<Vec<_>>(), ["alpha", "Zed"]);
 }
 
-/// A drive last seen holding a state of its library (synced from the primary after an export,
+/// A drive last seen holding a state of its export (synced from the primary after an export,
 /// saved or not) stands as the library went on since: up to date while that's its latest, behind
 /// once the primary's next export is pulled on top (naming the snapshot when one holds its
-/// state), and holding changes the store lacks once it gets an export of its own.
+/// state), and holding changes the vault lacks once it gets an export of its own.
 #[hegel::test(test_cases = 6)]
 fn prop_a_drive_stands_as_its_library_went_on_since(tc: TestCase) {
     let saved = tc.draw(gs::booleans());
     let then = tc.draw(gs::sampled_from(vec!["nothing", "primary", "own"]));
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let mut main = drive(dir.path(), "Main");
-    pull(&store, &mut main, None);
+    pull(&vault, &mut main, None);
     common::export_new_track(main.root(), "Artist", "Synced");
     let mut main = Device::open_export(main.root()).unwrap();
     if saved {
-        pull(&store, &mut main, None);
+        pull(&vault, &mut main, None);
     }
     let mut backup = Device::open(common::blank(dir.path(), "Backup")).unwrap();
     sync::sync_drive_to_drive(&mut main, &mut backup, &SyncOptions::default(), &Ctx::silent()).unwrap();
-    sync::register_drive(&store, &backup, None).unwrap();
+    sync::register_drive(&vault, &backup, None).unwrap();
     match then {
         "primary" => {
             common::export_new_track(main.root(), "Artist", "Pulled");
-            pull(&store, &mut Device::open_export(main.root()).unwrap(), None);
+            pull(&vault, &mut Device::open_export(main.root()).unwrap(), None);
         }
         "own" => {
             common::export_new_track(backup.root(), "Artist", "Own");
             let own = Device::open_export(backup.root()).unwrap();
             let fp = own.scan_fingerprinted(None, &Ctx::silent()).unwrap().fingerprint;
-            sync::register_drive(&store, &own, fp).unwrap();
+            sync::register_drive(&vault, &own, fp).unwrap();
         }
         _ => {}
     }
-    let known = fleet::known(&store, &[], false).unwrap();
+    let known = fleet::known(&vault, &[], false).unwrap();
     let standing = &known.iter().find(|k| k.name == "Backup").expect("Backup is registered").standing;
     match (then, saved) {
         ("nothing", true) => assert!(matches!(standing, Standing::UpToDate), "{standing:?}"),
@@ -130,12 +130,12 @@ fn prop_a_drive_stands_as_its_library_went_on_since(tc: TestCase) {
 #[test]
 fn renaming_updates_the_registry() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let mut main = drive(dir.path(), "Main");
-    assert!(fleet::rename(Some(&store), &mut main, "  ", false).unwrap_err().to_string().contains("empty"));
-    let r = fleet::rename(Some(&store), &mut main, " Club ", false).unwrap();
+    assert!(fleet::rename(Some(&vault), &mut main, "  ", false).unwrap_err().to_string().contains("empty"));
+    let r = fleet::rename(Some(&vault), &mut main, " Club ", false).unwrap();
     assert_eq!((r.old_name.as_str(), r.name.as_str(), r.label), ("Main", "Club", None));
-    assert_eq!(store.drives().unwrap()[&r.id].name, "Club");
+    assert_eq!(vault.drives().unwrap()[&r.id].name, "Club");
 }
 
 /// Mounted drives are grouped by library; archive and retired ones are left out of the group
@@ -143,31 +143,31 @@ fn renaming_updates_the_registry() {
 #[test]
 fn drive_groups_follow_the_library_and_the_roles() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let mut main = drive(dir.path(), "Main");
-    pull(&store, &mut main, None);
-    let library = main.state().unwrap().library_id;
+    pull(&vault, &mut main, None);
+    let library = main.state().unwrap().export_id;
     let mut members = vec![main];
-    for name in ["Backup", "Vault", "Old"] {
+    for name in ["Backup", "Cold", "Old"] {
         let mut d = drive(dir.path(), name);
-        pull(&store, &mut d, Some("Main"));
+        pull(&vault, &mut d, Some("Main"));
         members.push(d);
     }
     let ids: Vec<uuid::Uuid> = members.iter().map(|d| d.id().unwrap()).collect();
-    fleet::set_role(&store, ids[0], Some(Role::Primary)).unwrap();
-    fleet::set_role(&store, ids[2], Some(Role::Archive)).unwrap();
-    fleet::retire(&store, ids[3], false).unwrap();
+    fleet::set_role(&vault, ids[0], Some(Role::Primary)).unwrap();
+    fleet::set_role(&vault, ids[2], Some(Role::Archive)).unwrap();
+    fleet::retire(&vault, ids[3], false).unwrap();
     members.push(Device::open(dir.path()).unwrap());
 
-    let sets = fleet::sets(Some(&store), &members).unwrap();
+    let sets = fleet::sets(Some(&vault), &members).unwrap();
     assert_eq!(sets.len(), 1, "a folder that isn't a drive is in no group");
     let set = &sets[0];
-    assert_eq!((set.library_id, set.library.as_deref()), (library, Some("Main")));
+    assert_eq!((set.export_id, set.export.as_deref()), (library, Some("Main")));
     assert_eq!(set.primary.as_deref(), Some(members[0].root()));
     assert_eq!(set.members, [members[0].root(), members[1].root()]);
-    assert_eq!(set.excluded, ["Vault", "Old"]);
-    assert_eq!(fleet::primary_of(&store, library).unwrap().unwrap().id, ids[0]);
-    assert!(fleet::primary_of(&store, None).unwrap().is_none());
+    assert_eq!(set.excluded, ["Cold", "Old"]);
+    assert_eq!(fleet::primary_of(&vault, library).unwrap().unwrap().id, ids[0]);
+    assert!(fleet::primary_of(&vault, None).unwrap().is_none());
 }
 
 /// Several registered drives last held the state of a drive that lost its identity: the one the
@@ -175,44 +175,44 @@ fn drive_groups_follow_the_library_and_the_roles() {
 #[test]
 fn recognising_by_content_and_by_hardware() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let mut main = drive(dir.path(), "Main");
     main.state_mut().unwrap().hardware = Some(stick("4C530001"));
     main.save_state().unwrap();
-    pull(&store, &mut main, None);
-    let fp = store.drives().unwrap()[&main.id().unwrap()].last_fingerprint;
+    pull(&vault, &mut main, None);
+    let fp = vault.drives().unwrap()[&main.id().unwrap()].last_fingerprint;
     let backup = drive(dir.path(), "Backup");
-    sync::register_drive(&store, &backup, fp).unwrap();
+    sync::register_drive(&vault, &backup, fp).unwrap();
 
     let erased = Device::open(common::demo_drive(dir.path(), "Erased")).unwrap();
-    let r = fleet::recognise_with(&store, &erased, fp, None).unwrap();
-    assert_eq!(r.snapshot.as_ref().map(|s| s.library.as_str()), Some("Main"));
+    let r = fleet::recognise_with(&vault, &erased, fp, None).unwrap();
+    assert_eq!(r.snapshot.as_ref().map(|s| s.export.as_str()), Some("Main"));
     assert_eq!(r.best().map(|b| b.name.as_str()), Some("Main"), "the snapshot's source");
     assert!(r.drive_by_hardware.is_none());
 
-    let r = fleet::recognise_with(&store, &erased, None, Some(&stick("4C530001"))).unwrap();
+    let r = fleet::recognise_with(&vault, &erased, None, Some(&stick("4C530001"))).unwrap();
     assert_eq!(r.drive_by_hardware.as_ref().map(|b| b.name.as_str()), Some("Main"));
     assert_eq!(r.best().map(|b| b.name.as_str()), Some("Main"));
-    let r = fleet::recognise_with(&store, &erased, None, Some(&stick("4C530002"))).unwrap();
+    let r = fleet::recognise_with(&vault, &erased, None, Some(&stick("4C530002"))).unwrap();
     assert!(r.is_empty() && r.best().is_none());
 }
 
 #[test]
 fn adopting_a_known_identity() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let mut main = drive(dir.path(), "Main");
-    pull(&store, &mut main, None);
+    pull(&vault, &mut main, None);
 
     // Not while the drive holding it is mounted elsewhere.
     let mut copy = Device::open(common::demo_drive(dir.path(), "Copy")).unwrap();
-    let err = fleet::adopt_as(&store, &mut copy, "Main", std::slice::from_ref(&main), &Ctx::silent()).unwrap_err();
+    let err = fleet::adopt_as(&vault, &mut copy, "Main", std::slice::from_ref(&main), &Ctx::silent()).unwrap_err();
     assert_eq!(err.reason(), Some(Reason::IdentityInUse), "{err}");
 
-    // A state the store never saw is recorded as observed, on top of nothing.
+    // A state the vault never saw is recorded as observed, on top of nothing.
     common::export_new_track(copy.root(), "Artist", "Since");
     let mut copy = Device::open(copy.root()).unwrap();
-    let info = fleet::adopt_as(&store, &mut copy, "Main", &[], &Ctx::silent()).unwrap();
+    let info = fleet::adopt_as(&vault, &mut copy, "Main", &[], &Ctx::silent()).unwrap();
     assert_eq!(info.id, main.id());
     let lineage = &copy.state().unwrap().lineage;
     assert_eq!(lineage.iter().map(|e| e.op).collect::<Vec<_>>(), [LineageOp::Observed]);
@@ -221,7 +221,7 @@ fn adopting_a_known_identity() {
     // A drive with no library takes the identity alone.
     std::fs::create_dir(dir.path().join("Empty")).unwrap();
     let mut empty = Device::open(dir.path().join("Empty")).unwrap();
-    fleet::adopt_as(&store, &mut empty, "Main", &[], &Ctx::silent()).unwrap();
+    fleet::adopt_as(&vault, &mut empty, "Main", &[], &Ctx::silent()).unwrap();
     assert!(empty.state().unwrap().lineage.is_empty());
 }
 
@@ -245,28 +245,28 @@ fn the_original_of_two_copies_is_on_the_recorded_disk() {
     // Both on the recorded disk (cheap sticks share serials): no telling.
     assert_eq!(fleet::duplicates(&mounted, &|_| Some(stick("4C530001")))[0].original, None);
     // The copy, given an identity of its own, is registered under it.
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let mut copy = Device::open(dir.path().join("Copy")).unwrap();
-    let info = fleet::reidentify(Some(&store), &mut copy, Some("Spare")).unwrap();
-    assert_eq!(store.drives().unwrap()[&info.id.unwrap()].name, "Spare");
+    let info = fleet::reidentify(Some(&vault), &mut copy, Some("Spare")).unwrap();
+    assert_eq!(vault.drives().unwrap()[&info.id.unwrap()].name, "Spare");
 }
 
-/// A library has one primary: a primary pulled into a library that has one becomes a backup there,
-/// and the library's primary stays.
+/// A library has one primary: a primary pulled into an export that has one becomes a backup there,
+/// and the export's primary stays.
 #[test]
 fn a_primary_joining_a_library_with_one_becomes_a_backup() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let mut main = drive(dir.path(), "Main");
-    pull(&store, &mut main, None);
+    pull(&vault, &mut main, None);
     let mut other = drive(dir.path(), "Other");
-    pull(&store, &mut other, None);
+    pull(&vault, &mut other, None);
     let (main_id, other_id) = (main.id().unwrap(), other.id().unwrap());
-    fleet::set_role(&store, main_id, Some(Role::Primary)).unwrap();
-    fleet::set_role(&store, other_id, Some(Role::Primary)).unwrap();
+    fleet::set_role(&vault, main_id, Some(Role::Primary)).unwrap();
+    fleet::set_role(&vault, other_id, Some(Role::Primary)).unwrap();
 
-    pull(&store, &mut other, Some("Main"));
-    let drives = store.drives().unwrap();
+    pull(&vault, &mut other, Some("Main"));
+    let drives = vault.drives().unwrap();
     assert_eq!((drives[&main_id].role, drives[&other_id].role), (Some(Role::Primary), Some(Role::Backup)));
-    assert_eq!(fleet::primary_of(&store, main.state().unwrap().library_id).unwrap().unwrap().id, main_id);
+    assert_eq!(fleet::primary_of(&vault, main.state().unwrap().export_id).unwrap().unwrap().id, main_id);
 }

@@ -114,7 +114,7 @@ pub struct ConvertPlan {
     /// Tracks whose My Tags come along from the other database's tags (that gain some, when
     /// adding).
     pub tagged_tracks: usize,
-    /// Space needed: the new database, copied artwork, and the backup of the database files.
+    /// Space needed: the new database, copied artwork, and the undo copy of the database files.
     pub needed_bytes: u64,
     pub free_space: Option<u64>,
     pub fits: bool,
@@ -139,7 +139,7 @@ pub struct ConvertReport {
     pub tagged_tracks: usize,
     /// OneLibrary cue rows made from analysis files.
     pub cues: usize,
-    pub backup: Option<String>,
+    pub undo_copy: Option<String>,
     pub fingerprint: Option<Hash>,
 }
 
@@ -256,7 +256,7 @@ pub fn is_onelibrary_only(id: u32) -> bool {
     id & ONELIBRARY_ONLY != 0
 }
 
-/// The drive's library with what only OneLibrary has added when it has `export.pdb` too (whose
+/// The drive's export with what only OneLibrary has added when it has `export.pdb` too (whose
 /// library players see): its tracks, playlists, their missing entries and history lists, as
 /// converting into `export.pdb` would add them. For readers that show the whole library, such as
 /// exports for other software. OneLibrary's own tracks keep their OneLibrary id with
@@ -440,8 +440,8 @@ pub fn plan(device: &Device, opts: &ConvertOptions, _ctx: &Ctx<'_>) -> Result<Co
         (false, _) => 256 * 1024,
     };
     let database = base + (source.tracks.len() + entries) as u64 * 1024;
-    let backup = crate::backup::needed_bytes(device, []);
-    let needed_bytes = round(database) + round(artwork_bytes) + artwork.len() as u64 * 2 * cluster + backup;
+    let undo_copy = crate::undo_copy::needed_bytes(device, []);
+    let needed_bytes = round(database) + round(artwork_bytes) + artwork.len() as u64 * 2 * cluster + undo_copy;
     let free_space = fsutil::available_space(device.root());
     let fits = free_space.is_none_or(|f| needed_bytes <= f);
     if !fits {
@@ -503,7 +503,7 @@ pub fn apply(plan: &ConvertPlan, device: &mut Device, opts: &ConvertOptions, ctx
     ctx.check()?;
 
     // 1. The new database, built and checked in memory before anything on the drive changes (one
-    // that fails leaves no backup and no interrupted operation). Artwork copies are only planned.
+    // that fails leaves no undo copy and no interrupted operation). Artwork copies are only planned.
     ctx.phase_start(Phase::Write, source.tracks.len() as u64, 0);
     let mut report = ConvertReport::default();
     let mut copies = Vec::new();
@@ -540,7 +540,7 @@ pub fn apply(plan: &ConvertPlan, device: &mut Device, opts: &ConvertOptions, ctx
     };
     ctx.phase_end(Phase::Write);
 
-    // 2. Back up, copy the artwork next to where it goes, then swap it and the database in.
+    // 2. Keep an undo copy, copy the artwork next to where it goes, then swap it and the database in.
     let mut files = Vec::new();
     for (from, to) in &copies {
         let src = device.checked_path(from)?;
@@ -552,11 +552,11 @@ pub fn apply(plan: &ConvertPlan, device: &mut Device, opts: &ConvertOptions, ctx
         Target::DeviceLibrary => NewDatabases { pdb: Some(bytes), ext: ext_bytes, plus: None },
     };
     let file = opts.to.file();
-    let opts =
-        Options::new(LineageOp::Convert, format!("convert to {file}")).backup(format!("before converting to {file}"));
+    let opts = Options::new(LineageOp::Convert, format!("convert to {file}"))
+        .undo_copy(format!("before converting to {file}"));
     let done =
         commit::commit(device, Changes { databases, files, deletes: Vec::new(), remove_first: Vec::new() }, opts, ctx)?;
-    report.backup = done.backup;
+    report.undo_copy = done.undo_copy;
     report.fingerprint = done.fingerprint;
     Ok(report)
 }

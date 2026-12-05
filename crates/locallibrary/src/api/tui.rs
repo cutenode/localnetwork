@@ -1,5 +1,5 @@
 //! What the terminal player needed that front ends had to do without: plans for saving a drive
-//! in the store and for ejecting drives, so they can be shown and confirmed like every other
+//! in the vault and for ejecting drives, so they can be shown and confirmed like every other
 //! operation, and a drive's My Tags by track, to show them beside its tracks.
 
 use std::path::{Path, PathBuf};
@@ -13,120 +13,114 @@ use crate::device::Device;
 use crate::eject::{self, EjectReport};
 use crate::op::{Operation, Planned, Probe, Touched};
 use crate::progress::Ctx;
-use crate::store::{SnapshotInfo, Store};
 use crate::sync::PullReport;
+use crate::vault::{SnapshotInfo, Vault};
 use crate::{Error, Result};
 
 // ---------------------------------------------------------------------------------------------
 // Pull
 // ---------------------------------------------------------------------------------------------
 
-/// What saving a drive in the store (`pull`) would do.
+/// What saving a drive in the vault (`pull`) would do.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct PullPlan {
     pub drive: String,
     pub root: PathBuf,
-    /// The library it's saved into.
-    pub library: String,
-    /// The store has no such library yet (or no store at all): pulling starts it.
-    pub new_library: bool,
-    /// The library's latest snapshot (left) against the drive (right): `right_newer` means the
-    /// drive holds changes the store lacks, `identical` that it's saved already. `None` when the
-    /// library has no snapshot yet.
+    /// The export it's saved into.
+    pub export: String,
+    /// The vault has no such export yet (or no vault at all): pulling starts it.
+    pub new_export: bool,
+    /// The export's latest snapshot (left) against the drive (right): `right_newer` means the
+    /// drive holds changes the vault lacks, `identical` that it's saved already. `None` when the
+    /// export has no snapshot yet.
     pub relation: Option<Relation>,
-    /// The library's latest snapshot.
+    /// The export's latest snapshot.
     pub head: Option<SnapshotInfo>,
 }
 
-/// What pulling needs besides the plan: the request, and the store's folder (made when there
-/// isn't a store yet).
+/// What pulling needs besides the plan: the request, and the vault's folder (made when there
+/// isn't a vault yet).
 #[derive(Debug, Clone)]
 pub struct PullApply {
     pub request: PullRequest,
-    pub store_root: PathBuf,
+    pub vault_root: PathBuf,
 }
 
-/// What pulling a drive into the store at `store_root` would do: which library it goes into,
-/// and whether the drive holds anything the store lacks. Reads the drive (its databases are
+/// What pulling a drive into the vault at `vault_root` would do: which export it goes into,
+/// and whether the drive holds anything the vault lacks. Reads the drive (its databases are
 /// compared with the latest snapshot's), but writes nothing; applying pulls as [`super::pull`].
-pub fn pull_plan(store_root: &Path, req: &PullRequest, ctx: &Ctx<'_>) -> Result<Planned<PullPlan, PullApply>> {
+pub fn pull_plan(vault_root: &Path, req: &PullRequest, ctx: &Ctx<'_>) -> Result<Planned<PullPlan, PullApply>> {
     let d = resolve_drive(&req.drive)?;
     if !d.has_export() && !d.has_library_plus() {
         return Err(Error::NotAnExport(d.root().to_path_buf()));
     }
-    let store = Store::open(store_root).ok();
-    let linked = d.state().and_then(|s| s.library_id);
-    let existing = match (&store, &req.library, linked) {
+    let vault = Vault::open(vault_root).ok();
+    let linked = d.state().and_then(|s| s.export_id);
+    let existing = match (&vault, &req.export, linked) {
         (None, _, _) => None,
-        (Some(s), Some(name), _) => s.find_library(name)?,
-        (Some(s), None, Some(id)) => s.library_by_id(id)?,
+        (Some(s), Some(name), _) => s.find_export(name)?,
+        (Some(s), None, Some(id)) => s.export_by_id(id)?,
         (Some(_), None, None) => None,
     };
-    if let (Some(name), None, false) = (&req.library, &existing, req.new_library) {
-        return Err(Error::NotFound(format!("library {name:?} in the store; pull with new_library to start it")));
+    if let (Some(name), None, false) = (&req.export, &existing, req.new_export) {
+        return Err(Error::NotFound(format!("export {name:?} in the vault; pull with new_export to start it")));
     }
     let (mut relation, mut head) = (None, None);
-    if let (Some(store), Some(lib)) = (&store, &existing)
+    if let (Some(vault), Some(lib)) = (&vault, &existing)
         && let Some(id) = lib.head
     {
-        let snap = store.load_snapshot(&id)?;
-        let left = Side::from_snapshot(store, &snap, "store")?;
+        let snap = vault.load_snapshot(&id)?;
+        let left = Side::from_snapshot(vault, &snap, "vault")?;
         relation = Some(compare::compare(&left, &Side::from_device(&d, ctx)?).relation);
         head = Some(snap.info());
     }
     let name = d.name();
-    let library = match (&existing, &req.library) {
+    let export = match (&existing, &req.export) {
         (Some(l), _) => l.name.clone(),
         (None, Some(n)) => n.clone(),
         (None, None) => name.clone(),
     };
     let summary = match (&existing, relation) {
-        (None, _) => format!("save {name} in the store, starting the library {library}"),
-        (Some(_), None) => format!("save {name} as the first snapshot of {library}"),
-        (Some(_), Some(Relation::Identical)) => format!("{name} is saved in the store already ({library})"),
-        (Some(_), Some(Relation::RightNewer)) => format!("save {name}'s new changes as a snapshot of {library}"),
-        (Some(_), Some(_)) => format!("save {name} as a snapshot of {library}"),
+        (None, _) => format!("save {name} in the vault, starting the export {export}"),
+        (Some(_), None) => format!("save {name} as the first snapshot of {export}"),
+        (Some(_), Some(Relation::Identical)) => format!("{name} is saved in the vault already ({export})"),
+        (Some(_), Some(Relation::RightNewer)) => format!("save {name}'s new changes as a snapshot of {export}"),
+        (Some(_), Some(_)) => format!("save {name} as a snapshot of {export}"),
     };
     let mut warnings = Vec::new();
     match relation {
         Some(Relation::LeftNewer) => warnings.push(format!(
-            "the store holds a newer state of {library} than {name}: a pull is refused unless forced (push or sync the drive instead)"
+            "the vault holds a newer state of {export} than {name}: a pull is refused unless forced (push or sync the drive instead)"
         )),
         Some(Relation::Diverged) => warnings.push(format!(
-            "{name} and the store's latest snapshot both changed since they were last the same: a pull may be refused (merge or sync first)"
+            "{name} and the vault's latest snapshot both changed since they were last the same: a pull may be refused (merge or sync first)"
         )),
         _ => {}
     }
-    let plan = PullPlan {
-        drive: name,
-        root: d.root().to_path_buf(),
-        library,
-        new_library: existing.is_none(),
-        relation,
-        head,
-    };
-    let apply = PullApply { request: req.clone(), store_root: store_root.to_path_buf() };
-    // Pulling records the drive's state in its .locallibrary folder, never its library: an
+    let plan =
+        PullPlan { drive: name, root: d.root().to_path_buf(), export, new_export: existing.is_none(), relation, head };
+    let apply = PullApply { request: req.clone(), vault_root: vault_root.to_path_buf() };
+    // Pulling records the drive's state in its .locallibrary folder, never its export: an
     // archive drive can be pulled.
     Planned::new("pull", plan, apply)
         .line(summary)
         .warnings(warnings)
         .noop(relation == Some(Relation::Identical))
         .touches(Touched::drive(&d, false, vec![Probe::Databases, Probe::Identity]))
-        .guard(store.as_ref())
+        .guard(vault.as_ref())
 }
 
 impl Operation for PullPlan {
     type Request = PullApply;
     type Report = PullReport;
 
-    fn apply(planned: &Planned<Self, PullApply>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<PullReport> {
+    fn apply(planned: &Planned<Self, PullApply>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<PullReport> {
         let r = planned.request();
         let mut req = r.request.clone();
         req.drive = planned.plan.root.display().to_string();
-        match store {
-            Some(s) if s.root() == r.store_root => super::pull(s, &req, ctx),
-            _ => super::pull(&Store::open_or_init(&r.store_root)?, &req, ctx),
+        match vault {
+            Some(s) if s.root() == r.vault_root => super::pull(s, &req, ctx),
+            _ => super::pull(&Vault::open_or_init(&r.vault_root)?, &req, ctx),
         }
     }
 }
@@ -156,9 +150,9 @@ impl EjectTarget {
 
 /// The drive `spec` names, and what ejecting it would do. Refused for a drive that isn't the root
 /// of a volume mounted from a disk (a folder holding an export: there's nothing to eject, and the
-/// commands would act on the disk the folder is on), and for one whose disk also holds the store
-/// (at `store_root`) or this program, which ejecting would take away from under them.
-pub(super) fn eject_target(spec: &str, store_root: Option<&Path>) -> Result<(Device, EjectTarget)> {
+/// commands would act on the disk the folder is on), and for one whose disk also holds the vault
+/// (at `vault_root`) or this program, which ejecting would take away from under them.
+pub(super) fn eject_target(spec: &str, vault_root: Option<&Path>) -> Result<(Device, EjectTarget)> {
     let d = resolve_one_drive(spec)?;
     let Some((disk, volume)) = crate::doctor::volume_of(d.root()) else {
         return Err(Error::invalid(format!(
@@ -166,7 +160,7 @@ pub(super) fn eject_target(spec: &str, store_root: Option<&Path>) -> Result<(Dev
             d.name()
         )));
     };
-    if let Some((mount, p)) = disk.holding(&super::protected_paths(store_root)) {
+    if let Some((mount, p)) = disk.holding(&super::protected_paths(vault_root)) {
         return Err(Error::invalid(format!(
             "ejecting {} would unmount {}, which holds {}: eject it from the system once nothing uses it",
             d.name(),
@@ -189,15 +183,15 @@ pub struct EjectPlan {
 /// [`crate::eject`]), and the other volumes of its disk that go with it. Applying ejects them as
 /// [`super::drive_eject`] does, recording the eject in each drive's logbook. Refused for a drive
 /// that isn't the root of a volume mounted from a disk, and for one whose disk also holds the
-/// store (at `store_root`) or this program.
-pub fn drive_eject_plan(store_root: Option<&Path>, req: &EjectDrives) -> Result<Planned<EjectPlan, EjectDrives>> {
+/// vault (at `vault_root`) or this program.
+pub fn drive_eject_plan(vault_root: Option<&Path>, req: &EjectDrives) -> Result<Planned<EjectPlan, EjectDrives>> {
     if req.drives.is_empty() {
         return Err(Error::invalid("name a drive to eject"));
     }
     let mut drives = Vec::new();
     let mut touched = Vec::new();
-    for spec in &super::expand_libraries(&req.drives)?.0 {
-        let (d, target) = eject_target(spec, store_root)?;
+    for spec in &super::expand_exports(&req.drives)?.0 {
+        let (d, target) = eject_target(spec, vault_root)?;
         drives.push(target);
         touched.push(Touched::drive(&d, false, vec![Probe::Identity]));
     }
@@ -218,8 +212,8 @@ impl Operation for EjectPlan {
     type Request = EjectDrives;
     type Report = Vec<EjectReport>;
 
-    fn apply(planned: &Planned<Self, EjectDrives>, store: Option<&Store>, _: &Ctx<'_>) -> Result<Vec<EjectReport>> {
-        super::drive_eject(store, planned.request())
+    fn apply(planned: &Planned<Self, EjectDrives>, vault: Option<&Vault>, _: &Ctx<'_>) -> Result<Vec<EjectReport>> {
+        super::drive_eject(vault, planned.request())
     }
 }
 
@@ -228,7 +222,7 @@ impl Operation for EjectPlan {
 // ---------------------------------------------------------------------------------------------
 
 /// Each tagged track's My Tags (`Category/Tag`, in display order) by its id in the drive's
-/// library, from both databases (see [`crate::tags::by_track`]).
+/// export, from both databases (see [`crate::tags::by_track`]).
 pub fn tags_by_track(req: &DriveRef) -> Result<crate::tags::TagsByTrack> {
     crate::tags::by_track(&resolve_drive(&req.drive)?)
 }

@@ -260,17 +260,17 @@ fn parse_time(s: &str) -> std::result::Result<u32, String> {
     Ok(ms as u32)
 }
 
-pub fn run(args: CuesArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run(args: CuesArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let command = match args.command {
         Some(c) => c,
         None => {
             if args.drive.is_none() && args.track.selector().is_empty() {
-                bail!("give a library or drive and a track: locallibrary cues <library> --track ID")
+                bail!("give an export or drive and a track: locallibrary cues <export> --track ID")
             }
             CuesCommand::List { drive: args.drive, track: args.track }
         }
     };
-    let pick = |drive| crate::jobs_cmd::drive_or_default(drive, store_path, "edit cues on");
+    let pick = |drive| crate::jobs_cmd::drive_or_default(drive, vault_path, "edit cues on");
     let (req, dry_run) = match command {
         CuesCommand::List { drive, track } => {
             let list = api::cues_list(&ListCues { library: pick(drive)?.into(), tracks: track.selector() })?;
@@ -332,13 +332,13 @@ pub fn run(args: CuesArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
 }
 
 /// The help of an edit's drive argument.
-const EDIT_HELP: &str = "A library's name, or a drive's mount path, name or id prefix; or `collection` for \
+const EDIT_HELP: &str = "An export's name, or a drive's mount path, name or id prefix; or `collection` for \
 rekordbox's collection on this computer (written once rekordbox and its agent have quit, over a backup)";
 
 /// The help of an edit's drive argument that can be left out.
-const ONE_EDIT_HELP: &str = "A library's name, or a drive's mount path, name or id prefix; or `collection` for \
+const ONE_EDIT_HELP: &str = "An export's name, or a drive's mount path, name or id prefix; or `collection` for \
 rekordbox's collection on this computer (written once rekordbox and its agent have quit, over a backup) [default: \
-the only mounted rekordbox drive, or the newest drive of the one library plugged in]";
+the only mounted rekordbox drive, or the newest drive of the one export plugged in]";
 
 /// What the word naming rekordbox's collection on this computer is, where a drive is named.
 pub const COLLECTION: &str = "collection";
@@ -456,7 +456,7 @@ fn render_report(r: &CueReport, drive: &str) {
     if let Some(w) = &r.collection {
         match w.written {
             0 => warn(format!(
-                "waiting: {} edit(s) of rekordbox's collection are kept in the store and written once rekordbox and \
+                "waiting: {} edit(s) of rekordbox's collection are kept in the vault and written once rekordbox and \
                  its agent have quit (from the player's palette, or `locallibrary collection apply`){}",
                 w.waiting,
                 w.why.as_deref().map(|y| format!("\n  {y}")).unwrap_or_default()
@@ -478,9 +478,9 @@ fn render_report(r: &CueReport, drive: &str) {
             dim(format!("exportLibrary.db: {} cue(s) updated, {} added, {} removed", c.updated, c.added, c.removed))
         );
     }
-    if let Some(b) = &r.backup {
+    if let Some(b) = &r.undo_copy {
         crate::output::hint(format!(
-            "undo with: {} (backup {b})",
+            "undo with: {} (undo copy {b})",
             locallibrary::command_line::locallibrary(&["undo", drive])
         ));
     }

@@ -1,10 +1,10 @@
 //! The drives you own, mounted or not.
 //!
-//! The store's registry (`drives.json`, see [`crate::store::DriveRecord`]) remembers every drive
-//! locallibrary has worked with: its name, library, where and when it was last seen and what it
+//! The vault's registry (`drives.json`, see [`crate::vault::DriveRecord`]) remembers every drive
+//! locallibrary has worked with: its name, export, where and when it was last seen and what it
 //! held then. This module turns that into answers:
 //!
-//! * [`known`]: every drive, with how far behind its library it was when last seen.
+//! * [`known`]: every drive, with how far behind its export it was when last seen.
 //! * [`rename`], [`forget`], [`set_role`], [`retire`]: keeping the registry tidy. A role says
 //!   what a drive is for; archive drives (and retired ones) are never overwritten by a sync
 //!   unless asked to ([`check_target`]).
@@ -29,7 +29,7 @@ use crate::device::{Device, DeviceInfo, LineageEntry, LineageOp};
 use crate::error::{Action, Reason};
 use crate::hash::Hash;
 use crate::progress::Ctx;
-use crate::store::{DriveRecord, SnapshotInfo, Store};
+use crate::vault::{DriveRecord, SnapshotInfo, Vault};
 use crate::{Error, Result};
 
 /// Most problems kept per drive.
@@ -117,7 +117,7 @@ fn plausible_serial(s: &str) -> bool {
     t.len() >= 4 && !t.chars().all(|c| c == '0' || c == 'F' || c == 'f') && !t.eq_ignore_ascii_case("0123456789ABCDEF")
 }
 
-/// A drive's logbook, kept in the store's registry.
+/// A drive's logbook, kept in the vault's registry.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct DriveLog {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -170,39 +170,39 @@ pub enum Check {
 // Registry updates
 // ---------------------------------------------------------------------------------------------
 
-/// Read-modify-write one registry record (see [`Store::update_drives`]). `Ok(false)` if the
+/// Read-modify-write one registry record (see [`Vault::update_drives`]). `Ok(false)` if the
 /// drive isn't registered.
-pub fn update(store: &Store, id: Uuid, f: impl FnOnce(&mut DriveRecord)) -> Result<bool> {
-    store.update_drives(|drives| Ok(drives.get_mut(&id).map(f).is_some()))
+pub fn update(vault: &Vault, id: Uuid, f: impl FnOnce(&mut DriveRecord)) -> Result<bool> {
+    vault.update_drives(|drives| Ok(drives.get_mut(&id).map(f).is_some()))
 }
 
 /// Note that an operation wrote `bytes` to a drive.
-pub fn record_write(store: &Store, device: &Device, bytes: u64) -> Result<()> {
+pub fn record_write(vault: &Vault, device: &Device, bytes: u64) -> Result<()> {
     let Some(id) = device.id() else { return Ok(()) };
-    update(store, id, |r| {
+    update(vault, id, |r| {
         r.log.bytes_written += bytes;
         r.log.writes += 1;
     })?;
     Ok(())
 }
 
-pub fn record_eject(store: &Store, id: Uuid) -> Result<()> {
-    update(store, id, |r| r.log.clean_ejects += 1)?;
+pub fn record_eject(vault: &Vault, id: Uuid) -> Result<()> {
+    update(vault, id, |r| r.log.clean_ejects += 1)?;
     Ok(())
 }
 
-pub fn record_check(store: &Store, id: Uuid, check: Check, ok: bool, summary: impl Into<String>) -> Result<()> {
+pub fn record_check(vault: &Vault, id: Uuid, check: Check, ok: bool, summary: impl Into<String>) -> Result<()> {
     let entry = CheckEntry { at: Utc::now(), ok, summary: summary.into() };
-    update(store, id, |r| match check {
+    update(vault, id, |r| match check {
         Check::Scrub => r.log.last_scrub = Some(entry),
         Check::FileSystem => r.log.last_fs_check = Some(entry),
     })?;
     Ok(())
 }
 
-pub fn record_problem(store: &Store, id: Uuid, kind: &str, detail: impl Into<String>) -> Result<()> {
+pub fn record_problem(vault: &Vault, id: Uuid, kind: &str, detail: impl Into<String>) -> Result<()> {
     let p = Problem { at: Utc::now(), kind: kind.to_string(), detail: detail.into() };
-    update(store, id, |r| {
+    update(vault, id, |r| {
         r.log.problems.push(p);
         if r.log.problems.len() > MAX_PROBLEMS {
             let excess = r.log.problems.len() - MAX_PROBLEMS;
@@ -216,19 +216,19 @@ pub fn record_problem(store: &Store, id: Uuid, kind: &str, detail: impl Into<Str
 // Every drive
 // ---------------------------------------------------------------------------------------------
 
-/// Where a drive stood against its library's latest snapshot when it was last seen.
+/// Where a drive stood against its export's latest snapshot when it was last seen.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(tag = "standing", rename_all = "snake_case")]
 pub enum Standing {
     /// It held the latest snapshot.
     UpToDate,
     /// It held an older state: `snapshots` newer ones have been saved since. `held` is the
-    /// snapshot holding it, none when the library's latest went through it unsaved.
+    /// snapshot holding it, none when the export's latest went through it unsaved.
     Behind { snapshots: usize, held: Option<String> },
-    /// It held a state the store never saved, which the library's latest never went through (a
+    /// It held a state the vault never saved, which the export's latest never went through (a
     /// later export or edit that wasn't pulled).
     Unsaved,
-    /// Not linked to a library, or the library has no snapshots.
+    /// Not linked to an export, or the export has no snapshots.
     Unknown,
 }
 
@@ -238,7 +238,7 @@ pub struct KnownDrive {
     pub id: Uuid,
     pub name: String,
     pub role: Option<Role>,
-    pub library: Option<String>,
+    pub export: Option<String>,
     /// Where it is mounted now, if it is.
     pub mounted: Option<PathBuf>,
     pub last_mount: PathBuf,
@@ -250,29 +250,29 @@ pub struct KnownDrive {
 
 /// Every registered drive, mounted ones first, then by name. Retired drives only with
 /// `include_retired`.
-pub fn known(store: &Store, mounted: &[Device], include_retired: bool) -> Result<Vec<KnownDrive>> {
-    let libraries: FxHashMap<Uuid, crate::store::LibraryRecord> =
-        store.libraries()?.into_iter().map(|l| (l.id, l)).collect();
-    // A library's history, and its latest's lineage when a drive's state isn't in it, loaded
+pub fn known(vault: &Vault, mounted: &[Device], include_retired: bool) -> Result<Vec<KnownDrive>> {
+    let exports: FxHashMap<Uuid, crate::vault::ExportRecord> =
+        vault.exports()?.into_iter().map(|l| (l.id, l)).collect();
+    // An export's history, and its latest's lineage when a drive's state isn't in it, loaded
     // once (snapshots are big).
     let mut histories: FxHashMap<Uuid, Vec<SnapshotInfo>> = FxHashMap::default();
     let mut lineages: FxHashMap<Uuid, Vec<LineageEntry>> = FxHashMap::default();
     let mut out = Vec::new();
-    for rec in store.drives()?.into_values() {
+    for rec in vault.drives()?.into_values() {
         if rec.log.retired.is_some() && !include_retired {
             continue;
         }
-        let lib = rec.library_id.and_then(|id| libraries.get(&id));
+        let lib = rec.export_id.and_then(|id| exports.get(&id));
         let standing = match (lib, lib.and_then(|l| l.head), rec.last_fingerprint) {
             (Some(lib), Some(head), Some(fp)) => {
                 let history = match histories.get(&lib.id) {
                     Some(h) => h,
-                    None => histories.entry(lib.id).or_insert(store.history(lib, None)?),
+                    None => histories.entry(lib.id).or_insert(vault.history(lib, None)?),
                 };
                 let lineage = match (history.iter().any(|s| s.fingerprint == fp), lineages.get(&lib.id)) {
                     (true, _) => &[][..],
                     (false, Some(l)) => l,
-                    (false, None) => lineages.entry(lib.id).or_insert(store.load_snapshot(&head)?.lineage),
+                    (false, None) => lineages.entry(lib.id).or_insert(vault.load_snapshot(&head)?.lineage),
                 };
                 standing(history, lineage, &fp)
             }
@@ -282,7 +282,7 @@ pub fn known(store: &Store, mounted: &[Device], include_retired: bool) -> Result
             id: rec.id,
             name: rec.name.clone(),
             role: rec.role,
-            library: lib.map(|l| l.name.clone()),
+            export: lib.map(|l| l.name.clone()),
             mounted: mounted.iter().find(|d| d.id() == Some(rec.id)).map(|d| d.root().to_path_buf()),
             last_mount: rec.last_mount.clone(),
             last_seen: rec.last_seen,
@@ -297,7 +297,7 @@ pub fn known(store: &Store, mounted: &[Device], include_retired: bool) -> Result
     Ok(out)
 }
 
-/// Where a drive holding `fp` stands against its library: `history` is the library's, newest
+/// Where a drive holding `fp` stands against its export: `history` is the export's, newest
 /// first, and `lineage` its latest's (only needed when no snapshot holds `fp`).
 fn standing(history: &[SnapshotInfo], lineage: &[LineageEntry], fp: &Hash) -> Standing {
     match history.iter().position(|s| &s.fingerprint == fp) {
@@ -316,9 +316,9 @@ fn standing(history: &[SnapshotInfo], lineage: &[LineageEntry], fp: &Hash) -> St
 
 /// Registered drives by name (any case), or by id prefix (4 characters or more) when none has
 /// that name.
-pub(crate) fn records_named(store: &Store, spec: &str) -> Result<Vec<DriveRecord>> {
+pub(crate) fn records_named(vault: &Vault, spec: &str) -> Result<Vec<DriveRecord>> {
     let lower = spec.trim().to_lowercase();
-    let drives = store.drives()?;
+    let drives = vault.drives()?;
     let by_name: Vec<DriveRecord> = drives.values().filter(|r| r.name.to_lowercase() == lower).cloned().collect();
     Ok(match by_name.is_empty() && lower.len() >= 4 {
         true => drives.into_values().filter(|r| r.id.to_string().starts_with(&lower)).collect(),
@@ -328,10 +328,10 @@ pub(crate) fn records_named(store: &Store, spec: &str) -> Result<Vec<DriveRecord
 
 /// A registered drive by name (any case) or id prefix (4 characters or more). A name several
 /// answer to is refused, naming them.
-pub fn find_record(store: &Store, spec: &str) -> Result<DriveRecord> {
-    let mut matches = records_named(store, spec)?;
+pub fn find_record(vault: &Vault, spec: &str) -> Result<DriveRecord> {
+    let mut matches = records_named(vault, spec)?;
     match matches.len() {
-        0 => Err(Error::NotFound(format!("no drive in the store's registry is called {spec:?}"))),
+        0 => Err(Error::NotFound(format!("no drive in the vault's registry is called {spec:?}"))),
         1 => Ok(matches.remove(0)),
         _ => Err(ambiguous(spec, &matches, None)),
     }
@@ -369,7 +369,7 @@ pub struct RenameReport {
 /// too (what computers show; players show the Device Name set in rekordbox). The identity file is
 /// read again once the drive is locked, as another process may have written it since this one
 /// opened the drive.
-pub fn rename(store: Option<&Store>, device: &mut Device, name: &str, label: bool) -> Result<RenameReport> {
+pub fn rename(vault: Option<&Vault>, device: &mut Device, name: &str, label: bool) -> Result<RenameReport> {
     let name = name.trim();
     if name.is_empty() {
         return Err(Error::invalid("the name is empty"));
@@ -382,8 +382,8 @@ pub fn rename(store: Option<&Store>, device: &mut Device, name: &str, label: boo
     device.reload_state()?;
     let old_name = device.name();
     let id = device.adopt(Some(name))?.id;
-    if let Some(store) = store {
-        crate::sync::register_drive(store, device, None)?;
+    if let Some(vault) = vault {
+        crate::sync::register_drive(vault, device, None)?;
     }
     let label = if label { Some(set_volume_label(device.root(), name)?) } else { None };
     Ok(RenameReport { id, old_name, name: name.to_string(), label })
@@ -428,19 +428,19 @@ fn windows_label_command(root: &Path, label: &str) -> Result<loclib_format::Cmd>
 
 /// Remove a drive from the registry. Its own identity file is untouched: it is registered again
 /// the next time locallibrary writes to it.
-pub fn forget(store: &Store, spec: &str) -> Result<DriveRecord> {
-    let rec = find_record(store, spec)?;
-    store.forget_drive(rec.id)?;
+pub fn forget(vault: &Vault, spec: &str) -> Result<DriveRecord> {
+    let rec = find_record(vault, spec)?;
+    vault.forget_drive(rec.id)?;
     Ok(rec)
 }
 
-/// Set (or with `None` clear) a drive's role. A library has at most one primary: making a drive
-/// primary makes its library's previous primary a backup.
-pub fn set_role(store: &Store, id: Uuid, role: Option<Role>) -> Result<DriveRecord> {
-    store.update_drives(|drives| {
-        let library = drives.get(&id).ok_or_else(|| Error::NotFound(format!("drive {id} in the registry")))?.library_id;
+/// Set (or with `None` clear) a drive's role. An export has at most one primary: making a drive
+/// primary makes its export's previous primary a backup.
+pub fn set_role(vault: &Vault, id: Uuid, role: Option<Role>) -> Result<DriveRecord> {
+    vault.update_drives(|drives| {
+        let export = drives.get(&id).ok_or_else(|| Error::NotFound(format!("drive {id} in the registry")))?.export_id;
         if role == Some(Role::Primary) {
-            for other in drives.values_mut().filter(|r| r.id != id && r.library_id == library) {
+            for other in drives.values_mut().filter(|r| r.id != id && r.export_id == export) {
                 if other.role == Some(Role::Primary) {
                     other.role = Some(Role::Backup);
                 }
@@ -453,9 +453,9 @@ pub fn set_role(store: &Store, id: Uuid, role: Option<Role>) -> Result<DriveReco
 }
 
 /// Mark a drive retired (or, with `undo`, back in use).
-pub fn retire(store: &Store, id: Uuid, undo: bool) -> Result<DriveRecord> {
+pub fn retire(vault: &Vault, id: Uuid, undo: bool) -> Result<DriveRecord> {
     let mut out = None;
-    update(store, id, |r| {
+    update(vault, id, |r| {
         r.log.retired = if undo { None } else { Some(Utc::now()) };
         out = Some(r.clone());
     })?;
@@ -464,10 +464,10 @@ pub fn retire(store: &Store, id: Uuid, undo: bool) -> Result<DriveRecord> {
 
 /// Refuse to overwrite an archive or retired drive unless `force` (or
 /// [`crate::op::allow_archive_writes`]).
-pub fn check_target(store: Option<&Store>, target: &Device, force: bool) -> Result<()> {
+pub fn check_target(vault: Option<&Vault>, target: &Device, force: bool) -> Result<()> {
     let force = force || crate::op::archive_writes_allowed();
-    let (Some(store), Some(id), false) = (store, target.id(), force) else { return Ok(()) };
-    let Some(rec) = store.drives()?.shift_remove(&id) else { return Ok(()) };
+    let (Some(vault), Some(id), false) = (vault, target.id(), force) else { return Ok(()) };
+    let Some(rec) = vault.drives()?.shift_remove(&id) else { return Ok(()) };
     if rec.log.retired.is_some() {
         let drive = target.root().display().to_string();
         return Err(Error::conflict(
@@ -493,39 +493,39 @@ pub fn check_target(store: Option<&Store>, target: &Device, force: bool) -> Resu
     Ok(())
 }
 
-/// The primary drive of a library (or of drives not linked to one).
-pub fn primary_of(store: &Store, library: Option<Uuid>) -> Result<Option<DriveRecord>> {
-    Ok(store
+/// The primary drive of an export (or of drives not linked to one).
+pub fn primary_of(vault: &Vault, export: Option<Uuid>) -> Result<Option<DriveRecord>> {
+    Ok(vault
         .drives()?
         .into_values()
-        .find(|r| r.library_id == library && r.role == Some(Role::Primary) && r.log.retired.is_none()))
+        .find(|r| r.export_id == export && r.role == Some(Role::Primary) && r.log.retired.is_none()))
 }
 
-/// A drive group: the mounted drives that share a library and can be synced together (not
-/// archive or retired), plus the library's primary if it's mounted.
+/// A drive group: the mounted drives that share an export and can be synced together (not
+/// archive or retired), plus the export's primary if it's mounted.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct DriveSet {
-    pub library_id: Option<Uuid>,
-    pub library: Option<String>,
+    pub export_id: Option<Uuid>,
+    pub export: Option<String>,
     pub primary: Option<PathBuf>,
     pub members: Vec<PathBuf>,
     /// Mounted members left out: archive or retired.
     pub excluded: Vec<String>,
 }
 
-/// Mounted drives grouped by library. With no store, the groups are unnamed and every member is
+/// Mounted drives grouped by export. With no vault, the groups are unnamed and every member is
 /// synced: no drive has a role or is retired without one.
-pub fn sets(store: Option<&Store>, mounted: &[Device]) -> Result<Vec<DriveSet>> {
-    let registry = store.map(Store::drives).transpose()?.unwrap_or_default();
-    let libraries = store.map(Store::libraries).transpose()?.unwrap_or_default();
-    let libraries: FxHashMap<Uuid, String> = libraries.into_iter().map(|l| (l.id, l.name)).collect();
+pub fn sets(vault: Option<&Vault>, mounted: &[Device]) -> Result<Vec<DriveSet>> {
+    let registry = vault.map(Vault::drives).transpose()?.unwrap_or_default();
+    let exports = vault.map(Vault::exports).transpose()?.unwrap_or_default();
+    let exports: FxHashMap<Uuid, String> = exports.into_iter().map(|l| (l.id, l.name)).collect();
     let mut groups: IndexMap<Option<Uuid>, DriveSet> = IndexMap::new();
     for d in mounted.iter().filter(|d| d.has_export() || d.is_adopted()) {
         let Some(state) = d.state() else { continue };
-        let lib = state.library_id;
+        let lib = state.export_id;
         let set = groups.entry(lib).or_insert_with(|| DriveSet {
-            library_id: lib,
-            library: lib.and_then(|id| libraries.get(&id).cloned()),
+            export_id: lib,
+            export: lib.and_then(|id| exports.get(&id).cloned()),
             primary: None,
             members: Vec::new(),
             excluded: Vec::new(),
@@ -540,7 +540,7 @@ pub fn sets(store: Option<&Store>, mounted: &[Device]) -> Result<Vec<DriveSet>> 
         }
         set.members.push(d.root().to_path_buf());
     }
-    Ok(groups.into_values().filter(|s| s.library_id.is_some()).collect())
+    Ok(groups.into_values().filter(|s| s.export_id.is_some()).collect())
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -550,7 +550,7 @@ pub fn sets(store: Option<&Store>, mounted: &[Device]) -> Result<Vec<DriveSet>> 
 /// What an unadopted (or re-identified) drive matches.
 #[derive(Debug, Clone, Default, Serialize, JsonSchema)]
 pub struct Recognition {
-    /// Its library state is a stored snapshot.
+    /// Its export state is a stored snapshot.
     pub snapshot: Option<SnapshotMatch>,
     /// A registered drive last seen holding exactly this state.
     pub drive_by_content: Option<RegisteredRef>,
@@ -571,7 +571,7 @@ impl Recognition {
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct SnapshotMatch {
-    pub library: String,
+    pub export: String,
     pub snapshot: SnapshotInfo,
 }
 
@@ -588,22 +588,22 @@ impl From<&DriveRecord> for RegisteredRef {
     }
 }
 
-/// Match a drive to what the store knows, by content (its fingerprint) and by hardware.
-pub fn recognise(store: &Store, device: &Device, ctx: &Ctx<'_>) -> Result<Recognition> {
+/// Match a drive to what the vault knows, by content (its fingerprint) and by hardware.
+pub fn recognise(vault: &Vault, device: &Device, ctx: &Ctx<'_>) -> Result<Recognition> {
     let hardware = Hardware::of(device.root());
     if !device.has_export() {
-        return recognise_with(store, device, None, hardware.as_ref());
+        return recognise_with(vault, device, None, hardware.as_ref());
     }
-    let library = device.library().ok();
-    let scanned = device.scan_fingerprinted(library.as_ref(), ctx)?;
-    let current = recognise_with(store, device, scanned.fingerprint, hardware.as_ref())?;
+    let export = device.library().ok();
+    let scanned = device.scan_fingerprinted(export.as_ref(), ctx)?;
+    let current = recognise_with(vault, device, scanned.fingerprint, hardware.as_ref())?;
     // A snapshot taken by an earlier version may carry one of the state's legacy fingerprints.
     let mut found = current;
     for legacy in scanned.legacy_fingerprints {
         if found.snapshot.is_some() {
             break;
         }
-        let older = recognise_with(store, device, Some(legacy), hardware.as_ref())?;
+        let older = recognise_with(vault, device, Some(legacy), hardware.as_ref())?;
         found = Recognition {
             snapshot: older.snapshot,
             drive_by_content: found.drive_by_content.or(older.drive_by_content),
@@ -615,19 +615,19 @@ pub fn recognise(store: &Store, device: &Device, ctx: &Ctx<'_>) -> Result<Recogn
 
 /// [`recognise`] with the fingerprint and hardware already known.
 pub fn recognise_with(
-    store: &Store,
+    vault: &Vault,
     device: &Device,
     fp: Option<Hash>,
     hardware: Option<&Hardware>,
 ) -> Result<Recognition> {
-    let registry = store.drives()?;
+    let registry = vault.drives()?;
     let own = device.id();
     let mut snapshot = None;
     let mut drive_by_content = None;
     if let Some(fp) = fp {
-        for lib in store.libraries()? {
-            if let Some(s) = store.find_by_fingerprint(&lib, &fp)? {
-                snapshot = Some(SnapshotMatch { library: lib.name.clone(), snapshot: s });
+        for lib in vault.exports()? {
+            if let Some(s) = vault.find_by_fingerprint(&lib, &fp)? {
+                snapshot = Some(SnapshotMatch { export: lib.name.clone(), snapshot: s });
                 break;
             }
         }
@@ -653,17 +653,17 @@ pub fn recognise_with(
     Ok(Recognition { snapshot, drive_by_content, drive_by_hardware })
 }
 
-/// Give a drive the identity of a registered drive: its id, name, library, and the lineage up to
+/// Give a drive the identity of a registered drive: its id, name, export, and the lineage up to
 /// the state it holds if that is a stored snapshot. Refused while another mounted drive holds
 /// that identity, or the drive has one of its own by the time it's locked.
 pub fn adopt_as(
-    store: &Store,
+    vault: &Vault,
     device: &mut Device,
     spec: &str,
     mounted: &[Device],
     ctx: &Ctx<'_>,
 ) -> Result<DeviceInfo> {
-    let rec = find_record(store, spec)?;
+    let rec = find_record(vault, spec)?;
     if let Some(other) = mounted.iter().find(|d| d.id() == Some(rec.id) && d.root() != device.root()) {
         return Err(Error::conflict(
             Reason::IdentityInUse,
@@ -691,17 +691,17 @@ pub fn adopt_as(
         )));
     }
     let fp = if device.has_export() {
-        let library = device.library().ok();
-        device.scan_fingerprinted(library.as_ref(), ctx)?.fingerprint
+        let export = device.library().ok();
+        device.scan_fingerprinted(export.as_ref(), ctx)?.fingerprint
     } else {
         None
     };
     let mut lineage: Vec<LineageEntry> = Vec::new();
-    if let (Some(fp), Some(lib_id)) = (fp, rec.library_id)
-        && let Some(lib) = store.library_by_id(lib_id)?
-        && let Some(info) = store.find_by_fingerprint(&lib, &fp)?
+    if let (Some(fp), Some(lib_id)) = (fp, rec.export_id)
+        && let Some(lib) = vault.export_by_id(lib_id)?
+        && let Some(info) = vault.find_by_fingerprint(&lib, &fp)?
     {
-        lineage = store.load_snapshot(&info.id)?.lineage;
+        lineage = vault.load_snapshot(&info.id)?.lineage;
     }
     if let Some(fp) = fp
         && lineage.last().is_none_or(|e| e.fingerprint != fp)
@@ -718,12 +718,12 @@ pub fn adopt_as(
     }
     let mut state = crate::device::DeviceState::new(&rec.name);
     state.id = rec.id;
-    state.library_id = rec.library_id;
+    state.export_id = rec.export_id;
     state.lineage = lineage;
     state.created = rec.log.first_seen.unwrap_or(state.created);
     state.hardware = Hardware::of(device.root()).or(rec.hardware.clone());
     device.replace_state(state)?;
-    crate::sync::register_drive(store, device, fp)?;
+    crate::sync::register_drive(vault, device, fp)?;
     Ok(device.info())
 }
 
@@ -786,21 +786,21 @@ pub fn copy_name(device: &Device) -> String {
     format!("{} (copy)", device.name())
 }
 
-/// Give a drive a new identity, keeping its library link and lineage (it does hold those
+/// Give a drive a new identity, keeping its export link and lineage (it does hold those
 /// states), as its identity file holds them once the drive is locked. For the copy of a drive
 /// that carried the original's identity file along.
-pub fn reidentify(store: Option<&Store>, device: &mut Device, name: Option<&str>) -> Result<DeviceInfo> {
+pub fn reidentify(vault: Option<&Vault>, device: &mut Device, name: Option<&str>) -> Result<DeviceInfo> {
     let _lock = device.lock()?;
     device.reload_state()?;
     let old =
         device.state().cloned().ok_or_else(|| Error::invalid(format!("{} has no identity yet", device.name())))?;
     let mut state = crate::device::DeviceState::new(name.map(str::to_string).unwrap_or_else(|| copy_name(device)));
-    state.library_id = old.library_id;
+    state.export_id = old.export_id;
     state.lineage = old.lineage;
     state.hardware = Hardware::of(device.root());
     device.replace_state(state)?;
-    if let Some(store) = store {
-        crate::sync::register_drive(store, device, None)?;
+    if let Some(vault) = vault {
+        crate::sync::register_drive(vault, device, None)?;
     }
     Ok(device.info())
 }

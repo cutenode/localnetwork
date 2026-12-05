@@ -1,11 +1,11 @@
 //! Accounts (the `accounts` feature): accounts of a type, signed in to through the account plugins
-//! that provide it and kept once per store ([`shared`]), which plugins reach through the
+//! that provide it and kept once per vault ([`shared`]), which plugins reach through the
 //! [`access`]es they're given. The host signs the user in to each in the browser, with OAuth 2's
 //! authorization code flow and PKCE (the `oauth2` crate), the browser coming back to this computer
 //! ([`crate::callback`]), at the port the account type names if it names one; or with the keys the
 //! user enters, for a type signed in to with keys ([`keys`]). An account's tokens or keys go
-//! nowhere but where the store keeps them (see [`kept`]): not to a plugin, a log, an error, an
-//! answer or a copy of the store. A `net/fetch` request naming an account by type,
+//! nowhere but where the vault keeps them (see [`kept`]): not to a plugin, a log, an error, an
+//! answer or a copy of the vault. A `net/fetch` request naming an account by type,
 //! `{account:<type>}`, in its `Authorization` header or a query parameter the type names, gets what
 //! the type says goes there instead (see [`token`]), once it's checked (see [`super::net`]), an
 //! access token refreshed first when it's within [`REFRESH_BEFORE`] of expiring. The service's endpoints are
@@ -39,7 +39,7 @@ use crate::callback::{self, CallbackQuery};
 use crate::export::one_line;
 use crate::net::{runtime, with_causes};
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, lock};
 
 pub(super) mod access;
@@ -146,7 +146,7 @@ impl Tokens {
 /// A sign-in waiting for the browser (see [`Plugins::begin_account_sign_in`]).
 pub(crate) struct Pending {
     asked: shared::Asked,
-    store: Store,
+    vault: Vault,
     listener: TcpListener,
     client: Client,
     state: CsrfToken,
@@ -158,7 +158,7 @@ pub(crate) struct Pending {
 /// [`Plugins::finish_account_sign_in_with_keys`]).
 pub(crate) enum Waiting {
     Browser(Box<Pending>),
-    Keys { asked: Box<shared::Asked>, store: Store, started: Instant },
+    Keys { asked: Box<shared::Asked>, vault: Vault, started: Instant },
 }
 
 impl Waiting {
@@ -329,7 +329,7 @@ impl Plugin {
 }
 
 impl Plugin {
-    /// Starts a sign-in to what `asked` asks for in `store` at its account type `t`'s service,
+    /// Starts a sign-in to what `asked` asks for in `vault` at its account type `t`'s service,
     /// asking for `scopes` and sending the authorize `params` besides: its id, the address to open
     /// in the browser, and where the browser comes back to.
     fn begin(
@@ -338,7 +338,7 @@ impl Plugin {
         scopes: &[String],
         params: &IndexMap<String, String>,
         asked: shared::Asked,
-        store: &Store,
+        vault: &Vault,
     ) -> Result<(String, String, String)> {
         let signing_in = &self.host.signing_in;
         if let Some(port) = t.redirect_port {
@@ -363,7 +363,7 @@ impl Plugin {
             return Err(self.misbehaved(format!("its {} account's sign-in page can't be opened: {why}", t.title)));
         }
         let waiting =
-            Pending { asked, store: store.clone(), listener, client, state, verifier, started: Instant::now() };
+            Pending { asked, vault: vault.clone(), listener, client, state, verifier, started: Instant::now() };
         Ok((self.host.wait(Waiting::Browser(Box::new(waiting))), url.to_string(), redirect_uri))
     }
 }

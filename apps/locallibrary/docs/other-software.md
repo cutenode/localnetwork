@@ -48,13 +48,13 @@ Cue edits are the one thing written to `master.db`. `collection` in place of a d
 set`, `rename`, `colour`, `rm`, `auto` and `copy` edit the collection's tracks (ids as `collection
 tracks --json` gives them). An edit is written only once rekordbox and its agent (`rekordboxAgent`,
 which can outlive rekordbox) have both quit, and only over a fresh backup of `master.db` kept in
-the store (`collection/backups`, the latest 10 of each collection). It's laid out as rekordbox lays
+the vault (`collection/backups`, the latest 10 of each collection). It's laid out as rekordbox lays
 out its own cue edits: the cue rows, the track's cue list (`contentCue`) and its `CueUpdated`,
 stamped from `localUpdateCount`. A cue the edit leaves alone keeps its row. A memory cue's colour
 isn't written yet, and an edit that sets one is refused.
 
 What's written is what the plan showed. Made while rekordbox or its agent runs, an edit waits in
-the store with the cue rows it was planned on, and nothing writes it on its own: `collection
+the vault with the cue rows it was planned on, and nothing writes it on its own: `collection
 apply` (or writing them from the player's palette) shows everything waiting, older edits included, and writes it once
 that's confirmed. A track whose cues rekordbox changed since (any column of any of its cue rows), or
 whose beat grid it analysed again for an edit placed by beat, is held back and never written over:
@@ -79,19 +79,19 @@ cue rows, showing what changes in each; lists rekordbox left stale are normal an
 rekordbox shows the rows, so it's only for tidying, and `collection undo` puts the lists back.
 `--create-missing` gives one to tracks with cues and none.
 
-A write killed between swapping `master.db` and noting it in the store is finished by the next
+A write killed between swapping `master.db` and noting it in the vault is finished by the next
 one, which reads `master.db` to tell whether the swap happened: the edit is never written twice,
-and what it replaced stays there for undo. To put a backup back by hand, quit rekordbox and its
-agent, copy the backup over `master.db`, and delete `master.db-wal` and `master.db-shm` beside it
-if they're there. A backup is a full copy of `master.db`, on the same disk.
+and what it replaced stays there for undo. To put an undo copy back by hand, quit rekordbox and its
+agent, copy the undo copy over `master.db`, and delete `master.db-wal` and `master.db-shm` beside it
+if they're there. An undo copy is a full copy of `master.db`, on the same disk.
 
 ### Exporting it without rekordbox
 
 `collection export` writes the collection to a drive or a folder the way rekordbox's Export does,
-so you can get your library onto this computer's store, or onto a stick, without rekordbox and
+so you can get your library onto this computer's vault, or onto a stick, without rekordbox and
 without a drive it exported to. A folder that isn't there yet is made (not the folders above it, so
 an unplugged drive isn't mistaken for one), and a folder exported to works like a drive: `locallibrary pull
-~/rekordbox-export` saves it in the store, and `export push` writes it to any USB drive later.
+~/rekordbox-export` saves it in the vault, and `export push` writes it to any USB drive later.
 Exporting again copies only what changed, and a stopped export finishes when you run it again.
 
 It exports every track and playlist, or the playlists you name (`--playlist`, repeatable, with the
@@ -105,7 +105,7 @@ with a warning.
 
 Intelligent playlists hold the tracks their rules match now. One whose rules a
 [filter](editing.md#filters) can say also gets a [rule-based playlist](editing.md#rule-based-playlists) for
-that drive, kept in the store, so `smart apply` keeps it up to date; the plan names the ones that
+that drive, kept in the vault, so `smart apply` keeps it up to date; the plan names the ones that
 are only their tracks as they are now (an artist rule, "starts with", "in the last 30 days" and a
 few fields filters lack), and the ones whose rules can't be read, which stay behind. History lists
 from rekordbox's own History don't come along.
@@ -118,13 +118,13 @@ tracks with an analysis file that can't be read, which are exported without it. 
 a second computer signed in to the same rekordbox account, `collection export` gets you the
 library with no drive at all.
 
-A drive holding a library that wasn't exported from the collection, or files the export would
+A drive holding an export that wasn't exported from the collection, or files the export would
 remove from a drive with no library, is only written over with `--replace`. What only the target
-has is saved in the store first: history lists players recorded, anything that changed since
+has is saved in the vault first: history lists players recorded, anything that changed since
 the last export (cues players saved, edits, an `undo`), and a OneLibrary database that can't be
 read (history lists players recorded there can't be checked). Its databases, analysis and
-artwork are backed up, so `undo` puts back the library it held, but audio isn't: audio the export
-removed stays gone unless it's in the store.
+artwork are kept in an undo copy, so `undo` puts back the library it held, but audio isn't: audio the export
+removed stays gone unless it's in the vault.
 
 ## rekordbox XML
 
@@ -171,7 +171,7 @@ These formats are the interop plugin's (see [Plugins](plugins.md)). `library exp
 with another DJ program's name reads the drive and writes that program's files into a folder on
 this computer (`-o`), or for rekordbox one XML file; nothing is written to the drive, and an output
 on the drive is refused. `playlist export` limits the export to the playlists or folders named
-after the library or drive, and their tracks. On a drive with
+after the export or drive, and their tracks. On a drive with
 both databases, playlists and tracks only OneLibrary has (a CDJ-3000X makes its playlists there
 alone) come across too. Tracks point at their audio on the drive where it's mounted now, or, with
 `--option location_root=DIR`, in a folder holding a copy of the drive's `Contents/`. Overwriting
@@ -223,7 +223,7 @@ same, for the marked playlists or the whole drive (see [the player](player.md)).
   an Engine playlist holds a track once.
 - **rekordbox** (XML, `DJ_PLAYLISTS`): tracks with their details, the beat grid (a tempo per
   tempo change), hot cues with their colours, memory cues, loops and the playlist tree, the way to
-  take a drive's library back into rekordbox: to recover a library from a drive, or move it to a
+  take a drive's export back into rekordbox: to recover a library from a drive, or move it to a
   computer without the original (`playlist export --format rekordbox` for some playlists or
   folders). In rekordbox,
   pick the file in Preferences > Advanced > rekordbox xml > Imported Library; its tracks and

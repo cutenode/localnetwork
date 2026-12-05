@@ -621,7 +621,7 @@ fn prop_rates_and_lists_read_as_written(tc: hegel::TestCase) {
     assert!(fs_name(FsKind::Fat32).contains("FAT32") && fs_name(FsKind::Exfat) == "exFAT");
 }
 
-/// A drive compared with the first one: the same library is fine; anything else is a problem
+/// A drive compared with the first one: the same export is fine; anything else is a problem
 /// naming the first drive, saying which way it differs, and fixed by syncing the drive when one of
 /// the two is newer.
 #[hegel::test(test_cases = 40)]
@@ -647,7 +647,7 @@ fn prop_a_drive_compared_with_the_first_says_how_they_differ(tc: hegel::TestCase
     let side = |label: &str, tracks: Vec<Track>, fp: u8| crate::compare::Side {
         label: label.into(),
         id: None,
-        library_id: None,
+        export_id: None,
         fingerprint: Some(crate::Hash::of(&[fp])),
         aliases: Vec::new(),
         lineage: Vec::new(),
@@ -666,7 +666,7 @@ fn prop_a_drive_compared_with_the_first_says_how_they_differ(tc: hegel::TestCase
     same_library_item("Main", std::path::Path::new("/Volumes/Main"), &first, &other, &mut found);
     let [CheckItem { drive, finding, fix, .. }] = found.items.as_slice() else { panic!("{:?}", found.items) };
     let (check, level, message) = (&finding.check, &finding.level, &finding.message);
-    assert_eq!((check.as_str(), drive.as_str()), ("same_library", "Backup"));
+    assert_eq!((check.as_str(), drive.as_str()), ("same_export", "Backup"));
     let relation = compare::compare(&first, &other).relation;
     assert_eq!(*level == Level::Info, relation == Relation::Identical, "{message}");
     // One of the two newer, a sync of the drive brings them level; else nothing does.
@@ -682,11 +682,11 @@ fn prop_a_drive_compared_with_the_first_says_how_they_differ(tc: hegel::TestCase
     assert_eq!(message.contains(&named), newer, "{message}");
     assert!(message.contains("Main"), "{message}");
     let phrase = match relation {
-        Relation::Identical => "same library as Main",
+        Relation::Identical => "same export as Main",
         Relation::LeftNewer => "behind Main",
         Relation::RightNewer => "newer than Main",
         Relation::Diverged => "Backup and Main have both changed",
-        Relation::Unrelated => "holds a different library from Main",
+        Relation::Unrelated => "holds a different export from Main",
         Relation::Undetermined => "differs from Main",
     };
     assert!(message.starts_with(phrase), "{relation:?}: {message}");

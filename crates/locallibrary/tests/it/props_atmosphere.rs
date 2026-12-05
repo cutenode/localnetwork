@@ -16,7 +16,7 @@ use hegel::generators as gs;
 use jacquard_oauth::session::ClientSessionData;
 use locallibrary::api::{self, AccountLoginRequest};
 use locallibrary::atmosphere::lexicon::{KEYBINDS, PROFILE, RECORDING, SET, SETTINGS};
-use locallibrary::atmosphere::store::{self, AccountFile, StoredAccount};
+use locallibrary::atmosphere::session_store::{self, AccountFile, StoredAccount};
 use locallibrary::atmosphere::{
     self, AccountInfo, CallbackQuery, Client, FLAGS_SCOPE, PUBLISH_SCOPES, PUBLISH_SET, REPORT_SCOPE,
     SESSION_LIMIT_DAYS, Storage, UPLOAD_SCOPE, publish_scopes,
@@ -400,7 +400,7 @@ fn prop_a_split_session_keeps_its_secrets_apart_and_joins_back(tc: TestCase) {
     let original = random_session(&tc);
     let session: ClientSessionData = serde_json::from_value(original.clone()).unwrap();
     let whole = serde_json::to_value(&session).unwrap();
-    let (public, secrets) = store::split(&session).unwrap();
+    let (public, secrets) = session_store::split(&session).unwrap();
     let public_map = public.as_object().unwrap();
     assert!(secrets.keys().all(|k| k == "dpop_key" || k == "refresh_token"), "{:?}", secrets.keys());
     assert!(public_map.keys().all(|k| !secrets.contains_key(k)));
@@ -412,15 +412,15 @@ fn prop_a_split_session_keeps_its_secrets_apart_and_joins_back(tc: TestCase) {
     if let Some(refresh) = original["refresh_token"].as_str() {
         assert!(!text.contains(refresh), "the refresh token stays out");
     }
-    let back = store::join(&public, secrets.clone()).unwrap();
+    let back = session_store::join(&public, secrets.clone()).unwrap();
     assert_eq!(serde_json::to_value(&back).unwrap(), whole);
 
     // Halves that aren't a session's are said to be, without quoting them.
     let not_an_object = tc.draw(gs::sampled_from(vec![Value::Null, json!([]), json!("x"), json!(1)]));
-    let err = store::join(&not_an_object, secrets).unwrap_err().to_string();
+    let err = session_store::join(&not_an_object, secrets).unwrap_err().to_string();
     assert_eq!(err, "the saved session isn't a JSON object; sign in again");
     let wrong = Map::from_iter([("dpop_key".to_string(), Value::from("secret-key"))]);
-    let err = store::join(&public, wrong).unwrap_err().to_string();
+    let err = session_store::join(&public, wrong).unwrap_err().to_string();
     assert!(err.contains("can't be used") && !err.contains("secret-key"), "{err}");
 }
 
@@ -488,7 +488,7 @@ fn prop_the_account_file_reads_back_as_saved(tc: TestCase) {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(dir.path().join(store::ACCOUNT_FILE)).unwrap().permissions().mode();
+        let mode = std::fs::metadata(dir.path().join(session_store::ACCOUNT_FILE)).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
     }
 }
@@ -497,7 +497,7 @@ fn prop_the_account_file_reads_back_as_saved(tc: TestCase) {
 enum SecretsOp {
     Write(usize, Map<String, Value>),
     Delete(usize),
-    /// The file is damaged behind the store's back: 0, it isn't JSON; 1, it's a list; 2, one
+    /// The file is damaged behind the vault's back: 0, it isn't JSON; 1, it's a list; 2, one
     /// account's secrets aren't an object; 3, there's a folder in its place.
     Damage(u8, usize),
 }
@@ -540,7 +540,7 @@ enum Kept {
 fn prop_the_session_file_is_a_map_of_each_accounts_secrets(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let path = root.join(store::SECRETS_FILE);
+    let path = root.join(session_store::SECRETS_FILE);
     let mut model: IndexMap<usize, Kept> = IndexMap::new();
     // Why the whole file can't be read, when it can't; and whether it can't be written either.
     let mut unreadable: Option<&str> = None;
@@ -558,20 +558,20 @@ fn prop_the_session_file_is_a_map_of_each_accounts_secrets(tc: TestCase) {
         tc.note(&format!("{op:?}"));
         match op {
             SecretsOp::Write(did, secrets) if blocked => {
-                assert!(store::write_secrets(root, Storage::File, DIDS[did], &secrets).is_err());
+                assert!(session_store::write_secrets(root, Storage::File, DIDS[did], &secrets).is_err());
             }
             SecretsOp::Delete(did) if blocked => {
-                assert!(store::delete_secrets(root, Storage::File, DIDS[did]).is_err());
+                assert!(session_store::delete_secrets(root, Storage::File, DIDS[did]).is_err());
             }
             SecretsOp::Write(did, secrets) => {
-                store::write_secrets(root, Storage::File, DIDS[did], &secrets).unwrap();
+                session_store::write_secrets(root, Storage::File, DIDS[did], &secrets).unwrap();
                 if unreadable.take().is_some() {
                     model.clear();
                 }
                 model.insert(did, Kept::Secrets(secrets));
             }
             SecretsOp::Delete(did) => {
-                store::delete_secrets(root, Storage::File, DIDS[did]).unwrap();
+                session_store::delete_secrets(root, Storage::File, DIDS[did]).unwrap();
                 if unreadable.take().is_some() {
                     model.clear();
                 }
@@ -597,7 +597,7 @@ fn prop_the_session_file_is_a_map_of_each_accounts_secrets(tc: TestCase) {
                         json!({ DIDS[did]: SECRET }).to_string()
                     }
                     _ => {
-                        unreadable = Some(store::SECRETS_FILE);
+                        unreadable = Some(session_store::SECRETS_FILE);
                         blocked = true;
                         String::new()
                     }
@@ -612,7 +612,7 @@ fn prop_the_session_file_is_a_map_of_each_accounts_secrets(tc: TestCase) {
             }
         }
         for (i, did) in DIDS.iter().enumerate() {
-            let read = store::read_secrets(root, Storage::File, did);
+            let read = session_store::read_secrets(root, Storage::File, did);
             match (unreadable, model.get(&i)) {
                 (None, Some(Kept::Secrets(s))) => assert_eq!(read.unwrap().as_ref(), Some(s), "{did}"),
                 (None, None) => assert_eq!(read.unwrap(), None, "{did}"),
@@ -794,7 +794,7 @@ fn prop_checking_and_signing_out_agree_with_a_model(tc: TestCase) {
         assert_eq!(atmosphere::status(root).unwrap().map(|a| a.did), account.as_ref().map(|a| DIDS[a.did].to_string()));
         assert_eq!(status.last_handle, last_handle);
         assert_eq!(atmosphere::last_handle(root), last_handle);
-        assert_eq!(root.join(store::SECRETS_FILE).exists(), account.is_some(), "secrets only while signed in");
+        assert_eq!(root.join(session_store::SECRETS_FILE).exists(), account.is_some(), "secrets only while signed in");
         if let Some(a) = &account {
             let expected = Some(SESSION_LIMIT_DAYS - 1);
             assert_eq!(atmosphere::status(root).unwrap().map(|i| i.days_left()), expected, "{a:?}");
@@ -837,10 +837,10 @@ fn prop_starting_a_sign_in_with_local_servers_fails_for_the_first_reason(tc: Tes
         ])
     };
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     let before = tc.draw(gs::optional(server()));
     if let Some(h) = &before {
-        locallibrary::store::Store::open_or_init(&root).unwrap();
+        locallibrary::vault::Vault::open_or_init(&root).unwrap();
         AccountFile { last_handle: Some(h.clone()), ..Default::default() }.save(&root).unwrap();
     }
     let handle = tc.draw(gs::optional(hegel::one_of!(
@@ -887,7 +887,7 @@ fn prop_starting_a_sign_in_with_local_servers_fails_for_the_first_reason(tc: Tes
         assert!(err.contains(expected), "{client:?}: expected {expected:?}: {err}");
         assert!(listener.accept().is_err(), "nothing was sent");
         assert!(atmosphere::status(&root).unwrap().is_none());
-        assert!(locallibrary::store::Store::open(&root).is_ok(), "the store folder is a store");
+        assert!(locallibrary::vault::Vault::open(&root).is_ok(), "the vault folder is a vault");
     }
 }
 

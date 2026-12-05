@@ -27,7 +27,7 @@ use crate::edit::Edit;
 use crate::op::Planned;
 use crate::paths;
 use crate::progress::{CancelToken, Ctx};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// How long a check has to answer unless the `checks.timeout` setting says.
@@ -116,23 +116,23 @@ pub(crate) fn hosted() -> Option<&'static Plugins> {
     HOSTED.get().and_then(|host| host())
 }
 
-/// How long a check has to answer: the setting in `store`, from [`MIN_TIMEOUT`] to
+/// How long a check has to answer: the setting in `vault`, from [`MIN_TIMEOUT`] to
 /// [`MAX_TIMEOUT`] (one kept by hand may be past them: it's read as the nearest), else [`TIMEOUT`].
-pub fn check_timeout(store: Option<&Store>) -> Duration {
-    let secs = host_settings(store).get(TIMEOUT_SETTING).and_then(Value::as_f64).filter(|s| *s > 0.0);
+pub fn check_timeout(vault: Option<&Vault>) -> Duration {
+    let secs = host_settings(vault).get(TIMEOUT_SETTING).and_then(Value::as_f64).filter(|s| *s > 0.0);
     let kept = secs.map(|s| Duration::try_from_secs_f64(s).unwrap_or(MAX_TIMEOUT));
     kept.map_or(TIMEOUT, |d| d.clamp(MIN_TIMEOUT, MAX_TIMEOUT))
 }
 
 /// Gives a check `secs` seconds to answer (from [`MIN_TIMEOUT`] to [`MAX_TIMEOUT`]), or with
 /// `None` [`TIMEOUT`] again. Answers the setting then.
-pub fn set_check_timeout(store: &Store, secs: Option<f64>) -> Result<Duration> {
+pub fn set_check_timeout(vault: &Vault, secs: Option<f64>) -> Result<Duration> {
     let (least, most) = (MIN_TIMEOUT.as_secs_f64(), MAX_TIMEOUT.as_secs_f64());
     if let Some(s) = secs.filter(|s| !(least..=most).contains(s)) {
         return Err(Error::invalid(format!("a check has {least} to {most} seconds to answer, not {s}")));
     }
-    set_host_setting(store, TIMEOUT_SETTING, secs.map(Value::from))?;
-    Ok(check_timeout(Some(store)))
+    set_host_setting(vault, TIMEOUT_SETTING, secs.map(Value::from))?;
+    Ok(check_timeout(Some(vault)))
 }
 
 /// The host's setting for one of a check's settings (`on`, `blocking`).
@@ -178,18 +178,18 @@ fn within<T>(timeout: Duration, ctx: &Ctx<'_>, f: impl FnOnce(&Ctx<'_>) -> Resul
 }
 
 impl Plugins {
-    /// Every check, with its plugin's slot and whether it runs as `store` keeps it (its defaults
+    /// Every check, with its plugin's slot and whether it runs as `vault` keeps it (its defaults
     /// without one), in the order the app gave the plugins.
-    fn all_checks(&self, store: Option<&Store>) -> Vec<(&Arc<Slot>, &Check, CheckSettings)> {
-        let kept = host_settings(store);
+    fn all_checks(&self, vault: Option<&Vault>) -> Vec<(&Arc<Slot>, &Check, CheckSettings)> {
+        let kept = host_settings(vault);
         let all = self.plugins.values().flat_map(|s| s.manifest.contributes.checks.iter().map(move |c| (s, c)));
         all.map(|(slot, c)| (slot, c, settings_of(&kept, &slot.manifest.id, c))).collect()
     }
 
-    /// Every check, with its plugin's id and whether it runs as `store` keeps it (its defaults
+    /// Every check, with its plugin's id and whether it runs as `vault` keeps it (its defaults
     /// without one), in the order the app gave the plugins.
-    pub fn checks(&self, store: Option<&Store>) -> Vec<(&str, &Check, CheckSettings)> {
-        self.all_checks(store).into_iter().map(|(slot, c, settings)| (slot.manifest.id.as_str(), c, settings)).collect()
+    pub fn checks(&self, vault: Option<&Vault>) -> Vec<(&str, &Check, CheckSettings)> {
+        self.all_checks(vault).into_iter().map(|(slot, c, settings)| (slot.manifest.id.as_str(), c, settings)).collect()
     }
 
     /// `plugin`'s check `check`.
@@ -199,9 +199,9 @@ impl Plugins {
     }
 
     /// Whether `plugin`'s check `check` runs, and keeps a plan it finds something about from
-    /// being applied, as `store` keeps them (their defaults without one).
-    pub fn check_settings(&self, plugin: &str, check: &str, store: Option<&Store>) -> Result<CheckSettings> {
-        Ok(settings_of(&host_settings(store), plugin, self.check(plugin, check)?))
+    /// being applied, as `vault` keeps them (their defaults without one).
+    pub fn check_settings(&self, plugin: &str, check: &str, vault: Option<&Vault>) -> Result<CheckSettings> {
+        Ok(settings_of(&host_settings(vault), plugin, self.check(plugin, check)?))
     }
 
     /// Refused when `plugin` has no check `check`, or `change` would have one that isn't a guard
@@ -218,10 +218,10 @@ impl Plugins {
 
     /// Changes `plugin`'s check `check`'s settings as `change` says (see
     /// [`Plugins::check_change`]). Answers them then.
-    pub fn set_check(&self, store: &Store, plugin: &str, check: &str, change: CheckChange) -> Result<CheckSettings> {
+    pub fn set_check(&self, vault: &Vault, plugin: &str, check: &str, change: CheckChange) -> Result<CheckSettings> {
         self.check_change(plugin, check, change)?;
         let set = |which: &str, value: Option<bool>| {
-            set_host_setting(store, &setting(plugin, check, which), value.map(Value::from))
+            set_host_setting(vault, &setting(plugin, check, which), value.map(Value::from))
         };
         if change.reset {
             set("on", None)?;
@@ -232,27 +232,27 @@ impl Plugins {
                 set(which, value)?;
             }
         }
-        self.check_settings(plugin, check, Some(store))
+        self.check_settings(plugin, check, Some(vault))
     }
 
     /// The checks run `when` that are on.
-    fn running(&self, when: When, store: Option<&Store>) -> Vec<(&Arc<Slot>, &Check, CheckSettings)> {
-        let all = self.all_checks(store).into_iter();
+    fn running(&self, when: When, vault: Option<&Vault>) -> Vec<(&Arc<Slot>, &Check, CheckSettings)> {
+        let all = self.all_checks(vault).into_iter();
         all.filter(|(_, c, settings)| settings.on && c.when.contains(&when)).collect()
     }
 
     /// What the plugins' checks run with the check before a set (and on) find on `device`, in the
     /// order the plugins and their checks are; a check that failed, answered what it may not or
     /// took too long is a warning saying so. Fails only when cancelled.
-    pub fn run_checks(&self, device: &Device, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<Vec<CheckItem>> {
-        let timeout = check_timeout(store);
+    pub fn run_checks(&self, device: &Device, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<Vec<CheckItem>> {
+        let timeout = check_timeout(vault);
         let mut items = Vec::new();
-        for (slot, check, _) in self.running(When::Check, store) {
+        for (slot, check, _) in self.running(When::Check, vault) {
             let ran = within(timeout, ctx, |ctx| {
                 let context = Context { drive: Some(device.root().display().to_string()), ..Context::default() };
-                let (context, _, _given) = slot.context(context, store)?;
+                let (context, _, _given) = slot.context(context, vault)?;
                 let req = RunCheck { check: check.name.clone(), context };
-                slot.call_with(method::RUN_CHECK, &req, store, ctx, &|_| {}, |answer, _, _| slot.found(check, answer))
+                slot.call_with(method::RUN_CHECK, &req, vault, ctx, &|_| {}, |answer, _, _| slot.found(check, answer))
             });
             let item =
                 |(finding, fix)| CheckItem { drive: device.name(), root: device.root().to_path_buf(), finding, fix };
@@ -274,10 +274,10 @@ impl Plugins {
         &self,
         planned: &mut Planned<P, R>,
         edits: impl FnOnce(&P) -> Vec<Edit>,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
     ) -> Result<()> {
-        let guards = self.running(When::Apply, store);
+        let guards = self.running(When::Apply, vault);
         if planned.noop || guards.is_empty() {
             return Ok(());
         }
@@ -288,14 +288,14 @@ impl Plugins {
         let edits = edits.iter().map(serde_json::to_value).collect::<serde_json::Result<Vec<_>>>();
         let edits = edits.map_err(|e| Error::invalid(e.to_string()))?;
         let drive = planned.drives.iter().find(|t| t.writes && t.drive).map(|t| t.root.display().to_string());
-        let timeout = check_timeout(store);
+        let timeout = check_timeout(vault);
         for (slot, check, settings) in guards {
             let ran = within(timeout, ctx, |ctx| {
                 let (context, _, _given) =
-                    slot.context(Context { drive: drive.clone(), ..Context::default() }, store)?;
+                    slot.context(Context { drive: drive.clone(), ..Context::default() }, vault)?;
                 let operation = planned.operation.to_string();
                 let req = PlanCheck { check: check.name.clone(), operation, edits: edits.clone(), context };
-                slot.call_with(method::PLAN_CHECK, &req, store, ctx, &|_| {}, |answer, _, _| slot.found(check, answer))
+                slot.call_with(method::PLAN_CHECK, &req, vault, ctx, &|_| {}, |answer, _, _| slot.found(check, answer))
             });
             let found = match slot.ran(check, timeout, ran)? {
                 Ok(found) => found,

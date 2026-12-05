@@ -125,8 +125,8 @@ pub(super) fn info(d: &Described) {
     section("Commands:", commands.collect());
     let destinations = c.destinations.iter().map(|x| {
         let keeps = match x.kind {
-            DestinationKind::Store => {
-                format!("a copy of the store, for locallibrary store copy --to {}:{}", m.id, x.name)
+            DestinationKind::Vault => {
+                format!("a copy of the vault, for locallibrary vault copy --to {}:{}", m.id, x.name)
             }
             DestinationKind::Set => format!("sets, for locallibrary sets publish SET --to {}:{}", m.id, x.name),
         };
@@ -157,7 +157,7 @@ pub(super) fn info(d: &Described) {
     section("Checks (locallibrary plugin checks):", checks.collect());
     // Each kind of what they write out, and how it's run.
     let of = [
-        (ExportFrom::Drive, "Export formats (locallibrary library export LIBRARY --format FORMAT -o ...):"),
+        (ExportFrom::Drive, "Export formats (locallibrary library export DRIVE --format FORMAT -o ...):"),
         (ExportFrom::Set, "Set export formats (locallibrary sets export SET --format FORMAT -o ...):"),
         (ExportFrom::Mix, "Mix export formats (locallibrary mix export RECORDING --format FORMAT -o ...):"),
     ];
@@ -173,7 +173,7 @@ pub(super) fn info(d: &Described) {
         let provides: Vec<&str> = i.provides.iter().map(|k| k.name()).collect();
         (i.format.clone(), format!("{}, {reads}: {}", i.title, provides.join(", ")))
     });
-    section("Import formats (locallibrary library import FILE LIBRARY --format FORMAT):", importers.collect());
+    section("Import formats (locallibrary library import FILE DRIVE --format FORMAT):", importers.collect());
     let providers = c.providers.iter().map(|p| {
         let verb = match p.kind {
             loclib_plugin::ProviderKind::Artwork => "art fetch",
@@ -235,7 +235,7 @@ pub(super) fn settings(
     plugin: String,
     key: Option<String>,
     change: Change,
-    store_path: &Option<PathBuf>,
+    vault_path: &Option<PathBuf>,
     out: Output,
 ) -> Result<ExitCode> {
     let listed = plugins.setting_list(&plugin)?;
@@ -273,10 +273,10 @@ pub(super) fn settings(
         _ => None,
     };
     let Some((setting, value)) = change else {
-        let store = crate::diff_cmd::existing_store(store_path)?;
-        let mut settings = plugins.settings(&plugin, store.as_ref())?;
+        let vault = crate::diff_cmd::existing_vault(vault_path)?;
+        let mut settings = plugins.settings(&plugin, vault.as_ref())?;
         settings.retain(|k, _| setting.is_none_or(|s| s.key == *k));
-        let mut secrets = Secrets::of(plugins, &plugin, store.as_ref())?;
+        let mut secrets = Secrets::of(plugins, &plugin, vault.as_ref())?;
         secrets.set.retain(|k, _| setting.is_none_or(|s| s.key == *k));
         let shown: Vec<&Setting> = listed.iter().filter(|s| setting.is_none_or(|o| o.key == s.key)).collect();
         out.emit(&Settings { plugin, settings, secrets }, |s| show_settings(&shown, s));
@@ -297,10 +297,10 @@ pub(super) fn settings(
         &change,
         question,
         || {
-            let store = crate::open_store(store_path)?;
+            let vault = crate::open_vault(vault_path)?;
             let settings =
-                crate::plugins::schedules::set_setting(plugins, &plugin, &store, &setting.key, value.clone())?;
-            let secrets = Secrets::of(plugins, &plugin, Some(&store))?;
+                crate::plugins::schedules::set_setting(plugins, &plugin, &vault, &setting.key, value.clone())?;
+            let secrets = Secrets::of(plugins, &plugin, Some(&vault))?;
             Ok(Settings { plugin: plugin.clone(), settings, secrets })
         },
         |s| ok(format!("{} is {}", setting.key, shown(setting, &s.settings, &s.secrets))),
@@ -332,7 +332,7 @@ pub(super) fn roles(
     analyzer: Option<String>,
     reset: bool,
     none: bool,
-    store_path: &Option<PathBuf>,
+    vault_path: &Option<PathBuf>,
     out: Output,
 ) -> Result<ExitCode> {
     let role: Option<RoleOrPart> = role.map(|r| r.parse().map_err(usage)).transpose()?;
@@ -340,7 +340,7 @@ pub(super) fn roles(
         return out.one_step(
             &format!("read {} from no analyzer", role.name()),
             "Change it?",
-            || Ok(fields::roles::turn_off(&crate::open_store(store_path)?, role)?),
+            || Ok(fields::roles::turn_off(&crate::open_vault(vault_path)?, role)?),
             |all| show_roles(&all.iter().filter(|c| c.role == role).cloned().collect::<Vec<_>>()),
         );
     }
@@ -350,8 +350,8 @@ pub(super) fn roles(
         _ => None,
     };
     let Some((role, analyzer)) = change else {
-        let store = crate::diff_cmd::existing_store(store_path)?;
-        let mut all = fields::roles::choices(store.as_ref());
+        let vault = crate::diff_cmd::existing_vault(vault_path)?;
+        let mut all = fields::roles::choices(vault.as_ref());
         all.retain(|c| role.is_none_or(|r| r == c.role));
         out.emit(&all, |all| show_roles(all));
         return Ok(ExitCode::SUCCESS);
@@ -363,7 +363,7 @@ pub(super) fn roles(
     out.one_step(
         &change,
         "Change it?",
-        || Ok(fields::roles::choose(&crate::open_store(store_path)?, role, analyzer.as_deref())?),
+        || Ok(fields::roles::choose(&crate::open_vault(vault_path)?, role, analyzer.as_deref())?),
         |all| show_roles(&all.iter().filter(|c| c.role == role).cloned().collect::<Vec<_>>()),
     )
 }
@@ -393,12 +393,12 @@ pub(super) fn providers(
     plugins: &Plugins,
     auto_pick: Option<f64>,
     reset: bool,
-    store_path: &Option<PathBuf>,
+    vault_path: &Option<PathBuf>,
     out: Output,
 ) -> Result<ExitCode> {
     if auto_pick.is_none() && !reset {
-        let store = crate::diff_cmd::existing_store(store_path)?;
-        out.emit(&Providers::of(plugins, store.as_ref()), show_providers);
+        let vault = crate::diff_cmd::existing_vault(vault_path)?;
+        out.emit(&Providers::of(plugins, vault.as_ref()), show_providers);
         return Ok(ExitCode::SUCCESS);
     }
     let change = match auto_pick {
@@ -409,9 +409,9 @@ pub(super) fn providers(
         &change,
         "Change it?",
         || {
-            let store = crate::open_store(store_path)?;
-            locallibrary::plugin::set_auto_pick(&store, auto_pick)?;
-            Ok(Providers::of(plugins, Some(&store)))
+            let vault = crate::open_vault(vault_path)?;
+            locallibrary::plugin::set_auto_pick(&vault, auto_pick)?;
+            Ok(Providers::of(plugins, Some(&vault)))
         },
         show_providers,
     )

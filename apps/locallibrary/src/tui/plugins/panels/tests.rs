@@ -32,11 +32,11 @@ fn showing(root: &Path) -> App {
     app
 }
 
-/// The `said` panel shows `answer` (its setting), in the store of `app`.
+/// The `said` panel shows `answer` (its setting), in the vault of `app`.
 fn saying(app: &App, answer: serde_json::Value) {
-    let store = Store::open_or_init(&app.store_root).unwrap();
+    let vault = Vault::open_or_init(&app.vault_root).unwrap();
     let plugins = crate::plugins::host().unwrap();
-    plugins.set_setting("echo", &store, "panel", Some(answer.to_string().into())).unwrap();
+    plugins.set_setting("echo", &vault, "panel", Some(answer.to_string().into())).unwrap();
 }
 
 /// Asks for the selected track's panels as though the selection had settled on it.

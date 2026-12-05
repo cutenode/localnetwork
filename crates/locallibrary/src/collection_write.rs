@@ -1,8 +1,8 @@
-//! Writes of rekordbox's collection (`master.db`) made from here, and what the store keeps of them
+//! Writes of rekordbox's collection (`master.db`) made from here, and what the vault keeps of them
 //! (ADR 0007):
 //!
 //! ```text
-//! <store>/collection/
+//! <vault>/collection/
 //!   staged.json    edits waiting to be written, oldest first: rekordbox or its agent was running
 //!   written.json   the latest writes, each with what it replaced, for undo
 //!   backups/       master.db as it was right before each write (the latest BACKUPS_KEPT)
@@ -39,7 +39,7 @@ use crate::cue_edit::collection::{
 use crate::fsutil;
 use crate::op::{Operation, Planned, Touched};
 use crate::progress::{Ctx, Event};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 use loclib_rekordbox_db::masterdb;
 #[cfg(test)]
@@ -47,7 +47,7 @@ use loclib_rekordbox_db::masterdb::files::Running;
 use loclib_rekordbox_db::masterdb::write::{self as mw, CuesBefore, Edit, Target};
 use loclib_rekordbox_db::{Refusal, Result as DbResult};
 
-/// How many backups of `master.db` the store keeps: each write makes one.
+/// How many backups of `master.db` the vault keeps: each write makes one.
 pub const BACKUPS_KEPT: usize = 10;
 
 /// How many writes `written.json` remembers, for undo.
@@ -121,26 +121,26 @@ pub struct CollectionWrite {
     pub warnings: Vec<String>,
 }
 
-fn folder(store: &Store) -> PathBuf {
-    store.root().join("collection")
+fn folder(vault: &Vault) -> PathBuf {
+    vault.root().join("collection")
 }
 
-fn staged_path(store: &Store) -> PathBuf {
-    folder(store).join("staged.json")
+fn staged_path(vault: &Vault) -> PathBuf {
+    folder(vault).join("staged.json")
 }
 
-fn written_path(store: &Store) -> PathBuf {
-    folder(store).join("written.json")
+fn written_path(vault: &Vault) -> PathBuf {
+    folder(vault).join("written.json")
 }
 
 /// Where the backups of the `master.db` at `db` go: a folder of each collection's own, so a write
 /// of one never prunes another's.
-fn backups_of(store: &Store, db: &Path) -> PathBuf {
+fn backups_of(vault: &Vault, db: &Path) -> PathBuf {
     let id = blake3::hash(db.to_string_lossy().as_bytes()).to_hex();
-    folder(store).join("backups").join(&id[..12])
+    folder(vault).join("backups").join(&id[..12])
 }
 
-/// `db` as the store keeps it: its canonical path, so the same file named another way (relative,
+/// `db` as the vault keeps it: its canonical path, so the same file named another way (relative,
 /// through a link) is the same collection. As it is when it doesn't exist.
 pub fn canonical(db: &Path) -> PathBuf {
     std::fs::canonicalize(db).unwrap_or_else(|_| db.to_path_buf())
@@ -152,9 +152,9 @@ pub fn key_id(key: &str) -> String {
         .to_string()
 }
 
-/// The store's lock on its collection files, waited for (saying so) while another write holds it.
-fn lock(store: &Store, ctx: &Ctx<'_>) -> Result<fsutil::FileLock> {
-    let dir = folder(store);
+/// The vault's lock on its collection files, waited for (saying so) while another write holds it.
+fn lock(vault: &Vault, ctx: &Ctx<'_>) -> Result<fsutil::FileLock> {
+    let dir = folder(vault);
     std::fs::create_dir_all(&dir).map_err(|e| Error::Io { path: dir.clone(), source: e })?;
     let path = dir.join("lock");
     if let Some(held) = fsutil::FileLock::try_take(&path)? {
@@ -164,7 +164,7 @@ fn lock(store: &Store, ctx: &Ctx<'_>) -> Result<fsutil::FileLock> {
     fsutil::FileLock::wait(&path)
 }
 
-/// Write one of the store's collection files: readable by its owner only, as it names tracks, cues
+/// Write one of the vault's collection files: readable by its owner only, as it names tracks, cues
 /// and the cues they replaced.
 fn save<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     let mut bytes = serde_json::to_vec_pretty(value).map_err(|e| Error::invalid(e.to_string()))?;
@@ -172,36 +172,36 @@ fn save<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     fsutil::write_private(path, &bytes)
 }
 
-fn all_staged(store: &Store) -> Result<Vec<Staged>> {
-    Ok(fsutil::read_json_opt(&staged_path(store))?.unwrap_or_default())
+fn all_staged(vault: &Vault) -> Result<Vec<Staged>> {
+    Ok(fsutil::read_json_opt(&staged_path(vault))?.unwrap_or_default())
 }
 
-fn all_written(store: &Store) -> Result<Vec<Written>> {
-    Ok(fsutil::read_json_opt(&written_path(store))?.unwrap_or_default())
+fn all_written(vault: &Vault) -> Result<Vec<Written>> {
+    Ok(fsutil::read_json_opt(&written_path(vault))?.unwrap_or_default())
 }
 
 /// The edits of the `master.db` at `db` waiting to be written, oldest first.
-pub fn staged(store: &Store, db: &Path) -> Result<Vec<Staged>> {
+pub fn staged(vault: &Vault, db: &Path) -> Result<Vec<Staged>> {
     let db = canonical(db);
-    Ok(all_staged(store)?.into_iter().filter(|s| s.db == db).collect())
+    Ok(all_staged(vault)?.into_iter().filter(|s| s.db == db).collect())
 }
 
 /// The writes of the `master.db` at `db` made from here, oldest first (the latest few).
-pub fn written(store: &Store, db: &Path) -> Result<Vec<Written>> {
+pub fn written(vault: &Vault, db: &Path) -> Result<Vec<Written>> {
     let db = canonical(db);
-    Ok(all_written(store)?.into_iter().filter(|w| w.db == db).collect())
+    Ok(all_written(vault)?.into_iter().filter(|w| w.db == db).collect())
 }
 
-/// The store a collection write keeps its backups and staged edits in: `store`, else the one the
-/// CLI named ([`crate::api::store_root`]).
-pub(crate) fn store_for(store: Option<&Store>) -> Result<Store> {
-    match store {
+/// The vault a collection write keeps its backups and staged edits in: `vault`, else the one the
+/// CLI named ([`crate::api::vault_root`]).
+pub(crate) fn vault_for(vault: Option<&Vault>) -> Result<Vault> {
+    match vault {
         Some(s) => Ok(s.clone()),
         None => {
-            let root = crate::api::store_root().ok_or_else(|| {
-                Error::invalid("writing rekordbox's collection needs locallibrary's store, for its backups")
+            let root = crate::api::vault_root().ok_or_else(|| {
+                Error::invalid("writing rekordbox's collection needs locallibrary's vault, for its backups")
             })?;
-            Store::open_or_init(root)
+            Vault::open_or_init(root)
         }
     }
 }
@@ -216,15 +216,15 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-/// The write target for the `master.db` at `db`: backed up into the store, rekordbox and its agent
+/// The write target for the `master.db` at `db`: backed up into the vault, rekordbox and its agent
 /// as they run on this computer, the agent's log where rekordbox keeps it.
-fn target(store: &Store, db: &Path, key: &str) -> Target {
+fn target(vault: &Vault, db: &Path, key: &str) -> Target {
     let here = Target::this_computer(PathBuf::new());
     #[allow(unused_mut, reason = "tests change it")]
     let mut t = Target {
         master_db: db.to_path_buf(),
         key: key.to_string(),
-        backups: backups_of(store, db),
+        backups: backups_of(vault, db),
         agent_log: here.and_then(|h| h.agent_log),
         work: None,
         running: masterdb::files::running_now,
@@ -259,21 +259,21 @@ fn wait_for(target: &Target) -> Option<Refusal> {
 }
 
 /// Keep `edit` to be written to `db` with `key`, after those waiting already. Answers its id.
-fn stage(store: &Store, db: &Path, key: &str, edit: CollectionCueEdit, ctx: &Ctx<'_>) -> Result<String> {
-    let _lock = lock(store, ctx)?;
-    let mut all = all_staged(store)?;
+fn stage(vault: &Vault, db: &Path, key: &str, edit: CollectionCueEdit, ctx: &Ctx<'_>) -> Result<String> {
+    let _lock = lock(vault, ctx)?;
+    let mut all = all_staged(vault)?;
     let id = uuid::Uuid::new_v4().to_string();
     all.push(Staged { id: id.clone(), at: Utc::now(), db: db.to_path_buf(), key: key_id(key), edit });
-    save(&staged_path(store), &all)?;
+    save(&staged_path(vault), &all)?;
     Ok(id)
 }
 
 /// Drop the edit waiting for the collection at `db` whose id is `id`, or starts with it: what it
 /// was, or `None` when no edit waiting has that id. Refused when several start with it.
-pub fn drop_staged(store: &Store, db: &Path, id: &str, ctx: &Ctx<'_>) -> Result<Option<Staged>> {
+pub fn drop_staged(vault: &Vault, db: &Path, id: &str, ctx: &Ctx<'_>) -> Result<Option<Staged>> {
     let db = canonical(db);
-    let _lock = lock(store, ctx)?;
-    let mut all = all_staged(store)?;
+    let _lock = lock(vault, ctx)?;
+    let mut all = all_staged(vault)?;
     let found: Vec<usize> = (0..all.len()).filter(|i| all[*i].db == db && all[*i].id.starts_with(id)).collect();
     let i = match found[..] {
         [] => return Ok(None),
@@ -281,7 +281,7 @@ pub fn drop_staged(store: &Store, db: &Path, id: &str, ctx: &Ctx<'_>) -> Result<
         _ => return Err(Error::invalid(format!("{} waiting cue edits start with {id}: give more of it", found.len()))),
     };
     let dropped = all.remove(i);
-    save(&staged_path(store), &all)?;
+    save(&staged_path(vault), &all)?;
     Ok(Some(dropped))
 }
 
@@ -411,11 +411,11 @@ fn held_lines(all: &[Staged], db: &Path) -> Vec<String> {
 
 /// What's waiting for the collection at `db`, and why it can't be written now if it can't: for
 /// showing, never writing (nothing's decrypted).
-pub fn look(store: &Store, db: &Path) -> Result<CollectionWrite> {
+pub fn look(vault: &Vault, db: &Path) -> Result<CollectionWrite> {
     let db = &canonical(db);
-    let all = all_staged(store)?;
+    let all = all_staged(vault)?;
     let open = all.iter().any(|s| &s.db == db && s.edit.tracks.iter().any(|t| t.held.is_none()));
-    let why = open.then(|| wait_for(&target(store, db, ""))).flatten().map(|r| r.to_string());
+    let why = open.then(|| wait_for(&target(vault, db, ""))).flatten().map(|r| r.to_string());
     Ok(CollectionWrite {
         waiting: all.iter().filter(|s| &s.db == db).count(),
         why,
@@ -424,12 +424,12 @@ pub fn look(store: &Store, db: &Path) -> Result<CollectionWrite> {
     })
 }
 
-/// Write every edit of `db` waiting in the store, in the order made, as one write. While rekordbox
+/// Write every edit of `db` waiting in the vault, in the order made, as one write. While rekordbox
 /// or its agent runs (or `master.db` changed meanwhile) they stay waiting, and the answer says
 /// why; any other refusal (Cloud Library Sync) is an error, and they stay too. Tracks that can't be
 /// written as planned are held back (see the module docs).
-pub fn flush(store: &Store, db: &Path, key: &str, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
-    write_waiting(store, &canonical(db), key, Expect::Any, ctx)
+pub fn flush(vault: &Vault, db: &Path, key: &str, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
+    write_waiting(vault, &canonical(db), key, Expect::Any, ctx)
 }
 
 /// What a write of what's waiting expects to find, beyond the cues each edit was planned on.
@@ -444,10 +444,10 @@ enum Expect<'a> {
 }
 
 /// [`flush`], with what it `expect`s.
-fn write_waiting(store: &Store, db: &Path, key: &str, expect: Expect<'_>, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
-    let _lock = lock(store, ctx)?;
-    recover(store, db, key)?;
-    let all = all_staged(store)?;
+fn write_waiting(vault: &Vault, db: &Path, key: &str, expect: Expect<'_>, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
+    let _lock = lock(vault, ctx)?;
+    recover(vault, db, key)?;
+    let all = all_staged(vault)?;
     // Edits for a collection that isn't there now stay waiting: its volume may only be unmounted.
     // They're written once it's back, or dropped with `collection drop`.
     let mut notes = Vec::new();
@@ -482,7 +482,7 @@ fn write_waiting(store: &Store, db: &Path, key: &str, expect: Expect<'_>, ctx: &
         return Ok(left(&all, None));
     }
     ctx.check()?;
-    let target = target(store, db, key);
+    let target = target(vault, db, key);
     if let Some(why) = wait_for(&target) {
         return Ok(left(&all, Some(why.to_string())));
     }
@@ -530,7 +530,7 @@ fn write_waiting(store: &Store, db: &Path, key: &str, expect: Expect<'_>, ctx: &
                 let (before, after) = done.into_iter().unzip();
                 writing.written.push(Written::new(&s.id, db, s.edit.describe(), before, after));
             }
-            intend(store, &writing)?;
+            intend(vault, &writing)?;
             #[cfg(test)]
             if CUT.get() == Some(Cut::BeforeSwap) {
                 return Err(loclib_rekordbox_db::Error::Invalid("cut short".into()));
@@ -542,7 +542,7 @@ fn write_waiting(store: &Store, db: &Path, key: &str, expect: Expect<'_>, ctx: &
         None => None,
         Some(Ok(w)) => Some(w),
         Some(Err(loclib_rekordbox_db::Error::Refused(r))) if r.waits() => {
-            forget_intent(store, db)?;
+            forget_intent(vault, db)?;
             return Ok(left(&all, Some(r.to_string())));
         }
         Some(Err(e)) => {
@@ -551,7 +551,7 @@ fn write_waiting(store: &Store, db: &Path, key: &str, expect: Expect<'_>, ctx: &
                 return Err(e.into());
             }
             // Cut short somewhere between the swap and here: finished, or dropped, by what master.db holds.
-            recover(store, db, key)?;
+            recover(vault, db, key)?;
             return Err(e.into());
         }
     };
@@ -565,17 +565,17 @@ fn write_waiting(store: &Store, db: &Path, key: &str, expect: Expect<'_>, ctx: &
         tracks = w.value.done.iter().map(|(_, t)| t.len()).sum();
         backup = w.backup.clone();
         count = w.backup.is_some().then_some(w.count);
-        finish(store, w.value, w.backup.unwrap_or_default(), w.count)?;
+        finish(vault, w.value, w.backup.unwrap_or_default(), w.count)?;
     }
     // Each held track kept, with why.
-    let mut all = all_staged(store)?;
+    let mut all = all_staged(vault)?;
     for s in all.iter_mut().filter(|s| s.db == db) {
         let Some(m) = mine.iter().find(|m| m.id == s.id) else { continue };
         for t in &mut s.edit.tracks {
             t.held = m.edit.tracks.iter().find(|h| h.id == t.id).and_then(|h| h.held.clone());
         }
     }
-    save(&staged_path(store), &all)?;
+    save(&staged_path(vault), &all)?;
     Ok(CollectionWrite { written: edits, tracks, count, backup, ..left(&all, None) })
 }
 
@@ -609,29 +609,29 @@ impl Written {
 }
 
 /// Where a write of the collection at `db` keeps what's left to do: beside its backups.
-fn writing_path(store: &Store, db: &Path) -> PathBuf {
-    backups_of(store, db).with_extension("writing.json")
+fn writing_path(vault: &Vault, db: &Path) -> PathBuf {
+    backups_of(vault, db).with_extension("writing.json")
 }
 
 /// Keep `writing` before the swap: a write cut short after it (killed, a power cut) is finished by
 /// the next one ([`recover`]), so what it replaced is never lost and nothing is written twice.
-fn intend(store: &Store, writing: &Writing) -> DbResult<()> {
-    save(&writing_path(store, &writing.db), writing).map_err(|e| loclib_rekordbox_db::Error::Invalid(e.to_string()))
+fn intend(vault: &Vault, writing: &Writing) -> DbResult<()> {
+    save(&writing_path(vault, &writing.db), writing).map_err(|e| loclib_rekordbox_db::Error::Invalid(e.to_string()))
 }
 
-fn forget_intent(store: &Store, db: &Path) -> Result<()> {
-    let path = writing_path(store, db);
+fn forget_intent(vault: &Vault, db: &Path) -> Result<()> {
+    let path = writing_path(vault, db);
     match std::fs::remove_file(&path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(Error::Io { path, source: e }),
         _ => Ok(()),
     }
 }
 
-/// The store's files once `writing` swapped `master.db` (over `backup`): its writes remembered,
+/// The vault's files once `writing` swapped `master.db` (over `backup`): its writes remembered,
 /// what they undid marked so, the tracks written no longer waiting. Each step is skipped when done,
 /// so it can be run again.
-fn finish(store: &Store, writing: Writing, backup: PathBuf, count: (i64, i64)) -> Result<()> {
-    let mut earlier = all_written(store)?;
+fn finish(vault: &Vault, writing: Writing, backup: PathBuf, count: (i64, i64)) -> Result<()> {
+    let mut earlier = all_written(vault)?;
     for mut w in writing.written {
         if earlier.iter().any(|e| e.id == w.id) {
             continue;
@@ -645,25 +645,25 @@ fn finish(store: &Store, writing: Writing, backup: PathBuf, count: (i64, i64)) -
         w.count = count;
         earlier.push(w);
     }
-    remember(store, earlier)?;
-    let mut all = all_staged(store)?;
+    remember(vault, earlier)?;
+    let mut all = all_staged(vault)?;
     for s in &mut all {
         if let Some((_, ids)) = writing.done.iter().find(|(id, _)| *id == s.id) {
             s.edit.tracks.retain(|t| !ids.contains(&t.id));
         }
     }
     all.retain(|s| !s.edit.tracks.is_empty());
-    save(&staged_path(store), &all)?;
-    forget_intent(store, &writing.db)?;
-    prune_backups(store, &writing.db)?;
+    save(&staged_path(vault), &all)?;
+    forget_intent(vault, &writing.db)?;
+    prune_backups(vault, &writing.db)?;
     Ok(())
 }
 
 /// Finish a write of `db` that was cut short, if one was: when `master.db` holds what it wrote, it
-/// swapped, and the store's files are brought up to it (over the latest backup); else it never
+/// swapped, and the vault's files are brought up to it (over the latest backup); else it never
 /// did, and nothing's left of it.
-fn recover(store: &Store, db: &Path, key: &str) -> Result<()> {
-    let Some(writing) = fsutil::read_json_opt::<Writing>(&writing_path(store, db))? else { return Ok(()) };
+fn recover(vault: &Vault, db: &Path, key: &str) -> Result<()> {
+    let Some(writing) = fsutil::read_json_opt::<Writing>(&writing_path(vault, db))? else { return Ok(()) };
     // Each track's cues before the write's first edit of it, and after its last: its rows, and its
     // list, which is all a repair changes.
     let mut tracks: Vec<(&str, &CuesBefore, &CuesBefore)> = Vec::new();
@@ -682,9 +682,9 @@ fn recover(store: &Store, db: &Path, key: &str) -> Result<()> {
     let swapped =
         tracks.iter().any(|(id, before, after)| !same(before, after) && now.get(*id).is_some_and(|n| same(n, after)));
     if !swapped {
-        return forget_intent(store, db);
+        return forget_intent(vault, db);
     }
-    let backups = backups_of(store, db);
+    let backups = backups_of(vault, db);
     let latest = std::fs::read_dir(&backups)
         .into_iter()
         .flatten()
@@ -692,7 +692,7 @@ fn recover(store: &Store, db: &Path, key: &str) -> Result<()> {
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .filter(|n| n.starts_with("master.") && n.ends_with(".db"))
         .max();
-    finish(store, writing, latest.map(|n| backups.join(n)).unwrap_or_default(), (0, 0))
+    finish(vault, writing, latest.map(|n| backups.join(n)).unwrap_or_default(), (0, 0))
 }
 
 /// Where a test cuts a write short, as a kill would.
@@ -714,10 +714,10 @@ thread_local! {
     pub(crate) static MEANWHILE: std::cell::Cell<Option<fn(&Path)>> = const { std::cell::Cell::new(None) };
 }
 
-fn remember(store: &Store, mut written: Vec<Written>) -> Result<()> {
+fn remember(vault: &Vault, mut written: Vec<Written>) -> Result<()> {
     let extra = written.len().saturating_sub(WRITTEN_KEPT);
     written.drain(..extra);
-    save(&written_path(store), &written)
+    save(&written_path(vault), &written)
 }
 
 /// How long the backup of a repair, which nothing else puts back, is kept beyond the latest
@@ -727,8 +727,8 @@ const REPAIR_BACKUP_DAYS: i64 = 30;
 /// Keeps the latest [`BACKUPS_KEPT`] backups of the collection at `db` (their names sort by time),
 /// and the backup of its latest repair not undone for [`REPAIR_BACKUP_DAYS`]. A backup's
 /// `.share` folder (its analysis files) goes with it.
-fn prune_backups(store: &Store, db: &Path) -> Result<()> {
-    let dir = backups_of(store, db);
+fn prune_backups(vault: &Vault, db: &Path) -> Result<()> {
+    let dir = backups_of(vault, db);
     let Ok(entries) = std::fs::read_dir(&dir) else { return Ok(()) };
     let mut names: Vec<String> = entries
         .flatten()
@@ -738,7 +738,7 @@ fn prune_backups(store: &Store, db: &Path) -> Result<()> {
     names.sort();
     let since = Utc::now() - chrono::Duration::days(REPAIR_BACKUP_DAYS);
     let pinned =
-        written(store, db)?.into_iter().rev().find(|w| w.repair && !w.undone && w.at > since).map(|w| w.backup);
+        written(vault, db)?.into_iter().rev().find(|w| w.repair && !w.undone && w.at > since).map(|w| w.backup);
     let extra = names.len().saturating_sub(BACKUPS_KEPT);
     for n in &names[..extra] {
         let path = dir.join(n);
@@ -756,7 +756,7 @@ fn prune_backups(store: &Store, db: &Path) -> Result<()> {
 /// file), the edit is dropped; a track of it rekordbox changed since it was planned is held back,
 /// still waiting, and said in `held`.
 pub(crate) fn make_now(
-    store: &Store,
+    vault: &Vault,
     db: &Path,
     key: &str,
     edit: CollectionCueEdit,
@@ -765,17 +765,17 @@ pub(crate) fn make_now(
     let db = &canonical(db);
     // An edit that would wait for rekordbox to quit is refused now if Cloud Library Sync is on:
     // the write would be refused then anyway, and the deck would show it as made meanwhile.
-    let t = target(store, db, key);
+    let t = target(vault, db, key);
     if wait_for(&t).is_some()
         && let Some(why) = mw::sync_on_at(db, key, t.agent_log.as_deref())?
     {
         return Err(loclib_rekordbox_db::Error::Refused(Refusal::CloudSync(why)).into());
     }
-    let id = stage(store, db, key, edit, ctx)?;
-    match write_waiting(store, db, key, Expect::Fresh(&id), ctx) {
+    let id = stage(vault, db, key, edit, ctx)?;
+    match write_waiting(vault, db, key, Expect::Fresh(&id), ctx) {
         Ok(w) => Ok(w),
         Err(e) => {
-            drop_staged(store, db, &id, ctx)?;
+            drop_staged(vault, db, &id, ctx)?;
             Err(e)
         }
     }
@@ -810,12 +810,12 @@ pub struct CollectionUndoReport {
 
 /// Plan taking back the latest edit of the collection at `db` made from here (see the module
 /// docs); a no-op when there's none.
-pub fn undo_plan(store: &Store, db: &Path, key: &str) -> Result<Planned<CollectionUndoPlan>> {
+pub fn undo_plan(vault: &Vault, db: &Path, key: &str) -> Result<Planned<CollectionUndoPlan>> {
     let db = &canonical(db);
-    let last_staged = staged(store, db)?.pop();
+    let last_staged = staged(vault, db)?.pop();
     let target = match &last_staged {
         Some(s) => Some((s.id.clone(), s.edit.describe(), true)),
-        None => written(store, db)?
+        None => written(vault, db)?
             .into_iter()
             .rev()
             .find(|w| !w.undone && w.undoes.is_none())
@@ -840,34 +840,34 @@ impl Operation for CollectionUndoPlan {
     type Request = ();
     type Report = CollectionUndoReport;
 
-    fn apply(planned: &Planned<Self>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<CollectionUndoReport> {
+    fn apply(planned: &Planned<Self>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<CollectionUndoReport> {
         let p = &planned.plan;
-        let store = store_for(store)?;
+        let vault = vault_for(vault)?;
         if p.id.is_empty() {
             return Ok(CollectionUndoReport::default());
         }
         if p.waiting {
-            if drop_staged(&store, &p.db, &p.id, ctx)?.is_none() {
+            if drop_staged(&vault, &p.db, &p.id, ctx)?.is_none() {
                 return Err(Error::stale("rekordbox's collection", "the edit was written meanwhile"));
             }
-            let waiting = staged(&store, &p.db)?.len();
+            let waiting = staged(&vault, &p.db)?.len();
             let write = CollectionWrite { waiting, ..Default::default() };
             return Ok(CollectionUndoReport { dropped: true, write });
         }
-        Ok(CollectionUndoReport { dropped: false, write: undo_written(&store, &p.db, &p.key, &p.id, ctx)? })
+        Ok(CollectionUndoReport { dropped: false, write: undo_written(&vault, &p.db, &p.key, &p.id, ctx)? })
     }
 }
 
 /// Put back what the write `id` replaced, as a new write, on each of its tracks whose rows are
 /// still as it left them (every column); written now or refused, never kept waiting.
-fn undo_written(store: &Store, db: &Path, key: &str, id: &str, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
-    let _lock = lock(store, ctx)?;
-    recover(store, db, key)?;
-    let Some(w) = all_written(store)?.into_iter().find(|w| w.id == id && w.db == db && !w.undone) else {
+fn undo_written(vault: &Vault, db: &Path, key: &str, id: &str, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
+    let _lock = lock(vault, ctx)?;
+    recover(vault, db, key)?;
+    let Some(w) = all_written(vault)?.into_iter().find(|w| w.id == id && w.db == db && !w.undone) else {
         return Err(Error::stale("rekordbox's collection", "the edit was undone meanwhile"));
     };
     ctx.check()?;
-    let target = target(store, db, key);
+    let target = target(vault, db, key);
     if let Some(why) = wait_for(&target) {
         return Err(loclib_rekordbox_db::Error::Refused(why).into());
     }
@@ -908,22 +908,22 @@ fn undo_written(store: &Store, db: &Path, key: &str, id: &str, ctx: &Ctx<'_>) ->
         let mut undo = Written::new(&uuid::Uuid::new_v4().to_string(), db, format!("undo: {}", w.what), before, after);
         undo.undoes = Some(id.to_string());
         let writing = Writing { at: Utc::now(), db: db.to_path_buf(), written: vec![undo], done: Vec::new() };
-        intend(store, &writing)?;
+        intend(vault, &writing)?;
         Ok(writing)
     });
     let made = match made {
         Ok(m) => m,
         Err(e) => {
-            recover(store, db, key)?;
+            recover(vault, db, key)?;
             return Err(e.into());
         }
     };
     let tracks = made.value.written[0].after.len();
-    finish(store, made.value, made.backup.clone().unwrap_or_default(), made.count)?;
+    finish(vault, made.value, made.backup.clone().unwrap_or_default(), made.count)?;
     Ok(CollectionWrite {
         written: 1,
         tracks,
-        waiting: all_staged(store)?.iter().filter(|s| s.db == db).count(),
+        waiting: all_staged(vault)?.iter().filter(|s| s.db == db).count(),
         count: made.backup.is_some().then_some(made.count),
         backup: made.backup,
         warnings,
@@ -995,13 +995,13 @@ impl Operation for CollectionRepairPlan {
 
     /// Written now or not at all: refused while rekordbox or its agent runs, and stale when a
     /// listed track's rows or list changed since the plan.
-    fn apply(planned: &Planned<Self>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
+    fn apply(planned: &Planned<Self>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
         let p = &planned.plan;
         let (db, key) = (p.db.as_path(), p.key.as_str());
-        let store = store_for(store)?;
-        let _lock = lock(&store, ctx)?;
-        recover(&store, db, key)?;
-        let target = target(&store, db, key);
+        let vault = vault_for(vault)?;
+        let _lock = lock(&vault, ctx)?;
+        recover(&vault, db, key)?;
+        let target = target(&vault, db, key);
         if let Some(why) = wait_for(&target) {
             return Err(loclib_rekordbox_db::Error::Refused(why).into());
         }
@@ -1016,13 +1016,13 @@ impl Operation for CollectionRepairPlan {
             let mut repair = Written::new(&uuid::Uuid::new_v4().to_string(), db, what, before, after);
             repair.repair = true;
             let writing = Writing { at: Utc::now(), db: db.to_path_buf(), written: vec![repair], done: Vec::new() };
-            intend(&store, &writing)?;
+            intend(&vault, &writing)?;
             Ok(writing)
         });
         let made = match made {
             Ok(m) => m,
             Err(e) => {
-                recover(&store, db, key)?;
+                recover(&vault, db, key)?;
                 return Err(e.into());
             }
         };
@@ -1030,7 +1030,7 @@ impl Operation for CollectionRepairPlan {
         if CUT.get() == Some(Cut::AfterSwap) {
             return Err(Error::invalid("cut short"));
         }
-        finish(&store, made.value, made.backup.clone().unwrap_or_default(), made.count)?;
+        finish(&vault, made.value, made.backup.clone().unwrap_or_default(), made.count)?;
         Ok(CollectionWrite {
             written: 1,
             tracks: ids.len(),
@@ -1047,10 +1047,10 @@ impl Operation for CollectionRepairPlan {
 
 /// Plan writing what's waiting for the collection at `db` now: every edit it writes, and each
 /// track it would hold back as `master.db` is now.
-pub fn apply_staged_plan(store: &Store, db: &Path, key: &str) -> Result<Planned<CollectionFlushPlan>> {
+pub fn apply_staged_plan(vault: &Vault, db: &Path, key: &str) -> Result<Planned<CollectionFlushPlan>> {
     let db = canonical(db);
     let id = key_id(key);
-    let mut mine: Vec<Staged> = staged(store, &db)?.into_iter().filter(|s| s.key == id).collect();
+    let mut mine: Vec<Staged> = staged(vault, &db)?.into_iter().filter(|s| s.key == id).collect();
     hold_back_now(&db, key, &mut mine)?;
     let edits: Vec<String> = mine.iter().map(|s| s.edit.describe()).collect();
     let held = held_lines(&mine, &db);
@@ -1086,9 +1086,9 @@ impl Operation for CollectionFlushPlan {
     type Request = ();
     type Report = CollectionWrite;
 
-    fn apply(planned: &Planned<Self>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
+    fn apply(planned: &Planned<Self>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<CollectionWrite> {
         let p = &planned.plan;
-        write_waiting(&store_for(store)?, &p.db, &p.key, Expect::These(&p.ids), ctx)
+        write_waiting(&vault_for(vault)?, &p.db, &p.key, Expect::These(&p.ids), ctx)
     }
 }
 

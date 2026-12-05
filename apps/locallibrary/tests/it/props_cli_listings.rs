@@ -1,5 +1,5 @@
 //! Property tests of what the editing commands list: My Tags, cues, a track's details and the
-//! tracks that mix into it, the edits recorded and the backups `undo` can put back, rule-based
+//! tracks that mix into it, the edits recorded and the undo copies `undo` can put back, rule-based
 //! playlists, and tracks whose audio went missing found again. Printed for people, each says
 //! what its `--json` does on the same drive.
 
@@ -332,10 +332,10 @@ fn prop_track_details_and_matches_print_what_their_json_says(tc: TestCase) {
 }
 
 /// Edits made on a drive in any order: `edits list` prints each recorded edit with its changes,
-/// and `undo --list` each drive's backups, the next one marked, as their JSON has them; `edits
+/// and `undo --list` each drive's undo copies, the next one marked, as their JSON has them; `edits
 /// clear` says what it forgets before it does.
 #[hegel::test(test_cases = 5)]
-fn prop_recorded_edits_and_backups_print_what_their_json_says(tc: TestCase) {
+fn prop_recorded_edits_and_undo_copies_print_what_their_json_says(tc: TestCase) {
     let fx = Env::from_template();
     let drive = tc.draw(gs::sampled_from(&["Club", "A"][..]));
     let edits: [&[&str]; 4] = [
@@ -478,12 +478,12 @@ fn prop_smart_playlists_agree_with_a_model(tc: TestCase) {
             let line =
                 out.lines().find(|l| l.starts_with(&format!("{path}  {filter}"))).unwrap_or_else(|| panic!("{out}"));
             assert_eq!(line.contains(&format!("at most {}", limit.unwrap_or(0))), limit.is_some(), "{line:?}");
-            assert_eq!(line.contains("some libraries only"), *only, "{line:?}");
+            assert_eq!(line.contains("some exports only"), *only, "{line:?}");
         }
     }
 
     let drive = tc.draw(gs::sampled_from(&["Club", "A"][..]));
-    // Without a drive, the plans are every library's the store knows (A's here); with no rules
+    // Without a drive, the plans are every library's the vault knows (A's here); with no rules
     // there's nothing to apply.
     let every = fx.run(&["smart", "apply", "--dry-run"]);
     match model.is_empty() {

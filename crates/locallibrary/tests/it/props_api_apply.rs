@@ -15,43 +15,43 @@ use locallibrary::progress::Ctx;
 use locallibrary::query::TrackSelector;
 use locallibrary::{Error, paths};
 
-/// Main, saved in the library Main with a labelled snapshot, then exported to: a pull into a
-/// library the store lacks is refused, naming the ones it has and offering to start it, unless
+/// Main, saved in the export Main with a labelled snapshot, then exported to: a pull into a
+/// library the vault lacks is refused, naming the ones it has and offering to start it, unless
 /// asked to; a blank label, or one already taken, is refused before anything is pulled; else the
 /// new snapshot carries the label, trimmed. Pulled again, there's nothing new: the report names
 /// the snapshot it matches, labels and all.
 #[hegel::test(test_cases = 20)]
-#[hegel::explicit_test_case(library = Some("Radio"), new_library = false, label = None::<&str>)]
-#[hegel::explicit_test_case(library = Some("main"), new_library = false, label = Some("   "))]
-#[hegel::explicit_test_case(library = None::<&str>, new_library = false, label = Some("Friday"))]
-#[hegel::explicit_test_case(library = Some("Main"), new_library = true, label = Some(" after the gig "))]
+#[hegel::explicit_test_case(library = Some("Radio"), new_export = false, label = None::<&str>)]
+#[hegel::explicit_test_case(library = Some("main"), new_export = false, label = Some("   "))]
+#[hegel::explicit_test_case(library = None::<&str>, new_export = false, label = Some("Friday"))]
+#[hegel::explicit_test_case(library = Some("Main"), new_export = true, label = Some(" after the gig "))]
 fn prop_a_pull_is_labelled_unless_its_library_or_label_is_wrong(tc: TestCase) {
     let library = tc.draw(gs::optional(gs::sampled_from(vec!["Main", "main", "Radio"])));
-    let new_library = tc.draw(gs::booleans());
+    let new_export = tc.draw(gs::booleans());
     let label = tc.draw(gs::optional(gs::sampled_from(vec!["", "   ", "Friday", "friday", " after the gig "])));
 
     let dir = tempfile::tempdir().unwrap();
     let ctx = Ctx::silent();
-    let (store, main) = saved_copy(dir.path());
-    let head = store.find_library("Main").unwrap().unwrap().head.unwrap();
-    store.add_label(&head, "Friday").unwrap();
+    let (vault, main) = saved_copy(dir.path());
+    let head = vault.find_export("Main").unwrap().unwrap().head.unwrap();
+    vault.add_label(&head, "Friday").unwrap();
     common::export_new_track(&main, "Artist", "Fresh");
     let req = api::PullRequest {
         drive: path(&main),
-        library: library.map(String::from),
-        new_library,
+        export: library.map(String::from),
+        new_export,
         label: label.map(String::from),
         ..Default::default()
     };
-    let pulled = api::pull(&store, &req, &ctx);
+    let pulled = api::pull(&vault, &req, &ctx);
     let known = library.is_none_or(|l| l.eq_ignore_ascii_case("main"));
     let trimmed = label.map(str::trim);
     match () {
-        _ if !known && !new_library => {
+        _ if !known && !new_export => {
             let e = pulled.unwrap_err();
-            assert_eq!(e.reason(), Some(Reason::UnknownLibrary), "{e}");
-            assert!(e.to_string().contains("Main"), "names the libraries there are: {e}");
-            assert_eq!(e.detail().actions[0].params["new_library"], true);
+            assert_eq!(e.reason(), Some(Reason::UnknownExport), "{e}");
+            assert!(e.to_string().contains("Main"), "names the exports there are: {e}");
+            assert_eq!(e.detail().actions[0].params["new_export"], true);
         }
         _ if trimmed == Some("") => assert!(matches!(pulled, Err(Error::Invalid(_))), "{pulled:?}"),
         _ if trimmed.is_some_and(|l| l.eq_ignore_ascii_case("friday")) => {
@@ -64,7 +64,7 @@ fn prop_a_pull_is_labelled_unless_its_library_or_label_is_wrong(tc: TestCase) {
             let snap = report.snapshot.expect("a new snapshot");
             assert_eq!(snap.labels, trimmed.into_iter().map(String::from).collect::<Vec<_>>());
             let again =
-                api::pull(&store, &api::PullRequest { drive: path(&main), ..Default::default() }, &ctx).unwrap();
+                api::pull(&vault, &api::PullRequest { drive: path(&main), ..Default::default() }, &ctx).unwrap();
             // The snapshot it matches, with its labels.
             assert!(again.up_to_date, "{again:?}");
             let matched = again.snapshot.expect("the snapshot it matches");
@@ -72,7 +72,7 @@ fn prop_a_pull_is_labelled_unless_its_library_or_label_is_wrong(tc: TestCase) {
             return;
         }
     }
-    let after = store.find_library("Main").unwrap().unwrap().head.unwrap();
+    let after = vault.find_export("Main").unwrap().unwrap().head.unwrap();
     assert_eq!(after, head, "nothing pulled");
 }
 
@@ -89,7 +89,7 @@ fn prop_operations_applied_in_one_go_do_what_their_plans_say(tc: TestCase) {
 
     let dir = tempfile::tempdir().unwrap();
     let ctx = Ctx::silent();
-    let (store, main) = saved_copy(dir.path());
+    let (vault, main) = saved_copy(dir.path());
     if sample {
         add_demo_sample(&main);
         let edits = vec![Edit::DeleteTracks { tracks: TrackSelector::paths([SAMPLE.into()]), keep_files: false }];
@@ -98,7 +98,7 @@ fn prop_operations_applied_in_one_go_do_what_their_plans_say(tc: TestCase) {
         assert!(plan.destructive);
         match in_one_go {
             true => drop(api::edit_apply(&req, &ctx).unwrap()),
-            false => drop(plan.apply(Some(&store), &ctx).unwrap()),
+            false => drop(plan.apply(Some(&vault), &ctx).unwrap()),
         }
         assert!(!paths::to_fs(&main, &paths::key(SAMPLE)).exists(), "the sample is gone");
     }
@@ -137,9 +137,9 @@ fn prop_operations_applied_in_one_go_do_what_their_plans_say(tc: TestCase) {
             std::fs::remove_file(f).unwrap();
         }
     }
-    let e = api::settings_import_plan(&store, &none).map(|p| p.noop).unwrap_err();
+    let e = api::settings_import_plan(&vault, &none).map(|p| p.noop).unwrap_err();
     assert!(e.to_string().contains("no settings files found to import"), "{e}");
     std::fs::remove_dir_all(&main).unwrap();
-    let e = api::settings_apply_plan(&store, &api::SettingsApplyRequest::default()).map(|p| p.noop).unwrap_err();
+    let e = api::settings_apply_plan(&vault, &api::SettingsApplyRequest::default()).map(|p| p.noop).unwrap_err();
     assert!(e.to_string().contains("a mounted rekordbox drive"), "{e}");
 }

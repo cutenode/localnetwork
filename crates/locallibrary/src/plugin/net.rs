@@ -249,8 +249,8 @@ impl Plugin {
             if !declared {
                 return Err(invalid(format!("{key:?} isn't one of its secret settings")));
             }
-            let secret = match &live.store {
-                Some(store) => self.secret(store, key).map_err(|e| RpcError::failed("external", e.to_string()))?,
+            let secret = match &live.vault {
+                Some(vault) => self.secret(vault, key).map_err(|e| RpcError::failed("external", e.to_string()))?,
                 None => None,
             };
             let secret = secret.ok_or_else(|| {
@@ -276,7 +276,7 @@ impl Plugin {
     fn user_agent(&self, live: &Live) -> String {
         let agent = format!("locallibrary/{}", env!("CARGO_PKG_VERSION"));
         let contact =
-            self.settings(live.store.as_ref()).get("contact").and_then(Value::as_str).map(str::trim).map(String::from);
+            self.settings(live.vault.as_ref()).get("contact").and_then(Value::as_str).map(str::trim).map(String::from);
         match contact.filter(|c| !c.is_empty()) {
             Some(contact) => format!("{agent} (+{contact})"),
             None => agent,
@@ -346,7 +346,7 @@ impl Plugin {
         let mut again = false;
         loop {
             let (status, headers) = (response.status().as_u16(), response.headers().clone());
-            let Some(store) = live.store.as_ref().filter(|_| !attached.is_empty() && matches!(status, 401 | 403))
+            let Some(vault) = live.vault.as_ref().filter(|_| !attached.is_empty() && matches!(status, 401 | 403))
             else {
                 return Ok((Answer { status, headers, read: Vec::new(), response }, in_query));
             };
@@ -365,17 +365,17 @@ impl Plugin {
             let body = read.map_err(|e| RpcError::failed("external", self.net.scrub(&e)))?;
             if let Some(scopes) = insufficient_scope(status, &said, &body) {
                 let written = Url::parse(&req.url).map_err(|_| invalid("it isn't a web address"))?;
-                return Err(self.scope_refused(&attached[0].0, &scopes, &req.method, &written, store));
+                return Err(self.scope_refused(&attached[0].0, &scopes, &req.method, &written, vault));
             }
             let resend = status == 401 && !again && {
-                let refreshed = attached.iter().map(|(usable, token)| self.refused_token(usable, token, store));
+                let refreshed = attached.iter().map(|(usable, token)| self.refused_token(usable, token, vault));
                 refreshed.collect::<Result<Vec<bool>, _>>()?.contains(&true)
             };
             if !resend {
                 let invalid = status == 401 && said.iter().any(|c| c.param("error") == Some("invalid_token"));
                 if invalid {
                     for (usable, token) in &attached {
-                        self.invalid_token(usable, token, store)?;
+                        self.invalid_token(usable, token, vault)?;
                     }
                 }
                 return Ok((Answer { status, headers, read: body, response }, in_query));
@@ -500,7 +500,7 @@ impl Plugin {
         };
         let (method, url) = asked;
         let usable = self.usable(live, need, access, method.as_str(), url)?;
-        let store = live.store.as_ref().ok_or_else(|| invalid("there's no store"))?;
+        let vault = live.vault.as_ref().ok_or_else(|| invalid("there's no vault"))?;
         let place = &usable.place;
         let fits = match query {
             None => place.header.is_some(),
@@ -509,7 +509,7 @@ impl Plugin {
         if !fits {
             return Err(misplaced(Some(place)));
         }
-        let signed = self.usable_credential(&usable, store)?;
+        let signed = self.usable_credential(&usable, vault)?;
         let filled = signed.filled(place);
         self.net.saw(&filled);
         accounts.push(Filled { usable, signed });

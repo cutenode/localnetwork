@@ -11,10 +11,10 @@
 //!
 //! Safety:
 //! * Only external or removable, physical, writable disks qualify. Disks holding the running
-//!   system, the store or this program are refused, and so are archive and retired drives
+//!   system, the vault or this program are refused, and so are archive and retired drives
 //!   unless writing to them is allowed ([`crate::fleet::check_target`]).
 //! * [`plan`] lists every volume that will be destroyed, the drive and role it was, and whether
-//!   a rekordbox library on it is safe in the store. [`apply`] needs the plan's
+//!   a rekordbox library on it is safe in the vault. [`apply`] needs the plan's
 //!   [`Disk::identity`], so if a different disk now answers to the same name (drives were
 //!   swapped, partitions changed), nothing happens; it looks again just before erasing.
 
@@ -32,7 +32,7 @@ use crate::compare::{self, Relation, Side};
 use crate::device::Device;
 use crate::error::Reason;
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, flags};
 
 pub use loclib_equipment::FsKind;
@@ -64,11 +64,11 @@ fn untested_os() -> Option<&'static str> {
 /// Refused on Linux and Windows while the kill switch
 /// [`flags::keys::PAUSE_EXPERIMENTAL_DISK_COMMANDS`] is on: `what` erases, repairs or relabels a
 /// disk with tools that haven't run on real drives there. Never asked on macOS.
-pub fn not_paused_here(store: Option<&Store>, what: &str) -> Result<()> {
+pub fn not_paused_here(vault: Option<&Vault>, what: &str) -> Result<()> {
     if untested_os().is_none() {
         return Ok(());
     }
-    let Some(root) = crate::api::flags_root(store) else { return Ok(()) };
+    let Some(root) = crate::api::flags_root(vault) else { return Ok(()) };
     flags::unless_paused(&root, flags::keys::PAUSE_EXPERIMENTAL_DISK_COMMANDS, what)
 }
 
@@ -151,15 +151,15 @@ pub struct ErasedVolume {
     pub volume: Volume,
     /// locallibrary's name for the drive, if it was adopted.
     pub drive_name: Option<String>,
-    /// Its role in the store. An archive or retired drive is only erased when writing to one is
+    /// Its role in the vault. An archive or retired drive is only erased when writing to one is
     /// allowed (see [`crate::fleet::check_target`]).
     pub role: Option<crate::fleet::Role>,
-    /// Retired in the store.
+    /// Retired in the vault.
     pub retired: bool,
     /// Tracks in the rekordbox library on it, if any.
     pub tracks: Option<usize>,
-    /// Whether that library's current state is in the store (`None`: no library, or no store).
-    pub in_store: Option<bool>,
+    /// Whether that library's current state is in the vault (`None`: no library, or no vault).
+    pub in_vault: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -197,11 +197,11 @@ impl FormatPlan {
 }
 
 /// Work out what formatting `disk` with `opts` would do. Nothing is changed. `protected` are
-/// paths that must survive: a disk holding one of them (the store, this program) is refused.
+/// paths that must survive: a disk holding one of them (the vault, this program) is refused.
 pub fn plan(
     disk: Disk,
     opts: &FormatOptions,
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     protected: &[PathBuf],
     ctx: &Ctx<'_>,
 ) -> Result<FormatPlan> {
@@ -234,13 +234,13 @@ pub fn plan(
             role: None,
             retired: false,
             tracks: None,
-            in_store: None,
+            in_vault: None,
         };
         if let Some(d) = v.mount.as_deref().and_then(|m| Device::open(m).ok()) {
             if let Some(state) = d.state() {
                 // An archive or retired drive is kept as it is, by a format too.
-                crate::fleet::check_target(store, &d, false)?;
-                if let Some(rec) = store.map(|s| s.drives()).transpose()?.and_then(|mut r| r.shift_remove(&state.id)) {
+                crate::fleet::check_target(vault, &d, false)?;
+                if let Some(rec) = vault.map(|s| s.drives()).transpose()?.and_then(|mut r| r.shift_remove(&state.id)) {
                     (e.role, e.retired) = (rec.role, rec.log.retired.is_some());
                 }
                 e.drive_name = Some(state.name.clone());
@@ -256,16 +256,16 @@ pub fn plan(
                         d.name()
                     ));
                 }
-                e.in_store = store.map(|s| library_in_store(s, &d, ctx)).transpose()?;
+                e.in_vault = vault.map(|s| library_in_vault(s, &d, ctx)).transpose()?;
                 let what = format!(
                     "{} holds a rekordbox library ({} tracks)",
                     d.name(),
                     e.tracks.map_or("unreadable".into(), |n| n.to_string())
                 );
-                match e.in_store {
+                match e.in_vault {
                     Some(true) => {}
                     Some(false) => {
-                        warnings.push(format!("{what} that isn't in the store. Pull it first to keep a copy."))
+                        warnings.push(format!("{what} that isn't in the vault. Pull it first to keep a copy."))
                     }
                     None => warnings.push(format!("{what}. Everything on it will be lost.")),
                 }
@@ -323,17 +323,16 @@ pub fn plan(
     })
 }
 
-/// Whether the drive's current library state is safely in the store.
-fn library_in_store(store: &Store, d: &Device, ctx: &Ctx<'_>) -> Result<bool> {
-    let Some(lib) = d.state().and_then(|s| s.library_id).map(|id| store.library_by_id(id)).transpose()?.flatten()
-    else {
+/// Whether the drive's current export state is safely in the vault.
+fn library_in_vault(vault: &Vault, d: &Device, ctx: &Ctx<'_>) -> Result<bool> {
+    let Some(lib) = d.state().and_then(|s| s.export_id).map(|id| vault.export_by_id(id)).transpose()?.flatten() else {
         return Ok(false);
     };
     let Some(head) = lib.head else { return Ok(false) };
-    let snap = store.load_snapshot(&head)?;
-    let left = Side::from_snapshot(store, &snap, "store")?;
+    let snap = vault.load_snapshot(&head)?;
+    let left = Side::from_snapshot(vault, &snap, "vault")?;
     let right = Side::from_device(d, ctx)?;
-    // Identical, or the store is ahead: nothing on the drive is missing from the store.
+    // Identical, or the vault is ahead: nothing on the drive is missing from the vault.
     Ok(matches!(compare::compare(&left, &right).relation, Relation::Identical | Relation::LeftNewer))
 }
 
@@ -358,14 +357,14 @@ pub fn apply(
     disk: Disk,
     identity: &str,
     opts: &FormatOptions,
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     protected: &[PathBuf],
     ctx: &Ctx<'_>,
 ) -> Result<FormatReport> {
     if disk.identity() != identity {
         return Err(not_the_planned_disk(&disk));
     }
-    let plan = plan(disk, opts, store, protected, ctx)?;
+    let plan = plan(disk, opts, vault, protected, ctx)?;
     // No locallibrary operation may be writing to the drive, and its identity is kept.
     let mut keep = None;
     for v in &plan.disk.volumes {
@@ -379,7 +378,7 @@ pub fn apply(
     if opts.check_capacity {
         refuse_fake(&plan.disk, &probe_capacity(&plan.disk, ctx)?)?;
     }
-    // Once more, just before erasing: planning again (which reads the libraries on it) and the
+    // Once more, just before erasing: planning again (which reads the exports on it) and the
     // capacity test take a while. The test overwrote what was on the disk, so after it only the
     // disk itself is compared.
     let now = loclib_format::by_id(&plan.disk.id)?;
@@ -396,8 +395,8 @@ pub fn apply(
     if let (Some(m), Some(old)) = (&mount, keep) {
         let mut d = Device::open(m)?;
         d.reset_identity(&old)?;
-        if let Some(store) = store {
-            crate::sync::register_drive(store, &d, None)?;
+        if let Some(vault) = vault {
+            crate::sync::register_drive(vault, &d, None)?;
         }
         drive_name = Some(old.name);
     }

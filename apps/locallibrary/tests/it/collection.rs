@@ -101,7 +101,7 @@ fn the_collection_says_what_it_holds() {
 
     let out = collection(&env, &db, &["playlists"]);
     assert!(out.contains("Shows/\n  Friday"), "{out}");
-    assert!(!env.store.exists(), "reading the collection makes no store");
+    assert!(!env.vault.exists(), "reading the collection makes no vault");
 }
 
 #[test]
@@ -139,7 +139,7 @@ fn a_drive_is_compared_with_the_collection() {
     assert!(out.contains("  - playlists (1):\n    Set"), "{out}");
     let loose = line(&out, "only loosely match a track on the drive");
     assert!(loose.starts_with("! 1 collection track(s)") && loose.ends_with("e.g. Demo Track 2"), "{out}");
-    assert!(!env.store.exists(), "comparing makes no store");
+    assert!(!env.vault.exists(), "comparing makes no vault");
 }
 
 #[test]
@@ -159,7 +159,7 @@ fn the_collection_is_exported_to_a_folder_and_pulled() {
     let folder = env.outside("rekordbox-export");
     let dry = collection(&env, &db, &["export", path(&folder), "--dry-run"]);
     assert!(dry.contains("2 track(s), 1 playlist(s)"), "{dry}");
-    assert!(!folder.exists() && !env.store.exists(), "a dry run makes nothing");
+    assert!(!folder.exists() && !env.vault.exists(), "a dry run makes nothing");
     let r = env.run(&["collection", "--db", path(&db), "export", path(&env.outside("gone/rekordbox-export"))]);
     assert!(r.code != 0 && r.err.contains("the folder to export into (is its drive mounted?)"), "{}", r.err);
 
@@ -206,7 +206,7 @@ fn on_collection(env: &Env, db: &Path, args: &[&str]) -> (bool, String, String) 
     (out.status.success(), text(out.stdout), text(out.stderr))
 }
 
-/// One cue edit of the collection waiting in the store: hot cue C on [`writable`]'s first track.
+/// One cue edit of the collection waiting in the vault: hot cue C on [`writable`]'s first track.
 fn staged(db: &Path) -> serde_json::Value {
     let set = json!({ "hot_cue": "C", "at": { "ms": 3000 } });
     let rows = &loclib_rekordbox_db::masterdb::write::cue_rows_at(
@@ -225,7 +225,7 @@ fn staged(db: &Path) -> serde_json::Value {
 }
 
 #[test]
-fn repair_shows_the_lists_it_would_rewrite_and_writes_only_over_a_backup() {
+fn repair_shows_the_lists_it_would_rewrite_and_writes_only_over_an_undo_copy() {
     let env = Env::new();
     let db = writable_db(&env);
     let before = std::fs::read(&db).unwrap();
@@ -249,7 +249,7 @@ fn repair_shows_the_lists_it_would_rewrite_and_writes_only_over_a_backup() {
 }
 
 #[test]
-fn apply_and_undo_take_the_edits_waiting_in_the_store() {
+fn apply_and_undo_take_the_edits_waiting_in_the_vault() {
     let env = Env::new();
     let db = writable_db(&env);
     let before = std::fs::read(&db).unwrap();
@@ -258,7 +258,7 @@ fn apply_and_undo_take_the_edits_waiting_in_the_store() {
     let (ok, out, err) = on_collection(&env, &db, &["collection", "undo"]);
     assert!(ok && out.contains("nothing to undo in rekordbox's collection"), "{out}{err}");
 
-    let folder = env.store.join("collection");
+    let folder = env.vault.join("collection");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("staged.json"), staged(&db).to_string()).unwrap();
     let (ok, out, err) = on_collection(&env, &db, &["collection", "apply", "--dry-run"]);
@@ -280,7 +280,7 @@ fn apply_and_undo_take_the_edits_waiting_in_the_store() {
     // A write made earlier whose rows aren't remembered has nothing to put back: nothing's written.
     let written = json!([{
         "id": "w1", "at": "2026-11-26T12:00:00Z", "db": locallibrary::collection_write::canonical(&db), "what": "set hot cue C on 1 track(s)",
-        "backup": env.outside("backup.db"), "count": [1, 2], "before": [], "after": []
+        "undo_copy": env.outside("undo copy.db"), "count": [1, 2], "before": [], "after": []
     }]);
     std::fs::write(folder.join("written.json"), written.to_string()).unwrap();
     let (ok, out, err) = on_collection(&env, &db, &["--yes", "collection", "undo"]);
@@ -301,7 +301,7 @@ fn a_cue_edit_of_the_collection_is_planned_on_master_db() {
     assert_eq!(std::fs::read(&db).unwrap(), before);
 
     // With an edit waiting, the plan says it's written along.
-    let folder = env.store.join("collection");
+    let folder = env.vault.join("collection");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("staged.json"), staged(&db).to_string()).unwrap();
     let edit = ["cues", "set", "collection", "--track", "84935471", "--hot", "D", "--at", "5"];
@@ -316,7 +316,7 @@ fn staged_lists_what_waits_and_drop_takes_one_away() {
     let (ok, out, err) = on_collection(&env, &db, &["collection", "staged"]);
     assert!(ok && out.contains("no edits of rekordbox's collection are waiting"), "{out}{err}");
 
-    let folder = env.store.join("collection");
+    let folder = env.vault.join("collection");
     std::fs::create_dir_all(&folder).unwrap();
     let mut edits = staged(&db);
     let mut held = edits[0].clone();

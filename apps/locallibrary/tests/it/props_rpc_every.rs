@@ -1,6 +1,6 @@
 //! Every method the sidecar has, called in every run rather than now and then: with parameters
 //! drawn from its schema, an apply with plan ids that name no plan, and all of them again with a
-//! file where the store should be. Each answers once, in the shape the contract gives it, or
+//! file where the vault should be. Each answers once, in the shape the contract gives it, or
 //! with a stable error.
 
 use hegel::TestCase;
@@ -89,13 +89,13 @@ fn prop_every_method_answers_as_the_contract_says(tc: TestCase) {
     }
 }
 
-/// With a file where the store should be, every method still answers as the contract says (those
-/// that need the store with an error), and none replaces the file or writes into it.
+/// With a file where the vault should be, every method still answers as the contract says (those
+/// that need the vault with an error), and none replaces the file or writes into it.
 #[hegel::test(test_cases = 2)]
-fn prop_a_file_in_place_of_the_store_is_left_alone(tc: TestCase) {
+fn prop_a_file_in_place_of_the_vault_is_left_alone(tc: TestCase) {
     let fx = Env::from_template();
-    std::fs::remove_dir_all(&fx.store).unwrap();
-    std::fs::write(&fx.store, "not a store").unwrap();
+    std::fs::remove_dir_all(&fx.vault).unwrap();
+    std::fs::write(&fx.vault, "not a vault").unwrap();
     let requests: Vec<(&Value, Value)> = callable()
         .into_iter()
         .map(|m| {
@@ -104,13 +104,13 @@ fn prop_a_file_in_place_of_the_store_is_left_alone(tc: TestCase) {
         })
         .collect();
     answered(&fx, &requests);
-    assert_eq!(std::fs::read(&fx.store).unwrap(), b"not a store");
+    assert_eq!(std::fs::read(&fx.vault).unwrap(), b"not a vault");
 }
 
-/// The store's own files, each read whole whenever it's needed.
-const STORE_FILES: [&str; 9] = [
-    "store.json",
-    "libraries.json",
+/// The vault's own files, each read whole whenever it's needed.
+const VAULT_FILES: [&str; 9] = [
+    "vault.json",
+    "exports.json",
     "drives.json",
     "settings.json",
     "labels.json",
@@ -120,15 +120,15 @@ const STORE_FILES: [&str; 9] = [
     "copy.json",
 ];
 
-/// With some of the store's files unreadable (not JSON), every method still answers as the
+/// With some of the vault's files unreadable (not JSON), every method still answers as the
 /// contract says, those that need one of them with an error, and none writes over one: what
 /// was in it is never lost to a method that couldn't read it.
 #[hegel::test(test_cases = 4)]
-fn prop_unreadable_store_files_are_never_written_over(tc: TestCase) {
+fn prop_unreadable_vault_files_are_never_written_over(tc: TestCase) {
     let fx = Env::from_template();
-    let broken: Vec<&str> = tc.draw(hegel::generators::subsequences(STORE_FILES.to_vec()).min_size(1));
+    let broken: Vec<&str> = tc.draw(hegel::generators::subsequences(VAULT_FILES.to_vec()).min_size(1));
     for name in &broken {
-        std::fs::write(fx.store.join(name), "{ not json").unwrap();
+        std::fs::write(fx.vault.join(name), "{ not json").unwrap();
     }
     let requests: Vec<(&Value, Value)> = callable()
         .into_iter()
@@ -139,6 +139,6 @@ fn prop_unreadable_store_files_are_never_written_over(tc: TestCase) {
         .collect();
     answered(&fx, &requests);
     for name in &broken {
-        assert_eq!(std::fs::read(fx.store.join(name)).unwrap(), b"{ not json", "{name} was written over");
+        assert_eq!(std::fs::read(fx.vault.join(name)).unwrap(), b"{ not json", "{name} was written over");
     }
 }
