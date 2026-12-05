@@ -5,9 +5,9 @@
 	const { Story } = defineMeta({ title: 'Foundations' });
 
 	const surfaces = [
-		['canvas', 'bg-canvas', 'The page'],
+		['bg', 'bg-bg', 'The page'],
 		['sunken', 'bg-sunken', 'Every other section'],
-		['surface', 'bg-surface', 'Cards and panels'],
+		['card', 'bg-card', 'Cards and panels'],
 		['raised', 'bg-raised', 'Secondary buttons, pills'],
 		['well', 'bg-well', 'Inputs, insets, the grid'],
 		['line', 'bg-line', 'Borders'],
@@ -17,9 +17,9 @@
 	const inks = [
 		['fg', 'text-fg', 'Headings and body'],
 		['fg-soft', 'text-fg-soft', 'Secondary body'],
-		['fg-muted', 'text-fg-muted', 'Ledes and descriptions'],
+		['muted', 'text-muted', 'Ledes and descriptions'],
 		['fg-subtle', 'text-fg-subtle', 'Labels and metadata'],
-		['link', 'text-link', 'Links and focus']
+		['accent', 'text-accent', 'Links, focus and primary actions']
 	] as const;
 
 	const data = [
@@ -34,11 +34,11 @@
 		['display', 'text-display', 'Hero, once a page'],
 		['title', 'text-title', 'Section titles'],
 		['heading', 'text-heading', 'Card and panel titles'],
-		['intro', 'text-intro text-fg-muted', 'Hero lede'],
-		['lede', 'text-lede text-fg-muted', 'Section lede'],
+		['intro', 'text-intro text-muted', 'Hero lede'],
+		['lede', 'text-lede text-muted', 'Section lede'],
 		['emphasis', 'text-emphasis', 'Names in lists'],
 		['body', 'text-body', 'Running text'],
-		['small', 'text-small text-fg-muted', 'Descriptions under a name'],
+		['small', 'text-small text-muted', 'Descriptions under a name'],
 		['label', 'text-label', 'Chips, controls, captions'],
 		['caption', 'font-mono text-caption text-fg-subtle', 'Mono: numbers, record names'],
 		['micro', 'font-mono text-micro text-fg-subtle', 'Badges and monograms only']
@@ -55,7 +55,7 @@
 			<h2 id="f-surfaces" class="text-heading">Surfaces</h2>
 			<ul class="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">
 				{#each surfaces as [name, swatch, use] (name)}
-					<li class="flex flex-col gap-2"><span class="h-16 rounded-lg border border-line-strong {swatch}"></span><span class="font-mono text-caption">{name}</span><span class="text-label text-fg-muted">{use}</span></li>
+					<li class="flex flex-col gap-2"><span class="h-16 rounded-lg border border-line-strong {swatch}"></span><span class="font-mono text-caption">{name}</span><span class="text-label text-muted">{use}</span></li>
 				{/each}
 			</ul>
 		</section>
@@ -63,13 +63,13 @@
 			<h2 id="f-ink" class="text-heading">Ink</h2>
 			<ul class="flex flex-col gap-2">
 				{#each inks as [name, ink, use] (name)}
-					<li class="flex flex-wrap items-baseline gap-x-4"><span class="w-32 text-emphasis {ink}">Neon Tide</span><span class="font-mono text-caption">{name}</span><span class="text-label text-fg-muted">{use}</span></li>
+					<li class="flex flex-wrap items-baseline gap-x-4"><span class="w-32 text-emphasis {ink}">Neon Tide</span><span class="font-mono text-caption">{name}</span><span class="text-label text-muted">{use}</span></li>
 				{/each}
 			</ul>
 		</section>
 		<section aria-labelledby="f-data" class="flex flex-col gap-3">
 			<h2 id="f-data" class="text-heading">DJ data</h2>
-			<p class="max-w-160 text-fg-muted">The only colour in the system. Generated from packages/tokens/colors.json, so the site, the player and the HTML report agree.</p>
+			<p class="max-w-160 text-muted">The only colour in the system. Generated from packages/tokens/colors.json, so the site, the player and the HTML report agree.</p>
 			{#each data as [name, ...swatches] (name)}
 				<div class="flex flex-wrap items-center gap-3">
 					<span class="w-36 text-label">{name}</span>
@@ -93,10 +93,10 @@
 	<div class="flex flex-col gap-6">
 		<ul class="flex flex-wrap gap-4">
 			{#each radii as radius (radius)}
-				<li class="flex flex-col items-center gap-2"><span class="size-20 border border-line-strong bg-surface {radiusClass[radius]}"></span><span class="font-mono text-caption">{radius}</span></li>
+				<li class="flex flex-col items-center gap-2"><span class="size-20 border border-line-strong bg-card {radiusClass[radius]}"></span><span class="font-mono text-caption">{radius}</span></li>
 			{/each}
 		</ul>
 		<div class="h-40 max-w-page rounded-xl border border-line bg-grid"></div>
-		<p class="text-label text-fg-muted">bg-grid, the 64px grid behind the hero and the closing call.</p>
+		<p class="text-label text-muted">bg-grid, the 64px grid behind the hero and the closing call.</p>
 	</div>
 </Story>

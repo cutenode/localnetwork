@@ -27,7 +27,7 @@
 		</div>
 		{#if data.epk && !data.legacyMaker}
 			<div class="flex flex-wrap gap-2">
-				<a class="btn-secondary btn-sm" href="{base}/access"><KeyRound class="size-4" />Access{#if data.waiting}<span class="pill bg-link-wash text-link">{data.waiting}</span>{/if}</a>
+				<a class="btn-secondary btn-sm" href="{base}/access"><KeyRound class="size-4" />Access{#if data.waiting}<span class="pill bg-acc-soft text-accent">{data.waiting}</span>{/if}</a>
 				<a class="btn-secondary btn-sm" href={pressKitPath(data.project.slug, data.epk.rkey)}><ExternalLink class="size-4" />View</a>
 			</div>
 		{/if}

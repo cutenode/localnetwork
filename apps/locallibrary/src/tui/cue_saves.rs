@@ -49,6 +49,7 @@ impl App {
             drive: save.root.display().to_string(),
             tracks: TrackSelector::paths([save.file.clone()]),
             edit: save.op.clone(),
+            collection: None,
         };
         let root = save.root.clone();
         self.cue_saving = Some(save);

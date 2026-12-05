@@ -1,7 +1,7 @@
 <script module lang="ts">
 	/**
-	 * Section colours, all borrowed from DJ data so the page has no brand accent of its own:
-	 * waveform bands, a phrase and a track colour. Each reads at 4.5:1 or better on canvas.
+	 * Section colours, all borrowed from DJ data rather than the site's accent: waveform bands, a
+	 * phrase and a track colour. Each reads at 4.5:1 or better on bg in Dark; LOC-691 tracks Light.
 	 */
 	export const tones = {
 		low: 'text-band-low',
@@ -9,7 +9,7 @@
 		high: 'text-band-high',
 		chorus: 'text-phrase-chorus',
 		aqua: 'text-track-aqua',
-		link: 'text-link',
+		link: 'text-accent',
 		muted: 'text-fg-subtle'
 	} as const;
 

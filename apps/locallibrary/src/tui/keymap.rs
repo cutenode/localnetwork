@@ -390,6 +390,8 @@ pub enum Act {
     CrateClear,
     /// Take back the last change made to the drive.
     Undo,
+    /// Write the cue edits waiting for rekordbox's collection, after showing them.
+    WriteCollection,
     // Drives (the open drive in the library, the selected one in the Drives view)
     DriveActions,
     Pull,
@@ -699,6 +701,7 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Library, &[], "", A::OpenFolder, "open a folder holding an export", "open a folder holding a rekordbox export, by its path", G::Browsing).label("open…").words("open an export, load a folder"),
     key(S::Global, &[], "", A::BrowseMenu, "browse the drive", "back to the sidebar's menu: all tracks, the playlists, and the drive by artist, album, genre, key and the rest (esc in the sidebar goes back a step; clicking its title goes back here)", G::Browsing).words("browse, menu, categories, artist, album, genre, playlists, back"),
     key(S::Library, &[], "", A::ResetPlayed, "forget what's been played", "bring back the tracks dimmed as played since starting", G::Browsing).words("unplayed, forget played"),
+    key(S::Library, &[], "", A::WriteCollection, "write the cue edits waiting for rekordbox's collection", "write the cue edits waiting for rekordbox's collection, once rekordbox and its agent have quit, after showing every one", G::Changing).words("write to rekordbox, apply the waiting cue edits"),
     key(S::Library, &[], "", A::Sort, "sort by the next column", "sort by the next column / the other way (or click a header)", G::Browsing).label("sort").words("sort by, order"),
     key(S::Library, &[], "", A::SortReverse, "sort the other way", "", G::Browsing).words("reverse sort, descending"),
     key(S::Library, &[], "", A::Ratings, "show or hide the rating column", "show / hide the rating column", G::Browsing),

@@ -6,6 +6,12 @@ name: Mix report
 # ci.yml calls it when either side changes.
 on:
   workflow_call:
+    inputs:
+      passes:
+        description: ci.yml's pass keys (tools/queue/passes.ts), for a pull request's run to save its pass under.
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -44,3 +50,9 @@ jobs:
       - name: The reader accepts it
         working-directory: apps/web
         run: pnpm exec vitest run --project server src/lib/mix
+      # Last, so only a pass is saved: the pull request's next run on the same inputs skips this job.
+      - if: inputs.passes != ''
+        uses: ./.github/actions/passed
+        with:
+          passes: ${{ inputs.passes }}
+          name: mix_report

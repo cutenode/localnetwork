@@ -13,6 +13,10 @@ on:
         description: Whether to run the policies, ast-grep and the root's own checks (ci.yml's repo_checks paths).
         type: boolean
         required: true
+      knip:
+        description: Whether to run knip, on the policies' paths, unless an earlier run of the pull request passed it on the same inputs.
+        type: boolean
+        required: true
       lexicons:
         description: Whether the lexicons changed, so goat checks them.
         type: boolean
@@ -33,6 +37,11 @@ on:
         description: Whether to check a pull request's commit messages.
         type: boolean
         required: true
+      passes:
+        description: ci.yml's pass keys (tools/queue/passes.ts), for a pull request's run to save its leaf jobs' passes under.
+        type: string
+        required: false
+        default: ''
   schedule:
     - cron: "11 5 * * 1"
   workflow_dispatch:
@@ -109,7 +118,7 @@ jobs:
   # starts no app's CI, gets checked too. A job of its own so the policies don't wait on installing
   # every app, whose configs knip loads.
   knip:
-    if: github.event_name == 'workflow_dispatch' || inputs.policy
+    if: github.event_name == 'workflow_dispatch' || inputs.knip
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -123,6 +132,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm knip
+      # Last, so only a pass is saved: the pull request's next run on the same inputs skips this job.
+      - if: inputs.passes != ''
+        uses: ./.github/actions/passed
+        with:
+          passes: ${{ inputs.passes }}
+          name: repo_checks_knip
 
   # Weekly too: `breaking` compares with the published lexicons, which change outside the repo.
   # Scheduled and manual runs have no inputs. (An empty input compares equal to false, so
@@ -203,6 +218,12 @@ jobs:
           node-version-file: .node-version
       - run: npm ci
       - run: npm run typecheck
+      # Last, so only a pass is saved: the pull request's next run on the same inputs skips this job.
+      - if: inputs.passes != ''
+        uses: ./.github/actions/passed
+        with:
+          passes: ${{ inputs.passes }}
+          name: repo_checks_bombadil
 
   # Spelling (typos, with the repository's words in _typos.toml) over every file, and the links in
   # the Markdown, offline: relative paths and their #anchors. The links to other sites are checked

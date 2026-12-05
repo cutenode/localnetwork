@@ -97,6 +97,7 @@ ci_only_steps := {
 	"commits": "lefthook's commit-msg hook runs commitlint on each commit",
 	"./.github/actions/patch-coverage": "it covers the lines a pull request changes, so it runs on pull requests only",
 	"node tools/crates-io/cli.ts check": "it asks crates.io who owns each crate's name, so it needs the network",
+	"./.github/actions/passed": "it saves a pull request's pass for its next run, as verify keeps its own in verify/passed",
 }
 
 # How a laptop spells a step CI spells another way: the verify scripts, and the commands

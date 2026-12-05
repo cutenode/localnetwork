@@ -36,6 +36,8 @@ pub(crate) const FIND_TOLERANCE_MS: u32 = 100;
 
 pub mod auto;
 pub use auto::{AutoCues, CueStyle};
+pub mod collection;
+pub use collection::{CollectionCueEdit, CollectionTrack};
 
 /// A hot cue slot, A-H (written as its letter).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
@@ -278,6 +280,13 @@ pub struct CuePlan {
     /// The edit as the journal records it.
     #[serde(skip)]
     pub(crate) recorded: Option<crate::edit::Edit>,
+    /// The edit, when it's of rekordbox's collection rather than a drive (`root` is its
+    /// `master.db`): what's written, or kept until it can be (see [`crate::collection_write`]).
+    #[serde(skip)]
+    pub collection: Option<CollectionCueEdit>,
+    /// The collection's SQLCipher key.
+    #[serde(skip)]
+    pub(crate) collection_key: String,
 }
 
 impl CuePlan {
@@ -318,6 +327,9 @@ struct PlusState {
 #[derive(Debug, Clone, Default, Serialize, JsonSchema)]
 pub struct CueReport {
     pub tracks_changed: usize,
+    /// For an edit of rekordbox's collection: whether it was written or is waiting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<crate::collection_write::CollectionWrite>,
     pub files_written: Vec<String>,
     pub onelibrary: Option<CueRowChanges>,
     pub backup: Option<String>,
@@ -754,6 +766,54 @@ pub(crate) fn auto_placed(
     Ok(edited(t, &loaded, &CueEdit::Auto(a), None)?.into_iter().map(|d| d.cue).collect())
 }
 
+/// The beat grid's first downbeat, by index: where its bars count from.
+fn first_downbeat(beats: &[Beat]) -> usize {
+    beats.iter().position(|b| b.beat_number == 1).unwrap_or(0)
+}
+
+/// How long beat `i` of `beats` lasts, in ms: to the next beat, or at its tempo for the last.
+fn beat_length(beats: &[Beat], i: usize) -> f64 {
+    match beats.get(i + 1) {
+        Some(next) => f64::from(next.time_ms) - f64::from(beats[i].time_ms),
+        None => 60_000.0 / beats[i].bpm.max(1.0),
+    }
+}
+
+/// Where `ms` falls on `beats` (not empty), counted in beats from its first downbeat: a whole
+/// beat and how far into it. Before the first beat, at the first beat's length.
+fn beat_at(beats: &[Beat], ms: u32) -> f64 {
+    let i = beats.partition_point(|b| b.time_ms <= ms).saturating_sub(1);
+    let into = (f64::from(ms) - f64::from(beats[i].time_ms)) / beat_length(beats, i);
+    i as f64 - first_downbeat(beats) as f64 + into
+}
+
+/// Where `beat` (as [`beat_at`] counts) falls on `beats` (not empty), in ms; past either end, at
+/// the end beat's length.
+fn ms_at(beats: &[Beat], beat: f64) -> i64 {
+    let at = beat + first_downbeat(beats) as f64;
+    let i = (at.floor().max(0.0) as usize).min(beats.len() - 1);
+    (f64::from(beats[i].time_ms) + (at - i as f64) * beat_length(beats, i)).round() as i64
+}
+
+/// What a copy onto `t` from `source` should say: that it went by time, the beat grid missing on
+/// one of them, or that the two tempos differ.
+fn copy_note(t: &Track, target: &Loaded, source: &Loaded) -> Option<String> {
+    match (target.beats.first(), source.beats.first()) {
+        (None, _) | (_, None) => Some(format!(
+            "{}: cues copied by time, not by beat: {} has no beat grid",
+            t.display_name(),
+            if target.beats.is_empty() { "it" } else { "the track copied from" }
+        )),
+        (Some(a), Some(b)) if (a.bpm - b.bpm).abs() > 1.0 => Some(format!(
+            "{}: cues copied by beat from a track at another tempo ({:.1} BPM, here {:.1})",
+            t.display_name(),
+            b.bpm,
+            a.bpm
+        )),
+        _ => None,
+    }
+}
+
 /// The cues a track has after `edit`.
 fn edited(t: &Track, loaded: &Loaded, edit: &CueEdit, source: Option<&Loaded>) -> Result<Vec<Draft>> {
     let mut drafts: Vec<Draft> =
@@ -809,8 +869,15 @@ fn edited(t: &Track, loaded: &Loaded, edit: &CueEdit, source: Option<&Loaded>) -
                 CueEdit::Carry { shift_ms, .. } => i64::from(*shift_ms),
                 _ => 0,
             };
+            // A copy lands on the same beats of the target's own grid (another file of the same
+            // recording often starts elsewhere); by time when either has no grid.
+            let by_beat = matches!(edit, CueEdit::Copy { .. }) && !loaded.beats.is_empty() && !source.beats.is_empty();
             let moved = |ms: u32| {
-                u32::try_from(i64::from(ms) + shift)
+                let ms = match by_beat {
+                    true => ms_at(&loaded.beats, beat_at(&source.beats, ms)),
+                    false => i64::from(ms) + shift,
+                };
+                u32::try_from(ms)
                     .map_err(|_| Error::invalid(format!("a cue would move before the start of {}", t.display_name())))
             };
             let mut used = vec![false; loaded.cues.len()];
@@ -1008,6 +1075,11 @@ pub fn plan(device: &Device, track_ids: &[u32], edit: &CueEdit, ctx: &Ctx<'_>) -
             continue;
         }
         let drafts = edited(t, &loaded, edit, source.as_ref().map(|(_, l, _)| l))?;
+        if let (CueEdit::Copy { .. }, Some((_, from, _))) = (edit, &source)
+            && let Some(note) = copy_note(t, &loaded, from)
+        {
+            warnings.push(note);
+        }
         let after: Vec<CuePoint> = drafts.iter().map(|d| d.cue.clone()).collect();
         if same_cues(&loaded.cues, &after, true) {
             continue;
@@ -1120,6 +1192,8 @@ pub fn plan(device: &Device, track_ids: &[u32], edit: &CueEdit, ctx: &Ctx<'_>) -
         fits,
         warnings,
         recorded: Some(recorded),
+        collection: None,
+        collection_key: String::new(),
     })
 }
 

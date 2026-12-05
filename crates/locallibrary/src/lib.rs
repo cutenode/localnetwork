@@ -69,6 +69,7 @@ pub mod catalog;
 pub mod check;
 pub mod collection_analysis;
 pub mod collection_export;
+pub mod collection_write;
 pub mod command_line;
 mod commit;
 pub mod compare;

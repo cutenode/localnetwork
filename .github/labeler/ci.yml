@@ -1,3 +1,7 @@
+# Area: The GitHub Actions workflows and shared actions, and the config around them: actionlint,
+# zizmor, CodeQL, the build setup and the repository ruleset behind the required checks and the
+# merge queue. For contributors changing what runs on a pull request, in the merge queue or on a
+# schedule ([CONTRIBUTING](.github/CONTRIBUTING.md#what-ci-runs), [workflows](.github/workflows)).
 "ci":
   - changed-files:
       - any-glob-to-any-file:

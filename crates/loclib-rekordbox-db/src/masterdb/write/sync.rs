@@ -87,6 +87,14 @@ pub fn sync_on(conn: &Connection, agent_log: Option<&Path>, master: &Path) -> Re
     })
 }
 
+/// [`sync_on`] for the `master.db` at `path` (under `key`), read from a decrypted copy in a
+/// private scratch folder removed afterwards: for saying writes are off before one is tried.
+pub fn sync_on_at(path: &Path, key: &str, agent_log: Option<&Path>) -> Result<Option<String>> {
+    let dir = crate::scratch::folder()?;
+    let (db, _) = super::super::open_copy(path, key, &dir, false)?;
+    sync_on(&db.conn, agent_log, path)
+}
+
 fn has_table(conn: &Connection, name: &str) -> rusqlite::Result<bool> {
     conn.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1")?.exists([name])
 }

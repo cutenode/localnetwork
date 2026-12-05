@@ -1,3 +1,8 @@
+# Area: Anything in locallibrary, the app that looks after a rekordbox library and the USB drives
+# that carry it: its command line and player, the core crate and the loclib crates, the built-in
+# plugins, fuzzing and performance budgets. For DJs who export from rekordbox to drives for CDJs
+# and XDJs, and for contributors to its Rust code ([README](apps/locallibrary/README.md),
+# [CONTRIBUTING](apps/locallibrary/CONTRIBUTING.md)).
 "locallibrary":
   - changed-files:
       - any-glob-to-any-file:

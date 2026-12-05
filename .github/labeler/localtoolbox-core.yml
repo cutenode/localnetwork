@@ -1,3 +1,9 @@
+# Area: What localtoolbox's tools share: the popup and its tool menu, the session queue, the
+# Settings sheet, saving everything to one JSON file and back, and the code and tests no single
+# tool owns, plus the docs, build scripts and icons. For DJs using any of its tools and
+# contributors changing what they share ([README](apps/localtoolbox/README.md),
+# [saving.md](apps/localtoolbox/docs/saving.md)).
+#
 # The extension's code and tests no tool or the content script claims, and the files below.
 "localtoolbox: core":
   - changed-files:

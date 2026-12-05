@@ -57,19 +57,19 @@
 	<!-- The save says so beside the heading, so nothing below moves when it does. -->
 	<div class="flex items-baseline justify-between gap-4">
 		<h2 id="{id}-heading" class="text-emphasis">What goes where</h2>
-		<p class="text-small text-fg-muted" role="status">{saved}</p>
+		<p class="text-small text-muted" role="status">{saved}</p>
 	</div>
 	<div class="card overflow-hidden p-0">
 		<table class="w-full border-collapse text-left">
 			<caption class="sr-only">Which inbox sections go by email or Bluesky DM</caption>
 			<thead>
 				<tr class="border-b border-line">
-					<th scope="col" class="px-4 py-3 text-label font-medium text-fg-muted sm:px-5"><span class="sr-only">Inbox section</span></th>
+					<th scope="col" class="px-4 py-3 text-label font-medium text-muted sm:px-5"><span class="sr-only">Inbox section</span></th>
 					{#each channels as { channel, view } (channel)}
 						<th scope="col" class="w-20 px-2 py-3 text-center text-label font-medium text-fg sm:w-28">
 							<span class="flex flex-col items-center gap-0.5">
 								{NAMES[channel]}
-								<span class="flex items-center gap-1 text-caption font-normal text-fg-muted">
+								<span class="flex items-center gap-1 text-caption font-normal text-muted">
 									<span class={['size-1.5 rounded-full', !view ? 'bg-line-strong' : view.status === 'active' ? 'bg-good' : 'bg-warning']} aria-hidden="true"></span>
 									{view ? STATUS[view.status] : 'Off'}
 								</span>
@@ -82,7 +82,7 @@
 				{#each topics as topic (topic)}
 					<tr>
 						<th scope="row" class="px-4 py-3 font-normal sm:px-5">
-							<span class="flex flex-col"><span class="text-small font-medium text-fg">{TOPICS[topic].label}</span><span class="text-caption text-fg-muted">{TOPICS[topic].hint}</span></span>
+							<span class="flex flex-col"><span class="text-small font-medium text-fg">{TOPICS[topic].label}</span><span class="text-caption text-muted">{TOPICS[topic].hint}</span></span>
 						</th>
 						{#each channels as { channel, view } (channel)}
 							<td class="px-2 py-3 text-center">

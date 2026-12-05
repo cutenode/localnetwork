@@ -1,3 +1,8 @@
+# Area: The localtoolbox Chrome extension for DJs who dig on SoundCloud, not yet in the Chrome Web
+# Store. Its tools list tracks and where each one downloads, get files from download gates, turn a
+# playlist into text and keep a list of artists. For DJs using it on SoundCloud and the
+# contributors who build it ([overview](apps/localtoolbox/docs/overview.md),
+# [README](apps/localtoolbox/README.md)).
 "localtoolbox":
   - changed-files:
       - any-glob-to-any-file:

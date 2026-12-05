@@ -12,8 +12,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 
-// GitHub's anchor for a heading: lower-cased, punctuation dropped, spaces to dashes.
-const anchor = (heading: string) =>
+/** GitHub's anchor for a heading: lower-cased, punctuation dropped, spaces to dashes. */
+export const anchor = (heading: string) =>
 	heading
 		.toLowerCase()
 		.replace(/[^\w\s-]/g, '')

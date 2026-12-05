@@ -1,3 +1,8 @@
+# Area: The SoundCloud playlist to text tool in localtoolbox. It turns a playlist, Likes page,
+# track page or the session queue into plain text, CSV, TSV or JSON to copy or download, and only
+# reads the page. For DJs writing tracklists or sharing what they found
+# ([playlist-to-text.md](apps/localtoolbox/docs/playlist-to-text.md),
+# [soundcloud-playlist-to-text](apps/localtoolbox/src/tools/soundcloud-playlist-to-text)).
 "localtoolbox: playlist to text":
   - changed-files:
       - any-glob-to-any-file:

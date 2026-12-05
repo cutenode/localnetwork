@@ -133,7 +133,7 @@
 										<Avatar src={project.avatarUrl} name={project.profile.name} />
 										<div class="min-w-0 flex-1">
 											<a class="text-emphasis text-fg no-underline hover:underline" href="/projects/{project.slug}">{project.profile.name}</a>
-											<p class="text-label text-fg-muted">{[kindLabel(project.profile.kind), placeLabel(project.profile), feeSummary(project.profile)].filter(Boolean).join(' · ')}</p>
+											<p class="text-label text-muted">{[kindLabel(project.profile.kind), placeLabel(project.profile), feeSummary(project.profile)].filter(Boolean).join(' · ')}</p>
 										</div>
 									</div>
 									<ul class="flex flex-wrap gap-x-4 gap-y-1 text-small text-fg-soft">

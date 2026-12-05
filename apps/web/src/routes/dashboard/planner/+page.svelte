@@ -43,8 +43,8 @@
 						<Card as="article" padding="none" class="flex flex-col">
 							<div class="flex items-start justify-between gap-3 p-5">
 								<div class="flex min-w-0 flex-col gap-1">
-									<a class="text-heading text-fg no-underline hover:text-link" href="/dashboard/planner/shows/{show.rkey}">{show.details.title}</a>
-									<p class="text-small text-fg-muted">{show.details.date ? formatShowDate(show.details.date) : 'No date yet'}{show.details.venue ? ` · ${show.details.venue}` : ''}</p>
+									<a class="text-heading text-fg no-underline hover:text-accent" href="/dashboard/planner/shows/{show.rkey}">{show.details.title}</a>
+									<p class="text-small text-muted">{show.details.date ? formatShowDate(show.details.date) : 'No date yet'}{show.details.venue ? ` · ${show.details.venue}` : ''}</p>
 								</div>
 								<form method="POST" action="?/deleteShow" use:enhance={({ cancel }) => { if (!confirm('Delete this show?')) cancel(); }}>
 									<input type="hidden" name="rkey" value={show.rkey} />
@@ -63,7 +63,7 @@
 										<StatusPill status={slot.status ?? 'considering'} />
 									</li>
 								{:else}
-									<li class="px-5 py-4 text-small text-fg-muted">No lineup yet</li>
+									<li class="px-5 py-4 text-small text-muted">No lineup yet</li>
 								{/each}
 							</ol>
 						</Card>

@@ -1,3 +1,7 @@
+# Area: Speed, memory and size: the budgets locallibrary and the website's bundle are held to, the
+# Rust crates' benchmarks and their weekly workflow, the release budget and size report actions,
+# and the website's Lighthouse setup. For contributors keeping the tools fast and small
+# ([benchmarks](benchmarks/README.md), [budgets.ts](tools/budgets/budgets.ts)).
 "performance":
   - changed-files:
       - any-glob-to-any-file:

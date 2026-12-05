@@ -1,3 +1,9 @@
+# Area: The third-party downloader in localtoolbox. It gets the files behind download gates on
+# Hypeddit, Droploud, Pump Your Sound and Laylo, and opens ToneDen, FanLink and Feature.fm links.
+# Hypeddit gates are walked in the extension, and the rest open in a tab with the steps outlined.
+# It also keeps the downloaded marks. For DJs collecting free downloads
+# ([downloads.md](apps/localtoolbox/docs/downloads.md),
+# [third-party-downloads](apps/localtoolbox/src/tools/third-party-downloads)).
 "localtoolbox: downloads":
   - changed-files:
       - any-glob-to-any-file:

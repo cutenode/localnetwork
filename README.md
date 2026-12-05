@@ -54,7 +54,7 @@ The TypeScript apps share one lint config (`.oxlintrc.json`, which each app's ow
 
 ## Contributing
 
-Read [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) before opening a pull request.
+Read [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) before opening a pull request. [PERSONAS.md](PERSONAS.md) describes the people each tool is for, in the glossary's words.
 
 ## Adding a tool or plugin
 

@@ -24,7 +24,7 @@ function handle(input)
 	end
 	if city and country then
 		where = where
-			.. ' AND lower(city COLLATE "C") = lower(?::text COLLATE "C") AND country = upper(?::text COLLATE "C")'
+			.. ' AND lower(city COLLATE "C") = lower((?::text) COLLATE "C") AND country = upper((?::text) COLLATE "C")'
 		args[#args + 1] = city
 		args[#args + 1] = country
 	end

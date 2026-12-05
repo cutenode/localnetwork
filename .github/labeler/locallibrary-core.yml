@@ -1,3 +1,10 @@
+# Area: What the rest of locallibrary builds on: the library model, reading and editing rekordbox's
+# databases, analysis files and My Settings, playlist, tag and cue edits, what each player model
+# reads, and changes planned, confirmed and undone. Also the vendored `export.pdb` reader and
+# fuzzing. For every locallibrary user, and developers using the loclib crates in their own tools
+# ([lib.rs](crates/locallibrary/src/lib.rs),
+# [how it works](apps/locallibrary/docs/how-it-works.md)).
+#
 # The core crate's files no other locallibrary area claims. Crates it covers whole name it in their
 # Cargo.toml.
 "locallibrary: core":

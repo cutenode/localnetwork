@@ -1,3 +1,8 @@
+# Area: Local Network's own AT Protocol lexicons, the computer.localnetwork.* schemas for the
+# records its tools write and read (profiles, bookings, spaces, press kits and more), and
+# network.json, which pins the other lexicons they use. For developers reading or building on those
+# records, and contributors changing them ([README](lexicons/README.md),
+# [computer/localnetwork](lexicons/computer/localnetwork)).
 "lexicons":
   - changed-files:
       - any-glob-to-any-file:

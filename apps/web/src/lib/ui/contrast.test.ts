@@ -11,11 +11,21 @@ describe('contrast', () => {
 
 describe('the light palette', () => {
 	/**
-	 * The lightest backgrounds DJ data is drawn on: the website's light canvas and raised surface
-	 * (theme.css), and the HTML mix report's light page, its surfaces and a selected track
+	 * The light backgrounds DJ data is drawn on: the website's light surfaces (packages/tokens/theme.css: bg, sunken,
+	 * card, raised and well), and the HTML mix report's light page, its surfaces and a selected track
 	 * (crates/locallibrary/src/mix/report.html, its accent wash over the surface).
 	 */
-	const backgrounds = ['#ffffff', '#f4f4f5', '#f9f9f7', '#fcfcfb', '#f3f2ef', '#e7eff7'];
+	const backgrounds = [
+		'#f4f4f1',
+		'#eeeeea',
+		'#fafaf8',
+		'#ecece8',
+		'#ffffff',
+		'#f9f9f7',
+		'#fcfcfb',
+		'#f3f2ef',
+		'#e7eff7'
+	];
 
 	test('every phrase strip and cue mark stands out at 3:1 or better', () => {
 		for (const [role, hex] of Object.entries({ ...colors.phrasesLight, ...colors.cuesLight })) {
@@ -24,9 +34,9 @@ describe('the light palette', () => {
 		}
 	});
 
-	test('the chorus phrase reads as text at 4.5:1 or better on the light canvas and well', () => {
-		// DateBlock's weekday and the chorus Eyebrow are written in it (theme.css: canvas #ffffff, well #f4f4f5).
-		for (const background of ['#ffffff', '#f4f4f5'])
+	test('the chorus phrase reads as text at 4.5:1 or better on the light bg, card and well', () => {
+		// DateBlock's weekday and the chorus Eyebrow are written in it (theme.css: bg #f4f4f1, card #fafaf8, well #ffffff).
+		for (const background of ['#f4f4f1', '#fafaf8', '#ffffff'])
 			expect(contrast(colors.phrasesLight.chorus, background), `chorus on ${background}`).toBeGreaterThanOrEqual(4.5);
 	});
 

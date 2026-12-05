@@ -23,7 +23,7 @@
 
 <div class="flex flex-col gap-6">
 	<div>
-		<a href="/admin/projects" class="inline-flex items-center gap-1.5 text-small text-fg-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Projects</a>
+		<a href="/admin/projects" class="inline-flex items-center gap-1.5 text-small text-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Projects</a>
 		<div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3">
 			<h1 class="text-title">{project.profile.name}</h1>
 			<StatusPill status={project.status} />
@@ -77,7 +77,7 @@
 							{/await}
 						</div>
 					{:else}
-						<p class="text-small text-fg-muted">Unclaimed.</p>
+						<p class="text-small text-muted">Unclaimed.</p>
 					{/each}
 					<HandleInput name="add" label="Add manager" labelHidden placeholder="Add handle or DID" />
 					<button class="btn-secondary w-full">Save managers</button>
@@ -88,7 +88,7 @@
 				<ul class="mt-1 divide-y divide-line">
 					{#each data.requests as request (request.uri)}
 						<li class="flex items-center justify-between gap-2 py-2.5"><a class="min-w-0 text-fg no-underline hover:underline" href="/admin/requests/{request.rkey}">{REQUEST_KIND_LABEL[request.kind]} · <Handle account={request.requester} link={false} /></a><StatusPill status={request.status} /></li>
-					{:else}<li class="py-2.5 text-fg-muted">None.</li>{/each}
+					{:else}<li class="py-2.5 text-muted">None.</li>{/each}
 				</ul>
 			</Card>
 			<Card as="section" class="text-small">

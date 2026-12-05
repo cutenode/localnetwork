@@ -67,10 +67,27 @@ on:
         description: Whether a pull request changed a crate's manifest or added a crate (ci.yml's locallibrary_crates paths).
         type: boolean
         required: true
+      lint:
+        description: Whether to run lint, for any of linux, docs, cache, dist and crates, unless an earlier run of the pull request passed it on the same inputs.
+        type: boolean
+        required: true
+      clippy-windows:
+        description: Whether to run clippy for Windows, as linux, unless an earlier run of the pull request passed it on the same inputs.
+        type: boolean
+        required: true
+      msrv:
+        description: Whether to run msrv, for linux or cache, unless an earlier run of the pull request passed it on the same inputs.
+        type: boolean
+        required: true
       group-base:
         description: The commit a merge queue group's budgets are measured over, main's tip when its run started; empty otherwise.
         type: string
         required: true
+      passes:
+        description: ci.yml's pass keys (tools/queue/passes.ts), for a pull request's run to save its leaf jobs' passes under.
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -97,7 +114,7 @@ jobs:
   # locallibrary-release.yml, and one that changes a crate's manifest (`crates`) gets the crates
   # packaged and their names checked on crates.io.
   lint:
-    if: inputs.linux || inputs.docs || inputs.cache || inputs.dist || inputs.crates
+    if: inputs.lint
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -190,6 +207,14 @@ jobs:
       # has published it.
       - if: inputs.crates
         run: node tools/crates-io/cli.ts check
+      # Last, so only a pass is saved: the pull request's next run on the same inputs skips this job.
+      # Only a pass of the workspace's own checks, the only ones the changes job skips lint for: the
+      # crates.io check reads the network.
+      - if: inputs.passes != '' && inputs.linux && !inputs.commands && !inputs.dist && !inputs.crates
+        uses: ./.github/actions/passed
+        with:
+          passes: ${{ inputs.passes }}
+          name: locallibrary_lint
 
   # What's behind cfg(windows), well before other-os's Windows leg gets that far: clippy for the
   # GNU target, cross-compiled on Linux with MinGW for the crates that build C.
@@ -197,7 +222,7 @@ jobs:
   # waits for other-os.
   clippy-windows:
     name: clippy (Windows, cross)
-    if: inputs.linux
+    if: inputs.clippy-windows
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -213,6 +238,12 @@ jobs:
         with:
           packages: gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64
       - run: cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-gnu -- -D warnings
+      # Last, so only a pass is saved: the pull request's next run on the same inputs skips this job.
+      - if: inputs.passes != ''
+        uses: ./.github/actions/passed
+        with:
+          passes: ${{ inputs.passes }}
+          name: locallibrary_clippy_windows
 
   # Build, then test in 3 shards, then coverage, with the Hegel coverage beside the shards. The
   # build job compiles the tests once, instrumented for coverage, into a nextest archive that the
@@ -969,7 +1000,7 @@ jobs:
   # Only the library and the CLI, what `cargo install` builds (with their default features): the
   # tests' dev-dependencies may need a newer Rust.
   msrv:
-    if: inputs.linux || inputs.cache
+    if: inputs.msrv
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -987,6 +1018,12 @@ jobs:
         with:
           packages: libasound2-dev
       - run: cargo +1.91 check --workspace --locked
+      # Last, so only a pass is saved: the pull request's next run on the same inputs skips this job.
+      - if: inputs.passes != ''
+        uses: ./.github/actions/passed
+        with:
+          passes: ${{ inputs.passes }}
+          name: locallibrary_msrv
 
   # RustSec advisories, banned crates and where crates come from (see deny.toml), when what it reads
   # changed. locallibrary-scheduled.yml also checks advisories weekly, for ones published between

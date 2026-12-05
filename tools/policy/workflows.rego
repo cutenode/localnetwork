@@ -17,11 +17,25 @@ outside_passed := {"report", "semver"}
 # YAML 1.1 reads the `on:` key as true, which is how conftest parses it.
 triggers(wf) := wf["true"]
 
+# Pull request workflows that aren't checks: pr-labels.yml only labels the pull request, and nothing
+# waits on it.
+ungated := {".github/workflows/pr-labels.yml"}
+
 # Workflows that run on pull requests and have to report a "... passed" check.
 gated[path] := wf if {
 	some path in lib.paths(".github/workflows/*.yml")
+	not path in ungated
 	wf := lib.file(path)
 	runs_on(triggers(wf), "pull_request")
+}
+
+# GitHub blocks pull_request_target in public repositories unless an Actions policy allows it
+# (https://gh.io/securely-using-pull_request_target). A blocked run ends in startup_failure with no
+# job or log, as every PR labels run did from 2026-12-02 (LOC-1280).
+deny contains msg if {
+	some path in lib.paths(".github/workflows/*.yml")
+	runs_on(triggers(lib.file(path)), "pull_request_target")
+	msg := sprintf("%s: GitHub blocks pull_request_target in public repositories; run on pull_request", [path])
 }
 
 # The workflows a gated one calls (ci.yml's tools), which run as jobs of its run.
@@ -423,12 +437,15 @@ deny contains msg if {
 	msg := sprintf("%s: job %q reads the entry ahead of a merge queue group (base_sha); take main's tip from the workflow that calls it, as `inputs.group-base`", [path, id])
 }
 
-# The step that lets a merge queue group skip Windows (tools/queue). A group that changes what CI runs
-# never skips, so the step reads the filter that says it does, which has every workflow and action.
+# The step that lets a merge queue group skip Windows (tools/queue), not the pull request's pass keys
+# from the same command line. A group that changes what CI runs never skips, so the step reads the
+# filter that says it does, which has every workflow and action.
 windows_skips contains {"path": path, "step": step} if {
 	some path, wf in gated
 	some step in wf.jobs.changes.steps
-	contains(object.get(step, "run", ""), "tools/queue/cli.ts")
+	run := object.get(step, "run", "")
+	contains(run, "tools/queue/cli.ts")
+	not contains(run, "tools/queue/cli.ts passes")
 }
 
 deny contains msg if {

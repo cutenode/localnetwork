@@ -1,3 +1,10 @@
+# Area: The staff console, where staff decide review requests, verify managers' Bluesky accounts,
+# set who flags are on for, manage staff roles and private spaces, and read the audit log. Also your
+# own review requests in Account and the Report a bug page. For staff, signed-in people who send
+# staff a review request, and anyone reporting a bug
+# ([moderation](apps/web/docs/features/staff/moderation.md),
+# [audit log](apps/web/docs/features/staff/audit-log.md),
+# [flags](apps/web/docs/features/flags/flags.md)).
 "web: staff":
   - changed-files:
       - any-glob-to-any-file:

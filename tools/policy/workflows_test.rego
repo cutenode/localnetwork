@@ -34,6 +34,18 @@ test_unfiltered_workflow_needs_no_changes_job if {
 	count(workflows.deny) == 0 with input as fixtures.with_file(".github/workflows/pr-issue.yml", unfiltered) with workflows.reports as reports
 }
 
+labels_workflow(on) := {"true": on, "jobs": {"label": {"runs-on": "ubuntu-latest"}}}
+
+test_pr_labels_is_not_gated if {
+	repo := fixtures.with_file(".github/workflows/pr-labels.yml", labels_workflow({"pull_request": null}))
+	count(workflows.deny) == 0 with input as repo with workflows.reports as reports
+}
+
+test_pull_request_target if {
+	repo := fixtures.with_file(".github/workflows/pr-labels.yml", labels_workflow({"pull_request_target": {"types": ["opened"]}}))
+	".github/workflows/pr-labels.yml: GitHub blocks pull_request_target in public repositories; run on pull_request" in workflows.deny with input as repo
+}
+
 test_trigger_paths if {
 	broken := json.patch(ci, [{"op": "replace", "path": "/true/pull_request", "value": {"paths-ignore": ["docs/**"]}}])
 	".github/workflows/site-ci.yml: move `on.pull_request.paths-ignore` into the changes job's filter; the passed check has to report on every pull request" in workflows.deny with input as with_ci(broken)
@@ -369,6 +381,17 @@ test_windows_skip_without_the_workflows if {
 
 test_windows_skip if {
 	count(workflows.deny) == 0 with input as with_windows_skip(from_filter, [".github/workflows/**", ".github/actions/**"])
+		with workflows.reports as reports
+}
+
+# The pull request's pass keys come from the same command line and skip nothing in a merge queue group.
+test_pass_keys_need_no_filter if {
+	keys := {"run": "node tools/queue/cli.ts passes HEAD runner.txt >> \"$GITHUB_OUTPUT\""}
+	count(workflows.deny) == 0 with input as with_ci(json.patch(ci, [
+		{"op": "replace", "path": "/jobs/changes/steps/1/with/filters", "value": "run:\n  - 'apps/**'\n  - 'packages/**'\nworkflow_lint:\n  - '.github/workflows/**'\n  - '.github/actions/**'\n"},
+		{"op": "add", "path": "/jobs/changes/steps/-", "value": {"run": "node tools/queue/cli.ts >> \"$GITHUB_OUTPUT\"", "env": from_filter}},
+		{"op": "add", "path": "/jobs/changes/steps/-", "value": keys},
+	]))
 		with workflows.reports as reports
 }
 

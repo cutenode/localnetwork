@@ -1,3 +1,9 @@
+# Area: Press kits: a performer's pitch to promoters, with a public part anyone can read and a
+# private part only granted viewers see. Covers editing them through drafts in backstage, asking to
+# see one, and the rules and grants that decide who gets in. For DJs, act members and managers who
+# keep them, and promoters and granted viewers who read them
+# ([press kits](apps/web/docs/features/djs/press-kits.md),
+# [ADR 0002](docs/adr/0002-shared-press-kits-in-root-owned-spaces.md)).
 "web: epk":
   - changed-files:
       - any-glob-to-any-file:
