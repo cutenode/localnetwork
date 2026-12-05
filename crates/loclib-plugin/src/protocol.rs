@@ -278,7 +278,7 @@ pub struct Partial {
 }
 
 /// `net/fetch`: an HTTP request the host makes for the plugin, to a host its `net:<host>`
-/// capabilities grant (https only, redirects checked hop by hop), as `locallibrary/<version>`.
+/// capabilities allow (https only, redirects checked hop by hop), as `locallibrary/<version>`.
 /// `{secret:<key>}` in a header's value, a query value, `body` or a `multipart` part's value
 /// stands for the plugin's secret setting `key`, and `{account:<type>}` as the whole value of the
 /// `Authorization` header, or of the query parameter the account type names, for the account of

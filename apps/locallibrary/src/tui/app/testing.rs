@@ -729,7 +729,7 @@ fn mock_accounts() -> Value {
 /// are kept in files.
 pub fn echo_account(dir: &Path) {
     edit_echo(dir, |m| {
-        // First in the list, whatever a test granted after it.
+        // First in the list, whatever a test asks for after it.
         m["capabilities"].as_array_mut().unwrap().insert(0, asking(&["net:127.0.0.1"]).remove(0));
         m["accounts"] = json!([{ "type": "mock", "scopes": ["read"], "reason": "Tests" }]);
     });

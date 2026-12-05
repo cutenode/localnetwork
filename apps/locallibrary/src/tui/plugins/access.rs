@@ -165,7 +165,7 @@ impl App {
 }
 
 /// The form's field, and its choices: allowing what a plugin asks (signing in again to, when the
-/// account wasn't granted it), or not.
+/// account wasn't given it), or not.
 const ANSWER: &str = "answer";
 const ALLOW: &str = "allow";
 const SIGN_IN: &str = "sign in again to allow";

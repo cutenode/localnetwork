@@ -74,7 +74,7 @@ pub struct EnsureAccount {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Ensured {
     /// It may use these.
-    pub granted: Vec<String>,
+    pub allowed: Vec<String>,
     /// The user (or the service) declined these: they're not asked about again until the user
     /// gives them.
     pub declined: Vec<String>,

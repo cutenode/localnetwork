@@ -154,10 +154,10 @@ const PUBLISHING: [&str; 3] = ["atproto", "include:computer.localnetwork.localli
 const PICKS: &str = "computer.localnetwork.dj.picks";
 const SETTINGS: &str = "computer.localnetwork.locallibrary.settings";
 
-/// Sign the DJ in at their data server, asking for `scopes` and granted them as a server grants them.
+/// Sign the DJ in at their data server, asking for `scopes` and given them as a server gives them.
 fn signed_in(root: &Path, pds: &str, scopes: &[&str], info: Value) -> AccountInfo {
     let key = serde_json::to_value(jacquard_oauth::utils::generate_key(&["ES256"]).unwrap()).unwrap();
-    session::sign_in_dj(root, pds, scopes, &mock_pds::granted(scopes), key, info);
+    session::sign_in_dj(root, pds, scopes, &mock_pds::allowed(scopes), key, info);
     locallibrary::atmosphere::status(root).unwrap().unwrap()
 }
 
@@ -235,7 +235,7 @@ fn publishing_signs_in_again_to_publish() {
         match ends {
             "refused" => {
                 let err = done.unwrap_err().to_string();
-                assert!(err.ends_with("didn't allow publishing (it wasn't granted when you signed in)"), "{err}");
+                assert!(err.ends_with("didn't allow publishing (it wasn't allowed when you signed in)"), "{err}");
                 assert!(published.is_none());
             }
             // Written once, by the flow or meanwhile and not again: told to use the server's nonce,

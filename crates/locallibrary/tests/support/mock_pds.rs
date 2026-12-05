@@ -4,8 +4,8 @@
 //! own, numbered from 1), `deleteRecord` (a record that isn't there is deleted already, as the
 //! reference PDS answers) and `uploadBlob` (up to a limit, [`MockPds::set_blob_limit`]),
 //! `com.atproto.server.getSession`, `getServiceAuth` and token revocation the way a PDS does, and
-//! records every request it gets. [`granted`] is what
-//! its sign-in would grant: it doesn't sign anyone in, since that needs a browser.
+//! records every request it gets. [`allowed`] is what
+//! its sign-in would give: it doesn't sign anyone in, since that needs a browser.
 //!
 //! It also stands in for Local Network's directory and website, at the same address: HappyView's
 //! `computer.localnetwork.directory.getRecords` and `listRecords` answer from an index of its own,
@@ -346,7 +346,7 @@ impl Drop for MockPds {
     }
 }
 
-/// The scopes a sign-in that asks for `requested` is granted, as a PDS's token answer lists them:
+/// The scopes a sign-in that asks for `requested` is given, as a PDS's token answer lists them:
 /// each `include:<nsid>` replaced by the permissions its permission set (the repo's Lexicon for
 /// `nsid`) lists, then the rest. That's `@atproto/oauth-provider`'s `buildTokenScope`
 /// (`lexicon/lexicon-manager.js`) with `@atproto/oauth-scopes`'s `IncludeScope`
@@ -354,7 +354,7 @@ impl Drop for MockPds {
 /// or method isn't under the set's NSID group, a `repo` one has a field `repo:` scopes don't, or an
 /// `rpc` one names an audience other than `*`; one with several collections is written
 /// `repo?collection=…`.
-pub fn granted<S: AsRef<str>>(requested: &[S]) -> Vec<String> {
+pub fn allowed<S: AsRef<str>>(requested: &[S]) -> Vec<String> {
     let (sets, rest): (Vec<&str>, Vec<&str>) =
         requested.iter().map(AsRef::as_ref).partition(|s| s.starts_with("include:"));
     sets.iter().flat_map(|s| permission_set(&s["include:".len()..])).chain(rest.into_iter().map(String::from)).collect()
@@ -387,7 +387,7 @@ fn permission_set(nsid: &str) -> Vec<String> {
         if p["resource"] == "rpc" {
             return rpc_scope(p);
         }
-        assert_eq!(p["resource"], "repo", "the mock only grants repo and rpc permissions");
+        assert_eq!(p["resource"], "repo", "the mock only gives repo and rpc permissions");
         if p.as_object()?.keys().any(|k| !["type", "resource", "collection", "action"].contains(&k.as_str())) {
             return None;
         }

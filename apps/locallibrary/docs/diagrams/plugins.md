@@ -188,21 +188,21 @@ The limits the host keeps. Your system doesn't enforce them: a plugin runs as yo
 
 ```mermaid
 flowchart LR
-    plugin["Plugin process"] -->|"reads its capabilities grant"| reads["Sidecar read methods: drives by name,<br/>pages bounded, paths scrubbed"]
+    plugin["Plugin process"] -->|"reads its capabilities allow"| reads["Sidecar read methods: drives by name,<br/>pages bounded, paths scrubbed"]
     plugin -->|"net/fetch"| net["Servers its net: capabilities name,<br/>sending files lent to the hook"]
     plugin -->|"accounts/ensure"| ensure["More scopes of an account"]
     plugin -->|"atmosphere/put_record"| record["Records of the types its atmosphere:write:<br/>capabilities name, in the DJ account, each one you confirm"]
     plugin -->|"its answers"| scratch["Its request's scratch folder"]
     plugin -->|"its files"| work["STORE/plugins/ID/work/"]
     plugin -->|"what it keeps"| data["STORE/plugins/ID/data/"]
-    plugin -->|"fs:read"| folders["Folders you grant for a source read"]
+    plugin -->|"fs:read"| folders["Folders you choose for a source read"]
     plugin -->|"collection:files"| rekordbox["rekordbox's library here: where its files are,<br/>whether it runs, a copy of master.db in scratch,<br/>its tracks, with real paths"]
     plugin -->|"host/notify"| notify["A message or a suggestion"]
     plugin -.->|"no way through the host"| drive[("Writing a drive or the store")]
     plugin -.->|"no way through the host"| tokens["Tokens, keys, secret settings"]
 ```
 
-Source: [`crates/locallibrary/src/plugin/callbacks.rs`](../../../../crates/locallibrary/src/plugin/callbacks.rs), [`crates/locallibrary/src/plugin/collection.rs`](../../../../crates/locallibrary/src/plugin/collection.rs), [`crates/locallibrary/src/plugin/net.rs`](../../../../crates/locallibrary/src/plugin/net.rs), [`crates/locallibrary/src/plugin/blobs.rs`](../../../../crates/locallibrary/src/plugin/blobs.rs), [`crates/locallibrary/src/plugin/secrets.rs`](../../../../crates/locallibrary/src/plugin/secrets.rs), [`crates/locallibrary/src/plugin/atmosphere.rs`](../../../../crates/locallibrary/src/plugin/atmosphere.rs), [`crates/loclib-plugin/src/manifest.rs`](../../../../crates/loclib-plugin/src/manifest.rs), [`docs/plugins.md`](../plugins.md), [`crates/loclib-plugin/src/grants.rs`](../../../../crates/loclib-plugin/src/grants.rs)
+Source: [`crates/locallibrary/src/plugin/callbacks.rs`](../../../../crates/locallibrary/src/plugin/callbacks.rs), [`crates/locallibrary/src/plugin/collection.rs`](../../../../crates/locallibrary/src/plugin/collection.rs), [`crates/locallibrary/src/plugin/net.rs`](../../../../crates/locallibrary/src/plugin/net.rs), [`crates/locallibrary/src/plugin/blobs.rs`](../../../../crates/locallibrary/src/plugin/blobs.rs), [`crates/locallibrary/src/plugin/secrets.rs`](../../../../crates/locallibrary/src/plugin/secrets.rs), [`crates/locallibrary/src/plugin/atmosphere.rs`](../../../../crates/locallibrary/src/plugin/atmosphere.rs), [`crates/loclib-plugin/src/manifest.rs`](../../../../crates/loclib-plugin/src/manifest.rs), [`docs/plugins.md`](../plugins.md), [`crates/loclib-plugin/src/capabilities.rs`](../../../../crates/loclib-plugin/src/capabilities.rs)
 
 ## A plugin's net/fetch
 
@@ -253,7 +253,7 @@ Three hooks that write files without an edit plan, and what the host checks.
 
 ```mermaid
 flowchart TD
-    source["Library source:<br/>answers tracks"] --> copied["The host checks each file is in<br/>a folder you granted, and hashes it"]
+    source["Library source:<br/>answers tracks"] --> copied["The host checks each file is in<br/>a folder you chose, and hashes it"]
     copied --> built["Written as collection export writes"]
     exporter["Exporter: writes its own<br/>files, where you say"] --> dry["A dry run first, overwrites confirmed. Never on<br/>a drive or in the store, and it must write what it said"]
     command["Command planned first: writes<br/>its own files on this computer"] --> planned["A dry run first, its files and their overwrites<br/>confirmed. Stale once one of them changes"]

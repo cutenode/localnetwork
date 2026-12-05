@@ -35,7 +35,7 @@ pub struct Access {
     #[serde(default)]
     pub default: bool,
     /// The scopes (by name) the user declined when the plugin asked for them, or a sign-in for it
-    /// asked the service for and the service didn't grant all they ask, until it's given them
+    /// asked the service for and the service didn't give all they ask, until it's given them
     /// again: the plugin isn't asked about them till then. Those it needs are in `scopes` too, and
     /// still can't be used.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -230,10 +230,10 @@ pub(crate) fn actions(
 /// Giving the plugin (its `manifest`) more of the account of its access of type `kind` that its
 /// error `said` it used, else its default (one remembered of an account signed out when it has
 /// none): giving the access the scopes the error says it `needs` that it hasn't and the account
-/// was granted what they ask, and signing in again as the account when that can give it more: the
+/// was given what they ask, and signing in again as the account when that can give it more: the
 /// account is signed out (signing in again restores the access, see [`super::restore`]), or wasn't
-/// granted what one of the access's scopes asks, or the error says it needs another (a fresh token
-/// for it, or one the account wasn't granted). Only scopes the manifest asks for are given or
+/// given what one of the access's scopes asks, or the error says it needs another (a fresh token
+/// for it, or one the account wasn't given). Only scopes the manifest asks for are given or
 /// allowed, whatever the error says, and the access and account are the store's.
 fn more_of(
     host: &Host,
@@ -253,14 +253,14 @@ fn more_of(
     let k = book.account(&a.account.plugin, &a.account.subject);
     let needs: Vec<&str> =
         said.get("needs").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
-    let granted = |scope: &Scope| k.is_some_and(|k| scope.asks.iter().all(|asks| k.scopes.contains(asks)));
+    let given_all = |scope: &Scope| k.is_some_and(|k| scope.asks.iter().all(|asks| k.scopes.contains(asks)));
     let needed = |name: &String| needs.contains(&name.as_str());
-    let givable = |name: &String, scope: &Scope| needed(name) && !a.scopes.contains(name) && granted(scope);
+    let givable = |name: &String, scope: &Scope| needed(name) && !a.scopes.contains(name) && given_all(scope);
     let asked = need.scopes.iter().chain(need.optional.iter().flat_map(|o| &o.scopes));
     type Named<'a> = Vec<(&'a String, &'a Scope)>;
     let (giving, allowing): (Named, Named) = asked
         .filter_map(|name| Some((name, t.scopes.get(name)?)))
-        .filter(|(name, scope)| needed(name) || a.scopes.contains(name) && !granted(scope))
+        .filter(|(name, scope)| needed(name) || a.scopes.contains(name) && !given_all(scope))
         .partition(|(name, scope)| givable(name, scope));
     let titles = |of: &Named| of.iter().map(|(_, s)| s.title.as_str()).collect::<Vec<_>>().join(", ");
     let names = |of: &Named| of.iter().map(|(name, _)| name.to_string()).collect::<Vec<_>>();

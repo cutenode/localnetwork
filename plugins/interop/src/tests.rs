@@ -159,7 +159,7 @@ fn start_cancelling(drive: &Drive, cancel_at: Option<&'static str>) -> Session {
     Session { host, root: drive.root.clone() }
 }
 
-/// A read as the host answers a plugin: the reads the manifest's capabilities grant, only with
+/// A read as the host answers a plugin: the reads the manifest's capabilities allow, only with
 /// the params a plugin may give each, of the drive `USB`, `drive.library`'s tracks a page at a
 /// time and at most 100 tracks' analysis at once; and the sets and mixes `kept`, by id.
 fn read(
@@ -391,7 +391,7 @@ fn the_manifest_is_valid_and_asks_for_what_the_exports_read() {
     ];
     assert_eq!(formats, want);
     // Where the drive is mounted comes with the export: no drive:info. The Traktor source reads
-    // the folders it's granted.
+    // the folders it's given.
     let capabilities = [Capability::LibraryRead, Capability::AnalysisRead, Capability::SetsRead, Capability::FsRead];
     assert_eq!(manifest.capabilities, capabilities);
 }

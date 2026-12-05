@@ -27,7 +27,7 @@ pub const MAX_ANALYSES: usize = 100;
 pub const MAX_IMAGES: usize = 50;
 
 impl Host {
-    /// The reads of `drive` (its id or name), as the manifest's capabilities grant them.
+    /// The reads of `drive` (its id or name), as the manifest's capabilities allow them.
     pub fn drive<'h>(&'h self, drive: &'h str) -> DriveReads<'h> {
         DriveReads { host: self, drive, combined: false }
     }

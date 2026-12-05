@@ -36,7 +36,7 @@ writes records needs permission for each type it writes, which `account login --
 - **Publishing's permission is a permission set**, the Lexicon
   [`computer.localnetwork.locallibraryPublishing`](../../../lexicons/computer/localnetwork/locallibraryPublishing.json):
   sign-in asks for `include:computer.localnetwork.locallibraryPublishing`, the server shows the
-  set's title and description when you approve, and the session is granted what the set lists in
+  set's title and description when you approve, and the session is given what the set lists in
   its place (`repo:computer.localnetwork.locallibrary.settings`,
   `repo:computer.localnetwork.locallibrary.keybinds`, `repo:computer.localnetwork.locallibrary.lock`,
   `repo:computer.localnetwork.dj.profile`, `repo:computer.localnetwork.dj.set`, `repo:computer.localnetwork.dj.recording`,
@@ -44,7 +44,7 @@ writes records needs permission for each type it writes, which `account login --
   replacing and deleting them, and
   `rpc:computer.localnetwork.directory.requestIndex?aud=*`, a token for that one method of Local
   Network's website; see [Where records are read](#where-records-are-read)). A permission set
-  can't grant uploads, so the same sign-in asks for `blob:audio/*` beside it: audio files, and no
+  can't allow uploads, so the same sign-in asks for `blob:audio/*` beside it: audio files, and no
   other kind. Servers
   look the set up when you sign in and every time the session is refreshed, so it has to be
   published first (`pnpm -C apps/web lexicons:publish`, with the `_lexicon.localnetwork.computer`
@@ -54,7 +54,7 @@ writes records needs permission for each type it writes, which `account login --
   what would be published). When DNS can't be asked, signing in goes ahead, and a server's
   `invalid_scope` refusal for the set is explained the same way. `LOCALLIBRARY_PERMISSION_SET=published`
   (or `unpublished`) answers in place of DNS. It's named directly
-  under `computer.localnetwork` because a set can only grant records under its own name's parent.
+  under `computer.localnetwork` because a set can only allow records under its own name's parent.
 - **The browser comes back to locallibrary** on a one-off `127.0.0.1` port, and only the address
   that carries this sign-in's `state` counts. When the browser runs on another computer (over
   SSH), `--paste` takes the address it ends up on instead; `--no-browser` only prints the link.

@@ -406,16 +406,16 @@ enum PluginEdit {
     Nonsense,
 }
 
-/// For any edits a plugin's operation answers, with any capabilities granted, the host refuses
-/// the first edit it can't read, that its capabilities don't grant, or that gives an image
+/// For any edits a plugin's operation answers, with any capabilities allowed, the host refuses
+/// the first edit it can't read, that its capabilities don't allow, or that gives an image
 /// otherwise than as a file in its scratch folder, then a file it says it read that isn't one
 /// (or isn't named by an absolute path); plans the rest strictly as one edit plan, named for the
 /// plugin, with its summary and warnings; and refuses a destructive plan without
 /// `library:delete`. A plan let through applies.
 #[hegel::test(test_cases = 8)]
 fn prop_an_operations_edits_are_planned_as_its_grants_say(tc: TestCase) {
-    let grants: Vec<&str> = tc.draw(gs::subsequences(vec!["library:delete", "tags:plan", "cues:plan", "artwork:plan"]));
-    let granted = |c: &str| grants.contains(&c);
+    let held: Vec<&str> = tc.draw(gs::subsequences(vec!["library:delete", "tags:plan", "cues:plan", "artwork:plan"]));
+    let holds = |c: &str| held.contains(&c);
     let all = vec![
         PluginEdit::Create,
         PluginEdit::RenameNothing,
@@ -427,7 +427,7 @@ fn prop_an_operations_edits_are_planned_as_its_grants_say(tc: TestCase) {
         PluginEdit::ArtworkBlob,
         PluginEdit::Nonsense,
     ];
-    let f = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&grants), &[])], Options::default());
+    let f = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&held), &[])], Options::default());
     let plan = |params: Value| {
         f.plugins
             .plan_op("echo", "playlist", params, f.context(), Some(&f.store), &Ctx::silent())
@@ -439,13 +439,13 @@ fn prop_an_operations_edits_are_planned_as_its_grants_say(tc: TestCase) {
         if !playlists().contains(&"Doomed".to_string()) {
             plan(json!({ "name": "Doomed" })).unwrap().apply(None, &Ctx::silent()).unwrap();
         }
-        // Cues the drive can't take are left out once granted: what's under test is the grant,
+        // Cues the drive can't take are left out once allowed: what's under test is the capability,
         // not the edit.
         let edits: Vec<PluginEdit> = tc.draw(gs::vecs(gs::sampled_from(all.clone())).min_size(1).max_size(4));
         let edits: Vec<PluginEdit> = edits
             .into_iter()
             .filter(|e| match e {
-                PluginEdit::Cues => !granted("cues:plan"),
+                PluginEdit::Cues => !holds("cues:plan"),
                 _ => true,
             })
             .collect();
@@ -478,11 +478,9 @@ fn prop_an_operations_edits_are_planned_as_its_grants_say(tc: TestCase) {
         let needs = |c: &str, i: usize| Some(format!("its edit {i} needs the {c} capability, which it doesn't have"));
         let refused = edits.iter().enumerate().find_map(|(i, e)| match e {
             PluginEdit::Nonsense => Some(format!("its edit {i} isn't one: ")),
-            PluginEdit::Tag if !granted("tags:plan") => needs("tags:plan", i),
+            PluginEdit::Tag if !holds("tags:plan") => needs("tags:plan", i),
             PluginEdit::Cues => needs("cues:plan", i),
-            PluginEdit::ArtworkBytes | PluginEdit::ArtworkFile | PluginEdit::ArtworkBlob
-                if !granted("artwork:plan") =>
-            {
+            PluginEdit::ArtworkBytes | PluginEdit::ArtworkFile | PluginEdit::ArtworkBlob if !holds("artwork:plan") => {
                 needs("artwork:plan", i)
             }
             PluginEdit::ArtworkBytes | PluginEdit::ArtworkFile => Some(format!(
@@ -514,7 +512,7 @@ fn prop_an_operations_edits_are_planned_as_its_grants_say(tc: TestCase) {
                 assert!(said.starts_with(&format!("the Echo plugin failed: {refused}")), "{said}");
             }
             None if renames => assert_eq!(planned.unwrap_err().code(), "not_found", "every edit must apply"),
-            None if deleted && !granted("library:delete") => assert_eq!(
+            None if deleted && !holds("library:delete") => assert_eq!(
                 failure(planned.unwrap_err()),
                 "the Echo plugin failed: playlist removes from the library, which needs the library:delete capability"
             ),
@@ -1374,7 +1372,7 @@ fn prop_a_plugin_that_isnt_there_has_nothing(tc: TestCase) {
         plugin: nope.clone(),
         source: "folder".into(),
         options: Value::Null,
-        grants: Vec::new(),
+        folders: Vec::new(),
         drive: "USB".into(),
         export: Default::default(),
     };

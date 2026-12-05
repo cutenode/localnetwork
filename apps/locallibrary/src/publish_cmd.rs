@@ -115,7 +115,7 @@ fn publish_flow(
             render_plan(&p, what, &show);
         }
         if p.missing_scope.is_some() {
-            bail!("{} didn't allow publishing (it wasn't granted when you signed in)", signed_in.name());
+            bail!("{} didn't allow publishing (it wasn't allowed when you signed in)", signed_in.name());
         }
         if p.noop {
             return Ok(unchanged(out, &p, what));

@@ -1,6 +1,6 @@
 //! `net/fetch`: what the host fetches for a plugin, from a server on this computer (which only
-//! tests may reach, `Options::test_loopback`), and what it keeps from the plugin: hosts it isn't
-//! granted, redirects elsewhere, more than it may hold, and its secrets.
+//! tests may reach, `Options::test_loopback`), and what it keeps from the plugin: hosts its capabilities
+//! don't allow, redirects elsewhere, more than it may hold, and its secrets.
 
 use std::io::Read;
 use std::net::TcpStream;
@@ -92,7 +92,7 @@ fn a_plugin_given_nothing_calls_back_for_nothing() {
     assert!(server.got().is_empty(), "{:?}", server.got());
 }
 
-/// Only servers the plugin's `net:` capabilities grant, at public https addresses (or this
+/// Only servers the plugin's `net:` capabilities allow, at public https addresses (or this
 /// computer, in tests), however a redirect leads, five at most.
 #[test]
 fn a_plugin_reaches_only_where_it_may() {
@@ -447,7 +447,7 @@ fn only_a_plugin_with_the_net_feature_fetches() {
 /// For any request a plugin makes (to a host it may talk to or not, naming its secret in a header
 /// or a query or not at all, into a file or not) and any answer (any status, a body of any size,
 /// text or not, redirected to where it may go or not), the host answers it as its rules say: a
-/// host it isn't granted is refused, then a secret that isn't set, then a redirect elsewhere; an
+/// host it isn't allowed is refused, then a secret that isn't set, then a redirect elsewhere; an
 /// answer goes to the file asked for, else is answered up to `max_body` when it's text; and a
 /// secret goes to the server only where it's named.
 #[hegel::test(test_cases = 15)]
@@ -469,7 +469,7 @@ fn prop_any_fetch_is_answered_as_the_rules_say(tc: hegel::TestCase) {
         Reply { status, headers: Vec::new(), body }
     });
     let f = fixture(&talking(100.0), &[], Options { max_body: 32, ..Options::default() });
-    let granted = tc.draw(gs::booleans());
+    let allowed = tc.draw(gs::booleans());
     let set = tc.draw(gs::booleans());
     if set {
         f.plugins.set_setting("echo", &f.store, "token", Some(json!("s3cret"))).unwrap();
@@ -481,7 +481,7 @@ fn prop_any_fetch_is_answered_as_the_rules_say(tc: hegel::TestCase) {
     let into = tc.draw(gs::booleans());
     let redirected = tc.draw(gs::sampled_from(vec!["", "127.0.0.1", "localhost"]));
 
-    let host = if granted { "127.0.0.1" } else { "localhost" };
+    let host = if allowed { "127.0.0.1" } else { "localhost" };
     let to = if redirected.is_empty() { String::new() } else { format!("/to/{redirected}") };
     let kind = if text { "text" } else { "bin" };
     let query = if named == "query" { "?key={secret:token}" } else { "" };
@@ -498,7 +498,7 @@ fn prop_any_fetch_is_answered_as_the_rules_say(tc: hegel::TestCase) {
         assert_eq!(answer["error"]["data"]["kind"], kind, "{answer}");
         answer["error"]["message"].as_str().unwrap().to_string()
     };
-    if !granted {
+    if !allowed {
         error("denied");
         assert!(server.got().is_empty());
         return;

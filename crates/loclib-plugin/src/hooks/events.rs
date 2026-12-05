@@ -74,7 +74,7 @@ impl EventName {
         }
     }
 
-    /// What a plugin must be granted to be told of it.
+    /// The capability a plugin needs to be told of it.
     pub fn capability(self) -> Capability {
         match self {
             EventName::DriveMounted
@@ -413,7 +413,7 @@ pub struct Listener {
     pub on: Vec<EventName>,
 }
 
-/// `contributes.events`: each names an event, none twice, each granted.
+/// `contributes.events`: each names an event, none twice, each one its capabilities allow.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let at = "contributes.events";
     let mut seen = FxHashSet::default();

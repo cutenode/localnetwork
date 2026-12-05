@@ -66,17 +66,17 @@ see [commands](#commands)).
 4. While answering, a plugin may call back with requests named after the sidecar's read
    methods (`tracks.query`, `playlists.tree`, `drive.info`...), with their params and results
    (see `apps/locallibrary/docs/rpc`). Its manifest's capabilities say which it may call (one
-   they don't grant fails with kind `denied`); writes never can be, nor reads of files on the
+   they don't allow fails with kind `denied`); writes never can be, nor reads of files on the
    computer but rekordbox's (see below). Each read takes only some of its params from a plugin:
    drives by id or name (never a path), no files but in the request's scratch folder, no
    servers or secrets, and pages of at most 500, and what it answers says
    nothing of where things are on the computer: no `root` (where a drive is mounted), nor where
    the store's copies, a set's or a mix's recording or rekordbox's collection are, and any other path said
    from its drive, `<store>` or `~`, as errors are. A plugin has a few calls under way at once (more fail with
-   kind `busy`). The reads each capability grants, and the params a plugin may give each
+   kind `busy`). The reads each capability allows, and the params a plugin may give each
    (`READS`); any other read or param is refused:
 
-   [//]: # (The table of reads is made from READS: see src/grants/tests.rs.)
+   [//]: # (The table of reads is made from READS: see src/capabilities/tests.rs.)
 
    | Capability | Read | Params |
    | --- | --- | --- |
@@ -160,7 +160,7 @@ see [commands](#commands)).
    agent last recorded (`7.2.14`).
    With `net`, a plugin goes online through the host: `net/fetch {url, method, headers, body?,
    body_blob?, body_range?, multipart?, into_blob?}` -> `{status, headers, body? | blob?}`. The
-   host sends it only to a host the manifest's `net:` capabilities grant, at a public https
+   host sends it only to a host the manifest's `net:` capabilities allow, at a public https
    address without a user name or password, following redirects itself and each only there, at most five; as
    `locallibrary/<version> (+<contact>)`, the plugin's `contact` setting when it has one;
    waiting its turn when the manifest limits that host (`net`). `{secret:<key>}` in a
@@ -275,7 +275,7 @@ assert!(manifest.validate().is_ok());
   `events:plans`, `fs:read`, and `net:<host>`, or `net:*.<domain>` for any host below the
   domain: what `net/fetch` may reach (shown to the user; a native plugin can't be held to it
   otherwise); and `atmosphere:write:<nsid>`, a record type it may write in the user's Atmosphere
-  account (see [atmosphere](#atmosphere)). Any other is refused, and each is granted once.
+  account (see [atmosphere](#atmosphere)). Any other is refused, and each is asked for once.
 - `lexicons`: the Lexicon documents of the record types its `atmosphere:write:` capabilities
   name, and of the definitions they refer to, as their authorities publish them. Each is a
   Lexicon document (`"lexicon": 1`, an NSID for its `id`, `defs`), each id once.
@@ -426,9 +426,9 @@ fails before it's sent, as `access` (no such access, or `reason` `signed_out`) o
 `account` error saying how to sign in.
 
 Before it needs one of its optional scopes, a hook can ask for it: `accounts/ensure` (`{type,
-scopes, access?}`, `Host::ensure_account`) answers which of `scopes` it may use (`granted`) and
+scopes, access?}`, `Host::ensure_account`) answers which of `scopes` it may use (`allowed`) and
 which the user declined (`declined`), never a token. Where the access hasn't a scope, or the
-service didn't grant what it asks, the host asks the user, signing in again when it has to, and
+service didn't give what it asks, the host asks the user, signing in again when it has to, and
 waits for them; a scope they decline isn't asked about again until they give it. Where it can't
 ask (`--json`, the sidecar, `watch`), it fails as a request would (`access` or `scope`, `needs`
 naming the scopes), which passed on says how to give them. A scope the plugin's `accounts`
@@ -655,7 +655,7 @@ and tells the line alone. A host older
 than actions leaves `action` out (`HostNotify` takes keys it doesn't know), so it tells the line
 alone too.
 
-- `contributes.events`: `on`, the events it listens for, each once, each granted.
+- `contributes.events`: `on`, the events it listens for, each once, each one its capabilities allow.
 
 ### exporters
 
@@ -756,7 +756,7 @@ after it stops or fails, a few times in a row at most.
 `library/read {source, options, roots, cursor?, context}` -> `{"tracks": [...], "playlists":
 [{path, tracks}], "blob"?, "next"?, "warnings"?}`: a page of a library the plugin reads from somewhere on the
 computer (another program's collection, a folder of tagged files), which the host builds a drive
-from. `roots` are the folders the user granted it for this read (absolute); the host asks for
+from. `roots` are the folders the user chose for it for this read (absolute); the host asks for
 pages, passing each one's `next` back as `cursor`, until one has none. A track is `{path, title,
 artist, album, album_artist, genre, label, remixer, composer, comment, isrc, year, rating, key?,
 bpm?, cues?, beats?, waveform?, my_tags?}`: `path` its audio file (absolute), `key` a Camelot code

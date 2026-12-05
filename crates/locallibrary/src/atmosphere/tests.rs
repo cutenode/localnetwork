@@ -69,20 +69,20 @@ fn the_flags_scope_is_spelled_as_servers_read_it() {
     assert_eq!(one.to_normalized_string().as_str(), "atproto rpc:computer.localnetwork.flags.getFlags");
 }
 
-/// What a server grants back, in its own order, reads and allows each method; `atproto` alone
+/// What a server gives back, in its own order, reads and allows each method; `atproto` alone
 /// doesn't.
 #[test]
 fn the_servers_spelling_of_the_flags_scope_grants_both_methods() {
     let from_server =
         "rpc?lxm=computer.localnetwork.directory.requestIndex&lxm=computer.localnetwork.flags.getFlags&aud=*";
-    let granted = Scopes::new(SmolStr::new(format!("atproto {from_server}"))).unwrap();
-    assert_eq!(granted.to_normalized_string().as_str(), format!("atproto {FLAGS_SCOPE}"));
+    let given = Scopes::new(SmolStr::new(format!("atproto {from_server}"))).unwrap();
+    assert_eq!(given.to_normalized_string().as_str(), format!("atproto {FLAGS_SCOPE}"));
     let plain = Scopes::new(SmolStr::new("atproto")).unwrap();
     for method in [directory::REQUEST_INDEX, flags::GET_FLAGS] {
-        assert!(granted.grants(&Scope::rpc(method).unwrap()), "{method}");
+        assert!(given.grants(&Scope::rpc(method).unwrap()), "{method}");
         assert!(!plain.grants(&Scope::rpc(method).unwrap()), "{method}");
     }
-    assert!(!granted.grants(&Scope::rpc("com.atproto.server.createAccount").unwrap()));
+    assert!(!given.grants(&Scope::rpc("com.atproto.server.createAccount").unwrap()));
     assert!(flags::may_ask(&signed_in_with(&["atproto", from_server])));
     assert!(flags::may_ask(&signed_in_with(&["atproto", "transition:generic"])));
     assert!(!flags::may_ask(&signed_in_with(&["atproto"])));
@@ -181,12 +181,12 @@ fn the_published_document_allows_publishing() {
     let mut publish: Vec<String> = lexicon::COLLECTIONS.iter().map(|c| format!("repo:{c}")).collect();
     publish.push(format!("rpc:{}", directory::REQUEST_INDEX));
     assert_eq!(PUBLISH_SCOPES.to_vec(), publish);
-    // The server grants the permission set's scopes in its place: these, each one jacquard
+    // The server gives the permission set's scopes in its place: these, each one jacquard
     // understands, written the way it writes them back. Its `rpc` one goes, as jacquard drops a
     // scope another one covers and `FLAGS_SCOPE` covers it.
-    let granted = mock_pds::granted(&publish_scopes());
-    assert!(granted.contains(&"rpc:computer.localnetwork.directory.requestIndex?aud=*".to_string()), "{granted:?}");
-    let mut written: Vec<String> = scopes(&granted).unwrap().iter().map(|s| s.to_string()).collect();
+    let given = mock_pds::allowed(&publish_scopes());
+    assert!(given.contains(&"rpc:computer.localnetwork.directory.requestIndex?aud=*".to_string()), "{given:?}");
+    let mut written: Vec<String> = scopes(&given).unwrap().iter().map(|s| s.to_string()).collect();
     let mut want = [&PUBLISH_SCOPES[..], &DEFAULT_SCOPES, &[UPLOAD_SCOPE]].concat();
     want.retain(|s| !s.starts_with("rpc:"));
     written.sort();
@@ -196,15 +196,15 @@ fn the_published_document_allows_publishing() {
         assert_eq!(scopes(&["atproto".into(), s.into()]).unwrap().to_normalized_string(), format!("atproto {s}"));
     }
     // Creating, replacing and deleting locallibrary's record types, and nothing else's.
-    let granted = scopes(&granted).unwrap();
+    let given = scopes(&given).unwrap();
     for c in lexicon::COLLECTIONS {
-        assert!(granted.grants(&Scope::repo_create(c).unwrap()) && granted.grants(&Scope::repo_update(c).unwrap()));
-        assert!(granted.grants(&Scope::repo_delete(c).unwrap()), "{c}");
+        assert!(given.grants(&Scope::repo_create(c).unwrap()) && given.grants(&Scope::repo_update(c).unwrap()));
+        assert!(given.grants(&Scope::repo_delete(c).unwrap()), "{c}");
     }
-    assert!(!granted.grants(&Scope::repo_create("app.example.thing").unwrap()));
+    assert!(!given.grants(&Scope::repo_create("app.example.thing").unwrap()));
     // A service token for asking the directory to read them again, and for no other method.
-    assert!(granted.grants(&Scope::rpc(directory::REQUEST_INDEX).unwrap()));
-    assert!(!granted.grants(&Scope::rpc("com.atproto.server.createAccount").unwrap()));
+    assert!(given.grants(&Scope::rpc(directory::REQUEST_INDEX).unwrap()));
+    assert!(!given.grants(&Scope::rpc("com.atproto.server.createAccount").unwrap()));
 }
 
 pub(crate) fn signed_in_with(scopes: &[&str]) -> AccountInfo {
@@ -227,9 +227,9 @@ fn writing_a_record_needs_its_scope() {
     let settings = lexicon::SETTINGS;
     let needed = Some(format!("repo:{settings}?action=create&action=update"));
     assert_eq!(missing_scope(&signed_in_with(&["atproto"]), settings), needed);
-    let all = mock_pds::granted(&publish_scopes());
+    let all = mock_pds::allowed(&publish_scopes());
     let all: Vec<&str> = all.iter().map(String::as_str).collect();
-    // The set's name grants nothing by itself: only what the server granted in its place.
+    // The set's name gives nothing by itself: only what the server given in its place.
     let asked = publish_scopes();
     let asked: Vec<&str> = asked.iter().map(String::as_str).collect();
     for c in lexicon::COLLECTIONS {
@@ -274,7 +274,7 @@ pub(crate) fn session(did: &str, refresh: &str) -> jacquard_oauth::session::Clie
 }
 
 /// Sign `did` in on this computer (session file storage) with a session for the PDS `pds`
-/// that was granted `scopes`.
+/// that was given `scopes`.
 pub(crate) fn save_session(root: &Path, did: &str, pds: &str, scopes: &str) {
     let mut s = serde_json::to_value(session(did, "refresh-1")).unwrap();
     s["host_url"] = pds.into();
@@ -712,7 +712,7 @@ fn sessions_last_until_they_have_to_be_renewed() {
     info.sign_in_again_by = Utc::now() - chrono::Duration::days(1);
     info.handle = None;
     assert!(info.expired() && info.days_left() < 0 && info.name() == "did:plc:abc");
-    // Not a record type at all: nothing grants it.
+    // Not a record type at all: nothing allows it.
     assert!(missing_scope(&signed_in_with(&["atproto", "transition:generic"]), "not an nsid").is_none());
     assert_eq!(missing_scope(&info, "not an nsid").as_deref(), Some("repo:not an nsid?action=create&action=update"));
     // Scopes the document lists anyway aren't listed twice.
@@ -1223,10 +1223,10 @@ fn prop_a_saved_account_whose_did_or_redirect_isnt_one_cant_be_used(tc: TestCase
 fn signing_in_again_keeps_what_the_session_may_do() {
     let report = || REPORT_SCOPE.to_string();
     assert_eq!(kept_scopes(&signed_in_with(&["atproto"])), DEFAULT_SCOPES);
-    let publishing = mock_pds::granted(&publish_scopes());
+    let publishing = mock_pds::allowed(&publish_scopes());
     let publishing: Vec<&str> = publishing.iter().map(String::as_str).collect();
     assert_eq!(kept_scopes(&signed_in_with(&publishing)), publish_scopes());
-    // Granted before the set covered recordings, it still publishes.
+    // Given before the set covered recordings, it still publishes.
     let older: Vec<&str> = publishing.iter().copied().filter(|s| !s.contains(lexicon::RECORDING)).collect();
     assert_eq!(kept_scopes(&signed_in_with(&older)), publish_scopes());
     let kept = [&DEFAULT_SCOPES[..], &[REPORT_SCOPE]].concat();
@@ -1391,8 +1391,8 @@ fn prop_checking_stops_when_cancelled_or_unlockable(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     crate::store::Store::open_or_init(root).unwrap();
-    let granted = mock_pds::granted(&publish_scopes()).join(" ");
-    save_session(root, "did:plc:abc", &server, &granted);
+    let given = mock_pds::allowed(&publish_scopes()).join(" ");
+    save_session(root, "did:plc:abc", &server, &given);
     let cancel = crate::progress::CancelToken::new();
     cancel.cancel();
     let cancelled = Ctx::new(&crate::progress::NoProgress, cancel);
@@ -1416,25 +1416,25 @@ fn prop_checking_stops_when_cancelled_or_unlockable(tc: TestCase) {
     assert_eq!(info.did, "did:plc:abc");
 }
 
-/// Signing in again asks for what the session may do now, whatever it was granted: publishing
+/// Signing in again asks for what the session may do now, whatever it was given: publishing
 /// when it may write any record type but the player's keys, else the keys when it may write them,
 /// bug reports when it may file them, `atproto` always; the
 /// way on from a missing bug-report scope asks for that scope once, on top. locallibrary's
 /// document allows all of it.
 #[hegel::test(test_cases = 100)]
 fn prop_signing_in_again_keeps_what_the_session_may_do(tc: TestCase) {
-    let publishing = mock_pds::granted(&publish_scopes());
+    let publishing = mock_pds::allowed(&publish_scopes());
     let pool: Vec<String> = publishing.into_iter().chain([REPORT_SCOPE.to_string()]).collect();
-    let granted: Vec<String> = tc.draw(gs::subsequences(pool));
-    let info = signed_in_with(&[&["atproto"][..], &granted.iter().map(String::as_str).collect::<Vec<_>>()].concat());
+    let given: Vec<String> = tc.draw(gs::subsequences(pool));
+    let info = signed_in_with(&[&["atproto"][..], &given.iter().map(String::as_str).collect::<Vec<_>>()].concat());
     let kept = kept_scopes(&info);
     let mut records = lexicon::COLLECTIONS.iter().filter(|c| **c != lexicon::KEYBINDS);
     let publishes = records.any(|c| missing_scope(&info, c).is_none());
     let keys = missing_scope(&info, lexicon::KEYBINDS).is_none();
     let reports = may_create(&info, lexicon::DISCUSSION);
-    assert_eq!(kept.contains(&format!("include:{PUBLISH_SET}")), publishes, "{granted:?}");
-    assert_eq!(kept.contains(&KEYBINDS_SCOPE.to_string()), keys && !publishes, "{granted:?}");
-    assert_eq!(kept.contains(&REPORT_SCOPE.to_string()), reports, "{granted:?}");
+    assert_eq!(kept.contains(&format!("include:{PUBLISH_SET}")), publishes, "{given:?}");
+    assert_eq!(kept.contains(&KEYBINDS_SCOPE.to_string()), keys && !publishes, "{given:?}");
+    assert_eq!(kept.contains(&REPORT_SCOPE.to_string()), reports, "{given:?}");
     assert_eq!(kept[0], "atproto");
     assert_eq!(check_document(&client_metadata(CLIENT_ID, &[]).unwrap(), CLIENT_ID, &kept), Ok(()));
     let again = repo::scope_error(&info, lexicon::DISCUSSION).detail().actions[0].params["scopes"].clone();

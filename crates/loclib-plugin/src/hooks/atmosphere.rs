@@ -1,5 +1,5 @@
 //! Feature `atmosphere`: writing a record in the Atmosphere account signed in to the host, of a
-//! record type (a collection, by NSID) the plugin's `atmosphere:write:<nsid>` capabilities grant.
+//! record type (a collection, by NSID) the plugin's `atmosphere:write:<nsid>` capabilities allow.
 //! The host checks the record against its Lexicon (its own for the record types it knows, else
 //! the one the manifest ships in `lexicons`), shows it to the user and writes it only once they
 //! confirm, with the session's scopes. The plugin never sees the session. Uploading files to the
@@ -38,7 +38,7 @@ fn writes(m: &Manifest) -> bool {
 /// signed in to the host. With `rkey`, at that record key: replacing the version whose CID is
 /// `swap`, or without one creating it (it fails when there's a record there). Without `rkey`,
 /// under a key the account's server picks. The host answers the record's at:// URI and CID once
-/// the user confirms; it fails with kind `denied` for a collection the manifest doesn't grant,
+/// the user confirms; it fails with kind `denied` for a collection the manifest doesn't allow,
 /// `invalid` for a record that doesn't fit its Lexicon (the message says where) or a write that
 /// can't be confirmed here, `cancelled` when the user declines, `conflict` when `swap` isn't the
 /// version there, and `account` when nobody's signed in or the session may not write the

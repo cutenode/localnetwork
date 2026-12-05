@@ -1,5 +1,5 @@
-//! The reads a plugin may call back with, by the sidecar's names: the capability that grants each
-//! and the params a plugin may give it. The host refuses any other read, and any param not listed
+//! The capability table: the reads a plugin may call back with, by the sidecar's names, the
+//! capability that lets it call each and the params a plugin may give it. The host refuses any other read, and any param not listed
 //! for one. The README's table of reads is made from [`READS`].
 
 use crate::{Capability, MAX_ANALYSES, MAX_IDS, MAX_IMAGES};

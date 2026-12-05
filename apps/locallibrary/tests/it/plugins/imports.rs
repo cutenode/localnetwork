@@ -3,7 +3,7 @@
 
 use super::*;
 
-/// The echo manifest as these tests register it, granting `sets:read`, with an importer
+/// The echo manifest as these tests register it, asking for `sets:read`, with an importer
 /// answering a JSON file as it is (`given`), and a set's and a mix's format writing a tracklist.
 fn tracklists() -> String {
     crate::manifests::edited(&crate::manifests::asking_also(&echo(), &["sets:read"]), |m| {

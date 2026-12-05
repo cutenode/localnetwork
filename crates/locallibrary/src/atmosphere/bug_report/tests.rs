@@ -147,7 +147,7 @@ fn a_session_without_the_report_scope_is_stopped_before_the_server() {
 
 #[test]
 fn signing_in_again_to_report_keeps_publishing() {
-    let publishing = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes());
+    let publishing = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes());
     let info = signed_in_with(&publishing.iter().map(String::as_str).collect::<Vec<_>>());
     let action = &repo::scope_error(&info, lexicon::DISCUSSION).detail().actions[0];
     let asked: Vec<&str> = action.params["scopes"].as_array().unwrap().iter().filter_map(Value::as_str).collect();

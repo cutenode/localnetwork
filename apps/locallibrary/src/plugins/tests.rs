@@ -405,9 +405,9 @@ fn formats_that_clash_are_refused() {
 #[test]
 fn capabilities_are_said_plainly() {
     let m = manifest("p", asking(&["library:read", "net:musicbrainz.org"]));
-    let said: Vec<String> = Granted::all(&m).into_iter().map(|g| g.means).collect();
+    let said: Vec<String> = CapabilityInfo::all(&m).into_iter().map(|g| g.means).collect();
     assert_eq!(said, ["read your libraries' tracks and playlists", "talk to musicbrainz.org"]);
-    assert!(Granted::all(&m).iter().all(|c| c.reason == "R"), "each says why, as its manifest does");
+    assert!(CapabilityInfo::all(&m).iter().all(|c| c.reason == "R"), "each says why, as its manifest does");
     let mut all: Vec<String> = Capability::NAMED.iter().map(means).collect();
     all.sort();
     all.dedup();
