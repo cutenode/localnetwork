@@ -33,6 +33,7 @@ export const AUDIT_ACTIONS = [
 	'booking.create',
 	'booking.message',
 	'booking.status',
+	'booking.read',
 	'planner.save',
 	'planner.unsave',
 	'planner.show',

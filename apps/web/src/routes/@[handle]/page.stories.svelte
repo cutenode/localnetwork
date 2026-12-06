@@ -88,7 +88,7 @@
 	asChild
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		await expect(canvas.getByRole('link', { name: 'Send inquiry' })).toHaveAttribute('href', `/dashboard/bookings/new?dj=${NEON}`);
+		await expect(canvas.getByRole('link', { name: 'Send inquiry' })).toHaveAttribute('href', `/dashboard/bookings/new?performer=${encodeURIComponent(profile.uri)}`);
 	}}
 >
 	{@render page(data(fan, followState(13), true))}

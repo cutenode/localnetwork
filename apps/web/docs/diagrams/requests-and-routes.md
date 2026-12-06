@@ -190,7 +190,7 @@ flowchart LR
   Account --> Yours["/activity, /notifications,<br/>/data, /data/[kind]"]
   Account --> Req["/requests, /requests/[rkey]<br/>the requester or staff"]
   Dash -- "308 from /activity, /data,<br/>/requests, /inbox/settings" --> Account
-  Dash --> Book["/bookings, /bookings/new<br/>(sends once promoting is on),<br/>/bookings/[skey] for participants"]
+  Dash --> Book["/bookings, /bookings/new<br/>(sends once promoting is on),<br/>/bookings/[skey] for participants,<br/>and staff to read, audited"]
   Dash --> Promoter["/promoter, in the sidebar<br/>once promoting is on"]
   Dash --> Plan["/planner, /planner/shows/[rkey]<br/>needs promoting on, and spaces"]
   Dash --> Claim["/claim/[slug], /claim/dj/[rkey] (spacePages),<br/>/projects/new, /venues/[key]/claim,<br/>/settings and /events (peopleSpaces)"]

@@ -149,7 +149,7 @@ it('saves the show and its shortlist to the planner', async () => {
 				setType: 'peak',
 				genres: ['techno']
 			},
-			lineup: [{ project: f.project.uri, status: 'considering' }]
+			lineup: [{ performer: f.project.uri, status: 'considering' }]
 		}
 	]);
 });

@@ -1117,15 +1117,21 @@ test.describe('keeps what people entered', () => {
 	});
 
 	test('an inquiry from a planner show starts from its details, and keeps an unsent message', async ({ page }) => {
-		await signIn(page, 'pat.test', 'pat-pass');
-		await page.goto('/match?go=1&title=Rooftop%20Rave&date=2026-12-19&lat=52.52&lng=13.405&radius=50&genres=techno');
-		await page.waitForLoadState('networkidle');
+		// pat.test saves Kestrel, a listed DJ, and plans a night with them on the lineup.
+		await signIn(page, 'pat.test', 'pat-pass', '/@kestrel.test');
 		await hydrated(page);
-		await page.locator('ol > li').filter({ hasText: 'Neon Tide' }).getByLabel('Lineup').check();
-		await page.getByRole('button', { name: 'Save show to planner' }).click();
+		await page.getByRole('button', { name: 'Save' }).click();
+		await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+		await page.goto('/dashboard/planner/shows/new');
+		await hydrated(page);
+		await page.locator('#title').fill('Rooftop Rave');
+		await page.locator('#date').fill('2026-12-19');
+		await page.getByLabel('Add a saved DJ').selectOption({ label: 'Kestrel' });
+		await page.getByRole('button', { name: 'Add', exact: true }).click();
+		await page.getByRole('button', { name: 'Save show' }).click();
 		await expect(page.getByRole('heading', { name: 'Rooftop Rave' })).toBeVisible();
 		await expectAccessible(page);
-		await page.getByRole('link', { name: 'Inquire with Neon Tide' }).click();
+		await page.getByRole('link', { name: 'Inquire with Kestrel' }).click();
 		await expect(page.locator('#title')).toHaveValue('Rooftop Rave');
 		await expect(page.locator('#date')).toHaveValue('2026-12-19');
 		await expect(page.getByText('in your planner')).toBeVisible();
@@ -1156,6 +1162,12 @@ test.describe('keeps what people entered', () => {
 		await page.goto(inquiry);
 		await hydrated(page);
 		await expect(page.locator('#message')).toHaveValue('');
+
+		// Each browser runs against the same network, so Kestrel comes off the saved list again.
+		await page.goto('/@kestrel.test');
+		await hydrated(page);
+		await page.getByRole('button', { name: 'Saved' }).click();
+		await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
 	});
 
 	test('a failed save from the matcher keeps the search and the lineup picks', async ({ page, expectRefusals }) => {

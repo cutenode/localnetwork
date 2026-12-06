@@ -5,6 +5,7 @@ import { backstageSpace, bookingSpace, epkRequestSpace, parseSpaceRecordUri, spa
 import { NotFoundError } from '../core';
 import { RateLimiter } from '../rate-limit';
 import { ROOT } from '../testing/core';
+import { listedDj } from '../testing/performers';
 import { ADMIN, DJ, NO_SPACES, pressKitServices, STRANGER, values } from '../testing/press-kits';
 import { HeldRecords, isHeldRecordKind } from './held-records';
 
@@ -54,7 +55,7 @@ describe('HeldRecords', () => {
 
 		const space = await f.t.bookings.start({
 			actor: viewer,
-			projectUri: f.project.uri,
+			performerUri: await listedDj(f.t, ADMIN, DJ, { name: 'Neon Tide' }),
 			show: { title: 'Rooftop' },
 			message: 'Free on the 5th?'
 		});

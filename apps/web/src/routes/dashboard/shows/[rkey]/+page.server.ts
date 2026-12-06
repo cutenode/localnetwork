@@ -12,11 +12,10 @@ async function confirmedBooking(locals: App.Locals, viewer: Viewer, skey: string
 	const space = await locals.app.bookings.bySkey(skey);
 	const booking = space ? await locals.app.bookings.thread(viewer, space).catch(() => null) : null;
 
-	if (booking?.thread.status !== 'confirmed' || !booking.thread.project) return null;
+	if (booking?.thread.status !== 'confirmed' || !booking.thread.performer) return null;
 	const show = booking.events.find((event) => event.kind === 'inquiry' && event.show)?.show;
-	const performer = show && (await locals.app.performerRegistry.link(booking.thread.project.uri));
 
-	return performer ? { performer, values: bookingValues(show) } : null;
+	return show ? { performer: booking.thread.performer, values: bookingValues(show) } : null;
 }
 
 /**
@@ -80,7 +79,7 @@ export const actions: Actions = {
 				// The show is public by now, so a note that fails is only logged: an error here would have it announced twice.
 				if (booked)
 					await locals.app.bookings
-						.announced({ actor: viewer, skey: booking, projectUri: performer.uri, show: uri })
+						.announced({ actor: viewer, skey: booking, performerUri: performer.uri, show: uri })
 						.catch((cause: unknown) => {
 							locals.log.warn('could not note an announced show in its booking', { err: cause, booking });
 						});

@@ -7,7 +7,7 @@ import { BSKY_FOLLOW, COLLECTION, EPK_CONTENT_KEY, SPACE_TYPE } from '#lib/nsid.
 import { isValidDid, isValidRecordKey } from '@atproto/syntax';
 import { RecordValidationError, TOO_DEEP } from '../atproto/lexicons';
 import { memberSpacePolicy } from '../atproto/repo-client';
-import { epkRequestSpace, epkSpace } from '../atproto/spaces';
+import { bookingSpace, epkRequestSpace, epkSpace } from '../atproto/spaces';
 import { ensureRootSpaces } from '../bootstrap';
 import { ForbiddenError, UserError } from '../core';
 import { HappyViewClient, HappyViewError } from '../happyview/client';
@@ -41,10 +41,29 @@ describe('EpkService', () => {
 		await f.t.db.destroy();
 	});
 
-	/** A promoter with a booking thread for `uri`. */
+	/**
+	 * A promoter with a booking thread for the project `uri`, as the site's index has it: a project takes no new inquiries,
+	 * but its threads from before still count.
+	 */
 	const book = async (did: string, uri: string) => {
-		const actor = await f.t.viewer(did);
-		await f.t.bookings.start({ actor, projectUri: uri, show: { title: 'Night' }, message: 'Hi' });
+		const now = new Date().toISOString();
+		const skey = `3k${did.slice(-6)}`;
+
+		await f.t.db
+			.insertInto('bookingThread')
+			.values({
+				spaceUri: bookingSpace(ROOT, skey),
+				skey,
+				projectUri: uri,
+				promoterDid: did,
+				status: 'open',
+				title: 'Night',
+				showDate: null,
+				createdAt: now,
+				updatedAt: now,
+				lastActivityAt: now
+			})
+			.execute();
 	};
 
 	const requestSpace = () => epkRequestSpace(ROOT, f.project.rkey);

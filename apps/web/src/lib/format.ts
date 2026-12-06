@@ -14,6 +14,9 @@ export function accountLabel(account: AccountView | null | undefined): string {
 	return account.handle ? `@${account.handle}` : shortDid(account.did);
 }
 
+/** A performer's name on one line, as an option or chip holds it, with what tells them apart (LOC-639) when there's any. */
+export const withDetail = (name: string, detail?: string) => (detail ? `${name} (${detail})` : name);
+
 /** What each kind of review request is called in lists. */
 export const REQUEST_KIND_LABEL: Record<RequestKind, string> = {
 	create: 'New project',

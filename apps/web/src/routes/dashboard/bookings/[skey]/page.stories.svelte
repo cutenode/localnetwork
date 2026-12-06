@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
-	import type { BookingEventView, BookingShowLinks, BookingThreadView, ShowDetails, Viewer } from '#lib/types.ts';
+	import type { BookingEventView, BookingShowLinks, BookingThreadView, PerformerLink, ShowDetails, Viewer } from '#lib/types.ts';
 	import { phone, tablet } from '#lib/testing/viewports.ts';
 	import Page from './+page.svelte';
 
@@ -18,7 +18,7 @@
 
 	const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
-	const neonTide = { uri: 'at://did:plc:root/computer.localnetwork.project/2', slug: 'neon-tide', name: 'Neon Tide', href: '/projects/neon-tide' };
+	const neonTide: PerformerLink = { uri: 'at://did:plc:neon/computer.localnetwork.profile/self', kind: 'dj', name: 'Neon Tide', href: '/@neon.test', avatarUrl: null };
 
 	const thread = (status: string, lastAuthor = PAT, showDate: string | null = day(8)): BookingThreadView => ({
 		space: 'at:space/did:plc:root/computer.localnetwork.space.booking/3k1',
@@ -26,11 +26,11 @@
 		status,
 		title: 'Rooftop Rave',
 		showDate,
-		project: null,
+		performer: null,
 		promoter: { did: PAT, handle: 'pat.test' },
 		participants: [
 			{ did: PAT, handle: 'pat.test', role: 'promoter' },
-			{ did: NEON, handle: 'neon.test', role: 'manager' }
+			{ did: NEON, handle: 'neon.test', role: 'performer' }
 		],
 		lastAuthor,
 		lastActivityAt: '2026-11-06T09:00:00Z',
@@ -65,12 +65,13 @@
 		waiting: 0,
 		needs: [],
 		access: Promise.resolve([]),
-		sections: Promise.resolve(null),
 		projects: Promise.resolve([]),
+		sections: Promise.resolve(null),
 		thread: thread(status),
-		project: neonTide,
+		performer: neonTide,
 		events: list,
 		links: unlinked,
+		receipts: [],
 		...overrides
 	});
 
@@ -83,7 +84,7 @@
 
 	const answer = pressButton('Decline');
 
-	/** Started from the promoter's planner show and announced by the act's manager. */
+	/** Started from the promoter's planner show and announced by the DJ. */
 	const linked: BookingShowLinks = { plannerShow: '3kplanned', announcedShow: { did: NEON, rkey: '3kshow' } };
 
 	const MARA = 'did:plc:mara';
@@ -91,7 +92,7 @@
 	/** A thread with a DJ Find DJs lists, who answers for themself. */
 	const withDj = (status: string, lastAuthor = PAT) => ({
 		thread: { ...thread(status, lastAuthor), participants: [{ did: PAT, handle: 'pat.test', role: 'promoter' as const }, { did: MARA, handle: 'mara.test', role: 'performer' as const }] },
-		project: { uri: `at://${MARA}/computer.localnetwork.profile/self`, slug: null, name: 'Mara', href: '/@mara.test' }
+		performer: { uri: `at://${MARA}/computer.localnetwork.profile/self`, kind: 'dj' as const, name: 'Mara', href: '/@mara.test', avatarUrl: null }
 	});
 
 	const mara = { author: { did: MARA, handle: 'mara.test' } };
@@ -149,16 +150,16 @@
 	<Page {params} form={null} data={data(PAT, 'confirmed', confirmed, { links: linked })} />
 </Story>
 
-<!-- Once it's announced, whoever announced it edits that show, and nobody announces another. -->
-<Story name="Announced, for the manager" asChild>
+<!-- Once it's announced, the DJ edits that show and can't announce another. -->
+<Story name="Announced, for the DJ" asChild>
 	<Page {params} form={null} data={data(NEON, 'confirmed', confirmed, { links: { ...linked, plannerShow: null } })} />
 </Story>
 
-<Story name="Announced, for the manager on a phone" asChild globals={phone}>
+<Story name="Announced, for the DJ on a phone" asChild globals={phone}>
 	<Page {params} form={null} data={data(NEON, 'confirmed', confirmed, { links: { ...linked, plannerShow: null } })} />
 </Story>
 
-<!-- A listed DJ answers an inquiry to them the way an act's manager does. -->
+<!-- A listed DJ answers an inquiry to them for themself. -->
 <Story name="New inquiry to a listed DJ" asChild>
 	<Page {params} form={null} data={data(MARA, 'open', talk.slice(0, 1), withDj('open'))} />
 </Story>
@@ -186,19 +187,19 @@
 
 <!-- Everything but the act's name is here already, and it fills in without moving anything. -->
 <Story name="Loading the act" asChild>
-	<Page {params} form={null} data={data(NEON, 'confirmed', confirmed, { project: new Promise(() => {}) })} />
+	<Page {params} form={null} data={data(NEON, 'confirmed', confirmed, { performer: new Promise(() => {}) })} />
 </Story>
 
 <Story name="Loading the act on a phone" asChild globals={phone}>
-	<Page {params} form={null} data={data(PAT, 'negotiating', talk, { project: new Promise(() => {}) })} />
+	<Page {params} form={null} data={data(PAT, 'negotiating', talk, { performer: new Promise(() => {}) })} />
 </Story>
 
 <Story name="Directory down" asChild>
-	<Page {params} form={null} data={data(NEON, 'confirmed', confirmed, { project: null })} />
+	<Page {params} form={null} data={data(NEON, 'confirmed', confirmed, { performer: null })} />
 </Story>
 
 <Story name="Directory down for a promoter" asChild>
-	<Page {params} form={null} data={data(PAT, 'negotiating', talk, { project: null })} />
+	<Page {params} form={null} data={data(PAT, 'negotiating', talk, { performer: null })} />
 </Story>
 
 <Story name="No details, no messages" asChild>
@@ -207,4 +208,9 @@
 
 <Story name="A send that failed" asChild>
 	<Page {params} form={{ error: "Couldn't send that. Try again.", values: undefined, reauth: false }} data={data(NEON, 'negotiating')} />
+</Story>
+
+<!-- Staff outside the thread read it with no reply form or moves, and both sides see the read listed. -->
+<Story name="Read by staff" asChild>
+	<Page {params} form={null} data={data('did:plc:mod', 'negotiating', talk, { receipts: [{ staff: { did: 'did:plc:mod', handle: 'mod.test' }, at: '2026-11-06T10:30:00Z' }] })} />
 </Story>

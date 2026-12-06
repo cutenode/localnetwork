@@ -24,6 +24,9 @@ export type PerformerView =
 	| { kind: 'dj'; uri: string; space: string; skey: string; did: string; formerly: string[]; cid: string }
 	| { kind: 'project'; uri: string; project: ProjectView };
 
+/** Who answers a performer's inquiries, with their side of the thread: the DJ themself, or the people who answer for them. */
+export type Answerer = { did: string; role: 'performer' | 'manager' };
+
 /** The people in a live performer space who hold `capability`, hidden ones only when asked for. */
 const holding = (live: LiveSpace, capability: Capability, hidden: boolean) =>
 	[...live.people.values()].filter(
@@ -107,6 +110,23 @@ export class PerformerService {
 	}
 
 	/**
+	 * Who an inquiry to the performer reaches, as the root's repo has it now: a DJ, with the people in their space who
+	 * answer bookings. Hidden people are left out, since a thread shows who's in it. Nobody, for anyone but a DJ.
+	 */
+	async answerers(ref: PerformerRef): Promise<Answerer[]> {
+		if (ref.kind !== 'dj') return [];
+		const live = await this.live(ref);
+		const answering = live ? holding(live, 'bookings.answer', false) : [];
+
+		return [
+			{ did: ref.did, role: 'performer' },
+			...answering.flatMap((person): Answerer[] =>
+				person.subject === ref.did ? [] : [{ did: person.subject, role: 'manager' }]
+			)
+		];
+	}
+
+	/**
 	 * Everyone who performs here: the DJs staff list, every DJ with a space of their own, and everyone in a performer's
 	 * space, hidden or not. The directory's records of them are the ones the site reads.
 	 */
@@ -148,6 +168,32 @@ export class PerformerService {
 		});
 
 		return new Map(links.map((link) => [link.uri, link]));
+	}
+
+	/**
+	 * The performers on offer in a picker, in order, each with the second line it shows (LOC-639) when another one there
+	 * shares its name (case-insensitive), since names repeat: see {@link detail}. A name nobody else on offer has gets
+	 * none, and neither does a performer with nothing to tell it apart.
+	 */
+	async withDetails<T extends Pick<PerformerLink, 'uri' | 'name'>>(offered: T[]): Promise<(T & { detail?: string })[]> {
+		const names = new Map(offered.map(({ uri, name }) => [uri, name.toLowerCase()]));
+		const counts = Map.groupBy(names.values(), (name) => name);
+
+		return Promise.all(
+			offered.map(async (performer) => {
+				const isRepeated = counts.get(names.get(performer.uri)!)!.length > 1;
+				const detail = isRepeated && (await this.detail(performer.uri));
+
+				return detail ? { ...performer, detail } : performer;
+			})
+		);
+	}
+
+	/** What tells a DJ apart from others of the same name: their handle. Null for anyone else. */
+	private async detail(uri: string): Promise<string | null> {
+		const ref = parsePerformerUri(this.core.rootDid, uri);
+
+		return ref?.kind === 'dj' ? accountLabel((await this.core.accounts.views([ref.did])).get(ref.did)) : null;
 	}
 
 	/** One performer's link, or null for one the site doesn't know. */

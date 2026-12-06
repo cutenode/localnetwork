@@ -36,6 +36,7 @@ const PHRASES: Record<
 	'booking.create': said,
 	'booking.message': said,
 	'booking.status': said,
+	'booking.read': said,
 	'planner.save': said,
 	'planner.unsave': said,
 	'planner.show': said,

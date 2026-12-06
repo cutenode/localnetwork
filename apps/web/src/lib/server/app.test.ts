@@ -883,7 +883,7 @@ describe('notification delivery', () => {
 			to: [NEON],
 			key: 'first',
 			subject: `at:space/${ROOT}/computer.localnetwork.booking/3mabc`,
-			data: { skey: '3mabc', title: 'first', projectName: 'Neon Tide', from: 'promoter' },
+			data: { skey: '3mabc', title: 'first', performerName: 'Neon Tide', from: 'promoter' },
 			href: '/dashboard/bookings/3mabc',
 			at: new Date().toISOString()
 		});

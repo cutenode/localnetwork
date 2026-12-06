@@ -196,7 +196,9 @@ export class SharedSpaces {
 	constructor(
 		private readonly core: Core,
 		private readonly listings: ListingWriter,
-		private readonly profiles: Pick<ProfileService, 'get' | 'requireSection'>
+		private readonly profiles: Pick<ProfileService, 'get' | 'requireSection'>,
+		/** Brings the spaces that follow a space's people (a performer's press kits and threads) in line after a change. */
+		private readonly afterPeopleSync: (live: LiveSpace) => Promise<void> = async () => {}
 	) {}
 
 	/**
@@ -1091,6 +1093,15 @@ export class SharedSpaces {
 		);
 
 		await reconcileMembers(this.core, { uri: live.space, wanted, others: [], joinable: true });
+
+		try {
+			await this.afterPeopleSync(live);
+		} catch (error) {
+			this.core.logger.warn("could not bring the spaces that follow a shared space's people in line", {
+				err: error,
+				space: live.space
+			});
+		}
 	}
 
 	private async savePerson(space: string, kind: SpaceKind, person: PersonRecord): Promise<void> {
