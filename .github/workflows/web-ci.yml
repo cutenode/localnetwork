@@ -222,7 +222,8 @@ jobs:
           docker pull postgres:17.11-alpine
       # The TUI stories' play tests count toward coverage here, in this runner's Chromium, and their screenshots are
       # compared in the job above: starting the pinned browser in this one too made it heavier for every other test.
-      - run: pnpm test:coverage
+      # Each test's name as it finishes, so a run that stalls says where (LOC-688); the annotations as well.
+      - run: pnpm test:coverage --reporter=verbose --reporter=github-actions
         env:
           TUI_BROWSER: 'off'
       # What a failed browser test showed when it failed.

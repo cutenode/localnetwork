@@ -302,8 +302,10 @@ describe('set record script', () => {
 		await publish(hv, {}, { managers: ['did:plc:faker'] }, { did: 'did:plc:stranger' });
 		await publish(hv, {}, { managers: ['did:plc:dj'], status: 'hidden' });
 
+		// Dated here, since publishSet's own dates count on from whichever tests ran first.
 		const kept = await publishSet(hv, 'did:plc:dj', {
 			title: 'Closing',
+			date: '2026-01-01',
 			kind: 'club',
 			venue: 'Tresor',
 			location: {
@@ -317,7 +319,11 @@ describe('set record script', () => {
 			recording: { uri: 'at://did:plc:dj/fm.plyr.track/one', cid: 'bafyreie5737gdxlw' }
 		});
 
-		const bare = await publishSet(hv, 'did:plc:dj', { location: { $type: 'other.place', name: 'Somewhere' } });
+		const bare = await publishSet(hv, 'did:plc:dj', {
+			date: '2026-01-02',
+			location: { $type: 'other.place', name: 'Somewhere' }
+		});
+
 		await publishSet(hv, 'did:plc:faker');
 		await publishSet(hv, 'did:plc:nobody');
 		const broken = await publishSet(hv, 'did:plc:dj', { date: 20260101 });
