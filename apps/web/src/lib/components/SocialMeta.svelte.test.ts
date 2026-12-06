@@ -11,10 +11,10 @@ it('writes the title, the canonical address and what link previews show', async 
 		meta: {
 			title: 'Neon Tide',
 			description: 'Rolling techno',
-			url: 'https://localnetwork.test/projects/neon-tide',
+			url: 'https://localnetwork.test/@neon.test',
 			type: 'profile',
 			image: {
-				url: 'https://localnetwork.test/og/project/neon-tide/bafy.png',
+				url: 'https://localnetwork.test/og/site.png',
 				alt: 'Neon Tide, a solo DJ from Berlin',
 				width: 1200,
 				height: 630
@@ -24,12 +24,12 @@ it('writes the title, the canonical address and what link previews show', async 
 
 	await expect.poll(() => document.title).toBe('Neon Tide · Local Network');
 	expect(tag('meta[name="description"]')).toBe('Rolling techno');
-	expect(href('link[rel="canonical"]')).toBe('https://localnetwork.test/projects/neon-tide');
-	expect(tag('meta[property="og:url"]')).toBe('https://localnetwork.test/projects/neon-tide');
+	expect(href('link[rel="canonical"]')).toBe('https://localnetwork.test/@neon.test');
+	expect(tag('meta[property="og:url"]')).toBe('https://localnetwork.test/@neon.test');
 	expect(tag('meta[property="og:title"]')).toBe('Neon Tide');
 	expect(tag('meta[property="og:site_name"]')).toBe('Local Network');
 	expect(tag('meta[property="og:type"]')).toBe('profile');
-	expect(tag('meta[property="og:image"]')).toBe('https://localnetwork.test/og/project/neon-tide/bafy.png');
+	expect(tag('meta[property="og:image"]')).toBe('https://localnetwork.test/og/site.png');
 	expect(tag('meta[property="og:image:width"]')).toBe('1200');
 	expect(tag('meta[property="og:image:height"]')).toBe('630');
 	expect(tag('meta[property="og:image:alt"]')).toBe('Neon Tide, a solo DJ from Berlin');

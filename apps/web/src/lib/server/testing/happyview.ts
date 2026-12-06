@@ -254,6 +254,8 @@ export type RecordEvent = { did: string; collection: string; rkey: string; cid: 
  * or type params the way HappyView binds them (Postgres infers each from the SQL here).
  */
 export class FakeHappyView {
+	/** Collections whose record script isn't deployed yet: what arrives for one isn't kept, and nothing reads it later. */
+	readonly undeployed = new Set<string>();
 	/** An account's records of a collection as its PDS lists them, for backfills; without it, there are none. */
 	repo?: (did: string, collection: string) => RecordEvent[];
 	/** Whether it completes an account's backfill without reading anything, as the hosted instance does. */
@@ -300,7 +302,7 @@ export class FakeHappyView {
 		const handler = this.handler(trigger);
 
 		// HappyView only indexes a collection a record script handles (happyview.toml turns the others off).
-		if (!handler) return;
+		if (!handler || this.undeployed.has(collection)) return;
 		const uri = `at://${did}/${collection}/${rkey}`;
 
 		const found = await this.db.query(

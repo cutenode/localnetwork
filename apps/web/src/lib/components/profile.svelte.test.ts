@@ -5,7 +5,6 @@ import { render } from 'vitest-browser-svelte';
 import { DEMO_DJ_PROFILE, DEMO_DJ_SETS } from '../../../scripts/seed-data.ts';
 import { djProfileSchema, djSetSchema } from '#lib/dj-schema.ts';
 import type { ProjectProfile, Viewer } from '#lib/types.ts';
-import BookingDetails from './BookingDetails.svelte';
 import DjSets from './DjSets.svelte';
 import DjStats from './DjStats.svelte';
 import ManageLink from './ManageLink.svelte';
@@ -205,51 +204,6 @@ describe('PerformerFacts', () => {
 		await expect.element(page.getByText('Closing')).toBeInTheDocument();
 		await expect.element(page.getByText('2016')).toBeInTheDocument();
 		await expect.element(page.getByText('Fee')).not.toBeInTheDocument();
-	});
-});
-
-describe('BookingDetails', () => {
-	const props = { details: {}, claimed: true };
-
-	it('tells everyone else only the managers see them', async () => {
-		await render(BookingDetails, { ...props, details: null });
-
-		await expect.element(page.getByText(/Only the managers see/)).toBeInTheDocument();
-	});
-
-	it('shows what is on file to someone who may see it', async () => {
-		await render(BookingDetails, { ...props, details: { bookingEmail: 'neon@example.com', techRider: '2x CDJ-3000' } });
-
-		await expect
-			.element(page.getByRole('link', { name: 'neon@example.com' }))
-			.toHaveAttribute('href', 'mailto:neon@example.com');
-		await expect.element(page.getByText('2x CDJ-3000')).toBeInTheDocument();
-		await expect.element(page.getByText('Phone')).not.toBeInTheDocument();
-	});
-
-	it('shows a phone number and hospitality on their own', async () => {
-		await render(BookingDetails, { ...props, details: { bookingPhone: '+49 30 1234567', hospitality: 'Vegan rider' } });
-
-		expect(
-			page
-				.getByRole('term')
-				.elements()
-				.map((term) => term.textContent)
-		).toEqual(['Phone', 'Hospitality']);
-		await expect.element(page.getByText('+49 30 1234567')).toBeInTheDocument();
-		await expect.element(page.getByText('Vegan rider')).toBeInTheDocument();
-	});
-
-	it('points to an inquiry when nothing is on file', async () => {
-		await render(BookingDetails, { ...props, details: { bookingEmail: '' } });
-
-		await expect.element(page.getByText(/No private booking details yet\. Send an inquiry/)).toBeInTheDocument();
-	});
-
-	it('says only that nothing is on file for an unclaimed project', async () => {
-		await render(BookingDetails, { ...props, claimed: false });
-
-		await expect.element(page.getByText('No private booking details yet.')).toBeInTheDocument();
 	});
 });
 

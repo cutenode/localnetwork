@@ -12,16 +12,16 @@
 	/** The tags SocialMeta writes; the title is read off the document, since Svelte sets it rather than adding one. */
 	const WRITTEN = 'meta[name="description"], link[rel="canonical"], meta[name="robots"], meta[property^="og:"], meta[name^="twitter:"]';
 
-	const project: PageMeta = {
+	const wide: PageMeta = {
 		...PAGE_META,
 		title: 'Neon Tide',
 		description: 'Rolling techno from Berlin.',
-		url: 'https://localnetwork.test/projects/neon-tide',
+		url: 'https://localnetwork.test/@neon.test',
 		type: 'profile',
-		image: { url: 'https://localnetwork.test/og/project/neon-tide/bafy.png', alt: 'Neon Tide, a solo DJ from Berlin', width: 1200, height: 630 }
+		image: { url: 'https://localnetwork.test/og/site.png', alt: 'Neon Tide, a solo DJ from Berlin', width: 1200, height: 630 }
 	};
 
-	const profile: PageMeta = { ...project, url: 'https://localnetwork.test/@neon.test', image: { url: 'https://localnetwork.test/media/did:plc:neon/bafyavatar', alt: 'Neon Tide' } };
+	const profile: PageMeta = { ...wide, url: 'https://localnetwork.test/@neon.test', image: { url: 'https://localnetwork.test/media/did:plc:neon/bafyavatar', alt: 'Neon Tide' } };
 
 	const home: PageMeta = {
 		...PAGE_META,
@@ -55,7 +55,7 @@
 	<div {@attach readHead}><CodeBlock code={head} title="<head>" meta="what crawlers and link previews read" /></div>
 {/snippet}
 
-<Story name="Wide card" asChild play={shows('<meta name="twitter:card" content="summary_large_image">')}>{@render preview(project)}</Story>
+<Story name="Wide card" asChild play={shows('<meta name="twitter:card" content="summary_large_image">')}>{@render preview(wide)}</Story>
 
 <Story name="Square avatar" asChild play={shows('<meta name="twitter:card" content="summary">')}>{@render preview(profile)}</Story>
 

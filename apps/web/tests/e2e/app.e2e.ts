@@ -1,4 +1,3 @@
-import { AtUri } from '@atproto/syntax';
 import type { BrowserContext, Page, Route } from '@playwright/test';
 import headline from '../../src/lib/headline.json' with { type: 'json' };
 import { z } from 'zod';
@@ -173,10 +172,9 @@ test.describe('public pages', () => {
 	});
 
 	test('a profile shows how the DJ plays, and its press kit prints', async ({ page }) => {
-		await page.goto('/projects/neon-tide');
-		await expect(page.getByRole('heading', { name: 'How they play' })).toBeVisible();
-		await expect(page.getByText('126–134')).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Recent sets' })).toBeVisible();
+		await page.goto('/@neon.test?tab=how-they-play');
+		await expect(page.getByRole('tabpanel', { name: 'How they play' }).getByText('126–134')).toBeVisible();
+		await expect(page.getByRole('tab', { name: 'Sets' })).toBeVisible();
 		await expectAccessible(page);
 
 		// A DJ's press kits are a tab on their profile, which their old list address opens.
@@ -189,6 +187,7 @@ test.describe('public pages', () => {
 		await expect(page).toHaveURL(/\/@neon\.test\/press-kits\/[^/]+$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Neon' })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Sound' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Recent sets' })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeVisible();
 		await expectAccessible(page);
 	});
@@ -341,10 +340,8 @@ test.describe('public pages', () => {
 	});
 
 	test("a profile's sets link their artists to who played them", async ({ page }) => {
-		// The sets render with the page once the server has them cached (otherwise they stream in after it
-		// hydrates), and a tracklist opened before the page hydrates stays open.
-		await page.request.get('/projects/neon-tide');
-		await beforeHydration(page, '/projects/neon-tide', () =>
+		// A link to a tab renders its sets with the page, and a tracklist opened before the page hydrates stays open.
+		await beforeHydration(page, '/@neon.test?tab=sets', () =>
 			page.locator('summary', { hasText: 'Tracklist' }).first().click()
 		);
 		const artist = page.getByRole('link', { name: 'Kestrel Unit' }).first();
@@ -374,6 +371,10 @@ test.describe('public pages', () => {
 			};
 		};
 
+		// A press kit's address holds a key the seed makes when the network starts.
+		const kits = await (await request.get('/@neon.test?tab=press-kits')).text();
+		const kit = kits.match(/href="(\/@neon\.test\/press-kits\/[^/"]+)"/)?.[1] ?? '/@neon.test/press-kits/missing';
+
 		for (const path of [
 			'/',
 			'/about',
@@ -389,8 +390,8 @@ test.describe('public pages', () => {
 			'/tools',
 			'/tools/locallibrary',
 			'/tools/locallibrary/docs/readme',
-			'/projects/neon-tide',
-			'/@neon.test'
+			'/@neon.test',
+			kit
 		]) {
 			const page = await head(path);
 			expect(page.titles, path).toBe(1);
@@ -401,20 +402,20 @@ test.describe('public pages', () => {
 			expect(page.robots, path).toBeUndefined();
 		}
 
-		// A performer's picture is their card, drawn on the server, which crawlers fetch as a PNG.
-		const performer = await head('/projects/neon-tide');
-		const card = await request.get(new URL(performer.property('og:image') ?? '').pathname);
+		// A DJ's picture is their card, drawn on the server, which crawlers fetch as a PNG.
+		const dj = await head('/@neon.test');
+		const card = await request.get(new URL(dj.property('og:image') ?? '').pathname);
 		expect(card.status()).toBe(200);
 		expect(card.headers()['content-type']).toBe('image/png');
-		expect(performer.property('og:image:width')).toBe('1200');
-		expect(performer.property('twitter:card')).toBe('summary_large_image');
+		expect(dj.property('og:image:width')).toBe('1200');
+		expect(dj.property('twitter:card')).toBe('summary_large_image');
 
-		// Search engines read who a performer's page is about from its structured data, in the HTML as served.
-		expect(performer.jsonLd).toHaveLength(1);
-		expect(JSON.parse(performer.jsonLd[0] ?? '')).toMatchObject({
+		// Search engines read who a DJ's page is about from its structured data, in the HTML as served.
+		expect(dj.jsonLd).toHaveLength(1);
+		expect(JSON.parse(dj.jsonLd[0] ?? '')).toMatchObject({
 			'@context': 'https://schema.org',
 			'@type': 'ProfilePage',
-			mainEntity: { '@type': 'MusicGroup', name: 'Neon Tide' }
+			mainEntity: { '@type': 'MusicGroup', name: 'Neon' }
 		});
 
 		// The artist's name reaches the head, not a placeholder written before the plays were counted. The demo sets
@@ -424,12 +425,7 @@ test.describe('public pages', () => {
 		}).toPass({ timeout: 60_000 });
 
 		// The records behind a page, as at-tags, by DID so a handle change doesn't break them.
-		const record = new AtUri(performer.property('at:canonical') ?? '');
-		expect(record.host).toMatch(/^did:/);
-		expect(record.collection).toBe('computer.localnetwork.project');
-		expect((await head('/@neon.test')).property('at:canonical')).toMatch(
-			/^at:\/\/did:[^/]+\/computer\.localnetwork\.profile\/self$/
-		);
+		expect(dj.property('at:canonical')).toMatch(/^at:\/\/did:[^/]+\/computer\.localnetwork\.profile\/self$/);
 
 		expect((await request.get('/login')).headers()['x-robots-tag']).toBe('noindex');
 	});
@@ -465,11 +461,11 @@ test.describe('public pages', () => {
 });
 
 test.describe('signed in', () => {
-	test('makes an account at a host and comes back signed in to follow', async ({ page }, testInfo) => {
-		// A handle of its own for each run and browser: the PDS takes 3 to 18 letters, numbers or hyphens.
-		const handle = `new${testInfo.project.name.slice(0, 6)}${Date.now().toString(36).slice(-5)}`;
-		await page.goto(`/login?next=${encodeURIComponent('/projects/neon-tide#follow')}`);
-		await expect(page.getByText('Sign in with your Atmosphere account to follow Neon Tide.')).toBeVisible();
+	test('makes an account at a host and comes back signed in to follow', async ({ page }) => {
+		// A handle of its own for each run: the PDS takes 3 to 18 letters, numbers or hyphens.
+		const handle = `new${Date.now().toString(36)}`;
+		await page.goto(`/login?next=${encodeURIComponent('/@neon.test#follow')}`);
+		await expect(page.getByText('Sign in with your Atmosphere account to follow @neon.test.')).toBeVisible();
 		await expectAccessible(page);
 		await hydrated(page);
 		await page.getByRole('link', { name: 'Make an account' }).click();
@@ -485,7 +481,7 @@ test.describe('signed in', () => {
 		await page.getByRole('button', { name: 'Sign up' }).click();
 		await page.getByRole('button', { name: 'Authorize' }).click();
 
-		await page.waitForURL((url) => url.port === String(APP_PORT) && url.pathname === '/projects/neon-tide');
+		await page.waitForURL((url) => url.port === String(APP_PORT) && url.pathname === '/@neon.test');
 		await expect(page.getByRole('button', { name: /^Follow/ })).toBeVisible();
 	});
 
@@ -725,8 +721,15 @@ test.describe('signed in', () => {
 		await expect(page.getByText('Access removed.')).toBeVisible();
 	});
 
-	test('a fan follows a DJ and sees their shows under Following', async ({ page }) => {
-		await signIn(page, 'milo.test', 'milo-pass', '/@kestrel.test');
+	test('a fan follows a DJ from their profile and sees their shows under Following', async ({ page }) => {
+		await page.goto('/@neon.test');
+		await expect(page.getByRole('link', { name: /^Follow \d/ })).toHaveAttribute(
+			'href',
+			'/login?next=%2F%40neon.test%23follow'
+		);
+
+		// milo.test and pat.test follow neon.test from the seed data, so this is someone who doesn't yet.
+		await signIn(page, 'kestrel.test', 'kestrel-pass', '/@neon.test');
 		await page.getByRole('button', { name: /^Follow \d/ }).click();
 		await expect(page.getByRole('button', { name: /^Following \d/ })).toHaveAttribute('aria-pressed', 'true');
 		await expectAccessible(page);
@@ -734,29 +737,6 @@ test.describe('signed in', () => {
 		await page.goto('/shows?view=following');
 		await expect(page.getByText('Tidal Hours', { exact: true })).toBeVisible();
 		await expectAccessible(page);
-
-		// Each browser runs against the same network, so the fan unfollows again.
-		await page.goto('/@kestrel.test');
-		await hydrated(page);
-		await page.getByRole('button', { name: /^Following \d/ }).click();
-		await expect(page.getByRole('button', { name: /^Follow \d/ })).toHaveAttribute('aria-pressed', 'false');
-	});
-
-	test('a fan follows a person from their profile, apart from the projects they play in', async ({ page }) => {
-		await page.goto('/@neon.test');
-		await expect(page.getByRole('link', { name: /^Follow \d/ })).toHaveAttribute(
-			'href',
-			'/login?next=%2F%40neon.test%23follow'
-		);
-
-		await signIn(page, 'milo.test', 'milo-pass', '/@neon.test');
-		await page.getByRole('button', { name: /^Follow \d/ }).click();
-		await expect(page.getByRole('button', { name: /^Following \d/ })).toHaveAttribute('aria-pressed', 'true');
-		await expectAccessible(page);
-
-		// Following neon.test isn't following Saffron Social, which they manage.
-		await page.goto('/projects/saffron-social');
-		await expect(page.getByRole('button', { name: /^Follow \d/ })).toHaveAttribute('aria-pressed', 'false');
 
 		// Each browser runs against the same network, so the fan unfollows again.
 		await page.goto('/@neon.test');
