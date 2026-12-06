@@ -5,7 +5,6 @@ Listings, moderation, search, the planner and booking threads. The rest are list
 - [Profiles and DJ listings](#profiles-and-dj-listings)
 - [Moderation requests](#moderation-requests)
 - [Request lifecycle](#request-lifecycle)
-- [Performer status](#performer-status)
 - [Search and the show matcher](#search-and-the-show-matcher)
 - [Planner flow](#planner-flow)
 - [Booking inquiry](#booking-inquiry)
@@ -80,23 +79,6 @@ stateDiagram-v2
 ```
 
 Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/sync/projections.ts`](../../src/lib/server/sync/projections.ts), [`src/lib/server/db/schema.ts`](../../src/lib/server/db/schema.ts)
-
-## Performer status
-
-The `status` on a `computer.localnetwork.project` record. Moderators can hide and show a performer; only admins can archive.
-
-```mermaid
-stateDiagram-v2
-  [*] --> active: request approved, or an admin adds it
-  active --> hidden: staff
-  hidden --> active: staff
-  active --> archived: admin
-  hidden --> archived: admin
-  archived --> active: staff
-  archived --> hidden: staff
-```
-
-Source: [`src/lib/server/services/project-admin.ts`](../../src/lib/server/services/project-admin.ts), [`src/lib/types.ts`](../../src/lib/types.ts), [`src/routes/admin/projects/[slug]/+page.server.ts`](../../src/routes/admin/projects/[slug]/+page.server.ts)
 
 ## Search and the show matcher
 

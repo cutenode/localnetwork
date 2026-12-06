@@ -143,7 +143,7 @@ flowchart LR
   Routes -- "a performer's managers" --> Manage["/dashboard/projects/[slug]"]
   Routes -- "a thread's participants" --> Thread["/dashboard/bookings/[skey]"]
   Routes -- "moderators and admins" --> Console["/admin"]
-  Routes -- "admins only" --> Edit["/admin/staff, /admin/system,<br/>/admin/verifications,<br/>performer edits"]
+  Routes -- "admins only" --> Edit["/admin/staff, /admin/system,<br/>/admin/verifications"]
   Routes -- "moderators an admin gave<br/>a grant, and admins" --> Flags["/admin/flags"]
   Routes -- "PDSes, space hosts<br/>and locallibrary" --> Xrpc["/xrpc/*, with service auth<br/>or a space's notify token,<br/>getFlags without either too"]
   Routes -- "anyone, for locallibrary's<br/>loopback sign-ins" --> Exchange["/api/token-exchange/[service]"]
@@ -211,13 +211,10 @@ flowchart LR
   Staff["requireStaff<br/>moderators and admins"]
   Staff --> Over["/admin"]
   Staff --> Requests["/admin/requests, /[rkey],<br/>/[rkey]/mixes/[n]"]
-  Staff --> Projects["/admin/projects,<br/>/admin/projects/[slug]: status"]
   Staff --> Listings["/admin/listings/[did]"]
   Staff --> Spaces["/admin/spaces, /[kind]/[skey]"]
   Staff --> Audit["/admin/audit, /[id], /export"]
   Admin["requireAdmin<br/>admins"]
-  Admin --> Edit["/admin/projects/[slug]:<br/>update, managers"]
-  Admin --> New["/admin/projects/new"]
   Admin --> People["/admin/staff"]
   Admin --> System["/admin/system"]
   Admin --> Verify["/admin/verifications"]
@@ -226,7 +223,7 @@ flowchart LR
   Grant -- "flagGroups" --> Groups["/admin/flags/groups, /[rkey]"]
 ```
 
-Source: [`src/routes/admin/+layout.server.ts`](../../src/routes/admin/+layout.server.ts), [`src/routes/admin/projects/[slug]/+page.server.ts`](../../src/routes/admin/projects/[slug]/+page.server.ts), [`src/routes/admin/system/+page.server.ts`](../../src/routes/admin/system/+page.server.ts), [`src/routes/admin/staff/+page.server.ts`](../../src/routes/admin/staff/+page.server.ts), [`src/routes/admin/verifications/+page.server.ts`](../../src/routes/admin/verifications/+page.server.ts), [`src/lib/server/forms/flags.ts`](../../src/lib/server/forms/flags.ts), [`src/routes/admin/flags/+page.server.ts`](../../src/routes/admin/flags/+page.server.ts), [`src/routes/admin/flags/groups/+page.server.ts`](../../src/routes/admin/flags/groups/+page.server.ts)
+Source: [`src/routes/admin/+layout.server.ts`](../../src/routes/admin/+layout.server.ts), [`src/routes/admin/system/+page.server.ts`](../../src/routes/admin/system/+page.server.ts), [`src/routes/admin/staff/+page.server.ts`](../../src/routes/admin/staff/+page.server.ts), [`src/routes/admin/verifications/+page.server.ts`](../../src/routes/admin/verifications/+page.server.ts), [`src/lib/server/forms/flags.ts`](../../src/lib/server/forms/flags.ts), [`src/routes/admin/flags/+page.server.ts`](../../src/routes/admin/flags/+page.server.ts), [`src/routes/admin/flags/groups/+page.server.ts`](../../src/routes/admin/flags/groups/+page.server.ts)
 
 ## Endpoints
 

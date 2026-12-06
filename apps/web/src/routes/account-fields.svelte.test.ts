@@ -6,9 +6,8 @@ import KitAccess from '#lib/components/epk/KitAccess.svelte';
 import LineupFields from '#lib/components/form/LineupFields.svelte';
 import VenueSettings from '#lib/components/VenueSettings.svelte';
 import { neonKit } from '#lib/testing/press-kits.ts';
-import { ada, neon, neonTide } from '#lib/testing/requests.ts';
+import { ada, neon } from '#lib/testing/requests.ts';
 import { serveSearch } from '#lib/testing/search.ts';
-import AdminProject from './admin/projects/[slug]/+page.svelte';
 import Space from './admin/spaces/[kind]/[skey]/+page.svelte';
 import Staff from './admin/staff/+page.svelte';
 import Verifications from './admin/verifications/+page.svelte';
@@ -59,28 +58,6 @@ const FIELDS = [
 		name: 'subject',
 		draw: () =>
 			render(Verifications, { params: {}, form: null, data: { ...signedIn, verifications: [], live: {}, subject: '' } })
-	},
-	{
-		place: "adding a project's manager",
-		label: 'Add manager',
-		name: 'add',
-		draw: () =>
-			render(AdminProject, {
-				params: { slug: 'neon-tide' },
-				form: null,
-				data: {
-					...signedIn,
-					project: neonTide,
-					values: {},
-					managers: [neon],
-					trail: [],
-					requests: [],
-					created: false,
-					geocoder: false,
-					sets: Promise.resolve([]),
-					verifications: null
-				}
-			})
 	},
 	{
 		place: 'letting someone see a press kit',

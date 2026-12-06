@@ -91,7 +91,6 @@ What each part of the staff console changes. Changes to records go in the audit 
 flowchart LR
   Console["Staff console"]
   Console -- "/admin/requests" --> T1["Decision, and the performer<br/>or listing it publishes"]
-  Console -- "/admin/projects" --> T2["Performer records in the root's repo,<br/>booking details in the industry space"]
   Console -- "/admin/listings/[did]" --> T3["Deletes listing.profile"]
   Console -- "/admin/spaces" --> T4["People records,<br/>list and unlist"]
   Console -- "/admin/staff" --> T5["staff.role with a moderator's grants,<br/>and membership of the four root spaces"]
@@ -110,7 +109,6 @@ How an admin verifies a manager's account from the root. Apps that trust the roo
 ```mermaid
 flowchart TD
   Claim["An approved claim from the act's<br/>own account or a member, or on an<br/>unclaimed DJ that says it's them"] -- "link" --> Verify["/admin/verifications"]
-  Manager["A manager on /admin/projects/[slug]"] -- "link" --> Verify
   Verify --> Admin["requireAdmin: 403 for anyone else"]
   Admin --> Who["Manages a performer,<br/>or is verified already?"]
   Who -- "no" --> Refused["Only project managers can be verified"]
@@ -121,7 +119,7 @@ flowchart TD
   Admin -- "revoke" --> Delete["Root deletes each one it issued<br/>for them, audits it"]
 ```
 
-Source: [`src/lib/server/services/verifications.ts`](../../src/lib/server/services/verifications.ts), [`src/routes/admin/verifications/+page.server.ts`](../../src/routes/admin/verifications/+page.server.ts), [`src/routes/admin/requests/[rkey]/+page.server.ts`](../../src/routes/admin/requests/[rkey]/+page.server.ts), [`src/routes/admin/projects/[slug]/+page.server.ts`](../../src/routes/admin/projects/[slug]/+page.server.ts)
+Source: [`src/lib/server/services/verifications.ts`](../../src/lib/server/services/verifications.ts), [`src/routes/admin/verifications/+page.server.ts`](../../src/routes/admin/verifications/+page.server.ts), [`src/routes/admin/requests/[rkey]/+page.server.ts`](../../src/routes/admin/requests/[rkey]/+page.server.ts)
 
 ## Records the root holds
 
