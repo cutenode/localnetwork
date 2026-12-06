@@ -1182,7 +1182,7 @@ Someone who writes a plugin for one service. SoundCloud, Mixcloud, YouTube, Disc
 - Blocks: Is a new plugin crate named other than `locallibrary-plugin-<id>`, publishable, or not a dependency of locallibrary? Guarded by [cargo.rego's name rule](tools/policy/cargo.rego), [its publish rule](tools/policy/cargo.rego) and [build.rs](apps/locallibrary/build.rs).
 - Blocks: Is a built-in plugin missing from `docs/plugins.md`? Guarded by [every_shipped_plugin_is_documented](apps/locallibrary/tests/it/plugins.rs).
 - Blocks: Does a plugin's `Cargo.toml` name a label `.github/labels.yml` doesn't have, or leave its code with no area label? Guarded by [labels.rego](tools/policy/labels.rego) and [its area rule](tools/policy/labels.rego).
-- Blocks: Does a built-in plugin's manifest, under an id of its own, stop running as a plugin locallibrary doesn't ship? Guarded by [a_built_in_plugin_can_be_replaced_by_one_of_your_own](apps/locallibrary/src/plugins/tests.rs).
+- Blocks: Does a built-in plugin's manifest, under an id of its own, stop running as a plugin locallibrary doesn't ship, apart from one naming the token exchange? Guarded by [a_built_in_plugin_can_be_replaced_by_one_of_your_own](apps/locallibrary/src/plugins/tests.rs).
 - Note: Does a change to loclib-plugin break plugins on `"protocol": "^0.3"`, where a new optional feature would keep them working? Nothing checks this yet. [cargo-semver-checks](.github/workflows/locallibrary-ci.yml) lists a break in the crate's API in the run's summary and never fails.
 - Note: Does a plugin ask for a `net:` capability, an account scope or a fetch rate it doesn't use? Nothing checks this yet.
 

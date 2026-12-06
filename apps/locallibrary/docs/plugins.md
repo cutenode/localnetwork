@@ -778,8 +778,11 @@ features, problems, unknown_keys, outcome}`). A key the manifest has that locall
 
 ### Replacing a built-in plugin
 
-A plugin of your own can do anything a built-in one does, under an id of its own, and runs
-beside it. A set destination runs only when `--to` names it, so to publish recordings your own way
+A plugin of your own can do what a built-in one does, under an id of its own, and runs beside it.
+Two things wait until plugins install from a reviewed registry: Local Network's token exchange
+and schedules (see [the decision](adr/0011-third-party-plugins-follow-the-same-rules.md)), so a
+replacement for google-account, mixcloud-account or soundcloud-account, or for
+rekordbox-backup's schedule, has to wait too. A set destination runs only when `--to` names it, so to publish recordings your own way
 in place of the atmosphere plugin's, name yours instead. Your plugin needs:
 
 - a set destination (`"kind": "set"` under `contributes.destinations`), say `recording`;
@@ -793,7 +796,7 @@ A `flag` is optional: name `atmosphereRecordingUploads` to wait on the same roll
 and records wait on `atmospherePublishing` either way. Then publish with it:
 `locallibrary --dev-plugin my-recording.json:path/to/my-recording sets publish SET --to
 my-recording:recording`. Until plugins install, it runs only where it's given like that, or
-through `LOCALLIBRARY_DEV_PLUGINS`, and never on a schedule. Rebuild it for each new protocol
+through `LOCALLIBRARY_DEV_PLUGINS`. Rebuild it for each new protocol
 minor (see [loclib-plugin](../../../crates/loclib-plugin)): the built-in plugins are rebuilt with
 locallibrary.
 
