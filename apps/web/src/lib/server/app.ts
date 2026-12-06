@@ -57,6 +57,7 @@ import { ProjectAdmin } from './services/project-admin';
 import { ProjectService } from './services/projects';
 import { RecordingService } from './services/recordings';
 import { RequestService } from './services/requests';
+import { SetService } from './services/sets';
 import { type ListingSource, ListingWriter } from './services/listings';
 import { SharedSpaces } from './services/shared-spaces';
 import { SpaceJoins } from './services/space-joins';
@@ -272,12 +273,13 @@ export async function createApp(options: CreateAppOptions) {
 		logger.warn('flags forced by FLAG_OVERRIDES', { flags: config.flagOverrides });
 	const backfills = new Backfills(happyView, logger.child({ component: 'backfills' }), flags);
 	const plyr = new PlyrClient(logger.child({ component: 'plyr' }));
-	const projects = new ProjectService(core, happyView, INDEX_WAIT_MS, backfills, plyr, flags);
+	const sets = new SetService(core, happyView, backfills);
+	const projects = new ProjectService(core, happyView, INDEX_WAIT_MS, sets, plyr, flags);
 	const projectAdmin = new ProjectAdmin(core, projects);
 	const tracklists = new TracklistService(core);
 	const indexedRepo = new IndexedRepo(happyView, logger.child({ component: 'indexed-repo' }), INDEX_WAIT_MS, flags);
 	const dj = new DjService(indexedRepo, logger.child({ component: 'dj' }));
-	const profiles = new ProfileService(core, indexedRepo);
+	const profiles = new ProfileService(core, indexedRepo, sets, plyr);
 	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
 	const bookings = new BookingService(core, new BookingPerformers(core, projects, profiles, djListings), profiles);
@@ -464,7 +466,7 @@ export async function createApp(options: CreateAppOptions) {
 		/** Bluesky DMs from the root, or null when this site doesn't send them. */
 		dm,
 		projects,
-		sets: projects.sets,
+		sets,
 		requests,
 		staff,
 		flags,

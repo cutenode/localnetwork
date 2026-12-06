@@ -24,7 +24,7 @@ const app = () => ({
 	...f.t,
 	config: { publicUrl: 'https://localnetwork.test' },
 	dj: new DjService(f.t.indexedRepo, silentLogger),
-	sets: f.t.projects.sets
+	sets: f.t.sets
 });
 
 /** Neon Tide's page as `viewer` loads it. */

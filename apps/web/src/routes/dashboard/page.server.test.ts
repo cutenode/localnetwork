@@ -123,7 +123,7 @@ it("asks nobody to set up a profile while the directory can't say what they have
 	const app = {
 		...f.t,
 		projects: new ProjectService(f.t.core, down),
-		profiles: new ProfileService(f.t.core, new IndexedRepo(down, silentLogger, 0))
+		profiles: new ProfileService(f.t.core, new IndexedRepo(down, silentLogger, 0), f.t.sets)
 	};
 
 	const data = await overview(PROMOTER, { app });
@@ -191,7 +191,7 @@ it('streams what a slow directory holds up, and keeps booking threads while it i
 	});
 
 	const projects = new ProjectService(f.t.core, slow);
-	const profiles = new ProfileService(f.t.core, new IndexedRepo(slow, silentLogger, 0));
+	const profiles = new ProfileService(f.t.core, new IndexedRepo(slow, silentLogger, 0), f.t.sets);
 
 	const app = {
 		...f.t,

@@ -31,7 +31,7 @@ Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/re
 
 ## Linking a set to a mix
 
-How a mix links a set a manager published, and what the page says afterwards. A mix on someone's own profile goes to their repo unchecked.
+How a mix links a set its DJ published, and what the page says afterwards. A mix on a project links its managers' sets; one on someone's own profile, their own.
 
 ```mermaid
 flowchart TD
@@ -42,6 +42,9 @@ flowchart TD
   Review --> Publish
   Publish -- "not a dj.set, not a manager's,<br/>or HappyView lacks it" --> Refused["Error on the staff form<br/>or the approval"]
   Publish --> Pinned["The mix keeps a strongRef,<br/>pinning that version"]
+  Post -- "their own profile" --> Save["Saving it checks each new link"]
+  Save -- "not a dj.set, someone else's,<br/>or HappyView lacks it" --> Unsaved["Error on the profile form"]
+  Save --> Pinned
   Pinned --> Page["The page looks it up with getSets"]
   Page -- "another CID" --> Changed["Says the set changed"]
   Page -- "gone" --> Gone["Says it's gone"]
@@ -49,7 +52,7 @@ flowchart TD
   Page -- "HappyView down" --> Links["Still links the set's page"]
 ```
 
-Source: [`src/lib/server/services/sets.ts`](../../src/lib/server/services/sets.ts), [`src/lib/components/LinkedSet.svelte`](../../src/lib/components/LinkedSet.svelte), [`src/lib/format.ts`](../../src/lib/format.ts), [`src/lib/server/services/projects.ts`](../../src/lib/server/services/projects.ts), [`src/routes/dashboard/projects/new/+page.server.ts`](../../src/routes/dashboard/projects/new/+page.server.ts), [`src/routes/dashboard/projects/[slug]/profile/+page.server.ts`](../../src/routes/dashboard/projects/[slug]/profile/+page.server.ts), [`src/routes/projects/[slug]/+page.server.ts`](../../src/routes/projects/[slug]/+page.server.ts)
+Source: [`src/lib/server/services/sets.ts`](../../src/lib/server/services/sets.ts), [`src/lib/components/LinkedSet.svelte`](../../src/lib/components/LinkedSet.svelte), [`src/lib/format.ts`](../../src/lib/format.ts), [`src/lib/server/services/projects.ts`](../../src/lib/server/services/projects.ts), [`src/lib/server/services/profiles.ts`](../../src/lib/server/services/profiles.ts), [`src/routes/dashboard/projects/new/+page.server.ts`](../../src/routes/dashboard/projects/new/+page.server.ts), [`src/routes/dashboard/projects/[slug]/profile/+page.server.ts`](../../src/routes/dashboard/projects/[slug]/profile/+page.server.ts), [`src/routes/projects/[slug]/+page.server.ts`](../../src/routes/projects/[slug]/+page.server.ts)
 
 ## DJ stats on a page
 

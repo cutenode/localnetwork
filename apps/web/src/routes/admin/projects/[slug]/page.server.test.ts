@@ -38,7 +38,7 @@ afterEach(async () => {
 /** The app with geocoding off and an identity resolver that knows handles as `<name>.test`. */
 const app = () => ({
 	...t,
-	sets: t.projects.sets,
+	sets: t.sets,
 	geocoder: { enabled: false },
 	identity: {
 		resolveIdentifier: async (identifier: string) => {
