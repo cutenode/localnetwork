@@ -69,6 +69,12 @@ const FIELDS_AS_WRITTEN = new Map<string, string[]>([
 const LONGEST_RUNS = 3;
 
 /**
+ * Runs of each script on any records. Fifty took up to 6 s in CI (#834's coverage run, #835's full run) against a
+ * local 0.5 s, past the 5 s timeout. Each CI run draws new records anyway.
+ */
+const RECORD_RUNS = 20;
+
+/**
  * Why a script skipped a record (what it logs after `skipped <uri>: `) when it caught an error instead of choosing a
  * skip: one of JavaScript's own (reading a field of undefined, calling what isn't a function), one of HappyView's
  * modules refusing a call, or a script variable or record that should have been there.
@@ -435,7 +441,7 @@ describe.each(RECORD_SCRIPTS.filter((collection) => KEPT_AS_WRITTEN.has(collecti
 					kept += 1;
 					expect(stored).toEqual(given);
 				}),
-				{ numRuns: 50 }
+				{ numRuns: RECORD_RUNS }
 			);
 
 			expect(kept).toBeGreaterThan(0);
@@ -469,7 +475,7 @@ describe.each(RECORD_SCRIPTS.filter((collection) => !KEPT_AS_WRITTEN.has(collect
 					checked += 1;
 					expect(() => validateRecord(collection, stored), JSON.stringify(stored)).not.toThrow();
 				}),
-				{ numRuns: 50 }
+				{ numRuns: RECORD_RUNS }
 			);
 
 			expect(kept).toBeGreaterThan(0);
