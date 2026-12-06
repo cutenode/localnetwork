@@ -21,7 +21,7 @@
 				<a class="font-semibold text-fg no-underline hover:underline" href={webHref(mix.url)} rel="noopener noreferrer nofollow" target="_blank">{mix.title}</a>
 				{#if mix.onRequest}<span class="inline-flex items-center gap-1 text-caption text-fg-subtle"><Lock class="size-3" aria-hidden="true" />On request</span>{/if}
 			</span>
-			<span class="flex flex-wrap gap-x-4 text-small text-fg-muted">
+			<span class="flex flex-wrap gap-x-4 text-small text-muted">
 				{#if mix.durationMinutes}<span class="font-mono text-label">{mix.durationMinutes} min</span>{/if}
 				{#if mix.year}<span class="font-mono text-label">{mix.year}</span>{/if}
 				{#if tracklist}<a class="link print:hidden" href={tracklist}>Tracklist</a>{/if}

@@ -23,15 +23,15 @@
 		<article class="flex min-w-0 flex-col gap-8">
 			{#if data.contents.length}
 				<nav aria-labelledby="contents-title" class="flex max-w-[38rem] flex-col gap-2 border-b border-line pb-6">
-					<p id="contents-title" class="text-small text-fg-muted">On this page</p>
+					<p id="contents-title" class="text-small text-muted">On this page</p>
 					<ul class="columns-1 gap-8 sm:columns-2">
-						{#each data.contents as section (section.id)}<li class="break-inside-avoid py-1"><a class="link" href="#{section.id}">{section.title}</a></li>{/each}
+						{#each data.contents as section (section.id)}<li class="break-inside-avoid py-1"><a class="entity-link" href="#{section.id}">{section.title}</a></li>{/each}
 					</ul>
 				</nav>
 			{/if}
 			<!-- Rendered on the server from the tool's own Markdown, with raw HTML escaped. Capped at 38rem, about 80 characters a line; prose's own 65ch ran past 90. -->
 			<div class="prose prose-site max-w-[38rem]">{@html data.doc.html}</div>
-			<p class="max-w-[65ch] border-t border-line pt-6 text-small text-fg-muted">
+			<p class="max-w-[65ch] border-t border-line pt-6 text-small text-muted">
 				<a class="link" href="https://github.com/cutenode/localnetwork/blob/main/{data.doc.path}">{data.doc.path}</a> on GitHub
 			</p>
 		</article>
@@ -39,7 +39,7 @@
 			{#each turns as { rel, label, guide } (rel)}
 				{#if guide}
 					<a {rel} href="/tools/{data.tool.id}/docs/{guide.slug}" class={['flex flex-col gap-0.5 rounded-xl bg-raised px-4 py-3 no-underline hover:bg-well', rel === 'next' && 'sm:col-start-2 sm:text-right']}>
-						<span class="text-small text-fg-muted">{label}</span> <span class="font-semibold text-fg">{guide.title}</span>
+						<span class="text-small text-muted">{label}</span> <span class="font-semibold text-fg">{guide.title}</span>
 					</a>
 				{/if}
 			{/each}

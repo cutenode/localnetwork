@@ -68,7 +68,7 @@
 				tabindex={selected === i ? 0 : -1}
 				class={[
 					'flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl border p-3 text-left transition-colors motion-reduce:transition-none',
-					selected === i ? 'border-fg bg-raised' : 'border-line bg-surface hover:border-line-strong'
+					selected === i ? 'border-fg bg-raised' : 'border-line bg-card hover:border-line-strong'
 				]}
 				{onkeydown}
 				onclick={() => (selected = i)}
@@ -77,7 +77,7 @@
 				<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 					<span class="text-body font-semibold text-fg">{name}</span>
 					<!-- On a phone only the picked one's line shows. -->
-					<span class={['text-body text-fg-muted', selected !== i && 'max-lg:hidden']}>{line}</span>
+					<span class={['text-body text-muted', selected !== i && 'max-lg:hidden']}>{line}</span>
 				</span>
 				<ChevronRight aria-hidden="true" class={['size-4 shrink-0', selected === i ? 'text-fg' : 'text-fg-subtle']} />
 			</button>

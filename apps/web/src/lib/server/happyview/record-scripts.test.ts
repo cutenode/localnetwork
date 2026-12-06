@@ -590,7 +590,9 @@ describe('directory queries', () => {
 				for (const { name, mbid } of artists.slice(0, 3))
 					await directory.query('getArtist', mbid === undefined ? { name } : { mbid });
 			}),
-			{ numRuns: 6 }
+			// A run (40 writes and every query) takes about 130 ms under coverage on a laptop, and CI's full coverage run
+			// is 5 to 12 times slower, where six runs went past the 5 s timeout. Each CI run draws new batches anyway.
+			{ numRuns: 2 }
 		);
 	});
 });

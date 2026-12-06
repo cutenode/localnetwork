@@ -198,7 +198,7 @@
 					<input class="input order-last sm:order-none sm:min-w-0 sm:flex-[1_1_12rem]" name="mixUrl" bind:value={mix.url} placeholder="https://soundcloud.com/…" aria-label="Mix URL" />
 					<RemoveRow label="Remove mix" onclick={() => (mixes = mixes.filter((m) => m.key !== mix.key))} />
 				</div>
-				<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-small text-fg-muted">
+				<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-small text-muted">
 					<input type="hidden" name="mixTracklistCid" value={mix.tracklist?.ref.$link ?? ''} />
 					<!-- No fields edit these here; posting them back keeps them on save. -->
 					<input type="hidden" name="mixDuration" value={mix.durationMinutes ?? ''} />
@@ -214,7 +214,7 @@
 				</div>
 				{#if sets}
 					<div class="flex flex-wrap items-center gap-x-3 gap-y-1 pl-1 text-body">
-						<label class="text-fg-muted" for="mix-set-{mix.key}">Set (optional):</label>
+						<label class="text-muted" for="mix-set-{mix.key}">Set (optional):</label>
 						<select id="mix-set-{mix.key}" class="input min-w-0 grow basis-56 truncate pr-10" name="mixSet" onchange={(event) => pickSet(mix, event.currentTarget.value)}>
 							<option value="" selected={!mix.set}>None</option>
 							{#each setChoices(mix.set) as choice (choice.value)}<option value={choice.value} selected={mix.set && choice.value === setValue(mix.set)}>{choice.label}</option>{/each}
@@ -228,7 +228,7 @@
 			<button type="button" class="btn-ghost btn-sm self-start" onclick={() => (mixes = [...mixes, { title: '', url: '', key: nextMixKey++ }])}><Plus class="size-4" />Add mix</button>
 		{/if}
 		<p class="hint">
-			A tracklist is a mix report from locallibrary (<code class="font-mono text-fg-muted">locallibrary mix … --export set.mix.json</code>): what you played, when, and how you mixed it, shown
+			A tracklist is a mix report from locallibrary (<code class="font-mono text-muted">locallibrary mix … --export set.mix.json</code>): what you played, when, and how you mixed it, shown
 			under the mix. <a class="link" href="/mixes/preview" target="_blank">Preview a file</a> before you add it.
 		</p>
 		{#if sets}

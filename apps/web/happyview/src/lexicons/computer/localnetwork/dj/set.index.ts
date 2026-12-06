@@ -100,9 +100,6 @@ const COLLAB = new RegExp(`(?:${COLLAB_MARKS})+`, 'gi');
 
 const ACTS = new RegExp(`(?:${CREDIT_MARKS}|${COLLAB_MARKS})+`, 'gi');
 
-/** What a credit's marks are replaced with before it's cut: a control character no name holds. */
-const CUT = '\u001f';
-
 /**
  * The most pieces of one credit that count, as many artists as the lexicon lets a track name: a credit line naming more
  * would take a 500-track set past the instruction limit, so acts after the 32nd don't tell its tracks apart.
@@ -116,20 +113,43 @@ const TRIM = new RegExp(`^[${SPACES}()]+|[${SPACES}()]+$`, 'g');
 const JOINER = new RegExp(`^(?:and${SPACE}+)?(?:&${SPACE}+)?`, 'i');
 
 /**
- * The names in `marked` (a credit with its marks replaced by CUT), trimmed of spaces and brackets, with their keys by
- * `keyOf`, without empty ones or a repeated key, in order. Marking with replace() and then splitting on a string runs
- * each pattern once; split() with a pattern runs it at every position, which costs a long credit too much of the limit.
+ * The first MAX_PIECES pieces of `credit` between the marks a global pattern finds. exec() stops at the last piece that
+ * counts, where replace() would mark the whole credit: a line of short names ("A, B, A, B...") has a mark every few
+ * bytes, and marking every one took a 500-track set past production's limit. split() with a pattern costs more still,
+ * since it runs the pattern at every position.
  */
-function cut(marked: string, keyOf: (name: string) => string): Name[] {
+function piecesOf(credit: string, marks: RegExp): string[] {
+	const pieces: string[] = [];
+	let from = 0;
+
+	marks.lastIndex = 0;
+
+	for (let mark = marks.exec(credit); mark !== null; mark = marks.exec(credit)) {
+		pieces.push(credit.slice(from, mark.index));
+
+		if (pieces.length === MAX_PIECES) return pieces;
+		from = marks.lastIndex;
+	}
+
+	pieces.push(credit.slice(from));
+
+	return pieces;
+}
+
+/**
+ * The names among a credit's `pieces`, trimmed of spaces and brackets, with their keys by `keyOf`, without empty ones or
+ * a repeated key, in order.
+ */
+function cut(pieces: string[], keyOf: (name: string) => string): Name[] {
 	const out: Name[] = [];
 	const seen = new Set<string>();
 	// A piece after the first seen before as written costs nothing more, however often a credit repeats it.
-	const pieces = new Set<string>();
+	const written = new Set<string>();
 
-	for (const [i, piece] of marked.split(CUT, MAX_PIECES).entries()) {
+	for (const [i, piece] of pieces.entries()) {
 		if (i > 0) {
-			if (pieces.has(piece)) continue;
-			pieces.add(piece);
+			if (written.has(piece)) continue;
+			written.add(piece);
 		}
 
 		const trimmed = piece.replace(TRIM, '');
@@ -152,10 +172,10 @@ function cut(marked: string, keyOf: (name: string) => string): Name[] {
  * "Chase & Status" stays one act.
  */
 function parts(name: string): Name[] | undefined {
-	const marked = name.replace(COLLAB, CUT);
+	const pieces = piecesOf(name, COLLAB);
 
-	if (!marked.includes(CUT)) return undefined;
-	const acts = cut(marked, normalizeName);
+	if (pieces.length < 2) return undefined;
+	const acts = cut(pieces, normalizeName);
 
 	return acts.length < 2 ? undefined : acts;
 }
@@ -183,7 +203,7 @@ function credits(value: Fields, credit: string | undefined): Credit[] {
 
 	if (out.length > 0 || credit === undefined || !names(line)) return out;
 
-	for (const { artistName, key } of cut(credit.replace(CREDITS, CUT), normalizeName).slice(0, MAX_ARTISTS))
+	for (const { artistName, key } of cut(piecesOf(credit, CREDITS), normalizeName).slice(0, MAX_ARTISTS))
 		if (!PLACEHOLDER.has(key)) out.push({ artistName, key, parts: parts(artistName) });
 
 	return out;
@@ -194,7 +214,7 @@ function credits(value: Fields, credit: string | undefined): Credit[] {
  * "A & B", "B x A" and "B feat. A" credit one pair. Its pieces are normalized already, so each is its own key.
  */
 const actsKey = (line: string) =>
-	cut(line.replace(ACTS, CUT), (name) => name)
+	cut(piecesOf(line, ACTS), (name) => name)
 		.map((act) => act.key)
 		.sort(compareBytes)
 		.join(', ');

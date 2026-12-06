@@ -27,7 +27,7 @@
 			{/if}
 		{/snippet}
 	</SectionHeader>
-	<p class="flex flex-wrap items-center gap-2 text-small text-fg-muted"><StatusPill status={data.listing ? 'listed' : 'unlisted'} />{accountLabel(data.account)}</p>
+	<p class="flex flex-wrap items-center gap-2 text-small text-muted"><StatusPill status={data.listing ? 'listed' : 'unlisted'} />{accountLabel(data.account)}</p>
 
 	<FormMessage {form} />
 
@@ -40,7 +40,7 @@
 					<StatusPill status={request.status} />
 				</li>
 			{:else}
-				<li class="px-5 py-6 text-small text-fg-muted">They haven't asked.</li>
+				<li class="px-5 py-6 text-small text-muted">They haven't asked.</li>
 			{/each}
 		</ul>
 	</Card>

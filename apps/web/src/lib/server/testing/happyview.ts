@@ -74,10 +74,11 @@ const postgres = await startPostgres();
 type Handler = (input: JsonValue, ctx: JsonObject) => JsonValue | undefined | Promise<JsonValue | undefined>;
 
 /**
- * The TypeScript scripts by trigger, each loaded on its first run: the HappyView project's (happyview/src/lexicons/,
- * `<nsid as folders>.ts` for a query and `.index.ts` for a record script), the dashboard's record scripts for other
- * authorities' collections (happyview/dashboard/<nsid>.ts), and the ones this harness's tests run
- * (happyview-fixtures/, laid out like the project). vite.config.ts points the HappyView modules they import at
+ * The TypeScript scripts by trigger: the HappyView project's (happyview/src/lexicons/, `<nsid as folders>.ts` for a
+ * query and `.index.ts` for a record script), the dashboard's record scripts for other authorities' collections
+ * (happyview/dashboard/<nsid>.ts), and the ones this harness's tests run (happyview-fixtures/, laid out like the
+ * project). All load as a test file imports this: loaded on a script's first run instead, a test's first query waited
+ * on the dev server, which early in a full run on a busy CI runner took it past the test's timeout. vite.config.ts points the HappyView modules they import at
  * happyview-modules/. An instance runs one only while it has the script's lexicon, as HappyView reads a script beside
  * its lexicon, so the fixtures stay out of the app's tests.
  */
@@ -85,15 +86,15 @@ const HANDLERS = new Map(
 	Object.entries(
 		import.meta.glob<Handler>(
 			['/happyview/src/lexicons/**/*.ts', '/happyview/dashboard/*.ts', './happyview-fixtures/**/*.ts', '!**/*.test.ts'],
-			{ import: 'default' }
+			{ import: 'default', eager: true }
 		)
-	).map(([path, load]) => {
+	).map(([path, handle]) => {
 		const dashboard = /\/dashboard\/(.+)\.ts$/.exec(path)?.[1];
 
-		if (dashboard) return [`record.index:${dashboard}`, load];
+		if (dashboard) return [`record.index:${dashboard}`, handle];
 		const [, nsid = '', index] = /(?:lexicons|fixtures)\/(.+?)(\.index)?\.ts$/.exec(path) ?? [];
 
-		return [`${index ? 'record.index' : 'xrpc.query'}:${nsid.replaceAll('/', '.')}`, load];
+		return [`${index ? 'record.index' : 'xrpc.query'}:${nsid.replaceAll('/', '.')}`, handle];
 	})
 );
 
@@ -103,9 +104,7 @@ const HANDLERS = new Map(
  * are both nothing. A throw is a runtime error. Nothing counts its instructions, which Node can't: `pnpm
  * happyview:test` checks the project's scripts against the budget under QuickJS.
  */
-async function runTypeScript(load: () => Promise<Handler>, run: Run, { input, ctx }: Call): Promise<ScriptResult> {
-	const handle = await load();
-
+async function runTypeScript(handle: Handler, run: Run, { input, ctx }: Call): Promise<ScriptResult> {
 	try {
 		const returned = await inRun(run, () => handle(structuredClone(input), structuredClone(ctx)));
 		const value = z.json().parse(JSON.parse(JSON.stringify(returned ?? null)));
@@ -460,14 +459,14 @@ export class FakeHappyView {
 	}
 
 	/** The script HappyView runs for `trigger`, when it has the script's lexicon, of the kind the trigger needs. */
-	private handler(trigger: string): (() => Promise<Handler>) | undefined {
+	private handler(trigger: string): Handler | undefined {
 		const [kind, nsid] = trigger.split(':');
 		const type = this.checker.get(nsid)?.defs.main?.type;
 
 		return type === (kind === 'xrpc.query' ? 'query' : 'record') ? HANDLERS.get(trigger) : undefined;
 	}
 
-	private execute(handler: () => Promise<Handler>, { input, ctx }: Call): Promise<ScriptResult> {
+	private execute(handler: Handler, { input, ctx }: Call): Promise<ScriptResult> {
 		const web: Web = (url) => {
 			this.requests.push(url);
 

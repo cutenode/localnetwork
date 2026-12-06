@@ -11,8 +11,7 @@
 //
 // A file can get more than one area, and lexicons go with the feature that reads or writes them.
 //
-// pr-labels.yml runs this under pull_request_target, from main's files and with no dependencies
-// installed, so it has only Node's built-ins. It reads the files in the one layout they're written
+// pr-labels.yml runs this with no dependencies installed, so it has only Node's built-ins. It reads the files in the one layout they're written
 // in (LINES), not YAML at large, and writes JSON, which actions/labeler reads as YAML.
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';

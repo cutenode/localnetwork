@@ -69,10 +69,10 @@
 			<div class="flex min-w-0 flex-col gap-2">
 				<h1 class="text-title">{profile.name}</h1>
 				{#if record.headline ?? profile.tagline}<p class="text-lede text-fg-soft">{record.headline ?? profile.tagline}</p>{/if}
-				<p class="text-small text-fg-muted">{[kindLabel(profile.kind), placeLabel(profile), profile.pronouns].filter(Boolean).join(' · ')}</p>
+				<p class="text-small text-muted">{[kindLabel(profile.kind), placeLabel(profile), profile.pronouns].filter(Boolean).join(' · ')}</p>
 			</div>
 		</div>
-		{#if profile.genres.length}<p class="font-mono text-label text-fg-muted">{profile.genres.join(' · ')}</p>{/if}
+		{#if profile.genres.length}<p class="font-mono text-label text-muted">{profile.genres.join(' · ')}</p>{/if}
 	</header>
 
 	<div class="flex flex-wrap gap-x-12 gap-y-10">
@@ -133,7 +133,7 @@
 							<Quote class="mt-1 size-4 shrink-0 text-fg-subtle" aria-hidden="true" />
 							<figure class="flex flex-col gap-1">
 								<blockquote class="text-lede text-fg-soft">{quote.text}</blockquote>
-								<figcaption class="text-small text-fg-muted">{#if quote.url}<a class="link" href={webHref(quote.url)} rel="noopener noreferrer nofollow" target="_blank">{quote.source}</a>{:else}{quote.source}{/if}</figcaption>
+								<figcaption class="text-small text-muted">{#if quote.url}<a class="link" href={webHref(quote.url)} rel="noopener noreferrer nofollow" target="_blank">{quote.source}</a>{:else}{quote.source}{/if}</figcaption>
 							</figure>
 						</li>
 					{/each}
@@ -153,7 +153,7 @@
 			{/if}
 			{#if hasDetails}<BookingDetails details={data.details} claimed={data.project.managers.length > 0} />{/if}
 			{#if !content.contact && !content.techRider && !hasDetails}
-				<p class="text-small text-fg-muted">No contact details in this press kit.{#if data.project.managers.length && !isManager}{' '}<a class="link" href="/dashboard/bookings/new?project={data.project.slug}">Send an inquiry</a> instead.{/if}</p>
+				<p class="text-small text-muted">No contact details in this press kit.{#if data.project.managers.length && !isManager}{' '}<a class="link" href="/dashboard/bookings/new?project={data.project.slug}">Send an inquiry</a> instead.{/if}</p>
 			{/if}
 		</section>
 	{:else if data.access.kind !== 'manager' && data.access.kind !== 'granted'}

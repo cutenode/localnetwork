@@ -15,15 +15,15 @@
 <ul class="card divide-y divide-line overflow-hidden">
 	{#each rows as row (row.label)}
 		<li class={['relative flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5 sm:py-3.5', row.href && 'transition-colors hover:bg-raised']}>
-			{#if row.icon}<span class="grid size-8 shrink-0 place-items-center rounded-[9px] bg-well text-fg-muted"><row.icon class="size-4" aria-hidden="true" /></span>{/if}
+			{#if row.icon}<span class="grid size-8 shrink-0 place-items-center rounded-[9px] bg-well text-muted"><row.icon class="size-4" aria-hidden="true" /></span>{/if}
 			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 				{#if row.href}
 					<a href={row.href} class="text-small font-medium text-fg no-underline after:absolute after:inset-0">{row.label}</a>
 				{:else}
-					<p class="text-small font-medium text-fg-muted">{row.label}</p>
+					<p class="text-small font-medium text-muted">{row.label}</p>
 				{/if}
 				<!-- Always a line, so nothing moves when it arrives. -->
-				<p class="flex min-h-lh items-center text-label text-fg-muted">
+				<p class="flex min-h-lh items-center text-label text-muted">
 					{#if row.detail === null}<span class="h-3 w-2/5 rounded-md bg-well motion-safe:animate-pulse"></span>{:else}<span>{row.detail}</span>{/if}
 				</p>
 			</div>

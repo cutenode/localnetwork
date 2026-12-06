@@ -38,7 +38,7 @@
 
 	<div class="flex flex-col gap-3">
 		{#if paused}
-			<p class="flex items-baseline gap-2 text-small text-fg-muted">
+			<p class="flex items-baseline gap-2 text-small text-muted">
 				<span class="size-2 shrink-0 translate-y-[-0.0625rem] rounded-full bg-warning" aria-hidden="true"></span>
 				<span>{paused} <a class="link" href={SETTINGS}>Notification settings</a></span>
 			</p>
@@ -57,7 +57,7 @@
 			<p class="notice notice-info flex flex-wrap items-center justify-between gap-x-4 gap-y-2">Your inbox didn't load.<a class="btn-secondary btn-sm" href="/dashboard/inbox" data-sveltekit-reload>Try again</a></p>
 		{/await}
 
-		<p class="text-small text-fg-muted">
+		<p class="text-small text-muted">
 			{#if alsoSent}{alsoSent} <a class="link" href={SETTINGS}>Change where these go</a>{:else}<a class="link" href={SETTINGS}>Get these by email or Bluesky DM</a>{/if}
 		</p>
 	</div>

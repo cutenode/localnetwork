@@ -36,7 +36,7 @@
 					<h3 class="text-small font-semibold">{conflict.label}</h3>
 					<dl class="grid gap-3 text-small sm:grid-cols-3">
 						<div class="flex min-w-0 flex-col gap-1"><dt class="section-title">Published now</dt><dd class="break-words whitespace-pre-line">{conflict.published}</dd></div>
-						<div class="flex min-w-0 flex-col gap-1"><dt class="section-title">When you started</dt><dd class="break-words whitespace-pre-line text-fg-muted">{conflict.previous}</dd></div>
+						<div class="flex min-w-0 flex-col gap-1"><dt class="section-title">When you started</dt><dd class="break-words whitespace-pre-line text-muted">{conflict.previous}</dd></div>
 						<div class="flex min-w-0 flex-col gap-1"><dt class="section-title">Yours</dt><dd class="break-words whitespace-pre-line">{conflict.draft}</dd></div>
 					</dl>
 					<label class="inline-flex w-fit items-center gap-2 text-small font-medium"><input type="checkbox" name="overwrite" value={conflict.field} class="size-4 accent-current" />Publish mine</label>

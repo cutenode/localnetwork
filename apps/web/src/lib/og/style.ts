@@ -7,15 +7,15 @@
 export const CARD = { width: 1200, height: 630 } as const;
 
 export const ink = {
-	canvas: '#09090b',
-	raised: '#111114',
-	well: '#16161a',
-	line: '#1f1f24',
-	lineStrong: '#2c2c33',
-	fg: '#f4f4f5',
-	fgSoft: '#d4d4d8',
-	fgMuted: '#a1a1aa',
-	fgSubtle: '#8b8b94'
+	canvas: '#07080d',
+	raised: '#161923',
+	well: '#1b1e29',
+	line: '#232735',
+	lineStrong: '#323748',
+	fg: '#f5f7fb',
+	fgSoft: '#d3d8e2',
+	fgMuted: '#9ea6b8',
+	fgSubtle: '#8a92a6'
 } as const;
 
 /**

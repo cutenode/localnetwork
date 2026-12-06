@@ -29,7 +29,7 @@
 <div class="flex max-w-3xl flex-col gap-8 sm:gap-10">
 	<header class="flex flex-col gap-1">
 		<h1 class="text-heading">Your data</h1>
-		<p class="text-body text-fg-muted">What Local Network wrote for you when your account's server couldn't.</p>
+		<p class="text-body text-muted">What Local Network wrote for you when your account's server couldn't.</p>
 	</header>
 	<section aria-labelledby="held" class="flex flex-col gap-3">
 		<h2 id="held" class="text-emphasis">Held for you</h2>
@@ -49,7 +49,7 @@
 			{#each CAN_DO as [verb, what] (verb)}
 				<div class="grid gap-x-6 sm:grid-cols-[8rem_minmax(0,1fr)]">
 					<dt class="font-medium text-fg">{verb}</dt>
-					<dd class="text-fg-muted">{what}</dd>
+					<dd class="text-muted">{what}</dd>
 				</div>
 			{/each}
 		</dl>

@@ -16,16 +16,16 @@
 		<nav aria-label="Breadcrumb"><a class="menu-link text-small" href="/tools">Tools</a></nav>
 		<div class="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
 			<div class="flex max-w-3xl min-w-0 flex-col gap-3">
-				<p class="text-small text-fg-muted">{tool.kind}</p>
+				<p class="text-small text-muted">{tool.kind}</p>
 				<!-- The name is one long word: with text enlarged on a phone it breaks rather than runs off the screen. -->
 				<h1 class="text-display wrap-anywhere">{tool.name}</h1>
-				<p class="text-intro text-fg-muted">{tool.tagline}</p>
+				<p class="text-intro text-muted">{tool.tagline}</p>
 				<p class="max-w-[65ch] text-fg-soft">{tool.summary}</p>
 			</div>
 			<div class="flex max-w-xs min-w-0 flex-col items-start gap-2">
 				<!-- Wraps for the same reason. -->
 				<Button href="#install" class="max-w-full text-center whitespace-normal">How to install it</Button>
-				{#if tool.status}<p class="text-small text-fg-muted">{tool.status}</p>{/if}
+				{#if tool.status}<p class="text-small text-muted">{tool.status}</p>{/if}
 			</div>
 		</div>
 	</div>
@@ -49,7 +49,7 @@
 			{#if data.others.length}
 				<ul aria-label="More tools" class="flex flex-col gap-3">
 					{#each data.others as other (other.id)}
-						<li><Card href="/tools/{other.id}" tone="outline" class="flex flex-col gap-1"><span class="font-semibold">{other.name}</span><span class="text-pretty text-fg-muted">{other.tagline}</span></Card></li>
+						<li><Card href="/tools/{other.id}" tone="outline" class="flex flex-col gap-1"><span class="font-semibold">{other.name}</span><span class="text-pretty text-muted">{other.tagline}</span></Card></li>
 					{/each}
 				</ul>
 			{/if}
@@ -61,7 +61,7 @@
 		<section id="install" aria-labelledby="install-title" class="flex scroll-mt-6 flex-col gap-5">
 			<div class="flex flex-col gap-2">
 				<h2 id="install-title" class="text-heading">Install</h2>
-				{#if tool.install.note}<p class="max-w-[38rem] text-pretty text-fg-muted">{tool.install.note}</p>{/if}
+				{#if tool.install.note}<p class="max-w-[38rem] text-pretty text-muted">{tool.install.note}</p>{/if}
 			</div>
 			<ol class="flex flex-col gap-5">
 				{#each tool.install.steps as step, i (step.text)}

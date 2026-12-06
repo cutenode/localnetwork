@@ -17,7 +17,7 @@
 </script>
 
 {#if changes.length === 0}
-	<p class="text-small text-fg-muted">{empty}</p>
+	<p class="text-small text-muted">{empty}</p>
 {:else}
 	<ScrollRegion label="Changes" fade bind:overflows>
 		<table class="table-base">

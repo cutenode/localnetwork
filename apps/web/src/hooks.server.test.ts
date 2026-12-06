@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SESSION_COOKIE, WebSessions } from '#lib/server/auth/session.ts';
 import { CRAWLER_HEAD } from '#lib/server/crawler-head.ts';
 import { PREVIEW_COOKIE, PREVIEW_MS, sealPreview } from '#lib/server/flags/preview.ts';
+import { COLOR_SCHEME_COOKIE } from '#lib/color-scheme.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { cacheBriefly, requireFlag } from '#lib/server/http.ts';
@@ -534,6 +535,32 @@ it("renders the page in the locale its cookie names, with the page's lang and di
 	});
 	expect((await page()).html).toBe('<html lang="en" dir="ltr"><head></head><body>Privacy</body>');
 	expect((await page('xx')).html).toBe('<html lang="en" dir="ltr"><head></head><body>Privacy</body>');
+});
+
+it("renders the page in its colour mode from the first byte: the visitor's pick, the system's, or Dark while Light is off", async () => {
+	const page = async (lightMode: boolean, pick?: string) => {
+		const s = await services({ flagOverrides: { lightMode } });
+		const { handle } = hooksWith(async () => s.app);
+
+		const resolve = async (_event: RequestEvent, options?: ResolveOptions) =>
+			new Response(
+				(await options!.transformPageChunk!({
+					html: `<html class="%color-scheme%"><head>${CRAWLER_HEAD}</head>`,
+					done: false
+				})) ?? ''
+			);
+
+		const { event } = routeEvent({ url: '/', cookies: pick ? { [COLOR_SCHEME_COOKIE]: pick } : {} });
+
+		// SAFETY: the hook reads the request, URL, route, cookies and client address, all set by routeEvent.
+		return (await handle({ event: event as never, resolve })).text();
+	};
+
+	expect(await page(true)).toBe('<html class="auto"><head></head>');
+	expect(await page(true, 'light')).toBe('<html class="light"><head></head>');
+	expect(await page(true, 'dark')).toBe('<html class="dark"><head></head>');
+	expect(await page(true, 'sepia')).toBe('<html class="auto"><head></head>');
+	expect(await page(false, 'light')).toBe('<html class="dark"><head></head>');
 });
 
 it('writes no locale cookie on a first visit, so its page is the one every signed-out visitor shares', async () => {

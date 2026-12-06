@@ -64,8 +64,8 @@
 		<details class="group card lg:sticky lg:top-20 lg:details-content:[content-visibility:visible]">
 			<summary class="flex min-h-12 cursor-pointer list-none items-center gap-2 px-5 font-semibold lg:hidden [&::-webkit-details-marker]:hidden">
 				<span class="min-w-0 truncate">{place ? place.place : 'Pick a city'}</span>
-				<span class="ml-auto text-small font-normal text-fg-muted group-open:hidden">Change</span>
-				<span class="ml-auto hidden text-small font-normal text-fg-muted group-open:inline">Hide</span>
+				<span class="ml-auto text-small font-normal text-muted group-open:hidden">Change</span>
+				<span class="ml-auto hidden text-small font-normal text-muted group-open:inline">Hide</span>
 			</summary>
 		<form method="GET" class="flex flex-col gap-5 border-line p-5 max-lg:border-t" data-sveltekit-reset="false">
 			{#if data.following}<input type="hidden" name="view" value="following" />{/if}
@@ -82,7 +82,7 @@
 				</div>
 			{/if}
 			<button class="btn-primary">{data.following ? 'Sort by distance' : 'Find shows'}</button>
-			{#if place}<a class="self-start text-small text-fg-muted no-underline hover:text-fg" href="/shows?place={data.following ? '&view=following' : ''}">Forget this city</a>{/if}
+			{#if place}<a class="self-start text-small text-muted no-underline hover:text-fg" href="/shows?place={data.following ? '&view=following' : ''}">Forget this city</a>{/if}
 		</form>
 		</details>
 
