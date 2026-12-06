@@ -152,7 +152,7 @@ const ASKS: &str = "Publishing needs your permission for locallibrary to write a
 fn sign_in_to_publish(run: Run<'_>, account: &AccountInfo) -> Result<std::result::Result<AccountInfo, Outcome>> {
     // Signing in again can't get the permission while no server can grant it.
     if let Some(why) = not_open() {
-        bail!("{why}. `--dry-run` shows what would be published");
+        bail!("{why}. `--dry-run` shows the plan");
     }
     let out = run.out;
     if out.json || !at_a_terminal() {
@@ -501,7 +501,7 @@ fn render_unpublish(p: &api::UnpublishPlan, what: &str) {
         }
     }
     if p.missing_scope.is_some() {
-        warn("this session can't take it down yet: taking it down signs in again");
+        warn(not_open().unwrap_or("this session can't take it down yet: taking it down signs in again"));
     }
     say!("{}", dim("Copies other apps keep may stay on the network."));
 }
@@ -541,7 +541,7 @@ pub fn playlist_unpublish(
             render_unpublish(&p, what);
         }
         if p.missing_scope.is_some() {
-            bail!("{} didn't allow taking it down (it wasn't granted when you signed in)", signed_in.name());
+            bail!("{} didn't allow taking it down (it wasn't allowed when you signed in)", signed_in.name());
         }
     }
     if let Some(o) = out.decide(false, "Take it down?") {
@@ -721,7 +721,9 @@ fn render_upload(p: &PlannedUpload) {
         say!("  {}", dim(note));
     }
     if p.missing_scope.is_some() {
-        warn("this session can't upload yet: it was signed in without permission to (uploading signs in again)");
+        warn(not_open().unwrap_or(
+            "this session can't upload yet: it was signed in without permission to (uploading signs in again)",
+        ));
     }
     say!("  {}", dim("then this set's record, pointing at it"));
     say!("{}", dim("Anyone can read what you publish, and copies stay on the network even after it's deleted."));
@@ -764,7 +766,7 @@ pub fn set_upload(
             render_upload(&p);
         }
         if p.missing_scope.is_some() {
-            bail!("{} didn't allow publishing (it wasn't granted when you signed in)", signed_in.name());
+            bail!("{} didn't allow publishing (it wasn't allowed when you signed in)", signed_in.name());
         }
     }
     // The upload's heading named the account: the question, on stderr, doesn't.

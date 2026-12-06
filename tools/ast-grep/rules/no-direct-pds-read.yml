@@ -41,14 +41,11 @@ id: no-direct-pds-read-rust
 language: Rust
 severity: error
 message: This reads records straight from a PDS or Bluesky's AppView.
-note: Read through HappyView (crates/locallibrary/src/atmosphere/directory.rs). Approved exceptions are this rule's ignores in tools/ast-grep/rules/no-direct-pds-read.yml.
+note: Read through HappyView (crates/locallibrary/src/atmosphere/directory.rs). Approved exceptions are this rule's ignores in tools/ast-grep/rules/no-direct-pds-read.yml, or carry an `ast-grep-ignore` comment saying why.
 ignores:
   # Tests and the mock PDS answer and count these reads, to check none is made.
   - '**/tests/**'
   - '**/tests.rs'
-  # Lexicon resolution: the AT Protocol publishes a schema as a record in its authority's own repo,
-  # which HappyView doesn't index.
-  - 'crates/locallibrary/src/atmosphere/lexicon/network.rs'
 rule:
   any: [{ kind: string_literal }, { kind: raw_string_literal }]
   regex: 'com\.atproto\.repo\.(getRecord|listRecords|describeRepo)\b|com\.atproto\.sync\.(getRecord|getRepo|listRecords|getBlob)\b|app\.bsky\.\w+\.(get|search|list)[A-Z]|api\.bsky\.app'
