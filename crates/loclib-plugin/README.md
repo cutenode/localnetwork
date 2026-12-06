@@ -325,8 +325,8 @@ Data alone: no feature, no method. An account plugin is a manifest that provides
 and nothing else (no capabilities, `accounts`, `net` or other contributions), so anyone
 can publish one.
 The host runs every sign-in from it (with PKCE, always), keeps the tokens and fills them only into
-requests a scope covers. Any account plugin may use Local Network's token exchange: the website
-signs people in only for the services it lists.
+requests a scope covers. Only an account plugin locallibrary ships may use Local Network's token exchange, until plugins
+install from a reviewed registry: the website signs people in only for the services it lists.
 
 ```rust
 use loclib_plugin::Manifest;

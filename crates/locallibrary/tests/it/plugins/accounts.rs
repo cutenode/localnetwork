@@ -187,9 +187,9 @@ fn an_account_type_naming_the_token_exchange_signs_in_and_refreshes_there() {
     assert!(m.listed()[0].signed_in, "signed out for the exchange");
 }
 
-/// Any account plugin may name Local Network's token exchange, which decides what it signs in to
-/// (ADR 0011): for an account type it doesn't list, it refuses the code, the sign-in fails with
-/// its words, and nothing is kept.
+/// Local Network's token exchange decides what an account plugin naming it signs in to: for an
+/// account type it doesn't list, it refuses the code, the sign-in fails with its words, and
+/// nothing is kept.
 #[test]
 fn the_token_exchange_refuses_an_account_type_it_doesnt_list() {
     let manifest = |server: &str| exchanging(server, account_plugin(server, &format!("{server}/userinfo"), json!({})));

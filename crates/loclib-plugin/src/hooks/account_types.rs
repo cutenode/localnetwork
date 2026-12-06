@@ -58,7 +58,8 @@ pub struct AccountType {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token_url: Option<String>,
     /// Local Network's token exchange for its service, in `token_url`'s place. It signs people in as
-    /// Local Network, so its server signs in only the account types it lists.
+    /// Local Network, so only plugins locallibrary ships may name it until plugins install from a
+    /// reviewed registry, and its server signs in only the account types it lists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token_exchange: Option<String>,
     /// Its client at the service: a public one, without a secret, or Local Network's, whose
