@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
 import { validateRecord } from '../atproto/lexicons';
 import { parseSpaceUri, sharedSpace } from '../atproto/spaces';
+import { attributionsIn } from '../testing/attributions';
 import { FakeRootClient } from '../testing/fakes';
 import { createTestServices, ROOT } from '../testing/core';
 import type { ListingFields } from './listings';
@@ -124,6 +125,42 @@ describe('ListingWriter', () => {
 		fields = null;
 		await t.listings.refresh(space);
 		expect(listing()).toBeUndefined();
+	});
+
+	/** The attributions `inSpace` has for its listing record, oldest first. */
+	const listingLog = async (inSpace = space) =>
+		(await attributionsIn(t.core, inSpace)).flatMap(({ identity, entry }) =>
+			entry.record.includes(`/${COLLECTION.listing}/`) ? [{ identity, ...entry }] : []
+		);
+
+	it('logs each listing write and delete under whoever caused it, and the root for the hourly check', async () => {
+		const uri = `at://${ROOT}/${COLLECTION.listing}/${parseSpaceUri(space)!.skey}`;
+		await list();
+		const created = t.net.records.get(`${ROOT}|${COLLECTION.listing}|${parseSpaceUri(space)!.skey}`)!.cid;
+		// Ada hides, so the listing drops her, and its attribution says she was hidden.
+		await t.sharedSpaces.setHidden(await t.viewer(ADA), space, ADA, true);
+		const hidden = t.net.records.get(`${ROOT}|${COLLECTION.listing}|${parseSpaceUri(space)!.skey}`)!.cid;
+		fields = { name: 'Night Shift 2' };
+		await t.listings.reconcile();
+		const renamed = t.net.records.get(`${ROOT}|${COLLECTION.listing}|${parseSpaceUri(space)!.skey}`)!.cid;
+		await t.sharedSpaces.setListed(await t.viewer(ADMIN), space, false);
+
+		const at = { identity: space, record: uri, via: 'root' };
+
+		expect(await listingLog()).toEqual([
+			{ ...at, cid: created, action: 'create', author: ADMIN, staff: true },
+			{ ...at, cid: hidden, action: 'update', author: ADA, hidden: true },
+			{ ...at, cid: renamed, action: 'update', author: ROOT },
+			{ ...at, action: 'delete', author: ADMIN, staff: true }
+		]);
+	});
+
+	it('logs the listing of a space listed from the start under whoever started it', async () => {
+		const party = await t.sharedSpaces.create(await t.viewer(BO), 'party', { listed: true });
+
+		expect(await listingLog(party)).toEqual([
+			expect.objectContaining({ identity: party, action: 'create', author: BO })
+		]);
 	});
 
 	it("doesn't write a listing that hasn't changed", async () => {
