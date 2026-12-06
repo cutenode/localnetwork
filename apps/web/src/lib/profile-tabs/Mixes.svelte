@@ -15,4 +15,4 @@
 	let { data }: { data: ProfileTabData } = $props();
 </script>
 
-<MixList mixes={data.profile?.record.performer?.mixes ?? []} sets={data.sets} />
+<MixList mixes={data.profile?.record.performer?.mixes ?? []} tracklistHref={data.href ? (index) => `${data.href}/mixes/${index + 1}` : undefined} sets={data.sets} />

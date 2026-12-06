@@ -67,7 +67,7 @@
 <div class="container-page flex flex-wrap gap-x-10 gap-y-8 py-10">
 	<div class="flex min-w-0 flex-[999_1_34rem] flex-col">
 		{#key data.account.did}
-			<ProfileTabs profile={data.profile} sets={data.sets} dj={data.dj} playsIn={data.playsIn} requested={page.url.searchParams.get('tab')} />
+			<ProfileTabs profile={data.profile} href={profileHref(data.account)} sets={data.sets} dj={data.dj} playsIn={data.playsIn} requested={page.url.searchParams.get('tab')} />
 		{/key}
 	</div>
 

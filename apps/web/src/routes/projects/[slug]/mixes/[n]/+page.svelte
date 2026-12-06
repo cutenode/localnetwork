@@ -14,7 +14,7 @@
 		{#snippet details()}
 			{#if data.mix.set && data.sets}<LinkedSet linked={data.mix.set} sets={data.sets} />{/if}
 		{/snippet}
-		{#snippet project()}
+		{#snippet performer()}
 			<a href="/projects/{data.project.slug}" class="flex w-fit items-center gap-2.5 font-semibold text-fg no-underline hover:underline">
 				{#if data.project.avatarUrl}
 					<img src={data.project.avatarUrl} alt="" class="size-8 shrink-0 rounded-[9px] object-cover" />

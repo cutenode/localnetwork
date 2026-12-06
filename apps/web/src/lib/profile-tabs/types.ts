@@ -5,6 +5,8 @@ import type { DjSetView, ProfileView, ProjectView } from '#lib/types.ts';
 /** What a profile's tabs show. The parts that stream in are undefined until they arrive, and null when the directory is offline. */
 export type ProfileTabData = {
 	profile: ProfileView | null;
+	/** The page's own address, which its mixes' tracklist pages are under. */
+	href?: string;
 	/** The sets the profile's mixes link to, by URI, for the mixes to show (see MixList). */
 	sets: Promise<Map<string, DjSetView> | null> | undefined;
 	dj: DjActivity[] | undefined;
