@@ -403,11 +403,30 @@ describe('ManagerSpaces', () => {
 		expect(members(epk.space)).toEqual([NEW]);
 	});
 
-	it('syncs nothing for a URI that names no public record', async () => {
+	it('gives the threads the people who answer bookings, and the press kit spaces the people who manage them', async () => {
+		const open = await thread('open');
+		await t.epks.drafts.save(await t.viewer(OLD), project, { values: { title: 'Clubs', access: DEFAULT_ACCESS } });
+		const backstage = t.epks.drafts.space(project);
 		const spaces = new ManagerSpaces(t.core, new IndexedRepo(t.directory, t.core.logger, 0));
-		const before = [...t.net.spaces.keys()];
+		const performer = { uri: project.uri, skey: project.rkey };
 
-		await spaces.sync(`at:space/${ROOT}/${project.rkey}`, [NEW]);
-		expect([...t.net.spaces.keys()]).toEqual(before);
+		await spaces.sync(performer, { pressKits: [OLD], bookings: [OLD, NEW] });
+		expect(members(open)).toEqual([NEW, OLD, PROMOTER].sort());
+		expect(members(backstage)).toEqual([OLD]);
+
+		await spaces.sync(performer, { pressKits: [NEW], bookings: [OLD] });
+		expect(members(open)).toEqual([OLD, PROMOTER].sort());
+		expect(members(backstage)).toEqual([NEW]);
+	});
+
+	it('syncs nothing for a performer with no threads or press kit spaces', async () => {
+		const spaces = new ManagerSpaces(t.core, new IndexedRepo(t.directory, t.core.logger, 0));
+		const before = structuredClone([...t.net.spaces.values()].map((space) => [...space.members.keys()]));
+
+		await spaces.sync(
+			{ uri: `at://${ROOT}/${COLLECTION.listing}/3knothing`, skey: '3knothing' },
+			{ pressKits: [NEW], bookings: [NEW] }
+		);
+		expect([...t.net.spaces.values()].map((space) => [...space.members.keys()])).toEqual(before);
 	});
 });
