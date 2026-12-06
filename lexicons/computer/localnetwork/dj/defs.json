@@ -15,7 +15,7 @@
 				},
 				"trackDiscriminant": {
 					"type": "string",
-					"maxLength": 1280,
+					"maxLength": 128,
 					"maxGraphemes": 128,
 					"description": "What tells this version of the track apart from others of the same name, like Extended Mix or a remixer's name."
 				},
