@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { Plus } from '@lucide/svelte';
-	import type { CityFormRow, ProjectFormValues } from '#lib/types.ts';
+	import type { CityFormRow, ProfileFormValues } from '#lib/types.ts';
 	import FormSection from './FormSection.svelte';
 	import RemoveRow from './RemoveRow.svelte';
 
 	/** Where a promoter books (`section.defs#promoter`): up to 12 cities. */
-	let { values = {} }: { values?: ProjectFormValues } = $props();
+	let { values = {} }: { values?: ProfileFormValues } = $props();
 
 	// Rows have stable keys, so removing one leaves the others' inputs with their own rows.
 	let nextKey = 0;

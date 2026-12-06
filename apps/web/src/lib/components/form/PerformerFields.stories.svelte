@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { phone } from '#lib/testing/viewports.ts';
-	import type { DjSetView, ProjectFormValues } from '#lib/types.ts';
+	import type { DjSetView, ProfileFormValues } from '#lib/types.ts';
 	import PerformerFields from './PerformerFields.svelte';
 
 	const { Story } = defineMeta({ title: 'Patterns/Performer fields', component: PerformerFields, tags: ['autodocs'] });
@@ -10,7 +10,7 @@
 
 	const lowWater = { title: 'Low Water', url: 'https://www.mixcloud.com/neontide/low-water/' };
 
-	const values: ProjectFormValues = {
+	const values: ProfileFormValues = {
 		tagline: 'Hypnotic, rolling techno for late rooms',
 		genres: 'techno, dub techno',
 		travelRadiusKm: 800,

@@ -59,7 +59,7 @@
 		return () => (live = false);
 	});
 
-	// The most specific current item, so a project's page under Projects doesn't read as the overview.
+	// The most specific current item, so a party's page under Yours doesn't read as the overview.
 	const here = $derived(
 		[...groups.flatMap((group) => (Array.isArray(group.items) ? group.items : [])), ...arrived, ...footer]
 			.filter(isCurrent)

@@ -9,8 +9,8 @@ import type {
 	BlobRefJson,
 	ClaimEvidence,
 	FieldChange,
+	Mix,
 	ProjectDetails,
-	ProjectMix,
 	ProjectProfile,
 	ProjectView,
 	RequestKind,
@@ -697,7 +697,7 @@ export class RequestService {
 		return next;
 	}
 
-	private async copyTracklist(mix: ProjectMix, repoDid: string, published: Set<string>): Promise<ProjectMix> {
+	private async copyTracklist(mix: Mix, repoDid: string, published: Set<string>): Promise<Mix> {
 		const tracklist = mix.tracklist;
 
 		if (!tracklist || published.has(tracklist.ref.$link)) return mix;

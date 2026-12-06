@@ -12,9 +12,9 @@ import { musicBrainzUrl, trackArtists } from '#lib/supports.ts';
 import type {
 	BasicsSection,
 	PerformerSection,
+	ProfileLink,
 	ProfileRecord,
 	ProfileView,
-	ProjectLink,
 	ProjectProfile,
 	ProjectView
 } from '#lib/types.ts';
@@ -30,7 +30,7 @@ export const jsonLdFor = (meta: PageMeta, build: JsonLdBuilder): JsonLd => ({
 });
 
 /** Other pages about the same performer or person: the links they listed that a page would make clickable. */
-function sameAs(links: ProjectLink[] | undefined): { sameAs?: string[] } {
+function sameAs(links: ProfileLink[] | undefined): { sameAs?: string[] } {
 	const urls = (links ?? []).map((link) => link.url).filter(isWebUrl);
 
 	return urls.length ? { sameAs: urls } : {};

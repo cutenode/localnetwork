@@ -17,7 +17,7 @@ import { type Core, ForbiddenError, UserError } from '../core';
 import { nowIso } from '../db';
 import { editedLangs, sectionsText } from '../langs';
 import type { Section } from '../forms/profile';
-import type { Upload } from '../forms/project';
+import type { Upload } from '../forms/sections';
 import type { IndexedRepo } from '../happyview/indexed';
 import { AVATAR_TYPES } from '../images';
 import { writeOwn } from './own-repo';
