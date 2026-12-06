@@ -411,6 +411,24 @@ fn a_recording_going_to_atmosphere_waits_for_a_session_allowing_publishing() {
     assert!(pds.calls("com.atproto.repo.uploadBlob").is_empty());
 }
 
+/// A session that may write the recording's record but not upload audio (a permission set can't
+/// include uploads) is refused before the plugin runs too, saying to sign in again allowing
+/// publishing, so no recording is encoded only to fail at its upload.
+#[test]
+fn a_recording_going_to_atmosphere_waits_for_a_session_allowing_uploads() {
+    let pds = crate::support::account::publishing_server();
+    pds.set_account(DID, "dj.example.com");
+    let dir = tempfile::tempdir().unwrap();
+    let (_plugins, store, plan, _) = publishing_an_mp3(dir.path(), &pds.url, 20);
+    sign_in(store.root(), &pds.url, &PUBLISHING[..2], json!({}));
+    locallibrary::testing::publishing_on_this_thread(Some(locallibrary::atmosphere::publishing::Availability::Open));
+    let e = plan.apply(Some(&store), &Ctx::silent()).unwrap_err();
+    assert!(e.to_string().contains("sign in again, allowing publishing"), "{e}");
+    locallibrary::testing::publishing_on_this_thread(None);
+    assert!(!e.to_string().contains("plugin"), "refused before the plugin ran: {e}");
+    assert!(pds.calls("com.atproto.repo.uploadBlob").is_empty());
+}
+
 /// Publishing cancelled while the atmosphere destination's recording is being sent stops sending
 /// it, and the set keeps no record.
 #[test]
