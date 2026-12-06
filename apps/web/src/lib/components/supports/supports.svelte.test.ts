@@ -50,7 +50,7 @@ describe('ChartBoard', () => {
 });
 
 describe('ArtistSupport', () => {
-	it("shows the artist's supports and each play, with the DJ's projects, where, and when in the set", async () => {
+	it("shows the artist's supports and each play, with the DJ, where, and when in the set", async () => {
 		await render(ArtistSupport, { supports: artistSupports, retryHref: '/artists/ferrule' });
 
 		await expect.element(page.getByRole('heading', { level: 1, name: 'Ferrule' })).toBeVisible();
@@ -60,19 +60,14 @@ describe('ArtistSupport', () => {
 			.toHaveAttribute('href', 'https://musicbrainz.org/artist/2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41');
 
 		const plays = page.getByRole('list', { name: 'Plays of Night Bus' }).getByRole('listitem');
-		await expect
-			.element(plays.first())
-			.toHaveTextContent('Tue 13 Oct Neon Tide, Saffron Social @neon.test Halle Nord, Berlin club at 0:00');
-		await expect
-			.element(plays.first().getByRole('link', { name: 'Saffron Social' }))
-			.toHaveAttribute('href', '/projects/saffron-social');
+		await expect.element(plays.first()).toHaveTextContent('Tue 13 Oct @neon.test Halle Nord, Berlin club at 0:00');
 		await expect
 			.element(plays.first().getByRole('link', { name: '@neon.test' }))
 			.toHaveAttribute('href', '/@neon.test');
 		await expect
 			.element(plays.first().getByRole('link', { name: 'Halle Nord, Berlin' }))
 			.toHaveAttribute('href', '/@neon.test/sets/3kset1');
-		// A DJ with no active project and no known handle still shows up, as their DID, linking their profile and set by it.
+		// A DJ with no known handle still shows up, as their DID, linking their profile and set by it.
 		await expect.element(plays.nth(1)).toHaveTextContent('Sat 10 Oct did:plc:harbour Sunday session club');
 		await expect
 			.element(plays.nth(1).getByRole('link', { name: 'did:plc:harbour' }))

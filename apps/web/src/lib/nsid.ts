@@ -102,7 +102,7 @@ export const KEYTRACE_CLAIM = 'dev.keytrace.claim' as const;
 export const DIRECTORY = {
 	searchProjects: `${NS}.directory.searchProjects`,
 	searchPerformers: `${NS}.directory.searchPerformers`,
-	matchProjects: `${NS}.directory.matchProjects`,
+	matchPerformers: `${NS}.directory.matchPerformers`,
 	getProject: `${NS}.directory.getProject`,
 	getProjects: `${NS}.directory.getProjects`,
 	getStats: `${NS}.directory.getStats`,

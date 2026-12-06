@@ -1,8 +1,9 @@
+import { createRawSnippet } from 'svelte';
 import { page, userEvent } from 'vitest/browser';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { riddenReport, sampleReport } from '#lib/mix/sample.ts';
-import type { DjSetView } from '#lib/types.ts';
+import type { BasicsSection, DjSetView } from '#lib/types.ts';
 import Avatar from './Avatar.svelte';
 import ClaimFields from './ClaimFields.svelte';
 import DiffTable from './DiffTable.svelte';
@@ -11,7 +12,7 @@ import MixList from './MixList.svelte';
 import MixReport from './mix/MixReport.svelte';
 import TempoChart from './mix/TempoChart.svelte';
 import PlacePicker from './PlacePicker.svelte';
-import { djSummary, projectSummary } from '#lib/performers.ts';
+import { djSummary } from '#lib/performers.ts';
 import PerformerCard from './PerformerCard.svelte';
 import ProjectForm from './ProjectForm.svelte';
 import ScoreBar from './ScoreBar.svelte';
@@ -124,59 +125,51 @@ describe('GenreInput', () => {
 });
 
 describe('PerformerCard', () => {
-	it('links to the project and marks unclaimed projects', async () => {
-		await render(PerformerCard, {
-			performer: projectSummary({
-				uri: 'at://did:plc:root/computer.localnetwork.project/1',
-				rkey: '1',
+	/** Neon as Find DJs lists them, with `basics` over a bare profile. */
+	const neon = (basics: Partial<BasicsSection> = {}, distanceKm?: number) =>
+		djSummary({
+			profile: {
+				did: 'did:plc:neon',
+				uri: 'at://did:plc:neon/computer.localnetwork.profile/self',
 				cid: 'c',
-				slug: 'neon-tide',
-				profile: {
-					name: 'Neon Tide',
-					kind: 'solo',
-					genres: ['techno', 'dub techno'],
-					location: { city: 'Berlin', country: 'DE' },
-					tagline: 'Hypnotic'
+				record: {
+					basics: { name: 'Neon', ...basics },
+					performer: { tagline: 'Hypnotic techno', fees: [{ tier: 'emerging' }] },
+					createdAt: '2026-01-01T00:00:00Z',
+					updatedAt: '2026-01-01T00:00:00Z'
 				},
-				managers: [],
-				status: 'active',
-				revision: 1,
-				createdBy: 'did:plc:a',
-				createdAt: '2026-01-01T00:00:00Z',
-				updatedAt: '2026-01-01T00:00:00Z',
-				avatarUrl: null,
-				distanceKm: 3.2
-			})
+				avatarUrl: null
+			},
+			handle: 'neon.test',
+			genres: ['Techno', 'Ambient'],
+			distanceKm
 		});
-		await expect.element(page.getByRole('link', { name: 'Neon Tide' })).toHaveAttribute('href', '/projects/neon-tide');
-		await expect.element(page.getByText('Unclaimed')).toBeInTheDocument();
+
+	it('links a listed DJ to their profile, with their place, genres and distance', async () => {
+		await render(PerformerCard, { performer: neon({ location: { city: 'Berlin', country: 'DE' } }, 3.2) });
+		await expect.element(page.getByRole('link', { name: 'Neon' })).toHaveAttribute('href', '/@neon.test');
+		await expect.element(page.getByText('Solo DJ · Berlin, DE')).toBeInTheDocument();
+		await expect.element(page.getByText('Ambient')).toBeInTheDocument();
 		await expect.element(page.getByText('3.2 km')).toBeInTheDocument();
 	});
 
 	it("links a listed DJ to their profile, by the genres they were found by, without a place they didn't give", async () => {
-		await render(PerformerCard, {
-			performer: djSummary({
-				profile: {
-					did: 'did:plc:neon',
-					uri: 'at://did:plc:neon/computer.localnetwork.profile/self',
-					cid: 'c',
-					record: {
-						basics: { name: 'Neon' },
-						performer: { tagline: 'Hypnotic techno', fees: [{ tier: 'emerging' }] },
-						createdAt: '2026-01-01T00:00:00Z',
-						updatedAt: '2026-01-01T00:00:00Z'
-					},
-					avatarUrl: null
-				},
-				handle: 'neon.test',
-				genres: ['Techno', 'Ambient']
-			})
-		});
+		await render(PerformerCard, { performer: neon() });
 		await expect.element(page.getByRole('link', { name: 'Neon' })).toHaveAttribute('href', '/@neon.test');
 		await expect.element(page.getByText('Solo DJ', { exact: true })).toBeInTheDocument();
 		await expect.element(page.getByText('Ambient')).toBeInTheDocument();
 		await expect.element(page.getByText('Emerging')).toBeInTheDocument();
-		await expect.element(page.getByText('Unclaimed')).not.toBeInTheDocument();
+	});
+
+	it('puts what a list adds under the card', async () => {
+		await render(PerformerCard, {
+			performer: neon(),
+			children: createRawSnippet(() => ({ render: () => '<a href="/@neon.test/press-kits">Press kit</a>' }))
+		});
+
+		await expect
+			.element(page.getByRole('link', { name: 'Press kit' }))
+			.toHaveAttribute('href', '/@neon.test/press-kits');
 	});
 });
 

@@ -104,22 +104,19 @@ How a promoter finds a performer and starts a booking.
 
 ```mermaid
 flowchart TD
-  Find["/djs: Find DJs"] --> Search["searchPerformers:<br/>active performers and listed DJs"]
-  Match["/match: describe the night"] --> Rank["matchProjects: ranked,<br/>with reason codes"]
+  Find["/djs: Find DJs"] --> Search["searchPerformers:<br/>listed DJs"]
+  Match["/match: describe the night"] --> Rank["matchPerformers: ranked,<br/>with reason codes"]
   City["City search"] --> Places["/api/places, cached in SQLite"]
   Places --> Find
   Places --> Match
   City -- "typed, not picked" --> Lookup["/djs looks it up once,<br/>same cache"]
   Lookup --> Search
   Search --> Dj["/@[handle] for a listed DJ"]
-  Search --> Page["/projects/[slug]"]
-  Rank --> Page
+  Rank --> Dj
   Rank --> Dated["Inquire from a result:<br/>/dashboard/bookings/new with the night's date"]
   Rank --> Night["Save the night and ticked DJs<br/>as a planned show"]
-  Page --> Save["Save to the planner"]
-  Page --> Inquire["/dashboard/bookings/new"]
-  Dj -- "if they take inquiries" --> Inquire
-  Dj --> Save
+  Dj -- "if they take inquiries" --> Inquire["/dashboard/bookings/new"]
+  Dj --> Save["Save to the planner"]
 ```
 
 Source: [`src/routes/djs/+page.server.ts`](../../src/routes/djs/+page.server.ts), [`src/routes/match/+page.server.ts`](../../src/routes/match/+page.server.ts), [`src/lib/server/services/performers.ts`](../../src/lib/server/services/performers.ts), [`src/routes/@[handle]/+page.svelte`](../../src/routes/@[handle]/+page.svelte), [`src/lib/server/geocode.ts`](../../src/lib/server/geocode.ts), [`happyview/src/lib/directory.ts`](../../happyview/src/lib/directory.ts)

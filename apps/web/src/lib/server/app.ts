@@ -21,7 +21,7 @@ import { Backfills } from './happyview/backfills';
 import { HappyViewClient } from './happyview/client';
 import { recordScriptVersions } from './happyview/deployed';
 import { INDEX_WAIT_MS, IndexedRepo } from './happyview/indexed';
-import { MANAGER_COLLECTIONS, refreshForScript, refreshTargets } from './happyview/refresh';
+import { DJ_COLLECTIONS, refreshForScript, refreshTargets } from './happyview/refresh';
 import { syncHappyView } from './happyview/sync';
 import { provenLinks } from './keytrace/proofs';
 import { createLogger, type Logger } from './logger';
@@ -198,10 +198,10 @@ export async function createApp(options: CreateAppOptions) {
 	 */
 	const rereadReinstated = async (did: string) => {
 		const done = await Promise.all(
-			MANAGER_COLLECTIONS.map((collection) => backfills.backfill(collection, [did]).catch(() => false))
+			DJ_COLLECTIONS.map((collection) => backfills.backfill(collection, [did]).catch(() => false))
 		);
 
-		const unread = MANAGER_COLLECTIONS.filter((_, index) => !done[index]);
+		const unread = DJ_COLLECTIONS.filter((_, index) => !done[index]);
 
 		if (unread.length) logger.warn("a reinstated account's records may not all be back", { did, collections: unread });
 	};
@@ -209,7 +209,7 @@ export async function createApp(options: CreateAppOptions) {
 	// Services built after `core` list the directory's accounts, and only from their methods.
 	const accountStatuses = new AccountStatuses({
 		lookup: repoStatusLookup(identity),
-		accounts: async () => [...(await projects.managers()), ...(await djListings.listed())],
+		accounts: () => performerRegistry.people(),
 		logger: logger.child({ component: 'account-status' }),
 		reinstated: (did) => void rereadReinstated(did)
 	});
@@ -287,16 +287,7 @@ export async function createApp(options: CreateAppOptions) {
 	const profiles = new ProfileService(core, indexedRepo, sets, plyr);
 	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
-	const performers = new PerformerSearch(core, happyView, projects, profiles);
-
-	const recordings = new RecordingService(
-		indexedRepo,
-		plyr,
-		async (did) =>
-			(await accountStatuses.status(did)) === 'active' &&
-			(await projects.managedBy(did)).some((project) => project.status === 'active'),
-		logger.child({ component: 'recordings' })
-	);
+	const performers = new PerformerSearch(core, happyView, profiles);
 
 	const supports = new SupportService(happyView, core, logger.child({ component: 'supports' }));
 
@@ -330,6 +321,13 @@ export async function createApp(options: CreateAppOptions) {
 		core,
 		new BookingPerformers(core, performerRegistry, profiles, djListings),
 		profiles
+	);
+
+	const recordings = new RecordingService(
+		indexedRepo,
+		plyr,
+		async (did) => (await accountStatuses.status(did)) === 'active' && (await performerRegistry.isPerformer(did)),
+		logger.child({ component: 'recordings' })
 	);
 
 	const epks = new EpkService(core, teams, indexedRepo, (identifier) => identity.resolveIdentifier(identifier));
@@ -569,9 +567,9 @@ export async function createApp(options: CreateAppOptions) {
 		},
 
 		/**
-		 * Asks HappyView to re-read the root's projects, then each performer's shows and (once per record script version)
-		 * the older records the site reads from other repos, when there's an API key. A failure is logged and kept for the
-		 * System page rather than thrown: the rest of the app works without the directory.
+		 * Asks HappyView to re-read the root's projects and DJ listings, then each performer's shows and (once per record
+		 * script version) the older records the site reads from other repos, when there's an API key. A failure is logged
+		 * and kept for the System page rather than thrown: the rest of the app works without the directory.
 		 */
 		async syncDirectory() {
 			if (!config.happyView.apiKey) return;
@@ -615,7 +613,7 @@ export async function createApp(options: CreateAppOptions) {
 			}
 
 			const refreshes = refreshTargets(rootDid, {
-				managers: () => projects.managers(),
+				djs: () => performerRegistry.people(),
 				followReaders: () => epks.followReaders(),
 				userinputSpace: config.userinputSpace
 			});
@@ -661,8 +659,8 @@ export async function createApp(options: CreateAppOptions) {
 		start() {
 			every(config.syncPollIntervalMs, () => (bootstrapped ? syncer.syncAll() : app.bootstrap()), 'sync');
 			every(15_000, () => audit.processPending(), 'audit-retry');
-			// Retries a failed directory sync, so a HappyView that was down at boot still re-reads the root's projects,
-			// and the older records until HappyView has re-read them all for the record scripts it serves.
+			// Retries a failed directory sync, so a HappyView that was down at boot still re-reads the root's projects and DJ
+			// listings, and the older records until HappyView has re-read them all for the record scripts it serves.
 			every(
 				config.syncPollIntervalMs,
 				async () => {

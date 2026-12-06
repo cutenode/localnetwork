@@ -53,7 +53,7 @@ const profile: ProfileView = {
 	avatarUrl: null
 };
 
-it('shows staff the profile to list, and flags a change since the request and a solo project that would list them twice', async () => {
+it('shows staff the profile to list, and flags a change since the request', async () => {
 	await render(Page, {
 		params: { rkey: '3req' },
 		data: {
@@ -61,7 +61,7 @@ it('shows staff the profile to list, and flags a change since the request and a 
 			pendingRequests: 1,
 			request,
 			project: null,
-			listing: { profile, changed: true, soloProjects: [{ slug: 'neon-tide', name: 'Neon Tide' }], listed: false },
+			listing: { profile, changed: true, listed: false },
 			changes: [],
 			detailChanges: [],
 			managers: [],
@@ -80,7 +80,6 @@ it('shows staff the profile to list, and flags a change since the request and a 
 	await expect.element(page.getByText('Hypnotic techno')).toBeInTheDocument();
 	await expect.element(page.getByText('techno · Berlin, DE')).toBeInTheDocument();
 	await expect.element(page.getByText(/Their profile changed since they asked/)).toBeInTheDocument();
-	await expect.element(page.getByRole('link', { name: 'Neon Tide' })).toHaveAttribute('href', '/projects/neon-tide');
 	await expect.element(page.getByRole('link', { name: 'Open their profile' })).toHaveAttribute('href', '/@neon.test');
 	await expect.element(page.getByRole('radio', { name: 'Approve and list' })).not.toBeChecked();
 });

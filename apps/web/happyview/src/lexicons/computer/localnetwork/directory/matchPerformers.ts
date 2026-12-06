@@ -1,13 +1,14 @@
-// Rank active projects by how well they fit a show. Each factor scores 0..1 and the weighted sum makes the score; notes
-// say why in codes that clients turn into text (see computer.localnetwork.directory.defs#matchNote).
+// Rank the DJs the directory lists by how well they fit a show. Each factor scores 0..1 and the
+// weighted sum makes the score; notes say why in codes that clients turn into text (see
+// computer.localnetwork.directory.defs#matchNote).
 import type { QueryCtx } from 'happyview:ctx';
-import type { projectProfile } from 'happyview:lexicons/computer.localnetwork.defs';
 import type { matchBreakdown, matchNote } from 'happyview:lexicons/computer.localnetwork.directory.defs';
-import type { Output, Params } from 'happyview:lexicons/computer.localnetwork.directory.matchProjects';
-import { byCreated, integer, list, pageSize, type ProjectView, rootProjects, text } from '../../../../lib/directory';
+import type { Output, Params } from 'happyview:lexicons/computer.localnetwork.directory.matchPerformers';
+import { integer, list, listedDjs, pageSize, text } from '../../../../lib/directory';
 import { rootDid } from '../../../../lib/env';
 import { normalizeGenres, similarities } from '../../../../lib/genres';
 import { distanceKm, meters, type Point, point } from '../../../../lib/geo';
+import { type Listed, listedProfiles, withDistance } from '../../../../lib/performers';
 import { FEE_TIERS } from '../../../../lib/taxonomy';
 
 /** A fee tier's rank, cheapest first, or undefined for one the taxonomy doesn't have. */
@@ -19,7 +20,7 @@ function tierRank(tier: string | undefined): number | undefined {
 
 const percent = (fraction: number) => Math.floor(fraction * 100 + 0.5);
 
-/** The show a search describes, ready to score projects against. */
+/** The show a search describes, ready to score performers against. */
 type Show = {
 	near?: Point;
 	radius: number;
@@ -33,10 +34,10 @@ type Show = {
 	formats: readonly string[];
 };
 
-/** How well a project's genres cover the show's, and the ones that matched one closely. */
+/** How well a performer's genres cover the show's, and the ones that matched one closely. */
 type GenreFit = { fit: number; matches: string[] };
 
-/** A project's score against the show, and its distance in km when both locations are known. */
+/** A performer's score against the show, and its distance in km when both locations are known. */
 type Scored = { result: Result; km?: number };
 
 type Result = { total: number; inRange: boolean; factors: matchBreakdown; reasons: matchNote[]; warnings: matchNote[] };
@@ -75,23 +76,23 @@ function genreFit(show: Show, offered: readonly string[]): GenreFit {
 	return { fit: total / show.count, matches: [...matches] };
 }
 
-/** The cheapest fee level, so a project fits a budget when any of its levels does. */
-function cheapestTier(profile: projectProfile): number | undefined {
-	const fees = profile.fees == null ? (profile.fee ? [profile.fee] : []) : list(profile.fees);
-	const ranks = fees.flatMap((fee) => tierRank(fee.tier) ?? []);
+/** The cheapest public fee tier, so a performer fits a budget when any of its levels does. */
+function cheapestTier(performer: Listed): number | undefined {
+	const ranks = list(performer.section.fees).flatMap((fee) => tierRank(fee.tier) ?? []);
 
 	return ranks.length > 0 ? Math.min(...ranks) : undefined;
 }
 
 /**
- * Scores one profile against the show: each factor in 0..1, notes on why, whether it's in range, and the distance in km
- * when both locations are known.
+ * Scores one performer against the show: each factor in 0..1, notes on why, whether it's in range, and the distance in
+ * km when both locations are known.
  */
-function scoreProfile(show: Show, profile: projectProfile): Scored {
+function scorePerformer(show: Show, performer: Listed): Scored {
+	const section = performer.section;
 	const reasons: matchNote[] = [];
 	const warnings: matchNote[] = [];
 
-	const { fit: genre, matches } = genreFit(show, normalizeGenres(profile.genres, 12));
+	const { fit: genre, matches } = genreFit(show, normalizeGenres(performer.genres, 12));
 
 	if (show.count > 0) {
 		if (matches.length > 0) reasons.push({ code: 'plays', genres: matches.slice(0, 3) });
@@ -104,7 +105,7 @@ function scoreProfile(show: Show, profile: projectProfile): Scored {
 	let inRange = true;
 
 	if (show.near) {
-		const { latE6, lngE6 } = profile.location;
+		const { latE6, lngE6 } = performer.basics.location ?? {};
 
 		if (latE6 == null || lngE6 == null) {
 			distance = 0.3;
@@ -115,7 +116,7 @@ function scoreProfile(show: Show, profile: projectProfile): Scored {
 			if (km <= show.radius) {
 				distance = 1 - 0.4 * (km / show.radius);
 				reasons.push(km < 1 ? { code: 'local' } : { code: 'nearby', distanceM: meters(km) });
-			} else if ((profile.travel?.radiusKm ?? 0) >= km) {
+			} else if ((section.travel?.radiusKm ?? 0) >= km) {
 				distance = 0.5;
 				reasons.push({ code: 'travels', distanceM: meters(km) });
 			} else {
@@ -129,7 +130,7 @@ function scoreProfile(show: Show, profile: projectProfile): Scored {
 	let budget = 1;
 
 	if (show.tier !== undefined) {
-		const have = cheapestTier(profile);
+		const have = cheapestTier(performer);
 
 		if (have === undefined) {
 			budget = 0.6;
@@ -148,7 +149,7 @@ function scoreProfile(show: Show, profile: projectProfile): Scored {
 	let capacity = 1;
 
 	if (show.capacity !== undefined) {
-		const range = profile.capacity ?? {};
+		const range = section.capacity ?? {};
 
 		if (range.min == null && range.max == null) {
 			capacity = 0.6;
@@ -170,7 +171,7 @@ function scoreProfile(show: Show, profile: projectProfile): Scored {
 	let setType = 1;
 
 	if (show.setType) {
-		const offered = list(profile.setTypes);
+		const offered = list(section.setTypes);
 
 		if (offered.length === 0) {
 			setType = 0.6;
@@ -184,7 +185,7 @@ function scoreProfile(show: Show, profile: projectProfile): Scored {
 	let format = 1;
 
 	if (show.formats.length > 0) {
-		const offered = list(profile.formats);
+		const offered = list(section.formats);
 		const shared = show.formats.filter((value) => offered.includes(value));
 
 		if (offered.length === 0) {
@@ -233,12 +234,14 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 		}
 
 	const includeOutOfRange = input.includeOutOfRange === true;
-	// The db library finds the root's active projects by its index, a page at a time; they're scored newest first.
-	const active = (await rootProjects(rootDid(ctx.env), 'status', 'active')).sort(byCreated('newest'));
-	const ranked: { score: number; km: number; i: number; project: ProjectView; result: Result }[] = [];
+	const root = rootDid(ctx.env);
+	// Scored newest listed first, which settles ties.
+	const listed = await listedProfiles(root, await listedDjs(root, input.inactive));
 
-	for (const [i, project] of active.entries()) {
-		const { result, km } = scoreProfile(show, project.record.profile);
+	const ranked: { score: number; km: number; i: number; performer: Listed; distanceM?: number; result: Result }[] = [];
+
+	for (const [i, performer] of listed.entries()) {
+		const { result, km } = scorePerformer(show, performer);
 
 		if (!includeOutOfRange && !result.inRange) continue;
 
@@ -246,7 +249,8 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 			score: percent(result.total),
 			km: km ?? Number.POSITIVE_INFINITY,
 			i,
-			project: { ...project, distanceM: km === undefined ? undefined : meters(km) },
+			performer,
+			distanceM: km === undefined ? undefined : meters(km),
 			result
 		});
 	}
@@ -256,8 +260,8 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 
 	// Only the page gets percentages.
 	return {
-		matches: ranked.slice(0, pageSize(input.limit, 30, 50)).map(({ project, score, result }) => ({
-			project,
+		matches: ranked.slice(0, pageSize(input.limit, 30, 50)).map(({ performer, distanceM, score, result }) => ({
+			performer: withDistance(performer, distanceM),
 			score,
 			inRange: result.inRange,
 			breakdown: {

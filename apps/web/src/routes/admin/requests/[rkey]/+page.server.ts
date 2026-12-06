@@ -58,22 +58,18 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 };
 
 /**
- * What staff check before listing a DJ: the profile as it is now (and whether it changed since they asked), and any
- * solo project the same account manages, which would list them twice.
+ * What staff check before listing a DJ: their profile as it is now, whether it changed since they asked, and whether
+ * it's listed already.
  */
 async function listingReview(app: App.Locals['app'], request: RequestView) {
-	const [profile, projects, listed] = await Promise.all([
+	const [profile, listed] = await Promise.all([
 		app.profiles.get(request.requester.did),
-		app.projects.managedBy(request.requester.did),
 		app.djListings.get(request.requester.did)
 	]);
 
 	return {
 		profile,
 		changed: !!profile && profile.cid !== request.record.listing?.cid,
-		soloProjects: projects
-			.filter((project) => project.status === 'active' && project.profile.kind === 'solo')
-			.map((project) => ({ slug: project.slug, name: project.profile.name })),
 		listed: !!listed
 	};
 }
