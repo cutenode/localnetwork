@@ -40,13 +40,16 @@ pub fn set_setting(
     if turning_on {
         plugins.held_back(plugin, store)?;
     }
+    // Absolute, as a scheduled run starts in the scheduler's folder, not this one, and turning it off
+    // from another folder names the same job.
+    let root = std::path::absolute(store.root()).map_err(|source| Error::Io { path: store.root().into(), source })?;
     let before = plugins.settings(plugin, Some(store))?.get(key).cloned();
     let settings = plugins.set_setting(plugin, store, key, value)?;
     let manifest = plugins.manifest(plugin)?;
     let schedule = manifest.contributes.schedules.iter().find(|s| s.name == name);
     let schedule = schedule.ok_or_else(|| Error::NotFound(format!("the {plugin} plugin's schedule {name:?}")))?;
     let on = settings.get(key) == Some(&Value::Bool(true));
-    let job = Job::new(plugin, schedule, store.root());
+    let job = Job::new(plugin, schedule, &root);
     let done = Scheduler::here().and_then(|s| match on {
         true => job.register(&s),
         false => job.unregister(&s),
@@ -61,9 +64,9 @@ pub fn set_setting(
 }
 
 /// A scheduler as this thread's tests have it: the OS it's taken for, the home folder, executable
-/// (as the OS names it), copy drive writes run from (macOS's, see `autostart::program`) and user a
-/// job names, and each command it was given (the program first), recorded instead of run, failing
-/// those with the argument `refuses`.
+/// (as the OS names it), copy drive writes run from (macOS's, see `autostart::program`), user id a
+/// launchd job names and user a Task Scheduler task runs as, and each command it was given (the
+/// program first), recorded instead of run, failing those with the argument `refuses`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Recorded {
     pub os: &'static str,
@@ -71,6 +74,7 @@ pub struct Recorded {
     pub exe: PathBuf,
     pub copy: Option<PathBuf>,
     pub uid: u32,
+    pub user: String,
     pub commands: Vec<Vec<String>>,
     pub refuses: Option<&'static str>,
 }
@@ -94,6 +98,8 @@ struct Scheduler {
     /// What a job starts, before its own arguments.
     program: Vec<String>,
     uid: u32,
+    /// Who a Task Scheduler task runs as (`DOMAIN\user`): the user turning it on.
+    user: String,
     /// systemd's folder of user units.
     systemd: PathBuf,
 }
@@ -104,15 +110,21 @@ impl Scheduler {
         if let Some(r) = THREAD_SCHEDULER.with(|s| s.borrow().clone()) {
             let (systemd, exe) = (r.home.join(".config/systemd/user"), autostart::lasting(&r.exe));
             let program = autostart::program(&exe, r.copy.as_deref());
-            return Ok(Scheduler { os: r.os, home: r.home, program, uid: r.uid, systemd });
+            return Ok(Scheduler { os: r.os, home: r.home, program, uid: r.uid, user: r.user, systemd });
         }
         let home = std::env::home_dir().context("no home folder")?;
         let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config"));
+        // Task Scheduler's alone names a user.
+        #[cfg(windows)]
+        let user = windows_user()?;
+        #[cfg(not(windows))]
+        let user = String::new();
         Ok(Scheduler {
             os: std::env::consts::OS,
             program: autostart::agent_program()?,
             // launchd's alone names the user.
             uid: if cfg!(unix) { autostart::uid() } else { 0 },
+            user,
             systemd: config.join("systemd/user"),
             home,
         })
@@ -161,7 +173,7 @@ impl Job {
         let command: Vec<String> = s.program.iter().chain(&self.args).cloned().collect();
         match s.os {
             "windows" => {
-                let create = schtasks_create(&self.task(), &command, self.every_hours);
+                let create = schtasks_create(&self.task(), &command, self.every_hours, &s.user);
                 s.run("schtasks", &create.iter().map(String::as_str).collect::<Vec<_>>())
             }
             "macos" => {
@@ -302,16 +314,31 @@ fn one_line(s: &str) -> String {
 }
 
 /// `schtasks`' arguments creating (or replacing) the task `task` that runs `command` (the
-/// executable first) every `hours`: hourly runs go up to 23 hours, so 24 is daily.
-fn schtasks_create(task: &str, command: &[String], hours: u32) -> Vec<String> {
+/// executable first) every `hours` as `user`: hourly runs go up to 23 hours, so 24 is daily. It
+/// runs whether `user` is logged on or not, with no password kept (`/NP`, an S4U logon), so it
+/// runs out of sight: a task run only while they're logged on opens a console window each time,
+/// which can take focus from rekordbox mid-set.
+fn schtasks_create(task: &str, command: &[String], hours: u32, user: &str) -> Vec<String> {
     let (every, modifier) = match hours {
         24 => ("DAILY", 1),
         n => ("HOURLY", n),
     };
     let run: Vec<String> = command.iter().map(|a| windows_quoted(a)).collect();
-    ["/Create", "/F", "/TN", task, "/SC", every, "/MO", &modifier.to_string(), "/TR", &run.join(" ")]
+    let (modifier, run) = (modifier.to_string(), run.join(" "));
+    ["/Create", "/F", "/TN", task, "/SC", every, "/MO", &modifier, "/TR", &run, "/RU", user, "/NP"]
         .map(String::from)
         .into()
+}
+
+/// Who's running this, as Task Scheduler names a user: `DOMAIN\user`, or the name alone without a
+/// domain.
+#[cfg(windows)]
+fn windows_user() -> anyhow::Result<String> {
+    let user = std::env::var("USERNAME").context("USERNAME isn't set, so who to run the task as isn't known")?;
+    Ok(match std::env::var("USERDOMAIN") {
+        Ok(domain) if !domain.is_empty() => format!("{domain}\\{user}"),
+        _ => user,
+    })
 }
 
 /// `s` as one argument of a Windows command line: in quotes when it's empty or has whitespace or
