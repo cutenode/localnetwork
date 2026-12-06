@@ -64,6 +64,17 @@ fn a_plugin_given_for_the_run_answers_its_commands() {
     assert!(r.err.contains(warning), "{}", r.err);
     // Each with the reason its manifest gives.
     assert!(r.err.contains("  library:read (It reads a drive's tracks for its commands.)"), "{}", r.err);
+    // Its accounts and net limits too.
+    let asking = crate::manifests::edited(&echo_plugin(), |m| {
+        let capabilities = m["capabilities"].as_array_mut().unwrap();
+        capabilities.push(json!({ "capability": "net:www.googleapis.com", "reason": "It uploads." }));
+        m["accounts"] = json!([{ "type": "google", "scopes": ["youtube-upload"], "reason": "It uploads sets." }]);
+        m["net"] = json!([{ "host": "www.googleapis.com", "per_second": 2, "reason": "Google's limit." }]);
+    });
+    let asking = written(&env, "asking.json", &asking);
+    let r = run_given(&env, &asking, &["status"]);
+    assert!(r.err.contains("  google accounts: youtube-upload (It uploads sets.)"), "{}", r.err);
+    assert!(r.err.contains("  at most 2 requests a second to www.googleapis.com (Google's limit.)"), "{}", r.err);
 
     let r = run_given(&env, &manifest, &["--json", "plugin", "list"]);
     assert_eq!(ids(&serde_json::from_str(&r.out).unwrap()), [&SHIPPED[..], &["echo"]].concat(), "{}", r.err);
@@ -214,7 +225,10 @@ fn plugin_check_says_why_it_asks_for_accounts_and_limits() {
         capabilities.push(json!({ "capability": "net:api.example.com", "reason": "It talks to Example." }));
         capabilities.push(json!({ "capability": "net:www.googleapis.com", "reason": "It uploads there." }));
         m["accounts"] = json!([{ "type": "google", "scopes": ["youtube-upload"], "reason": "It uploads." }]);
-        m["net"] = json!([{ "host": "api.example.com", "per_second": 0.5, "reason": "Example's rule." }]);
+        m["net"] = json!([
+            { "host": "api.example.com", "per_second": 0.5, "reason": "Example's rule." },
+            { "host": "www.googleapis.com", "per_second": 1.0 / 3600.0, "reason": "Google's rule." },
+        ]);
     });
     let manifest = written(&env, "asking.json", &asking);
     let program = program();
@@ -223,7 +237,8 @@ fn plugin_check_says_why_it_asks_for_accounts_and_limits() {
     let r = run(&env, &manifest, &args);
     assert_eq!(r.code, 0, "{}{}", r.out, r.err);
     assert!(r.out.contains("asks for google accounts (youtube-upload)  It uploads."), "{}", r.out);
-    assert!(r.out.contains("limits itself to 0.5 requests a second to api.example.com  Example's rule."), "{}", r.out);
+    assert!(r.out.contains("limits itself to 30 requests a minute to api.example.com  Example's rule."), "{}", r.out);
+    assert!(r.out.contains("limits itself to 1 request an hour to www.googleapis.com  Google's rule."), "{}", r.out);
 }
 
 /// `plugin check` warns of the keys a manifest has that locallibrary doesn't know, in its text and
@@ -254,4 +269,41 @@ fn plugin_check_warns_of_keys_it_doesnt_know() {
         checked["unknown_keys"].as_array().unwrap().iter().map(|k| k.as_str().unwrap()).collect();
     unknown.sort();
     assert_eq!(unknown, ["capability", "contributes.commands[0].longrunning"], "{checked}");
+}
+
+/// A plugin that reaches the network may upload any file in a folder chosen in its `directory`
+/// settings: `plugin list` says so in its text and its JSON, and so does
+/// choosing the folder. A plugin that can't reach the network says nothing of it.
+#[test]
+fn a_folder_a_plugin_may_upload_from_is_said_where_its_chosen() {
+    let env = Env::new();
+    let with = |net: bool| {
+        crate::manifests::edited(&echo_plugin(), |m| {
+            if net {
+                let capabilities = m["capabilities"].as_array_mut().unwrap();
+                capabilities.push(json!({ "capability": "net:api.example.com", "reason": "It talks to Example." }));
+            }
+            let settings = m["contributes"]["settings"].as_array_mut().unwrap();
+            settings.push(json!({ "key": "folder", "title": "Where to keep it", "type": "directory" }));
+        })
+    };
+    let said = "may upload any file in the folder you choose for folder";
+    let uploads = written(&env, "uploads.json", &with(true));
+    let r = run_given(&env, &uploads, &["plugin", "list"]);
+    assert!(r.out.contains(said), "{}", r.out);
+    let r = run_given(&env, &uploads, &["--json", "plugin", "list"]);
+    let listed: Value = serde_json::from_str(&r.out).unwrap();
+    let echo = listed.as_array().unwrap().iter().find(|p| p["id"] == "echo").unwrap();
+    assert_eq!(echo["uploads_from"], json!(["folder"]), "{echo}");
+    let folder = env.outside("kept");
+    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder.display().to_string();
+    let r = run_given(&env, &uploads, &["plugin", "settings", "echo", "folder", &folder]);
+    assert!(format!("{}{}", r.out, r.err).contains("it may upload any file in that folder"), "{}{}", r.out, r.err);
+
+    let offline = written(&env, "offline.json", &with(false));
+    let r = run_given(&env, &offline, &["plugin", "list"]);
+    assert!(!r.out.contains("may upload"), "{}", r.out);
+    let r = run_given(&env, &offline, &["plugin", "settings", "echo", "folder", &folder]);
+    assert!(!format!("{}{}", r.out, r.err).contains("may upload"), "{}{}", r.out, r.err);
 }

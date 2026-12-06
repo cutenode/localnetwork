@@ -37,6 +37,8 @@ extend-ignore-re = [
     # Spotify IDs and the test key's base64url coordinates
     '''spotify:[a-z]+:[0-9A-Za-z]{22}''',
     '''"[xyd]": "[0-9A-Za-z_-]{43}"''',
+    # schtasks' switches, like /FO LIST
+    '''\s/FO\b''',
 ]
 
 [default.extend-identifiers]
