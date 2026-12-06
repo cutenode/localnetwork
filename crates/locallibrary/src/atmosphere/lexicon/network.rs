@@ -160,6 +160,9 @@ fn fetch(nsid: &str) -> std::result::Result<Value, String> {
     super::super::block_on(async {
         let did: Did = resolver.txt_did(&name).await?;
         let pds = resolver.pds_for_did(&did).await.map_err(|e| crate::net::with_causes(&e))?;
+        // Lexicon resolution: the AT Protocol publishes a schema as a record in its authority's own
+        // repo, which HappyView doesn't index.
+        // ast-grep-ignore: no-direct-pds-read-rust
         let url = format!("{}/xrpc/com.atproto.repo.getRecord", pds.as_str().trim_end_matches('/'));
         // The data server is the DID document's say-so, as when signing in: only a public https
         // address is asked (`crate::net`), and the client follows redirects only to one.
