@@ -19,7 +19,7 @@
 <section aria-labelledby="epk-access" class="card flex flex-col gap-4 p-5 print:hidden">
 	<div class="flex flex-col gap-1.5">
 		<h2 id="epk-access" class="inline-flex items-center gap-2 text-emphasis"><Lock class="size-4" aria-hidden="true" />The rest of this press kit</h2>
-		<p class="text-small text-fg-muted">The full bio, more mixes and photos, press quotes, the rider and how to book {name}.</p>
+		<p class="text-small text-muted">The full bio, more mixes and photos, press quotes, the rider and how to book {name}.</p>
 	</div>
 	{#if access.kind === 'signedOut'}
 		<p class="text-small"><a class="btn-primary btn-sm" href={askHref}>Sign in to {instant ? 'see it' : 'ask for it'}</a></p>
@@ -56,6 +56,6 @@
 	{:else if access.kind === 'declined'}
 		<p class="notice notice-info">{name} isn't sharing the rest of this press kit with you.</p>
 	{:else if access.kind === 'closed'}
-		<p class="text-small text-fg-muted">This press kit isn't taking requests. {name} shares it with people directly.</p>
+		<p class="text-small text-muted">This press kit isn't taking requests. {name} shares it with people directly.</p>
 	{/if}
 </section>

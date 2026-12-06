@@ -38,13 +38,13 @@
 		<h2 id="migration-plan" class="section-title">Project migration plan</h2>
 		<p class="text-label text-fg-subtle">{count(plan.totals.acts, 'act')} · {count(plan.totals.djs, 'DJ')} · {plan.totals.blocked} blocked</p>
 	</div>
-	<p class="text-small text-fg-muted">Nothing has moved. Follows, shows and planner saves stay in their owners' repos and get rewritten when next used.{#if plan.pendingCreates.length}{' '}{count(plan.pendingCreates.length, 'create request')} would be declined.{/if}</p>
+	<p class="text-small text-muted">Nothing has moved. Follows, shows and planner saves stay in their owners' repos and get rewritten when next used.{#if plan.pendingCreates.length}{' '}{count(plan.pendingCreates.length, 'create request')} would be declined.{/if}</p>
 
 	{#each plan.projects as project (project.uri)}
 		<Card as="article" padding="sm" class="flex flex-col gap-3">
 			<div class="flex flex-wrap items-center gap-2">
 				<h3 class="min-w-0 font-medium [overflow-wrap:anywhere] text-fg">{project.name}</h3>
-				<span class="pill bg-link/15 text-link">{project.target === 'act' ? 'Act' : 'DJ'}</span>
+				<span class="pill bg-acc-soft text-accent">{project.target === 'act' ? 'Act' : 'DJ'}</span>
 				<StatusPill status={project.listed ? 'listed' : 'unlisted'} />
 				{#if project.blockers.length}<StatusPill status="blocked" />{/if}
 			</div>
@@ -61,7 +61,7 @@
 					<dd class="max-sm:mb-2">{who(project.dj)} ({RULES[project.dj.rule]})</dd>
 				{/if}
 				<dt class="text-label text-fg-subtle">People</dt>
-				<dd class="max-sm:mb-2">{#each project.people as person, index (person.did)}{index ? ', ' : ''}{who(person)} <span class="text-fg-muted">({roleOf(person)})</span>{:else}none{/each}</dd>
+				<dd class="max-sm:mb-2">{#each project.people as person, index (person.did)}{index ? ', ' : ''}{who(person)} <span class="text-muted">({roleOf(person)})</span>{:else}none{/each}</dd>
 				<dt class="text-label text-fg-subtle">Moves</dt>
 				<dd class="max-sm:mb-2">{project.hasDetails ? 'booking details, ' : ''}{count(project.drafts.length, 'draft')}, {count(project.pressKits.length, 'press kit')}, {count(project.bookingThreads.length, 'booking thread')}</dd>
 				<dt class="text-label text-fg-subtle">Rewrites</dt>
@@ -83,7 +83,7 @@
 	<details class="card p-4 text-small">
 		<summary class="cursor-pointer font-medium text-fg">Where each profile field goes</summary>
 		<dl class="mt-3 grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-6 gap-y-1">
-			{#each Object.entries(FIELD_HOMES) as [field, home] (field)}<dt class="font-mono text-label">{field}</dt><dd class="font-mono text-label text-fg-muted">{home}</dd>{/each}
+			{#each Object.entries(FIELD_HOMES) as [field, home] (field)}<dt class="font-mono text-label">{field}</dt><dd class="font-mono text-label text-muted">{home}</dd>{/each}
 		</dl>
 	</details>
 </section>

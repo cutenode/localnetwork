@@ -52,21 +52,21 @@
 
 {#snippet row(title: string, body: Snippet)}
 	<div class="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-1.5">
-		<span class="text-label text-fg-muted">{title}</span>
+		<span class="text-label text-muted">{title}</span>
 		<span class="flex min-w-0 items-center gap-2 text-small">{@render body()}</span>
 	</div>
 {/snippet}
 
 <div class="flex flex-col">
 	{#if onvisitor}
-		<button type="button" class="flex min-h-11 items-center gap-2 border-b border-line px-4 text-left text-small text-fg hover:bg-well sm:hidden" onclick={onvisitor}><Eye aria-hidden="true" class="size-4 text-fg-muted" />View as visitor</button>
+		<button type="button" class="flex min-h-11 items-center gap-2 border-b border-line px-4 text-left text-small text-fg hover:bg-well sm:hidden" onclick={onvisitor}><Eye aria-hidden="true" class="size-4 text-muted" />View as visitor</button>
 	{/if}
 	{#if discard}
-		<button type="button" class="flex min-h-11 items-center gap-2 border-b border-line px-4 text-left text-small text-fg hover:bg-well sm:hidden" onclick={discard.run}><Undo2 aria-hidden="true" class="size-4 text-fg-muted" />{discard.label}</button>
+		<button type="button" class="flex min-h-11 items-center gap-2 border-b border-line px-4 text-left text-small text-fg hover:bg-well sm:hidden" onclick={discard.run}><Undo2 aria-hidden="true" class="size-4 text-muted" />{discard.label}</button>
 	{/if}
 	{#if isOwner}
 		<div class="flex flex-col px-4 py-3">
-			<h2 class="mb-1 eyebrow text-fg-muted">{name}</h2>
+			<h2 class="mb-1 eyebrow text-muted">{name}</h2>
 			{#snippet standingBody()}<span class="text-fg">{standing[status]}</span>{/snippet}
 			{@render row('Shows to', standingBody)}
 			{#if people.length}
@@ -79,7 +79,7 @@
 			{/if}
 			{#if links.inboxHref}
 				{#snippet inboxBody()}
-					<Inbox aria-hidden="true" class="size-4 text-fg-muted" />
+					<Inbox aria-hidden="true" class="size-4 text-muted" />
 					<a href={links.inboxHref} class="link">{links.waiting ? `${links.waiting} waiting about this page` : 'Nothing waiting'}</a>
 				{/snippet}
 				{@render row('Inbox', inboxBody)}
@@ -96,7 +96,7 @@
 		<div class={['staff flex flex-col px-4 py-3', isOwner && 'border-t']}>
 			<div class="mb-1 flex flex-wrap items-baseline justify-between gap-x-3">
 				<h2 class="flex items-center gap-1.5 eyebrow text-fg"><ShieldCheck aria-hidden="true" class="size-3.5 text-warning" />Staff</h2>
-				<span class="text-caption text-fg-muted">Everything here is logged as staff</span>
+				<span class="text-caption text-muted">Everything here is logged as staff</span>
 			</div>
 			{#if edit && !isOwner}
 				{#snippet editBody()}
@@ -127,7 +127,7 @@
 		margin-left: calc(var(--spacing) * -1.5);
 	}
 	.staff {
-		background: color-mix(in oklab, var(--color-warning) 5%, transparent);
+		background: color-mix(in oklab, var(--color-warning) 4%, transparent);
 		border-color: color-mix(in oklab, var(--color-warning) 30%, transparent);
 	}
 </style>

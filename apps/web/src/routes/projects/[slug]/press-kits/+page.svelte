@@ -60,10 +60,10 @@
 	<PreviewBanner status={project.status} />
 	<div class="flex flex-col gap-1">
 		<h2 id="press-kits" class="text-heading">Press kits</h2>
-		<p class="text-small text-fg-muted">One for each kind of booking.</p>
+		<p class="text-small text-muted">One for each kind of booking.</p>
 	</div>
 	<!-- One placeholder per press kit the project has, each shaped like a card with a line of title, headline and access. -->
-	{#snippet none()}<p class="text-small text-fg-muted">None published yet. Below is one put together from the profile.</p>{/snippet}
+	{#snippet none()}<p class="text-small text-muted">None published yet. Below is one put together from the profile.</p>{/snippet}
 	{#await data.epks}
 		{#if project.counts?.pressKits === 0}
 			{@render none()}
@@ -106,10 +106,10 @@
 			<div class="flex min-w-0 flex-col gap-2">
 				<h1 class="text-title">{profile.name}</h1>
 				{#if profile.tagline}<p class="text-lede text-fg-soft">{profile.tagline}</p>{/if}
-				<p class="text-small text-fg-muted">{[kindLabel(profile.kind), placeLabel(profile), profile.pronouns].filter(Boolean).join(' · ')}</p>
+				<p class="text-small text-muted">{[kindLabel(profile.kind), placeLabel(profile), profile.pronouns].filter(Boolean).join(' · ')}</p>
 			</div>
 		</div>
-		{#if profile.genres.length}<p class="font-mono text-label text-fg-muted">{profile.genres.join(' · ')}</p>{/if}
+		{#if profile.genres.length}<p class="font-mono text-label text-muted">{profile.genres.join(' · ')}</p>{/if}
 	</header>
 
 	<div class="flex flex-wrap gap-x-12 gap-y-10">
@@ -138,14 +138,14 @@
 		{#if project.counts?.djs !== 0}
 			<div role="status" aria-busy="true" aria-label="Loading playing stats" class="flex flex-col gap-4 print:hidden">
 				<div class="h-7 w-48 animate-pulse rounded-md bg-raised"></div>
-				<div class="h-28 animate-pulse rounded-xl bg-surface"></div>
+				<div class="h-28 animate-pulse rounded-xl bg-card"></div>
 			</div>
 		{/if}
 	{:then accounts}
 		{#each accounts as account (account.did)}
 			{#if account.profile}
 				<section aria-labelledby="epk-sound-{account.did}" class="flex flex-col gap-4 print:break-inside-avoid">
-					<h2 id="epk-sound-{account.did}" class="text-heading">Sound{#if accounts.length > 1 && account.handle}{' '}<Handle {account} class="text-small font-normal text-fg-muted" />{/if}</h2>
+					<h2 id="epk-sound-{account.did}" class="text-heading">Sound{#if accounts.length > 1 && account.handle}{' '}<Handle {account} class="text-small font-normal text-muted" />{/if}</h2>
 					<DjStats profile={account.profile} />
 				</section>
 			{/if}
@@ -177,12 +177,12 @@
 		<BookingDetails details={data.details} claimed={project.managers.length > 0} />
 		<div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-small">
 			{#if data.viewer && project.managers.length && !data.isManager}<a class="btn-primary btn-sm print:hidden" href="/dashboard/bookings/new?project={project.slug}">Send inquiry</a>{/if}
-			<span class="text-fg-muted">Profile: <a class="link break-all" href={data.profileUrl}>{data.profileUrl}</a></span>
+			<span class="text-muted">Profile: <a class="link break-all" href={data.profileUrl}>{data.profileUrl}</a></span>
 		</div>
 		{#if profile.links?.length}
 			<ul class="flex flex-wrap gap-x-5 gap-y-2 text-small">
 				{#each profile.links as link, index (index)}
-					<li><a class="link inline-flex items-center gap-1" href={webHref(link.url)} rel="noopener noreferrer nofollow" target="_blank">{link.label ?? labelFor(LINK_KINDS, link.kind)}<ExternalLink class="size-3 print:hidden" /></a><span class="hidden break-all text-fg-muted print:inline">{' '}{link.url}</span></li>
+					<li><a class="link inline-flex items-center gap-1" href={webHref(link.url)} rel="noopener noreferrer nofollow" target="_blank">{link.label ?? labelFor(LINK_KINDS, link.kind)}<ExternalLink class="size-3 print:hidden" /></a><span class="hidden break-all text-muted print:inline">{' '}{link.url}</span></li>
 				{/each}
 			</ul>
 		{/if}

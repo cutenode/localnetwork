@@ -94,7 +94,7 @@
 </script>
 
 <div
-  class="flex flex-col gap-2 rounded-lg border border-line bg-surface {big
+  class="flex flex-col gap-2 rounded-lg border border-line bg-card {big
     ? 'px-3.5 py-5'
     : 'px-3 py-2.5'}"
 >
@@ -102,7 +102,7 @@
     <div class="flex flex-col items-center gap-1.5 text-center">
       <ToolTile icon={Plus} {tone} size="md" />
       <h2 class="m-0 mt-1 text-small font-semibold">nothing on the list yet</h2>
-      <p class="m-0 max-w-[19rem] text-caption text-fg-muted">
+      <p class="m-0 max-w-[19rem] text-caption text-muted">
         open a SoundCloud playlist, likes or track page and add it here. what you add stays.
       </p>
     </div>
@@ -112,9 +112,9 @@
     <div class="min-w-0 flex-1 {big ? 'w-full text-center' : ''}">
       <p class="flex items-center gap-1.5 text-caption font-semibold {big ? 'justify-center' : ''}">
         {#if offer.reading}
-          <LoaderCircle class="size-3 shrink-0 animate-spin text-fg-muted" />
+          <LoaderCircle class="size-3 shrink-0 animate-spin text-muted" />
         {:else}
-          <FileMusic class="size-3 shrink-0 text-fg-muted" />
+          <FileMusic class="size-3 shrink-0 text-muted" />
         {/if}
         <span class="truncate" title={offer.name}>
           {offer.reading ? 'looking at this tab…' : offer.name || 'this tab'}
@@ -126,7 +126,7 @@
            somebody can see for themselves is not, so above a list it keeps to
            one line and says the rest on hover. -->
       <p
-        class="text-caption text-fg-muted {big || offer.reason
+        class="text-caption text-muted {big || offer.reason
           ? ''
           : 'truncate'}"
         title={offer.reason || offer.meta}

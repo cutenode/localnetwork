@@ -44,7 +44,7 @@
 	{#if draft || others.length}
 		<div class="flex flex-col gap-2">
 			{#if draft}
-				<p class="inline-flex flex-wrap items-center gap-2 text-small text-fg-muted"><DraftStatus status={draft.status} />Your draft, saved {formatDateTime(draft.updatedAt)}</p>
+				<p class="inline-flex flex-wrap items-center gap-2 text-small text-muted"><DraftStatus status={draft.status} />Your draft, saved {formatDateTime(draft.updatedAt)}</p>
 			{/if}
 			{#if draft?.status === 'behind'}
 				<p class="notice">This press kit was published again after you started. Publishing asks about any field you both changed.</p>

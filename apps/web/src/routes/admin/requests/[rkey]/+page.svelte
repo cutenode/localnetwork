@@ -50,12 +50,12 @@
 
 <div class="flex flex-col gap-6">
 	<div>
-		<a href="/admin/requests" class="inline-flex items-center gap-1.5 text-small text-fg-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Queue</a>
+		<a href="/admin/requests" class="inline-flex items-center gap-1.5 text-small text-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Queue</a>
 		<div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3">
 			<h1 class="text-heading sm:text-title">{requestTitle(request)}</h1>
 			<StatusPill status={request.status} />
 		</div>
-		<p class="mt-2 text-small text-fg-muted">
+		<p class="mt-2 text-small text-muted">
 			From <Handle account={request.requester} /> · submitted {formatDateTime(request.createdAt)}
 			{#if request.record.onBehalfOf}· filed by the root account because their PDS lacks spaces support{/if}
 			{#if request.deletedAt}· they deleted what it said on {formatDateTime(request.deletedAt)}{/if}
@@ -98,31 +98,31 @@
 						{@const profile = data.listing.profile.record}
 						<p class="text-emphasis text-fg">{profile.basics.name}</p>
 						{#if profile.performer?.tagline}<p class="text-fg-soft">{profile.performer.tagline}</p>{/if}
-						<p class="text-fg-muted">
+						<p class="text-muted">
 							{[profile.performer?.genres?.join(', '), profile.basics.location && placeLabel({ location: profile.basics.location })].filter(Boolean).join(' · ') || 'No genres or place yet'}
 						</p>
 						{#if !profile.performer}<p class="text-warning">The DJ section is off now, so they can't be listed.</p>{/if}
 						<a class="link self-start" href={profileHref(request.requester)} target="_blank">Open their profile</a>
 					{:else}
-						<p class="text-fg-muted">Their profile is gone.</p>
+						<p class="text-muted">Their profile is gone.</p>
 					{/if}
-					{#if data.listing.listed}<p class="text-fg-muted">Listed now. <a class="link" href="/admin/listings/{request.requester.did}">Listing</a></p>{/if}
+					{#if data.listing.listed}<p class="text-muted">Listed now. <a class="link" href="/admin/listings/{request.requester.did}">Listing</a></p>{/if}
 				</Card>
 			{:else if request.kind === 'claim'}
 				<Card as="section" class="flex flex-col gap-3 text-small">
 					<h2 class="section-title">Claim evidence</h2>
-					<p><span class="text-fg-muted">Says they are:</span> <strong class="font-semibold">{labelFor(claimTerms(request.record).relationships, request.record.claim?.relationship)}</strong></p>
+					<p><span class="text-muted">Says they are:</span> <strong class="font-semibold">{labelFor(claimTerms(request.record).relationships, request.record.claim?.relationship)}</strong></p>
 					<p class="whitespace-pre-line text-fg-soft">{request.record.claim?.evidence}</p>
 					{#if request.record.claim?.links?.length}
 						<ul class="list-inside list-disc text-fg-subtle">{#each request.record.claim.links as link, index (index)}<li><a class="link break-all" href={webHref(link)} rel="noopener noreferrer nofollow" target="_blank">{link}</a></li>{/each}</ul>
 					{/if}
 					{#if request.venue}
-						<p class="text-fg-muted">
+						<p class="text-muted">
 							Approving adds them to {request.venue.name}'s space as an owner, who can then add booking managers and other owners.
 						</p>
 					{/if}
 					{#if data.project}
-						<p class="text-fg-muted">
+						<p class="text-muted">
 							Current managers:
 							{#each data.managers as manager, index (manager.did)}{#if index}, {/if}<Handle account={manager} />{:else}none{/each}.
 							<a class="link" href="/projects/{data.project.slug}" target="_blank">Open project</a>
@@ -138,7 +138,7 @@
 					<DiffTable changes={data.changes} />
 					{#if data.tracklists.length}
 						<p class="mt-4 text-small">
-							<span class="text-fg-muted">Tracklists:</span>
+							<span class="text-muted">Tracklists:</span>
 							{#each data.tracklists as t, k (t.n)}{#if k}, {/if}<a class="link" href="/admin/requests/{request.rkey}/mixes/{t.n}">{t.title}</a>{/each}
 						</p>
 					{/if}
@@ -201,7 +201,7 @@
 						<span class="inline-block h-6 w-24 animate-pulse rounded-full bg-raised" aria-hidden="true"></span><span class="sr-only">Checking</span>
 					{:then status}
 						{#if !status}
-							<p class="text-fg-muted">Couldn't check right now.</p>
+							<p class="text-muted">Couldn't check right now.</p>
 						{:else}
 							<StatusPill {status} />
 						{/if}
@@ -217,7 +217,7 @@
 					{#each data.history as item (item.uri)}
 						<li class="flex items-center justify-between gap-2 py-2.5"><a class="truncate text-fg no-underline hover:underline" href="/admin/requests/{item.rkey}">{requestTitle(item)}</a><StatusPill status={item.status} /></li>
 					{:else}
-						<li class="py-2.5 text-fg-muted">First review request from this account.</li>
+						<li class="py-2.5 text-muted">First review request from this account.</li>
 					{/each}
 				</ul>
 			</Card>

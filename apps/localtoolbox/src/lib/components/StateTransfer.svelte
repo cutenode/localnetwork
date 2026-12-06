@@ -262,10 +262,10 @@
   }
 </script>
 
-<section class="flex flex-col gap-2.5 rounded-lg border border-line bg-surface p-3">
+<section class="flex flex-col gap-2.5 rounded-lg border border-line bg-card p-3">
   <div>
     <h3 class="section-title m-0">your data</h3>
-    <p class="m-0 mt-1 text-caption leading-relaxed text-fg-muted">
+    <p class="m-0 mt-1 text-caption leading-relaxed text-muted">
       your marks, lists, queue, search sites and a few options, out to one file and back.
     </p>
   </div>
@@ -306,7 +306,7 @@
   </div>
 
   {#if importing.value}
-    <div class="flex flex-col gap-2 rounded-md border border-line bg-canvas p-2">
+    <div class="flex flex-col gap-2 rounded-md border border-line bg-bg p-2">
       <div class="flex items-center gap-2">
         <!-- The picker itself is never seen: a file input draws whatever the
              platform draws, which is the one control in this popup that would
@@ -369,7 +369,7 @@
           >
             replace what’s here instead of adding to it
           </Label>
-          <p class="m-0 mt-1 text-caption leading-relaxed text-fg-muted">{REPLACE_HINT}</p>
+          <p class="m-0 mt-1 text-caption leading-relaxed text-muted">{REPLACE_HINT}</p>
         </div>
       </div>
 

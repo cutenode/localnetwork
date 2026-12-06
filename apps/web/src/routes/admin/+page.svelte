@@ -50,7 +50,7 @@
 						<StatusPill status={request.status} />
 					</li>
 				{:else}
-					<li class="py-3 text-small text-fg-muted">Queue is empty.</li>
+					<li class="py-3 text-small text-muted">Queue is empty.</li>
 				{/each}
 			</ul>
 		</Card>

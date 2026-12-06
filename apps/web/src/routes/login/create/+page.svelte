@@ -16,7 +16,7 @@
 <form method="POST" class="card flex flex-col gap-5 p-5 sm:p-7">
 	<div class="flex flex-col gap-2">
 		<h1 class="text-heading">Where should it live?</h1>
-		<p class="text-fg-muted">Your account lives with a host you choose. You'll make it on their page, then come straight back.</p>
+		<p class="text-muted">Your account lives with a host you choose. You'll make it on their page, then come straight back.</p>
 	</div>
 	<FormMessage {form} />
 	<input type="hidden" name="next" value={data.next} />
@@ -25,8 +25,8 @@
 			<li>
 				<button name="service" value={host.service} class={['flex w-full cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors', i === 0 ? 'border-fg-subtle bg-raised hover:border-fg' : 'border-line-strong bg-well hover:border-fg-subtle']}>
 					<span class="flex min-w-0 flex-1 flex-col">
-						<span class="font-semibold text-fg">{host.name}{#if host.note}<span class="font-normal text-fg-muted">{` · ${host.note}`}</span>{/if}</span>
-						<span class="text-label text-fg-muted">{host.domain} · {host.country}</span>
+						<span class="font-semibold text-fg">{host.name}{#if host.note}<span class="font-normal text-muted">{` · ${host.note}`}</span>{/if}</span>
+						<span class="text-label text-muted">{host.domain} · {host.country}</span>
 					</span>
 					<ExternalLink aria-hidden="true" class="size-4 shrink-0 text-fg-subtle" />
 				</button>

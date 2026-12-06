@@ -9,6 +9,6 @@
 <fieldset class="card flex min-w-0 flex-col gap-5 p-5 sm:p-6">
 	<!-- Floated, a legend leaves the fieldset's border alone and lays out like the other flex items. -->
 	<legend class="section-title float-left -mb-3.5">{title}</legend>
-	<p class="text-small text-fg-muted">{description}</p>
+	<p class="text-small text-muted">{description}</p>
 	{@render children()}
 </fieldset>

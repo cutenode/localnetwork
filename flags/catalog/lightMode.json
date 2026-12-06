@@ -1,0 +1,8 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "lightMode",
+	"description": "Offers the Light colour mode: pages follow the system's light or dark setting, and the footer lets a visitor pick Light or Dark. Off, every page is Dark.",
+	"type": "release",
+	"removeBy": "2027-03-31",
+	"showsOn": ["global"]
+}
