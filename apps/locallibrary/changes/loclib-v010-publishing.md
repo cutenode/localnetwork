@@ -2,7 +2,9 @@
 
 - `playlist publish DRIVE PLAYLIST` shares a playlist on your Atmosphere account
   (`computer.localnetwork.dj.playlist`), and `--picks` publishes its tracks as your Picks
-  (`computer.localnetwork.dj.picks`). Tracks your profile hides go out unidentified.
+  (`computer.localnetwork.dj.picks`). Tracks your profile hides go out unidentified. A shared
+  playlist's record key is random, kept for its path in `shared-playlists.json` in the store
+  folder, so it says nothing about the folders the playlist is in.
 - The profile gains a Players section: the models `players set` remembered, published on
   `computer.localnetwork.dj.profile` as `players`.
 - `sets publish` suggests the event a set was played at, from the shows on Local Network that

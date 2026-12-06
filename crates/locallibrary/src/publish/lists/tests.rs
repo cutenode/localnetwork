@@ -35,14 +35,24 @@ fn picks_fit_their_lexicon_and_name_only_what_the_profile_allows() {
 }
 
 #[test]
-fn a_shared_playlist_fits_its_lexicon_under_a_key_from_its_path() {
+fn a_shared_playlist_fits_its_lexicon() {
     let tracks = [track(1, "Bicep", "Glue", "/Contents/glue.mp3")];
     let record = playlist_record(" Warm-up ", &tracks, &ProfilePrefs::default(), now()).unwrap();
     lexicon::validate(lexicon::PLAYLIST, &record).unwrap();
     assert_eq!((&record["name"], record["tracks"].as_array().unwrap().len()), (&json!("Warm-up"), 1));
-    assert_eq!(playlist_key("Sets/Warm-up"), playlist_key("Sets/Warm-up"));
-    assert_ne!(playlist_key("Sets/Warm-up"), playlist_key("Old/Warm-up"));
-    assert_eq!(playlist_key("Sets/Warm-up").len(), 16);
+}
+
+/// A shared playlist keeps one key per path, the same each time it's shared, and the key is
+/// random: nobody can check a guessed path against it.
+#[test]
+fn a_shared_playlist_keeps_a_random_key_for_its_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let key = playlist_key(dir.path(), "Sets/Warm-up").unwrap();
+    assert_eq!(playlist_key(dir.path(), "Sets/Warm-up").unwrap(), key);
+    assert_ne!(playlist_key(dir.path(), "Old/Warm-up").unwrap(), key);
+    assert_eq!(key.len(), 16);
+    let elsewhere = tempfile::tempdir().unwrap();
+    assert_ne!(playlist_key(elsewhere.path(), "Sets/Warm-up").unwrap(), key, "a key worked out from the path");
 }
 
 /// A list longer than its record holds is refused, never cut short; one that fits always fits

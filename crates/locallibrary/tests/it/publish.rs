@@ -1047,7 +1047,7 @@ fn a_playlist_is_shared_or_published_as_picks() {
         |picks| api::PlaylistPublishRequest { library: common::path(&drive).into(), playlist: path.clone(), picks };
 
     let plan = api::playlist_publish_plan(&root, &req(false)).unwrap();
-    let key = publish::lists::playlist_key(&path);
+    let key = publish::lists::playlist_key(&root, &path).unwrap();
     assert_eq!(plan.uri, Some(format!("at://{DID}/{}/{key}", lexicon::PLAYLIST)));
     assert_eq!(plan.record["tracks"].as_array().unwrap().len(), list.track_ids.len());
     assert!(api::playlist_publish_apply(&root, &req(false)).unwrap().written);
