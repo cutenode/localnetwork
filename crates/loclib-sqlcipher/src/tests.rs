@@ -128,3 +128,15 @@ fn pages_past_the_last_commit_are_not_authenticated() {
     let kept: Vec<u32> = wal_pages(&codec, &c, 4).unwrap().into_iter().map(|(n, _)| n).collect();
     assert_eq!(kept, [3]);
 }
+
+/// A committed frame of zeros is damage where SQLite reads it, though SQLCipher would take it for
+/// a new page, and left out past the last commit's size (LOC-1307).
+#[test]
+fn a_committed_frame_of_zeros_is_refused_only_where_it_is_read() {
+    let codec = codec();
+    let main = codec.encrypt(&plain_db(2)).unwrap();
+    let zeros = |commit| wal::tests::build(PAGE_SIZE, (1, 2), &[(2, commit, vec![0; PAGE_SIZE])]);
+    let err = decrypt(&codec, &main, Some(&zeros(2))).unwrap_err().to_string();
+    assert_eq!(err, "page 2 fails authentication (the wrong key, or damaged)");
+    assert_eq!(decrypt(&codec, &main, Some(&zeros(1))).unwrap().len(), PAGE_SIZE);
+}
