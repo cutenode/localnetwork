@@ -5,8 +5,10 @@
 //
 //   node tools/budgets/cli.ts baseline <sha> <filter> <artifact> <dir>
 //       downloads <artifact> into <dir>; prints `found=true` and `from=<commit>`, or `found=false`
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
 import picomatch from 'picomatch';
 import { parse } from 'yaml';
 import type { Outcome } from './budgets.ts';
@@ -40,8 +42,6 @@ export function selecting(paths: string[]): (file: string) => boolean {
 export function selected(paths: string[], files: string[]): string | undefined {
 	return files.find(selecting(paths));
 }
-
-const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 
 const gh = (...args: string[]) => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
@@ -89,15 +89,45 @@ function downloaded(runs: number[], artifact: string, dir: string): boolean {
 	});
 }
 
+/**
+ * `sha` and its first parents, newest first, each as its hash then the files it changed. Streamed line
+ * by line from git, since the whole history's file names outgrow any buffer; leaving the loop stops git.
+ */
+async function* firstParents(sha: string): AsyncGenerator<string[]> {
+	const log = spawn('git', ['log', '--first-parent', '--format=%x00%H', '--name-only', sha], {
+		stdio: ['ignore', 'pipe', 'inherit']
+	});
+
+	const exited = once(log, 'close');
+	let commit: string[] = [];
+
+	try {
+		for await (const line of createInterface({ input: log.stdout })) {
+			if (line.startsWith('\0')) {
+				if (commit.length > 0) yield commit;
+
+				commit = [line.slice(1)];
+			} else if (line !== '') commit.push(line);
+		}
+
+		const [code] = await exited;
+
+		if (code !== 0) throw new Error(`git log ${sha} exited with ${String(code)}`);
+
+		yield commit;
+	} finally {
+		log.kill();
+	}
+}
+
 // Back from `sha` along main's first parents, each commit with the files it changed, until one changed
 // what the job measures: that one's numbers are still `sha`'s, the ones before it aren't. Looking costs
 // nothing per commit, so it goes as far as the checkout's history does.
-function baseline(sha: string, filter: string, artifact: string, dir: string): Outcome {
+async function baseline(sha: string, filter: string, artifact: string, dir: string): Promise<Outcome> {
 	const paths = filterPaths(filter);
 	const runs = runsByCommit(artifact);
-	const commits = git('log', '--first-parent', '--format=%x00%H', '--name-only', sha).split('\0').slice(1);
 
-	for (const [commit = '', ...changed] of commits.map((lines) => lines.trim().split('\n'))) {
+	for await (const [commit = '', ...changed] of firstParents(sha)) {
 		if (downloaded(runs.get(commit) ?? [], artifact, dir)) return { lines: ['found=true', `from=${commit}`], ok: true };
 
 		if (selected(paths, changed) !== undefined) break;
@@ -107,7 +137,7 @@ function baseline(sha: string, filter: string, artifact: string, dir: string): O
 }
 
 /** Runs `baseline <sha> <filter> <artifact> <dir>`. */
-export function run([command, ...args]: string[]): Outcome {
+export async function run([command, ...args]: string[]): Promise<Outcome> {
 	if (command !== 'baseline' || args.length !== 4) {
 		return { lines: ['usage: cli.ts baseline <sha> <filter> <artifact> <dir>'], ok: false };
 	}
