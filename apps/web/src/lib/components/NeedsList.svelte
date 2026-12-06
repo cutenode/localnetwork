@@ -25,7 +25,7 @@
 			<Monogram name={row.scope} size={leads ? 'md' : 'sm'} />
 			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 				<p class={['text-fg', leads ? 'text-emphasis' : 'text-small font-medium']}>{row.title}</p>
-				<p class="text-label text-fg-muted">{row.detail}</p>
+				<p class="text-label text-muted">{row.detail}</p>
 			</div>
 			<Button href={row.href} size="sm" variant={leads ? 'primary' : 'secondary'} aria-label="{row.action}: {row.title}" class="shrink-0 after:absolute after:inset-0">{row.action}</Button>
 		</li>

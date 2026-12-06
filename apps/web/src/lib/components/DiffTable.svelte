@@ -33,7 +33,7 @@
 </script>
 
 {#if changes.length === 0}
-	<p class="text-small text-fg-muted">{empty}</p>
+	<p class="text-small text-muted">{empty}</p>
 {:else}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div {@attach watch} onscroll={(event) => measure(event.currentTarget)} role="region" aria-label="Changes" tabindex={overflows ? 0 : undefined} class={['overflow-x-auto', overflows && !atEnd && 'mask-r-from-[calc(100%-3rem)]']}>

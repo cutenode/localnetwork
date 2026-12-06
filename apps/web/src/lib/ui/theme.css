@@ -10,6 +10,14 @@
 @import '@fontsource-variable/jetbrains-mono';
 @import '../../../../../packages/tokens/theme.css';
 
+/* The shared tokens have no mono font. The site keeps JetBrains Mono until the redesign sets labels and numbers in its text face (LOC-1259). */
+@theme {
+	/* A lit hot cue pad: rekordbox's neon green with dark ink, the same in both modes, since a fill reads where a neon line or text on a light page wouldn't. */
+	--color-cue-hot-pad: #28e214;
+	--color-cue-hot-pad-ink: #0a0a0f;
+	--font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
 /*
  * A link to a DJ, an artist or a track: the colour of the text around it, with a quiet underline that brightens on
  * hover. `link` stays for links inside prose, which read as links first.

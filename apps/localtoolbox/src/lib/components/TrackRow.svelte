@@ -94,7 +94,7 @@
     'rounded-lg border px-2 py-1.5 transition-colors',
     isDownloaded
       ? 'border-good/40 bg-good/5'
-      : 'border-line bg-surface hover:border-line-strong',
+      : 'border-line bg-card hover:border-line-strong',
     selected && 'border-fg',
     className
   )}
@@ -125,7 +125,7 @@
       >
         <Artwork src={artworkUrl} class="transition hover:brightness-110" />
         {#if artworkState}
-          <span class="absolute inset-0 grid place-items-center rounded-md bg-canvas/75">
+          <span class="absolute inset-0 grid place-items-center rounded-md bg-bg/75">
             {#if artworkState === 'copying'}
               <LoaderCircle class="size-4 animate-spin" />
             {:else}
@@ -145,7 +145,7 @@
         {/if}
         <span class="truncate">{title}</span>
       </p>
-      <p class="truncate text-caption text-fg-muted" title={artist}>{artist}</p>
+      <p class="truncate text-caption text-muted" title={artist}>{artist}</p>
       {#if detail}
         <p class="text-caption break-words text-fg-subtle">{detail}</p>
       {/if}

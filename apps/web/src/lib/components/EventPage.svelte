@@ -121,28 +121,28 @@
 			<div class="container-page flex flex-col gap-5 py-10 sm:flex-row sm:items-end sm:py-14">
 				<div class="flex min-w-0 flex-1 flex-col gap-2">
 					<p class="text-small"><a class="entity-link text-fg-soft" href={party.href}>{party.name}</a></p>
-					<h1 class={['text-title', isCancelled && !view.editing && 'text-fg-muted line-through']}>
+					<h1 class={['text-title', isCancelled && !view.editing && 'text-muted line-through']}>
 						{#if view.editing}<InlineText name="name" label="Name" required placeholder="Event name" value={view.value('name', event?.name ?? '')} error={view.error('name')} readonly={view.busy} class="text-title" />{:else}{event?.name}{/if}
 					</h1>
 					{#if event && !view.editing}
 						{#if event.startsAt}
-							<p class="flex flex-wrap gap-x-1.5 text-small text-fg-muted">
+							<p class="flex flex-wrap gap-x-1.5 text-small text-muted">
 								<time datetime={event.startsAt}>{formatShowDate(asShowDate(event.startsAt))}</time>
 								<span aria-hidden="true">·</span><span class="font-mono">{showHours({ startsAt: event.startsAt, endsAt: event.endsAt })}</span>
 								{#if !event.venue}<span aria-hidden="true">·</span><span>{clock}</span>{/if}
 							</p>
 						{/if}
 						{#if event.venue}
-							<p class="inline-flex items-center gap-1.5 text-small text-fg-muted"><MapPin aria-hidden="true" class="size-4" /><span><a class="entity-link" href={spacePagePath('venue', event.venue.skey, event.venue.name)}>{event.venue.name}</a>, {event.venue.locality ?? event.venue.country}</span></p>
+							<p class="inline-flex items-center gap-1.5 text-small text-muted"><MapPin aria-hidden="true" class="size-4" /><span><a class="entity-link" href={spacePagePath('venue', event.venue.skey, event.venue.name)}>{event.venue.name}</a>, {event.venue.locality ?? event.venue.country}</span></p>
 						{/if}
 						<p class="flex flex-wrap gap-2">
 							{#if isCancelled}
 								<span class="pill bg-raised text-critical">Cancelled</span>
 							{:else}
 								{#if event.status === EVENT_STATUS.rescheduled}<span class="pill bg-raised text-fg-soft">New date</span>{/if}
-								{#if event.venue && isPublished}<span class={['pill', event.confirmed ? 'bg-raised text-good' : 'bg-well text-fg-muted']}>{event.neverConfirmed ? 'Never confirmed' : event.confirmed ? 'Confirmed' : 'Waiting for the venue'}</span>{/if}
+								{#if event.venue && isPublished}<span class={['pill', event.confirmed ? 'bg-raised text-good' : 'bg-well text-muted']}>{event.neverConfirmed ? 'Never confirmed' : event.confirmed ? 'Confirmed' : 'Waiting for the venue'}</span>{/if}
 							{/if}
-							{#if event.audience === 'private' && !view.visitor}<span class="pill bg-well text-fg-muted">Private</span>{/if}
+							{#if event.audience === 'private' && !view.visitor}<span class="pill bg-well text-muted">Private</span>{/if}
 						</p>
 					{/if}
 				</div>
@@ -209,7 +209,7 @@
 									<input type="radio" class="checkbox mt-1 rounded-full" name="audience" value={option.value} checked={view.value('audience', event?.audience ?? 'public') === option.value} />
 									<span class="flex flex-col">
 										<span class="text-body text-fg">{option.label}</span>
-										<span class="text-small text-fg-muted">{option.hint}</span>
+										<span class="text-small text-muted">{option.hint}</span>
 									</span>
 								</label>
 							{/each}
@@ -224,7 +224,7 @@
 								{#each event.lineup as entry, index (index)}
 									<li class="flex items-baseline justify-between gap-3 py-2.5">
 										{#if entry.href}<a class="link text-emphasis font-medium" href={entry.href}>{entry.name}</a>{:else}<span class="text-emphasis font-medium">{entry.name}</span>{/if}
-										{#if entry.start}<span class="shrink-0 font-mono text-small text-fg-muted">{entry.end ? `${entry.start} to ${entry.end}` : entry.start}</span>{/if}
+										{#if entry.start}<span class="shrink-0 font-mono text-small text-muted">{entry.end ? `${entry.start} to ${entry.end}` : entry.start}</span>{/if}
 									</li>
 								{/each}
 							</ul>

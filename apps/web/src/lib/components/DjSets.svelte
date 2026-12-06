@@ -64,7 +64,7 @@
 						{#if link}<a class="entity-link text-emphasis text-fg" href={setHref(set.uri, handle)}>{name(set)}</a>{:else}<span class="text-emphasis">{name(set)}</span>{/if}
 						{#if set.kind}<Tag variant="mono">{labelFor(SET_KINDS, set.kind)}</Tag>{/if}
 					</p>
-					<p class="text-small text-fg-muted">
+					<p class="text-small text-muted">
 						{[setPlace(set), set.playedWith?.length && `with ${set.playedWith.map((partner) => partner.name).join(', ')}`, `${set.tracks.length} ${set.tracks.length === 1 ? 'track' : 'tracks'}`].filter(Boolean).join(' · ')}
 					</p>
 					{#if set.links?.length}
@@ -102,7 +102,7 @@
 						return () => (details.open = false);
 					}}
 				>
-					<summary class="cursor-pointer text-small text-fg-muted marker:text-fg-subtle hover:text-fg">Tracklist</summary>
+					<summary class="cursor-pointer text-small text-muted marker:text-fg-subtle hover:text-fg">Tracklist</summary>
 					<ol class="mt-2">
 						{#each set.tracks as track, i (i)}
 							{@const artists = track.unidentified ? [] : trackArtists(track)}
@@ -127,7 +127,7 @@
 										>{trackTitle(track)}{#if track.recordingMbId && !track.unidentified}{' '}<MusicBrainzLink kind="recording" mbid={track.recordingMbId} name={track.title ?? 'Track'} size={12} />{/if}</span
 									>{#if artists.length}{' '}<ArtistLinks {artists} />{/if}</span
 								>
-								<span class="font-mono text-caption text-fg-muted max-sm:hidden">{trackBpm(track.bpmCentis) ?? ''}</span>
+								<span class="font-mono text-caption text-muted max-sm:hidden">{trackBpm(track.bpmCentis) ?? ''}</span>
 								<span class="text-center font-mono text-caption">{track.key ?? ''}</span>
 							</li>
 						{/each}
