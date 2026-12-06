@@ -231,9 +231,10 @@ An account plugin provides one account type (Google, say) and nothing else. It's
 alone, its `contributes.account_types`: how to sign in to the service, how to ask it who
 signed in, and the scopes a plugin may be given, each with the requests it covers. It has no
 code, so locallibrary never starts one: it runs every sign-in from the manifest and keeps the
-tokens itself (see [the decision](adr/0001-account-plugins-are-manifests.md)). Any account
-plugin may use Local Network's token exchange, which signs in only for the account types its
-server lists: google-account, mixcloud-account and soundcloud-account do, and archive-account, discogs-account
+tokens itself (see [the decision](adr/0001-account-plugins-are-manifests.md)). An account
+plugin locallibrary ships may use Local Network's token exchange, which signs in only for the
+account types its server lists (one it doesn't ship can't, until plugins install from a reviewed
+registry): google-account, mixcloud-account and soundcloud-account do, and archive-account, discogs-account
 and plyr-account take keys you enter instead (see [the decision](adr/0002-keys-accounts.md)). `locallibrary plugin` lists the account type each adds, and `plugin
 info` its scopes.
 

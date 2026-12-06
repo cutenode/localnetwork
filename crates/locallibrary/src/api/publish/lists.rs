@@ -29,7 +29,7 @@ pub struct PlaylistPublishRequest {
     pub picks: bool,
 }
 
-/// The playlist `req` names as a record: shared under a key from its path, or as the DJ's Picks.
+/// The playlist `req` names as a record: shared under the key kept for it (see [`lists::playlist_key`]), or as the DJ's Picks.
 /// Tracks the profile hides go out unidentified. Planned signed out, it can only be looked at.
 pub fn playlist_publish_plan(store_root: &Path, req: &PlaylistPublishRequest) -> Result<PlannedPublish> {
     publish::available(store_root)?;
@@ -51,7 +51,7 @@ pub fn playlist_publish_plan(store_root: &Path, req: &PlaylistPublishRequest) ->
         ),
         false => {
             let record = lists::playlist_record(&list.name, &tracks, &prefs, now)?;
-            let key = lists::playlist_key(&lib.playlist_path(list.id));
+            let key = lists::playlist_key(store_root, &lib.playlist_path(list.id))?;
             (publish::plan(store_root, lexicon::PLAYLIST, &key, record)?, "this playlist")
         }
     };
@@ -94,9 +94,10 @@ impl Operation for UnpublishPlan {
     }
 }
 
-/// The record key `req` names a shared playlist by: from the playlist's path in its library, or
-/// from the at:// URI it was published at, which has to be on the `signed_in` account.
-fn shared_key(req: &PlaylistUnpublishRequest, signed_in: Option<&AccountInfo>) -> Result<String> {
+/// The record key `req` names a shared playlist by: the one kept for the playlist's path in its
+/// library when it was shared from this store, or from the at:// URI it was published at, which
+/// has to be on the `signed_in` account.
+fn shared_key(store_root: &Path, req: &PlaylistUnpublishRequest, signed_in: Option<&AccountInfo>) -> Result<String> {
     let playlist = req.playlist.as_deref().ok_or_else(|| Error::invalid("name a playlist, or `picks`"))?;
     if let Some(at) = playlist.strip_prefix("at://") {
         let (on, key) = match at.split('/').collect::<Vec<_>>()[..] {
@@ -118,7 +119,12 @@ fn shared_key(req: &PlaylistUnpublishRequest, signed_in: Option<&AccountInfo>) -
     let drive = req.drive.clone().ok_or_else(|| Error::invalid("name the drive or library the playlist is in"))?;
     let (_, _, lib) = LibraryCache::none().read(&drive.into())?;
     let list = lib.find_playlist(playlist).ok_or_else(|| Error::NotFound(format!("playlist {playlist:?}")))?;
-    Ok(lists::playlist_key(&lib.playlist_path(list.id)))
+    lists::kept_key(store_root, &lib.playlist_path(list.id))?.ok_or_else(|| {
+        Error::NotFound(format!(
+            "a shared playlist at {playlist:?}: none was shared from this computer at that path, so take it down by \
+             the at:// URI `playlist publish` printed"
+        ))
+    })
 }
 
 /// Taking down a playlist shared from a library (by its path there, or by the at:// URI it was
@@ -131,7 +137,7 @@ pub fn playlist_unpublish_plan(store_root: &Path, req: &PlaylistUnpublishRequest
         true if named => return Err(Error::invalid("`picks` takes down your Picks: name no playlist with it")),
         true => (publish::unpublish_plan(store_root, lexicon::PICKS, "self")?, "your Picks"),
         false => {
-            let key = shared_key(req, atmosphere::status(store_root)?.as_ref())?;
+            let key = shared_key(store_root, req, atmosphere::status(store_root)?.as_ref())?;
             (publish::unpublish_plan(store_root, lexicon::PLAYLIST, &key)?, "this playlist")
         }
     };
