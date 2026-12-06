@@ -1,167 +1,6 @@
-import type { ProfileRecord, ProjectProfile } from '../src/lib/types.ts';
+import type { ProfileRecord } from '../src/lib/types.ts';
 
 const at = (lat: number, lng: number) => ({ latE6: Math.round(lat * 1e6), lngE6: Math.round(lng * 1e6) });
-
-/** Demo projects for local development. All fictional. */
-export const DEMO_PROJECTS: ProjectProfile[] = [
-	{
-		name: 'Neon Tide',
-		kind: 'solo',
-		tagline: 'Rolling, hypnotic techno for late rooms',
-		bio: 'Neon Tide plays long, patient techno sets that build from dub textures into peak-time pressure. Resident at a warehouse series for four years.',
-		genres: ['techno', 'dub techno', 'hypnotic techno'],
-		location: { city: 'Berlin', region: 'Berlin', country: 'DE', ...at(52.52, 13.405) },
-		travel: { radiusKm: 600, international: true },
-		formats: ['vinyl', 'cdj'],
-		setTypes: ['peak', 'closing', 'allNight'],
-		setLength: { minMinutes: 120, maxMinutes: 480 },
-		activeSince: 2014,
-		capacity: { min: 150, max: 1500 },
-		fees: [
-			{ label: 'Club nights', tier: 'established' },
-			{ label: 'Festivals', tier: 'headliner' },
-			{ label: 'Community and benefit events', tier: 'community' }
-		],
-		links: [{ kind: 'soundcloud', url: 'https://soundcloud.com/example-neon-tide' }],
-		mixes: [{ title: 'Tidal Hours 004', url: 'https://soundcloud.com/example-neon-tide/tidal-hours-004' }],
-		highlights: ['Four-year residency at Halle Nord', 'Closing set, Fusion-adjacent rave 2024']
-	},
-	{
-		name: 'Saffron Social',
-		kind: 'duo',
-		tagline: 'Disco, boogie, and edits for daytime dancers',
-		genres: ['disco', 'boogie', 'edits', 'nu-disco'],
-		location: { city: 'Berlin', country: 'DE', ...at(52.49, 13.43) },
-		travel: { radiusKm: 150 },
-		formats: ['vinyl'],
-		setTypes: ['daytime', 'warmup', 'b2b'],
-		capacity: { min: 50, max: 600 },
-		fees: [{ tier: 'emerging' }],
-		lookingFor: 'Open-air day parties, rooftop sessions, and cafe Sundays.'
-	},
-	{
-		name: 'Lowkey Lagos',
-		kind: 'collective',
-		tagline: 'Amapiano and afro house crew',
-		genres: ['amapiano', 'afro house', 'afrobeats', 'gqom'],
-		location: { city: 'London', region: 'England', country: 'GB', ...at(51.5072, -0.1276) },
-		travel: { radiusKm: 400, international: true },
-		formats: ['cdj', 'controller'],
-		setTypes: ['peak', 'b2b', 'allNight'],
-		capacity: { min: 200, max: 2500 },
-		fees: [{ tier: 'established' }],
-		activeSince: 2019
-	},
-	{
-		name: 'Pirate Signal',
-		kind: 'solo',
-		tagline: 'Jungle, garage, and everything in between',
-		genres: ['jungle', 'drum and bass', 'uk garage', 'breaks'],
-		location: { city: 'London', country: 'GB', ...at(51.54, -0.05) },
-		travel: { radiusKm: 120 },
-		formats: ['vinyl', 'cdj'],
-		setTypes: ['peak', 'afterhours'],
-		capacity: { min: 80, max: 800 },
-		fees: [{ tier: 'emerging' }]
-	},
-	{
-		name: 'Velvet Static',
-		kind: 'solo',
-		tagline: 'Queer club classics and ballroom heat',
-		genres: ['ballroom', 'house', 'jersey club', 'hyperpop'],
-		location: { city: 'Brooklyn', region: 'New York', country: 'US', ...at(40.6782, -73.9442) },
-		travel: { radiusKm: 300 },
-		formats: ['cdj', 'controller'],
-		setTypes: ['peak', 'warmup'],
-		capacity: { min: 100, max: 1200 },
-		fees: [{ tier: 'established' }],
-		pronouns: 'she/they'
-	},
-	{
-		name: 'Sundial Soundsystem',
-		kind: 'group',
-		tagline: 'Balearic and downtempo for golden hours',
-		genres: ['balearic', 'downtempo', 'ambient', 'disco'],
-		location: { city: 'Los Angeles', region: 'California', country: 'US', ...at(34.0522, -118.2437) },
-		travel: { radiusKm: 250 },
-		formats: ['vinyl', 'hybrid'],
-		setTypes: ['opener', 'daytime', 'warmup'],
-		capacity: { min: 40, max: 500 },
-		fees: [{ tier: 'community' }]
-	},
-	{
-		name: 'Footwork Fever',
-		kind: 'solo',
-		tagline: '160 bpm and climbing',
-		genres: ['footwork', 'juke', 'ghetto house', 'chicago house'],
-		location: { city: 'Chicago', region: 'Illinois', country: 'US', ...at(41.8781, -87.6298) },
-		travel: { radiusKm: 500 },
-		formats: ['cdj'],
-		setTypes: ['peak', 'b2b'],
-		capacity: { min: 50, max: 900 },
-		fees: [{ tier: 'emerging' }]
-	},
-	{
-		name: 'Moss & Marrow',
-		kind: 'live',
-		tagline: 'Modular live techno and electro',
-		genres: ['electro', 'techno', 'experimental'],
-		location: { city: 'Austin', region: 'Texas', country: 'US', ...at(30.2672, -97.7431) },
-		formats: ['modular', 'live'],
-		setTypes: ['liveSet', 'peak'],
-		setLength: { minMinutes: 45, maxMinutes: 90 },
-		capacity: { min: 50, max: 700 },
-		fees: [{ tier: 'emerging' }]
-	},
-	{
-		name: 'Harbour Lights',
-		kind: 'solo',
-		tagline: 'Melodic house and progressive journeys',
-		genres: ['melodic techno', 'progressive house', 'deep house'],
-		location: { city: 'Melbourne', region: 'Victoria', country: 'AU', ...at(-37.8136, 144.9631) },
-		travel: { radiusKm: 900, international: true },
-		formats: ['cdj'],
-		setTypes: ['warmup', 'peak', 'closing'],
-		capacity: { min: 100, max: 3000 },
-		fees: [{ tier: 'headliner' }]
-	},
-	{
-		name: 'Coyote Cumbia Club',
-		kind: 'collective',
-		tagline: 'Cumbia, dembow, and baile funk',
-		genres: ['cumbia', 'dembow', 'baile funk', 'reggaeton'],
-		location: { city: 'Mexico City', region: 'CDMX', country: 'MX', ...at(19.4326, -99.1332) },
-		travel: { radiusKm: 300 },
-		formats: ['controller', 'cdj'],
-		setTypes: ['peak', 'b2b', 'allNight'],
-		capacity: { min: 100, max: 2000 },
-		fees: [{ tier: 'emerging' }]
-	},
-	{
-		name: 'Glasshouse',
-		kind: 'solo',
-		tagline: 'Wedding-proof open format with taste',
-		genres: ['open format', 'top 40', 'r&b', 'throwbacks'],
-		location: { city: 'Toronto', region: 'Ontario', country: 'CA', ...at(43.6532, -79.3832) },
-		travel: { radiusKm: 200 },
-		formats: ['controller'],
-		setTypes: ['allNight', 'warmup'],
-		capacity: { min: 50, max: 800 },
-		fees: [{ tier: 'established' }]
-	},
-	{
-		name: 'Halflight',
-		kind: 'solo',
-		tagline: 'Deep, dubby house for small rooms',
-		genres: ['deep house', 'lo-fi house', 'dub techno'],
-		location: { city: 'Potsdam', region: 'Brandenburg', country: 'DE', ...at(52.3906, 13.0645) },
-		travel: { radiusKm: 80 },
-		formats: ['vinyl'],
-		setTypes: ['opener', 'warmup'],
-		capacity: { min: 30, max: 300 },
-		fees: [{ tier: 'community' }]
-	}
-];
 
 /** A demo profile, as its account's own repo holds it. */
 type DemoProfile = Omit<ProfileRecord, 'createdAt' | 'updatedAt'>;
@@ -284,7 +123,7 @@ export const DEMO_DJ_PROFILES = [
 ] satisfies { handle: string; profile: DemoProfile }[];
 
 /**
- * What locallibrary would publish for neon.test, who manages Neon Tide: playing stats and three
+ * What locallibrary would publish for neon.test: playing stats and three
  * sets. The tracks, artists and labels are the made-up ones from src/lib/mix/sample.ts.
  */
 export const DEMO_DJ_PROFILE = {
@@ -403,7 +242,7 @@ const TRACK = {
 	}
 };
 
-/** neon.test's Local Network profile, with the performer and promoter sections on. */
+/** neon.test's Local Network profile, with the performer and promoter sections on, taking inquiries. */
 export const DEMO_PROFILE: Omit<ProfileRecord, 'createdAt' | 'updatedAt'> = {
 	basics: {
 		name: 'Neon',
@@ -418,8 +257,13 @@ export const DEMO_PROFILE: Omit<ProfileRecord, 'createdAt' | 'updatedAt'> = {
 		formats: ['vinyl', 'cdj'],
 		setTypes: ['peak', 'closing'],
 		setLength: { minMinutes: 120, maxMinutes: 360 },
-		fees: [{ label: 'Club nights', tier: 'established' }],
+		fees: [
+			{ label: 'Club nights', tier: 'established' },
+			{ label: 'Festivals', tier: 'headliner' },
+			{ label: 'Community and benefit events', tier: 'community' }
+		],
 		travel: { radiusKm: 600, international: true },
+		mixes: [{ title: 'Tidal Hours 004', url: 'https://soundcloud.com/example-neon-tide/tidal-hours-004' }],
 		highlights: ['Four-year residency at Halle Nord'],
 		activeSince: 2014
 	},
@@ -428,7 +272,8 @@ export const DEMO_PROFILE: Omit<ProfileRecord, 'createdAt' | 'updatedAt'> = {
 			{ city: 'Berlin', country: 'DE' },
 			{ city: 'Leipzig', country: 'DE' }
 		]
-	}
+	},
+	takesInquiries: true
 };
 
 /** pat.test's Local Network profile: a promoter, which sending inquiries and keeping a planner need. */
@@ -471,8 +316,8 @@ export const DEMO_DJ_SETS = [
 ];
 
 /**
- * DJs besides neon.test, each the DJ behind one solo demo project (see DEMO_CLAIMS) and with sets of their own, so the
- * charts rank tracks several DJs played.
+ * DJs besides neon.test with sets of their own (each with a profile in DEMO_DJ_PROFILES), so the charts rank tracks
+ * several DJs played.
  */
 export const DEMO_DJS = [
 	{
@@ -551,8 +396,8 @@ export const DEMO_DJS = [
 ];
 
 /**
- * A DJ staff list in Find DJs under their own name, with no project: their page is their profile, and promoters can
- * send them inquiries and save them to a planner.
+ * A DJ staff list in Find DJs who plays nowhere else: their page is their profile, and promoters can send them
+ * inquiries and save them to a planner.
  */
 export const DEMO_LISTED_DJ = {
 	handle: 'kestrel.test',
@@ -575,39 +420,12 @@ export const DEMO_LISTED_DJ = {
 	} satisfies Omit<ProfileRecord, 'createdAt' | 'updatedAt'>
 };
 
-/** People who manage demo projects and play no sets of their own, with the display name on their Bluesky profile. */
-export const DEMO_MANAGERS = [
+/** DJs with a profile and no sets of their own. */
+export const DEMO_PEOPLE = [
 	{ handle: 'velvet.test', password: 'velvet-pass', displayName: 'Velvet Static' },
 	{ handle: 'footwork.test', password: 'footwork-pass', displayName: 'Footwork Fever' },
-	{ handle: 'halflight.test', password: 'halflight-pass', displayName: 'Halflight' },
-	{ handle: 'tunde.test', password: 'tunde-pass', displayName: 'Tunde' },
-	{ handle: 'imani.test', password: 'imani-pass', displayName: 'Imani' },
-	{ handle: 'rowan.test', password: 'rowan-pass', displayName: 'Rowan' },
-	{ handle: 'marisol.test', password: 'marisol-pass', displayName: 'Marisol' }
+	{ handle: 'halflight.test', password: 'halflight-pass', displayName: 'Halflight' }
 ];
-
-/**
- * Who manages each demo project (by index in DEMO_PROJECTS), in the order they joined. The seed makes the first one
- * the project's creator.
- */
-export const DEMO_CLAIMS: { handle: string; project: number }[] = [
-	{ handle: 'neon.test', project: 0 },
-	{ handle: 'neon.test', project: 1 },
-	{ handle: 'tunde.test', project: 2 },
-	{ handle: 'pirate.test', project: 3 },
-	{ handle: 'velvet.test', project: 4 },
-	{ handle: 'imani.test', project: 5 },
-	{ handle: 'footwork.test', project: 6 },
-	{ handle: 'rowan.test', project: 7 },
-	{ handle: 'harbour.test', project: 8 },
-	{ handle: 'marisol.test', project: 9 },
-	{ handle: 'glasshouse.test', project: 10 },
-	{ handle: 'halflight.test', project: 11 }
-];
-
-/** The handles of a demo project's managers, in the order they joined. */
-export const managersOf = (project: number) =>
-	DEMO_CLAIMS.flatMap((claim) => (claim.project === project ? [claim.handle] : []));
 
 /**
  * neon.test's press kits, held by the root: one for clubs that people ask to see, one for festivals anyone signed in
@@ -648,7 +466,7 @@ export const DEMO_EPKS = [
 	}
 ];
 
-/** The listed DJ kestrel.test's shows, `days` after the network starts. Times are on the venue's clock. */
+/** neon.test's shows, `days` after the network starts. Times are on the venue's clock. */
 export const DEMO_SHOWS = [
 	{
 		days: 3,
@@ -684,9 +502,8 @@ export const DEMO_SHOWS = [
 	}
 ];
 
-/** Who follows which demo projects (indexes into DEMO_PROJECTS). */
+/** Who follows which DJ, by handle. */
 export const DEMO_FOLLOWS = [
-	{ handle: 'pat.test', project: 0 },
-	{ handle: 'pat.test', project: 1 },
-	{ handle: 'milo.test', project: 0 }
+	{ handle: 'pat.test', dj: 'neon.test' },
+	{ handle: 'milo.test', dj: 'neon.test' }
 ];

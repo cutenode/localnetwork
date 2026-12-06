@@ -134,6 +134,26 @@ describe('PartyPage', () => {
 		expect(listed.elements()).toHaveLength(1);
 	});
 
+	it('lists its events in edit mode with no slot for someone who may not add one, a venue before its date is set', async () => {
+		const events = [
+			{
+				href: '/party/3lzparty/3mspring/spring',
+				name: 'Spring',
+				status: EVENT_STATUS.scheduled,
+				venue: 'Tresor',
+				draft: true,
+				private: false,
+				neverConfirmed: false
+			}
+		];
+
+		await render(PartyPage, { props: { ...host, party, people, events, status: 'listed', editing: true } });
+
+		const listed = page.getByRole('region', { name: 'Upcoming events' }).getByRole('listitem');
+		await expect.element(listed).toMatchTextContent(/Spring\s*Draft\s*Tresor/);
+		expect(page.getByRole('link', { name: /^Add an event/ }).elements()).toHaveLength(0);
+	});
+
 	it('turns each part into its field in edit mode, with a slot that adds an event', async () => {
 		await render(PartyPage, {
 			...host,

@@ -1,49 +1,45 @@
-# Area: The pages for people and performers: profiles, act pages (projects in the code), set pages
-# with their player, and artist pages. Also listing or claiming an act, the dashboard forms behind
-# them, and the DJ stats and sets locallibrary publishes. For signed-out visitors reading them, DJs,
-# act members and managers who keep them, and the artists DJs' tracklists credit
+# Area: The pages for people and performers: profiles, DJ pages, set pages with their player, and
+# artist pages. Also a DJ getting listed or claimed, the dashboard forms behind them, and the DJ stats
+# and sets locallibrary publishes. For signed-out visitors reading them, DJs and the managers who keep
+# them, and the artists DJs' tracklists credit
 # ([profile pages](apps/web/docs/features/dashboard/profile-pages.md),
-# [listing and claiming](apps/web/docs/features/djs/projects.md),
+# [getting listed](apps/web/docs/features/djs/projects.md),
 # [ADR 0022](docs/adr/0022-acts-parties-and-venues-are-atmosphere-groups.md)).
-"web: projects":
+"web: performers":
   - changed-files:
       - any-glob-to-any-file:
           - "apps/web/src/routes/projects/*/**"
           - "apps/web/src/routes/@*/**"
           - "apps/web/src/routes/artists/**"
           - "apps/web/src/routes/sets/**"
-          - "apps/web/src/routes/dashboard/claim/**"
-          - "apps/web/src/routes/dashboard/projects/**"
-          - "apps/web/src/routes/dashboard/shows/**"
           - "apps/web/src/routes/dashboard/profile/**"
-          - "apps/web/src/lib/server/manage.*"
+          - "apps/web/src/routes/dashboard/shows/**"
           - "apps/web/src/lib/dj.*"
           - "apps/web/src/lib/dj-schema.*"
           - "apps/web/src/lib/performers.*"
           - "apps/web/src/lib/form-values.*"
           - "apps/web/src/lib/profile-tabs/**"
-          - "apps/web/src/lib/server/services/projects.*"
           - "apps/web/src/lib/server/services/dj.*"
           - "apps/web/src/lib/server/services/sets.*"
+          - "apps/web/src/lib/server/services/shows.*"
           - "apps/web/src/lib/server/services/profiles.*"
           - "apps/web/src/lib/server/services/performers.*"
           - "apps/web/src/lib/server/services/performer-*.*"
           - "apps/web/src/lib/server/active-accounts.*"
-          - "apps/web/src/lib/server/project-page.*"
           - "apps/web/src/lib/server/profile-page.*"
           - "apps/web/src/lib/server/performer-uri.*"
           - "apps/web/src/lib/server/locallibrary.*"
           - "apps/web/src/lib/server/shown-performer.*"
           - "apps/web/src/lib/server/avatar-page.*"
+          - "apps/web/src/lib/server/testing/performers.*"
           - "apps/web/src/lib/server/forms/claim.*"
           - "apps/web/src/lib/server/forms/sections.*"
           - "apps/web/src/lib/server/forms/profile.*"
-          - "apps/web/src/lib/components/Project*.svelte"
           - "apps/web/src/lib/components/ClaimFields.svelte"
           - "apps/web/src/lib/components/DjSets.svelte"
           - "apps/web/src/lib/components/DjStats.svelte"
           - "apps/web/src/lib/components/LinkedSet.svelte"
           - "apps/web/src/lib/components/profile.svelte.test.ts"
-          - "lexicons/computer/localnetwork/project.json"
-          - "lexicons/computer/localnetwork/project/**"
+          - "lexicons/computer/localnetwork/performer.json"
+          - "lexicons/computer/localnetwork/performer/**"
           - "lexicons/computer/localnetwork/dj/**"

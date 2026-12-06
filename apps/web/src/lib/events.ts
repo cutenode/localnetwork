@@ -55,5 +55,5 @@ export type ListedEvent = Pick<EventRecord, 'name' | 'endsAt' | 'status' | 'tick
 	distanceKm?: number;
 };
 
-/** A row of a list of upcoming nights: a show a project announced, or a party's event. */
+/** A row of a list of upcoming nights: a show a performer announced, or a party's event. */
 export type Listing = ShowView | ListedEvent;

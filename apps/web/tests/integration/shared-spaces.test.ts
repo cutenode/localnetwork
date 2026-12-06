@@ -118,7 +118,7 @@ describe('shared spaces on a real atproto spaces network', () => {
 		).rejects.toMatchObject({
 			status: 403
 		});
-		await expect(spaceLoad({ url, locals, params: { kind: 'project', skey } })).rejects.toMatchObject({ status: 404 });
+		await expect(spaceLoad({ url, locals, params: { kind: 'band', skey } })).rejects.toMatchObject({ status: 404 });
 
 		const form = new FormData();
 		form.set('did', net.user('bobo').did);

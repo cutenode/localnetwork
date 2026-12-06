@@ -12,7 +12,7 @@
 
 	const at = (status: number, message: string, title?: string) => ({
 		sveltekit_experimental: {
-			state: { page: { url: new URL('https://localnetwork.computer/projects/nobody'), status, error: { message, title, requestId: 'req-3f2a' } } }
+			state: { page: { url: new URL('https://localnetwork.computer/@nobody.test'), status, error: { message, title, requestId: 'req-3f2a' } } }
 		}
 	});
 </script>

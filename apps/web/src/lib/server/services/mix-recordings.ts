@@ -14,10 +14,10 @@ const isTheirTrack = (ref: StrongRef, dids: string[]) => {
 
 /**
  * Sets each mix's `recording` before `performer` is saved: for a mix whose link is a plyr.fm track, the track's
- * `fm.plyr.track` record, when it's in the repo of one of `dids` (the DJ, or a project's managers), so the DJ hosts
- * the audio. A link `published` already has keeps its recording, pinned to that version like a linked set, so plyr.fm
- * is only asked about new links. Any other mix, or one plyr.fm can't answer for, has none and plays its link. A
- * recording the caller passes is ignored, since it's only ever worked out here.
+ * `fm.plyr.track` record, when it's in the repo of one of `dids` (the DJ), so the DJ hosts the audio. A link
+ * `published` already has keeps its recording, pinned to that version like a linked set, so plyr.fm is only asked
+ * about new links. Any other mix, or one plyr.fm can't answer for, has none and plays its link. A recording the caller
+ * passes is ignored, since it's only ever worked out here.
  */
 export async function withRecordings(
 	performer: PerformerSection,

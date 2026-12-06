@@ -1,6 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { formValues } from '#lib/form-values.ts';
 import { grantsProfile } from '#lib/server/atproto/oauth.ts';
+import { performerUri } from '#lib/server/performer-uri.ts';
 import { parseProfileForm, profileFormValues, sectionsOf } from '#lib/server/forms/profile.ts';
 import { act, limit, requireViewer, text } from '#lib/server/http.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -13,7 +14,13 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		app.profiles.get(viewer.did),
 		app.accounts.get(viewer.did),
 		app.djListings.get(viewer.did),
-		app.requests.list({ kind: 'list', requester: viewer.did, status: 'open', limit: 1 }),
+		app.requests.list({
+			kind: 'list',
+			requester: viewer.did,
+			subject: performerUri(app.core.rootDid, { kind: 'dj', did: viewer.did }),
+			status: 'open',
+			limit: 1
+		}),
 		app.profiles.blueskyPrefill(viewer.did)
 	]);
 

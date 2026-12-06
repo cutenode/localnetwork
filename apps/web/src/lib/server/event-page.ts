@@ -11,7 +11,7 @@ import { spaceRecordUri } from './atproto/spaces';
 import { openEditor, pageContext, savePage } from './edit-mode';
 import { eventValues, parseEventForm, zoneChoice } from './forms/event';
 import { unlessOffline } from './happyview/offline';
-import { act, cacheBriefly, requireViewer, text } from './http';
+import { act, cacheBriefly, keptSearch, requireViewer, text } from './http';
 import { pageMeta } from './meta';
 import type { FoundParty } from './party-page';
 import { parsePerformerUri } from './performer-uri';
@@ -135,7 +135,7 @@ export async function eventPage(
 	const { record } = shown;
 	const path = eventPagePath(party.skey, shown.rkey, record.name);
 
-	if (url.pathname !== path) redirect(308, `${path}${url.search}`);
+	if (url.pathname !== path) redirect(308, `${path}${keptSearch(url)}`);
 	const isPrivate = record.audience !== 'public';
 	const context = pageContext(locals, 'event', shown.uri, eventCan(can));
 	const status: PageStatus = !record.publishedAt ? 'draft' : isPrivate ? 'private' : 'listed';

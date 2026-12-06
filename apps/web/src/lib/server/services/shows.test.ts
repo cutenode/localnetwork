@@ -1,16 +1,16 @@
 import { XRPCError } from '@atproto/api';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
-import type { ProjectView } from '#lib/types.ts';
 import { recordCid } from '../atproto/repo-client';
 import { ForbiddenError, NotFoundError, ReauthError } from '../core';
 import { HappyViewClient, HappyViewError } from '../happyview/client';
 import { IndexedRepo } from '../happyview/indexed';
 import { silentLogger } from '../logger';
-import { createTestServices } from '../testing/core';
+import { createTestServices, ROOT } from '../testing/core';
+import { parseSpaceUri } from '../atproto/spaces';
 import { listedDj } from '../testing/performers';
-import { FollowService } from './follows';
+import { type FollowedListing, FollowService } from './follows';
 import { eventRecord, type ShowEdit, type ShowInput, ShowService } from './shows';
 
 const ADMIN = 'did:plc:admin';
@@ -44,22 +44,25 @@ const input = (overrides: Partial<ShowInput> = {}): ShowInput => ({
 
 describe('shows and follows', () => {
 	let t: Awaited<ReturnType<typeof createTestServices>>;
-	let project: ProjectView;
 	/** Neon Tide, a listed DJ, by their profile's URI. */
 	let dj: string;
+	/** Kiln, a listed party, by its listing. */
+	let party: FollowedListing;
 
 	beforeEach(async () => {
-		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, DJ, FAN] });
-		const admin = await t.viewer(ADMIN);
-
-		const created = await t.projectAdmin.create({
-			actor: admin,
-			profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } }
+		t = await createTestServices({
+			admins: [ADMIN],
+			capable: [ADMIN, DJ, FAN],
+			flagOverrides: { spacePages: true }
 		});
-
-		project = await t.projectAdmin.setManagers({ actor: admin, project: created, managers: [DJ, LAPSED] });
 		dj = await listedDj(t, ADMIN, DJ, { name: 'Neon Tide' });
+
+		const admin = await t.viewer(ADMIN);
+		const space = await t.parties.start(admin, { basics: { name: 'Kiln' }, avatar: 'keep', publish: true });
+		await t.sharedSpaces.setListed(admin, space, true);
+		party = { uri: `at://${ROOT}/${COLLECTION.listing}/${parseSpaceUri(space)!.skey}`, name: 'Kiln', space };
 	});
+
 	afterEach(async () => {
 		await t.audit.idle();
 		await t.db.destroy();
@@ -98,34 +101,34 @@ describe('shows and follows', () => {
 		it("follows from the follower's own repo once, counts it, and unfollows by deleting it", async () => {
 			const fan = await t.viewer(FAN);
 
-			await t.follows.follow(fan, project);
-			await t.follows.follow(fan, project);
+			await t.follows.follow(fan, party);
+			await t.follows.follow(fan, party);
 			const follows = [...t.net.records.values()].filter((stored) => stored.uri.includes(COLLECTION.follow));
-			expect(follows.map((stored) => [stored.uri.split('/')[2], stored.value.subject])).toEqual([[FAN, project.uri]]);
-			expect(await t.follows.state(project, FAN)).toEqual({ followers: 1, following: true });
-			expect(await t.follows.state(project, undefined)).toEqual({ followers: 1, following: false });
+			expect(follows.map((stored) => [stored.uri.split('/')[2], stored.value.subject])).toEqual([[FAN, party.uri]]);
+			expect(await t.follows.state(party, FAN)).toEqual({ followers: 1, following: true });
+			expect(await t.follows.state(party, undefined)).toEqual({ followers: 1, following: false });
 
-			await t.follows.unfollow(fan, project);
-			await t.follows.unfollow(fan, project);
+			await t.follows.unfollow(fan, party);
+			await t.follows.unfollow(fan, party);
 			expect(t.net.records.has(follows[0].uri.split('/').slice(2).join('|'))).toBe(false);
-			expect(await t.follows.state(project, FAN)).toEqual({ followers: 0, following: false });
+			expect(await t.follows.state(party, FAN)).toEqual({ followers: 0, following: false });
 			expect((await t.audit.list({ action: 'follow' })).map((entry) => entry.action)).toEqual([
 				'follow.delete',
 				'follow.create'
 			]);
 		});
 
-		it('deletes every follow an account has of a project when it unfollows', async () => {
+		it('deletes every follow an account has of a party when it unfollows', async () => {
 			const fan = await t.viewer(FAN);
 			const client = t.net.client(FAN);
-			const follow = { $type: COLLECTION.follow, subject: project.uri, createdAt: '2026-10-01T00:00:00.000Z' };
+			const follow = { $type: COLLECTION.follow, subject: party.uri, createdAt: '2026-10-01T00:00:00.000Z' };
 			await client.createRecord({ collection: COLLECTION.follow, record: follow });
 			await client.createRecord({ collection: COLLECTION.follow, record: follow });
-			expect(await t.follows.state(project, FAN)).toEqual({ followers: 1, following: true });
+			expect(await t.follows.state(party, FAN)).toEqual({ followers: 1, following: true });
 
-			await t.follows.unfollow(fan, project);
+			await t.follows.unfollow(fan, party);
 			expect([...t.net.records.keys()].filter((key) => key.startsWith(`${FAN}|${COLLECTION.follow}|`))).toEqual([]);
-			expect(await t.follows.state(project, FAN)).toEqual({ followers: 0, following: false });
+			expect(await t.follows.state(party, FAN)).toEqual({ followers: 0, following: false });
 		});
 
 		it("says following isn't available while the directory is down", async () => {
@@ -137,7 +140,7 @@ describe('shows and follows', () => {
 			const follows = new FollowService(t.core, down, 0);
 			const fan = await t.viewer(FAN);
 
-			for (const change of [() => follows.follow(fan, project), () => follows.unfollow(fan, project)])
+			for (const change of [() => follows.follow(fan, party), () => follows.unfollow(fan, party)])
 				await expect(change()).rejects.toMatchObject({
 					status: 503,
 					message: "Following isn't available right now. Try again in a minute."
@@ -149,7 +152,7 @@ describe('shows and follows', () => {
 			// HappyView never hears of the write, as when Jetstream drops it.
 			t.net.onRecord = async () => {};
 
-			await new FollowService(t.core, directory, 0).follow(await t.viewer(FAN), project);
+			await new FollowService(t.core, directory, 0).follow(await t.viewer(FAN), party);
 			expect(backfills).toEqual([{ collection: COLLECTION.follow, dids: [FAN] }]);
 		});
 
@@ -163,7 +166,7 @@ describe('shows and follows', () => {
 				publicWrites: false
 			});
 			t.net.failWrites(FAN, 1, missingScope());
-			const failed = t.follows.follow(await t.viewer(FAN), project);
+			const failed = t.follows.follow(await t.viewer(FAN), party);
 			await expect(failed).rejects.toThrow("Your account's server doesn't allow this yet");
 			await expect(failed).rejects.not.toBeInstanceOf(ReauthError);
 		});
@@ -171,21 +174,21 @@ describe('shows and follows', () => {
 		it('asks to sign in again when the session is gone or lacks the scope, and passes other failures on', async () => {
 			const fan = await t.viewer(FAN);
 
-			await expect(t.follows.follow(await t.viewer(LAPSED), project)).rejects.toThrow(ReauthError);
+			await expect(t.follows.follow(await t.viewer(LAPSED), party)).rejects.toThrow(ReauthError);
 			t.net.failWrites(FAN, 1, missingScope());
-			await expect(t.follows.follow(fan, project)).rejects.toMatchObject({
+			await expect(t.follows.follow(fan, party)).rejects.toMatchObject({
 				status: 401,
-				message: 'Sign in again to follow DJs'
+				message: 'Sign in again to follow'
 			});
 			t.net.failWrites(FAN);
-			await expect(t.follows.follow(fan, project)).rejects.toBeInstanceOf(XRPCError);
-			expect(await t.follows.state(project, FAN)).toEqual({ followers: 0, following: false });
+			await expect(t.follows.follow(fan, party)).rejects.toBeInstanceOf(XRPCError);
+			expect(await t.follows.state(party, FAN)).toEqual({ followers: 0, following: false });
 		});
 
-		it("doesn't follow a project that isn't listed", async () => {
-			const hidden = await t.projectAdmin.setStatus({ actor: await t.viewer(ADMIN), project, status: 'hidden' });
+		it("doesn't follow a party that isn't listed", async () => {
+			await t.sharedSpaces.setListed(await t.viewer(ADMIN), party.space, false);
 
-			await expect(t.follows.follow(await t.viewer(FAN), hidden)).rejects.toBeInstanceOf(NotFoundError);
+			await expect(t.follows.follow(await t.viewer(FAN), party)).rejects.toBeInstanceOf(NotFoundError);
 		});
 	});
 
@@ -591,6 +594,16 @@ describe('shows and follows', () => {
 				showCid: cid,
 				eventCid: ''
 			});
+		});
+	});
+
+	describe('eventName', () => {
+		it('names only a calendar event, without asking the directory about anything else', async () => {
+			const read = vi.spyOn(t.indexedRepo, 'getRecords');
+
+			expect(await t.shows.eventName(`at://${DJ}/${COLLECTION.show}/3kshow`)).toBeNull();
+			expect(await t.shows.eventName('not a uri')).toBeNull();
+			expect(read).not.toHaveBeenCalled();
 		});
 	});
 

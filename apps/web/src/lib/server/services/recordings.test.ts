@@ -44,19 +44,19 @@ const recording = (
 
 type Seeded = { did?: string; collection: string; rkey: string; record: JsonRecord };
 
-type Options = { plyrTrack?: { gated?: boolean }; manages?: (did: string) => boolean; now?: () => number };
+type Options = { plyrTrack?: { gated?: boolean }; performs?: (did: string) => boolean; now?: () => number };
 
 /**
  * A RecordingService over a HappyView that indexed `records` through their record scripts, a plyr.fm answering `plyrTrack` (with CDN audio unless
- * `gated`), and `DJ` as the only account that manages an active project unless `manages` says otherwise. Counts what
+ * `gated`), and `DJ` as the only account that performs here unless `performs` says otherwise. Counts what
  * it asks.
  */
-async function service(records: Seeded[], { plyrTrack, manages = (did) => did === DJ, now }: Options = {}) {
+async function service(records: Seeded[], { plyrTrack, performs = (did) => did === DJ, now }: Options = {}) {
 	const hv = new FakeHappyView('did:plc:root');
 
 	for (const { did = DJ, ...rest } of records)
 		await hv.ingest({ did, cid: (await cidForLex(jsonToLex(rest.record))).toString(), ...rest });
-	const asked = { happyView: 0, plyr: 0, managers: 0 };
+	const asked = { happyView: 0, plyr: 0, performers: 0 };
 
 	const directory = new HappyViewClient({
 		url: 'http://happyview.test',
@@ -90,9 +90,9 @@ async function service(records: Seeded[], { plyrTrack, manages = (did) => did ==
 		new IndexedRepo(directory, silentLogger),
 		new PlyrClient(silentLogger, plyrFetch),
 		async (did) => {
-			asked.managers++;
+			asked.performers++;
 
-			return manages(did);
+			return performs(did);
 		},
 		silentLogger,
 		now
@@ -148,7 +148,7 @@ describe('RecordingService.source', () => {
 		expect(await recordings.source({ recording: ref(PLYR_URI) }, flagsOff)).toBeNull();
 	});
 
-	it("plays a recording on a manager's PDS through the site's audio route", async () => {
+	it("plays a recording on a performer's PDS through the site's audio route", async () => {
 		const { recordings } = await service([{ collection: COLLECTION.djRecording, rkey: '3rec', record: recording() }]);
 
 		expect(await recordings.source({ recording: ref(`at://${DJ}/${COLLECTION.djRecording}/3rec`) }, flagsOff)).toEqual({
@@ -218,7 +218,7 @@ describe('RecordingService.source', () => {
 		expect(await recordings.audio(DJ, 'bafyover')).toBeNull();
 	});
 
-	it("doesn't offer a PDS recording that isn't audio, is too big, is missing, or isn't a manager's", async () => {
+	it("doesn't offer a PDS recording that isn't audio, is too big, is missing, or isn't a performer's", async () => {
 		const { recordings } = await service([
 			{ collection: COLLECTION.djRecording, rkey: 'video', record: recording({ mimeType: 'video/webm' }) },
 			{ collection: COLLECTION.djRecording, rkey: 'huge', record: recording({ size: MAX_SIZE + 1 }) },
@@ -349,7 +349,7 @@ describe('RecordingService.audio', () => {
 		expect(await recordings.audio(DJ, 'bafyunreferenced')).toBeNull();
 	});
 
-	it("refuses a blob a non-manager's recording, a video or an oversize one references", async () => {
+	it("refuses a blob a non-performer's recording, a video or an oversize one references", async () => {
 		const { recordings } = await service([
 			{ did: STRANGER, collection: COLLECTION.djRecording, rkey: 'a', record: recording() },
 			{
@@ -376,32 +376,32 @@ describe('RecordingService.audio', () => {
 		await recordings.audio(DJ, AUDIO_CID);
 		const lookups = asked.happyView;
 		await recordings.audio(DJ, AUDIO_CID);
-		expect(asked).toMatchObject({ happyView: lookups, managers: 1 });
+		expect(asked).toMatchObject({ happyView: lookups, performers: 1 });
 
 		now += 60_000;
 		expect(await recordings.audio(DJ, AUDIO_CID)).toEqual({ mimeType: 'audio/mpeg', size: 1234 });
 		expect(asked.happyView).toBeGreaterThan(lookups);
-		expect(asked.managers).toBe(2);
+		expect(asked.performers).toBe(2);
 	});
 
 	it('forgets the oldest lookups once it holds 500', async () => {
-		const { recordings, asked } = await service([], { manages: () => false });
+		const { recordings, asked } = await service([], { performs: () => false });
 		const accounts = Array.from({ length: 501 }, (_, index) => `did:plc:dj${index}`);
 
 		for (const did of accounts) await recordings.audio(did, AUDIO_CID);
-		expect(asked.managers).toBe(501);
+		expect(asked.performers).toBe(501);
 
 		await recordings.audio(accounts[1], AUDIO_CID);
-		expect(asked.managers).toBe(501);
+		expect(asked.performers).toBe(501);
 		await recordings.audio(accounts[0], AUDIO_CID);
-		expect(asked.managers).toBe(502);
+		expect(asked.performers).toBe(502);
 	});
 
-	it("reads a manager check that fails as no, and doesn't remember it", async () => {
+	it("reads a performer check that fails as no, and doesn't remember it", async () => {
 		let fail = true;
 
 		const { recordings } = await service([{ collection: COLLECTION.djRecording, rkey: 'a', record: recording() }], {
-			manages: () => {
+			performs: () => {
 				if (fail) throw new Error('directory down');
 
 				return true;

@@ -23,7 +23,7 @@
 	<SectionHeader level={1} title="Book DJs" lede="Search the directory, match a show, and keep your inquiries and lineups in one place." />
 
 	<div class="flex flex-col gap-4">
-		<form action="/projects" method="GET" role="search" aria-label="Find DJs" class="grid w-full items-end gap-3 rounded-2xl border border-line bg-card p-4 sm:grid-cols-[1fr_1fr_auto] sm:p-5">
+		<form action="/djs" method="GET" role="search" aria-label="Find DJs" class="grid w-full items-end gap-3 rounded-2xl border border-line bg-card p-4 sm:grid-cols-[1fr_1fr_auto] sm:p-5">
 			<div>
 				<label for="promoter-q" class="label">Sound or name</label>
 				<input id="promoter-q" name="q" class="input" placeholder="disco, jungle, a name" />

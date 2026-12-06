@@ -108,8 +108,8 @@ describe('Section', () => {
 
 describe('Card', () => {
 	it('is one link with an href', async () => {
-		await render(Card, { href: '/projects/halflight', tone: 'outline', children: text('Halflight') });
-		await expect.element(page.getByRole('link', { name: 'Halflight' })).toHaveAttribute('href', '/projects/halflight');
+		await render(Card, { href: '/@halflight.test', tone: 'outline', children: text('Halflight') });
+		await expect.element(page.getByRole('link', { name: 'Halflight' })).toHaveAttribute('href', '/@halflight.test');
 	});
 
 	it('renders as the element asked for', async () => {
@@ -374,8 +374,8 @@ describe('SidebarLayout', () => {
 			]
 		},
 		{
-			label: 'Projects',
-			items: Promise.resolve([{ href: '/dashboard/projects/neon-tide', label: 'Neon Tide', icon: Disc3 }])
+			label: 'Parties',
+			items: Promise.resolve([{ href: '/party/3kneon/neon-tide', label: 'Neon Tide', icon: Disc3 }])
 		}
 	];
 
@@ -401,8 +401,8 @@ describe('SidebarLayout', () => {
 		// An overview is current only on its own page.
 		await expect.element(nav.getByRole('link', { name: 'Overview' })).not.toHaveAttribute('aria-current');
 		await expect
-			.element(nav.getByRole('list', { name: 'Projects' }).getByRole('link', { name: 'Neon Tide' }))
-			.toHaveAttribute('href', '/dashboard/projects/neon-tide');
+			.element(nav.getByRole('list', { name: 'Parties' }).getByRole('link', { name: 'Neon Tide' }))
+			.toHaveAttribute('href', '/party/3kneon/neon-tide');
 		await expect.element(nav.getByRole('link', { name: 'View site' })).toHaveAttribute('href', '/');
 
 		nav
@@ -418,7 +418,7 @@ describe('SidebarLayout', () => {
 			label: 'Dashboard',
 			title: 'Dashboard',
 			groups,
-			current: '/dashboard/projects/neon-tide/press-kits',
+			current: '/party/3kneon/neon-tide/press-kits',
 			children: text('Page')
 		});
 
@@ -429,16 +429,55 @@ describe('SidebarLayout', () => {
 		await render(SidebarLayout, {
 			label: 'Dashboard',
 			title: 'Dashboard',
-			groups: [{ label: 'Projects', items: new Promise<never>(() => {}) }],
-			current: '/dashboard/projects/neon-tide',
+			groups: [{ label: 'Yours', items: new Promise<never>(() => {}) }],
+			current: '/party/3kneon/neon-tide',
 			children: text('Page')
 		});
 
 		await page.getByRole('button', { name: 'Dashboard menu: Dashboard' }).click();
-		const projects = page.getByRole('list', { name: 'Projects' });
-		await expect.element(projects).toHaveAttribute('aria-busy', 'true');
-		await expect.element(projects.getByRole('listitem').nth(1)).toBeInTheDocument();
-		await expect.element(projects.getByRole('link')).not.toBeInTheDocument();
+		const yours = page.getByRole('list', { name: 'Yours' });
+		await expect.element(yours).toHaveAttribute('aria-busy', 'true');
+		await expect.element(yours.getByRole('listitem').nth(1)).toBeInTheDocument();
+		await expect.element(yours.getByRole('link')).not.toBeInTheDocument();
+	});
+
+	it('leaves a placeholder list for a group with no label unnamed', async () => {
+		await render(SidebarLayout, {
+			label: 'Dashboard',
+			title: 'Dashboard',
+			groups: [{ items: new Promise<never>(() => {}) }],
+			current: '/dashboard',
+			children: text('Page')
+		});
+
+		await page.getByRole('button', { name: 'Dashboard menu: Dashboard' }).click();
+		const waiting = page.getByRole('list');
+		await expect.element(waiting).toHaveAttribute('aria-busy', 'true');
+		await expect.element(waiting).not.toHaveAttribute('aria-labelledby');
+	});
+
+	it('forgets items from a lookup the groups moved on from before it came back', async () => {
+		type Item = { href: string; label: string; icon: typeof Disc3 };
+
+		let arrive: (items: Item[]) => void = () => {};
+
+		const late = new Promise<Item[]>((resolve) => (arrive = resolve));
+
+		const { rerender } = await render(SidebarLayout, {
+			label: 'Dashboard',
+			title: 'Dashboard',
+			groups: [{ label: 'Yours', items: late }],
+			current: '/party/3kneon/neon-tide',
+			children: text('Page')
+		});
+
+		await rerender({ groups: [{ label: 'Yours', items: Promise.resolve([]) }] });
+		arrive([{ href: '/party/3kneon/neon-tide', label: 'Neon Tide', icon: Disc3 }]);
+		// A task later, every promise callback the arrival set off, and the redraw after them, has run.
+		await new Promise((done) => setTimeout(done));
+
+		await expect.element(page.getByRole('button', { name: 'Dashboard menu: Dashboard' })).toBeInTheDocument();
+		expect(page.getByRole('button', { name: 'Dashboard menu: Neon Tide' }).elements()).toHaveLength(0);
 	});
 
 	const tabs = [
@@ -450,7 +489,7 @@ describe('SidebarLayout', () => {
 		label: 'Dashboard',
 		groups: [
 			{ items: tabs },
-			{ label: 'Yours', items: [{ href: '/dashboard/projects/neon-tide', label: 'Neon Tide', monogram: 'Neon Tide' }] }
+			{ label: 'Yours', items: [{ href: '/party/3kneon/neon-tide', label: 'Neon Tide', monogram: 'Neon Tide' }] }
 		],
 		tabs,
 		children: text('Page')
@@ -473,7 +512,7 @@ describe('SidebarLayout', () => {
 	});
 
 	it('opens everything else in a sheet from the last tab, which closes on a pick, on Escape and on the backdrop', async () => {
-		await render(SidebarLayout, { ...tabbed, current: '/dashboard/projects/neon-tide' });
+		await render(SidebarLayout, { ...tabbed, current: '/party/3kneon/neon-tide' });
 
 		const sheet = page.getByRole('dialog', { name: 'Dashboard menu' });
 		const open = page.getByRole('button', { name: 'Dashboard menu' });

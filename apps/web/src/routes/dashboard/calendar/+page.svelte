@@ -62,7 +62,7 @@
 						<div class="flex flex-wrap justify-center gap-2">
 							{#if announces}<a class="btn-primary" href="/dashboard/shows/new">Announce a show</a>{/if}
 							{#if canPlan}<a class={announces ? 'btn-secondary' : 'btn-primary'} href="/dashboard/planner/shows/new">Plan a show</a>{/if}
-							{#if isPromoter && !announces}<a class={canPlan ? 'btn-secondary' : 'btn-primary'} href="/projects">Find DJs</a>{/if}
+							{#if isPromoter && !announces}<a class={canPlan ? 'btn-secondary' : 'btn-primary'} href="/djs">Find DJs</a>{/if}
 						</div>
 					{/if}
 				</EmptyState>

@@ -30,8 +30,7 @@ let network: ChildProcess | undefined;
 beforeAll(async () => {
 	await checkDocker();
 
-	// The network writes the app's configuration to DEV_ENV_FILE once its accounts, projects and
-	// HappyView are ready.
+	// The network writes the app's configuration to DEV_ENV_FILE once its accounts and HappyView are ready.
 	const env = join(work, 'env');
 	const log = join(work, 'network.log');
 	const output = openSync(log, 'w');
@@ -109,7 +108,7 @@ it.each([
 	['/healthz', '"happyView":"ok"'],
 	// The headline's first pair, which the server renders.
 	['/', `${headline.verbs[0]} your ${headline.nouns[0]}.`],
-	['/projects/halflight', 'Halflight'],
+	['/@halflight.test', 'Halflight'],
 	// The tools' guides come from apps/<tool>/, which only the image's build context brings in.
 	['/tools/locallibrary/docs/install', 'Installing locallibrary']
 ])('answers %s with 200 and the page', async (path, text) => {

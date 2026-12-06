@@ -20,16 +20,16 @@ import { parseSpaceUri, SHARED_SPACE_TYPES, sharedSpace, sharedSpaceKind, spaceR
 import type { ActorRole, AuditAction, AuditChange } from '../audit/log';
 import { type Core, ForbiddenError, NotFoundError, UserError } from '../core';
 import { nowIso, parseJson } from '../db';
-import { editedLangs, sectionsText, withLangs } from '../langs';
 import type { Upload } from '../forms/sections';
+import { editedLangs, sectionsText, withLangs } from '../langs';
 import { authorOf, recordAttribution } from './attributions';
 import type { ListingCause, ListingWriter } from './listings';
 import { ACT_TYPE, DJ_TYPE, indexPerformer, PERFORMER_KEY, performerRecord } from './performer-index';
+import type { ProfileService } from './profiles';
 import { savedChanges } from './diff';
 import { indexEvent, indexVenueApproval } from './event-index';
 import { indexParty, PARTY_KEY } from './party-index';
 import { indexVenue, VENUE_KEY } from './venue-index';
-import type { ProfileService } from './profiles';
 import { actorRole } from './requests';
 import { reconcileMembers } from './space-members';
 import { noting, type Written } from './written-records';
@@ -459,6 +459,10 @@ export class SharedSpaces {
 		input: { did: string; role: string; hidden?: boolean; claim?: string }
 	): Promise<void> {
 		if (!actor.isStaff) throw new ForbiddenError('Only staff can add people directly');
+
+		// Staff (and a claim) add people who never signed in here, whom the audit entry names for good by the handle the
+		// index has. It's learned before the space's lock is taken, so nothing else in the space waits on it.
+		if (!(await this.core.accounts.get(input.did))?.handle) await this.core.accounts.learn([input.did]);
 
 		await this.change(space, async (live) => {
 			if (!isRole(live.kind, input.role)) throw new UserError(`A ${live.kind} has no ${input.role} role`);
@@ -1121,6 +1125,10 @@ export class SharedSpaces {
 			.values({ spaceUri: space, did: person.subject, ...row })
 			.onConflict((oc) => oc.columns(['spaceUri', 'did']).doUpdateSet(row))
 			.execute();
+
+		// Someone who never signed in here has no handle in the index yet. Looking them up learns it in the background, so
+		// the space's pages name them by it soon, not by DID, and an identity that's slow to resolve holds up no write.
+		await this.core.accounts.view(person.subject);
 	}
 
 	private async saveStatus(space: string, kind: SpaceKind, status: ListingStatusRecord): Promise<void> {

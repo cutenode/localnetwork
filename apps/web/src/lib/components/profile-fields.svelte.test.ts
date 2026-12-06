@@ -117,6 +117,9 @@ describe('PerformerFields', () => {
 				'activeSince',
 				'feeTier',
 				'feeLabel',
+				'feeCurrency',
+				'feeMin',
+				'feeMax',
 				'mixTitle',
 				'mixUrl',
 				'highlights',
@@ -136,6 +139,10 @@ describe('PerformerFields', () => {
 			activeSince: ['2016'],
 			feeTier: ['emerging'],
 			feeLabel: ['Club nights'],
+			// Amounts are private, so the public fields have none.
+			feeCurrency: [],
+			feeMin: [],
+			feeMax: [],
 			mixTitle: ['Tidal Hours'],
 			mixUrl: ['https://mixes.test/tidal'],
 			highlights: ['Resident at Distillery'],
@@ -145,7 +152,7 @@ describe('PerformerFields', () => {
 
 	it('keeps each fee with its own tier as fees come and go', async () => {
 		const { form } = await renderInForm(PerformerFields, {
-			values: { fees: [{ label: 'Club nights', tier: 'emerging' }] }
+			values: { fees: [{ label: 'Club nights', tier: 'emerging', currency: '', minAmount: '', maxAmount: '' }] }
 		});
 
 		await page.getByRole('button', { name: 'Add fee' }).click();

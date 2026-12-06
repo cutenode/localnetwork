@@ -288,7 +288,7 @@ export class EpkService {
 				.selectFrom('bookingThread')
 				.select('spaceUri')
 				.where('promoterDid', '=', did)
-				.where('projectUri', '=', kit.owner.uri)
+				.where('performerUri', '=', kit.owner.uri)
 				.executeTakeFirst()
 		]);
 

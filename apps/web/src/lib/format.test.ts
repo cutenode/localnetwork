@@ -3,7 +3,6 @@ import {
 	djSetLabel,
 	accountLabel,
 	feeLabel,
-	feeLevels,
 	feeSummary,
 	formatDate,
 	formatShowDate,
@@ -19,15 +18,11 @@ import {
 } from './format';
 import { inLocale } from './testing/locale.ts';
 import { request } from './testing/requests';
-import type { ProjectProfile } from './types';
+import type { Fee, Location } from './types';
 
-const profile = (fees?: ProjectProfile['fees']): ProjectProfile => ({
-	name: 'X',
-	kind: 'duo',
-	genres: [],
-	location: { city: 'Leeds', region: 'England', country: 'GB' },
-	fees
-});
+const LEEDS: Location = { city: 'Leeds', region: 'England', country: 'GB' };
+
+const profile = (fees?: Fee[]) => ({ fees, location: LEEDS });
 
 describe('format helpers', () => {
 	it('labels accounts and DIDs', () => {
@@ -47,15 +42,6 @@ describe('format helpers', () => {
 		expect(formatDate('nonsense')).toBe('');
 	});
 
-	it('reads fee levels, and a record from before fee levels as one', () => {
-		expect(feeLevels(profile())).toEqual([]);
-		expect(feeLevels(profile([{ tier: 'emerging' }, { tier: 'headliner' }]))).toHaveLength(2);
-		expect(feeLevels({ ...profile(), fee: { tier: 'established' } })).toEqual([{ tier: 'established' }]);
-		expect(feeLevels({ ...profile([{ tier: 'emerging' }]), fee: { tier: 'established' } })).toEqual([
-			{ tier: 'emerging' }
-		]);
-	});
-
 	it('formats fees, kinds, places, and counts', () => {
 		expect(feeLabel({ tier: 'emerging' })).toBe('Emerging');
 		expect(feeLabel({ tier: 'established', label: 'Club nights' })).toBe('Established');
@@ -69,7 +55,7 @@ describe('format helpers', () => {
 		expect(placeLabel({ ...profile(), location: { city: 'Berlin', region: 'Berlin', country: 'DE' } })).toBe(
 			'Berlin, DE'
 		);
-		expect(pluralize(1, 'project')).toBe('1 project');
+		expect(pluralize(1, 'set')).toBe('1 set');
 		expect(pluralize(1200, 'city', 'cities')).toBe('1,200 cities');
 	});
 

@@ -40,7 +40,7 @@ flowchart TD
   Page -- "HappyView down" --> Links["Still links the set's page"]
 ```
 
-Source: [`src/lib/server/services/sets.ts`](../../src/lib/server/services/sets.ts), [`src/lib/components/LinkedSet.svelte`](../../src/lib/components/LinkedSet.svelte), [`src/lib/format.ts`](../../src/lib/format.ts), [`src/lib/server/services/projects.ts`](../../src/lib/server/services/projects.ts), [`src/lib/server/services/profiles.ts`](../../src/lib/server/services/profiles.ts)
+Source: [`src/lib/server/services/sets.ts`](../../src/lib/server/services/sets.ts), [`src/lib/components/LinkedSet.svelte`](../../src/lib/components/LinkedSet.svelte), [`src/lib/format.ts`](../../src/lib/format.ts), [`src/lib/server/services/profiles.ts`](../../src/lib/server/services/profiles.ts)
 
 ## DJ stats on a page
 
@@ -98,8 +98,8 @@ flowchart TD
   Set -- "none, or it won't parse" --> Gone["404"]
   Set --> Render["Rendered: name, date, place,<br/>player and tracklist"]
   Render -.-> Event["Streamed: the event's name,<br/>when HappyView keeps that event"]
-  Render -.-> Mixes["Streamed: mixes on the DJ's active<br/>performers (managedBy) that link the set"]
-  Mixes --> Report["Each links its tracklist page,<br/>else its listen link"]
+  Render -.-> Mixes["Streamed: mixes on the DJ's profile<br/>that link the set"]
+  Mixes --> Report["Each links its listen link"]
 ```
 
 Source: [`src/routes/@[handle]/sets/[rkey]/+page.server.ts`](../../src/routes/@[handle]/sets/[rkey]/+page.server.ts), [`src/lib/server/profile-page.ts`](../../src/lib/server/profile-page.ts), [`src/lib/server/atproto/account-status.ts`](../../src/lib/server/atproto/account-status.ts), [`src/lib/server/services/recordings.ts`](../../src/lib/server/services/recordings.ts), [`src/lib/server/services/shows.ts`](../../src/lib/server/services/shows.ts)

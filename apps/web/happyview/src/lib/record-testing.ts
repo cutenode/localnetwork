@@ -47,31 +47,13 @@ export async function stored(uri: string): Promise<Json> {
 	return found ? (found.record as Json) : null;
 }
 
-const PROJECT = 'computer.localnetwork.project';
-
-/** A valid project record, with `profile` and `fields` over the defaults. */
-export const projectRecord = (profile: JsonObject = {}, fields: JsonObject = {}) => ({
-	slug: 'neon-tide',
-	profile: {
-		name: 'Neon Tide',
-		kind: 'solo',
-		genres: ['techno'],
-		location: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 },
-		...profile
-	},
-	managers: [],
-	status: 'active',
-	revision: 1,
-	createdBy: ROOT,
-	createdAt: '2026-01-01T00:00:00.000Z',
-	updatedAt: '2026-01-01T00:00:00.000Z',
-	...fields
+/** The root's listing of a party called `name`, with no one public in it. */
+export const partyListing = (name = 'Late') => ({
+	kind: 'party',
+	name,
+	people: [],
+	updatedAt: '2026-01-01T00:00:00.000Z'
 });
-
-/** Delivers a project managed by `managers` as `did`'s (the root's by default) at `rkey`, and answers with its URI. */
-export async function publishProject(rkey: string, managers: string[], did = ROOT): Promise<string> {
-	return (await deliver(PROJECT, did, rkey, projectRecord({}, { managers }))).uri;
-}
 
 /** A seeded random number generator (Park and Miller's) from 0 up to 1. */
 export function seeded(seed: number): () => number {

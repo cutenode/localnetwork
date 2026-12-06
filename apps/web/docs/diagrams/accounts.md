@@ -219,7 +219,7 @@ flowchart TD
   Account -- "staff.role, or ADMIN_DIDS" --> Admin["Admin: all that, plus flags, flag groups,<br/>direct edits, staff, verifications, System page"]
 ```
 
-Source: [`src/lib/server/services/staff.ts`](../../src/lib/server/services/staff.ts), [`src/lib/server/services/flags.ts`](../../src/lib/server/services/flags.ts), [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/project-admin.ts`](../../src/lib/server/services/project-admin.ts)
+Source: [`src/lib/server/services/staff.ts`](../../src/lib/server/services/staff.ts), [`src/lib/server/services/flags.ts`](../../src/lib/server/services/flags.ts), [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts)
 
 ## Capabilities by role
 

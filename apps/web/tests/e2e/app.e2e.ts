@@ -95,6 +95,9 @@ async function beforeHydration(page: Page, path: string, act: () => Promise<void
 	await page.unroute('**/*', holdScripts);
 }
 
+/** A name of its own for each run: every browser runs against the same network. */
+const fresh = (name: string) => `${name} ${Date.now().toString(36).slice(-5)}`;
+
 test.describe('public pages', () => {
 	test('home page lists seeded DJs and links to search', async ({ page }) => {
 		await page.goto('/');
@@ -119,7 +122,9 @@ test.describe('public pages', () => {
 	});
 
 	test('directory filters by genre family and opens a profile', async ({ page }) => {
-		await page.goto('/djs?genres=house');
+		// Find DJs left /projects, and its old address still lands there with the search kept.
+		await page.goto('/projects?genres=house');
+		await expect(page).toHaveURL(/\/djs\?genres=house$/);
 		await expect(page.getByRole('link', { name: 'Halflight' })).toBeVisible();
 		await expect(page.getByRole('link', { name: 'Pirate Signal' })).toHaveCount(0);
 		await expectAccessible(page);
@@ -745,23 +750,23 @@ test.describe('signed in', () => {
 		await expect(page.getByRole('button', { name: /^Follow \d/ })).toHaveAttribute('aria-pressed', 'false');
 	});
 
-	test('a DJ announces a show, cancels it, and deletes it', async ({ page, expectRefusals }, testInfo) => {
+	test('a DJ announces a show, cancels it, and deletes it', async ({ page, expectRefusals }) => {
 		// The first save has no venue coordinates, which the server refuses.
 		expectRefusals(400);
-		const name = `Basement rave (${testInfo.project.name})`;
+		const name = fresh('Basement rave');
 		const date = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
-		const listed = page.getByRole('listitem').filter({ hasText: name });
+		const listed = page.getByRole('tabpanel', { name: 'Shows' }).getByRole('listitem').filter({ hasText: name });
 
-		/** Their profile's shows once the directory has read the change, with `check` passing on them. */
+		/** Their profile's Shows tab once the directory has read the change, with `check` passing on it. */
 		const onProfile = (check: () => Promise<void>) =>
 			expect(async () => {
-				await page.goto('/@kestrel.test?tab=shows');
+				await page.goto('/@neon.test?tab=shows');
 				// Leaving before its scripts load cuts off their imports, which WebKit throws uncaught.
 				await hydrated(page);
 				await check();
 			}).toPass({ timeout: 30_000 });
 
-		await signIn(page, 'kestrel.test', 'kestrel-pass', '/dashboard/shows/new');
+		await signIn(page, 'neon.test', 'neon-pass', '/dashboard/shows/new');
 		await expectAccessible(page);
 		await page.locator('#name').fill(name);
 		await page.locator('#date').fill(date);
@@ -779,10 +784,7 @@ test.describe('signed in', () => {
 		await page.getByRole('button', { name: 'Announce show' }).click();
 		// Saving stays on the show and says so, with the way to where it's listed.
 		await expect(page.getByRole('status').filter({ hasText: 'Announced.' })).toBeVisible();
-		await expect(page.getByRole('link', { name: "See it on Kestrel's page" })).toHaveAttribute(
-			'href',
-			'/@kestrel.test'
-		);
+		await expect(page.getByRole('link', { name: "See it on Neon's page" })).toHaveAttribute('href', '/@neon.test');
 		await expectAccessible(page);
 		const show = new URL(page.url()).pathname;
 		expect(show).toMatch(/^\/dashboard\/shows\/[^/]+$/);
@@ -795,11 +797,12 @@ test.describe('signed in', () => {
 		await onProfile(() => expect(listed).toContainText('Cancelled', { timeout: 2_000 }));
 
 		await page.goto(show);
-		// Deleting asks once more, as a press kit's does, then goes to their profile. Asking needs the page's scripts.
+		// Deleting asks once more, as a press kit's does, then goes to the shows on their profile. Asking needs the
+		// page's scripts.
 		await hydrated(page);
 		await page.getByRole('button', { name: 'Delete…' }).click();
 		await page.getByRole('button', { name: 'Delete show' }).click();
-		await expect(page).toHaveURL('/@kestrel.test#shows');
+		await expect(page).toHaveURL('/@neon.test#shows');
 		await hydrated(page);
 		await onProfile(() => expect(listed).toHaveCount(0, { timeout: 2_000 }));
 	});
@@ -825,9 +828,10 @@ test.describe('signed in', () => {
 	});
 
 	test('a promoter sends a booking inquiry', async ({ page }) => {
-		await signIn(page, 'pat.test', 'pat-pass', '/@kestrel.test');
+		await signIn(page, 'pat.test', 'pat-pass', '/@neon.test');
 		await page.getByRole('link', { name: 'Send inquiry' }).click();
-		await expect(page.getByRole('heading', { level: 1, name: 'Inquire with Kestrel', exact: true })).toBeVisible();
+		await expect(page).toHaveURL(/\/dashboard\/bookings\/new\?performer=at%3A%2F%2Fdid%3A/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Inquire with Neon' })).toBeVisible();
 		await expectAccessible(page);
 		await page.locator('#title').fill('Basement Sessions');
 		await page.locator('#date').fill('2026-12-12');
@@ -842,7 +846,7 @@ test.describe('signed in', () => {
 		await signOut(page);
 
 		// Once it's confirmed, the DJ can announce it, starting from the inquiry's details.
-		await signIn(page, 'kestrel.test', 'kestrel-pass', thread);
+		await signIn(page, 'neon.test', 'neon-pass', thread);
 		await expect(page.getByRole('link', { name: 'Announce this show' })).toHaveCount(0);
 		// Confirming settles the booking, so it asks once more before it goes.
 		await page.getByRole('button', { name: 'Confirm booking' }).click();
@@ -870,12 +874,10 @@ test.describe('bug reports', () => {
 		expect(github.searchParams.get('steps')).toContain('/match');
 	});
 
-	test('signed in, someone approves posting once and reports a bug from their own account', async ({
-		page
-	}, testInfo) => {
-		// An account of its own for each run and browser: an approval stays with the account across sign-ins, and each
-		// browser runs against the same network.
-		const name = `bug${testInfo.project.name.slice(0, 6)}${Date.now().toString(36).slice(-5)}`;
+	test('signed in, someone approves posting once and reports a bug from their own account', async ({ page }) => {
+		// An account of its own for each run: an approval stays with the account across sign-ins, and each browser runs
+		// against the same network.
+		const name = `bug${Date.now().toString(36)}`;
 		const handle = `${name}.test`;
 		const secret = `${name}-pass`;
 
@@ -982,21 +984,19 @@ test.describe('keeps what people entered', () => {
 	});
 
 	test('an inquiry from a planner show starts from its details, and keeps an unsent message', async ({ page }) => {
-		// pat.test saves Kestrel, a listed DJ, and plans a night with them on the lineup.
-		await signIn(page, 'pat.test', 'pat-pass', '/@kestrel.test');
+		await signIn(page, 'pat.test', 'pat-pass');
+		await page.goto('/match?go=1&title=Rooftop%20Rave&date=2026-12-19&lat=52.52&lng=13.405&radius=50&genres=techno');
+		await page.waitForLoadState('networkidle');
 		await hydrated(page);
-		await page.getByRole('button', { name: 'Save' }).click();
-		await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
-		await page.goto('/dashboard/planner/shows/new');
-		await hydrated(page);
-		await page.locator('#title').fill('Rooftop Rave');
-		await page.locator('#date').fill('2026-12-19');
-		await page.getByLabel('Add a saved DJ').selectOption({ label: 'Kestrel' });
-		await page.getByRole('button', { name: 'Add', exact: true }).click();
-		await page.getByRole('button', { name: 'Save show' }).click();
+		await page
+			.locator('ol > li')
+			.filter({ has: page.getByRole('link', { name: 'Neon', exact: true }) })
+			.getByLabel('Lineup')
+			.check();
+		await page.getByRole('button', { name: 'Save show to planner' }).click();
 		await expect(page.getByRole('heading', { name: 'Rooftop Rave' })).toBeVisible();
 		await expectAccessible(page);
-		await page.getByRole('link', { name: 'Inquire with Kestrel' }).click();
+		await page.getByRole('link', { name: 'Inquire with Neon', exact: true }).click();
 		await expect(page.locator('#title')).toHaveValue('Rooftop Rave');
 		await expect(page.locator('#date')).toHaveValue('2026-12-19');
 		await expect(page.getByText('in your planner')).toBeVisible();
@@ -1027,12 +1027,6 @@ test.describe('keeps what people entered', () => {
 		await page.goto(inquiry);
 		await hydrated(page);
 		await expect(page.locator('#message')).toHaveValue('');
-
-		// Each browser runs against the same network, so Kestrel comes off the saved list again.
-		await page.goto('/@kestrel.test');
-		await hydrated(page);
-		await page.getByRole('button', { name: 'Saved' }).click();
-		await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
 	});
 
 	test('a failed save from the matcher keeps the search and the lineup picks', async ({ page, expectRefusals }) => {

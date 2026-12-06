@@ -2,7 +2,7 @@
  * Boots a local, spaces-enabled AT Protocol network for development:
  * a PLC directory and an alpha PDS (from @atproto/dev-env), plus the
  * Local Network root account (also the lexicon authority), staff and demo
- * accounts, published lexicons, and demo projects, then a HappyView in Docker
+ * accounts, published lexicons, and demo DJs, then a HappyView in Docker
  * (scripts/lib/happyview.ts) to index them. Writes `.env.local`, including
  * HAPPYVIEW_URL and HAPPYVIEW_API_KEY.
  *
@@ -11,11 +11,10 @@
  */
 import { spawn } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { asDid, AtpAgent } from '@atproto/api';
 import { TID } from '@atproto/common-web';
-import { mockNetworkUtilities, TestPds, TestPlc } from '@atproto/dev-env';
 import { capabilitiesFor, isWriter } from '../src/lib/capabilities.ts';
+import { mockNetworkUtilities, TestPds, TestPlc } from '@atproto/dev-env';
 import { USERINPUT } from '../src/lib/bug-report.ts';
 import { LEXICON_DOCS, publishLexicons, validateRecord } from '../src/lib/server/atproto/lexicons.ts';
 import { AgentRepoClient, memberSpacePolicy } from '../src/lib/server/atproto/repo-client.ts';
@@ -23,11 +22,9 @@ import { BSKY_PROFILE, CALENDAR_EVENT, COLLECTION, EPK_CONTENT_KEY, SPACE_TYPE }
 import { sampleReport } from '../src/lib/mix/sample.ts';
 import { HappyViewClient } from '../src/lib/server/happyview/client.ts';
 import { performerUri } from '../src/lib/server/performer-uri.ts';
-import { slugify } from '../src/lib/server/services/projects.ts';
 import { eventRecord, showRecord } from '../src/lib/server/services/shows.ts';
 import { checkDocker, startHappyView } from './lib/happyview.ts';
 import {
-	DEMO_CLAIMS,
 	DEMO_DJ_PROFILE,
 	DEMO_DJ_PROFILES,
 	DEMO_PROFILE,
@@ -37,10 +34,8 @@ import {
 	DEMO_EPKS,
 	DEMO_FOLLOWS,
 	DEMO_LISTED_DJ,
-	DEMO_MANAGERS,
-	DEMO_PROJECTS,
-	DEMO_SHOWS,
-	managersOf
+	DEMO_PEOPLE,
+	DEMO_SHOWS
 } from './seed-data.ts';
 
 const PLC_PORT = Number(process.env.DEV_PLC_PORT ?? 2582);
@@ -61,12 +56,8 @@ const APP_PORT = Number(process.env.PORT ?? 5173);
 
 const ROOT = { handle: 'localnetwork.test', email: 'root@localnetwork.test', password: 'root-pass' };
 
-/** The names of the demo projects someone claimed. */
-function managed(handle: string) {
-	return DEMO_CLAIMS.flatMap((claim) => (claim.handle === handle ? [DEMO_PROJECTS[claim.project].name] : [])).join(
-		' and '
-	);
-}
+/** What every demo DJ and demo person is: seed-data.test.ts holds each of them to a profile. */
+const DJ_NOTE = 'DJ with a profile in Find DJs';
 
 const ACCOUNTS = [
 	{ handle: 'ada.test', password: 'ada-pass', displayName: 'Ada', note: 'admin (ADMIN_DIDS)' },
@@ -80,26 +71,26 @@ const ACCOUNTS = [
 		handle: 'neon.test',
 		password: 'neon-pass',
 		displayName: 'Neon',
-		note: 'DJ with a profile, listed in Find DJs; manages Neon Tide and Saffron Social, has three sets'
+		note: 'DJ with a profile in Find DJs who takes inquiries; has three sets, three shows and three press kits'
 	},
 	{
 		handle: 'pat.test',
 		password: 'pat-pass',
 		displayName: 'Pat',
-		note: "promoter with a profile; follows both of neon's projects"
+		note: 'promoter with a profile; follows neon.test'
 	},
 	...DEMO_DJS.map((dj) => ({
 		handle: dj.handle,
 		password: dj.password,
-		displayName: managed(dj.handle),
-		note: `DJ; manages ${managed(dj.handle)}, has ${dj.sets.length} sets`
+		displayName: DEMO_DJ_PROFILES.find(({ handle }) => handle === dj.handle)!.profile.basics.name,
+		note: `${DJ_NOTE}; has ${dj.sets.length} sets`
 	})),
-	...DEMO_MANAGERS.map((manager) => ({ ...manager, note: `manages ${managed(manager.handle)}` })),
+	...DEMO_PEOPLE.map((person) => ({ ...person, note: DJ_NOTE })),
 	{
 		handle: DEMO_LISTED_DJ.handle,
 		password: DEMO_LISTED_DJ.password,
 		displayName: DEMO_LISTED_DJ.displayName,
-		note: 'DJ listed in Find DJs under their own name, with no project; takes inquiries and has three shows'
+		note: 'DJ listed in Find DJs; takes inquiries'
 	}
 ];
 
@@ -200,14 +191,7 @@ async function main() {
 		rkey: 'self',
 		record: DEMO_DJ_PROFILE
 	});
-	// And their profile on the site, at /@neon.test.
 	const profiled = new Date().toISOString();
-	await neon.com.atproto.repo.putRecord({
-		repo: dids['neon.test'],
-		collection: COLLECTION.profile,
-		rkey: 'self',
-		record: validateRecord(COLLECTION.profile, { ...DEMO_PROFILE, createdAt: profiled, updatedAt: profiled })
-	});
 
 	// pat.test's profile, a promoter's, so they can send inquiries and plan.
 	const pat = new AtpAgent({ service: pds.url });
@@ -219,8 +203,7 @@ async function main() {
 		record: validateRecord(COLLECTION.profile, { ...DEMO_PROMOTER_PROFILE, createdAt: profiled, updatedAt: profiled })
 	});
 
-	// kestrel.test's profile, and the root's listings of them, neon.test and the other demo DJs in Find DJs, as staff
-	// would list them.
+	// kestrel.test's profile, and the root's listing of them in Find DJs, as staff would list them.
 	const kestrel = new AtpAgent({ service: pds.url });
 	await kestrel.login({ identifier: DEMO_LISTED_DJ.handle, password: DEMO_LISTED_DJ.password });
 	await kestrel.com.atproto.repo.putRecord({
@@ -240,7 +223,6 @@ async function main() {
 		});
 
 	await list(DEMO_LISTED_DJ.handle);
-	await list('neon.test');
 
 	// The other DJs' profiles, each listed too.
 	for (const { handle, profile } of DEMO_DJ_PROFILES) {
@@ -258,9 +240,7 @@ async function main() {
 		await list(handle);
 	}
 
-	log(`Seeded ${DEMO_DJ_PROFILES.length + 2} DJ profiles, each listed in Find DJs`);
-
-	// HappyView isn't running yet, so it reads these sets through backfillSeeds below, and again when the app first
+	// HappyView isn't running yet, so it reads these sets through backfill below, and again when the app first
 	// syncs its scripts, as it would for older ones.
 	const djs: { handle: string; agent: AtpAgent; sets: { title?: string }[] }[] = [
 		{ handle: 'neon.test', agent: neon, sets: DEMO_DJ_SETS }
@@ -272,7 +252,7 @@ async function main() {
 		djs.push({ handle: dj.handle, agent, sets: dj.sets });
 	}
 
-	/** neon.test's sets by title, for Neon Tide's first mix to link the one it records. */
+	/** neon.test's sets by title, for their first mix to link the one it records. */
 	const neonSets = new Map<string, { uri: string; cid: string }>();
 
 	for (const dj of djs) {
@@ -289,12 +269,13 @@ async function main() {
 
 	log(`Seeded neon.test's profile, dj.profile and ${djs.reduce((sum, dj) => sum + dj.sets.length, 0)} dj.set records`);
 
-	// A tracklist on Neon Tide's first mix, so its mix page has something to show: the sample report,
-	// stored in the root's repo the way an approved request leaves it. The mix also links neon.test's set of the
-	// same name, so the mix and the set's page link each other.
-	const { data: report } = await rootAgent.com.atproto.repo.uploadBlob(
+	// A tracklist on neon.test's first mix: the sample report, in their own repo. The mix also links their set of the
+	// same name, so the mix and the set's page link each other. Then their profile on the site, at /@neon.test, listed.
+	const { data: report } = await neon.com.atproto.repo.uploadBlob(
 		new TextEncoder().encode(JSON.stringify(sampleReport)),
-		{ encoding: 'application/json' }
+		{
+			encoding: 'application/json'
+		}
 	);
 
 	const tracklist = {
@@ -304,42 +285,28 @@ async function main() {
 		size: report.blob.size
 	};
 
+	const neonMixes = DEMO_PROFILE.performer?.mixes?.map((mix, i) =>
+		i === 0 ? { ...mix, tracklist, set: neonSets.get(mix.title) } : mix
+	);
+
+	await neon.com.atproto.repo.putRecord({
+		repo: dids['neon.test'],
+		collection: COLLECTION.profile,
+		rkey: 'self',
+		record: validateRecord(COLLECTION.profile, {
+			...DEMO_PROFILE,
+			performer: JSON.parse(JSON.stringify({ ...DEMO_PROFILE.performer, mixes: neonMixes })),
+			createdAt: profiled,
+			updatedAt: profiled
+		})
+	});
+	await list('neon.test');
+	log(`Seeded ${DEMO_DJ_PROFILES.length + 2} DJ profiles, each listed in Find DJs`);
+
 	const rootClient = new AgentRepoClient(root.did, rootAgent);
-	const now = new Date().toISOString();
-	const projectUris: string[] = [];
-
-	for (const [index, profile] of DEMO_PROJECTS.entries()) {
-		const managers = managersOf(index).map((handle) => dids[handle]);
-
-		const mixes =
-			index === 0
-				? profile.mixes?.map((mix, i) => (i === 0 ? { ...mix, tracklist, set: neonSets.get(mix.title) } : mix))
-				: profile.mixes;
-
-		const record = validateRecord(COLLECTION.project, {
-			slug: slugify(profile.name),
-			profile: JSON.parse(JSON.stringify({ ...profile, mixes })),
-			managers,
-			status: 'active',
-			revision: 1,
-			createdBy: managers[0],
-			createdAt: now,
-			updatedAt: now
-		});
-
-		const { data: written } = await rootAgent.com.atproto.repo.putRecord({
-			repo: root.did,
-			collection: COLLECTION.project,
-			rkey: TID.nextStr(),
-			record
-		});
-
-		projectUris.push(written.uri);
-	}
-
-	log(`Seeded ${DEMO_PROJECTS.length} demo projects`);
-
+	const neonClient = new AgentRepoClient(dids['neon.test'], neon);
 	const neonUri = performerUri(root.did, { kind: 'dj', did: dids['neon.test'] });
+	const now = new Date().toISOString();
 
 	// neon.test's own space, which the site starts with their first press kit draft: people ask to see their press kits
 	// through it. Written as the site writes one: the space under the root, its listing status, their person record and
@@ -418,7 +385,7 @@ async function main() {
 				title: epk.title,
 				headline: epk.headline,
 				bio: epk.bio,
-				mixes: epk.publicMixes.map((index) => DEMO_PROJECTS[0].mixes![index]),
+				mixes: epk.publicMixes.map((index) => DEMO_PROFILE.performer!.mixes![index]),
 				access: epk.access,
 				createdAt: now,
 				updatedAt: now
@@ -428,10 +395,7 @@ async function main() {
 
 	log(`Seeded ${DEMO_EPKS.length} press kits for neon.test`);
 
-	// kestrel.test's shows, written the way the announce form writes them: the calendar event, then the show copying it.
-	const kestrelClient = new AgentRepoClient(dids[DEMO_LISTED_DJ.handle], kestrel);
-	const kestrelUri = performerUri(root.did, { kind: 'dj', did: dids[DEMO_LISTED_DJ.handle] });
-
+	// neon.test's shows, written the way the announce form writes them: the calendar event, then the show copying it.
 	for (const { days, show } of DEMO_SHOWS) {
 		const input = {
 			...show,
@@ -441,16 +405,12 @@ async function main() {
 
 		const rkey = TID.nextStr();
 		const event = validateRecord(CALENDAR_EVENT, eventRecord(input));
-		const ref = await kestrelClient.putRecord({ collection: CALENDAR_EVENT, rkey, record: event });
-		const record = JSON.parse(JSON.stringify(showRecord(kestrelUri, ref, input, event)));
-		await kestrelClient.putRecord({
-			collection: COLLECTION.show,
-			rkey,
-			record: validateRecord(COLLECTION.show, record)
-		});
+		const ref = await neonClient.putRecord({ collection: CALENDAR_EVENT, rkey, record: event });
+		const record = JSON.parse(JSON.stringify(showRecord(neonUri, ref, input, event)));
+		await neonClient.putRecord({ collection: COLLECTION.show, rkey, record: validateRecord(COLLECTION.show, record) });
 	}
 
-	for (const { handle, project } of DEMO_FOLLOWS) {
+	for (const { handle, dj } of DEMO_FOLLOWS) {
 		const agent = new AtpAgent({ service: pds.url });
 		await agent.login({
 			identifier: handle,
@@ -459,7 +419,10 @@ async function main() {
 		await agent.com.atproto.repo.createRecord({
 			repo: dids[handle],
 			collection: COLLECTION.follow,
-			record: validateRecord(COLLECTION.follow, { subject: projectUris[project], createdAt: now })
+			record: validateRecord(COLLECTION.follow, {
+				subject: performerUri(root.did, { kind: 'dj', did: dids[dj] }),
+				createdAt: now
+			})
 		});
 	}
 
@@ -473,19 +436,28 @@ async function main() {
 	});
 
 	log(`HappyView      ${happyView.url}`);
-	void backfillSeeds(new HappyViewClient(happyView), projectUris, [
+	const directory = new HappyViewClient(happyView);
+
+	// What HappyView keeps, read before the app starts: the app keeps the root's press kits for a minute, so one it read
+	// before this finished would leave them off its pages that long.
+	await backfill(directory, [
 		{ collection: COLLECTION.djProfile, did: dids['neon.test'] },
-		{ collection: COLLECTION.profile, did: dids['neon.test'] },
-		{ collection: COLLECTION.profile, did: dids[DEMO_LISTED_DJ.handle] },
-		...DEMO_DJ_PROFILES.map(({ handle }) => ({ collection: COLLECTION.profile, did: dids[handle] })),
-		{ collection: COLLECTION.profile, did: dids['pat.test'] },
+		...['neon.test', DEMO_LISTED_DJ.handle, 'pat.test', ...DEMO_DJ_PROFILES.map(({ handle }) => handle)].map(
+			(handle) => ({
+				collection: COLLECTION.profile,
+				did: dids[handle]
+			})
+		),
 		{ collection: COLLECTION.listingProfile, did: root.did },
 		...djs.map(({ handle }) => ({ collection: COLLECTION.djSet, did: dids[handle] })),
 		{ collection: COLLECTION.epk, did: root.did },
-		{ collection: COLLECTION.show, did: dids[DEMO_LISTED_DJ.handle] },
-		{ collection: CALENDAR_EVENT, did: dids[DEMO_LISTED_DJ.handle] },
+		{ collection: COLLECTION.show, did: dids['neon.test'] },
+		{ collection: CALENDAR_EVENT, did: dids['neon.test'] },
+		// The root's calendar events are the public copies of listed party events.
+		{ collection: CALENDAR_EVENT, did: root.did },
 		...DEMO_FOLLOWS.map(({ handle }) => ({ collection: COLLECTION.follow, did: dids[handle] }))
 	]);
+	log('HappyView has the demo DJ records, press kits, shows, calendar events and follows');
 
 	// No NODE_ENV: Vite applies it from .env files, so `pnpm build` would ship
 	// Svelte's dev runtime. `vite dev` defaults to development on its own.
@@ -565,25 +537,16 @@ async function main() {
 	process.on('SIGTERM', () => void shutdown());
 }
 
+type SeededRepo = { collection: string; did: string };
+
 /**
- * HappyView hears of the seeded DJ records, press kits, shows, calendar events and follows only through a backfill,
- * and keeps them only once it has the projects they name or their authors manage, which it reads when the app boots
- * (maybe later, with `pnpm dev:app`). So this waits for that in the background, then has HappyView read them, a job per
- * collection, DJ records first since project pages show them.
+ * HappyView hears of the seeded records only through a backfill: this has it read `repos`, a job per collection, in
+ * order. Profiles and listings come first, since the other records' scripts check them.
  */
-async function backfillSeeds(
-	client: HappyViewClient,
-	projects: string[],
-	repos: { collection: string; did: string }[]
-) {
-	const ready = async () => (await client.query('getProjects', { uris: projects })).projects.length === projects.length;
-
-	while (!(await ready().catch(() => false))) await sleep(1_000);
-
+async function backfill(client: HappyViewClient, repos: SeededRepo[]) {
 	for (const [collection, seeded] of Map.groupBy(repos, (repo) => repo.collection))
 		for (const job of await client.backfill(collection, [...new Set(seeded.map((repo) => repo.did))]))
 			await client.awaitBackfill(job, 30_000);
-	log('HappyView has the demo DJ records, press kits, shows, calendar events and follows');
 }
 
 main().catch((error) => {

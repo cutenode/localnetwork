@@ -9,7 +9,6 @@
   - changed-files:
       - any-glob-to-any-file:
           - "apps/web/src/routes/mixes/**"
-          - "apps/web/src/routes/projects/*/mixes/**"
           - "apps/web/src/lib/mix/**"
           - "apps/web/src/lib/components/mix/**"
           - "apps/web/src/lib/components/MixList.svelte"

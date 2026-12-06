@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { XRPCError } from '@atproto/api';
 import { COLLECTION } from '#lib/nsid.ts';
-import { rootSpaces } from '../atproto/spaces';
+import { rootSpaces, writtenAs } from '../atproto/spaces';
 import { type Db, openDatabase } from '../db';
 import { silentLogger } from '../logger';
 import { FakeNetwork } from '../testing/fakes';
@@ -202,6 +203,18 @@ describe('AuditLog', () => {
 		expect(await log.verifyChain()).toEqual({ ok: true, checked: 1 });
 	});
 
+	it("finds a space's entries from before its URI moved, by the space or by a search for it", async () => {
+		const [now, alpha] = writtenAs(space);
+		await log.record({ actor: ALICE, action: 'flag.update', summary: 'before', subject: alpha });
+		await log.record({ actor: ALICE, action: 'flag.update', summary: 'after', subject: now });
+
+		const summaries = async (filter: { subject: string } | { query: string }) =>
+			new Set((await log.list(filter)).map((entry) => entry.summary));
+
+		expect(await summaries({ subject: now })).toEqual(new Set(['before', 'after']));
+		expect(await summaries({ query: now })).toEqual(new Set(['before', 'after']));
+	});
+
 	it('filters by an action, or by its group without taking in a group that starts the same', async () => {
 		await log.record({ actor: ALICE, action: 'flag.update', summary: 'on' });
 		await log.record({ actor: ALICE, action: 'flagGroup.create', summary: 'group' });
@@ -231,6 +244,235 @@ describe('AuditLog', () => {
 		expect((await log.list({ outcome: 'denied' })).length).toBe(1);
 		expect((await log.list({ subject: 'at://p' })).length).toBe(1);
 		expect((await log.list({ before: 2 })).length).toBe(1);
+	});
+
+	it('keeps appending after an entry fails to append', async () => {
+		const failing = new AuditLog({
+			db,
+			logger: silentLogger,
+			auditSpace: () => space,
+			rootDid: () => ROOT,
+			rootClient: async () => net.client(ROOT),
+			userClient: async () => null,
+			spacesCapable: async (did) => {
+				if (did === BOB) throw new Error('scopes unreadable');
+
+				return true;
+			},
+			maxAttempts: 3
+		});
+
+		await expect(failing.record({ actor: BOB, action: 'auth.login', summary: 'lost' })).rejects.toThrow(
+			'scopes unreadable'
+		);
+		const kept = await failing.record({ actor: ROOT, action: 'system.space', summary: 'kept' });
+		await failing.idle();
+
+		expect(kept.seq).toBe(1);
+		expect(await failing.verifyChain()).toEqual({ ok: true, checked: 1 });
+	});
+
+	it('waits for deliveries it started to finish', async () => {
+		const entry = await log.record({ actor: ALICE, action: 'auth.login', summary: 'in' });
+		await log.idle();
+
+		expect((await log.get(entry.id))?.rootStatus).toBe('written');
+	});
+
+	it('copies an entry role, reason and details to atproto', async () => {
+		const entry = await log.record(
+			{
+				actor: ROOT,
+				actorRole: 'admin',
+				action: 'record.delete',
+				summary: 'Removed',
+				reason: 'spam',
+				details: { count: 2 }
+			},
+			{ awaitDelivery: true }
+		);
+
+		const copy = await net
+			.client(ROOT)
+			.getSpaceRecord({ space, repo: ROOT, collection: COLLECTION.auditEntry, rkey: entry.id });
+
+		expect(copy?.value).toMatchObject({ actorRole: 'admin', reason: 'spam', details: { count: 2 } });
+	});
+
+	it('does nothing when asked to deliver an entry it does not have', async () => {
+		await expect(log.deliver('missing')).resolves.toBeUndefined();
+		expect(await log.list()).toEqual([]);
+	});
+
+	it('delivers an entry once when asked twice at the same time', async () => {
+		const entry = await log.record({ actor: ROOT, action: 'system.space', summary: 'once' }, { awaitDelivery: true });
+		await db.updateTable('auditEntry').set({ rootStatus: 'pending' }).where('id', '=', entry.id).execute();
+		net.failWrites(ROOT, 1);
+
+		await Promise.all([log.deliver(entry.id), log.deliver(entry.id)]);
+
+		expect(await log.get(entry.id)).toMatchObject({ rootStatus: 'pending', rootAttempts: 1 });
+	});
+
+	it('gives up on the root copy after max attempts', async () => {
+		net.failWrites(ROOT, 3);
+		const entry = await log.record({ actor: ROOT, action: 'system.space', summary: 'down' }, { awaitDelivery: true });
+
+		for (let i = 0; i < 2; i++) await log.deliver(entry.id);
+
+		expect(await log.get(entry.id)).toMatchObject({ rootStatus: 'failed', rootAttempts: 3, nextAttemptAt: null });
+	});
+
+	it('keeps the error text of a failure that is not an Error, clipped to 500 characters', async () => {
+		const throwing = (thrown: string | Error) =>
+			new AuditLog({
+				db,
+				logger: silentLogger,
+				auditSpace: () => space,
+				rootDid: () => ROOT,
+				rootClient: async () => {
+					throw thrown;
+				},
+				userClient: async () => null,
+				spacesCapable: async () => true,
+				maxAttempts: 3
+			});
+
+		const plain = await throwing('PDS unreachable').record(
+			{ actor: ROOT, action: 'system.space', summary: 'a' },
+			{ awaitDelivery: true }
+		);
+
+		const long = await throwing(new Error('x'.repeat(600))).record(
+			{ actor: ROOT, action: 'system.space', summary: 'b' },
+			{ awaitDelivery: true }
+		);
+
+		expect((await log.get(plain.id))?.rootError).toBe('PDS unreachable');
+		expect((await log.get(long.id))?.rootError).toBe(`${'x'.repeat(499)}…`);
+	});
+
+	it('fails a copy the PDS says exists but cannot find', async () => {
+		net.failWrites(ROOT, 1, new XRPCError(400, 'RecordAlreadyExists', 'already there'));
+		const entry = await log.record({ actor: ROOT, action: 'system.space', summary: 'ghost' }, { awaitDelivery: true });
+
+		expect(await log.get(entry.id)).toMatchObject({ rootStatus: 'pending', rootError: 'already there' });
+	});
+
+	it('never downgrades a copy that sync verified while it was being written', async () => {
+		const verifying = new AuditLog({
+			db,
+			logger: silentLogger,
+			auditSpace: () => space,
+			rootDid: () => ROOT,
+			rootClient: async () => {
+				await db.updateTable('auditEntry').set({ rootStatus: 'verified' }).execute();
+
+				return net.client(ROOT);
+			},
+			userClient: async (did) => {
+				await db.updateTable('auditEntry').set({ actorStatus: 'verified' }).execute();
+
+				return net.client(did);
+			},
+			spacesCapable: async () => true,
+			maxAttempts: 3
+		});
+
+		const entry = await verifying.record(
+			{ actor: ALICE, action: 'auth.login', summary: 'raced' },
+			{ awaitDelivery: true }
+		);
+
+		expect(await log.get(entry.id)).toMatchObject({ rootStatus: 'verified', actorStatus: 'verified' });
+	});
+
+	it('counts nothing in an empty log', async () => {
+		expect(await log.stats()).toEqual({ total: 0, pending: 0, failed: 0, unsupported: 0 });
+	});
+
+	it('detects an entry whose link to the one before was changed', async () => {
+		for (let i = 0; i < 2; i++) await log.record({ actor: ROOT, action: 'system.space', summary: `l${i}` });
+		await db
+			.updateTable('auditEntry')
+			.set({ prevHash: 'f'.repeat(64) })
+			.where('seq', '=', 2)
+			.execute();
+
+		expect(await log.verifyChain()).toMatchObject({ ok: false, brokenAt: 2, problem: 'broken link' });
+	});
+
+	describe('copies found by sync', () => {
+		const copyOf = async (repo: string, rkey: string) =>
+			(await net.client(ROOT).getSpaceRecord({ space, repo, collection: COLLECTION.auditEntry, rkey }))!;
+
+		it('ignores a copy of an entry from someone other than the root or the actor', async () => {
+			const entry = await log.record({ actor: ALICE, action: 'auth.login', summary: 'in' }, { awaitDelivery: true });
+			const copy = await copyOf(ALICE, entry.id);
+
+			await log.onSyncedCopy({ uri: 'at://bob', repoDid: BOB, rkey: entry.id, cid: copy.cid, value: copy.value });
+
+			expect(await log.get(entry.id)).toMatchObject({ rootStatus: 'written', actorStatus: 'written' });
+		});
+
+		it('flags a root or actor copy edited after the fact', async () => {
+			const entry = await log.record({ actor: ALICE, action: 'auth.login', summary: 'in' }, { awaitDelivery: true });
+
+			for (const repo of [ROOT, ALICE]) {
+				const copy = await copyOf(repo, entry.id);
+				const value = { ...copy.value, summary: 'edited' };
+				await log.onSyncedCopy({ uri: copy.uri, repoDid: repo, rkey: entry.id, cid: copy.cid, value });
+			}
+
+			expect(await log.get(entry.id)).toMatchObject({
+				rootStatus: 'failed',
+				rootError: 'Root copy in the repo does not match this entry',
+				actorStatus: 'failed',
+				actorError: "Actor's copy in their repo does not match this entry"
+			});
+		});
+
+		it('leaves a verified copy as it was when sync sees it again', async () => {
+			const entry = await log.record({ actor: ROOT, action: 'system.space', summary: 'x' }, { awaitDelivery: true });
+			const copy = await copyOf(ROOT, entry.id);
+			const synced = { uri: copy.uri, repoDid: ROOT, rkey: entry.id, cid: copy.cid, value: copy.value };
+			await log.onSyncedCopy(synced);
+			await log.onSyncedCopy({ ...synced, uri: 'at://elsewhere' });
+
+			expect(await log.get(entry.id)).toMatchObject({ rootStatus: 'verified', rootUri: copy.uri });
+		});
+
+		it('skips a root copy with no chain when rebuilding', async () => {
+			await log.onSyncedCopy({ uri: 'at://r', repoDid: ROOT, rkey: 'lost', cid: 'c', value: { actor: ALICE } });
+
+			expect(await log.get('lost')).toBeUndefined();
+		});
+
+		it('rebuilds an entry from a root copy that only has its chain', async () => {
+			const chain = { seq: 1, prev: '', hash: 'h' };
+			await log.onSyncedCopy({ uri: 'at://r', repoDid: ROOT, rkey: 'bare', cid: 'c', value: { chain } });
+
+			expect(await log.get('bare')).toMatchObject({
+				actorDid: '',
+				action: '',
+				summary: '',
+				changes: null,
+				details: null,
+				outcome: 'success',
+				via: 'web',
+				actorStatus: 'pending',
+				rootStatus: 'verified'
+			});
+			expect((await log.get('bare'))?.createdAt).toMatch(/^\d{4}-/);
+		});
+
+		it('rebuilds the root own entry as needing no actor copy', async () => {
+			const chain = { seq: 1, prev: '', hash: 'h' };
+			const value = { chain, actor: ROOT, details: { n: 1 } };
+			await log.onSyncedCopy({ uri: 'at://r', repoDid: ROOT, rkey: 'own', cid: 'c', value });
+
+			expect(await log.get('own')).toMatchObject({ actorStatus: 'self', details: '{"n":1}' });
+		});
 	});
 });
 

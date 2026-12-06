@@ -513,7 +513,8 @@ export class EventService {
 	 */
 	async reconcileCalendarCopies(venue?: string): Promise<number> {
 		const root = await this.core.root();
-		// The root's own repo: each copy is checked against what the root wrote, which a directory that's behind can't say.
+		// The root's own repo: a copy the directory lacks would stay public once the event isn't listed. It could be the
+		// directory's once a re-read that says it finished has read the account (LOC-1129).
 		// ast-grep-ignore: no-direct-pds-read
 		const stored = new Map((await root.listRecords(CALENDAR_EVENT)).map(({ uri, cid }) => [uri, cid]));
 		let query = this.core.db.selectFrom('event').selectAll().where('publishedAt', 'is not', null);
@@ -683,8 +684,7 @@ export class EventService {
 	}
 
 	/**
-	 * Whether `uri` names a DJ's profile, an unclaimed DJ the root keeps, or an act that's on the site. Projects don't go
-	 * on lineups.
+	 * Whether `uri` names a DJ's profile, an unclaimed DJ the root keeps, or an act that's on the site.
 	 */
 	private async isPerformer(uri: string): Promise<boolean> {
 		const ref = parsePerformerUri(this.core.rootDid, uri);

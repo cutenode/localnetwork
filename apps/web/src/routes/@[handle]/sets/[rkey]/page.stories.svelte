@@ -33,14 +33,13 @@
 		mixes: Promise.resolve([])
 	};
 
-	/** A studio mix on Neon Tide's page, with its tracklist report, and the event it premiered at. */
+	/** A studio mix on Neon Tide's page, and the event it premiered at. */
 	const mix = {
 		...club,
 		set: { ...set(2), event: `at://${DID}/community.lexicon.calendar.event/3kevent` },
 		event: Promise.resolve('Tidal Hours launch'),
 		mixes: Promise.resolve([
-			{ title: 'Tidal Hours 004', url: 'https://soundcloud.com/example-neon-tide/tidal-hours-004', project: { slug: 'neon-tide', name: 'Neon Tide' }, report: 1 },
-			{ title: 'Tidal Hours 004 (radio edit)', url: 'https://soundcloud.com/example-neon-tide/tidal-hours-004-radio', project: { slug: 'saffron-social', name: 'Saffron Social' }, report: null }
+			{ title: 'Tidal Hours 004', url: 'https://soundcloud.com/example-neon-tide/tidal-hours-004', performer: { name: 'Neon Tide', href: '/@neon.test' } }
 		])
 	};
 
@@ -80,7 +79,7 @@
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		await expect(await canvas.findByText(/Part of Tidal Hours launch$/)).toBeVisible();
-		await expect(await canvas.findByRole('link', { name: 'Tidal Hours 004' })).toHaveAttribute('href', '/projects/neon-tide/mixes/1');
+		await expect(await canvas.findByRole('link', { name: 'Neon Tide' })).toHaveAttribute('href', '/@neon.test');
 		await expect(canvas.getByRole('button', { name: 'Play Tidal Hours 004' })).toBeVisible();
 	}}
 >

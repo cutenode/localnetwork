@@ -1,6 +1,6 @@
 /**
  * A small genre taxonomy used for autocomplete and, through the HappyView
- * bundle, for scoring how well a project's sound fits a show. Projects may
+ * bundle, for scoring how well a performer's sound fits a show. Performers may
  * also use free-form tags; those only match exactly.
  */
 export type GenreFamily = {

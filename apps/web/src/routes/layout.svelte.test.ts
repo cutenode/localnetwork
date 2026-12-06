@@ -19,9 +19,9 @@ const viewer: Viewer = {
 
 const children = createRawSnippet(() => ({ render: () => '<div></div>' }));
 
-const mine = draftKey(viewer, 'project:new')!;
+const mine = draftKey(viewer, 'profile')!;
 
-const theirs = draftKey({ did: 'did:plc:neon' }, 'project:new')!;
+const theirs = draftKey({ did: 'did:plc:neon' }, 'profile')!;
 
 const signedOut = () => document.cookie.includes(`${SIGNED_OUT_COOKIE}=`);
 

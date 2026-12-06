@@ -59,7 +59,7 @@ describe('OAuth scopes', () => {
 
 	/** Where requests to see a press kit went before, and where they go now. */
 	const KIT_REQUESTS = `space:computer.localnetwork.space.epk?authority=${root}&collection=computer.localnetwork.epk.request&action=read_self&action=create&action=delete`;
-	const PROJECT_REQUESTS = KIT_REQUESTS.replace('space.epk?', 'space.epkRequests?');
+	const PERFORMER_REQUESTS = KIT_REQUESTS.replace('space.epk?', 'space.epkRequests?');
 
 	/**
 	 * What accounts hold from before the profiles permissions: the grant `full` got from the permission set and scopes as
@@ -120,15 +120,15 @@ describe('OAuth scopes', () => {
 		).toBe(false);
 	});
 
-	it("lets anyone ask for access in a project's request space, and write no press kit of their own", () => {
+	it("lets anyone ask for access in a performer's request space, and write no press kit of their own", () => {
 		const permissions = new ScopePermissions(granted);
 		const own = { spaceType: SPACE_TYPE.epk, authority: user, skey: '3mabc' } as const;
 		const theirs = { ...own, authority: root } as const;
-		const requests = { spaceType: SPACE_TYPE.epkRequests, authority: root, skey: '3mproj' } as const;
+		const requests = { spaceType: SPACE_TYPE.epkRequests, authority: root, skey: '3mdj' } as const;
 
 		// Press kits are the root's, so nothing writes one in the user's repo or a press kit space of their own.
 		expect(permissions.allowsRepo({ collection: COLLECTION.epk, action: 'create' })).toBe(false);
-		expect(permissions.allowsRepo({ collection: COLLECTION.project, action: 'create' })).toBe(false);
+		expect(permissions.allowsRepo({ collection: COLLECTION.listing, action: 'create' })).toBe(false);
 		expect(permissions.allowsSpace(own, { manage: 'create' })).toBe(false);
 		expect(permissions.allowsSpace(own, { action: 'create', collection: COLLECTION.epkGrant })).toBe(false);
 		expect(permissions.allowsSpace(requests, { action: 'create', collection: COLLECTION.epkRequest })).toBe(true);
@@ -221,7 +221,7 @@ describe('OAuth scopes', () => {
 			{ spaceType: SPACE_TYPE.moderation, skey: 'main', collection: COLLECTION.request },
 			{ spaceType: SPACE_TYPE.booking, skey: '3mxq3whd6gi2d', collection: COLLECTION.bookingInquiry },
 			{ spaceType: SPACE_TYPE.backstage, skey: '3mabc', collection: COLLECTION.epkDraft },
-			{ spaceType: SPACE_TYPE.epkRequests, skey: '3mproj', collection: COLLECTION.epkRequest }
+			{ spaceType: SPACE_TYPE.epkRequests, skey: '3mdj', collection: COLLECTION.epkRequest }
 		] as const;
 
 		for (const { collection, ...space } of writes) {
@@ -244,8 +244,8 @@ describe('OAuth scopes', () => {
 	});
 
 	it('counts a grant from before profiles as one with spaces, so nobody is signed out at deploy', () => {
-		// Requests have moved to a project's own request space since, so the grant held then asks to write them there.
-		const held = beforeProfiles.flatMap((scope) => (scope === KIT_REQUESTS ? [PROJECT_REQUESTS] : [scope]));
+		// Requests have moved to a performer's own request space since, so the grant held then asks to write them there.
+		const held = beforeProfiles.flatMap((scope) => (scope === KIT_REQUESTS ? [PERFORMER_REQUESTS] : [scope]));
 
 		const before = held.join(' ');
 
@@ -256,7 +256,7 @@ describe('OAuth scopes', () => {
 		expect(grantsAll(before, full, user, root)).toBe(false);
 		expect(grantsPublicRecords(before, user, root)).toBe(false);
 
-		// Every space write it had is still needed, drafts in a project's backstage included, but the press kit writes in
+		// Every space write it had is still needed, drafts in a performer's backstage included, but the press kit writes in
 		// the user's own repo and press kit space, which nothing makes now.
 		const publicRecords = (scope: string) => /localnetwork\.(show|follow)|calendar\.(event|rsvp)/.test(scope);
 
@@ -271,9 +271,9 @@ describe('OAuth scopes', () => {
 
 	it('signs in again an account whose grant asks to write requests into a press kit space, where everyone let in reads them', () => {
 		// The app signs a spaces-capable account out when this is false for its stored grant, and the new one gets the
-		// project's request space instead.
+		// performer's request space instead.
 		expect(grantsSpaces(beforeProfiles.join(' '), user, root)).toBe(false);
-		expect(granted).toContain(PROJECT_REQUESTS);
+		expect(granted).toContain(PERFORMER_REQUESTS);
 		expect(granted).not.toContain(KIT_REQUESTS);
 	});
 

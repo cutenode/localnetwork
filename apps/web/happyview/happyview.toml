@@ -107,9 +107,6 @@ indexed = false
 [lexicons."computer.localnetwork.planner.show"]
 indexed = false
 
-[lexicons."computer.localnetwork.project.details"]
-indexed = false
-
 [lexicons."computer.localnetwork.staff.flag"]
 indexed = false
 

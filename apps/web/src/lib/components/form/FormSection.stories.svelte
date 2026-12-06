@@ -18,9 +18,9 @@
 {/snippet}
 
 <Story name="With fields" asChild>
-	<FormSection title="Private booking details" description="Only this project's managers and Local Network staff see these.">{@render fields()}</FormSection>
+	<FormSection title="Private booking details" description="Only the people who answer your bookings and Local Network staff see these.">{@render fields()}</FormSection>
 </Story>
 
 <Story name="Phone" globals={phone} asChild>
-	<FormSection title="Private booking details" description="Only this project's managers and Local Network staff see these, and people you let into one of your press kits.">{@render fields()}</FormSection>
+	<FormSection title="Private booking details" description="Only the people who answer your bookings and Local Network staff see these. Your fee levels stay public.">{@render fields()}</FormSection>
 </Story>

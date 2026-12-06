@@ -31,7 +31,6 @@ const fromShow = {
 	waiting: 0,
 	needs: [],
 	access: Promise.resolve([]),
-	projects: Promise.resolve([]),
 	sections: Promise.resolve(null),
 	to: neonTide,
 	promoting: true,

@@ -10,8 +10,8 @@
 
 	/**
 	 * What promoters need to book a performer (`section.defs#performer`): sound, travel, sets and setup, fees, and
-	 * mixes. A project shows the same fields. `sets` are the account's published sets for a picker on each mix (null
-	 * when they can't be loaded); without them there's no picker.
+	 * mixes. `sets` are the account's published sets for a picker on each mix (null when they can't be loaded); without
+	 * them there's no picker and each mix keeps the set it links.
 	 */
 	let { values = {}, sets }: { values?: ProfileFormValues; sets?: Promise<DjSetView[] | null> } = $props();
 
@@ -216,6 +216,8 @@
 							{#if pickerStatus}<option disabled>{pickerStatus}</option>{/if}
 						</select>
 					</div>
+				{:else}
+					<input type="hidden" name="mixSet" value={mix.set ? setValue(mix.set) : ''} />
 				{/if}
 			</div>
 		{/each}

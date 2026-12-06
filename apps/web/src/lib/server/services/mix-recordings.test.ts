@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { Mix, PerformerSection, ProjectProfile, ProjectView } from '#lib/types.ts';
+import type { Mix, PerformerSection } from '#lib/types.ts';
 import { silentLogger } from '../logger';
 import { PlyrClient } from '../plyr';
-import { createTestServices, ROOT } from '../testing/core';
+import { createTestServices } from '../testing/core';
 import { withRecordings } from './mix-recordings';
-import { ProjectService } from './projects';
 
 const ADMIN = 'did:plc:admin';
 
@@ -161,45 +160,5 @@ describe('saving a plyr.fm mix', () => {
 			mix(plyrLink(2024)),
 			mix(plyrLink(3000))
 		]);
-	});
-});
-
-describe('publishing a plyr.fm mix on a project', () => {
-	let t: Awaited<ReturnType<typeof createTestServices>>;
-	let project: ProjectView;
-
-	const profile = (mixes: Mix[]): ProjectProfile => ({
-		name: 'Neon Tide',
-		kind: 'solo',
-		genres: ['house'],
-		location: { city: 'Berlin', country: 'DE' },
-		mixes
-	});
-
-	beforeEach(async () => {
-		t = await createTestServices({ admins: [ADMIN] });
-		project = await t.projectAdmin.create({ actor: await t.viewer(ADMIN), profile: profile([]), managers: [DJ] });
-	});
-	afterEach(async () => {
-		await t.audit.idle();
-		await t.db.destroy();
-	});
-
-	it("writes the track's record into the project's record", async () => {
-		const projects = new ProjectService(t.core, t.directory, 0, undefined, plyr({ 1567: named(track(DJ)) }).client);
-
-		const { project: published, changes } = await projects.publish({
-			existing: project,
-			profile: profile([mix(PLYR)]),
-			managers: [DJ],
-			status: 'active',
-			createdBy: ADMIN
-		});
-
-		expect(published.profile.mixes).toEqual([mix(PLYR, { recording: track(DJ) })]);
-		expect(t.net.records.get(`${ROOT}|${COLLECTION.project}|${project.rkey}`)?.value).toMatchObject({
-			profile: { mixes: [{ url: PLYR, recording: track(DJ) }] }
-		});
-		expect(changes.map((change) => change.field)).toContain('profile.mixes[0].recording');
 	});
 });

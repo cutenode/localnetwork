@@ -13,9 +13,6 @@ export type HappyViewScript = { id: string; body: string };
 /** The longest search text the directory's queries take, in UTF-8 bytes (their lexicons' maxLength). */
 export const QUERY_BYTES = 100;
 
-/** A published project as the directory serves it (`computer.localnetwork.directory.defs#projectView`). */
-export type DirectoryProject = { uri: string; cid: string; record: JsonObject; distanceM?: number };
-
 /** A listed DJ's profile as the directory serves it (`computer.localnetwork.directory.defs#profileView`). */
 export type DirectoryProfile = {
 	uri: string;
@@ -44,7 +41,7 @@ export type DirectoryShow = {
 	uri: string;
 	cid: string;
 	record: JsonObject;
-	project: DirectoryProject;
+	performer: DirectoryPerformer;
 	distanceM?: number;
 };
 
@@ -59,11 +56,8 @@ export type DirectoryMatch = {
 
 /** What each directory query answers, as its lexicon in lexicons/computer/localnetwork/directory describes it. */
 export type DirectoryOutputs = {
-	searchProjects: { projects: DirectoryProject[]; total: number; cursor?: string };
 	searchPerformers: { performers: DirectoryPerformer[]; total: number; cursor?: string };
 	matchPerformers: { matches: DirectoryMatch[] };
-	getProject: { project?: DirectoryProject; djs?: number };
-	getProjects: { projects: DirectoryProject[] };
 	getStats: {
 		total: number;
 		djs: number;
@@ -230,8 +224,8 @@ export class HappyViewError extends Error {
 }
 
 /**
- * Talks to the HappyView instance that indexes published projects, listed DJs and their DJ records, press kits and shows,
- * follows, and the Bluesky and userinput.app records the site reads: directory queries over XRPC, plus the admin calls
+ * Talks to the HappyView instance that indexes listed DJs, their DJ records, press kits and shows, follows,
+ * and the Bluesky and userinput.app records the site reads: directory queries over XRPC, plus the admin calls
  * that read what it serves and have it re-read records. The deploy uploads the dashboard's record scripts with it too.
  */
 export class HappyViewClient {

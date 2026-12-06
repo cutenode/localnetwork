@@ -1,6 +1,6 @@
 import { languageOf } from './locale.ts';
-import { FEE_TIERS, labelFor, PROJECT_KINDS } from './taxonomy/options';
-import type { AccountView, DjSetView, Fee, Location, ProjectProfile, RequestKind, RequestView } from './types';
+import { FEE_TIERS, labelFor, PERFORMER_KINDS } from './taxonomy/options';
+import type { AccountView, DjSetView, Location, Fee, RequestKind, RequestView } from './types';
 
 export function shortDid(did: string): string {
 	if (did.length <= 24) return did;
@@ -123,19 +123,14 @@ export const nightLabel = (iso: string): string =>
 		.format(new Date(iso))
 		.replace(',', '');
 
-/** A profile's fee levels, reading a record written before `fees` as one level. */
-export function feeLevels(profile: Pick<ProjectProfile, 'fees' | 'fee'>): Fee[] {
-	return profile.fees ?? (profile.fee ? [profile.fee] : []);
-}
-
 /** A fee level's tier, like "Established". What it costs is private, in the performer's booking details. */
 export function feeLabel(fee: Fee): string {
 	return labelFor(FEE_TIERS, fee.tier);
 }
 
 /** The first fee level, and how many more there are, for one-line listings. Empty without fees. */
-export function feeSummary(profile: Pick<ProjectProfile, 'fees' | 'fee'>): string {
-	const [first, ...rest] = feeLevels(profile);
+export function feeSummary(performer: { fees?: Fee[] }): string {
+	const [first, ...rest] = performer.fees ?? [];
 
 	if (!first) return '';
 
@@ -143,7 +138,7 @@ export function feeSummary(profile: Pick<ProjectProfile, 'fees' | 'fee'>): strin
 }
 
 export function kindLabel(kind: string): string {
-	return labelFor(PROJECT_KINDS, kind);
+	return labelFor(PERFORMER_KINDS, kind);
 }
 
 export function placeLabel(place: { location: Location }): string {

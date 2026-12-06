@@ -80,6 +80,19 @@ describe('ListingWriter', () => {
 		await pages.db.destroy();
 	});
 
+	it('has HappyView serving a listing as written by the time listing it returns', async () => {
+		const rkey = parseSpaceUri(space)!.skey;
+		const uri = `at://${ROOT}/${COLLECTION.listing}/${rkey}`;
+		// Jetstream stays quiet, so only the writer's own wait gets HappyView to read the listing.
+		t.net.onRecord = async () => {};
+
+		await list();
+		const { records } = await t.directory.query('getRecords', { uris: [uri] });
+		expect(records.map((record) => record.cid)).toEqual([
+			t.net.records.get(`${ROOT}|${COLLECTION.listing}|${rkey}`)?.cid
+		]);
+	});
+
 	it("writes nothing for a space staff haven't listed", async () => {
 		await t.sharedSpaces.addPerson(await t.viewer(ADMIN), space, { did: BO, role: 'cohost' });
 
@@ -179,15 +192,49 @@ describe('ListingWriter', () => {
 		expect(listing()?.updatedAt).not.toBe(first);
 	});
 
-	it('never writes a listing that names someone hidden, keeping the last one', async () => {
+	it('leaves out what the public fields say of someone hidden, and keeps the rest', async () => {
+		const link = { kind: 'website', url: 'https://nightshift.test' };
+		await t.sharedSpaces.addPerson(await t.viewer(ADMIN), space, { did: BO, role: 'cohost' });
+		await list();
+		fields = {
+			name: 'Night Shift',
+			fields: {
+				credits: [BO, CY],
+				basics: {
+					name: 'Night Shift',
+					bio: `With ${BO}`,
+					location: { city: `Near ${BO}`, country: 'DE' },
+					links: [link, { kind: 'bluesky', url: `https://bsky.app/profile/${BO}` }]
+				}
+			}
+		};
+		await t.listings.refresh(space);
+		// Nobody's hidden, so it says all of it.
+		expect(listing()?.fields).toEqual(fields.fields);
+
+		await t.sharedSpaces.setHidden(await t.viewer(BO), space, BO, true);
+
+		expect(listing()).toMatchObject({ name: 'Night Shift', people: [{ did: ADA, role: 'host' }] });
+		expect(listing()?.fields).toEqual({ credits: [CY], basics: { name: 'Night Shift', links: [link] } });
+		expect(() => validateRecord(COLLECTION.listing, listing()!)).not.toThrow();
+	});
+
+	it("takes the listing down when it can't be written without naming someone hidden, and puts it back once it can", async () => {
 		await t.sharedSpaces.addPerson(await t.viewer(ADMIN), space, { did: BO, role: 'cohost', hidden: true });
 		await list();
-		const before = listing();
+		expect(listing()).toBeDefined();
 
-		fields = { name: 'Night Shift', fields: { credits: [BO] } };
+		fields = { name: `Night Shift with ${BO}` };
 		await t.listings.refresh(space);
+		expect(listing()).toBeUndefined();
+		expect(await listingLog()).toEqual([
+			expect.objectContaining({ action: 'create' }),
+			expect.objectContaining({ action: 'delete' })
+		]);
 
-		expect(listing()).toEqual(before);
+		fields = { name: 'Night Shift' };
+		await t.listings.refresh(space);
+		expect(listing()).toMatchObject({ name: 'Night Shift' });
 	});
 
 	it('writes over the listing it read, reading it again once if it changed in between', async () => {
@@ -367,13 +414,16 @@ describe('ListingWriter', () => {
 
 				expect(hidden.filter(([did]) => written.includes(did))).toEqual([]);
 
-				// Credits naming someone hidden keep the listing from being written at all.
 				const listed = Object.entries(people)
 					.filter(([, person]) => !person.hidden && person.role !== 'door')
 					.toSorted(([a], [b]) => a.localeCompare(b))
 					.map(([did, { role }]) => ({ did, role }));
 
-				expect(listing(party)?.people).toEqual(credits && hidden.length > 0 ? undefined : listed);
+				expect(listing(party)?.people).toEqual(listed);
+				// Credits only lose whoever is hidden.
+				const credited = dids.filter((did) => !people[did]?.hidden);
+
+				expect(listing(party)?.fields).toEqual(credits ? { credits: credited } : undefined);
 			})
 		);
 	});

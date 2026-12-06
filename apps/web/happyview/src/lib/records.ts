@@ -60,7 +60,7 @@ export const isList =
 
 export const isStrings = isList(isString);
 
-/** A fee level, which only has to have a string tier when it has one. */
+/** A public fee level, `{label?, tier}`, which only has to have a string tier when it has one. */
 export const isFee = (value: Json): boolean => isObject(value) && optional(isString, value.tier);
 
 /**

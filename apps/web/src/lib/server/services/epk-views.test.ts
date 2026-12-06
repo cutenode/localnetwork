@@ -116,7 +116,7 @@ describe('EpkViews', () => {
 	it('lists and deletes the receipts from before it moved here, under the URI it had then', async () => {
 		const project = 'at://did:plc:root/computer.localnetwork.project/3kold';
 		await view();
-		await f.t.db.updateTable('epkView').set({ projectUri: project }).execute();
+		await f.t.db.updateTable('epkView').set({ performerUri: project }).execute();
 		expect(await views.list(f.team)).toEqual([]);
 
 		await f.t.db

@@ -4,18 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { DEMO_DJ_PROFILE, DEMO_DJ_SETS } from '../../../scripts/seed-data.ts';
 import { djProfileSchema, djSetSchema } from '#lib/dj-schema.ts';
-import type { ProjectProfile, Viewer } from '#lib/types.ts';
+import type { PerformerSection, Viewer } from '#lib/types.ts';
 import DjSets from './DjSets.svelte';
 import DjStats from './DjStats.svelte';
 import ManageLink from './ManageLink.svelte';
 import PerformerFacts from './PerformerFacts.svelte';
 
-const profile: ProjectProfile = {
-	name: 'Neon Tide',
-	kind: 'solo',
-	genres: ['techno'],
-	location: { city: 'Berlin', country: 'DE' }
-};
+const profile: PerformerSection = { genres: ['techno'] };
 
 describe('DjStats', () => {
 	it('shows only the sections a profile has', async () => {
@@ -161,8 +156,8 @@ describe('PerformerFacts', () => {
 		).toEqual(['Club nights: Established', 'Community']);
 	});
 
-	it('shows the one fee of a record written before fee levels', async () => {
-		await render(PerformerFacts, { performer: { ...profile, fee: { tier: 'emerging' } } });
+	it('shows one fee level as a fee', async () => {
+		await render(PerformerFacts, { performer: { ...profile, fees: [{ tier: 'emerging' }] } });
 
 		await expect.element(page.getByRole('term')).toHaveTextContent('Fee');
 		await expect.element(page.getByRole('definition')).toHaveTextContent('Emerging');
@@ -208,7 +203,7 @@ describe('PerformerFacts', () => {
 });
 
 describe('ManageLink', () => {
-	it('shows staff nothing on a page that is neither a project nor a profile', async () => {
+	it('shows staff nothing on a page that is not a profile', async () => {
 		const staff: Viewer = {
 			did: 'did:plc:ada',
 			handle: 'ada.test',

@@ -79,7 +79,7 @@ it('offers a promoter a show to plan and DJs to find', async () => {
 	await expect
 		.element(page.getByRole('link', { name: 'Plan a show' }))
 		.toHaveAttribute('href', '/dashboard/planner/shows/new');
-	await expect.element(page.getByRole('link', { name: 'Find DJs' })).toHaveAttribute('href', '/projects');
+	await expect.element(page.getByRole('link', { name: 'Find DJs' })).toHaveAttribute('href', '/djs');
 	await expect.element(page.getByRole('link', { name: 'Announce a show' })).not.toBeInTheDocument();
 });
 

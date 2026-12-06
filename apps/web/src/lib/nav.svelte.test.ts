@@ -57,7 +57,6 @@ describe('the site header', () => {
 
 		await expect.element(header().getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard');
 		await expect.element(header().getByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
-		await expect.element(header().getByRole('link', { name: 'List your project' })).not.toBeInTheDocument();
 		await expect.element(header().getByRole('link', { name: 'Bookings' })).not.toBeInTheDocument();
 		await header().getByRole('button', { name: 'Account, @neon.test' }).click();
 		await expect.element(header().getByRole('button', { name: 'Sign out' })).toBeVisible();
@@ -85,7 +84,6 @@ describe('the site header', () => {
 
 	it.each([
 		['/djs', 'Find DJs'],
-		['/projects/neon-tide', 'Find DJs'],
 		['/match', 'Find DJs'],
 		['/shows', 'Shows'],
 		['/artists/okon', 'Charts'],

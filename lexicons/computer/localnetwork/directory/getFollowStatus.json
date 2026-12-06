@@ -4,7 +4,7 @@
 	"defs": {
 		"main": {
 			"type": "query",
-			"description": "How many accounts follow a project or a profile, and whether one of them does.",
+			"description": "How many accounts follow a profile or a listing, and whether one of them does.",
 			"parameters": {
 				"type": "params",
 				"required": ["subject"],
@@ -12,7 +12,7 @@
 					"subject": {
 						"type": "string",
 						"format": "at-uri",
-						"description": "The project or profile record followed."
+						"description": "The computer.localnetwork.profile or the root's computer.localnetwork.listing followed."
 					},
 					"actor": { "type": "string", "format": "did", "description": "The account to look up a follow for." }
 				}
