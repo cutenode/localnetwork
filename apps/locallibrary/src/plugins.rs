@@ -687,10 +687,18 @@ impl Granted {
     }
 }
 
-/// A `net` limit as a listing says it: "1 request a second to api.discogs.com".
+/// A `net` limit as a listing says it: "1 request a second to api.discogs.com", or a minute or an
+/// hour when it's under one a second ("30 requests a minute"), so a slow one reads as a count.
 pub fn rate(limit: &NetLimit) -> String {
-    let s = if limit.per_second == 1.0 { "" } else { "s" };
-    format!("{} request{s} a second to {}", limit.per_second, limit.host)
+    let (n, per) = match limit.per_second {
+        n if n >= 1.0 => (n, "a second"),
+        n if n * 60.0 >= 1.0 => (n * 60.0, "a minute"),
+        n => (n * 3600.0, "an hour"),
+    };
+    // Two places at most, so a rate written as a long fraction still reads as its count.
+    let n = (n * 100.0).round() / 100.0;
+    let s = if n == 1.0 { "" } else { "s" };
+    format!("{n} request{s} {per} to {}", limit.host)
 }
 
 fn means(c: &Capability) -> String {
