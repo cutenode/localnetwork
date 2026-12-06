@@ -299,6 +299,27 @@ describe('dj.set record script', () => {
 		});
 	});
 
+	it("should stop at a credit line's 32nd name, so a line of short names across the longest set stays within the limit", async () => {
+		// Arrange: a mark every other byte, at the most bytes a credit holds.
+		const credit = `${'A,B,'.repeat(749)}A`;
+		const tracks = Array.from({ length: 500 }, (_, i) => ({ title: `Track ${i}`, artist: credit }));
+
+		// Act
+		const kept = await publishSet({ tracks });
+
+		// Assert
+		expect(kept).toMatchObject({
+			trackCount: 500,
+			namedTracks: tracks.map(({ title }) => ({
+				artists: [
+					{ artistName: 'A', key: 'a' },
+					{ artistName: 'B', key: 'b' }
+				],
+				key: `a, b\n${title.toLowerCase()}`
+			}))
+		});
+	});
+
 	it('should key names in lowercase with their spaces evened out, lowering ASCII letters only', async () => {
 		// Act
 		const kept = await publishSet({
