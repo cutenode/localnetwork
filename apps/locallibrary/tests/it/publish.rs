@@ -469,6 +469,10 @@ fn playlist_unpublish_says_what_stands_in_its_way() {
     sign_in(&env.store, &pds.url, &["atproto"], json!({}));
     let out = env.ok(&["playlist", "unpublish", "--picks", "--dry-run"]);
     assert!(out.contains("this session can't take it down yet: taking it down signs in again"), "{out}");
+    let unpublished = ["playlist", "unpublish", "--picks", "--dry-run"];
+    let r = env.command().env("LOCALLIBRARY_PERMISSION_SET", "unpublished").args(unpublished).output().unwrap();
+    let out = String::from_utf8(r.stdout).unwrap();
+    assert!(out.contains("publishing isn't open yet") && !out.contains("take it down yet"), "{out}");
     let err = env.fails(1, &["--yes", "playlist", "unpublish", "--picks"]);
     let again = "session doesn't allow publishing yet: sign in again with `locallibrary account login --publish`";
     assert!(err.contains(again), "{err}");

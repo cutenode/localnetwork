@@ -501,7 +501,7 @@ fn render_unpublish(p: &api::UnpublishPlan, what: &str) {
         }
     }
     if p.missing_scope.is_some() {
-        warn("this session can't take it down yet: taking it down signs in again");
+        warn(not_open().unwrap_or("this session can't take it down yet: taking it down signs in again"));
     }
     say!("{}", dim("Copies other apps keep may stay on the network."));
 }
@@ -721,7 +721,9 @@ fn render_upload(p: &PlannedUpload) {
         say!("  {}", dim(note));
     }
     if p.missing_scope.is_some() {
-        warn("this session can't upload yet: it was signed in without permission to (uploading signs in again)");
+        warn(not_open().unwrap_or(
+            "this session can't upload yet: it was signed in without permission to (uploading signs in again)",
+        ));
     }
     say!("  {}", dim("then this set's record, pointing at it"));
     say!("{}", dim("Anyone can read what you publish, and copies stay on the network even after it's deleted."));
