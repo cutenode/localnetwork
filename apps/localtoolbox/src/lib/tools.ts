@@ -12,8 +12,8 @@
 //
 // `tone` is the background of the tool's icon tile, one of the DJ-data colours
 // from packages/tokens, the way the website gives a DJ's monogram a track
-// colour. It is the only colour a tool has: the Local Network design system has
-// no brand accent, so buttons, focus rings and headers look the same in every
+// colour. It is the only colour a tool has of its own: the design system's one
+// accent is shared, so buttons, focus rings and headers look the same in every
 // tool. It is written out as a whole class so Tailwind finds it.
 //
 // `load` rather than the panel itself: the panels and the component library

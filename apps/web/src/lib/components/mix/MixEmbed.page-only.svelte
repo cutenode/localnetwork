@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { drawnLight } from '#lib/color-scheme.ts';
 	import { embedFrame } from '#lib/mix/links.ts';
 
 	/** A platform's player for a mix, from `embedUrl`. `element` is the iframe, for its widget API (`#lib/mix/widgets.ts`). */
 	let { id, src, title, element = $bindable() }: { id: string; src: string; title: string; element?: HTMLIFrameElement } = $props();
 
-	// Read once, as the page renders: nothing on the site switches the theme under an open player.
-	const theme = typeof document !== 'undefined' && document.documentElement.classList.contains('light') ? 'light' : 'dark';
+	// Read once, as the player opens: switching the colour mode later leaves an open player as it was.
+	const theme = typeof document !== 'undefined' && drawnLight() ? 'light' : 'dark';
 
 	const frame = $derived(embedFrame(src, theme));
 </script>

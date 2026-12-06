@@ -400,7 +400,7 @@
             <Button
               size="icon-xs"
               variant="ghost"
-              class="shrink-0 text-fg-muted hover:text-fg"
+              class="shrink-0 text-muted hover:text-fg"
               aria-label={`open ${fact.label} in a new tab`}
               title="opens in a tab."
               onclick={() => openLink(fact.open)}
@@ -429,7 +429,7 @@
       <Button
         size="xs"
         variant="ghost"
-        class="text-fg-muted hover:text-critical"
+        class="text-muted hover:text-critical"
         aria-label={`take ${name} off the list`}
         title="off the list. the Manager’s tracks stay."
         onclick={() => onRemoveRow(entry)}
@@ -484,7 +484,7 @@
                how to get them: a track only names its uploader, and the bio
                and the links come with the profile page. -->
           <p
-            class="rounded-lg border border-line bg-surface px-3 py-2 text-caption leading-relaxed text-fg-soft"
+            class="rounded-lg border border-line bg-card px-3 py-2 text-caption leading-relaxed text-fg-soft"
             role="status"
           >
             {count(incomplete.length, 'artist')} without socials yet. {onSc ? LOAD_HINT : OPEN_A_TAB}
@@ -494,7 +494,7 @@
         <div class="flex flex-col gap-1.5">
           <div class="relative min-w-0 flex-1">
             <Search
-              class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-muted"
+              class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted"
             />
             <Input
               type="search"
@@ -508,7 +508,7 @@
             {#if query.value}
               <button
                 type="button"
-                class="absolute top-1/2 right-1.5 grid size-5 -translate-y-1/2 place-items-center rounded-md text-fg-muted transition-colors hover:bg-well hover:text-fg"
+                class="absolute top-1/2 right-1.5 grid size-5 -translate-y-1/2 place-items-center rounded-md text-muted transition-colors hover:bg-well hover:text-fg"
                 aria-label="clear the search"
                 title="clear the search"
                 onclick={() => (query.value = '')}
@@ -518,7 +518,7 @@
             {/if}
           </div>
           {#if countLine}
-            <p class="tabular text-caption text-fg-muted">{countLine}</p>
+            <p class="tabular text-caption text-muted">{countLine}</p>
           {/if}
         </div>
 
@@ -567,7 +567,7 @@
             {@const avatar = hasProfile(entry) ? entry.profile.avatarUrl : ''}
             <li
               data-permalink={entry.permalink}
-              class="rounded-lg border border-line bg-surface px-2 py-1.5 transition-colors hover:border-line-strong"
+              class="rounded-lg border border-line bg-card px-2 py-1.5 transition-colors hover:border-line-strong"
             >
               <div class="flex items-center gap-2.5">
                 {#if avatar}
@@ -590,13 +590,13 @@
                   <p class="flex items-center gap-1 truncate text-label font-semibold" title={name}>
                     <span class="truncate">{name}</span>
                     {#if hasProfile(entry) && entry.profile.verified}
-                      <BadgeCheck class="size-3 shrink-0 text-link" aria-label="verified" />
+                      <BadgeCheck class="size-3 shrink-0 text-accent" aria-label="verified" />
                     {/if}
                   </p>
                   <p
                     class="truncate text-caption {isUnavailable(entry) || isUnchecked(entry)
                       ? 'text-fg-subtle italic'
-                      : 'text-fg-muted'}"
+                      : 'text-muted'}"
                     title={isIncomplete(entry) ? `${profileLine(entry)}. ${LOAD_HINT}` : profileLine(entry)}
                   >
                     {profileLine(entry)}
@@ -609,7 +609,7 @@
                   {/each}
                   {#if links.length > ROW_BADGES}
                     <span
-                      class="font-mono text-[10px] text-fg-muted"
+                      class="font-mono text-[10px] text-muted"
                       title={`${links.length - ROW_BADGES} more: open the row`}
                     >
                       +{links.length - ROW_BADGES}
@@ -622,7 +622,7 @@
                           {...props}
                           size="icon-sm"
                           variant="ghost"
-                          class="text-fg-muted"
+                          class="text-muted"
                           aria-expanded={isOpen(entry.permalink)}
                           aria-label={`about ${name}`}
                           onclick={() => toggleOpen(entry.permalink)}

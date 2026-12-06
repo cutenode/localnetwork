@@ -66,7 +66,7 @@
 		{/each}
 	</ol>
 {:else}
-	<p class="text-label text-fg-muted sm:hidden">The library has no keys for these tracks.</p>
+	<p class="text-label text-muted sm:hidden">The library has no keys for these tracks.</p>
 {/if}
 
 <div class="max-sm:hidden">
@@ -85,7 +85,7 @@
 			{/each}
 		</g>
 		{#each moves as m (m.key)}
-			<path d={m.d} class={['fill-none', m.clash ? 'stroke-critical' : 'stroke-fg-muted']} stroke-width="2" stroke-dasharray={m.clash ? '5 4' : undefined} />
+			<path d={m.d} class={['fill-none', m.clash ? 'stroke-critical' : 'stroke-muted']} stroke-width="2" stroke-dasharray={m.clash ? '5 4' : undefined} />
 		{/each}
 		{#each [...used] as [id, plays] (id)}
 			{@const [x, y] = pos(parseCamelot(id)!)}
@@ -114,11 +114,11 @@
 			</g>
 		{/each}
 	</svg>
-	<ul class="mt-3 flex flex-wrap justify-center gap-x-4 text-label text-fg-muted">
-		<li class="flex items-center gap-1.5"><span class="h-0.5 w-4 rounded-full bg-fg-muted"></span>Harmonic move</li>
+	<ul class="mt-3 flex flex-wrap justify-center gap-x-4 text-label text-muted">
+		<li class="flex items-center gap-1.5"><span class="h-0.5 w-4 rounded-full bg-muted"></span>Harmonic move</li>
 		<li class="flex items-center gap-1.5"><span class="h-0.5 w-4 rounded-full bg-critical"></span>Clash</li>
 	</ul>
-	<p class="mt-1 min-h-10 text-center text-label text-fg-muted" aria-live="polite">
+	<p class="mt-1 min-h-10 text-center text-label text-muted" aria-live="polite">
 		{#if focus}
 			<span class="font-mono text-fg">{focus}</span>: {focusPlays.map((i) => `${i + 1}. ${report.plays[i].track.title}`).join(', ')}
 		{:else if used.size}

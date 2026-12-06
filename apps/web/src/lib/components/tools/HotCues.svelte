@@ -36,8 +36,8 @@
 	const id = $props.id();
 
 	const STYLES = {
-		rekordbox: { on: 'bg-cue-hot-text text-fg-inverse', off: 'bg-well text-cue-hot-text hover:bg-raised', label: 'text-cue-hot-text' },
-		soundcloud: { on: 'bg-fg text-fg-inverse', off: 'bg-well text-fg-soft hover:bg-raised', label: 'text-fg-muted' }
+		rekordbox: { on: 'bg-cue-hot-pad text-cue-hot-pad-ink', off: 'bg-well text-cue-hot-text hover:bg-raised', label: 'text-cue-hot-text' },
+		soundcloud: { on: 'bg-fg text-fg-inverse', off: 'bg-well text-fg-soft hover:bg-raised', label: 'text-muted' }
 	};
 
 	const style = $derived(STYLES[look]);
@@ -152,7 +152,7 @@
 	{:else}
 		<div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
 			<h2 id="{id}-title" class="section-title">What {tool} does</h2>
-			<p class="text-small text-fg-muted"><span class="sm:hidden">Tap a cue.</span><span class="max-sm:hidden">Pick a cue, or press its letter or number.</span></p>
+			<p class="text-small text-muted"><span class="sm:hidden">Tap a cue.</span><span class="max-sm:hidden">Pick a cue, or press its letter or number.</span></p>
 		</div>
 	{/if}
 	<div class="flex flex-col gap-1.5">
@@ -178,11 +178,11 @@
 					<Waveform {heights} colors={played} align="bottom" class="h-20 sm:h-32" />
 				</div>
 				{#each points as point, i (i)}
-					<span aria-hidden="true" class={['absolute bottom-1 size-2.5 -translate-x-1/2 rounded-full ring-2 ring-canvas', selected === i ? 'bg-track-orange' : 'bg-fg-muted']} style:left="{point}%"></span>
+					<span aria-hidden="true" class={['absolute bottom-1 size-2.5 -translate-x-1/2 rounded-full ring-2 ring-bg', selected === i ? 'bg-track-orange' : 'bg-muted']} style:left="{point}%"></span>
 				{/each}
 			{:else}
 				{#each points as point, i (i)}
-					<span aria-hidden="true" class={['absolute inset-y-0 ring-1 ring-canvas', selected === i ? 'w-0.5 bg-cue-hot' : 'w-px bg-cue-hot']} style:left="{point}%"></span>
+					<span aria-hidden="true" class={['absolute inset-y-0 ring-1 ring-bg', selected === i ? 'w-0.5 bg-cue-hot' : 'w-px bg-cue-hot']} style:left="{point}%"></span>
 				{/each}
 				<!-- The playhead jumps to the picked cue. It moves by transform alone, so nothing reflows. -->
 				<div aria-hidden="true" data-testid="playhead" class="pointer-events-none absolute inset-0 transition-transform duration-300 ease-out motion-reduce:transition-none" style:transform="translateX({points[selected]}%)">
