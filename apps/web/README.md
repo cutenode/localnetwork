@@ -249,6 +249,7 @@ The network is temporary; Ctrl-C stops it, and restarting resets everything (and
 | `pnpm db:backup`                    | Back the database up to the bucket now ([Backups](#backups))                                                                                            |
 | `pnpm db:backups`                   | List the bucket's backups                                                                                                                               |
 | `pnpm db:restore <key> [path]`      | Restore a backup (or `latest`) over the database, or to `path`                                                                                          |
+| `pnpm projects:move [--apply]`      | Move the root's last projects onto performers, once, saving them to `--mixes <file>` ([Moving projects](#moving-projects))                              |
 | `pnpm verify`                       | CI's quick checks, in order                                                                                                                             |
 
 `pnpm lint`'s block-edge space check (`scripts/block-edge-spaces.ts`) fails where Svelte would run text together. Svelte drops the whitespace just inside `{#if}`, `{#each}`, `{#key}` and `{#await}` and their `{:else}` branches, so `Neon Tide{#if by} by {by}{/if}` renders "Neon Tideby" and `{#if i}, {/if}{name}` renders "a,b". It names the file and line; put the space outside the block or write `{' '}`. localtoolbox's `pnpm lint` runs it too.
@@ -331,6 +332,23 @@ See [`.env.example`](.env.example) for every option. The essentials:
 
 `/healthz` reports database, root-account, HappyView, and backup status (`backup` is `stale` with no backup in two days, `off` without a bucket). It answers 200 either way.
 
+### Moving projects
+
+Before launch, projects became performers. `scripts/move-projects.ts` moves what's left of them in production, once, right after the release that removes projects deploys and HappyView has its scripts (production's HappyView never reads a record again that arrived before its script did, so a redirect written earlier would stay out of the directory): each solo project's DJ gets a performer space of their own under a fresh key (or the one they have), naming the project in its `formerly`, with the project's other managers as their managers. A project it can't turn into a DJ's (a group project, or one whose DJ isn't known) is skipped and kept, with a warning. The root writes a public `computer.localnetwork.performer.formerly` record keyed by the old address, which `/projects/<slug>` redirects through (308) to the DJ's profile. Press kits, shows, follows, planner saves and booking threads that named the project are rewritten where the run can write them, and listed where it can't; press kit requests and drafts are copied into the spaces keyed by the performer, drafts with their photos, and what the root can't write as it is is listed; booking details and fee amounts go to the performer's booking details space and the project's fields, its name included, onto the DJ's profile when the run holds their session (each one their profile holds differently is listed); an active solo project's DJ is listed in Find DJs if they aren't yet; DJs' profiles that still show what their fees cost are listed, and with a DJ's session the amounts move to their booking details, leaving the tiers; open project requests are turned down with a note; the mixes are saved to a JSON file for LOC-755, with the whole project; and the project record goes last. Without the DJ's session it compares with their profile as the directory has it, and `--apply` writes nothing while that lacks one of the project's fields or is older than the project. It prints what it would do unless `--apply` is given, with what it looked through (only the planners of accounts it has sessions for), and a second run writes nothing.
+
+It runs from your Mac, against a copy of production's database restored from a backup, so the image doesn't ship it. `railway run` gives it production's root account, HappyView and backup bucket. Before the deploy, back up production, restore the backup to a copy and do a dry run, which should give every project a DJ. Then delete the copy:
+
+```bash
+railway ssh --service localnetwork -- node scripts/db-backup.ts backup
+railway run --service localnetwork -- pnpm -C apps/web db:restore latest data/production.db
+railway run --service localnetwork -- env DATABASE_PATH=data/production.db pnpm -C apps/web projects:move --mixes ~/localnetwork-moved-mixes.json
+rm apps/web/data/production.db*
+```
+
+Right after the deploy, once HappyView has its scripts, run the same four lines with `--apply` added to the third, from a fresh backup so the copy has every space record the site synced. Delete the copy after the run too, since it holds production's sessions and private records. Keep the mixes file until LOC-755 reads it: it's the only copy of the moved projects.
+
+`DATABASE_PATH` is the copy, opened read-only for the space records the site synced. `MOVE_SESSIONS=handle:account-password,…` adds sessions whose own profile, follows, shows, planner and booking threads it rewrites too. An app password's session can't open spaces, so with one that account's planner and threads are listed instead. The mixes file also keeps the bytes of every blob a project names, since the PDS drops them with it. From the deploy until the run, old project links are a 404 and the press kits that named the project don't show.
+
 ### Logs
 
 The app logs through [evlog](https://www.evlog.dev), one line per request or background job ([ADR 0007](../../docs/adr/0007-one-log-line-per-request-or-job.md)). In production that's JSON on stdout, so `railway logs --service localnetwork --filter "@level:warn"` finds warnings and `--filter "space sync failed"` finds a message. What happened along the way is in the line's `notes`, and its first error in `error`. `LOG_LEVEL` sets the lowest level written.
@@ -401,7 +419,7 @@ Tests run in en-US and UTC whatever the machine's settings: `vite.config.ts` pin
 happyview/                      The HappyView project: record and query scripts beside their lexicons, and the dashboard's record scripts
 messages/                       The message catalogs: en.json, and en-XA.json generated from it (Translation)
 project.inlang/                 The inlang project Paraglide compiles the catalogs from, and Paraglide's config
-scripts/                        dev-network (local atproto network), publish-lexicons, seed data, mix-fixture, db-backup
+scripts/                        dev-network (local atproto network), publish-lexicons, seed data, mix-fixture, db-backup, move-projects
 scripts/lib/                    Local HappyView container and Jetstream stand-in
 src/lib/                        Shared code: matching, genre taxonomy, geo, formatting, components
 src/lib/headline.json           The homepage headline's words ("<verb> your <noun>."), to edit by hand
