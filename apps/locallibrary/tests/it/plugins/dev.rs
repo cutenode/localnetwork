@@ -203,7 +203,10 @@ fn plugin_check_says_why_it_asks_for_accounts_and_limits() {
         capabilities.push(json!({ "capability": "net:api.example.com", "reason": "It talks to Example." }));
         capabilities.push(json!({ "capability": "net:www.googleapis.com", "reason": "It uploads there." }));
         m["accounts"] = json!([{ "type": "google", "scopes": ["youtube-upload"], "reason": "It uploads." }]);
-        m["net"] = json!([{ "host": "api.example.com", "per_second": 0.5, "reason": "Example's rule." }]);
+        m["net"] = json!([
+            { "host": "api.example.com", "per_second": 0.5, "reason": "Example's rule." },
+            { "host": "www.googleapis.com", "per_second": 1.0 / 3600.0, "reason": "Google's rule." },
+        ]);
     });
     let manifest = written(&env, "asking.json", &asking);
     let program = program();
@@ -212,5 +215,6 @@ fn plugin_check_says_why_it_asks_for_accounts_and_limits() {
     let r = run(&env, &manifest, &args);
     assert_eq!(r.code, 0, "{}{}", r.out, r.err);
     assert!(r.out.contains("asks for google accounts (youtube-upload)  It uploads."), "{}", r.out);
-    assert!(r.out.contains("limits itself to 0.5 requests a second to api.example.com  Example's rule."), "{}", r.out);
+    assert!(r.out.contains("limits itself to 30 requests a minute to api.example.com  Example's rule."), "{}", r.out);
+    assert!(r.out.contains("limits itself to 1 request an hour to www.googleapis.com  Google's rule."), "{}", r.out);
 }

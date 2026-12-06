@@ -204,7 +204,9 @@ plugin's manifest; in a plugin locallibrary ships it's a mistake, refused.
 
 [`manifest.schema.json`](https://github.com/cutenode/localnetwork/blob/main/crates/loclib-plugin/manifest.schema.json)
 is its JSON Schema, made from `Manifest`, for an editor to check and complete it with. Name it in
-the manifest's `$schema`, by a path from the manifest or a URL. The plugins in this repository do:
+the manifest's `$schema`, by a path from the manifest or its raw URL,
+`https://raw.githubusercontent.com/cutenode/localnetwork/main/crates/loclib-plugin/manifest.schema.json`
+(the link above is a web page, not the file). The plugins in this repository use a path:
 
 ```json
 {
