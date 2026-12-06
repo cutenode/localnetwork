@@ -37,7 +37,7 @@
       <h1 class="m-0 truncate text-label leading-tight font-semibold outline-none" tabindex="-1">
         {tool.name}
       </h1>
-      <p class="m-0 truncate text-caption leading-tight text-fg-muted">opening…</p>
+      <p class="m-0 truncate text-caption leading-tight text-muted">opening…</p>
     </div>
 
     <!-- Neither the queue nor the settings is the panel's to draw, so both are
@@ -51,7 +51,7 @@
 
   <div class="flex min-h-0 flex-1 flex-col gap-2 px-3 py-3" aria-hidden="true">
     {#each [0, 1, 2, 3, 4] as row (row)}
-      <div class="ghost flex items-center gap-2.5 rounded-lg border border-line bg-surface p-2">
+      <div class="ghost flex items-center gap-2.5 rounded-lg border border-line bg-card p-2">
         <span class="ghost-fill size-9 shrink-0 rounded-md"></span>
         <span class="flex min-w-0 flex-1 flex-col gap-1.5">
           <span class="ghost-fill h-2.5 rounded-full" style="width: {[72, 58, 66, 50, 62][row]}%"

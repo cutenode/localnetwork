@@ -54,14 +54,14 @@
 			<li class="card flex items-start gap-4 p-4">
 				<div class="flex min-w-0 flex-1 flex-col gap-1">
 					<p class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-						<a class={['entity-link text-emphasis break-words', isCancelled && 'text-fg-muted line-through']} href={item.href}>{item.name}</a>
-						{#if item.draft}<span class="pill bg-well text-fg-muted">Draft</span>{/if}
-						{#if item.private}<span class="pill bg-well text-fg-muted">Private</span>{/if}
-						{#if item.neverConfirmed}<span class="pill bg-well text-fg-muted">Never confirmed</span>{/if}
+						<a class={['entity-link text-emphasis break-words', isCancelled && 'text-muted line-through']} href={item.href}>{item.name}</a>
+						{#if item.draft}<span class="pill bg-well text-muted">Draft</span>{/if}
+						{#if item.private}<span class="pill bg-well text-muted">Private</span>{/if}
+						{#if item.neverConfirmed}<span class="pill bg-well text-muted">Never confirmed</span>{/if}
 						{#if isCancelled}<span class="pill bg-raised text-critical">Cancelled</span>{:else if item.status === EVENT_STATUS.rescheduled}<span class="pill bg-raised text-fg-soft">New date</span>{/if}
 					</p>
 					{#if item.startsAt || item.venue}
-						<p class="flex flex-wrap gap-x-1.5 text-small text-fg-muted">
+						<p class="flex flex-wrap gap-x-1.5 text-small text-muted">
 							{#if item.startsAt}<span>{nightLabel(asShowDate(item.startsAt))}</span><span class="font-mono">{showHours({ startsAt: item.startsAt })}</span>{/if}
 							{#if item.startsAt && item.venue}<span aria-hidden="true">·</span>{/if}
 							{#if item.venue}<span>{item.venue}</span>{/if}
@@ -88,7 +88,7 @@
 					<h1 class="text-title">
 						{#if view.editing}<InlineText name="name" label="Name" required placeholder="Party name" value={view.value('name', basics?.name ?? '')} error={view.error('name')} readonly={view.busy} class="text-title" />{:else}{basics?.name}{/if}
 					</h1>
-					{#if place && !view.editing}<p class="inline-flex items-center gap-1.5 text-small text-fg-muted"><MapPin class="size-4" />{place}</p>{/if}
+					{#if place && !view.editing}<p class="inline-flex items-center gap-1.5 text-small text-muted"><MapPin class="size-4" />{place}</p>{/if}
 				</div>
 			</div>
 		</div>
@@ -129,7 +129,7 @@
 						<h2 id="people" class="section-title">Hosted by</h2>
 						<ul class="flex flex-col gap-2 text-small">
 							{#each people as person (person.did)}
-								<li class="flex items-center justify-between gap-3"><a class="link break-all" href={profileHref(person)}>{accountLabel(person)}</a><span class="shrink-0 text-fg-muted">{roleLabel(person.role)}</span></li>
+								<li class="flex items-center justify-between gap-3"><a class="link break-all" href={profileHref(person)}>{accountLabel(person)}</a><span class="shrink-0 text-muted">{roleLabel(person.role)}</span></li>
 							{/each}
 						</ul>
 					</section>

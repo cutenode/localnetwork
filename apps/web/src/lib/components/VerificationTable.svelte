@@ -30,7 +30,7 @@
 	{@const current = !!now && isCurrent(verification, now)}
 	<StatusPill status={current ? 'verified' : 'outdated'} />
 	{#if now && !current}
-		<p class="mt-1 text-label text-fg-muted">Now {now.handle ? `@${now.handle}` : 'no working handle'} · {now.displayName || 'no display name'}</p>
+		<p class="mt-1 text-label text-muted">Now {now.handle ? `@${now.handle}` : 'no working handle'} · {now.displayName || 'no display name'}</p>
 	{/if}
 {/snippet}
 
@@ -48,7 +48,7 @@
 {/snippet}
 
 {#if !verifications}
-	<div class="card p-5 text-small text-fg-muted">Couldn't load verifications. <a class="link" href="/admin/verifications">Try again</a></div>
+	<div class="card p-5 text-small text-muted">Couldn't load verifications. <a class="link" href="/admin/verifications">Try again</a></div>
 {:else if verifications.length}
 	<ResponsiveTable rows={verifications} key={(verification) => verification.uri} from="xl">
 		{#snippet head()}<th>Account</th><th class="whitespace-nowrap">Verified as</th><th>Status</th><th><span class="sr-only">Actions</span></th>{/snippet}
@@ -56,7 +56,7 @@
 			<td>{@render account(verification)}</td>
 			<td>
 				<p>{verification.displayName}</p>
-				<p class="whitespace-nowrap text-label text-fg-muted">{formatDate(verification.createdAt)}</p>
+				<p class="whitespace-nowrap text-label text-muted">{formatDate(verification.createdAt)}</p>
 			</td>
 			{#await live[verification.subject]}
 				<td>{@render checking()}</td>
@@ -69,7 +69,7 @@
 		{#snippet card(verification)}
 			<div class="flex flex-col gap-1">
 				{@render account(verification)}
-				<p class="text-label text-fg-muted">Verified as {verification.displayName} on {formatDate(verification.createdAt)}</p>
+				<p class="text-label text-muted">Verified as {verification.displayName} on {formatDate(verification.createdAt)}</p>
 			</div>
 			{#await live[verification.subject]}
 				<div>{@render checking()}</div>
@@ -80,5 +80,5 @@
 		{/snippet}
 	</ResponsiveTable>
 {:else}
-	<div class="card p-5 text-small text-fg-muted">No one is verified yet.</div>
+	<div class="card p-5 text-small text-muted">No one is verified yet.</div>
 {/if}

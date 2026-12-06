@@ -48,22 +48,22 @@
 
 <fieldset class="group/access flex min-w-0 flex-col gap-4 border-0 p-0">
 	<legend class="mb-1 text-emphasis">Who can see the rest</legend>
-	<p class="text-small text-fg-muted">Everyone sees the public part. The rest stays in this press kit's space until you let someone in.</p>
+	<p class="text-small text-muted">Everyone sees the public part. The rest stays in this press kit's space until you let someone in.</p>
 	<div class="grid gap-2 sm:grid-cols-2">
 		{#each offered as option (option.id)}
-			<label class="flex cursor-pointer gap-3 rounded-xl border border-line bg-surface p-3.5 has-checked:border-fg has-focus-visible:outline-2 has-focus-visible:outline-link">
+			<label class="flex cursor-pointer gap-3 rounded-xl border border-line bg-card p-3.5 has-checked:border-fg has-focus-visible:outline-2 has-focus-visible:outline-accent">
 				<input type="radio" name="preset" value={option.id} bind:group={bound.preset} class="checkbox mt-0.5 shrink-0 rounded-full" />
 				<span class="flex flex-col gap-0.5">
 					<span class="text-small font-semibold">{option.label}</span>
-					<span class="text-label text-fg-muted">{option.description}</span>
+					<span class="text-label text-muted">{option.description}</span>
 				</span>
 			</label>
 		{/each}
-		<label class="flex cursor-pointer gap-3 rounded-xl border border-line bg-surface p-3.5 has-checked:border-fg has-focus-visible:outline-2 has-focus-visible:outline-link">
+		<label class="flex cursor-pointer gap-3 rounded-xl border border-line bg-card p-3.5 has-checked:border-fg has-focus-visible:outline-2 has-focus-visible:outline-accent">
 			<input type="radio" name="preset" value="custom" bind:group={bound.preset} class="checkbox mt-0.5 shrink-0 rounded-full" />
 			<span class="flex flex-col gap-0.5">
 				<span class="text-small font-semibold">Your own mix</span>
-				<span class="text-label text-fg-muted">Pick a rule for each group.</span>
+				<span class="text-label text-muted">Pick a rule for each group.</span>
 			</span>
 		</label>
 	</div>

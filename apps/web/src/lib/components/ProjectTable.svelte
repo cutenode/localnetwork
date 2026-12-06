@@ -23,10 +23,10 @@
 			{#snippet head()}<th>Project</th><th>Location</th><th>Managers</th><th>Rev</th><th>Updated</th><th>Status</th>{/snippet}
 			{#snippet row(project)}
 				<td>{@render name(project)}</td>
-				<td class="text-fg-muted">{project.profile.location.city}, {project.profile.location.country}</td>
+				<td class="text-muted">{project.profile.location.city}, {project.profile.location.country}</td>
 				<td class="font-mono {project.managers.length ? '' : 'text-fg-subtle'}">{project.managers.length || 'none'}</td>
 				<td class="font-mono">{project.revision}</td>
-				<td class="whitespace-nowrap text-fg-muted">{formatDate(project.updatedAt)}</td>
+				<td class="whitespace-nowrap text-muted">{formatDate(project.updatedAt)}</td>
 				<td><StatusPill status={project.status} /></td>
 			{/snippet}
 			{#snippet card(project)}
@@ -34,12 +34,12 @@
 					{@render name(project)}
 					<StatusPill status={project.status} />
 				</div>
-				<p class="text-label text-fg-muted">
+				<p class="text-label text-muted">
 					{project.profile.location.city}, {project.profile.location.country} · {project.managers.length === 1 ? '1 manager' : `${project.managers.length || 'no'} managers`} · revision {project.revision} · updated {formatDate(project.updatedAt)}
 				</p>
 			{/snippet}
 		</ResponsiveTable>
 	</div>
 {:else}
-	<div class="card p-5 text-small text-fg-muted">No projects match these filters.</div>
+	<div class="card p-5 text-small text-muted">No projects match these filters.</div>
 {/if}

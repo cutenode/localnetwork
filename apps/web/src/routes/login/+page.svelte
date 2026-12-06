@@ -20,7 +20,7 @@
 <form method="POST" class="card flex flex-col gap-5 p-5 sm:p-7">
 	<div class="flex flex-col gap-2">
 		<h1 class="text-heading">Hi there.</h1>
-		<p class="text-fg-muted">
+		<p class="text-muted">
 			Sign in with your <a class="link" href="https://atmosphereaccount.com" rel="noopener noreferrer" target="_blank">Atmosphere account</a> to {data.purpose ?? 'book DJs and manage your projects'}.
 		</p>
 	</div>

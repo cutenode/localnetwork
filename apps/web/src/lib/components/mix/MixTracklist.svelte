@@ -31,7 +31,7 @@
 		{#if item.kind === 'gap'}
 			<li class="{grid} items-baseline border-t border-well py-2.5 text-small">
 				<span class="font-mono text-caption text-fg-subtle">{clock(item.start)}</span>
-				<span class="text-fg-muted">Not in the library <span class="font-mono text-caption text-fg-subtle">· {clock(item.end - item.start)}</span></span>
+				<span class="text-muted">Not in the library <span class="font-mono text-caption text-fg-subtle">· {clock(item.end - item.start)}</span></span>
 			</li>
 		{:else}
 			{@const play = item.play}
@@ -47,7 +47,7 @@
 				<div
 					class={[
 						grid,
-						'cursor-pointer items-start rounded-md py-2.5 transition-colors hover:bg-raised has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-link',
+						'cursor-pointer items-start rounded-md py-2.5 transition-colors hover:bg-raised has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent',
 						selected === i && 'bg-well hover:bg-well'
 					]}
 					style:box-shadow={selected === i ? `inset 3px 0 0 ${playColor(i)}` : undefined}
@@ -70,9 +70,9 @@
 							{#if track.label || play.keyLock || pitched || play.jumps > 0 || play.confidence < CONFIDENT}
 								<p class="flex flex-wrap gap-1.5 text-caption">
 									{#if track.label}<span class="text-fg-subtle">{track.label}</span>{/if}
-									{#if play.keyLock}<span class="pill bg-raised text-fg-muted">Key lock</span>{/if}
-									{#if pitched}<span class="pill bg-raised text-fg-muted">Pitched {play.semitones > 0 ? '+' : '−'}{Math.abs(play.semitones).toFixed(1)} st</span>{/if}
-									{#if play.jumps > 0}<span class="pill bg-raised text-fg-muted">{play.jumps} {play.jumps > 1 ? 'jumps or loops' : 'jump or loop'}</span>{/if}
+									{#if play.keyLock}<span class="pill bg-raised text-muted">Key lock</span>{/if}
+									{#if pitched}<span class="pill bg-raised text-muted">Pitched {play.semitones > 0 ? '+' : '−'}{Math.abs(play.semitones).toFixed(1)} st</span>{/if}
+									{#if play.jumps > 0}<span class="pill bg-raised text-muted">{play.jumps} {play.jumps > 1 ? 'jumps or loops' : 'jump or loop'}</span>{/if}
 									{#if play.confidence < CONFIDENT}<span class="pill bg-warning/10 text-warning">Tentative</span>{/if}
 								</p>
 							{/if}

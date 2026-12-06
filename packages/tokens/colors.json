@@ -56,7 +56,7 @@
 	},
 	"status": {
 		"dark": { "good": "#78de8c", "warning": "#ffc456", "critical": "#ff6464" },
-		"light": { "good": "#1a6c2e", "warning": "#825500", "critical": "#b02424" }
+		"light": { "good": "#1a6b2d", "warning": "#805400", "critical": "#ae2323" }
 	},
 	"hotCueTextLight": "#157a0a",
 	"playhead": "#ffffff",

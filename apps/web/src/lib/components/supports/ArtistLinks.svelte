@@ -6,4 +6,4 @@
 	let { artists }: { artists: ArtistCredit[] } = $props();
 </script>
 
-{#each artists as artist, i (i)}{#if i > 0},{' '}{/if}<a class="entity-link text-fg-muted" href={artistHref(artist)}>{artist.name}</a>{/each}
+{#each artists as artist, i (i)}{#if i > 0},{' '}{/if}<a class="entity-link text-muted" href={artistHref(artist)}>{artist.name}</a>{/each}

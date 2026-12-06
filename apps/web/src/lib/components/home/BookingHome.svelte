@@ -27,11 +27,11 @@
 	];
 </script>
 
-<section aria-labelledby="hero-title" class="border-b border-line bg-canvas bg-grid">
+<section aria-labelledby="hero-title" class="border-b border-line bg-bg bg-grid">
 	<div class="container-page flex flex-col items-center gap-8 py-14 sm:gap-10 sm:py-24">
 		{#snippet headline()}<HeroHeadline paused={typing} />{/snippet}
 		<SectionHeader id="hero-title" level={1} size="display" align="center" title={headline} lede="Promoters find DJs by sound, distance and budget. DJs keep a profile they own, with their booking details kept private." />
-		<form action="/djs" method="GET" role="search" aria-label="Find DJs" onfocusin={() => (typing = true)} onfocusout={(event) => (typing = event.currentTarget.contains(event.relatedTarget as Node | null))} class="grid w-full max-w-3xl items-end gap-3 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-[1fr_1fr_auto] sm:p-5">
+		<form action="/djs" method="GET" role="search" aria-label="Find DJs" onfocusin={() => (typing = true)} onfocusout={(event) => (typing = event.currentTarget.contains(event.relatedTarget as Node | null))} class="grid w-full max-w-3xl items-end gap-3 rounded-2xl border border-line bg-card p-4 sm:grid-cols-[1fr_1fr_auto] sm:p-5">
 			<div>
 				<label for="hero-q" class="label">Sound or name</label>
 				<input id="hero-q" name="q" class="input" placeholder="disco, jungle, a name" />
@@ -42,7 +42,7 @@
 			</div>
 			<button class="btn-primary">Find DJs</button>
 		</form>
-		<p class="text-small text-fg-muted">Play out yourself? <a class="link" href="/for/djs">Get listed</a></p>
+		<p class="text-small text-muted">Play out yourself? <a class="link" href="/for/djs">Get listed</a></p>
 	</div>
 </section>
 
@@ -70,16 +70,16 @@
 					{#each { length: 5 }, row (row)}<li class="flex h-13 items-center border-b border-line last:border-b-0"><span class="h-4 w-2/3 animate-pulse rounded-md bg-raised"></span></li>{/each}
 				{:then tracks}
 					{#if !tracks?.length}
-						<li class="py-3 text-small text-fg-muted">{tracks ? 'Nothing played this month yet.' : "The charts aren't answering. Try again in a minute."}</li>
+						<li class="py-3 text-small text-muted">{tracks ? 'Nothing played this month yet.' : "The charts aren't answering. Try again in a minute."}</li>
 					{:else}
 						{#each tracks as track, index (track.id)}
 							<li class="flex h-13 items-center gap-4 border-b border-line last:border-b-0">
 								<span class="w-4 font-mono text-caption text-fg-subtle" aria-hidden="true">{index + 1}</span>
 								<span class="flex min-w-0 flex-1 flex-col">
 									<span class="truncate text-small font-semibold">{track.title}</span>
-									{#if track.artist}<span class="truncate text-label text-fg-muted">{track.artist}</span>{/if}
+									{#if track.artist}<span class="truncate text-label text-muted">{track.artist}</span>{/if}
 								</span>
-								<span class="font-mono text-caption whitespace-nowrap text-fg-muted">{pluralize(track.supports, 'DJ')}</span>
+								<span class="font-mono text-caption whitespace-nowrap text-muted">{pluralize(track.supports, 'DJ')}</span>
 							</li>
 						{/each}
 					{/if}
@@ -95,7 +95,7 @@
 			<div class="flex flex-col gap-3">
 				<SectionHeader id="recent-title" tone="low" title="New on the directory" />
 				{#if data.stats?.active}
-					<p class="text-lede text-fg-muted">
+					<p class="text-lede text-muted">
 						{pluralize(data.stats.active, 'DJ')} in {pluralize(data.stats.cities, 'city', 'cities')}{#if data.stats.unclaimed}, <a class="link" href="/djs?unclaimed=on">{data.stats.unclaimed} up for claiming</a>{/if}.
 					</p>
 				{/if}
@@ -105,13 +105,13 @@
 		{#if !data.stats}
 			<Card tone="outline" padding="lg" radius="2xl">
 				<p class="font-semibold">The directory isn't answering right now.</p>
-				<p class="mt-1 text-fg-muted">Try again in a minute.</p>
+				<p class="mt-1 text-muted">Try again in a minute.</p>
 			</Card>
 		{:else if data.recent.length === 0}
 			<Card tone="outline" padding="lg" radius="2xl" class="flex flex-col items-start gap-3">
 				<div>
 					<p class="font-semibold">No DJs listed yet.</p>
-					<p class="mt-1 text-fg-muted">Be the first on the map.</p>
+					<p class="mt-1 text-muted">Be the first on the map.</p>
 				</div>
 				<Button size="sm" href="/for/djs">Get listed</Button>
 			</Card>
@@ -167,7 +167,7 @@
 							<span class="text-emphasis">{perk.title}</span>
 							{#if perk.signIn && !data.viewer}<span class="inline-flex items-center gap-1 text-label text-fg-subtle"><LockKeyhole aria-hidden="true" class="size-3.5" />Sign in</span>{/if}
 						</span>
-						<span class="text-fg-muted">{perk.body}</span>
+						<span class="text-muted">{perk.body}</span>
 					</Card>
 				</li>
 			{/each}
@@ -184,9 +184,9 @@
 					<Card href="/tools/{tool.id}" padding="none" radius="2xl" class="flex w-full flex-col overflow-hidden">
 						<span class="flex flex-col gap-2 p-5 sm:p-6">
 							<span class="flex flex-wrap items-baseline gap-x-2.5 text-heading">{tool.name} <span class="font-mono text-caption font-normal text-fg-subtle">{tool.kind}</span></span>
-							<span class="text-fg-muted">{tool.tagline}</span>
+							<span class="text-muted">{tool.tagline}</span>
 						</span>
-						<span class="mt-auto flex flex-col border-t border-line bg-canvas px-5 py-2 sm:px-6">
+						<span class="mt-auto flex flex-col border-t border-line bg-bg px-5 py-2 sm:px-6">
 							{#each tool.lines as line (line)}<span class="border-b border-well py-2 text-small text-fg-soft last:border-b-0">{line}</span>{/each}
 						</span>
 					</Card>

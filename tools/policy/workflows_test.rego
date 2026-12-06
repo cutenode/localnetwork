@@ -34,6 +34,18 @@ test_unfiltered_workflow_needs_no_changes_job if {
 	count(workflows.deny) == 0 with input as fixtures.with_file(".github/workflows/pr-issue.yml", unfiltered) with workflows.reports as reports
 }
 
+labels_workflow(on) := {"true": on, "jobs": {"label": {"runs-on": "ubuntu-latest"}}}
+
+test_pr_labels_is_not_gated if {
+	repo := fixtures.with_file(".github/workflows/pr-labels.yml", labels_workflow({"pull_request": null}))
+	count(workflows.deny) == 0 with input as repo with workflows.reports as reports
+}
+
+test_pull_request_target if {
+	repo := fixtures.with_file(".github/workflows/pr-labels.yml", labels_workflow({"pull_request_target": {"types": ["opened"]}}))
+	".github/workflows/pr-labels.yml: GitHub blocks pull_request_target in public repositories; run on pull_request" in workflows.deny with input as repo
+}
+
 test_trigger_paths if {
 	broken := json.patch(ci, [{"op": "replace", "path": "/true/pull_request", "value": {"paths-ignore": ["docs/**"]}}])
 	".github/workflows/site-ci.yml: move `on.pull_request.paths-ignore` into the changes job's filter; the passed check has to report on every pull request" in workflows.deny with input as with_ci(broken)

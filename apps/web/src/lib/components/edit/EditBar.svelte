@@ -143,7 +143,7 @@
 <section aria-label="Edit this page" data-edit-bar data-phase={phase} class="pointer-events-none fixed inset-x-0 bottom-0 z-40 sm:bottom-4 sm:px-4 print:hidden">
 	{#if phase === 'visitor'}
 		<div class="pointer-events-auto mx-auto mb-[max(1rem,env(safe-area-inset-bottom))] flex w-fit max-w-[calc(100%-2rem)] items-center gap-3 rounded-full border border-line-strong bg-raised py-1.5 pr-1.5 pl-4 text-small sm:mb-0">
-			<Eye aria-hidden="true" class="size-4 shrink-0 text-fg-muted" />
+			<Eye aria-hidden="true" class="size-4 shrink-0 text-muted" />
 			<span class="min-w-0 truncate" role="status">Viewing as a visitor</span>
 			<button type="button" class="btn-secondary btn-sm rounded-full" onclick={() => onvisitor?.(false)}>Back to editing</button>
 		</div>
@@ -153,13 +153,13 @@
 			<div class="flex min-h-16 items-center gap-3 px-3 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-2.5">
 				<div class="flex min-w-0 flex-1 items-start gap-2" role="status" aria-live="polite">
 					{#if summary.tone}<CircleAlert aria-hidden="true" class={['mt-0.5 size-4 shrink-0', summary.tone === 'critical' ? 'text-critical' : 'text-warning']} />{/if}
-					{#if phase === 'edit' && dirty && !summary.tone}<span aria-hidden="true" class="mt-2 size-1.5 shrink-0 rounded-full bg-fg-muted"></span>{/if}
+					{#if phase === 'edit' && dirty && !summary.tone}<span aria-hidden="true" class="mt-2 size-1.5 shrink-0 rounded-full bg-muted"></span>{/if}
 					<span class="flex min-w-0 flex-col">
 						<span class="flex min-w-0 items-center gap-2">
 							<span class="truncate text-small font-medium text-fg">{summary.title}</span>
 							{#if asStaff}<span class="pill shrink-0 gap-1 bg-warning/15 text-fg"><ShieldCheck aria-hidden="true" class="size-3 text-warning" /><span class="max-sm:sr-only">Staff</span></span>{/if}
 						</span>
-						<span class="truncate text-label text-fg-muted">{summary.detail}</span>
+						<span class="truncate text-label text-muted">{summary.detail}</span>
 					</span>
 				</div>
 				<div class="flex shrink-0 items-center gap-1.5 sm:gap-2">

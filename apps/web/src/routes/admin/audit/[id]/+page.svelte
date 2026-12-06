@@ -22,9 +22,9 @@
 
 <div class="flex flex-col gap-6">
 	<div>
-		<a href="/admin/audit" class="inline-flex items-center gap-1.5 text-small text-fg-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Audit log</a>
+		<a href="/admin/audit" class="inline-flex items-center gap-1.5 text-small text-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Audit log</a>
 		<h1 class="mt-3 text-heading sm:text-title">{e.summary}</h1>
-		<p class="mt-2 text-small text-fg-muted"><span class="font-mono">#{e.seq}</span> · {formatDateTime(e.createdAt)} · <Handle account={data.actor} />{e.actorRole ? ` (${roleLabel(e.actorRole).toLowerCase()})` : ''} · via {e.via}</p>
+		<p class="mt-2 text-small text-muted"><span class="font-mono">#{e.seq}</span> · {formatDateTime(e.createdAt)} · <Handle account={data.actor} />{e.actorRole ? ` (${roleLabel(e.actorRole).toLowerCase()})` : ''} · via {e.via}</p>
 	</div>
 
 	<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -52,12 +52,12 @@
 				<div class="mt-3 flex flex-col gap-5">
 					{#each data.copies as copy (copy.uri)}
 						<div class="flex flex-col gap-1.5">
-							<p class="text-small font-medium">{copy.repoDid === data.entry.actorDid ? 'Actor copy' : 'Root copy'} <span class="font-normal text-fg-muted">· synced {formatDateTime(copy.syncedAt)}</span></p>
+							<p class="text-small font-medium">{copy.repoDid === data.entry.actorDid ? 'Actor copy' : 'Root copy'} <span class="font-normal text-muted">· synced {formatDateTime(copy.syncedAt)}</span></p>
 							<p class="mono text-fg-subtle">{copy.uri}</p>
 							<pre class="code-block max-h-64">{JSON.stringify(copy.record, null, 2)}</pre>
 						</div>
 					{:else}
-						<p class="text-small text-fg-muted">No copies have been synced back yet.</p>
+						<p class="text-small text-muted">No copies have been synced back yet.</p>
 					{/each}
 				</div>
 			</Card>
