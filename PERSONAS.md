@@ -288,13 +288,13 @@ Adds the performer sections to their profile ([glossary: DJ, Section](GLOSSARY.m
 - SoundCloud, Mixcloud and YouTube for mixes ([profiles](apps/web/docs/features/djs/profiles.md)).
 - Tracklists for Mixcloud, YouTube or a CUE sheet ([locallibrary](apps/locallibrary/README.md)).
 - Links to Resident Advisor, Instagram and similar sites ([link kinds](apps/web/src/lib/taxonomy/options.ts)).
-- Press kits sent around by email ([press kit pages](apps/web/docs/features/djs/press-kit-pages.md)).
+- Press kits sent around by email ([press kits](apps/web/docs/features/djs/press-kits.md)).
 - SoundCloud's own download buttons, and gate sites such as Hypeddit and Droploud ([downloads](apps/localtoolbox/docs/downloads.md)).
 
 **Worries**
 
 - Someone else claiming to be them or to manage them. Staff confirm every claim, and the profile lives in the DJ's own repo, so nobody else can edit it ([glossary: Review request](GLOSSARY.md#people-and-acts), [profile editor](apps/web/docs/features/dashboard/profile-editor.md)).
-- Their rates and rider leaking. Booking details sit in the industry space, one of the [private spaces](GLOSSARY.md#site-areas), which only the root account writes and only staff are members of, so members and managers see them only through the site ([bootstrap.ts](apps/web/src/lib/server/bootstrap.ts), [projects.ts](apps/web/src/lib/server/services/projects.ts)). Someone let into a press kit sees them there, and each of those views leaves a receipt, but a manager's or staff member's doesn't ([receipts](apps/web/docs/features/djs/press-kit-receipts.md)). A booking details space for each performer, with only the root account in it, is planned ([ADR 0011](docs/adr/0011-booking-details-stay-out-of-the-performer-space.md)).
+- Their rates and rider leaking. Booking details sit in a space of their own for each performer, with only the root account in it, so the people who answer its bookings and staff see them only through the site, and each time staff read them leaves a receipt ([ADR 0011](docs/adr/0011-booking-details-stay-out-of-the-performer-space.md), [booking-details.ts](apps/web/src/lib/server/services/booking-details.ts)). A press kit's private part can hold a rider too: someone let in sees it on the site, and each of those views leaves a receipt, but a manager's or staff member's doesn't ([receipts](apps/web/docs/features/djs/press-kit-receipts.md)).
 - Being credited with a b2b they never played ([ADR 0005](docs/adr/0005-b2b-partners-confirm-in-their-own-repo.md)).
 - A drive breaking, or rekordbox exporting over their edits, the night before a set ([Is it safe?](apps/locallibrary/README.md#is-it-safe)).
 - A player that won't load a track ([sets](apps/locallibrary/docs/sets.md#before-a-set)).
@@ -311,7 +311,7 @@ Adds the performer sections to their profile ([glossary: DJ, Section](GLOSSARY.m
 **Ask of a change**
 
 - Blocks: Can a claim on them, or a change to their page, be approved by someone who isn't staff, or by the person who asked? Guarded by [requests.ts](apps/web/src/lib/server/services/requests.ts) and [requests.test.ts](apps/web/src/lib/server/services/requests.test.ts).
-- Blocks: Do their booking details reach anyone but their managers, staff and people let into a press kit? Guarded by [the press kit page test](apps/web/src/routes/projects/[slug]/press-kits/[rkey]/page.server.test.ts), [its test for someone who only asked](apps/web/src/routes/projects/[slug]/press-kits/[rkey]/page.server.test.ts) and [profile.svelte.test.ts](apps/web/src/lib/components/profile.svelte.test.ts).
+- Blocks: Do their booking details reach anyone but their managers, staff and people let into a press kit? Guarded by [the press kit page test](apps/web/src/routes/@[handle]/press-kits/[rkey]/page.server.test.ts), [its test for someone who only asked](apps/web/src/routes/@[handle]/press-kits/[rkey]/page.server.test.ts) and [profile.svelte.test.ts](apps/web/src/lib/components/profile.svelte.test.ts).
 - Blocks: Does a b2b partner named in `playedWith` get linked or credited before they confirm? Guarded in part by [DjSets.svelte](apps/web/src/lib/components/DjSets.svelte), which prints the names as text, and [mix-list.svelte.test.ts](apps/web/src/lib/components/mix-list.svelte.test.ts). Nothing checks the partner's profile or the charts.
 - Blocks: Does a drive write skip its plan, apply a plan after the drive changed, or write outside `PIONEER/`, `Contents/` and `.locallibrary/`? Guarded by [edit.rs](crates/locallibrary/tests/it/edit.rs), [props_cov_sync.rs](crates/locallibrary/tests/it/props_cov_sync.rs) and [props_paths.rs](crates/locallibrary/tests/it/props_paths.rs).
 - Blocks: Does an edit made in place lose its backup, or `sync` write over an archive drive or the newer drive? Guarded by [restore.rs](crates/locallibrary/tests/it/restore.rs), [props_syncconv2_fleet.rs](crates/locallibrary/tests/it/props_syncconv2_fleet.rs) and [props_sync.rs](crates/locallibrary/tests/it/props_sync.rs).
@@ -319,7 +319,7 @@ Adds the performer sections to their profile ([glossary: DJ, Section](GLOSSARY.m
 
 **Clashes with**
 
-- [Staff](#staff), who read the industry space, where booking details still live, from any client. [ADR 0011](docs/adr/0011-booking-details-stay-out-of-the-performer-space.md) moves them to a space only the root is in, which isn't built yet ([projects.ts](apps/web/src/lib/server/services/projects.ts), [glossary: Private spaces](GLOSSARY.md#site-areas)).
+- [Staff](#staff), who can read booking details through the site. Each read leaves a receipt that the people who answer the performer's bookings see ([booking-details.ts](apps/web/src/lib/server/services/booking-details.ts), [ADR 0011](docs/adr/0011-booking-details-stay-out-of-the-performer-space.md)).
 
 **Leaves alone**
 
@@ -368,7 +368,7 @@ Adds the promoter sections to their profile: the cities they book in, their part
 
 **Uses today instead**
 
-- Email and press kit PDFs ([press kit pages](apps/web/docs/features/djs/press-kit-pages.md)).
+- Email and press kit PDFs ([press kits](apps/web/docs/features/djs/press-kits.md)).
 
 **Worries**
 
@@ -476,7 +476,7 @@ Most often a [promoter](#promoter). Adds a grant, which lets one account read on
 **Comes to**
 
 - Read a performer's full bio, on-request mixes and photos, press quotes, contact and rider ([press kits](apps/web/docs/features/djs/press-kits.md)).
-- Save the press kit as a PDF ([press kit pages](apps/web/docs/features/djs/press-kit-pages.md)).
+- Save the press kit as a PDF ([press kits](apps/web/docs/features/djs/press-kits.md)).
 
 **How they use it**
 
@@ -484,7 +484,7 @@ Most often a [promoter](#promoter). Adds a grant, which lets one account read on
 
 **Uses today instead**
 
-- Press kits by email ([press kit pages](apps/web/docs/features/djs/press-kit-pages.md)).
+- Press kits by email ([press kits](apps/web/docs/features/djs/press-kits.md)).
 
 **Worries**
 
@@ -496,7 +496,7 @@ Most often a [promoter](#promoter). Adds a grant, which lets one account read on
 
 - Blocks: Can someone let into a press kit see who else was let in, or who asked? Guarded by [press-kits.test.ts's grants test](apps/web/tests/integration/press-kits.test.ts) and [its requests test](apps/web/tests/integration/press-kits.test.ts).
 - Blocks: Does a view receipt put the viewer's DID in the audit log, or outlive its retention? Guarded by [epk-views.test.ts's audit chain test](apps/web/src/lib/server/services/epk-views.test.ts) and [its retention test](apps/web/src/lib/server/services/epk-views.test.ts).
-- Blocks: Does someone read the private part before a manager approves them, or the rules approve them at once? Guarded by [epk.test.ts](apps/web/src/lib/server/services/epk.test.ts), [its test for approving at once](apps/web/src/lib/server/services/epk.test.ts) and [the press kit page test](apps/web/src/routes/projects/[slug]/press-kits/[rkey]/page.server.test.ts).
+- Blocks: Does someone read the private part before a manager approves them, or the rules approve them at once? Guarded by [epk.test.ts](apps/web/src/lib/server/services/epk.test.ts), [its test for approving at once](apps/web/src/lib/server/services/epk.test.ts) and [the press kit page test](apps/web/src/routes/@[handle]/press-kits/[rkey]/page.server.test.ts).
 - Note: Can someone declined ask again? Guarded by [epk.test.ts](apps/web/src/lib/server/services/epk.test.ts).
 - Note: Does the press kit stop printing to PDF? Guarded by [app.e2e.ts](apps/web/tests/e2e/app.e2e.ts).
 
@@ -665,7 +665,7 @@ Adds the `manager` role in a performer's space, either an act's or a DJ's own. A
 
 **Uses today instead**
 
-- Email for press kits ([press kit pages](apps/web/docs/features/djs/press-kit-pages.md)).
+- Email for press kits ([press kits](apps/web/docs/features/djs/press-kits.md)).
 
 **Worries**
 
