@@ -114,7 +114,7 @@
 						deploy <span class="font-mono" title={scripts.version}>{scripts.version.slice(0, 8)}</span> · {pluralize(scripts.project + scripts.dashboard, 'script')}{#if scripts.dashboard}, {scripts.dashboard} from the dashboard{/if}{#if problems.length}
 							<ul class="mt-1 flex flex-col gap-1">
 								{#each problems as [ids, problem, tone] (problem)}
-									<li class={tone}>{ids.length} {problem}: <span class="font-mono text-label text-fg-muted">{#each ids.slice(0, SHOWN_IDS) as id, index (id)}{index ? ', ' : ''}{@render breakable(id)}{/each}</span>{#if ids.length > SHOWN_IDS}{` and ${ids.length - SHOWN_IDS} more`}{/if}</li>
+									<li class={tone}>{ids.length} {problem}: <span class="font-mono text-label text-muted">{#each ids.slice(0, SHOWN_IDS) as id, index (id)}{index ? ', ' : ''}{@render breakable(id)}{/each}</span>{#if ids.length > SHOWN_IDS}{` and ${ids.length - SHOWN_IDS} more`}{/if}</li>
 								{/each}
 							</ul>
 						{/if}
@@ -189,7 +189,7 @@
 					{#if entry.actorError ?? entry.rootError}<span class="basis-full text-label text-critical">{entry.actorError ?? entry.rootError}</span>{/if}
 				</li>
 			{:else}
-				<li class="py-2.5 text-fg-muted">Every audit copy has been delivered.</li>
+				<li class="py-2.5 text-muted">Every audit copy has been delivered.</li>
 			{/each}
 		</ul>
 	</Card>
@@ -205,9 +205,9 @@
 				{#await data.happyView.stats.scripts}
 					<div role="status" aria-label="Loading HappyView scripts">{@render scriptTable([])}</div>
 				{:then metrics}
-					{#if !metrics}<p class="px-3 py-2.5 text-small text-fg-muted">Script runs are unavailable.</p>
-					{:else if !metrics.enabled}<p class="px-3 py-2.5 text-small text-fg-muted">Script metrics are off in HappyView.</p>
-					{:else if !metrics.scripts.length}<p class="px-3 py-2.5 text-small text-fg-muted">No scripts ran.</p>
+					{#if !metrics}<p class="px-3 py-2.5 text-small text-muted">Script runs are unavailable.</p>
+					{:else if !metrics.enabled}<p class="px-3 py-2.5 text-small text-muted">Script metrics are off in HappyView.</p>
+					{:else if !metrics.scripts.length}<p class="px-3 py-2.5 text-small text-muted">No scripts ran.</p>
 					{:else}{@render scriptTable(metrics.scripts)}{/if}
 				{/await}
 			</div>

@@ -82,7 +82,7 @@
 	<li>
 		<a href={item.href} aria-current={isCurrent(item) ? 'page' : undefined} onclick={() => (open = false)} class="nav-item min-h-10">
 			{@render mark(item)}<span class="min-w-0 truncate">{item.label}</span>
-			{#if item.badge}<span class="badge ml-auto">{item.badge}</span>{:else if item.dot}<span class="ml-auto size-2 rounded-full bg-link"><span class="sr-only">Unread</span></span>{/if}
+			{#if item.badge}<span class="badge ml-auto">{item.badge}</span>{:else if item.dot}<span class="ml-auto size-2 rounded-full bg-accent"><span class="sr-only">Unread</span></span>{/if}
 		</a>
 	</li>
 {/snippet}
@@ -139,21 +139,21 @@
 
 {#if tabs}
 	{@const onTab = tabs.some(isCurrent)}
-	<nav aria-label="{label} tabs" class="fixed inset-x-0 bottom-0 z-20 grid auto-cols-fr grid-flow-col border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden">
+	<nav aria-label="{label} tabs" class="fixed inset-x-0 bottom-0 z-20 grid auto-cols-fr grid-flow-col border-t border-line bg-bg pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden">
 		{#each tabs as item (item.href)}
 			{@const active = isCurrent(item)}
-			<a href={item.href} aria-current={active ? 'page' : undefined} class={['relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-caption font-medium no-underline', active ? 'text-fg' : 'text-fg-muted']}>
+			<a href={item.href} aria-current={active ? 'page' : undefined} class={['relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-caption font-medium no-underline', active ? 'text-fg' : 'text-muted']}>
 				{@render mark(item)}{item.label}
-				{#if item.badge}<span class="absolute top-1.5 left-[calc(50%+0.375rem)] badge px-1 text-micro leading-tight">{item.badge}</span>{:else if item.dot}<span class="absolute top-1.5 left-[calc(50%+0.375rem)] size-2 rounded-full bg-link"><span class="sr-only">Unread</span></span>{/if}
+				{#if item.badge}<span class="absolute top-1.5 left-[calc(50%+0.375rem)] badge px-1 text-micro leading-tight">{item.badge}</span>{:else if item.dot}<span class="absolute top-1.5 left-[calc(50%+0.375rem)] size-2 rounded-full bg-accent"><span class="sr-only">Unread</span></span>{/if}
 			</a>
 		{/each}
-		<button type="button" aria-haspopup="dialog" aria-expanded={open} aria-label="{label} menu" onclick={() => (open = true)} class={['flex min-h-14 flex-col items-center justify-center gap-0.5 text-caption font-medium', onTab ? 'text-fg-muted' : 'text-fg']}>
+		<button type="button" aria-haspopup="dialog" aria-expanded={open} aria-label="{label} menu" onclick={() => (open = true)} class={['flex min-h-14 flex-col items-center justify-center gap-0.5 text-caption font-medium', onTab ? 'text-muted' : 'text-fg']}>
 			<Menu class="size-4 shrink-0" aria-hidden="true" />Menu
 		</button>
 	</nav>
 	<!-- A click lands on the dialog itself only outside the panel, on the backdrop. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-	<dialog bind:this={sheet} aria-label="{label} menu" onclose={() => (open = false)} onclick={(event) => event.target === sheet && (open = false)} class="mt-auto max-h-[85dvh] w-full max-w-none overflow-auto overscroll-contain rounded-t-xl border-0 border-t border-line-strong bg-surface p-0 text-fg starting:translate-y-6 transition-transform duration-200 ease-out motion-reduce:transition-none backdrop:bg-canvas/80 lg:hidden">
+	<dialog bind:this={sheet} aria-label="{label} menu" onclose={() => (open = false)} onclick={(event) => event.target === sheet && (open = false)} class="mt-auto max-h-[85dvh] w-full max-w-none overflow-auto overscroll-contain rounded-t-xl border-0 border-t border-line-strong bg-card p-0 text-fg starting:translate-y-6 transition-transform duration-200 ease-out motion-reduce:transition-none backdrop:bg-bg/80 lg:hidden">
 		<div class="flex flex-col gap-5 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
 			<div class="flex justify-end">
 				<button type="button" aria-label="Close menu" onclick={() => (open = false)} class="btn-icon"><X class="size-5" aria-hidden="true" /></button>

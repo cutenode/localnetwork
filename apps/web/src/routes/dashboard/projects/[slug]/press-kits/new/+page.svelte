@@ -15,7 +15,7 @@
 	<div class="flex flex-col gap-2">
 		<p class="section-title">{data.project.profile.name}</p>
 		<h1 class="text-title">New press kit</h1>
-		<p class="max-w-[60ch] text-fg-muted">Make one for each kind of booking. Save a draft for the other managers to see, or publish it now.</p>
+		<p class="max-w-[60ch] text-muted">Make one for each kind of booking. Save a draft for the other managers to see, or publish it now.</p>
 	</div>
 	{#if form?.reauth && form.error && data.viewer}<SignInAgain did={data.viewer.did} next={page.url.pathname + page.url.search} error={form.error} />{/if}
 	<EpkEditor {form} {values} photoBase={null} editHref="/dashboard/projects/{data.project.slug}/profile" draft={null} others={[]} published={false} />

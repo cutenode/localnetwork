@@ -26,8 +26,8 @@
   const TONES = {
     info: {
       icon: Info,
-      wrap: 'border-line bg-surface text-fg-soft',
-      mark: 'text-fg-muted',
+      wrap: 'border-line bg-card text-fg-soft',
+      mark: 'text-muted',
     },
     ok: {
       icon: CircleCheck,
@@ -41,8 +41,8 @@
     },
     busy: {
       icon: LoaderCircle,
-      wrap: 'border-line bg-surface text-fg-soft',
-      mark: 'text-fg-muted animate-spin',
+      wrap: 'border-line bg-card text-fg-soft',
+      mark: 'text-muted animate-spin',
     },
   };
 

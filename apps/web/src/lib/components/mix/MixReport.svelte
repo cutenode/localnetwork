@@ -103,7 +103,7 @@
 				{/if}
 				<h1 class="text-title break-words">{heading}</h1>
 				<div class="flex flex-col gap-1">
-					{#if byline}<p class="text-fg-muted">{byline}</p>{/if}
+					{#if byline}<p class="text-muted">{byline}</p>{/if}
 					<p class="flex flex-wrap gap-x-4 font-mono text-label text-fg-soft">{#each facts as fact (fact)}<span>{fact}</span>{/each}</p>
 					{@render details?.()}
 				</div>
@@ -131,8 +131,8 @@
 	<Card padding="none" radius="2xl" class="overflow-hidden">
 		<dl class="grid grid-cols-3 gap-px border-b border-line bg-line">
 			{#each stats as stat (stat.label)}
-				<div class="flex flex-col bg-surface px-3 py-3.5 sm:px-6 sm:py-4.5">
-					<dt class="text-caption text-fg-muted sm:text-label">{stat.label}</dt>
+				<div class="flex flex-col bg-card px-3 py-3.5 sm:px-6 sm:py-4.5">
+					<dt class="text-caption text-muted sm:text-label">{stat.label}</dt>
 					<dd class="font-mono text-emphasis sm:text-heading">{stat.value}</dd>
 					<dd class="text-caption text-fg-subtle max-sm:hidden">{stat.sub}</dd>
 				</div>
@@ -150,7 +150,7 @@
 				{#if report.plays.length || report.unidentified.length}
 					<MixTracklist {report} bind:selected playing={open ? current : -1} />
 				{:else}
-					<p class="text-fg-muted">No tracks from the library were found in this mix.</p>
+					<p class="text-muted">No tracks from the library were found in this mix.</p>
 				{/if}
 			</section>
 			<div class="flex min-w-0 flex-[1_1_18rem] flex-col">

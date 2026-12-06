@@ -66,7 +66,7 @@
 		<Avatar src={avatarUrl} name={v('name') || 'New'} size="xl" />
 		<div class="min-w-0 flex-1">
 			<label class="label" for="avatar">Photo or logo</label>
-			<input id="avatar" type="file" name="avatar" accept="image/png,image/jpeg,image/webp" class="block w-full text-small text-fg-muted" />
+			<input id="avatar" type="file" name="avatar" accept="image/png,image/jpeg,image/webp" class="block w-full text-small text-muted" />
 			<p class="hint">PNG, JPEG, or WebP, up to 1 MB.</p>
 			{#if avatarUrl}
 				<label class="mt-3 flex items-center gap-2.5 text-small text-fg-soft"><input type="checkbox" class="checkbox" name="removeAvatar" bind:checked={() => fields.removeAvatar === 'on', (on) => (fields.removeAvatar = on ? 'on' : '')} /> Remove the current image</label>

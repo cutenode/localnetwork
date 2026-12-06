@@ -54,7 +54,7 @@
       {#each TOOLS as tool (tool.id)}
         <button
           type="button"
-          class="group flex items-center gap-3 rounded-lg border border-line bg-surface p-2.5 text-left
+          class="group flex items-center gap-3 rounded-lg border border-line bg-card p-2.5 text-left
                  transition-colors hover:border-line-strong"
           onclick={() => onopen(tool.id)}
         >
@@ -62,7 +62,7 @@
 
           <span class="min-w-0 flex-1">
             <span class="block truncate text-small font-semibold">{tool.name}</span>
-            <span class="block text-caption text-fg-muted">{tool.description}</span>
+            <span class="block text-caption text-muted">{tool.description}</span>
           </span>
 
           <ChevronRight class="size-4 shrink-0 text-fg-subtle transition-colors group-hover:text-fg" />

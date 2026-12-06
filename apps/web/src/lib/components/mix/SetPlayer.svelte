@@ -193,7 +193,7 @@
 <section {id} aria-label="Player for {title}" class="flex flex-col gap-2 print:hidden">
 	{#if status === 'failed'}
 		<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-line bg-well px-3 py-2.5">
-			<p class="text-small text-fg-muted">This recording won't play right now.</p>
+			<p class="text-small text-muted">This recording won't play right now.</p>
 			<div class="flex items-center gap-4">
 				{#if source?.link}<a class="link inline-flex items-center gap-1 text-small" href={source.link} rel="noopener noreferrer nofollow" target="_blank">Listen on {elsewhere}<ExternalLink class="size-3" /></a>{/if}
 				<Button variant="secondary" size="sm" onclick={() => attempt++}>Try again</Button>
@@ -202,7 +202,7 @@
 	{:else if source?.kind === 'embed'}
 		<MixEmbed id="{id}-embed" src={source.src} {title} bind:element={iframe} />
 		{#if widget}
-			<p class="min-h-5 truncate text-small text-fg-muted" aria-live="polite">
+			<p class="min-h-5 truncate text-small text-muted" aria-live="polite">
 				{#if playing}Now playing <span class="font-semibold text-fg">{playing.title}</span>{#if playing.artist}{' '}· {playing.artist}{/if}{/if}
 			</p>
 		{/if}
@@ -222,7 +222,7 @@
 				<div class="min-w-0 flex-1">
 					{#if ready}
 						<p class="truncate text-small font-semibold" aria-live="polite">{heading}</p>
-						<p class="min-h-[1.05rem] truncate text-caption text-fg-muted">{byline}</p>
+						<p class="min-h-[1.05rem] truncate text-caption text-muted">{byline}</p>
 					{:else}
 						<span aria-hidden="true" class="block h-3.5 w-48 max-w-full rounded-sm bg-raised motion-safe:animate-pulse"></span>
 						<span aria-hidden="true" class="mt-1.5 block h-3 w-28 max-w-full rounded-sm bg-raised motion-safe:animate-pulse"></span>

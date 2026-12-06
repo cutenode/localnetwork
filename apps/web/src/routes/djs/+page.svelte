@@ -54,17 +54,17 @@
 	<div class="flex flex-col gap-6">
 		<FindDjsSwitch current="/djs" />
 		<SectionHeader level={1} eyebrow="Directory" title="Find DJs" align="split" lede="Search by sound, place, fee and slot. A search for house finds deep house and afro house too." />
-		<p class="text-small text-fg-muted">DJ? <a class="link" href="/tools/locallibrary">Get locallibrary</a> to show your sets and how you play.</p>
+		<p class="text-small text-muted">DJ? <a class="link" href="/tools/locallibrary">Get locallibrary</a> to show your sets and how you play.</p>
 	</div>
 
 	<div class="grid items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-10">
 		<!-- Folded above the results on a phone, always open beside them on a wide screen. -->
 		<details class="group card lg:sticky lg:top-20 lg:details-content:[content-visibility:visible]">
 			<summary class="flex min-h-12 cursor-pointer list-none items-center gap-2 px-5 font-semibold lg:hidden [&::-webkit-details-marker]:hidden">
-				<SlidersHorizontal class="size-4 text-fg-muted" />Filters
+				<SlidersHorizontal class="size-4 text-muted" />Filters
 				{#if active}<span class="pill bg-raised text-fg-soft">{active} on</span>{/if}
-				<span class="ml-auto text-small font-normal text-fg-muted group-open:hidden">Show</span>
-				<span class="ml-auto hidden text-small font-normal text-fg-muted group-open:inline">Hide</span>
+				<span class="ml-auto text-small font-normal text-muted group-open:hidden">Show</span>
+				<span class="ml-auto hidden text-small font-normal text-muted group-open:inline">Hide</span>
 			</summary>
 			<form method="GET" class="flex flex-col gap-5 border-line p-5 max-lg:border-t" data-sveltekit-reset="false">
 				<div>
@@ -133,9 +133,9 @@
 			{:else}
 				<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
 					<h2 id="results-title" class="text-body font-semibold">
-						{pluralize(data.result.total, 'DJ')}{#if f.place && f.lat}{' '}<span class="font-normal text-fg-muted">within {f.radiusKm} km of {f.place}</span>{/if}
+						{pluralize(data.result.total, 'DJ')}{#if f.place && f.lat}{' '}<span class="font-normal text-muted">within {f.radiusKm} km of {f.place}</span>{/if}
 					</h2>
-					{#if active && data.result.items.length}<a href="/djs" class="text-small text-fg-muted no-underline hover:text-fg">Clear filters</a>{/if}
+					{#if active && data.result.items.length}<a href="/djs" class="text-small text-muted no-underline hover:text-fg">Clear filters</a>{/if}
 				</div>
 				{#if data.placeMissed}
 					<p class="notice">

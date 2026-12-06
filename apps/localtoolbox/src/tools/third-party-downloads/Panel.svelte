@@ -173,10 +173,10 @@
     queued: { text: '', tone: '' },
     working: { text: 'unlocking…', tone: 'text-fg-soft' },
     saving: { text: 'saving…', tone: 'text-fg-soft' },
-    opened: { text: 'opened', tone: 'text-fg-muted' },
+    opened: { text: 'opened', tone: 'text-muted' },
     done: { text: 'saved', tone: 'text-good' },
     sent: { text: 'signed up', tone: 'text-good' },
-    link: { text: '', tone: 'text-fg-muted' },
+    link: { text: '', tone: 'text-muted' },
     failed: { text: 'failed', tone: 'text-critical' },
   };
 
@@ -623,7 +623,7 @@
           variant={on ? 'default' : 'outline'}
           class={on
             ? 'bg-good text-fg-inverse hover:bg-good/85'
-            : 'text-fg-muted'}
+            : 'text-muted'}
           aria-pressed={on}
           aria-label="mark downloaded"
           onclick={() => downloaded.toggle(row.permalink)}
@@ -672,7 +672,7 @@
           {/each}
         </div>
         {#if hiddenLine}
-          <p class="tabular text-caption text-fg-muted">{hiddenLine}</p>
+          <p class="tabular text-caption text-muted">{hiddenLine}</p>
         {/if}
       </div>
     {/if}
@@ -698,10 +698,10 @@
                    {row.state === 'done' || row.state === 'sent'
               ? 'border-good/40 bg-good/5'
               : row.state === 'failed'
-                ? 'border-critical/40 bg-surface'
+                ? 'border-critical/40 bg-card'
                 : row.state === 'queued'
-                  ? 'border-line bg-surface'
-                  : 'border-line-strong bg-surface'}"
+                  ? 'border-line bg-card'
+                  : 'border-line-strong bg-card'}"
           >
             <div class="flex items-center gap-2.5 px-2.5 py-2">
               <div class="min-w-0 flex-1">
@@ -709,7 +709,7 @@
                 <p class="flex items-start gap-1 text-caption {state.tone}">
                   <span
                     class="shrink-0 rounded-full border border-line-strong px-1.5 font-mono
-                           text-[10px] leading-4 text-fg-muted"
+                           text-[10px] leading-4 text-muted"
                   >
                     {row.site.name}
                   </span>
@@ -806,7 +806,7 @@
 
     <Collapsible.Root bind:open={drawerOpen.value}>
       <Collapsible.Trigger
-        class="flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-caption text-fg-muted transition-colors hover:text-fg"
+        class="flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-caption text-muted transition-colors hover:text-fg"
       >
         <Plus class="size-3.5" />
         <span>add links by hand</span>
@@ -818,9 +818,9 @@
       </Collapsible.Trigger>
 
       <Collapsible.Content>
-        <div class="mt-1.5 flex flex-col gap-2.5 rounded-lg border border-line bg-surface p-2.5">
+        <div class="mt-1.5 flex flex-col gap-2.5 rounded-lg border border-line bg-card p-2.5">
           <div class="flex flex-col gap-1.5">
-            <Label for="paste" class="text-caption text-fg-muted">
+            <Label for="paste" class="text-caption text-muted">
               paste download links
             </Label>
             <Textarea
@@ -835,7 +835,7 @@
               <Plus />
               add links
             </Button>
-            <p class="text-caption leading-relaxed text-fg-muted">
+            <p class="text-caption leading-relaxed text-muted">
               anything pointing at {SITE_NAMES} is picked out.
             </p>
           </div>

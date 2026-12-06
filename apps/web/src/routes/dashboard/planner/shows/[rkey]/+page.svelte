@@ -53,7 +53,7 @@
 <svelte:head><title>{details?.title ?? 'New show'} · Planner</title></svelte:head>
 
 <div class="flex max-w-3xl flex-col gap-8">
-	<a href="/dashboard/planner" class="inline-flex items-center gap-1.5 self-start text-small text-fg-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Planner</a>
+	<a href="/dashboard/planner" class="inline-flex items-center gap-1.5 self-start text-small text-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Planner</a>
 	<header class="flex flex-col gap-3">
 		<Eyebrow>{data.isNew ? 'New show' : 'Show'}</Eyebrow>
 		<h1 class="text-title">{data.isNew ? 'Plan a show' : details?.title}</h1>
@@ -89,7 +89,7 @@
 							<input type="hidden" name="slotProject" value={slot.project} />
 							<div class="flex min-w-0 basis-[calc(100%-7rem)] items-center gap-2.5">
 								<Monogram {name} size="sm" />
-								{#if performer}<a class="truncate text-fg no-underline hover:text-link" href={performer.href}>{name}</a>{:else}<span class="truncate text-fg-muted">{name}</span>{/if}
+								{#if performer}<a class="truncate text-fg no-underline hover:text-accent" href={performer.href}>{name}</a>{:else}<span class="truncate text-muted">{name}</span>{/if}
 							</div>
 							<div class="ml-auto flex sm:order-last">
 								{#if booking}<a class="btn-ghost px-2.5" href="/dashboard/bookings/{booking}" aria-label="Booking with {name}" title="Booking"><MessagesSquare class="size-4" /></a>
@@ -104,7 +104,7 @@
 					{/each}
 				</ol>
 			{:else}
-				<p class="text-small text-fg-muted">Add DJs from your saved list.</p>
+				<p class="text-small text-muted">Add DJs from your saved list.</p>
 			{/if}
 			{#if addable.length}
 				<div class="flex gap-2">

@@ -10,11 +10,11 @@
 
 <figure class="flex min-w-0 flex-col gap-3">
 	<div class="card overflow-hidden">
-		<p class="flex items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-2 font-mono text-caption text-fg-subtle">
+		<p class="flex items-center justify-between gap-3 border-b border-line bg-bg px-5 py-2 font-mono text-caption text-fg-subtle">
 			<span class="truncate">{path}</span>
-			{#if example}<span class="pill shrink-0 bg-well text-fg-muted">Example</span>{/if}
+			{#if example}<span class="pill shrink-0 bg-well text-muted">Example</span>{/if}
 		</p>
 		<div class="p-4 sm:p-5">{@render children()}</div>
 	</div>
-	<figcaption class="text-small text-fg-muted">{@render caption()}</figcaption>
+	<figcaption class="text-small text-muted">{@render caption()}</figcaption>
 </figure>

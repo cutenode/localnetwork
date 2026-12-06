@@ -18,7 +18,7 @@
 		<div class="flex flex-col gap-2">
 			<h1 class="text-title">{setName(data.set)}</h1>
 			<!-- Plain text, as set lines are elsewhere: an icon only this page and one other use would join what every page loads (vite.config.ts). -->
-			<p class="text-small text-fg-muted">
+			<p class="text-small text-muted">
 				{[formatShowDate(data.set.date), setPlace(data.set)].filter(Boolean).join(' · ')}
 				{#await data.event}
 					· <span aria-hidden="true" class="inline-block h-3.5 w-40 max-w-full animate-pulse rounded-sm bg-raised align-middle"></span><span class="sr-only">Loading the event</span>
@@ -38,7 +38,7 @@
 		{#if mixes?.length}
 			<section aria-labelledby="mixes" class="flex flex-col gap-3">
 				<h2 id="mixes" class="text-heading">Shared as a mix</h2>
-				<ul class="flex flex-col gap-1.5 text-small text-fg-muted">
+				<ul class="flex flex-col gap-1.5 text-small text-muted">
 					{#each mixes as mix, index (index)}
 						<li>
 							{#if mix.report}
