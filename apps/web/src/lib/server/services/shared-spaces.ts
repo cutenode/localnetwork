@@ -25,7 +25,6 @@ import type { Upload } from '../forms/project';
 import { authorOf, recordAttribution } from './attributions';
 import type { ListingCause, ListingWriter } from './listings';
 import { ACT_TYPE, indexPerformer, PERFORMER_KEY, performerRecord } from './performer-index';
-import { slugify } from './projects';
 import { savedChanges } from './diff';
 import { indexEvent, indexVenueApproval } from './event-index';
 import { indexParty, PARTY_KEY } from './party-index';
@@ -135,9 +134,8 @@ type Changing = {
 	cause?: ListingCause;
 };
 
-/** What starting an act takes: its address on the site, what kind of act it is, and who it is. */
+/** What starting an act takes: what kind of act it is, and who it is. */
 export type ActInput = {
-	slug: string;
 	form: ActForm;
 	basics: Omit<BasicsSection, 'avatar'>;
 	performer?: PerformerSection;
@@ -187,8 +185,8 @@ export const hasCapability = (kind: SpaceKind, person: PersonRecord | undefined,
 export class SharedSpaces {
 	/**
 	 * One change at a time in each space, so a check like "someone can still manage its people" sees the change before
-	 * it, and one act start at a time for each slug. The lock is in this process, which assumes one app instance, as the
-	 * sync engine's space locks do.
+	 * it, and any other key a caller locks on (`locked`). The lock is in this process, which assumes one app instance,
+	 * as the sync engine's space locks do.
 	 */
 	private readonly locks = new Map<string, Promise<void>>();
 
@@ -273,37 +271,20 @@ export class SharedSpaces {
 		return space;
 	}
 
-	/**
-	 * Starts an act with `actor` as its member, its page and their person record written together. Its slug has to be
-	 * one no other act has.
-	 */
+	/** Starts an act with `actor` as its member, its page and their person record written together. */
 	async createAct(actor: Viewer, input: ActInput): Promise<string> {
-		const { slug } = input;
+		const now = nowIso();
 
-		if (slugify(slug) !== slug) throw new UserError('Use lowercase letters, numbers and dashes for the address');
+		const record = validateRecord(COLLECTION.performer, {
+			subject: { $type: ACT_TYPE, form: input.form, basics: input.basics, performer: input.performer ?? {} },
+			...withLangs(sectionsText(input.basics, input.performer), writerLangs()),
+			createdAt: now,
+			updatedAt: now
+		});
 
-		// One start per slug at a time, so two can't both find it free.
-		return this.locked(`act:${slug}`, async () => {
-			const taken = await this.core.db
-				.selectFrom('performer')
-				.select('spaceUri')
-				.where('slug', '=', slug)
-				.executeTakeFirst();
-
-			if (taken) throw new UserError('Another act has that address');
-			const now = nowIso();
-
-			const record = validateRecord(COLLECTION.performer, {
-				subject: { $type: ACT_TYPE, slug, form: input.form, basics: input.basics, performer: input.performer ?? {} },
-				...withLangs(sectionsText(input.basics, input.performer), writerLangs()),
-				createdAt: now,
-				updatedAt: now
-			});
-
-			return this.create(actor, 'performer', {
-				writes: [{ action: 'create', collection: COLLECTION.performer, rkey: PERFORMER_KEY, record }],
-				summary: `Started ${input.basics.name}`
-			});
+		return this.create(actor, 'performer', {
+			writes: [{ action: 'create', collection: COLLECTION.performer, rkey: PERFORMER_KEY, record }],
+			summary: `Started ${input.basics.name}`
 		});
 	}
 
@@ -350,7 +331,7 @@ export class SharedSpaces {
 				'page.update',
 				space,
 				`Updated ${input.basics.name}'s page`,
-				{ slug: current.subject.slug },
+				{ page: 'act' },
 				savedChanges(current, record)
 			);
 		});
