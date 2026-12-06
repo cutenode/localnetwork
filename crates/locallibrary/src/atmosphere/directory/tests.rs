@@ -47,10 +47,19 @@ fn answer(head: &str, body: &[u8]) -> Vec<u8> {
 #[test]
 fn the_directory_is_local_networks_unless_named() {
     crate::testing::directory_on_this_thread(None);
-    assert_eq!(url("LOCALLIBRARY_TEST_NEVER_SET", HAPPYVIEW_URL), "https://happyview.localnetwork.computer");
+    assert_eq!(url("LOCALLIBRARY_TEST_NEVER_SET", HAPPYVIEW_URL), HAPPYVIEW_URL);
     at("http://127.0.0.1:2583/ ");
     assert_eq!((happyview(), website()), ("http://127.0.0.1:2583".to_string(), "http://127.0.0.1:2583".to_string()));
     crate::testing::directory_on_this_thread(None);
+}
+
+/// locallibrary reads the HappyView the website does: HappyView only answers the host its own
+/// `PUBLIC_URL` names, so the two can't be on different hosts.
+#[test]
+fn the_directory_is_the_one_the_website_reads() {
+    let railway = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.railway/railway.ts");
+    let deployed = std::fs::read_to_string(railway).unwrap();
+    assert!(deployed.contains(&format!("HAPPYVIEW_URL: '{HAPPYVIEW_URL}'")), "{HAPPYVIEW_URL} isn't the website's");
 }
 
 /// A website's service DID is did:web of its host, with its port when it has one.
