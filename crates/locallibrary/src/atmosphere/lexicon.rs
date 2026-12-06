@@ -146,6 +146,13 @@ pub fn validate_with(shipped: &[Value], nsid: &str, record: &Value) -> Result<()
     check(shipped, nsid, &main["record"], &Value::Object(rest), "", 0).map_err(bad)
 }
 
+/// What to say about the documents from the network that a `nsid` record is checked against
+/// (see [`validate`]): each that isn't the one `lexicons/network.json` pins ([`network::unpinned`]).
+pub fn unpinned(nsid: &str) -> Result<Vec<String>> {
+    let docs = network_documents(&[], nsid)?;
+    Ok(docs.iter().filter_map(|d| network::unpinned(d["id"].as_str()?, d)).collect())
+}
+
 /// The documents from the network ([`network::NETWORK`]) that `nsid`'s document refers to, itself
 /// included when it's one, following refs through [`DOCUMENTS`], what's fetched and `shipped`.
 fn network_documents(shipped: &[Value], nsid: &str) -> Result<Vec<Value>> {
