@@ -1,11 +1,13 @@
 import type { KitPerformer } from '#lib/components/epk/PressKitPage.svelte';
 import {
 	ACCESS_PRESETS,
+	type EpkCard,
 	type EpkContent,
 	type EpkGrantView,
 	type EpkRequestView,
 	type EpkView,
 	type EpkWaiting,
+	epkCard,
 	kitLinks,
 	type RequesterAbout
 } from '#lib/epk.ts';
@@ -56,6 +58,12 @@ export const neonKit = (rkey: string, title: string, record: Partial<EpkView['re
 		...record
 	}
 });
+
+/** Neon's press kits as their profile's Press kits tab lists them. */
+export const NEON_CARDS: EpkCard[] = [
+	epkCard(neonKit('3kclubs', 'Clubs'), NEON_KITS.view('3kclubs')),
+	epkCard(neonKit('3kfest', 'Festivals', { headline: undefined }), NEON_KITS.view('3kfest'))
+];
 
 /** The rest of a press kit, filled in. */
 export const NEON_CONTENT: EpkContent = {

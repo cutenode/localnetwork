@@ -14,6 +14,7 @@
           - "apps/web/src/lib/server/forms/epk.*"
           - "apps/web/src/lib/server/press-kit-pages.*"
           - "apps/web/src/lib/server/kit-owners.*"
+          - "apps/web/src/lib/server/performer-extras.*"
           - "apps/web/src/routes/dashboard/press-kits/**"
           - "apps/web/src/routes/dashboard/access/**"
           - "apps/web/src/lib/server/services/epk.*"
