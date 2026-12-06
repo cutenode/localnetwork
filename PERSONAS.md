@@ -294,7 +294,7 @@ Adds the performer sections to their profile ([glossary: DJ, Section](GLOSSARY.m
 **Worries**
 
 - Someone else claiming to be them or to manage them. Staff confirm every claim, and the profile lives in the DJ's own repo, so nobody else can edit it ([glossary: Review request](GLOSSARY.md#people-and-acts), [profile editor](apps/web/docs/features/dashboard/profile-editor.md)).
-- Their rates and rider leaking. Booking details sit in the industry space, one of the [private spaces](GLOSSARY.md#site-areas), which only the root account writes and only staff are members of, so members and managers see them only through the site ([bootstrap.ts](apps/web/src/lib/server/bootstrap.ts), [projects.ts](apps/web/src/lib/server/services/projects.ts)). Someone let into a press kit sees them there, and each of those views leaves a receipt, but a manager's or staff member's doesn't ([receipts](apps/web/docs/features/djs/press-kit-receipts.md)). A booking details space for each performer, with only the root account in it, is planned ([ADR 0011](docs/adr/0011-booking-details-stay-out-of-the-performer-space.md)).
+- Their rates and rider leaking. Booking details sit in a space of their own for each performer, with only the root account in it, so the people who answer its bookings and staff see them only through the site, and each time staff read them leaves a receipt ([ADR 0011](docs/adr/0011-booking-details-stay-out-of-the-performer-space.md), [booking-details.ts](apps/web/src/lib/server/services/booking-details.ts)). A press kit's private part can hold a rider too: someone let in sees it on the site, and each of those views leaves a receipt, but a manager's or staff member's doesn't ([receipts](apps/web/docs/features/djs/press-kit-receipts.md)).
 - Being credited with a b2b they never played ([ADR 0005](docs/adr/0005-b2b-partners-confirm-in-their-own-repo.md)).
 - A drive breaking, or rekordbox exporting over their edits, the night before a set ([Is it safe?](apps/locallibrary/README.md#is-it-safe)).
 - A player that won't load a track ([sets](apps/locallibrary/docs/sets.md#before-a-set)).
@@ -319,7 +319,7 @@ Adds the performer sections to their profile ([glossary: DJ, Section](GLOSSARY.m
 
 **Clashes with**
 
-- [Staff](#staff), who read the industry space, where booking details still live, from any client. [ADR 0011](docs/adr/0011-booking-details-stay-out-of-the-performer-space.md) moves them to a space only the root is in, which isn't built yet ([projects.ts](apps/web/src/lib/server/services/projects.ts), [glossary: Private spaces](GLOSSARY.md#site-areas)).
+- [Staff](#staff), who can read booking details through the site. Each read leaves a receipt that the people who answer the performer's bookings see ([booking-details.ts](apps/web/src/lib/server/services/booking-details.ts), [ADR 0011](docs/adr/0011-booking-details-stay-out-of-the-performer-space.md)).
 
 **Leaves alone**
 
