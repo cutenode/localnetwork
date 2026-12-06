@@ -64,6 +64,17 @@ fn a_plugin_given_for_the_run_answers_its_commands() {
     assert!(r.err.contains(warning), "{}", r.err);
     // Each with the reason its manifest gives.
     assert!(r.err.contains("  library:read (It reads a drive's tracks for its commands.)"), "{}", r.err);
+    // Its accounts and net limits too.
+    let asking = crate::manifests::edited(&echo_plugin(), |m| {
+        let capabilities = m["capabilities"].as_array_mut().unwrap();
+        capabilities.push(json!({ "capability": "net:www.googleapis.com", "reason": "It uploads." }));
+        m["accounts"] = json!([{ "type": "google", "scopes": ["youtube-upload"], "reason": "It uploads sets." }]);
+        m["net"] = json!([{ "host": "www.googleapis.com", "per_second": 2, "reason": "Google's limit." }]);
+    });
+    let asking = written(&env, "asking.json", &asking);
+    let r = run_given(&env, &asking, &["status"]);
+    assert!(r.err.contains("  google accounts: youtube-upload (It uploads sets.)"), "{}", r.err);
+    assert!(r.err.contains("  at most 2 requests a second to www.googleapis.com (Google's limit.)"), "{}", r.err);
 
     let r = run_given(&env, &manifest, &["--json", "plugin", "list"]);
     assert_eq!(ids(&serde_json::from_str(&r.out).unwrap()), [&SHIPPED[..], &["echo"]].concat(), "{}", r.err);
@@ -214,7 +225,10 @@ fn plugin_check_says_why_it_asks_for_accounts_and_limits() {
         capabilities.push(json!({ "capability": "net:api.example.com", "reason": "It talks to Example." }));
         capabilities.push(json!({ "capability": "net:www.googleapis.com", "reason": "It uploads there." }));
         m["accounts"] = json!([{ "type": "google", "scopes": ["youtube-upload"], "reason": "It uploads." }]);
-        m["net"] = json!([{ "host": "api.example.com", "per_second": 0.5, "reason": "Example's rule." }]);
+        m["net"] = json!([
+            { "host": "api.example.com", "per_second": 0.5, "reason": "Example's rule." },
+            { "host": "www.googleapis.com", "per_second": 1.0 / 3600.0, "reason": "Google's rule." },
+        ]);
     });
     let manifest = written(&env, "asking.json", &asking);
     let program = program();
@@ -223,7 +237,8 @@ fn plugin_check_says_why_it_asks_for_accounts_and_limits() {
     let r = run(&env, &manifest, &args);
     assert_eq!(r.code, 0, "{}{}", r.out, r.err);
     assert!(r.out.contains("asks for google accounts (youtube-upload)  It uploads."), "{}", r.out);
-    assert!(r.out.contains("limits itself to 0.5 requests a second to api.example.com  Example's rule."), "{}", r.out);
+    assert!(r.out.contains("limits itself to 30 requests a minute to api.example.com  Example's rule."), "{}", r.out);
+    assert!(r.out.contains("limits itself to 1 request an hour to www.googleapis.com  Google's rule."), "{}", r.out);
 }
 
 /// `plugin check` warns of the keys a manifest has that locallibrary doesn't know, in its text and

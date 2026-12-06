@@ -217,10 +217,19 @@ impl PluginSpec {
 }
 
 /// [`Manifest::validate`] for a plugin locallibrary doesn't ship (see [`PluginSpec::third_party`]),
-/// and its `flag` and `kill_switch` flags this locallibrary knows (the build checks those of the
-/// plugins it ships).
+/// which may not name Local Network's token exchange (it signs people in as Local Network, so until
+/// plugins install from a reviewed registry, ADR 0008, only plugins locallibrary ships use it), and
+/// its `flag` and `kill_switch` flags this locallibrary knows (the build checks those of the plugins
+/// it ships).
 fn check_third_party(m: &Manifest) -> Result<()> {
     m.validate().map_err(|e| Error::invalid(format!("the {} plugin's manifest: {e}", m.id)))?;
+    if m.contributes.account_types.iter().any(|x| x.token_exchange.is_some()) {
+        return Err(Error::invalid(format!(
+            "the {} plugin's manifest: contributes.account_types[0].token_exchange: only plugins locallibrary ships \
+             use Local Network's token exchange, until plugins install from a reviewed registry",
+            m.id
+        )));
+    }
     let keys = [("flag", &m.flag), ("kill_switch", &m.kill_switch)];
     match keys
         .into_iter()

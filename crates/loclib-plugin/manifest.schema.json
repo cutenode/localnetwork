@@ -370,7 +370,7 @@
           ]
         },
         "token_exchange": {
-          "description": "Local Network's token exchange for its service, in `token_url`'s place. It signs people in as\nLocal Network, so its server signs in only the account types it lists.",
+          "description": "Local Network's token exchange for its service, in `token_url`'s place. It signs people in as\nLocal Network, so only plugins locallibrary ships may name it until plugins install from a\nreviewed registry, and its server signs in only the account types it lists.",
           "type": [
             "string",
             "null"

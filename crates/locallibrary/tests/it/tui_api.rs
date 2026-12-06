@@ -133,3 +133,36 @@ fn prop_the_disk_commands_pause_on_linux_and_windows(tc: hegel::TestCase) {
         assert!(e.to_string().ends_with(" is paused for now"), "{e}");
     }
 }
+
+/// Formatting and relabelling are refused while they're paused at the plan already, before the
+/// disk is looked for and before anyone is asked to confirm erasing it; otherwise planning goes on
+/// to look (the drive here is gone, so it isn't found).
+#[hegel::test(test_cases = 30)]
+fn prop_a_paused_disk_command_is_refused_at_its_plan(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    use locallibrary::error::Reason;
+    use locallibrary::flags::keys::PAUSE_EXPERIMENTAL_DISK_COMMANDS;
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let gone = dir.path().join("gone").display().to_string();
+    let os = tc.draw(gs::sampled_from(vec!["linux", "windows", "macos"]));
+    let paused = tc.draw(gs::booleans());
+    let format = tc.draw(gs::booleans());
+    let on: &[&str] = if paused { &[PAUSE_EXPERIMENTAL_DISK_COMMANDS] } else { &[] };
+    locallibrary::testing::flags_answered(store.root(), on);
+
+    locallibrary::testing::os_on_this_thread(Some(os));
+    locallibrary::testing::store_root_on_this_thread(Some(store.root().to_path_buf()));
+    let e = match format {
+        true => {
+            let req = api::FormatRequest { drive: gone, options: Default::default() };
+            api::format_plan(store.root(), &req, &Ctx::silent()).map(drop)
+        }
+        false => api::drive_rename_plan(&api::RenameDrive { drive: gone, name: "Club".into(), label: true }).map(drop),
+    }
+    .unwrap_err();
+    locallibrary::testing::store_root_on_this_thread(None);
+    locallibrary::testing::os_on_this_thread(None);
+    let refused = paused && os != "macos";
+    assert_eq!(e.reason() == Some(Reason::Unavailable), refused, "format {format} on {os}: {e}");
+}
