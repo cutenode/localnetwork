@@ -52,8 +52,10 @@ const BUILT_IN_PLACES: &[&str] = include!(concat!(env!("OUT_DIR"), "/built_in_pl
 /// Whether reading the command line `args` (the program's name left out) needs the plugins: it
 /// names a place one of them adds to it, or plugins locallibrary doesn't ship (or, in the tests,
 /// test plugins) are given, whose places nobody knows before reading their manifests. Most
-/// commands don't, so they never parse a manifest (one that does fails without them anyway, and
-/// is read again with them).
+/// commands don't, so they're read without the plugins' commands (one that does fails without
+/// them anyway, and is read again with them). The plugins still load once it's read: taking a
+/// plugin's command out of it (`plugin_cmd::take`) loads them, and what loading says (the
+/// analyzers' roles, `fields::roles::set_offered`) is read by commands that never name a plugin.
 pub fn needed_to_parse(args: &[OsString]) -> bool {
     #[cfg(debug_assertions)]
     if std::env::var_os(TEST_PLUGINS).is_some() {
