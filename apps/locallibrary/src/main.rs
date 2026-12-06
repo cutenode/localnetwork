@@ -1129,10 +1129,18 @@ fn main() -> ExitCode {
             output::diag(format!("the {} plugin is left out: {why}", m.id));
         }
         for m in plugins::dev() {
-            let with = if m.capabilities.is_empty() { "no capabilities" } else { "these capabilities:" };
+            let asks_nothing = m.capabilities.is_empty() && m.accounts.is_empty();
+            let with = if asks_nothing { "no capabilities" } else { "these capabilities:" };
             output::diag(format!("the {} plugin isn't one locallibrary ships: it runs as you, with {with}", m.id));
             for need in m.capabilities.needs() {
                 output::diag(format!("  {} ({})", need.capability, need.reason));
+            }
+            // Each with its reason, as `plugin check` shows them.
+            for need in &m.accounts {
+                output::diag(format!("  {} accounts: {} ({})", need.name, need.scopes.join(", "), need.reason));
+            }
+            for limit in &m.net {
+                output::diag(format!("  at most {} ({})", plugins::rate(limit), limit.reason));
             }
         }
     }

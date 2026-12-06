@@ -6,7 +6,7 @@
 		"main": {
 			"type": "record",
 			"key": "any",
-			"description": "One per playlist the DJ shares, keyed by its place in their library (a hash of its path), so sharing it again replaces it. Never holds file paths, folder names above it or the DJ's notes. Tracks the DJ chose not to name are present, unidentified.",
+			"description": "One per playlist the DJ shares, keyed by a random key the DJ's computer keeps for it, so sharing it again replaces it; the key says nothing about where the playlist is. Never holds file paths, folder names above it or the DJ's notes. Tracks the DJ chose not to name are present, unidentified.",
 			"record": {
 				"type": "object",
 				"required": ["name", "tracks", "createdAt"],

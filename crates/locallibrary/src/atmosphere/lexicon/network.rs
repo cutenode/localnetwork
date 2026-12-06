@@ -10,14 +10,20 @@
 //! Each document is kept in this computer's cache folder once fetched, and fetched again after
 //! [`FRESH_FOR`]. Offline, or when the authority doesn't answer, the copy kept is used however
 //! old; with none kept, checking a record that needs the document fails, saying so.
+//!
+//! `lexicons/network.json` pins each document by its record's CID, which `lex install` holds the
+//! tests' copies to. A document published now that isn't the pinned one is still used (the
+//! authority may have fixed it), but [`unpinned`] says so, for the publish plan's notes.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use jacquard_common::types::cid::Cid;
 use jacquard_common::types::did::Did;
 use jacquard_identity::resolver::IdentityResolver;
 use serde_json::Value;
+use sha2::Digest;
 
 use super::{ADDRESS, DISCUSSION, STRONG_REF};
 use crate::export::one_line;
@@ -32,6 +38,14 @@ pub const FRESH_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// The record type a Lexicon document is published as.
 const SCHEMA: &str = "com.atproto.lexicon.schema";
+
+/// The repository's `lexicons/network.json`: each document's NSID, with the CID of the record it
+/// was installed from.
+const PINS: &str = include_str!("../../../../../lexicons/network.json");
+
+/// The CID's codec for DAG-CBOR, and its hash's code for SHA-256, as a record's CID has them.
+const DAG_CBOR: u64 = 0x71;
+const SHA2_256: u64 = 0x12;
 
 /// The environment variable that names a folder of these documents to read instead, never
 /// fetching: the repository's `lexicons/network/`, where `pnpm lexicons:install` installs them as
@@ -112,6 +126,26 @@ pub fn document(nsid: &str) -> Result<Value> {
     }
 }
 
+/// Why `doc`, `nsid`'s document as it's read now, isn't the one `lexicons/network.json` pins,
+/// which this version of locallibrary was tested against: `None` when it is, or nothing is pinned.
+/// Records are still checked against `doc`. Its record's CID is worked out here, the way a data
+/// server does (DAG-CBOR, SHA-256, with its `$type`), rather than taken from the server's answer.
+pub fn unpinned(nsid: &str, doc: &Value) -> Option<String> {
+    let pins: Value = serde_json::from_str(PINS).ok()?;
+    let pin = pins["resolutions"][nsid]["cid"].as_str()?;
+    let mut record = doc.clone();
+    record.as_object_mut()?.insert("$type".into(), SCHEMA.into());
+    let digest = serde_ipld_dagcbor::to_vec(&record).ok().map(|bytes| sha2::Sha256::digest(bytes).to_vec());
+    let pinned = Cid::str(pin).to_ipld().ok().filter(|c| c.codec() == DAG_CBOR && c.hash().code() == SHA2_256);
+    if digest.is_some() && digest.as_deref() == pinned.as_ref().map(|c| c.hash().digest()) {
+        return None;
+    }
+    Some(format!(
+        "the Lexicon for {nsid} isn't the one this version of locallibrary was tested with (lexicons/network.json \
+         pins {pin}): its authority has changed it since, so records are checked against what it publishes now"
+    ))
+}
+
 fn never_fetched(nsid: &str, why: &str) -> Error {
     Error::Account(one_line(&format!(
         "locallibrary needs the Lexicon for {nsid} to check this record and has never fetched it ({why}): \
@@ -126,6 +160,9 @@ fn fetch(nsid: &str) -> std::result::Result<Value, String> {
     super::super::block_on(async {
         let did: Did = resolver.txt_did(&name).await?;
         let pds = resolver.pds_for_did(&did).await.map_err(|e| crate::net::with_causes(&e))?;
+        // Lexicon resolution: the AT Protocol publishes a schema as a record in its authority's own
+        // repo, which HappyView doesn't index.
+        // ast-grep-ignore: no-direct-pds-read-rust
         let url = format!("{}/xrpc/com.atproto.repo.getRecord", pds.as_str().trim_end_matches('/'));
         // The data server is the DID document's say-so, as when signing in: only a public https
         // address is asked (`crate::net`), and the client follows redirects only to one.

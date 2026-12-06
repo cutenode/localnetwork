@@ -52,8 +52,10 @@ const BUILT_IN_PLACES: &[&str] = include!(concat!(env!("OUT_DIR"), "/built_in_pl
 /// Whether reading the command line `args` (the program's name left out) needs the plugins: it
 /// names a place one of them adds to it, or plugins locallibrary doesn't ship (or, in the tests,
 /// test plugins) are given, whose places nobody knows before reading their manifests. Most
-/// commands don't, so they never parse a manifest (one that does fails without them anyway, and
-/// is read again with them).
+/// commands don't, so they're read without the plugins' commands (one that does fails without
+/// them anyway, and is read again with them). The plugins still load once it's read: taking a
+/// plugin's command out of it (`plugin_cmd::take`) loads them, and what loading says (the
+/// analyzers' roles, `fields::roles::set_offered`) is read by commands that never name a plugin.
 pub fn needed_to_parse(args: &[OsString]) -> bool {
     #[cfg(debug_assertions)]
     if std::env::var_os(TEST_PLUGINS).is_some() {
@@ -687,10 +689,18 @@ impl Granted {
     }
 }
 
-/// A `net` limit as a listing says it: "1 request a second to api.discogs.com".
+/// A `net` limit as a listing says it: "1 request a second to api.discogs.com", or a minute or an
+/// hour when it's under one a second ("30 requests a minute"), so a slow one reads as a count.
 pub fn rate(limit: &NetLimit) -> String {
-    let s = if limit.per_second == 1.0 { "" } else { "s" };
-    format!("{} request{s} a second to {}", limit.per_second, limit.host)
+    let (n, per) = match limit.per_second {
+        n if n >= 1.0 => (n, "a second"),
+        n if n * 60.0 >= 1.0 => (n * 60.0, "a minute"),
+        n => (n * 3600.0, "an hour"),
+    };
+    // Two places at most, so a rate written as a long fraction still reads as its count.
+    let n = (n * 100.0).round() / 100.0;
+    let s = if n == 1.0 { "" } else { "s" };
+    format!("{n} request{s} {per} to {}", limit.host)
 }
 
 fn means(c: &Capability) -> String {

@@ -14,7 +14,8 @@ message naming the file to write instead, with nothing read for compatibility.
 
 What the comments said about why a plugin needs something is now data. Every capability, every
 account a plugin asks for and every `net` limit carries a `reason`, which `plugin info`, `plugin
-list`, `plugin check` and the warning for a plugin given with `--dev-plugin` show. `$schema` points
+check` and the warning for a plugin given with `--dev-plugin` show. `plugin list` is a summary, so
+it shows the capabilities' reasons only. `$schema` points
 at `crates/loclib-plugin/manifest.schema.json` for editors. Anything only maintainers need goes in
 the plugin's README.
 
