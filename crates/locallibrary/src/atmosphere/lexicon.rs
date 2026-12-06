@@ -52,7 +52,7 @@ pub const SET: &str = "computer.localnetwork.dj.set";
 pub const RECORDING: &str = "computer.localnetwork.dj.recording";
 /// The DJ's Picks: tracks they put on a list one by one (record key `self`).
 pub const PICKS: &str = "computer.localnetwork.dj.picks";
-/// A playlist the DJ shares (record key: a hash of its path, [`crate::publish::lists::playlist_key`]).
+/// A playlist the DJ shares (record key: a random one kept for its path, [`crate::publish::lists::playlist_key`]).
 pub const PLAYLIST: &str = "computer.localnetwork.dj.playlist";
 /// The person's own space, which Local Network's apps share (locallibrary keeps its records there):
 /// a space type, one per account (key `self`), under the DJ's own DID. Not a record type.
@@ -175,6 +175,13 @@ pub fn validate_with(shipped: &[Value], nsid: &str, record: &Value) -> Result<()
     let mut rest = fields.clone();
     rest.remove("$type");
     check(shipped, nsid, &main["record"], &Value::Object(rest), "", 0).map_err(bad)
+}
+
+/// What to say about the documents from the network that a `nsid` record is checked against
+/// (see [`validate`]): each that isn't the one `lexicons/network.json` pins ([`network::unpinned`]).
+pub fn unpinned(nsid: &str) -> Result<Vec<String>> {
+    let docs = network_documents(&[], nsid)?;
+    Ok(docs.iter().filter_map(|d| network::unpinned(d["id"].as_str()?, d)).collect())
 }
 
 /// The documents from the network ([`network::NETWORK`]) that `nsid`'s document refers to, itself

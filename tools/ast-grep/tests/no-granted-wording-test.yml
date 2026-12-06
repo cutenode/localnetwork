@@ -1,0 +1,7 @@
+id: no-granted-wording
+valid:
+  - 'bail!("{} didn''t allow publishing (it wasn''t allowed when you signed in)", name);'
+  - 'let ungranted = Keeping::Ungranted;'
+invalid:
+  - 'bail!("{} didn''t allow taking it down (it wasn''t granted when you signed in)", name);'
+  - 'let msg = "Granted folders only";'

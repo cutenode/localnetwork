@@ -550,3 +550,76 @@ fn play_history_has_a_copy_in_the_space_by_track_identity_and_no_paths() {
     assert!(report.pushed.is_empty() && report.pulled.is_empty(), "{report:?}");
     assert!(pds.space_record(&uri(DID), DID, lexicon::HISTORY, &id).is_some());
 }
+
+/// The record `key` of `collection` in the space, its content changed by `f` as a newer version
+/// would.
+fn newer(pds: &MockPds, collection: &str, field: &str, key: &str, f: impl FnOnce(&mut Value)) {
+    let mut record = pds.space_record(&uri(DID), DID, collection, key).unwrap();
+    let mut content: Value = serde_json::from_str(record[field].as_str().unwrap()).unwrap();
+    f(&mut content);
+    record[field] = content.to_string().into();
+    pds.put_space_record(&uri(DID), DID, collection, key, Some(record));
+}
+
+/// The content of the record `key` of `collection` in the space.
+fn there_now(pds: &MockPds, collection: &str, field: &str, key: &str) -> Value {
+    let record = pds.space_record(&uri(DID), DID, collection, key).unwrap();
+    serde_json::from_str(record[field].as_str().unwrap()).unwrap()
+}
+
+#[test]
+fn what_a_newer_version_added_to_a_record_stays_in_it() {
+    let pds = MockPds::start();
+    let (_a, here) = computer(&pds);
+    turn(&here, true, &[]).unwrap();
+    let id = new_set(&here, "warm-up");
+    let history = imported(&here);
+    sync(&here, None).unwrap();
+    newer(&pds, lexicon::DRAFT, "set", &id, |s| {
+        s["mood"] = "late".into();
+        s["notes"] = "from the newer one".into();
+    });
+    newer(&pds, lexicon::HISTORY, "history", &history, |h| {
+        h["room"] = "main".into();
+        h["plays"][1]["deck"] = 2.into();
+    });
+
+    sync(&here, None).unwrap();
+    let report = sync(&here, None).unwrap();
+    assert!(report.pushed.is_empty(), "nothing changed here: {report:?}");
+    assert_eq!(set(&here, &id).unwrap().notes.as_deref(), Some("from the newer one"));
+
+    // Changed here: the change goes, and what the newer version added stays.
+    edit(&here, &id, |s| s.notes = Some("closing".into()));
+    let mut book = SetBook::load(&here).unwrap();
+    book.dismissed.insert(history.clone());
+    book.save(&here).unwrap();
+    let report = sync(&here, None).unwrap();
+    assert_eq!(report.pushed.len(), 2, "{report:?}");
+    let set = there_now(&pds, lexicon::DRAFT, "set", &id);
+    assert_eq!((&set["notes"], &set["mood"]), (&json!("closing"), &json!("late")));
+    let history = there_now(&pds, lexicon::HISTORY, "history", &history);
+    assert_eq!((&history["dismissed"], &history["room"]), (&json!(true), &json!("main")));
+    assert_eq!(history["plays"][1]["deck"], json!(2));
+}
+
+#[test]
+fn a_record_of_a_shape_this_version_cant_read_stops_nothing_else() {
+    let pds = MockPds::start();
+    let (_a, here) = computer(&pds);
+    turn(&here, true, &[]).unwrap();
+    let id = new_set(&here, "warm-up");
+    sync(&here, None).unwrap();
+    newer(&pds, lexicon::DRAFT, "set", &id, |s| s["date"] = json!({ "day": "2026-10-03" }));
+    let odd = pds.space_record(&uri(DID), DID, lexicon::DRAFT, &id);
+    let history = imported(&here);
+
+    for _ in 0..2 {
+        let report = sync(&here, None).unwrap();
+        assert_eq!(report.unreadable.len(), 1, "{:?}", report.unreadable);
+        assert!(report.unreadable[0].starts_with(&format!("sets/{id}: ")), "{:?}", report.unreadable);
+    }
+    assert!(pds.space_record(&uri(DID), DID, lexicon::HISTORY, &history).is_some(), "the history still went");
+    assert_eq!(pds.space_record(&uri(DID), DID, lexicon::DRAFT, &id), odd, "left as it is");
+    assert_eq!(set(&here, &id).unwrap().notes.as_deref(), Some("warm-up"));
+}
