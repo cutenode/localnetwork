@@ -2,7 +2,6 @@ import { page } from 'vitest/browser';
 import { expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { DjActivity } from '#lib/dj.ts';
-import type { EpkDashboard, EpkDraftView, EpkView } from '#lib/epk.ts';
 import type { ProjectView, RequestView, Viewer } from '#lib/types.ts';
 import Page from './+page.svelte';
 
@@ -45,7 +44,6 @@ const base = {
 		{ did: 'did:plc:co', handle: 'co.test' }
 	],
 	pendingUpdate: null,
-	kits: Promise.resolve(null),
 	stats: []
 };
 
@@ -55,9 +53,6 @@ it("links to the project's sections, its public page, and how to publish stats",
 	await expect
 		.element(page.getByRole('link', { name: 'Propose changes' }))
 		.toHaveAttribute('href', '/dashboard/projects/neon-tide/profile');
-	await expect
-		.element(page.getByRole('link', { name: 'Press kits' }))
-		.toHaveAttribute('href', '/dashboard/projects/neon-tide/press-kits');
 	await expect
 		.element(page.getByRole('link', { name: 'View public page' }))
 		.toHaveAttribute('href', '/projects/neon-tide');
@@ -83,21 +78,7 @@ it('sends a manager with changes waiting to their request', async () => {
 	await expect.element(page.getByText('Not public yet. Only its managers and staff can see it.')).toBeInTheDocument();
 });
 
-it('sums up the press kits, their drafts, and what the viewer has published', async () => {
-	// SAFETY: the summary reads only each draft's status.
-	const draft = (status: EpkDraftView['status']) => ({ status }) as EpkDraftView;
-
-	// SAFETY: and only how many press kits there are.
-	const epk = {} as EpkView;
-
-	const kits: EpkDashboard = {
-		kits: [
-			{ epk, drafts: [draft('behind')] },
-			{ epk, drafts: [] }
-		],
-		drafts: [draft('new')]
-	};
-
+it('sums up what the viewer has published', async () => {
 	const stats: DjActivity[] = [
 		{
 			did: 'did:plc:neon',
@@ -109,13 +90,11 @@ it('sums up the press kits, their drafts, and what the viewer has published', as
 
 	const { rerender } = await render(Page, {
 		params: { slug: 'neon-tide' },
-		data: { ...base, kits: Promise.resolve(kits), stats },
+		data: { ...base, stats },
 		form: null
 	});
 
-	await expect.element(page.getByText('2 press kits · 2 drafts, 1 behind')).toBeInTheDocument();
 	await expect.element(page.getByText('Stats published 3 days ago')).toBeInTheDocument();
-	await rerender({ data: { ...base, kits: Promise.resolve({ kits: [], drafts: [] }), stats: [] } });
-	await expect.element(page.getByText('No press kits yet')).toBeInTheDocument();
+	await rerender({ data: { ...base, stats: [] } });
 	await expect.element(page.getByText('Nothing published yet')).toBeInTheDocument();
 });

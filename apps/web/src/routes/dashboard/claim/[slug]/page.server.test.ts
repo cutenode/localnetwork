@@ -1,14 +1,15 @@
 import { isRedirect } from '@sveltejs/kit';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { ADMIN, DJ, pressKitServices, PROMOTER } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, DJ, PROMOTER } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import { actions, load } from './+page.server.ts';
 import type { PageServerData } from './$types';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 });
 
 afterEach(async () => {

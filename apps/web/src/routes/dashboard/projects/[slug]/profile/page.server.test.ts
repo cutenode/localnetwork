@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { ADMIN, DJ, pressKitServices, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, DJ, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { actions, load } from './+page.server.ts';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 });
 
 afterEach(async () => {

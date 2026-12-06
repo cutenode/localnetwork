@@ -3,18 +3,19 @@ import { COLLECTION } from '#lib/nsid.ts';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { SupportService } from '#lib/server/services/supports.ts';
-import { ADMIN, DJ, FRIEND, PROMOTER, pressKitServices } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, DJ, FRIEND, PROMOTER } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import type { Charts } from '#lib/types.ts';
 import { loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
 	vi.useFakeTimers({ toFake: ['Date'] });
 	vi.setSystemTime(new Date('2026-09-20T12:00:00Z'));
-	f = await pressKitServices();
+	f = await projectServices();
 	const admin = await f.t.viewer(ADMIN);
 
 	// Two more acts besides Neon Tide, so a track all three play has the DJs it takes to chart.

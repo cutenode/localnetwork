@@ -23,17 +23,17 @@ const viewer = (did: string, staff = false): Viewer => ({
 describe('ManageLink', () => {
 	const project = { slug: 'neon-tide', managers: ['did:plc:neon'] };
 
-	it("takes a manager to the project's dashboard, or to one of its pages", async () => {
+	it("takes a manager to the project's dashboard", async () => {
 		const { rerender } = await render(ManageLink, { viewer: viewer('did:plc:neon'), project });
 
 		await expect
 			.element(page.getByRole('link', { name: 'Manage', exact: true }))
 			.toHaveAttribute('href', '/dashboard/projects/neon-tide');
-		await rerender({ viewer: viewer('did:plc:neon', true), project, section: 'press-kits' });
+		await rerender({ viewer: viewer('did:plc:neon', true), project });
 		// Staff who also manage it go to the dashboard too.
 		await expect
 			.element(page.getByRole('link', { name: 'Manage', exact: true }))
-			.toHaveAttribute('href', '/dashboard/projects/neon-tide/press-kits');
+			.toHaveAttribute('href', '/dashboard/projects/neon-tide');
 	});
 
 	it('takes other staff to the staff console, and shows nobody else anything', async () => {

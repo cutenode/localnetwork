@@ -31,7 +31,7 @@
 		return promise;
 	};
 
-	const list = { slug: 'neon-tide', retentionDays: 90 };
+	const list = { href: '/@neon.test', performer: 'at://did:plc:neon/computer.localnetwork.profile/self', retentionDays: 90 };
 </script>
 
 <Story name="Views" args={{ ...list, views: Promise.resolve(full) }} />
@@ -45,7 +45,7 @@
 <Story name="Couldn't load" args={{ ...list, views: failed<EpkViewReceipt[]>() }} />
 
 <Story name="Booking details, outside a press kit" asChild>
-	<BookingDetails details={null} claimed kitsHref="/projects/neon-tide/press-kits" />
+	<BookingDetails details={null} claimed />
 </Story>
 
 <Story name="Booking details, with access" asChild>

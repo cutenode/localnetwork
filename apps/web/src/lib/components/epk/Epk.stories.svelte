@@ -61,13 +61,13 @@
 </Story>
 
 <Story name="Mixes" asChild>
-	<EpkMixes {mixes} tracklistHref={(url) => (url === mixes[0].url ? '/projects/neon-tide/mixes/1' : null)} />
+	<EpkMixes {mixes} tracklistHref={(url) => (url === mixes[0].url ? '/@neon.test/mixes/1' : null)} />
 </Story>
 
 <Story name="Form" asChild>
-	<EpkForm {values} photoBase={null} editHref="/dashboard/projects/neon-tide/profile" submitLabel="Publish press kit" />
+	<EpkForm {values} photoBase={null} editHref="/dashboard/profile" submitLabel="Publish press kit" />
 </Story>
 
 <Story name="Form, nothing yet" asChild>
-	<EpkForm values={epkFormDefaults} photoBase={null} editHref="/dashboard/projects/neon-tide/profile" submitLabel="Publish press kit" />
+	<EpkForm values={epkFormDefaults} photoBase={null} editHref="/dashboard/profile" submitLabel="Publish press kit" />
 </Story>

@@ -2,16 +2,16 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { AccountService } from '#lib/server/services/accounts.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { DjService } from '#lib/server/services/dj.ts';
-import type { EpkService } from '#lib/server/services/epk.ts';
-import { CODJ, DJ, pressKitServices } from '#lib/server/testing/press-kits.ts';
+import { CODJ, DJ } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 });
 
 afterEach(async () => {
@@ -22,9 +22,8 @@ afterEach(async () => {
 /** The app as the project dashboard reads it, with DJs' records read through `dj`. */
 const app = (dj = new DjService(f.t.indexedRepo, silentLogger)) => ({ ...f.t, dj });
 
-/** The app, with press kits and accounts that may only offer what the dashboard reads of them. */
-type Services = Omit<ReturnType<typeof app>, 'epks' | 'accounts'> & {
-	epks: Pick<EpkService, 'dashboard'>;
+/** The app, with accounts that may only offer what the dashboard reads of them. */
+type Services = Omit<ReturnType<typeof app>, 'accounts'> & {
 	accounts: Pick<AccountService, 'views'>;
 };
 
@@ -38,7 +37,7 @@ const loaded = async (services: Services = app(), handle: string | null = null) 
 		parent: { project: f.project }
 	});
 
-it("shows the project's managers, press kits and pending changes", async () => {
+it("shows the project's managers and pending changes", async () => {
 	await f.t.accounts.recordLogin({
 		did: CODJ,
 		handle: 'codj.test',
@@ -47,8 +46,6 @@ it("shows the project's managers, press kits and pending changes", async () => {
 		spacesCapable: true,
 		publicWrites: true
 	});
-
-	const epk = await f.publish(DJ);
 
 	const pending = await f.t.requests.submit({
 		actor: await f.t.viewer(DJ),
@@ -64,7 +61,6 @@ it("shows the project's managers, press kits and pending changes", async () => {
 		{ did: CODJ, handle: 'codj.test' }
 	]);
 	expect(data.pendingUpdate?.uri).toBe(pending.uri);
-	expect((await data.kits)?.kits.map((kit) => kit.epk.uri)).toEqual([epk.uri]);
 	expect(await data.stats).toEqual([]);
 });
 
@@ -76,17 +72,4 @@ it("shows a DJ's stats without waiting once they were read in the last few minut
 	await first.stats;
 
 	expect((await loaded(app(dj))).stats).toEqual([]);
-});
-
-it('leaves the press kit summary out when the press kits cannot be read', async () => {
-	const epks = {
-		dashboard: async () => {
-			throw new Error('database is locked');
-		}
-	};
-
-	const data = await loaded({ ...app(), epks });
-
-	expect(await data.kits).toBeNull();
-	expect(data.managers).toHaveLength(2);
 });

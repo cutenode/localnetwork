@@ -6,8 +6,8 @@ import type { VenueRole } from './venues.ts';
 
 /**
  * Press kits (EPKs) as records: a public `computer.localnetwork.epk` in the root account's repo, and a
- * space per press kit for the rest, which people see once one of the project's managers grants them
- * access. Managers change them through drafts. These are the shapes the pages and the server share,
+ * space per press kit for the rest, which people see once someone who manages the performer's press kits
+ * grants them access. They change them through drafts. These are the shapes the pages and the server share,
  * and the access rules both sides read the same way.
  */
 
@@ -24,9 +24,9 @@ export type Audience = (typeof AUDIENCES)[number];
 export type EpkAccess = Record<Audience, AccessRule>;
 
 export const AUDIENCE_LABELS: Record<Audience, { label: string; hint: string }> = {
-	bookedWith: { label: "People you've booked with", hint: 'Anyone with a booking thread for this project' },
+	bookedWith: { label: "People you've booked with", hint: 'Anyone with a booking thread with you' },
 	following: { label: 'People you follow', hint: 'Accounts you follow on Bluesky' },
-	promoters: { label: 'Promoters', hint: 'Anyone who has sent a booking inquiry on Local Network' },
+	promoters: { label: 'Promoters', hint: 'Anyone whose profile has its promoter section on' },
 	anyone: { label: 'Anyone signed in', hint: 'Every other account' }
 };
 
@@ -133,8 +133,8 @@ export type EpkView = {
 	record: EpkRecord;
 };
 
-/** A project's mixes and press kits are kept to the same size. */
-export const MAX_EPKS_PER_PROJECT = 20;
+/** A performer's mixes and press kits are kept to the same size. */
+export const MAX_EPKS_PER_PERFORMER = 20;
 
 /** Some fields of a press kit: the public record's at the top level, the private part's under `content`. */
 export type EpkFields = LexiconRead<z.infer<typeof epkFieldsSchema>, localnetwork.epk.draft.Fields>;
@@ -179,7 +179,7 @@ export type EpkDraftView = {
 	updatedAt: string;
 };
 
-/** A project's press kits as its dashboard lists them, with the managers' drafts of each, then drafts of unpublished ones. */
+/** A performer's press kits as its dashboard lists them, with its people's drafts of each, then drafts of unpublished ones. */
 export type EpkDashboard = { kits: { epk: EpkView; drafts: EpkDraftView[] }[]; drafts: EpkDraftView[] };
 
 export const DRAFT_STATUS_LABELS: Record<EpkDraftStatus, string> = {
@@ -200,8 +200,35 @@ export type EpkConflict = {
 /** A conflict as the dashboard shows it: the field's name, and each value written out. */
 export type EpkConflictView = { field: EpkField; label: string; published: string; previous: string; draft: string };
 
-/** A press kit's public page. */
-export const pressKitPath = (slug: string, rkey: string) => `/projects/${slug}/press-kits/${rkey}`;
+/** A press kit's public page, under its performer's (`href`: the DJ's profile). */
+export const pressKitPath = (href: string, rkey: string) => `${href}/press-kits/${rkey}`;
+
+/**
+ * Where a performer's press kit pages are: each one's public page, its editor and who can see it, a new one's editor,
+ * and the list they're kept in.
+ */
+export type KitLinks = {
+	view: (rkey: string) => string;
+	edit: (rkey: string) => string;
+	access: (rkey: string) => string;
+	create: string;
+	list: string;
+	/** The performer's page, opened on its press kits. */
+	home: string;
+};
+
+/** A performer's press kits, under their page (`href`), where they're edited in place too. */
+export const kitLinks = (href: string): KitLinks => ({
+	view: (rkey) => pressKitPath(href, rkey),
+	edit: (rkey) => `${pressKitPath(href, rkey)}?edit`,
+	access: (rkey) => `/dashboard/press-kits/${rkey}/access`,
+	create: `${href}/press-kits/new`,
+	list: '/dashboard/press-kits',
+	home: `${href}?tab=press-kits`
+});
+
+/** Someone waiting to hear whether they can see one of a performer's press kits. */
+export type EpkWaiting = { epk: { rkey: string; title: string }; requester: AccountView; createdAt: string };
 
 /** What publishing a draft did: published it, or found fields someone else published since, and wrote nothing. */
 export type EpkPublishResult = { kind: 'published'; epk: EpkView } | { kind: 'conflict'; conflicts: EpkConflict[] };
@@ -238,7 +265,7 @@ export type EpkGrantView = {
 /** How a grant came about, from its record or index row, where a value this app doesn't know reads as approved. */
 export const grantVia = (via: string): EpkGrantView['via'] => (via === 'auto' || via === 'invited' ? via : 'approved');
 
-/** A receipt of someone with access viewing a press kit's private part, for its project's managers. */
+/** A receipt of someone with access viewing a press kit's private part, for the people who manage it. */
 export type EpkViewReceipt = {
 	/** The audit entry recording the view. */
 	id: string;
@@ -279,7 +306,7 @@ export type EpkFormValues = {
 	longBio: string;
 	preset: string;
 	access: EpkAccess;
-	/** The project's mixes, each shown to everyone, on request or not at all. */
+	/** The performer's mixes, each shown to everyone, on request or not at all. */
 	mixes: { title: string; url: string; visibility: Visibility }[];
 	/** Mixes only in this press kit, like unreleased promos. */
 	extraMixes: { title: string; url: string; visibility: Visibility }[];
@@ -328,7 +355,7 @@ export function pressChecks(photos: { width?: number; height?: number; credit?: 
 	];
 }
 
-/** An empty press kit form: no mixes on the project yet, and the default rules. @internal */
+/** An empty press kit form: no mixes on the performer yet, and the default rules. @internal */
 export const epkFormDefaults: EpkFormValues = {
 	cid: '',
 	title: '',

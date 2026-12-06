@@ -2,16 +2,17 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { DjService } from '#lib/server/services/dj.ts';
-import { ADMIN, DJ, FRIEND, NO_SPACES, pressKitServices } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, DJ, FRIEND, NO_SPACES } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { callRoute, loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { Viewer } from '#lib/types.ts';
 import type { PageServerData } from './$types';
 import { actions, load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 });
 
 afterEach(async () => {

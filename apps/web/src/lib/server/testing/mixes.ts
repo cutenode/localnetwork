@@ -7,7 +7,8 @@ import { PlyrClient } from '../plyr';
 import { RateLimiter } from '../rate-limit';
 import { RecordingService } from '../services/recordings';
 import { PUBLIC_URL } from './core';
-import { DJ, pressKitServices, STRANGER } from './press-kits';
+import { DJ, STRANGER } from './press-kits';
+import { projectServices } from './projects';
 
 /** The accounts' handles, verified both ways, as the identity resolver reports them. */
 const HANDLES = new Map([
@@ -20,7 +21,7 @@ const HANDLES = new Map([
  * second linking DJ's set `set`, and one without. Their tracklists are in their own repo.
  */
 export async function mixPageServices() {
-	const f = await pressKitServices();
+	const f = await projectServices();
 	const { t } = f;
 
 	const set = await t.net.client(DJ).putRecord({

@@ -493,8 +493,8 @@ export const managersOf = (project: number) =>
 	DEMO_CLAIMS.flatMap((claim) => (claim.project === project ? [claim.handle] : []));
 
 /**
- * Neon Tide's press kits, held by the root: one for clubs that people ask to see, one for festivals
- * anyone signed in can open, and one for radio. Each is the public record and the private part.
+ * neon.test's press kits, held by the root: one for clubs that people ask to see, one for festivals anyone signed in
+ * can open, and one for radio. Each is the public record and the private part.
  */
 export const DEMO_EPKS = [
 	{

@@ -23,8 +23,8 @@ function isLiveBooking(status: string, showDate: string | null): boolean {
 type Grant = z.infer<typeof epkGrantSchema>;
 
 /**
- * A space whose member list follows the people who act for a performer. Someone who stops acting for it leaves every
- * space that followed them.
+ * A space whose member list follows the people who act for a performer. Someone who stops holding the capability leaves
+ * every space it gave them.
  */
 type FollowingSpace = Omit<MemberSync, 'wanted'> & {
 	/** Whether they write to it, or only read it. */
@@ -33,14 +33,11 @@ type FollowingSpace = Omit<MemberSync, 'wanted'> & {
 	follows: keyof FollowedPeople;
 };
 
-/**
- * The people a performer's spaces follow: who manages its press kits, and who answers its bookings (for a project,
- * its managers both times).
- */
-type FollowedPeople = { pressKits: string[]; bookings: string[] };
+/** The people a performer's spaces follow: who holds presskits.manage, and who answers its bookings. */
+export type FollowedPeople = { pressKits: string[]; bookings: string[] };
 
 /** A performer by the URI its press kits and threads name, and its space's key, which its press kit spaces share. */
-type FollowedPerformer = { uri: string; skey: string };
+export type FollowedPerformer = { uri: string; skey: string };
 
 /**
  * Keeps the member lists of a performer's press kit spaces and booking threads in step with the people who act for it.
@@ -61,11 +58,11 @@ export class ManagerSpaces {
 	}
 
 	/**
-	 * The project's backstage, once a manager has made one, where managers read and write, its request space, once
-	 * someone has asked or been let in, which only managers read, and the spaces of the press kits the root holds for it,
-	 * which managers read beside the people granted access, who stay.
+	 * The performer's backstage, once someone has made one, where its press kit managers read and write, its request
+	 * space, once someone has asked or been let in, which only they read, and the spaces of the press kits the root holds
+	 * for it, which they read beside the people granted access, who stay.
 	 */
-	private async pressKitSpaces({ uri: projectUri, skey }: FollowedPerformer): Promise<FollowingSpace[]> {
+	private async pressKitSpaces({ uri: performer, skey }: FollowedPerformer): Promise<FollowingSpace[]> {
 		const root = await this.core.root();
 		const spaces: FollowingSpace[] = [];
 		const backstage = backstageSpace(root.did, skey);
@@ -85,13 +82,13 @@ export class ManagerSpaces {
 		} catch (error) {
 			// Without the grants, the sync can't tell a grantee from a manager who left, so it leaves the press kits' spaces
 			// for next time.
-			this.core.logger.warn("could not read a project's press kit grants", { err: error, space: requests });
+			this.core.logger.warn("could not read a performer's press kit grants", { err: error, space: requests });
 
 			return spaces;
 		}
 
 		for (const { uri, value } of await this.indexed.listAll(root.did, COLLECTION.epk, { strict: true })) {
-			if (value.project !== projectUri) continue;
+			if (value.performer !== performer) continue;
 			const space = epkSpace(root.did, rkeyOf(uri));
 			const others = granted.filter((grant) => grant.epk === uri).map((grant) => grant.subject);
 			spaces.push({ uri: space, joinable: true, write: false, others, follows: 'pressKits' });

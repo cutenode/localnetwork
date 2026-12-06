@@ -2,11 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { BookingRole } from '#lib/bookings.page-only.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { silentLogger } from '#lib/server/logger.ts';
-import { listedDj } from '#lib/server/testing/performers.ts';
 import { ADMIN, DJ, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { writtenLog } from '#lib/server/testing/written-log.ts';
 import { djLink, showOf } from '#lib/testing/shows.ts';
-import type { BookingThreadView, PlannerShowView, RequestView, ShowView } from '#lib/types.ts';
+import type { BookingThreadView, PlannerShowView, ProjectProfile, RequestView, ShowView } from '#lib/types.ts';
 import { accessWaiting, needsCount, needsYou, nextNights, soon, withOthers, type NightWindow } from './home';
 
 let f: Awaited<ReturnType<typeof pressKitServices>>;
@@ -16,10 +15,18 @@ let dj: string;
 
 const NOW = Date.parse('2026-11-06T12:00:00Z');
 
+/** An act's profile, for the requests to list one. */
+const ACT: ProjectProfile = {
+	name: 'Neon Tide',
+	kind: 'solo',
+	genres: ['techno'],
+	location: { city: 'Berlin', country: 'DE' }
+};
+
 beforeEach(async () => {
 	f = await pressKitServices();
 	await f.t.turnOn(PROMOTER, 'promoter');
-	dj = await listedDj(f.t, ADMIN, DJ, { name: 'Neon Tide' });
+	dj = f.team.uri;
 });
 
 afterEach(async () => {
@@ -74,7 +81,7 @@ describe('needsYou', () => {
 			performer: null,
 			record: {
 				kind: 'create',
-				profile: { ...f.project.profile, name: 'Third Act' },
+				profile: { ...ACT, name: 'Third Act' },
 				createdAt: '2026-11-01T00:00:00.000Z'
 			},
 			createdAt: '2026-11-01T00:00:00.000Z',
@@ -118,7 +125,7 @@ describe('needsYou', () => {
 		const request = await f.t.requests.submit({
 			actor: dj,
 			kind: 'create',
-			profile: { ...f.project.profile, name: 'Second Act' }
+			profile: { ...ACT, name: 'Second Act' }
 		});
 
 		await f.t.requests.decide({
@@ -196,10 +203,10 @@ describe('needsCount', () => {
 		const request = await f.t.requests.submit({
 			actor: dj,
 			kind: 'create',
-			profile: { ...f.project.profile, name: 'Second Act' }
+			profile: { ...ACT, name: 'Second Act' }
 		});
 
-		await f.t.requests.submit({ actor: dj, kind: 'create', profile: { ...f.project.profile, name: 'Third Act' } });
+		await f.t.requests.submit({ actor: dj, kind: 'create', profile: { ...ACT, name: 'Third Act' } });
 		await f.t.requests.decide({
 			actor: await f.t.viewer(ADMIN),
 			uri: request.uri,
@@ -233,27 +240,27 @@ describe('accessWaiting', () => {
 		const epk = await f.publish(DJ);
 		await f.t.epks.request(await f.t.viewer(STRANGER), f.kit(epk), {});
 
-		const rows = await accessWaiting({ app: f.t, log: silentLogger }, [f.project], NOW);
+		const rows = await accessWaiting({ app: f.t, log: silentLogger }, [f.team], NOW);
 
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({
 			scope: 'Neon Tide',
 			action: 'Review',
-			href: `/dashboard/projects/neon-tide/press-kits/${epk.rkey}/access`
+			href: `/dashboard/press-kits/${epk.rkey}/access`
 		});
 		expect(rows[0].title).toMatch(/^Let .+ see Clubs\?$/);
 
 		const [request] = await f.t.epks.requests(epk);
 		await f.t.epks.decide(await f.t.viewer(DJ), f.kit(epk), request.uri, 'approve');
 
-		expect(await accessWaiting({ app: f.t, log: silentLogger }, [f.project], NOW)).toEqual([]);
+		expect(await accessWaiting({ app: f.t, log: silentLogger }, [f.team], NOW)).toEqual([]);
 	});
 
 	it("leaves them out, and says so in the log, when the press kits can't be read", async () => {
 		const { logger: log, notes } = writtenLog('info');
 		const epks = { waiting: () => Promise.reject(new Error('directory down')) };
 
-		expect(await accessWaiting({ app: { epks }, log }, [f.project], NOW)).toEqual([]);
+		expect(await accessWaiting({ app: { epks }, log }, [f.team], NOW)).toEqual([]);
 		expect(notes()).toContainEqual(expect.objectContaining({ level: 'warn', err: 'directory down' }));
 	});
 });

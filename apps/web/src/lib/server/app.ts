@@ -300,9 +300,6 @@ export async function createApp(options: CreateAppOptions) {
 
 	const supports = new SupportService(happyView, core, logger.child({ component: 'supports' }));
 
-	const epks = new EpkService(core, projects, indexedRepo, (identifier) => identity.resolveIdentifier(identifier));
-
-	const epkViews = new EpkViews(core, epks, config.epkViewRetentionDays);
 	const follows = new FollowService(core, happyView, INDEX_WAIT_MS, flags);
 	const verifications = new VerificationService(core, indexedRepo, projects, identity);
 
@@ -334,6 +331,10 @@ export async function createApp(options: CreateAppOptions) {
 		new BookingPerformers(core, performerRegistry, profiles, djListings),
 		profiles
 	);
+
+	const epks = new EpkService(core, teams, indexedRepo, (identifier) => identity.resolveIdentifier(identifier));
+
+	const epkViews = new EpkViews(core, epks, config.epkViewRetentionDays);
 
 	const shows = new ShowService(core, performerRegistry, happyView, indexedRepo, INDEX_WAIT_MS, flags);
 	const bookingDetails = new BookingDetailsService(core, performerRegistry);
@@ -377,7 +378,7 @@ export async function createApp(options: CreateAppOptions) {
 	);
 
 	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces, unclaimedDjs);
-	const heldRecords = new HeldRecords(core, requests, projects, limits.write);
+	const heldRecords = new HeldRecords(core, requests, performerRegistry, limits.write);
 
 	const bugReports = new BugReportService({
 		space: config.userinputSpace,

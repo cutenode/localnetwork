@@ -45,19 +45,6 @@ async function stored(hv: FakeHappyView, uris: string[]): Promise<DirectoryRecor
 
 const values = async (hv: FakeHappyView, uris: string[]) => (await stored(hv, uris)).map((record) => record.value);
 
-/** A root project managed by `managers`. */
-const project = (hv: FakeHappyView, rkey: string, managers: string[]) =>
-	ingest(hv, ROOT, COLLECTION.project, rkey, {
-		slug: rkey,
-		profile: { name: rkey, kind: 'solo', genres: [], location: { city: 'Berlin', country: 'DE' } },
-		managers,
-		status: 'active',
-		revision: 1,
-		createdBy: ROOT,
-		createdAt: '2026-01-01T00:00:00.000Z',
-		updatedAt: '2026-01-01T00:00:00.000Z'
-	});
-
 /** A Local Network profile for `did`. */
 const writeProfile = (hv: FakeHappyView, did: string) =>
 	ingest(hv, did, COLLECTION.profile, 'self', {
@@ -106,27 +93,35 @@ describe('profile record script', () => {
 
 const follow = (subject: string) => ({ subject, createdAt: '2026-01-01T00:00:00.000Z', via: { uri: 'x', cid: 'y' } });
 
-const epk = (projectUri: string, access: JsonObject) => ({
-	project: projectUri,
+const epk = (performer: string, access: JsonObject) => ({
+	performer,
 	title: 'Clubs',
 	access,
 	createdAt: '2026-01-01T00:00:00.000Z'
 });
 
 describe('follow record script', () => {
-	it('keeps the follows of the managers of a project with a press kit that reads them, with just the subject and when', async () => {
+	it('keeps the follows of a DJ with a press kit that reads them, with just the subject and when', async () => {
 		const hv = new FakeHappyView(ROOT);
-		const harbour = await project(hv, 'harbour', [DJ, 'did:plc:codj']);
-		const quiet = await project(hv, 'quiet', ['did:plc:same']);
 		const reads = { bookedWith: 'auto', following: 'auto', promoters: 'review', anyone: 'review' };
-		// The root holds press kits; any of the project's managers' follows count, not just one maker's.
-		await ingest(hv, ROOT, COLLECTION.epk, 'reads', epk(harbour, reads));
+		const profileOf = (did: string) => `at://${did}/${COLLECTION.profile}/self`;
+		// The root holds every DJ's press kits, and each DJ's own follows count for theirs.
+		await ingest(hv, ROOT, COLLECTION.epk, 'dj', epk(profileOf(DJ), reads));
+		await ingest(hv, ROOT, COLLECTION.epk, 'codj', epk(profileOf('did:plc:codj'), reads));
 		// The rule only matters where it differs from anyone's.
-		await ingest(hv, ROOT, COLLECTION.epk, 'same', epk(quiet, { ...reads, anyone: 'auto' }));
+		await ingest(hv, ROOT, COLLECTION.epk, 'same', epk(profileOf('did:plc:same'), { ...reads, anyone: 'auto' }));
+		// A press kit in a DJ's own repo isn't the root's, so the script never kept it.
+		await ingest(
+			hv,
+			'did:plc:legacy',
+			COLLECTION.epk,
+			'old',
+			epk(`at://did:plc:legacy/${COLLECTION.profile}/self`, reads)
+		);
 
 		const uris = [];
 
-		for (const did of [DJ, 'did:plc:codj', 'did:plc:same', 'did:plc:stranger'])
+		for (const did of [DJ, 'did:plc:codj', 'did:plc:same', 'did:plc:legacy', 'did:plc:stranger'])
 			uris.push(await ingest(hv, did, BSKY_FOLLOW, '3kfollow', follow('did:plc:friend')));
 		uris.push(await ingest(hv, DJ, BSKY_FOLLOW, '3kodd', { subject: 7, createdAt: '2026-01-01' }));
 
@@ -212,8 +207,13 @@ describe('follow, calendar event and RSVP record scripts', () => {
 	it('let a delete through before reading the script variables, so it applies with none set', async () => {
 		const hv = new FakeHappyView(ROOT);
 		await writeProfile(hv, DJ);
-		const harbour = await project(hv, 'harbour', [DJ]);
-		await ingest(hv, ROOT, COLLECTION.epk, 'reads', epk(harbour, { following: 'auto', anyone: 'review' }));
+		await ingest(
+			hv,
+			ROOT,
+			COLLECTION.epk,
+			'reads',
+			epk(`at://${DJ}/${COLLECTION.profile}/self`, { following: 'auto', anyone: 'review' })
+		);
 		const subject = { uri: `at://${ROOT}/${CALENDAR_EVENT}/3kwinter`, cid: 'bafyreicopy' };
 
 		const uris = [

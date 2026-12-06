@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { ProjectService } from '#lib/server/services/projects.ts';
-import { ADMIN, pressKitServices } from '#lib/server/testing/press-kits.ts';
+import { ADMIN } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 });
 
 afterEach(async () => {

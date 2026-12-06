@@ -118,9 +118,6 @@ it("shows the managers' playing stats and sets once they arrive", async () => {
 	await expect.element(page.getByRole('heading', { name: 'Recent sets' })).toBeInTheDocument();
 	await expect.element(page.getByText('Halle Nord, Berlin · with Halflight · 5 tracks')).toBeInTheDocument();
 	await expect.element(page.getByRole('link', { name: 'Tidal Hours' })).toHaveAttribute('href', '/@neon.test/sets/0');
-	await expect
-		.element(page.getByRole('link', { name: 'Press kits' }))
-		.toHaveAttribute('href', '/projects/neon-tide/press-kits');
 	// With one member, "How they play" is theirs, so it names nobody.
 	await expect
 		.element(page.getByRole('region', { name: 'How they play' }).getByRole('link', { name: '@neon.test' }))
@@ -129,11 +126,10 @@ it("shows the managers' playing stats and sets once they arrive", async () => {
 
 it('holds room for "How they play" while it loads only when a manager has DJ records', async () => {
 	const loading = new Promise<never>(() => {});
-	const counts = { pressKits: 0 };
 
 	const { unmount } = await render(Page, {
 		params: { slug: 'neon-tide' },
-		data: { ...base, project: { ...neon, counts: { ...counts, djs: 1 } }, dj: loading },
+		data: { ...base, project: { ...neon, counts: { djs: 1 } }, dj: loading },
 		form: null
 	});
 
@@ -142,7 +138,7 @@ it('holds room for "How they play" while it loads only when a manager has DJ rec
 
 	await render(Page, {
 		params: { slug: 'neon-tide' },
-		data: { ...base, project: { ...neon, counts: { ...counts, djs: 0 } }, dj: loading },
+		data: { ...base, project: { ...neon, counts: { djs: 0 } }, dj: loading },
 		form: null
 	});
 

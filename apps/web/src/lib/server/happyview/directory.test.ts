@@ -170,33 +170,6 @@ describe('getProject, getProjects, and getStats', () => {
 		expect(await query(hv, 'getProject')).toEqual({});
 	});
 
-	it("counts a project's press kits when asked, as its pages list them", async () => {
-		const hv = new FakeHappyView(ROOT);
-		const project = await publish(hv, {}, { slug: 'tide', managers: ['did:plc:dj'] });
-		const other = await publish(hv, {}, { managers: ['did:plc:dj'] });
-
-		const epk = (fields: JsonObject = {}) => ({
-			project,
-			title: 'Clubs',
-			access: { anyone: 'review' },
-			createdAt: '2026-10-01T00:00:00.000Z',
-			...fields
-		});
-
-		await ingest(hv, ROOT, COLLECTION.epk, 'clubs', epk());
-		// A legacy press kit counts once it's moved to the root under the same key, and until then.
-		await ingest(hv, 'did:plc:dj', COLLECTION.epk, 'clubs', epk());
-		await ingest(hv, 'did:plc:dj', COLLECTION.epk, 'radio', epk());
-		await ingest(hv, ROOT, COLLECTION.epk, 'elsewhere', epk({ project: other }));
-
-		expect(await query(hv, 'getProject', { slug: 'tide', counts: true })).toMatchObject({
-			project: { uri: project },
-			pressKits: 2
-		});
-		expect(await query(hv, 'getProject', { slug: 'tide' })).not.toHaveProperty('pressKits');
-		expect(await query(hv, 'getProject', { slug: 'nope', counts: true })).toEqual({});
-	});
-
 	it('counts the managers with DJ stats or sets on file, once each', async () => {
 		const hv = new FakeHappyView(ROOT);
 		await publish(hv, {}, { slug: 'duo', managers: ['did:plc:stats', 'did:plc:sets', 'did:plc:none'] });
@@ -830,39 +803,46 @@ describe('DJ profile, rekordbox settings, player keys, and press kit record scri
 		expect((await query<Records>(hv, 'getRecords', { uris })).records).toEqual(kept.slice(0, 1));
 	});
 
-	it("keeps press kits of the root's projects as written: the root's, and legacy ones by the project's managers", async () => {
+	it("keeps the root's press kits of a DJ's profile as written, and nobody else's nor an act's", async () => {
 		const hv = new FakeHappyView(ROOT);
-		const project = await publish(hv, {}, { managers: ['did:plc:dj'] });
-		// A project in someone else's repo doesn't make its managers count.
-		const fake = await publish(hv, {}, { managers: ['did:plc:faker'] }, { did: 'did:plc:stranger' });
+		const act = `at://${ROOT}/${COLLECTION.listing}/3kact`;
 
 		const epk = (fields: JsonObject = {}) => ({
-			project,
+			performer: profileOf('did:plc:dj'),
 			title: 'Clubs',
 			access: { anyone: 'review' },
 			createdAt: '2026-10-01T00:00:00.000Z',
 			...fields
 		});
 
-		const kept = await ingest(hv, 'did:plc:dj', COLLECTION.epk, 'kept', epk());
-		const held = await ingest(hv, ROOT, COLLECTION.epk, 'held', epk());
+		const dj = await ingest(hv, ROOT, COLLECTION.epk, 'dj', epk());
+		const crew = await ingest(hv, ROOT, COLLECTION.epk, 'act', epk({ performer: act }));
 
 		const uris = [
-			kept.uri,
-			held.uri,
-			(await ingest(hv, ROOT, COLLECTION.epk, 'elsewhere', epk({ project: fake }))).uri,
-			(await ingest(hv, 'did:plc:nobody', COLLECTION.epk, 'theirs', epk())).uri,
-			(await ingest(hv, 'did:plc:faker', COLLECTION.epk, 'fake', epk({ project: fake }))).uri,
-			(await ingest(hv, 'did:plc:dj', COLLECTION.epk, 'odd', epk({ project: 7 }))).uri
+			dj.uri,
+			crew.uri,
+			(await ingest(hv, 'did:plc:dj', COLLECTION.epk, 'theirs', epk())).uri,
+			(
+				await ingest(
+					hv,
+					ROOT,
+					COLLECTION.epk,
+					'elsewhere',
+					epk({ performer: `at://did:plc:x/${COLLECTION.listing}/3k` })
+				)
+			).uri,
+			(await ingest(hv, ROOT, COLLECTION.epk, 'other', epk({ performer: `at://did:plc:dj/${COLLECTION.profile}/x` })))
+				.uri,
+			(await ingest(hv, ROOT, COLLECTION.epk, 'set', epk({ performer: `at://did:plc:dj/${COLLECTION.djSet}/3k` }))).uri,
+			(await ingest(hv, ROOT, COLLECTION.epk, 'odd', epk({ performer: 7 }))).uri
 		];
 
 		expect((await query<Records>(hv, 'getRecords', { uris })).records).toEqual([
-			{ ...kept, value: { $type: COLLECTION.epk, ...epk() } },
-			{ ...held, value: { $type: COLLECTION.epk, ...epk() } }
+			{ ...dj, value: { $type: COLLECTION.epk, ...epk() } }
 		]);
 
-		await hv.ingest({ did: 'did:plc:dj', collection: COLLECTION.epk, rkey: 'kept', cid: '', record: null });
-		expect((await query<Records>(hv, 'getRecords', { uris })).records.map((record) => record.uri)).toEqual([held.uri]);
+		await remove(hv, dj.uri);
+		expect((await query<Records>(hv, 'getRecords', { uris })).records).toEqual([]);
 	});
 });
 

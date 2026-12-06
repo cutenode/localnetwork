@@ -626,10 +626,10 @@ describe('Local Network on a real atproto spaces network', () => {
 		await net.app.djListings.unlist(await net.viewer('ada'), neon.did);
 	});
 
-	it("shows a manager's DJ stats and sets, and their press kits, read through HappyView", async () => {
+	it("shows a DJ's stats and sets, and their press kits, read through HappyView", async () => {
 		const neon = net.user('neon');
 		const viewer = await net.viewer('neon');
-		const project = (await net.app.projects.byUri(projectUri))!;
+		const team = await net.app.teams.ensureDjSpace(viewer, neon.did);
 
 		const write = (collection: string, rkey: string, record: typeof DEMO_DJ_PROFILE | (typeof DEMO_DJ_SETS)[number]) =>
 			neon.agent.com.atproto.repo.putRecord({
@@ -662,8 +662,8 @@ describe('Local Network on a real atproto spaces network', () => {
 
 		/** Neon saves the form as a draft over version `cid` of the press kit `rkey` (a new one without it), and publishes. */
 		const publish = async (values: EpkFields, rkey?: string, cid?: string) => {
-			const draft = await net.app.epks.drafts.save(viewer, project, { rkey, cid, values });
-			const result = await net.app.epks.drafts.publish(viewer, project, draft!.rkey);
+			const draft = await net.app.epks.drafts.save(viewer, team, { rkey, cid, values });
+			const result = await net.app.epks.drafts.publish(viewer, team, draft!.rkey);
 
 			if (result.kind === 'conflict') throw new Error('the draft conflicts');
 
@@ -672,9 +672,9 @@ describe('Local Network on a real atproto spaces network', () => {
 
 		// Each publish waits until HappyView serves it, and a draft saves only over the version its form was opened on.
 		const epk = await publish(fields);
-		expect((await net.app.epks.forProject(project)).map((kit) => kit.uri)).toEqual([epk.uri]);
+		expect((await net.app.epks.forTeam(team)).map((kit) => kit.uri)).toEqual([epk.uri]);
 		const edited = await publish({ ...fields, title: 'Clubs, edited' }, epk.rkey, epk.cid);
-		expect((await net.app.epks.get(project, epk.rkey))?.epk.record.title).toBe('Clubs, edited');
+		expect((await net.app.epks.get(team, epk.rkey))?.epk.record.title).toBe('Clubs, edited');
 
 		// Another app edits it in the root's repo while the form is open on `edited`. Once HappyView has that change, the
 		// form's save is refused; reloaded, it saves.
@@ -686,23 +686,23 @@ describe('Local Network on a real atproto spaces network', () => {
 			record: { ...current!.value, headline: 'Elsewhere' }
 		});
 		await expect
-			.poll(async () => (await net.app.epks.get(project, epk.rkey))?.epk.record.headline, { timeout: 10_000 })
+			.poll(async () => (await net.app.epks.get(team, epk.rkey))?.epk.record.headline, { timeout: 10_000 })
 			.toBe('Elsewhere');
 		await expect(
-			net.app.epks.drafts.save(viewer, project, {
+			net.app.epks.drafts.save(viewer, team, {
 				rkey: epk.rkey,
 				cid: edited.cid,
 				values: { ...fields, title: 'Stale' }
 			})
 		).rejects.toMatchObject({ status: 409 });
-		const reloaded = (await net.app.epks.get(project, epk.rkey))!.epk;
+		const reloaded = (await net.app.epks.get(team, epk.rkey))!.epk;
 		expect(reloaded.record).toMatchObject({ title: 'Clubs, edited', headline: 'Elsewhere' });
 		await publish({ ...fields, title: 'Clubs, again', headline: 'Elsewhere' }, epk.rkey, reloaded.cid);
-		expect((await net.app.epks.get(project, epk.rkey))?.epk.record).toMatchObject({ title: 'Clubs, again' });
+		expect((await net.app.epks.get(team, epk.rkey))?.epk.record).toMatchObject({ title: 'Clubs, again' });
 
-		await net.app.epks.remove(viewer, (await net.app.epks.get(project, epk.rkey))!);
-		expect(await net.app.epks.get(project, epk.rkey)).toBeNull();
-		expect(await net.app.epks.forProject(project)).toEqual([]);
+		await net.app.epks.remove(viewer, (await net.app.epks.get(team, epk.rkey))!);
+		expect(await net.app.epks.get(team, epk.rkey)).toBeNull();
+		expect(await net.app.epks.forTeam(team)).toEqual([]);
 	});
 
 	it("has HappyView re-read a locallibrary account's records when it asks with service auth from its PDS", async () => {
@@ -732,10 +732,10 @@ describe('Local Network on a real atproto spaces network', () => {
 		expect((await call(other.data.token)).status).toBe(401);
 	});
 
-	it("reads a project's managers' Bluesky follows through HappyView, for its press kits", async () => {
+	it("reads the Bluesky follows of a DJ's press kit team through HappyView, for their press kits", async () => {
 		const neon = net.user('neon');
 		const viewer = await net.viewer('neon');
-		const project = (await net.app.projects.byUri(projectUri))!;
+		const team = await net.app.teams.ensureDjSpace(viewer, neon.did);
 
 		const follow = async (subject: string) =>
 			(
@@ -751,7 +751,7 @@ describe('Local Network on a real atproto spaces network', () => {
 				(record) => record.value.subject
 			);
 
-		// Before any of the project's press kits reads follows, HappyView turns Neon's away.
+		// Before any of their press kits reads follows, HappyView turns Neon's away.
 		const before = await follow(net.user('pat').did);
 		await expect
 			.poll(async () => (await net.app.happyView.query('getRecords', { uris: [before.uri] })).records)
@@ -763,13 +763,13 @@ describe('Local Network on a real atproto spaces network', () => {
 		)!;
 
 		const values: EpkFields = { title: 'Followers', access, content: { bio: 'Bio' } };
-		const draft = await net.app.epks.drafts.save(viewer, project, { values });
-		const published = await net.app.epks.drafts.publish(viewer, project, draft!.rkey);
+		const draft = await net.app.epks.drafts.save(viewer, team, { values });
+		const published = await net.app.epks.drafts.publish(viewer, team, draft!.rkey);
 
 		if (published.kind === 'conflict') throw new Error('the draft conflicts');
-		const kit = { epk: published.epk, project };
+		const kit = { epk: published.epk, owner: team };
 
-		// Its first one does, so HappyView re-reads the managers' follows from before, and keeps the ones after.
+		// Its first one does, so HappyView re-reads the team's follows from before, and keeps the ones after.
 		await expect.poll(followed, { timeout: 10_000 }).toEqual([net.user('pat').did]);
 		expect(await net.app.epks.ruleForViewer(kit, net.user('pat').did)).toBe(access.following);
 		expect(await net.app.epks.ruleForViewer(kit, net.user('kai').did)).toBe(access.anyone);

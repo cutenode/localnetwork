@@ -11,17 +11,18 @@ import { FollowService } from '#lib/server/services/follows.ts';
 import { PerformerService } from '#lib/server/services/performer-registry.ts';
 import { ProfileService, profileUri } from '#lib/server/services/profiles.ts';
 import { ProjectService } from '#lib/server/services/projects.ts';
-import { ADMIN, DJ, NO_SPACES, pressKitServices, PROMOTER } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, DJ, NO_SPACES, PROMOTER } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { Viewer } from '#lib/types.ts';
 import { load as layout } from './+layout.server.ts';
 import { load } from './+page.server.ts';
 import type { LayoutServerData, PageServerData } from './$types';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 });
 
 afterEach(async () => {

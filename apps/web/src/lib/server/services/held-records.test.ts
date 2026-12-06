@@ -5,7 +5,6 @@ import { backstageSpace, bookingSpace, epkRequestSpace, parseSpaceRecordUri, spa
 import { NotFoundError } from '../core';
 import { RateLimiter } from '../rate-limit';
 import { ROOT } from '../testing/core';
-import { listedDj } from '../testing/performers';
 import { ADMIN, DJ, NO_SPACES, pressKitServices, STRANGER, values } from '../testing/press-kits';
 import { HeldRecords, isHeldRecordKind } from './held-records';
 
@@ -55,7 +54,7 @@ describe('HeldRecords', () => {
 
 		const space = await f.t.bookings.start({
 			actor: viewer,
-			performerUri: await listedDj(f.t, ADMIN, DJ, { name: 'Neon Tide' }),
+			performerUri: f.team.uri,
 			show: { title: 'Rooftop' },
 			message: 'Free on the 5th?'
 		});
@@ -63,8 +62,8 @@ describe('HeldRecords', () => {
 		await f.t.bookings.message({ actor: viewer, space, text: 'Any news?' });
 		await f.t.bookings.setStatus({ actor: viewer, space, status: 'cancelled', note: 'Found someone' });
 		await f.t.epks.request(viewer, f.kit(epk), { message: 'For a festival' });
-		await f.setManagers([DJ, NO_SPACES]);
-		await f.t.epks.drafts.save(viewer, f.project, {
+		await f.addManager(NO_SPACES);
+		await f.t.epks.drafts.save(viewer, f.team, {
 			rkey: epk.rkey,
 			cid: epk.cid,
 			values: values({ title: 'Clubs 2027' })
@@ -116,7 +115,7 @@ describe('HeldRecords', () => {
 	it('takes a pending submission or press kit request out of the queue, as withdrawing does', async () => {
 		const { viewer, request, epk } = await fileEverything();
 		const kitRequest = (await f.t.epks.requests(epk))[0];
-		await f.setManagers([DJ]);
+		await f.removePerson(NO_SPACES);
 
 		await f.t.heldRecords.delete(viewer, request.uri);
 		await f.t.heldRecords.delete(viewer, kitRequest.uri);
@@ -154,7 +153,7 @@ describe('HeldRecords', () => {
 
 	it('keeps a declined press kit request declined, without its message', async () => {
 		const { viewer, epk } = await fileEverything();
-		await f.setManagers([DJ]);
+		await f.removePerson(NO_SPACES);
 		const [asked] = await f.t.epks.requests(epk);
 		await f.t.epks.decide(await f.t.viewer(DJ), f.kit(epk), asked.uri, 'decline');
 
@@ -186,7 +185,7 @@ describe('HeldRecords', () => {
 		await f.t.heldRecords.delete(viewer, draft.uri);
 
 		expect(stored(draft.uri)).toBe(false);
-		expect((await f.t.epks.dashboard(f.project)).kits[0].drafts).toEqual([]);
+		expect((await f.t.epks.dashboard(f.team)).kits[0].drafts).toEqual([]);
 	});
 
 	it("refuses someone else's record, a record they wrote themselves, and anything else", async () => {
@@ -253,28 +252,28 @@ describe('HeldRecords', () => {
 			'epkRequest',
 			'epkDraft'
 		]);
-		expect(f.t.net.spaceRecordsIn(epkRequestSpace(ROOT, f.project.rkey), ROOT)).toHaveLength(1);
+		expect(f.t.net.spaceRecordsIn(epkRequestSpace(ROOT, f.team.key!), ROOT)).toHaveLength(1);
 	});
 
 	it('limits how often someone deletes', async () => {
-		const held = new HeldRecords(f.t.core, f.t.requests, f.t.projects, new RateLimiter(1, 0));
+		const held = new HeldRecords(f.t.core, f.t.requests, f.t.performerRegistry, new RateLimiter(1, 0));
 		const viewer = await f.t.viewer(NO_SPACES);
 
 		expect(await held.deleteAll(viewer, 'request')).toBe(0);
 		await expect(held.delete(viewer, 'not a uri')).rejects.toMatchObject({ status: 429, message: /Too many/ });
 	});
 
-	it('titles a record without a project, show or text it can name, and shows no excerpt', async () => {
+	it('titles a record without a performer, show or text it can name, and shows no excerpt', async () => {
 		const viewer = await f.t.viewer(NO_SPACES);
 		const epk = await f.publish(DJ);
 		const createdAt = new Date().toISOString();
 		const uri = (space: string, collection: string) => `${space}/${ROOT}/${collection}/3held`;
 		const inquiry = bookingSpace(ROOT, '3untitled');
-		// A backstage and a request space of a project that isn't in the directory.
+		// A backstage and a request space of a performer the site doesn't know.
 		const backstage = backstageSpace(ROOT, '3gone');
 		const requests = epkRequestSpace(ROOT, '3gone');
 
-		// An inquiry that names no project opens no thread, so there's no title.
+		// An inquiry that names no performer opens no thread, so there's no title.
 		await f.t.bookings.indexEvent({
 			space: inquiry,
 			uri: uri(inquiry, COLLECTION.bookingInquiry),

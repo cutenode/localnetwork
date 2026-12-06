@@ -15,6 +15,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { asDid, AtpAgent } from '@atproto/api';
 import { TID } from '@atproto/common-web';
 import { mockNetworkUtilities, TestPds, TestPlc } from '@atproto/dev-env';
+import { capabilitiesFor, isWriter } from '../src/lib/capabilities.ts';
 import { USERINPUT } from '../src/lib/bug-report.ts';
 import { LEXICON_DOCS, publishLexicons, validateRecord } from '../src/lib/server/atproto/lexicons.ts';
 import { AgentRepoClient, memberSpacePolicy } from '../src/lib/server/atproto/repo-client.ts';
@@ -288,7 +289,6 @@ async function main() {
 	const rootClient = new AgentRepoClient(root.did, rootAgent);
 	const now = new Date().toISOString();
 	const projectUris: string[] = [];
-	const projectManagers: string[][] = [];
 
 	for (const [index, profile] of DEMO_PROJECTS.entries()) {
 		const managers = managersOf(index).map((handle) => dids[handle]);
@@ -317,7 +317,6 @@ async function main() {
 		});
 
 		projectUris.push(written.uri);
-		projectManagers.push(managers);
 	}
 
 	log(`Seeded ${DEMO_PROJECTS.length} demo projects`);
@@ -362,14 +361,71 @@ async function main() {
 
 	log(`Seeded ${DEMO_CLAIMS.length} approved claims`);
 
-	// Neon Tide's press kits, written as the site writes them: a space per press kit under the root, whose members are the
-	// project's managers as readers and which only the root writes, the private part in it, then the public record.
+	const neonUri = performerUri(root.did, { kind: 'dj', did: dids['neon.test'] });
+
+	// neon.test's own space, which the site starts with their first press kit draft: people ask to see their press kits
+	// through it. Written as the site writes one: the space under the root, its listing status, their person record and
+	// membership, and the performer record naming them.
+	const neonSpace = await rootClient.createSpace({
+		spaceType: SPACE_TYPE.performer,
+		skey: TID.nextStr(),
+		policy: memberSpacePolicy()
+	});
+
+	const neonCapabilities = capabilitiesFor('performer', 'member');
+
+	await rootClient.applySpaceWrites(neonSpace, [
+		{
+			action: 'create',
+			collection: COLLECTION.listingStatus,
+			rkey: 'self',
+			record: validateRecord(COLLECTION.listingStatus, {
+				listed: false,
+				createdBy: dids['neon.test'],
+				createdAt: now
+			})
+		},
+		{
+			action: 'create',
+			collection: COLLECTION.person,
+			rkey: dids['neon.test'],
+			record: validateRecord(COLLECTION.person, {
+				subject: dids['neon.test'],
+				role: 'member',
+				capabilities: neonCapabilities,
+				hidden: false,
+				via: 'created',
+				createdAt: now,
+				updatedAt: now
+			})
+		},
+		{
+			action: 'create',
+			collection: COLLECTION.performer,
+			rkey: 'self',
+			record: validateRecord(COLLECTION.performer, {
+				subject: { $type: `${COLLECTION.performer}#dj`, did: dids['neon.test'] },
+				createdAt: now,
+				updatedAt: now
+			})
+		}
+	]);
+
+	await rootClient.putMember({
+		space: neonSpace,
+		did: dids['neon.test'],
+		read: true,
+		write: isWriter(neonCapabilities)
+	});
+
+	// neon.test's press kits, written as the site writes them: a space per press kit under the root, which neon.test
+	// reads and only the root writes, the private part in it, then the public record.
 
 	for (const epk of DEMO_EPKS) {
 		const rkey = TID.nextStr();
 		const space = await rootClient.createSpace({ spaceType: SPACE_TYPE.epk, skey: rkey, policy: memberSpacePolicy() });
 
-		for (const did of projectManagers[0]) await rootClient.putMember({ space, did, read: true, write: false });
+		await rootClient.putMember({ space, did: dids['neon.test'], read: true, write: false });
 		await rootClient.putSpaceRecord({
 			space,
 			collection: COLLECTION.epkContent,
@@ -380,7 +436,7 @@ async function main() {
 			collection: COLLECTION.epk,
 			rkey,
 			record: validateRecord(COLLECTION.epk, {
-				project: projectUris[0],
+				performer: neonUri,
 				title: epk.title,
 				headline: epk.headline,
 				bio: epk.bio,
@@ -392,7 +448,7 @@ async function main() {
 		});
 	}
 
-	log(`Seeded ${DEMO_EPKS.length} press kits for ${DEMO_PROJECTS[0].name}`);
+	log(`Seeded ${DEMO_EPKS.length} press kits for neon.test`);
 
 	// kestrel.test's shows, written the way the announce form writes them: the calendar event, then the show copying it.
 	const kestrelClient = new AgentRepoClient(dids[DEMO_LISTED_DJ.handle], kestrel);
@@ -447,7 +503,6 @@ async function main() {
 		{ collection: COLLECTION.listingProfile, did: root.did },
 		...djs.map(({ handle }) => ({ collection: COLLECTION.djSet, did: dids[handle] })),
 		{ collection: COLLECTION.epk, did: root.did },
-		{ collection: COLLECTION.epk, did: dids['neon.test'] },
 		{ collection: COLLECTION.show, did: dids[DEMO_LISTED_DJ.handle] },
 		{ collection: CALENDAR_EVENT, did: dids[DEMO_LISTED_DJ.handle] },
 		...DEMO_FOLLOWS.map(({ handle }) => ({ collection: COLLECTION.follow, did: dids[handle] }))

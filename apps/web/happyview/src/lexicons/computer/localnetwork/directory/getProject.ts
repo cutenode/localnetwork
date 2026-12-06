@@ -1,13 +1,11 @@
 // One project by URI, else by slug (the oldest wins if a slug repeats), in any status. A miss is an empty object.
 //
-// With `counts`, it also counts what the project's pages stream in after it, so they can hold that much room: its press
-// kits, by the root or a current manager (the ones the epk script keeps), once each by record key since a press kit keeps
-// its key when it moves to the root, and its managers with DJ stats or sets on file.
+// With `counts`, it also counts its managers with DJ stats or sets on file, whose records its page streams in after it,
+// so it can hold that much room.
 import type { QueryCtx } from 'happyview:ctx';
 import type { Output, Params } from 'happyview:lexicons/computer.localnetwork.directory.getProject';
 import {
 	byCreated,
-	EPK,
 	list,
 	marks,
 	type ProjectView,
@@ -20,18 +18,6 @@ import {
 import { rootDid } from '../../../../lib/env';
 
 const DJ_PROFILE = 'computer.localnetwork.dj.profile';
-
-async function pressKits(root: string, project: ProjectView): Promise<number> {
-	const managers = list(project.record.managers);
-
-	const [{ n }] = await query<{ n: number }>(
-		`SELECT count(DISTINCT rkey) AS n FROM happyview_records` +
-			` WHERE collection = ? AND record::jsonb ->> 'project' = ? AND did IN (${marks(managers.length + 1)})`,
-		[EPK, project.uri, root, ...managers]
-	);
-
-	return n;
-}
 
 async function djs(project: ProjectView): Promise<number> {
 	const managers = list(project.record.managers);
@@ -62,7 +48,6 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 
 	return {
 		project,
-		pressKits: await pressKits(root, project),
 		djs: await djs(project)
 	};
 }
