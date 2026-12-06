@@ -144,6 +144,8 @@ impl Kind {
             Kind::Sets => sets::known(content),
             Kind::Settings => preferences::known(key, content),
             Kind::History => history::known(content),
+            Kind::Playlists => playlists::known(key, content),
+            Kind::Prep => Ok(content.clone()),
         }
     }
 

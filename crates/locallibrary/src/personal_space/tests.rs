@@ -507,6 +507,19 @@ fn smart_playlists_follow_the_dj_keeping_their_order() {
     let report = sync(&here, None).unwrap();
     assert_eq!(report.pulled.len(), 2, "{report:?}");
     assert_eq!(here.smart_playlists().unwrap().playlists, vec![rule("Smart/Peak time", "bpm:128-134")]);
+
+    // A newer version's field stays in the rule; a rule this version can't read stops nothing.
+    let key = pds.space_records(&uri(DID), DID, lexicon::SPACE_PLAYLIST).keys().next().unwrap().clone();
+    newer(&pds, lexicon::SPACE_PLAYLIST, "playlist", &key, |r| r["shuffle"] = true.into());
+    sync(&here, None).unwrap();
+    save(&here, vec![rule("Smart/Peak time", "bpm:130-136")]);
+    sync(&here, None).unwrap();
+    let kept = there_now(&pds, lexicon::SPACE_PLAYLIST, "playlist", &key);
+    assert_eq!((&kept["filter"], &kept["shuffle"]), (&json!("bpm:130-136"), &json!(true)));
+    newer(&pds, lexicon::SPACE_PLAYLIST, "playlist", &key, |r| r["limit"] = "fifty".into());
+    for _ in 0..2 {
+        assert_eq!(sync(&here, None).unwrap().unreadable.len(), 1);
+    }
 }
 
 /// rekordcrate's demo export: tracks rated and coloured, no playlists.
