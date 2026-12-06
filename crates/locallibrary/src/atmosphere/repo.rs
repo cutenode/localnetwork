@@ -73,18 +73,20 @@ fn what(collection: &str) -> &'static str {
     }
 }
 
-/// What a write of `collection` does, for messages: `publish sets`, or for a record kept in the
-/// personal space, which is never published, `keep records in your personal space`.
+/// What a write of `collection` does, for messages: `publish sets`, or for a record that's never
+/// published, `keep records in your personal space` or `share sets with your managers`.
 fn doing(collection: &str) -> String {
-    match lexicon::PERSONAL_SPACE_COLLECTIONS.contains(&collection) {
-        true => "keep records in your personal space".into(),
-        false => format!("publish {}", what(collection)),
+    match collection {
+        lexicon::SET_DRAFT => "share sets with your managers".into(),
+        c if lexicon::PERSONAL_SPACE_COLLECTIONS.contains(&c) => "keep records in your personal space".into(),
+        c => format!("publish {}", what(c)),
     }
 }
 
 /// Signing `info`'s account in again, allowing what writing `collection` needs: publishing, or
 /// publishing the player's keys, filing bug reports or writing another record type (a plugin's),
-/// keeping what the session may do now. Publishing's permission set grants the personal space too.
+/// keeping what the session may do now. Publishing's permission set grants the personal space and
+/// sharing sets in a backstage too.
 pub(crate) fn sign_in_again(info: &AccountInfo, collection: &str) -> Action {
     if asks_publishing(collection) {
         return Action::call("account.login.begin", json!({ "publish": true }), "Sign in again, allowing publishing");
@@ -102,10 +104,10 @@ pub(crate) fn sign_in_again(info: &AccountInfo, collection: &str) -> Action {
 }
 
 /// Whether allowing a session to write `collection` takes publishing: Local Network's record types
-/// but the player's keys, and the personal space's.
+/// but the player's keys, the personal space's, and a set shared in a backstage.
 pub(crate) fn asks_publishing(collection: &str) -> bool {
     let publishes = lexicon::COLLECTIONS.contains(&collection) && collection != lexicon::KEYBINDS;
-    publishes || lexicon::PERSONAL_SPACE_COLLECTIONS.contains(&collection)
+    publishes || lexicon::PERSONAL_SPACE_COLLECTIONS.contains(&collection) || collection == lexicon::SET_DRAFT
 }
 
 /// The error for a session that may not write `collection`.

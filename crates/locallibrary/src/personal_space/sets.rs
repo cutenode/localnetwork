@@ -13,17 +13,24 @@ use crate::sets::{Set, SetBook};
 use crate::store::Store;
 use crate::{Error, Result};
 
-/// Each set's content, by id, without its recording's place on this computer.
+/// A set's content, without its recording's place on this computer.
+fn content(s: &Set) -> Result<Value> {
+    let mut set = serde_json::to_value(s).map_err(|e| Error::invalid(e.to_string()))?;
+    if let Some(fields) = set.as_object_mut() {
+        fields.remove("recording");
+    }
+    Ok(set)
+}
+
+/// Each set's content, by id.
 pub(super) fn here(store: &Store) -> Result<IndexMap<String, Value>> {
     let book = SetBook::load(store)?;
-    let content = |s: &Set| -> Result<(String, Value)> {
-        let mut set = serde_json::to_value(s).map_err(|e| Error::invalid(e.to_string()))?;
-        if let Some(fields) = set.as_object_mut() {
-            fields.remove("recording");
-        }
-        Ok((s.id.clone(), set))
-    };
-    book.sets.iter().map(content).collect()
+    book.sets.iter().map(|s| Ok((s.id.clone(), content(s)?))).collect()
+}
+
+/// What this version keeps of a set's content, refused when it isn't a set this version reads.
+pub(super) fn known(set: &Value) -> Result<Value> {
+    content(&serde_json::from_value(set.clone()).map_err(|e| Error::invalid(e.to_string()))?)
 }
 
 /// Keeps the sets in `changes` (by id) in `sets.json`, and removes those that are `None`.

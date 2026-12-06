@@ -33087,6 +33087,13 @@
             "type": "string"
           }
         },
+        "uploads_from": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The keys of its `directory` settings whose folder it may upload any file from (see\n[`uploads_from`])."
+        },
         "running": {
           "type": "boolean",
           "description": "It's running now: plugins start when they're first used, and stop once they're idle."
@@ -33128,6 +33135,7 @@
         "sources",
         "themes",
         "settings",
+        "uploads_from",
         "running",
         "left_out",
         "held_back"
@@ -33620,7 +33628,7 @@
             "string",
             "null"
           ],
-          "description": "Local Network's token exchange for its service, in `token_url`'s place. It signs people in as\nLocal Network, so its server signs in only the account types it lists."
+          "description": "Local Network's token exchange for its service, in `token_url`'s place. It signs people in as\nLocal Network, so only plugins locallibrary ships may name it until plugins install from a\nreviewed registry, and its server signs in only the account types it lists."
         },
         "client_id": {
           "type": [

@@ -12,6 +12,11 @@ set's day, or play history beyond the sets the DJ chose. A track list goes out o
 put each track on it: a set they declared, their Picks, or a playlist they chose to share. A
 track the DJ hides stays unnamed wherever it appears, with only its place kept.
 
+teal.fm plays are the one exception, and only once the DJ turns them on: each prep listen that
+counts goes out as an `fm.teal.feed.play`, with the exact time it started (in its `playedTime` and
+its record key). That's a play history and its exact dates, which is what teal.fm is for, so it's
+off by default, asks for its own grant, and never includes a track the profile hides.
+
 These are every record type locallibrary publishes to the DJ's own repository, which anyone can
 read. A new one, or a new section of the profile, needs a change to this ADR first.
 

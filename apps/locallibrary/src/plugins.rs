@@ -53,8 +53,10 @@ const BUILT_IN_PLACES: &[&str] = include!(concat!(env!("OUT_DIR"), "/built_in_pl
 /// Whether reading the command line `args` (the program's name left out) needs the plugins: it
 /// names a place one of them adds to it, or plugins locallibrary doesn't ship (or, in the tests,
 /// test plugins) are given, whose places nobody knows before reading their manifests. Most
-/// commands don't, so they never parse a manifest (one that does fails without them anyway, and
-/// is read again with them).
+/// commands don't, so they're read without the plugins' commands (one that does fails without
+/// them anyway, and is read again with them). The plugins still load once it's read: taking a
+/// plugin's command out of it (`plugin_cmd::take`) loads them, and what loading says (the
+/// analyzers' roles, `fields::roles::set_offered`) is read by commands that never name a plugin.
 pub fn needed_to_parse(args: &[OsString]) -> bool {
     #[cfg(debug_assertions)]
     if std::env::var_os(TEST_PLUGINS).is_some() {
@@ -697,10 +699,18 @@ impl CapabilityInfo {
     }
 }
 
-/// A `net` limit as a listing says it: "1 request a second to api.discogs.com".
+/// A `net` limit as a listing says it: "1 request a second to api.discogs.com", or a minute or an
+/// hour when it's under one a second ("30 requests a minute"), so a slow one reads as a count.
 pub fn rate(limit: &NetLimit) -> String {
-    let s = if limit.per_second == 1.0 { "" } else { "s" };
-    format!("{} request{s} a second to {}", limit.per_second, limit.host)
+    let (n, per) = match limit.per_second {
+        n if n >= 1.0 => (n, "a second"),
+        n if n * 60.0 >= 1.0 => (n * 60.0, "a minute"),
+        n => (n * 3600.0, "an hour"),
+    };
+    // Two places at most, so a rate written as a long fraction still reads as its count.
+    let n = (n * 100.0).round() / 100.0;
+    let s = if n == 1.0 { "" } else { "s" };
+    format!("{n} request{s} {per} to {}", limit.host)
 }
 
 fn means(c: &Capability) -> String {
@@ -782,6 +792,9 @@ pub struct Listed {
     pub sources: Vec<String>,
     pub themes: Vec<String>,
     pub settings: Vec<String>,
+    /// The keys of its `directory` settings whose folder it may upload any file from (see
+    /// [`uploads_from`]).
+    pub uploads_from: Vec<String>,
     /// It's running now: plugins start when they're first used, and stop once they're idle.
     pub running: bool,
     /// Why it's left out, if it is: what it clashes with. Then nothing it adds can be used. Only
@@ -817,12 +830,27 @@ impl Listed {
             sources: c.sources.iter().map(|x| x.name.clone()).collect(),
             themes: c.themes.iter().map(|x| x.name.clone()).collect(),
             settings: c.settings.iter().map(|x| x.key.clone()).collect(),
+            uploads_from: uploads_from(m),
             running: plugins.is_running(&m.id),
             left_out: None,
             held_back: plugins.held_back_as_known(&m.id, store).ok().flatten(),
         }
     }
 }
+
+/// The keys of `m`'s `directory` settings whose folder it may upload any file from: with `net:`
+/// access, a hook's `net/fetch` may send any file below a folder chosen there, however big (see
+/// `Plugin::chosen_folders`). None for a plugin that can't reach the network.
+pub fn uploads_from(m: &Manifest) -> Vec<String> {
+    if !m.capabilities.iter().any(|c| matches!(c, Capability::Net(_))) {
+        return Vec::new();
+    }
+    let folders = m.contributes.settings.iter().filter(|s| s.kind == SettingType::Directory);
+    folders.map(|s| s.key.clone()).collect()
+}
+
+/// What choosing a folder in one of [`uploads_from`]'s settings means, said where it's chosen.
+pub const UPLOADS_FROM: &str = "it may upload any file in that folder";
 
 /// A plugin in full, as `plugin info` and the sidecar's `plugins.describe` show it: its manifest
 /// (with the JSON Schemas of its params and options, to draw forms from), what its capabilities
