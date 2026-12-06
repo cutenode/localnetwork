@@ -11,12 +11,12 @@
 	];
 </script>
 
-<nav aria-label="Find DJs" class="inline-flex self-start rounded-lg border border-line bg-surface p-1">
+<nav aria-label="Find DJs" class="inline-flex self-start rounded-lg border border-line bg-card p-1">
 	{#each modes as mode (mode.href)}
 		<a
 			href={mode.href}
 			aria-current={mode.href === current ? 'page' : undefined}
-			class="flex min-h-9 items-center rounded-md px-3.5 text-small text-fg-muted no-underline transition-colors hover:text-fg aria-[current=page]:bg-well aria-[current=page]:font-medium aria-[current=page]:text-fg">{mode.label}</a
+			class="flex min-h-9 items-center rounded-md px-3.5 text-small text-muted no-underline transition-colors hover:text-fg aria-[current=page]:bg-well aria-[current=page]:font-medium aria-[current=page]:text-fg">{mode.label}</a
 		>
 	{/each}
 </nav>

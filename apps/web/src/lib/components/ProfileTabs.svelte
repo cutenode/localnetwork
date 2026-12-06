@@ -64,7 +64,7 @@
 
 {#if current && tabs.length > 1}
 	<div class="flex flex-col gap-6">
-		<div role="tablist" aria-label="Profile" class="flex max-w-full self-start overflow-x-auto rounded-lg border border-line bg-surface p-1">
+		<div role="tablist" aria-label="Profile" class="flex max-w-full self-start overflow-x-auto rounded-lg border border-line bg-card p-1">
 			{#each tabs as tab (tab.id)}
 				{@const selected = tab === current}
 				<a
@@ -77,7 +77,7 @@
 					data-sveltekit-replacestate
 					data-sveltekit-reset="false"
 					{onkeydown}
-					class="flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-md px-3.5 text-small text-fg-muted no-underline transition-colors hover:text-fg aria-selected:bg-well aria-selected:font-medium aria-selected:text-fg">{tab.label}</a
+					class="flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-md px-3.5 text-small text-muted no-underline transition-colors hover:text-fg aria-selected:bg-well aria-selected:font-medium aria-selected:text-fg">{tab.label}</a
 				>
 			{/each}
 		</div>
@@ -94,7 +94,7 @@
 	<div aria-busy="true" class="flex flex-col gap-4">
 		<span class="sr-only">Loading</span>
 		<div class="h-7 w-48 animate-pulse rounded-md bg-raised"></div>
-		<div class="h-28 animate-pulse rounded-xl bg-surface"></div>
+		<div class="h-28 animate-pulse rounded-xl bg-card"></div>
 	</div>
 {:else if data.profile}
 	<EmptyState title="Nothing on this profile yet" />

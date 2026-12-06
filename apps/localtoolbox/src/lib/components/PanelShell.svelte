@@ -160,7 +160,7 @@
           {tool.name}
         </h1>
         {#if meta}
-          <p class="tabular m-0 truncate text-caption leading-tight text-fg-muted" title={meta}>
+          <p class="tabular m-0 truncate text-caption leading-tight text-muted" title={meta}>
             {meta}
           </p>
         {/if}
@@ -180,7 +180,7 @@
     </div>
 
     {#if footer}
-      <div class="shrink-0 border-t border-line bg-surface px-3 py-2.5">
+      <div class="shrink-0 border-t border-line bg-card px-3 py-2.5">
         {@render footer()}
       </div>
     {/if}

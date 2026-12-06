@@ -11,7 +11,7 @@
 </svelte:head>
 
 <div class="flex min-w-0 flex-col gap-6">
-	<a href="/admin/requests/{data.rkey}" class="inline-flex w-fit items-center gap-1.5 text-small text-fg-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Back to the request</a>
+	<a href="/admin/requests/{data.rkey}" class="inline-flex w-fit items-center gap-1.5 text-small text-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Back to the request</a>
 	<p class="notice notice-info">This tracklist for “{data.mix.title}” is proposed. It’s published as shown here if the request is approved.</p>
 	<MixReport report={data.report} title={data.mix.title} listen={data.mix.url} />
 </div>

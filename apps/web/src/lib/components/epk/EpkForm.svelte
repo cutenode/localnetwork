@@ -97,7 +97,7 @@
 	<section aria-labelledby="epk-mixes" class="flex flex-col gap-3">
 		<h2 id="epk-mixes" class="text-emphasis">Mixes</h2>
 		{#if values.mixes.length}
-			<p class="text-small text-fg-muted">Promoters judge you on your mixes first. Pick which ones anyone can play, and keep promos for people you let in.</p>
+			<p class="text-small text-muted">Promoters judge you on your mixes first. Pick which ones anyone can play, and keep promos for people you let in.</p>
 			<ul class="flex flex-col">
 				{#each fields.mixes as mix (mix.url)}
 					<li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line py-3 last:border-b">
@@ -112,7 +112,7 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="text-small text-fg-muted">This project has no mixes yet. <a class="link" href={editHref}>Add some to the project</a>, or add ones only this press kit has below.</p>
+			<p class="text-small text-muted">This project has no mixes yet. <a class="link" href={editHref}>Add some to the project</a>, or add ones only this press kit has below.</p>
 		{/if}
 		<fieldset class="flex min-w-0 flex-col gap-3 border-0 p-0">
 			<legend class="mb-1 text-label font-medium text-fg-soft">Mixes only in this press kit</legend>
@@ -137,13 +137,13 @@
 	<section aria-labelledby="epk-photos" class="flex flex-col gap-4">
 		<div class="flex flex-col gap-1">
 			<h2 id="epk-photos" class="text-emphasis">Photos</h2>
-			<p class="text-small text-fg-muted">Press wants 3 to 5 recent photos from one shoot, credited, in every orientation so nothing gets cropped.</p>
+			<p class="text-small text-muted">Press wants 3 to 5 recent photos from one shoot, credited, in every orientation so nothing gets cropped.</p>
 		</div>
 		<div class="flex flex-col gap-1.5">
 			<p class="text-label font-medium text-fg-soft">{checksDone} of {checks.length} done</p>
 			<ul class="flex flex-wrap gap-x-5 gap-y-1.5 text-label" aria-label="Press photo checklist">
 				{#each checks as check (check.label)}
-					<li class="inline-flex items-center gap-1.5 {check.done ? 'text-good' : 'text-fg-muted'}">
+					<li class="inline-flex items-center gap-1.5 {check.done ? 'text-good' : 'text-muted'}">
 						{#if check.done}<Check class="size-3.5" aria-hidden="true" />{:else}<Minus class="size-3.5" aria-hidden="true" />{/if}{check.label}
 					</li>
 				{/each}
@@ -155,7 +155,7 @@
 					<li class="card flex flex-col gap-3 p-3">
 						<input type="hidden" name="photoCid" value={photo.cid} />
 						{#if photoBase}<img src="{photoBase}/{photo.cid}" alt={photo.alt} class="aspect-[4/3] w-full rounded-lg bg-raised object-cover" />{/if}
-						<p class="flex flex-wrap gap-x-3 font-mono text-caption text-fg-muted">
+						<p class="flex flex-wrap gap-x-3 font-mono text-caption text-muted">
 							{#if photo.width && photo.height}<span>{photo.width} × {photo.height}</span><span>{SIZE_LABELS[photoSize(photo.width, photo.height) ?? 'small']}</span>{/if}
 						</p>
 						<fieldset class="flex flex-wrap gap-1.5 border-0 p-0">
@@ -188,7 +188,7 @@
 	<section aria-labelledby="epk-private" class="flex flex-col gap-4">
 		<div class="flex flex-col gap-1">
 			<h2 id="epk-private" class="text-emphasis">On request</h2>
-			<p class="text-small text-fg-muted">Only the project's managers and the people they let in see this.</p>
+			<p class="text-small text-muted">Only the project's managers and the people they let in see this.</p>
 		</div>
 		<div class="flex flex-col gap-1.5">
 			<label for="longBio" class="text-label font-medium text-fg-soft">Full bio</label>

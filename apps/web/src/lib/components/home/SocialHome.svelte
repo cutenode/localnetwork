@@ -45,12 +45,12 @@
 </script>
 
 {#snippet offline()}
-	<div class="card p-5"><p class="font-semibold">Shows are offline</p><p class="mt-1 text-small text-fg-muted">The listings aren't answering. Try again in a minute.</p></div>
+	<div class="card p-5"><p class="font-semibold">Shows are offline</p><p class="mt-1 text-small text-muted">The listings aren't answering. Try again in a minute.</p></div>
 {/snippet}
 
 {#snippet note(title: string, body: string, href: string, action: string)}
 	<div class="card flex h-full flex-col items-start justify-center gap-3 p-5 sm:p-6">
-		<div><p class="font-semibold">{title}</p><p class="mt-1 text-small text-fg-muted">{body}</p></div>
+		<div><p class="font-semibold">{title}</p><p class="mt-1 text-small text-muted">{body}</p></div>
 		<a class="btn-secondary btn-sm" {href}>{action}</a>
 	</div>
 {/snippet}
@@ -65,14 +65,14 @@
 
 {#snippet charts(tracks: SupportedTrack[] | null)}
 	{#if !tracks?.length}
-		<p class="py-3 text-small text-fg-muted">{tracks ? 'Nothing played this month yet.' : "The charts aren't answering. Try again in a minute."}</p>
+		<p class="py-3 text-small text-muted">{tracks ? 'Nothing played this month yet.' : "The charts aren't answering. Try again in a minute."}</p>
 	{:else}
 		<ol aria-labelledby="played-title" class="flex flex-col">
 			{#each tracks as track, index (track.id)}
 				<li class="flex h-13 items-center gap-4 border-b border-line last:border-b-0">
 					<span class="w-4 font-mono text-caption text-fg-subtle" aria-hidden="true">{index + 1}</span>
-					<span class="flex min-w-0 flex-1 flex-col"><span class="truncate text-small font-semibold">{track.title}</span>{#if track.artist} <span class="truncate text-label text-fg-muted">{track.artist}</span>{/if}</span>
-					<span class="font-mono text-caption whitespace-nowrap text-fg-muted">{pluralize(track.supports, 'DJ')}</span>
+					<span class="flex min-w-0 flex-1 flex-col"><span class="truncate text-small font-semibold">{track.title}</span>{#if track.artist} <span class="truncate text-label text-muted">{track.artist}</span>{/if}</span>
+					<span class="font-mono text-caption whitespace-nowrap text-muted">{pluralize(track.supports, 'DJ')}</span>
 				</li>
 			{/each}
 		</ol>
@@ -91,18 +91,18 @@
 {/snippet}
 
 {#if !viewer}
-	<section aria-labelledby="hero-title" class="border-b border-line bg-canvas bg-grid">
+	<section aria-labelledby="hero-title" class="border-b border-line bg-bg bg-grid">
 		<div class="container-page grid grid-cols-[minmax(0,1fr)] items-center gap-10 py-12 sm:py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16">
 			<div class="flex min-w-0 flex-col gap-7">
 				<h1 id="hero-title" class="text-display text-balance">What's on near you, and who's going.</h1>
-				<form method="GET" role="search" aria-label="What's on near" class="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-2 sm:flex-row sm:items-start" data-sveltekit-reset="false">
+				<form method="GET" role="search" aria-label="What's on near" class="flex flex-col gap-2 rounded-2xl border border-line bg-card p-2 sm:flex-row sm:items-start" data-sveltekit-reset="false">
 					<div class="min-w-0 flex-1">
 						<label class="sr-only" for="home-near">Near</label>
 						<NearInput id="home-near" place={data.picked?.place ?? ''} lat={data.picked ? String(data.picked.lat) : ''} lng={data.picked ? String(data.picked.lng) : ''} geocoder={data.geocoder} />
 					</div>
 					<button class="btn-primary">Show what's on</button>
 				</form>
-				<p class="flex flex-wrap gap-x-5 gap-y-2 text-small text-fg-muted">
+				<p class="flex flex-wrap gap-x-5 gap-y-2 text-small text-muted">
 					<span>Play out? <a class="link" href="/for/djs">Local Network for DJs</a></span>
 					<span>Book DJs? <a class="link" href="/for/promoters">Local Network for promoters</a></span>
 				</p>
@@ -142,7 +142,7 @@
 								<Avatar src={project.avatarUrl} name={project.profile.name} size="xl" />
 								<span class="flex min-w-0 flex-col gap-0.5">
 									<a class="entity-link font-semibold break-words" href="/projects/{project.slug}">{project.profile.name}</a>
-									{#if project.profile.genres[0]}<span class="text-label text-fg-muted">{project.profile.genres[0]}</span>{/if}
+									{#if project.profile.genres[0]}<span class="text-label text-muted">{project.profile.genres[0]}</span>{/if}
 								</span>
 								<FollowButton {follow} loginHref={login(`/projects/${project.slug}#follow`)} />
 							</li>
@@ -162,7 +162,7 @@
 						<h2 class="text-heading">Mixes from around {area.place.place}</h2>
 						<ul class="flex flex-col gap-2.5">
 							{#each mixes as mix (mix.project.uri)}
-								<li><a class="card flex items-center gap-3 p-3 no-underline transition-colors hover:border-line-strong" href={mix.href}><Avatar src={mix.project.avatarUrl} name={mix.project.profile.name} /><span class="flex min-w-0 flex-col"><span class="truncate font-semibold text-fg">{mix.title}</span> <span class="truncate text-small text-fg-muted">{mix.project.profile.name}</span></span></a></li>
+								<li><a class="card flex items-center gap-3 p-3 no-underline transition-colors hover:border-line-strong" href={mix.href}><Avatar src={mix.project.avatarUrl} name={mix.project.profile.name} /><span class="flex min-w-0 flex-col"><span class="truncate font-semibold text-fg">{mix.title}</span> <span class="truncate text-small text-muted">{mix.project.profile.name}</span></span></a></li>
 							{/each}
 						</ul>
 					</div>
@@ -176,9 +176,9 @@
 		<div class="flex flex-col gap-6">
 			<h2 id="account-title" class="text-title">Your scene, in one place</h2>
 			<ul class="grid gap-x-8 gap-y-3 sm:grid-cols-3">
-				<li><span class="font-semibold">Follow people and acts.</span> <span class="text-fg-muted">Their shows come to you.</span></li>
-				<li><span class="font-semibold">See where your network is going.</span> <span class="text-fg-muted">Then go too.</span></li>
-				<li><span class="font-semibold">Keep your plans.</span> <span class="text-fg-muted">Every night you said yes to, in one list.</span></li>
+				<li><span class="font-semibold">Follow people and acts.</span> <span class="text-muted">Their shows come to you.</span></li>
+				<li><span class="font-semibold">See where your network is going.</span> <span class="text-muted">Then go too.</span></li>
+				<li><span class="font-semibold">Keep your plans.</span> <span class="text-muted">Every night you said yes to, in one list.</span></li>
 			</ul>
 			<div><Button href={login('/')}>Sign in</Button></div>
 		</div>
@@ -201,7 +201,7 @@
 							<li class="flex flex-col gap-2.5">
 								<p class="flex items-center gap-2.5 text-small">
 									<Avatar src={event.shows[0].project.avatarUrl} name={names[0]} size="sm" />
-									<span><a class="entity-link font-semibold" href="/projects/{event.shows[0].project.slug}">{names[0]}</a><span class="text-fg-muted">{names.length > 1 ? ` and ${pluralize(names.length - 1, 'other')} play` : ' plays'} {night(event.shows[0])}</span></span>
+									<span><a class="entity-link font-semibold" href="/projects/{event.shows[0].project.slug}">{names[0]}</a><span class="text-muted">{names.length > 1 ? ` and ${pluralize(names.length - 1, 'other')} play` : ' plays'} {night(event.shows[0])}</span></span>
 								</p>
 								<EventCard {event} wide lineup={names.length > 1} />
 							</li>
@@ -222,7 +222,7 @@
 						{#if !area.shows}
 							{@render offline()}
 						{:else if !area.shows.length}
-							<p class="text-small text-fg-muted">Nothing else announced near {area.place.place} yet.</p>
+							<p class="text-small text-muted">Nothing else announced near {area.place.place} yet.</p>
 						{:else}
 							<ul class="flex flex-col gap-3">
 								{#each eventsOf(area.shows).slice(0, WALL) as event (event.uri)}
@@ -230,7 +230,7 @@
 										<DateBlock date={venueDay(event.shows[0].record.startsAt)} compact />
 										<span class="flex min-w-0 flex-col">
 											<a class="entity-link font-semibold" href="/projects/{event.shows[0].project.slug}">{event.shows[0].record.name}</a>
-											<span class="text-small text-fg-muted">{[event.shows[0].record.venue, ...event.shows.map((show) => show.project.profile.name)].filter(Boolean).join(' · ')}</span>
+											<span class="text-small text-muted">{[event.shows[0].record.venue, ...event.shows.map((show) => show.project.profile.name)].filter(Boolean).join(' · ')}</span>
 										</span>
 									</li>
 								{/each}

@@ -62,7 +62,7 @@
 					class="flex h-9 items-center justify-between gap-2 rounded-md border border-line-strong bg-well px-3 font-mono text-caption"
 					style:grid-column="{slot.start + 1} / span {slot.span}"
 				>
-					<span class="text-track-aqua">{slot.time}</span><span class="truncate text-fg-muted max-lg:hidden">{slot.slot}</span>
+					<span class="text-track-aqua">{slot.time}</span><span class="truncate text-muted max-lg:hidden">{slot.slot}</span>
 				</span>
 			</div>
 		{/each}
@@ -80,12 +80,12 @@
 			{#each doors as door (door.side)}
 				{@const { href, title: name, tone, transition } = sides[door.side]}
 				<!-- The heading is the link and its hit area covers the card, so the door has a short name and one tab stop. -->
-				<li class="group relative flex flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-colors duration-300 hover:border-line-strong">
+				<li class="group relative flex flex-col overflow-hidden rounded-2xl border border-line bg-card transition-colors duration-300 hover:border-line-strong">
 					<div class="flex flex-col gap-3 p-5 sm:p-6">
 						<h3 class="text-title">
 							<a class="door text-fg no-underline outline-none after:absolute after:inset-0" {href}>{door.title}</a>
 						</h3>
-						<p class="max-w-md text-lede text-fg-muted">{door.body}</p>
+						<p class="max-w-md text-lede text-muted">{door.body}</p>
 						<ul class="mt-1 flex flex-wrap gap-2" aria-label="What's there">
 							{#each door.points as point (point)}<li class="chip">{point}</li>{/each}
 						</ul>
@@ -93,7 +93,7 @@
 					<div class="mt-auto px-5 sm:px-6">
 						{#if door.side === 'djs'}{@render wave()}{:else}{@render running()}{/if}
 					</div>
-					<p class="mt-6 flex items-center justify-between gap-3 border-t border-line bg-canvas px-5 py-4 font-semibold sm:px-6 {tone}">
+					<p class="mt-6 flex items-center justify-between gap-3 border-t border-line bg-bg px-5 py-4 font-semibold sm:px-6 {tone}">
 						<span class="inline-flex items-center gap-2" style:view-transition-name={transition}><SideMark side={door.side} />{name}</span>
 						<ArrowRight aria-hidden="true" class="size-5 transition-transform duration-300 ease-out group-hover:translate-x-1 motion-reduce:transition-none" />
 					</p>
@@ -101,7 +101,7 @@
 			{/each}
 		</ul>
 		<nav aria-label="Just here for the music" class="flex flex-wrap items-baseline justify-center gap-x-5 gap-y-2 text-small">
-			<span class="text-fg-muted">Just here for the music?</span>
+			<span class="text-muted">Just here for the music?</span>
 			{#each listening as link (link.href)}<a class="link" href={link.href}>{link.label}</a>{/each}
 		</nav>
 	</div>
@@ -111,7 +111,7 @@
 	/* The door's ring goes round the whole card its link covers. */
 	.door:focus-visible::after {
 		border-radius: var(--radius-2xl);
-		outline: 2px solid var(--color-link);
+		outline: 2px solid var(--color-accent);
 		outline-offset: 2px;
 	}
 </style>

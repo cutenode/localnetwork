@@ -22,10 +22,10 @@
 	<DateBlock date={venueDay(record.startsAt)} tentative={cancelled} />
 	<div class="flex min-w-0 flex-1 flex-col gap-1">
 		<p class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-			<a class={['entity-link text-emphasis break-words', cancelled && 'text-fg-muted line-through']} href="/projects/{event.shows[0].project.slug}">{record.name}</a>
+			<a class={['entity-link text-emphasis break-words', cancelled && 'text-muted line-through']} href="/projects/{event.shows[0].project.slug}">{record.name}</a>
 			{#if cancelled}<span class="pill bg-raised text-critical">Cancelled</span>{:else if record.status === EVENT_STATUS.rescheduled}<span class="pill bg-raised text-fg-soft">New date</span>{/if}
 		</p>
-		<p class="flex flex-wrap gap-x-1.5 text-small text-fg-muted">
+		<p class="flex flex-wrap gap-x-1.5 text-small text-muted">
 			<span class="font-mono">{venueClock(record.startsAt)}</span>
 			<span aria-hidden="true">·</span><span>{[record.venue, record.location.city].filter(Boolean).join(', ')}</span>
 		</p>

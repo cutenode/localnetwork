@@ -91,7 +91,7 @@
 						{#if directory?.example}
 							<PerformerCard performer={projectSummary(directory.example)} />
 						{:else}
-							<div class="card flex h-37 items-center p-5 text-small text-fg-muted">{directory ? 'The first listing will show here.' : "The directory isn't answering. Try again in a minute."}</div>
+							<div class="card flex h-37 items-center p-5 text-small text-muted">{directory ? 'The first listing will show here.' : "The directory isn't answering. Try again in a minute."}</div>
 						{/if}
 					{/await}
 				</div>
@@ -107,7 +107,7 @@
 				{#each searched as [term, detail] (term)}
 					<div class="flex flex-col gap-1 border-t border-line py-4">
 						<dt class="font-semibold">{term}</dt>
-						<dd class="text-fg-muted">{detail}</dd>
+						<dd class="text-muted">{detail}</dd>
 					</div>
 				{/each}
 			</dl>
@@ -118,7 +118,7 @@
 				{#each after as [term, detail] (term)}
 					<div class="flex flex-col gap-1 border-t border-line py-4">
 						<dt class="font-semibold">{term}</dt>
-						<dd class="text-small text-fg-muted">{detail}</dd>
+						<dd class="text-small text-muted">{detail}</dd>
 					</div>
 				{/each}
 			</dl>
@@ -133,7 +133,7 @@
 			{#each owned as [term, detail] (term)}
 				<div class="flex flex-col gap-1 border-t border-line py-4">
 					<dt class="font-semibold">{term}</dt>
-					<dd class="text-small text-fg-muted">{detail}</dd>
+					<dd class="text-small text-muted">{detail}</dd>
 				</div>
 			{/each}
 		</dl>
@@ -153,7 +153,7 @@
 			{#each kits as [term, detail] (term)}
 				<div class="flex flex-col gap-1 border-t border-line py-4">
 					<dt class="font-semibold">{term}</dt>
-					<dd class="text-small text-fg-muted">{detail}</dd>
+					<dd class="text-small text-muted">{detail}</dd>
 				</div>
 			{/each}
 		</dl>
@@ -172,7 +172,7 @@
 			{#each data.captures as { line, capture } (line)}
 				<figure class="flex min-w-0 flex-col gap-3">
 					<Capture {capture} sizes="(min-width: 1024px) 50vw, 100vw" class="card h-auto w-full" />
-					<figcaption class="text-small text-fg-muted">{line}.</figcaption>
+					<figcaption class="text-small text-muted">{line}.</figcaption>
 				</figure>
 			{/each}
 		</div>
@@ -195,12 +195,12 @@
 							<span class="w-4 font-mono text-caption text-fg-subtle" aria-hidden="true">{index + 1}</span>
 							<span class="flex min-w-0 flex-1 flex-col">
 								<span class="truncate text-small font-semibold">{track.title}</span>
-								{#if track.artist}<span class="truncate text-label text-fg-muted">{track.artist}</span>{/if}
+								{#if track.artist}<span class="truncate text-label text-muted">{track.artist}</span>{/if}
 							</span>
-							<span class="font-mono text-caption whitespace-nowrap text-fg-muted">{pluralize(track.supports, 'DJ')}</span>
+							<span class="font-mono text-caption whitespace-nowrap text-muted">{pluralize(track.supports, 'DJ')}</span>
 						</li>
 					{:else}
-						<li class="py-3 text-small text-fg-muted">{tracks ? 'Nothing played this month yet.' : "The charts aren't answering. Try again in a minute."}</li>
+						<li class="py-3 text-small text-muted">{tracks ? 'Nothing played this month yet.' : "The charts aren't answering. Try again in a minute."}</li>
 					{/each}
 				{/await}
 			</ol>
@@ -230,7 +230,7 @@
 				{#each soon as [term, detail] (term)}
 					<div class="flex flex-col gap-1 border-t border-line py-4">
 						<dt class="font-semibold">{term}</dt>
-						<dd class="text-small text-fg-muted">{detail}</dd>
+						<dd class="text-small text-muted">{detail}</dd>
 					</div>
 				{/each}
 			</dl>
@@ -246,7 +246,7 @@
 				<li class="flex flex-col gap-1 border-t border-line py-4">
 					<span class="font-mono text-caption text-fg-subtle">{index + 1}</span>
 					<span class="font-semibold">{term}</span>
-					<span class="text-small text-fg-muted">{detail}</span>
+					<span class="text-small text-muted">{detail}</span>
 				</li>
 			{/each}
 		</ol>

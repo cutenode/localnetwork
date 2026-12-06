@@ -13,7 +13,7 @@
   const TONES = {
     ok: 'text-good',
     bad: 'text-critical',
-    info: 'text-fg-muted',
+    info: 'text-muted',
   };
 </script>
 
@@ -45,7 +45,7 @@
              up long enough to be in the way. -->
         <button
           type="button"
-          class="grid size-5 shrink-0 place-items-center rounded-full text-fg-muted transition-colors
+          class="grid size-5 shrink-0 place-items-center rounded-full text-muted transition-colors
                  hover:bg-well hover:text-fg"
           aria-label="dismiss the message"
           title="dismiss"

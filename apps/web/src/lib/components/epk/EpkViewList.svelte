@@ -15,12 +15,12 @@
 <section aria-labelledby="epk-views" class="flex flex-col gap-3">
 	<div class="flex flex-col gap-1">
 		<h2 id="epk-views" class="text-heading">Views</h2>
-		<p class="text-small text-fg-muted">Who opened the rest of a press kit. Kept for {retentionDays} days.</p>
+		<p class="text-small text-muted">Who opened the rest of a press kit. Kept for {retentionDays} days.</p>
 	</div>
 	{#await views}
 		<div role="status" aria-busy="true" aria-label="Loading views" class="flex flex-col gap-2">
-			<div class="h-12 animate-pulse rounded-lg bg-surface"></div>
-			<div class="h-12 animate-pulse rounded-lg bg-surface"></div>
+			<div class="h-12 animate-pulse rounded-lg bg-card"></div>
+			<div class="h-12 animate-pulse rounded-lg bg-card"></div>
 		</div>
 	{:then list}
 		{#if list.length}
@@ -28,7 +28,7 @@
 				{#each list as view (view.id)}
 					<li class="flex items-center justify-between gap-3 border-t border-line py-3 last:border-b">
 						<p class="flex min-w-0 flex-col text-small">
-							<span class="min-w-0 [overflow-wrap:anywhere]"><Handle account={view.viewer} />{' '}<span class="text-fg-muted">viewed</span>{' '}<a class="link" href={pressKitPath(slug, view.epk.rkey)}>{view.epk.title}</a></span>
+							<span class="min-w-0 [overflow-wrap:anywhere]"><Handle account={view.viewer} />{' '}<span class="text-muted">viewed</span>{' '}<a class="link" href={pressKitPath(slug, view.epk.rkey)}>{view.epk.title}</a></span>
 							<time class="text-caption text-fg-subtle" datetime={view.viewedAt}>{formatDateTime(view.viewedAt)}</time>
 						</p>
 						<form method="POST" action="?/forgetView" use:enhance>
@@ -39,7 +39,7 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="text-small text-fg-muted">No views yet.</p>
+			<p class="text-small text-muted">No views yet.</p>
 		{/if}
 	{:catch}
 		<p role="alert" class="notice notice-error">Couldn't load the views. Reload the page to try again.</p>

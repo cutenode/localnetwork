@@ -113,7 +113,7 @@
       aria-modal="true"
       aria-label={title}
       tabindex="-1"
-      class="relative flex max-h-[85vh] flex-col rounded-t-xl border-t border-line-strong bg-canvas outline-none"
+      class="relative flex max-h-[85vh] flex-col rounded-t-xl border-t border-line-strong bg-bg outline-none"
       transition:fly={motion({ y: 240, duration: 240, easing: cubicOut, opacity: 1 })}
       {@attach focus}
     >
@@ -122,7 +122,7 @@
 
         <div class="min-w-0 flex-1">
           <h2 class="m-0 truncate text-label leading-tight font-semibold">{title}</h2>
-          <p class="tabular m-0 truncate text-caption leading-tight text-fg-muted" title={meta}>
+          <p class="tabular m-0 truncate text-caption leading-tight text-muted" title={meta}>
             {meta}
           </p>
         </div>

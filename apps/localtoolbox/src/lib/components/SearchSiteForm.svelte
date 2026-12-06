@@ -74,7 +74,7 @@
 </script>
 
 <form
-  class="flex flex-col gap-1.5 rounded-md border border-line bg-canvas p-2"
+  class="flex flex-col gap-1.5 rounded-md border border-line bg-bg p-2"
   aria-label={form.id ? 'edit search site' : 'add a search site'}
   novalidate
   onsubmit={(event) => {
@@ -84,7 +84,7 @@
 >
   <div class="flex gap-2">
     <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-      <Label for="site-name" class="text-caption text-fg-muted">name</Label>
+      <Label for="site-name" class="text-caption text-muted">name</Label>
       <Input
         id="site-name"
         placeholder="Juno"
@@ -94,7 +94,7 @@
       />
     </div>
     <div class="flex w-16 flex-col gap-1.5">
-      <Label for="site-badge" class="text-caption text-fg-muted">badge</Label>
+      <Label for="site-badge" class="text-caption text-muted">badge</Label>
       <Input
         id="site-badge"
         placeholder="J"
@@ -107,7 +107,7 @@
     </div>
   </div>
 
-  <Label for="site-url" class="text-caption text-fg-muted">search address</Label>
+  <Label for="site-url" class="text-caption text-muted">search address</Label>
   <Input
     id="site-url"
     type="url"
@@ -121,7 +121,7 @@
   />
   <p
     id="site-url-hint"
-    class="m-0 text-caption leading-relaxed {problem ? 'text-critical' : 'text-fg-muted'}"
+    class="m-0 text-caption leading-relaxed {problem ? 'text-critical' : 'text-muted'}"
   >
     {problem || `${VARIABLE_LIST} is filled in from the track.`}
   </p>
@@ -134,14 +134,14 @@
       style="background:{form.background};color:{form.color}"
       aria-hidden="true">{form.badge.trim()}</span
     >
-    <Label for="site-background" class="text-caption font-normal text-fg-muted">colour</Label>
+    <Label for="site-background" class="text-caption font-normal text-muted">colour</Label>
     <input
       id="site-background"
       type="color"
       class="h-7 w-9 cursor-pointer rounded-sm border border-line-strong bg-raised p-0.5"
       bind:value={form.background}
     />
-    <Label for="site-color" class="text-caption font-normal text-fg-muted">text</Label>
+    <Label for="site-color" class="text-caption font-normal text-muted">text</Label>
     <input
       id="site-color"
       type="color"
