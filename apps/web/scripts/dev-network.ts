@@ -495,14 +495,19 @@ async function main() {
 	});
 
 	log(`HappyView      ${happyView.url}`);
-	void backfillSeeds(new HappyViewClient(happyView), projectUris, [
+	const directory = new HappyViewClient(happyView);
+
+	// The root's press kits name a DJ's profile, not a project, so HappyView keeps them without waiting for the app.
+	// It reads them before the app starts, since the app reads them at boot and keeps them for a minute.
+	await backfill(directory, [{ collection: COLLECTION.epk, did: root.did }]);
+	log('HappyView has the demo press kits');
+	void backfillSeeds(directory, projectUris, [
 		{ collection: COLLECTION.djProfile, did: dids['neon.test'] },
 		{ collection: COLLECTION.profile, did: dids['neon.test'] },
 		{ collection: COLLECTION.profile, did: dids[DEMO_LISTED_DJ.handle] },
 		{ collection: COLLECTION.profile, did: dids['pat.test'] },
 		{ collection: COLLECTION.listingProfile, did: root.did },
 		...djs.map(({ handle }) => ({ collection: COLLECTION.djSet, did: dids[handle] })),
-		{ collection: COLLECTION.epk, did: root.did },
 		{ collection: COLLECTION.show, did: dids[DEMO_LISTED_DJ.handle] },
 		{ collection: CALENDAR_EVENT, did: dids[DEMO_LISTED_DJ.handle] },
 		...DEMO_FOLLOWS.map(({ handle }) => ({ collection: COLLECTION.follow, did: dids[handle] }))
@@ -587,7 +592,7 @@ async function main() {
 }
 
 /**
- * HappyView hears of the seeded DJ records, press kits, shows, calendar events and follows only through a backfill,
+ * HappyView hears of the seeded DJ records, shows, calendar events and follows only through a backfill,
  * and keeps them only once it has the projects they name or their authors manage, which it reads when the app boots
  * (maybe later, with `pnpm dev:app`). So this waits for that in the background, then has HappyView read them, a job per
  * collection, DJ records first since project pages show them.
@@ -601,10 +606,15 @@ async function backfillSeeds(
 
 	while (!(await ready().catch(() => false))) await sleep(1_000);
 
+	await backfill(client, repos);
+	log('HappyView has the demo DJ records, shows, calendar events and follows');
+}
+
+/** Has HappyView read `repos`, a job per collection, in order. */
+async function backfill(client: HappyViewClient, repos: { collection: string; did: string }[]) {
 	for (const [collection, seeded] of Map.groupBy(repos, (repo) => repo.collection))
 		for (const job of await client.backfill(collection, [...new Set(seeded.map((repo) => repo.did))]))
 			await client.awaitBackfill(job, 30_000);
-	log('HappyView has the demo DJ records, press kits, shows, calendar events and follows');
 }
 
 main().catch((error) => {
