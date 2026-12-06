@@ -97,7 +97,7 @@ it('counts what waits on the account while the directory is down', async () => {
 	});
 
 	const projects = new ProjectService(f.t.core, down);
-	const profiles = new ProfileService(f.t.core, new IndexedRepo(down, silentLogger, 0));
+	const profiles = new ProfileService(f.t.core, new IndexedRepo(down, silentLogger, 0), f.t.sets);
 
 	const data = await opened(DJ, {
 		app: {
@@ -123,7 +123,7 @@ it('opens with the projects and sections left out while the directory is down', 
 
 	const app = {
 		projects: new ProjectService(f.t.core, down),
-		profiles: new ProfileService(f.t.core, new IndexedRepo(down, silentLogger, 0))
+		profiles: new ProfileService(f.t.core, new IndexedRepo(down, silentLogger, 0), f.t.sets)
 	};
 
 	const data = await opened(DJ, { app });

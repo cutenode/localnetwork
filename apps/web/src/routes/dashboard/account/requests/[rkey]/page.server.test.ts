@@ -35,7 +35,7 @@ afterEach(async () => {
 });
 
 /** The app with the geocoder off and the managers' sets. */
-const app = () => ({ ...f.t, geocoder: { enabled: false }, sets: f.t.projects.sets });
+const app = () => ({ ...f.t, geocoder: { enabled: false }, sets: f.t.sets });
 
 /** The request page's load for `did` (signed out without one) at `rkey`, with `query`. */
 const loaded = async (did: string | null, rkey: string, query = '') =>
