@@ -653,9 +653,9 @@ jobs:
 
   # dist's release build of every target, unsigned and without a tag or a GitHub Release, so a
   # change that breaks packaging shows here rather than when a version is tagged. The same jobs as
-  # locallibrary-release.yml's plan, build-local-artifacts and build-global-artifacts, minus
-  # signing and notarization: the matrix comes from `dist plan`, and the global job builds the
-  # installers, formula and checksums over every target's archive.
+  # locallibrary-release.yml's plan, build-local-artifacts, build-windows-artifacts and
+  # build-global-artifacts, minus signing and notarization: the matrix comes from `dist plan`, and
+  # the global job builds the installers, formula and checksums over every target's archive.
   release-plan:
     needs: changes
     if: needs.changes.outputs.run == 'true'

@@ -565,9 +565,9 @@ name.
   - `APPLE_API_ISSUER`: the issuer ID shown above the keys list.
 - Windows signing, through Azure Artifact Signing: the account, endpoint and certificate profile
   named under `[dist.azure-windows-sign]` in `dist-workspace.toml`, with a Public Trust profile.
-  dist signs `locallibrary.exe` as it builds it and the PowerShell installer in the
-  `sign-artifacts` job, signed in to Azure through GitHub's OIDC token, so these name an
-  identity and aren't passwords:
+  dist signs `locallibrary.exe` as it builds it, in the `build-windows-artifacts` job, and the
+  PowerShell installer in the `sign-artifacts` job. Those two jobs sign in to Azure through
+  GitHub's OIDC token, and no other job gets one, so these name an identity and aren't passwords:
   - `AZURE_CLIENT_ID`: the app registration whose federated credential trusts the `release`
     environment, with the Artifact Signing Certificate Profile Signer role on the account;
   - `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`: where the account is.
