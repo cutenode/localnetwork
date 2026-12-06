@@ -98,7 +98,7 @@
 			</fieldset>
 			<div>
 				<label class="label" for="accounts">Accounts</label>
-				<textarea id="accounts" name="accounts" class="input min-h-28 py-2.5 font-mono text-small" aria-describedby="accounts-hint" placeholder="alice.bsky.social" bind:value={fields.accounts}></textarea>
+				<textarea id="accounts" name="accounts" class="input min-h-28 py-2.5 text-small" aria-describedby="accounts-hint" placeholder="alice.bsky.social" bind:value={fields.accounts}></textarea>
 				<p id="accounts-hint" class="hint">One handle or DID per line.</p>
 			</div>
 		</div>

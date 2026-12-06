@@ -3,7 +3,7 @@
    and eyebrow), plus what only a browser-action popup needs. */
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import '@fontsource-variable/instrument-sans';
+@import '@fontsource-variable/onest';
 @import '@fontsource-variable/jetbrains-mono';
 @import '../../../packages/tokens/theme.css';
 

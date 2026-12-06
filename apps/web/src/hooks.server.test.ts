@@ -677,9 +677,10 @@ it("preloads the scripts, styles and the two typefaces' Latin files, and nothing
 
 	expect(preload!({ type: 'js', path: '/_app/start.js' })).toBe(true);
 	expect(preload!({ type: 'css', path: '/_app/app.css' })).toBe(true);
-	expect(font('instrument-sans-latin-wght-normal.B1x2.woff2')).toBe(true);
+	expect(font('onest-latin-wght-normal.B1x2.woff2')).toBe(true);
 	expect(font('jetbrains-mono-latin-wght-normal.C3y4.woff2')).toBe(true);
-	expect(font('instrument-sans-cyrillic-wght-normal.D5z6.woff2')).toBe(false);
+	expect(font('onest-cyrillic-wght-normal.D5z6.woff2')).toBe(false);
+	expect(font('syne-latin-wght-normal.E7w8.woff2')).toBe(false);
 	expect(preload!({ type: 'asset', path: '/_app/hero.avif' })).toBe(false);
 });
 
