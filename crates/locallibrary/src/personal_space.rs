@@ -119,9 +119,10 @@ impl Kind {
     /// What this version keeps of the record content `content` under `key`, refused when this
     /// version can't read it (a newer one wrote it). What it doesn't keep is put back before a sync
     /// writes the record ([`merge::restore`]).
-    fn known(self, _key: &str, content: &Value) -> Result<Value> {
+    fn known(self, key: &str, content: &Value) -> Result<Value> {
         match self {
             Kind::Sets => sets::known(content),
+            Kind::Settings => preferences::known(key, content),
             Kind::History => history::known(content),
         }
     }

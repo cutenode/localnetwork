@@ -623,3 +623,48 @@ fn a_record_of_a_shape_this_version_cant_read_stops_nothing_else() {
     assert_eq!(pds.space_record(&uri(DID), DID, lexicon::DRAFT, &id), odd, "left as it is");
     assert_eq!(set(&here, &id).unwrap().notes.as_deref(), Some("warm-up"));
 }
+
+#[test]
+fn what_a_newer_version_added_to_the_profiles_choices_stays() {
+    let pds = MockPds::start();
+    let (_a, here) = computer(&pds);
+    turn(&here, true, &[Kind::Settings]).unwrap();
+    ProfilePrefs { headline: Some("House".into()), ..ProfilePrefs::default() }.save(&here).unwrap();
+    sync(&here, None).unwrap();
+    newer(&pds, lexicon::PREFERENCES, "values", "profile", |p| p["theme"] = "dark".into());
+
+    sync(&here, None).unwrap();
+    assert!(sync(&here, None).unwrap().pushed.is_empty(), "nothing changed here");
+    ProfilePrefs { headline: Some("Techno".into()), ..ProfilePrefs::load(&here).unwrap() }.save(&here).unwrap();
+    assert_eq!(sync(&here, None).unwrap().pushed.len(), 1);
+    let profile = there_now(&pds, lexicon::PREFERENCES, "values", "profile");
+    assert_eq!((&profile["headline"], &profile["theme"]), (&json!("Techno"), &json!("dark")));
+}
+
+#[test]
+fn settings_this_version_cant_keep_stop_nothing_else() {
+    let pds = MockPds::start();
+    let (_a, here) = computer(&pds);
+    turn(&here, true, &[]).unwrap();
+    let drive = Uuid::new_v4();
+    let areas = [
+        ("driveOverrides", json!({ drive.to_string(): { "a newer setting": "on" } })),
+        ("accounts", json!({ "on": true })),
+        ("vault", json!({ "labels": { "gig": 1 } })),
+    ];
+    for (area, values) in &areas {
+        let record = json!({ "$type": lexicon::PREFERENCES, "values": values.to_string() });
+        pds.put_space_record(&uri(DID), DID, lexicon::PREFERENCES, area, Some(record));
+    }
+    let id = new_set(&here, "warm-up");
+
+    for _ in 0..2 {
+        let report = sync(&here, None).unwrap();
+        assert_eq!(report.unreadable.len(), 3, "{:?}", report.unreadable);
+    }
+    for (area, values) in areas {
+        assert_eq!(there_now(&pds, lexicon::PREFERENCES, "values", area), values, "{area} left as it is");
+    }
+    assert!(here.settings_profile().unwrap().drives.is_empty());
+    assert!(pds.space_record(&uri(DID), DID, lexicon::DRAFT, &id).is_some(), "the sets still went");
+}
