@@ -385,3 +385,22 @@ fn read_windows_argument(s: &str) -> String {
     }
     out
 }
+
+/// A store given as a relative path (`--store ./vault`) is scheduled by its absolute one: a
+/// scheduled run starts in the scheduler's folder, and turning it off from another folder takes
+/// off the same job.
+#[test]
+fn a_relative_store_is_scheduled_by_its_absolute_path() {
+    let dir = tempfile::tempdir().unwrap();
+    std::env::set_current_dir(dir.path()).unwrap();
+    let (set, _store, _) = rekordbox_schedule(Path::new("."));
+    let absolute = std::env::current_dir().unwrap().join("vault");
+    let schedule = &crate::plugins::host().unwrap().manifest("rekordbox-backup").unwrap().contributes.schedules[0];
+    let job = Job::new("rekordbox-backup", schedule, &absolute);
+    let home = dir.path().join("home");
+    scheduler_on_this_thread(Some(Recorded { os: "linux", home: home.clone(), ..Recorded::default() }));
+    set(true).unwrap();
+    let service = std::fs::read_to_string(home.join(format!(".config/systemd/user/{}.service", job.id))).unwrap();
+    let store = autostart::systemd_quoted(&absolute.display().to_string());
+    assert!(service.contains(&format!("\"--store\" {store} ")), "{service}");
+}

@@ -40,13 +40,16 @@ pub fn set_setting(
     if turning_on {
         plugins.held_back(plugin, store)?;
     }
+    // Absolute, as a scheduled run starts in the scheduler's folder, not this one, and turning it off
+    // from another folder names the same job.
+    let root = std::path::absolute(store.root()).map_err(|source| Error::Io { path: store.root().into(), source })?;
     let before = plugins.settings(plugin, Some(store))?.get(key).cloned();
     let settings = plugins.set_setting(plugin, store, key, value)?;
     let manifest = plugins.manifest(plugin)?;
     let schedule = manifest.contributes.schedules.iter().find(|s| s.name == name);
     let schedule = schedule.ok_or_else(|| Error::NotFound(format!("the {plugin} plugin's schedule {name:?}")))?;
     let on = settings.get(key) == Some(&Value::Bool(true));
-    let job = Job::new(plugin, schedule, store.root());
+    let job = Job::new(plugin, schedule, &root);
     let done = Scheduler::here().and_then(|s| match on {
         true => job.register(&s),
         false => job.unregister(&s),
