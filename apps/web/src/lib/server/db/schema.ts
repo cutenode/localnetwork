@@ -39,6 +39,7 @@ export interface Database {
 	performer: PerformerTable;
 	venue: VenueTable;
 	venueBlock: VenueBlockTable;
+	unclaimedDj: UnclaimedDjTable;
 	party: PartyTable;
 	venueApproval: VenueApprovalTable;
 	event: EventTable;
@@ -96,6 +97,8 @@ export const TABLE_SOURCE = {
 	spaceInvite: 'rebuilt',
 	spaceInviteLink: 'rebuilt',
 	spaceJoinRequest: 'rebuilt',
+	/** The root's performer.unclaimed records, for the lineup picker. */
+	unclaimedDj: 'rebuilt',
 	/** Press kit view receipts, which never go on atproto. */
 	epkView: 'server-only',
 	/** A cache: lookups fetch again, so a restore can go without it. */
@@ -473,6 +476,22 @@ export interface VenueBlockTable {
 	/** The blocked profile's record, or the act's or party's listing URI. */
 	subject: string;
 	createdAt: string;
+}
+
+/** A DJ a lineup names who has no profile yet, from the root's unclaimed record, searchable by name and by link. */
+export interface UnclaimedDjTable {
+	uri: string;
+	rkey: string;
+	name: string;
+	/** The name in lower case with its spaces collapsed, which the lineup picker searches. */
+	nameKey: string;
+	/** Each link's linkKey, as a JSON array, so a later lineup finds them by any of their links. */
+	linkKeys: string;
+	/** The DJ's account once they claimed it, after which the picker leaves it out. */
+	claimedBy: string | null;
+	record: string;
+	cid: string;
+	updatedAt: string;
 }
 
 /** A venue's approval of an event, from the root's approval record in the venue's space. */

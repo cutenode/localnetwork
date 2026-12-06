@@ -750,6 +750,27 @@ export const migrations = {
 			await sql.raw('CREATE INDEX performer_skey ON performer (skey)').execute(db);
 			await sql.raw('CREATE INDEX performer_did ON performer (did)').execute(db);
 		}
+	},
+	// DJs a lineup names who aren't on the site yet, from the root's performer.unclaimed records, for the lineup picker.
+	'026_unclaimed_djs': {
+		async up(db) {
+			await sql
+				.raw(
+					`CREATE TABLE unclaimed_dj (
+						uri TEXT PRIMARY KEY,
+						rkey TEXT NOT NULL UNIQUE,
+						name TEXT NOT NULL,
+						name_key TEXT NOT NULL,
+						link_keys TEXT NOT NULL,
+						claimed_by TEXT,
+						record TEXT NOT NULL,
+						cid TEXT NOT NULL,
+						updated_at TEXT NOT NULL
+					)`
+				)
+				.execute(db);
+			await sql.raw('CREATE INDEX unclaimed_dj_name ON unclaimed_dj (name_key)').execute(db);
+		}
 	}
 } satisfies Record<string, Migration>;
 

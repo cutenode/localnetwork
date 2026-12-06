@@ -42,6 +42,7 @@ import { partyListingSource } from './services/party-index';
 import { PartyService } from './services/parties';
 import { venueListingSource } from './services/venue-index';
 import { VenueService } from './services/venues';
+import { UnclaimedDjs } from './services/unclaimed-djs';
 import { VenueRules } from './services/venue-rules';
 import { EventService } from './services/events';
 import { PerformerService } from './services/performer-registry';
@@ -342,6 +343,7 @@ export async function createApp(options: CreateAppOptions) {
 	);
 
 	const rsvps = new RsvpService(core, happyView, config.publicUrl, INDEX_WAIT_MS, flags);
+	const unclaimedDjs = new UnclaimedDjs(core, sharedSpaces, indexedRepo, limits.write);
 	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces);
 	const heldRecords = new HeldRecords(core, requests, projects, limits.write);
 
@@ -482,6 +484,7 @@ export async function createApp(options: CreateAppOptions) {
 		venues,
 		venueRules,
 		events,
+		unclaimedDjs,
 		rsvps,
 		parties,
 		recordings,
@@ -615,6 +618,7 @@ export async function createApp(options: CreateAppOptions) {
 			// Not paused by pauseReconcilers: it only reads the root's blocks into the index, and an index left empty
 			// after a restore would show blocked promoters as confirmed (ADR 0014).
 			await venues.reconcileBlocks();
+			await unclaimedDjs.reconcile();
 			// After the blocks, which decide which events are listed.
 			await reconcile('calendar-copies', () => events.reconcileCalendarCopies());
 		},
@@ -653,6 +657,9 @@ export async function createApp(options: CreateAppOptions) {
 			// Rewrites listings that drifted from their spaces: one listRecords of the root's listings, and writes only
 			// where one differs.
 			every(60 * 60_000, () => reconcile('listings', () => listings.reconcile()), 'listings');
+			// Indexes the root's unclaimed DJs for the lineup picker and drops ones that are gone: one listRecords of the
+			// root's own repo. It writes nothing there, so pauseReconcilers leaves it running.
+			every(60 * 60_000, () => unclaimedDjs.reconcile(), 'unclaimed-djs');
 			// Takes down the calendar copies of events whose night ended while they waited for the venue, and fixes any that
 			// drifted: one listRecords of the root's own repo, and writes only where a copy differs.
 			every(60 * 60_000, () => reconcile('calendar-copies', () => events.reconcileCalendarCopies()), 'calendar-copies');
