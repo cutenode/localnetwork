@@ -109,7 +109,7 @@ it.each([
 	['/healthz', '"happyView":"ok"'],
 	// The headline's first pair, which the server renders.
 	['/', `${headline.verbs[0]} your ${headline.nouns[0]}.`],
-	['/projects/halflight', 'Halflight'],
+	['/@halflight.test', 'Halflight'],
 	// The tools' guides come from apps/<tool>/, which only the image's build context brings in.
 	['/tools/locallibrary/docs/install', 'Installing locallibrary']
 ])('answers %s with 200 and the page', async (path, text) => {

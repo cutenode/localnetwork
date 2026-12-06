@@ -648,7 +648,7 @@ export const DEMO_EPKS = [
 	}
 ];
 
-/** The listed DJ kestrel.test's shows, `days` after the network starts. Times are on the venue's clock. */
+/** neon.test's shows, `days` after the network starts. Times are on the venue's clock. */
 export const DEMO_SHOWS = [
 	{
 		days: 3,

@@ -80,7 +80,7 @@ const ACCOUNTS = [
 		handle: 'neon.test',
 		password: 'neon-pass',
 		displayName: 'Neon',
-		note: 'DJ with a profile, listed in Find DJs; manages Neon Tide and Saffron Social, has three sets'
+		note: 'DJ with a profile, listed in Find DJs; manages Neon Tide and Saffron Social, has three sets and three shows'
 	},
 	{
 		handle: 'pat.test',
@@ -99,7 +99,7 @@ const ACCOUNTS = [
 		handle: DEMO_LISTED_DJ.handle,
 		password: DEMO_LISTED_DJ.password,
 		displayName: DEMO_LISTED_DJ.displayName,
-		note: 'DJ listed in Find DJs under their own name, with no project; takes inquiries and has three shows'
+		note: 'DJ listed in Find DJs under their own name, with no project; takes inquiries'
 	}
 ];
 
@@ -428,9 +428,8 @@ async function main() {
 
 	log(`Seeded ${DEMO_EPKS.length} press kits for neon.test`);
 
-	// kestrel.test's shows, written the way the announce form writes them: the calendar event, then the show copying it.
-	const kestrelClient = new AgentRepoClient(dids[DEMO_LISTED_DJ.handle], kestrel);
-	const kestrelUri = performerUri(root.did, { kind: 'dj', did: dids[DEMO_LISTED_DJ.handle] });
+	// neon.test's shows, written the way the announce form writes them: the calendar event, then the show copying it.
+	const neonClient = new AgentRepoClient(dids['neon.test'], neon);
 
 	for (const { days, show } of DEMO_SHOWS) {
 		const input = {
@@ -441,9 +440,9 @@ async function main() {
 
 		const rkey = TID.nextStr();
 		const event = validateRecord(CALENDAR_EVENT, eventRecord(input));
-		const ref = await kestrelClient.putRecord({ collection: CALENDAR_EVENT, rkey, record: event });
-		const record = JSON.parse(JSON.stringify(showRecord(kestrelUri, ref, input, event)));
-		await kestrelClient.putRecord({
+		const ref = await neonClient.putRecord({ collection: CALENDAR_EVENT, rkey, record: event });
+		const record = JSON.parse(JSON.stringify(showRecord(neonUri, ref, input, event)));
+		await neonClient.putRecord({
 			collection: COLLECTION.show,
 			rkey,
 			record: validateRecord(COLLECTION.show, record)
@@ -487,8 +486,8 @@ async function main() {
 		{ collection: COLLECTION.profile, did: dids['pat.test'] },
 		{ collection: COLLECTION.listingProfile, did: root.did },
 		...djs.map(({ handle }) => ({ collection: COLLECTION.djSet, did: dids[handle] })),
-		{ collection: COLLECTION.show, did: dids[DEMO_LISTED_DJ.handle] },
-		{ collection: CALENDAR_EVENT, did: dids[DEMO_LISTED_DJ.handle] },
+		{ collection: COLLECTION.show, did: dids['neon.test'] },
+		{ collection: CALENDAR_EVENT, did: dids['neon.test'] },
 		...DEMO_FOLLOWS.map(({ handle }) => ({ collection: COLLECTION.follow, did: dids[handle] }))
 	]);
 
