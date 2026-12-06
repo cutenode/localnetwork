@@ -19,6 +19,9 @@ versioned on its own, at `0.3.0` (`PROTOCOL_VERSION`), by this rule:
 - A host refuses a plugin built for a newer minor than its own, with an error of kind
   `incompatible` naming both versions. Before 1.0 it refuses an older minor too, since a 0.x minor
   may break things; from 1.0 an older minor is accepted. Any patch version is.
+- A plugin written with the SDK checks the host's `hello` by the same rule from its end: it
+  refuses a host at another major, and before 1.0 at another minor. From 1.0 it takes a host at a
+  newer minor and refuses one at an older minor, which would refuse it.
 
 A new kind of hook doesn't change it: each
 family of hooks is an optional feature named after it (`FEATURES`, see [Hooks](#hooks)), and so
@@ -219,7 +222,9 @@ locallibrary's build refuses one in a plugin it ships, where it's a mistake.
 
 [`manifest.schema.json`](https://github.com/cutenode/localnetwork/blob/main/crates/loclib-plugin/manifest.schema.json)
 is its JSON Schema, made from `Manifest`, for an editor to check and complete it with. Name it in
-the manifest's `$schema`, by a path from the manifest or a URL. The plugins in this repository do:
+the manifest's `$schema`, by a path from the manifest or its raw URL,
+`https://raw.githubusercontent.com/cutenode/localnetwork/main/crates/loclib-plugin/manifest.schema.json`
+(the link above is a web page, not the file). The plugins in this repository use a path:
 
 ```json
 {
@@ -334,8 +339,8 @@ Data alone: no feature, no method. An account plugin is a manifest that provides
 and nothing else (no capabilities, `accounts`, `net` or other contributions), so anyone
 can publish one.
 The host runs every sign-in from it (with PKCE, always), keeps the tokens and fills them only into
-requests a scope covers. Any account plugin may use Local Network's token exchange: the website
-signs people in only for the services it lists.
+requests a scope covers. Only an account plugin locallibrary ships may use Local Network's token exchange, until plugins
+install from a reviewed registry: the website signs people in only for the services it lists.
 
 ```rust
 use loclib_plugin::Manifest;
@@ -770,7 +775,9 @@ to 512 MiB (in base64), leaving out the rest with a warning.
 
 No method: a schedule is one of the plugin's commands, which the computer's own scheduler runs
 once every so many hours (`command/run`, as from the command line) after the user turns it on
-(the setting `schedules.<name>`). The command decides whether there's anything to do.
+(the setting `schedules.<name>`). The command decides whether there's anything to do. Only a
+plugin locallibrary ships can turn one on, since a scheduled run can't load one given with
+`--dev-plugin`: its manifest may declare schedules, but turning one on is refused.
 
 - `contributes.schedules`: `name`, `title`, `command` (one of its commands about the collection
   alone, not planned first and requiring no params) and `every_hours`, 1 to 24.

@@ -1169,7 +1169,7 @@ fn a_playlist_is_shared_or_published_as_picks() {
         |picks| api::PlaylistPublishRequest { library: common::path(&drive).into(), playlist: path.clone(), picks };
 
     let plan = api::playlist_publish_plan(&root, &req(false)).unwrap();
-    let key = publish::lists::playlist_key(&path);
+    let key = publish::lists::playlist_key(&root, &path).unwrap();
     assert_eq!(plan.uri, Some(format!("at://{DID}/{}/{key}", lexicon::PLAYLIST)));
     assert_eq!(plan.record["tracks"].as_array().unwrap().len(), list.track_ids.len());
     assert!(api::playlist_publish_apply(&root, &req(false)).unwrap().written);
@@ -1209,7 +1209,14 @@ fn a_shared_playlist_or_the_picks_are_taken_down() {
     };
     let picks = api::PlaylistUnpublishRequest { picks: true, ..Default::default() };
 
-    let signed_out = api::playlist_unpublish_plan(&root, &shared(&path)).unwrap();
+    let never = api::playlist_unpublish_plan(&root, &shared(&path)).unwrap_err();
+    assert_eq!(never.code(), "not_found", "never shared from here: {never}");
+    assert!(never.to_string().contains("at:// URI"), "{never}");
+    let by_uri = api::PlaylistUnpublishRequest {
+        playlist: Some(format!("at://{DID}/{}/0123456789abcdef", lexicon::PLAYLIST)),
+        ..Default::default()
+    };
+    let signed_out = api::playlist_unpublish_plan(&root, &by_uri).unwrap();
     assert!(signed_out.account.is_none() && signed_out.uri.is_none());
     assert_eq!(api::playlist_unpublish_apply(&root, &picks).unwrap_err().code(), "account");
 
@@ -1224,7 +1231,7 @@ fn a_shared_playlist_or_the_picks_are_taken_down() {
     };
     let uri = publish(false).uri;
     publish(true);
-    let key = publish::lists::playlist_key(&path);
+    let key = publish::lists::kept_key(&root, &path).unwrap().unwrap();
     let plan = api::playlist_unpublish_plan(&root, &shared(&path)).unwrap();
     assert_eq!(plan.uri.as_deref(), Some(uri.as_str()));
     assert_eq!(plan.missing_scope, Some(format!("repo:{}?action=delete", lexicon::PLAYLIST)));
@@ -1241,11 +1248,11 @@ fn a_shared_playlist_or_the_picks_are_taken_down() {
     assert!(again.current.is_none() && again.missing_scope.is_none());
     assert!(!api::playlist_unpublish_apply(&root, &shared(&path)).unwrap().deleted, "nothing left to take down");
 
-    // Renamed since it was shared: its path names another key, so its at:// URI finds it.
+    // Renamed since it was shared: no key is kept for its new path, so its at:// URI finds it.
     publish(false);
     common::apply(&drive, &[Edit::RenamePlaylist { playlist: path.clone(), name: "Renamed".into() }]);
     let renamed = common::library(&drive).playlist_path(list.id);
-    assert!(!api::playlist_unpublish_apply(&root, &shared(&renamed)).unwrap().deleted);
+    assert_eq!(api::playlist_unpublish_apply(&root, &shared(&renamed)).unwrap_err().code(), "not_found");
     assert!(pds.record(DID, lexicon::PLAYLIST, &key).is_some());
     // Another account's, with the same key: refused, naming both, and this account's stays.
     let theirs = uri.replace(DID, "did:plc:someoneelse");

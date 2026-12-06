@@ -212,8 +212,9 @@ pub const OLDER_PDS_REQUEST_BYTES: usize = 150 * 1024;
 /// The most graphemes the set Lexicon takes in an artist's or a release's name, at ten bytes each.
 const NAME_LIMIT: usize = 256;
 
-/// The most graphemes the set Lexicon takes in a track's discriminant, at ten bytes each.
-const DISCRIMINANT_LIMIT: usize = 128;
+/// The most bytes the set Lexicon takes in a track's discriminant: teal.fm's plays' limit, so a set
+/// track's discriminant always fits a play.
+const DISCRIMINANT_BYTES: usize = 128;
 
 /// The most artists a set's track lists (its Lexicon's limit).
 const ARTIST_LIMIT: usize = 32;
@@ -231,7 +232,7 @@ fn mbid(id: Uuid) -> String {
 }
 
 /// Whether the Lexicon takes `s` in a field of at most `limit` graphemes at ten bytes each (an
-/// artist's or a release's name, a discriminant): a longer one is left out rather than cut short,
+/// artist's or a release's name): a longer one is left out rather than cut short,
 /// since a cut one names something else.
 fn fits(s: &str, limit: usize) -> bool {
     s.chars().count() <= limit && s.len() <= limit * 10
@@ -314,7 +315,7 @@ fn set_track(e: &SetEntry, unidentified: bool, transition_in: Option<Value>) -> 
     let text = |s: &str| Some(s.trim().to_string()).filter(|s| !s.is_empty());
     put(&mut m, "trackName", text(&e.title));
     put(&mut m, "trackKey", e.track_key().filter(|k| k.len() <= TRACK_KEY_LIMIT));
-    put(&mut m, "trackDiscriminant", text(&e.mix_name).filter(|d| fits(d, DISCRIMINANT_LIMIT)));
+    put(&mut m, "trackDiscriminant", text(&e.mix_name).filter(|d| d.len() <= DISCRIMINANT_BYTES));
     put(&mut m, "duration", (e.duration_secs > 0).then_some(e.duration_secs));
     put(&mut m, "artist", text(&e.artist));
     put(&mut m, "artists", artists(e));
@@ -529,6 +530,7 @@ fn same_content(collection: &str, published: &Value, record: &Value) -> bool {
 
 /// Plan publishing `record` as `collection/rkey` in the signed-in account's repository (reading
 /// what's there now from Local Network's directory). A record replacing one keeps its `createdAt`.
+/// Its notes say when a Lexicon from the network it's checked against isn't the one pinned.
 pub fn plan(root: &Path, collection: &str, rkey: &str, record: Value) -> Result<PublishPlan> {
     let account = atmosphere::status(root)?;
     let mut notes = Vec::new();
@@ -540,6 +542,8 @@ pub fn plan(root: &Path, collection: &str, rkey: &str, record: Value) -> Result<
         None => None,
     };
     let mut plan = plan_over(account, collection, rkey, record, current)?;
+    // Another authority's Lexicon changed since this version was tested: still published, but said.
+    notes.extend(lexicon::unpinned(collection)?);
     plan.notes = notes;
     Ok(plan)
 }

@@ -9290,6 +9290,11 @@ export type Listed = {
   sources: string[];
   themes: string[];
   settings: string[];
+  /**
+   * The keys of its `directory` settings whose folder it may upload any file from (see
+   * [`uploads_from`]).
+   */
+  uploads_from: string[];
   /** It's running now: plugins start when they're first used, and stop once they're idle. */
   running: boolean;
   /**
@@ -9514,7 +9519,8 @@ export type AccountType = {
   token_url?: string | null;
   /**
    * Local Network's token exchange for its service, in `token_url`'s place. It signs people in as
-   * Local Network, so its server signs in only the account types it lists.
+   * Local Network, so only plugins locallibrary ships may name it until plugins install from a
+   * reviewed registry, and its server signs in only the account types it lists.
    */
   token_exchange?: string | null;
   /**
