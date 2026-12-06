@@ -59,7 +59,7 @@ describe('PerformerService', () => {
 		expect(await t.performerRegistry.byUri(`at://${BO}/${COLLECTION.listing}/${skeyOf(space)}`)).toBeNull();
 	});
 
-	it("finds a DJ's own space by their profile's URI, and the performer a project became", async () => {
+	it("finds a DJ's own space by their profile's URI and the performer a project became, never one for an unclaimed DJ", async () => {
 		const project = await t.projectAdmin.create({ actor: await t.viewer(ADMIN), profile, managers: [BO] });
 		const space = await djSpace([project.uri]);
 		const uri = performerUri(ROOT, { kind: 'dj', did: ADA });
@@ -75,6 +75,7 @@ describe('PerformerService', () => {
 		expect(await t.performerRegistry.aliases(project.uri)).toMatchObject({ kind: 'dj', space });
 		expect(await t.performerRegistry.aliases(`at://${ROOT}/${COLLECTION.project}/other`)).toBeNull();
 		expect(await t.performerRegistry.forDj(BO)).toBeNull();
+		expect(await t.performerRegistry.byRef({ kind: 'unclaimed', rkey: '3kdj' })).toBeNull();
 
 		// The project itself, until callers move to what it became.
 		expect(await t.performerRegistry.byUri(project.uri)).toMatchObject({
@@ -94,6 +95,7 @@ describe('PerformerService', () => {
 		expect(await t.performerRegistry.holders(act, 'bookings.answer')).toEqual([ADA, CY]);
 		expect(await t.performerRegistry.holders(act, 'people.manage')).toEqual([ADA]);
 		expect(await t.performerRegistry.holders({ kind: 'act', skey: 'nothing' }, 'page.edit')).toEqual([]);
+		expect(await t.performerRegistry.holders({ kind: 'unclaimed', rkey: '3kdj' }, 'page.edit')).toEqual([]);
 	});
 
 	it('counts a DJ as holding every capability for themselves, and every project manager for their project', async () => {

@@ -24,6 +24,7 @@ import { partyListingSource } from '../services/party-index';
 import { PartyService } from '../services/parties';
 import { venueListingSource } from '../services/venue-index';
 import { VenueService } from '../services/venues';
+import { UnclaimedDjs } from '../services/unclaimed-djs';
 import { VenueRules } from '../services/venue-rules';
 import { EventService } from '../services/events';
 import { PerformerService } from '../services/performer-registry';
@@ -202,6 +203,7 @@ export async function createTestServices(
 	);
 
 	const rsvps = new RsvpService(core, directory, PUBLIC_URL, 0);
+	const unclaimedDjs = new UnclaimedDjs(core, sharedSpaces, indexedRepo, new RateLimiter(30, 30 / 60));
 	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces);
 	const heldRecords = new HeldRecords(core, requests, projects, new RateLimiter(30, 30 / 60));
 
@@ -281,6 +283,7 @@ export async function createTestServices(
 		venues,
 		venueRules,
 		events,
+		unclaimedDjs,
 		rsvps,
 		parties,
 		viewer,
