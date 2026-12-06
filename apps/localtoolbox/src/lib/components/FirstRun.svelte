@@ -32,7 +32,7 @@
 {:else}
   <section class="flex flex-col gap-2 p-3" aria-labelledby="first-run">
     <p id="first-run" class="section-title m-0 mb-0.5">before you start</p>
-    <ul class="m-0 flex list-none flex-col gap-1.5 rounded-lg border border-line bg-surface p-3">
+    <ul class="m-0 flex list-none flex-col gap-1.5 rounded-lg border border-line bg-card p-3">
       {#each LINES as line (line)}
         <li class="text-caption leading-relaxed text-fg-soft">{line}</li>
       {/each}

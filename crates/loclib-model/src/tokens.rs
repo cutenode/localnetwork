@@ -125,11 +125,11 @@ pub mod status {
     pub mod light {
         use super::Rgb;
         /// The good level.
-        pub const GOOD: Rgb = [26, 108, 46];
+        pub const GOOD: Rgb = [26, 107, 45];
         /// The warning level.
-        pub const WARNING: Rgb = [130, 85, 0];
+        pub const WARNING: Rgb = [128, 84, 0];
         /// The critical level.
-        pub const CRITICAL: Rgb = [176, 36, 36];
+        pub const CRITICAL: Rgb = [174, 35, 35];
     }
 }
 

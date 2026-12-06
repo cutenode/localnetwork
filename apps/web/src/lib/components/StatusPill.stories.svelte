@@ -14,22 +14,20 @@
 	};
 </script>
 
-<Story name="Status" />
-
 {#snippet every()}
 	<dl class="grid grid-cols-[auto_1fr] items-start gap-x-4 gap-y-3">
 		{#each Object.entries(tones) as [tone, statuses] (tone)}
-			<dt class="text-label text-fg-muted">{tone}</dt>
+			<dt class="text-label text-muted">{tone}</dt>
 			<dd class="flex flex-wrap gap-1.5">{#each statuses as status (status)}<StatusPill {status} />{/each}</dd>
 		{/each}
 	</dl>
 {/snippet}
 
-<Story name="Every status" asChild>
-	{@render every()}
-</Story>
+<Story name="Status" />
 
-<!-- On the canvas and on the well, the lightest and darkest surfaces a pill sits on. -->
+<Story name="Every status" asChild>{@render every()}</Story>
+
+<!-- Light's status colours are darker so each pill's text reads at 4.5:1 on its own wash (LOC-671), on the page and on the well. -->
 <Story name="Every status, light" asChild beforeEach={light}>
 	<div class="flex flex-col gap-4">
 		{@render every()}

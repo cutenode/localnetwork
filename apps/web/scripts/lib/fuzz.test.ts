@@ -43,7 +43,7 @@ describe('bundleTargets', () => {
 
 		const { inputs } = await bundleTargets(targets, mkdtempSync(join(tmpdir(), 'fuzz-build-')));
 
-		const seeds = await Promise.all(targets.map(seedFiles));
+		const seeds = targets.map(seedFiles);
 
 		const unlisted = [...Object.keys(inputs), ...seeds.flat()]
 			.values()
@@ -67,9 +67,13 @@ function webFuzzFilter() {
 	return [...block.matchAll(/'([^']+)'/g)].map(([, glob]) => glob);
 }
 
-/** One file from each of a target's seed folders, as paths from apps/web. */
-async function seedFiles(target: string) {
-	const { seeds }: { seeds: string[] } = await import(`../../fuzz/${target}.fuzz.ts`);
+/**
+ * Each target's seed folders, by its path from here. Vite loads the targets when it loads this file, outside the test's
+ * 5s limit: the app code they import can take seconds to load while a full run is starting up.
+ */
+const SEEDS = import.meta.glob<string[]>('../../fuzz/*.fuzz.ts', { import: 'seeds', eager: true });
 
-	return seeds.map((folder) => join(folder, readdirSync(folder)[0]));
+/** One file from each of a target's seed folders, as paths from apps/web. */
+function seedFiles(target: string) {
+	return SEEDS[`../../fuzz/${target}.fuzz.ts`].map((folder) => join(folder, readdirSync(folder)[0]));
 }

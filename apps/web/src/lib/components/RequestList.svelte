@@ -35,7 +35,7 @@
 					{:else}
 						<a class="text-small font-medium break-words text-fg no-underline after:absolute after:inset-0" href="/dashboard/account/requests/{request.rkey}">{requestTitle(request)}</a>
 					{/if}
-					<p class="text-label text-fg-muted">{requestStanding(request)}</p>
+					<p class="text-label text-muted">{requestStanding(request)}</p>
 				</div>
 				{#if isYourTurn}<Button href="/dashboard/account/requests/{request.rkey}" size="sm" variant="secondary" aria-label="Update: {requestTitle(request)}" class="shrink-0 after:absolute after:inset-0">Update</Button>{/if}
 			</li>

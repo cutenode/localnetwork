@@ -458,6 +458,53 @@ describe('set record script', () => {
 		}
 	);
 
+	it('credits each name a credit line gives once, without empty names or placeholders', async () => {
+		const hv = new FakeHappyView(ROOT);
+
+		const set = await publishSet(hv, 'did:plc:dj', {
+			tracks: [
+				{ title: 'Twice', artist: 'Kano, kano, Ghetts, Ghetts' },
+				{ title: 'Gap', artist: 'Ferrule, , ID' },
+				{ title: 'Same', artist: 'Kano & kano' },
+				{ title: 'Loose', artist: 'Skepta', artists: ['Skepta'] }
+			]
+		});
+
+		const [record] = (await query<Records>(hv, 'getRecords', { uris: set.uri })).records;
+		expect(record.value).toMatchObject({
+			namedTracks: [
+				{
+					artists: [
+						{ artistName: 'Kano', key: 'kano' },
+						{ artistName: 'Ghetts', key: 'ghetts' }
+					],
+					key: 'ghetts, kano\ntwice'
+				},
+				{ artists: [{ artistName: 'Ferrule', key: 'ferrule' }], key: 'ferrule, id\ngap' },
+				{ artists: [{ artistName: 'Kano & kano', key: 'kano & kano' }], key: 'kano\nsame' },
+				{ artists: [{ artistName: 'Skepta', key: 'skepta' }], key: 'skepta\nloose' }
+			]
+		});
+		// An act twice over isn't a collaboration.
+		expect(JSON.stringify(record.value)).not.toContain('"parts"');
+	});
+
+	it('tells a track apart by the first 32 acts its credit line names', async () => {
+		const hv = new FakeHappyView(ROOT);
+		const credited = Array.from({ length: 40 }, (_, i) => `Act ${String(i).padStart(2, '0')}`);
+		const set = await publishSet(hv, 'did:plc:dj', { tracks: [{ title: 'Crowd', artist: credited.join(', ') }] });
+
+		const [record] = (await query<Records>(hv, 'getRecords', { uris: set.uri })).records;
+		expect(record.value).toMatchObject({
+			namedTracks: [
+				{
+					artists: credited.slice(0, 8).map((act) => ({ artistName: act, key: act.toLowerCase() })),
+					key: `${credited.slice(0, 32).join(', ').toLowerCase()}\ncrowd`
+				}
+			]
+		});
+	});
+
 	it('removes a deleted set', async () => {
 		const hv = new FakeHappyView(ROOT);
 		await publish(hv, {}, { managers: ['did:plc:dj'] });

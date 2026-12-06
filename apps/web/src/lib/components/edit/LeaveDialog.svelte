@@ -14,7 +14,7 @@
 	});
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="leave-title" oncancel={(event) => { event.preventDefault(); onstay(); }} class="m-auto w-[min(34rem,calc(100vw-2rem))] max-w-none rounded-xl border border-line-strong bg-surface p-0 text-fg backdrop:bg-canvas/80">
+<dialog bind:this={dialog} aria-labelledby="leave-title" oncancel={(event) => { event.preventDefault(); onstay(); }} class="m-auto w-[min(34rem,calc(100vw-2rem))] max-w-none rounded-xl border border-line-strong bg-card p-0 text-fg backdrop:bg-bg/80">
 	<div class="flex flex-col gap-2 p-5">
 		<h2 id="leave-title" class="text-emphasis">Leave without saving?</h2>
 		<p class="text-small text-fg-soft">Your changes to {name} aren't saved yet. They stay in this browser if you leave, but nobody else sees them.</p>

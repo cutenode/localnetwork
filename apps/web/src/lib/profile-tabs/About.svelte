@@ -25,7 +25,7 @@
 	{#if performer?.lookingFor}
 		<div class="flex flex-col gap-1">
 			<h3 class="section-title">Looking for</h3>
-			<p class="max-w-[65ch] whitespace-pre-line text-small text-fg-muted">{performer.lookingFor}</p>
+			<p class="max-w-[65ch] whitespace-pre-line text-small text-muted">{performer.lookingFor}</p>
 		</div>
 	{/if}
 	{#if performer?.highlights?.length}

@@ -105,22 +105,22 @@
 <!-- The act speaks as itself, so a promoter reads its name and not whichever of its people wrote (docs/adr/0004). -->
 {#snippet author(event: BookingEventView)}
 	{#if role === 'promoter' && isBookedSide(roleOf(event.author.did))}
-		<span class="text-fg-muted">{@render actName('The act')}</span>
+		<span class="text-muted">{@render actName('The act')}</span>
 	{:else}
-		<Handle account={event.author} class="text-fg-muted" />
+		<Handle account={event.author} class="text-muted" />
 	{/if}
 {/snippet}
 
 <div class="flex max-w-5xl flex-col gap-6 sm:gap-8">
 	<header class="flex flex-col gap-3">
-		<a href="/dashboard/bookings" class="inline-flex min-h-6 items-center gap-1.5 self-start text-small text-fg-muted no-underline hover:text-fg"><ArrowLeft class="size-4" aria-hidden="true" />Bookings</a>
+		<a href="/dashboard/bookings" class="inline-flex min-h-6 items-center gap-1.5 self-start text-small text-muted no-underline hover:text-fg"><ArrowLeft class="size-4" aria-hidden="true" />Bookings</a>
 		<div class="flex flex-col gap-1">
 			<div class="flex min-w-0 flex-col gap-1">
 				<h1 class="text-heading">{thread.title ?? 'Booking inquiry'}</h1>
-				<p class="min-h-lh text-body text-fg-muted">
+				<p class="min-h-lh text-body text-muted">
 					{#if isBookedSide(role)}
 						{#if thread.project || act.value === undefined}{@render actName('', true)} and{/if}
-						<Handle account={thread.promoter} class="text-fg-muted" />
+						<Handle account={thread.promoter} class="text-muted" />
 					{:else}
 						You and {@render actName('the act', true)}
 					{/if}
@@ -130,7 +130,7 @@
 			{#if group === 'reply'}
 				<p class="text-small font-semibold text-warning">Your turn</p>
 			{:else if group === 'active'}
-				<p class="text-small text-fg-muted">
+				<p class="text-small text-muted">
 					Waiting on
 					{#if isBookedSide(role)}{accountLabel(thread.promoter)}{:else}{@render actName('the act')}{/if}
 				</p>
@@ -156,7 +156,7 @@
 							{/each}
 						</dl>
 					{:else}
-						<p class="text-small text-fg-muted">No details yet.</p>
+						<p class="text-small text-muted">No details yet.</p>
 					{/if}
 					{#if show?.genres?.length}
 						<div class="flex flex-wrap gap-1.5">{#each show.genres as genre (genre)}<Tag>{genre}</Tag>{/each}</div>
@@ -181,7 +181,7 @@
 						{:else if act.value === undefined}
 							<span class={['h-9', ghost]}></span>
 						{:else}
-							<p class="text-small text-fg-muted">Try again in a moment to announce this show.</p>
+							<p class="text-small text-muted">Try again in a moment to announce this show.</p>
 						{/if}
 					{/if}
 					{#if actions.length}
@@ -254,13 +254,13 @@
 						{@const mine = event.author.did === me}
 						{#if event.kind === 'status'}
 							<li class="text-center text-caption text-fg-subtle">
-								{#if mine}<span class="text-fg-muted">You</span>{:else}{@render author(event)}{/if}
+								{#if mine}<span class="text-muted">You</span>{:else}{@render author(event)}{/if}
 								marked it <span class="text-fg-soft">{withdrawn && event.status === 'cancelled' ? 'withdrawn' : event.status}</span>{event.text ? `: ${event.text}` : ''} · {formatDateTime(event.createdAt)}
 							</li>
 						{:else}
 							<li class={['flex flex-col gap-1', mine ? 'items-end' : 'items-start']}>
 								<p class="flex gap-1.5 px-1 text-caption text-fg-subtle">{#if !mine}{@render author(event)}<span aria-hidden="true">·</span>{/if}<span>{formatDateTime(event.createdAt)}</span></p>
-								<div class={['max-w-[85%] rounded-2xl px-4 py-2.5 sm:max-w-[75%]', mine ? 'rounded-br-sm bg-link-wash' : 'rounded-bl-sm border border-line bg-surface']}>
+								<div class={['max-w-[85%] rounded-2xl px-4 py-2.5 sm:max-w-[75%]', mine ? 'rounded-br-sm bg-acc-soft' : 'rounded-bl-sm border border-line bg-card']}>
 									<p class="whitespace-pre-line text-fg">{event.text}</p>
 								</div>
 							</li>
@@ -268,7 +268,7 @@
 					{/each}
 				</ol>
 			{:else}
-				<p class="text-small text-fg-muted">No messages yet.</p>
+				<p class="text-small text-muted">No messages yet.</p>
 			{/if}
 			{#if sent === 'message' && formError}<p role="alert" class="notice notice-error">{formError}</p>{/if}
 			<form

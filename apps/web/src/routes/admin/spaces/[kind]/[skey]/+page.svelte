@@ -28,7 +28,7 @@
 		{/snippet}
 	</SectionHeader>
 	<div class="flex flex-col gap-1">
-		<p class="flex flex-wrap items-center gap-2 text-small text-fg-muted"><StatusPill status={data.space.listed ? 'listed' : 'unlisted'} />Started by <Handle account={data.createdBy} /></p>
+		<p class="flex flex-wrap items-center gap-2 text-small text-muted"><StatusPill status={data.space.listed ? 'listed' : 'unlisted'} />Started by <Handle account={data.createdBy} /></p>
 		<p class="mono break-all text-fg-subtle">{data.space.uri}</p>
 	</div>
 	<FormMessage {form} />

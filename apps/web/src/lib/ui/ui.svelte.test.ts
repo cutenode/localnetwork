@@ -151,7 +151,7 @@ describe('CodeBlock', () => {
 			.toBeInTheDocument();
 		const key = page.getByText('"kind"');
 
-		await expect.element(key).toHaveClass('text-link');
+		await expect.element(key).toHaveClass('text-accent');
 		await expect
 			.element(page.getByRole('region', { name: 'computer.localnetwork.dj.set' }))
 			.toHaveAttribute('tabindex', '0');

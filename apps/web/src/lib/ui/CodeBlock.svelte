@@ -32,7 +32,7 @@
 	const isMark = (c: string): c is keyof typeof marks => Object.hasOwn(marks, c);
 
 	const tokenize = (line: string): Token[] => {
-		if (language === 'json') return line.split(/("[^"]*")(?=\s*:)/).map((text, i) => (i % 2 ? { text, tone: 'text-link' } : { text }));
+		if (language === 'json') return line.split(/("[^"]*")(?=\s*:)/).map((text, i) => (i % 2 ? { text, tone: 'text-accent' } : { text }));
 
 		const head = line.charAt(0);
 
@@ -46,7 +46,7 @@
 
 {#snippet block()}
 	<!-- A long line scrolls into view; the pre grows with it, so the region sees it overflow. -->
-	<ScrollRegion label={title || label} class="bg-canvas">
+	<ScrollRegion label={title || label} class="bg-bg">
 		<pre class="w-max min-w-full p-4 font-mono text-label leading-[1.75] text-fg-soft"><code
 				>{#each lines as line, i (i)}<span class="block min-h-[1lh]">{#each line as token, j (j)}{#if token.tone}<span class={token.tone}>{token.text}</span>{:else}{token.text}{/if}{/each}</span>{/each}</code
 			></pre>
@@ -54,7 +54,7 @@
 {/snippet}
 
 {#if framed}
-	<figure class="min-w-0 overflow-hidden rounded-xl border border-line bg-surface">
+	<figure class="min-w-0 overflow-hidden rounded-xl border border-line bg-card">
 		{#if title || meta}
 			<figcaption class="flex justify-between gap-4 border-b border-line px-3.5 py-2.5 font-mono text-caption text-fg-subtle">
 				<span>{title}</span>

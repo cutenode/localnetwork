@@ -59,7 +59,7 @@
 					<h1 class="text-title break-words">{project.profile.name}</h1>
 					<StatusPill status={project.status} />
 				</div>
-				<p class="text-small text-fg-muted">{visibility[project.status]}</p>
+				<p class="text-small text-muted">{visibility[project.status]}</p>
 			</div>
 		</div>
 		<a href="/projects/{project.slug}" class="btn-secondary btn-sm"><ExternalLink class="size-4" />View public page</a>
@@ -69,17 +69,17 @@
 		<Card as="section" class="flex flex-col gap-3">
 			<h2 class="text-emphasis">Profile</h2>
 			{#if data.pendingUpdate}
-				<p class="text-small text-fg-muted">Your proposed changes are waiting for a moderator.</p>
+				<p class="text-small text-muted">Your proposed changes are waiting for a moderator.</p>
 				<a href="/dashboard/account/requests/{data.pendingUpdate.rkey}" class="btn-secondary btn-sm self-start">View review request<ArrowRight class="size-4" /></a>
 			{:else}
-				<p class="text-small text-fg-muted">Changes go to a moderator before they're published.</p>
+				<p class="text-small text-muted">Changes go to a moderator before they're published.</p>
 				<a href="{base}/profile" class="btn-secondary btn-sm self-start"><Pencil class="size-4" />Propose changes</a>
 			{/if}
 		</Card>
 		<Card as="section" class="flex flex-col gap-3">
 			<h2 class="text-emphasis">Press kits</h2>
 			{@render summary(data.kits.then((kits) => (kits ? kitSummary(kits) : null)))}
-			<p class="text-small text-fg-muted">One for each kind of booking, and who can see the rest of each.</p>
+			<p class="text-small text-muted">One for each kind of booking, and who can see the rest of each.</p>
 			<a href="{base}/press-kits" class="btn-secondary btn-sm self-start"><FileText class="size-4" />Press kits</a>
 		</Card>
 	</div>
@@ -105,7 +105,7 @@
 		<Card as="section" class="flex flex-col gap-3">
 			<h2 class="text-emphasis">How you play</h2>
 			{@render summary(Promise.resolve(data.stats).then(statsSummary))}
-			<p class="text-small text-fg-muted">Publish your playing stats and sets from <a class="link" href="/tools/locallibrary">locallibrary</a> and they appear on your page and in your press kits.</p>
+			<p class="text-small text-muted">Publish your playing stats and sets from <a class="link" href="/tools/locallibrary">locallibrary</a> and they appear on your page and in your press kits.</p>
 		</Card>
 	</div>
 </div>

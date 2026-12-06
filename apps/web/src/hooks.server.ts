@@ -6,6 +6,7 @@ import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { SESSION_COOKIE } from '#lib/server/auth/session.ts';
 import { gzipped } from '#lib/server/compress.ts';
 import { PREVIEW_COOKIE } from '#lib/server/flags/preview.ts';
+import { COLOR_SCHEME_COOKIE, colorScheme } from '#lib/color-scheme.ts';
 import { CRAWLER_HEAD, withCrawlerHead } from '#lib/server/crawler-head.ts';
 import { clientAddressSeen, clientIp, guardArea, isUnlisted } from '#lib/server/http.ts';
 import { createLogger, type Logger } from '#lib/server/logger.ts';
@@ -141,6 +142,11 @@ export function serverHooks({
 			}
 		}
 
+		event.locals.colorScheme = colorScheme(
+			Boolean(event.locals.flags.lightMode),
+			event.cookies.get(COLOR_SCHEME_COOKIE)
+		);
+
 		guardArea(event.locals, event.url, event.route.id);
 
 		let headWritten = false;
@@ -161,7 +167,7 @@ export function serverHooks({
 						type === 'js' ||
 						type === 'css' ||
 						(type === 'font' && /(instrument-sans|jetbrains-mono)-latin-wght-normal\.[\w-]+\.woff2$/.test(path)),
-					// The marker is in the first chunk, app.html's head, after the html tag's lang and dir. Later chunks are
+					// The marker is in the first chunk, app.html's head, after the html tag's lang, dir and colour mode. Later chunks are
 					// left alone, whatever they hold.
 					transformPageChunk: ({ html }) => {
 						if (headWritten || !html.includes(CRAWLER_HEAD)) return html;
@@ -169,7 +175,8 @@ export function serverHooks({
 
 						return withCrawlerHead(html, event.locals.crawlerHead)
 							.replace('%lang%', locale)
-							.replace('%dir%', getTextDirection(locale));
+							.replace('%dir%', getTextDirection(locale))
+							.replace('%color-scheme%', event.locals.colorScheme);
 					}
 				})
 			)

@@ -8,9 +8,9 @@
 
 	const critical = 'bg-critical/15 text-critical';
 
-	const info = 'bg-link/15 text-link';
+	const info = 'bg-acc-soft text-accent';
 
-	const neutral = 'bg-well text-fg-muted';
+	const neutral = 'bg-well text-muted';
 
 	const styles = new Map(
 		Object.entries({

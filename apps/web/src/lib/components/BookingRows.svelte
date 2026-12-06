@@ -48,7 +48,7 @@
 			</div>
 			<a href="/dashboard/bookings/{thread.skey}" class={['self-end text-body font-medium text-fg no-underline after:absolute after:inset-0', !mark && 'col-[2/-1]']}>{thread.title ?? 'Booking inquiry'}</a>
 			{#if mark}<div class="self-end sm:row-span-2 sm:self-center"><StatusPill status={mark} /></div>{/if}
-			<p class="col-[2/-1] row-start-2 self-start text-label text-fg-muted first-letter:uppercase sm:col-[2/3]">
+			<p class="col-[2/-1] row-start-2 self-start text-label text-muted first-letter:uppercase sm:col-[2/3]">
 				{#if group === 'active' && isBooked}
 					Waiting on {accountLabel(thread.promoter)}{#if hasAct}{' · '}{@render act(thread)}{/if}{' · '}{said}
 				{:else if group === 'active'}

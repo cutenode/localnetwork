@@ -25,7 +25,7 @@
 	</div>
 {:then list}
 	{#if !list}
-		<div class="card p-5 text-small text-fg-muted">Couldn't load spaces. <a class="link" href="/admin/spaces">Try again</a></div>
+		<div class="card p-5 text-small text-muted">Couldn't load spaces. <a class="link" href="/admin/spaces">Try again</a></div>
 	{:else if list.length}
 		<ResponsiveTable rows={list} key={(space) => space.uri}>
 			{#snippet head()}<th>Space</th><th>Started by</th><th>People</th><th>Directory</th><th>Started</th>{/snippet}
@@ -34,19 +34,19 @@
 				<td><Handle account={space.createdBy} /></td>
 				<td class="font-mono">{space.people}</td>
 				<td><StatusPill status={space.listed ? 'listed' : 'unlisted'} /></td>
-				<td class="whitespace-nowrap text-fg-muted">{formatDate(space.createdAt)}</td>
+				<td class="whitespace-nowrap text-muted">{formatDate(space.createdAt)}</td>
 			{/snippet}
 			{#snippet card(space)}
 				<div class="flex items-start justify-between gap-3">
 					<div class="min-w-0">{@render name(space)}</div>
 					<StatusPill status={space.listed ? 'listed' : 'unlisted'} />
 				</div>
-				<p class="text-label text-fg-muted">
+				<p class="text-label text-muted">
 					{space.people === 1 ? '1 person' : `${space.people} people`} · started by <Handle account={space.createdBy} /> on {formatDate(space.createdAt)}
 				</p>
 			{/snippet}
 		</ResponsiveTable>
 	{:else}
-		<div class="card p-5 text-small text-fg-muted">Nobody has started an act, party or venue yet.</div>
+		<div class="card p-5 text-small text-muted">Nobody has started an act, party or venue yet.</div>
 	{/if}
 {/await}
