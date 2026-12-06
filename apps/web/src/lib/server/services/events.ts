@@ -9,7 +9,14 @@ import type { EventCredit, EventRecord, Location, Viewer } from '#lib/types.ts';
 import { isWebUrl } from '#lib/web-url.ts';
 import { isValidRecord, validateRecord } from '../atproto/lexicons';
 import { recordCid } from '../atproto/repo-client';
-import { parseSpaceRecordUri, parseSpaceUri, sharedSpace, sharedSpaceKind, spaceRecordUri } from '../atproto/spaces';
+import {
+	parseSpaceRecordUri,
+	parseSpaceUri,
+	publicRecordUri,
+	sharedSpace,
+	sharedSpaceKind,
+	spaceRecordUri
+} from '../atproto/spaces';
 import { newToken } from '../auth/session';
 import { editedLangs } from '../langs';
 import { parsePerformerUri } from '../performer-uri';
@@ -27,6 +34,7 @@ import {
 	venueTime,
 	zoneOf
 } from '../venue-time';
+import { authorOf, recordAttribution } from './attributions';
 import { ADDRESS, type CalendarEvent, calendarEvent, GEO } from './calendar-event';
 import { savedChanges } from './diff';
 import type { PartyService } from './parties';
@@ -35,6 +43,7 @@ import type { ProfileService } from './profiles';
 import { type PageInput, type SharedSpaces, STALE_PAGE } from './shared-spaces';
 import type { EventStanding, VenueRules } from './venue-rules';
 import type { VenueService, VenueView } from './venues';
+import type { Written } from './written-records';
 
 /**
  * When saving would move an event's times onto another clock (a venue picked in another time zone than the draft's,
@@ -100,6 +109,13 @@ export type EventView = {
 
 /** What an event's form fills in, which every save rebuilds. */
 type EventFields = Omit<EventRecord, 'status' | 'linkToken' | 'publishedAt' | 'createdBy' | 'createdAt' | 'updatedAt'>;
+
+/**
+ * Whose change a calendar copy's write is attributed to in the party's space: who made it, and whether as staff. The
+ * root's own upkeep counts as staff's, and so does what a venue does, since the party never learns who at the venue did
+ * it (blocks are silent, ADR 0014). The audit log has them.
+ */
+type CopyCause = { did: string; staff: boolean };
 
 /** An event's times and its lineup's, on one clock. */
 type Times = { startsAt?: string; endsAt?: string; lineup: EventCredit[] };
@@ -248,10 +264,12 @@ export class EventService {
 	async create(actor: Viewer, party: string, input: EventInput): Promise<string> {
 		let uri = '';
 		let onCalendar = false;
+		const by: CopyCause = { did: actor.did, staff: false };
 
 		await this.sharedSpaces.change(party, async (live) => {
 			if (live.kind !== 'party') throw new NotFoundError('That party does not exist');
 			const actingAs = this.sharedSpaces.authorize(actor, live, 'events.manage');
+			by.staff = actingAs !== 'member';
 			const now = nowIso();
 			const fields = await this.fields(party, input, input.publish, actor.did);
 
@@ -276,7 +294,7 @@ export class EventService {
 			onCalendar = isOnCalendar(record);
 		});
 
-		if (onCalendar) await this.syncCopy(uri);
+		if (onCalendar) await this.syncCopy(uri, by);
 		this.core.logger.info('created an event', { uri, published: input.publish });
 
 		return uri;
@@ -362,7 +380,7 @@ export class EventService {
 		});
 
 		// Under Venue approves, confirming it lists it.
-		await this.syncCopy(uri);
+		await this.syncCopy(uri, this.upkeep());
 	}
 
 	/** Any event, drafts and private ones too, for its party's people and staff. */
@@ -456,9 +474,11 @@ export class EventService {
 
 		if (!ref || !party || ref.collection !== COLLECTION.event) throw new NotFoundError('That event does not exist');
 		let onCalendar = false;
+		const by: CopyCause = { did: actor.did, staff: false };
 
 		await this.sharedSpaces.change(party, async (live) => {
 			const actingAs = this.sharedSpaces.authorize(actor, live, 'events.manage');
+			by.staff = actingAs !== 'member';
 
 			const stored = await live.root.getSpaceRecord({
 				space: party,
@@ -481,15 +501,15 @@ export class EventService {
 			onCalendar = isOnCalendar(stored.value) || isOnCalendar(value);
 		});
 
-		if (onCalendar) await this.syncCopy(uri);
+		if (onCalendar) await this.syncCopy(uri, by);
 	}
 
 	/**
 	 * Brings the calendar copy of every published event, or of each one at `venue`, in line with how it's listed now, and
 	 * returns how many it wrote or deleted. Only where the root's repo differs is anything written, so running it again
 	 * changes nothing. It catches what changes listing without a save of the event's own: its night ending while it
-	 * waited for the venue, and the venue's mode or blocks. It runs at startup and every hour, and after a venue's
-	 * settings change.
+	 * waited for the venue, and the venue's mode or blocks. It runs at startup, every hour and after a venue's settings
+	 * change, as the root's own upkeep.
 	 */
 	async reconcileCalendarCopies(venue?: string): Promise<number> {
 		const root = await this.core.root();
@@ -504,7 +524,9 @@ export class EventService {
 		for (const row of await query.execute()) {
 			const event = await this.toView(row);
 
-			if (await this.keepCopy(event, stored.get(`at://${root.did}/${CALENDAR_EVENT}/${event.rkey}`) ?? null)) changed++;
+			const held = stored.get(publicRecordUri(root.did, CALENDAR_EVENT, event.rkey)) ?? null;
+
+			if (await this.keepCopy(event, this.upkeep(), held)) changed++;
 		}
 
 		if (changed) this.core.logger.info('brought calendar copies in line with their listing', { venue, changed });
@@ -512,27 +534,49 @@ export class EventService {
 		return changed;
 	}
 
-	/** Keeps the event's calendar copy in step after a change to it. */
-	private async syncCopy(uri: string): Promise<void> {
+	private upkeep(): CopyCause {
+		return { did: this.core.rootDid, staff: true };
+	}
+
+	/** Keeps the event's calendar copy in step after a change to it, made `by` whoever made the change. */
+	private async syncCopy(uri: string, by: CopyCause): Promise<void> {
 		// SAFETY: the change before this indexed the event.
-		await this.keepCopy((await this.get(uri))!);
+		await this.keepCopy((await this.get(uri))!, by);
 	}
 
 	/**
 	 * Writes the event's calendar copy as it should be now (calendarCopy), or deletes it when it should have none, and
-	 * says whether it did: not when `stored`, the CID the root's repo holds under its key (null for none), is already
-	 * that. Without `stored` it always writes. Deleting a copy that isn't there does nothing.
+	 * says whether it did: not when `stored`, the CID the root's repo holds under its key (null for none, read from the
+	 * repo when left out), is already that. Each write is made for the party, so it's attributed in the party's space
+	 * to `by` (decision Q28a), hidden when they are in it.
 	 */
-	private async keepCopy(event: EventView, stored?: string | null): Promise<boolean> {
+	private async keepCopy(event: EventView, by: CopyCause, stored?: string | null): Promise<boolean> {
 		const copy = calendarCopy(event, this.publicUrl);
 		const record = copy && validateRecord(CALENDAR_EVENT, copy);
-
-		if (stored !== undefined && stored === (record && (await recordCid(record)))) return false;
 		const root = await this.core.root();
 		const ref = { collection: CALENDAR_EVENT, rkey: event.rkey };
+		// The root's own repo, for the same reason as reconcileCalendarCopies.
+		const held = stored === undefined ? ((await root.getRecord(ref))?.cid ?? null) : stored;
 
-		if (record) await root.putRecord({ ...ref, record });
-		else await root.deleteRecord(ref);
+		if (held === (record && (await recordCid(record)))) return false;
+		let write: Written;
+
+		if (record) {
+			const { uri, cid } = await root.putRecord({ ...ref, record });
+			write = { record: uri, cid, action: held ? 'update' : 'create' };
+		} else {
+			await root.deleteRecord(ref);
+			write = { record: publicRecordUri(root.did, CALENDAR_EVENT, event.rkey), action: 'delete' };
+		}
+
+		const person = (await this.sharedSpaces.live(event.space)).people.get(by.did);
+
+		await recordAttribution(this.core, event.space, event.space, {
+			...write,
+			via: 'root',
+			...authorOf(by, person, by.staff)
+		});
+
 		this.core.logger.info("kept an event's calendar copy in step", { uri: event.uri, written: !!record });
 
 		return true;
