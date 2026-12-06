@@ -1,11 +1,22 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { expect, within } from 'storybook/test';
+	import { light } from '#lib/testing/light.ts';
 	import { FEE_TIERS } from '#lib/taxonomy/options.ts';
 	import Button from './Button.svelte';
 	import Field from './Field.svelte';
 	import TextField from './TextField.svelte';
 
 	const { Story } = defineMeta({ title: 'Primitives/Fields', component: TextField, tags: ['autodocs'] });
+
+	/** A checked box is filled and ticked, so it can't be mistaken for an empty one in either palette (LOC-973). */
+	const checkedStandsOut = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+		const canvas = within(canvasElement);
+		const [on, off] = [canvas.getByLabelText('Open to travel'), canvas.getByLabelText('Plays vinyl')].map((box) => getComputedStyle(box));
+
+		await expect(on.backgroundColor).not.toBe(off.backgroundColor);
+		await expect(on.backgroundImage).toContain('svg');
+	};
 </script>
 
 <Story name="Text" asChild>
@@ -50,3 +61,19 @@
 		<Button type="submit">Find DJs</Button>
 	</form>
 </Story>
+
+<Story name="Checkboxes" asChild play={checkedStandsOut}>
+	{@render checkboxes()}
+</Story>
+
+<Story name="Checkboxes, light" asChild play={checkedStandsOut} beforeEach={light}>
+	{@render checkboxes()}
+</Story>
+
+{#snippet checkboxes()}
+	<fieldset class="flex flex-col gap-3">
+		<legend class="label">Bookings</legend>
+		<label class="flex items-center gap-2.5 text-body"><input type="checkbox" class="checkbox" checked /> Open to travel</label>
+		<label class="flex items-center gap-2.5 text-body"><input type="checkbox" class="checkbox" /> Plays vinyl</label>
+	</fieldset>
+{/snippet}

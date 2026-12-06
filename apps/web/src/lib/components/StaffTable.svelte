@@ -13,7 +13,7 @@
 {#snippet who(member: StaffMember)}
 	<Handle account={member} />
 	<p class="font-mono text-label text-fg-subtle [overflow-wrap:anywhere]">{member.did}</p>
-	{#if member.note}<p class="mt-1 text-label text-fg-muted">{member.note}</p>{/if}
+	{#if member.note}<p class="mt-1 text-label text-muted">{member.note}</p>{/if}
 {/snippet}
 
 {#snippet granted(member: StaffMember)}
@@ -38,12 +38,12 @@
 	{#snippet row(member)}
 		<td>{@render who(member)}</td>
 		<td><span class="capitalize">{member.role}</span>{@render grants(member)}</td>
-		<td class="whitespace-nowrap text-fg-muted">{@render granted(member)}</td>
+		<td class="whitespace-nowrap text-muted">{@render granted(member)}</td>
 		<td class="text-right">{@render remove(member)}</td>
 	{/snippet}
 	{#snippet card(member)}
 		<div>{@render who(member)}</div>
-		<p class="text-label text-fg-muted"><span class="capitalize">{member.role}</span> · {member.bootstrap ? '' : 'granted '}{@render granted(member)}</p>
+		<p class="text-label text-muted"><span class="capitalize">{member.role}</span> · {member.bootstrap ? '' : 'granted '}{@render granted(member)}</p>
 		{@render grants(member)}
 		{@render remove(member)}
 	{/snippet}

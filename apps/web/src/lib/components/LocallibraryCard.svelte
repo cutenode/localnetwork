@@ -16,7 +16,7 @@
 {/snippet}
 
 {#snippet unpublished()}
-	<span class="text-fg-muted">Not published yet.</span> <a class="link" href={PUBLISHING}>How to publish</a>
+	<span class="text-muted">Not published yet.</span> <a class="link" href={PUBLISHING}>How to publish</a>
 {/snippet}
 
 <section aria-labelledby="locallibrary" class="card flex flex-col gap-4 p-5 sm:p-6">
@@ -28,17 +28,17 @@
 		</div>
 	{:else if status.statsAt || status.sets}
 		<dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-			<dt class="text-fg-muted">Stats</dt>
+			<dt class="text-muted">Stats</dt>
 			<dd>{#if status.statsAt}{@render published(status.statsAt)}{:else}{@render unpublished()}{/if}</dd>
-			<dt class="text-fg-muted">Sets</dt>
+			<dt class="text-muted">Sets</dt>
 			<dd>{#if status.sets}{@render published(status.sets.at)}{:else}{@render unpublished()}{/if}</dd>
 			{#if status.sets}
-				<dt class="text-fg-muted">Newest set</dt>
+				<dt class="text-muted">Newest set</dt>
 				<dd class="min-w-0 truncate"><a class="link" href={status.sets.href}>{status.sets.name}</a></dd>
 			{/if}
 		</dl>
 	{:else}
-		<p class="text-fg-muted">Publish your playing stats and sets from locallibrary and they show on your page and in your press kits.</p>
+		<p class="text-muted">Publish your playing stats and sets from locallibrary and they show on your page and in your press kits.</p>
 		<a class="btn-primary self-start" href="/tools/locallibrary">Get locallibrary</a>
 	{/if}
 	<p class="text-small"><a class="link" href="/mixes/preview">Preview a mix export</a></p>

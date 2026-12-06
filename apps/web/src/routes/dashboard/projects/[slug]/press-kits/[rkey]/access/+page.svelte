@@ -34,12 +34,12 @@
 	<div class="flex flex-col gap-2">
 		<p class="section-title">{data.project.profile.name} · {data.epk.record.title}</p>
 		<h1 class="text-title">Who can see the rest</h1>
-		<p class="text-fg-muted">
+		<p class="text-muted">
 			{preset ? preset.label : 'Your own mix'}.
 			<a class="link" href={kit}>Change the rules</a>
 		</p>
 		{#if !preset}
-			<ul class="flex flex-col gap-1 text-small text-fg-muted">
+			<ul class="flex flex-col gap-1 text-small text-muted">
 				{#each AUDIENCES as audience (audience)}<li>{AUDIENCE_LABELS[audience].label}: {RULE_LABELS[data.epk.record.access[audience]].toLowerCase()}</li>{/each}
 			</ul>
 		{/if}
@@ -71,7 +71,7 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="text-small text-fg-muted">No requests waiting.</p>
+			<p class="text-small text-muted">No requests waiting.</p>
 		{/if}
 	</section>
 
@@ -93,7 +93,7 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="text-small text-fg-muted">Nobody yet.</p>
+			<p class="text-small text-muted">Nobody yet.</p>
 		{/if}
 		<form method="POST" action="?/invite" class="flex flex-wrap items-end gap-2" use:enhance>
 			<HandleInput name="handle" label="Add someone" placeholder="promoter.bsky.social" class="min-w-60 flex-1" bind:value={handle} />
@@ -104,7 +104,7 @@
 	{#if declined.length}
 		<section aria-labelledby="declined" class="flex flex-col gap-3">
 			<h2 id="declined" class="text-emphasis">Declined</h2>
-			<ul class="flex flex-col gap-1 text-small text-fg-muted">
+			<ul class="flex flex-col gap-1 text-small text-muted">
 				{#each declined as request (request.uri)}<li><Handle account={request.requester} /> · {formatDate(request.decidedAt ?? request.createdAt)}</li>{/each}
 			</ul>
 		</section>

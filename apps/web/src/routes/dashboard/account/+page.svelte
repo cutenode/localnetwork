@@ -45,7 +45,7 @@
 	<h1 class="text-heading">Account</h1>
 	<LinkRows {rows} />
 	<form method="POST" action="/logout" class="flex items-center justify-between gap-3 px-4 sm:px-5">
-		<p class="min-w-0 truncate text-small text-fg-muted">Signed in as {accountLabel(data.viewer)}</p>
+		<p class="min-w-0 truncate text-small text-muted">Signed in as {accountLabel(data.viewer)}</p>
 		<Button type="submit" variant="secondary" size="sm" class="shrink-0">Sign out</Button>
 	</form>
 </div>

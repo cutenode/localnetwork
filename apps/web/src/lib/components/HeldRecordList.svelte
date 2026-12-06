@@ -75,7 +75,7 @@
 			<div class="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
 				<div class="flex min-w-0 flex-col gap-0.5">
 					<h2 id="held-{group.kind}" class="flex items-baseline gap-2 text-emphasis">{group.label}<span class="font-mono text-caption font-normal text-fg-subtle">{group.records.length}</span></h2>
-					<p class="text-small text-fg-muted">{group.hint}</p>
+					<p class="text-small text-muted">{group.hint}</p>
 				</div>
 				<form method="POST" action="?/deleteAll" class="shrink-0" use:enhance={({ cancel }) => { if (!confirm(`Delete all ${pluralize(group.records.length, 'record')}? This can't be undone.`)) cancel(); }}>
 					<input type="hidden" name="kind" value={group.kind} />
@@ -87,7 +87,7 @@
 					<li class="flex items-start justify-between gap-3 px-5 py-3.5">
 						<div class="flex min-w-0 flex-col gap-0.5">
 							<p class="truncate text-fg">{record.title}</p>
-							{#if record.excerpt}<p class="line-clamp-2 text-small break-words text-fg-muted">{record.excerpt}</p>{/if}
+							{#if record.excerpt}<p class="line-clamp-2 text-small break-words text-muted">{record.excerpt}</p>{/if}
 							<time class="text-caption text-fg-subtle" datetime={record.createdAt}>{formatDateTime(record.createdAt)}</time>
 						</div>
 						<form method="POST" action="?/delete" class="shrink-0" use:enhance={({ cancel }) => { if (!confirm("Delete this? It can't be undone.")) cancel(); }}>

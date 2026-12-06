@@ -60,10 +60,10 @@
 
 <section aria-labelledby="{id}-heading" class="card flex flex-col gap-4 p-5 sm:p-6">
 	<div class="flex items-start gap-3.5">
-		<span class="grid size-9 shrink-0 place-items-center rounded-md bg-well text-fg-muted"><MessageCircle class="size-4" aria-hidden="true" /></span>
+		<span class="grid size-9 shrink-0 place-items-center rounded-md bg-well text-muted"><MessageCircle class="size-4" aria-hidden="true" /></span>
 		<div class="flex min-w-0 flex-col gap-0.5">
 			<h2 id="{id}-heading" class="text-emphasis">Bluesky DMs</h2>
-			<p class="text-small break-words text-fg-muted">{status}</p>
+			<p class="text-small break-words text-muted">{status}</p>
 		</div>
 	</div>
 	<FormMessage {form} />
@@ -72,7 +72,7 @@
 			<p class="flex min-h-5 items-center" aria-busy="true"><span class="h-3.5 w-2/3 animate-pulse rounded-sm bg-raised" aria-hidden="true"></span><span class="sr-only">Checking Bluesky chat</span></p>
 		{:then state}
 			{#if state === 'ok'}
-				<p class="flex min-h-5 items-center text-small text-fg-muted">Bluesky chat can deliver DMs from @{root} to you.</p>
+				<p class="flex min-h-5 items-center text-small text-muted">Bluesky chat can deliver DMs from @{root} to you.</p>
 			{:else}
 				{@render blocked(state)}
 			{/if}

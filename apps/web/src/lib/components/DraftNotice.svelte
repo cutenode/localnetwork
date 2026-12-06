@@ -9,7 +9,7 @@
 
 {#if draft.values}
 	<div role="status" class="notice notice-info flex items-start gap-2.5">
-		<History aria-hidden="true" class="mt-0.5 size-4 shrink-0 text-fg-muted" />
+		<History aria-hidden="true" class="mt-0.5 size-4 shrink-0 text-muted" />
 		<!-- Beside the text when it fits, under it on a phone. -->
 		<div class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
 			<p class="min-w-0 flex-1 basis-56">

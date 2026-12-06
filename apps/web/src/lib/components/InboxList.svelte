@@ -26,12 +26,12 @@
 				<button type="submit" class="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-raised focus-visible:bg-raised sm:gap-4 sm:px-5 sm:py-3.5">
 					<Monogram name={row.scope} size="sm" />
 					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-						<span class={['text-small', row.unread ? 'font-semibold text-fg' : 'text-fg-muted']}>{row.title}</span>
-						<span class={['line-clamp-2 text-label', row.unread ? 'text-fg-soft' : 'text-fg-muted']}>{row.summary}</span>
+						<span class={['text-small', row.unread ? 'font-semibold text-fg' : 'text-muted']}>{row.title}</span>
+						<span class={['line-clamp-2 text-label', row.unread ? 'text-fg-soft' : 'text-muted']}>{row.summary}</span>
 					</span>
 					<span class="flex shrink-0 items-center gap-2 pt-0.5">
-						{#if row.unread}<span class="size-2 rounded-full bg-link" aria-hidden="true"></span><span class="sr-only">Unread</span>{/if}
-						<time class="font-mono text-caption text-fg-muted" datetime={row.occurredAt} title={formatDateTime(row.occurredAt)}>{timeAgo(row.occurredAt, undefined, 'narrow')}</time>
+						{#if row.unread}<span class="size-2 rounded-full bg-accent" aria-hidden="true"></span><span class="sr-only">Unread</span>{/if}
+						<time class="font-mono text-caption text-muted" datetime={row.occurredAt} title={formatDateTime(row.occurredAt)}>{timeAgo(row.occurredAt, undefined, 'narrow')}</time>
 					</span>
 				</button>
 			</form>

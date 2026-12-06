@@ -18,12 +18,12 @@
 	<ResponsiveTable rows={shows} key={(show) => show.id} {from}>
 		{#snippet head()}<th>Show</th><th>Date</th>{#if wide}<th>Venue</th><th>Capacity</th>{/if}{/snippet}
 		{#snippet row(show)}
-			<td>{show.name}</td><td class="whitespace-nowrap text-fg-muted">{show.date}</td>
-			{#if wide}<td>{show.venue}</td><td class="text-fg-muted">{show.capacity}</td>{/if}
+			<td>{show.name}</td><td class="whitespace-nowrap text-muted">{show.date}</td>
+			{#if wide}<td>{show.venue}</td><td class="text-muted">{show.capacity}</td>{/if}
 		{/snippet}
 		{#snippet card(show)}
 			<p class="font-medium">{show.name}</p>
-			<p class="text-label text-fg-muted">{show.date}{#if wide} · {show.venue} · {show.capacity}{/if}</p>
+			<p class="text-label text-muted">{show.date}{#if wide} · {show.venue} · {show.capacity}{/if}</p>
 		{/snippet}
 	</ResponsiveTable>
 {/snippet}
