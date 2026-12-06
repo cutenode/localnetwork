@@ -61,26 +61,27 @@
 
 	const phrases = [2, 3, 4, 2, 3, 4, 2, 3, 4, 2].map((grow, i) => ({ grow, color: [colors.phrases.intro, colors.phrases.up, colors.phrases.chorus, colors.phrases.down][i % 4] }));
 
-	const project = (rkey: string) => `at://did:plc:root/computer.localnetwork.project/${rkey}`;
+	/** A DJ's performer URI, their profile, by the name their handle is made from. */
+	const dj = (name: string) => `at://did:plc:${name.replace(/-/g, '')}/computer.localnetwork.profile/self`;
 
 	const event = (rkey: string) => ({ uri: `at://did:plc:neon/community.lexicon.calendar.event/${rkey}`, cid: 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm' });
 
-	/** Upcoming shows as their computer.localnetwork.show records, with the name each project's card shows. */
+	/** Upcoming shows as their computer.localnetwork.show records, with the name each DJ's card shows. */
 	const shows: { name: string; slug: string; record: ShowRecord }[] = [
 		{
 			name: 'Neon Tide',
 			slug: 'neon-tide',
-			record: { project: project('neon-tide'), event: event('3m2tidal'), name: 'Tidal Hours', startsAt: '2026-10-16T23:00:00+02:00', endsAt: '2026-10-17T06:00:00+02:00', venue: 'Halle Nord', location: { city: 'Berlin', region: 'Berlin', country: 'DE', latE6: 52536000, lngE6: 13370000 }, tickets: 'https://tickets.example/tidal-hours', createdAt: '2026-10-01T12:00:00Z' }
+			record: { performer: dj('neon-tide'), event: event('3m2tidal'), name: 'Tidal Hours', startsAt: '2026-10-16T23:00:00+02:00', endsAt: '2026-10-17T06:00:00+02:00', venue: 'Halle Nord', location: { city: 'Berlin', region: 'Berlin', country: 'DE', latE6: 52536000, lngE6: 13370000 }, tickets: 'https://tickets.example/tidal-hours', createdAt: '2026-10-01T12:00:00Z' }
 		},
 		{
 			name: 'Saffron Social',
 			slug: 'saffron-social',
-			record: { project: project('saffron-social'), event: event('3m2roof'), name: 'Saffron Social on the roof', startsAt: '2026-10-17T15:00:00+02:00', endsAt: '2026-10-17T22:00:00+02:00', venue: 'Klunkerkranich', location: { city: 'Berlin', region: 'Berlin', country: 'DE', latE6: 52481300, lngE6: 13432200 }, createdAt: '2026-10-02T12:00:00Z' }
+			record: { performer: dj('saffron-social'), event: event('3m2roof'), name: 'Saffron Social on the roof', startsAt: '2026-10-17T15:00:00+02:00', endsAt: '2026-10-17T22:00:00+02:00', venue: 'Klunkerkranich', location: { city: 'Berlin', region: 'Berlin', country: 'DE', latE6: 52481300, lngE6: 13432200 }, createdAt: '2026-10-02T12:00:00Z' }
 		},
 		{
 			name: 'Lowkey Lagos',
 			slug: 'lowkey-lagos',
-			record: { project: project('lowkey-lagos'), event: event('3m2arches'), name: 'Lowkey Lagos presents', startsAt: '2026-10-17T22:00:00+01:00', endsAt: '2026-10-18T04:00:00+01:00', venue: 'Arches Yard', location: { city: 'London', country: 'GB' }, createdAt: '2026-10-03T12:00:00Z' }
+			record: { performer: dj('lowkey-lagos'), event: event('3m2arches'), name: 'Lowkey Lagos presents', startsAt: '2026-10-17T22:00:00+01:00', endsAt: '2026-10-18T04:00:00+01:00', venue: 'Arches Yard', location: { city: 'London', country: 'GB' }, createdAt: '2026-10-03T12:00:00Z' }
 		}
 	];
 

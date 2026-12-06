@@ -40,7 +40,7 @@ const page = (viewer: Viewer | null = null) =>
 const post = (name: keyof typeof actions, viewer: Viewer | null, slug = f.project.slug) =>
 	callRoute(actions[name], { app: app(), viewer, params: { slug }, url: `/projects/${slug}?/${name}`, form: {} });
 
-it('shows an active project to someone signed out, streaming its shows and followers', async () => {
+it('shows an active project to someone signed out, streaming its followers', async () => {
 	const { loadData, locals } = routeEvent({
 		app: app(),
 		params: { slug: f.project.slug },
@@ -51,7 +51,6 @@ it('shows an active project to someone signed out, streaming its shows and follo
 
 	expect(data).toMatchObject({ details: null, saved: null, pendingClaim: null, pendingUpdate: null, sets: undefined });
 	expect(data.project.uri).toBe(f.project.uri);
-	expect(await data.shows).toEqual([]);
 	expect(await data.follow).toEqual({ followers: 0, following: false });
 	expect(data.meta.url).toBe(`https://localnetwork.test/projects/${f.project.slug}`);
 	expect(locals).toMatchObject({ crawlerHead: expect.stringContaining('application/ld+json') });

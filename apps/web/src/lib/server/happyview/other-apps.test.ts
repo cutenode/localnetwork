@@ -58,6 +58,14 @@ const project = (hv: FakeHappyView, rkey: string, managers: string[]) =>
 		updatedAt: '2026-01-01T00:00:00.000Z'
 	});
 
+/** A Local Network profile for `did`. */
+const writeProfile = (hv: FakeHappyView, did: string) =>
+	ingest(hv, did, COLLECTION.profile, 'self', {
+		basics: { name: 'Mara' },
+		createdAt: '2026-01-01T00:00:00.000Z',
+		updatedAt: '2026-01-01T00:00:00.000Z'
+	});
+
 const verification = (subject: string) => ({
 	subject,
 	handle: 'neon.example',
@@ -130,6 +138,23 @@ describe('follow record script', () => {
 	});
 });
 
+describe('calendar event record script', () => {
+	it("keeps the root's calendar events and those by an account with a Local Network profile, as written", async () => {
+		const hv = new FakeHappyView(ROOT);
+		const night = { name: 'Tidal Hours', createdAt: '2026-01-01T00:00:00.000Z' };
+		await writeProfile(hv, DJ);
+
+		const uris = [
+			await ingest(hv, ROOT, CALENDAR_EVENT, '3kroot', night),
+			await ingest(hv, DJ, CALENDAR_EVENT, '3kdj', night),
+			await ingest(hv, 'did:plc:stranger', CALENDAR_EVENT, '3kstranger', night)
+		];
+
+		expect((await stored(hv, uris)).map((record) => record.uri)).toEqual(uris.slice(0, 2));
+		expect(await values(hv, [uris[1]])).toEqual([{ $type: CALENDAR_EVENT, ...night }]);
+	});
+});
+
 describe('Keytrace claim record script', () => {
 	const claim = { type: 'instagram', claimUri: 'https://instagram.com/mara', identity: { subject: 'mara' } };
 
@@ -186,6 +211,7 @@ describe('userinput.app space record script', () => {
 describe('follow, calendar event and RSVP record scripts', () => {
 	it('let a delete through before reading the script variables, so it applies with none set', async () => {
 		const hv = new FakeHappyView(ROOT);
+		await writeProfile(hv, DJ);
 		const harbour = await project(hv, 'harbour', [DJ]);
 		await ingest(hv, ROOT, COLLECTION.epk, 'reads', epk(harbour, { following: 'auto', anyone: 'review' }));
 		const subject = { uri: `at://${ROOT}/${CALENDAR_EVENT}/3kwinter`, cid: 'bafyreicopy' };

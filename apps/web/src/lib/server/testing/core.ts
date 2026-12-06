@@ -13,6 +13,7 @@ import type { PlyrClient } from '../plyr';
 import { RateLimiter } from '../rate-limit';
 import { AccountService } from '../services/accounts';
 import { BookingPerformers } from '../services/booking-performers';
+import { BookingDetailsService } from '../services/booking-details';
 import { BookingService } from '../services/bookings';
 import { DjListings } from '../services/dj-listings';
 import { EpkService } from '../services/epk';
@@ -28,6 +29,7 @@ import { UnclaimedDjs } from '../services/unclaimed-djs';
 import { VenueRules } from '../services/venue-rules';
 import { EventService } from '../services/events';
 import { PerformerService } from '../services/performer-registry';
+import { PerformerTeams } from '../services/performer-teams';
 import { PerformerSearch } from '../services/performers';
 import { PlannerService } from '../services/planner';
 import { ProfileService } from '../services/profiles';
@@ -162,7 +164,6 @@ export async function createTestServices(
 	});
 
 	const epkViews = new EpkViews(core, epks, 90);
-	const shows = new ShowService(core, projects, directory, indexedRepo, 0);
 	const profiles = new ProfileService(core, indexedRepo, sets, options.plyr);
 	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
@@ -185,7 +186,10 @@ export async function createTestServices(
 	});
 
 	const sharedSpaces = new SharedSpaces(core, listings, profiles);
-	const performerRegistry = new PerformerService(core, sharedSpaces, projects);
+	const performerRegistry = new PerformerService(core, sharedSpaces, projects, profiles, djListings);
+	const teams = new PerformerTeams(core, performerRegistry, sharedSpaces, profiles);
+	const shows = new ShowService(core, performerRegistry, directory, indexedRepo, 0);
+	const bookingDetails = new BookingDetailsService(core, performerRegistry);
 	const spaceJoins = new SpaceJoins(core, sharedSpaces, new RateLimiter(30, 30 / 60));
 	const parties = new PartyService(core, sharedSpaces);
 	const venues = new VenueService(core, sharedSpaces, new RateLimiter(30, 30 / 60));
@@ -285,6 +289,7 @@ export async function createTestServices(
 		epks,
 		epkViews,
 		shows,
+		bookingDetails,
 		follows,
 		verifications,
 		sharedSpaces,
@@ -297,6 +302,7 @@ export async function createTestServices(
 		djListings,
 		performers,
 		performerRegistry,
+		teams,
 		venues,
 		venueRules,
 		events,

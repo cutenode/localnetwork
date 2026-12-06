@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { HomeArea } from '#lib/home-events.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
-import type { ProjectView, ShowView, SupportedTrack, Viewer } from '#lib/types.ts';
+import { djLink, showOf } from '#lib/testing/shows.ts';
+import type { PerformerLink, ProjectView, ShowView, SupportedTrack, Viewer } from '#lib/types.ts';
 import type { PageData } from './$types';
 import Page from './+page.svelte';
 
@@ -36,28 +37,25 @@ const neon: ProjectView = {
 
 const halflight = act('halflight', 'Halflight', [{ title: 'Low Light', url: 'https://soundcloud.com/halflight/low' }]);
 
-const show = (n: number, project: ProjectView, event: string, name: string): ShowView => ({
-	uri: `at://did:plc:neon/computer.localnetwork.show/${n}`,
-	cid: 'c',
-	did: 'did:plc:neon',
-	rkey: String(n),
-	project,
-	record: {
-		project: project.uri,
+/** The DJs playing the shows: Neon Tide has a photo; Halflight shows their initials. */
+const neonDj = djLink('did:plc:neon', 'neon.test', 'Neon Tide', '/media/did:plc:neon/bafyavatar');
+
+const halflightDj = djLink('did:plc:half', 'halflight.test', 'Halflight');
+
+const show = (n: number, performer: PerformerLink, event: string, name: string): ShowView => ({
+	...showOf(String(n), performer, {
 		event: { uri: `at://did:plc:neon/community.lexicon.calendar.event/${event}`, cid: 'e' },
 		name,
 		startsAt: '2026-11-13T23:00:00+01:00',
-		venue: 'Halle Nord',
-		location: { city: 'Berlin', country: 'DE' },
-		tickets: 'https://tickets.example/tidal',
-		createdAt: '2026-11-01T00:00:00Z'
-	}
+		endsAt: undefined
+	}),
+	uri: `at://did:plc:neon/computer.localnetwork.show/${n}`
 });
 
-/** Tidal Hours with two acts on its lineup, and Low Light with one. */
-const tidal = [show(1, neon, 'tidal', 'Tidal Hours'), show(2, halflight, 'tidal', 'Tidal Hours')];
+/** Tidal Hours with two DJs on its lineup, and Low Light with one. */
+const tidal = [show(1, neonDj, 'tidal', 'Tidal Hours'), show(2, halflightDj, 'tidal', 'Tidal Hours')];
 
-const low = show(3, halflight, 'low', 'Low Light');
+const low = show(3, halflightDj, 'low', 'Low Light');
 
 const berlin = { place: 'Berlin', lat: 52.52, lng: 13.405, radiusKm: 50 };
 
@@ -109,12 +107,10 @@ describe('/ with the social home', () => {
 		await expect.element(page.getByRole('combobox', { name: 'Near' })).toHaveValue('Berlin');
 		await expect.element(page.getByRole('heading', { name: 'Coming up near Berlin' })).toBeInTheDocument();
 		const lineup = page.getByRole('list', { name: 'Lineup' }).first();
-		await expect
-			.element(lineup.getByRole('link', { name: 'Halflight' }))
-			.toHaveAttribute('href', '/projects/halflight');
+		await expect.element(lineup.getByRole('link', { name: 'Halflight' })).toHaveAttribute('href', '/@halflight.test');
 		await expect
 			.element(page.getByRole('link', { name: 'Low Light', exact: true }))
-			.toHaveAttribute('href', '/projects/halflight');
+			.toHaveAttribute('href', '/@halflight.test');
 		await expect
 			.element(page.getByRole('link', { name: 'Tickets' }).first())
 			.toHaveAttribute('href', 'https://tickets.example/tidal');
@@ -177,7 +173,7 @@ describe('/ with the social home', () => {
 		await expect.element(page.getByRole('heading', { name: 'Near Berlin' })).toBeVisible();
 		await expect
 			.element(page.getByRole('link', { name: 'Low Light', exact: true }))
-			.toHaveAttribute('href', '/projects/halflight');
+			.toHaveAttribute('href', '/@halflight.test');
 		const follow = page.getByRole('button', { name: /Follow 12/ });
 		await expect.element(follow).toBeEnabled();
 		expect(follow.element().closest('form')?.getAttribute('action')).toBe('/projects/neon-tide?/follow');

@@ -73,6 +73,8 @@ export const AUDIT_ACTIONS = [
 	'event.resetLink',
 	'performer.add',
 	'performer.claim',
+	'performer.detailsRead',
+	'performer.detailsSave',
 	'record.delete',
 	'flag.update',
 	'flag.preview',
@@ -91,6 +93,7 @@ export type ActorRole = 'admin' | 'moderator' | 'member' | 'system';
 export const SUBJECT_KINDS = [
 	'account',
 	'project',
+	'performer',
 	'profile',
 	'request',
 	'role',

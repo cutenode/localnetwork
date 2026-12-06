@@ -30,9 +30,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 	return {
 		...shared,
-		// Streamed, so the page shows while the directory looks up the mixes' sets, the shows, and the followers.
+		// Streamed, so the page shows while the directory looks up the mixes' sets and the followers.
 		sets: linked.length ? app.sets.linked(linked) : undefined,
-		shows: unlessOffline(locals.log, () => app.shows.forProject(project)),
 		follow:
 			project.status === 'active'
 				? unlessOffline(locals.log, () => app.follows.state(project, viewer?.did))

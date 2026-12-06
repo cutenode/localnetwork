@@ -4,6 +4,7 @@ import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { ADMIN, DJ, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { writtenLog } from '#lib/server/testing/written-log.ts';
+import { djLink, showOf } from '#lib/testing/shows.ts';
 import type { BookingThreadView, PlannerShowView, RequestView, ShowView } from '#lib/types.ts';
 import { accessWaiting, needsCount, needsYou, nextNights, soon, withOthers, type NightWindow } from './home';
 
@@ -158,7 +159,7 @@ describe("a thread the directory can't name", () => {
 
 	it('still lists the night', async () => {
 		const app = {
-			shows: { forProject: async () => [] },
+			shows: { forPerformer: async () => [] },
 			planner: { saves: async () => [], shows: async () => [] },
 			projects: { byUris: async () => new Map() },
 			profiles: f.t.profiles,
@@ -290,14 +291,12 @@ describe('withOthers', () => {
 });
 
 describe('nextNights', () => {
-	// SAFETY: the rows read only these fields of a show and its project.
-	const announced = (name: string, startsAt: string, venue?: string) =>
-		({
-			uri: `at://did:plc:dj/show/${name}`,
-			rkey: name,
-			record: { name, startsAt, venue },
-			project: f.project
-		}) as ShowView;
+	/** Neon Tide, the DJ the viewer is. */
+	const neon = djLink(DJ, 'neon.test', 'Neon Tide');
+
+	/** A show the DJ announced. */
+	const announced = (name: string, startsAt: string, venue?: string): ShowView =>
+		showOf(name, neon, { name, startsAt, venue });
 
 	const planned = (title: string, date?: string): PlannerShowView => ({
 		rkey: title,
@@ -328,7 +327,7 @@ describe('nextNights', () => {
 		};
 
 		const app = {
-			shows: { forProject: () => answer(shows) },
+			shows: { forPerformer: () => answer(shows) },
 			planner: { saves: async () => [], shows: () => answer(plans) },
 			projects: { byUris: async () => new Map() },
 			profiles: f.t.profiles,
@@ -336,7 +335,7 @@ describe('nextNights', () => {
 			djListings: f.t.djListings
 		};
 
-		return nextNights({ app, log: silentLogger }, await f.t.viewer(as), threads, [f.project], sections, window, NOW);
+		return nextNights({ app, log: silentLogger }, await f.t.viewer(as), threads, [neon], sections, window, NOW);
 	};
 
 	it('puts shows, bookings and plans in one list by date, without what already went by', async () => {
@@ -359,7 +358,7 @@ describe('nextNights', () => {
 			['Closing', 'Tomorrow', false],
 			['Rooftop', undefined, true]
 		]);
-		expect(nights[1].detail).toBe('You play 23:30 as Neon Tide · Tiefgarage');
+		expect(nights[1]).toMatchObject({ detail: 'You play 23:30 · Tiefgarage', href: '/@neon.test' });
 		expect(nights[0].detail).toBe('Planned · Kantine · 1 DJ');
 		expect(nights[2].detail).toBe('Booking for Neon Tide · not confirmed');
 		expect(more).toBe(0);

@@ -149,7 +149,7 @@
 	<Page {params} form={null} data={data(PAT, 'confirmed', confirmed, { links: linked })} />
 </Story>
 
-<!-- Once it's announced, the manager edits that show and can't announce another. -->
+<!-- Once it's announced, whoever announced it edits that show, and nobody announces another. -->
 <Story name="Announced, for the manager" asChild>
 	<Page {params} form={null} data={data(NEON, 'confirmed', confirmed, { links: { ...linked, plannerShow: null } })} />
 </Story>
@@ -163,7 +163,7 @@
 	<Page {params} form={null} data={data(MARA, 'open', talk.slice(0, 1), withDj('open'))} />
 </Story>
 
-<!-- Shows belong to projects, so a DJ's own confirmed booking has no announce step. -->
+<!-- A DJ announces their own confirmed booking as a show. -->
 <Story name="Confirmed with a listed DJ" asChild>
 	<Page {params} form={null} data={data(MARA, 'confirmed', confirmedByDj, withDj('confirmed'))} />
 </Story>

@@ -195,8 +195,9 @@ flowchart LR
   Dash --> Plan["/planner, /planner/shows/[rkey]<br/>needs promoting on, and spaces"]
   Dash --> Claim["/claim/[slug], /claim/dj/[rkey] (spacePages),<br/>/projects/new, /venues/[key]/claim,<br/>/settings and /events (peopleSpaces)"]
   Dash --> Access["/access/[slug]/[rkey]"]
+  Dash --> Own["/profile/booking, /shows/[rkey]<br/>a DJ's own"]
   Dash --> Manage["/projects/[slug]<br/>the performer's managers"]
-  Manage --> Mine["/profile, /shows/[rkey]"]
+  Manage --> Mine["/profile"]
   Manage --> Kits["/press-kits, /press-kits/new,<br/>/press-kits/[rkey], .../access"]
 ```
 

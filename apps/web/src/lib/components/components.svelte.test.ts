@@ -292,7 +292,7 @@ describe('ProjectForm', () => {
 			values: {
 				name: 'Neon Tide',
 				formats: ['vinyl'],
-				fees: [{ label: 'Club nights', tier: '', currency: '', minAmount: '', maxAmount: '' }]
+				fees: [{ label: 'Club nights', tier: '' }]
 			},
 			avatarUrl: '/avatar.png',
 			geocoder: false

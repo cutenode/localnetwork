@@ -29,6 +29,7 @@ import {
 import { ROOT_SPACE_POLICIES } from '../src/lib/server/bootstrap.ts';
 import { sampleReport } from '../src/lib/mix/sample.ts';
 import { HappyViewClient } from '../src/lib/server/happyview/client.ts';
+import { performerUri } from '../src/lib/server/performer-uri.ts';
 import { slugify } from '../src/lib/server/services/projects.ts';
 import { eventRecord, showRecord } from '../src/lib/server/services/shows.ts';
 import { checkDocker, startHappyView } from './lib/happyview.ts';
@@ -85,7 +86,7 @@ const ACCOUNTS = [
 		handle: 'neon.test',
 		password: 'neon-pass',
 		displayName: 'Neon',
-		note: 'DJ with a profile; manages Neon Tide and Saffron Social, has three sets and four shows'
+		note: 'DJ with a profile; manages Neon Tide and Saffron Social, has three sets'
 	},
 	{
 		handle: 'pat.test',
@@ -104,7 +105,7 @@ const ACCOUNTS = [
 		handle: DEMO_LISTED_DJ.handle,
 		password: DEMO_LISTED_DJ.password,
 		displayName: DEMO_LISTED_DJ.displayName,
-		note: 'DJ listed in Find DJs under their own name, with no project; takes inquiries'
+		note: 'DJ listed in Find DJs under their own name, with no project; takes inquiries and has three shows'
 	}
 ];
 
@@ -285,7 +286,6 @@ async function main() {
 	};
 
 	const rootClient = new AgentRepoClient(root.did, rootAgent);
-	const neonClient = new AgentRepoClient(dids['neon.test'], neon);
 	const now = new Date().toISOString();
 	const projectUris: string[] = [];
 	const projectManagers: string[][] = [];
@@ -394,8 +394,11 @@ async function main() {
 
 	log(`Seeded ${DEMO_EPKS.length} press kits for ${DEMO_PROJECTS[0].name}`);
 
-	// neon.test's shows, written the way the announce form writes them: the calendar event, then the show copying it.
-	for (const { project, days, show } of DEMO_SHOWS) {
+	// kestrel.test's shows, written the way the announce form writes them: the calendar event, then the show copying it.
+	const kestrelClient = new AgentRepoClient(dids[DEMO_LISTED_DJ.handle], kestrel);
+	const kestrelUri = performerUri(root.did, { kind: 'dj', did: dids[DEMO_LISTED_DJ.handle] });
+
+	for (const { days, show } of DEMO_SHOWS) {
 		const input = {
 			...show,
 			date: new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10),
@@ -404,9 +407,13 @@ async function main() {
 
 		const rkey = TID.nextStr();
 		const event = validateRecord(CALENDAR_EVENT, eventRecord(input));
-		const ref = await neonClient.putRecord({ collection: CALENDAR_EVENT, rkey, record: event });
-		const record = JSON.parse(JSON.stringify(showRecord(projectUris[project], ref, input, event)));
-		await neonClient.putRecord({ collection: COLLECTION.show, rkey, record: validateRecord(COLLECTION.show, record) });
+		const ref = await kestrelClient.putRecord({ collection: CALENDAR_EVENT, rkey, record: event });
+		const record = JSON.parse(JSON.stringify(showRecord(kestrelUri, ref, input, event)));
+		await kestrelClient.putRecord({
+			collection: COLLECTION.show,
+			rkey,
+			record: validateRecord(COLLECTION.show, record)
+		});
 	}
 
 	for (const { handle, project } of DEMO_FOLLOWS) {
@@ -441,8 +448,8 @@ async function main() {
 		...djs.map(({ handle }) => ({ collection: COLLECTION.djSet, did: dids[handle] })),
 		{ collection: COLLECTION.epk, did: root.did },
 		{ collection: COLLECTION.epk, did: dids['neon.test'] },
-		{ collection: COLLECTION.show, did: dids['neon.test'] },
-		{ collection: CALENDAR_EVENT, did: dids['neon.test'] },
+		{ collection: COLLECTION.show, did: dids[DEMO_LISTED_DJ.handle] },
+		{ collection: CALENDAR_EVENT, did: dids[DEMO_LISTED_DJ.handle] },
 		...DEMO_FOLLOWS.map(({ handle }) => ({ collection: COLLECTION.follow, did: dids[handle] }))
 	]);
 

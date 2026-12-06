@@ -113,12 +113,10 @@ describe('booking thread status', () => {
 		await expect.element(page.getByText(/at:\/\//)).not.toBeInTheDocument();
 	});
 
-	it('lets a manager announce a confirmed booking or call it off', async () => {
+	it("lets an act's manager call off a confirmed booking, with no show to announce: only a DJ announces", async () => {
 		await open('did:plc:neon', 'confirmed');
 
-		await expect
-			.element(page.getByRole('link', { name: 'Announce this show' }))
-			.toHaveAttribute('href', '/dashboard/projects/neon-tide/shows/new?booking=3kaaaaaaaaaaa');
+		await expect.element(page.getByRole('link', { name: 'Announce this show' })).not.toBeInTheDocument();
 		await expect.element(page.getByRole('button', { name: 'Cancel booking' })).toBeInTheDocument();
 	});
 
@@ -214,7 +212,7 @@ describe('booking thread shows', () => {
 
 		await expect
 			.element(page.getByRole('link', { name: 'Announced show' }))
-			.toHaveAttribute('href', '/dashboard/projects/neon-tide/shows/3kshow');
+			.toHaveAttribute('href', '/dashboard/shows/3kshow');
 		await expect.element(page.getByRole('link', { name: 'In your planner' })).not.toBeInTheDocument();
 		await expect.element(page.getByRole('link', { name: 'Announce this show' })).not.toBeInTheDocument();
 	});
@@ -243,7 +241,7 @@ describe('a thread with a listed DJ', () => {
 		project: mara
 	});
 
-	it('gives the DJ the moves and turn an act manager gets, with no show to announce', async () => {
+	it('gives the DJ the moves and turn an act manager gets, and the show to announce once confirmed', async () => {
 		const { rerender } = await open(MARA, 'open', [inquiry], withDj('open'));
 
 		await expect.element(page.getByText('Your turn')).toBeInTheDocument();
@@ -253,7 +251,9 @@ describe('a thread with a listed DJ', () => {
 
 		await rerender({ data: data(MARA, 'confirmed', [inquiry], withDj('confirmed', MARA)) });
 		await expect.element(page.getByRole('button', { name: 'Cancel booking' })).toBeInTheDocument();
-		await expect.element(page.getByRole('link', { name: 'Announce this show' })).not.toBeInTheDocument();
+		await expect
+			.element(page.getByRole('link', { name: 'Announce this show' }))
+			.toHaveAttribute('href', '/dashboard/shows/new?booking=3kaaaaaaaaaaa');
 	});
 
 	it("links the promoter to the DJ's page, and lets them confirm once the DJ has answered", async () => {

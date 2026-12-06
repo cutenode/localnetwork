@@ -108,6 +108,9 @@ it("shows a DJ's set under their handle, with its head and structured data for s
 });
 
 it('names the event a set was part of, when the directory keeps it', async () => {
+	// HappyView keeps the calendar events of accounts with a Local Network profile.
+	await f.t.turnOn(DJ, 'performer');
+
 	const event = await f.t.net.client(DJ).putRecord({
 		collection: CALENDAR_EVENT,
 		rkey: '3kevent',

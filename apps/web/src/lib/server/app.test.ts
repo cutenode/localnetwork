@@ -25,6 +25,8 @@ const NEON = 'did:plc:neonneonneonneonneonneon';
 
 const SEARCH = `GET /xrpc/${DIRECTORY.searchProjects}`;
 
+const DJ_LISTINGS = `GET /xrpc/${DIRECTORY.listRecords}`;
+
 const BUGS = `at://${NEON}/app.userinput.space/bugs`;
 
 /** Every collection the app re-reads (refreshTargets), each with the record script a deploy left on HappyView. */
@@ -510,8 +512,9 @@ describe('syncDirectory', () => {
 	});
 
 	it("logs the collections HappyView couldn't re-read, and still marks the sync done", async () => {
-		// The project search fails, so the managers to re-read can't be listed.
+		// The project search and the DJ listings fail, so neither the managers nor the performers to re-read can be listed.
 		net.routes.set(SEARCH, () => new Response('down', { status: 500 }));
+		net.routes.set(DJ_LISTINGS, () => new Response('down', { status: 500 }));
 		const { logger, notes } = capture();
 		const app = await start({}, logger);
 

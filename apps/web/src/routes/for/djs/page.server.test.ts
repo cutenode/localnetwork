@@ -45,7 +45,7 @@ it('shows a listing with enough filled in, and the directory totals', async () =
 			kind: 'solo',
 			tagline: 'Late-night jungle',
 			genres: ['jungle'],
-			fees: [{ tier: 'established', currency: 'GBP', minAmount: 300 }],
+			fees: [{ tier: 'established' }],
 			location: { city: 'Leeds', country: 'GB' }
 		}
 	});

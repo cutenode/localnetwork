@@ -85,12 +85,11 @@
 
 	const announcedShow = $derived(data.links.announcedShow);
 
-	// A confirmed booking is a show the act's managers can announce, once, filled in from these details. Shows belong to
-	// projects, so a listed DJ's own bookings have no announce step.
-	const canAnnounce = $derived(thread.status === 'confirmed' && role === 'manager' && !announcedShow);
+	// A confirmed booking is a show the DJ can announce, once, filled in from these details.
+	const canAnnounce = $derived(thread.status === 'confirmed' && !announcedShow && role === 'performer');
 
-	// Whoever announced the show edits it from here; everyone else finds it with the act's other shows.
-	const announcedHref = $derived(announcedShow && thread.project?.slug ? (announcedShow.did === me ? `/dashboard/projects/${thread.project.slug}/shows/${announcedShow.rkey}` : `/projects/${thread.project.slug}#shows`) : null);
+	// Whoever announced the show edits it from here; everyone else finds it with the performer's other shows.
+	const announcedHref = $derived(announcedShow && thread.project ? (announcedShow.did === me ? `/dashboard/shows/${announcedShow.rkey}` : `${thread.project.href}#shows`) : null);
 
 	const ghost = 'rounded-md bg-well motion-safe:animate-pulse';
 </script>
@@ -177,7 +176,7 @@
 					</div>
 					{#if canAnnounce}
 						{#if thread.project}
-							<a class="btn-secondary btn-sm" href="/dashboard/projects/{thread.project.slug}/shows/new?booking={thread.skey}"><Megaphone class="size-4" aria-hidden="true" />Announce this show</a>
+							<a class="btn-secondary btn-sm" href="/dashboard/shows/new?booking={thread.skey}"><Megaphone class="size-4" aria-hidden="true" />Announce this show</a>
 						{:else if act.value === undefined}
 							<span class={['h-9', ghost]}></span>
 						{:else}

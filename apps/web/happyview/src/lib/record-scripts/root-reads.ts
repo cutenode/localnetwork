@@ -1,15 +1,15 @@
-// The reads the calendar event and Bluesky follow record scripts make of the root's projects and press kits, in raw SQL:
-// they run for records from anyone on the network, and HappyView's record store answers quickly only when a query names
-// the accounts it reads, which happyview.db can't do alongside jsonb containment.
-import { EPK, marks, PROJECT, query } from '../directory';
+// The reads the calendar event and Bluesky follow record scripts make of profiles and the root's projects and press
+// kits, in raw SQL: they run for records from anyone on the network, and HappyView's record store answers quickly only
+// when a query names the accounts it reads, which happyview.db can't do alongside jsonb containment.
+import { EPK, marks, PROFILE, PROJECT, query } from '../directory';
 import { isArray, isObject, isString } from '../records';
 
 /** One of the root's projects: its URI and the accounts that manage it. */
 export type ManagedProject = { uri: string; managers: string[] };
 
 export type RootReads = {
-	/** Whether `did` manages any of the root's projects. */
-	managesProject(did: string): Promise<boolean>;
+	/** Whether HappyView keeps a Local Network profile for `did`. */
+	hasProfile(did: string): Promise<boolean>;
 	/** The root's projects `did` manages. */
 	projectsManagedBy(did: string): Promise<ManagedProject[]>;
 	/**
@@ -21,10 +21,15 @@ export type RootReads = {
 
 const MANAGED_BY = ` FROM happyview_records WHERE did = ? AND collection = ? AND record::jsonb -> 'managers' @> jsonb_build_array(?::text)`;
 
-/** `rootDid`'s projects and press kits, read from HappyView's records. */
+/** The profiles HappyView keeps, and `rootDid`'s projects and press kits, read from HappyView's records. */
 export const rootReads = (rootDid: string): RootReads => ({
-	async managesProject(did) {
-		return (await query(`SELECT 1 AS found${MANAGED_BY} LIMIT 1`, [rootDid, PROJECT, did])).length > 0;
+	async hasProfile(did) {
+		const rows = await query(
+			`SELECT 1 AS found FROM happyview_records WHERE did = ? AND collection = ? AND rkey = 'self' LIMIT 1`,
+			[did, PROFILE]
+		);
+
+		return rows.length > 0;
 	},
 
 	async projectsManagedBy(did) {

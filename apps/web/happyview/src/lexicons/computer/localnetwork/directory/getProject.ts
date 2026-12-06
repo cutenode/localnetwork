@@ -2,7 +2,7 @@
 //
 // With `counts`, it also counts what the project's pages stream in after it, so they can hold that much room: its press
 // kits, by the root or a current manager (the ones the epk script keeps), once each by record key since a press kit keeps
-// its key when it moves to the root, its upcoming shows, and its managers with DJ stats or sets on file.
+// its key when it moves to the root, and its managers with DJ stats or sets on file.
 import type { QueryCtx } from 'happyview:ctx';
 import type { Output, Params } from 'happyview:lexicons/computer.localnetwork.directory.getProject';
 import {
@@ -18,7 +18,6 @@ import {
 	text
 } from '../../../../lib/directory';
 import { rootDid } from '../../../../lib/env';
-import { showCount, UPCOMING } from '../../../../lib/shows';
 
 const DJ_PROFILE = 'computer.localnetwork.dj.profile';
 
@@ -64,7 +63,6 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 	return {
 		project,
 		pressKits: await pressKits(root, project),
-		upcomingShows: await showCount(root, `${UPCOMING} AND s.record::jsonb ->> 'project' = ?`, [project.uri]),
 		djs: await djs(project)
 	};
 }

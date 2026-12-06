@@ -3,23 +3,16 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { showFormDefaults } from '#lib/shows.ts';
 import { stubFormAction } from '#lib/testing/form-action.ts';
-import type { ProjectView, Viewer } from '#lib/types.ts';
+import type { PerformerLink, Viewer } from '#lib/types.ts';
 import Page from './+page.svelte';
 
 afterEach(() => vi.unstubAllGlobals());
 
-const project: ProjectView = {
-	uri: 'at://did:plc:root/computer.localnetwork.project/2',
-	rkey: '2',
-	cid: 'c',
-	slug: 'neon-tide',
-	profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },
-	managers: ['did:plc:neon'],
-	status: 'active',
-	revision: 1,
-	createdBy: 'did:plc:a',
-	createdAt: '2026-01-01T00:00:00Z',
-	updatedAt: '2026-01-01T00:00:00Z',
+const performer: PerformerLink = {
+	uri: 'at://did:plc:neon/computer.localnetwork.profile/self',
+	kind: 'dj',
+	name: 'Neon Tide',
+	href: '/@neon.test',
 	avatarUrl: null
 };
 
@@ -39,9 +32,9 @@ const data = {
 	waiting: 0,
 	needs: [],
 	access: Promise.resolve([]),
-	projects: Promise.resolve([project]),
+	projects: Promise.resolve([]),
 	sections: Promise.resolve(null),
-	project,
+	performer,
 	isNew: true,
 	values: showFormDefaults,
 	geocoder: false,
@@ -53,7 +46,7 @@ it('offers to sign in again outside the show form, which keeps every field', asy
 	const values = { ...showFormDefaults, name: 'Tidal Hours', city: 'Berlin', country: 'DE' };
 
 	await render(Page, {
-		params: { slug: 'neon-tide', rkey: 'new' },
+		params: { rkey: 'new' },
 		data,
 		form: { error: 'Sign in again to announce shows', values, reauth: true }
 	});
@@ -72,7 +65,7 @@ it('offers to sign in again outside the show form, which keeps every field', asy
 
 it('says a show went up, with a link to where it shows', async () => {
 	await render(Page, {
-		params: { slug: 'neon-tide', rkey: 'abc' },
+		params: { rkey: 'abc' },
 		data: { ...data, isNew: false, saved: 'announced' },
 		form: null
 	});
@@ -81,13 +74,13 @@ it('says a show went up, with a link to where it shows', async () => {
 	expect(page.getByRole('status').element().textContent).toMatch(/^Announced\./);
 	await expect
 		.element(page.getByRole('link', { name: "See it on Neon Tide's page" }))
-		.toHaveAttribute('href', '/projects/neon-tide');
+		.toHaveAttribute('href', '/@neon.test');
 });
 
 it('holds the buttons, and keeps the show, while it saves', async () => {
 	const action = stubFormAction();
 	await render(Page, {
-		params: { slug: 'neon-tide', rkey: 'new' },
+		params: { rkey: 'new' },
 		data: {
 			...data,
 			values: {
@@ -111,7 +104,7 @@ it('holds the buttons, and keeps the show, while it saves', async () => {
 });
 
 it('asks once more before deleting a show', async () => {
-	await render(Page, { params: { slug: 'neon-tide', rkey: 'abc' }, data: { ...data, isNew: false }, form: null });
+	await render(Page, { params: { rkey: 'abc' }, data: { ...data, isNew: false }, form: null });
 
 	await expect.element(page.getByRole('button', { name: 'Delete show' })).not.toBeInTheDocument();
 	await userEvent.click(page.getByRole('button', { name: 'Delete…' }));
@@ -122,7 +115,7 @@ it('asks once more before deleting a show', async () => {
 it('asks for the city from the search until it has coordinates', async () => {
 	const values = { ...showFormDefaults, name: 'Basement Sessions', city: 'Berlin', country: 'DE' };
 
-	await render(Page, { params: { slug: 'neon-tide', rkey: 'new' }, data: { ...data, values }, form: null });
+	await render(Page, { params: { rkey: 'new' }, data: { ...data, values }, form: null });
 
 	await expect
 		.element(page.getByText("Pick the city from the search, so the show's time is right."))

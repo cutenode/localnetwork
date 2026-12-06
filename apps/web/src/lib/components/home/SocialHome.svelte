@@ -197,11 +197,11 @@
 				{:else}
 					<ol class="flex flex-col gap-6">
 						{#each eventsOf(shows) as event (event.uri)}
-							{@const names = event.shows.map((show) => show.project.profile.name)}
+							{@const names = event.shows.map((show) => show.performer.name)}
 							<li class="flex flex-col gap-2.5">
 								<p class="flex items-center gap-2.5 text-small">
-									<Avatar src={event.shows[0].project.avatarUrl} name={names[0]} size="sm" />
-									<span><a class="entity-link font-semibold" href="/projects/{event.shows[0].project.slug}">{names[0]}</a><span class="text-muted">{names.length > 1 ? ` and ${pluralize(names.length - 1, 'other')} play` : ' plays'} {night(event.shows[0])}</span></span>
+									<Avatar src={event.shows[0].performer.avatarUrl} name={names[0]} size="sm" />
+									<span><a class="entity-link font-semibold" href={event.shows[0].performer.href}>{names[0]}</a><span class="text-muted">{names.length > 1 ? ` and ${pluralize(names.length - 1, 'other')} play` : ' plays'} {night(event.shows[0])}</span></span>
 								</p>
 								<EventCard {event} wide lineup={names.length > 1} />
 							</li>
@@ -229,8 +229,8 @@
 									<li class="flex items-start gap-3">
 										<DateBlock date={venueDay(event.shows[0].record.startsAt)} compact />
 										<span class="flex min-w-0 flex-col">
-											<a class="entity-link font-semibold" href="/projects/{event.shows[0].project.slug}">{event.shows[0].record.name}</a>
-											<span class="text-small text-muted">{[event.shows[0].record.venue, ...event.shows.map((show) => show.project.profile.name)].filter(Boolean).join(' · ')}</span>
+											<a class="entity-link font-semibold" href={event.shows[0].performer.href}>{event.shows[0].record.name}</a>
+											<span class="text-small text-muted">{[event.shows[0].record.venue, ...event.shows.map((show) => show.performer.name)].filter(Boolean).join(' · ')}</span>
 										</span>
 									</li>
 								{/each}

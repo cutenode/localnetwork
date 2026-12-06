@@ -28,7 +28,7 @@
 		promoting: true,
 		values: { ...inquiryDefaults, currency: 'EUR' },
 		show: null,
-		asks: ['Fee: Established · €600–€1,500.'],
+		asks: ['Fee: Established.'],
 		geocoder: false
 	};
 
