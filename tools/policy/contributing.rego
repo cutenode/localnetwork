@@ -28,6 +28,7 @@ unlisted := {
 	".github/workflows/locallibrary-ci.yml#fuzz-coverage": "it replays the weekly corpus against main's numbers, which apps/locallibrary/CONTRIBUTING.md covers",
 	".github/workflows/locallibrary-ci.yml#budgets": "it measures on CI's runners against main's numbers (Gates)",
 	".github/workflows/locallibrary-ci.yml#release-budgets": "it measures on CI's runners against main's numbers (Gates)",
+	".github/workflows/web-ci.yml#fuzz": "it replays the corpus the weekly run keeps, which the website's README covers",
 	".github/workflows/dependency-review.yml#review": "GitHub's review of the dependencies a pull request adds",
 	".github/workflows/codeql.yml#analyze": "GitHub's code scanning",
 	"actions/upload-artifact": "it hands results to a later job",

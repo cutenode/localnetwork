@@ -255,9 +255,12 @@ The e2e network takes ports 5199 (the app), 2682 (PLC) and 2683 (PDS). To run tw
 pnpm fuzz                                              # every target, 30 seconds each
 pnpm fuzz --seconds 300 range                          # one target, five minutes
 pnpm fuzz range --input fuzz/artifacts/range/crash-…   # replay a crash
+pnpm fuzz --coverage                                   # replay each corpus once, with its coverage
 ```
 
-What reaches new code is kept in `fuzz/corpus/<target>/` and a crash's input in `fuzz/artifacts/<target>/` (both ignored by git). A crash is a bug in the parser: fix it there and add the input as a test beside the parser's others. The Web scheduled workflow runs each target for five minutes, keeping the corpus between runs, and uploads the input of any crash as its `web-fuzz-artifacts` artifact.
+What reaches new code is kept in `fuzz/corpus/<target>/` and a crash's input in `fuzz/artifacts/<target>/` (both ignored by git). A crash is a bug in the parser: fix it there and add the input as a test beside the parser's others. `--coverage` mutates nothing: it reports how much of each target's bundle its corpus reaches, against the numbers in `fuzz/coverage.json`, then writes its own there.
+
+The Web scheduled workflow runs each target for five minutes, then keeps the corpus and its coverage as the `web-fuzz-corpus` artifact, which the next run starts from. Its summary shows each target's coverage against the last kept corpus's, and a drop warns. A pull request that changes a file a target bundles (ci.yml's `web_fuzz` paths, which [`scripts/lib/fuzz.test.ts`](scripts/lib/fuzz.test.ts) holds to esbuild's list) replays that corpus the same way. A crash in either uploads its input as the `web-fuzz-artifacts` artifact.
 
 ### Lighthouse
 
