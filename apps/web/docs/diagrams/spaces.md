@@ -74,7 +74,7 @@ What the app reads from a space directly, without going through the local copy.
 flowchart LR
   Reads["Direct space reads"]
   Reads -- "a press kit's private part" --> R1["getRecord with the root's space<br/>credential, checked against its MAC"]
-  Reads -- "private and draft photos, proposed<br/>avatars and tracklists" --> R2["getBlob with the root's<br/>space credential"]
+  Reads -- "private and draft photos" --> R2["getBlob with the root's<br/>space credential"]
   Reads -- "the root's own records: grants,<br/>people, opening records" --> R3["Root session: listSpaceRecords,<br/>getSpaceRecord"]
   Reads -- "who's in a space" --> R4["Root session: listMembers"]
   Reads -- "planners" --> R5["The person's OAuth session"]

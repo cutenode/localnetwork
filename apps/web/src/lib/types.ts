@@ -503,7 +503,7 @@ export type ShowView = {
 /** A project's follower count, and whether the viewer is one of them. */
 export type FollowState = { followers: number; following: boolean };
 
-export type RequestKind = 'create' | 'claim' | 'update' | 'list';
+export type RequestKind = 'claim' | 'list';
 
 export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'changes_requested' | 'withdrawn';
 
@@ -512,16 +512,12 @@ export type ClaimEvidence = { relationship: string; evidence: string; links?: st
 export type RequestRecord = LexiconRead<
 	{
 		kind: RequestKind;
-		project?: string;
 		/** For a claim on an unclaimed DJ: their record in the root's repo. */
 		performer?: string;
 		/** For a claim on a venue: its space. */
 		space?: string;
-		baseRevision?: number;
-		profile?: ProjectProfile;
-		details?: ProjectDetails;
 		claim?: ClaimEvidence;
-		/** For a list request: the profile to list, and the version it was asked for with. */
+		/** For a list request: the DJ's profile to list, and the version it was asked for with. */
 		listing?: { subject: string; cid?: string };
 		message?: string;
 		/** The languages the requester wrote its text in. */
@@ -542,8 +538,6 @@ export type RequestView = {
 	status: RequestStatus;
 	requester: AccountView;
 	repoDid: string;
-	projectUri: string | null;
-	project: { slug: string; name: string } | null;
 	/** The venue a claim is for, when it's a venue's. */
 	venue: { key: string; name: string } | null;
 	/** The unclaimed DJ a claim is for, when it's one's, with their page and links to check. */
@@ -552,7 +546,6 @@ export type RequestView = {
 	createdAt: string;
 	updatedAt: string;
 	decision: { by: AccountView | null; at: string | null; reason: string | null } | null;
-	resultProjectSlug: string | null;
 	/** When the requester deleted what it said (the root's record of it), after it was decided. */
 	deletedAt: string | null;
 };

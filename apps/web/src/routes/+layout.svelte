@@ -58,7 +58,6 @@
 		k: '/for/promoters',
 		i: '/for',
 		b: '/dashboard/bookings',
-		n: '/dashboard/projects/new',
 		...Object.fromEntries([...nav.links, ...nav.actions, ...(nav.account?.links ?? [])].map((link) => [link.key.toLowerCase(), link.href]))
 	});
 

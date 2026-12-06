@@ -1,12 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import ClaimFields from '#lib/components/ClaimFields.svelte';
-	import DiffTable from '#lib/components/DiffTable.svelte';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import Handle from '#lib/components/Handle.svelte';
-	import ProjectForm from '#lib/components/ProjectForm.svelte';
-	import { draftKey, hasDraft } from '#lib/form-draft.page-only.svelte.ts';
 	import { formatDateTime, requestTitle } from '#lib/format.ts';
 	import { requestStanding } from '#lib/request-standing.ts';
 	import { claimTerms } from '#lib/requests.ts';
@@ -25,13 +21,6 @@
 	const title = $derived(requestTitle(request));
 
 	let editing = $state(false);
-
-	const draft = $derived(draftKey(data.viewer, `request:${request.uri}`));
-
-	// Unsent changes to the request open the form they belong to.
-	onMount(() => {
-		if (editable && request.kind !== 'claim' && hasDraft(draft)) editing = true;
-	});
 
 	// A failed revise echoes what was typed; otherwise the form starts from the request.
 	const values = $derived(form?.values);
@@ -69,7 +58,6 @@
 				{#if request.decision.by} by <Handle account={request.decision.by} />{/if} on {formatDateTime(request.decision.at)}.
 			</p>
 			{#if request.decision.reason}<blockquote class="border-l-2 border-line-strong pl-4 text-small whitespace-pre-line text-fg-soft">{request.decision.reason}</blockquote>{/if}
-			{#if request.resultProjectSlug}<Button variant="secondary" size="sm" href="/projects/{request.resultProjectSlug}" class="self-start">View project</Button>{/if}
 		</Card>
 	{/if}
 
@@ -81,11 +69,6 @@
 			{#if request.record.claim?.links?.length}
 				<ul class="flex flex-col gap-1">{#each request.record.claim.links as link, index (index)}<li class="break-all"><a class="link" href={webHref(link)} rel="noopener noreferrer nofollow" target="_blank">{link}</a></li>{/each}</ul>
 			{/if}
-		</Card>
-	{:else if request.kind === 'update'}
-		<Card as="section" class="flex flex-col gap-3">
-			<h2 class="text-emphasis">{request.status === 'approved' ? 'Published changes' : 'Proposed changes'}</h2>
-			<DiffTable changes={data.changes} />
 		</Card>
 	{/if}
 
@@ -117,19 +100,15 @@
 				<button class="btn-primary self-start">I've updated my profile</button>
 			</form>
 		{/if}
-		{#if editing}
-			{#if request.kind === 'claim'}
-				<form method="POST" action="?/revise" class="card flex flex-col gap-4 p-5 sm:p-6">
-					<ClaimFields values={claim} claimant={request.requester} terms={claimTerms(request.record)} />
-					<div>
-						<label class="label" for="message">Note</label>
-						<textarea id="message" name="message" class="input min-h-24 py-2.5">{claim.message ?? ''}</textarea>
-					</div>
-					<button class="btn-primary self-start">Save and resubmit</button>
-				</form>
-			{:else}
-				<ProjectForm action="?/revise" values={values ?? { ...data.values, message: request.record.message }} sets={data.sets} avatarUrl={data.avatarUrl} showMessage submitLabel="Save and resubmit" geocoder={data.geocoder} {draft} />
-			{/if}
+		{#if editing && request.kind === 'claim'}
+			<form method="POST" action="?/revise" class="card flex flex-col gap-4 p-5 sm:p-6">
+				<ClaimFields values={claim} claimant={request.requester} terms={claimTerms(request.record)} />
+				<div>
+					<label class="label" for="message">Note</label>
+					<textarea id="message" name="message" class="input min-h-24 py-2.5">{claim.message ?? ''}</textarea>
+				</div>
+				<button class="btn-primary self-start">Save and resubmit</button>
+			</form>
 		{/if}
 	{/if}
 </div>

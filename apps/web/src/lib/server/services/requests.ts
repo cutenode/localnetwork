@@ -3,37 +3,19 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 import { writerLangs } from '#lib/locale.ts';
 import { COLLECTION } from '#lib/nsid.ts';
-import { MIX_REPORT_MAX_BYTES } from '#lib/mix/report.ts';
-import { parseMixReportText } from '#lib/mix/schema.ts';
 import { parsePerformerUri } from '#lib/server/performer-uri.ts';
 import { unclaimedDjPath } from '#lib/space-paths.ts';
-import type {
-	BlobRefJson,
-	ClaimEvidence,
-	FieldChange,
-	Mix,
-	ProjectDetails,
-	ProjectProfile,
-	ProjectView,
-	RequestKind,
-	RequestRecord,
-	RequestStatus,
-	RequestView,
-	Viewer
-} from '#lib/types.ts';
+import type { ClaimEvidence, RequestKind, RequestRecord, RequestStatus, RequestView, Viewer } from '#lib/types.ts';
 import { validateRecord } from '../atproto/lexicons';
 import type { RepoClient } from '../atproto/repo-client';
 import { currentSpaceUris, parseSpaceRecordUri, spaceRecordUri, writtenAs } from '../atproto/spaces';
 import { type Core, ForbiddenError, NotFoundError, UserError } from '../core';
 import { nowIso, parseJson } from '../db';
-import { unlessOffline } from '../happyview/offline';
 import type { RequestRow } from '../db/schema';
-import { AVATAR_TYPES } from '../images';
-import { detailsText, editedLangs, sectionsText, withLangs } from '../langs';
-import { diff, savedChanges } from './diff';
+import { editedLangs, withLangs } from '../langs';
+import { savedChanges } from './diff';
 import type { DjListings } from './dj-listings';
 import type { ProfileService } from './profiles';
-import type { ProjectService } from './projects';
 import type { SharedSpaces } from './shared-spaces';
 import type { UnclaimedDjView } from './unclaimed-djs';
 import type { VenueService, VenueView } from './venues';
@@ -51,8 +33,6 @@ const decisionRecord = z.object({
 	reason: z.string().optional(),
 	langs: z.array(z.string()).optional(),
 	decidedBy: z.string(),
-	project: z.string().optional(),
-	projectRevision: z.number().optional(),
 	listing: z.string().optional(),
 	createdAt: z.string()
 });
@@ -62,9 +42,6 @@ type DecisionRecord = z.infer<typeof decisionRecord>;
 export type SubmitInput = {
 	actor: Viewer;
 	kind: RequestKind;
-	projectUri?: string;
-	profile?: ProjectProfile;
-	details?: ProjectDetails;
 	claim?: ClaimEvidence;
 	/** For a claim on a venue: its space. */
 	space?: string;
@@ -73,9 +50,6 @@ export type SubmitInput = {
 	/** For a list request: the requester's own profile, at the version they asked with. */
 	listing?: { subject: string; cid: string };
 	message?: string;
-	avatar?: { bytes: Uint8Array; mimeType: string };
-	/** New mix tracklists, aligned with `profile.mixes` (see `withTracklists`). */
-	tracklists?: ({ bytes: Uint8Array; mimeType: string } | undefined)[];
 };
 
 /**
@@ -89,8 +63,6 @@ export type UnclaimedClaims = {
 	byUri(uri: string): Promise<UnclaimedDjView | null>;
 };
 
-const MAX_PENDING_CREATES = 5;
-
 const OUTCOME_STATUS: Record<DecisionOutcome, RequestStatus> = {
 	approved: 'approved',
 	rejected: 'rejected',
@@ -98,9 +70,7 @@ const OUTCOME_STATUS: Record<DecisionOutcome, RequestStatus> = {
 };
 
 const KIND_LABEL: Record<RequestKind, string> = {
-	create: 'new project',
 	claim: 'claim',
-	update: 'change request',
 	list: 'listing request'
 };
 
@@ -111,7 +81,6 @@ export const isRequestKind = (value: JsonValue | undefined): value is RequestKin
 export class RequestService {
 	constructor(
 		private readonly core: Core,
-		private readonly projects: ProjectService,
 		private readonly profiles: ProfileService,
 		private readonly listings: DjListings,
 		private readonly venues: Pick<VenueService, 'bySpace'>,
@@ -128,85 +97,27 @@ export class RequestService {
 
 	async submit(input: SubmitInput): Promise<RequestView> {
 		const { actor, kind } = input;
-		const project = input.projectUri ? await this.projects.byUri(input.projectUri) : null;
 		const venue = input.space ? await this.venues.bySpace(input.space) : null;
 
 		if (input.space && !venue) throw new NotFoundError('That venue does not exist');
 
-		if (((kind === 'claim' && !venue && !input.performer) || kind === 'update') && !project)
-			throw new NotFoundError('That project does not exist');
-
 		if (kind === 'list') await this.checkListing(actor, input.listing);
-
-		if (kind === 'create') {
-			if (!input.profile) throw new UserError('Fill in the project profile');
-
-			const pending = await this.core.db
-				.selectFrom('request')
-				.select((eb) => eb.fn.countAll<number>().as('count'))
-				.where('requesterDid', '=', actor.did)
-				.where('kind', '=', 'create')
-				.where('status', '=', 'pending')
-				.executeTakeFirstOrThrow();
-
-			if (Number(pending.count) >= MAX_PENDING_CREATES) {
-				throw new UserError(`You already have ${MAX_PENDING_CREATES} new projects waiting for review`);
-			}
-		}
-
-		if (kind === 'claim') {
-			if (!input.claim?.evidence?.trim()) throw new UserError('Tell the moderators how to verify your claim');
-		}
 
 		let claimed: { name: string } | null = null;
 
-		if (kind === 'claim' && venue) await this.checkVenueClaim(actor, venue);
-		else if (kind === 'claim' && input.performer) claimed = await this.checkPerformerClaim(actor, input.performer);
-		else if (kind === 'claim') {
-			if (project!.managers.includes(actor.did)) throw new UserError('You already manage this project');
+		if (kind === 'claim') {
+			if (!input.claim?.evidence?.trim()) throw new UserError('Tell the moderators how to verify your claim');
 
-			if (project!.status === 'archived') throw new UserError('Archived projects cannot be claimed');
-
-			const duplicate = await this.core.db
-				.selectFrom('request')
-				.select('uri')
-				.where('requesterDid', '=', actor.did)
-				.where('projectUri', '=', project!.uri)
-				.where('kind', '=', 'claim')
-				.where('status', 'in', ['pending', 'changes_requested'])
-				.executeTakeFirst();
-
-			if (duplicate) throw new UserError('You already have a claim waiting for review on this project');
-		}
-
-		if (kind === 'update') {
-			if (!project!.managers.includes(actor.did))
-				throw new ForbiddenError('Only managers of this project can propose changes');
-
-			if (!input.profile && !input.details) throw new UserError('Nothing to change');
-
-			if (await this.openUpdate(project!.uri, actor.did))
-				throw new UserError('You already have changes waiting for review on this project');
+			if (venue) await this.checkVenueClaim(actor, venue);
+			else claimed = await this.checkPerformerClaim(actor, input.performer);
 		}
 
 		const client = await this.actorClient(actor);
-		const profile = input.profile ? await this.attachFiles(input.profile, input, client, project) : undefined;
-
 		const record: RequestRecord = { kind, createdAt: nowIso() };
-
-		if (project) {
-			record.project = project.uri;
-			record.baseRevision = project.revision;
-		}
 
 		if (venue) record.space = venue.space;
 
-		if (claimed) record.performer = input.performer;
-
-		if (profile) record.profile = profile;
-
-		// Empty details are kept: on an update they clear the published ones, as in revise.
-		if (input.details) record.details = input.details;
+		if (claimed && input.performer) record.performer = input.performer;
 
 		if (input.claim) record.claim = input.claim;
 
@@ -227,13 +138,7 @@ export class RequestService {
 		});
 
 		await this.index({ uri: ref.uri, cid: ref.cid, repoDid: writer.did, value: record });
-
-		const changes =
-			kind === 'update' && project
-				? diff({ profile: project.profile }, { profile: profile ?? project.profile })
-				: kind === 'create' && profile
-					? diff({}, { profile })
-					: [];
+		const name = venue?.name ?? claimed?.name;
 
 		await this.core.audit.record(
 			{
@@ -242,11 +147,9 @@ export class RequestService {
 				action: 'request.submit',
 				subject: ref.uri,
 				subjectKind: 'request',
-				summary: `Submitted a ${KIND_LABEL[kind]}${project ? ` for ${project.profile.name}` : venue ? ` for ${venue.name}` : claimed ? ` for ${claimed.name}` : profile ? ` for ${profile.name}` : ''}`,
-				changes,
+				summary: `Submitted a ${KIND_LABEL[kind]}${name ? ` for ${name}` : ''}`,
 				details: {
 					kind,
-					project: project?.uri,
 					space: venue?.space,
 					performer: record.performer,
 					listing: input.listing?.subject,
@@ -293,11 +196,12 @@ export class RequestService {
 
 	/**
 	 * Whether `actor` can claim the unclaimed DJ `performer` names, and the DJ's name. Claims on unclaimed DJs go through
-	 * their own service.
+	 * their own service; without it, none are taken.
 	 */
-	private async checkPerformerClaim(actor: Viewer, performer: string): Promise<{ name: string }> {
-		if (parsePerformerUri(this.core.rootDid, performer)?.kind !== 'unclaimed')
-			throw new NotFoundError('There is nothing to claim');
+	private async checkPerformerClaim(actor: Viewer, performer: string | undefined): Promise<{ name: string }> {
+		const ref = performer ? parsePerformerUri(this.core.rootDid, performer) : null;
+
+		if (!performer || ref?.kind !== 'unclaimed') throw new NotFoundError('There is nothing to claim');
 
 		return this.unclaimed.check(actor, performer);
 	}
@@ -315,94 +219,22 @@ export class RequestService {
 
 		if (await this.listings.get(actor.did)) throw new UserError("You're already listed in Find DJs");
 
-		const [open] = await this.list({ kind: 'list', requester: actor.did, status: 'open', limit: 1 });
+		const [open] = await this.list({
+			kind: 'list',
+			requester: actor.did,
+			subject: profile.uri,
+			status: 'open',
+			limit: 1
+		});
 
 		if (open) throw new UserError('You already asked to be listed. Staff will get to it soon');
 	}
 
 	/**
-	 * Uploads a new avatar and mix tracklists to the writer's repo and references them. A PDS only
-	 * accepts a record whose blobs it holds, so an avatar or tracklist kept from the published
-	 * project (root's) is copied to the writer's repo too, under the same CID.
+	 * Lets the requester revise a pending request or answer a "changes requested" decision: a claim's evidence and the
+	 * note. A listing request takes only a new note, since staff review the profile it names as it is.
 	 */
-	private async attachFiles(
-		profile: ProjectProfile,
-		files: Pick<SubmitInput, 'avatar' | 'tracklists'>,
-		client: RepoClient | null,
-		published: ProjectView | null
-	): Promise<ProjectProfile> {
-		const writer = client ?? (await this.core.root());
-		let next = await this.keepPublished(profile, published, writer);
-
-		if (!files.avatar && !files.tracklists?.some(Boolean)) return next;
-
-		if (files.avatar) next = { ...next, avatar: await writer.uploadBlob(files.avatar.bytes, files.avatar.mimeType) };
-
-		if (next.mixes && files.tracklists?.some(Boolean)) {
-			const mixes = [...next.mixes];
-
-			for (const [index, file] of files.tracklists.entries()) {
-				if (file && mixes[index])
-					mixes[index] = { ...mixes[index], tracklist: await writer.uploadBlob(file.bytes, file.mimeType) };
-			}
-
-			next = { ...next, mixes };
-		}
-
-		return next;
-	}
-
-	/** Copies the published blobs a proposed profile still references into the writer's repo. */
-	private async keepPublished(
-		profile: ProjectProfile,
-		published: ProjectView | null,
-		writer: RepoClient
-	): Promise<ProjectProfile> {
-		if (!published || writer.did === this.core.rootDid) return profile;
-
-		const kept = new Set(
-			[published.profile.avatar, ...(published.profile.mixes ?? []).map((mix) => mix.tracklist)]
-				.values()
-				.filter((blob) => blob !== undefined)
-				.map((blob) => blob.ref.$link)
-		);
-
-		const fetchBlob = this.core.fetchBlob;
-
-		const copy = async (blob: BlobRefJson): Promise<BlobRefJson> => {
-			if (!kept.has(blob.ref.$link)) return blob;
-
-			if (!fetchBlob) throw new Error('No blob fetcher configured to copy published files');
-			// Avatars and tracklists are both capped at 1 MB.
-			const { bytes } = await fetchBlob(this.core.rootDid, blob.ref.$link, MIX_REPORT_MAX_BYTES);
-
-			return writer.uploadBlob(bytes, blob.mimeType);
-		};
-
-		let next = profile;
-
-		if (profile.avatar) next = { ...next, avatar: await copy(profile.avatar) };
-
-		if (profile.mixes) {
-			const mixes = [];
-
-			for (const mix of profile.mixes)
-				mixes.push(mix.tracklist ? { ...mix, tracklist: await copy(mix.tracklist) } : mix);
-			next = { ...next, mixes };
-		}
-
-		return next;
-	}
-
-	/**
-	 * Lets the requester revise a pending request or answer a "changes requested" decision. A listing request takes only
-	 * a new note, since staff review the profile it names as it is.
-	 */
-	async revise(
-		actor: Viewer,
-		uri: string,
-		input: Omit<SubmitInput, 'actor' | 'kind' | 'projectUri'>
-	): Promise<RequestView> {
+	async revise(actor: Viewer, uri: string, input: Pick<SubmitInput, 'claim' | 'message'>): Promise<RequestView> {
 		const row = await this.row(uri);
 
 		if (row.requesterDid !== actor.did) throw new ForbiddenError('Only the requester can edit this request');
@@ -413,20 +245,12 @@ export class RequestService {
 
 		// A listing request only names the profile, which its owner edits in their dashboard instead. Sending it back
 		// to staff after that takes just a note.
-		const changesRecord = input.profile || input.details || input.claim || input.avatar || input.tracklists;
-
-		if (current.kind === 'list' && changesRecord)
+		if (current.kind === 'list' && input.claim)
 			throw new UserError('Edit your profile instead. Staff see it as it is when they review');
 		const client = row.repoDid === actor.did ? await this.core.userClient(actor.did) : null;
 
 		if (row.repoDid === actor.did && !client) throw new UserError('Sign in again to edit this request');
-		const published = row.projectUri ? await this.projects.byUri(row.projectUri) : null;
-		const profile = input.profile ? await this.attachFiles(input.profile, input, client, published) : current.profile;
 		const next: RequestRecord = { ...current, updatedAt: nowIso() };
-
-		if (profile) next.profile = profile;
-
-		if (input.details) next.details = input.details;
 
 		if (input.claim) next.claim = input.claim;
 
@@ -538,15 +362,11 @@ export class RequestService {
 		if (outcome !== 'approved' && !reason) throw new UserError('Give the requester a reason');
 
 		const record = storedRecord(row);
-		const existing = row.projectUri ? await this.projects.byUri(row.projectUri) : null;
-		let result: { uri: string; revision: number; name: string; changes: ReturnType<typeof diff> } | null = null;
 		let listing: { uri: string; name: string } | null = null;
-		let venue: VenueView | null = null;
+		const venue = record.kind === 'claim' && record.space ? await this.venues.bySpace(record.space) : null;
 		let claimed: { name: string } | null = null;
 
 		if (outcome === 'approved' && record.kind === 'claim' && record.space) {
-			venue = await this.venues.bySpace(record.space);
-
 			if (!venue) throw new UserError('The venue no longer exists');
 			const role = await this.venueRole(venue.space, row.requesterDid);
 
@@ -561,6 +381,9 @@ export class RequestService {
 					hidden: true,
 					claim: row.uri
 				});
+		} else if (outcome === 'approved' && record.kind === 'claim') {
+			if (!record.performer) throw new UserError('There is nothing to claim');
+			claimed = await this.unclaimed.approve(actor, record.performer, row.requesterDid, row.uri);
 		} else if (outcome === 'approved' && record.kind === 'list') {
 			const profile = await this.profiles.get(row.requesterDid, { reread: true });
 
@@ -569,49 +392,6 @@ export class RequestService {
 			if (!profile.record.performer) throw new UserError('Their profile no longer has the DJ section on');
 			const listed = await this.listings.list(actor, row.requesterDid, row.uri);
 			listing = { uri: listed.uri, name: profile.record.basics.name };
-		} else if (outcome === 'approved' && record.kind === 'claim' && record.performer) {
-			claimed = await this.unclaimed.approve(actor, record.performer, row.requesterDid, row.uri);
-		} else if (outcome === 'approved') {
-			const profile = record.profile ? await this.copyFiles(record.profile, row.repoDid, existing) : undefined;
-
-			if (record.kind === 'create') {
-				if (!profile) throw new UserError('This request has no profile to publish');
-
-				const { project, changes } = await this.projects.publish({
-					profile,
-					managers: [row.requesterDid],
-					status: 'active',
-					createdBy: row.requesterDid,
-					details: record.details ?? undefined,
-					lastRequest: row.uri,
-					langs: record.langs
-				});
-
-				result = { uri: project.uri, revision: project.revision, name: project.profile.name, changes };
-			} else {
-				if (!existing) throw new UserError('The project no longer exists');
-
-				if (record.kind === 'update' && !existing.managers.includes(row.requesterDid)) {
-					throw new UserError('The requester no longer manages this project');
-				}
-
-				const managers = record.kind === 'claim' ? [...existing.managers, row.requesterDid] : existing.managers;
-
-				if (managers.length > 10) throw new UserError('A project can have at most 10 managers');
-
-				const { project, changes } = await this.projects.publish({
-					existing,
-					profile: record.kind === 'update' && profile ? profile : existing.profile,
-					managers,
-					status: existing.status,
-					createdBy: existing.createdBy,
-					details: record.kind === 'update' ? record.details : undefined,
-					lastRequest: row.uri,
-					langs: record.langs
-				});
-
-				result = { uri: project.uri, revision: project.revision, name: project.profile.name, changes };
-			}
 		}
 
 		const root = await this.core.root();
@@ -628,11 +408,6 @@ export class RequestService {
 
 		if (reason) Object.assign(decision, { reason, langs: writerLangs() });
 
-		if (result) {
-			decision.project = result.uri;
-			decision.projectRevision = result.revision;
-		}
-
 		if (listing) decision.listing = listing.uri;
 
 		const validated = validateRecord(COLLECTION.decision, decision);
@@ -646,13 +421,7 @@ export class RequestService {
 		await this.applyDecision({ uri: ref.uri, value: validated });
 
 		const subjectName =
-			result?.name ??
-			listing?.name ??
-			venue?.name ??
-			claimed?.name ??
-			existing?.profile.name ??
-			record.profile?.name ??
-			(record.kind === 'list' ? 'their profile' : 'a project');
+			listing?.name ?? venue?.name ?? claimed?.name ?? (record.kind === 'list' ? 'their profile' : 'what they claimed');
 
 		const requester = await this.core.accounts.view(row.requesterDid);
 		const who = requester.handle ? `@${requester.handle}` : row.requesterDid;
@@ -674,142 +443,13 @@ export class RequestService {
 				kind: record.kind,
 				requester: row.requesterDid,
 				decision: ref.uri,
-				project: result?.uri,
-				revision: result?.revision,
 				listing: listing?.uri,
 				space: venue?.space,
 				performer: record.performer
 			}
 		});
 
-		if (result) {
-			await this.core.audit.record({
-				actor: actor.did,
-				actorRole: actorRole(actor),
-				action:
-					record.kind === 'create' ? 'project.create' : record.kind === 'claim' ? 'project.managers' : 'project.update',
-				subject: result.uri,
-				subjectKind: 'project',
-				summary:
-					record.kind === 'create'
-						? `Published ${result.name} (revision ${result.revision})`
-						: record.kind === 'claim'
-							? `Added ${who} as a manager of ${result.name}`
-							: `Updated ${result.name} to revision ${result.revision}`,
-				changes: result.changes,
-				details: { request: row.uri, revision: result.revision }
-			});
-		}
-
 		return (await this.get(row.uri))!;
-	}
-
-	/**
-	 * Moves the avatar and mix tracklists the requester uploaded to their own PDS into the root
-	 * account's repo, so the published record references blobs root hosts. Blobs the published
-	 * project already has (kept unchanged in an update) are root's already and stay as they are.
-	 */
-	private async copyFiles(
-		profile: ProjectProfile,
-		repoDid: string,
-		existing: ProjectView | null
-	): Promise<ProjectProfile> {
-		if (repoDid === this.core.rootDid) return profile;
-
-		const published = new Set(
-			[existing?.profile.avatar, ...(existing?.profile.mixes ?? []).map((m) => m.tracklist)]
-				.values()
-				.filter((blob) => blob !== undefined)
-				.map((blob) => blob.ref.$link)
-		);
-
-		let next =
-			profile.avatar && published.has(profile.avatar.ref.$link) ? profile : await this.copyAvatar(profile, repoDid);
-
-		if (next.mixes?.some((m) => m.tracklist)) {
-			const mixes = [];
-
-			for (const mix of next.mixes) mixes.push(await this.copyTracklist(mix, repoDid, published));
-			next = { ...next, mixes };
-		}
-
-		return next;
-	}
-
-	private async copyTracklist(mix: Mix, repoDid: string, published: Set<string>): Promise<Mix> {
-		const tracklist = mix.tracklist;
-
-		if (!tracklist || published.has(tracklist.ref.$link)) return mix;
-		const { tracklist: _dropped, ...without } = mix;
-
-		if (!this.core.fetchSpaceBlob) {
-			this.core.logger.warn('cannot copy a tracklist: no space blob fetcher configured');
-
-			return without;
-		}
-
-		try {
-			const { bytes } = await this.core.fetchSpaceBlob(this.core.spaces.moderation, repoDid, tracklist.ref.$link);
-			// Re-check what is about to be published; the requester's PDS could serve anything.
-			const parsed = parseMixReportText(bytes);
-
-			if (!parsed.ok) throw new Error(parsed.error);
-			const root = await this.core.root();
-			const blob = await root.uploadBlob(new TextEncoder().encode(JSON.stringify(parsed.report)), 'application/json');
-
-			return { ...mix, tracklist: blob };
-		} catch (error) {
-			this.core.logger.warn('could not copy a tracklist; publishing the mix without it', { err: error, repoDid });
-
-			return without;
-		}
-	}
-
-	/**
-	 * Moves an avatar the requester uploaded to their own PDS into the root
-	 * account's repo, so the published record references a blob root hosts.
-	 * Refuses a type /media won't serve: the site's form checks it, but any
-	 * client can write the request record.
-	 */
-	private async copyAvatar(profile: ProjectProfile, repoDid: string): Promise<ProjectProfile> {
-		const avatar = profile.avatar;
-
-		if (!avatar || repoDid === this.core.rootDid) return profile;
-
-		if (!this.core.fetchSpaceBlob) {
-			this.core.logger.warn('cannot copy avatar: no space blob fetcher configured');
-			const { avatar: _dropped, ...rest } = profile;
-
-			return rest;
-		}
-
-		try {
-			const { bytes, mimeType } = await this.core.fetchSpaceBlob(
-				this.core.spaces.moderation,
-				repoDid,
-				avatar.ref.$link
-			);
-
-			const type = mimeType || avatar.mimeType;
-
-			// MIME types match whatever their case, as /media compares them.
-			if (!AVATAR_TYPES.has(type.toLowerCase())) {
-				throw new UserError(
-					`Their avatar is ${type}, which the site can't show. Ask for changes so they can upload a PNG, JPEG, or WebP image`
-				);
-			}
-
-			const root = await this.core.root();
-			const blob = await root.uploadBlob(bytes, type);
-
-			return { ...profile, avatar: blob };
-		} catch (error) {
-			if (error instanceof UserError) throw error;
-			this.core.logger.warn('could not copy avatar; publishing without it', { err: error, repoDid });
-			const { avatar: _dropped, ...rest } = profile;
-
-			return rest;
-		}
 	}
 
 	/**
@@ -848,7 +488,6 @@ export class RequestService {
 			requesterDid: requester,
 			rkey: parts.rkey,
 			kind: input.value.kind,
-			projectUri: input.value.project ?? null,
 			subjectUri: input.value.listing?.subject ?? input.value.space ?? input.value.performer ?? null,
 			status,
 			record: JSON.stringify(input.value),
@@ -864,8 +503,7 @@ export class RequestService {
 				decisionUri: null,
 				decidedBy: null,
 				decidedAt: null,
-				decisionReason: null,
-				resultProjectUri: null
+				decisionReason: null
 			})
 			.onConflict((oc) => oc.column('uri').doUpdateSet(values))
 			.execute();
@@ -920,8 +558,7 @@ export class RequestService {
 				decisionUri: input.uri,
 				decidedBy: value.decidedBy,
 				decidedAt: value.createdAt,
-				decisionReason: value.reason ?? null,
-				resultProjectUri: value.project ?? null
+				decisionReason: value.reason ?? null
 			})
 			.where('uri', '=', value.request)
 			.execute();
@@ -943,86 +580,6 @@ export class RequestService {
 		return (await this.toViews([row]))[0];
 	}
 
-	/**
-	 * Someone's open change request for a project. Each starts from the published profile, so there's
-	 * at most one per manager: approving a second would undo the first.
-	 */
-	async openUpdate(projectUri: string, requesterDid: string): Promise<RequestView | null> {
-		const [open] = await this.list({ kind: 'update', projectUri, requester: requesterDid, status: 'open', limit: 1 });
-
-		return open ?? null;
-	}
-
-	/**
-	 * What a request changes in its project's profile and private details. A pending one is compared with the project as
-	 * it is now, and is stale once the project moved past the revision it started from. A published one (approved) shows
-	 * what its approval changed, as the project's audit entry recorded it then: compared with now it would match.
-	 */
-	async changes(
-		request: RequestView,
-		project: ProjectView | null
-	): Promise<{ profile: FieldChange[]; details: FieldChange[]; stale: boolean }> {
-		const { record } = request;
-
-		if (request.status === 'approved' && (record.kind === 'create' || record.kind === 'update')) {
-			const entry = await this.core.db
-				.selectFrom('auditEntry')
-				.select('changes')
-				.where('action', 'in', ['project.create', 'project.update'])
-				.where(sql<string>`json_extract(details, '$.request')`, 'in', writtenAs(request.uri))
-				.executeTakeFirst();
-
-			const changes = parseJson<FieldChange[]>(entry?.changes ?? null, []);
-
-			return {
-				profile: changes.filter((change) => change.field.startsWith('profile.')),
-				details: changes.filter((change) => change.field.startsWith('details.')),
-				stale: false
-			};
-		}
-
-		const current = record.kind === 'update' ? project : null;
-
-		const profile =
-			record.kind === 'create'
-				? diff({}, { profile: record.profile })
-				: current
-					? diff({ profile: current.profile }, { profile: record.profile ?? current.profile })
-					: [];
-
-		const details =
-			record.details && record.kind !== 'claim'
-				? diff((current && (await this.projects.details(current.uri))) ?? {}, record.details, 'details')
-				: [];
-
-		const stale =
-			request.status === 'pending' &&
-			!!current &&
-			record.baseRevision !== undefined &&
-			record.baseRevision !== current.revision;
-
-		return { profile, details, stale };
-	}
-
-	/**
-	 * Which of a project's managers asked for it themselves: their own request to create or claim it was approved.
-	 * Admins can name managers without asking them, and those aren't here.
-	 */
-	async joinedManagers(project: Pick<ProjectView, 'uri' | 'managers'>): Promise<Set<string>> {
-		if (project.managers.length === 0) return new Set();
-
-		const rows = await this.core.db
-			.selectFrom('request')
-			.select('requesterDid')
-			.where('requesterDid', 'in', project.managers)
-			.where('kind', 'in', ['create', 'claim'])
-			.where('status', '=', 'approved')
-			.where('resultProjectUri', '=', project.uri)
-			.execute();
-
-		return new Set(rows.map((row) => row.requesterDid));
-	}
-
 	async byRkey(rkey: string): Promise<RequestView | null> {
 		const row = await this.core.db.selectFrom('request').selectAll().where('rkey', '=', rkey).executeTakeFirst();
 
@@ -1034,7 +591,8 @@ export class RequestService {
 			status?: RequestStatus | 'open';
 			requester?: string;
 			kind?: RequestKind;
-			projectUri?: string;
+			/** What it's for: the profile a list request names, or the venue or DJ a claim is on. */
+			subject?: string;
 			limit?: number;
 		} = {}
 	): Promise<RequestView[]> {
@@ -1047,7 +605,7 @@ export class RequestService {
 
 		if (filter.kind) query = query.where('kind', '=', filter.kind);
 
-		if (filter.projectUri) query = query.where('projectUri', '=', filter.projectUri);
+		if (filter.subject) query = query.where('subjectUri', '=', filter.subject);
 		const order = filter.status === 'pending' ? 'asc' : 'desc';
 
 		const rows = await query
@@ -1093,13 +651,6 @@ export class RequestService {
 	private async toViews(rows: RequestRow[]): Promise<RequestView[]> {
 		const accounts = await this.core.accounts.views(rows.flatMap((row) => [row.requesterDid, row.decidedBy ?? '']));
 
-		// A request stays readable without the directory while it's down, by the name it was sent with.
-		const projects = await unlessOffline(this.core.logger, () =>
-			this.projects.byUris([
-				...new Set(rows.flatMap((row) => [row.projectUri, row.resultProjectUri]).filter((uri): uri is string => !!uri))
-			])
-		);
-
 		const claimed = new Set(rows.flatMap((row) => (row.kind === 'claim' && row.subjectUri ? [row.subjectUri] : [])));
 		const found = await Promise.all([...claimed].map((space) => this.venues.bySpace(space)));
 		const venues = new Map(found.flatMap((venue) => (venue ? [[venue.space, venue] as const] : [])));
@@ -1107,10 +658,8 @@ export class RequestService {
 		const djs = new Map(named.flatMap((dj) => (dj ? [[dj.uri, dj] as const] : [])));
 
 		return rows.map((row) => {
-			const project = row.projectUri ? projects?.get(row.projectUri) : undefined;
 			const venue = row.kind === 'claim' && row.subjectUri ? venues.get(row.subjectUri) : undefined;
 			const dj = row.kind === 'claim' && row.subjectUri ? djs.get(row.subjectUri) : undefined;
-			const result = row.resultProjectUri ? projects?.get(row.resultProjectUri) : undefined;
 			const record = storedRecord(row);
 
 			return {
@@ -1121,8 +670,6 @@ export class RequestService {
 				status: row.status,
 				requester: accounts.get(row.requesterDid),
 				repoDid: row.repoDid,
-				projectUri: row.projectUri,
-				project: project ? { slug: project.slug, name: project.profile.name } : null,
 				venue: venue ? { key: venue.skey, name: venue.name } : null,
 				performer: dj
 					? { name: dj.name, path: unclaimedDjPath(dj.rkey, dj.name), links: dj.links, claimedBy: dj.claimedBy }
@@ -1137,20 +684,14 @@ export class RequestService {
 							reason: row.decisionReason
 						}
 					: null,
-				resultProjectSlug: result?.slug ?? null,
 				deletedAt: row.deletedAt
 			};
 		});
 	}
 }
 
-/** The prose a request's requester wrote: its message, a claim's evidence, and the profile's and details' text. */
-const requestText = ({ message, claim, profile, details }: RequestRecord) => [
-	message,
-	claim?.evidence,
-	...sectionsText(profile, profile),
-	...detailsText(details)
-];
+/** The prose a request's requester wrote: its message and a claim's evidence. */
+const requestText = ({ message, claim }: RequestRecord) => [message, claim?.evidence];
 
 /**
  * The record a request row was indexed from. `index` stores it as JSON of an object, and forgetting a deleted one only

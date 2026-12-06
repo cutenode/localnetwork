@@ -2,80 +2,31 @@ import { page } from 'vitest/browser';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { draftKey, FormDraft, hasDraft } from '#lib/form-draft.page-only.svelte.ts';
+import { draftKey, FormDraft } from '#lib/form-draft.page-only.svelte.ts';
 import { clearSignedOutDrafts, SIGNED_OUT_COOKIE } from '#lib/signed-out-drafts.ts';
 import DraftNotice from './DraftNotice.svelte';
-import ProjectForm from './ProjectForm.svelte';
 
-const KEY = draftKey({ did: 'did:plc:neon' }, 'project:new')!;
-
-const values = {
-	name: 'Neon Tide',
-	links: [
-		{ kind: 'soundcloud', url: 'https://soundcloud.test/neon' },
-		{ kind: 'website', url: 'https://neon.test' }
-	]
-};
+const KEY = draftKey({ did: 'did:plc:neon' }, 'profile')!;
 
 const stored = () => JSON.parse(localStorage.getItem(KEY) ?? 'null');
+
+/** Whether a draft this browser can read is kept under `key`. */
+const isDrafted = (key: string) => {
+	try {
+		return JSON.parse(localStorage.getItem(key) ?? 'null') !== null;
+	} catch {
+		return false;
+	}
+};
 
 const notice = () => page.getByRole('status').filter({ hasText: 'unsent changes' });
 
 // The browser's storage outlives each test file, and other files leave their own drafts in it.
 beforeEach(() => localStorage.clear());
 
-describe('ProjectForm drafts', () => {
-	it('keeps unsent changes, rows removed included, and brings them back on the next visit', async () => {
-		const first = await render(ProjectForm, { values, draft: KEY, geocoder: false });
-
-		await page.getByLabelText('Tagline').fill('Rolling techno');
-		await page.getByRole('button', { name: 'Remove link' }).last().click();
-		await expect.poll(() => stored()?.values).toMatchObject({ tagline: 'Rolling techno', links: [values.links[0]] });
-		await first.unmount();
-
-		await render(ProjectForm, { values, draft: KEY, geocoder: false });
-		await expect.element(page.getByLabelText('Tagline')).toHaveValue('Rolling techno');
-		expect(document.querySelectorAll('input[name=linkUrl]')).toHaveLength(1);
-		await expect.element(notice().getByText(/Pick any files again/)).toBeInTheDocument();
-		await expect.element(notice().getByText(/changed since/)).not.toBeInTheDocument();
-	});
-
-	it('drops the draft on discard, and once the fields are back to what they were', async () => {
-		localStorage.setItem(
-			KEY,
-			JSON.stringify({
-				savedAt: new Date().toISOString(),
-				base: 'something older',
-				values: { ...values, tagline: 'Old idea' }
-			})
-		);
-		await render(ProjectForm, { values, draft: KEY, geocoder: false });
-		await expect.element(page.getByLabelText('Tagline')).toHaveValue('Old idea');
-		await expect.element(notice().getByText(/The saved version changed since/)).toBeInTheDocument();
-
-		await page.getByRole('button', { name: 'Discard' }).click();
-		await expect.element(page.getByLabelText('Tagline')).toHaveValue('');
-		await expect.element(notice()).not.toBeInTheDocument();
-		expect(hasDraft(KEY)).toBe(false);
-		expect(document.querySelectorAll('input[name=linkUrl]')).toHaveLength(2);
-
-		await page.getByLabelText('Tagline').fill('Second thoughts');
-		await expect.poll(() => hasDraft(KEY)).toBe(true);
-		await page.getByLabelText('Tagline').fill('');
-		await expect.poll(() => hasDraft(KEY)).toBe(false);
-	});
-
-	it('keeps nothing without a key', async () => {
-		await render(ProjectForm, { values, geocoder: false });
-		await page.getByLabelText('Tagline').fill('Rolling techno');
-		await expect.element(page.getByLabelText('Tagline')).toHaveValue('Rolling techno');
-		expect(Object.keys(localStorage).filter((key) => key.startsWith('ln:draft:'))).toEqual([]);
-	});
-});
-
 describe('draftKey', () => {
 	it('keeps no draft for someone signed out', () => {
-		expect(draftKey(null, 'project:new')).toBeUndefined();
+		expect(draftKey(null, 'profile')).toBeUndefined();
 	});
 });
 
@@ -107,7 +58,7 @@ describe('FormDraft', () => {
 		draft.attach(taglineForm(''));
 		await tick();
 
-		expect([draft.values, draft.revision, hasDraft(KEY)]).toEqual([null, 0, false]);
+		expect([draft.values, draft.revision, isDrafted(KEY)]).toEqual([null, 0, false]);
 	});
 
 	it('drops the draft once the form went through, and keeps what was sent as its own values', async () => {
@@ -116,13 +67,13 @@ describe('FormDraft', () => {
 		draft.attach(form);
 		await tick();
 		await edit(form, 'Rolling techno');
-		expect(hasDraft(KEY)).toBe(true);
+		expect(isDrafted(KEY)).toBe(true);
 
 		draft.sent(form);
-		expect(hasDraft(KEY)).toBe(false);
+		expect(isDrafted(KEY)).toBe(false);
 		await edit(form, 'Rolling techno');
 
-		expect(hasDraft(KEY)).toBe(false);
+		expect(isDrafted(KEY)).toBe(false);
 	});
 
 	it('neither saves nor restores once detached before the form drew', async () => {
@@ -180,7 +131,7 @@ describe('FormDraft', () => {
 });
 
 describe('clearSignedOutDrafts', () => {
-	const pat = draftKey({ did: 'did:plc:pat' }, 'project:new')!;
+	const pat = draftKey({ did: 'did:plc:pat' }, 'profile')!;
 
 	afterEach(() => {
 		localStorage.removeItem(pat);
@@ -194,7 +145,7 @@ describe('clearSignedOutDrafts', () => {
 
 		clearSignedOutDrafts();
 
-		expect([hasDraft(KEY), hasDraft(pat), document.cookie.includes(SIGNED_OUT_COOKIE)]).toEqual([false, true, false]);
+		expect([isDrafted(KEY), isDrafted(pat), document.cookie.includes(SIGNED_OUT_COOKIE)]).toEqual([false, true, false]);
 	});
 
 	it('keeps every draft when nobody signed out', () => {
@@ -202,7 +153,7 @@ describe('clearSignedOutDrafts', () => {
 
 		clearSignedOutDrafts();
 
-		expect(hasDraft(KEY)).toBe(true);
+		expect(isDrafted(KEY)).toBe(true);
 	});
 });
 

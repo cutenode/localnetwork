@@ -70,7 +70,6 @@ const data = (
 	waiting: 0,
 	needs: [],
 	access: Promise.resolve([]),
-	projects: Promise.resolve([]),
 	sections: Promise.resolve(null),
 	threads,
 	performerCount: new Set(threads.map(({ skey }) => skey)).size,

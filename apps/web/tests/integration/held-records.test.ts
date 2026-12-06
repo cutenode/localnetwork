@@ -38,6 +38,19 @@ describe('deleting what the root wrote on your behalf, on a real atproto spaces 
 		request: new Request(url, { method: 'POST', body: new URLSearchParams(form) })
 	});
 
+	/** `actor`'s claim, filed by the root for them, on a venue of theirs called `name`. */
+	const claimVenue = async (actor: Viewer, name: string, message?: string) => {
+		const venue = await net.app.venues.add(actor, { name, address: { country: 'DE' } });
+
+		return net.app.requests.submit({
+			actor,
+			kind: 'claim',
+			space: venue.space,
+			claim: { relationship: 'owner', evidence: 'Our site lists me' },
+			message
+		});
+	};
+
 	/** The record as the root's repo has it now, or null once it's gone. */
 	const inRootRepo = async (uri: string) => {
 		const { collection, rkey } = parseSpaceRecordUri(uri)!;
@@ -47,22 +60,13 @@ describe('deleting what the root wrote on your behalf, on a real atproto spaces 
 	};
 
 	it("lets someone delete the records the root wrote for them, and nobody else's", async () => {
-		const [lee, kai] = await Promise.all(['lee', 'kai'].map((name) => net.viewer(name)));
-		const profile = { kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } } as const;
+		const [, lee, kai] = await Promise.all(['ada', 'lee', 'kai'].map((name) => net.viewer(name)));
 
+		// Neon, a DJ staff list so they take inquiries.
 		const neon = await net.listedDj('neon', 'Neon Tide', 'ada');
 
-		const leeRequest = await net.app.requests.submit({
-			actor: lee,
-			kind: 'create',
-			profile: { ...profile, name: 'Proxy Party' }
-		});
-
-		const kaiRequest = await net.app.requests.submit({
-			actor: kai,
-			kind: 'create',
-			profile: { ...profile, name: 'Kai Sounds' }
-		});
+		const leeRequest = await claimVenue(lee, 'Proxy Party');
+		const kaiRequest = await claimVenue(kai, 'Kai Sounds');
 
 		const space = await net.app.bookings.start({
 			actor: lee,
@@ -76,9 +80,9 @@ describe('deleting what the root wrote on your behalf, on a real atproto spaces 
 
 		const listed: HeldRecordView[] = await (await load(event(lee))).records;
 		expect(listed.map((record) => record.title).toSorted()).toEqual([
+			'Claim: Proxy Party',
 			'Inquiry in Rooftop',
-			'Message in Rooftop',
-			'New project: Proxy Party'
+			'Message in Rooftop'
 		]);
 		const message = listed.find((record) => record.title === 'Message in Rooftop')!;
 		expect(await inRootRepo(message.uri)).toMatchObject({ value: { text: 'Any news?', onBehalfOf: lee.did } });
@@ -114,12 +118,7 @@ describe('deleting what the root wrote on your behalf, on a real atproto spaces 
 	it('keeps a decided request without what it said, and the thread status as both sides see it', async () => {
 		const [ada, lee] = await Promise.all(['ada', 'lee'].map((name) => net.viewer(name)));
 
-		const rejected = await net.app.requests.submit({
-			actor: lee,
-			kind: 'create',
-			profile: { name: 'Second Go', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },
-			message: 'Please'
-		});
+		const rejected = await claimVenue(lee, 'Second Go', 'Please');
 
 		await net.app.requests.decide({ actor: ada, uri: rejected.uri, outcome: 'rejected', reason: 'Not yet' });
 		await net.app.bookings.setStatus({ actor: lee, space: bookingSpace, status: 'cancelled', note: 'Found someone' });
@@ -133,7 +132,7 @@ describe('deleting what the root wrote on your behalf, on a real atproto spaces 
 		const kept = await net.app.requests.get(rejected.uri);
 		expect(kept).toMatchObject({ status: 'rejected', decision: { reason: 'Not yet' }, deletedAt: expect.any(String) });
 		expect(kept?.record).not.toHaveProperty('message');
-		expect(kept?.record).not.toHaveProperty('profile');
+		expect(kept?.record).not.toHaveProperty('claim');
 		const { thread, events } = await net.app.bookings.thread(await net.viewer('neon'), bookingSpace);
 		expect(thread.status).toBe('cancelled');
 		expect(events.map((shown) => shown.kind)).toEqual(['status']);

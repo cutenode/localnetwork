@@ -12,10 +12,6 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const shared = await loadProjectPage(locals, params.slug);
 	const { project } = shared;
 
-	const openRequests = viewer
-		? await app.requests.list({ projectUri: project.uri, requester: viewer.did, status: 'open' })
-		: [];
-
 	let saved: boolean | null = null;
 
 	if (viewer?.spacesCapable) {
@@ -37,10 +33,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 				? unlessOffline(locals.log, () => app.follows.state(project, viewer?.did))
 				: undefined,
 		saved,
-		pendingClaim: openRequests.find((request) => request.kind === 'claim') ?? null,
-		pendingUpdate: openRequests.find((request) => request.kind === 'update') ?? null,
 		meta: await listed(locals, performerMeta(app.config.publicUrl, project), {
-			records: () => projectRecords(app.requests, project, { alternate: djProfiles(shared.dj) }),
+			records: () => projectRecords(project, { alternate: djProfiles(shared.dj) }),
 			jsonLd: performerProfile(projectPage(project), project)
 		})
 	};

@@ -17,9 +17,7 @@
 
 	const kinds = [
 		{ value: '', label: 'Any kind' },
-		{ value: 'create', label: 'New' },
 		{ value: 'claim', label: 'Claims' },
-		{ value: 'update', label: 'Changes' },
 		{ value: 'list', label: 'Listings' }
 	] as const;
 </script>
@@ -27,7 +25,7 @@
 <svelte:head><title>Review requests · Staff</title></svelte:head>
 
 <div class="flex flex-col gap-6">
-	<SectionHeader level={1} title="Review requests" lede="New projects, claims, changes and listings. You can't review your own." />
+	<SectionHeader level={1} title="Review requests" lede="Claims and listings. You can't review your own." />
 	{#if data.decided}<FormMessage form={{ success: `${data.decided}. Nothing else is waiting for you to review.` }} />{/if}
 
 	<div class="flex flex-col gap-3">

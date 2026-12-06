@@ -10,7 +10,6 @@ import { DjListings } from '#lib/server/services/dj-listings.ts';
 import { FollowService } from '#lib/server/services/follows.ts';
 import { PerformerService } from '#lib/server/services/performer-registry.ts';
 import { ProfileService, profileUri } from '#lib/server/services/profiles.ts';
-import { ProjectService } from '#lib/server/services/projects.ts';
 import { ADMIN, DJ, NO_SPACES, PROMOTER } from '#lib/server/testing/press-kits.ts';
 import { projectServices } from '#lib/server/testing/projects.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
@@ -86,7 +85,12 @@ it('counts what waits on the viewer, and says what is with others', async () => 
 it("says which requests are with staff, and which nights are next from the account's planner", async () => {
 	const promoter = await f.t.viewer(PROMOTER);
 	await f.t.turnOn(PROMOTER, 'promoter');
-	await f.t.requests.submit({ actor: promoter, kind: 'create', profile: { ...f.project.profile, name: 'New Act' } });
+	await f.t.requests.submit({
+		actor: promoter,
+		kind: 'claim',
+		space: (await f.t.venues.add(await f.t.viewer(DJ), { name: 'Berghain', address: { country: 'DE' } })).space,
+		claim: { relationship: 'owner', evidence: 'Our site' }
+	});
 	await f.t.planner.saveShow(promoter, {
 		details: { title: 'Winter Social', date: '2099-12-12T22:00:00.000Z' },
 		lineup: []
@@ -133,7 +137,6 @@ it("asks nobody to set up a profile while the directory can't say what they have
 
 	const app = {
 		...f.t,
-		projects: new ProjectService(f.t.core, down),
 		profiles: new ProfileService(f.t.core, new IndexedRepo(down, silentLogger, 0), f.t.sets)
 	};
 

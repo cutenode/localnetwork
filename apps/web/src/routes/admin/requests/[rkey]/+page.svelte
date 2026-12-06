@@ -2,7 +2,6 @@
 	import { enhance } from '$app/forms';
 	import { onMount } from 'svelte';
 	import { ArrowLeft, TriangleAlert } from '@lucide/svelte';
-	import DiffTable from '#lib/components/DiffTable.svelte';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import Handle from '#lib/components/Handle.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
@@ -20,7 +19,7 @@
 
 	const own = $derived(request.requester.did === data.viewer?.did);
 
-	// No outcome to start with, so handing a project over always takes a deliberate pick. Deciding moves on to the next
+	// No outcome to start with, so handing something over always takes a deliberate pick. Deciding moves on to the next
 	// request on this same page, so the form is cleared then too.
 	let outcome = $state<'approved' | 'rejected' | 'changesRequested'>();
 
@@ -35,13 +34,7 @@
 		{
 			value: 'approved',
 			label:
-				request.kind === 'claim'
-					? request.record.performer
-						? 'Approve the claim'
-						: `Approve and add as ${request.record.space ? 'owner' : 'manager'}`
-					: request.kind === 'list'
-						? 'Approve and list'
-						: 'Approve and publish'
+				request.kind === 'list' ? 'Approve and list' : request.record.space ? 'Approve and add as owner' : 'Approve the claim'
 		},
 		{ value: 'changesRequested', label: 'Ask for changes' },
 		{ value: 'rejected', label: 'Reject' }
@@ -69,23 +62,11 @@
 
 	<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
 		<div class="flex min-w-0 flex-col gap-6">
-			{#if data.stale}
-				<div class="notice flex items-start gap-2">
-					<TriangleAlert class="mt-0.5 size-4 shrink-0 text-warning" />
-					<p>The project changed since this request was made (revision <span class="font-mono">{request.record.baseRevision}</span> → <span class="font-mono">{data.project?.revision}</span>). Approving replaces the profile with this proposal.</p>
-				</div>
-			{/if}
-			{#if data.avatar && !data.avatar.shown && request.status === 'pending'}
-				<div class="notice flex items-start gap-2">
-					<TriangleAlert class="mt-0.5 size-4 shrink-0 text-warning" />
-					<p>Their avatar is {data.avatar.type}, which the site can't show, so approving won't work. Ask for changes so they can upload a PNG, JPEG, or WebP image.</p>
-				</div>
-			{/if}
 			{#if data.listing}
 				{#if data.listing.changed}
 					<div class="notice flex items-start gap-2">
 						<TriangleAlert class="mt-0.5 size-4 shrink-0 text-warning" />
-						<p>Their profile changed since they asked. You're looking at it as it is now, which is what listing them shows.</p>
+						<p>Their profile changed since they asked. You're looking at it as it is now, which is what listing shows.</p>
 					</div>
 				{/if}
 				<Card as="section" class="flex flex-col gap-3 text-small">
@@ -110,7 +91,7 @@
 					<p><span class="text-muted">Says they are:</span> <strong class="font-semibold">{labelFor(claimTerms(request.record).relationships, request.record.claim?.relationship)}</strong></p>
 					<p class="whitespace-pre-line text-fg-soft">{request.record.claim?.evidence}</p>
 					{#if request.record.claim?.links?.length}
-						<ul class="list-inside list-disc text-fg-subtle">{#each request.record.claim.links as link, index (index)}<li><a class="link break-all" href={webHref(link)} rel="noopener noreferrer nofollow" target="_blank">{link}</a></li>{/each}</ul>
+						<ul class="flex list-inside list-disc flex-col gap-1.5 text-fg-subtle">{#each request.record.claim.links as link, index (index)}<li><a class="link break-all" href={webHref(link)} rel="noopener noreferrer nofollow" target="_blank">{link}</a></li>{/each}</ul>
 					{/if}
 					{#if request.venue}
 						<p class="text-muted">
@@ -127,34 +108,7 @@
 						{/if}
 						{#if request.performer.claimedBy && request.status === 'pending'}<p class="m-0 text-warning">Someone else claimed this DJ already.</p>{/if}
 					{/if}
-					{#if data.project}
-						<p class="text-muted">
-							Current managers:
-							{#each data.managers as manager, index (manager.did)}{#if index}{', '}{/if}<Handle account={manager} />{:else}none{/each}.
-							<a class="link" href="/projects/{data.project.slug}" target="_blank">Open project</a>
-						</p>
-					{/if}
 				</Card>
-			{:else}
-				<Card as="section">
-					<div class="mb-3 flex items-center justify-between gap-4">
-						<h2 class="section-title">{request.kind === 'create' ? 'Proposed profile' : request.status === 'approved' ? 'Published changes' : 'Proposed changes'}</h2>
-						{#if data.avatar?.shown}<img src="/dashboard/account/requests/{request.rkey}/avatar" alt="Proposed" class="size-16 rounded-lg border border-line object-cover" />{/if}
-					</div>
-					<DiffTable changes={data.changes} />
-					{#if data.tracklists.length}
-						<p class="mt-4 text-small">
-							<span class="text-muted">Tracklists:</span>
-							{#each data.tracklists as t, k (t.n)}{#if k}{', '}{/if}<a class="link" href="/admin/requests/{request.rkey}/mixes/{t.n}">{t.title}</a>{/each}
-						</p>
-					{/if}
-				</Card>
-				{#if data.detailChanges.length}
-					<Card as="section">
-						<h2 class="section-title mb-3">Private details</h2>
-						<DiffTable changes={data.detailChanges} />
-					</Card>
-				{/if}
 			{/if}
 			{#if request.record.message}
 				<Card as="section" class="text-small"><h2 class="section-title mb-2">Note from requester</h2><p class="whitespace-pre-line text-fg-soft">{request.record.message}</p></Card>

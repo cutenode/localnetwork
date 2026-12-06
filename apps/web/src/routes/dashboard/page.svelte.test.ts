@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { NeedsRow, NightRow } from '#lib/home.ts';
 import type { OnboardingData } from '#lib/onboarding/checklist.ts';
-import type { ProjectView, Viewer } from '#lib/types.ts';
+import type { Viewer } from '#lib/types.ts';
 import Page from './+page.svelte';
 import type { PageProps } from './$types';
 
@@ -38,15 +38,11 @@ const night = (title: string, overrides: Partial<NightRow> = {}): NightRow => ({
 const nights = (rows: NightRow[], overrides = {}) =>
 	Promise.resolve({ nights: rows, more: 0, failed: false, ...overrides });
 
-// SAFETY: the page reads only an act's slug and name.
-const act = { slug: 'neon-tide', profile: { name: 'Saffron Social' } } as ProjectView;
-
 const base: PageProps['data'] = {
 	viewer: viewer(),
 	pendingRequests: 0,
 	unread: 0,
 	sections: Promise.resolve(null),
-	projects: Promise.resolve([act]),
 	waiting: 0,
 	needs: [],
 	access: Promise.resolve([]),
@@ -201,7 +197,6 @@ it('leads a first visit with the checklist, making the profile right there', asy
 	await open({
 		firstRun: { name: 'Pat', hasAvatar: false },
 		summary: { others: null, hasBookings: false },
-		projects: Promise.resolve([]),
 		onboarding: Promise.resolve(fresh)
 	});
 
@@ -277,24 +272,12 @@ it('drops the checklist once every step is done', async () => {
 	await expect.element(page.getByRole('region', { name: 'Your checklist' })).not.toBeInTheDocument();
 });
 
-it('suggests freshening up an act when all is quiet', async () => {
-	const neon = { ...act, profile: { ...act.profile, name: 'Neon Tide' } };
-
-	await open({ summary: { others: null, hasBookings: false }, projects: Promise.resolve([neon]) });
-
-	await expect
-		.element(page.getByRole('link', { name: 'Neon Tide' }))
-		.toHaveAttribute('href', '/dashboard/projects/neon-tide');
-});
-
 it('gives someone with nothing yet a next step', async () => {
-	await open({ summary: { others: null, hasBookings: false }, projects: Promise.resolve([]) });
+	await open({ summary: { others: null, hasBookings: false } });
 
 	await expect.element(page.getByText('Nothing here yet')).toBeInTheDocument();
 	await expect.element(page.getByRole('link', { name: 'Find DJs' })).toHaveAttribute('href', '/djs');
-	await expect
-		.element(page.getByRole('link', { name: 'List a project' }))
-		.toHaveAttribute('href', '/dashboard/projects/new');
+	await expect.element(page.getByRole('link', { name: 'Your profile' })).toHaveAttribute('href', '/dashboard/profile');
 });
 
 it("says when the account's server can't keep private data", async () => {

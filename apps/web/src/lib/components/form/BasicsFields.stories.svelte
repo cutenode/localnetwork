@@ -29,21 +29,10 @@
 
 <Story name="New profile" args={{ pronouns: '' }} />
 
-<Story name="A project's, pronouns to edit" args={{ values }} />
+<Story name="A page's, pronouns to edit" args={{ values }} />
 
 <Story name="A person's, pronouns from Bluesky" args={{ values, avatarUrl, pronouns: 'she/her' }} />
 
 <Story name="A person's, no pronouns" args={{ values: { name: 'Neon Tide' }, pronouns: '' }} />
-
-<Story name="With a kind beside the name" asChild>
-	<BasicsFields {values} geocoder={false} nameLabel="Project name" description="How promoters will see the project in search results." placeRequired>
-		{#snippet nameAside()}
-			<div>
-				<label class="label" for="kind">Kind</label>
-				<select id="kind" class="input" name="kind"><option value="solo">Solo</option><option value="duo">Duo</option><option value="collective">Collective</option></select>
-			</div>
-		{/snippet}
-	</BasicsFields>
-</Story>
 
 <Story name="Phone, a person's" args={{ values, avatarUrl, pronouns: 'she/her' }} globals={phone} />

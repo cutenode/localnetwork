@@ -1,7 +1,4 @@
-import type { CLAIM_RELATIONSHIPS } from '../src/lib/taxonomy/options.ts';
 import type { ProfileRecord, ProjectProfile } from '../src/lib/types.ts';
-
-type ClaimRelationship = (typeof CLAIM_RELATIONSHIPS)[number]['value'];
 
 const at = (lat: number, lng: number) => ({ latE6: Math.round(lat * 1e6), lngE6: Math.round(lng * 1e6) });
 
@@ -590,25 +587,25 @@ export const DEMO_MANAGERS = [
 ];
 
 /**
- * Approved claims on the demo projects (by index in DEMO_PROJECTS): who claimed each one and how they said they're
- * connected. The seed makes every claimant a manager, and the first one the project's creator.
+ * Who manages each demo project (by index in DEMO_PROJECTS), in the order they joined. The seed makes the first one
+ * the project's creator.
  */
-export const DEMO_CLAIMS: { handle: string; project: number; relationship: ClaimRelationship }[] = [
-	{ handle: 'neon.test', project: 0, relationship: 'self' },
-	{ handle: 'neon.test', project: 1, relationship: 'member' },
-	{ handle: 'tunde.test', project: 2, relationship: 'member' },
-	{ handle: 'pirate.test', project: 3, relationship: 'self' },
-	{ handle: 'velvet.test', project: 4, relationship: 'self' },
-	{ handle: 'imani.test', project: 5, relationship: 'member' },
-	{ handle: 'footwork.test', project: 6, relationship: 'self' },
-	{ handle: 'rowan.test', project: 7, relationship: 'member' },
-	{ handle: 'harbour.test', project: 8, relationship: 'self' },
-	{ handle: 'marisol.test', project: 9, relationship: 'manager' },
-	{ handle: 'glasshouse.test', project: 10, relationship: 'self' },
-	{ handle: 'halflight.test', project: 11, relationship: 'self' }
+export const DEMO_CLAIMS: { handle: string; project: number }[] = [
+	{ handle: 'neon.test', project: 0 },
+	{ handle: 'neon.test', project: 1 },
+	{ handle: 'tunde.test', project: 2 },
+	{ handle: 'pirate.test', project: 3 },
+	{ handle: 'velvet.test', project: 4 },
+	{ handle: 'imani.test', project: 5 },
+	{ handle: 'footwork.test', project: 6 },
+	{ handle: 'rowan.test', project: 7 },
+	{ handle: 'harbour.test', project: 8 },
+	{ handle: 'marisol.test', project: 9 },
+	{ handle: 'glasshouse.test', project: 10 },
+	{ handle: 'halflight.test', project: 11 }
 ];
 
-/** The handles of a demo project's managers, in the order they claimed it. */
+/** The handles of a demo project's managers, in the order they joined. */
 export const managersOf = (project: number) =>
 	DEMO_CLAIMS.flatMap((claim) => (claim.project === project ? [claim.handle] : []));
 
