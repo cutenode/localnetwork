@@ -442,7 +442,9 @@ describe('Local Network on a real atproto spaces network', () => {
 		await net.app.requests.decide({ actor: await net.viewer('ada'), uri: request.uri, outcome: 'approved' });
 		const tracklist = (await net.app.projects.bySlug('tape-deck'))?.profile.mixes?.[0]?.tracklist;
 		expect(tracklist).toBeDefined();
-		expect((await net.app.tracklists.published(tracklist!)).plays).toHaveLength(sampleReport.plays.length);
+		expect((await net.app.tracklists.published(tracklist!, net.app.core.rootDid)).plays).toHaveLength(
+			sampleReport.plays.length
+		);
 	});
 
 	it("links a DJ's published set to a mix, through HappyView, the form, and a moderator's approval", async () => {

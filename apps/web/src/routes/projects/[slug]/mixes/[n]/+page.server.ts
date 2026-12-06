@@ -26,7 +26,7 @@ export const load: PageServerLoad = async (event) => {
 	if (!mix?.tracklist) error(404, 'This mix has no tracklist');
 
 	try {
-		const report = await app.tracklists.published(mix.tracklist);
+		const report = await app.tracklists.published(mix.tracklist, app.core.rootDid);
 
 		// The layout's data is in the page, and a signed-in visitor's viewer and flags are theirs alone. Its managers and
 		// staff, who can change the project, get it uncached.

@@ -6,6 +6,7 @@ import type { ProjectView } from '#lib/types.ts';
 import type { Core } from '../core';
 import { AVATAR_MAX_BYTES, AVATAR_TYPES } from '../images';
 import type { Logger } from '../logger';
+import type { ShownPerformer } from '../shown-performer';
 
 /**
  * The most pixels a stored picture may have to be drawn on a card: more than any phone or most cameras take (a 7,700 ×
@@ -52,28 +53,44 @@ export async function cardImage(
 export const dataUrlBytes = (url: string): Uint8Array => Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
 
 /**
- * A project's avatar, `size` pixels square, or null without one. A fetch that fails throws, so the request fails and
+ * A performer's picture, `size` pixels square, or null without one. A fetch that fails throws, so the request fails and
  * is tried again rather than a card without it being cached for good.
  */
-export async function projectAvatar(
+export async function performerAvatar(
 	core: Core,
-	project: ProjectView,
+	performer: Pick<ShownPerformer, 'repo' | 'basics'>,
 	size: number,
 	log: Logger
 ): Promise<string | null> {
-	const cid = project.profile.avatar?.ref.$link;
+	const cid = performer.basics.avatar?.ref.$link;
 
 	if (!cid || !core.fetchBlob) return null;
-	const blob = await core.fetchBlob(core.rootDid, cid, AVATAR_MAX_BYTES);
+	const blob = await core.fetchBlob(performer.repo, cid, AVATAR_MAX_BYTES);
 
 	return cardImage(blob.bytes, { width: size, height: size, accept: AVATAR_TYPES }, log);
 }
 
-/** What a performer's card shows of `project`, with `avatar` as its picture. */
-export const performerCard = ({ profile }: ProjectView, avatar: string | null): PerformerCardProps => ({
+/** A project's avatar, which the root's repo holds, as performerAvatar draws it. */
+export const projectAvatar = (core: Core, project: ProjectView, size: number, log: Logger) =>
+	performerAvatar(core, { repo: core.rootDid, basics: project.profile }, size, log);
+
+/** What a project's card shows of it, with `avatar` as its picture. */
+export const projectCard = ({ profile }: ProjectView, avatar: string | null): PerformerCardProps => ({
 	name: profile.name,
 	kind: kindLabel(profile.kind),
 	city: profile.location.city,
 	genres: profile.genres.slice(0, 4),
+	avatar
+});
+
+/** What a performer's card shows of them, with `avatar` as its picture. */
+export const performerCard = (
+	{ name, kind, basics, performer }: ShownPerformer,
+	avatar: string | null
+): PerformerCardProps => ({
+	name,
+	kind,
+	city: basics.location?.city ?? '',
+	genres: (performer.genres ?? []).slice(0, 4),
 	avatar
 });
