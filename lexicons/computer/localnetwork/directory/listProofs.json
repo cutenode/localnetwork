@@ -1,0 +1,31 @@
+{
+	"lexicon": 1,
+	"id": "computer.localnetwork.directory.listProofs",
+	"defs": {
+		"main": {
+			"type": "query",
+			"description": "List the Keytrace proofs in one account's repo as they are now: its own PDS answers, never the directory's index, and the query fails when it doesn't. Its first 100, last record key first.",
+			"parameters": {
+				"type": "params",
+				"required": ["actor"],
+				"properties": {
+					"actor": { "type": "string", "format": "did" }
+				}
+			},
+			"output": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"required": ["records"],
+					"properties": {
+						"records": {
+							"type": "array",
+							"maxLength": 100,
+							"items": { "type": "ref", "ref": "computer.localnetwork.directory.defs#recordView" }
+						}
+					}
+				}
+			}
+		}
+	}
+}
