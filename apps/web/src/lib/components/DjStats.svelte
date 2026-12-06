@@ -46,18 +46,16 @@
 		{/if}
 	</dl>
 
-	{#if energy.length}
-		<div class="grid gap-6 sm:grid-cols-2">
-			<section aria-label="Energy" class="flex flex-col gap-3">
-				<h3 class="section-title">Energy</h3>
-				<div aria-hidden="true" class="flex h-2 gap-0.5 overflow-hidden rounded-full">{#each energy as part (part.label)}<span class={part.tone} style:flex-grow={part.share}></span>{/each}</div>
-				<p class="flex flex-wrap gap-x-4 text-label text-muted">{#each energy as part (part.label)}<span>{part.label} {percentOf(part.share)}</span>{/each}</p>
-			</section>
-		</div>
-	{/if}
-
-	{#if lists.length}
-		<div class="grid gap-6 sm:grid-cols-3">
+	<!-- One column per section on file, so a missing one leaves no gap. -->
+	{#if energy.length || lists.length}
+		<div class="grid gap-6 sm:auto-cols-fr sm:grid-flow-col">
+			{#if energy.length}
+				<section aria-label="Energy" class="flex flex-col gap-3">
+					<h3 class="section-title">Energy</h3>
+					<div aria-hidden="true" class="flex h-2 gap-0.5 overflow-hidden rounded-full">{#each energy as part (part.label)}<span class={part.tone} style:flex-grow={part.share}></span>{/each}</div>
+					<p class="flex flex-wrap gap-x-4 text-label text-muted">{#each energy as part (part.label)}<span>{part.label} {percentOf(part.share)}</span>{/each}</p>
+				</section>
+			{/if}
 			{#each lists as list (list.title)}
 				<section aria-label="{list.title} in their library" class="flex flex-col gap-2.5">
 					<h3 class="section-title">{list.title}</h3>
