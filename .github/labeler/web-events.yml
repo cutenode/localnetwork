@@ -51,6 +51,7 @@
           - "apps/web/src/routes/api/venues/**"
           - "apps/web/src/routes/dj/**"
           - "apps/web/src/routes/api/unclaimed-djs/**"
+          - "apps/web/src/routes/dashboard/claim/dj/**"
           - "apps/web/src/lib/unclaimed-djs.*"
           - "apps/web/src/lib/server/services/unclaimed-djs.*"
           - "apps/web/src/lib/server/keytrace/**"

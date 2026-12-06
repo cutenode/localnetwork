@@ -109,7 +109,7 @@ How an admin verifies a manager's account from the root. Apps that trust the roo
 
 ```mermaid
 flowchart TD
-  Claim["An approved claim from the act's<br/>own account or a member"] -- "link" --> Verify["/admin/verifications"]
+  Claim["An approved claim from the act's<br/>own account or a member, or on an<br/>unclaimed DJ that says it's them"] -- "link" --> Verify["/admin/verifications"]
   Manager["A manager on /admin/projects/[slug]"] -- "link" --> Verify
   Verify --> Admin["requireAdmin: 403 for anyone else"]
   Admin --> Who["Manages a performer,<br/>or is verified already?"]

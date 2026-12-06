@@ -113,8 +113,8 @@ const likeLiteral = (text: string) => text.replace(/[\\%_]/g, (char) => `\\${cha
  * DJs a lineup names before they have a profile (performers decisions 8 to 10). Each is one public record in the
  * root's repo, so every lineup that names the same person points at one record and nobody types their links twice: the
  * lineup picker finds them by name or by any of their links, and adding someone whose link is already known gives back
- * the DJ that has it. Once the DJ proves who they are, by a Keytrace proof of one of the links, the record names their
- * account and every lineup naming it credits their profile.
+ * the DJ that has it. Once the DJ proves who they are, by a Keytrace proof of one of the links or through a claim staff
+ * approve, the record names their account and every lineup naming it credits their profile.
  *
  * The site keeps its own index of the records (`unclaimed_dj`) for the picker's searches, written with each write and
  * checked against the root's repo at startup and every hour; HappyView keeps the root's records for the directory.
@@ -242,6 +242,43 @@ export class UnclaimedDjs {
 	}
 
 	/**
+	 * Whether `actor` can claim to be the DJ `uri` names (UnclaimedClaims): nobody has yet, and they have no claim on
+	 * them open. Gives the DJ's name.
+	 */
+	async check(actor: Viewer, uri: string): Promise<{ name: string }> {
+		const dj = await this.byUri(uri);
+
+		if (!dj) throw new NotFoundError('That DJ does not exist');
+
+		if (dj.claimedBy) throw new UserError('Someone already claimed this DJ');
+
+		const open = await this.core.db
+			.selectFrom('request')
+			.select('uri')
+			.where('requesterDid', '=', actor.did)
+			.where('subjectUri', '=', dj.uri)
+			.where('kind', '=', 'claim')
+			.where('status', 'in', ['pending', 'changes_requested'])
+			.executeTakeFirst();
+
+		if (open) throw new UserError('You already have a claim waiting for review on this DJ');
+
+		return { name: dj.name };
+	}
+
+	/** Gives the DJ `uri` names to `requester`, whose claim `request` staff (`actor`) approved (UnclaimedClaims). */
+	async approve(actor: Viewer, uri: string, requester: string, request: string): Promise<{ name: string }> {
+		const named = await this.byUri(uri);
+
+		if (!named) throw new UserError('That DJ is gone');
+		this.core.logger.info('staff approved a claim on an unclaimed DJ', { uri, request, by: actor.did });
+		// Their profile takes over every lineup naming the DJ.
+		const dj = await this.markClaimed(named.rkey, requester);
+
+		return { name: dj.name };
+	}
+
+	/**
 	 * Who a lineup credits for `ref`: once an unclaimed DJ is claimed, the profile of the account that claimed it, so its
 	 * credits move to them without rewriting anyone's lineup. Any other performer is credited as it is.
 	 */
@@ -253,8 +290,8 @@ export class UnclaimedDjs {
 	}
 
 	/**
-	 * Gives the DJ to `did`, whose profile takes over every lineup naming them. Callers check the proof: a Keytrace proof
-	 * of one of the links. Has HappyView re-read the record so the directory credits them too.
+	 * Gives the DJ to `did`, whose profile takes over every lineup naming them. Callers check the proof: a staff-approved
+	 * claim, or a Keytrace proof of one of the links. Has HappyView re-read the record so the directory credits them too.
 	 */
 	async markClaimed(rkey: string, did: string): Promise<UnclaimedDjView> {
 		return this.sharedSpaces.locked('unclaimed-djs', async () => {
