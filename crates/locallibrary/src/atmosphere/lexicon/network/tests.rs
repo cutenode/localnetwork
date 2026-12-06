@@ -187,3 +187,41 @@ fn documents_are_kept_in_this_computers_cache_folder() {
     assert!(dir.ends_with("locallibrary/lexicons") || dir.ends_with("cache/lexicons"), "{}", dir.display());
     assert!(fetched_into);
 }
+
+/// Each installed copy is the document lexicons/network.json pins, by the CID worked out here.
+#[test]
+fn the_installed_documents_are_the_pinned_ones() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lexicons/network");
+    let _cache = Cache::at(&dir, false);
+    for nsid in NETWORK {
+        assert_eq!(unpinned(nsid, &document(nsid).unwrap()), None, "{nsid}");
+    }
+}
+
+/// A document its authority changed since it was pinned is still used, and said: each record
+/// checked against it is planned with a note naming it.
+#[test]
+fn a_document_changed_since_its_pin_is_used_and_said() {
+    let installed = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lexicons/network");
+    let docs: Vec<Value> = {
+        let _cache = Cache::at(&installed, false);
+        NETWORK.iter().map(|nsid| document(nsid).unwrap()).collect()
+    };
+    let kept = tempfile::tempdir().unwrap();
+    for mut doc in docs {
+        let nsid = doc["id"].as_str().unwrap().to_string();
+        if nsid == ADDRESS {
+            doc["description"] = "Changed upstream.".into();
+        }
+        let at = kept_at(kept.path(), &nsid);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        fsutil::write_json_atomic(&at, &doc).unwrap();
+    }
+    let _cache = Cache::at(kept.path(), false);
+    let said = unpinned(ADDRESS, &document(ADDRESS).unwrap()).unwrap();
+    assert!(said.contains("the Lexicon for community.lexicon.location.address isn't the one"), "{said}");
+    assert!(said.contains("pins bafyrei"), "{said}");
+    assert_eq!(unpinned(STRONG_REF, &document(STRONG_REF).unwrap()), None);
+    assert_eq!(super::super::unpinned(super::super::SET).unwrap(), vec![said]);
+    assert!(super::super::unpinned(super::super::SETTINGS).unwrap().is_empty());
+}
