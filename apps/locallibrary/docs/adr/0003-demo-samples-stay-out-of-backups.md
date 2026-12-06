@@ -1,11 +1,14 @@
-# Demo samples stay out of backups, so undoing a clean can't restore them
+# Demo samples stay out of backups once you agree, so undoing a clean can't restore them
 
 Every change to a drive in place is backed up with every file it deletes, which is what makes
 `undo` whole. `clean` is the exception. rekordbox puts its demo samples back with every export and
 `refresh` removes them after each one, so backing them up kept another copy of the same audio on
-the drive each time, and a drive too full for that copy couldn't be cleaned at all. A clean's
-backup holds only the databases, and undoing it brings the tracks and their playlist entries back
-without their files. The next export brings the files back, or another `clean` removes the tracks.
+the drive each time, and a drive too full for that copy couldn't be cleaned at all. Once the person
+agrees to `library:delete-without-undo-copy`, a clean's backup holds only the databases, and
+undoing it brings the tracks and their playlist entries back without their files. The next export
+brings the files back, or another `clean` removes the tracks. Until they agree, a clean is a plain
+delete whose undo copy keeps the files, and its plan says how to agree: nothing goes beyond undo
+without their say (ADR 0011), so the pile-up is theirs to stop.
 
 `delete_unbacked` is its own edit, so the journal carries it and `edits replay` behaves as `clean`
 does. A plugin asks for it with `library:delete-without-undo-copy`, which the person agrees to on
@@ -30,3 +33,6 @@ A journal holding the edit is version 5, so builds from before it refuse that dr
   third parties speak RPC.
 - Removing the tracks from the database again after undoing: undo would no longer put back exactly
   what the backup holds.
+- demos agreeing to it for you, so a clean never keeps the files: a plugin locallibrary ships
+  would skip the agreement any other plugin needs (ADR 0011), and the plan's warning already
+  names the one command that stops the pile-up.

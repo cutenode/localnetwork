@@ -228,11 +228,33 @@ fn unpublishing_signs_in_again_to_take_it_down() {
             true => assert!(done.is_ok() && pds.record(session::DID, PICKS, "self").is_none(), "{done:?}"),
             false => {
                 let err = done.unwrap_err().to_string();
-                assert!(err.ends_with("didn't allow taking it down (it wasn't granted when you signed in)"), "{err}");
+                assert!(err.ends_with("didn't allow taking it down (it wasn't allowed when you signed in)"), "{err}");
                 assert!(pds.record(session::DID, PICKS, "self").is_some());
             }
         }
     }
+}
+
+/// Uploading a set's recording from a session that may not upload signs in again first, and stops
+/// saying so when that still doesn't allow it.
+#[test]
+fn uploading_stops_when_signing_in_again_doesnt_allow_it() {
+    use locallibrary::flags::keys::{ATMOSPHERE_PUBLISHING, ATMOSPHERE_RECORDING_UPLOADS};
+    let (pds, dir) = signed_in_store(&["atproto"], json!({}), doesnt_allow);
+    pds.set_flags(&[(ATMOSPHERE_PUBLISHING, true, 0), (ATMOSPHERE_RECORDING_UPLOADS, true, 0)], &[]);
+    let recording = dir.path().join("friday.wav");
+    std::fs::write(&recording, loclib_testkit::audio::wav(8000, 16, 2.0)).unwrap();
+    let at = "2026-10-03T23:00:00Z";
+    let set = json!({
+        "id": "3m4n5o6p7q8r9", "title": "Friday", "date": "2026-10-03", "recording": { "path": recording },
+        "tracks": [], "created_at": at, "updated_at": at,
+    });
+    std::fs::write(dir.path().join("sets.json"), json!({ "sets": [set] }).to_string()).unwrap();
+    let req = api::SetPublishRequest { set: "Friday".into(), ..Default::default() };
+    let store = Some(dir.path().to_path_buf());
+    let done = set_upload(&store, &req, None, false, false, BROWSER, out(true), &Ctx::silent());
+    let err = done.unwrap_err().to_string();
+    assert!(err.ends_with("didn't allow publishing (it wasn't allowed when you signed in)"), "{err}");
 }
 
 /// Publishing My Settings from a session that may not publish signs in again first: allowed, they

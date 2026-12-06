@@ -14,7 +14,7 @@ use serde_json::Value;
 use crate::error::{ok, params};
 use crate::protocol::{
     Fetch, Fetched, Hello, HelloReply, Partial, PluginInfo, ProgressEvent, ProgressParams, ProgressReport,
-    check_protocol, method,
+    check_host_protocol, method,
 };
 use crate::{
     Contributions, EnsureAccount, Ensured, EventNotify, FEATURES, HostNotify, Incoming, ListItem, Manifest,
@@ -274,7 +274,7 @@ pub fn serve(manifest: &str, hooks: Hooks, input: impl Read + Send + 'static, ou
         let result = match req.method.as_str() {
             method::HELLO if greeted => Err(RpcError::invalid_request("hello was sent already")),
             method::HELLO => params(req.params).and_then(|hello: Hello| {
-                check_protocol(&hello.protocol)?;
+                check_host_protocol(&hello.protocol)?;
                 greeted = true;
                 let _ = served.host_features.set(hello.features);
                 let m = &served.manifest;

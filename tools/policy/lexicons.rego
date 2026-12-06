@@ -59,3 +59,35 @@ allowed(group) if {
 	some app in lib.apps
 	group == sprintf("%sPublishing", [app])
 }
+
+# locallibrary's tests read the other authorities' lexicons from lexicons/network/, which is
+# gitignored, so a job that runs the workspace's tests from the checkout installs them first, and
+# the test archive carries them to the jobs that run it.
+deny contains msg if {
+	some path in lib.paths(".github/workflows/*.yml")
+	some id, job in lib.file(path).jobs
+	some step in object.get(job, "steps", [])
+	contains(object.get(step, "run", ""), "nextest run --workspace")
+	not installs_network_lexicons(job)
+	msg := sprintf("%s: job %q runs the workspace's tests; add `uses: ./.github/actions/network-lexicons` before them", [path, id])
+}
+
+deny contains msg if {
+	some path in lib.paths(".github/workflows/*.yml")
+	some id, job in lib.file(path).jobs
+	some step in object.get(job, "steps", [])
+	startswith(object.get(step, "uses", ""), "actions/upload-artifact@")
+	contains(step["with"].path, "tests.tar.zst")
+	not network_lexicons_shipped(job, step)
+	msg := sprintf("%s: job %q uploads the test archive without lexicons/network/; install them with ./.github/actions/network-lexicons and add the folder to the upload's path", [path, id])
+}
+
+installs_network_lexicons(job) if {
+	some step in job.steps
+	step.uses == "./.github/actions/network-lexicons"
+}
+
+network_lexicons_shipped(job, upload) if {
+	installs_network_lexicons(job)
+	contains(upload["with"].path, "lexicons/network/")
+}
