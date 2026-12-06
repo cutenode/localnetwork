@@ -765,7 +765,9 @@ to 512 MiB (in base64), leaving out the rest with a warning.
 
 No method: a schedule is one of the plugin's commands, which the computer's own scheduler runs
 once every so many hours (`command/run`, as from the command line) after the user turns it on
-(the setting `schedules.<name>`). The command decides whether there's anything to do.
+(the setting `schedules.<name>`). The command decides whether there's anything to do. Only a
+plugin locallibrary ships can turn one on, since a scheduled run can't load one given with
+`--dev-plugin`: its manifest may declare schedules, but turning one on is refused.
 
 - `contributes.schedules`: `name`, `title`, `command` (one of its commands about the collection
   alone, not planned first and requiring no params) and `every_hours`, 1 to 24.

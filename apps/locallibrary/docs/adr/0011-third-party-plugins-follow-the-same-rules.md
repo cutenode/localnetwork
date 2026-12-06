@@ -36,6 +36,10 @@ Any plugin may name a feature flag (`flag`, `kill_switch`) from the repository's
 one locallibrary doesn't know is refused. A flag paces a rollout; it keeps nobody out, since
 anyone can change what's on their own computer.
 
+Its schedules are the one exception. The computer's scheduler runs locallibrary without you, so
+a scheduled run has only the plugins locallibrary ships, and turning on a third-party plugin's
+schedule is refused.
+
 ## Considered options
 
 - Keep the built-in exceptions: a third-party plugin could never do what Discogs or

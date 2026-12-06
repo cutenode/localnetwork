@@ -676,10 +676,12 @@ hours, so it runs with nothing of locallibrary open. It's off until you turn it 
 systemd user timer on Linux or Task Scheduler on Windows (as you, whether you're logged on or
 not and with no password kept, so a run opens no window); turning it off takes it off again. Each
 run is `locallibrary --store STORE ID COMMAND`, once, in the store it was turned on in. What's
-registered is this computer's alone. A manifest's `contributes.schedules` gives each a `name`, a
-`title`, the `command` (one about the collection alone, not planned first and requiring no params,
-since nobody is there to answer) and `every_hours`. The command decides whether there's anything
-to do: rekordbox-backup's runs every hour and makes a collection backup only when its last one is
+registered is this computer's alone. Only a plugin locallibrary ships can turn one on: a
+scheduled run can't load one given with `--dev-plugin`, so turning on its schedule is refused. A
+manifest's `contributes.schedules` gives each a `name`, a `title`, the `command` (one about the
+collection alone, not planned first and requiring no params, since nobody is there to answer) and
+`every_hours`. The command decides whether there's anything to do: rekordbox-backup's runs every
+hour and makes a collection backup only when its last one is
 `every_days` old. On macOS a run logs to `~/Library/Logs/locallibrary.schedule.ID.NAME.STORE.log` (STORE a short hash of the store's folder), and on Linux to
 the journal. On Windows a run's output isn't kept, only how it ended:
 `schtasks /Query /TN \locallibrary\schedule.ID.NAME.STORE /V /FO LIST` shows its last result.
