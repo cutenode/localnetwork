@@ -1,6 +1,7 @@
 import { requireViewer } from '#lib/server/http.ts';
 import { postsToUserinput } from '#lib/server/services/bug-reports.ts';
 import type { FlagPreview, Flags, Viewer } from '#lib/types.ts';
+import type { ColorScheme } from '#lib/color-scheme.ts';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -13,6 +14,7 @@ type RootData = {
 	flags?: Flags;
 	flagPreview?: FlagPreview;
 	reportsToUserinput?: boolean;
+	colorScheme?: ColorScheme;
 };
 
 export const load: LayoutServerLoad = async ({ locals, url }): Promise<RootData> => {
@@ -28,6 +30,7 @@ export const load: LayoutServerLoad = async ({ locals, url }): Promise<RootData>
 		pendingRequests,
 		flags: locals.flags,
 		flagPreview: locals.flagPreview,
-		reportsToUserinput: postsToUserinput(locals)
+		reportsToUserinput: postsToUserinput(locals),
+		colorScheme: locals.colorScheme
 	};
 };

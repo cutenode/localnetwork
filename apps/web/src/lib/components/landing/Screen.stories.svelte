@@ -16,7 +16,7 @@
 		{#each threads as thread (thread.title)}
 			<li class="flex min-w-0 flex-col gap-0.5 py-3">
 				<p class="truncate font-semibold">{thread.title}</p>
-				<p class="text-small text-fg-muted">{thread.with}</p>
+				<p class="text-small text-muted">{thread.with}</p>
 			</li>
 		{/each}
 	</ul>

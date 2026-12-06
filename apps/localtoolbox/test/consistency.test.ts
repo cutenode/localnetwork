@@ -228,8 +228,8 @@ describe('the tools', () => {
 			expect(dataColors, colour).toContain(`--color-${colour}:`);
 		}
 
-		// The Local Network design system has no brand accent: buttons, focus and
-		// headers look the same in every tool.
+		// No tool has a brand colour of its own: buttons, focus and headers take the
+		// design system's one shared accent, so they look the same in every tool.
 		expect(appCss).not.toContain('--brand');
 		expect(appCss).toContain("@import '../../../packages/tokens/theme.css';");
 	});
@@ -617,6 +617,13 @@ describe('stylesheets', () => {
 	it('drives the light theme from a class, which the theme store sets', () => {
 		expect(read('../../packages/tokens/theme.css')).toContain('&:where(.light)');
 		expect(read('src/lib/theme.svelte.ts')).toContain("classList.toggle('light'");
+	});
+
+	// The shared tokens reset every font and set no mono, so without app.css's own
+	// --font-mono, font-mono would quietly stop being generated (LOC-1225).
+	it('keeps JetBrains Mono for numbers, labels and records', () => {
+		expect(read('../../packages/tokens/theme.css')).toContain('--font-*: initial;');
+		expect(appCss).toMatch(/@theme \{\s*--font-mono: 'JetBrains Mono Variable'/);
 	});
 });
 

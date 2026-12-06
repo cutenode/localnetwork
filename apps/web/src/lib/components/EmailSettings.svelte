@@ -59,10 +59,10 @@
 
 <section aria-labelledby="{id}-heading" class="card flex flex-col gap-4 p-5 sm:p-6">
 	<div class="flex items-start gap-3.5">
-		<span class="grid size-9 shrink-0 place-items-center rounded-md bg-well text-fg-muted"><Mail class="size-4" aria-hidden="true" /></span>
+		<span class="grid size-9 shrink-0 place-items-center rounded-md bg-well text-muted"><Mail class="size-4" aria-hidden="true" /></span>
 		<div class="flex min-w-0 flex-col gap-0.5">
 			<h2 id="{id}-heading" class="text-emphasis">Email</h2>
-			<p class="text-small break-words text-fg-muted">{status}</p>
+			<p class="text-small break-words text-muted">{status}</p>
 		</div>
 	</div>
 	<FormMessage {form} />

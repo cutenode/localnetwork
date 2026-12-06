@@ -8,7 +8,7 @@
 	 */
 	let { label, hint, href, onclick }: { label: string; hint?: string; href?: string; onclick?: () => void } = $props();
 
-	const slot = 'flex w-full items-start gap-3 rounded-xl border border-dashed border-line-strong p-5 text-left text-fg-muted no-underline transition-colors hover:border-fg-subtle hover:text-fg';
+	const slot = 'flex w-full items-start gap-3 rounded-xl border border-dashed border-line-strong p-5 text-left text-muted no-underline transition-colors hover:border-fg-subtle hover:text-fg';
 </script>
 
 {#snippet content()}

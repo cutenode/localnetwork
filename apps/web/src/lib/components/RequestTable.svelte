@@ -21,7 +21,7 @@
 		{#snippet row(request)}
 			<td>{@render title(request)}</td>
 			<td><Handle account={request.requester} /></td>
-			<td class="whitespace-nowrap text-fg-muted">{timeAgo(request.createdAt)}</td>
+			<td class="whitespace-nowrap text-muted">{timeAgo(request.createdAt)}</td>
 			<td><StatusPill status={request.status} /></td>
 		{/snippet}
 		{#snippet card(request)}
@@ -29,7 +29,7 @@
 				<div class="min-w-0">{@render title(request)}</div>
 				<StatusPill status={request.status} />
 			</div>
-			<p class="text-label text-fg-muted">From <Handle account={request.requester} /> · {timeAgo(request.createdAt)}</p>
+			<p class="text-label text-muted">From <Handle account={request.requester} /> · {timeAgo(request.createdAt)}</p>
 		{/snippet}
 	</ResponsiveTable>
 {:else}

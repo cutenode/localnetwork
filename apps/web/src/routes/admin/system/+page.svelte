@@ -164,7 +164,7 @@
 					{#if entry.actorError ?? entry.rootError}<span class="basis-full text-label text-critical">{entry.actorError ?? entry.rootError}</span>{/if}
 				</li>
 			{:else}
-				<li class="py-2.5 text-fg-muted">Every audit copy has been delivered.</li>
+				<li class="py-2.5 text-muted">Every audit copy has been delivered.</li>
 			{/each}
 		</ul>
 	</Card>
@@ -180,9 +180,9 @@
 				{#await data.happyView.stats.scripts}
 					<div role="status" aria-label="Loading HappyView scripts">{@render scriptTable([])}</div>
 				{:then metrics}
-					{#if !metrics}<p class="px-3 py-2.5 text-small text-fg-muted">Script runs are unavailable.</p>
-					{:else if !metrics.enabled}<p class="px-3 py-2.5 text-small text-fg-muted">Script metrics are off in HappyView.</p>
-					{:else if !metrics.scripts.length}<p class="px-3 py-2.5 text-small text-fg-muted">No scripts ran.</p>
+					{#if !metrics}<p class="px-3 py-2.5 text-small text-muted">Script runs are unavailable.</p>
+					{:else if !metrics.enabled}<p class="px-3 py-2.5 text-small text-muted">Script metrics are off in HappyView.</p>
+					{:else if !metrics.scripts.length}<p class="px-3 py-2.5 text-small text-muted">No scripts ran.</p>
 					{:else}{@render scriptTable(metrics.scripts)}{/if}
 				{/await}
 			</div>

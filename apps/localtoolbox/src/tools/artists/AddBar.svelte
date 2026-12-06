@@ -114,7 +114,7 @@
 </script>
 
 <div
-  class="flex flex-col gap-2 rounded-lg border border-line bg-surface {big
+  class="flex flex-col gap-2 rounded-lg border border-line bg-card {big
     ? 'px-3.5 py-4'
     : 'px-3 py-2.5'}"
 >
@@ -122,7 +122,7 @@
     <div class="flex flex-col items-center gap-1.5 text-center">
       <ToolTile icon={tool.icon} tone={tool.tone} size="md" />
       <h2 class="m-0 text-small font-semibold">nobody here yet</h2>
-      <p class="max-w-[19rem] text-caption leading-relaxed text-fg-muted">
+      <p class="max-w-[19rem] text-caption leading-relaxed text-muted">
         open a SoundCloud playlist, likes or track page and add its artists. the Manager’s list
         and the session queue add from anywhere.
       </p>
@@ -133,16 +133,16 @@
     <div class="min-w-0 {big ? 'w-full text-center' : ''}">
       <p class="flex items-center gap-1.5 text-caption font-semibold {big ? 'justify-center' : ''}">
         {#if offer.reading}
-          <LoaderCircle class="size-3 shrink-0 animate-spin text-fg-muted" />
+          <LoaderCircle class="size-3 shrink-0 animate-spin text-muted" />
         {:else}
-          <FileMusic class="size-3 shrink-0 text-fg-muted" />
+          <FileMusic class="size-3 shrink-0 text-muted" />
         {/if}
         <span class="truncate" title={offer.name}>
           {offer.reading ? 'looking at this tab…' : offer.name || 'this tab'}
         </span>
       </p>
       <p
-        class="text-caption leading-relaxed text-fg-muted {big || offer.reason
+        class="text-caption leading-relaxed text-muted {big || offer.reason
           ? ''
           : 'truncate'}"
         title={offer.reason || offer.meta}

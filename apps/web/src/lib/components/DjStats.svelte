@@ -67,30 +67,30 @@
 
 	<dl class="flex flex-wrap gap-px overflow-hidden rounded-xl border border-line bg-line">
 		{#if profile.tempo && tempoBar}
-			<div class="flex flex-[2_1_17rem] flex-col gap-2 bg-surface p-4">
+			<div class="flex flex-[2_1_17rem] flex-col gap-2 bg-card p-4">
 				<dt class="section-title">Tempo</dt>
 				<dd class="flex flex-col gap-2">
-					<span class="font-mono text-heading font-normal">{profile.tempo.low}–{profile.tempo.high} <span class="text-small text-fg-muted">BPM</span></span>
+					<span class="font-mono text-heading font-normal">{profile.tempo.low}–{profile.tempo.high} <span class="text-small text-muted">BPM</span></span>
 					<span aria-hidden="true" class="relative h-1.5 rounded-full bg-line">
 						<span class="absolute inset-y-0 rounded-full bg-band-low" style:left="{tempoBar.left}%" style:width="{tempoBar.width}%"></span>
 						<span class="absolute -inset-y-1 w-0.5 rounded-full bg-playhead" style:left="{tempoBar.median}%"></span>
 					</span>
-					<span class="text-label text-fg-muted">Most plays fall here; the middle is {profile.tempo.median}</span>
+					<span class="text-label text-muted">Most plays fall here; the middle is {profile.tempo.median}</span>
 				</dd>
 			</div>
 		{/if}
 		{#if profile.sets}
-			<div class="flex flex-[1_1_9rem] flex-col gap-1 bg-surface p-4">
+			<div class="flex flex-[1_1_9rem] flex-col gap-1 bg-card p-4">
 				<dt class="section-title">Sets on file</dt>
 				<dd class="font-mono text-heading font-normal">{countLabel(profile.sets.total) ?? '–'}</dd>
-				<dd class="text-label text-fg-muted">{[profile.sets.since && `since ${profile.sets.since}`, profile.sets.medianTracks && `about ${profile.sets.medianTracks} tracks each`].filter(Boolean).join(', ')}</dd>
+				<dd class="text-label text-muted">{[profile.sets.since && `since ${profile.sets.since}`, profile.sets.medianTracks && `about ${profile.sets.medianTracks} tracks each`].filter(Boolean).join(', ')}</dd>
 			</div>
 		{/if}
 		{#if profile.era?.medianYear}
-			<div class="flex flex-[1_1_9rem] flex-col gap-1 bg-surface p-4">
+			<div class="flex flex-[1_1_9rem] flex-col gap-1 bg-card p-4">
 				<dt class="section-title">Era</dt>
 				<dd class="font-mono text-heading font-normal">{profile.era.medianYear}</dd>
-				<dd class="text-label text-fg-muted">Half the plays came out by then{#if profile.era.recent !== undefined}; {profile.era.recent}% are from the last two years{/if}</dd>
+				<dd class="text-label text-muted">Half the plays came out by then{#if profile.era.recent !== undefined}; {profile.era.recent}% are from the last two years{/if}</dd>
 			</div>
 		{/if}
 	</dl>
@@ -115,7 +115,7 @@
 				<section aria-label="Keys" class="flex flex-col gap-3">
 					<h3 class="section-title">Keys played most</h3>
 					<p class="flex flex-wrap gap-1.5">{#each profile.keys.top as key (key.key)}<span class="rounded-xs bg-raised px-2 py-0.5 font-mono text-label">{key.key}</span>{/each}</p>
-					{#if profile.keys.minor !== undefined}<p class="text-label text-fg-muted">{profile.keys.minor}% of plays in minor keys</p>{/if}
+					{#if profile.keys.minor !== undefined}<p class="text-label text-muted">{profile.keys.minor}% of plays in minor keys</p>{/if}
 				</section>
 			{/if}
 		</div>
@@ -127,14 +127,14 @@
 				<section aria-label="Energy" class="flex flex-col gap-3">
 					<h3 class="section-title">Energy</h3>
 					<div aria-hidden="true" class="flex h-2 gap-0.5 overflow-hidden rounded-full">{#each energy as part (part.label)}<span class={part.tone} style:flex-grow={part.share}></span>{/each}</div>
-					<p class="flex flex-wrap gap-x-4 text-label text-fg-muted">{#each energy as part (part.label)}<span>{part.label} {percentOf(part.share)}</span>{/each}</p>
+					<p class="flex flex-wrap gap-x-4 text-label text-muted">{#each energy as part (part.label)}<span>{part.label} {percentOf(part.share)}</span>{/each}</p>
 				</section>
 			{/if}
 			{#if arc.length}
 				<section aria-label="Set shape" class="flex flex-col gap-3">
 					<h3 class="section-title">Set shape</h3>
 					<p class="text-small text-fg-soft">How the last quarter of a set goes:</p>
-					<p class="flex flex-wrap gap-x-4 text-label text-fg-muted">{#each arc as part (part.label)}<span>{part.label} {percentOf(part.share)}</span>{/each}</p>
+					<p class="flex flex-wrap gap-x-4 text-label text-muted">{#each arc as part (part.label)}<span>{part.label} {percentOf(part.share)}</span>{/each}</p>
 				</section>
 			{/if}
 		</div>
@@ -148,7 +148,7 @@
 					<ol class="flex flex-col gap-2">
 						{#each list.items as item (item.name)}
 							<li class="flex flex-col gap-1">
-								<span class="flex justify-between gap-3 text-small"><span class="min-w-0 truncate">{item.name}</span><span class="font-mono text-label text-fg-muted">{item.share}%</span></span>
+								<span class="flex justify-between gap-3 text-small"><span class="min-w-0 truncate">{item.name}</span><span class="font-mono text-label text-muted">{item.share}%</span></span>
 								<span aria-hidden="true" class="h-1 overflow-hidden rounded-full bg-line"><span class="block h-full bg-fg-subtle" style:width="{item.share}%"></span></span>
 							</li>
 						{/each}
@@ -164,8 +164,8 @@
 			<ol>
 				{#each profile.signature.slice(0, 8) as track, i (i)}
 					<li class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-3 border-t border-line py-2 text-small">
-						<span class="min-w-0"><span class="font-semibold">{track.unidentified ? 'Unreleased' : (track.title ?? 'Untitled')}</span>{#if track.artist}{" "}<span class="text-fg-muted">{track.artist}</span>{/if}</span>
-						<span class="font-mono text-label text-fg-muted">{trackBpm(track.bpmCentis) ?? ''}</span>
+						<span class="min-w-0"><span class="font-semibold">{track.unidentified ? 'Unreleased' : (track.title ?? 'Untitled')}</span>{#if track.artist}{" "}<span class="text-muted">{track.artist}</span>{/if}</span>
+						<span class="font-mono text-label text-muted">{trackBpm(track.bpmCentis) ?? ''}</span>
 						<span class="w-9 text-center font-mono text-label">{track.key ?? ''}</span>
 					</li>
 				{/each}

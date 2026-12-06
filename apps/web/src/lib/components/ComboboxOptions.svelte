@@ -42,7 +42,7 @@
 			onclick={() => combobox.choose(item)}
 		>
 			{text(item)}
-			{#if detail}<span class="block text-fg-muted">{detail(item)}</span>{/if}
+			{#if detail}<span class="block text-muted">{detail(item)}</span>{/if}
 		</li>
 	{/each}
 </ul>

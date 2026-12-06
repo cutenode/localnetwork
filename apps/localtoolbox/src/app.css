@@ -7,6 +7,11 @@
 @import '@fontsource-variable/jetbrains-mono';
 @import '../../../packages/tokens/theme.css';
 
+/* localtoolbox keeps JetBrains Mono for numbers, labels and records; the shared tokens have no mono font (LOC-1225). */
+@theme {
+	--font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
 /* shadcn-svelte's components are written against `data-checked` and
    `data-open` attributes, which the released bits-ui does not set: it says
    `data-state="checked"` and `data-state="open"`. These variants accept
@@ -30,7 +35,7 @@
    whole popup grows with Chrome's font size setting rather than squeezing
    bigger text into 400px. */
 body {
-	@apply m-0 bg-canvas font-sans text-label;
+	@apply m-0 bg-bg font-sans text-label;
 	width: min(25rem, 800px);
 }
 
@@ -77,10 +82,10 @@ body {
 
 /* The website's `input`, a size down: every text box, text area and select trigger in the popup. */
 @utility field {
-	@apply rounded-md border border-line-strong bg-well px-2.5 text-label text-fg transition-colors placeholder:text-fg-subtle focus-visible:border-link focus-visible:outline-none aria-invalid:border-critical disabled:cursor-not-allowed disabled:opacity-50;
+	@apply rounded-md border border-line-strong bg-well px-2.5 text-label text-fg transition-colors placeholder:text-fg-subtle focus-visible:border-accent focus-visible:outline-none aria-invalid:border-critical disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 /* The plain icon buttons in every header (queue, settings, theme): the website's ghost button, square. */
 @utility icon-btn {
-	@apply inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-sm px-1.5 text-fg-muted transition-colors select-none hover:bg-raised hover:text-fg aria-expanded:bg-raised aria-expanded:text-fg;
+	@apply inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-sm px-1.5 text-muted transition-colors select-none hover:bg-raised hover:text-fg aria-expanded:bg-raised aria-expanded:text-fg;
 }
