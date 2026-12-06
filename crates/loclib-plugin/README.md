@@ -19,6 +19,9 @@ versioned on its own, at `0.3.0` (`PROTOCOL_VERSION`), by this rule:
 - A host refuses a plugin built for a newer minor than its own, with an error of kind
   `incompatible` naming both versions. Before 1.0 it refuses an older minor too, since a 0.x minor
   may break things; from 1.0 an older minor is accepted. Any patch version is.
+- A plugin written with the SDK checks the host's `hello` by the same rule from its end: it
+  refuses a host at another major, and before 1.0 at another minor. From 1.0 it takes a host at a
+  newer minor and refuses one at an older minor, which would refuse it.
 
 A new kind of hook doesn't change it: each
 family of hooks is an optional feature named after it (`FEATURES`, see [Hooks](#hooks)), and so

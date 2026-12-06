@@ -49,19 +49,35 @@ pub mod method {
     pub const CANCEL: &str = "$/cancel";
 }
 
-/// Whether the other side's protocol version is one this side speaks (see [`PROTOCOL_VERSION`]):
-/// the major version must match, and any patch version will do. Before 1.0 the minor version must
-/// match too, since a 0.x minor may break things; from 1.0 an older minor is spoken, a newer one
-/// isn't.
+/// Whether a plugin's protocol version is one the host speaks (see [`PROTOCOL_VERSION`]): the
+/// major version must match, and any patch version will do. Before 1.0 the minor version must
+/// match too, since a 0.x minor may break things; from 1.0 a plugin built for an older minor is
+/// spoken, one for a newer minor isn't.
 pub fn check_protocol(theirs: &str) -> Result<(), RpcError> {
     let ours = Version::parse(PROTOCOL_VERSION).expect("PROTOCOL_VERSION is a version");
-    check_against(theirs, &ours)
+    check_against(theirs, &ours, Peer::Plugin)
 }
 
-fn check_against(theirs: &str, ours: &Version) -> Result<(), RpcError> {
-    let minor_spoken = |v: &Version| match ours.major {
-        0 => v.minor == ours.minor,
-        _ => v.minor <= ours.minor,
+/// Whether the host's protocol version, in its `hello`, is one a plugin speaks: the same rule as
+/// [`check_protocol`] from the plugin's end, so from 1.0 a host at a newer minor is spoken (it
+/// speaks this plugin's minor) and one at an older minor isn't (it would refuse this plugin).
+pub fn check_host_protocol(theirs: &str) -> Result<(), RpcError> {
+    let ours = Version::parse(PROTOCOL_VERSION).expect("PROTOCOL_VERSION is a version");
+    check_against(theirs, &ours, Peer::Host)
+}
+
+/// Which side the version being checked is from.
+#[derive(Clone, Copy)]
+enum Peer {
+    Plugin,
+    Host,
+}
+
+fn check_against(theirs: &str, ours: &Version, peer: Peer) -> Result<(), RpcError> {
+    let minor_spoken = |v: &Version| match (ours.major, peer) {
+        (0, _) => v.minor == ours.minor,
+        (_, Peer::Plugin) => v.minor <= ours.minor,
+        (_, Peer::Host) => v.minor >= ours.minor,
     };
     let compatible = Version::parse(theirs).is_ok_and(|v| v.major == ours.major && minor_spoken(&v));
     if compatible {
