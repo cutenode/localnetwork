@@ -288,7 +288,7 @@ Adds the performer sections to their profile ([glossary: DJ, Section](GLOSSARY.m
 - SoundCloud, Mixcloud and YouTube for mixes ([profiles](apps/web/docs/features/djs/profiles.md)).
 - Tracklists for Mixcloud, YouTube or a CUE sheet ([locallibrary](apps/locallibrary/README.md)).
 - Links to Resident Advisor, Instagram and similar sites ([link kinds](apps/web/src/lib/taxonomy/options.ts)).
-- Press kits sent around by email ([press kit pages](apps/web/docs/features/djs/press-kit-pages.md)).
+- Press kits sent around by email ([press kits](apps/web/docs/features/djs/press-kits.md)).
 - SoundCloud's own download buttons, and gate sites such as Hypeddit and Droploud ([downloads](apps/localtoolbox/docs/downloads.md)).
 
 **Worries**
@@ -311,7 +311,7 @@ Adds the performer sections to their profile ([glossary: DJ, Section](GLOSSARY.m
 **Ask of a change**
 
 - Blocks: Can a claim on them, or a change to their page, be approved by someone who isn't staff, or by the person who asked? Guarded by [requests.ts](apps/web/src/lib/server/services/requests.ts) and [requests.test.ts](apps/web/src/lib/server/services/requests.test.ts).
-- Blocks: Do their booking details reach anyone but their managers, staff and people let into a press kit? Guarded by [the press kit page test](apps/web/src/routes/projects/[slug]/press-kits/[rkey]/page.server.test.ts), [its test for someone who only asked](apps/web/src/routes/projects/[slug]/press-kits/[rkey]/page.server.test.ts) and [profile.svelte.test.ts](apps/web/src/lib/components/profile.svelte.test.ts).
+- Blocks: Do their booking details reach anyone but their managers, staff and people let into a press kit? Guarded by [the press kit page test](apps/web/src/routes/@[handle]/press-kits/[rkey]/page.server.test.ts), [its test for someone who only asked](apps/web/src/routes/@[handle]/press-kits/[rkey]/page.server.test.ts) and [profile.svelte.test.ts](apps/web/src/lib/components/profile.svelte.test.ts).
 - Blocks: Does a b2b partner named in `playedWith` get linked or credited before they confirm? Guarded in part by [DjSets.svelte](apps/web/src/lib/components/DjSets.svelte), which prints the names as text, and [mix-list.svelte.test.ts](apps/web/src/lib/components/mix-list.svelte.test.ts). Nothing checks the partner's profile or the charts.
 - Blocks: Does a drive write skip its plan, apply a plan after the drive changed, or write outside `PIONEER/`, `Contents/` and `.locallibrary/`? Guarded by [edit.rs](crates/locallibrary/tests/it/edit.rs), [props_cov_sync.rs](crates/locallibrary/tests/it/props_cov_sync.rs) and [props_paths.rs](crates/locallibrary/tests/it/props_paths.rs).
 - Blocks: Does an edit made in place lose its backup, or `sync` write over an archive drive or the newer drive? Guarded by [restore.rs](crates/locallibrary/tests/it/restore.rs), [props_syncconv2_fleet.rs](crates/locallibrary/tests/it/props_syncconv2_fleet.rs) and [props_sync.rs](crates/locallibrary/tests/it/props_sync.rs).
@@ -368,7 +368,7 @@ Adds the promoter sections to their profile: the cities they book in, their part
 
 **Uses today instead**
 
-- Email and press kit PDFs ([press kit pages](apps/web/docs/features/djs/press-kit-pages.md)).
+- Email and press kit PDFs ([press kits](apps/web/docs/features/djs/press-kits.md)).
 
 **Worries**
 
@@ -476,7 +476,7 @@ Most often a [promoter](#promoter). Adds a grant, which lets one account read on
 **Comes to**
 
 - Read a performer's full bio, on-request mixes and photos, press quotes, contact and rider ([press kits](apps/web/docs/features/djs/press-kits.md)).
-- Save the press kit as a PDF ([press kit pages](apps/web/docs/features/djs/press-kit-pages.md)).
+- Save the press kit as a PDF ([press kits](apps/web/docs/features/djs/press-kits.md)).
 
 **How they use it**
 
@@ -484,7 +484,7 @@ Most often a [promoter](#promoter). Adds a grant, which lets one account read on
 
 **Uses today instead**
 
-- Press kits by email ([press kit pages](apps/web/docs/features/djs/press-kit-pages.md)).
+- Press kits by email ([press kits](apps/web/docs/features/djs/press-kits.md)).
 
 **Worries**
 
@@ -496,7 +496,7 @@ Most often a [promoter](#promoter). Adds a grant, which lets one account read on
 
 - Blocks: Can someone let into a press kit see who else was let in, or who asked? Guarded by [press-kits.test.ts's grants test](apps/web/tests/integration/press-kits.test.ts) and [its requests test](apps/web/tests/integration/press-kits.test.ts).
 - Blocks: Does a view receipt put the viewer's DID in the audit log, or outlive its retention? Guarded by [epk-views.test.ts's audit chain test](apps/web/src/lib/server/services/epk-views.test.ts) and [its retention test](apps/web/src/lib/server/services/epk-views.test.ts).
-- Blocks: Does someone read the private part before a manager approves them, or the rules approve them at once? Guarded by [epk.test.ts](apps/web/src/lib/server/services/epk.test.ts), [its test for approving at once](apps/web/src/lib/server/services/epk.test.ts) and [the press kit page test](apps/web/src/routes/projects/[slug]/press-kits/[rkey]/page.server.test.ts).
+- Blocks: Does someone read the private part before a manager approves them, or the rules approve them at once? Guarded by [epk.test.ts](apps/web/src/lib/server/services/epk.test.ts), [its test for approving at once](apps/web/src/lib/server/services/epk.test.ts) and [the press kit page test](apps/web/src/routes/@[handle]/press-kits/[rkey]/page.server.test.ts).
 - Note: Can someone declined ask again? Guarded by [epk.test.ts](apps/web/src/lib/server/services/epk.test.ts).
 - Note: Does the press kit stop printing to PDF? Guarded by [app.e2e.ts](apps/web/tests/e2e/app.e2e.ts).
 
@@ -665,7 +665,7 @@ Adds the `manager` role in a performer's space, either an act's or a DJ's own. A
 
 **Uses today instead**
 
-- Email for press kits ([press kit pages](apps/web/docs/features/djs/press-kit-pages.md)).
+- Email for press kits ([press kits](apps/web/docs/features/djs/press-kits.md)).
 
 **Worries**
 

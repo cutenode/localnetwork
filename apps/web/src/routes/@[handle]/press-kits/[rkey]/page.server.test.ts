@@ -106,6 +106,13 @@ it('shows the rest of the press kit to whoever manages it, and to someone let in
 	]);
 });
 
+it('keeps the rest from someone who only asked', async () => {
+	const epk = await f.publish(DJ);
+	await f.t.epks.request(await f.t.viewer(PROMOTER), f.kit(epk), {});
+
+	expect(await open(PROMOTER, epk.rkey)).toMatchObject({ view: { access: { kind: 'pending' }, content: null } });
+});
+
 it("is a 404 for a press kit the DJ doesn't have", async () => {
 	await expect(open(STRANGER, '3lbnxyk5m2s2a')).rejects.toMatchObject({ status: 404 });
 });
