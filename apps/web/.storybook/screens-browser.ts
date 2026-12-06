@@ -69,8 +69,8 @@ export const SCREENS_BROWSER_ARGS = [
 /** npm's download cache, kept between containers: each one installs Playwright's server with npx, which without the
  *  cache downloads it first, and in an emulated container on a busy machine that alone took minutes. Only the
  *  content-addressed cache is shared, which two checkouts' containers can fill at once. It keeps the name the TUI
- *  stories' browser gave it, so caches machines already filled stay in use. */
-const NPM_CACHE = 'locallibrary-tui-browser-npm';
+ *  stories' browser gave it, so caches machines already filled stay in use. `pnpm fixtures:captures` uses it too. */
+export const NPM_CACHE = 'locallibrary-tui-browser-npm';
 
 /** The label that says which process started the container: it alone removes it. */
 const OWNER = 'localnetwork.screens-browser.owner';

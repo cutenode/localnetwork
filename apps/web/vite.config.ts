@@ -9,6 +9,7 @@ import type { BrowserContextOptions } from 'playwright';
 import type { Plugin, Rolldown } from 'vite';
 import { defineConfig, type TestProjectInlineConfiguration } from 'vitest/config';
 import { resolve } from 'node:path';
+import { captures, FILES_URL } from './.storybook/captures.ts';
 import { stubPlayers } from './.storybook/stub-players.ts';
 import { PINNED, SCREENS_BROWSER, SCREENS_BROWSER_ARGS } from './.storybook/screens-browser.ts';
 import { phone, tallPhone, VIEWPORTS, wide } from './src/lib/testing/viewports.ts';
@@ -98,7 +99,7 @@ const storybookProject = (
 			],
 			// Without Docker, and in the coverage run, this machine's Chromium, and no comparing
 			// (`.storybook/screens.setup.ts`).
-			provide: { screens: { compare: PINNED, element } },
+			provide: { screens: { compare: PINNED, element, captures: FILES_URL } },
 			browser: {
 				enabled: true,
 				provider: !PINNED
@@ -338,6 +339,9 @@ export default defineConfig({
 		projects: [
 			{
 				extends: './vite.config.ts',
+				// The tools' captures as Storybook gets them (.storybook/captures.ts), so no test run encodes them: from cold,
+				// encoding them took ten seconds before a test that imports one could start.
+				plugins: [captures()],
 				resolve: { alias: HAPPYVIEW_MODULES },
 				test: {
 					name: 'server',
@@ -351,6 +355,8 @@ export default defineConfig({
 			},
 			{
 				extends: './vite.config.ts',
+				// As in the server project.
+				plugins: [captures()],
 				// Pre-bundled up front so a test importing them doesn't trigger a mid-run reload.
 				optimizeDeps: { include: ['zod', 'fast-check'] },
 				server: BROWSER_TEST_SERVER,

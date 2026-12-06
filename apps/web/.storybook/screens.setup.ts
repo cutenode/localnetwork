@@ -3,9 +3,9 @@ import { page } from 'vitest/browser';
 
 declare module 'vitest' {
 	interface ProvidedContext {
-		/** Whether the stories are drawn in the pinned browser, so their screenshots can be compared, and what to
-		 *  screenshot when it isn't the story's own root (vite.config.ts). */
-		screens: { compare: boolean; element?: string };
+		/** Whether the stories are drawn in the pinned browser, so their screenshots can be compared, what to
+		 *  screenshot when it isn't the story's own root, and where the encoded captures are served (vite.config.ts). */
+		screens: { compare: boolean; element?: string; captures: string };
 	}
 }
 
@@ -76,7 +76,7 @@ const holdViewportUnits = (width: number, height: number) => {
  * `no-screenshot` tag, with why beside it. `pnpm test:storybook --update`, run twice, saves them again.
  */
 afterEach(async ({ story, task }) => {
-	const { compare, element } = inject('screens');
+	const { compare, element, captures } = inject('screens');
 
 	if (task.result?.state === 'fail' || !compare || story?.tags.includes('no-screenshot')) return;
 
@@ -87,11 +87,11 @@ afterEach(async ({ story, task }) => {
 	if (!root) throw new Error(`${task.name}: no story on the page`);
 	await document.fonts.ready;
 
-	// Every image loaded and decoded: the dev server encodes a capture on its first request, and under load one was
-	// still coming at the shot. Decoded, so it isn't drawn first from a quick scaling and then a better one, and eager,
-	// since a lazy one outside the frame would never start. One that fails keeps its alt. An image from another origin
-	// that hasn't come is left to load: the stories of a capture that never arrives point at 192.0.2.1, which nothing
-	// answers.
+	// Every image loaded and decoded, so none is still coming at the shot. Decoded, so it isn't drawn first from a quick
+	// scaling and then a better one, and eager, since a lazy one outside the frame would never start. One that fails
+	// keeps its alt, but not a capture: each one a story shows is a file `pnpm fixtures:captures` encoded
+	// (.storybook/captures.ts), and one that isn't there would be drawn as its alt. An image from another origin that
+	// hasn't come is left to load: the stories of a capture that never arrives point at 192.0.2.1, which nothing answers.
 	const images = [...root.querySelectorAll('img')].filter(
 		(img) => img.complete || new URL(img.currentSrc || img.src, location.href).origin === location.origin
 	);
@@ -100,7 +100,12 @@ afterEach(async ({ story, task }) => {
 		images.map((img) => {
 			img.loading = 'eager';
 
-			return img.decode().catch(() => undefined);
+			return img.decode().catch(() => {
+				const { origin, pathname } = new URL(img.currentSrc || img.src, location.href);
+
+				if (origin === location.origin && pathname.startsWith(captures))
+					throw new Error(`${task.name}: ${pathname} isn't an encoded capture; run \`pnpm fixtures:captures\``);
+			});
 		})
 	);
 
