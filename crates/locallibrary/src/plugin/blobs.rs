@@ -92,7 +92,7 @@ impl Scratches {
         let Some(name) = name.to_str() else {
             return Some(Err(format!("{} isn't a name a file can have here", path.display())));
         };
-        Some(file_name(&dir, name).map(|name| (under, dir, name)))
+        Some(file_name(&dir, name, SCRATCH).map(|name| (under, dir, name)))
     }
 
     /// [`Scratches::find`]'s folder and name.
@@ -115,7 +115,7 @@ impl Scratches {
         }
         if let Some(found) = self.find(path) {
             let (under, dir, name) = found?;
-            return Ok((open(&dir, &name.to_string_lossy())?, under));
+            return Ok((open(&dir, &name.to_string_lossy(), SCRATCH)?, under));
         }
         let chosen = lock(&self.0).iter().find_map(|u| {
             let dir = u.chosen.iter().find(|d| path.starts_with(d))?;
@@ -127,7 +127,7 @@ impl Scratches {
                  one was given"
             ));
         };
-        Ok((open(&dir, &name)?, under))
+        Ok((open(&dir, &name, CHOSEN)?, under))
     }
 }
 
@@ -153,7 +153,7 @@ impl Scratch {
     /// The file a blob `name` names in the folder, opened to read (see [`open`]).
     pub(crate) fn blob(&self, name: &str) -> Result<File, String> {
         let dir = self.dir().ok_or("it has no scratch folder for files (the blobs feature)")?;
-        open(dir, name)
+        open(dir, name, SCRATCH)
     }
 
     /// How much its files hold, in bytes.
@@ -190,33 +190,38 @@ pub(crate) fn abandoned(store: &Store) -> Vec<PathBuf> {
     folders.filter(|d| FileLock::try_take_existing(&d.with_extension("lock")).is_ok_and(|l| l.is_some())).collect()
 }
 
+/// What errors call a scratch folder, and a folder chosen in a `directory` setting, so a refused
+/// file names the folder it was checked against.
+const SCRATCH: &str = "the scratch folder";
+const CHOSEN: &str = "the folder its settings chose";
+
 /// `name` as a file's name below `dir` (`covers/1.jpg`): relative, without `.` or `..`, and in a
-/// folder that, links resolved, is still below it.
-fn file_name(dir: &Path, name: &str) -> Result<PathBuf, String> {
+/// folder that, links resolved, is still below it. Errors call `dir` `folder`.
+fn file_name(dir: &Path, name: &str, folder: &str) -> Result<PathBuf, String> {
     let path = Path::new(name);
     let plain = path.components().all(|c| matches!(c, Component::Normal(_)));
     if name.is_empty() || !plain {
-        return Err(format!("{name:?} isn't a file's name in the scratch folder"));
+        return Err(format!("{name:?} isn't a file's name in {folder}"));
     }
-    // As far as its folders are there (the scratch folder is).
+    // As far as its folders are there (`dir` is).
     let file = dir.join(path);
     let there = file.ancestors().skip(1).find_map(|a| a.canonicalize().ok());
     let inside = there.zip(dir.canonicalize().ok()).is_some_and(|(there, dir)| there.starts_with(dir));
     match inside {
         true => Ok(path.to_path_buf()),
-        false => Err(format!("{name:?} leads out of the scratch folder")),
+        false => Err(format!("{name:?} leads out of {folder}")),
     }
 }
 
-/// The file `name` names in the scratch folder `dir`, opened to read: a plain name ([`file_name`])
-/// of a file there once links are resolved, and itself no link (it's opened without following
-/// one, so neither is a link put in its place since) nor a file with another name (a hard link,
-/// which could be to any file on that disk).
-fn open(dir: &Path, name: &str) -> Result<File, String> {
-    let file = dir.join(file_name(dir, name)?);
+/// The file `name` names in `dir` (a scratch folder or a chosen one, `folder` in errors), opened to
+/// read: a plain name ([`file_name`]) of a file there once links are resolved, and itself no link
+/// (it's opened without following one, so neither is a link put in its place since) nor a file
+/// with another name (a hard link, which could be to any file on that disk).
+fn open(dir: &Path, name: &str, folder: &str) -> Result<File, String> {
+    let file = dir.join(file_name(dir, name, folder)?);
     let real = file.canonicalize().map_err(|e| format!("its file {name:?} isn't there: {e}"))?;
     if !dir.canonicalize().is_ok_and(|dir| real.starts_with(dir)) {
-        return Err(format!("its file {name:?} leads out of the scratch folder"));
+        return Err(format!("its file {name:?} leads out of {folder}"));
     }
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
