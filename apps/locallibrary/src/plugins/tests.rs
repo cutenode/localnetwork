@@ -789,3 +789,23 @@ fn prop_a_plugin_locallibrary_doesnt_ship_needs_an_id_of_its_own(tc: hegel::Test
     };
     assert_eq!(unfit_beside_shipped(&m), expected);
 }
+
+/// Every built-in plugin's manifest, under an id of its own, is one a plugin locallibrary doesn't
+/// ship may have (ADR 0011): nothing a built-in plugin asks for is kept for built-in ones. The
+/// atmosphere plugin's runs beside the built-in one too, so a plugin of your own can publish
+/// recordings in its place (docs/plugins.md, "Replacing a built-in plugin").
+#[test]
+fn a_built_in_plugin_can_be_replaced_by_one_of_your_own() {
+    let launch = Launch { program: "my-plugin".into(), args: Vec::new(), env_remove: Vec::new() };
+    let renamed = |json: &str| {
+        let mut m: Value = serde_json::from_str(json).unwrap();
+        m["id"] = format!("my-{}", m["id"].as_str().unwrap()).into();
+        Manifest::parse(&m.to_string()).unwrap()
+    };
+    for &(id, json, _) in BUILT_IN {
+        let spec = PluginSpec::third_party(renamed(json), launch.clone());
+        assert!(spec.is_ok(), "{id}: {:?}", spec.err());
+    }
+    let atmosphere = BUILT_IN.iter().find(|row| row.0 == "atmosphere").expect("locallibrary ships it");
+    assert_eq!(unfit_beside_shipped(&renamed(atmosphere.1)), None);
+}
