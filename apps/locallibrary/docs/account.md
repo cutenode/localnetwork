@@ -125,8 +125,9 @@ Taking down what you published never waits on it. Uploading a recording also nee
 | `playlist publish <drive> <playlist> --picks` | `computer.localnetwork.dj.picks`, key `self` | your Picks: the playlist's tracks in order, up to 50, replacing the ones published |
 
 `playlist unpublish <drive> <playlist>` takes a shared playlist down again, and `playlist unpublish
---picks` your Picks. A playlist's record is keyed by its path, so one renamed or deleted since goes
-by the at:// URI it was published at (`playlist unpublish at://...`), which `playlist publish`
+--picks` your Picks. A playlist's record key is kept on the computer that shared it, for its path,
+so one renamed or deleted since, or shared from another computer, goes by the at:// URI it was
+published at (`playlist unpublish at://...`), which `playlist publish`
 printed, when it's on the account you're signed in to. Each shows what Local Network's directory
 has there and asks first; `--dry-run` stops there. Your own data server deletes it, whether or not
 the directory has it yet.

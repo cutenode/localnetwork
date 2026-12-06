@@ -58,6 +58,13 @@ pub fn playlist_record(name: &str, tracks: &[Track], prefs: &ProfilePrefs, now: 
 /// its path in the library (`Sets/Friday`).
 pub const SHARED_FILE: &str = "shared-playlists.json";
 
+/// The record key [`SHARED_FILE`] keeps for the playlist at `path`, if it was shared from this
+/// store.
+pub fn kept_key(store_root: &Path, path: &str) -> Result<Option<String>> {
+    let keys: Option<IndexMap<String, String>> = fsutil::read_json_opt(&store_root.join(SHARED_FILE))?;
+    Ok(keys.and_then(|mut k| k.swap_remove(path)))
+}
+
 /// The record key a playlist is shared under: the one [`SHARED_FILE`] keeps for its `path` in the
 /// library, so sharing it again replaces it, else a new random one, kept there. Random, so the key
 /// gives nothing away about the folders the playlist is in.

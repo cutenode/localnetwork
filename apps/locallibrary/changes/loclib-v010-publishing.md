@@ -6,8 +6,9 @@
   playlist's record key is random, kept for its path in `shared-playlists.json` in the store
   folder, so it says nothing about the folders the playlist is in.
 - `playlist unpublish DRIVE PLAYLIST` takes a shared playlist down, or `playlist unpublish AT_URI`
-  one renamed or deleted since, and `playlist unpublish --picks` your Picks. Each shows what's
-  published and asks first; `--dry-run` stops there. It works with publishing off too.
+  one renamed or deleted since or shared from another computer, and `playlist unpublish --picks`
+  your Picks. Each shows what's published and asks first; `--dry-run` stops there. It works with
+  publishing off too.
 - The profile gains a Players section: the models `players set` remembered, published on
   `computer.localnetwork.dj.profile` as `players`.
 - `sets publish` suggests the event a set was played at, from the shows on Local Network that
