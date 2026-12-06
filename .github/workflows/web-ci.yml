@@ -40,8 +40,8 @@ defaults:
     # Explicitly bash, which turns pipefail on: a failure piped into tee or jq fails the step.
     shell: bash
 
-# Actions are pinned to commits, as in locallibrary-ci.yml. Firefox, WebKit and the phone viewports
-# run weekly in web-scheduled.yml; pull requests run the e2e tests in Chromium only.
+# Actions are pinned to commits, as in locallibrary-ci.yml. Firefox, WebKit and the iPhone run weekly
+# in web-scheduled.yml; pull requests run the e2e tests in Chromium and on the Pixel 7.
 jobs:
   # `pnpm test:build` builds the app and checks what ships to the browser, and then the JavaScript
   # every page loads, the largest page's own and the CSS are held to benchmarks/budgets/web.json (see
@@ -246,12 +246,18 @@ jobs:
           name: web-coverage
           path: apps/web/coverage/
 
-  # Every page the tests visit also goes through axe (tests/e2e/axe.ts).
+  # Every page the tests visit also goes through axe (tests/e2e/axe.ts). The desktop and the Pixel 7,
+  # a job each so neither waits on the other: phone layouts are what the weekly run most often found
+  # broken. Both run in Chromium.
   e2e:
-    name: End-to-end (Playwright, Chromium)
+    name: End-to-end (Playwright, ${{ matrix.project }})
     if: inputs.e2e
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, android]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -267,11 +273,13 @@ jobs:
         run: |
           docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.14
           docker pull postgres:17.11-alpine
-      - run: pnpm test:e2e --project chromium
+      - run: pnpm test:e2e --project "$PROJECT"
+        env:
+          PROJECT: ${{ matrix.project }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.project }}
           path: apps/web/playwright-report/
 
   # Lighthouse on the production build, with the e2e tests' network and seeded projects behind it,

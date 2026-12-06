@@ -243,7 +243,9 @@ The network is temporary; Ctrl-C stops it, and restarting resets everything (and
 | `pnpm db:restore <key> [path]`      | Restore a backup (or `latest`) over the database, or to `path`                                                                               |
 | `pnpm verify`                       | CI's quick checks, in order                                                                                                                  |
 
-Pull requests run the e2e tests in Chromium only (`pnpm test:e2e --project chromium`); the other browsers and the phones run weekly.
+Pull requests run the e2e tests in Chromium and on the Pixel 7 (`--project chromium`, `--project android`), a job each; the weekly run adds Firefox, WebKit and the iPhone, also a job each. A test that only passes on its retry fails the run (`failOnFlakyTests`).
+
+The e2e network takes ports 5199 (the app), 2682 (PLC) and 2683 (PDS). To run two checkouts at once, or when something else holds one, set `E2E_APP_PORT`, `E2E_PLC_PORT` and `E2E_PDS_PORT`.
 
 ### Fuzzing
 
