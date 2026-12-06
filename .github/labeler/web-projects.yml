@@ -32,6 +32,7 @@
           - "apps/web/src/lib/server/profile-page.*"
           - "apps/web/src/lib/server/performer-uri.*"
           - "apps/web/src/lib/server/locallibrary.*"
+          - "apps/web/src/lib/server/avatar-page.*"
           - "apps/web/src/lib/server/forms/claim.*"
           - "apps/web/src/lib/server/forms/sections.*"
           - "apps/web/src/lib/server/forms/profile.*"
