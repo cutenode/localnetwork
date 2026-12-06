@@ -1129,9 +1129,9 @@
            button called clear beside it would read as the thing that empties
            it. The count is the marks it takes off. -->
       {#if armed}
-        unmark {downloaded.count}?
+        {`unmark ${downloaded.count}?`}
       {:else if downloaded.count > 0}
-        unmark ({downloaded.count})
+        {`unmark (${downloaded.count})`}
       {:else}
         unmark
       {/if}
@@ -1257,7 +1257,7 @@
                 <FileMusic />
                 {pageTicked ? 'untick this page' : 'tick this page'}
                 {#if pageOrder.length > 0}
-                  <span class="font-mono">({pageOrder.length})</span>
+                  <span class="font-mono">{`(${pageOrder.length})`}</span>
                 {/if}
               </Button>
             </div>
@@ -1278,8 +1278,7 @@
                         disabled={picks.count === 0}
                         onclick={() => onBulk(action)}
                       >
-                        <Icon />
-                        {action.label}
+                        <Icon />{action.label}
                       </Button>
                     {/snippet}
                   </Tooltip.Trigger>
@@ -1309,12 +1308,11 @@
                   class="eyebrow sticky -top-3 z-10 -mx-3 m-0 flex items-baseline gap-1.5 border-b
                          border-line bg-bg px-3 pt-2.5 pb-1.5 font-normal text-fg-soft"
                 >
-                  {section.heading}
-                  <span class="text-fg-subtle">
+                  {section.heading}<span class="text-fg-subtle">
                     {#if section.matched === section.total}
-                      ({section.total})
+                      {`(${section.total})`}
                     {:else}
-                      ({section.matched} of {section.total})
+                      {`(${section.matched} of ${section.total})`}
                     {/if}
                   </span>
                 </h2>
