@@ -25,7 +25,7 @@
 </script>
 
 {#if facts.length}
-	<ul class="flex flex-wrap gap-x-3 gap-y-0.5 text-small text-fg-muted">
+	<ul class="flex flex-wrap gap-x-3 gap-y-0.5 text-small text-muted">
 		{#each facts as fact (fact)}<li>{fact}</li>{/each}
 	</ul>
 {/if}

@@ -52,7 +52,7 @@
 <div class="flex max-w-3xl flex-col gap-6">
 	<header class="flex flex-col gap-1">
 		<h1 class="text-heading">{title}</h1>
-		<p class="text-body text-fg-muted">{requestStanding(request)}</p>
+		<p class="text-body text-muted">{requestStanding(request)}</p>
 		<p class="text-small text-fg-subtle">Sent {formatDateTime(request.createdAt)}{request.updatedAt !== request.createdAt ? ` · revised ${formatDateTime(request.updatedAt)}` : ''}{request.deletedAt ? ` · you deleted what it said ${formatDateTime(request.deletedAt)}` : ''}</p>
 	</header>
 

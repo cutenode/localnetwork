@@ -44,7 +44,7 @@
   <div class="flex items-center gap-2.5">
     <div class="relative min-w-0 flex-1">
       <Search
-        class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-muted"
+        class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted"
       />
       <Input
         type="search"
@@ -58,7 +58,7 @@
       {#if filter.query}
         <button
           type="button"
-          class="absolute top-1/2 right-1.5 grid size-5 -translate-y-1/2 place-items-center rounded-md text-fg-muted transition-colors hover:bg-well hover:text-fg"
+          class="absolute top-1/2 right-1.5 grid size-5 -translate-y-1/2 place-items-center rounded-md text-muted transition-colors hover:bg-well hover:text-fg"
           aria-label="clear the search"
           title="clear the search"
           onclick={() => (filter.query = '')}
@@ -72,6 +72,6 @@
   </div>
 
   {#if countLine}
-    <p class="tabular text-caption text-fg-muted">{countLine}</p>
+    <p class="tabular text-caption text-muted">{countLine}</p>
   {/if}
 </div>

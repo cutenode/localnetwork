@@ -18,7 +18,7 @@
 	const classes = $derived([
 		pressed === undefined ? 'chip' : 'chip-toggle',
 		href && 'transition-colors hover:border-fg-subtle',
-		variant === 'mono' && 'px-2 py-px font-mono text-caption text-fg-muted'
+		variant === 'mono' && 'px-2 py-px font-mono text-caption text-muted'
 	]);
 </script>
 

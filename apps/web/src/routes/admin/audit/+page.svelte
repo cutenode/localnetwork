@@ -91,7 +91,7 @@
 			{#snippet head()}<th>#</th><th>When</th><th>Actor</th><th>Action</th><th>Actor copy</th><th>Root copy</th>{/snippet}
 			{#snippet row(entry)}
 				<td class="font-mono text-fg-subtle">{entry.seq}</td>
-				<td class="whitespace-nowrap text-fg-muted">{formatDateTime(entry.createdAt)}</td>
+				<td class="whitespace-nowrap text-muted">{formatDateTime(entry.createdAt)}</td>
 				<td>{@render actor(entry)}</td>
 				<td>{@render action(entry)}</td>
 				<td>{@render copy(entry.actorStatus)}</td>
@@ -99,7 +99,7 @@
 			{/snippet}
 			{#snippet card(entry)}
 				<div>{@render action(entry)}</div>
-				<div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 text-label text-fg-muted">
+				<div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 text-label text-muted">
 					<div>{@render actor(entry)}</div>
 					<p><span class="font-mono text-fg-subtle">#{entry.seq}</span> · {formatDateTime(entry.createdAt)}</p>
 				</div>
