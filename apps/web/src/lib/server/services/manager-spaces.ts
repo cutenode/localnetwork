@@ -82,15 +82,8 @@ export class ManagerSpaces {
 		for (const { uri, value } of await this.indexed.listAll(root.did, COLLECTION.epk, { strict: true })) {
 			if (value.project !== projectUri) continue;
 			const space = epkSpace(root.did, rkeyOf(uri));
-
-			try {
-				// Grants not moved out of the press kit's space yet count too.
-				const others = [...granted.filter((grant) => grant.epk === uri), ...(await this.grants(root, space))];
-				spaces.push({ uri: space, joinable: true, write: false, others: others.map((grant) => grant.subject) });
-			} catch (error) {
-				// As above, for this press kit's space only.
-				this.core.logger.warn("could not read a press kit's grants", { err: error, space });
-			}
+			const others = granted.filter((grant) => grant.epk === uri).map((grant) => grant.subject);
+			spaces.push({ uri: space, joinable: true, write: false, others });
 		}
 
 		return spaces;

@@ -12,7 +12,7 @@ Startup, scheduled jobs and HappyView. The rest are listed in the [README](../..
 
 ## Startup
 
-What happens when the process starts. A failed start leaves the setup page up, and the next request tries again. While the `pauseReconcilers` flag is on for every account (everyone, or 100%), bootstrap skips the reconcile steps that write to the root's repo and `moveKitSpaces`, logging each one it skips. `reconcileBlocks` still runs: it only reads the root's blocks into the index. On a new or restored database the member steps run before `syncAll` has read the flag's record, so they read it as the database had it: off on a fresh one, as the backup had it after a restore.
+What happens when the process starts. A failed start leaves the setup page up, and the next request tries again. While the `pauseReconcilers` flag is on for every account (everyone, or 100%), bootstrap skips the reconcile steps that write to the root's repo, logging each one it skips. `reconcileBlocks` still runs: it only reads the root's blocks into the index. On a new or restored database the member steps run before `syncAll` has read the flag's record, so they read it as the database had it: off on a fresh one, as the backup had it after a restore.
 
 ```mermaid
 flowchart TD
@@ -28,7 +28,6 @@ flowchart TD
   Sync --> Listings["listings.reconcile"]
   Listings --> Blocks["venues.reconcileBlocks"]
   Blocks --> Copies["events.reconcileCalendarCopies"]
-  Copies --> Moves["moveKitSpaces"]
 ```
 
 Source: [`src/hooks.server.ts`](../../src/hooks.server.ts), [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/bootstrap.ts`](../../src/lib/server/bootstrap.ts), [`src/lib/server/db/migrations.ts`](../../src/lib/server/db/migrations.ts)
