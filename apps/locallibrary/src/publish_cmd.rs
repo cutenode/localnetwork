@@ -152,7 +152,7 @@ const ASKS: &str = "Publishing needs your permission for locallibrary to write a
 fn sign_in_to_publish(run: Run<'_>, account: &AccountInfo) -> Result<std::result::Result<AccountInfo, Outcome>> {
     // Signing in again can't get the permission while no server can grant it.
     if let Some(why) = not_open() {
-        bail!("{why}. `--dry-run` shows what would be published");
+        bail!("{why}. `--dry-run` shows the plan");
     }
     let out = run.out;
     if out.json || !at_a_terminal() {
