@@ -648,7 +648,7 @@ fn assert_set_record(r: &Value, set: &Set, names: &[Named], hidden: &BTreeSet<us
         // The key it's known by everywhere, so readers group it with the same track in other sets.
         let track_key = e.track_key().filter(|k| k.len() <= 4096);
         assert_eq!(t.get("trackKey").and_then(Value::as_str), track_key.as_deref(), "track {}", i + 1);
-        let discriminant = text(&e.mix_name).filter(|d| d.as_str().is_some_and(|d| d.chars().count() <= 128));
+        let discriminant = text(&e.mix_name).filter(|d| d.as_str().is_some_and(|d| d.len() <= 128));
         assert_eq!(t.get("trackDiscriminant").cloned(), discriminant);
         assert_eq!(t.get("duration").cloned(), (e.duration_secs > 0).then(|| e.duration_secs.into()));
         assert_eq!(t.get("artist").cloned(), text(&e.artist));
