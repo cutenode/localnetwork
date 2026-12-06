@@ -28,12 +28,14 @@ enum PersonalSpaceCommand {
     /// Keep your library data in your personal space: everything, or only the kinds named
     On {
         /// sets, settings, history, playlists, prep [default: all]
-        kinds: Vec<String>,
+        #[arg(value_parser = parse_kind)]
+        kinds: Vec<Kind>,
     },
     /// Stop keeping it there: everything, or only the kinds named. What's there stays
     Off {
         /// sets, settings, history, playlists, prep [default: all]
-        kinds: Vec<String>,
+        #[arg(value_parser = parse_kind)]
+        kinds: Vec<Kind>,
     },
     /// Bring this computer and your personal space up to date with each other
     Sync {
@@ -41,6 +43,11 @@ enum PersonalSpaceCommand {
         #[arg(long, value_enum)]
         keep: Option<KeepArg>,
     },
+}
+
+/// A kind named on the command line, refused as a usage error (exit 2) when it isn't one.
+fn parse_kind(s: &str) -> std::result::Result<Kind, String> {
+    Kind::parse(s).map_err(|e| e.to_string())
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -64,21 +71,20 @@ Examples:
   locallibrary personal-space sync --keep personal-space   where both changed, keep the personal space's";
 
 pub fn run(args: PersonalSpaceArgs, store_path: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
-    let kinds = |names: Vec<String>| names.iter().map(|n| Kind::parse(n)).collect::<locallibrary::Result<Vec<_>>>();
     match args.command.unwrap_or(PersonalSpaceCommand::Status) {
         PersonalSpaceCommand::Status => {
             let saved = crate::diff_cmd::read_or_empty(store_path, Saved::load)?;
             let store = crate::diff_cmd::existing_store(store_path)?;
             out.emit(&Status::of(store.as_ref(), &saved), status);
         }
-        PersonalSpaceCommand::On { kinds: names } => {
+        PersonalSpaceCommand::On { kinds } => {
             let store = crate::open_store(store_path)?;
-            let saved = personal_space::turn(&store, true, &kinds(names)?)?;
+            let saved = personal_space::turn(&store, true, &kinds)?;
             out.emit(&Status::of(Some(&store), &saved), status);
         }
-        PersonalSpaceCommand::Off { kinds: names } => {
+        PersonalSpaceCommand::Off { kinds } => {
             let store = crate::open_store(store_path)?;
-            let saved = personal_space::turn(&store, false, &kinds(names)?)?;
+            let saved = personal_space::turn(&store, false, &kinds)?;
             out.emit(&Status::of(Some(&store), &saved), status);
         }
         PersonalSpaceCommand::Sync { keep } => {

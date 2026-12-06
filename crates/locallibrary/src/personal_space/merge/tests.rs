@@ -129,3 +129,21 @@ fn a_field_one_side_removed_goes() {
     let theirs = json!({ "a": 2, "b": 1 });
     assert_eq!(merge(Some(&base), Some(&ours), Some(&theirs)), Merged::Agreed(Some(json!({ "a": 2 }))));
 }
+
+#[test]
+fn what_only_a_newer_version_knows_is_put_back() {
+    // `new` and each item's `mood` are a newer version's; this one keeps the rest.
+    let base = json!({ "a": 1, "b": 1, "new": 1, "list": [{ "x": 1, "mood": "up" }, { "x": 2, "mood": "down" }] });
+    let known = json!({ "a": 1, "b": 1, "list": [{ "x": 1 }, { "x": 2 }] });
+    assert_eq!(restore(&known, &base, &known), base, "unchanged here: the copy both had");
+
+    // Changed and removed here: those stay, and so does what this version doesn't know.
+    let ours = json!({ "a": 2, "list": [{ "x": 2 }, { "x": 3 }, { "x": 1 }] });
+    let want = json!({ "a": 2, "new": 1, "list": [{ "x": 2, "mood": "down" }, { "x": 3 }, { "x": 1, "mood": "up" }] });
+    assert_eq!(restore(&ours, &base, &known), want);
+
+    // Something that isn't an object or a list of the same items is ours.
+    assert_eq!(restore(&json!(2), &json!({ "x": 1 }), &json!(1)), json!(2));
+    let (base, known) = (json!([{ "x": 1, "y": 1 }]), json!([]));
+    assert_eq!(restore(&json!([{ "x": 1 }]), &base, &known), json!([{ "x": 1 }]));
+}

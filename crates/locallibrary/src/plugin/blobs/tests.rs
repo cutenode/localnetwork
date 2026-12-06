@@ -276,7 +276,8 @@ fn prop_a_file_named_is_found_in_its_calls_folder_and_read_only_as_text(tc: Test
 
 /// A file below a folder the user chose in one of the plugin's `directory` settings may be sent,
 /// however big (a collection backup), in a folder below it too. One outside it isn't, nor one
-/// leading out of it by `..` or a link, nor the folder itself.
+/// leading out of it by `..` or a link, nor the folder itself. A refusal names the chosen folder,
+/// not the scratch folder.
 #[test]
 fn a_file_below_a_chosen_folder_may_be_sent_and_nothing_outside_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -292,9 +293,12 @@ fn a_file_below_a_chosen_folder_may_be_sent_and_nothing_outside_it() {
     for refused in [outside.join("secret.txt"), chosen.join("../elsewhere/secret.txt"), chosen.clone()] {
         assert!(scratches.open(&refused).is_err(), "{} was opened", refused.display());
     }
+    let e = scratches.open(&chosen.join("../elsewhere/secret.txt")).err().unwrap();
+    assert_eq!(e, "\"../elsewhere/secret.txt\" isn't a file's name in the folder its settings chose");
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(outside.join("secret.txt"), chosen.join("link.txt")).unwrap();
-        assert!(scratches.open(&chosen.join("link.txt")).is_err(), "a link out of the folder was opened");
+        let e = scratches.open(&chosen.join("link.txt")).err().unwrap();
+        assert_eq!(e, "its file \"link.txt\" leads out of the folder its settings chose");
     }
 }
