@@ -20,7 +20,8 @@
 //!   library is there and is skipped otherwise. A skipped one stays in the space: the copy of the
 //!   last sync stands in for it here.
 //!
-//! An area only a newer version knows stays in the space as it is, the same way.
+//! An area only a newer version knows stays in the space as it is, the same way, and so does one
+//! this version can't read ([`known`]: overrides with a My Setting it doesn't know, say).
 
 use indexmap::IndexMap;
 
@@ -32,7 +33,7 @@ use uuid::Uuid;
 use super::Saved;
 use crate::atmosphere::lexicon;
 use crate::hash::Hash;
-use crate::plugin::{self, ByPlugin};
+use crate::plugin::{self, AutoRestore, ByPlugin};
 use crate::profile::{PREFS_FILE, ProfilePrefs};
 use crate::settings::DriveOverrides;
 use crate::vault::{SnapshotLabel, Vault};
@@ -101,12 +102,35 @@ fn plugins_in(values: &Value) -> Result<ByPlugin> {
     plugin::brought(&typed(PLUGINS, values)?)
 }
 
-/// Refuses a record of `area` with `values` that would be kept outside its own place.
-pub(super) fn check(area: &str, values: &Value) -> Result<()> {
+/// What this version keeps of `area`'s `values`, refused when it can't keep them: a My Setting or
+/// a choice it doesn't know, a list or labels of another shape, or a folder that isn't a plugin's.
+/// An area it doesn't know is kept as it is.
+pub(super) fn known(area: &str, values: &Value) -> Result<Value> {
     match area {
-        PLUGINS => plugins_in(values).map(drop),
-        _ => Ok(()),
+        DRIVE_OVERRIDES => {
+            let by_drive: ByDrive = typed(area, values)?;
+            validate(&by_drive)?;
+            json(&by_drive)
+        }
+        PROFILE => json(&typed::<ProfilePrefs>(area, values)?),
+        PLUGINS => plugins_in(values).map(|_| values.clone()),
+        ACCOUNTS => json(&typed::<Vec<AutoRestore>>(area, &values_or_list(values))?),
+        VAULT => {
+            let (labels, names) = vault_in(values)?;
+            Ok(serde_json::json!({ "labels": json(&labels)?, "exports": json(&names)? }))
+        }
+        _ => Ok(values.clone()),
     }
+}
+
+/// Refuses overrides with a My Setting or a choice this version doesn't know.
+fn validate(by_drive: &ByDrive) -> Result<()> {
+    for values in by_drive.values() {
+        for (key, value) in values {
+            crate::settings::validate(key, value)?;
+        }
+    }
+    Ok(())
 }
 
 /// What of `brought` (each plugin's settings, from the space) this computer can't tell is theirs.
@@ -161,12 +185,16 @@ fn vault_area(vault: &Vault, saved: &Saved) -> Result<Option<Value>> {
     Ok(Some(serde_json::json!({ "labels": labels, "exports": exports })))
 }
 
+/// The `vault` area `values`: its labels, each naming its snapshot, and its export names.
+fn vault_in(values: &Value) -> Result<(IndexMap<String, Hash>, IndexMap<Uuid, String>)> {
+    let section = |name: &str| values.get(name).cloned().unwrap_or_else(|| Value::Object(Map::new()));
+    Ok((typed(VAULT, &section("labels"))?, typed(VAULT, &section("exports"))?))
+}
+
 /// Gives the vault the labels in `values` for snapshots it has, in place of its own, and the
 /// names in it to exports it has. The rest is for other vaults.
 fn keep_vault(vault: &Vault, values: &Value) -> Result<()> {
-    let section = |name: &str| values.get(name).cloned().unwrap_or_else(|| Value::Object(Map::new()));
-    let labels: IndexMap<String, Hash> = typed(VAULT, &section("labels"))?;
-    let names: IndexMap<Uuid, String> = typed(VAULT, &section("exports"))?;
+    let (labels, names) = vault_in(values)?;
     let before = vault.labels()?;
     let mut kept: Vec<SnapshotLabel> = Vec::new();
     for (name, snapshot) in labels {
@@ -244,11 +272,7 @@ fn values_or_list(values: &Value) -> Value {
 /// Puts the overrides `by_drive` on the drives the vault knows, in place of every override before,
 /// and keeps the rest waiting for their drive.
 fn keep_overrides(vault: &Vault, saved: &mut Saved, by_drive: ByDrive) -> Result<()> {
-    for values in by_drive.values() {
-        for (key, value) in values {
-            crate::settings::validate(key, value)?;
-        }
-    }
+    validate(&by_drive)?;
     let mut placed = Vec::new();
     saved.waiting.clear();
     for (id, values) in by_drive {

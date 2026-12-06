@@ -17,41 +17,60 @@
 
 use indexmap::IndexMap;
 
-use serde_json::{Map, Value, json};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::Saved;
-use crate::Result;
 use crate::atmosphere::lexicon::HISTORY;
 use crate::progress::Ctx;
 use crate::sets::session::gather;
 use crate::sets::{Session, SetBook, build};
 use crate::vault::Vault;
+use crate::{Error, Result};
 
 /// A History's record content.
-fn content(s: &Session) -> Value {
-    let plays: Vec<Value> = s
-        .tracks
-        .iter()
-        .map(|e| {
-            let mut play = Map::new();
-            play.insert("track".into(), e.track_key().map_or(Value::Null, Value::from));
-            if let Some(at) = e.start_seconds {
-                play.insert("at".into(), at.into());
-            }
-            Value::Object(play)
-        })
-        .collect();
-    let mut out = json!({ "name": s.name, "source": s.source, "exact": s.window.exact, "plays": plays });
-    if let Some(after) = s.window.after {
-        out["after"] = after.to_rfc3339().into();
-    }
-    if let Some(before) = s.window.before {
-        out["before"] = before.to_rfc3339().into();
-    }
-    if s.dismissed {
-        out["dismissed"] = true.into();
-    }
-    out
+#[derive(Serialize, Deserialize)]
+struct Record {
+    name: String,
+    source: String,
+    exact: bool,
+    plays: Vec<Play>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    after: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    before: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    dismissed: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Play {
+    /// `null` when nothing identifies it.
+    track: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    at: Option<u32>,
+}
+
+fn json(record: &Record) -> Result<Value> {
+    serde_json::to_value(record).map_err(|e| Error::invalid(e.to_string()))
+}
+
+fn content(s: &Session) -> Result<Value> {
+    let plays = s.tracks.iter().map(|e| Play { track: e.track_key(), at: e.start_seconds }).collect();
+    json(&Record {
+        name: s.name.clone(),
+        source: s.source.clone(),
+        exact: s.window.exact,
+        plays,
+        after: s.window.after.map(|t| t.to_rfc3339()),
+        before: s.window.before.map(|t| t.to_rfc3339()),
+        dismissed: s.dismissed,
+    })
+}
+
+/// What this version keeps of a History's record content, refused when it can't read it.
+pub(super) fn known(history: &Value) -> Result<Value> {
+    json(&serde_json::from_value(history.clone()).map_err(|e| Error::invalid(e.to_string()))?)
 }
 
 /// Each History the vault has, by fingerprint, with those it no longer has as they were last
@@ -63,7 +82,7 @@ pub(super) fn here(vault: &Vault, saved: &Saved) -> Result<IndexMap<String, Valu
     let drives = crate::api::mounted_exports();
     build::read_musicbrainz(vault, sessions.iter_mut().flat_map(|s| s.tracks.iter_mut()), &drives);
     for s in sessions {
-        out.insert(s.id.clone(), content(&s));
+        out.insert(s.id.clone(), content(&s)?);
     }
     Ok(out)
 }

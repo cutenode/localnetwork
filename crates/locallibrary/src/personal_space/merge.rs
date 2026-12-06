@@ -79,5 +79,39 @@ fn fields(
     out
 }
 
+/// `ours` with what `base` has that this version doesn't keep put back, so a field a newer
+/// version added isn't lost by a sync on an older one. `known` is what this version keeps of
+/// `base`. A field `base` has and `known` doesn't is put back where `ours` hasn't one. An item of
+/// a list is put back whole where `ours` has it as `known` does, so a list's order and the items
+/// changed here stay as they are here.
+pub fn restore(ours: &Value, base: &Value, known: &Value) -> Value {
+    if ours == known {
+        return base.clone();
+    }
+    match (ours, base, known) {
+        (Value::Object(o), Value::Object(b), Value::Object(k)) => {
+            let mut out = o.clone();
+            for (key, b) in b {
+                match (o.get(key), k.get(key)) {
+                    (None, None) => drop(out.insert(key.clone(), b.clone())),
+                    (Some(o), Some(k)) => drop(out.insert(key.clone(), restore(o, b, k))),
+                    _ => {}
+                }
+            }
+            Value::Object(out)
+        }
+        (Value::Array(o), Value::Array(b), Value::Array(k)) if b.len() == k.len() => {
+            let mut unused = vec![true; k.len()];
+            let item = |o: &Value| {
+                let Some(i) = (0..k.len()).find(|&i| unused[i] && k[i] == *o) else { return o.clone() };
+                unused[i] = false;
+                b[i].clone()
+            };
+            Value::Array(o.iter().map(item).collect())
+        }
+        _ => ours.clone(),
+    }
+}
+
 #[cfg(test)]
 mod tests;

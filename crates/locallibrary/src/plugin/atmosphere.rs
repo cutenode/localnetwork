@@ -213,8 +213,9 @@ fn scope_refused(info: &atmosphere::AccountInfo, c: &str) -> Error {
 }
 
 /// Refuses running `manifest`'s plugin for real when it writes a record type that takes publishing
-/// and nobody is signed in, or the session may not write it ([`scope_refused`]): before it does any
-/// work (encoding a set's recording, say), not at its upload.
+/// and nobody is signed in, or the session may not write it or upload the audio it's lent
+/// ([`scope_refused`]): before it does any work (encoding a set's recording, say), not at its
+/// upload.
 #[cfg(feature = "account")]
 pub(super) fn may_write_all(manifest: &Manifest, vault: &Vault) -> crate::Result<()> {
     let publishing: Vec<&str> = manifest
@@ -229,7 +230,11 @@ pub(super) fn may_write_all(manifest: &Manifest, vault: &Vault) -> crate::Result
         return Ok(());
     }
     let info = atmosphere::status(vault.root())?.ok_or_else(atmosphere::not_signed_in)?;
-    match publishing.into_iter().find(|c| atmosphere::missing_scope(&info, c).is_some()) {
+    let refused = publishing.iter().find(|c| atmosphere::missing_scope(&info, c).is_some());
+    // A permission set can't include uploads, so a session may write the record and still not
+    // upload its audio (`atmosphere::UPLOAD_SCOPE`).
+    let refused = refused.or_else(|| (!atmosphere::may_upload(&info, "audio/*")).then(|| &publishing[0]));
+    match refused {
         Some(c) => Err(scope_refused(&info, c)),
         None => Ok(()),
     }

@@ -44,6 +44,9 @@ pub(super) fn list(all: &[Listed]) {
         if !p.accounts.is_empty() {
             say!("  {} {} accounts", dim("asks for"), p.accounts.join(", "));
         }
+        if !p.uploads_from.is_empty() {
+            say!("  {} any file in the folder you choose for {}", dim("may upload"), p.uploads_from.join(" or "));
+        }
         let adds: Vec<String> = [
             named("account type", &p.account_types),
             named("command", &p.commands),
@@ -282,8 +285,12 @@ pub(super) fn settings(
         out.emit(&Settings { plugin, settings, secrets }, |s| show_settings(&shown, s));
         return Ok(ExitCode::SUCCESS);
     };
+    let uploads = plugins::uploads_from(plugins.manifest(&plugin)?).contains(&setting.key);
     let change = match (&value, keychained.is_some()) {
         (Some(_), true) => format!("set the {plugin} plugin's {}", setting.key),
+        (Some(v), false) if uploads => {
+            format!("set the {plugin} plugin's {} to {}: {}", setting.key, cell(v), plugins::UPLOADS_FROM)
+        }
         (Some(v), false) => format!("set the {plugin} plugin's {} to {}", setting.key, cell(v)),
         (None, true) => format!("forget the {plugin} plugin's {}", setting.key),
         (None, false) => format!("put the {plugin} plugin's {} back to its default", setting.key),
