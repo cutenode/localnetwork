@@ -14,7 +14,7 @@
 <svelte:head><title>Add a project · Staff</title></svelte:head>
 
 <div class="flex flex-col gap-6">
-	<a href="/admin/projects" class="inline-flex items-center gap-1.5 self-start text-small text-fg-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Projects</a>
+	<a href="/admin/projects" class="inline-flex items-center gap-1.5 self-start text-small text-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Projects</a>
 	<SectionHeader level={1} title="Add a project" lede="Admins publish directly to the root account's repo, and the action is audited. Leave managers empty so the DJ can claim it later." />
 	<ProjectForm {form} {values} submitLabel="Publish project" geocoder={data.geocoder} draft={draftKey(data.viewer, 'admin:project:new')}>
 		{#snippet children(fields)}

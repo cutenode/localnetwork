@@ -14,7 +14,7 @@
 	outline-color: var(--color-fg-subtle);
 }
 [data-inline-field]:focus {
-	outline: 2px solid var(--color-link);
+	outline: 2px solid var(--color-accent);
 	box-shadow: none;
 }
 [data-inline-field]:read-only {

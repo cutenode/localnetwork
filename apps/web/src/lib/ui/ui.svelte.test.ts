@@ -150,7 +150,7 @@ describe('CodeBlock', () => {
 			.toBeInTheDocument();
 		const key = page.getByText('"kind"');
 
-		await expect.element(key).toHaveClass('text-link');
+		await expect.element(key).toHaveClass('text-accent');
 		expect(key.element().closest('pre')?.getAttribute('tabindex')).toBe('0');
 	});
 

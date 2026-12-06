@@ -146,7 +146,7 @@
 				<MapPin aria-hidden="true" class="mt-0.5 size-4 shrink-0 text-fg-subtle" />
 				<span class="min-w-0">
 					<span class="block truncate font-medium text-fg">{value.name}</span>
-					<span class="block text-small text-fg-muted">{where(value)}</span>
+					<span class="block text-small text-muted">{where(value)}</span>
 				</span>
 			</p>
 			<button type="button" class="btn-ghost btn-sm" onclick={change} aria-label="Change venue">Change</button>

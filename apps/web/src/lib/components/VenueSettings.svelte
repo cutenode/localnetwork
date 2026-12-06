@@ -35,7 +35,7 @@
 							<input type="radio" class="checkbox mt-1 rounded-full" name="approval" value={option.value} checked={approval === option.value} />
 							<span class="flex flex-col">
 								<span class="text-body text-fg">{option.label}</span>
-								<span class="text-small text-fg-muted">{option.hint}</span>
+								<span class="text-small text-muted">{option.hint}</span>
 							</span>
 						</label>
 					{/each}
@@ -49,7 +49,7 @@
 		<section aria-labelledby="{id}-blocked" class="card flex flex-col gap-4 p-5 sm:p-6">
 			<div class="flex flex-col gap-1">
 				<h2 id="{id}-blocked" class="text-emphasis">Blocked</h2>
-				<p class="text-small text-fg-muted">Their events here stay waiting for the venue, and their links to it and inquiries naming it don't show. Nobody's told.</p>
+				<p class="text-small text-muted">Their events here stay waiting for the venue, and their links to it and inquiries naming it don't show. Nobody's told.</p>
 			</div>
 			{#if blocks.length}
 				<ul class="divide-y divide-line">
@@ -57,7 +57,7 @@
 						<li class="flex items-center justify-between gap-3 py-2.5">
 							<span class="min-w-0">
 								<span class="block truncate text-fg">{block.name}</span>
-								<span class="block text-small text-fg-muted">{labelFor(BLOCK_KINDS, block.kind)}</span>
+								<span class="block text-small text-muted">{labelFor(BLOCK_KINDS, block.kind)}</span>
 							</span>
 							<form method="POST" action="?/unblock" use:enhance>
 								<input type="hidden" name="rkey" value={block.rkey} />
@@ -67,7 +67,7 @@
 					{/each}
 				</ul>
 			{:else}
-				<p class="text-small text-fg-muted">Nobody's blocked.</p>
+				<p class="text-small text-muted">Nobody's blocked.</p>
 			{/if}
 			<form method="POST" action="?/block" use:enhance class="grid gap-3 border-t border-line pt-4 sm:grid-cols-[9rem_minmax(0,1fr)_auto] sm:items-end">
 				<div>

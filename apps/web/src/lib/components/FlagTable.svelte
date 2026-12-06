@@ -30,34 +30,34 @@
 		<a class="link font-mono text-small" href="/admin/flags/{flag.key}">{flag.key}</a>
 		{#if flag.readyToRemove}<span class="pill bg-warning/10 text-warning">Ready to remove</span>{/if}
 		<!-- A calendar date, read in UTC like the flag's own page. -->
-		{#if flag.removeBy}<span class="text-label text-fg-muted">Remove by {formatShowDate(flag.removeBy)}</span>{/if}
+		{#if flag.removeBy}<span class="text-label text-muted">Remove by {formatShowDate(flag.removeBy)}</span>{/if}
 	</span>
-	<p class="mt-1 text-label text-fg-muted">{flag.description}</p>
+	<p class="mt-1 text-label text-muted">{flag.description}</p>
 {/snippet}
 
 {#snippet onFor(flag: FlagView)}
 	{#if flag.enabled}
 		<span>{gates(flag) || 'Off'}</span>
-		{#if flag.type === 'release' && !flag.signedOut && everyAccount(flag)}<span class="block text-label text-fg-muted">Signed-out visitors next</span>{/if}
+		{#if flag.type === 'release' && !flag.signedOut && everyAccount(flag)}<span class="block text-label text-muted">Signed-out visitors next</span>{/if}
 	{:else}
 		<span class="font-medium text-critical">Off for everyone</span>
-		{#if gates(flag)}<span class="block text-label text-fg-muted">Kept: {gates(flag)}</span>{/if}
+		{#if gates(flag)}<span class="block text-label text-muted">Kept: {gates(flag)}</span>{/if}
 	{/if}
 {/snippet}
 
 {#if flags.length === 0}
-	<p class="card p-5 text-fg-muted">No flags yet. A flag is added in code.</p>
+	<p class="card p-5 text-muted">No flags yet. A flag is added in code.</p>
 {:else}
 	<ResponsiveTable rows={flags} key={(flag) => flag.key} from="xl">
 		{#snippet head()}<th>Flag</th><th>On for</th><th>Changed</th>{/snippet}
 		{#snippet row(flag)}
 			<td>{@render who(flag)}</td>
 			<td class="whitespace-nowrap">{@render onFor(flag)}</td>
-			<td class="whitespace-nowrap text-fg-muted">{flag.updatedAt ? formatDate(flag.updatedAt) : 'Never'}</td>
+			<td class="whitespace-nowrap text-muted">{flag.updatedAt ? formatDate(flag.updatedAt) : 'Never'}</td>
 		{/snippet}
 		{#snippet card(flag)}
 			<div>{@render who(flag)}</div>
-			<p class="text-label text-fg-muted">{@render onFor(flag)}</p>
+			<p class="text-label text-muted">{@render onFor(flag)}</p>
 		{/snippet}
 	</ResponsiveTable>
 {/if}

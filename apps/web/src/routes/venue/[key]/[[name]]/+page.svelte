@@ -20,7 +20,7 @@
 		<Avatar name={venue.name} size="xl" />
 		<div class="flex min-w-0 flex-1 flex-col gap-2">
 			<h1 class="text-title">{venue.name}</h1>
-			<p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-fg-muted">
+			<p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted">
 				<span class="inline-flex items-center gap-1.5"><MapPin aria-hidden="true" class="size-4" />{address}</span>
 				{#if map}<a class="link inline-flex items-center gap-1.5" href={map} rel="noopener noreferrer" target="_blank"><MapIcon aria-hidden="true" class="size-4" />Map</a>{/if}
 			</p>
@@ -38,15 +38,15 @@
 					<li class="card flex items-start gap-4 p-4">
 						<div class="flex min-w-0 flex-1 flex-col gap-1">
 							<p class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-								<a class={['entity-link text-emphasis break-words', isCancelled && 'text-fg-muted line-through']} href={event.href}>{event.name}</a>
+								<a class={['entity-link text-emphasis break-words', isCancelled && 'text-muted line-through']} href={event.href}>{event.name}</a>
 								{#if isCancelled}
 									<span class="pill bg-raised text-critical">Cancelled</span>
 								{:else}
 									{#if event.status === EVENT_STATUS.rescheduled}<span class="pill bg-raised text-fg-soft">New date</span>{/if}
-									<span class={['pill', event.confirmed ? 'bg-raised text-good' : 'bg-well text-fg-muted']}>{event.confirmed ? 'Confirmed' : 'Waiting for the venue'}</span>
+									<span class={['pill', event.confirmed ? 'bg-raised text-good' : 'bg-well text-muted']}>{event.confirmed ? 'Confirmed' : 'Waiting for the venue'}</span>
 								{/if}
 							</p>
-							<p class="flex flex-wrap gap-x-1.5 text-small text-fg-muted">
+							<p class="flex flex-wrap gap-x-1.5 text-small text-muted">
 								<span>{nightLabel(asShowDate(event.startsAt))}</span><span class="font-mono">{showHours(event)}</span>
 								<span aria-hidden="true">·</span><a class="entity-link text-fg-soft" href={event.party.href}>{event.party.name}</a>
 							</p>
@@ -55,7 +55,7 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="card p-5 text-small text-fg-muted">No upcoming events here yet.</p>
+			<p class="card p-5 text-small text-muted">No upcoming events here yet.</p>
 		{/if}
 	</section>
 	{#if data.dashboard.length}

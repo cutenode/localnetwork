@@ -66,7 +66,7 @@
 							<span class="font-mono text-label text-fg-subtle">{i + 1}</span>
 							<span class="flex min-w-0 flex-col">
 								<a class="entity-link font-semibold text-fg" href={artistHref(artist)}>{artist.name}</a>
-								<span class="text-small text-fg-muted">from {pluralize(artist.djCount, 'DJ')}</span>
+								<span class="text-small text-muted">from {pluralize(artist.djCount, 'DJ')}</span>
 							</span>
 							<span class="font-mono text-label whitespace-nowrap text-fg-soft">{pluralize(artist.supports, 'support')}</span>
 						</li>

@@ -109,8 +109,7 @@ describe('start', () => {
 		const pid = readFileSync(join(dir, 'pid'), 'utf8').trim();
 
 		// Waiting here without yielding keeps Node from reaping the command, which leaves it a zombie
-		// that stop still takes for running. Only macOS refuses to signal a group that holds nothing but a
-		// zombie, so this fails without the fix there and passes either way on Linux.
+		// that stop still takes for running.
 		writeFileSync(join(dir, 'go'), '');
 		const deadline = Date.now() + 10_000;
 
@@ -118,6 +117,17 @@ describe('start', () => {
 			if (Date.now() > deadline) throw new Error(`sh (${pid}) didn't end within 10s of being told to`);
 		}
 
+		// macOS refuses to signal a group that holds nothing but a zombie (EPERM), while Linux signals
+		// it. Refusing as macOS does after the real signal makes this fail without the fix everywhere.
+		const signal = process.kill.bind(process);
+
+		const kill = vi.spyOn(process, 'kill').mockImplementationOnce((target, name) => {
+			signal(target, name);
+
+			throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' });
+		});
+
+		onTestFinished(() => kill.mockRestore());
 		await expect(running.stop()).resolves.toBeUndefined();
 	});
 

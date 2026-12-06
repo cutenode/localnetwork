@@ -23,5 +23,5 @@
 	{...restProps}
 >
 	{@render children?.()}
-	<ChevronDownIcon class="size-4 text-fg-muted pointer-events-none" />
+	<ChevronDownIcon class="size-4 text-muted pointer-events-none" />
 </SelectPrimitive.Trigger>

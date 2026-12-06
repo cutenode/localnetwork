@@ -22,7 +22,7 @@
 {#snippet drafts(list: EpkDraftView[])}
 	<ul class="flex flex-col gap-1.5" aria-label="Open drafts">
 		{#each list as draft (draft.uri)}
-			<li class="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-fg-muted">
+			<li class="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted">
 				<DraftStatus status={draft.status} />
 				<span>{#if draft.author.did === viewerDid}Your draft{:else}<Handle account={draft.author} />'s draft{/if} · saved {formatDate(draft.updatedAt)}</span>
 			</li>

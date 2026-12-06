@@ -13,11 +13,11 @@
 	const other = $derived(sides[side === 'djs' ? 'promoters' : 'djs']);
 </script>
 
-<div class="border-b border-line bg-canvas">
+<div class="border-b border-line bg-bg">
 	<div class="container-page flex h-13 items-center justify-between gap-4">
 		<nav aria-label="Breadcrumb">
 			<ol class="flex items-center gap-1.5 text-small">
-				<li><a href="/for" class="rounded-md px-1.5 py-1 text-fg-muted no-underline transition-colors hover:text-fg">For</a></li>
+				<li><a href="/for" class="rounded-md px-1.5 py-1 text-muted no-underline transition-colors hover:text-fg">For</a></li>
 				<li class="flex items-center gap-1.5">
 					<ChevronRight aria-hidden="true" class="size-4 text-fg-subtle" />
 					<a
@@ -32,7 +32,7 @@
 				</li>
 			</ol>
 		</nav>
-		<a href={other.href} class="group inline-flex h-8 items-center gap-2 rounded-full px-3 text-small text-fg-muted no-underline transition-colors hover:bg-well hover:text-fg" style:view-transition-name={other.transition}>
+		<a href={other.href} class="group inline-flex h-8 items-center gap-2 rounded-full px-3 text-small text-muted no-underline transition-colors hover:bg-well hover:text-fg" style:view-transition-name={other.transition}>
 			<SideMark side={side === 'djs' ? 'promoters' : 'djs'} />
 			<span>{other.title}</span>
 			<ArrowRight aria-hidden="true" class="size-4 transition-transform duration-300 ease-out group-hover:translate-x-1 motion-reduce:transition-none" />

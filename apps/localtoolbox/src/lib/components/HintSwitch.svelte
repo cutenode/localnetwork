@@ -31,7 +31,7 @@
     </Tooltip.Trigger>
     <Tooltip.Content class="max-w-72">{hint}</Tooltip.Content>
   </Tooltip.Root>
-  <Label for={id} class="text-caption font-normal whitespace-nowrap text-fg-muted">
+  <Label for={id} class="text-caption font-normal whitespace-nowrap text-muted">
     {label}
   </Label>
   <span id={`${id}-hint`} class="sr-only">{hint}</span>

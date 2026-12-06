@@ -23,7 +23,7 @@
 	<SectionHeader level={1} title="Book DJs" lede="Search the directory, match a show, and keep your inquiries and lineups in one place." />
 
 	<div class="flex flex-col gap-4">
-		<form action="/projects" method="GET" role="search" aria-label="Find DJs" class="grid w-full items-end gap-3 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-[1fr_1fr_auto] sm:p-5">
+		<form action="/projects" method="GET" role="search" aria-label="Find DJs" class="grid w-full items-end gap-3 rounded-2xl border border-line bg-card p-4 sm:grid-cols-[1fr_1fr_auto] sm:p-5">
 			<div>
 				<label for="promoter-q" class="label">Sound or name</label>
 				<input id="promoter-q" name="q" class="input" placeholder="disco, jungle, a name" />
@@ -38,7 +38,7 @@
 			{#each tools as tool (tool.href)}
 				<li class="flex flex-col gap-1 border-t border-line py-4">
 					<a class="link font-semibold" href={tool.href}>{tool.title}</a>
-					<span class="text-small text-fg-muted">{tool.body}</span>
+					<span class="text-small text-muted">{tool.body}</span>
 				</li>
 			{/each}
 		</ul>
@@ -55,13 +55,13 @@
 					<li class={row}>
 						<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 							<a href="/dashboard/bookings/{thread.skey}" class="truncate text-small font-medium text-fg no-underline after:absolute after:inset-0">{thread.title ?? 'Booking inquiry'}</a>
-							<p class="text-label text-fg-muted">{thread.project?.name ?? 'Unknown project'}{thread.showDate ? ` · ${formatShowDate(thread.showDate)}` : ''}</p>
+							<p class="text-label text-muted">{thread.project?.name ?? 'Unknown project'}{thread.showDate ? ` · ${formatShowDate(thread.showDate)}` : ''}</p>
 						</div>
 						<StatusPill status={thread.status} />
 					</li>
 				{/each}
 			</ul>
-			{#if data.inquiryCount > data.inquiries.length}<p class="text-small text-fg-muted">{pluralize(data.inquiryCount - data.inquiries.length, 'more inquiry', 'more inquiries')} in <a class="link" href="/dashboard/bookings">Bookings</a>.</p>{/if}
+			{#if data.inquiryCount > data.inquiries.length}<p class="text-small text-muted">{pluralize(data.inquiryCount - data.inquiries.length, 'more inquiry', 'more inquiries')} in <a class="link" href="/dashboard/bookings">Bookings</a>.</p>{/if}
 		{:else}
 			<EmptyState title="No inquiries yet" body="Find a DJ and send an inquiry with your show details. Each one is a private thread." />
 		{/if}
@@ -91,12 +91,12 @@
 						<li class={row}>
 							<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 								<a href="/dashboard/planner/shows/{show.rkey}" class="truncate text-small font-medium text-fg no-underline after:absolute after:inset-0">{show.details.title}</a>
-								<p class="text-label text-fg-muted">{[show.details.date ? formatShowDate(show.details.date) : 'No date yet', show.details.venue, pluralize(show.lineup.length, 'DJ')].filter(Boolean).join(' · ')}</p>
+								<p class="text-label text-muted">{[show.details.date ? formatShowDate(show.details.date) : 'No date yet', show.details.venue, pluralize(show.lineup.length, 'DJ')].filter(Boolean).join(' · ')}</p>
 							</div>
 						</li>
 					{/each}
 				</ul>
-				{#if planner.total > planner.shows.length}<p class="text-small text-fg-muted">{pluralize(planner.total - planner.shows.length, 'more show')} in <a class="link" href="/dashboard/planner">your planner</a>.</p>{/if}
+				{#if planner.total > planner.shows.length}<p class="text-small text-muted">{pluralize(planner.total - planner.shows.length, 'more show')} in <a class="link" href="/dashboard/planner">your planner</a>.</p>{/if}
 			{/if}
 		{/await}
 	</section>
