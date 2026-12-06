@@ -2,10 +2,13 @@
 
 - `playlist publish DRIVE PLAYLIST` shares a playlist on your Atmosphere account
   (`computer.localnetwork.dj.playlist`), and `--picks` publishes its tracks as your Picks
-  (`computer.localnetwork.dj.picks`). Tracks your profile hides go out unidentified.
+  (`computer.localnetwork.dj.picks`). Tracks your profile hides go out unidentified. A shared
+  playlist's record key is random, kept for its path in `shared-playlists.json` in the store
+  folder, so it says nothing about the folders the playlist is in.
 - `playlist unpublish DRIVE PLAYLIST` takes a shared playlist down, or `playlist unpublish AT_URI`
-  one renamed or deleted since, and `playlist unpublish --picks` your Picks. Each shows what's
-  published and asks first; `--dry-run` stops there. It works with publishing off too.
+  one renamed or deleted since or shared from another computer, and `playlist unpublish --picks`
+  your Picks. Each shows what's published and asks first; `--dry-run` stops there. It works with
+  publishing off too.
 - The profile gains a Players section: the models `players set` remembered, published on
   `computer.localnetwork.dj.profile` as `players`.
 - `sets publish` suggests the event a set was played at, from the shows on Local Network that
@@ -29,7 +32,8 @@
 - A set keeps up to 10 links: each destination's link replaces the one it gave before, the ones
   you added stay, and an 11th is refused. `sets edit --link` repeats and replaces the list.
 - Published tracks are shaped as teal.fm's: `trackName` (was `title`), `trackDiscriminant` (the
-  mix name), `duration`, and MusicBrainz IDs written as `mbid:<uuid>`.
+  mix name, left out when it's longer than teal's 128 bytes), `duration`, and MusicBrainz IDs
+  written as `mbid:<uuid>`.
 - The profile record no longer has the headline and tags, nor the sections only this computer
   shows (tempo, set shape, mixing, keys, labels, signature tracks, prep, player style): a
   published profile holds Sets, Energy, Genres, Artists, Era, Library and Players alone.

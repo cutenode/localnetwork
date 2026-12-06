@@ -50,7 +50,7 @@ pub const SET: &str = "computer.localnetwork.dj.set";
 pub const RECORDING: &str = "computer.localnetwork.dj.recording";
 /// The DJ's Picks: tracks they put on a list one by one (record key `self`).
 pub const PICKS: &str = "computer.localnetwork.dj.picks";
-/// A playlist the DJ shares (record key: a hash of its path, [`crate::publish::lists::playlist_key`]).
+/// A playlist the DJ shares (record key: a random one kept for its path, [`crate::publish::lists::playlist_key`]).
 pub const PLAYLIST: &str = "computer.localnetwork.dj.playlist";
 /// What [`PROFILE`] and [`SET`] share (tracks, keys, partners, shares, counts). Not a record type.
 pub const DEFS: &str = "computer.localnetwork.dj.defs";

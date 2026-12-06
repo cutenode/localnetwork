@@ -121,12 +121,13 @@ Taking down what you published never waits on it. Uploading a recording also nee
 | `profile publish` | `computer.localnetwork.dj.profile`, key `self` | the [profile document](sets.md#dj-profile), in whole numbers: counts rounded down, shares as percents |
 | `sets publish <set> --upload` | `computer.localnetwork.dj.recording`, keyed by the set's id, then the set's record | the recording on this computer, uploaded to your account (as AAC when it has to be, see [Sets](sets.md#sets)), and how long it plays |
 | `sets publish <set>` | `computer.localnetwork.dj.set`, keyed by the set's id | the day, title and kind (club, festival, radio, livestream, studio, or your own word), the venue with its city and country, the event it was part of, who you played with (`playedWith`), where to listen (`links`, each with its name) and the record its recording plays from (`recording`, such as a plyr.fm track), what the tracklist came from (`sources`: `history`, `mix`, `added`), and the tracks in order: artist, title, the artists one by one, the key the track is known by everywhere, release, ISRC, MusicBrainz IDs, BPM, Camelot key, start time, and how each came in |
-| `playlist publish <drive> <playlist>` | `computer.localnetwork.dj.playlist`, keyed by a hash of the playlist's path | its name (not the folders above it) and its tracks in order, shaped as a set's, up to 500 |
+| `playlist publish <drive> <playlist>` | `computer.localnetwork.dj.playlist`, keyed by a random key kept for the playlist's path in `shared-playlists.json` | its name (not the folders above it) and its tracks in order, shaped as a set's, up to 500 |
 | `playlist publish <drive> <playlist> --picks` | `computer.localnetwork.dj.picks`, key `self` | your Picks: the playlist's tracks in order, up to 50, replacing the ones published |
 
 `playlist unpublish <drive> <playlist>` takes a shared playlist down again, and `playlist unpublish
---picks` your Picks. A playlist's record is keyed by its path, so one renamed or deleted since goes
-by the at:// URI it was published at (`playlist unpublish at://...`), which `playlist publish`
+--picks` your Picks. A playlist's record key is kept on the computer that shared it, for its path,
+so one renamed or deleted since, or shared from another computer, goes by the at:// URI it was
+published at (`playlist unpublish at://...`), which `playlist publish`
 printed, when it's on the account you're signed in to. Each shows what Local Network's directory
 has there and asks first; `--dry-run` stops there. Your own data server deletes it, whether or not
 the directory has it yet.
@@ -191,7 +192,7 @@ and copied around the network: deleting a record later doesn't delete the copies
 ## Where records are read
 
 Everything locallibrary reads from the network comes from Local Network's directory, the
-[HappyView](https://happyview.localnetwork.computer) AppView the website uses, never from an
+[HappyView](https://localnetwork.hpy.at) AppView the website uses, never from an
 account's data server or Bluesky's: what's published in a record's place before a publish, My
 Settings for `settings import --from-handle` and `--from-account`, the keys the player loads after
 signing in and imports, and the space bug reports go to. Writes still go to your account's data server, which is otherwise only asked to sign you in
