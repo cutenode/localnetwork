@@ -121,35 +121,38 @@ esac
 			git('init', '-q');
 		};
 
-		it("downloads the artifact of the commit's own run, past a run without it", () => {
+		it("downloads the artifact of the commit's own run, past a run without it", async () => {
 			repo();
 			const sha = commit('one');
 			fakeGh({ [sha]: ['1:merge_group', '2'] }, ['2']);
-			expect(run(['baseline', sha, 'sizes', 'budgets', 'out'])).toEqual({
+			expect(await run(['baseline', sha, 'sizes', 'budgets', 'out'])).toEqual({
 				lines: ['found=true', `from=${sha}`],
 				ok: true
 			});
 			expect(JSON.parse(readFileSync('out/size.json', 'utf8'))).toEqual({ binary: 2 });
 		});
-		it("walks back past commits that don't change the filter's paths", () => {
+		it("walks back past commits that don't change the filter's paths", async () => {
 			repo();
 			writeFileSync('src/a.rs', '1');
 			const measured = commit('measured');
 			writeFileSync('src/a.md', 'docs');
 			const docs = commit('docs only');
 			fakeGh({ [measured]: ['7'] }, ['7']);
-			expect(run(['baseline', docs, 'sizes', 'budgets', 'out']).lines).toEqual(['found=true', `from=${measured}`]);
+			expect((await run(['baseline', docs, 'sizes', 'budgets', 'out'])).lines).toEqual([
+				'found=true',
+				`from=${measured}`
+			]);
 		});
-		it('stops at a commit that changed what the budgets measure', () => {
+		it('stops at a commit that changed what the budgets measure', async () => {
 			repo();
 			writeFileSync('src/a.rs', '1');
 			const measured = commit('measured');
 			writeFileSync('src/a.rs', '2');
 			const changed = commit('code');
 			fakeGh({ [measured]: ['7'] }, ['7']);
-			expect(run(['baseline', changed, 'sizes', 'budgets', 'out']).lines).toEqual(['found=false']);
+			expect((await run(['baseline', changed, 'sizes', 'budgets', 'out'])).lines).toEqual(['found=false']);
 		});
-		it('walks back as far as the history goes past commits that change nothing it measures', () => {
+		it('walks back as far as the history goes past commits that change nothing it measures', async () => {
 			repo();
 			writeFileSync('src/a.rs', '1');
 			const measured = commit('measured');
@@ -178,9 +181,49 @@ esac
 			expect(git('rev-list', '--count', `${measured}..${web}`)).toBe('25');
 
 			fakeGh({ [measured]: ['7'] }, ['7']);
-			expect(run(['baseline', web, 'sizes', 'budgets', 'out']).lines).toEqual(['found=true', `from=${measured}`]);
+			expect((await run(['baseline', web, 'sizes', 'budgets', 'out'])).lines).toEqual([
+				'found=true',
+				`from=${measured}`
+			]);
 		});
-		it('takes the commit that changed what the budgets measure, and goes no further', () => {
+		it('reads a history whose file names outgrow a 1 MiB buffer', async () => {
+			repo();
+			writeFileSync('src/a.rs', '1');
+			const measured = commit('measured');
+			const branch = git('symbolic-ref', 'HEAD');
+
+			// One commit of 4,000 screenshots with 270-character names, about 1.1 MB of `git log --name-only`.
+			const names = Array.from(
+				{ length: 4000 },
+				(_, i) => `shots/${'s'.repeat(130)}/${String(i).padStart(130, '0')}.png`
+			);
+
+			const shots = names.map((name) => `M 644 :1 ${name}`);
+			const stream = ['blob', 'mark :1', 'data 0', '', `commit ${branch}`, 'committer t <t@t> 0 +0000', 'data 0'];
+
+			execFileSync('git', ['fast-import', '--quiet'], {
+				input: [...stream, `from ${measured}`, ...shots, ''].join('\n')
+			});
+
+			const screens = git('rev-parse', 'HEAD');
+
+			expect(names.join('\n').length).toBeGreaterThan(1024 * 1024);
+
+			fakeGh({ [measured]: ['7'] }, ['7']);
+			expect((await run(['baseline', screens, 'sizes', 'budgets', 'out'])).lines).toEqual([
+				'found=true',
+				`from=${measured}`
+			]);
+		});
+		it("throws when git can't read the history", async () => {
+			repo();
+			commit('one');
+			fakeGh({}, []);
+			await expect(run(['baseline', 'no-such-commit', 'sizes', 'budgets', 'out'])).rejects.toThrow(
+				'git log no-such-commit exited with 128'
+			);
+		});
+		it('takes the commit that changed what the budgets measure, and goes no further', async () => {
 			repo();
 			writeFileSync('src/a.rs', '1');
 			const before = commit('before');
@@ -189,32 +232,35 @@ esac
 			writeFileSync('src/a.md', 'docs');
 			const docs = commit('docs only');
 			fakeGh({ [changed]: ['8'], [before]: ['7'] }, ['7', '8']);
-			expect(run(['baseline', docs, 'sizes', 'budgets', 'out']).lines).toEqual(['found=true', `from=${changed}`]);
+			expect((await run(['baseline', docs, 'sizes', 'budgets', 'out'])).lines).toEqual([
+				'found=true',
+				`from=${changed}`
+			]);
 		});
-		it('passes over an expired artifact', () => {
+		it('passes over an expired artifact', async () => {
 			repo();
 			const sha = commit('one');
 			fakeGh({ [sha]: ['3:push:expired'] }, ['3']);
-			expect(run(['baseline', sha, 'sizes', 'budgets', 'out']).lines).toEqual(['found=false']);
+			expect((await run(['baseline', sha, 'sizes', 'budgets', 'out'])).lines).toEqual(['found=false']);
 		});
-		it("passes over a pull request's run, which measured its merge commit", () => {
+		it("passes over a pull request's run, which measured its merge commit", async () => {
 			repo();
 			const sha = commit('one');
 			fakeGh({ [sha]: ['3:pull_request'] }, ['3']);
-			expect(run(['baseline', sha, 'sizes', 'budgets', 'out']).lines).toEqual(['found=false']);
+			expect((await run(['baseline', sha, 'sizes', 'budgets', 'out'])).lines).toEqual(['found=false']);
 		});
-		it('finds nothing when no run kept the artifact', () => {
+		it('finds nothing when no run kept the artifact', async () => {
 			repo();
 			const sha = commit('one');
 			fakeGh({}, []);
-			expect(run(['baseline', sha, 'sizes', 'budgets', 'out']).lines).toEqual(['found=false']);
+			expect((await run(['baseline', sha, 'sizes', 'budgets', 'out'])).lines).toEqual(['found=false']);
 		});
 	});
 
 	it.each([[[]], [['baseline', 'sha', 'filter', 'artifact']], [['check', 'a', 'b', 'c']]])(
 		'%j prints how to use it',
-		(args) => {
-			expect(run(args).ok).toBe(false);
+		async (args) => {
+			expect((await run(args)).ok).toBe(false);
 		}
 	);
 });
