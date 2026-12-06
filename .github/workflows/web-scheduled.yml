@@ -101,7 +101,7 @@ jobs:
           BROWSER: ${{ matrix.browser }}
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.14
+          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.24
           docker pull postgres:17.11-alpine
       # The GitHub reporter's annotations here, and a blob report for e2e-report to merge.
       - run: pnpm test:e2e --project "$PROJECT" --reporter github,blob
@@ -172,7 +172,7 @@ jobs:
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.14
+          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.24
           docker pull postgres:17.11-alpine
       - run: pnpm build
       - run: pnpm exec tsx scripts/lighthouse.ts --form-factor "$FORM_FACTOR"
