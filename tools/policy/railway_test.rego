@@ -33,3 +33,24 @@ test_website_runs_once if {
 	repo := array.concat(with_site(web), [{"path": "apps/web/Dockerfile", "contents": []}])
 	".railway/railway.ts: service \"site\" is the website, which runs as exactly one instance" in railway.deny with input as repo
 }
+
+run(flags) := {"Cmd": "run", "Flags": flags, "Value": ["pnpm build"]}
+
+test_dockerfile_cache_mount_with_service_id if {
+	count(railway.deny) == 0 with input as fixtures.with_file("apps/site/Dockerfile", [run(["--mount=type=cache,id=s/abc-/pnpm/store,target=/pnpm/store"])])
+}
+
+test_dockerfile_run_flag_railway_refuses if {
+	repo := fixtures.with_file("apps/site/Dockerfile", [run([]), run(["--network=none"])])
+	railway.deny == {"apps/site/Dockerfile: Railway's builder refuses `RUN --network=none`, and takes only a cache mount whose id is s/<service id>-<target>"} with input as repo
+}
+
+test_dockerfile_cache_mount_without_service_id if {
+	repo := fixtures.with_file("apps/site/Dockerfile", [run(["--mount=type=cache,id=pnpm,target=/pnpm/store"])])
+	"apps/site/Dockerfile: Railway's builder refuses `RUN --mount=type=cache,id=pnpm,target=/pnpm/store`, and takes only a cache mount whose id is s/<service id>-<target>" in railway.deny with input as repo
+}
+
+test_dockerfile_volume if {
+	repo := fixtures.with_file("apps/site/Dockerfile", [{"Cmd": "volume", "Flags": [], "Value": ["/data"]}])
+	"apps/site/Dockerfile: Railway's builder refuses VOLUME; mount a Railway volume in .railway/railway.ts instead" in railway.deny with input as repo
+}
