@@ -25,7 +25,8 @@
 - The Lexicons of the records locallibrary writes that other authorities publish (the address, the
   bug report and the record reference) are fetched where each is published, through its
   `_lexicon` DNS record and the authority's data server, and kept in this computer's cache folder
-  for a week. Offline, the copy kept is used.
+  for a week. Offline, the copy kept is used. When one isn't the version this release was tested
+  with (`lexicons/network.json` pins each), a publish plan says so, and it's still used.
 
 ### Changed
 
