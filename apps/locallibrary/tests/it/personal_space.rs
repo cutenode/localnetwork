@@ -41,6 +41,9 @@ fn from_off_to_synced_and_what_it_says_on_the_way() {
     assert!(!out.contains("Not available"), "{out}");
     let out = env.ok(&["personal-space", "off", "settings"]);
     assert!(out.contains("settings   this computer only") && out.contains("sets       kept there"), "{out}");
+    // A kind it doesn't keep is a mistake in the command, so a usage error.
+    let err = env.fails(2, &["personal-space", "off", "cues"]);
+    assert!(err.contains("\"cues\" isn't something the personal space keeps (sets, settings"), "{err}");
     let err = env.fails(1, &["personal-space", "sync"]);
     assert!(err.contains("not signed in to an Atmosphere account"), "{err}");
 

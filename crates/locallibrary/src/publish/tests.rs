@@ -229,6 +229,9 @@ fn artists_and_releases_go_out_as_far_as_they_are_known() {
     assert_eq!(set_track(&e, false, None)["trackDiscriminant"], json!("b".repeat(128)));
     e.mix_name.push('b');
     assert!(set_track(&e, false, None).get("trackDiscriminant").is_none(), "a cut one names another version");
+    // 65 characters, but 130 bytes: more than teal.fm's plays take.
+    e.mix_name = "é".repeat(65);
+    assert!(set_track(&e, false, None).get("trackDiscriminant").is_none(), "longer than a teal.fm play takes");
 }
 
 /// A set built from a recording says how each track came in where it still has two plays the

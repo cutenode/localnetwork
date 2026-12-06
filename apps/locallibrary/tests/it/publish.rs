@@ -411,6 +411,24 @@ fn a_recording_going_to_atmosphere_waits_for_a_session_allowing_publishing() {
     assert!(pds.calls("com.atproto.repo.uploadBlob").is_empty());
 }
 
+/// A session that may write the recording's record but not upload audio (a permission set can't
+/// include uploads) is refused before the plugin runs too, saying to sign in again allowing
+/// publishing, so no recording is encoded only to fail at its upload.
+#[test]
+fn a_recording_going_to_atmosphere_waits_for_a_session_allowing_uploads() {
+    let pds = crate::support::account::publishing_server();
+    pds.set_account(DID, "dj.example.com");
+    let dir = tempfile::tempdir().unwrap();
+    let (_plugins, vault, plan, _) = publishing_an_mp3(dir.path(), &pds.url, 20);
+    sign_in(vault.root(), &pds.url, &PUBLISHING[..2], json!({}));
+    locallibrary::testing::publishing_on_this_thread(Some(locallibrary::atmosphere::publishing::Availability::Open));
+    let e = plan.apply(Some(&vault), &Ctx::silent()).unwrap_err();
+    assert!(e.to_string().contains("sign in again, allowing publishing"), "{e}");
+    locallibrary::testing::publishing_on_this_thread(None);
+    assert!(!e.to_string().contains("plugin"), "refused before the plugin ran: {e}");
+    assert!(pds.calls("com.atproto.repo.uploadBlob").is_empty());
+}
+
 /// Publishing cancelled while the atmosphere destination's recording is being sent stops sending
 /// it, and the set keeps no record.
 #[test]
@@ -698,9 +716,19 @@ fn playlist_unpublish_says_what_stands_in_its_way() {
     sign_in(&env.vault, &pds.url, &["atproto"], json!({}));
     let out = env.ok(&["playlist", "unpublish", "--picks", "--dry-run"]);
     assert!(out.contains("this session can't take it down yet: taking it down signs in again"), "{out}");
+    let unpublished = ["playlist", "unpublish", "--picks", "--dry-run"];
+    let r = env.command().env("LOCALLIBRARY_PERMISSION_SET", "unpublished").args(unpublished).output().unwrap();
+    let out = String::from_utf8(r.stdout).unwrap();
+    assert!(out.contains("publishing isn't open yet") && !out.contains("take it down yet"), "{out}");
     let err = env.fails(1, &["--yes", "playlist", "unpublish", "--picks"]);
     let again = "session doesn't allow publishing yet: sign in again with `locallibrary account login --publish`";
     assert!(err.contains(again), "{err}");
+    // Before Local Network publishes the permission, it says so, in words that fit taking down too.
+    let args = ["--yes", "playlist", "unpublish", "--picks"];
+    let r = env.command().env("LOCALLIBRARY_PERMISSION_SET", "unpublished").args(args).output().unwrap();
+    let err = String::from_utf8_lossy(&r.stderr);
+    assert!(err.contains("publishing isn't open yet") && err.ends_with("`--dry-run` shows the plan\n"), "{err}");
+    assert!(!err.contains("would be published"), "{err}");
 
     sign_in(&env.vault, &pds.url, &PUBLISHING, json!({}));
     let out = env.with_directory("http://127.0.0.1:9").exits(3, &["playlist", "unpublish", "--picks"]);

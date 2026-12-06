@@ -44,7 +44,14 @@ fn turning_a_schedule_on_and_off_tells_each_scheduler() {
         locallibrary::testing::flags_answered(vault.root(), &[REKORDBOX_BACKUP]);
         let home = dir.path().join("home");
         let exe = PathBuf::from("/bin/locallibrary");
-        scheduler_on_this_thread(Some(Recorded { os, home: home.clone(), exe, uid: 501, ..Recorded::default() }));
+        scheduler_on_this_thread(Some(Recorded {
+            os,
+            home: home.clone(),
+            exe,
+            uid: 501,
+            user: "PC\\dj".into(),
+            ..Recorded::default()
+        }));
         let set = |on: bool| set_setting(plugins, "rekordbox-backup", &vault, "schedules.backup", Some(on.into()));
         assert_eq!(set(true).unwrap()["schedules.backup"], true, "{os}");
         let schedule = &plugins.manifest("rekordbox-backup").unwrap().contributes.schedules[0];
@@ -75,6 +82,9 @@ fn turning_a_schedule_on_and_off_tells_each_scheduler() {
                 "1",
                 "/TR",
                 &run,
+                "/RU",
+                "PC\\dj",
+                "/NP",
             ])],
         };
         let recorded = scheduler_on_this_thread(Some(Recorded {
@@ -82,6 +92,7 @@ fn turning_a_schedule_on_and_off_tells_each_scheduler() {
             home: home.clone(),
             exe: "/bin/locallibrary".into(),
             uid: 501,
+            user: "PC\\dj".into(),
             ..Recorded::default()
         }));
         assert_eq!(recorded.unwrap().commands, on, "{os}");
@@ -332,17 +343,19 @@ fn the_systemd_timer_starts_a_one_shot_service() {
 }
 
 /// Task Scheduler runs it hourly up to 23 hours apart, and daily at 24, replacing a task of the
-/// same name; a path with a space is quoted.
+/// same name, as the user turning it on with no password kept, so it runs out of sight; a path
+/// with a space is quoted.
 #[test]
 fn the_task_runs_hourly_or_daily() {
     let command = strings(&["C:\\Program Files\\locallibrary\\locallibrary.exe", "--vault", "C:\\v", "p", "c"]);
-    let hourly = schtasks_create("\\locallibrary\\schedule.p.s", &command, 6);
+    let hourly = schtasks_create("\\locallibrary\\schedule.p.s", &command, 6, "PC\\dj");
     let run = "\"C:\\Program Files\\locallibrary\\locallibrary.exe\" --vault C:\\v p c";
+    let task = "\\locallibrary\\schedule.p.s";
     assert_eq!(
         hourly,
-        strings(&["/Create", "/F", "/TN", "\\locallibrary\\schedule.p.s", "/SC", "HOURLY", "/MO", "6", "/TR", run])
+        strings(&["/Create", "/F", "/TN", task, "/SC", "HOURLY", "/MO", "6", "/TR", run, "/RU", "PC\\dj", "/NP"])
     );
-    let daily = schtasks_create("t", &command, 24);
+    let daily = schtasks_create("t", &command, 24, "dj");
     assert_eq!(daily[4..8], strings(&["/SC", "DAILY", "/MO", "1"]));
 }
 
@@ -384,4 +397,47 @@ fn read_windows_argument(s: &str) -> String {
         i += 1;
     }
     out
+}
+
+/// On Windows, Task Scheduler keeps the task as it's made: it runs as the user turning it on,
+/// whether they're logged on or not, with no password kept (an S4U logon), so a run opens no
+/// window. This makes a real task and deletes it again, so only a Windows run (CI's) checks it.
+#[cfg(windows)]
+#[test]
+fn a_windows_task_runs_out_of_sight() {
+    let schedule = Schedule { name: "test".into(), title: "Test".into(), command: "scheduled".into(), every_hours: 1 };
+    let dir = tempfile::tempdir().unwrap();
+    let job = Job::new("locallibrary-test", &schedule, dir.path());
+    let s = Scheduler::here().unwrap();
+    job.register(&s).unwrap();
+    let out = std::process::Command::new("schtasks").args(["/Query", "/TN", &job.task(), "/XML"]).output().unwrap();
+    job.unregister(&s).unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    // schtasks writes the XML as UTF-16 to a pipe on some versions.
+    let xml = match out.stdout.contains(&0) {
+        true => String::from_utf16_lossy(
+            &out.stdout.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>(),
+        ),
+        false => String::from_utf8_lossy(&out.stdout).into_owned(),
+    };
+    assert!(xml.contains("<LogonType>S4U</LogonType>"), "{xml}");
+}
+
+/// A vault given as a relative path (`--vault ./vault`) is scheduled by its absolute one: a
+/// scheduled run starts in the scheduler's folder, and turning it off from another folder takes
+/// off the same job.
+#[test]
+fn a_relative_vault_is_scheduled_by_its_absolute_path() {
+    let dir = tempfile::tempdir().unwrap();
+    std::env::set_current_dir(dir.path()).unwrap();
+    let (set, _vault, _) = rekordbox_schedule(Path::new("."));
+    let absolute = std::env::current_dir().unwrap().join("vault");
+    let schedule = &crate::plugins::host().unwrap().manifest("rekordbox-backup").unwrap().contributes.schedules[0];
+    let job = Job::new("rekordbox-backup", schedule, &absolute);
+    let home = dir.path().join("home");
+    scheduler_on_this_thread(Some(Recorded { os: "linux", home: home.clone(), ..Recorded::default() }));
+    set(true).unwrap();
+    let service = std::fs::read_to_string(home.join(format!(".config/systemd/user/{}.service", job.id))).unwrap();
+    let vault = autostart::systemd_quoted(&absolute.display().to_string());
+    assert!(service.contains(&format!("\"--vault\" {vault} ")), "{service}");
 }

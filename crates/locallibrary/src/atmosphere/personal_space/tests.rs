@@ -104,6 +104,21 @@ fn sharing_on_a_server_without_spaces_names_the_server() {
     assert!(!err.contains("doesn't support spaces"), "{err}");
 }
 
+/// A session refused a write in a backstage is asked to sign in again allowing publishing, whose
+/// permission set grants it: a repo scope can't.
+#[test]
+fn a_refused_share_asks_to_sign_in_again_allowing_publishing() {
+    let pds = MockPds::start();
+    let dir = signed_in(&pds);
+    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kproject";
+    pds.set_writes(Writes::RefuseScope);
+    let err = delete_in(dir.path(), DID, backstage, lexicon::SET_DRAFT, "3kaaaaaaaaaaa").unwrap_err();
+    assert_eq!(err.reason(), Some(Reason::MissingScope), "{err}");
+    let said = err.to_string();
+    assert!(said.contains("doesn't allow locallibrary to share sets with your managers"), "{said}");
+    assert!(said.ends_with("sign in again, allowing publishing"), "{said}");
+}
+
 #[test]
 fn a_server_without_spaces_is_said_and_isnt_an_error() {
     let pds = MockPds::start();

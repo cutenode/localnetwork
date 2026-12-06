@@ -187,8 +187,9 @@ pub fn planned_by(operation: &str, export: bool) -> Option<&'static str> {
 }
 
 /// Settings as a form's JSON Schema: each as text, a number, a switch, one of its choices, a
-/// path or a password, said with its title and its default.
-fn settings_schema(settings: &[Setting]) -> Value {
+/// path or a password, said with its title and its default, and a folder the plugin may upload
+/// from (`uploads`, see [`crate::plugins::uploads_from`]) saying so.
+fn settings_schema(settings: &[Setting], uploads: &[String]) -> Value {
     let properties: Map<String, Value> = settings
         .iter()
         .map(|s| {
@@ -207,7 +208,11 @@ fn settings_schema(settings: &[Setting]) -> Value {
                 (_, Some(d)) => format!(" (empty for {})", cell(d)),
                 (_, None) => String::new(),
             };
-            p["description"] = Value::from(format!("{}{default}", s.title));
+            let uploads = match uploads.contains(&s.key) {
+                true => format!(": {}", crate::plugins::UPLOADS_FROM),
+                false => String::new(),
+            };
+            p["description"] = Value::from(format!("{}{default}{uploads}", s.title));
             (s.key.clone(), p)
         })
         .collect();
@@ -338,7 +343,7 @@ impl App {
         let vault = Vault::open(&self.vault_root).ok();
         let now = plugins.settings(plugin, vault.as_ref()).unwrap_or_default();
         let filled: Map<String, Value> = now.into_iter().collect();
-        let schema = Some(settings_schema(&listed));
+        let schema = Some(settings_schema(&listed, &crate::plugins::uploads_from(m)));
         let form = Form::with(format!("{} settings", m.name), schema, &filled, For::Settings(plugin));
         self.modal = Some(Modal::Form(form));
     }

@@ -245,9 +245,10 @@ An account plugin provides one account type (Google, say) and nothing else. It's
 alone, its `contributes.account_types`: how to sign in to the service, how to ask it who
 signed in, and the scopes a plugin may be given, each with the requests it covers. It has no
 code, so locallibrary never starts one: it runs every sign-in from the manifest and keeps the
-tokens itself (see [the decision](adr/0001-account-plugins-are-manifests.md)). Any account
-plugin may use Local Network's token exchange, which signs in only for the account types its
-server lists: google-account, mixcloud-account and soundcloud-account do, and archive-account, discogs-account
+tokens itself (see [the decision](adr/0001-account-plugins-are-manifests.md)). An account
+plugin locallibrary ships may use Local Network's token exchange, which signs in only for the
+account types its server lists (one it doesn't ship can't, until plugins install from a reviewed
+registry): google-account, mixcloud-account and soundcloud-account do, and archive-account, discogs-account
 and plyr-account take keys you enter instead (see [the decision](adr/0002-keys-accounts.md)). `locallibrary plugin` lists the account type each adds, and `plugin
 info` its scopes.
 
@@ -684,14 +685,19 @@ services, and whether they're on.
 A schedule is one of a plugin's commands that this computer's own scheduler runs every 1 to 24
 hours, so it runs with nothing of locallibrary open. It's off until you turn it on,
 `locallibrary plugin settings ID schedules.NAME true`, which registers it with launchd on macOS, a
-systemd user timer on Linux or Task Scheduler on Windows; turning it off takes it off again. Each
+systemd user timer on Linux or Task Scheduler on Windows (as you, whether you're logged on or
+not and with no password kept, so a run opens no window); turning it off takes it off again. Each
 run is `locallibrary --vault VAULT ID COMMAND`, once, in the vault it was turned on in. What's
-registered is this computer's alone. A manifest's `contributes.schedules` gives each a `name`, a
-`title`, the `command` (one about the collection alone, not planned first and requiring no params,
-since nobody is there to answer) and `every_hours`. The command decides whether there's anything
-to do: rekordbox-backup's runs every hour and makes a collection backup only when its last one is
+registered is this computer's alone. Only a plugin locallibrary ships can turn one on: a
+scheduled run can't load one given with `--dev-plugin`, so turning on its schedule is refused. A
+manifest's `contributes.schedules` gives each a `name`, a `title`, the `command` (one about the
+collection alone, not planned first and requiring no params, since nobody is there to answer) and
+`every_hours`. The command decides whether there's anything to do: rekordbox-backup's runs every
+hour and makes a collection backup only when its last one is
 `every_days` old. On macOS a run logs to `~/Library/Logs/locallibrary.schedule.ID.NAME.VAULT.log` (VAULT a short hash of the vault's folder), and on Linux to
-the journal. `plugin info` shows each plugin's schedules, and whether they're on.
+the journal. On Windows a run's output isn't kept, only how it ended:
+`schtasks /Query /TN \locallibrary\schedule.ID.NAME.VAULT /V /FO LIST` shows its last result.
+`plugin info` shows each plugin's schedules, and whether they're on.
 
 ## Keys
 
@@ -711,7 +717,11 @@ set with `plugin settings ID KEY --secret`, which reads it from stdin without sh
 kept in the system's keychain (or with `LOCALLIBRARY_SESSION_STORE=file` in
 `secrets/plugins/ID.json`, which only you can read, apart from the plugin's folder): it's only
 ever shown as set or not set (or unknown, with why, when the keychain can't say), and never
-copied off the computer. In the player, each plugin's settings are a form in the palette.
+copied off the computer. The rest go with you to another computer (see
+[Taking your settings to another computer](settings.md#taking-your-settings-to-another-computer)),
+except a `directory` or `file` one, which names a place on this one, and which of its services and
+schedules are on. So a manifest declares a path as `directory` or `file`, not `string`, or it
+travels too. In the player, each plugin's settings are a form in the palette.
 
 ## Themes
 
@@ -863,7 +873,8 @@ refusing an account's token, which locallibrary answers itself (see [Accounts](#
 files a plugin sends are those in its request's folder (see below), a set's recording while it
 publishes the set, and those below a folder you chose in one of its `directory` settings (a
 collection backup too big for the request's folder), nothing else. A manifest can't choose that
-folder for you: a `directory` setting has no default. A destination is given stored files to read, never the vault's
+folder for you: a `directory` setting has no default. Choosing one says the plugin may upload any
+file in it, and so does `plugin list`. A destination is given stored files to read, never the vault's
 folder to write: what it gives back is checked before locallibrary keeps it.
 Images and other large answers come back as files in a folder locallibrary makes for each request
 (`plugins/ID/scratch/`), which it reads itself, never past the folder (nor a link, or a file with

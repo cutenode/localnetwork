@@ -99,8 +99,31 @@ fn before_1_0_only_this_minor_is_spoken() {
 fn from_1_0_an_older_minor_is_spoken_and_a_newer_one_isnt() {
     let ours = Version::new(1, 4, 2);
     for (theirs, spoken) in [("1.4.0", true), ("1.4.9", true), ("1.0.0", true), ("1.5.0", false), ("2.4.0", false)] {
-        assert_eq!(check_against(theirs, &ours).is_ok(), spoken, "{theirs}");
+        assert_eq!(check_against(theirs, &ours, Peer::Plugin).is_ok(), spoken, "{theirs}");
     }
+}
+
+/// From 1.0, a plugin takes a host at its own minor or a newer one, which speaks it, and refuses
+/// one at an older minor or another major, which would refuse it: both ends agree.
+#[test]
+fn from_1_0_a_plugin_speaks_a_host_at_a_newer_minor() {
+    let ours = Version::new(1, 2, 0);
+    for (theirs, spoken) in [("1.2.0", true), ("1.2.9", true), ("1.4.0", true), ("1.1.9", false), ("2.2.0", false)] {
+        assert_eq!(check_against(theirs, &ours, Peer::Host).is_ok(), spoken, "{theirs}");
+        let host = Version::parse(theirs).unwrap();
+        let host_speaks_us = check_against(&ours.to_string(), &host, Peer::Plugin).is_ok();
+        assert_eq!(host_speaks_us, spoken, "a host at {theirs} and a plugin at {ours} disagree");
+    }
+}
+
+/// Before 1.0, a plugin takes a host at its own minor only, as the host takes it.
+#[test]
+fn before_1_0_a_plugin_speaks_a_host_at_its_minor_only() {
+    let ours = Version::parse(PROTOCOL_VERSION).unwrap();
+    let at = |minor: u64| Version::new(0, minor, 7).to_string();
+    assert!(check_host_protocol(&at(ours.minor)).is_ok());
+    assert!(check_host_protocol(&at(ours.minor + 1)).is_err());
+    assert!(ours.minor.checked_sub(1).is_none_or(|older| check_host_protocol(&at(older)).is_err()));
 }
 
 /// A fetch of any URL is a plain `GET` of it, as one that names only its URL reads.

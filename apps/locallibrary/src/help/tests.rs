@@ -327,3 +327,43 @@ fn a_library_or_drive_can_be_left_out_where_clap_can_tell() {
     required.sort();
     assert_eq!(required, DRIVE_STILL_REQUIRED, "make the export or drive an Option resolved by drive_or_default");
 }
+
+/// commands.md writes an argument the command line can leave out in brackets, so a bare `<export>`
+/// or `<drive>` there is one the command needs.
+#[test]
+fn commands_md_brackets_every_library_the_command_line_can_leave_out() {
+    let docs = include_str!("../../docs/commands.md").replace("\\|", "|");
+    let root = command();
+    let mut checked = 0;
+    for span in docs.split('`').skip(1).step_by(2) {
+        for placeholder in [" <export>", " <drive>"] {
+            for (at, _) in span.match_indices(placeholder) {
+                // `[<export> | <drive>]`: the other half of a bracketed choice, already optional.
+                if span[..at].ends_with('|') {
+                    continue;
+                }
+                let before = span[..at].trim_start_matches("locallibrary ");
+                // `collection [info|...|diff <export>]`: the command, then the last alternative.
+                let words = match before.rfind('|') {
+                    Some(bar) => format!("{} {}", &before[..before.find('[').unwrap_or(0)], &before[bar + 1..]),
+                    None => before.to_string(),
+                };
+                let (mut cmd, mut positional) = (&root, 0);
+                for word in words.split_whitespace() {
+                    match cmd.find_subcommand(word) {
+                        Some(sub) => (cmd, positional) = (sub, 0),
+                        None => positional += 1,
+                    }
+                }
+                let Some(arg) = cmd.get_positionals().nth(positional) else { continue };
+                assert!(
+                    arg.is_required_set(),
+                    "commands.md: `{span}` can leave out{placeholder}; write it as [{}]",
+                    placeholder.trim()
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 0, "no bare <export> or <drive> was checked");
+}

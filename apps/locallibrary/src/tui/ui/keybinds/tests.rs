@@ -258,7 +258,7 @@ fn signed_in_it_says_whether_the_keys_are_published() {
     app.publishing.due = None;
     app.on_keys_event(crate::tui::keybinds::KeysEvent::Published(Ok(())));
     assert!(screen(&mut app, 80, 24).contains("Published to @dj.example.com"));
-    app.on_keys_event(crate::tui::keybinds::KeysEvent::Published(Err(("pds.example didn't answer".into(), false))));
+    app.on_keys_event(crate::tui::keybinds::KeysEvent::Published(Err(("pds.example didn't answer".into(), None))));
     assert!(screen(&mut app, 80, 24).contains("Not published: pds.example didn't answer"));
     app.keybinds.from = Some("did:plc:dj".into());
     assert!(screen(&mut app, 160, 45).contains("Some keys from did:plc:dj"));

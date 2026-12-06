@@ -34,3 +34,17 @@ fn cancelled_shows_and_shows_without_an_event_never_match() {
     let unlinked = json!({ "name": "Own night", "startsAt": "2026-10-03T21:00:00Z" });
     assert!(matching(&set_on("2026-10-03"), &[cancelled, unlinked]).is_empty());
 }
+
+/// An event the DJ and a co-manager both announced is suggested once, even with another show on
+/// the same day between the two copies.
+#[test]
+fn an_event_announced_twice_is_suggested_once() {
+    let shared = "at://did:plc:dj/community.lexicon.calendar.event/sat";
+    let shows = [
+        show("Saturday", "2026-10-03T21:00:00+01:00", shared),
+        show("Afterparty", "2026-10-03T23:00:00+01:00", "at://did:plc:dj/community.lexicon.calendar.event/after"),
+        show("Saturday", "2026-10-03T21:00:00+01:00", shared),
+    ];
+    let names: Vec<_> = matching(&set_on("2026-10-03"), &shows).into_iter().map(|m| m.name).collect();
+    assert_eq!(names, ["Saturday", "Afterparty"]);
+}

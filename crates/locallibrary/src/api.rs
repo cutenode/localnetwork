@@ -1961,12 +1961,14 @@ pub struct FormatRequest {
 /// What erasing and formatting a disk would do. Applying it erases that disk and no other: the
 /// plan's `identity` must still match. A disk holding the vault at `vault_root` is refused
 /// (whether or not the vault opens), as is the one holding this program. Only a vault that's
-/// there is read, to say whether an export on the disk is in it; none is made.
+/// there is read, to say whether an export on the disk is in it; none is made. Refused before the
+/// disk is looked for while formatting is paused here ([`format::not_paused_here`]).
 pub fn format_plan(
     vault_root: &Path,
     req: &FormatRequest,
     ctx: &Ctx<'_>,
 ) -> Result<Planned<FormatPlan, FormatRequest>> {
+    format::not_paused_here(Vault::open(vault_root).ok().as_ref(), FORMATTING)?;
     plan_format(vault_root, find_disk(&req.drive)?, req, ctx)
 }
 

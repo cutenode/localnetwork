@@ -62,6 +62,16 @@ pub(super) fn here(vault: &Vault, saved: &mut Saved) -> Result<IndexMap<String, 
     Ok(out)
 }
 
+/// What this version keeps of the record content `playlist` under `key`: a rule as this version
+/// reads it, refused when it can't, and a library's playlists as they are.
+pub(super) fn known(key: &str, playlist: &Value) -> Result<Value> {
+    if key.starts_with(exports::PREFIX) {
+        return Ok(playlist.clone());
+    }
+    let rule: SmartPlaylist = serde_json::from_value(playlist.clone()).map_err(|e| Error::invalid(e.to_string()))?;
+    serde_json::to_value(rule).map_err(|e| Error::invalid(e.to_string()))
+}
+
 /// Keeps the rules in `changes` in `smart.json`, in place of the rule of the same path, and
 /// removes those that are `None`. Exports' playlists stay as they are on the drives.
 pub(super) fn keep(vault: &Vault, changes: &IndexMap<String, Option<Value>>) -> Result<()> {
