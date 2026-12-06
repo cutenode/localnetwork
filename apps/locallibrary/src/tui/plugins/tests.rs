@@ -746,7 +746,8 @@ fn a_setting_of_the_wrong_kind_isnt_saved() {
     assert!(app.job.is_none() && !app.store_root.join("plugins").exists());
 }
 
-/// Each kind of setting as the form's schema has it, with its title and default said.
+/// Each kind of setting as the form's schema has it, with its title and default said, and a
+/// folder the plugin may upload any file from saying so.
 #[test]
 fn settings_are_a_schema_of_their_kinds() {
     let setting = |key: &str, kind, default: Option<Value>, choices: &[&str]| Setting {
@@ -756,14 +757,18 @@ fn settings_are_a_schema_of_their_kinds() {
         default,
         choices: choices.iter().map(|c| c.to_string()).collect(),
     };
-    let schema = settings_schema(&[
-        setting("a", SettingType::String, Some(json!("x")), &[]),
-        setting("b", SettingType::Number, None, &[]),
-        setting("c", SettingType::Boolean, Some(json!(true)), &[]),
-        setting("d", SettingType::Enum, None, &["p", "q"]),
-        setting("e", SettingType::File, None, &[]),
-        setting("f", SettingType::Directory, None, &[]),
-    ]);
+    let schema = settings_schema(
+        &[
+            setting("a", SettingType::String, Some(json!("x")), &[]),
+            setting("b", SettingType::Number, None, &[]),
+            setting("c", SettingType::Boolean, Some(json!(true)), &[]),
+            setting("d", SettingType::Enum, None, &["p", "q"]),
+            setting("e", SettingType::File, None, &[]),
+            setting("f", SettingType::Directory, None, &[]),
+            setting("g", SettingType::Directory, None, &[]),
+        ],
+        &["g".to_string()],
+    );
     assert_eq!(
         schema["properties"],
         json!({
@@ -773,6 +778,7 @@ fn settings_are_a_schema_of_their_kinds() {
             "d": { "type": "string", "enum": ["p", "q"], "description": "D" },
             "e": { "type": "string", "x-path": true, "description": "E" },
             "f": { "type": "string", "x-path": true, "description": "F" },
+            "g": { "type": "string", "x-path": true, "description": "G: it may upload any file in that folder" },
         })
     );
 }
@@ -959,7 +965,7 @@ fn a_secret_is_typed_unseen() {
         default: None,
         choices: Vec::new(),
     };
-    let mut form = Form::with("Keys".into(), Some(settings_schema(&[secret])), &Map::new(), For::Settings("echo"));
+    let mut form = Form::with("Keys".into(), Some(settings_schema(&[secret], &[])), &Map::new(), For::Settings("echo"));
     form.fields[0].text = "hunter2".into();
     let (mut app, _store) = blank(Screen::Library);
     app.modal = Some(Modal::Form(form));

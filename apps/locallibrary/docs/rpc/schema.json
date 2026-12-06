@@ -33081,6 +33081,13 @@
             "type": "string"
           }
         },
+        "uploads_from": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The keys of its `directory` settings whose folder it may upload any file from (see\n[`uploads_from`])."
+        },
         "running": {
           "type": "boolean",
           "description": "It's running now: plugins start when they're first used, and stop once they're idle."
@@ -33121,6 +33128,7 @@
         "sources",
         "themes",
         "settings",
+        "uploads_from",
         "running",
         "left_out",
         "held_back"

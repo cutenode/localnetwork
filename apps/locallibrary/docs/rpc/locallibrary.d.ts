@@ -9289,6 +9289,11 @@ export type Listed = {
   sources: string[];
   themes: string[];
   settings: string[];
+  /**
+   * The keys of its `directory` settings whose folder it may upload any file from (see
+   * [`uploads_from`]).
+   */
+  uploads_from: string[];
   /** It's running now: plugins start when they're first used, and stop once they're idle. */
   running: boolean;
   /**

@@ -816,7 +816,8 @@ refusing an account's token, which locallibrary answers itself (see [Accounts](#
 files a plugin sends are those in its request's folder (see below), a set's recording while it
 publishes the set, and those below a folder you chose in one of its `directory` settings (a
 collection backup too big for the request's folder), nothing else. A manifest can't choose that
-folder for you: a `directory` setting has no default. A destination is given stored files to read, never the store's
+folder for you: a `directory` setting has no default. Choosing one says the plugin may upload any
+file in it, and so does `plugin list`. A destination is given stored files to read, never the store's
 folder to write: what it gives back is checked before locallibrary keeps it.
 Images and other large answers come back as files in a folder locallibrary makes for each request
 (`plugins/ID/scratch/`), which it reads itself, never past the folder (nor a link, or a file with
