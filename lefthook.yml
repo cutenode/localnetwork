@@ -159,6 +159,8 @@ pre-push:
     - name: typecheck localtoolbox
       glob: &localtoolbox
         - 'apps/localtoolbox/**'
+        - 'apps/web/scripts/block-edge-spaces.ts'
+        - 'apps/web/scripts/lib/block-edge-spaces.ts'
         - '.github/ISSUE_TEMPLATE/localtoolbox-bug.yml'
         - 'packages/tokens/**'
         - *shared

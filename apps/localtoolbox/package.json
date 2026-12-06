@@ -10,7 +10,7 @@
 		"build": "vite build",
 		"zip": "vite build && cd dist && zip -qrFS ../localtoolbox.zip .",
 		"check": "svelte-check --fail-on-warnings --tsconfig ./tsconfig.json && svelte-check --fail-on-warnings --tsconfig ./tsconfig.node.json",
-		"lint": "oxlint --type-aware",
+		"lint": "oxlint --type-aware && node ../web/scripts/block-edge-spaces.ts",
 		"lint:fix": "oxlint --type-aware --fix",
 		"format": "oxfmt",
 		"format:check": "oxfmt --check",

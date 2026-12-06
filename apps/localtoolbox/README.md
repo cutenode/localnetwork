@@ -571,7 +571,8 @@ APIs mocked, and asserted on through what a user would see.
 ```
 pnpm test            # run the suite
 pnpm test:coverage   # run it with coverage; the report is in coverage/
-pnpm lint            # oxlint, type-aware, with the repo's shared rules
+pnpm lint            # oxlint, type-aware, with the repo's shared rules, then
+                     # the block-edge space check
 pnpm format          # oxfmt, with the repo's shared settings
 pnpm check           # strict TypeScript, by svelte-check over both tsconfigs
 pnpm -w knip         # unused files, exports and dependencies, repo-wide
@@ -657,7 +658,10 @@ _did_ draw would pass.
 `pnpm lint` is one of two checks that read the code rather than run it. It runs
 oxlint with the configuration the whole repo shares (`.oxlintrc.json` at its
 root, which this folder's extends): type-aware rules and the vendored anti-slop
-plugin, the same set the website is held to.
+plugin, the same set the website is held to. Then it runs the website's
+block-edge space check (`apps/web/scripts/block-edge-spaces.ts`), which fails
+where Svelte would drop the space just inside an `{#if}` or `{#each}` and run
+two words together.
 
 The other is `pnpm check`: svelte-check over the TypeScript — the `.ts`
 files and the components' `<script lang="ts">` — with `strict` on, so a
