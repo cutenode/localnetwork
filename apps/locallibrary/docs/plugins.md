@@ -673,14 +673,17 @@ services, and whether they're on.
 A schedule is one of a plugin's commands that this computer's own scheduler runs every 1 to 24
 hours, so it runs with nothing of locallibrary open. It's off until you turn it on,
 `locallibrary plugin settings ID schedules.NAME true`, which registers it with launchd on macOS, a
-systemd user timer on Linux or Task Scheduler on Windows; turning it off takes it off again. Each
+systemd user timer on Linux or Task Scheduler on Windows (as you, whether you're logged on or
+not and with no password kept, so a run opens no window); turning it off takes it off again. Each
 run is `locallibrary --store STORE ID COMMAND`, once, in the store it was turned on in. What's
 registered is this computer's alone. A manifest's `contributes.schedules` gives each a `name`, a
 `title`, the `command` (one about the collection alone, not planned first and requiring no params,
 since nobody is there to answer) and `every_hours`. The command decides whether there's anything
 to do: rekordbox-backup's runs every hour and makes a collection backup only when its last one is
 `every_days` old. On macOS a run logs to `~/Library/Logs/locallibrary.schedule.ID.NAME.STORE.log` (STORE a short hash of the store's folder), and on Linux to
-the journal. `plugin info` shows each plugin's schedules, and whether they're on.
+the journal. On Windows a run's output isn't kept, only how it ended:
+`schtasks /Query /TN \locallibrary\schedule.ID.NAME.STORE /V /FO LIST` shows its last result.
+`plugin info` shows each plugin's schedules, and whether they're on.
 
 ## Keys
 
