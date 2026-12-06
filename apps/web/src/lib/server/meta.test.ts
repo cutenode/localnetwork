@@ -10,7 +10,8 @@ import {
 	performerMeta,
 	pressKitMeta,
 	pressKitsMeta,
-	profileMeta
+	profileMeta,
+	projectMixMeta
 } from './meta';
 import type { ShownPerformer } from './shown-performer';
 
@@ -51,6 +52,8 @@ const dj: ShownPerformer = {
 	performer: { genres: ['techno'] },
 	avatarUrl: '/media/did:plc:neon/bafyavatar'
 };
+
+const PATH = '/@neon.test';
 
 describe('pageMeta', () => {
 	it('makes its addresses absolute against the public URL, whatever host the request came in on', () => {
@@ -121,7 +124,7 @@ describe('performers', () => {
 			noindex: true,
 			image: SITE_CARD
 		});
-		expect(mixMeta(SITE, hidden, { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
+		expect(projectMixMeta(SITE, hidden, { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
 		expect(
 			pressKitMeta(SITE, hidden, { rkey: 'k1', cid: 'bafykit', record: { title: 'Kit', photos: [photo] } }).image
 		).toEqual(SITE_CARD);
@@ -131,7 +134,7 @@ describe('performers', () => {
 		const named = (name: string): ProjectView => ({ ...project, profile: { ...project.profile, name } });
 
 		expect(performerMeta(SITE, named('ネオンタイド')).image).toEqual(SITE_CARD);
-		expect(mixMeta(SITE, named('🌊🌊'), { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
+		expect(projectMixMeta(SITE, named('🌊🌊'), { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
 		expect(artistMeta(SITE, 'ネオン', '/artists/2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41', true).image).toEqual(SITE_CARD);
 		// Some drawable letters are enough: the rest is left out of the card.
 		expect(performerMeta(SITE, named('Neon 🌊 Tide')).image?.url).toMatch(/\/og\/project\//);
@@ -170,7 +173,7 @@ describe('performers', () => {
 	});
 
 	it('names a mix by its performer and counts its tracks', () => {
-		expect(mixMeta(SITE, project, { title: 'Late Room' }, 2, 31)).toMatchObject({
+		expect(projectMixMeta(SITE, project, { title: 'Late Room' }, 2, 31)).toMatchObject({
 			title: 'Late Room by Neon Tide',
 			description: 'The tracklist of Late Room by Neon Tide: 31 tracks, when each plays, and how they were mixed.',
 			url: 'https://localnetwork.test/projects/neon-tide/mixes/2',
@@ -194,9 +197,23 @@ describe('performers', () => {
 			path: '/media/did:plc:neon/bafyavatar',
 			alt: "ネオン's picture"
 		});
+		expect(mixMeta(SITE, named('🌊🌊'), PATH, { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
 		// Some drawable letters are enough: the rest is left out of the card.
 		expect(performerImage(named('Neon 🌊 Tide'))?.path).toMatch(/\/og\/dj\//);
 		expect(performerImage(named('Ñandú'))?.path).toMatch(/\/og\/dj\//);
+	});
+
+	it("names a DJ's mix by them and counts its tracks, under their page", () => {
+		expect(mixMeta(SITE, dj, PATH, { title: 'Late Room' }, 2, 31)).toEqual({
+			title: 'Late Room by Neon Tide',
+			description: 'The tracklist of Late Room by Neon Tide: 31 tracks, when each plays, and how they were mixed.',
+			url: 'https://localnetwork.test/@neon.test/mixes/2',
+			type: 'music.song',
+			image: card(
+				'/og/dj/did:plc:neon/mixes/2/bafyprofile.png',
+				"Late Room by Neon Tide, 31 tracks, with the mix's waveform"
+			)
+		});
 	});
 });
 
@@ -333,9 +350,9 @@ describe('listed', () => {
 		);
 
 		expect((await listed({ flags: paused }, performerMeta(SITE, project), {})).image).toEqual(SITE_CARD);
-		expect((await listed({ flags: paused }, mixMeta(SITE, project, { title: 'Late Room' }, 1, 3), {})).image).toEqual(
-			SITE_CARD
-		);
+		expect(
+			(await listed({ flags: paused }, projectMixMeta(SITE, project, { title: 'Late Room' }, 1, 3), {})).image
+		).toEqual(SITE_CARD);
 		expect(await listed({ flags: paused }, avatar, {})).toEqual(avatar);
 		expect((await listed({ flags: flagsOff }, performerMeta(SITE, project), {})).image?.url).toMatch(/\/og\/project\//);
 	});

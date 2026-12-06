@@ -4,7 +4,7 @@ import { act, requireViewer } from '#lib/server/http.ts';
 import { listed, performerMeta } from '#lib/server/meta.ts';
 import { djProfiles, projectRecords } from '#lib/server/meta-records.ts';
 import { loadProjectPage } from '#lib/server/project-page.ts';
-import { performerProfile } from '#lib/server/structured-data.ts';
+import { performerProfile, projectPage } from '#lib/server/structured-data.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
@@ -42,7 +42,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		pendingUpdate: openRequests.find((request) => request.kind === 'update') ?? null,
 		meta: await listed(locals, performerMeta(app.config.publicUrl, project), {
 			records: () => projectRecords(app.requests, project, { alternate: djProfiles(shared.dj) }),
-			jsonLd: performerProfile(project)
+			jsonLd: performerProfile(projectPage(project), project)
 		})
 	};
 };

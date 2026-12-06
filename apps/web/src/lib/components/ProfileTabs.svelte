@@ -18,7 +18,7 @@
 		dj,
 		playsIn,
 		...data
-	}: Pick<ProfileTabData, 'profile' | 'sets'> & {
+	}: Pick<ProfileTabData, 'profile' | 'sets' | 'href'> & {
 		requested: string | null;
 		dj: DjActivity[] | Promise<DjActivity[]>;
 		playsIn: ProjectView[] | null | Promise<ProjectView[] | null>;

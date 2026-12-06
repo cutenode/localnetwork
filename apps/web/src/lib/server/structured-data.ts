@@ -1,7 +1,7 @@
 /**
  * Pages' schema.org structured data (JSON-LD), which search engines read for who or what a page is about. Each
  * builder takes the page's metadata, so the addresses in it are the same absolute ones the head names, and only the
- * fields of a project or profile it reads.
+ * fields of a performer or profile it reads.
  */
 import { type DjSet, setName } from '#lib/dj.ts';
 import type { EpkRecord } from '#lib/epk.ts';
@@ -11,11 +11,11 @@ import type { JsonLd, JsonLdNode } from '#lib/structured-data.ts';
 import { musicBrainzUrl, trackArtists } from '#lib/supports.ts';
 import type {
 	BasicsSection,
+	Location,
 	PerformerSection,
 	ProfileLink,
 	ProfileRecord,
 	ProfileView,
-	ProjectProfile,
 	ProjectView
 } from '#lib/types.ts';
 import { isWebUrl } from '#lib/web-url.ts';
@@ -58,61 +58,88 @@ const isoDate = (date: string | undefined) => (date && /^\d{4}-\d{2}-\d{2}$/.tes
 const picture = (avatarUrl: string | null, base: string): { image?: string } =>
 	avatarUrl ? { image: new URL(avatarUrl, base).href } : {};
 
-/** What a performer's structured data reads from their project. */
-type Performer = Pick<ProjectView, 'slug' | 'avatarUrl'> & {
-	profile: Pick<ProjectProfile, 'name' | 'tagline' | 'genres' | 'location' | 'links'>;
+/** What a performer's structured data reads of a DJ or a project: who they are, where their page is, and what they play. */
+export type PerformerPage = {
+	name: string;
+	/** Their public page. */
+	href: string;
+	avatarUrl: string | null;
+	tagline?: string;
+	genres?: string[];
+	location?: Location;
+	links?: ProfileLink[];
 };
 
+/** A project as its pages' structured data reads it, at `/projects/<slug>`. */
+export const projectPage = ({
+	slug,
+	avatarUrl,
+	profile
+}: Pick<ProjectView, 'slug' | 'avatarUrl' | 'profile'>): PerformerPage => ({
+	name: profile.name,
+	href: `/projects/${slug}`,
+	avatarUrl,
+	tagline: profile.tagline,
+	genres: profile.genres,
+	location: profile.location,
+	links: profile.links
+});
+
 /** A performer, as schema.org has one: a MusicGroup, which it says can be a solo musician too. */
-function musicGroup(project: Performer, base: string) {
-	const { name, tagline, genres, location, links } = project.profile;
+function musicGroup(performer: PerformerPage, base: string) {
+	const { name, tagline, genres = [], location, links } = performer;
 
 	return {
 		'@type': 'MusicGroup',
 		name,
-		url: new URL(`/projects/${project.slug}`, base).href,
-		...picture(project.avatarUrl, base),
+		url: new URL(performer.href, base).href,
+		...picture(performer.avatarUrl, base),
 		...(tagline && { description: tagline }),
 		...(genres.length > 0 && { genre: genres }),
-		location: {
-			'@type': 'Place',
-			address: {
-				'@type': 'PostalAddress',
-				addressLocality: location.city,
-				...(location.region && { addressRegion: location.region }),
-				addressCountry: location.country
+		...(location && {
+			location: {
+				'@type': 'Place',
+				address: {
+					'@type': 'PostalAddress',
+					addressLocality: location.city,
+					...(location.region && { addressRegion: location.region }),
+					addressCountry: location.country
+				}
 			}
-		},
+		}),
 		...sameAs(links)
 	};
 }
 
-/** A performer's page: a profile page about them. */
+/** A performer's page: a profile page about them, created and changed when their record was (their profile says). */
 export const performerProfile =
-	(project: Performer & Pick<ProjectView, 'createdAt' | 'updatedAt'>): JsonLdBuilder =>
+	(
+		performer: PerformerPage,
+		{ createdAt, updatedAt }: { createdAt?: string; updatedAt?: string } = {}
+	): JsonLdBuilder =>
 	(meta) => ({
 		'@type': 'ProfilePage',
 		url: meta.url,
-		dateCreated: project.createdAt,
-		dateModified: project.updatedAt,
-		mainEntity: musicGroup(project, meta.url)
+		...(createdAt && { dateCreated: createdAt }),
+		...(updatedAt && { dateModified: updatedAt }),
+		mainEntity: musicGroup(performer, meta.url)
 	});
 
 /** A press kit, from its public part only: a profile page about its performer, named for the kit. */
 export const pressKitProfile =
-	(project: Performer, record: Pick<EpkRecord, 'title' | 'headline'>): JsonLdBuilder =>
+	(performer: PerformerPage, record: Pick<EpkRecord, 'title' | 'headline'>): JsonLdBuilder =>
 	(meta) => ({
 		'@type': 'ProfilePage',
 		name: record.title,
 		url: meta.url,
 		...(record.headline && { description: record.headline }),
-		mainEntity: musicGroup(project, meta.url)
+		mainEntity: musicGroup(performer, meta.url)
 	});
 
 /** A mix's tracklist page: the recording, by its performer. */
 export const mixRecording =
 	(
-		project: Pick<Performer, 'slug' | 'avatarUrl'> & { profile: Pick<ProjectProfile, 'name'> },
+		performer: Pick<PerformerPage, 'name' | 'href' | 'avatarUrl'>,
 		mix: { title: string },
 		report: { mix: Pick<MixReport['mix'], 'durationSecs' | 'date'> }
 	): JsonLdBuilder =>
@@ -124,13 +151,9 @@ export const mixRecording =
 			'@type': 'MusicRecording',
 			name: mix.title,
 			url: meta.url,
-			byArtist: {
-				'@type': 'MusicGroup',
-				name: project.profile.name,
-				url: new URL(`/projects/${project.slug}`, meta.url).href
-			},
+			byArtist: { '@type': 'MusicGroup', name: performer.name, url: new URL(performer.href, meta.url).href },
 			...(duration && { duration }),
-			...picture(project.avatarUrl, meta.url),
+			...picture(performer.avatarUrl, meta.url),
 			...(date && { dateCreated: date })
 		};
 	};
