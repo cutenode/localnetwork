@@ -27,8 +27,8 @@
 	overflow-wrap: break-word;
 	--tw-prose-body: var(--color-fg-soft);
 	--tw-prose-headings: var(--color-fg);
-	--tw-prose-lead: var(--color-fg-muted);
-	--tw-prose-links: var(--color-link);
+	--tw-prose-lead: var(--color-muted);
+	--tw-prose-links: var(--color-fg);
 	--tw-prose-bold: var(--color-fg);
 	--tw-prose-counters: var(--color-fg-subtle);
 	--tw-prose-bullets: var(--color-line-strong);
@@ -38,9 +38,13 @@
 	--tw-prose-captions: var(--color-fg-subtle);
 	--tw-prose-code: var(--color-fg);
 	--tw-prose-pre-code: var(--color-fg-soft);
-	--tw-prose-pre-bg: var(--color-canvas);
+	--tw-prose-pre-bg: var(--color-bg);
 	--tw-prose-th-borders: var(--color-line-strong);
 	--tw-prose-td-borders: var(--color-line);
+}
+/* Guides are dense with links, so they read as text with a quiet accent underline, as entity-link does, not a run of accent colour. */
+.prose-site :where(a):not(:where(.not-prose *)) {
+	@apply decoration-accent/40 underline-offset-4 hover:decoration-accent;
 }
 .prose-site :where(code, pre):not(:where(.not-prose *)) {
 	@apply font-mono text-label;

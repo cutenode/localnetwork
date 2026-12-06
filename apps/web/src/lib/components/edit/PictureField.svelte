@@ -21,12 +21,12 @@
 </script>
 
 <div class="flex shrink-0 flex-col gap-2">
-	<label class="relative grid size-16 cursor-pointer place-items-center overflow-hidden rounded-xl border border-dashed border-line-strong text-fg-muted hover:text-fg has-focus-visible:outline-2 has-focus-visible:outline-link">
+	<label class="relative grid size-16 cursor-pointer place-items-center overflow-hidden rounded-xl border border-dashed border-line-strong text-muted hover:text-fg has-focus-visible:outline-2 has-focus-visible:outline-accent">
 		{#if shown}<img src={shown} alt="" class="absolute inset-0 size-full object-cover opacity-60" />{/if}
 		<Camera aria-hidden="true" class="relative size-5" />
 		<span class="sr-only">Picture</span>
 		<input type="file" name="avatar" accept="image/png,image/jpeg,image/webp" class="sr-only" disabled={readonly} aria-invalid={error ? 'true' : undefined} {onchange} />
 	</label>
-	{#if src && !picked}<label class="flex items-center gap-1.5 text-label text-fg-muted"><input type="checkbox" class="checkbox" name="removeAvatar" disabled={readonly} /> Remove</label>{/if}
+	{#if src && !picked}<label class="flex items-center gap-1.5 text-label text-muted"><input type="checkbox" class="checkbox" name="removeAvatar" disabled={readonly} /> Remove</label>{/if}
 	{#if error}<span class="text-label text-critical">{error}</span>{/if}
 </div>

@@ -30,7 +30,7 @@
 				<li class="flex flex-wrap items-center justify-between gap-3 py-3">
 					<span class="min-w-0">
 						<span class="block truncate font-medium text-fg">{event.name}</span>
-						<span class="block text-small text-fg-muted">{details(event)}</span>
+						<span class="block text-small text-muted">{details(event)}</span>
 					</span>
 					<form method="POST" action="?/approve" use:enhance>
 						<input type="hidden" name="event" value={event.uri} />
@@ -40,6 +40,6 @@
 			{/each}
 		</ul>
 	{:else}
-		<p class="text-small text-fg-muted">Nothing waiting. Events naming this venue show here until you approve them.</p>
+		<p class="text-small text-muted">Nothing waiting. Events naming this venue show here until you approve them.</p>
 	{/if}
 </section>

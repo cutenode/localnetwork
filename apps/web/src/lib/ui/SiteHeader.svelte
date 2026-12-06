@@ -70,7 +70,7 @@
 {/snippet}
 
 {#snippet dot()}
-	<span aria-hidden="true" class="absolute top-1.5 right-1.5 size-2.5 rounded-full bg-warning ring-2 ring-canvas"></span>
+	<span aria-hidden="true" class="absolute top-1.5 right-1.5 size-2.5 rounded-full bg-warning ring-2 ring-bg"></span>
 {/snippet}
 
 <!-- The account's own items, in the menu on a wide screen and at the end of the phone menu. -->
@@ -83,7 +83,7 @@
 	</form>
 {/snippet}
 
-<header class="border-b border-line bg-canvas print:hidden">
+<header class="border-b border-line bg-bg print:hidden">
 	<div class="container-page flex min-h-16 items-center gap-x-8">
 		<a href="/" class="flex shrink-0 items-center gap-2.5 text-emphasis whitespace-nowrap text-fg no-underline">
 			<Mark />
@@ -114,7 +114,7 @@
 					{#if accountOpen}
 						<div id="{id}-account" class="absolute top-full right-0 z-30 mt-1.5 flex w-60 flex-col gap-0.5 rounded-xl border border-line-strong bg-raised p-1.5">
 							<p class="truncate border-b border-line px-3 pt-1.5 pb-2.5 mb-1 text-small font-medium text-fg">{account.handle}</p>
-							{@render accountItems(account, 'flex min-h-10 items-center gap-2.5 rounded-md px-3 text-small text-fg-muted no-underline transition-colors hover:bg-well hover:text-fg aria-[current=page]:text-fg')}
+							{@render accountItems(account, 'flex min-h-10 items-center gap-2.5 rounded-md px-3 text-small text-muted no-underline transition-colors hover:bg-well hover:text-fg aria-[current=page]:text-fg')}
 						</div>
 					{/if}
 				</div>
@@ -144,7 +144,7 @@
 			</div>
 			{#if account}
 				<div class="mt-2 flex flex-col divide-y divide-line border-t border-line-strong pt-4">
-					<p class="truncate pb-3 text-small text-fg-muted">{account.handle}</p>
+					<p class="truncate pb-3 text-small text-muted">{account.handle}</p>
 					{@render accountItems(account, rowClass)}
 				</div>
 			{/if}

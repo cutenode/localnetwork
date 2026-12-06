@@ -47,10 +47,10 @@
 				<div class="flex flex-wrap items-center gap-2.5">
 					<h1 class="text-title">{profile.name}</h1>
 					{#if project.status !== 'active'}<StatusPill status={project.status} />{/if}
-					{#if !claimed}<span class="pill bg-raised text-fg-muted">Unclaimed</span>{/if}
+					{#if !claimed}<span class="pill bg-raised text-muted">Unclaimed</span>{/if}
 				</div>
 				{#if profile.tagline}<p class="text-lede text-fg-soft sm:text-intro">{profile.tagline}</p>{/if}
-				<p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-fg-muted">
+				<p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted">
 					<span class="inline-flex items-center gap-1.5"><MapPin class="size-4" />{placeLabel(profile)}</span>
 					<span class="inline-flex items-center gap-1.5"><Users class="size-4" />{kindLabel(profile.kind)}</span>
 					{#if profile.pronouns}<span>{profile.pronouns}</span>{/if}
@@ -103,7 +103,7 @@
 				{#if profile.lookingFor}
 					<div class="flex flex-col gap-1">
 						<h3 class="section-title">Looking for</h3>
-						<p class="max-w-[65ch] whitespace-pre-line text-small text-fg-muted">{profile.lookingFor}</p>
+						<p class="max-w-[65ch] whitespace-pre-line text-small text-muted">{profile.lookingFor}</p>
 					</div>
 				{/if}
 			</section>
@@ -130,7 +130,7 @@
 			{#if project.counts?.djs !== 0}
 				<div role="status" aria-busy="true" aria-label="Loading how they play" class="flex flex-col gap-4">
 					<div class="h-7 w-48 animate-pulse rounded-md bg-raised"></div>
-					<div class="h-28 animate-pulse rounded-xl bg-surface"></div>
+					<div class="h-28 animate-pulse rounded-xl bg-card"></div>
 				</div>
 			{/if}
 		{:then accounts}
@@ -139,7 +139,7 @@
 					<section aria-labelledby="stats-{account.did}" class="flex flex-col gap-4">
 						<div class="flex flex-wrap items-baseline justify-between gap-2">
 							<h2 id="stats-{account.did}" class="text-heading">How they play</h2>
-							{#if accounts.length > 1 && account.handle}<Handle {account} class="text-small text-fg-muted" />{/if}
+							{#if accounts.length > 1 && account.handle}<Handle {account} class="text-small text-muted" />{/if}
 						</div>
 						<DjStats profile={account.profile} />
 					</section>
@@ -188,7 +188,7 @@
 			{#if data.managers.length}
 				<ul class="flex flex-col gap-1.5">{#each data.managers as manager (manager.did)}<li><Handle account={manager} /></li>{/each}</ul>
 			{:else}
-				<p class="text-fg-muted">Nobody yet. Listed by Local Network staff.{#if viewer && project.status !== 'archived'}{' '}<a class="link" href="/dashboard/claim/{project.slug}">Is this you?</a>{/if}</p>
+				<p class="text-muted">Nobody yet. Listed by Local Network staff.{#if viewer && project.status !== 'archived'}{' '}<a class="link" href="/dashboard/claim/{project.slug}">Is this you?</a>{/if}</p>
 			{/if}
 		</section>
 		<div class="flex flex-col gap-1.5 px-1 text-caption text-fg-subtle">

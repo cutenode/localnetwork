@@ -57,7 +57,7 @@
 <Section tone="grid" labelledby="hero-title">
 	<div class="flex flex-col items-center gap-8 sm:gap-10">
 		<SectionHeader id="hero-title" level={1} size="display" align="center" title="Find DJs who fit the night." lede="Search by sound, distance and budget, or describe your show and get a shortlist. Every booking is a private thread." />
-		<form action="/djs" method="GET" role="search" aria-label="Find DJs" class="grid w-full max-w-3xl items-end gap-3 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-[1fr_1fr_auto] sm:p-5">
+		<form action="/djs" method="GET" role="search" aria-label="Find DJs" class="grid w-full max-w-3xl items-end gap-3 rounded-2xl border border-line bg-card p-4 sm:grid-cols-[1fr_1fr_auto] sm:p-5">
 			<div>
 				<label for="hero-q" class="label">Sound or name</label>
 				<input id="hero-q" name="q" class="input" placeholder="disco, jungle, a name" />
@@ -68,7 +68,7 @@
 			</div>
 			<button class="btn-primary">Find DJs</button>
 		</form>
-		<p class="text-small text-fg-muted">Play out yourself? <a class="link" href="/for/djs">For DJs</a></p>
+		<p class="text-small text-muted">Play out yourself? <a class="link" href="/for/djs">For DJs</a></p>
 	</div>
 </Section>
 
@@ -92,7 +92,7 @@
 						{#if directory?.example}
 							<PerformerCard performer={projectSummary(directory.example)} />
 						{:else}
-							<div class="card flex h-37 items-center p-5 text-small text-fg-muted">{directory ? 'The first listing will show here.' : "The directory isn't answering. Try again in a minute."}</div>
+							<div class="card flex h-37 items-center p-5 text-small text-muted">{directory ? 'The first listing will show here.' : "The directory isn't answering. Try again in a minute."}</div>
 						{/if}
 					{/await}
 				</div>
@@ -108,7 +108,7 @@
 				{#each searched as [term, detail] (term)}
 					<div class="flex flex-col gap-1 border-t border-line py-4">
 						<dt class="font-semibold">{term}</dt>
-						<dd class="text-fg-muted">{detail}</dd>
+						<dd class="text-muted">{detail}</dd>
 					</div>
 				{/each}
 			</dl>
@@ -142,7 +142,7 @@
 								<Avatar src={project.avatarUrl} name={project.profile.name} />
 								<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 									<a class="font-semibold text-fg no-underline hover:underline" href="/projects/{project.slug}">{project.profile.name}</a>
-									<p class="truncate text-label text-fg-muted">{[placeLabel(project.profile), feeSummary(project.profile)].filter(Boolean).join(' · ')}</p>
+									<p class="truncate text-label text-muted">{[placeLabel(project.profile), feeSummary(project.profile)].filter(Boolean).join(' · ')}</p>
 									<ul class="flex flex-wrap gap-x-4 gap-y-1 text-small text-fg-soft">
 										{#each result.reasons.slice(0, 3) as reason (reason)}<li class="inline-flex items-center gap-1.5"><CircleCheck class="size-3.5 text-good" />{reason}</li>{/each}
 									</ul>
@@ -151,7 +151,7 @@
 							<ScoreBar score={result.score} />
 						</li>
 					{:else}
-						<li class="py-3 text-small text-fg-muted">{shortlist ? 'The first matches will show here.' : "The directory isn't answering. Try again in a minute."}</li>
+						<li class="py-3 text-small text-muted">{shortlist ? 'The first matches will show here.' : "The directory isn't answering. Try again in a minute."}</li>
 					{/each}
 				{/await}
 			</ol>
@@ -175,7 +175,7 @@
 						<Monogram name={thread.with} />
 						<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 							<p class="truncate font-semibold">{thread.title}</p>
-							<p class="text-small text-fg-muted">{thread.with}</p>
+							<p class="text-small text-muted">{thread.with}</p>
 						</div>
 						<StatusPill status={thread.status} />
 					</li>
@@ -227,7 +227,7 @@
 			{#each kits as [term, detail] (term)}
 				<div class="flex flex-col gap-1 border-t border-line py-4">
 					<dt class="font-semibold">{term}</dt>
-					<dd class="text-small text-fg-muted">{detail}</dd>
+					<dd class="text-small text-muted">{detail}</dd>
 				</div>
 			{/each}
 		</dl>
@@ -237,7 +237,7 @@
 				{#each soon as [term, detail] (term)}
 					<div class="flex flex-col gap-1 border-t border-line py-4">
 						<dt class="font-semibold">{term}</dt>
-						<dd class="text-small text-fg-muted">{detail}</dd>
+						<dd class="text-small text-muted">{detail}</dd>
 					</div>
 				{/each}
 			</dl>

@@ -30,9 +30,9 @@
 		<div class="flex min-w-0 flex-1 flex-col gap-1">
 			<p>
 				{#each dj?.projects ?? [] as project, i (project.slug)}{#if i > 0},{' '}{/if}<a class="entity-link font-semibold text-fg" href="/projects/{project.slug}">{project.name}</a>{/each}
-				<Handle account={dj ?? { did: item.did, handle: null }} class="text-small text-fg-muted" />
+				<Handle account={dj ?? { did: item.did, handle: null }} class="text-small text-muted" />
 			</p>
-			<p class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-small text-fg-muted">
+			<p class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-small text-muted">
 				<a class="entity-link" href={setHref(item.set.uri, dj?.handle)}>{setPlace(item.set) ?? item.set.title ?? 'Somewhere'}</a>
 				{#if item.set.kind}<Tag variant="mono">{item.set.kind}</Tag>{/if}
 				{#if item.startSeconds !== undefined}<span class="text-label text-fg-subtle">at <span class="font-mono">{clock(item.startSeconds)}</span></span>{/if}
@@ -51,7 +51,7 @@
 	{@const artist = supports.artist}
 	<header class="flex flex-col gap-3">
 		<h1 class="text-title text-balance">{artist.name}</h1>
-		<p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-fg-muted">
+		<p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted">
 			<span><span class="font-mono text-fg">{artist.supports.toLocaleString('en')}</span> all-time {artist.supports === 1 ? 'support' : 'supports'} from <span class="font-mono text-fg">{artist.djCount.toLocaleString('en')}</span> {artist.djCount === 1 ? 'DJ' : 'DJs'}</span>
 			{#if artist.mbid}<a class="link inline-flex items-center gap-1" href={musicBrainzUrl('artist', artist.mbid)} rel="noopener noreferrer" target="_blank">MusicBrainz<ExternalLink class="size-3" /></a>{/if}
 		</p>
@@ -75,7 +75,7 @@
 					</ol>
 					{#if plays.length > SHOWN}
 						<details class="border-t border-line">
-							<summary class="cursor-pointer px-4 py-2.5 text-small text-fg-muted marker:text-fg-subtle hover:text-fg">{pluralize(plays.length - SHOWN, 'more play')}</summary>
+							<summary class="cursor-pointer px-4 py-2.5 text-small text-muted marker:text-fg-subtle hover:text-fg">{pluralize(plays.length - SHOWN, 'more play')}</summary>
 							<ol aria-label="More plays of {track.title}" class="flex flex-col divide-y divide-line border-t border-line">
 								{#each plays.slice(SHOWN) as item, i (i)}{@render play(item, supports.djs)}{/each}
 							</ol>

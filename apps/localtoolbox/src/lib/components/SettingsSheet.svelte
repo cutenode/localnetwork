@@ -134,7 +134,7 @@
 
 <Sheet title="settings" icon={Settings} meta="for the whole extension" closeLabel="close settings" {onclose}>
   <div class="flex flex-col gap-2.5">
-    <section class="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3">
+    <section class="flex flex-col gap-2 rounded-lg border border-line bg-card p-3">
       <h3 class="section-title m-0">SoundCloud pages</h3>
 
       <div class="flex items-start gap-2.5">
@@ -150,7 +150,7 @@
           <Label for="replace-download-buttons" class="text-label leading-snug font-normal">
             replace SoundCloud’s download buttons
           </Label>
-          <p class="m-0 mt-1 text-caption leading-relaxed text-fg-muted">
+          <p class="m-0 mt-1 text-caption leading-relaxed text-muted">
             {REPLACE_HINT}
           </p>
         </div>
@@ -168,7 +168,7 @@
           <Label for="likes-list-view" class="text-label leading-snug font-normal">
             open your likes as a list
           </Label>
-          <p class="m-0 mt-1 text-caption leading-relaxed text-fg-muted">
+          <p class="m-0 mt-1 text-caption leading-relaxed text-muted">
             {LIKES_VIEW_HINT}
           </p>
         </div>
@@ -182,11 +182,11 @@
       typed on the day one gate asks for them, and a failed row that
       wants either sends you straight to this sheet.
     -->
-    <section class="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3">
+    <section class="flex flex-col gap-2 rounded-lg border border-line bg-card p-3">
       <h3 class="section-title m-0">downloads</h3>
 
       <div class="flex flex-col gap-1.5">
-        <Label for="email" class="text-caption text-fg-muted">email</Label>
+        <Label for="email" class="text-caption text-muted">email</Label>
         <Input
           id="email"
           type="email"
@@ -196,7 +196,7 @@
           class="h-8"
           bind:value={downloader.email.value}
         />
-        <Label for="name" class="text-caption text-fg-muted">name</Label>
+        <Label for="name" class="text-caption text-muted">name</Label>
         <Input
           id="name"
           type="text"
@@ -205,7 +205,7 @@
           class="h-8"
           bind:value={downloader.name.value}
         />
-        <p class="m-0 text-caption leading-relaxed text-fg-muted">{EMAIL_HINT}</p>
+        <p class="m-0 text-caption leading-relaxed text-muted">{EMAIL_HINT}</p>
       </div>
 
       <div class="flex items-start gap-2.5">
@@ -218,7 +218,7 @@
           <Label for="mark" class="text-label leading-snug font-normal">
             mark the SoundCloud track downloaded
           </Label>
-          <p class="m-0 mt-1 text-caption leading-relaxed text-fg-muted">
+          <p class="m-0 mt-1 text-caption leading-relaxed text-muted">
             {MARK_HINT}
           </p>
         </div>
@@ -238,9 +238,9 @@
       buy from is a fact about you, settled once, and the panel's own
       options are the two that say how its list is drawn.
     -->
-    <section class="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3">
+    <section class="flex flex-col gap-2 rounded-lg border border-line bg-card p-3">
       <h3 class="section-title m-0">search badges</h3>
-      <p class="m-0 text-caption leading-relaxed text-fg-muted">{SEARCH_HINT}</p>
+      <p class="m-0 text-caption leading-relaxed text-muted">{SEARCH_HINT}</p>
 
       <div class="flex flex-col gap-2">
         {#each badges as site (site.id)}
@@ -292,7 +292,7 @@
       </div>
 
       {#if badges.every((site) => !site.on)}
-        <p class="m-0 text-caption leading-relaxed text-fg-muted">{NO_SEARCH_HINT}</p>
+        <p class="m-0 text-caption leading-relaxed text-muted">{NO_SEARCH_HINT}</p>
       {/if}
 
       {#if siteDraft.value.length > 0}
@@ -313,7 +313,7 @@
          control in the sheet that can take something away. -->
     <StateTransfer />
 
-    <section class="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3">
+    <section class="flex flex-col gap-2 rounded-lg border border-line bg-card p-3">
       <h3 class="section-title m-0">appearance</h3>
       <div class="flex gap-1.5">
         {#each THEMES as option (option.mode)}
@@ -322,7 +322,7 @@
           <Button
             size="sm"
             variant={on ? 'default' : 'outline'}
-            class={on ? '' : 'text-fg-muted'}
+            class={on ? '' : 'text-muted'}
             aria-pressed={on}
             onclick={() => theme.set(option.mode)}
           >
@@ -349,17 +349,17 @@
           <Label for="title-case" class="text-label leading-snug font-normal">
             title case the title, artist and genre
           </Label>
-          <p class="m-0 mt-1 text-caption leading-relaxed text-fg-muted">
+          <p class="m-0 mt-1 text-caption leading-relaxed text-muted">
             {TITLE_CASE_HINT}
           </p>
         </div>
       </div>
     </section>
 
-    <section class="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3">
+    <section class="flex flex-col gap-2 rounded-lg border border-line bg-card p-3">
       <h3 class="section-title m-0">about</h3>
       <div class="flex items-center gap-2.5">
-        <p class="m-0 min-w-0 flex-1 truncate font-mono text-caption text-fg-muted">
+        <p class="m-0 min-w-0 flex-1 truncate font-mono text-caption text-muted">
           localtoolbox {version}
         </p>
         <Button

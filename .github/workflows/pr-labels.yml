@@ -1,15 +1,15 @@
 name: PR labels
 
 # Labels every pull request with the tools, areas and kinds of file it changes, from a config built
-# out of .github/labeler/ and the crates' manifests (tools/labeler/labeler.ts). pull_request_target
-# runs this workflow, and the checkout below, as they are on the base branch (main, or the branch
-# below a stacked pull request): it never checks out or runs the pull request's code, so the pull
-# request's own label files and crate `labels` count once it merges. It also runs when the pull
-# request conflicts with its base, where pull_request workflows don't, and gives a fork's pull
-# request a token that can label it. `reopened` labels a pull request that was closed before it got
-# its labels.
+# out of .github/labeler/ and the crates' manifests (tools/labeler/labeler.ts). It runs on
+# pull_request, from the pull request's merge commit, so its own label files and crate `labels`
+# count straight away. GitHub blocks pull_request_target in public repositories unless an Actions
+# policy allows it (https://gh.io/securely-using-pull_request_target), and every run of this
+# workflow on it ended in startup_failure from 2026-12-02 (LOC-1280). A pull request that conflicts
+# with its base gets no run until the conflict is fixed, and keeps the labels it had. `reopened`
+# labels a pull request that was closed before it got its labels.
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -26,17 +26,18 @@ defaults:
 
 jobs:
   label:
+    # A fork's pull request gets a read-only token, which can't add labels.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: write
     steps:
-      # The base branch's files: pull_request_target's default ref is its latest commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # No cache, which this run could fill for main's, and no install: the build needs only Node.
+      # No cache and no install: the build needs only Node.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version

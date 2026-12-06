@@ -152,7 +152,7 @@
       <!-- The website's code block: a mono label bar over the text. The frame,
            not the text area, shows focus, so it lights up as one box. -->
       <div
-        class="overflow-hidden rounded-lg border border-line bg-canvas transition-colors focus-within:border-link"
+        class="overflow-hidden rounded-lg border border-line bg-bg transition-colors focus-within:border-accent"
       >
         <div
           class="flex items-center justify-between border-b border-line px-3 py-1.5 font-mono text-caption text-fg-subtle"

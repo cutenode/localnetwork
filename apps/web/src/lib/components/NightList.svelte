@@ -24,7 +24,7 @@
 			<DateBlock date={night.date} tentative={night.tentative} compact />
 			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 				<a href={night.href} class="text-small font-medium text-fg no-underline after:absolute after:inset-0">{night.title}</a>
-				<p class="text-label text-fg-muted">{night.detail}</p>
+				<p class="text-label text-muted">{night.detail}</p>
 				{#if night.inquiries}<p class="inline-flex items-center gap-1.5 text-label text-fg-soft"><CircleAlert class="size-3.5 shrink-0 text-warning" aria-hidden="true" />{night.inquiries} inquiries on this night</p>{/if}
 			</div>
 			{#if night.when}<span class="pill shrink-0 bg-well text-fg-soft">{night.when}</span>{/if}
