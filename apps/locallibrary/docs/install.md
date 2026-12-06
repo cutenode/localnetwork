@@ -76,4 +76,4 @@ player show it too; `drive fsck`'s report has it), and you should check the resu
 (`locallibrary drive disks`, `locallibrary drive ls`) before trusting a drive to it. Local
 Network can pause formatting, `drive fsck --repair` and `drive rename --label` there with the
 `pauseExperimentalDiskCommands` [feature flag](account.md#feature-flags): while it's on, they
-say they're paused instead of touching the disk.
+say they're paused instead of touching the disk, formatting and relabelling before showing a plan.

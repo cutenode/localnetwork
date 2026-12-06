@@ -24,8 +24,8 @@ pub struct EventMatch {
 }
 
 /// The events of `shows` (show records, as the directory has them) that `set` may have been
-/// played at: starting on its day or the day before, not cancelled, the latest first so the set's own
-/// day comes first.
+/// played at: starting on its day or the day before, not cancelled, each event once, the latest first
+/// so the set's own day comes first.
 pub fn matching(set: &Set, shows: &[Value]) -> Vec<EventMatch> {
     let days = [Some(set.date), set.date.checked_sub_days(Days::new(1))];
     let mut found: Vec<EventMatch> = shows
@@ -40,7 +40,9 @@ pub fn matching(set: &Set, shows: &[Value]) -> Vec<EventMatch> {
         })
         .collect();
     found.sort_by_key(|m| std::cmp::Reverse(m.date));
-    found.dedup_by(|a, b| a.event == b.event);
+    // An event announced twice (by the DJ and a co-manager) is suggested once, wherever the copies sort.
+    let mut seen = rustc_hash::FxHashSet::default();
+    found.retain(|m| seen.insert(m.event.clone()));
     found
 }
 

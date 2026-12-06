@@ -85,8 +85,8 @@ locallibrary playlist publish Home Picks --picks")]
         #[command(flatten)]
         browser: crate::browser::BrowserArgs,
     },
-    /// Take down a playlist you shared, or your Picks. A playlist renamed or deleted since goes by
-    /// the at:// URI it was published at
+    /// Take down a playlist you shared, or your Picks. A playlist renamed or deleted since, or shared
+    /// from another computer, goes by the at:// URI it was published at
     #[cfg(feature = "account")]
     #[command(after_long_help = "Examples:\n  locallibrary playlist unpublish Home \"Sets/Warm-up\"\n  \
 locallibrary playlist unpublish at://did:plc:abc123/computer.localnetwork.dj.playlist/3f2a9c1d0b7e4a65\n  \
