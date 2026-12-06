@@ -7,8 +7,10 @@
 //! [`sync`] reads each kind's records here and in the space and compares them with the copy both
 //! had at the last sync, kept in [`FILE`] ([`merge`]): what changed on one side goes to the other,
 //! and a record both changed differently is a conflict, listed and left as it is on both sides
-//! until a sync is told which side to keep ([`Side`]). A data server without spaces keeps it all
-//! on this computer, and the sync says so.
+//! until a sync is told which side to keep ([`Side`]). A record a newer version wrote that this
+//! one can't read is left as it is on both sides and listed, and the fields a newer version added
+//! to a record this one reads stay in it. A data server without spaces keeps it all on this
+//! computer, and the sync says so.
 //!
 //! Each kind turns what the vault keeps into records and back: [`sets`] (each set, notes and all),
 //! and [`history`] (each History, its plays by track identity).
@@ -102,10 +104,21 @@ impl Kind {
         json!({ "$type": self.collection(), self.field(): content.to_string() })
     }
 
+    /// What this version keeps of the record content `content` under `key`, refused when this
+    /// version can't read it (a newer one wrote it). What it doesn't keep is put back before a sync
+    /// writes the record ([`merge::restore`]).
+    fn known(self, _key: &str, content: &Value) -> Result<Value> {
+        match self {
+            Kind::Sets => sets::known(content),
+            Kind::History => history::known(content),
+        }
+    }
+
     /// The content of the record in the space under `key`, or why it can't be read.
-    fn content(self, _key: &str, record: &Value) -> std::result::Result<Value, String> {
+    fn content(self, key: &str, record: &Value) -> std::result::Result<Value, String> {
         let text = record[self.field()].as_str().ok_or_else(|| format!("it has no {}", self.field()))?;
         let content = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        self.known(key, &content).map_err(|e| e.to_string())?;
         Ok(content)
     }
 }
@@ -274,7 +287,14 @@ fn sync_kind(
         if records.contains_key(key) && !there.contains_key(key) {
             continue;
         }
-        let (b, ours, theirs) = (base.get(key), here.get(key), there.get(key));
+        let (b, theirs) = (base.get(key), there.get(key));
+        // What this version doesn't keep of the last sync's copy stays in it.
+        let known = b.and_then(|b| kind.known(key, b).ok());
+        let ours = here.get(key).map(|o| match (b, &known) {
+            (Some(b), Some(k)) => merge::restore(o, b, k),
+            _ => o.clone(),
+        });
+        let ours = ours.as_ref();
         let merged = match merge::merge(b, ours, theirs) {
             Merged::Agreed(m) => m,
             Merged::Conflict(_) if prefer == Some(Side::Here) => ours.cloned(),
