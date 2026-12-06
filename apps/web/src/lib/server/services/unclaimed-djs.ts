@@ -44,6 +44,9 @@ export type UnclaimedDjView = {
 	createdAt: string;
 };
 
+/** The links of `links` that `did` proved with Keytrace are theirs (provenLinks). */
+export type ProvenLinks = (did: string, links: string[]) => Promise<string[]>;
+
 /** How many DJs a search suggests. */
 const SEARCH_LIMIT = 8;
 
@@ -110,8 +113,8 @@ const likeLiteral = (text: string) => text.replace(/[\\%_]/g, (char) => `\\${cha
  * DJs a lineup names before they have a profile (performers decisions 8 to 10). Each is one public record in the
  * root's repo, so every lineup that names the same person points at one record and nobody types their links twice: the
  * lineup picker finds them by name or by any of their links, and adding someone whose link is already known gives back
- * the DJ that has it. Once the DJ proves who they are, the record names their account and every lineup naming it
- * credits their profile.
+ * the DJ that has it. Once the DJ proves who they are, by a Keytrace proof of one of the links, the record names their
+ * account and every lineup naming it credits their profile.
  *
  * The site keeps its own index of the records (`unclaimed_dj`) for the picker's searches, written with each write and
  * checked against the root's repo at startup and every hour; HappyView keeps the root's records for the directory.
@@ -121,6 +124,7 @@ export class UnclaimedDjs {
 		private readonly core: Core,
 		private readonly sharedSpaces: Pick<SharedSpaces, 'live' | 'authorize' | 'record' | 'locked'>,
 		private readonly indexedRepo: Pick<IndexedRepo, 'awaitWrite'>,
+		private readonly keytrace: ProvenLinks,
 		/** Per account, on top of the per-address limit every form post has. */
 		private readonly limiter: RateLimiter
 	) {}
@@ -249,8 +253,8 @@ export class UnclaimedDjs {
 	}
 
 	/**
-	 * Gives the DJ to `did`, whose profile takes over every lineup naming them. Callers check the proof. Has HappyView
-	 * re-read the record so the directory credits them too.
+	 * Gives the DJ to `did`, whose profile takes over every lineup naming them. Callers check the proof: a Keytrace proof
+	 * of one of the links. Has HappyView re-read the record so the directory credits them too.
 	 */
 	async markClaimed(rkey: string, did: string): Promise<UnclaimedDjView> {
 		return this.sharedSpaces.locked('unclaimed-djs', async () => {
@@ -303,6 +307,51 @@ export class UnclaimedDjs {
 		if (row.claimedBy) throw new UserError('Someone already claimed this DJ');
 
 		return row;
+	}
+
+	/**
+	 * Claims the DJ for the viewer when one of their verified Keytrace proofs is of one of the DJ's links: no staff
+	 * review, since Keytrace checked they control it. Answers with the link it matched.
+	 */
+	async proveWithKeytrace(viewer: Viewer, rkey: string): Promise<{ dj: UnclaimedDjView; link: string }> {
+		const dj = await this.byRkey(rkey);
+
+		if (!dj) throw new NotFoundError('That DJ is gone');
+
+		if (dj.claimedBy) throw new UserError('Someone already claimed this DJ');
+
+		if (!this.limiter.take(`keytrace:${viewer.did}`))
+			throw new UserError('Too many requests. Try again in a minute.', 429);
+
+		const links = dj.links.map((link) => link.url);
+
+		const [link] = await this.keytrace(viewer.did, links).catch((cause: unknown) => {
+			this.core.logger.warn('could not read Keytrace proofs', { err: cause, did: viewer.did });
+			throw new UserError("Couldn't check your Keytrace proofs. Try again in a minute.", 503);
+		});
+
+		if (!link) {
+			this.core.logger.info('no Keytrace proof matched an unclaimed DJ', {
+				rkey,
+				did: viewer.did,
+				links: links.length
+			});
+			throw new UserError("None of your Keytrace proofs are for this DJ's links");
+		}
+
+		const claimed = await this.markClaimed(rkey, viewer.did);
+
+		await this.core.audit.record({
+			actor: viewer.did,
+			actorRole: 'member',
+			action: 'performer.claim',
+			subject: claimed.uri,
+			subjectKind: 'profile',
+			summary: `Claimed ${claimed.name} with a Keytrace proof of ${link}`,
+			details: { link, via: 'keytrace' }
+		});
+
+		return { dj: claimed, link };
 	}
 
 	/**

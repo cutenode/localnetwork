@@ -6,7 +6,7 @@ import { isValidRecordKey } from '@atproto/syntax';
 import * as fc from 'fast-check';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { USERINPUT } from '#lib/bug-report.ts';
-import { BSKY_PROFILE, CALENDAR_EVENT, CALENDAR_RSVP, COLLECTION, VERIFICATION } from '#lib/nsid.ts';
+import { BSKY_PROFILE, CALENDAR_EVENT, CALENDAR_RSVP, COLLECTION, KEYTRACE_CLAIM, VERIFICATION } from '#lib/nsid.ts';
 import { isValidRecord, lexicons, validateRecord } from '../atproto/lexicons';
 import { FakeHappyView, type RecordEvent } from '../testing/happyview';
 import { anyRecord, recordKey, validRecord } from '../testing/lexicon-arbitraries';
@@ -52,6 +52,7 @@ const KEPT_AS_WRITTEN = new Set<string>([
 	CALENDAR_EVENT,
 	VERIFICATION,
 	BSKY_PROFILE,
+	KEYTRACE_CLAIM,
 	USERINPUT.space
 ]);
 

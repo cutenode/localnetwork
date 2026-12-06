@@ -80,6 +80,7 @@ export type DirectoryOutputs = {
 	searchArtists: { artists: SupportedArtist[] };
 	getRecords: { records: DirectoryRecord[] };
 	listRecords: { records: DirectoryRecord[]; cursor?: string };
+	listProofs: { records: DirectoryRecord[] };
 };
 
 export type DirectoryStats = DirectoryOutputs['getStats'];

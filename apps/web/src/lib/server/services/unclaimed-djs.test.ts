@@ -250,15 +250,77 @@ describe('UnclaimedDjs', () => {
 		});
 	});
 
-	describe('rate limits', () => {
-		it('turns away adds past the limit for each account', async () => {
+	describe('proving with Keytrace', () => {
+		it('gives the DJ to someone who proved one of its links with Keytrace, with no review', async () => {
 			// Arrange
+			const { dj } = await add('DJ Ada', ['https://instagram.com/ada.wav', SOUNDCLOUD]);
+			t.keytrace.set(ADA, ['https://github.com/ada', 'https://instagram.com/ada.wav']);
+
+			// Act
+			const result = await t.unclaimedDjs.proveWithKeytrace(await t.viewer(ADA), dj.rkey);
+
+			// Assert
+			expect(result).toMatchObject({ link: 'https://instagram.com/ada.wav', dj: { claimedBy: ADA } });
+			expect(await stored(dj.rkey)).toMatchObject({ claimedBy: ADA });
+			await t.audit.idle();
+
+			const entry = await t.db
+				.selectFrom('auditEntry')
+				.select(['summary', 'actorDid'])
+				.where('action', '=', 'performer.claim')
+				.executeTakeFirst();
+
+			expect(entry).toEqual({
+				summary: 'Claimed DJ Ada with a Keytrace proof of https://instagram.com/ada.wav',
+				actorDid: ADA
+			});
+		});
+
+		it('refuses proofs of other links, and a DJ already claimed or gone', async () => {
+			// Arrange
+			const { dj } = await add('DJ Ada', [SOUNDCLOUD]);
+			t.keytrace.set(ADA, ['https://soundcloud.com/bo']);
+			const ada = await t.viewer(ADA);
+
+			// Act and assert
+			await expect(t.unclaimedDjs.proveWithKeytrace(ada, dj.rkey)).rejects.toThrow(
+				new UserError("None of your Keytrace proofs are for this DJ's links")
+			);
+			await t.unclaimedDjs.markClaimed(dj.rkey, HOST);
+			await expect(t.unclaimedDjs.proveWithKeytrace(ada, dj.rkey)).rejects.toThrow(
+				new UserError('Someone already claimed this DJ')
+			);
+			await expect(t.unclaimedDjs.proveWithKeytrace(ada, '3kgone')).rejects.toBeInstanceOf(NotFoundError);
+		});
+
+		it("says so when Keytrace can't be reached, and claims nothing", async () => {
+			// Arrange
+			const { dj } = await add('DJ Ada', [SOUNDCLOUD]);
+			t.keytrace.set(ADA, new Error('Keytrace is down'));
+
+			// Act and assert
+			await expect(t.unclaimedDjs.proveWithKeytrace(await t.viewer(ADA), dj.rkey)).rejects.toMatchObject({
+				message: "Couldn't check your Keytrace proofs. Try again in a minute.",
+				status: 503
+			});
+			expect((await t.unclaimedDjs.byRkey(dj.rkey))?.claimedBy).toBeNull();
+			expect(await stored(dj.rkey)).not.toHaveProperty('claimedBy');
+		});
+	});
+
+	describe('rate limits', () => {
+		it('turns away adds and Keytrace checks past the limit for each account', async () => {
+			// Arrange
+			const { dj } = await add('DJ Ada', [SOUNDCLOUD]);
 			const once = new RateLimiter(1, 0);
-			const djs = new UnclaimedDjs(t.core, t.sharedSpaces, t.indexedRepo, once);
+			const djs = new UnclaimedDjs(t.core, t.sharedSpaces, t.indexedRepo, async () => [], once);
+			const ada = await t.viewer(ADA);
 
 			// Act and assert
 			await djs.add(host, party, { name: 'DJ Bo', links: [] });
-			await expect(djs.add(host, party, { name: 'DJ Cy', links: [] })).rejects.toMatchObject({
+			await expect(djs.add(host, party, { name: 'DJ Cy', links: [] })).rejects.toMatchObject({ status: 429 });
+			await expect(djs.proveWithKeytrace(ada, dj.rkey)).rejects.not.toMatchObject({ status: 429 });
+			await expect(djs.proveWithKeytrace(ada, dj.rkey)).rejects.toMatchObject({
 				message: 'Too many requests. Try again in a minute.',
 				status: 429
 			});
