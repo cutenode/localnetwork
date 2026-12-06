@@ -29,7 +29,7 @@ pub struct PlaylistPublishRequest {
     pub picks: bool,
 }
 
-/// The playlist `req` names as a record: shared under a key from its path, or as the DJ's Picks.
+/// The playlist `req` names as a record: shared under the key kept for it (see [`lists::playlist_key`]), or as the DJ's Picks.
 /// Tracks the profile hides go out unidentified. Planned signed out, it can only be looked at.
 pub fn playlist_publish_plan(store_root: &Path, req: &PlaylistPublishRequest) -> Result<PlannedPublish> {
     publish::available(store_root)?;
@@ -51,7 +51,7 @@ pub fn playlist_publish_plan(store_root: &Path, req: &PlaylistPublishRequest) ->
         ),
         false => {
             let record = lists::playlist_record(&list.name, &tracks, &prefs, now)?;
-            let key = lists::playlist_key(&lib.playlist_path(list.id));
+            let key = lists::playlist_key(store_root, &lib.playlist_path(list.id))?;
             (publish::plan(store_root, lexicon::PLAYLIST, &key, record)?, "this playlist")
         }
     };
