@@ -432,6 +432,46 @@ fn a_provision_plan_keeps_the_formats_warnings_in_the_formats_plan() {
     assert!(once(&plan.warnings), "every warning, once: {:?}", plan.warnings);
 }
 
+/// A format planned before `pauseExperimentalDiskCommands` came on is refused when it's
+/// confirmed on Linux and Windows, naming the flag, before the disk is looked for; with the pause
+/// off it goes on to look (the drive here is gone, so nothing is erased).
+#[test]
+fn a_format_planned_before_the_pause_is_refused_when_applied() {
+    use crate::flags::keys::PAUSE_EXPERIMENTAL_DISK_COMMANDS;
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let disk = loclib_format::test_util::sample_disk();
+    let plan = FormatPlan {
+        identity: disk.identity(),
+        filesystem: format::Filesystem::Fat32,
+        scheme: format::Scheme::Mbr,
+        label: "DNA".into(),
+        cluster_size: 32768,
+        partition_size: disk.partition_size(),
+        erases: Vec::new(),
+        keeps_name: None,
+        compatibility: format::players::assess_disk(&disk),
+        steps: Vec::new(),
+        warnings: Vec::new(),
+        protected: Vec::new(),
+        disk,
+    };
+    let gone = dir.path().join("gone").display().to_string();
+    let req = FormatRequest { drive: gone, options: FormatOptions::default() };
+    let planned = Planned::new("format", plan, req);
+    for (os, paused) in [("linux", true), ("windows", true), ("linux", false)] {
+        let on: &[&str] = if paused { &[PAUSE_EXPERIMENTAL_DISK_COMMANDS] } else { &[] };
+        crate::testing::flags_answered(store.root(), on);
+        crate::testing::os_on_this_thread(Some(os));
+        let e = planned.apply(Some(&store), &Ctx::silent()).unwrap_err();
+        crate::testing::os_on_this_thread(None);
+        assert_eq!(e.reason() == Some(Reason::Unavailable), paused, "{os}, paused {paused}: {e}");
+        if paused {
+            assert_eq!(e.detail().fields["flag"], PAUSE_EXPERIMENTAL_DISK_COMMANDS, "{e}");
+        }
+    }
+}
+
 /// Provisioning with a format plans the format's steps first, and applies only with the plan's
 /// `format.identity`: none, or another disk's, is refused before anything is erased. Confirmed,
 /// the disk is erased and the new volume gets the drive's name and a copy of the export; one the
