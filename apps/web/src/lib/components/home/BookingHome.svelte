@@ -183,7 +183,7 @@
 				<li class="flex min-w-0 flex-[1_1_26rem]">
 					<Card href="/tools/{tool.id}" padding="none" radius="2xl" class="flex w-full flex-col overflow-hidden">
 						<span class="flex flex-col gap-2 p-5 sm:p-6">
-							<span class="flex flex-wrap items-baseline gap-x-2.5 text-heading">{tool.name} <span class="text-caption font-normal text-fg-subtle">{tool.kind}</span></span>
+							<span class="flex flex-wrap items-baseline gap-x-2.5 text-heading">{tool.name} <span class="font-sans text-caption font-normal text-fg-subtle">{tool.kind}</span></span>
 							<span class="text-muted">{tool.tagline}</span>
 						</span>
 						<span class="mt-auto flex flex-col border-t border-line bg-bg px-5 py-2 sm:px-6">

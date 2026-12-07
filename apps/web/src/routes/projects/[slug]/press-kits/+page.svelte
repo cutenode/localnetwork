@@ -145,7 +145,7 @@
 		{#each accounts as account (account.did)}
 			{#if account.profile}
 				<section aria-labelledby="epk-sound-{account.did}" class="flex flex-col gap-4 print:break-inside-avoid">
-					<h2 id="epk-sound-{account.did}" class="text-heading">Sound{#if accounts.length > 1 && account.handle}{' '}<Handle {account} class="text-small font-normal text-muted" />{/if}</h2>
+					<h2 id="epk-sound-{account.did}" class="text-heading">Sound{#if accounts.length > 1 && account.handle}{' '}<Handle {account} class="font-sans text-small font-normal text-muted" />{/if}</h2>
 					<DjStats profile={account.profile} />
 				</section>
 			{/if}
