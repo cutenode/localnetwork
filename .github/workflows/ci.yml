@@ -491,7 +491,9 @@ jobs:
             # The mix report's writer and its reader in the web app. The writer is locallibrary's
             # CLI, built from the workspace (scripts/mix-fixture.ts runs it on rekordcrate's demo
             # tracks), so it's every Rust crate the CLI builds from: the plugins it links and the
-            # vendored PDB reader too.
+            # vendored PDB reader too. The reader's check runs vitest's server project on src/lib/mix,
+            # which loads what those files import, vite.config.ts and its imports, the globalSetup
+            # and its imports, and the app's package.json (tools/queue/jobs.test.ts walks the imports).
             mix_report:
               - 'apps/locallibrary/src/**'
               - 'apps/locallibrary/{Cargo.toml,build.rs}'
@@ -511,6 +513,13 @@ jobs:
               - '.cargo/**'
               - 'apps/web/src/lib/mix/**'
               - 'apps/web/scripts/mix-fixture.ts'
+              - 'apps/web/package.json'
+              - 'apps/web/vite.config.ts'
+              - 'apps/web/src/lib/server/testing/pglite{,.setup}.ts'
+              - 'apps/web/.storybook/{stub-players,tui-browser}.ts'
+              - 'apps/web/src/lib/{bookings.page-only,capabilities,dj,dj-schema,nsid,supports,types,web-url}.ts'
+              - 'apps/web/src/lib/{flags/{keys.generated,shows-on},lexicons/computer,taxonomy/options}.ts'
+              - 'apps/web/src/lib/testing/{links,viewports}.ts'
               - 'packages/tokens/colors.json'
               - 'packages/tokens/mix.json'
               - '.github/workflows/mix-report.yml'
@@ -701,7 +710,12 @@ jobs:
           WINDOWS_TESTED: ${{ steps.windows.outputs.tested }}
           STEPS: ${{ toJSON(steps) }}
         run: |
-          matched() { [ "$(jq -r --arg f "$1" '.[$f] // "false"' <<< "$FILTER")" = true ]; }
+          # The filters that matched, read with one jq: a jq per check made the step slow to test
+          # (tools/queue/jobs.test.ts runs it for each case).
+          names=$(jq -r 'to_entries[] | select(.value == "true") | .key' <<< "$FILTER")
+          declare -A matches=()
+          for name in $names; do matches[$name]=true; done
+          matched() { [ "${matches[$1]:-}" = true ]; }
           all=false
           if [ "$CHANGED_FILES" -ge 3000 ] || matched ci; then all=true; fi
           changed() { [ "$all" = true ] || matched "$1"; }
@@ -794,10 +808,11 @@ jobs:
 
           any() { local name; for name; do [ "${out[$name]}" = true ] && return 0; done; return 1; }
           # lint, clippy for Windows and msrv run on the switches above, and knip on the policy's, but
-          # each gets one of its own, which a pass below can turn off.
+          # each gets one of its own, which a pass below can turn off. The crates' READMEs (docs) are
+          # their crate docs, which clippy lints with -D warnings and every build compiles in.
           set_if locallibrary_lint any locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_dist locallibrary_crates
-          set_if locallibrary_clippy_windows any locallibrary_linux
-          set_if locallibrary_msrv any locallibrary_linux locallibrary_cache
+          set_if locallibrary_clippy_windows any locallibrary_linux locallibrary_docs
+          set_if locallibrary_msrv any locallibrary_linux locallibrary_docs locallibrary_cache
           set_if repo_checks_knip any repo_checks_policy
           # A leaf job an earlier run of this pull request passed on the same inputs (the passed_ steps
           # found its marker) doesn't run again. Not with `all`: a pull request that changes this
