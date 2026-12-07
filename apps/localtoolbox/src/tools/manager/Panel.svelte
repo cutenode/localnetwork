@@ -1303,8 +1303,8 @@
             <section class="flex flex-col gap-1.5">
               {#if section.heading}
                 <!-- Sticky, so a long site keeps saying which site it is. The
-                     negative offsets undo the scrolling body's own padding. A
-                     mono label, as the website heads a group. -->
+                     negative offsets undo the scrolling body's own padding. An
+                     eyebrow label, as the website heads a group. -->
                 <h2
                   class="eyebrow sticky -top-3 z-10 -mx-3 m-0 flex items-baseline gap-1.5 border-b
                          border-line bg-bg px-3 pt-2.5 pb-1.5 font-normal text-fg-soft"

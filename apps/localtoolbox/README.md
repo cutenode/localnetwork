@@ -3,7 +3,7 @@
 A Chrome extension that helps DJs keep track of the music they find on SoundCloud, part of [Local Network](../../README.md). Clicking the toolbar icon opens a small
 menu of tools; picking one opens that tool's own panel, which the arrow in
 its header leads back out of. It looks like the [website](../web): the same
-dark ink surfaces, white type, Instrument Sans and JetBrains Mono, from the
+dark ink surfaces, white type, Onest and JetBrains Mono, from the
 shared theme in `packages/tokens/theme.css`. Light and dark follow the
 browser unless the button in the menu's header says otherwise.
 
