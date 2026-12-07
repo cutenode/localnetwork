@@ -21,7 +21,7 @@
 			<div><label class="label" for="description">Description</label><input id="description" name="description" class="input" maxlength="300" /></div>
 			<div>
 				<label class="label" for="members">Accounts</label>
-				<textarea id="members" name="members" class="input min-h-28 py-2.5 text-small" aria-describedby="members-hint" placeholder="alice.bsky.social"></textarea>
+				<textarea id="members" name="members" class="input min-h-28 py-2.5 font-mono text-small" aria-describedby="members-hint" placeholder="alice.bsky.social"></textarea>
 				<p id="members-hint" class="hint">One handle or DID per line.</p>
 			</div>
 			<button class="btn-primary w-full">Create group</button>

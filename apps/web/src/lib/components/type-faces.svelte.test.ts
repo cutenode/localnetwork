@@ -8,7 +8,11 @@ import DjStats from './DjStats.svelte';
 import BookingHome from './home/BookingHome.svelte';
 import MixReport from './mix/MixReport.svelte';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
-import type { ProjectView } from '#lib/types.ts';
+import { ada } from '#lib/testing/requests.ts';
+import type { FlagGroupView, FlagView, ProjectView } from '#lib/types.ts';
+import FlagPage from '../../routes/admin/flags/[key]/+page.svelte';
+import FlagGroupsPage from '../../routes/admin/flags/groups/+page.svelte';
+import FlagGroupPage from '../../routes/admin/flags/groups/[rkey]/+page.svelte';
 import PressKits from '../../routes/projects/[slug]/press-kits/+page.svelte';
 // The faces come from the site's stylesheet, so the tests draw with it.
 import '../../routes/layout.css';
@@ -104,5 +108,53 @@ describe('labels inside a heading', () => {
 		const handle = page.getByRole('link', { name: /neon\.test/ });
 		await expect.element(handle).toBeInTheDocument();
 		expect(face(handle.element())).toBe('Onest Variable');
+	});
+});
+
+describe('identifier fields', () => {
+	const group: FlagGroupView = { rkey: '3lzy2ji4nms2z', name: 'Beta', description: null, members: [], flags: [] };
+
+	const flag: FlagView = {
+		key: 'parityCanary',
+		description: 'Gates nothing.',
+		type: 'ops',
+		showsOn: [],
+		enabled: true,
+		signedOut: false,
+		everyone: false,
+		percentage: 0,
+		groups: [],
+		accounts: [],
+		updatedAt: null,
+		readyToRemove: false
+	};
+
+	const layout = { viewer: ada, pendingRequests: 0, meta: PAGE_META };
+
+	it.each([
+		[
+			"a flag's accounts",
+			() =>
+				render(FlagPage, {
+					params: { key: flag.key },
+					form: null,
+					data: { ...layout, grants: ['flags'], flag, groups: [] }
+				})
+		],
+		[
+			"a new group's members",
+			() => render(FlagGroupsPage, { params: {}, form: null, data: { ...layout, groups: [group] } })
+		],
+		[
+			"a group's members",
+			() => render(FlagGroupPage, { params: { rkey: group.rkey }, form: null, data: { ...layout, group } })
+		]
+	])('set %s in the data face', async (_, show) => {
+		await show();
+
+		const field = page.getByRole('textbox', { name: /Accounts|Members/ });
+
+		await expect.element(field).toBeInTheDocument();
+		expect(face(field.element())).toBe('JetBrains Mono Variable');
 	});
 });
