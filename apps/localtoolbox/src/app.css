@@ -7,7 +7,8 @@
 @import '@fontsource-variable/jetbrains-mono';
 @import '../../../packages/tokens/theme.css';
 
-/* localtoolbox keeps JetBrains Mono for numbers, labels and records; the shared tokens have no mono font (LOC-1225). */
+/* localtoolbox keeps JetBrains Mono for numbers and records; labels follow the website's eyebrow in Onest. The shared
+   tokens have no mono font (LOC-1225). */
 @theme {
 	--font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
 }

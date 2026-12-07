@@ -45,9 +45,11 @@
 	--color-acc-soft: #06262f;
 	--color-art: #05060a;
 
-	/* Archivo Expanded at 900 runs about a third wider than Instrument Sans did, so the title and display steps are
-	   smaller than they were: "Discover your collective." stays one line in the hero's 980px (LOC-1297). */
-	/* Headings carry their weight: emphasis and up are semibold unless a class says otherwise. */
+	/* Archivo Expanded at 900 runs about 1.45 times as wide as Instrument Sans did at the same size (fontkit, "Discover
+	   your collective." with each face's tracking), so the title and display steps are smaller than they were:
+	   "Discover your collective." stays one line in the hero's 980px (LOC-1297). */
+	/* Headings carry their weight unless a class says otherwise: emphasis is semibold, heading is Dela Gothic One's one
+	   weight, and title and display are black. */
 	--text-*: initial;
 	--text-micro: 0.625rem;
 	--text-caption: 0.75rem;
