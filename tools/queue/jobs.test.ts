@@ -80,7 +80,8 @@ const added = (...files: string[]): [string, string][] => files.map((file) => ['
 
 const POLICY = 'repo_checks_policy';
 
-const RUST = ['locallibrary_linux', 'locallibrary_budgets', 'locallibrary_windows'];
+// Not Windows or the release budgets: they wait for the merge queue (LOC-1327).
+const RUST = ['locallibrary_linux', 'locallibrary_budgets'];
 
 const WEB_CODE = ['web_verify', 'web_integration', 'web_e2e', 'web_lighthouse', 'web_docker'];
 
@@ -146,6 +147,7 @@ function scope(
 				FILTER: JSON.stringify(matching(files)),
 				DRAFT: '',
 				ALL_OS: '',
+				QUEUE_CHECKS: '',
 				BASE: 'main',
 				LAST_PASSED: '',
 				WINDOWS_TESTED: '',
@@ -227,17 +229,17 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 				...added('apps/locallibrary/changes/loc-262-end-warning-wash.md'),
 				...modified('apps/locallibrary/docs/player.md', 'apps/locallibrary/src/tui/ui.rs')
 			],
-			[...RUST, 'locallibrary_release', 'mix_report', 'web_verify', POLICY]
+			[...RUST, 'mix_report', 'web_verify', POLICY]
 		],
 		[
 			'#745, a guide the Rust tests read',
 			modified('apps/locallibrary/GLOSSARY.md', 'apps/locallibrary/docs/plugins.md'),
-			['locallibrary_linux', 'locallibrary_windows', 'web_verify']
+			['locallibrary_linux', 'web_verify']
 		],
 		[
 			"#600, the plugins' manifests, compiled into the release",
 			modified('crates/loclib-plugin/README.md', 'plugins/accounts/google-account/locallibrary-plugin.toml'),
-			[...RUST, 'locallibrary_docs', 'locallibrary_fuzz', 'locallibrary_release', 'mix_report', POLICY]
+			[...RUST, 'locallibrary_docs', 'locallibrary_fuzz', 'mix_report', POLICY]
 		],
 		[
 			'#677, the fuzz targets and their aliases',
@@ -249,7 +251,6 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 				'locallibrary_deny',
 				'locallibrary_dist',
 				'locallibrary_fuzz',
-				'locallibrary_release',
 				'mix_report',
 				POLICY
 			]
@@ -273,11 +274,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 			[...RUST, ...WEB_CODE, 'repo_checks_lexicons', 'web_fuzz', POLICY]
 		],
 		['line endings', modified('.gitattributes'), [...RUST, POLICY]],
-		[
-			'the fuzzed plugin',
-			modified('plugins/interop/src/lib.rs'),
-			[...RUST, 'locallibrary_fuzz', 'locallibrary_release', 'mix_report', POLICY]
-		],
+		['the fuzzed plugin', modified('plugins/interop/src/lib.rs'), [...RUST, 'locallibrary_fuzz', 'mix_report', POLICY]],
 		['the install guide', modified('apps/locallibrary/docs/install.md'), ['web_verify', 'web_e2e', 'web_docker']],
 		["a guide's text", modified('apps/locallibrary/docs/drives.md'), ['web_verify']],
 		[
@@ -293,12 +290,12 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 		[
 			'a library crate',
 			modified('crates/loclib-audio/src/mp4.rs'),
-			[...RUST, 'locallibrary_fuzz', 'locallibrary_release', 'locallibrary_semver', 'mix_report', POLICY]
+			[...RUST, 'locallibrary_fuzz', 'locallibrary_semver', 'mix_report', POLICY]
 		],
 		[
 			'the commands each build has',
 			modified('apps/locallibrary/src/main.rs'),
-			[...RUST, 'locallibrary_commands', 'locallibrary_release', 'mix_report', POLICY]
+			[...RUST, 'locallibrary_commands', 'mix_report', POLICY]
 		],
 		[
 			'the pages a fuzz target starts from',
@@ -334,7 +331,6 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 				'locallibrary_budgets',
 				'locallibrary_coverage',
 				'locallibrary_fuzz',
-				'locallibrary_release',
 				'repo_checks_bombadil',
 				'web_fuzz',
 				POLICY
@@ -345,10 +341,10 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 	});
 
 	// A pull request's own filters pick its jobs, so one that narrowed a filter could skip what it broke.
-	it('runs everything on Linux for a change to ci.yml, even when its filters match nothing else', () => {
+	it('runs everything on Linux but the release budgets for a change to ci.yml, even when its filters match nothing else', () => {
 		const on = runs(modified('.github/workflows/ci.yml'));
-		// Other OSes, what main's pushes alone run (the caches and HappyView's deploy), and the jobs with switches of their own.
-		const linux = DECIDED.filter((name) => !/_(cache|windows|macos|deploy)$/.test(name) && !(name in OWN));
+		// Other OSes, the release budgets (merge queue only), what main's pushes alone run (the caches and HappyView's deploy), and the jobs with switches of their own.
+		const linux = DECIDED.filter((name) => !/_(cache|windows|macos|release|deploy)$/.test(name) && !(name in OWN));
 
 		expect(on).toEqual(linux.filter((name) => !ALWAYS.includes(name)).toSorted());
 	});
@@ -445,7 +441,7 @@ function simulate(event: Event, files: [string, string][], found: string[] = [])
 
 	const made = new Map([
 		['filter', matching(files)],
-		['pr', { draft: 'false', all_os: 'false' }],
+		['pr', { draft: 'false', all_os: 'false', queue_checks: 'false' }],
 		['keys', { passes: JSON.stringify({ image: 'image ubuntu24 1', ...keys }) }]
 	]);
 
