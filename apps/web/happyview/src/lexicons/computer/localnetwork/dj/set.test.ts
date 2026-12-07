@@ -117,7 +117,7 @@ describe('dj.set record script', () => {
 				{ title: long(3001), artist: 'A' },
 				{ title: 'Credit', artist: long(3001) },
 				{ title: 'Names', artists: [{ artistName: long(2561) }, { artistName: 'B' }] },
-				{ title: 'Pair', artists: [{ artistName: long(2000) }, { artistName: long(2000) }] },
+				{ title: 'Pair', artists: [{ artistName: long(2000) }, { artistName: 'y'.repeat(2000) }] },
 				{ title: 'Kept', artist: 'C' }
 			]
 		});
@@ -210,6 +210,113 @@ describe('dj.set record script', () => {
 		// Assert
 		expect(kept).toMatchObject({
 			namedTracks: [{ key: 'ferrule, guest\nintro' }, { key: 'two rooms\nintro' }]
+		});
+	});
+
+	it('should credit each name a credit line gives, with the acts a collaboration could be', async () => {
+		// Act
+		const kept = await publishSet({
+			tracks: [
+				{ title: 'Grime', artist: 'Kano, Ghetts, and Skepta' },
+				{ title: 'Guest', artist: 'Status x Madeon (feat. Kano); kano' },
+				{ title: 'Named', artist: 'Chase & Status', artists: [{ artistName: 'Chase & Status', artistMbId: mbid(1) }] },
+				{ title: 'Night', artist: 'ID, Ferrule' },
+				{ title: 'Craft', artist: 'Aircraft feat.Two' },
+				{ title: 'Twice', artist: 'Kano & kano' }
+			]
+		});
+
+		// Assert
+		expect(kept).toMatchObject({
+			namedTracks: [
+				{
+					artists: [
+						{ artistName: 'Kano', key: 'kano' },
+						{ artistName: 'Ghetts', key: 'ghetts' },
+						{ artistName: 'Skepta', key: 'skepta' }
+					],
+					key: 'ghetts, kano, skepta\ngrime'
+				},
+				{
+					artists: [
+						{
+							artistName: 'Status x Madeon',
+							key: 'status x madeon',
+							parts: [
+								{ artistName: 'Status', key: 'status' },
+								{ artistName: 'Madeon', key: 'madeon' }
+							]
+						},
+						{ artistName: 'Kano', key: 'kano' }
+					],
+					key: 'kano, madeon, status\nguest'
+				},
+				{ artists: [{ artistName: 'Chase & Status', artistMbId: mbid(1), key: 'chase & status' }] },
+				{ artists: [{ artistName: 'Ferrule', key: 'ferrule' }], key: 'ferrule, id\nnight' },
+				{ artists: [{ artistName: 'Aircraft feat.Two', key: 'aircraft feat.two' }] },
+				{ artists: [{ artistName: 'Kano & kano', key: 'kano & kano' }], key: 'kano\ntwice' }
+			]
+		});
+		// An MBID says who a collaboration is, and an act twice over isn't two, so neither is cut.
+		const json = JSON.stringify(kept);
+		expect(json.includes('"parts":[{"artistName":"Chase"') || json.includes('"parts":[{"artistName":"Kano"')).toBe(
+			false
+		);
+	});
+
+	it('should key a track by its acts in any order, so a collaboration and its featuring credit are one track', async () => {
+		// Act
+		const kept = await publishSet({
+			tracks: [
+				{ title: 'Together', artist: 'Ninajirachi & Porter Robinson' },
+				{ title: 'Together', artist: 'Porter Robinson x NINAJIRACHI' },
+				{ title: 'Together', artist: 'Porter Robinson feat. Ninajirachi' },
+				{ title: 'Together', artists: [{ artistName: 'Porter Robinson' }, { artistName: 'Ninajirachi' }] }
+			]
+		});
+
+		// Assert
+		expect(kept).toMatchObject({
+			namedTracks: Array.from({ length: 4 }, () => ({ key: 'ninajirachi, porter robinson\ntogether' }))
+		});
+	});
+
+	it('should split the longest credit lines across the longest set, within the limit', async () => {
+		// Arrange: a name, a featuring credit and a collaboration over and over, at the most bytes a credit holds.
+		const credit = `${'Ab feat. Cd & '.repeat(213)}Ab`;
+		const tracks = Array.from({ length: 500 }, (_, i) => ({ title: `Track ${i}`, artist: credit }));
+
+		// Act
+		const kept = await publishSet({ tracks });
+
+		// Assert
+		expect(kept).toMatchObject({
+			trackCount: 500,
+			namedTracks: tracks.map(({ title }) => ({
+				artists: [{ artistName: 'Ab' }, { artistName: 'Cd & Ab' }],
+				key: `ab, cd\n${title.toLowerCase()}`
+			}))
+		});
+	});
+
+	it("should stop at a credit line's 32nd name, so a line of short names across the longest set stays within the limit", async () => {
+		// Arrange: a mark every other byte, at the most bytes a credit holds.
+		const credit = `${'A,B,'.repeat(749)}A`;
+		const tracks = Array.from({ length: 500 }, (_, i) => ({ title: `Track ${i}`, artist: credit }));
+
+		// Act
+		const kept = await publishSet({ tracks });
+
+		// Assert
+		expect(kept).toMatchObject({
+			trackCount: 500,
+			namedTracks: tracks.map(({ title }) => ({
+				artists: [
+					{ artistName: 'A', key: 'a' },
+					{ artistName: 'B', key: 'b' }
+				],
+				key: `a, b\n${title.toLowerCase()}`
+			}))
 		});
 	});
 
