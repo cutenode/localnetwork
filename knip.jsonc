@@ -39,7 +39,10 @@
 				// The HappyView project's record and query scripts, which HappyView runs by where they sit.
 				"happyview/src/lexicons/**/!(*.test).ts!",
 				// The project's tests, which `hpy happyview test` runs.
-				"happyview/src/**/*.test.ts"
+				"happyview/src/**/*.test.ts",
+				// The record scripts the deploy uploads from the dashboard, which scripts/lib/happyview-dashboard-scripts.ts finds
+				// by folder.
+				"happyview/dashboard/*.ts!"
 			],
 			"project": [
 				"**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx,svelte,css}!",

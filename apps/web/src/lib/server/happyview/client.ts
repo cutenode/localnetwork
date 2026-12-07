@@ -7,7 +7,9 @@ import { DIRECTORY } from '#lib/nsid.ts';
 import type { Charts, DirectoryDj, DirectoryPlace, DjSetView, SupportedArtist, TrackPlays } from '#lib/types.ts';
 import { lexicons } from '../atproto/lexicons';
 import type { Config } from '../config';
-import type { HappyViewScript } from './bundle';
+
+/** A HappyView script, keyed by its trigger (`record.index:<nsid>`), and its source. */
+export type HappyViewScript = { id: string; body: string };
 
 /** The longest search text the directory's queries take, in UTF-8 bytes (their lexicons' maxLength). */
 export const QUERY_BYTES = 100;
