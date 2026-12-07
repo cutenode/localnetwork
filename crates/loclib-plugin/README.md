@@ -236,7 +236,7 @@ let manifest = Manifest::parse(r#"
     mode = "headless"
     where = ["playlist", "drive"]
     params = { type = "object", properties = { file = { type = "string" } } }
-    cli = "import"
+    cli = "playlist import"
 
     [[contributes.analyzers]]
     name = "tempo"
