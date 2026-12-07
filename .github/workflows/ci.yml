@@ -173,6 +173,9 @@ jobs:
               # token-exchange services the account plugins name.
               - '.github/ISSUE_TEMPLATE/locallibrary-bug.yml'
               - 'apps/web/src/lib/server/token-exchange/services.json'
+              # The HappyView the website is deployed with, which src/atmosphere/directory/tests.rs
+              # checks is the one locallibrary reads.
+              - '.railway/railway.ts'
               - '!**/*.md'
               - '!apps/locallibrary/bombadil/**'
               - '!apps/locallibrary/assets/icon.svg'
