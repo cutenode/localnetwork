@@ -103,7 +103,7 @@ CI also runs these, which the verify scripts leave out. The website's jobs, afte
 (cd apps/web/lua && selene .)
 pnpm -C apps/web build-storybook
 pnpm -C apps/web test:coverage                  # with Docker: the integration tests too, under the coverage thresholds
-pnpm -C apps/web test:e2e --project chromium    # with Docker
+pnpm -C apps/web test:e2e --project chromium --project android  # with Docker
 pnpm -C apps/web test:lighthouse                # with Docker: the pull request's pages
 docker run --rm -i hadolint/hadolint:v2.15.1 hadolint - < apps/web/Dockerfile
 pnpm -C apps/web test:docker                    # with Docker, against the image you built

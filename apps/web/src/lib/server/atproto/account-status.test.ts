@@ -44,14 +44,15 @@ describe('repoStatusLookup', () => {
 		expect(await repoStatusLookup(pdsAnswering(MARA, answer))(MARA)).toBe('active');
 	});
 
+	// Answers are made per run: a response's body reads once, and a repeated run would get it empty.
 	it.each([
-		['RepoNotFound', Response.json({ error: 'RepoNotFound', message: 'Could not find repo' }, { status: 400 })],
-		['deactivated', Response.json({ did: MARA, active: false, status: 'deactivated' })]
+		['RepoNotFound', () => Response.json({ error: 'RepoNotFound', message: 'Could not find repo' }, { status: 400 })],
+		['deactivated', () => Response.json({ did: MARA, active: false, status: 'deactivated' })]
 	])(
 		'should ask the PDS an account moved to when the one its cached DID document names answers %s',
 		async (_, answer) => {
 			// Arrange
-			const lookup = repoStatusLookup(movedAccount(MARA, answer));
+			const lookup = repoStatusLookup(movedAccount(MARA, answer()));
 
 			// Act
 			const status = await lookup(MARA);
