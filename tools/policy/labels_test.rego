@@ -80,3 +80,16 @@ test_code_file_without_area if {
 	not "apps/web/src/lib/testing/a.ts: no area label in .github/labeler/ matches it" in denied
 	not "apps/site/src/app.ts: no area label in .github/labeler/ matches it" in denied
 }
+
+label_step := {"run": `gh api "repos/$GH_REPO/pulls/$NUMBER" --jq '"x=\(any(.labels[]; .name == "docs"))"'`}
+
+label_workflow(step) := {"true": ["pull_request"], "defaults": {"run": {"shell": "bash"}}, "jobs": {"sync": {"steps": [step]}}}
+
+test_workflow_reads_defined_label if {
+	count(labels.deny) == 0 with input as fixtures.with_file(".github/workflows/labels.yml", label_workflow(label_step))
+}
+
+test_workflow_reads_undefined_label if {
+	step := {"run": replace(label_step.run, `"docs"`, `"queue-check"`)}
+	".github/workflows/labels.yml: it reads the \"queue-check\" label, which isn't in .github/labels.yml" in labels.deny with input as fixtures.with_file(".github/workflows/labels.yml", label_workflow(step))
+}
