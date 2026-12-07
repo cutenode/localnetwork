@@ -1,0 +1,7 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "exportExtPdb",
+	"description": "locallibrary writing exportExt.pdb (My Tags for the CDJ-3000 and older players) in collection export. Off, export leaves it out. Turn it on for staff drives on the hardware test day, and for everyone once real players read it.",
+	"type": "release",
+	"removeBy": "2027-03-01"
+}

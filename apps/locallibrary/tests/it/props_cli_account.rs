@@ -12,6 +12,7 @@ use hegel::TestCase;
 use hegel::generators as gs;
 use serde_json::{Value, json};
 
+use locallibrary::atmosphere::bug_report::{SPACE, Space};
 use locallibrary::atmosphere::{FLAGS_SCOPE, KEYBINDS_SCOPE};
 
 use crate::mock_pds::{MockPds, Writes, granted};
@@ -322,7 +323,7 @@ fn publish_plan_is_printed(p: &Value, what: &str, out: &str, said: &str) {
 /// written again; and My Settings imported back from the account are the ones published.
 #[hegel::test(test_cases = 6)]
 fn prop_publishing_writes_the_record_the_plan_shows(tc: TestCase) {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let fx = Env::from_template().with_directory(&pds.url);
     let session = tc.draw(gs::integers::<u8>().max_value(2));
     match session {
@@ -585,7 +586,7 @@ fn published_sections() -> Vec<(&'static str, &'static str, Value)> {
 /// it replaces.
 #[hegel::test(test_cases = 6)]
 fn prop_a_profile_plan_says_what_it_no_longer_publishes(tc: TestCase) {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let fx = Env::from_template().with_directory(&pds.url);
     sign_in(&fx.store, &pds.url, &PUBLISHING, json!({}));
     let all = published_sections();
@@ -685,7 +686,7 @@ fn prop_login_asks_for_the_account_and_tries_the_one_typed(tc: TestCase) {
 #[cfg(unix)]
 #[hegel::test(test_cases = 6)]
 fn prop_publishing_from_a_session_that_may_not_asks_to_sign_in_again(tc: TestCase) {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let fx = Env::from_template().with_directory(&pds.url);
     let handle = tc.draw(gs::booleans());
     let mut info = json!({ "client": { "kind": "hosted", "client_id": LOCAL_CLIENT } });
@@ -722,8 +723,10 @@ const FORM: &str = "https://github.com/cutenode/localnetwork/issues/new?template
 const CREATE: &str = "com.atproto.repo.createRecord";
 
 /// The space bug reports go to, a record of `DID`'s that Local Network's directory (the pretend
-/// server) has.
+/// server) has, as it has Local Network's own.
 fn space_on(pds: &MockPds) -> String {
+    let local_network = Space::parse(SPACE).unwrap();
+    pds.put(&local_network.did, "app.userinput.space", &local_network.rkey, json!({ "name": "locallibrary" }));
     pds.put(DID, "app.userinput.space", "3lspace", json!({ "name": "locallibrary" }));
     format!("at://{DID}/app.userinput.space/3lspace")
 }
@@ -770,31 +773,45 @@ fn form_in(out: &str, as_json: bool) -> String {
 }
 
 /// Any `bug` run without a terminal (signed out, or in with or without leave to post reports; a
-/// space named or not, gone, or not a space at all; a title or none, or one too long; `--yes` or
-/// not; text or `--json`): a space that isn't one, or a title too long, is refused before
-/// anything's sent; with an account allowed to post, a space and a title it shows the report and
-/// asks, posting with `--yes` (or, when the space is gone or the server refuses it, giving
-/// GitHub's form instead); anything else gives GitHub's form, filled in with what was typed.
+/// space named or not (Local Network's), gone, or not a space at all; a title or none, or one too
+/// long; `--yes` or not; text or `--json`): a space that isn't one, or a title too long, is
+/// refused before anything's sent; with an account allowed to post and a title it shows the
+/// report and asks, posting to the space with `--yes` (or, when the space is gone or the server
+/// refuses it, giving GitHub's form instead); anything else gives GitHub's form, filled in with
+/// what was typed.
 #[hegel::test(test_cases = 12)]
+// Posted to Local Network's own space: CI's fixed seed doesn't reach it.
+#[hegel::explicit_test_case(
+    scopes = Some::<&[&str]>(&["atproto", REPORTING]),
+    space = None::<String>,
+    refused = false,
+    title = Some("Sync stops at 99%".to_string()),
+    message = None::<&str>,
+    yes = true,
+    as_json = true
+)]
 fn prop_a_bug_report_is_posted_from_the_account_or_given_to_github(tc: TestCase) {
     let pds = MockPds::start();
     let good = space_on(&pds);
     let gone = format!("at://{DID}/app.userinput.space/3lgone");
     let fx = Env::new().with_directory(&pds.url);
-    let reporting = ["atproto", REPORTING];
-    let scopes: Option<&[&str]> = tc.draw(gs::sampled_from(vec![None, Some(&reporting[..]), Some(&PUBLISHING[..])]));
+    let reporting: &[&str] = &["atproto", REPORTING];
+    let scopes: Option<&[&str]> = tc.draw(gs::sampled_from(vec![None, Some(reporting), Some(&PUBLISHING as &[&str])]));
     if let Some(scopes) = scopes {
         sign_in(&fx.store, &pds.url, scopes, json!({}));
     }
-    let spaces = vec![None, Some(good.as_str()), Some(good.as_str()), Some(gone.as_str()), Some("bugs please")];
-    let space = tc.draw(gs::sampled_from(spaces));
+    // Owned, as an explicit test case's values have to be.
+    let spaces = vec![None, Some(good.clone()), Some(good), Some(gone.clone()), Some("bugs please".to_string())];
+    let space: Option<String> = tc.draw(gs::sampled_from(spaces));
+    let space = space.as_deref();
     let refused = tc.draw(gs::weighted_booleans(0.3));
     if refused {
         pds.set_writes(Writes::RefuseRecord);
     }
     let title = tc.draw(gs::sampled_from(vec![None, Some("Sync stops at 99%".to_string()), Some("a".repeat(301))]));
     let message = tc.draw(gs::optional(gs::sampled_from(vec!["It stopped & said 100%", "line one\nline two"])));
-    let (yes, as_json) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()));
+    let yes = tc.draw(gs::booleans());
+    let as_json = tc.draw(gs::booleans());
     let mut args: Vec<&str> = Vec::new();
     args.extend(as_json.then_some("--json"));
     args.extend(yes.then_some("--yes"));
@@ -819,7 +836,7 @@ fn prop_a_bug_report_is_posted_from_the_account_or_given_to_github(tc: TestCase)
             assert_eq!(r.code, 1, "{said}");
             assert!(printed.contains("isn't a userinput.app space"), "{said}");
         }
-        _ if space.is_none() || scopes.is_none() || title.is_none() => github(),
+        _ if scopes.is_none() || title.is_none() => github(),
         _ if title.as_ref().is_some_and(|t| t.len() > 300) => {
             assert_eq!(r.code, 1, "{said}");
             assert!(printed.contains("the title is too long to post: 301 characters, 300 at most"), "{said}");
@@ -853,6 +870,7 @@ fn prop_a_bug_report_is_posted_from_the_account_or_given_to_github(tc: TestCase)
                 false => assert!(r.out.contains("posted your bug report") && r.out.contains(&link), "{said}"),
             }
             let record = &sent.last().expect("posted").json()["record"];
+            assert_eq!(record["space"]["uri"], space.unwrap_or(SPACE), "{said}");
             assert_eq!(record["title"], json!(title), "{said}");
             let body = record["body"].as_str().unwrap();
             assert!(body.starts_with(message.unwrap_or("Version: locallibrary ")), "{said}");

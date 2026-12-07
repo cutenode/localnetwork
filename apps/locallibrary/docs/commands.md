@@ -182,7 +182,7 @@ its drives.
 | `locallibrary sets export <SET> [--format text\|mixcloud\|cue\|youtube\|1001\|chapters\|csv\|m3u8] [-o FILE]` | A set's tracklist for Mixcloud, a CUE sheet, YouTube chapters, 1001Tracklists, podcast apps' chapters, a spreadsheet, or a playlist file |
 | `locallibrary sets export <SET> --format FORMAT -o PATH [--drive LIB] [--option KEY=VALUE]... [--dry-run] [--replace]` | A set in a format a plugin adds for sets, see [Plugins](plugins.md#export-formats) |
 | `locallibrary sets played <QUERY>` / `sets playlist <SET> <library>` | When and where you played a track; a playlist of a set's tracks in a library |
-| `locallibrary sets publish <SET>` | Publish a set on your Atmosphere account (alpha), see [Publishing](account.md#publishing) |
+| `locallibrary sets publish <SET>` | Publish a set on your Atmosphere account, see [Publishing](account.md#publishing) |
 | `locallibrary sets publish <SET> --upload [--max-mib N] [--dry-run]` | Upload the set's recording to your Atmosphere account (encoded as AAC by ffmpeg when it has to be), then publish the set pointing to it, see [Sets](sets.md#sets) |
 | `locallibrary sets publish <SET> --to PLUGIN:DESTINATION [--dry-run]` | Publish a set with its recording at a plugin's set destination: the plugin's dry run is shown and you're always asked; the link it answers becomes the set's, see [Plugins](plugins.md) |
 | `locallibrary mix <recording>... [--drive LIB] [--html PATH] [--export PATH] [--open]` | Which of a drive's tracks a recorded set plays, when, at what speed and in what key, as a tracklist and an interactive report, see [Mixes](sets.md#mixes) |
@@ -195,7 +195,7 @@ its drives.
 | | |
 | --- | --- |
 | `locallibrary account` | Your accounts: the DJ account, then those plugins use, with the plugins that have access to each, see [Accounts](plugins.md#accounts) |
-| `locallibrary account [login\|logout\|status]` | Sign in with your Atmosphere account as the DJ account (the one you use for Bluesky and other AT Protocol apps; alpha), see [Atmosphere account](account.md) |
+| `locallibrary account [login\|logout\|status]` | Sign in with your Atmosphere account as the DJ account (the one you use for Bluesky and other AT Protocol apps), see [Atmosphere account](account.md) |
 | `locallibrary account flags [--refresh]` | Which feature flags are on for you, see [Feature flags](account.md#feature-flags) |
 | `locallibrary account <TYPE> sign-in [--with PLUGIN] [--for PLUGIN] [--scope NAME]...` | Sign in to an account of a type (`google`) in the browser, or with the keys its service gives you (`archive`, read from stdin), through an account plugin, giving the plugin `--for` names access to it, see [Accounts](plugins.md#accounts) |
 | `locallibrary account <TYPE>:<NAME> [status\|sign-out\|restore]` | One of those accounts, sign out of it (removing every plugin's access to it), or give plugins back the access they had before; `sign-in --restore` or `--reset` decides that as you sign in, see [Accounts](plugins.md#accounts) |

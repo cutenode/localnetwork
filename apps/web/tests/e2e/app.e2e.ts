@@ -1,9 +1,12 @@
 import { AtUri } from '@atproto/syntax';
-import { expect, type Page, type Route, test } from '@playwright/test';
+import { type BrowserContext, expect, type Page, type Route, test } from '@playwright/test';
 import headline from '../../src/lib/headline.json' with { type: 'json' };
 import { z } from 'zod';
+import { APP_PORT, PDS_PORT } from '../ports.ts';
 import { signIn } from '../sign-in.ts';
 import { expectAccessible } from './axe.ts';
+
+const PDS = `http://localhost:${PDS_PORT}`;
 
 /** A page's data as SvelteKit sends it: each node flattened into an array, its values given as indexes into that. */
 const pageData = z.object({ nodes: z.array(z.object({ data: z.array(z.unknown()) })) });
@@ -14,13 +17,13 @@ const flagsAt = z.object({ parityCanary: z.number() });
  * WebKit on Linux won't keep a `Secure` cookie from plain-HTTP localhost, where the other browsers
  * (and WebKit on macOS) will, and the local PDS's sign-in form reads its CSRF token from one. So in
  * WebKit each Secure cookie the PDS sets is stored again without the flag, which protects nothing
- * on loopback anyway.
+ * on loopback anyway. A test that opens a context of its own has to call this for it too.
  */
-function keepPdsCookies(page: Page) {
-	if (page.context().browser()?.browserType().name() !== 'webkit') return;
+function keepPdsCookies(context: BrowserContext) {
+	if (context.browser()?.browserType().name() !== 'webkit') return;
 
-	page.on('response', async (response) => {
-		if (!response.url().startsWith('http://localhost:2683/')) return;
+	context.on('response', async (response) => {
+		if (!response.url().startsWith(`${PDS}/`)) return;
 
 		for (const line of (await response.headerValue('set-cookie'))?.split('\n') ?? []) {
 			const [pair, ...attributes] = line.split(';');
@@ -29,12 +32,12 @@ function keepPdsCookies(page: Page) {
 
 			const separator = pair.indexOf('=');
 			const cookie = { name: pair.slice(0, separator).trim(), value: pair.slice(separator + 1).trim() };
-			await page.context().addCookies([{ ...cookie, url: 'http://localhost:2683' }]);
+			await context.addCookies([{ ...cookie, url: PDS }]);
 		}
 	});
 }
 
-test.beforeEach(({ page }) => keepPdsCookies(page));
+test.beforeEach(({ context }) => keepPdsCookies(context));
 
 /**
  * The page has hydrated. WebKit fires `load` without waiting for the app's module imports, so on the dev server a
@@ -42,6 +45,17 @@ test.beforeEach(({ page }) => keepPdsCookies(page));
  * fallback sends the browser back to it.
  */
 const hydrated = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-hydrated', '');
+
+/** The entry in a ResponsiveTable that mentions `text`: its row in a table on a desktop, its card on a phone. */
+const entry = (page: Page, text: string) =>
+	page.getByRole('row').or(page.getByRole('listitem')).filter({ hasText: text });
+
+/** Opens a page's filters, which a phone folds under a "Change" summary and a wider screen always shows. */
+async function unfoldFilters(page: Page) {
+	const change = page.getByText('Change', { exact: true });
+
+	if (await change.isVisible()) await change.click();
+}
 
 /**
  * Signs out from the header's account menu (the site menu on a phone) and waits for the redirect home: /logout
@@ -193,6 +207,7 @@ test.describe('public pages', () => {
 		await expect(page.getByRole('heading', { name: 'Within 25 km of Berlin' })).toBeVisible();
 		await expectAccessible(page);
 		await hydrated(page);
+		await unfoldFilters(page);
 		await page.getByRole('link', { name: 'Forget this city' }).click();
 		await expect(page.getByRole('heading', { name: 'Everywhere' })).toBeVisible();
 	});
@@ -211,6 +226,7 @@ test.describe('public pages', () => {
 		await expect(tracks).not.toContainText('Static Bloom');
 		await expectAccessible(page);
 
+		await unfoldFilters(page);
 		await page.getByLabel('Where').selectOption('London, GB');
 		await page.getByRole('button', { name: 'Show charts' }).click();
 		await expect(page).toHaveURL(/place=London/);
@@ -441,7 +457,7 @@ test.describe('public pages', () => {
 		// Asked for only when someone first sends a bug report, but the PDS refuses any scope not listed here.
 		expect(scope).toContain('repo:app.userinput.discussion?action=create');
 		const did = await (await request.get('/.well-known/did.json')).json();
-		expect(did).toEqual({ '@context': ['https://www.w3.org/ns/did/v1'], id: 'did:web:localhost%3A5199' });
+		expect(did).toEqual({ '@context': ['https://www.w3.org/ns/did/v1'], id: `did:web:localhost%3A${APP_PORT}` });
 	});
 });
 
@@ -466,7 +482,7 @@ test.describe('signed in', () => {
 		await page.getByRole('button', { name: 'Sign up' }).click();
 		await page.getByRole('button', { name: 'Authorize' }).click();
 
-		await page.waitForURL((url) => url.port === '5199' && url.pathname === '/projects/neon-tide');
+		await page.waitForURL((url) => url.port === String(APP_PORT) && url.pathname === '/projects/neon-tide');
 		await expect(page.getByRole('button', { name: /^Follow/ })).toBeVisible();
 	});
 
@@ -609,6 +625,7 @@ test.describe('signed in', () => {
 	}) => {
 		const session = async (handle: string, password: string, next: string) => {
 			const context = await browser.newContext({ baseURL });
+			keepPdsCookies(context);
 			const page = await context.newPage();
 			await signIn(page, handle, password, next);
 
@@ -628,11 +645,13 @@ test.describe('signed in', () => {
 		const ada = await session('ada.test', 'ada-pass', '/admin/flags/parityCanary');
 		await expect(ada.getByRole('heading', { name: 'parityCanary' })).toBeVisible();
 		await expectAccessible(ada);
+		// The form binds its fields, so hydrating would wipe what was typed before it.
+		await hydrated(ada);
 		await ada.getByLabel('Accounts', { exact: true }).fill('milo.test');
 		await ada.getByRole('button', { name: 'Save' }).click();
 		await expect(ada.getByText('Flag saved')).toBeVisible();
 		await ada.goto('/admin/flags');
-		await expect(ada.getByRole('row', { name: /parityCanary/ }).getByText('1 account')).toBeVisible();
+		await expect(entry(ada, 'parityCanary').getByText('1 account')).toBeVisible();
 		await expectAccessible(ada);
 		await ada.goto('/admin/flags/groups');
 		await expectAccessible(ada);
@@ -688,8 +707,7 @@ test.describe('signed in', () => {
 		await expectAccessible(page);
 		await page.getByRole('button', { name: 'Verify', exact: true }).click();
 		await expect(page.getByText('Verified @neon.test as “Neon”')).toBeVisible();
-		// A table on a desktop, a list of cards on a phone.
-		const row = page.getByRole('row').or(page.getByRole('listitem')).filter({ hasText: '@neon.test' });
+		const row = entry(page, '@neon.test');
 		await expect(row.getByText('Verified', { exact: true })).toBeVisible();
 		await expectAccessible(page);
 
@@ -720,9 +738,7 @@ test.describe('signed in', () => {
 		const access = `/dashboard/projects/neon-tide/press-kits/${rkey}/access`;
 
 		// An old link named the repo that held the press kit, here its maker's; it still opens the press kit.
-		const resolved = await page.request.get(
-			'http://localhost:2683/xrpc/com.atproto.identity.resolveHandle?handle=neon.test'
-		);
+		const resolved = await page.request.get(`${PDS}/xrpc/com.atproto.identity.resolveHandle?handle=neon.test`);
 
 		const { did } = z.object({ did: z.string() }).parse(await resolved.json());
 		await page.goto(`/epk/${did}/${rkey}`);
@@ -920,7 +936,7 @@ test.describe('bug reports', () => {
 		const handle = `${name}.test`;
 		const secret = `${name}-pass`;
 
-		const made = await page.request.post('http://localhost:2683/xrpc/com.atproto.server.createAccount', {
+		const made = await page.request.post(`${PDS}/xrpc/com.atproto.server.createAccount`, {
 			data: { handle, email: `${name}@example.test`, password: secret }
 		});
 
@@ -942,7 +958,7 @@ test.describe('bug reports', () => {
 		}
 
 		await authorize.click();
-		await page.waitForURL((url) => url.port === '5199' && url.pathname === '/report');
+		await page.waitForURL((url) => url.port === String(APP_PORT) && url.pathname === '/report');
 		await page.waitForLoadState('networkidle');
 		await expect(page.getByText('Also sent: /match')).toBeVisible();
 		await expectAccessible(page);

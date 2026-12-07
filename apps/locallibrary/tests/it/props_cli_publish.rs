@@ -10,7 +10,6 @@ use hegel::generators as gs;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
-use crate::mock_pds::MockPds;
 use crate::support::Env;
 use crate::support::account::{DID, PUBLISHING, sign_in};
 
@@ -80,7 +79,7 @@ fn settings_record(values: &IndexMap<&str, &str>, unknown: usize) -> Value {
 /// it no longer publishes.
 #[hegel::test(test_cases = 8)]
 fn prop_a_settings_plan_marks_each_setting_against_the_published_one(tc: TestCase) {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let fx = Env::new().with_directory(&pds.url);
     sign_in(&fx.store, &pds.url, &PUBLISHING, json!({}));
     let mut local = draw_settings(&tc);
@@ -132,7 +131,7 @@ fn prop_a_settings_plan_marks_each_setting_against_the_published_one(tc: TestCas
 /// with no account or address; asked to publish them, it says to sign in, and nothing is written.
 #[hegel::test(test_cases = 5)]
 fn prop_signed_out_a_plan_is_only_shown(tc: TestCase) {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let fx = Env::from_template().with_directory(&pds.url);
     set_base(&fx, &draw_settings(&tc));
     fx.ok(&["--yes", "settings", "set", "lcd_brightness=2"]);
@@ -188,7 +187,7 @@ fn prop_signed_out_a_plan_is_only_shown(tc: TestCase) {
 #[cfg(unix)]
 #[hegel::test(test_cases = 6)]
 fn prop_late_in_a_session_publishing_says_to_sign_in_again(tc: TestCase) {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let fx = Env::from_template().with_directory(&pds.url);
     let hours = tc.draw(gs::integers::<i64>().min_value(1).max_value(47));
     let by = (chrono::Utc::now() + chrono::Duration::hours(hours)).to_rfc3339();
@@ -226,7 +225,7 @@ fn prop_late_in_a_session_publishing_says_to_sign_in_again(tc: TestCase) {
 #[cfg(unix)]
 #[hegel::test(test_cases = 5)]
 fn prop_uploading_a_recording_publishes_the_set_pointing_at_it(tc: TestCase) {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     pds.set_account(DID, "dj.example.com");
     let fx = Env::new().with_directory(&pds.url);
     sign_in(&fx.store, &pds.url, &PUBLISHING, json!({}));
@@ -338,7 +337,7 @@ fn imported(
 /// imported with `--yes`, the base is what the model says, and importing again changes nothing.
 #[hegel::test(test_cases = 6)]
 fn prop_importing_published_settings_comes_to_what_was_published(tc: TestCase) {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let fx = Env::new().with_directory(&pds.url);
     let published = draw_settings(&tc);
     // A few say enough: some at and past the 20 shown.
@@ -421,7 +420,7 @@ fn prop_importing_published_settings_comes_to_what_was_published(tc: TestCase) {
 fn prop_a_set_published_at_a_destination_publishes_its_record_too(tc: TestCase) {
     use crate::mock_pds::Writes;
 
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let mut fx = Env::new().with_directory(&pds.url);
     fx.plugins(&[&crate::support::echo_plugin()]);
     sign_in(&fx.store, &pds.url, &PUBLISHING, json!({}));

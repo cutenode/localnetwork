@@ -23,6 +23,7 @@ use locallibrary::atmosphere::{self, AccountInfo, Client, Storage};
 use locallibrary::error::Reason;
 use locallibrary::fields::roles::{RoleField, RoleOrPart};
 use locallibrary::fields::{Analyzer, FieldStore, FieldValue, Role};
+use locallibrary::flags::keys;
 use locallibrary::plugin::Analyzed;
 use locallibrary::profile::{
     self, ArcShape, Basis, Count, DocArc, DocCollection, DocEnergy, DocEra, DocKeys, DocMixing, DocPrep, DocSets,
@@ -43,10 +44,12 @@ const PUT: &str = "com.atproto.repo.putRecord";
 /// A record's CID.
 const CID: &str = "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm";
 
-/// A pretend data server, which Local Network's directory and website are at too for this test.
+/// A pretend data server, which Local Network's directory and website are at too for this test,
+/// with publishing and uploads on for everyone.
 fn network() -> MockPds {
     let pds = MockPds::start();
     locallibrary::testing::directory_on_this_thread(Some(pds.url.clone()));
+    pds.set_flags(&[(keys::ATMOSPHERE_PUBLISHING, true, 0), (keys::ATMOSPHERE_RECORDING_UPLOADS, true, 0)], &[]);
     pds
 }
 
@@ -997,6 +1000,7 @@ fn prop_a_plan_keeps_when_a_set_first_went_out_and_knows_when_nothing_changed(tc
     assert_eq!((plan.collection.as_str(), plan.rkey.as_str()), (SET, s.id.as_str()));
 
     let dir = tempfile::tempdir().unwrap();
+    locallibrary::testing::flags_answered(dir.path(), &[keys::ATMOSPHERE_PUBLISHING]);
     let applied = publish::apply(dir.path(), &plan);
     match (signed_in, changed) {
         (false, _) => assert!(applied.unwrap_err().to_string().contains("not signed in")),
@@ -1009,7 +1013,8 @@ fn prop_a_plan_keeps_when_a_set_first_went_out_and_knows_when_nothing_changed(tc
         // Planned for an account this computer isn't signed in to: nothing to write with.
         (true, true) => assert!(applied.unwrap_err().to_string().contains("not signed in")),
     }
-    assert!(std::fs::read_dir(dir.path()).unwrap().next().is_none(), "nothing written here");
+    let written: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(written, [locallibrary::flags::CACHE_FILE], "nothing written here but the flags answer");
 
     let mut broken = record;
     broken["mood"] = "dark".into();
@@ -1521,6 +1526,7 @@ fn prop_a_lookup_asks_about_the_tracks_the_record_names(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("store");
     let store = Store::open_or_init(&root).unwrap();
+    locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);
     let volumes = common::isolate(dir.path(), Some(&root));
     let drive = common::bigger_drive(&volumes, "Main");
     let library = common::library(&drive);
@@ -1797,6 +1803,7 @@ fn prop_a_set_too_big_for_a_record_says_so(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("store");
     let store = Store::open_or_init(&root).unwrap();
+    locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);
     let (s, _, _) = set(&tc, false);
     let limit = publish::SET_TRACK_LIMIT;
     let sizes = [
