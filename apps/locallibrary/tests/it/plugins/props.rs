@@ -388,6 +388,10 @@ fn listed_text(listed: &[Value]) -> String {
         if !asked.is_empty() {
             out.push_str(&format!("  asks for {} accounts\n", asked.join(", ")));
         }
+        let uploads = names(&p["uploads_from"]);
+        if !uploads.is_empty() {
+            out.push_str(&format!("  may upload any file in the folder you choose for {}\n", uploads.join(" or ")));
+        }
         let kinds = [
             ("account type", "account_types"),
             ("command", "commands"),
@@ -835,6 +839,8 @@ fn prop_settings_read_back_as_last_set(tc: TestCase) {
     m["capabilities"].as_array_mut().unwrap().retain(|c| !AGREED_APART.contains(&c["capability"].as_str().unwrap()));
     // A command that answers what it's given, settings included.
     m["contributes"]["commands"] = json!([{ "name": "ask", "title": "Ask", "mode": "headless" }]);
+    let reaches_net =
+        m["capabilities"].as_array().unwrap().iter().any(|c| c["capability"].as_str().unwrap().starts_with("net:"));
     let env = env_with(&[m]);
     let mut set: Map<String, Value> = Map::new();
     let now = |set: &Map<String, Value>| -> Value {
@@ -856,7 +862,10 @@ fn prop_settings_read_back_as_last_set(tc: TestCase) {
                 let (raw, value) = typed_value(&tc, s);
                 let yes = tc.draw(gs::weighted_booleans(0.7));
                 let args = [&["plugin", "settings", id, key][..], &["--", &raw]].concat();
-                let change = format!("• set the {id} plugin's {key} to {}\n", cell(&value));
+                // A folder a plugin that reaches the network may upload from says so.
+                let warning =
+                    if kind == "directory" && reaches_net { ": it may upload any file in that folder" } else { "" };
+                let change = format!("• set the {id} plugin's {key} to {}{warning}\n", cell(&value));
                 match yes {
                     true => {
                         let out = env.ok(&[&["-y"], &args[..]].concat());
