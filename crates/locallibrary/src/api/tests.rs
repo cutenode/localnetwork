@@ -439,7 +439,7 @@ fn a_provision_plan_keeps_the_formats_warnings_in_the_formats_plan() {
 fn a_format_planned_before_the_pause_is_refused_when_applied() {
     use crate::flags::keys::PAUSE_EXPERIMENTAL_DISK_COMMANDS;
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let disk = loclib_format::test_util::sample_disk();
     let plan = FormatPlan {
         identity: disk.identity(),
@@ -461,9 +461,9 @@ fn a_format_planned_before_the_pause_is_refused_when_applied() {
     let planned = Planned::new("format", plan, req);
     for (os, paused) in [("linux", true), ("windows", true), ("linux", false)] {
         let on: &[&str] = if paused { &[PAUSE_EXPERIMENTAL_DISK_COMMANDS] } else { &[] };
-        crate::testing::flags_answered(store.root(), on);
+        crate::testing::flags_answered(vault.root(), on);
         crate::testing::os_on_this_thread(Some(os));
-        let e = planned.apply(Some(&store), &Ctx::silent()).unwrap_err();
+        let e = planned.apply(Some(&vault), &Ctx::silent()).unwrap_err();
         crate::testing::os_on_this_thread(None);
         assert_eq!(e.reason() == Some(Reason::Unavailable), paused, "{os}, paused {paused}: {e}");
         if paused {
