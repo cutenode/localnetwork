@@ -214,8 +214,10 @@
 	font-family: var(--font-title);
 	font-stretch: 125%;
 }
+/* A second declaration sorts it before font-mono and font-sans, so a stat set at a heading's size keeps its face. */
 @utility text-heading {
 	font-family: var(--font-heading);
+	font-stretch: normal;
 }
 
 /* Page width with the gutter every section shares. */
