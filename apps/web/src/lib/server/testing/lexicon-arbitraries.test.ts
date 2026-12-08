@@ -12,6 +12,16 @@ describe('lexicon arbitraries', () => {
 		expect(RECORD_COLLECTIONS).toContain('community.lexicon.calendar.event');
 	});
 
+	// About one nearly valid set in forty has 501 tracks, which came to 160 KB or more with every track in full (LOC-1341).
+	it('keeps nearly valid sets small, one with a track too many included', () => {
+		fc.assert(
+			fc.property(nearlyValidRecord('computer.localnetwork.dj.set'), ({ record, path }) => {
+				expect(JSON.stringify(record).length, `broken at ${path}`).toBeLessThan(32_000);
+			}),
+			{ numRuns: 200 }
+		);
+	});
+
 	describe.each(RECORD_COLLECTIONS)('%s', (collection) => {
 		it('makes records validateRecord accepts', () => {
 			fc.assert(
