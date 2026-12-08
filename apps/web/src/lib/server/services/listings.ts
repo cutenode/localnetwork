@@ -3,11 +3,12 @@ import type { JsonObject } from '@atproto/lex-json';
 import { isListedRole, SPACE_KINDS, type SpaceKind } from '#lib/capabilities.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import { validateRecord } from '../atproto/lexicons';
-import { type StoredRecord, xrpcErrorName } from '../atproto/repo-client';
-import { parseSpaceUri, rkeyOf, sharedSpace } from '../atproto/spaces';
+import { type RecordRef, type StoredRecord, xrpcErrorName } from '../atproto/repo-client';
+import { parseSpaceUri, publicRecordUri, rkeyOf, sharedSpace } from '../atproto/spaces';
 import { canonicalJson } from '../audit/chain';
 import type { Core } from '../core';
 import { nowIso } from '../db';
+import { type AttributionWrite, recordAttribution } from './attributions';
 import type { FlagService } from './flags';
 
 /**
@@ -26,6 +27,12 @@ const LISTING_KIND = { performer: 'act', party: 'party', venue: 'venue' } as con
 const MAX_PEOPLE = 50;
 
 const digestKey = (space: string) => `listing_digest:${space}`;
+
+/**
+ * Who a listing write is attributed to: whoever's change to the space caused it, or the root when nobody's did (the
+ * hourly reconcile, a synced record).
+ */
+export type ListingCause = Pick<AttributionWrite, 'author' | 'staff' | 'hidden'>;
 
 const digestOf = (record: JsonObject) => createHash('sha256').update(canonicalJson(record)).digest('base64url');
 
@@ -48,6 +55,8 @@ export class ListingWriter {
 	/** The latest refresh of each space, and one that hasn't started yet, which later calls share. */
 	private readonly runs = new Map<string, Promise<void>>();
 	private readonly waiting = new Map<string, Promise<void>>();
+	/** Who caused the waiting run of each space, for its attribution. */
+	private readonly causes = new Map<string, ListingCause>();
 
 	constructor(
 		private readonly core: Core,
@@ -56,10 +65,12 @@ export class ListingWriter {
 	) {}
 
 	/**
-	 * Brings the space's listing in line with the space. Calls while one runs share the next run, so a burst of synced
-	 * records writes once. A failure is logged; the hourly reconcile tries again.
+	 * Brings the space's listing in line with the space, attributing a write or delete to `cause` (the root without
+	 * one). Calls while one runs share the next run, so a burst of synced records writes once, attributed to the person
+	 * among them if any. A failure is logged; the hourly reconcile tries again.
 	 */
-	refresh(space: string): Promise<void> {
+	refresh(space: string, cause?: ListingCause): Promise<void> {
+		if (cause) this.causes.set(space, cause);
 		const waiting = this.waiting.get(space);
 
 		if (waiting) return waiting;
@@ -68,9 +79,11 @@ export class ListingWriter {
 		const run = (async () => {
 			await before;
 			this.waiting.delete(space);
+			const by = this.causes.get(space);
+			this.causes.delete(space);
 
 			try {
-				await this.update(space);
+				await this.update(space, undefined, by);
 			} catch (error) {
 				this.core.logger.warn("could not update a space's listing", { err: error, space });
 			}
@@ -120,8 +133,11 @@ export class ListingWriter {
 		}
 	}
 
-	/** Writes or deletes the space's listing. `published` is the listing as the root's repo has it, when known. */
-	private async update(space: string, published?: StoredRecord | null): Promise<void> {
+	/**
+	 * Writes or deletes the space's listing, attributed to `cause`. `published` is the listing as the root's repo has
+	 * it, when known.
+	 */
+	private async update(space: string, published?: StoredRecord | null, cause?: ListingCause): Promise<void> {
 		const { db } = this.core;
 		const rkey = parseSpaceUri(space)?.skey;
 
@@ -146,12 +162,21 @@ export class ListingWriter {
 			// Nothing was written since the last check, so there's nothing to delete.
 			if (published === undefined && !stored) return;
 
-			if (await current()) {
+			const had = !!(await current());
+
+			if (had) {
 				await root.deleteRecord({ collection: COLLECTION.listing, rkey });
 				this.core.logger.info('deleted a listing', { space });
 			}
 
 			await db.deleteFrom('kv').where('key', '=', digestKey(space)).execute();
+
+			// A space the index forgot is gone, so there's no log left to record the delete in.
+			if (had && status)
+				await this.attribute(space, status.kind, cause, {
+					record: publicRecordUri(root.did, COLLECTION.listing, rkey),
+					action: 'delete'
+				});
 
 			return;
 		}
@@ -164,13 +189,36 @@ export class ListingWriter {
 		if (published === undefined && stored?.value === digest) return;
 		const before = await current();
 
-		if (!before || publishedDigest(before) !== digest) await this.write(space, rkey, record, before);
+		const ref = !before || publishedDigest(before) !== digest ? await this.write(space, rkey, record, before) : null;
 
 		await db
 			.insertInto('kv')
 			.values({ key: digestKey(space), value: digest })
 			.onConflict((oc) => oc.column('key').doUpdateSet({ value: digest }))
 			.execute();
+
+		if (!ref) return;
+		await this.attribute(space, status.kind, cause, {
+			record: ref.uri,
+			cid: ref.cid,
+			action: before ? 'update' : 'create'
+		});
+	}
+
+	/** Records a party's or venue's listing write in its log (Q1a), named by its space. A performer's has no log. */
+	private async attribute(
+		space: string,
+		kind: SpaceKind,
+		cause: ListingCause | undefined,
+		write: Pick<AttributionWrite, 'record' | 'cid' | 'action'>
+	): Promise<void> {
+		if (kind === 'performer') return;
+
+		await recordAttribution(this.core, space, space, {
+			...write,
+			via: 'root',
+			...(cause ?? { author: this.core.rootDid })
+		});
 	}
 
 	/** The listing, or null when it would name someone hidden, which is never written. */
@@ -223,20 +271,29 @@ export class ListingWriter {
 	}
 
 	/** Writes over exactly the listing that was read, reading it again once if it changed in between. */
-	private async write(space: string, rkey: string, record: JsonObject, before: StoredRecord | null): Promise<void> {
+	private async write(
+		space: string,
+		rkey: string,
+		record: JsonObject,
+		before: StoredRecord | null
+	): Promise<RecordRef> {
 		const root = await this.core.root();
 		const value = validateRecord(COLLECTION.listing, { ...record, updatedAt: nowIso() });
 
 		const put = (swap: StoredRecord | null) =>
 			root.putRecord({ collection: COLLECTION.listing, rkey, record: value, swapRecord: swap?.cid ?? null });
 
+		let ref: RecordRef;
+
 		try {
-			await put(before);
+			ref = await put(before);
 		} catch (error) {
 			if (xrpcErrorName(error) !== 'InvalidSwap') throw error;
-			await put(await this.published(rkey));
+			ref = await put(await this.published(rkey));
 		}
 
 		this.core.logger.info('wrote a listing', { space });
+
+		return ref;
 	}
 }

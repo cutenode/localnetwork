@@ -1,0 +1,72 @@
+{
+	"lexicon": 1,
+	"id": "computer.localnetwork.attribution",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "tid",
+			"description": "Who did something for a party or venue. Written only by the Local Network root account into that identity's space, once for every write made for it, whichever way the write went out. Never moved or rewritten, so the identity's log keeps its history when it links an account later. Public views never name someone who was hidden when they did it.",
+			"record": {
+				"type": "object",
+				"required": ["identity", "entry", "createdAt"],
+				"properties": {
+					"identity": {
+						"type": "string",
+						"format": "at-uri",
+						"description": "The party's or venue's space this was done for."
+					},
+					"entry": {
+						"type": "union",
+						"refs": ["#write"],
+						"closed": false
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					}
+				}
+			}
+		},
+		"write": {
+			"type": "object",
+			"description": "A record written, changed or deleted for the identity.",
+			"required": ["record", "action", "via", "author"],
+			"properties": {
+				"record": {
+					"type": "string",
+					"format": "at-uri",
+					"description": "The record written, changed or deleted."
+				},
+				"cid": {
+					"type": "string",
+					"format": "cid",
+					"description": "The version written. Absent for a delete."
+				},
+				"action": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["create", "update", "delete"]
+				},
+				"via": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["root", "linkedRepo", "self"],
+					"description": "root: the Local Network root account wrote it for them. linkedRepo: it went out through the identity's linked account. self: the author wrote it in their own repo."
+				},
+				"author": {
+					"type": "string",
+					"format": "did",
+					"description": "Who did it."
+				},
+				"staff": {
+					"type": "boolean",
+					"description": "Whether they did it as Local Network staff rather than as one of the identity's people."
+				},
+				"hidden": {
+					"type": "boolean",
+					"description": "Whether they were hidden in the identity when they did it. Public views show the identity instead of them."
+				}
+			}
+		}
+	}
+}
