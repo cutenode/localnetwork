@@ -28,10 +28,8 @@ export const LEAVES = {
 	// actionlint and zizmor, offline.
 	workflow_lint: ['workflow_lint'],
 	// The mix report fixture, which the CLI writes from tracks it synthesizes and the website reads.
-	// Its check runs vitest's server project, which loads vite.config.ts, its globalSetup and
-	// whatever src/lib/mix imports from the rest of the app: what web_integration holds for the
-	// server tests, not only what mix_report starts the job for.
-	mix_report: ['mix_report', 'web_integration'],
+	// Its filter holds every file its check loads, which jobs.test.ts walks the imports for.
+	mix_report: ['mix_report'],
 	// Bombadil's npm ci and type check.
 	repo_checks_bombadil: ['repo_checks_bombadil'],
 	// Knip, over every file but the Markdown. repo_checks_files, the policy's third filter, adds only
