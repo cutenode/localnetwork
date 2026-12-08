@@ -348,10 +348,13 @@ jobs:
               - '.oxfmtrc.json'
               - 'tools/oxlint/**'
               - '.github/workflows/web-ci.yml'
+              # scripts/lib/screenshots-pull.test.ts reads it.
+              - '.github/workflows/web-screenshots.yml'
               # scripts/lib/fuzz.test.ts reads web_fuzz below.
               - '.github/workflows/ci.yml'
               - '.github/actions/patch-coverage/**'
               - '.github/actions/hpy/**'
+              - '.github/actions/story-screenshots/**'
               - 'tools/coverage/patch.json'
             # The integration tests (`pnpm test:coverage`, every vitest project but the build's): all
             # of the above but what verify's unit tests cover (the Markdown, the labels, the bug report
@@ -375,12 +378,13 @@ jobs:
               - '!apps/web/tests/e2e/**'
               - '!apps/web/playwright.config.ts'
               - '!apps/web/lighthouserc.cjs'
+              - '!apps/web/**/__screenshots__/**'
             # What the e2e tests run: the app as `pnpm dev` serves it, on the dev network and seed
             # data, and the guides they open (app.e2e.ts follows locallibrary's install guide, whose
             # neighbours are in the order its README links them). Left out: the unit, integration and
             # build tests, stories and Storybook (locallibrary's terminal widgets' among them,
             # src/lib/tui), the app's own docs, and what only Lighthouse and the Docker image read.
-            # Vite's config loads .storybook/stub-players.ts and tui-browser.ts.
+            # Vite's config loads .storybook/captures.ts, stub-players.ts and screens-browser.ts.
             web_e2e:
               - 'apps/web/**'
               - 'apps/locallibrary/{README.md,docs/install.md}'
@@ -397,8 +401,9 @@ jobs:
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
+              - '!apps/web/**/__screenshots__/**'
               - '!apps/web/**/*.mdx'
-              - '!apps/web/.storybook/!(stub-players.ts|tui-browser.ts)'
+              - '!apps/web/.storybook/!(captures.ts|stub-players.ts|screens-browser.ts)'
               - '!apps/web/src/lib/tui/**'
               - '!apps/web/tests/integration/**'
               - '!apps/web/Dockerfile'
@@ -426,8 +431,9 @@ jobs:
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/{src,scripts}/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
+              - '!apps/web/**/__screenshots__/**'
               - '!apps/web/**/*.mdx'
-              - '!apps/web/.storybook/!(stub-players.ts|tui-browser.ts)'
+              - '!apps/web/.storybook/!(captures.ts|stub-players.ts|screens-browser.ts)'
               - '!apps/web/src/lib/tui/**'
               - '!apps/web/tests/{e2e,integration}/**'
               - '!apps/web/tests/{build.test,sign-in}.ts'
@@ -445,7 +451,7 @@ jobs:
               - 'apps/web/src/**'
               - 'apps/web/static/**'
               - 'apps/web/{messages,project.inlang}/**'
-              - 'apps/web/.storybook/{stub-players,tui-browser}.ts'
+              - 'apps/web/.storybook/{captures,stub-players,screens-browser}.ts'
               - 'apps/web/happyview/**'
               - 'apps/web/scripts/**'
               - 'apps/web/package.json'
@@ -466,6 +472,7 @@ jobs:
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.spec.ts'
               - '!apps/web/**/*.stories.svelte'
+              - '!apps/web/**/__screenshots__/**'
               - '!apps/web/**/*.mdx'
               - '!apps/web/src/lib/server/testing/**'
               # Vite's config imports its viewports.ts.
@@ -577,7 +584,7 @@ jobs:
               - 'apps/web/package.json'
               - 'apps/web/vite.config.ts'
               - 'apps/web/src/lib/server/testing/pglite{,.setup}.ts'
-              - 'apps/web/.storybook/{stub-players,tui-browser}.ts'
+              - 'apps/web/.storybook/{captures,stub-players,screens-browser}.ts'
               - 'apps/web/src/lib/{dj,dj-schema,nsid,supports,web-url}.ts'
               - 'apps/web/src/lib/testing/{links,viewports}.ts'
               - 'packages/tokens/colors.json'

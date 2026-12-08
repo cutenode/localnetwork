@@ -1,6 +1,14 @@
 // Tests for the repository's own tooling in tools/, run from the root with `pnpm test:tools`.
 import { defineConfig } from 'vitest/config';
+import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
+
+// Git hands a hook GIT_DIR (from a linked worktree), GIT_INDEX_FILE (pre-commit) and its other repo-local variables,
+// which outrank `cwd`: run under one, every git these tests start in a scratch repo, and the hook code they call in
+// process (tools/regen), would act on the hook's repo instead. The workers inherit this process's environment, so this
+// keeps them from every test.
+for (const name of execFileSync('git', ['rev-parse', '--local-env-vars'], { encoding: 'utf8' }).split('\n'))
+	Reflect.deleteProperty(process.env, name);
 
 export default defineConfig({
 	test: {
