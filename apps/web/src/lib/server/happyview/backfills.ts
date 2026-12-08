@@ -1,6 +1,6 @@
 import type { Logger } from '../logger';
 import type { FlagService } from '../services/flags';
-import { BACKFILL_FAILED, type HappyViewClient } from './client';
+import { BACKFILL_FAILED, BACKFILL_SKIPPED, type HappyViewClient } from './client';
 
 /** How long a caller waits for HappyView to read an account's records before going on without them. */
 const WAIT_MS = 5_000;
@@ -29,7 +29,7 @@ export async function backfillsPaused(
 }
 
 /**
- * Has HappyView re-read accounts' records of a collection from their PDS, for records Jetstream never brought (ones
+ * Asks HappyView to re-read accounts' records of a collection from their PDS, for records Jetstream never brought (ones
  * written before HappyView kept that collection, or while it was down). Only with an API key, and at most every ten
  * minutes per account and collection: a caller that comes while a re-read runs, or soon after, gets that re-read's
  * outcome instead of crawling the repo again. A failed one is forgotten, so the next caller tries again. The pauseBackfills
@@ -46,7 +46,8 @@ export class Backfills {
 
 	/**
 	 * Whether HappyView finished re-reading every account in `dids` within five seconds: false without an API key, while
-	 * paused, after a failure, or while it carries on reading. The accounts not read lately are read together, in one job per 500.
+	 * paused, after a failure, while it carries on reading, or when it reads no account by itself, as the hosted instance
+	 * doesn't. The accounts not read lately are read together, in one job per 500.
 	 */
 	async backfill(collection: string, dids: string[]): Promise<boolean> {
 		if (!this.directory.admin) return false;
@@ -82,7 +83,12 @@ export class Backfills {
 			if (failed) throw new Error(`HappyView's re-read ${failed}`);
 
 			if (statuses.every((status) => status === 'completed')) return true;
-			this.logger.info('HappyView is still re-reading repos', { collection, dids, backfillStatus: statuses });
+
+			const message = statuses.includes(BACKFILL_SKIPPED)
+				? 'HappyView re-reads no account of this collection'
+				: 'HappyView is still re-reading repos';
+
+			this.logger.info(message, { collection, dids, backfillStatus: statuses });
 
 			return false;
 		} catch (error) {

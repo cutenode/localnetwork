@@ -53,7 +53,28 @@ const HEALTHY = {
 					wall_ms: { max: 80.94, mean: 16.43, p50: 9.128, p95: 71.577, p99: 71.577 }
 				}
 			]
-		})
+		}),
+	'/admin/scripts': () =>
+		Response.json([
+			{
+				id: 'xrpc.query:computer.localnetwork.directory.getStats',
+				script_type: 'typescript',
+				body: "import { count } from '../../../../lib/directory';",
+				path: 'src/lexicons/computer/localnetwork/directory/getStats.ts',
+				shadows_stored: true,
+				runnable: true
+			},
+			{
+				id: 'record.index:app.bsky.graph.follow',
+				script_type: 'lua',
+				body: 'function handle() end',
+				path: null,
+				shadows_stored: false,
+				runnable: false
+			}
+		]),
+	'/admin/scripts/modules': () =>
+		Response.json([{ id: 'src/lib/directory.ts', path: 'src/lib/directory.ts', language: 'typescript', source: '' }])
 } satisfies AdminAnswers;
 
 /**
@@ -148,6 +169,19 @@ it("streams HappyView's Jetstream lag, dead letters and script runs", async () =
 	expect(await stats?.scripts).toEqual({
 		enabled: true,
 		scripts: [{ trigger: 'xrpc.query:computer.localnetwork.probe.sql', runs: 17, failures: 2, p95Ms: 71.577 }]
+	});
+});
+
+it('streams what scripts HappyView serves: from the project, from the dashboard, and any left in Lua', async () => {
+	const { stats } = (await loadRoute<PageServerData>(load, await as(ADMIN))).happyView;
+
+	expect(await stats?.deployed).toEqual({
+		project: 1,
+		dashboard: 1,
+		lua: ['record.index:app.bsky.graph.follow'],
+		inert: ['record.index:app.bsky.graph.follow'],
+		shadowing: ['xrpc.query:computer.localnetwork.directory.getStats'],
+		version: expect.stringMatching(/^[0-9a-f]{64}$/)
 	});
 });
 

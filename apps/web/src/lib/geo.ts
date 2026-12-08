@@ -19,7 +19,7 @@ export function formatDistance(km: number): string {
 	return `${Math.round(km).toLocaleString('en')} km`;
 }
 
-/** The mean Earth radius the directory measures with (lua/lib/directory.lua). */
+/** The mean Earth radius the directory measures with (happyview/src/lib/geo.ts). */
 const EARTH_RADIUS_KM = 6371.0088;
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;

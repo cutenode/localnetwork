@@ -82,7 +82,12 @@ export class TestNetwork {
 			users.set(name, { did: agent.did!, handle, agent, client: new AgentRepoClient(agent.did!, agent) });
 		}
 
-		const happyView = await startHappyView({ plcUrl: plc.url, pdsUrl: pds.url });
+		const happyView = await startHappyView({
+			plcUrl: plc.url,
+			pdsUrl: pds.url,
+			rootDid: root.data.did,
+			userinputSpace: userinputSpace.uri
+		});
 
 		const config = loadConfig({
 			NODE_ENV: 'test',
