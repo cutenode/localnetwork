@@ -660,7 +660,6 @@ erDiagram
   performer {
     text space_uri PK
     text kind
-    text slug
     text did
   }
   venue {

@@ -6,7 +6,17 @@ import type { RecordCtx } from 'happyview:ctx';
 import type { Event } from 'happyview:lexicons/computer.localnetwork.listing';
 import { rootDid } from '../../../lib/env';
 import { skipOnError } from '../../../lib/record-scripts/skip';
-import { type Decision, type Fields, isList, isObject, isString, recordOf, skip } from '../../../lib/records';
+import {
+	type Decision,
+	type Fields,
+	isList,
+	isObject,
+	isString,
+	isStrings,
+	optional,
+	recordOf,
+	skip
+} from '../../../lib/records';
 
 const KINDS = new Set(['act', 'party', 'venue']);
 
@@ -19,6 +29,8 @@ function problem(value: Fields): string | undefined {
 	if (!isString(value.name)) return 'no name';
 
 	if (!isPeople(value.people)) return 'bad people';
+
+	if (!optional(isStrings, value.managers)) return 'bad managers';
 
 	if (!isString(value.updatedAt)) return 'bad updatedAt';
 }

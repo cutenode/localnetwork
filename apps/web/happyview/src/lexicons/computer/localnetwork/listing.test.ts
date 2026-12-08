@@ -3,12 +3,15 @@ import { deliver, type JsonObject, property, ROOT } from '../../../lib/record-te
 
 const LISTING = 'computer.localnetwork.listing';
 
-const valid = {
-	kind: 'act',
+/** A listing with nothing for its public page. */
+const bare = {
+	kind: 'party',
 	name: 'Crew',
 	people: [{ did: 'did:plc:ada', role: 'member' }],
 	updatedAt: '2026-01-01T00:00:00.000Z'
 };
+
+const valid = { ...bare, fields: { anything: true } };
 
 /** Delivers `did`'s listing at `rkey`; answers with what was kept. */
 const list = async (rkey: string, record: JsonObject, did = ROOT) => (await deliver(LISTING, did, rkey, record)).kept;
@@ -16,21 +19,21 @@ const list = async (rkey: string, record: JsonObject, did = ROOT) => (await deli
 describe('listing record script', () => {
 	it("should keep the root's act, party and venue listings as written", async () => {
 		// Arrange
-		const act = { ...valid, managers: ['did:plc:bea'], fields: { form: 'duo' } };
-		const party = { ...valid, kind: 'party', people: [] };
+		const act = { ...bare, kind: 'act' };
+		const party = { ...valid, people: [], managers: ['did:plc:bea'] };
 
 		// Act
 		const kept = [
 			await list('3kact', act),
 			await list('3kparty', party),
-			await list('3kvenue', { ...valid, kind: 'venue' })
+			await list('3kvenue', { ...bare, kind: 'venue' })
 		];
 
 		// Assert
 		expect(kept).toEqual([
 			{ $type: LISTING, ...act },
 			{ $type: LISTING, ...party },
-			{ $type: LISTING, ...valid, kind: 'venue' }
+			{ $type: LISTING, ...bare, kind: 'venue' }
 		]);
 	});
 
@@ -44,14 +47,15 @@ describe('listing record script', () => {
 			await list('3kkind', { ...valid, kind: 'label' }),
 			await list('3kname', { ...valid, name: 7 }),
 			await list('3krole', { ...valid, people: [{ did: 'did:plc:ada' }] }),
-			await list('3kdate', { ...valid, updatedAt: 1 })
+			await list('3kdate', { ...valid, updatedAt: 1 }),
+			await list('3kmanagers', { ...valid, managers: [7] })
 		];
 
 		// Assert
-		expect(kept).toEqual([null, null, null, null]);
+		expect(kept).toEqual(kept.map(() => null));
 	});
 
-	it('should remove an unlisted act', async () => {
+	it('should remove an unlisted party', async () => {
 		// Arrange
 		await list('3kgone', valid);
 

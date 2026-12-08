@@ -720,6 +720,36 @@ export const migrations = {
 				);
 			});
 		}
+	},
+	// Acts go by their space's key and their names repeat (ADR 0016), so the performer table loses its unique slug.
+	// SQLite can't drop a UNIQUE column, so the table is built again without it.
+	'025_performer_without_slug': {
+		async up(db) {
+			await sql
+				.raw(
+					`CREATE TABLE performer_next (
+						space_uri TEXT PRIMARY KEY,
+						skey TEXT NOT NULL,
+						kind TEXT NOT NULL,
+						did TEXT,
+						record TEXT NOT NULL,
+						formerly TEXT NOT NULL,
+						cid TEXT NOT NULL,
+						updated_at TEXT NOT NULL
+					)`
+				)
+				.execute(db);
+			await sql
+				.raw(
+					`INSERT INTO performer_next (space_uri, skey, kind, did, record, formerly, cid, updated_at)
+					SELECT space_uri, skey, kind, did, record, formerly, cid, updated_at FROM performer`
+				)
+				.execute(db);
+			await sql.raw('DROP TABLE performer').execute(db);
+			await sql.raw('ALTER TABLE performer_next RENAME TO performer').execute(db);
+			await sql.raw('CREATE INDEX performer_skey ON performer (skey)').execute(db);
+			await sql.raw('CREATE INDEX performer_did ON performer (did)').execute(db);
+		}
 	}
 } satisfies Record<string, Migration>;
 
