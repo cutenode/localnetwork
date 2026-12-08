@@ -17,8 +17,17 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
+import { isUnlisted } from '../src/lib/server/http.ts';
 import { signIn } from '../tests/sign-in.ts';
-import { type Account, type FormFactor, type Lhr, median, summarizePage, type Summary } from './lib/lighthouse.ts';
+import {
+	type Account,
+	collectSettings,
+	type FormFactor,
+	type Lhr,
+	median,
+	summarizePage,
+	type Summary
+} from './lib/lighthouse.ts';
 
 type Page = { path: string; account?: Account; pr?: boolean };
 
@@ -204,32 +213,33 @@ try {
 				`${group.length} page${group.length === 1 ? '' : 's'}, ${formFactor}, ${account ? `signed in as ${ACCOUNTS[account].handle}` : 'signed out'}`
 			);
 
-			writeFileSync(
-				config,
-				JSON.stringify({
-					ci: {
-						collect: {
-							numberOfRuns: Number(args.runs),
-							chromePath: ci.collect.chromePath,
-							settings: {
-								...(formFactor === 'desktop' && { preset: 'desktop' }),
-								...(cookie && { extraHeaders: { Cookie: cookie } })
-							}
-						},
-						// Search engines never see a signed-in page, so its SEO score is tracked but not held to a budget.
-						assert: {
-							assertions: Object.fromEntries(
-								Object.entries(ci.assert.assertions).filter(([id]) => !account || id !== 'categories:seo')
-							)
-						},
-						upload: { target: 'filesystem', outputDir: join(OUT, formFactor, account ?? 'signed-out') }
-					}
-				})
-			);
-
 			// One page per collect, adding to the last: lhci gives up on the pages after one that fails to
-			// load, and here that page just has no runs in its summary.
+			// load, and here that page just has no runs in its summary. The config is written for each page,
+			// since only its collect settings differ; assert and upload read the parts every page shares.
 			for (const [index, page] of group.entries()) {
+				writeFileSync(
+					config,
+					JSON.stringify({
+						ci: {
+							collect: {
+								numberOfRuns: Number(args.runs),
+								chromePath: ci.collect.chromePath,
+								settings: collectSettings(formFactor, {
+									cookie,
+									unlisted: isUnlisted(decodeURI(new URL(page.path, origin).pathname))
+								})
+							},
+							// Search engines never see a signed-in page, so its SEO score is tracked but not held to a budget.
+							assert: {
+								assertions: Object.fromEntries(
+									Object.entries(ci.assert.assertions).filter(([id]) => !account || id !== 'categories:seo')
+								)
+							},
+							upload: { target: 'filesystem', outputDir: join(OUT, formFactor, account ?? 'signed-out') }
+						}
+					})
+				);
+
 				lhci('collect', config, `--url=${origin}${page.path}`, ...(index ? ['--additive'] : []));
 			}
 

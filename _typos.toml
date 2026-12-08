@@ -37,7 +37,13 @@ extend-ignore-re = [
     # Spotify IDs and the test key's base64url coordinates
     '''spotify:[a-z]+:[0-9A-Za-z]{22}''',
     '''"[xyd]": "[0-9A-Za-z_-]{43}"''',
+    # unicode-range code points (U+0100-02BA)
+    '''U\+[0-9A-Fa-f]{1,6}(-[0-9A-Fa-f]{1,6})?''',
 ]
+
+[default.extend-words]
+# The OpenType width axis tag (font-variation-settings, Fontsource file names)
+wdth = "wdth"
 
 [default.extend-identifiers]
 # Boolean AND as a verb (clauses ANDed together)

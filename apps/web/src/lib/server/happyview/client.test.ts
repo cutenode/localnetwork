@@ -82,8 +82,21 @@ describe('HappyViewClient', () => {
 		});
 
 		await expect(client.query('getStats')).rejects.toEqual(
-			new HappyViewError(503, 'HappyView /xrpc/computer.localnetwork.directory.getStats: fetch failed')
+			new HappyViewError(503, 'HappyView /xrpc/computer.localnetwork.directory.getStats: fetch failed', {
+				name: 'getStats',
+				params: []
+			})
 		);
+	});
+
+	it('reports a fetch that rejects with a non-Error as unavailable, with no query for an admin call', async () => {
+		const client = new HappyViewClient({
+			url: URL_BASE,
+			apiKey: 'hv_secret',
+			fetch: () => Promise.reject('socket hang up')
+		});
+
+		await expect(client.scripts()).rejects.toEqual(new HappyViewError(503, 'HappyView /admin/scripts: socket hang up'));
 	});
 
 	it('signs admin calls with the API key and refuses them without one', async () => {

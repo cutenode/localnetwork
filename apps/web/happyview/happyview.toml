@@ -1,0 +1,124 @@
+# The directory's HappyView project: our lexicons (copied into src/lexicons/ by scripts/happyview-project.ts), the
+# record and query scripts beside them, and the modules they share in src/lib/. `hpy happyview add` changes the plugin
+# tables here and happyview.lock together.
+
+[happyview]
+# The version production runs, as its public /config reports it, so check, test and types build the way it does. A
+# deploy ignores it.
+version = "3.0.0-beta.24"
+
+[interpreters]
+typescript = { did = "did:plc:mo7vq4jbioxwafy5zkcc3eux", name = "happyview-typescript", channel = "beta" }
+
+# The versions production runs.
+[libraries]
+"happyview.db" = { did = "did:plc:mo7vq4jbioxwafy5zkcc3eux", name = "happyview-db", version = "1.0.0-beta.1" }
+"happyview.http" = { did = "did:plc:mo7vq4jbioxwafy5zkcc3eux", name = "happyview-http", version = "1.0.0-beta.1" }
+"happyview.sql" = { did = "did:plc:mo7vq4jbioxwafy5zkcc3eux", name = "happyview-sql", version = "1.0.0-beta.1" }
+
+# Other authorities' lexicons, tracked from the network and never copied here: the collections the dashboard's record
+# scripts handle (the deploy uploads those), and the definitions ours refer to.
+[network_lexicons]
+include = [
+    "app.bsky.actor.profile",
+    "app.bsky.graph.follow",
+    "app.bsky.graph.verification",
+    "app.userinput.space",
+    "community.lexicon.calendar.event",
+    "community.lexicon.calendar.rsvp",
+    "com.atproto.label.defs",
+    "com.atproto.repo.strongRef",
+    "community.lexicon.location.address",
+    "community.lexicon.location.fsq",
+    "community.lexicon.location.geo",
+    "community.lexicon.location.hthree",
+]
+
+# HappyView indexes every record lexicon in the project unless it's told not to, so each one no script reads is off
+# (scripts/lib/happyview-project.test.ts holds this list to the scripts).
+[lexicons."computer.localnetwork.audit.entry"]
+indexed = false
+
+[lexicons."computer.localnetwork.booking.inquiry"]
+indexed = false
+
+[lexicons."computer.localnetwork.booking.message"]
+indexed = false
+
+[lexicons."computer.localnetwork.booking.status"]
+indexed = false
+
+[lexicons."computer.localnetwork.epk.content"]
+indexed = false
+
+[lexicons."computer.localnetwork.epk.decision"]
+indexed = false
+
+[lexicons."computer.localnetwork.epk.draft"]
+indexed = false
+
+[lexicons."computer.localnetwork.epk.grant"]
+indexed = false
+
+[lexicons."computer.localnetwork.epk.request"]
+indexed = false
+
+[lexicons."computer.localnetwork.event"]
+indexed = false
+
+[lexicons."computer.localnetwork.listing.status"]
+indexed = false
+
+[lexicons."computer.localnetwork.moderation.decision"]
+indexed = false
+
+[lexicons."computer.localnetwork.moderation.request"]
+indexed = false
+
+[lexicons."computer.localnetwork.party"]
+indexed = false
+
+[lexicons."computer.localnetwork.people.invite"]
+indexed = false
+
+[lexicons."computer.localnetwork.people.link"]
+indexed = false
+
+[lexicons."computer.localnetwork.people.person"]
+indexed = false
+
+[lexicons."computer.localnetwork.people.request"]
+indexed = false
+
+[lexicons."computer.localnetwork.performer"]
+indexed = false
+
+[lexicons."computer.localnetwork.performer.details"]
+indexed = false
+
+[lexicons."computer.localnetwork.planner.save"]
+indexed = false
+
+[lexicons."computer.localnetwork.planner.show"]
+indexed = false
+
+[lexicons."computer.localnetwork.project.details"]
+indexed = false
+
+[lexicons."computer.localnetwork.staff.flag"]
+indexed = false
+
+[lexicons."computer.localnetwork.staff.group"]
+indexed = false
+
+[lexicons."computer.localnetwork.staff.role"]
+indexed = false
+
+[lexicons."computer.localnetwork.venue"]
+indexed = false
+
+[lexicons."computer.localnetwork.venue.approval"]
+indexed = false
+
+[lexicons."computer.localnetwork.venue.block"]
+indexed = false
