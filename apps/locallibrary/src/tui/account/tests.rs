@@ -1,3 +1,4 @@
+use locallibrary::local_time;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 
 use super::super::app::View;
