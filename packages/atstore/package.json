@@ -22,7 +22,6 @@
 		"@fontsource-variable/jetbrains-mono": "^5.3.0",
 		"@types/node": "^24.19.1",
 		"@vitest/coverage-v8": "^5.0.3",
-		"@webext-core/match-patterns": "^2.0.0",
 		"image-size": "^2.0.4",
 		"oxfmt": "^0.71.0",
 		"oxlint": "1.86.0",
