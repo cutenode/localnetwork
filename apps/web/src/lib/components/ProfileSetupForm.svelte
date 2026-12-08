@@ -29,7 +29,7 @@
 >
 	<div class="sm:max-w-sm">
 		<label class="label" for="setup-name">Name</label>
-		<input id="setup-name" class="input" name="name" bind:value={typed} required maxlength="64" />
+		<input id="setup-name" class="input" name="name" autocomplete="name" bind:value={typed} required maxlength="64" />
 	</div>
 	{#if data.prefill?.hasAvatar}
 		<label class="flex items-center gap-2.5 text-small text-fg-soft"><input type="checkbox" class="checkbox" name="blueskyAvatar" checked /> Use my Bluesky picture</label>

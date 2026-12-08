@@ -44,7 +44,6 @@ The rest depends on what you touch. CI pins each version below, and an older one
 | --- | --- | --- |
 | Docker or [OrbStack](https://orbstack.dev) | the website's local network and its integration, e2e, Lighthouse and image tests; `pnpm policy` | running in the background |
 | Playwright's Chromium | the website's and atstore's browser tests | `pnpm -C apps/web exec playwright install chromium` |
-| StyLua 2.6.0 and selene 0.32.0 | HappyView's Lua scripts in `apps/web/lua/` | `brew install stylua selene` |
 | hpy 1.0.0-beta.5 | the HappyView project in `apps/web/happyview/` | `brew install happyproto/tap/hpy` |
 | typos 1.51.1 | spelling, with the repository's words in `_typos.toml` | `brew install typos-cli` |
 | taplo 0.10.0 | every TOML file's format (`taplo.toml`) | `brew install taplo` |
@@ -100,8 +99,6 @@ With `VERIFY_NEXTEST_RERUN=1`, nextest records its runs in its experimental reco
 CI also runs these, which the verify scripts leave out. The website's jobs, after `pnpm -C apps/web exec playwright install chromium`:
 
 ```bash
-(cd apps/web && stylua --check lua)
-(cd apps/web/lua && selene .)
 pnpm -C apps/web happyview:check                # with hpy, as the next two
 pnpm -C apps/web happyview:types
 pnpm -C apps/web happyview:test
@@ -163,7 +160,7 @@ node tools/readmes/cli.ts drift origin/main body.md
 
 ### Git hooks
 
-The hooks ([Setup](#setup)) skip a job whose tool you haven't installed (ShellCheck, typos, StyLua and selene, taplo, the Windows target). Don't skip the hooks with `--no-verify`: CI runs the same checks, so that only moves the failure later. If one job is broken on your machine, skip only that job by its name in `lefthook.yml`, and open an issue about it:
+The hooks ([Setup](#setup)) skip a job whose tool you haven't installed (ShellCheck, typos, taplo, the Windows target). Don't skip the hooks with `--no-verify`: CI runs the same checks, so that only moves the failure later. If one job is broken on your machine, skip only that job by its name in `lefthook.yml`, and open an issue about it:
 
 ```bash
 LEFTHOOK_EXCLUDE='tests localtoolbox' git push    # several jobs: 'tests localtoolbox,typecheck localtoolbox'
@@ -174,7 +171,7 @@ pnpm exec lefthook run pre-push --job 'tests localtoolbox' --force   # rerun one
 
 CI (`ci.yml`) runs a tool's checks only when its files (or the shared ones) change. It ends with a "CI passed" check, which is skipped, and so counts as passing, unless a check failed. `pr-issue.yml` reports "PR issue passed" ([Pull requests](#pull-requests)). Those two are the checks `main` requires before a merge (`.github/rulesets/protect-main.json`), along with code scanning and a code owner's approval. On a draft pull request nothing runs, and "CI passed" fails, until you mark it ready for review. If no run starts then, use "Re-run all jobs" (re-running only the failed jobs keeps the draft's result).
 
-Pull requests run on Linux, with a clippy check of the Windows code cross-compiled there, and locallibrary's Windows checks when its code changed. Its macOS checks run in the merge queue: once a pull request is approved and passing, add it to the queue, which runs them on it together with the pull requests ahead of it and merges it when they pass. The queue runs the Windows checks again unless your last run passed them on the same files. A merge queue group also measures locallibrary's budgets and builds and measures its release, and runs the website's verify and Lighthouse jobs, the extension's and atstore's checks, the workflow lint, the policies, Bombadil's type check, the spelling and links, and CodeQL. The rest stays on pull requests: the Linux Rust jobs (tests, coverage, fuzzing, docs, cargo-deny), the website's integration, e2e and Docker tests, the lexicons, the commit messages, the diagrams, and dependency review. To run macOS on a pull request first, add the `all-os` label and re-run CI. A push to `main` runs only what pull requests use from it: the coverage and sizes they're compared with, the caches, and CodeQL.
+Pull requests run on Linux, with a clippy check of the Windows code cross-compiled there. The costliest checks run in the merge queue, since every run shares 20 runners: locallibrary's macOS and Windows checks and its release budgets (a pull request that changes how the budgets measure runs those too). Once a pull request is approved and passing, add it to the queue, which runs them on it together with the pull requests ahead of it and merges it when they pass. To run them on a pull request first, add the `queue-checks` label (Windows and the release budgets) or the `all-os` label (Windows and macOS) and re-run CI. The queue skips the Windows checks when your last run passed them on the same files. A merge queue group also measures locallibrary's budgets, and runs the website's verify and Lighthouse jobs, the extension's and atstore's checks, the workflow lint, the policies, Bombadil's type check, the spelling and links, and CodeQL. The rest stays on pull requests: the Linux Rust jobs (tests, coverage, fuzzing, docs, cargo-deny), the website's integration, e2e and Docker tests, the lexicons, the commit messages, the diagrams, and dependency review. A push to `main` runs only what pull requests use from it: the coverage and sizes they're compared with, the caches, and CodeQL.
 
 A pull request's checks run on its merge commit (`refs/pull/<n>/merge`), and GitHub doesn't remake it when main moves, so re-running a job tests the base it was made on. Patch coverage, the diagrams and the budgets all compare with that commit's first parent (`HEAD^1`). To test against a newer main, wait until `gh api repos/cutenode/localnetwork/pulls/<n> --jq .merge_commit_sha` prints a merge commit whose first parent has the main commit you need, then close and reopen the pull request. Update the branch only if that doesn't happen.
 
