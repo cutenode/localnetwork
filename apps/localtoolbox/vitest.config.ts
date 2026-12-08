@@ -20,10 +20,7 @@ import { resolve } from 'node:path';
 
 const here = import.meta.dirname;
 
-// The pure logic, everything that is not a component, is held to full
-// coverage, file by file. Components are held to less: a rendered panel has
-// branches (a hover card, a transition's end state) that a jsdom test cannot
-// reach, and chasing them teaches nothing about the tool.
+// The pure logic, everything that is not a component.
 const LOGIC = [
 	'content.ts',
 	'gate-page.ts',
@@ -139,41 +136,25 @@ export default defineConfig({
 			// changed file's uncovered lines.
 			reporter: ['text', 'html', 'lcov', 'json-summary', 'json'],
 			reportsDirectory: 'coverage',
-			// A glob's thresholds are checked *in addition to* the global ones, so
-			// the global figures are the floor every file clears (components
-			// included), and the glob holds the logic to the full standard.
+			// Every file, component or not, is held to 100% of everything.
 			//
-			// The floor is what a component can reach. Svelte compiles a value
-			// interpolated into text or into an attribute string (`{count}`,
-			// `class="… {tone}"`) to `value ?? ''`, and the `''` half only runs
-			// when the value is null or undefined. Where its type says it never
-			// is, no test can take that half, so a component's branch percentage
-			// says more about the compiler than about the test. It adds none for
-			// a class array (`class={['…', tone]}`), a template literal, or a
-			// style directive holding one expression, so the loading ghost, the
-			// panel frame and the tool menu's level bars are written that way.
-			// The floor sits just under the lowest component left (the settings
-			// sheet, at 81.25%). A `??` or `||` written in a component is real
-			// behaviour and has a test.
-			//
-			// Statements, functions and lines are the full 100%: a component line
-			// no test reaches fails the run.
-			//
-			// Everything that is not a component is held to 100% across the board.
+			// A component gets there only if it is written with the compiler in
+			// mind. Svelte compiles a value interpolated next to other text or
+			// whitespace (`({count})`, `<Icon />\n{label}`, `class="… {tone}"`)
+			// to `value ?? ''` unless it can prove the value is defined, and it
+			// has no types to prove it with. Where the type says the value is
+			// never null, no test can take that `''` half. So such a value is
+			// written as a class array (`class={['…', tone]}`), a style directive
+			// (`style:width={width}`), a template literal (`{`(${count})`}`) or
+			// the only thing in its text node (`<Icon />{label}`), none of which
+			// the compiler wraps. Where the value can be null, the `''` half is
+			// real and has a test.
 			thresholds: {
 				perFile: true,
 				statements: 100,
-				branches: 81,
+				branches: 100,
 				functions: 100,
-				lines: 100,
-				'{content.ts,gate-page.ts,page-data.ts,downloaded-store.ts,state-transfer.ts,theme-prepaint.ts,src/**/*.ts,scripts/page-script.mts}':
-					{
-						perFile: true,
-						statements: 100,
-						branches: 100,
-						functions: 100,
-						lines: 100
-					}
+				lines: 100
 			}
 		}
 	}

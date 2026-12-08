@@ -12,7 +12,8 @@ import { reads } from '../reads/reads.ts';
 // Tracked files and new ones not yet added (but not ignored ones), so a new app is checked too.
 const list = (...pathspecs: string[]): string[] =>
 	execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--', ...pathspecs], {
-		encoding: 'utf8'
+		encoding: 'utf8',
+		maxBuffer: 1 << 28
 	})
 		.split('\n')
 		.filter(Boolean);

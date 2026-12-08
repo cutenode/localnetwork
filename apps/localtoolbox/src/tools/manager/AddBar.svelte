@@ -148,8 +148,7 @@
           <LoaderCircle class="animate-spin" />
           adding…
         {:else}
-          <Plus />
-          {addable > 0 ? tabLabel : 'add'}
+          <Plus />{addable > 0 ? tabLabel : 'add'}
         {/if}
       </Button>
 
@@ -163,8 +162,7 @@
           title={queueTitle}
           onclick={() => onadd('queue')}
         >
-          <ListChecks />
-          {queueLabel}
+          <ListChecks />{queueLabel}
         </Button>
       {/if}
     </div>

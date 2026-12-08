@@ -60,7 +60,7 @@ fn tags_are_listed_planned_and_applied() {
     assert_eq!(tracks_with(&list, "Genre/Hard Techno"), ["Loopmasters - Demo Track 2"]);
 
     let v = json(dir.path(), &["--yes", "tags", "delete", d, "Genre"]);
-    assert_eq!(v["error"]["code"], "invalid");
+    assert_eq!(v["error"]["kind"], "invalid");
     let v = json(dir.path(), &["--yes", "tags", "delete", d, "Genre/Hard Techno", "--dry-run"]);
     assert_eq!(v["applied"], false);
     json(dir.path(), &["--yes", "tags", "delete", d, "Genre/Hard Techno"]);
