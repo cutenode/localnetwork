@@ -131,7 +131,8 @@
          against the letters they are for. -->
     <span
       class="grid size-5 shrink-0 place-items-center rounded text-[9px] font-bold"
-      style="background:{form.background};color:{form.color}"
+      style:background={form.background}
+      style:color={form.color}
       aria-hidden="true">{form.badge.trim()}</span
     >
     <Label for="site-background" class="text-caption font-normal text-muted">colour</Label>
