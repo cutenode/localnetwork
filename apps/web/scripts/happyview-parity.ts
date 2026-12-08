@@ -1,7 +1,9 @@
 /**
  * Checks that another HappyView answers the directory the way the current one does, before HAPPYVIEW_URL moves to it.
- * First it brings the new one in step the way the app does on boot (uploads this app's lexicons and Lua scripts, has it
- * re-read the root's projects and the records the app re-reads, and waits for those), unless `--compare-only`. Then it
+ * First it brings the new one in step the way the app does on boot (has it re-read the root's projects and the records
+ * the app re-reads, and waits for those), unless `--compare-only`. The new one serves what the deploy gives it (the
+ * HappyView project and the dashboard's record scripts, scripts/happyview-deploy.ts), with ROOT_DID and USERINPUT_SPACE
+ * set as script variables. Then it
  * asks both instances every computer.localnetwork.directory.* query about the root and the projects, DJs, shows, sets,
  * artists and records the old one knows, and prints each answer that differs. Exits non-zero when any does.
  *
@@ -9,15 +11,15 @@
  *
  * HAPPYVIEW_API_KEY is the new instance's key, with the permissions HAPPYVIEW_PERMISSIONS lists; `--compare-only`
  * needs none. With HAPPYVIEW_CLIENT_KEY and HAPPYVIEW_CLIENT_SECRET, the new instance is asked as the website's API
- * client, for an instance that refuses anonymous XRPC. USERINPUT_SPACE goes into the record scripts as in the app. Finds
+ * client, for an instance that refuses anonymous XRPC. USERINPUT_SPACE names the bug report space to re-read. Finds
  * the root account like the app does (PLC_URL, HANDLE_RESOLVER_URL).
  */
 import { parseArgs } from 'node:util';
 import { IdentityResolver } from '../src/lib/server/atproto/identity.ts';
-import { happyViewBundle } from '../src/lib/server/happyview/bundle.ts';
 import { HappyViewClient } from '../src/lib/server/happyview/client.ts';
 import { silentLogger } from '../src/lib/server/logger.ts';
 import { compare, parityCases, syncLikeTheApp } from './lib/happyview-parity.ts';
+import { PROJECT, projectHandlers } from './lib/happyview-project.ts';
 
 /** How long each re-read gets to finish before the comparison goes ahead without it. */
 const REREAD_WAIT_MS = 5 * 60_000;
@@ -56,8 +58,6 @@ const rootDid = await identity.resolveIdentifier(identifier);
 
 const userinputSpace = process.env.USERINPUT_SPACE || undefined;
 
-const bundle = happyViewBundle(rootDid, userinputSpace);
-
 const old = new HappyViewClient({ url: oldUrl.replace(/\/$/, '') });
 
 const clientKey = process.env.HAPPYVIEW_CLIENT_KEY;
@@ -72,14 +72,12 @@ const next = new HappyViewClient({
 
 if (!compareOnly) {
 	console.log(`Syncing ${next.url} as the app would, for ${rootDid}`);
-	const statuses = await syncLikeTheApp(next, bundle, { rootDid, userinputSpace, waitMs: REREAD_WAIT_MS });
+	const statuses = await syncLikeTheApp(next, { rootDid, userinputSpace, waitMs: REREAD_WAIT_MS });
 
 	for (const [status, count] of Object.entries(statuses)) console.log(`  ${count} re-reads ${status}`);
 }
 
-const collections = bundle.scripts.flatMap(({ id }) => (id.startsWith('record.index:') ? [id.split(':')[1]] : []));
-
-const cases = await parityCases(old, rootDid, collections);
+const cases = await parityCases(old, rootDid, projectHandlers(PROJECT).collections);
 
 console.log(`Comparing ${cases.length} queries between ${old.url} and ${next.url}`);
 
