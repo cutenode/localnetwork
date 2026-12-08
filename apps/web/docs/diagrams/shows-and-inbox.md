@@ -65,7 +65,7 @@ flowchart TD
   Home -- "signed in, then" --> HomeCity["listShows near their home city,<br/>else the city in the cookie"]
 ```
 
-Source: [`src/lib/server/services/follows.ts`](../../src/lib/server/services/follows.ts), [`src/routes/projects/[slug]/+page.server.ts`](../../src/routes/projects/[slug]/+page.server.ts), [`src/routes/@[handle]/+page.server.ts`](../../src/routes/@[handle]/+page.server.ts), [`src/routes/shows/+page.server.ts`](../../src/routes/shows/+page.server.ts), [`src/lib/server/shows-place.ts`](../../src/lib/server/shows-place.ts), [`src/lib/server/social-home.ts`](../../src/lib/server/social-home.ts), [`lua/computer/localnetwork/directory/listShows.lua`](../../lua/computer/localnetwork/directory/listShows.lua), [`src/lib/server/events-list.ts`](../../src/lib/server/events-list.ts)
+Source: [`src/lib/server/services/follows.ts`](../../src/lib/server/services/follows.ts), [`src/routes/projects/[slug]/+page.server.ts`](../../src/routes/projects/[slug]/+page.server.ts), [`src/routes/@[handle]/+page.server.ts`](../../src/routes/@[handle]/+page.server.ts), [`src/routes/shows/+page.server.ts`](../../src/routes/shows/+page.server.ts), [`src/lib/server/shows-place.ts`](../../src/lib/server/shows-place.ts), [`src/lib/server/social-home.ts`](../../src/lib/server/social-home.ts), [`happyview/src/lexicons/computer/localnetwork/directory/listShows.ts`](../../happyview/src/lexicons/computer/localnetwork/directory/listShows.ts), [`src/lib/server/events-list.ts`](../../src/lib/server/events-list.ts)
 
 ## Inbox delivery
 

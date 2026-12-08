@@ -463,7 +463,8 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 	// A pull request's own filters pick its jobs, so one that narrowed a filter could skip what it broke.
 	it('runs everything on Linux but the release budgets for a change to ci.yml, even when its filters match nothing else', () => {
 		const on = runs(modified('.github/workflows/ci.yml'));
-		const linux = DECIDED.filter((name) => !/_(cache|windows|macos|release)$/.test(name) && !(name in OWN));
+		// Other OSes, the release budgets (merge queue only), what main's pushes alone run (the caches and HappyView's deploy), and the jobs with switches of their own.
+		const linux = DECIDED.filter((name) => !/_(cache|windows|macos|release|deploy)$/.test(name) && !(name in OWN));
 
 		expect(on).toEqual(linux.filter((name) => !ALWAYS.includes(name)).toSorted());
 	});
@@ -471,6 +472,11 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 	it.each([
 		['the Rust caches and the sizes to compare with', modified('Cargo.lock'), ['locallibrary_cache', 'mix_report']],
 		["the website's", modified('apps/web/src/lib/x.ts'), ['web_docker', 'web_integration', 'web_verify']],
+		[
+			'the HappyView project, which the deploy sends',
+			modified('apps/web/happyview/happyview.toml'),
+			['web_deploy', 'web_docker', 'web_integration', 'web_verify']
+		],
 		["the extension's", modified('apps/localtoolbox/src/background.ts'), ['localtoolbox']],
 		['nothing for a guide', modified('apps/locallibrary/docs/drives.md'), []]
 	])('keeps %s on a push', (_, files, jobs) => {
