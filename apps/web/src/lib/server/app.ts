@@ -45,7 +45,6 @@ import { VenueService } from './services/venues';
 import { VenueRules } from './services/venue-rules';
 import { EventService } from './services/events';
 import { PerformerService } from './services/performer-registry';
-import { ProjectMigration } from './services/project-migration';
 import { PerformerSearch } from './services/performers';
 import { ProfileService } from './services/profiles';
 import { RsvpService } from './services/rsvps';
@@ -312,7 +311,6 @@ export async function createApp(options: CreateAppOptions) {
 
 	const sharedSpaces = new SharedSpaces(core, listings, profiles);
 	const performerRegistry = new PerformerService(core, sharedSpaces, projects);
-	const projectMigration = new ProjectMigration(core, projects, epks, shows, follows, performerRegistry);
 
 	const limits = {
 		login: new RateLimiter(10, 10 / 60),
@@ -480,7 +478,6 @@ export async function createApp(options: CreateAppOptions) {
 		djListings,
 		performers,
 		performerRegistry,
-		projectMigration,
 		venues,
 		venueRules,
 		events,
