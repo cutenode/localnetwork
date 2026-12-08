@@ -23,7 +23,7 @@ type RequestIndexOptions = {
 };
 
 /**
- * Answers `computer.localnetwork.directory.requestIndex`: has HappyView re-read the token issuer's locallibrary
+ * Answers `computer.localnetwork.directory.requestIndex`: asks HappyView to re-read the token issuer's locallibrary
  * records, and only theirs, since locallibrary needs the ones Jetstream never brought before it replaces them.
  */
 export async function requestIndex(authorization: string | null, options: RequestIndexOptions): Promise<Response> {
@@ -46,7 +46,7 @@ export async function requestIndex(authorization: string | null, options: Reques
 
 	const done = await Promise.all(LOCALLIBRARY_COLLECTIONS.map((collection) => backfills.backfill(collection, [did])));
 	const indexed = done.every(Boolean);
-	log.info("had HappyView re-read an account's locallibrary records", { did, indexed });
+	log.info("asked HappyView to re-read an account's locallibrary records", { did, indexed });
 
 	return Response.json({ indexed });
 }

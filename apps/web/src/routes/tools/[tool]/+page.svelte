@@ -62,18 +62,19 @@
 		<section id="install" aria-labelledby="install-title" class="flex scroll-mt-6 flex-col gap-5">
 			<h2 id="install-title" class="text-heading">Install</h2>
 			{#if tool.install.ready}
-				{@render guide(tool.install.ready)}
+				{@render guide(tool.install.ready, 'Step')}
 				<div class="flex flex-col gap-5 border-t border-line pt-6">
 					<h3 class="font-semibold">Or build it from source</h3>
-					{@render guide(tool.install.source)}
+					{@render guide(tool.install.source, 'Source step')}
 				</div>
 			{:else}
-				{@render guide(tool.install.source)}
+				{@render guide(tool.install.source, 'Step')}
 			{/if}
 		</section>
 {/snippet}
 
-{#snippet guide({ note, steps }: InstallGuide)}
+<!-- Each command is a region of its own name, so the two guides' commands aren't all "Code". -->
+{#snippet guide({ note, steps }: InstallGuide, numbered: string)}
 	{#if note}<p class="-mt-2 max-w-[38rem] text-pretty text-muted">{note}</p>{/if}
 	<ol class="flex flex-col gap-5">
 		{#each steps as step, i (step.text)}
@@ -81,7 +82,7 @@
 				<span class="grid size-7 shrink-0 place-items-center rounded-full bg-raised font-mono text-caption text-fg-soft" aria-hidden="true">{i + 1}</span>
 				<div class="flex min-w-0 flex-1 flex-col gap-3 pt-0.5">
 					<p>{step.text}</p>
-					{#if step.command}<CodeBlock language="shell" code={step.command} />{/if}
+					{#if step.command}<CodeBlock language="shell" code={step.command} label="{numbered} {i + 1} command" />{/if}
 					{#if step.link}<Button href={step.link.href} class="max-w-full self-start text-center whitespace-normal">{step.link.label}</Button>{/if}
 				</div>
 			</li>

@@ -95,11 +95,11 @@
 				<div class="grid gap-4 sm:grid-cols-2">
 					<div>
 						<label class="label" for="bookingEmail">Booking email</label>
-						<input id="bookingEmail" class="input" type="email" name="bookingEmail" bind:value={fields.bookingEmail} />
+						<input id="bookingEmail" class="input" type="email" autocomplete="email" name="bookingEmail" bind:value={fields.bookingEmail} />
 					</div>
 					<div>
 						<label class="label" for="bookingPhone">Booking phone</label>
-						<input id="bookingPhone" class="input" name="bookingPhone" bind:value={fields.bookingPhone} />
+						<input id="bookingPhone" class="input" type="tel" autocomplete="tel" name="bookingPhone" bind:value={fields.bookingPhone} />
 					</div>
 				</div>
 				<div>

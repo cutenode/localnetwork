@@ -258,7 +258,17 @@ describe('System page HappyView health', () => {
 
 	const PROJECT = { trigger: 'record:computer.localnetwork.project', runs: 1_204, failures: 3, p95Ms: 1_250 };
 
+	const DEPLOYED = {
+		project: 23,
+		dashboard: 6,
+		lua: [],
+		inert: [],
+		shadowing: [],
+		version: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'
+	};
+
 	const renderStats = ({
+		deployed = DEPLOYED,
 		jetstream = { connected: true, lagMs: 956 },
 		deadLetters = 0,
 		scripts = { enabled: true, scripts: [PROJECT, PROBE] }
@@ -271,6 +281,7 @@ describe('System page HappyView health', () => {
 				happyView: {
 					...base.happyView,
 					stats: {
+						deployed: Promise.resolve(deployed),
 						jetstream: Promise.resolve(jetstream),
 						deadLetters: Promise.resolve(deadLetters),
 						scripts: Promise.resolve(scripts)
@@ -298,6 +309,51 @@ describe('System page HappyView health', () => {
 			['xrpc.query:computer.localnetwork.probe.sql', '17', '0', '71.6ms']
 		]);
 		expect(table.getByRole('cell', { name: '3', exact: true }).element()).toHaveClass('text-critical');
+	});
+
+	it('shows which deploy HappyView serves, and how many scripts came from the dashboard', async () => {
+		await renderStats();
+
+		await expect
+			.poll(() => row('Deployed scripts')?.textContent)
+			.toBe('deploy 9f86d081 · 29 scripts, 6 from the dashboard');
+		await expect.element(page.getByText('9f86d081', { exact: true })).toHaveAttribute('title', DEPLOYED.version);
+	});
+
+	it('leaves the dashboard out when no script came from it', async () => {
+		await renderStats({ deployed: { ...DEPLOYED, project: 1, dashboard: 0 } });
+
+		await expect.poll(() => row('Deployed scripts')?.textContent).toBe('deploy 9f86d081 · 1 script');
+	});
+
+	it('lists the scripts that need a look, worst first, a few ids each', async () => {
+		await renderStats({
+			deployed: {
+				...DEPLOYED,
+				shadowing: ['record.index:computer.localnetwork.venue'],
+				lua: ['xrpc.query:computer.localnetwork.directory.getArtist'],
+				inert: [
+					'record.index:computer.localnetwork.project',
+					'record.index:computer.localnetwork.dj.set',
+					'record.index:computer.localnetwork.show',
+					'record.index:computer.localnetwork.venue',
+					'xrpc.query:computer.localnetwork.directory.searchPerformers'
+				]
+			}
+		});
+
+		const problems = page.getByRole('listitem').filter({ hasText: /^\d+ / });
+		await expect.element(problems.first()).toBeVisible();
+		expect(problems.elements().map((problem) => problem.textContent)).toEqual([
+			"5 won't run (records stored unfiltered): record.index:computer.localnetwork.project, record.index:computer.localnetwork.dj.set, record.index:computer.localnetwork.show and 2 more",
+			'1 still in Lua: xrpc.query:computer.localnetwork.directory.getArtist',
+			'1 with a leftover dashboard copy: record.index:computer.localnetwork.venue'
+		]);
+		expect(problems.elements().map((problem) => problem.className)).toEqual([
+			'text-critical',
+			'text-warning',
+			'text-warning'
+		]);
 	});
 
 	it('marks Jetstream a minute or more behind, in seconds', async () => {
@@ -332,9 +388,10 @@ describe('System page HappyView health', () => {
 	});
 
 	it("says which numbers HappyView wouldn't give", async () => {
-		await renderStats({ jetstream: null, deadLetters: null, scripts: null });
+		await renderStats({ deployed: null, jetstream: null, deadLetters: null, scripts: null });
 
 		await expect.element(page.getByText('Script runs are unavailable.')).toBeVisible();
+		expect(row('Deployed scripts')?.textContent).toBe('unavailable');
 		expect(row('Jetstream')?.textContent).toBe('unavailable');
 		expect(row('Dead letters')?.textContent).toBe('unavailable');
 	});
@@ -346,19 +403,47 @@ describe('System page HappyView health', () => {
 			form: null,
 			data: {
 				...base,
-				happyView: { ...base.happyView, stats: { jetstream: pending, deadLetters: pending, scripts: pending } }
+				happyView: {
+					...base.happyView,
+					stats: { deployed: pending, jetstream: pending, deadLetters: pending, scripts: pending }
+				}
 			}
 		});
 
 		await expect.element(page.getByRole('status', { name: 'Loading HappyView scripts' })).toBeVisible();
+		expect(row('Deployed scripts')?.textContent).toBe('Loading deployed scripts');
 		expect(row('Jetstream')?.textContent).toBe('Loading Jetstream status');
 		expect(row('Dead letters')?.textContent).toBe('Loading dead letters');
 	});
 
-	it('leaves the numbers out without an API key', async () => {
-		await render(Page, { params: {}, form: null, data: base });
+	it('leaves the numbers out without an API key, and says the directory sync is off', async () => {
+		await render(Page, { params: {}, form: null, data: { ...base, happyView: { ...base.happyView, sync: null } } });
 
 		await expect.element(page.getByRole('heading', { name: 'HappyView scripts' })).not.toBeInTheDocument();
 		expect(page.getByText('Jetstream', { exact: true }).elements()).toEqual([]);
+		expect(page.getByText('Deployed scripts', { exact: true }).elements()).toEqual([]);
+		expect(row('Directory sync')?.textContent).toBe('off (no API key)');
+	});
+});
+
+describe('System page directory sync', () => {
+	const renderSync = (sync: PageProps['data']['happyView']['sync']) =>
+		render(Page, { params: {}, form: null, data: { ...base, happyView: { ...base.happyView, sync } } });
+
+	/** The Directory sync row of the Deployment card. */
+	const syncRow = () => page.getByText('Directory sync', { exact: true }).element().nextElementSibling;
+
+	it('says when the directory last synced', async () => {
+		await renderSync({ at: hoursAgo(2), error: null });
+
+		expect(syncRow()?.textContent).toBe('synced 2 hours ago');
+		expect(syncRow()?.querySelector('.text-critical')).toBeNull();
+	});
+
+	it('marks a failed sync, with why', async () => {
+		await renderSync({ at: hoursAgo(1), error: 'HTTP 502' });
+
+		await expect.element(page.getByText('failed 1 hour ago: HTTP 502')).toHaveClass('text-critical');
+		await expect.element(page.getByRole('status')).toHaveTextContent("The directory didn't sync");
 	});
 });

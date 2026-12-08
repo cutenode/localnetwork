@@ -2,9 +2,8 @@ import { cidForLex } from '@atproto/lex-cbor';
 import { type JsonObject, jsonToLex } from '@atproto/lex-json';
 import { describe, expect, it } from 'vitest';
 import { USERINPUT } from '#lib/bug-report.ts';
-import { BSKY_FOLLOW, BSKY_PROFILE, COLLECTION, VERIFICATION } from '#lib/nsid.ts';
+import { BSKY_FOLLOW, BSKY_PROFILE, CALENDAR_EVENT, CALENDAR_RSVP, COLLECTION, VERIFICATION } from '#lib/nsid.ts';
 import { FakeHappyView, type RecordEvent } from '../testing/happyview';
-import { happyViewBundle } from './bundle';
 import { type DirectoryRecord, HappyViewClient } from './client';
 
 // The record gates for the other apps' collections HappyView keeps for the site: Bluesky's verifications, profiles and
@@ -89,16 +88,16 @@ describe('profile record script', () => {
 	});
 });
 
+const follow = (subject: string) => ({ subject, createdAt: '2026-01-01T00:00:00.000Z', via: { uri: 'x', cid: 'y' } });
+
+const epk = (projectUri: string, access: JsonObject) => ({
+	project: projectUri,
+	title: 'Clubs',
+	access,
+	createdAt: '2026-01-01T00:00:00.000Z'
+});
+
 describe('follow record script', () => {
-	const follow = (subject: string) => ({ subject, createdAt: '2026-01-01T00:00:00.000Z', via: { uri: 'x', cid: 'y' } });
-
-	const epk = (projectUri: string, access: JsonObject) => ({
-		project: projectUri,
-		title: 'Clubs',
-		access,
-		createdAt: '2026-01-01T00:00:00.000Z'
-	});
-
 	it('keeps the follows of the managers of a project with a press kit that reads them, with just the subject and when', async () => {
 		const hv = new FakeHappyView(ROOT);
 		const harbour = await project(hv, 'harbour', [DJ, 'did:plc:codj']);
@@ -127,7 +126,7 @@ describe('userinput.app space record script', () => {
 	const space = { name: 'Local Network', createdAt: '2026-01-01T00:00:00.000Z' };
 
 	it('keeps only the space bug reports post to, and none without one', async () => {
-		const hv = new FakeHappyView(ROOT, happyViewBundle(ROOT, SPACE));
+		const hv = new FakeHappyView(ROOT, { userinputSpace: SPACE });
 		const ours = await ingest(hv, 'did:plc:userinput', USERINPUT.space, '3kspace', space);
 		const other = await ingest(hv, 'did:plc:userinput', USERINPUT.space, '3kother', space);
 
@@ -136,5 +135,28 @@ describe('userinput.app space record script', () => {
 		const none = new FakeHappyView(ROOT);
 		await ingest(none, 'did:plc:userinput', USERINPUT.space, '3kspace', space);
 		expect(await stored(none, [ours])).toEqual([]);
+	});
+});
+
+describe('follow, calendar event and RSVP record scripts', () => {
+	it('let a delete through before reading the script variables, so it applies with none set', async () => {
+		const hv = new FakeHappyView(ROOT);
+		const harbour = await project(hv, 'harbour', [DJ]);
+		await ingest(hv, ROOT, COLLECTION.epk, 'reads', epk(harbour, { following: 'auto', anyone: 'review' }));
+		const subject = { uri: `at://${ROOT}/${CALENDAR_EVENT}/3kwinter`, cid: 'bafyreicopy' };
+
+		const uris = [
+			await ingest(hv, DJ, BSKY_FOLLOW, '3kgone', follow('did:plc:friend')),
+			await ingest(hv, DJ, CALENDAR_EVENT, '3kgone', { name: 'Tidal Hours', createdAt: '2026-01-01T00:00:00.000Z' }),
+			await ingest(hv, DJ, CALENDAR_RSVP, '3kgone', { subject, status: `${CALENDAR_RSVP}#going` })
+		];
+
+		expect(await stored(hv, uris)).toHaveLength(3);
+		delete hv.env.ROOT_DID;
+
+		for (const collection of [BSKY_FOLLOW, CALENDAR_EVENT, CALENDAR_RSVP])
+			await hv.ingest({ did: DJ, collection, rkey: '3kgone', cid: '', record: null });
+
+		expect(await stored(hv, uris)).toEqual([]);
 	});
 });

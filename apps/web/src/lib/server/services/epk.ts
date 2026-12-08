@@ -69,8 +69,8 @@ const FOLLOW_PAGES = 50;
 
 /**
  * Whether a press kit's "people you follow" rule can differ from anyone's, the only case its project's managers'
- * follows are read in, and so the only projects whose managers' follows HappyView keeps (lua/app/bsky/graph/follow.lua
- * checks the same).
+ * follows are read in, and so the only projects whose managers' follows HappyView keeps
+ * (happyview/dashboard/app.bsky.graph.follow.ts checks the same).
  */
 export const readsFollows = (record: Pick<EpkRecord, 'access'>) => record.access.following !== record.access.anyone;
 
@@ -112,8 +112,8 @@ function kitOfSpace(space: string): string {
  * kit's space, so answers and access are on the protocol, not in this app's database. Press kits made before the root
  * held them stay in their maker's repo and space until that manager's next visit ({@link LegacyEpks}); until then
  * they're listed and read as before, but only their maker can move them. Every press kit is read through HappyView
- * (lua/computer/localnetwork/epk.lua), strictly where a write or an access decision depends on it, so a HappyView
- * that's down fails those instead of reading as no press kit.
+ * (happyview/src/lexicons/computer/localnetwork/epk.index.ts), strictly where a write or an access decision depends on
+ * it, so a HappyView that's down fails those instead of reading as no press kit.
  */
 export class EpkService {
 	readonly drafts: EpkDrafts;
@@ -128,8 +128,8 @@ export class EpkService {
 		private readonly core: Core,
 		private readonly projects: ProjectService,
 		/**
-		 * Where press kits and managers' Bluesky follows are read (lua/computer/localnetwork/epk.lua and
-		 * lua/app/bsky/graph/follow.lua), and their writes waited for.
+		 * Where press kits and managers' Bluesky follows are read (happyview/src/lexicons/computer/localnetwork/epk.index.ts
+		 * and happyview/dashboard/app.bsky.graph.follow.ts), and their writes waited for.
 		 */
 		readonly indexed: IndexedRepo,
 		private readonly resolveIdentifier: (identifier: string) => Promise<string>,

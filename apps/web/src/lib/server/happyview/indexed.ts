@@ -35,10 +35,10 @@ export async function awaitIndexed(served: () => Promise<boolean>, waitMs: numbe
 }
 
 /**
- * Has HappyView re-read the accounts' records of `collection` from their PDS, in one job per 500 accounts, for a write
- * it didn't serve in time, in case Jetstream never brought it. Only with an API key, and not while `flags` has
- * pauseBackfills on. It waits up to `waitMs` for the jobs to finish, which then run on in HappyView; a failure is only
- * logged.
+ * Asks HappyView to re-read the accounts' records of `collection` from their PDS (the hosted instance reads none), in
+ * one job per 500 accounts, for a write it didn't serve in time, in case Jetstream never brought it. Only with an API
+ * key, and not while `flags` has pauseBackfills on. It waits up to `waitMs` for the jobs to finish, which then run on in
+ * HappyView; a failure is only logged.
  */
 export async function reindex(
 	directory: HappyViewClient,
@@ -164,7 +164,7 @@ export class IndexedRepo {
 		await this.reindex(did, collection);
 	}
 
-	/** Has HappyView re-read one account's records of `collection` from its PDS, waiting up to `waitMs` (see reindex). */
+	/** Asks HappyView to re-read one account's `collection` from its PDS, waiting up to `waitMs` (see reindex). */
 	reindex(did: string, collection: string, waitMs = 0): Promise<void> {
 		return reindex(this.directory, this.logger, this.flags, collection, [did], waitMs);
 	}
