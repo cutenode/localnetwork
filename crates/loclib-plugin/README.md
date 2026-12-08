@@ -193,7 +193,8 @@ see [commands](#commands)).
    `cancelled`, which a request the plugin cancels fails with at once, as does one still under way
    when the host kills the plugin. Nothing fetched is kept.
    With `atmosphere`, a plugin writes records in the user's Atmosphere account through the host
-   (`atmosphere/put_record`, see [atmosphere](#atmosphere)).
+   (`atmosphere/put_record`), and uploads files for them to link to (`atmosphere/upload_blob`,
+   see [atmosphere](#atmosphere)).
 5. `progress {id, event}` notifications (from the plugin; `id` is the host's request) have the
    sidecar's `progress` shape: a loclib-progress event (or `{"event": "step"}`) with the
    `target` drive, the `step` and, for a coalesced `item`, how many `items` it stands for. A host
@@ -538,7 +539,16 @@ it fails as `invalid`, and when they decline as `cancelled`. Nobody signed in, o
 may not write the collection (the scope `repo:<nsid>?action=create&action=update`, or for a
 record without a key `repo:<nsid>?action=create`), fails as `account` (`reason` `not_signed_in`
 or `missing_scope`, `fields.collection`), which passed on says how to sign in again allowing it;
-a `swap` that isn't the version there fails as `conflict`. Uploading files isn't part of it.
+a `swap` that isn't the version there fails as `conflict`.
+
+A plugin with an `atmosphere:write:` capability may upload a file first, for a record to link to:
+`atmosphere/upload_blob {path, mime}` -> the blob as a record links to it (`$type`, `ref`,
+`mimeType`, `size`) (`UploadBlob`, `Host::upload_blob`). The file is one the hook may send, as
+`net/fetch`'s `body_blob` is (one it was lent, one in its scratch folder, or one below a folder
+the user chose), else `invalid`; the
+bytes sent are the hook's progress. A plugin without such a capability fails as `denied`, and a
+session that may not upload that type (`blob:audio/*`) as `account`. Nothing shows the file
+until a record the user confirms links to it.
 
 - `atmosphere:write:<nsid>` names one record type, an NSID with its authority in lowercase
   (`atmosphere:write:fm.plyr.track`), never a pattern. No plugin writes the AT Protocol's own
@@ -869,7 +879,7 @@ re-exports. `host.fetch(&Fetch::get(url))` goes online through the host (`net/fe
 answer's `retry_after(now)` reads how long the server asks to wait (`Retry-After`, seconds or an
 HTTP-date), which `pause(&host.ctx(), wait)` waits out, ending once the hook is cancelled;
 `host.put_record(&PutRecord {..})` writes an Atmosphere record once the user confirms it
-(`atmosphere/put_record`);
+(`atmosphere/put_record`), and `host.upload_blob(&UploadBlob {..})` a file for one to link to;
 `host.partial_rows(rows)` (`partial_items`) sends a view's rows as they're ready; files the
 answer names go in `req.context.scratch`; `host.notify(..)` tells the user something
 (`host/notify`). A hook answers its answer or what makes one: an

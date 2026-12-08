@@ -77,7 +77,7 @@ fn what(collection: &str) -> &'static str {
 /// publishing the player's keys, filing bug reports or writing another record type (a plugin's),
 /// keeping what the session may do now.
 pub(crate) fn sign_in_again(info: &AccountInfo, collection: &str) -> Action {
-    if collection != lexicon::KEYBINDS && lexicon::COLLECTIONS.contains(&collection) {
+    if asks_publishing(collection) {
         return Action::call("account.login.begin", json!({ "publish": true }), "Sign in again, allowing publishing");
     }
     let (scope, allowing) = match collection {
@@ -90,6 +90,12 @@ pub(crate) fn sign_in_again(info: &AccountInfo, collection: &str) -> Action {
         scopes.push(scope);
     }
     Action::call("account.login.begin", json!({ "scopes": scopes }), format!("Sign in again, allowing {allowing}"))
+}
+
+/// Whether allowing a session to write `collection` takes publishing: Local Network's record types
+/// but the player's keys.
+pub(crate) fn asks_publishing(collection: &str) -> bool {
+    lexicon::COLLECTIONS.contains(&collection) && collection != lexicon::KEYBINDS
 }
 
 /// The error for a session that may not write `collection`.

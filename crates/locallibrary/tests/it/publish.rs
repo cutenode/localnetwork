@@ -968,7 +968,8 @@ fn someone_elses_settings_the_directory_doesnt_have_arent_found() {
 
 /// A prep listen goes to teal.fm as one play once plays are on and it's long enough, keyed by when
 /// it started: the same listen again writes nothing. Off, without the scope, or for a track the
-/// profile hides or nothing identifies, nothing goes.
+/// profile hides or nothing identifies, nothing goes, and while publishing is off a play is
+/// refused as every other record is.
 #[test]
 fn a_listen_goes_to_teal_once_when_plays_are_on() {
     use locallibrary::atmosphere::teal;
@@ -1009,6 +1010,15 @@ fn a_listen_goes_to_teal_once_when_plays_are_on() {
     // Refused by the server, as there's one there already: the play stays as it was.
     assert_eq!(api::teal_listened(&root, &listen(300)).unwrap(), None, "the same listen again");
     assert_eq!(pds.record(DID, teal::PLAY, &key).unwrap().1, cid);
+    locallibrary::testing::flags_answered(&root, &[]);
+    let later = api::TealListen { started: Utc::now(), ..listen(300) };
+    let e = api::teal_listened(&root, &later).unwrap_err();
+    assert_eq!(
+        (e.reason(), &e.detail().fields["flag"]),
+        (Some(Reason::Unavailable), &json!(keys::ATMOSPHERE_PUBLISHING))
+    );
+    assert!(pds.record(DID, teal::PLAY, &teal::play_key(later.started)).is_none());
+    locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);
     api::teal_plays_set(&root, &api::TealPlaysRequest { on: false }).unwrap();
     assert_eq!(api::teal_listened(&root, &api::TealListen { started: Utc::now(), ..listen(300) }).unwrap(), None);
 }

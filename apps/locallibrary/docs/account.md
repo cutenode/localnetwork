@@ -109,10 +109,10 @@ it wasn't confirmed (see `locallibrary --help`). The first time, it asks you to 
 allow publishing (`--paste`, `--no-browser` and `--timeout` work as for `account login`), then
 shows the plan again for the account you approved. Publishing again replaces the record.
 
-Publishing, and importing published settings, wait on the `atmospherePublishing`
-[feature flag](#feature-flags): while it's off for you, they say publishing isn't available yet.
-Taking down what you published never waits on it. Uploading a recording also needs
-`atmosphereRecordingUploads`.
+Publishing, importing published settings, teal.fm plays, the records a plugin writes and the
+plans of its set destinations wait on the `atmospherePublishing` [feature flag](#feature-flags):
+while it's off for you, they say publishing isn't available yet. Taking down what you published
+never waits on it. Uploading a recording also needs `atmosphereRecordingUploads`.
 
 | Command | Record | Holds |
 | --- | --- | --- |

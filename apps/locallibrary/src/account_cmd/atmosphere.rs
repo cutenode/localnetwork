@@ -191,6 +191,10 @@ pub fn sign_in(
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<AccountInfo> {
+    #[cfg(debug_assertions)]
+    if let Some(from) = std::env::var_os(TEST_SIGN_IN) {
+        return test_sign_in(root, std::path::Path::new(&from));
+    }
     let interactive = !out.json && std::io::stdin().is_terminal();
     let start = api::account_login_begin(root, req)?;
     if let Some(note) = &start.note {
@@ -225,6 +229,21 @@ pub fn sign_in(
         let finish = api::AccountLoginFinish { id: start.id, timeout_secs: Some(browser.wait().as_secs()) };
         Ok(api::account_login_finish(&finish, ctx)?)
     }
+}
+
+/// Set by the CLI's tests: signing in takes the account signed in to the store this names, as if
+/// the browser had approved it, since a real sign-in needs a public authorization server. Only in
+/// builds with debug assertions.
+#[cfg(debug_assertions)]
+const TEST_SIGN_IN: &str = "LOCALLIBRARY_TEST_SIGN_IN";
+
+/// [`TEST_SIGN_IN`]'s sign-in: the account files of the store at `from`, copied into `root`.
+#[cfg(debug_assertions)]
+fn test_sign_in(root: &std::path::Path, from: &std::path::Path) -> Result<AccountInfo> {
+    for file in [atmosphere::store::ACCOUNT_FILE, atmosphere::store::SECRETS_FILE] {
+        std::fs::copy(from.join(file), root.join(file))?;
+    }
+    Ok(atmosphere::status(root)?.expect("the store named has an account signed in"))
 }
 
 /// Sign the signed-in account in again, asking for the scopes `more` too and keeping what its
