@@ -17,9 +17,30 @@ const SETTINGS: &str = "computer.localnetwork.locallibrary.settings";
 const SET: &str = "computer.localnetwork.dj.set";
 const DELETE: &str = "com.atproto.repo.deleteRecord";
 
+/// With the website saying publishing is off, publishing, uploading and importing published
+/// settings say it isn't available yet, under `--json` as `invalid` naming the flag, and write
+/// nothing.
+#[test]
+fn publishing_says_it_isnt_available_yet_while_its_flag_is_off() {
+    let pds = MockPds::start();
+    let env = Env::new().with_directory(&pds.url);
+    env.ok(&["--yes", "settings", "set", "quantize=off"]);
+    sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
+    for args in [&["settings", "publish"][..], &["profile", "publish"], &["settings", "import", "--from-handle", DID]] {
+        let r = env.run(&[&["--yes"][..], args].concat());
+        assert_eq!(r.code, 1, "{args:?}: {}", r.err);
+        assert!(r.err.contains("publishing to an Atmosphere account isn't available yet"), "{args:?}: {}", r.err);
+    }
+    let r = env.run(&["--json", "--yes", "settings", "publish"]);
+    let v: Value = serde_json::from_str(&r.out).unwrap();
+    assert_eq!((&v["error"]["kind"], &v["error"]["reason"]), (&json!("invalid"), &json!("unavailable")), "{v}");
+    assert_eq!(v["error"]["fields"]["flag"], "atmospherePublishing", "{v}");
+    assert!(pds.calls("com.atproto.repo.putRecord").is_empty());
+}
+
 #[test]
 fn settings_publish_and_import_from_the_command_line() {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let env = Env::new().with_directory(&pds.url);
     env.ok(&["--yes", "settings", "set", "quantize=off", "jog_mode=cdj"]);
 
@@ -119,7 +140,7 @@ fn settings_publish_and_import_from_the_command_line() {
 
 #[test]
 fn sets_publish_from_the_command_line() {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let env = Env::new().with_directory(&pds.url);
     let declare = ["sets", "new", "--title", "Friday", "--date", "2026-10-03", "--venue", "Warehouse"];
     env.ok(&[&declare[..], &["--city", "London", "--country", "gb"]].concat());
@@ -159,7 +180,7 @@ fn sets_publish_from_the_command_line() {
 #[cfg(unix)]
 #[test]
 fn sets_publish_upload_from_the_command_line() {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     pds.set_account(DID, "dj.example.com");
     let env = Env::new().with_directory(&pds.url);
     let recording = env.outside("friday.wav");
@@ -275,7 +296,7 @@ fn sets_publish_upload_from_the_command_line() {
 #[test]
 fn sets_publish_looks_up_musicbrainz_ids_first() {
     const RECORDING: &str = "8dfae998-efd4-4ebe-a482-1523ff687362";
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let mut env = Env::new().with_directory(&pds.url);
     let ids = "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
                fields = { recording = \"string\", release = \"string\", artists = \"string[]\", \
@@ -346,7 +367,7 @@ fn sets_publish_looks_up_musicbrainz_ids_first() {
 
 #[test]
 fn an_unchanged_record_needs_no_permission_to_leave_as_it_is() {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let env = Env::new().with_directory(&pds.url);
     env.ok(&["--yes", "settings", "set", "quantize=off"]);
     sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
@@ -365,7 +386,7 @@ fn an_unchanged_record_needs_no_permission_to_leave_as_it_is() {
 
 #[test]
 fn rpc_publish_methods() {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let env = Env::new().with_directory(&pds.url);
     env.ok(&["--yes", "settings", "set", "quantize=off"]);
     sign_in(&env.store, &pds.url, &["atproto"], json!({}));
@@ -397,7 +418,7 @@ fn rpc_publish_methods() {
 
 #[test]
 fn a_publish_plan_is_applied_by_its_id_and_only_over_what_it_read() {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let env = Env::new().with_directory(&pds.url);
     env.ok(&["--yes", "settings", "set", "quantize=off"]);
     sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
@@ -449,7 +470,7 @@ fn a_publish_plan_is_applied_by_its_id_and_only_over_what_it_read() {
 
 #[test]
 fn settings_are_shown_against_what_was_published_and_imported_elsewhere() {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let env = Env::ascii().with_directory(&pds.url);
     env.ok(&["--yes", "settings", "set", "quantize=off", "waveform_color=rgb", "crossfader_curve=slow-cut"]);
     sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
@@ -490,7 +511,7 @@ fn settings_are_shown_against_what_was_published_and_imported_elsewhere() {
 
 #[test]
 fn a_profile_is_shown_against_what_was_published() {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let env = Env::ascii().with_directory(&pds.url);
     let club = env.club("Club");
     play(&club, "HISTORY 001", &[1, 2, 3, 4, 5, 6]);
@@ -513,7 +534,7 @@ fn a_profile_is_shown_against_what_was_published() {
 
 #[test]
 fn a_set_is_shown_against_what_was_published() {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let env = Env::ascii().with_directory(&pds.url);
     let club = env.club("Club");
     env.ok(&["sets", "new", "--title", "Friday", "--date", "2026-10-03", "--venue", "Warehouse"]);
@@ -535,7 +556,7 @@ fn a_set_is_shown_against_what_was_published() {
 /// directory and its website.
 #[test]
 fn sign_in_publish_and_unpublish_end_to_end() {
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     pds.set_account(DID, "dj.example.com");
     let env = Env::from_template().with_directory(&pds.url);
     sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));

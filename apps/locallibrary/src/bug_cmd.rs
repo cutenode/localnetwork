@@ -209,7 +209,7 @@ fn post(args: &BugArgs, root: &Path, report: &mut Report, out: Output, ctx: &Ctx
     use crate::output::{Outcome, heading, hint, ok, warn};
     use locallibrary::atmosphere::{self, bug_report, lexicon};
 
-    let Some(space) = bug_report::space()? else { return Ok(None) };
+    let Some(space) = bug_report::space(root)? else { return Ok(None) };
     let Some(mut me) = atmosphere::status(root)? else { return Ok(None) };
     if report.title.is_none() && !out.json && std::io::stdin().is_terminal() {
         let mut input = std::io::stdin().lock();

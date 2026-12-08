@@ -1,7 +1,6 @@
 //! What's drawn over a view: the menu, the picker, reports, forms, the outputs list, confirmations,
 //! questions and the help.
 
-use locallibrary::local_time;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;
@@ -447,7 +446,7 @@ fn undo_lines(c: &crate::tui::edits::Confirm, lines: &mut Vec<Line<'static>>) {
         Span::styled(format!("{}: ", c.drive), bold(theme::current().accent)),
         Span::styled(format!("put back the backup ({})", b.reason), text()),
     ]));
-    lines.push(Line::styled(format!("made {}  ·  {}", local_time(b.created, "%Y-%m-%d %H:%M"), b.id), faint()));
+    lines.push(Line::styled(format!("made {}  ·  {}", shown_time(b.created, "%Y-%m-%d %H:%M"), b.id), faint()));
     lines.push(Line::raw(""));
     let d = &u.diff;
     for p in &d.added_playlists {
