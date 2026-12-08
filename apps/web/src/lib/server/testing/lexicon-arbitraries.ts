@@ -352,8 +352,20 @@ function brokenArray(def: LexArray, depth: number): fc.Arbitrary<Broken> {
 			.map(([valid, broken]) => ({ value: [...valid, broken.value], path: `/${valid.length}${broken.path}` }))
 	];
 
-	if (def.maxLength !== undefined)
-		options.push(here([fc.array(item, { minLength: def.maxLength + 1, maxLength: def.maxLength + 1 })]));
+	// One past the limit. A few items come in full and the rest the way items deep in a record do, with only their
+	// required fields and the shortest lists, so a long limit doesn't make a huge record: a set's 501 full tracks came
+	// to about 160 KB, and a record script property run that drew one took as long as sixteen that didn't.
+	if (def.maxLength !== undefined) {
+		const over = def.maxLength + 1;
+		const few = Math.min(MANY, over);
+		const rest = fc.array(validValue(def.items, DEEP + 1), { minLength: over - few, maxLength: over - few });
+
+		options.push(
+			here([
+				fc.tuple(fc.array(item, { minLength: few, maxLength: few }), rest).map(([some, more]) => [...some, ...more])
+			])
+		);
+	}
 
 	if (def.minLength) options.push(here([fc.array(item, { maxLength: def.minLength - 1 })]));
 

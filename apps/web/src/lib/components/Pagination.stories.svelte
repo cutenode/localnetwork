@@ -43,13 +43,16 @@
 	}}
 />
 
-<!-- Everything fits on one page, so there's nothing to page through. -->
+<!-- Everything fits on one page, so there's nothing to page through. It draws nothing, so a frame shows that
+     empty result and gives its screenshot something to hold. -->
 <Story
 	name="One page"
 	args={{ page: 1, pageSize: 20, total: 12 }}
 	play={async ({ canvasElement }) => {
 		await expect(within(canvasElement).queryByRole('navigation', { name: 'Pagination' })).toBeNull();
 	}}
-/>
+>
+	{#snippet template(args)}<div class="min-h-16 border border-dashed border-line"><Pagination {...args} /></div>{/snippet}
+</Story>
 
 <Story name="Phone, middle page" args={{ page: 2, pageSize: 20, total: 45 }} globals={phone} />
