@@ -207,8 +207,8 @@
 			<button type="button" class="btn-ghost btn-sm self-start" onclick={() => fields.quotes.push(emptyQuote())}><Plus class="size-4" />Add quote</button>
 		</fieldset>
 		<div class="grid gap-4 sm:grid-cols-2">
-			<TextField id="email" name="email" type="email" label="Booking email" maxlength={320} value={values.email} />
-			<TextField id="phone" name="phone" type="tel" label="Phone" maxlength={64} value={values.phone} />
+			<TextField id="email" name="email" type="email" autocomplete="email" label="Booking email" maxlength={320} value={values.email} />
+			<TextField id="phone" name="phone" type="tel" autocomplete="tel" label="Phone" maxlength={64} value={values.phone} />
 		</div>
 		<TextField id="contactNote" name="contactNote" label="Contact note" hint="Like who to ask for, or when you reply." maxlength={500} value={values.contactNote} />
 		<div class="flex flex-col gap-1.5">

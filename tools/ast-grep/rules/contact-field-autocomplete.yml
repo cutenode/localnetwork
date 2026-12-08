@@ -1,0 +1,23 @@
+# A field for someone's own email or phone says so with `autocomplete`, so browsers and password managers
+# fill it in. Without it a phone user types their address by hand on every form. Fields that shouldn't be
+# filled (someone else's address) still say it, with `autocomplete="off"`.
+id: contact-field-autocomplete
+language: Html
+severity: error
+message: This email or phone field has no `autocomplete`.
+note: Add `autocomplete="email"` or `autocomplete="tel"`, or `autocomplete="off"` when it isn't the person's own.
+files:
+  - 'apps/**/*.svelte'
+rule:
+  any: [{ kind: start_tag }, { kind: self_closing_tag }]
+  all:
+    - has: { kind: tag_name, regex: '^(input|Input|TextField)$' }
+    - has:
+        kind: attribute
+        all:
+          - has: { kind: attribute_name, regex: '^type$' }
+          - has: { stopBy: end, kind: attribute_value, regex: '^(email|tel)$' }
+    - not:
+        has:
+          kind: attribute
+          has: { kind: attribute_name, regex: '^autocomplete$' }

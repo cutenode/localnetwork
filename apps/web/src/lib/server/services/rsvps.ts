@@ -31,7 +31,7 @@ export function takesRsvps(event: EventView): boolean {
  * Going and Interested on party events. Each is a `community.lexicon.calendar.rsvp` in the guest's own repo, the record
  * other AT Protocol calendar apps write, answering the event's public calendar copy (subjectFor), so any account can
  * answer, spaces or not, and answers from other apps count too. HappyView keeps RSVPs to the root's calendar events
- * (lua/community/lexicon/calendar/rsvp.lua), and counts and looks them up.
+ * (happyview/dashboard/community.lexicon.calendar.rsvp.ts), and counts and looks them up.
  */
 export class RsvpService {
 	constructor(

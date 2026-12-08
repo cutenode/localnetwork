@@ -82,6 +82,8 @@
 			{/each}
 		</div>
 		<div role="tabpanel" id="profile-tab-panel" aria-labelledby="profile-tab-{current.id}" tabindex="0" class="min-w-0">
+			<!-- The tabs show which section this is; the heading keeps the outline under the page's h1 for the panels' h3s. -->
+			<h2 class="sr-only">{current.label}</h2>
 			<current.Panel data={tabData} />
 		</div>
 	</div>

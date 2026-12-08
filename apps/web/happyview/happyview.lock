@@ -3,7 +3,7 @@
 version = 2
 
 [happyview]
-version = "3.0.0-beta.24"
+version = "3.0.0-beta.25"
 
 [[plugin]]
 id = "happyview-db"
