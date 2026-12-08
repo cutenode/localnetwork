@@ -213,7 +213,7 @@ export function createProjections(deps: {
 
 				return;
 			case COLLECTION.epkRequest:
-				// indexRequest checks the space: a project's request space, or a press kit's, where requests went before.
+				// indexRequest checks the space: a project's request space.
 				await epks.indexRequest({ space: change.space, uri: change.uri, repoDid: change.repoDid, value });
 
 				return;
@@ -223,7 +223,7 @@ export function createProjections(deps: {
 
 				return;
 			case COLLECTION.epkGrant:
-				// indexGrant checks the space too: a project's request space, or a press kit's, where grants went before.
+				// indexGrant checks the space too, and that the root wrote it.
 				await epks.indexGrant({ space: change.space, uri: change.uri, repoDid: change.repoDid, value });
 
 				return;

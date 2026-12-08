@@ -73,7 +73,6 @@ it('opens a published press kit with its requests waiting and the notice it came
 
 	expect(data).toMatchObject({
 		epk: { rkey: epk.rkey },
-		legacyMaker: null,
 		title: 'Clubs',
 		draft: null,
 		others: [],
@@ -120,12 +119,6 @@ it('calls it a new press kit when its draft has no name of its own and the press
 	await f.t.epks.remove(await f.t.viewer(CODJ), f.kit(epk));
 
 	expect(await open(DJ, epk.rkey)).toMatchObject({ epk: null, title: 'New press kit' });
-});
-
-it("says who has to move a press kit still in its maker's repo, without reading its requests", async () => {
-	const legacy = await f.legacy(DJ);
-
-	expect(await open(CODJ, legacy.rkey)).toMatchObject({ epk: { legacy: true }, legacyMaker: { did: DJ }, waiting: 0 });
 });
 
 it("answers a press kit that isn't there with a 404, and refuses someone who doesn't manage the project", async () => {
@@ -278,11 +271,4 @@ it('deletes a press kit and goes back to the list', async () => {
 		location: `/dashboard/projects/${f.project.slug}/press-kits?deleted=1`
 	});
 	expect(await f.t.epks.get(f.project, epk.rkey)).toBeNull();
-});
-
-it("won't delete a press kit still in its maker's repo for another manager", async () => {
-	const legacy = await f.legacy(DJ);
-
-	expect(await submit('delete', CODJ, legacy.rkey)).toMatchObject({ status: 400 });
-	expect(await f.t.epks.get(f.project, legacy.rkey)).not.toBeNull();
 });

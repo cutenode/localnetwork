@@ -762,9 +762,7 @@ describe('start', () => {
 						.filter((note) => note.flag === 'pauseReconcilers')
 						.map((note) => note.round)
 				)
-			).toEqual(
-				new Set(['staff-spaces', 'manager-spaces', 'shared-spaces', 'listings', 'calendar-copies', 'press-kit-spaces'])
-			);
+			).toEqual(new Set(['staff-spaces', 'manager-spaces', 'shared-spaces', 'listings', 'calendar-copies']));
 			expect(deletes()).toBe(0);
 			expect(notes().some((note) => note.message === 'reconciled venue blocks')).toBe(true);
 		});

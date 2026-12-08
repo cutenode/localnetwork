@@ -49,7 +49,6 @@ import { PerformerSearch } from './services/performers';
 import { ProfileService } from './services/profiles';
 import { RsvpService } from './services/rsvps';
 import { EpkService } from './services/epk';
-import { moveKitSpaces } from './services/epk-space-move';
 import { EpkViews } from './services/epk-views';
 import { FollowService } from './services/follows';
 import { HeldRecords } from './services/held-records';
@@ -616,7 +615,6 @@ export async function createApp(options: CreateAppOptions) {
 			await venues.reconcileBlocks();
 			// After the blocks, which decide which events are listed.
 			await reconcile('calendar-copies', () => events.reconcileCalendarCopies());
-			await reconcile('press-kit-spaces', () => moveKitSpaces(core, epks));
 		},
 
 		start() {

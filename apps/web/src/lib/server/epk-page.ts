@@ -11,10 +11,9 @@ import {
 	presetFor,
 	pressKitPath
 } from '#lib/epk.ts';
-import type { AccountView, ProjectView, Viewer } from '#lib/types.ts';
+import type { ProjectView, Viewer } from '#lib/types.ts';
 import { parseEpkForm } from './forms/epk';
 import { requireManager } from './manage';
-import type { AccountService } from './services/accounts';
 import type { EpkService } from './services/epk';
 import { applyChanges, EPK_FIELDS, fieldsFrom, fieldsOf, photosOf } from './services/epk-fields';
 import type { ProjectService } from './services/projects';
@@ -22,34 +21,26 @@ import type { ProjectService } from './services/projects';
 /** What the press kit dashboard pages read from `locals`. */
 type Locals = {
 	viewer: Viewer | null;
-	app: { projects: Pick<ProjectService, 'bySlug'>; epks: EpkService; accounts: Pick<AccountService, 'view'> };
+	app: { projects: Pick<ProjectService, 'bySlug'>; epks: EpkService };
 };
 
-/** Where an old `/epk/<did>/<rkey>` link (and `suffix` under it) lives now, or a 404. */
-export async function movedPath(epks: EpkService, did: string, rkey: string, suffix = ''): Promise<string> {
-	const found = await epks.locate(did, rkey);
+/** Where an old `/epk/<did>/<rkey>` link (and `suffix` under it) lives now, by the press kit's key, or a 404. */
+export async function movedPath(epks: EpkService, rkey: string, suffix = ''): Promise<string> {
+	const found = await epks.locate(rkey);
 
 	if (!found) error(404, 'Press kit not found');
 
 	return `${pressKitPath(found.project.slug, found.epk.rkey)}${suffix}`;
 }
 
-/**
- * A press kit of project `slug` for its dashboard pages, which any of the project's managers can change. One still in
- * its maker's repo moves to the root first when its maker opens it; for the others, `legacyMaker` says who has to.
- */
+/** A press kit of project `slug` for its dashboard pages, which any of the project's managers can change. */
 export async function managedKit(locals: Locals, url: URL, params: { slug: string; rkey: string }) {
 	const { viewer, project } = await requireManager(locals, url, params.slug);
-	let kit = await locals.app.epks.get(project, params.rkey);
-
-	if (kit?.epk.legacy && kit.epk.did === viewer.did) {
-		await locals.app.epks.migrateLegacy(viewer);
-		kit = await locals.app.epks.get(project, params.rkey);
-	}
+	const kit = await locals.app.epks.get(project, params.rkey);
 
 	if (!kit) error(404, 'Press kit not found');
 
-	return { viewer, kit, legacyMaker: kit.epk.legacy ? await locals.app.accounts.view(kit.epk.did) : null };
+	return { viewer, kit };
 }
 
 /**
@@ -68,23 +59,14 @@ export async function loadEditor(
 	others: EpkDraftView[];
 	published: EpkFields;
 	fields: EpkFields;
-	legacyMaker: AccountView | null;
 }> {
 	const { viewer, project } = await requireManager(locals, url, params.slug);
 	const { epks } = locals.app;
-	let entry = await findEntry(epks, project, params.rkey);
-
-	if (entry.epk?.legacy && entry.epk.did === viewer.did) {
-		await epks.migrateLegacy(viewer);
-		entry = await findEntry(epks, project, params.rkey);
-	}
-
-	const { epk, drafts } = entry;
+	const { epk, drafts } = await findEntry(epks, project, params.rkey);
 	const draft = drafts.find((item) => item.author.did === viewer.did) ?? null;
 
 	if (!epk && !draft) error(404, 'Press kit not found');
-	const legacyMaker = epk?.legacy ? await locals.app.accounts.view(epk.did) : null;
-	const published = epk && !epk.legacy ? fieldsOf(epk.record, await epks.content(epk)) : {};
+	const published = epk ? fieldsOf(epk.record, await epks.content(epk)) : {};
 
 	return {
 		viewer,
@@ -93,8 +75,7 @@ export async function loadEditor(
 		draft,
 		others: drafts.filter((item) => item.author.did !== viewer.did),
 		published,
-		fields: draft ? applyChanges(published, draft.changes) : published,
-		legacyMaker
+		fields: draft ? applyChanges(published, draft.changes) : published
 	};
 }
 
