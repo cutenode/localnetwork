@@ -31,6 +31,8 @@ mod roles;
 mod services;
 mod shared_accounts;
 mod sources;
+#[cfg(feature = "account")]
+mod travels;
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};

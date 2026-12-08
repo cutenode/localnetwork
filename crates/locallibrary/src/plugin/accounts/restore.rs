@@ -44,6 +44,21 @@ pub struct AutoRestore {
     pub on: bool,
 }
 
+/// Every Automatically Restore Access setting `store` keeps.
+#[cfg(feature = "account")]
+pub(crate) fn auto_restore(store: &Store) -> Result<Vec<AutoRestore>> {
+    Ok(kept::read(store)?.restore_automatically)
+}
+
+/// Keeps `settings` as every Automatically Restore Access setting, in place of those before.
+#[cfg(feature = "account")]
+pub(crate) fn set_auto_restore(store: &Store, settings: Vec<AutoRestore>) -> Result<()> {
+    kept::update(store, |book| {
+        book.restore_automatically = settings;
+        Ok(())
+    })
+}
+
 impl Book {
     /// Removes every plugin's access to `account`, remembering each in place of any remembered
     /// before for the same plugin. Its default for the type isn't moved to another account.

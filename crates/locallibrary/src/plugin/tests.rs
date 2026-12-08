@@ -94,3 +94,42 @@ fn prop_a_record_is_shown_without_what_could_hide_it(tc: hegel::TestCase) {
         assert!(shown.contains(&format!("\\u{:04x}", c as u32)), "{c:?} in {shown:?}");
     }
 }
+
+/// Of a plugin's settings, its own follow the user to another computer, by its manifest: not a
+/// folder, a file or a secret, nor ever its schedules' and services' switches, the capabilities
+/// agreed to here, even one declared under such a name. One it doesn't
+/// declare, and text of a plugin that isn't here (which could be a folder), can't be told.
+#[test]
+fn only_a_plugins_own_settings_travel() {
+    use super::settings::{Travels, travels};
+    let backup = include_str!("../../../../plugins/rekordbox-backup/locallibrary-plugin.json");
+    let mut manifest = Manifest::parse(backup).unwrap();
+    let kinds = ["string", "number", "boolean", "enum", "file", "directory", "secret"];
+    let declared = |key: &str, kind: &str| {
+        serde_json::from_value(serde_json::json!({ "key": key, "title": key, "type": kind })).unwrap()
+    };
+    manifest.contributes.settings = kinds.map(|kind| declared(kind, kind)).into();
+    manifest.contributes.settings.push(declared("schedules.backup", "boolean"));
+    let of = |key: &str, manifest| travels(key, &true.into(), manifest);
+    for key in ["string", "number", "boolean", "enum"] {
+        assert_eq!(of(key, Some(&manifest)), Travels::Yes, "{key}");
+    }
+    for key in ["file", "directory", "secret"] {
+        assert_eq!(of(key, Some(&manifest)), Travels::No, "{key}");
+    }
+    assert_eq!(of("gone", Some(&manifest)), Travels::Unknown);
+    for m in [Some(&manifest), None] {
+        for key in ["schedules.backup", "services.watch", "capabilities.collection:sign-in"] {
+            assert_eq!(of(key, m), Travels::No, "{key}");
+        }
+    }
+    for (value, want) in [
+        (true.into(), Travels::Yes),
+        (3.into(), Travels::Yes),
+        ("/Volumes/Backups".into(), Travels::Unknown),
+        (serde_json::json!(["/"]), Travels::Unknown),
+        (serde_json::json!({ "to": "/" }), Travels::Unknown),
+    ] {
+        assert_eq!(travels("destination", &value, None), want, "{value}");
+    }
+}

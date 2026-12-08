@@ -5745,7 +5745,7 @@ export type SettingsExport = {
    * provider's candidate is picked, and whether each check runs.
    */
   plugin_host: { [key: string]: unknown };
-  /** Each plugin's settings by its id, as it keeps them (`services.<name>` among them). */
+  /** Each plugin's own settings by its id, those that follow the user to another computer. */
   plugins: { [key: string]: unknown };
   /**
    * The keys set in the player ([`Keybinds`], `keybinds.json`), without when they last changed

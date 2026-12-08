@@ -574,7 +574,7 @@ impl Store {
         Ok(fsutil::read_json_opt(&self.root.join("libraries.json"))?.unwrap_or_default())
     }
 
-    fn save_libraries(&self, libs: &[LibraryRecord]) -> Result<()> {
+    pub(crate) fn save_libraries(&self, libs: &[LibraryRecord]) -> Result<()> {
         fsutil::write_json_atomic(&self.root.join("libraries.json"), &libs)
     }
 
@@ -782,7 +782,7 @@ impl Store {
         Ok(fsutil::read_json_opt(&self.root.join("labels.json"))?.unwrap_or_default())
     }
 
-    fn save_labels(&self, labels: &[SnapshotLabel]) -> Result<()> {
+    pub(crate) fn save_labels(&self, labels: &[SnapshotLabel]) -> Result<()> {
         fsutil::write_json_atomic(&self.root.join("labels.json"), &labels)
     }
 

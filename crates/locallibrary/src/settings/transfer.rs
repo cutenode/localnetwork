@@ -1,10 +1,11 @@
 //! Everything set here in one file, to keep a copy or take it to another computer: the My Settings
 //! profile, the players `check` remembers, the profile's preferences, the player's preferences
 //! (never where it was: the drive, the list, the queue, its panels), what's set for identifying
-//! mixes and for the store, the host's settings for plugins and each plugin's own (its services'
-//! switches included), and the keys set in the player ([`crate::keybinds`]). A plugin's settings go
-//! as the JSON object the store keeps for it, installed here or not. Secrets never do: they're kept
-//! apart (see [`crate::plugin`]).
+//! mixes and for the store, the host's settings for plugins and each plugin's own settings,
+//! installed here or not, and the keys set in the player ([`crate::keybinds`]). What's this
+//! computer's stays here: a plugin's folders, secrets, its services' and schedules' switches and
+//! the capabilities agreed to here (see [`crate::plugin`]), and importing leaves this computer's as
+//! they are.
 //!
 //! Importing one ([`merge`]) adds what's missing here and leaves what's the same. Where a value
 //! differs the one here stays, unless `replace` says to take the file's. Lists of names (tracks
@@ -64,7 +65,7 @@ pub struct SettingsExport {
     /// provider's candidate is picked, and whether each check runs.
     #[serde(default)]
     pub plugin_host: Map<String, Value>,
-    /// Each plugin's settings by its id, as it keeps them (`services.<name>` among them).
+    /// Each plugin's own settings by its id, those that follow the user to another computer.
     #[serde(default)]
     pub plugins: Map<String, Value>,
     /// The keys set in the player ([`Keybinds`], `keybinds.json`), without when they last changed
@@ -270,7 +271,7 @@ impl Target {
             Target::Mix => typed::<MixPrefs>(value)?.save(store),
             Target::Store => typed::<StorePrefs>(value)?.save(store),
             Target::PluginHost => plugin::save_host_settings(store, &typed(value)?),
-            Target::Plugin(id) => plugin::save_settings(store, id, &typed(value)?),
+            Target::Plugin(id) => plugin::keep_portable(store, id, &typed(value)?),
             Target::Keybinds => {
                 // Importing them is changing them here.
                 let keybinds = Keybinds { updated_at: Some(timestamp(Utc::now())), ..typed(value)? };
@@ -360,9 +361,10 @@ impl SettingsExport {
         self.player = retyped::<PlayerPrefs>("player", &self.player)?;
         self.mix = retyped::<MixPrefs>("mix", &self.mix)?;
         self.store = retyped::<StorePrefs>("store", &self.store)?;
-        if let Some((id, _)) = self.plugins.iter().find(|(id, v)| !crate::fields::is_name(id) || !v.is_object()) {
-            return Err(in_section("plugins", Error::invalid(format!("{id:?} isn't a plugin's id with its settings"))));
-        }
+        // Only what follows the user: the rest of a plugin's is the computer's the file came from.
+        let plugins = plugin::brought(&self.plugins).map_err(|e| in_section("plugins", e))?;
+        let portable = plugins.iter().map(|(id, all)| (id.clone(), plugin::portable_of(id, all)));
+        self.plugins = portable.map(|(id, s)| (id, Value::Object(s.into_iter().collect()))).collect();
         self.plugins.sort_keys();
         // When they last changed is this computer's: importing them stamps its own.
         let mut keybinds: Keybinds = typed(&self.keybinds).map_err(|e| in_section("keybinds", e))?;
@@ -435,7 +437,7 @@ fn kept<T: DeserializeOwned + Serialize>(store: &Store, file: &str) -> Result<Ma
 /// Everything set in `store`.
 pub fn export(store: &Store) -> Result<SettingsExport> {
     let plugins =
-        plugin::all_saved_settings(store)?.into_iter().map(|(id, s)| (id, Value::Object(s.into_iter().collect())));
+        plugin::portable_settings(store)?.into_iter().map(|(id, s)| (id, Value::Object(s.into_iter().collect())));
     let doc = SettingsExport {
         version: VERSION,
         my_settings: kept::<SettingsProfile>(store, &Target::MySettings.file())?,

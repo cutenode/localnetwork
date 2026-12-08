@@ -22001,7 +22001,7 @@
         "plugins": {
           "type": "object",
           "additionalProperties": true,
-          "description": "Each plugin's settings by its id, as it keeps them (`services.<name>` among them).",
+          "description": "Each plugin's own settings by its id, those that follow the user to another computer.",
           "default": {}
         },
         "keybinds": {

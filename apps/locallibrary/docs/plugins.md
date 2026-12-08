@@ -713,7 +713,11 @@ set with `plugin settings ID KEY --secret`, which reads it from stdin without sh
 kept in the system's keychain (or with `LOCALLIBRARY_SESSION_STORE=file` in
 `secrets/plugins/ID.json`, which only you can read, apart from the plugin's folder): it's only
 ever shown as set or not set (or unknown, with why, when the keychain can't say), and never
-copied off the computer. In the player, each plugin's settings are a form in the palette.
+copied off the computer. The rest go with you to another computer (see
+[Taking your settings to another computer](settings.md#taking-your-settings-to-another-computer)),
+except a `directory` or `file` one, which names a place on this one, and which of its services and
+schedules are on. So a manifest declares a path as `directory` or `file`, not `string`, or it
+travels too. In the player, each plugin's settings are a form in the palette.
 
 ## Themes
 
