@@ -8,7 +8,7 @@ import { createSpaceCredential } from '@atproto/space';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { COLLECTION, DIRECTORY, VERIFICATION } from '#lib/nsid.ts';
-import { type App, createApp, getApp } from './app';
+import { type App, createApp } from './app';
 import { rootSpacePolicies } from './bootstrap';
 import { MANAGER_COLLECTIONS } from './happyview/refresh';
 import { loadConfig } from './config';
@@ -921,6 +921,10 @@ describe('a reinstated account', () => {
 describe('getApp', () => {
 	it('starts one app for the process, and tries again after a failed start', async () => {
 		for (const [name, value] of Object.entries({ ...ENV, ...NO_KEY })) vi.stubEnv(name, value);
+		// getApp and getConfig keep what they made in their modules, so without a fresh copy a second run of this test
+		// would get the first run's app.
+		vi.resetModules();
+		const { getApp } = await import('./app');
 		net.routes.set('POST /xrpc/com.atproto.server.createSession', () =>
 			Response.json({ error: 'AuthenticationRequired' }, { status: 401 })
 		);

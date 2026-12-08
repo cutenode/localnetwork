@@ -13,8 +13,17 @@ type Options = { cwd?: string; env?: Record<string, string>; signal?: AbortSigna
 /** Ends a child's process group, and so everything it started, unless it's over already. */
 function end(child: ChildProcess) {
 	if (child.exitCode !== null || child.signalCode !== null) return;
-	// SAFETY: a detached child that is still running has a pid, which is its group's.
-	process.kill(-child.pid!, 'SIGTERM');
+
+	try {
+		// SAFETY: a detached child that is still running has a pid, which is its group's.
+		process.kill(-child.pid!, 'SIGTERM');
+	} catch (error) {
+		// A command can end before Node reaps it and sets its exit code. Its group then holds only its
+		// zombie, which macOS refuses to signal (EPERM), and there is nothing left to end. Anything else
+		// is a real failure to end the command.
+		// SAFETY: process.kill throws Node's system errors, which carry a code.
+		if ((error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+	}
 }
 
 /**

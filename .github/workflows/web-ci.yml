@@ -26,6 +26,10 @@ on:
         description: Whether what the Docker image is built from changed (web_docker).
         type: boolean
         required: true
+      fuzz:
+        description: Whether what the fuzz targets bundle changed (web_fuzz).
+        type: boolean
+        required: true
       group-base:
         description: The commit a merge queue group's sizes are measured over, main's tip when its run started; empty otherwise.
         type: string
@@ -40,8 +44,8 @@ defaults:
     # Explicitly bash, which turns pipefail on: a failure piped into tee or jq fails the step.
     shell: bash
 
-# Actions are pinned to commits, as in locallibrary-ci.yml. Firefox, WebKit and the phone viewports
-# run weekly in web-scheduled.yml; pull requests run the e2e tests in Chromium only.
+# Actions are pinned to commits, as in locallibrary-ci.yml. Firefox, WebKit and the iPhone run weekly
+# in web-scheduled.yml; pull requests run the e2e tests in Chromium and on the Pixel 7.
 jobs:
   # `pnpm test:build` builds the app and checks what ships to the browser, and then the JavaScript
   # every page loads, the largest page's own and the CSS are held to benchmarks/budgets/web.json (see
@@ -99,6 +103,9 @@ jobs:
       - name: Lexicon formatting
         working-directory: .
         run: pnpm lexicons:format --check
+      # The HappyView project's types (gitignored) for lint's type-aware rules, which read its handlers' imports.
+      - uses: ./.github/actions/hpy
+      - run: hpy happyview -C happyview types --locked
       - run: pnpm lint
       # The message catalogs (messages/, project.inlang): every message in each locale, with the
       # variables and plural forms English has. Words written into a migrated component instead of
@@ -198,6 +205,40 @@ jobs:
           name: web-sizes
           path: apps/web/sizes.json
 
+  # The HappyView project (happyview/), with the HappyView version and plugins it pins: it builds, its
+  # scripts type-check strictly against the types hpy writes for them, and its tests pass. verify's
+  # lint, format and knip cover its TypeScript too.
+  happyview:
+    name: HappyView project
+    if: inputs.verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/hpy
+      - run: pnpm happyview:check
+      - run: pnpm happyview:types
+      # Production's script limits, which a test run can't read from an instance's settings: 1,000,000
+      # instructions and 10 seconds a run, as System > General has them.
+      - run: pnpm happyview:test
+        env:
+          SCRIPT_INSTRUCTION_LIMIT: 1000000
+          SCRIPT_WALL_CLOCK_SECONDS: 10
+      # The set record script's tests again with three quarters of the instructions, so the longest set
+      # the lexicon allows keeps a quarter of the limit to spare.
+      - run: pnpm happyview:test dj/set.test
+        env:
+          SCRIPT_INSTRUCTION_LIMIT: 750000
+          SCRIPT_WALL_CLOCK_SECONDS: 10
+
   integration:
     name: Integration (real spaces PDS) + coverage
     if: inputs.integration
@@ -218,11 +259,12 @@ jobs:
       - run: pnpm exec playwright install chromium
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.14
+          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.24
           docker pull postgres:17.11-alpine
       # The TUI stories' play tests count toward coverage here, in this runner's Chromium, and their screenshots are
       # compared in the job above: starting the pinned browser in this one too made it heavier for every other test.
-      - run: pnpm test:coverage
+      # Each test's name as it finishes, so a run that stalls says where (LOC-688); the annotations as well.
+      - run: pnpm test:coverage --reporter=verbose --reporter=github-actions
         env:
           TUI_BROWSER: 'off'
       # What a failed browser test showed when it failed.
@@ -245,12 +287,18 @@ jobs:
           name: web-coverage
           path: apps/web/coverage/
 
-  # Every page the tests visit also goes through axe (tests/e2e/axe.ts).
+  # Every page the tests visit also goes through axe (tests/e2e/axe.ts). The desktop and the Pixel 7,
+  # a job each so neither waits on the other: phone layouts are what the weekly run most often found
+  # broken. Both run in Chromium.
   e2e:
-    name: End-to-end (Playwright, Chromium)
+    name: End-to-end (Playwright, ${{ matrix.project }})
     if: inputs.e2e
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, android]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -264,13 +312,15 @@ jobs:
       - run: pnpm exec playwright install chromium
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.14
+          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.24
           docker pull postgres:17.11-alpine
-      - run: pnpm test:e2e --project chromium
+      - run: pnpm test:e2e --project "$PROJECT"
+        env:
+          PROJECT: ${{ matrix.project }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.project }}
           path: apps/web/playwright-report/
 
   # Lighthouse on the production build, with the e2e tests' network and seeded projects behind it,
@@ -301,7 +351,7 @@ jobs:
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.14
+          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.24
           docker pull postgres:17.11-alpine
       - run: pnpm test:lighthouse
         env:
@@ -362,7 +412,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.14
+          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.24
           docker pull postgres:17.11-alpine
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -376,6 +426,40 @@ jobs:
           # tenth of the repository's 10 GB of caches and pushed main's apt caches out.
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
       - run: pnpm test:docker
+
+  # The corpus the weekly run keeps (web-scheduled.yml), run once through each Jazzer.js target when a pull request
+  # changes what one bundles. An input that now crashes fails the job and uploads it; the summary has each target's
+  # coverage against the weekly run's, and a drop warns.
+  fuzz:
+    name: Fuzz corpus replay
+    if: inputs.fuzz
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      # The corpus the weekly run keeps.
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/fuzz-artifact
+        with:
+          name: web-fuzz-corpus
+          path: apps/web/fuzz
+      - run: pnpm fuzz --coverage --markdown "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-fuzz-artifacts
+          path: apps/web/fuzz/artifacts
+          if-no-files-found: ignore
 
   # Coverage and size on the pull request, in one comment each push updates: the integration job's
   # coverage against main's latest (davelosert/vitest-coverage-report-action, with each changed

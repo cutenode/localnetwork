@@ -1,6 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-
-const APP_PORT = 5199;
+import { APP_PORT, PDS_PORT, PLC_PORT } from './tests/ports.ts';
 
 /**
  * End-to-end tests run against an isolated local atproto network (PLC + a
@@ -11,7 +10,9 @@ export default defineConfig({
 	testMatch: '**/*.e2e.ts',
 	fullyParallel: false,
 	workers: 1,
+	// One retry on CI, for the failed attempt's trace. A test that passes on it still fails the run: it's flaky.
 	retries: process.env.CI ? 1 : 0,
+	failOnFlakyTests: true,
 	reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
 	timeout: 60_000,
 	use: {
@@ -22,7 +23,8 @@ export default defineConfig({
 		locale: 'en-US',
 		timezoneId: 'UTC'
 	},
-	// Pull requests run Chromium alone (`--project chromium`); the rest run weekly (web-scheduled.yml).
+	// Pull requests run Chromium and the Pixel 7 (`--project chromium`, `--project android`), a job each; the rest run
+	// weekly, a job a project (web-scheduled.yml).
 	projects: [
 		{ name: 'chromium', use: { ...devices['Desktop Chrome'] } },
 		{ name: 'firefox', use: { ...devices['Desktop Firefox'] } },
@@ -41,8 +43,8 @@ export default defineConfig({
 		stderr: 'pipe',
 		env: {
 			PORT: String(APP_PORT),
-			DEV_PLC_PORT: '2682',
-			DEV_PDS_PORT: '2683',
+			DEV_PLC_PORT: String(PLC_PORT),
+			DEV_PDS_PORT: String(PDS_PORT),
 			DEV_DB_PATH: 'data/e2e.db',
 			DEV_ENV_FILE: '',
 			GEOCODER: 'none',

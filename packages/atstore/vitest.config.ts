@@ -4,10 +4,23 @@ export default defineConfig({
 	test: {
 		// The render tests start Chromium.
 		testTimeout: 30_000,
+		// Test files in a new order each run, so a file that leans on what an earlier one left behind fails on the
+		// pull request that adds it. Vitest orders files with this config's sequencer only, so a project can't set
+		// it. The run prints its seed, and `--sequence.seed <seed>` replays that order.
+		sequence: { shuffle: { files: true } },
 		// `pnpm test` runs `unit` and `pnpm test:sticks` runs `sticks`. The sticks' tests make disk images
 		// with hdiutil and diskutil, which can stop answering for hours, so the pre-push hook leaves them out.
 		projects: [
-			{ extends: true, test: { name: 'unit', include: ['test/**/*.test.ts'], exclude: ['test/sticks.test.ts'] } },
+			// `unit` also shuffles the tests inside each file, under the same seed.
+			{
+				extends: true,
+				test: {
+					name: 'unit',
+					include: ['test/**/*.test.ts'],
+					exclude: ['test/sticks.test.ts'],
+					sequence: { shuffle: true }
+				}
+			},
 			{ extends: true, test: { name: 'sticks', include: ['test/sticks.test.ts'] } }
 		],
 		coverage: {

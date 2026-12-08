@@ -6,6 +6,11 @@
 		"high": "#ece9df",
 		"scales": { "low": 1, "mid": 0.66, "high": 0.32 }
 	},
+	"bandsLight": {
+		"low": "#2463c9",
+		"mid": "#b0401a",
+		"high": "#3d3a33"
+	},
 	"phrases": {
 		"intro": "#4670e8",
 		"up": "#e8a83c",
@@ -45,6 +50,9 @@
 		"aqua": "#28c8dc",
 		"blue": "#3060f0",
 		"purple": "#9648e6"
+	},
+	"trackColorsLight": {
+		"aqua": "#0b7a88"
 	},
 	"status": {
 		"dark": { "good": "#78de8c", "warning": "#ffc456", "critical": "#ff6464" },

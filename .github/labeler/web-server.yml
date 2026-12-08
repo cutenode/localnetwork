@@ -49,6 +49,7 @@
           - "apps/web/src/routes/media/**"
           - "apps/web/src/routes/healthz/**"
           - "apps/web/lua/**"
+          - "apps/web/happyview/**"
           - "apps/web/scripts/**"
           - "apps/web/Dockerfile"
           - "apps/web/.env.example"
