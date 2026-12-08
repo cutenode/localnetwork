@@ -91,7 +91,9 @@ export async function start(
 			});
 		}
 
-		child.once('exit', (code, signal) => {
+		// close, not exit: exit can come before the last of the output has been read, and close waits
+		// until both streams have ended, so the error always holds everything the command wrote.
+		child.once('close', (code, signal) => {
 			clearTimeout(timer);
 			reject(new Error(`${command} exited with ${code ?? signal} before it was ready:\n${tail.join('\n')}`));
 		});

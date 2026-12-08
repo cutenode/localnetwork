@@ -368,19 +368,6 @@
       }
     },
     {
-      "name": "drive.restore.preview",
-      "kind": "read",
-      "long_running": false,
-      "destructive": false,
-      "deprecated": "drive.restore.plan",
-      "params": {
-        "$ref": "#/$defs/RestoreBackup"
-      },
-      "result": {
-        "$ref": "#/$defs/RestorePreview"
-      }
-    },
-    {
       "name": "drive.restore.plan",
       "kind": "plan",
       "pair": "drive.restore.apply",
@@ -16241,37 +16228,94 @@
         "audio"
       ]
     },
-    "RestorePreview": {
+    "UndoPlan": {
       "type": "object",
       "properties": {
+        "drive": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        },
         "backup": {
           "$ref": "#/$defs/BackupInfo"
         },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FileChange"
+          },
+          "description": "The files that change."
+        },
         "diff": {
           "$ref": "#/$defs/PlaylistDiff",
-          "description": "From the drive as it is to the drive restored."
+          "description": "How the playlists and tracks change, from the drive as it is to the drive put back."
+        },
+        "history_lists": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "History lists on the drive that the backup doesn't have: putting it back drops them."
+        },
+        "journal": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JournalEntry"
+          },
+          "description": "Recorded edits taken off the journal: `edits replay` won't make them again."
         },
         "unbacked_audio": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Tracks that come back without the audio their change left out of its backup."
+          "description": "Tracks that come back without the audio their change left out of its backup, which\nrekordbox's next export puts back."
         },
         "missing_audio": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Tracks in the backup whose audio is neither on the drive nor in the backup: restoring\nrefuses them unless forced."
+          "description": "Tracks the backup lists whose audio is neither on the drive nor in the backup: putting it\nback is refused unless forced."
         }
       },
       "required": [
+        "drive",
+        "root",
         "backup",
+        "files",
         "diff",
+        "history_lists",
+        "journal",
         "unbacked_audio",
         "missing_audio"
-      ]
+      ],
+      "description": "What putting a backup back would change."
+    },
+    "FileChange": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The file, as a drive key."
+        },
+        "change": {
+          "type": "string",
+          "description": "`put back` (it's gone), `replaced` (it differs) or `removed` (a database the backup didn't\nhave)."
+        },
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "path",
+        "change",
+        "bytes"
+      ],
+      "description": "A file undoing changes."
     },
     "PlaylistDiff": {
       "type": "object",
@@ -16442,95 +16486,6 @@
         "fill_beat"
       ],
       "description": "A stretch of beats of one kind in a track's song structure."
-    },
-    "UndoPlan": {
-      "type": "object",
-      "properties": {
-        "drive": {
-          "type": "string"
-        },
-        "root": {
-          "type": "string"
-        },
-        "backup": {
-          "$ref": "#/$defs/BackupInfo"
-        },
-        "files": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/FileChange"
-          },
-          "description": "The files that change."
-        },
-        "diff": {
-          "$ref": "#/$defs/PlaylistDiff",
-          "description": "How the playlists and tracks change, from the drive as it is to the drive put back."
-        },
-        "history_lists": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "History lists on the drive that the backup doesn't have: putting it back drops them."
-        },
-        "journal": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/JournalEntry"
-          },
-          "description": "Recorded edits taken off the journal: `edits replay` won't make them again."
-        },
-        "unbacked_audio": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Tracks that come back without the audio their change left out of its backup, which\nrekordbox's next export puts back."
-        },
-        "missing_audio": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Tracks the backup lists whose audio is neither on the drive nor in the backup: putting it\nback is refused unless forced."
-        }
-      },
-      "required": [
-        "drive",
-        "root",
-        "backup",
-        "files",
-        "diff",
-        "history_lists",
-        "journal",
-        "unbacked_audio",
-        "missing_audio"
-      ],
-      "description": "What putting a backup back would change."
-    },
-    "FileChange": {
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string",
-          "description": "The file, as a drive key."
-        },
-        "change": {
-          "type": "string",
-          "description": "`put back` (it's gone), `replaced` (it differs) or `removed` (a database the backup didn't\nhave)."
-        },
-        "bytes": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        }
-      },
-      "required": [
-        "path",
-        "change",
-        "bytes"
-      ],
-      "description": "A file undoing changes."
     },
     "JournalEntry": {
       "type": "object",
