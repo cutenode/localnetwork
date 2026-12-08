@@ -150,7 +150,7 @@ The `read` and `control` methods, by what they're about.
 flowchart TD
     hub["Reads and control"]
     hub --> control["The sidecar<br/>initialize, version, rpc.describe, $/cancel, jobs.list, events.subscribe, events.unsubscribe, watch.start, watch.stop, shutdown"]
-    hub --> fleet["Drives<br/>status, fleet.status, drives.list, drives.mounted, drives.known, disks.list, drive.info, drive.library, drive.backups, drive.log, drive.groups, drive.recognise, drive.space, drive.speed, drive.verify"]
+    hub --> fleet["Drives<br/>status, fleet.status, drives.list, drives.mounted, drives.known, disks.list, drive.info, drive.library, drive.log, drive.groups, drive.recognise, drive.space, drive.speed, drive.verify"]
     hub --> tracks["Library<br/>tracks.get, tracks.query, tracks.analysis, track.analysis, track.fields, track.show, track.matches, playlists.tree, tags.list, cues.list, art.missing, art.get, art.path, compare, diff, check, doctor"]
     hub --> store["Store<br/>store.info, store.history, store.verify, store.copies, store.serve, library.list, snapshot.library, undo.list, edits.list, smart.list"]
     hub --> plays["Plays and sets<br/>plays.history, plays.archive, plays.stats, sessions.list, sets.list, sets.get, sets.played, sets.suggest, mix.reports.list, mix.reports.get, profile.build, profile.document, profile.prefs"]
@@ -174,7 +174,7 @@ flowchart TD
     hub["Plan and apply"]
     hub --> copies["Whole libraries<br/>sync, sync.many, sync.group, pull, push, pack, merge, convert, collection.export, provision, format"]
     hub --> edits["Editing<br/>edit, dedupe, relocate, upgrade, tags, cues, art.set, art.auto, art.embed, art.unembed, smart.write, edits.replay, edits.clear, history.delete, playlist.restore, sets.playlist"]
-    hub --> drive["A drive<br/>drive.adopt, drive.adopt_as, drive.reidentify, drive.rename, drive.contact, drive.eject, drive.restore, undo, doctor.orphans, tidy, firmware, firmware.remove, recordings.collect, player.set"]
+    hub --> drive["A drive<br/>drive.adopt, drive.adopt_as, drive.reidentify, drive.rename, drive.contact, drive.eject, undo, doctor.orphans, tidy, firmware, firmware.remove, recordings.collect, player.set"]
     hub --> store["The store and settings<br/>store.gc, store.prune, settings.write, settings.import, settings.import_file, settings.import_published, players.set, players.clear"]
     hub --> jobs["Jobs<br/>refresh, prep"]
     hub --> publish["Publishing<br/>settings.publish, profile.publish, sets.publish, playlist.publish, playlist.unpublish"]

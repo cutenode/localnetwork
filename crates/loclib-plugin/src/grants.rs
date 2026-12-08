@@ -89,7 +89,6 @@ pub const READS: &[Read] = {
         read!("track.fields", AnalysisRead, true, &[("tracks", AtMost(MAX_IDS)), ("plugin", Plain)]),
         read!("art.get", ArtworkRead, true, &[("track", Plain), ("tracks", AtMost(MAX_IMAGES))]),
         read!("drive.info", DriveInfo, false, &[("drive", Drive)]),
-        read!("drive.backups", DriveInfo, false, &[("drive", Drive)]),
         read!("drive.space", DriveInfo, false, &[("drive", Drive)]),
         read!("drives.list", DriveInfo, false, &[("all", Plain)]),
         read!("drives.mounted", DriveInfo, false, &[]),

@@ -56,11 +56,12 @@ choose the store. `locallibrary --help` lists the commands by what they're for, 
 Commands that read a library (`tracks`, `playlist ls`, `doctor`, `tags`, `art missing`, `edits
 list`) read each library plugged in once, from its lead clone, when given none, and each rekordbox
 drive of no library; those that read what each drive keeps for itself (`drive info`, `drive
-backups`, `drive space`, `settings show`, `plays lists`) read every mounted rekordbox drive. Each
-comes under its name, and one on its own reads as if it were named. `tracks --format tsv` or `csv`
-puts them in one listing with a `drive` column. One that can't be read is left out with a line on
-stderr, and the exit status is 5. `library export`, `library import`, `playlist export`, `plays export`, `drive verify`, `drive recordings`, `mix`, `mix export`, `sets export`
-and `doctor --fix-orphans` given no drive take the only mounted rekordbox drive, or, when the
+space`, `settings show`, `plays lists`) read every mounted rekordbox drive. Each comes under its
+name, and one on its own reads as if it were named. `tracks --format tsv` or `csv` puts them in one
+listing with a `drive` column. One that can't be read is left out with a line on stderr, and the
+exit status is 5. `library export`, `library import`, `playlist export`, `plays export`, `drive
+restore`, `drive verify`, `drive recordings`, `mix`, `mix export`, `sets export` and `doctor --fix-orphans`
+given no drive take the only mounted rekordbox drive, or, when the
 mounted drives that belong to a library all belong to one, its lead clone (`refresh` first looks for
 the drive rekordbox exported over recorded edits on). When that can't be told, the error lists the
 mounted drives (name, mount path, role, library) and the exit status is 2 (with `--json`, the
@@ -95,7 +96,9 @@ its drives.
 | `locallibrary pull [<library> \| <drive>] [-l LIB] [-m MSG] [--label L]` | Snapshot a drive into the store (with a library, or no drive, every mounted drive of one library), see [The store](store.md) |
 | `locallibrary check [<library> \| <drive>...] [--players MODEL,...] [--audio] [--verbose]` | Check the drives you're taking to a set, down to tracks a player won't load (`--audio`: and audio files cut short; tracks too loud or clipped, once `analyze` or `doctor --analyze` has measured them; what plugins' checks find); exit status 4 on problems, see [Before a set](sets.md#before-a-set) |
 | `locallibrary eject [<library> \| <drive>...]` | Unmount drives and power them off (experimental on Linux and Windows), see [Setting up and handing over](drives.md#setting-up-and-handing-over) |
-| `locallibrary undo [<library> \| <drive>] [--list]` | Take back the last change locallibrary made to a library or drive (run again, the one before), after a plan of the files, playlists (in both databases), history lists and recorded edits that change; refused if the drive changed since, unless `--force`; `--list` shows what can be undone on every mounted drive |
+| `locallibrary undo [<library> \| <drive>] [--dry-run]` | Take back the last change locallibrary made to a library or drive (run again, the one before), after a plan of the files, playlists (in both databases), history lists and recorded edits that change; refused if the drive changed since, unless `--force` |
+| `locallibrary undo --list [<drive>]` | Every change kept, newest first, each with its id: every mounted drive's, and art embedded in files on this computer |
+| `locallibrary undo <ID> [--drive DRIVE] [--dry-run]` | Go back to before that change: each file it or a later change touched is put back as it was, and the plan names the later changes. Refused when a backup made since is gone (pruned or unreadable), unless `--force`: what the backups left hold goes back, and what only the gone one held stays as it is. `--drive` says which drive, for one at a path locallibrary doesn't look at, or with a copy plugged in that holds the change too. Art embedded on this computer: its files put back, as `art unembed --from ID` does |
 | `locallibrary` / `locallibrary tui [<library>]` | Interactive player, see [Player](player.md) |
 
 **Drives**
@@ -113,7 +116,7 @@ its drives.
 | `locallibrary drive space [<drive>]` / `drive tidy <drive>` / `drive recordings [<drive>]` | What's using a drive and when it fills; remove OS clutter; copy off set recordings, see [Space](drives.md#space) |
 | `locallibrary drive speed <drive> [--measure]` | How fast a drive writes, which plans estimate their time from, see [Speed](drives.md#speed) |
 | `locallibrary drive firmware <drive> [file.UPD] [--remove]` | Stage a player or mixer firmware update, see [Setting up and handing over](drives.md#setting-up-and-handing-over) |
-| `locallibrary drive backups [<drive>]` / `drive restore <library> \| <drive>` | The backups taken before every change to a library made in place; put any of them back (`--backup ID`; `--dry-run` shows what would change; refuses a backup whose audio has since been removed, unless `--force`; a `clean`'s backup doesn't hold the demo samples, so those tracks come back without audio, and it says so). `--playlist P` brings back one playlist or folder from a snapshot or backup, see [Bringing back a playlist](editing.md#bringing-back-a-playlist) |
+| `locallibrary drive restore [<library> \| <drive>] --playlist P [--from ID] [--dry-run]` | Bring back one playlist or folder from a snapshot (its id prefix or label), or from the drive as it was before a change (its id in `undo --list`), see [Bringing back a playlist](editing.md#bringing-back-a-playlist) |
 | `locallibrary provision <target>` | Set up a new drive in one step, see [Setting up and handing over](drives.md#setting-up-and-handing-over) |
 | `locallibrary doctor [<library>] [--hash-audio] [--by-sound] [--audio] [--analyze] [--only SECTION,...]` | Health report: duplicates with a suggested keeper (`--by-sound`: also the same recording in another file or encoding), missing or cut-short files, orphaned files, tracks in no playlist, database drift, files over 4 GB, how players read the drive, what plugins' checks find (`--audio`: audio files cut short or that don't decode; `--analyze`: tempos and keys an analysis of the audio disagrees with, and tracks too loud, clipped or far from the library's level); `--fix-orphans` deletes orphans after a backup; `--fix-tempo` doubles or halves the beat grids of tempos that are half or double; `--fix-analysis` moves analysis to rekordbox's folder for its track's file |
 | `locallibrary analysis bench [<library> \| <drive>] [--keys PATH] [--tempos DIR] [--audio DIR]` | Score rekordbox's stored keys and tempos, and the analyzers `doctor --analyze` runs for key and bpm (see [Roles](plugins.md#roles)), against the GiantSteps datasets (`--keys`, `--tempos` or both), see [Checking the analysis](drives.md#checking-the-analysis) |

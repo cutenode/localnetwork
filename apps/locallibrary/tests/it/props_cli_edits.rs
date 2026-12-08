@@ -270,7 +270,7 @@ const EDITS: &[&[&str]] = &[
     &["undo", "@d"],
     &["undo", "@d", "--force"],
     &["drive", "restore", "@d", "--playlist", "@p"],
-    &["drive", "restore", "@d", "--playlist", "@p", "--backup", "@backup"],
+    &["drive", "restore", "@d", "--playlist", "@p", "--from", "@backup"],
     &["plays", "lists", "@d", "HISTORY 001", "--delete"],
     &["plays", "lists", "@d", "--delete", "--force"],
     &["cues", "set", "@d", "--track", "@t", "--hot", "B", "--at", "1.5", "--name", "Drop", "--colour", "red"],
@@ -308,14 +308,11 @@ fn fill(tc: &TestCase, fx: &Env, d: &Drive, words: &[&str]) -> Vec<String> {
             "@p" => pick(d.playlists),
             "@n" => pick(&names),
             "Folder/@n" => format!("Folder/{}", pick(&names)),
-            // The drive's newest backup, if it has one.
+            // The drive's newest change kept, if it has one.
             "@backup" => {
-                let backups = fx.json(&["drive", "backups", d.name]);
-                let newest = backups["backups"]
-                    .as_array()
-                    .and_then(|b| b.first())
-                    .or_else(|| backups.as_array().and_then(|b| b.first()));
-                newest.and_then(|b| b["id"].as_str()).unwrap_or("none").to_string()
+                let kept = fx.json(&["undo", "--list", d.name]);
+                let newest = kept["changes"].as_array().and_then(|c| c.first());
+                newest.and_then(|c| c["id"].as_str()).unwrap_or("none").to_string()
             }
             "@list" => path(&fx.home(&pick(&["list.txt", "list.m3u8", "nothing.txt"]))).to_string(),
             w => w.to_string(),

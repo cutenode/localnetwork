@@ -27,3 +27,5 @@
 
 - The top-level `import` and `xml` commands, and `export` as a writer of files, with no aliases.
 - `mix --export` and `profile document` (and its alias `doc`), with no aliases.
+- The sidecar's `drive.restore.plan` and `drive.restore.apply`: `undo.plan` and `undo.apply` do
+  the same.

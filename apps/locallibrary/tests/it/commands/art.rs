@@ -1,6 +1,8 @@
 //! `art`: tracks without artwork, artwork found beside the audio or set by hand and saved back
 //! out, and artwork embedded into files on this computer and taken back out.
 
+use serde_json::json;
+
 use crate::support::{Env, line, path};
 
 #[test]
@@ -36,7 +38,8 @@ fn art_commands_say_what_they_found() {
     let out = env.outside("saved.jpg");
     assert!(env.ok(&["art", "export", "A", "2", "-o", path(&out)]).contains("✓ wrote "));
     assert!(std::fs::read(&out).unwrap().starts_with(b"\xff\xd8\xff"), "a JPEG");
-    assert_eq!(env.ok(&["art", "unembed", "--list"]).trim(), "nothing to take back");
+    // Nothing embedded yet (here, not even a store to keep it in).
+    assert!(env.fails(1, &["art", "unembed", "--dry-run"]).contains("not found: no locallibrary store"));
 
     // Embedded into a file on this computer, then taken back out.
     let song = env.outside("song.wav");
@@ -48,12 +51,52 @@ fn art_commands_say_what_they_found() {
     );
     let done = env.ok(&["--yes", "art", "embed", path(&image), path(&song)]);
     assert!(done.contains("✓ embedded into 1 file(s)\n"), "{done}");
-    let backup = line(&done, "--backup").split_whitespace().nth(4).unwrap().trim_end_matches('`').to_string();
-    assert_ne!(std::fs::read(&song).unwrap(), silent_wav());
+    let backup = line(&done, "locallibrary undo").split_whitespace().nth(2).unwrap().trim_end_matches('`').to_string();
+    let embedded = std::fs::read(&song).unwrap();
+    assert_ne!(embedded, silent_wav());
     assert!(line(&env.ok(&["store"]), "  embeds ").ends_with(" KB kept for `art unembed`"), "a copy is kept");
-    assert!(line(&env.ok(&["art", "unembed", "--list"]), &backup).contains("  1 file(s)  "));
-    assert!(env.ok(&["--yes", "art", "unembed"]).ends_with("✓ put back 1 file(s)\n"));
+    // Listed with the drives' changes, by the id `undo` and `art unembed --from` take.
+    assert!(line(&env.ok(&["undo", "--list"]), &backup).contains("  art embedded  this computer: 1 file(s), "));
+    // A dry run of either plans putting it back, and writes nothing.
+    for dry in [&["undo", &backup, "--dry-run"][..], &["art", "unembed", "--from", &backup, "--dry-run"]] {
+        let v = env.json(dry);
+        assert_eq!((&v["outcome"], &v["plan"]["backup"]["id"]), (&json!("dry_run"), &json!(backup)), "{dry:?}: {v}");
+        assert_eq!(std::fs::read(&song).unwrap(), embedded, "{dry:?} wrote");
+    }
+    // Forcing means nothing for art: a file changed since is always left as it is.
+    let forced = env.fails(1, &["--yes", "undo", &backup, "--force"]);
+    assert!(forced.contains("--force is for a drive's change"), "{forced}");
+    assert_eq!(std::fs::read(&song).unwrap(), embedded, "refused");
+    assert!(env.ok(&["--yes", "undo", &backup]).ends_with("✓ put back 1 file(s)\n"));
     assert_eq!(std::fs::read(&song).unwrap(), silent_wav());
+}
+
+/// Art embedded into two files, one gone since: taking it back out puts back the other, says
+/// which it skipped and why (exit status 5, partly done), and keeps the copy; the copy's files
+/// are then all changed or gone, so there's nothing to do.
+#[test]
+fn taking_art_back_out_skips_the_files_gone_since() {
+    let env = Env::new();
+    let image = env.outside("art.png");
+    image::RgbImage::from_pixel(300, 300, image::Rgb([30, 30, 200])).save(&image).unwrap();
+    let (kept, gone) = (env.outside("kept.wav"), env.outside("gone.wav"));
+    for song in [&kept, &gone] {
+        std::fs::write(song, silent_wav()).unwrap();
+    }
+    let done = env.ok(&["--yes", "art", "embed", path(&image), path(&kept), path(&gone)]);
+    assert!(done.contains("✓ embedded into 2 file(s)\n"), "{done}");
+    std::fs::remove_file(&gone).unwrap();
+    let r = env.run(&["--yes", "art", "unembed"]);
+    assert_eq!(r.code, 5, "{}{}", r.out, r.err);
+    // Said in the plan, and again in what it did, as a file can go between the two.
+    let skipped = format!("! {}: gone\n", gone.display());
+    assert_eq!(r.out.matches(&skipped).count(), 2, "{}", r.out);
+    assert!(r.out.ends_with(&format!("{skipped}✓ put back 1 file(s)\n")), "{}", r.out);
+    assert_eq!(std::fs::read(&kept).unwrap(), silent_wav());
+
+    let v = env.json(&["--yes", "art", "unembed"]);
+    assert_eq!(v["outcome"], "nothing_to_do", "{v}");
+    assert_eq!(std::fs::read(&kept).unwrap(), silent_wav());
 }
 
 /// A tenth of a second of silence, as a WAV file.

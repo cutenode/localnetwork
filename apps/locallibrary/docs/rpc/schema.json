@@ -353,77 +353,6 @@
       }
     },
     {
-      "name": "drive.backups",
-      "kind": "read",
-      "long_running": false,
-      "destructive": false,
-      "params": {
-        "$ref": "#/$defs/DriveRef"
-      },
-      "result": {
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/BackupInfo"
-        }
-      }
-    },
-    {
-      "name": "drive.restore.plan",
-      "kind": "plan",
-      "pair": "drive.restore.apply",
-      "operation": "undo",
-      "long_running": false,
-      "destructive": true,
-      "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/RestoreBackup"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
-      },
-      "result": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/UndoPlan"
-          },
-          {
-            "$ref": "#/$defs/PlanFields"
-          }
-        ]
-      }
-    },
-    {
-      "name": "drive.restore.apply",
-      "kind": "apply",
-      "pair": "drive.restore.plan",
-      "operation": "undo",
-      "long_running": false,
-      "destructive": true,
-      "params": {
-        "anyOf": [
-          {
-            "$ref": "#/$defs/ApplyPlan"
-          },
-          {
-            "allOf": [
-              {
-                "$ref": "#/$defs/RestoreBackup"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
-          }
-        ]
-      },
-      "result": {
-        "$ref": "#/$defs/BackupInfo"
-      }
-    },
-    {
       "name": "undo.list",
       "kind": "read",
       "long_running": false,
@@ -6433,29 +6362,6 @@
         "track"
       ]
     },
-    "RestoreBackup": {
-      "type": "object",
-      "properties": {
-        "drive": {
-          "type": "string"
-        },
-        "backup": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "default": null
-        },
-        "force": {
-          "type": "boolean",
-          "description": "Restore even if the backup references files that are gone.",
-          "default": false
-        }
-      },
-      "required": [
-        "drive"
-      ]
-    },
     "UndoListRequest": {
       "type": "object",
       "properties": {
@@ -6464,7 +6370,7 @@
             "string",
             "null"
           ],
-          "description": "Only this drive [default: every mounted drive].",
+          "description": "Only this drive's changes [default: every mounted drive's, and art embedded on this\ncomputer].",
           "default": null
         }
       }
@@ -6477,7 +6383,7 @@
             "string",
             "null"
           ],
-          "description": "The drive [default: the only mounted drive with backups].",
+          "description": "The drive [default: the mounted drive holding `backup`, else the only mounted drive with\nbackups].",
           "default": null
         },
         "backup": {
@@ -6485,12 +6391,12 @@
             "string",
             "null"
           ],
-          "description": "A backup other than the one `undo` takes (see [`super::list_backups`]).",
+          "description": "Go back to before this change, by its id in [`undo_list`], taking back every later one on\nits drive too [default: the last change].",
           "default": null
         },
         "force": {
           "type": "boolean",
-          "description": "Put it back even if the drive changed since its change, or its database lists audio\nthat's no longer on the drive (the library was replaced since).",
+          "description": "Put it back even if the drive changed since its change, a backup made since is gone, or its\ndatabase lists audio that's no longer on the drive (the library was replaced since).",
           "default": false
         }
       }
@@ -9334,20 +9240,12 @@
           "type": "string",
           "description": "The playlist or folder: its path (`Folder/Name`), or its name when that's unique, as the\nsnapshot or backup has it."
         },
-        "snapshot": {
+        "from": {
           "type": [
             "string",
             "null"
           ],
-          "description": "The snapshot to take it from: an id prefix or a label [default: the newest snapshot of the\ndrive's library that has it].",
-          "default": null
-        },
-        "backup": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "Take it from one of the drive's backups instead (see [`super::list_backups`]).",
+          "description": "Where to take it from: a change's id (as [`super::undo_list`] gives it: the drive as it was\nbefore that change), or a snapshot's id prefix or label [default: the newest snapshot of the\ndrive's library that has it].",
           "default": null
         }
       },
@@ -14911,7 +14809,7 @@
         },
         "operation": {
           "type": "string",
-          "description": "The RPC method's name without `.plan`, except `undo` for `drive.restore.plan`, `eject` for\n`drive.eject.plan` and `set` for `prep.plan`; for a plugin's operation, its name."
+          "description": "The RPC method's name without `.plan`, except `eject` for `drive.eject.plan` and `set` for\n`prep.plan`; for a plugin's operation, its name."
         },
         "summary": {
           "type": "array",
@@ -16530,6 +16428,316 @@
         "tempo_gap"
       ]
     },
+    "UndoList": {
+      "type": "object",
+      "properties": {
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeptChange"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Embeds left out, as they (or the store) can't be read."
+        }
+      },
+      "required": [
+        "changes"
+      ],
+      "description": "What can be undone: every change kept, newest first, each by the id `undo` takes."
+    },
+    "KeptChange": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "drive"
+            },
+            "drive": {
+              "type": "string"
+            },
+            "root": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "created": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "Its place among the drive's backups, counting up (0: made by a version that didn't number\nthem).",
+              "default": 0
+            },
+            "audio": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many of `files` are audio (removed tracks' files, which may be their only copy).",
+              "default": 0
+            },
+            "undoes": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "When an undo took it: the backup that undo put back. Putting this one back redoes what the\nundo took back; `undo` passes it by."
+            },
+            "hashes": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/Hash"
+              },
+              "description": "Each of `files` as it was backed up, by content."
+            },
+            "after": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Hash"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "description": "What its change left in each file putting it back replaces or removes, by content (`null`:\nabsent). Missing when the change didn't finish, or an earlier version made the backup."
+            },
+            "added": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Files its change was to write in place that weren't there when it was taken (an image's\nmedium copy rekordbox didn't leave, audio going back to before its removal puts back):\nputting it back removes them."
+            },
+            "wrote": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/Hash"
+              },
+              "description": "Other files its change wrote that weren't there, under names older backups hold (an image\nwhere a removed track's was), by content. Putting it back leaves them; they say that what's\nthere is locallibrary's own."
+            },
+            "unbacked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Files its change deleted that it doesn't hold, as rekordbox's next export puts them back\n(see [`crate::edit::Edit::DeleteUnbacked`]): putting it back leaves their tracks without\nthem until then."
+            },
+            "journal": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Recorded edits putting it back takes off the journal."
+            },
+            "next": {
+              "type": "boolean",
+              "description": "It's the one `undo` takes back."
+            }
+          },
+          "required": [
+            "kind",
+            "drive",
+            "root",
+            "id",
+            "created",
+            "reason",
+            "files",
+            "seq",
+            "audio",
+            "journal",
+            "next"
+          ],
+          "description": "A change to a drive, with its backup kept on the drive."
+        },
+        {
+          "$ref": "#/$defs/EmbedBackup",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "art"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "Art embedded in audio files on this computer, with the files as they were kept in the\nstore."
+        }
+      ],
+      "description": "A change kept so `undo` can take it back."
+    },
+    "EmbeddedFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The audio file."
+        },
+        "saved": {
+          "type": "string",
+          "description": "Its copy as it was, in the backup's folder."
+        },
+        "mtime_before": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Its modification time before (put back with it)."
+        },
+        "size": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "The file once the art went in: it's only put back while it's still that."
+        },
+        "mtime": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "hash": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hash"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What it held once the art went in, by content: its size and mtime, taken moments after it\nwas written, can't tell a rewrite in the same second or two (see [`fsutil::settled`]).\nMissing from embeds an earlier version made, which go by size and mtime alone."
+        }
+      },
+      "required": [
+        "path",
+        "saved",
+        "mtime_before",
+        "size",
+        "mtime"
+      ]
+    },
+    "EmbedBackup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "created": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "image": {
+          "type": "string",
+          "description": "The image that went in."
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EmbeddedFile"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "created",
+        "image",
+        "files"
+      ],
+      "description": "Copies of the audio files one embed rewrote, as they were, kept in the store\n(`embed-backups/<id>/`) so [`restore_embedded`] can put them back."
+    },
+    "UndoPlan": {
+      "type": "object",
+      "properties": {
+        "drive": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        },
+        "backup": {
+          "$ref": "#/$defs/BackupInfo"
+        },
+        "later": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BackupInfo"
+          },
+          "description": "Going back to before a change: the drive's changes since it, newest first, taken back too."
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FileChange"
+          },
+          "description": "The files that change."
+        },
+        "diff": {
+          "$ref": "#/$defs/PlaylistDiff",
+          "description": "How the playlists and tracks change, from the drive as it is to the drive put back."
+        },
+        "history_lists": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "History lists on the drive that the backup doesn't have: putting it back drops them."
+        },
+        "journal": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JournalEntry"
+          },
+          "description": "Recorded edits taken off the journal: `edits replay` won't make them again."
+        },
+        "unbacked_audio": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Tracks that come back without the audio their change left out of its backup, which\nrekordbox's next export puts back."
+        },
+        "missing_audio": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Tracks the backup lists whose audio is neither on the drive nor in the backup: putting it\nback is refused unless forced."
+        }
+      },
+      "required": [
+        "drive",
+        "root",
+        "backup",
+        "later",
+        "files",
+        "diff",
+        "history_lists",
+        "journal",
+        "unbacked_audio",
+        "missing_audio"
+      ],
+      "description": "What putting a backup back would change."
+    },
     "BackupInfo": {
       "type": "object",
       "properties": {
@@ -16599,7 +16807,14 @@
           "items": {
             "type": "string"
           },
-          "description": "Files its change was to write in place that weren't there when it was taken (an image's\nmedium copy rekordbox didn't leave): putting it back removes them."
+          "description": "Files its change was to write in place that weren't there when it was taken (an image's\nmedium copy rekordbox didn't leave, audio going back to before its removal puts back):\nputting it back removes them."
+        },
+        "wrote": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Hash"
+          },
+          "description": "Other files its change wrote that weren't there, under names older backups hold (an image\nwhere a removed track's was), by content. Putting it back leaves them; they say that what's\nthere is locallibrary's own."
         },
         "unbacked": {
           "type": "array",
@@ -16618,71 +16833,6 @@
         "audio"
       ]
     },
-    "UndoPlan": {
-      "type": "object",
-      "properties": {
-        "drive": {
-          "type": "string"
-        },
-        "root": {
-          "type": "string"
-        },
-        "backup": {
-          "$ref": "#/$defs/BackupInfo"
-        },
-        "files": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/FileChange"
-          },
-          "description": "The files that change."
-        },
-        "diff": {
-          "$ref": "#/$defs/PlaylistDiff",
-          "description": "How the playlists and tracks change, from the drive as it is to the drive put back."
-        },
-        "history_lists": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "History lists on the drive that the backup doesn't have: putting it back drops them."
-        },
-        "journal": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/JournalEntry"
-          },
-          "description": "Recorded edits taken off the journal: `edits replay` won't make them again."
-        },
-        "unbacked_audio": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Tracks that come back without the audio their change left out of its backup, which\nrekordbox's next export puts back."
-        },
-        "missing_audio": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Tracks the backup lists whose audio is neither on the drive nor in the backup: putting it\nback is refused unless forced."
-        }
-      },
-      "required": [
-        "drive",
-        "root",
-        "backup",
-        "files",
-        "diff",
-        "history_lists",
-        "journal",
-        "unbacked_audio",
-        "missing_audio"
-      ],
-      "description": "What putting a backup back would change."
-    },
     "FileChange": {
       "type": "object",
       "properties": {
@@ -16692,7 +16842,7 @@
         },
         "change": {
           "type": "string",
-          "description": "`put back` (it's gone), `replaced` (it differs) or `removed` (a database the backup didn't\nhave)."
+          "description": "`put back` (it's gone), `replaced` (it differs) or `removed` (it wasn't there before the\nchange)."
         },
         "bytes": {
           "type": "integer",
@@ -16937,227 +17087,6 @@
         "to"
       ],
       "description": "A playlist entry both sides have, in a different place."
-    },
-    "UndoList": {
-      "type": "object",
-      "properties": {
-        "drives": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/DriveBackups"
-          }
-        },
-        "embeds": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/EmbedBackup"
-          },
-          "description": "`art unembed` puts these files back."
-        }
-      },
-      "required": [
-        "drives",
-        "embeds"
-      ],
-      "description": "What can be undone: every mounted drive's backups, and art embedded in files on this computer."
-    },
-    "DriveBackups": {
-      "type": "object",
-      "properties": {
-        "drive": {
-          "type": "string"
-        },
-        "root": {
-          "type": "string"
-        },
-        "backups": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/UndoableBackup"
-          },
-          "description": "Newest first."
-        }
-      },
-      "required": [
-        "drive",
-        "root",
-        "backups"
-      ]
-    },
-    "UndoableBackup": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "created": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "reason": {
-          "type": "string"
-        },
-        "files": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "seq": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0,
-          "description": "Its place among the drive's backups, counting up (0: made by a version that didn't number\nthem).",
-          "default": 0
-        },
-        "audio": {
-          "type": "integer",
-          "format": "uint",
-          "minimum": 0,
-          "description": "How many of `files` are audio (removed tracks' files, which may be their only copy).",
-          "default": 0
-        },
-        "undoes": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "When an undo took it: the backup that undo put back. Putting this one back redoes what the\nundo took back; `undo` passes it by."
-        },
-        "hashes": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/Hash"
-          },
-          "description": "Each of `files` as it was backed up, by content."
-        },
-        "after": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "additionalProperties": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/Hash"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "description": "What its change left in each file putting it back replaces or removes, by content (`null`:\nabsent). Missing when the change didn't finish, or an earlier version made the backup."
-        },
-        "added": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Files its change was to write in place that weren't there when it was taken (an image's\nmedium copy rekordbox didn't leave): putting it back removes them."
-        },
-        "unbacked": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Files its change deleted that it doesn't hold, as rekordbox's next export puts them back\n(see [`crate::edit::Edit::DeleteUnbacked`]): putting it back leaves their tracks without\nthem until then."
-        },
-        "journal": {
-          "type": "integer",
-          "format": "uint",
-          "minimum": 0,
-          "description": "Recorded edits putting it back takes off the journal."
-        },
-        "next": {
-          "type": "boolean",
-          "description": "It's the one `undo` puts back."
-        }
-      },
-      "required": [
-        "id",
-        "created",
-        "reason",
-        "files",
-        "seq",
-        "audio",
-        "journal",
-        "next"
-      ]
-    },
-    "EmbedBackup": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "created": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "image": {
-          "type": "string",
-          "description": "The image that went in."
-        },
-        "files": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/EmbeddedFile"
-          }
-        }
-      },
-      "required": [
-        "id",
-        "created",
-        "image",
-        "files"
-      ],
-      "description": "Copies of the audio files one embed rewrote, as they were, kept in the store\n(`embed-backups/<id>/`) so [`restore_embedded`] can put them back."
-    },
-    "EmbeddedFile": {
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string",
-          "description": "The audio file."
-        },
-        "saved": {
-          "type": "string",
-          "description": "Its copy as it was, in the backup's folder."
-        },
-        "mtime_before": {
-          "type": "integer",
-          "format": "int64",
-          "description": "Its modification time before (put back with it)."
-        },
-        "size": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0,
-          "description": "The file once the art went in: it's only put back while it's still that."
-        },
-        "mtime": {
-          "type": "integer",
-          "format": "int64"
-        },
-        "hash": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Hash"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "What it held once the art went in, by content: its size and mtime, taken moments after it\nwas written, can't tell a rewrite in the same second or two (see [`fsutil::settled`]).\nMissing from embeds an earlier version made, which go by size and mtime alone."
-        }
-      },
-      "required": [
-        "path",
-        "saved",
-        "mtime_before",
-        "size",
-        "mtime"
-      ]
     },
     "Comparison": {
       "type": "object",
@@ -37005,6 +36934,11 @@
           "type": "string",
           "const": "changed_since",
           "description": "The drive changed since the change a backup takes back (`fields.changed`), or the backup\ndoesn't record what its change left, so that can't be told (`fields.changed` empty):\nputting it back would take that back too. Force it."
+        },
+        {
+          "type": "string",
+          "const": "backups_gone",
+          "description": "Backups made since the one to go back to are gone, so what their changes touched can't be\nput back as it was: force it to put back what's kept."
         },
         {
           "type": "string",

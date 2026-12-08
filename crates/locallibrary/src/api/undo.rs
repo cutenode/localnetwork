@@ -20,7 +20,6 @@ use crate::error::{Action, Reason};
 use crate::hash::{self, Hash};
 use crate::local_time;
 use crate::op::{Operation, Planned, Probe, Touched, bytes};
-use crate::paths;
 use crate::progress::{Ctx, Phase};
 use crate::store::Store;
 use crate::{Error, Result};
@@ -28,14 +27,16 @@ use loclib_model::diff::PlaylistDiff;
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct UndoRequest {
-    /// The drive [default: the only mounted drive with backups].
+    /// The drive [default: the mounted drive holding `backup`, else the only mounted drive with
+    /// backups].
     #[serde(default)]
     pub drive: Option<String>,
-    /// A backup other than the one `undo` takes (see [`super::list_backups`]).
+    /// Go back to before this change, by its id in [`undo_list`], taking back every later one on
+    /// its drive too [default: the last change].
     #[serde(default)]
     pub backup: Option<String>,
-    /// Put it back even if the drive changed since its change, or its database lists audio
-    /// that's no longer on the drive (the library was replaced since).
+    /// Put it back even if the drive changed since its change, a backup made since is gone, or its
+    /// database lists audio that's no longer on the drive (the library was replaced since).
     #[serde(default)]
     pub force: bool,
 }
@@ -45,8 +46,8 @@ pub struct UndoRequest {
 pub struct FileChange {
     /// The file, as a drive key.
     pub path: String,
-    /// `put back` (it's gone), `replaced` (it differs) or `removed` (a database the backup didn't
-    /// have).
+    /// `put back` (it's gone), `replaced` (it differs) or `removed` (it wasn't there before the
+    /// change).
     pub change: &'static str,
     pub bytes: u64,
 }
@@ -57,6 +58,8 @@ pub struct UndoPlan {
     pub drive: String,
     pub root: PathBuf,
     pub backup: BackupInfo,
+    /// Going back to before a change: the drive's changes since it, newest first, taken back too.
+    pub later: Vec<BackupInfo>,
     /// The files that change.
     pub files: Vec<FileChange>,
     /// How the playlists and tracks change, from the drive as it is to the drive put back.
@@ -71,19 +74,38 @@ pub struct UndoPlan {
     /// Tracks the backup lists whose audio is neither on the drive nor in the backup: putting it
     /// back is refused unless forced.
     pub missing_audio: Vec<String>,
+    /// Backups made since that are gone, and what that leaves as it is (forced). Also a warning.
+    #[serde(skip)]
+    pub gone: Option<String>,
+    /// Going back to before `backup`'s change, not only undoing the last one.
+    #[serde(skip)]
+    whole: bool,
 }
 
-/// The drive an undo is about: the one named, or the only mounted drive with backups.
-fn undo_drive(spec: Option<&str>) -> Result<Device> {
+/// The drive an undo is about: the one named, else the mounted drive holding the change `id`,
+/// else the only mounted drive with backups.
+fn undo_drive(spec: Option<&str>, id: Option<&str>) -> Result<Device> {
     if let Some(spec) = spec {
         return resolve_drive(spec);
     }
+    let holds = |b: &[BackupInfo]| id.map_or(!b.is_empty(), |id| b.iter().any(|b| b.id == id));
     let mut with: Vec<Device> =
-        known_drives(false).into_iter().filter(|d| backup::list(d).is_ok_and(|b| !b.is_empty())).collect();
-    match with.len() {
-        0 => Err(Error::NotFound("a mounted drive with something to undo".into())),
-        1 => Ok(with.remove(0)),
-        n => Err(Error::invalid(format!(
+        known_drives(false).into_iter().filter(|d| backup::list(d).is_ok_and(|b| holds(&b))).collect();
+    match (with.len(), id) {
+        (0, Some(id)) => Err(Error::NotFound(format!("change {id} on a mounted drive (`undo --list` lists them)"))),
+        (0, None) => Err(Error::NotFound("a mounted drive with something to undo".into())),
+        (1, _) => Ok(with.remove(0)),
+        // Copies of one drive, likely with one name: each by where it is.
+        (n, Some(id)) => {
+            let roots: Vec<String> = with.iter().map(|d| d.root().display().to_string()).collect();
+            let err = Error::invalid(format!("{n} drives hold change {id} ({}): say which", roots.join(", ")))
+                .because(Reason::ChooseDrive)
+                .with("drives", &roots);
+            Err(roots.iter().fold(err, |e, root| {
+                e.action(Action::retry(serde_json::json!({ "drive": root }), format!("The one at {root}")))
+            }))
+        }
+        (n, None) => Err(Error::invalid(format!(
             "{n} drives have something to undo ({}): say which",
             with.iter().map(Device::name).collect::<Vec<_>>().join(", ")
         ))
@@ -106,13 +128,16 @@ fn same_file(from: &std::path::Path, recorded: Option<Hash>, now: &std::path::Pa
     backed_up.is_some() && hash(now) == backed_up
 }
 
-/// What undoing would change: putting back the backup [`backup::choose`] picks (or `backup`).
+/// What undoing would change: putting back the backup [`backup::choose`] picks, or going back to
+/// before `backup`'s change.
 pub fn undo_plan(req: &UndoRequest) -> Result<Planned<UndoPlan, bool>> {
-    let d = undo_drive(req.drive.as_deref())?;
-    let info = backup::choose(&d, req.backup.as_deref(), req.force)?;
+    let d = undo_drive(req.drive.as_deref(), req.backup.as_deref())?;
+    let whole = req.backup.is_some();
+    let back = backup::back(&d, req.backup.as_deref(), whole, req.force)?;
+    let missing_audio = backup::missing_audio(&d, &back)?;
+    let unbacked_audio = backup::unbacked_audio(&d, &back)?;
+    let backup::Back { info, later, files: kept, removed, gone } = back;
     let dir = backup::dir(&d, &info.id);
-    let missing_audio = backup::missing_audio(&d, &info)?;
-    let unbacked_audio = backup::unbacked_audio(&d, &info)?;
     if !missing_audio.is_empty() && !req.force {
         return Err(Error::conflict(
             Reason::MissingAudio,
@@ -128,17 +153,20 @@ pub fn undo_plan(req: &UndoRequest) -> Result<Planned<UndoPlan, bool>> {
         .action(Action::retry(serde_json::json!({ "force": true }), "Put it back anyway")));
     }
     let mut files = Vec::new();
-    for key in &info.files {
-        let from = paths::to_fs(&dir, key);
+    let mut stamped: Vec<String> = kept.keys().cloned().collect();
+    if whole {
+        stamped.extend(removed.iter().cloned());
+    }
+    for (key, kept) in &kept {
         let now = d.checked_path(key)?;
-        let bytes = std::fs::metadata(&from).map(|m| m.len()).unwrap_or(0);
+        let bytes = std::fs::metadata(&kept.path).map(|m| m.len()).unwrap_or(0);
         if !now.is_file() {
             files.push(FileChange { path: key.clone(), change: "put back", bytes });
-        } else if !same_file(&from, info.hashes.get(key).copied(), &now) {
+        } else if !same_file(&kept.path, kept.hash, &now) {
             files.push(FileChange { path: key.clone(), change: "replaced", bytes });
         }
     }
-    for key in backup::removed(&d, &info) {
+    for key in removed {
         let bytes = std::fs::metadata(d.path(&key)).map(|m| m.len()).unwrap_or(0);
         files.push(FileChange { path: key, change: "removed", bytes });
     }
@@ -164,6 +192,10 @@ pub fn undo_plan(req: &UndoRequest) -> Result<Planned<UndoPlan, bool>> {
         local_time(info.created, "%Y-%m-%d %H:%M"),
         d.name()
     )];
+    if !later.is_empty() {
+        let each: Vec<String> = later.iter().map(|b| format!("{} ({})", b.reason, b.id)).collect();
+        summary.push(format!("also takes back {} later change(s): {}", later.len(), each.join(", ")));
+    }
     let put: u64 = files.iter().filter(|f| f.change != "removed").map(|f| f.bytes).sum();
     summary.push(format!("{} file(s) change ({})", files.len(), bytes(put)));
     if !journal.is_empty() {
@@ -172,7 +204,7 @@ pub fn undo_plan(req: &UndoRequest) -> Result<Planned<UndoPlan, bool>> {
     if !journal_back.is_empty() {
         summary.push(format!("{} recorded edit(s) go back on the journal", journal_back.len()));
     }
-    let mut warnings = Vec::new();
+    let mut warnings: Vec<String> = gone.iter().cloned().collect();
     if !history_lists.is_empty() {
         warnings.push(format!(
             "{} history list(s) players recorded since are dropped: {}",
@@ -194,25 +226,27 @@ pub fn undo_plan(req: &UndoRequest) -> Result<Planned<UndoPlan, bool>> {
             missing_audio[0]
         ));
     }
-    let keys = info.files.clone();
     let noop = files.is_empty() && journal.is_empty() && journal_back.is_empty();
     let plan = UndoPlan {
         drive: d.name(),
         root: d.root().into(),
         backup: info,
+        later,
         files,
         diff,
         history_lists,
         journal,
         unbacked_audio,
         missing_audio,
+        gone,
+        whole,
     };
     Planned::new("undo", plan, req.force)
         .summary(summary)
         .warnings(warnings)
         .destructive(true)
         .noop(noop)
-        .touches(Touched::drive(&d, true, vec![Probe::Databases, Probe::Identity, Probe::Stamp(keys)]))
+        .touches(Touched::drive(&d, true, vec![Probe::Databases, Probe::Identity, Probe::Stamp(stamped)]))
         .reaching_clones(&Ctx::silent())?
         .guard(None)
 }
@@ -223,7 +257,8 @@ impl Operation for UndoPlan {
     type Report = BackupInfo;
 
     fn apply(planned: &Planned<Self, bool>, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<BackupInfo> {
-        backup::restore_with(&mut planned.drive(0)?, Some(&planned.plan.backup.id), *planned.request(), ctx)
+        let id = Some(planned.plan.backup.id.as_str());
+        backup::put_back(&mut planned.drive(0)?, id, planned.plan.whole, *planned.request(), ctx)
     }
 }
 
@@ -234,35 +269,48 @@ pub fn undo_apply(req: &UndoRequest, ctx: &Ctx<'_>) -> Result<BackupInfo> {
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct UndoListRequest {
-    /// Only this drive [default: every mounted drive].
+    /// Only this drive's changes [default: every mounted drive's, and art embedded on this
+    /// computer].
     #[serde(default)]
     pub drive: Option<String>,
 }
 
-/// What can be undone: every mounted drive's backups, and art embedded in files on this computer.
+/// What can be undone: every change kept, newest first, each by the id `undo` takes.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct UndoList {
-    pub drives: Vec<DriveBackups>,
-    /// `art unembed` puts these files back.
-    pub embeds: Vec<EmbedBackup>,
+    pub changes: Vec<KeptChange>,
+    /// Embeds left out, as they (or the store) can't be read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
+/// A change kept so `undo` can take it back.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
-pub struct DriveBackups {
-    pub drive: String,
-    pub root: PathBuf,
-    /// Newest first.
-    pub backups: Vec<UndoableBackup>,
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum KeptChange {
+    /// A change to a drive, with its backup kept on the drive.
+    Drive {
+        drive: String,
+        root: PathBuf,
+        #[serde(flatten)]
+        backup: Box<BackupInfo>,
+        /// Recorded edits putting it back takes off the journal.
+        journal: usize,
+        /// It's the one `undo` takes back.
+        next: bool,
+    },
+    /// Art embedded in audio files on this computer, with the files as they were kept in the
+    /// store.
+    Art(EmbedBackup),
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
-pub struct UndoableBackup {
-    #[serde(flatten)]
-    pub backup: BackupInfo,
-    /// Recorded edits putting it back takes off the journal.
-    pub journal: usize,
-    /// It's the one `undo` puts back.
-    pub next: bool,
+impl KeptChange {
+    pub fn id(&self) -> &str {
+        match self {
+            KeptChange::Drive { backup, .. } => &backup.id,
+            KeptChange::Art(e) => &e.id,
+        }
+    }
 }
 
 pub fn undo_list(store: Option<&Store>, req: &UndoListRequest) -> Result<UndoList> {
@@ -270,21 +318,32 @@ pub fn undo_list(store: Option<&Store>, req: &UndoListRequest) -> Result<UndoLis
         Some(spec) => vec![resolve_drive(spec)?],
         None => known_drives(false),
     };
-    let mut drives = Vec::new();
+    let mut changes = Vec::new();
     for d in devices {
-        let list = backup::list(&d)?;
-        if list.is_empty() && req.drive.is_none() {
-            continue;
-        }
         let next = backup::choose(&d, None, false).ok().map(|b| b.id);
-        let mut backups = Vec::new();
-        for b in list {
-            let journal = journal::taken_off(&d, &b).map(|j| j.len()).unwrap_or(0);
-            let next = next.as_deref() == Some(b.id.as_str());
-            backups.push(UndoableBackup { backup: b, journal, next });
+        // A drive's own order is its count of changes, as the computers it's been at have their
+        // own clocks: each goes no higher than the one after it.
+        let mut at = chrono::DateTime::<chrono::Utc>::MAX_UTC;
+        for backup in backup::list(&d)? {
+            at = at.min(backup.created);
+            let journal = journal::taken_off(&d, &backup).map(|j| j.len()).unwrap_or(0);
+            let next = next.as_deref() == Some(backup.id.as_str());
+            let drive = d.name();
+            let root = d.root().into();
+            changes.push((at, KeptChange::Drive { drive, root, backup: Box::new(backup), journal, next }));
         }
-        drives.push(DriveBackups { drive: d.name(), root: d.root().into(), backups });
     }
-    let embeds = store.map(artwork::embed_backups).transpose()?.unwrap_or_default();
-    Ok(UndoList { drives, embeds })
+    let (embeds, warnings) = match (req.drive.is_none(), store) {
+        (true, Some(store)) => artwork::readable_embeds(store),
+        _ => Default::default(),
+    };
+    changes.extend(embeds.into_iter().map(|e| (e.created, KeptChange::Art(e))));
+    // Stable, so a drive's own order holds within the same instant.
+    changes.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    Ok(UndoList { changes: changes.into_iter().map(|(_, c)| c).collect(), warnings })
+}
+
+/// Whether `id` is a change's on a mounted drive, as [`undo_list`] gives it.
+pub fn is_a_drives_change(id: &str) -> bool {
+    known_drives(false).iter().any(|d| backup::list(d).is_ok_and(|b| b.iter().any(|b| b.id == id)))
 }

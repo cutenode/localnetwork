@@ -261,7 +261,7 @@ fn initialize_describes_the_sidecar() {
     for m in ["initialize", "version", "jobs.list", "$/cancel", "shutdown", "sync.apply", "rpc.describe"] {
         assert!(has(&v["methods"], m), "{m}");
     }
-    assert!(has(&v["methods"], "drive.restore.plan") && !has(&v["methods"], "drive.restore.preview"));
+    assert!(has(&v["methods"], "undo.plan") && !has(&v["methods"], "drive.restore.preview"));
     assert!(has(&v["capabilities"], "describe"));
     assert!(!has(&v["methods"], "$/test.wait"));
     // `version` still answers as it did.
@@ -1098,6 +1098,8 @@ fn old_method_names_are_not_found() {
         "drive.reidentify",
         "drive.rename",
         "drive.restore",
+        "drive.restore.plan",
+        "drive.restore.apply",
         "drive.sets",
         "edits.clear",
         "firmware.remove",

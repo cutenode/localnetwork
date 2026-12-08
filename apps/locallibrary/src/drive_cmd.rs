@@ -1,5 +1,5 @@
 //! Drive management: the drives you own, their health and space, what players show, firmware,
-//! formatting, backups, and setting drives up and ejecting them.
+//! formatting, bringing a playlist back, and setting drives up and ejecting them.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -168,13 +168,11 @@ writes the values rekordbox has for the drive.")]
     Recordings(RecordingsArgs),
     /// Put a player or mixer firmware update file on a drive, checked against the model's rules
     Firmware(FirmwareArgs),
-    /// The backups locallibrary made on a drive before changing it
-    Backups(DriveArg),
-    /// Put back one of a drive's backups (`undo` puts back the latest), or bring back one playlist
-    /// or folder from a snapshot or a backup (--playlist)
-    #[command(after_long_help = "Examples:\n  locallibrary drive restore REKORDBOX --backup 20261004T165600.123Z\n  \
-locallibrary drive restore Home --playlist \"Sets/2026/Friday\"\n  \
-locallibrary drive restore Home --playlist \"Sets/2026\" --snapshot 3f9a2c --dry-run")]
+    /// Bring back one playlist or folder from a snapshot, or from before a change (`undo` takes a
+    /// whole change back)
+    #[command(after_long_help = "Examples:\n  locallibrary drive restore Home --playlist \"Sets/2026/Friday\"\n  \
+locallibrary drive restore Home --playlist \"Sets/2026\" --from 3f9a2c --dry-run    from a snapshot\n  \
+locallibrary drive restore --playlist Friday --from 20261004T165600.123Z         from before a change")]
     Restore(RestoreArgs),
 }
 
@@ -182,7 +180,7 @@ locallibrary drive restore Home --playlist \"Sets/2026\" --snapshot 3f9a2c --dry
 #[derive(Subcommand)]
 pub enum TopCommand {
     /// The drives you own: list, info, adopt, rename, roles, logbook, health, space, formatting,
-    /// backups
+    /// playlists brought back
     Drive(DriveArgs),
     /// Unmount drives and power them off so they can be pulled out safely
     #[command(after_long_help = "Examples:\n  locallibrary eject    # the mounted drives of your library\n  \
@@ -382,24 +380,17 @@ pub struct FirmwareArgs {
 /// `drive restore`.
 #[derive(Args)]
 pub struct RestoreArgs {
-    #[arg(help = DRIVE_HELP)]
-    drive: String,
-    /// Backup id [default: the most recent] (with --playlist: take the playlist from this backup)
-    #[arg(long)]
-    backup: Option<String>,
-    /// Restore even if the drive changed since, or the backup references audio that is no longer
-    /// on the drive
-    #[arg(long, conflicts_with = "playlist")]
-    force: bool,
-    /// Only this playlist or folder (path like Folder/Name), as an ordinary playlist edit;
+    #[arg(help = crate::ONE_DRIVE_HELP)]
+    drive: Option<String>,
+    /// The playlist or folder (path like Folder/Name), brought back as an ordinary playlist edit;
     /// tracks no longer on the drive are left out
     #[arg(long, value_name = "PLAYLIST")]
-    playlist: Option<String>,
-    /// With --playlist: the snapshot to take it from (id prefix or label) [default: the newest that has it]
-    #[arg(long, requires = "playlist", conflicts_with = "backup")]
-    snapshot: Option<String>,
-    /// Show what restoring would change (files, playlists and tracks, recorded edits) without
-    /// restoring
+    playlist: String,
+    /// Where to take it from: a change's id (`undo --list`: the drive as it was before it), or a
+    /// snapshot's id prefix or label [default: the newest snapshot that has it]
+    #[arg(long, value_name = "ID")]
+    from: Option<String>,
+    /// Show what restoring would change (playlists and tracks) without restoring
     #[arg(long)]
     dry_run: bool,
 }
@@ -502,7 +493,6 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
         DriveCommand::Tidy(a) => return tidy(a, out, ctx),
         DriveCommand::Recordings(a) => return recordings(a, store_path, out, ctx),
         DriveCommand::Firmware(a) => return firmware(a, out, ctx),
-        DriveCommand::Backups(a) => return backups(a.drive, out),
         DriveCommand::Restore(a) => return restore(a, store_path, out, ctx),
         DriveCommand::Rename { drive, name, label, dry_run } => {
             let plan = api::drive_rename_plan(&api::RenameDrive { drive, name, label })?;
@@ -838,25 +828,6 @@ fn confirm_erase(out: &Output, plan: &FormatPlan, erase: Option<&str>) -> Option
     out.confirm_typed(&prompt, name, erase)
 }
 
-fn backups(drive: Option<String>, out: Output) -> Result<ExitCode> {
-    let reads = each_drive::read_each_drive(drive, |drive| api::list_backups(&api::DriveRef { drive }))?;
-    let outcome = reads.emit_headed(out, |l| {
-        if l.is_empty() {
-            say!("no backups");
-        }
-        for b in l {
-            say!(
-                "{}  {}  {}  {}",
-                b.id,
-                local_time(b.created, "%Y-%m-%d %H:%M"),
-                b.reason,
-                output::dim(backup_files(b))
-            );
-        }
-    });
-    Ok(outcome.exit())
-}
-
 /// What a backup holds, in a few words: `12 file(s), 4 audio` (audio may be a track's only copy),
 /// and how many files its change deleted that it can't put back.
 pub fn backup_files(b: &locallibrary::backup::BackupInfo) -> String {
@@ -871,14 +842,10 @@ pub fn backup_files(b: &locallibrary::backup::BackupInfo) -> String {
 }
 
 fn restore(a: RestoreArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let RestoreArgs { drive, backup, force, playlist, snapshot, dry_run } = a;
-    match playlist {
-        Some(playlist) => {
-            let req = api::PlaylistRestoreRequest { drive, playlist, snapshot, backup };
-            crate::restore_cmd::playlist(req, store_path, dry_run, out, ctx)
-        }
-        None => crate::restore_cmd::undo(api::UndoRequest { drive: Some(drive), backup, force }, dry_run, out, ctx),
-    }
+    let RestoreArgs { drive, playlist, from, dry_run } = a;
+    let drive = crate::jobs_cmd::drive_or_default(drive, store_path, "restore a playlist on")?;
+    let req = api::PlaylistRestoreRequest { drive, playlist, from };
+    crate::restore_cmd::playlist(req, store_path, dry_run, out, ctx)
 }
 
 fn eject(a: EjectArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {

@@ -265,17 +265,25 @@ locallibrary pull /Volumes/NEW --library Home    # into an existing library")]
     /// First run: start your library from your drives, import My Settings, remember your players
     #[command(after_help = jobs_cmd::SETUP_HELP)]
     Setup(jobs_cmd::SetupArgs),
-    /// Take back the last change locallibrary made to a library or drive (again: the one before it)
+    /// Take back the last change locallibrary made to a library or drive (again: the one before
+    /// it), or go back to before any change it kept
     #[command(after_help = UNDO_HELP, after_long_help = UNDO_LONG_HELP)]
     Undo {
-        /// A library's name, or a drive's mount path, name or id prefix [default: the only mounted
-        /// drive with something to undo]
+        /// A change's id from --list (back to before it, taking back the changes since), or a
+        /// library's name or a drive's mount path, name or id prefix (its last change) [default:
+        /// the only mounted drive with something to undo]
+        #[arg(value_name = "ID|DRIVE")]
         drive: Option<String>,
-        /// What can be undone, on every mounted drive (or this one), newest first
+        /// With an ID: the drive it's on, when it isn't found by itself or another holds it too (a
+        /// copy of the drive)
+        #[arg(long = "drive", value_name = "DRIVE", requires = "drive", conflicts_with = "list", add = completion::DriveOnly)]
+        on: Option<String>,
+        /// Every change kept, newest first, each with its id: the mounted drives' (or this one's),
+        /// and art embedded on this computer
         #[arg(long)]
         list: bool,
-        /// Put it back even if the drive changed since, or the backup references audio that is no
-        /// longer on the drive
+        /// Put it back even if the drive changed since, a backup made since is gone, or the backup
+        /// references audio that is no longer on the drive
         #[arg(long)]
         force: bool,
         /// Show what would be put back without changing anything
@@ -542,20 +550,22 @@ merge, clean, convert, artwork, settings, the player name, the contact file, orp
 backed up: repairs (`drive verify --repair`, `drive fsck --repair`), `drive tidy`'s deletions, firmware files \
 and collected recordings. The plan shows the files and databases that change, how the playlists and tracks change, and \
 the recorded edits that come off the journal (so `edits replay` doesn't make them again). A drive that changed \
-since (a rekordbox export, a sync, history players recorded) is refused unless --force. Older backups: \
-`locallibrary drive restore --backup ID`. Art embedded in files on this computer: `locallibrary art unembed`.";
+since (a rekordbox export, a sync, history players recorded) is refused unless --force. `undo --list` lists \
+every change kept, art embedded in files on this computer included; `undo ID` goes back to before one.";
 
 const UNDO_LONG_HELP: &str = "Backed up first, so they can be undone: playlist, track, My Tag and cue edits, \
 merge, clean, convert, artwork, settings, the player name, the contact file, orphan removal and pack. Not \
 backed up: repairs (`drive verify --repair`, `drive fsck --repair`), `drive tidy`'s deletions, firmware files \
 and collected recordings. The plan shows the files and databases that change, how the playlists and tracks change, and \
 the recorded edits that come off the journal (so `edits replay` doesn't make them again). A drive that changed \
-since (a rekordbox export, a sync, history players recorded) is refused unless --force. Older backups: \
-`locallibrary drive restore --backup ID`. Art embedded in files on this computer: `locallibrary art unembed`.
+since (a rekordbox export, a sync, history players recorded) is refused unless --force. `undo --list` lists \
+every change kept, art embedded in files on this computer included; `undo ID` goes back to before one.
 
 Examples:
-  locallibrary undo Home --dry-run    what taking back the last change would change
-  locallibrary undo --list            what can be undone on every mounted drive";
+  locallibrary undo Home --dry-run                       what taking back the last change would change
+  locallibrary undo --list                               every change kept, newest first, with its id
+  locallibrary undo 20261004T165600.123Z --dry-run       back to before that change, and what else goes
+  locallibrary undo 20261004T165600.123Z --drive /mnt/usb    the same, on that drive";
 
 /// The filter syntax, shown after the help of every command that takes `--filter`; `playlist`,
 /// `track` and `smart` show it after the group's help. A macro, so `concat!` can add to it.
@@ -923,8 +933,8 @@ enum ArtCommand {
         dry_run: bool,
     },
     /// Embed artwork into audio files in your computer's collection (then "Reload Tag" in rekordbox)
-    #[command(after_help = "A copy of each file as it was is kept in the store first: `art unembed` puts \
-them back (the last 5 embeds are kept).")]
+    #[command(after_help = "A copy of each file as it was is kept in the store first: `art unembed` (or `undo \
+ID`) puts them back (the last 5 embeds are kept).")]
     Embed {
         /// The image to embed
         image: PathBuf,
@@ -935,14 +945,11 @@ them back (the last 5 embeds are kept).")]
         #[arg(long)]
         dry_run: bool,
     },
-    /// Put back the files `art embed` changed, as they were (the latest embed, or --backup)
+    /// Put back the files `art embed` changed, as they were (the latest embed, or --from)
     Unembed {
-        /// Which embed (see --list)
-        #[arg(long)]
-        backup: Option<String>,
-        /// The embeds that can be taken back
-        #[arg(long, conflicts_with = "backup")]
-        list: bool,
+        /// Which embed, by its id (`undo --list` lists them)
+        #[arg(long, value_name = "ID")]
+        from: Option<String>,
         /// Show what would be put back without changing anything
         #[arg(long)]
         dry_run: bool,
@@ -1586,12 +1593,13 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
         Command::Art(a) => return art(a, &cli.store, out, &ctx),
         Command::Cues(args) => return cues_cmd::run(args, out, &ctx),
         Command::Undo { drive, list: true, .. } => {
-            let store = diff_cmd::existing_store(&cli.store)?;
+            // One drive's list holds no art, so it needs no store.
+            let store = drive.is_none().then(|| restore_cmd::readable_store(&cli.store)).flatten();
             let list = api::undo_list(store.as_ref(), &api::UndoListRequest { drive })?;
             out.emit(&list, restore_cmd::undo_list);
         }
-        Command::Undo { drive, list: false, force, dry_run } => {
-            return restore_cmd::undo(api::UndoRequest { drive, backup: None, force }, dry_run, out, &ctx);
+        Command::Undo { drive, on, list: false, force, dry_run } => {
+            return restore_cmd::undo_given(drive, on, force, dry_run, &cli.store, out, &ctx);
         }
         Command::Doctor(args) => return doctor_cmd::run(args, &cli.store, out, &ctx),
         Command::Plays(a) => return plays_cmd::run(a, &cli.store, out, &ctx),
@@ -2095,42 +2103,12 @@ fn art(args: ArtArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) 
                 }
                 output::ok(format!("embedded into {} file(s)", r.embedded.len()));
                 if let Some(b) = &r.backup {
-                    crate::output::hint(format!("`locallibrary art unembed --backup {b}` puts them back"));
+                    crate::output::hint(format!("`locallibrary undo {b}` puts them back"));
                 }
             }));
         }
-        ArtCommand::Unembed { backup, list: true, .. } => {
-            let _ = backup;
-            let list = diff_cmd::read_or_empty(store_path, locallibrary::artwork::embed_backups)?;
-            out.emit(&list, |l| {
-                if l.is_empty() {
-                    say!("nothing to take back");
-                }
-                for b in l {
-                    say!("{}  {} file(s)  {}", b.id, b.files.len(), output::dim(b.image.display()));
-                }
-            });
-        }
-        ArtCommand::Unembed { backup, list: false, dry_run } => {
-            let store = diff_cmd::store_to_read(store_path)?;
-            let plan = api::artwork_unembed_plan(&store, &api::UnembedRequest { backup })?;
-            if !out.json {
-                output::summary(&plan.summary, &plan.warnings);
-            }
-            if plan.noop {
-                return Ok(out.not_applied(&plan, Outcome::NothingToDo));
-            }
-            if let Some(o) = out.decide(dry_run, "Put them back?") {
-                return Ok(out.not_applied(&plan, o));
-            }
-            let r = plan.apply(Some(&store), ctx)?;
-            let outcome = if r.skipped.is_empty() { Outcome::Applied } else { Outcome::Partial };
-            return Ok(out.applied(&plan, &r, outcome, || {
-                for s in &r.skipped {
-                    output::warn(format!("{}: {}", s.path, s.reason));
-                }
-                output::ok(format!("put back {} file(s)", r.restored.len()));
-            }));
+        ArtCommand::Unembed { from, dry_run } => {
+            return restore_cmd::unembed(api::UnembedRequest { backup: from }, store_path, dry_run, out, ctx);
         }
         ArtCommand::Export { drive, track, output: path, replace } => {
             let d = api::resolve_drive(&jobs_cmd::drive_or_default(drive, store_path, "export artwork from")?)?;

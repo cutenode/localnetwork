@@ -124,7 +124,6 @@ fn prop_hints_are_command_lines_that_parse(tc: hegel::TestCase) {
         "merge.plan",
         "undo.plan",
         "undo.list",
-        "drive.backups",
         "drive.role",
         "drive.retire",
         "drive.reidentify.apply",

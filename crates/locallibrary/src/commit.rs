@@ -200,8 +200,8 @@ pub(crate) struct Options<'a> {
     pub held: Option<LineageEntry>,
     /// Edits to add to the drive's journal, with what they did.
     pub journal: Option<(&'a [Edit], &'a [String])>,
-    /// Files it writes in place of ones the databases name (artwork replaced in place), for the
-    /// backup: kept like those overwritten, or noted as added when they aren't there.
+    /// Files it writes in place of ones the databases name (artwork replaced in place) or puts back,
+    /// for the backup: kept like those overwritten, or noted as added when they aren't there.
     pub in_place: Vec<String>,
     /// Of the files it removes, those the backup leaves out (see
     /// [`backup::BackupInfo::unbacked`]).
@@ -237,6 +237,8 @@ pub(crate) struct Committed {
     pub fingerprint: Option<Hash>,
     /// Files written, as keys (not the databases).
     pub written: Vec<String>,
+    /// Those of them that weren't there.
+    pub new: Vec<String>,
     /// The databases written, by file name.
     pub databases: Vec<String>,
     pub copied_bytes: u64,
@@ -414,7 +416,7 @@ pub(crate) fn commit(device: &mut Device, changes: Changes<'_>, opts: Options<'_
 
     // What the write left, the new state, the journal, and the backups kept.
     if let Some(id) = done.backup.clone().or_else(|| UNDER_BACKUP.with(|u| u.borrow().clone())) {
-        backup::seal(device, &id)?;
+        backup::seal(device, &id, &done.new)?;
     }
     if opts.lineage {
         // Stamped now, after the backup: putting that back drops it (see `backup::restore_with`).
@@ -469,10 +471,12 @@ fn prepare(
     for key in deletes {
         device.checked_path(key)?;
     }
+    let keys = files.iter().zip(&targets).map(|(f, p)| (f.key.clone(), p.is_file()));
+    let (there, new): (Vec<_>, Vec<_>) = keys.partition(|(_, there)| *there);
+    done.new = new.into_iter().map(|(key, _)| key).collect();
     // The backup: the databases, and what's overwritten or removed.
     if let Some(reason) = &opts.backup {
-        let mut extra: Vec<String> =
-            files.iter().zip(&targets).filter(|(_, p)| p.is_file()).map(|(f, _)| f.key.clone()).collect();
+        let mut extra: Vec<String> = there.into_iter().map(|(key, _)| key).collect();
         extra.extend(deletes.iter().filter(|k| !opts.unbacked.contains(k)).chain(&opts.in_place).cloned());
         let info = backup::create(device, reason, &extra, &opts.unbacked, opts.undoes.as_deref())?;
         undo.backup = Some(backup::dir(device, &info.id));

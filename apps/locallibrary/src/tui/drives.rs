@@ -717,7 +717,7 @@ impl App {
     /// has it when `None`).
     pub(super) fn plan_restore(&mut self, root: PathBuf, playlist: String, snapshot: Option<String>) {
         let store_root = self.store_root.clone();
-        let req = api::PlaylistRestoreRequest { drive: root.display().to_string(), playlist, snapshot, backup: None };
+        let req = api::PlaylistRestoreRequest { drive: root.display().to_string(), playlist, from: snapshot };
         self.plan(root, move |ctx| {
             let store = Store::open(&store_root).ok();
             Ok(Box::new(api::playlist_restore_plan(store.as_ref(), &req, ctx)?))

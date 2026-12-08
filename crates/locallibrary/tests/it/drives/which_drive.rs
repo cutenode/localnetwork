@@ -68,13 +68,14 @@ fn drives_are_listed_and_their_backups_put_back() {
     assert_eq!(names(false), ["Main"]);
     assert_eq!(names(true).len(), 2);
 
-    let main_ref = DriveRef { drive: "Main".into() };
-    assert!(api::list_backups(&main_ref).unwrap().is_empty());
+    let main_ref = api::UndoListRequest { drive: Some("Main".into()) };
+    assert!(api::undo_list(None, &main_ref).unwrap().changes.is_empty());
     common::apply(&main, &[Edit::CreatePlaylist { path: "Friday".into(), folder: false }]);
-    let backups = api::list_backups(&main_ref).unwrap();
-    assert_eq!(backups.len(), 1);
-    let req = api::RestoreBackup { drive: "Main".into(), backup: Some(backups[0].id.clone()), force: false };
-    assert_eq!(api::restore_backup(&req).unwrap().id, backups[0].id);
+    let changes = api::undo_list(None, &main_ref).unwrap().changes;
+    assert_eq!(changes.len(), 1);
+    let id = changes[0].id().to_string();
+    let req = api::UndoRequest { drive: Some("Main".into()), backup: Some(id.clone()), force: false };
+    assert_eq!(api::undo_apply(&req, &Ctx::silent()).unwrap().id, id);
     let playlists = Device::open(&main).unwrap().library().unwrap().playlists;
     assert!(playlists.iter().all(|p| p.name != "Friday"), "the playlist went with the backup");
 }
@@ -146,6 +147,33 @@ fn the_drive_a_mix_is_matched_against() {
     assert_eq!(api::mix_drive(Some("Other")).unwrap().name(), "Other");
 }
 
+/// A change two copies of a drive hold is refused without one named, offering each; named, it's
+/// taken back there alone.
+#[test]
+fn a_change_two_copies_hold_needs_its_drive_named() {
+    let dir = volumes();
+    let main = dunce_canonicalize(&adopted(dir.path(), "Main"));
+    common::apply(&main, &[Edit::CreatePlaylist { path: "Friday".into(), folder: false }]);
+    let copy = dir.path().join("Copy");
+    common::copy_dir(&main, &copy);
+    let copy = dunce_canonicalize(&copy);
+    let id =
+        api::undo_list(None, &api::UndoListRequest { drive: Some(path(&main)) }).unwrap().changes[0].id().to_string();
+
+    let req = api::UndoRequest { drive: None, backup: Some(id.clone()), force: false };
+    let err = api::undo_plan(&req).unwrap_err();
+    assert_eq!(err.reason(), Some(Reason::ChooseDrive), "{err}");
+    assert!(err.to_string().contains(&format!("2 drives hold change {id} (")), "{err}");
+    let mut offered: Vec<serde_json::Value> =
+        err.detail().actions.into_iter().map(|a| a.params["drive"].clone()).collect();
+    offered.sort_by_key(|d| d.to_string());
+    assert_eq!(offered, [path(&copy), path(&main)]);
+
+    api::undo_apply(&api::UndoRequest { drive: Some(path(&copy)), ..req }, &Ctx::silent()).unwrap();
+    let has = |root: &Path| common::library(root).find_playlist("Friday").is_some();
+    assert_eq!((has(&main), has(&copy)), (true, false));
+}
+
 /// An undo that names no drive takes the only mounted drive with something to undo, and with
 /// two asks which, offering the list of what can be undone.
 #[test]
@@ -162,4 +190,8 @@ fn the_drive_an_undo_means() {
     assert_eq!(err.reason(), Some(Reason::ChooseDrive), "{err}");
     let offered: Vec<Option<String>> = err.detail().actions.into_iter().map(|a| a.method).collect();
     assert_eq!(offered, [Some("undo.list".to_string())]);
+    // A change no mounted drive holds isn't found, saying how to list the ones there are.
+    let gone = api::undo_plan(&api::UndoRequest { backup: Some("nope".into()), ..Default::default() }).unwrap_err();
+    let said = "change nope on a mounted drive (`undo --list` lists them)";
+    assert!(matches!(&gone, Error::NotFound(m) if m == said), "{gone}");
 }

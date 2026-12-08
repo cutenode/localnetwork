@@ -2897,7 +2897,7 @@ fn replay(plan: &EditPlan, steps: &Steps, device: &mut Device, ctx: &Ctx<'_>) ->
     let backup = backup::create(device, label, &extra, &plan.unbacked, None)?;
     // Sealed as each step is made, from the start: a replay cut off part way can be undone
     // without forcing it, as what it left is known.
-    if let Err(e) = backup::seal(device, &backup.id) {
+    if let Err(e) = backup::seal(device, &backup.id, &[]) {
         let _ = backup::discard(device, &backup.id);
         return Err(e);
     }
@@ -2921,7 +2921,7 @@ fn replay(plan: &EditPlan, steps: &Steps, device: &mut Device, ctx: &Ctx<'_>) ->
         }
         return replayed.map(|_| report);
     }
-    let sealed = backup::seal(device, &backup.id).and_then(|_| backup::prune(device));
+    let sealed = backup::seal(device, &backup.id, &[]).and_then(|_| backup::prune(device));
     replayed?;
     recorded?;
     sealed?;

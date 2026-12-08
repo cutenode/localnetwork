@@ -275,8 +275,8 @@ fn doctor_deletes_orphans_only_once_shown_and_confirmed() {
     assert!(!old.join("01.mp3").exists());
     // The backup holds them, audio that may be the only copy.
     assert!(
-        line(&env.ok(&["drive", "backups", path(&main)]), "before removing orphaned files")
-            .ends_with(" file(s), 21 audio")
+        line(&env.ok(&["undo", "--list", path(&main)]), "before removing orphaned files")
+            .contains(" file(s), 21 audio")
     );
 }
 

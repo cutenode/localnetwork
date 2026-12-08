@@ -30,13 +30,11 @@ pub struct PlaylistRestoreRequest {
     /// The playlist or folder: its path (`Folder/Name`), or its name when that's unique, as the
     /// snapshot or backup has it.
     pub playlist: String,
-    /// The snapshot to take it from: an id prefix or a label [default: the newest snapshot of the
+    /// Where to take it from: a change's id (as [`super::undo_list`] gives it: the drive as it was
+    /// before that change), or a snapshot's id prefix or label [default: the newest snapshot of the
     /// drive's library that has it].
     #[serde(default)]
-    pub snapshot: Option<String>,
-    /// Take it from one of the drive's backups instead (see [`super::list_backups`]).
-    #[serde(default)]
-    pub backup: Option<String>,
+    pub from: Option<String>,
 }
 
 /// Where the restored playlist comes from.
@@ -142,18 +140,21 @@ fn prepare(store: Option<&Store>, req: &PlaylistRestoreRequest, d: &Device) -> R
     if spec.trim_matches('/').is_empty() {
         return Err(Error::invalid("give the playlist or folder to restore"));
     }
-    let (source, library) = match (&req.snapshot, &req.backup) {
-        (Some(_), Some(_)) => return Err(Error::invalid("restore from a snapshot or a backup, not both")),
-        (None, Some(id)) => {
-            let info = backup::list(d)?
-                .into_iter()
-                .find(|b| &b.id == id)
-                .ok_or_else(|| Error::NotFound(format!("backup {id} on {}", d.name())))?;
+    // A change's id is the drive's own, so it's looked for first; anything else is a snapshot's.
+    let change = match &req.from {
+        Some(id) => backup::list(d)?.into_iter().find(|b| &b.id == id),
+        None => None,
+    };
+    let (source, library) = match (&req.from, change) {
+        (_, Some(info)) => {
             let library = convert::combined(&Databases::read(&Device::open(backup::dir(d, &info.id))?)?)?;
             (RestoreSource::Backup { backup: Box::new(info) }, library)
         }
         (Some(prefix), None) => {
-            let store = store.ok_or_else(|| Error::invalid("restoring from a snapshot needs the store"))?;
+            let store = store.ok_or_else(|| {
+                Error::NotFound(format!("change {prefix} on {} (and there's no store for a snapshot)", d.name()))
+                    .action(backups(d))
+            })?;
             let prefix = prefix.strip_prefix("snapshot:").unwrap_or(prefix);
             let snap = store.load_snapshot(&store.resolve_snapshot(prefix)?)?;
             let library = convert::combined(&Databases::from_snapshot(store, &snap)?)?;
@@ -368,10 +369,10 @@ impl Layout<'_> {
     }
 }
 
-/// Listing the drive's backups, as an action.
+/// Listing the drive's kept changes, as an action.
 fn backups(d: &Device) -> Action {
     let drive = d.root().display().to_string();
-    Action::call("drive.backups", serde_json::json!({ "drive": drive }), format!("Show {}'s backups", d.name()))
+    Action::call("undo.list", serde_json::json!({ "drive": drive }), format!("Show what {} can go back to", d.name()))
 }
 
 #[cfg(test)]

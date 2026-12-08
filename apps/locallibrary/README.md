@@ -438,7 +438,7 @@ flowchart TD
     hub --> who["drive: who it is<br/>ls, info, adopt, rename, forget, role, retire, log, recognise, reidentify, groups"]
     hub --> shows["drive: what players show<br/>player, contact"]
     hub --> disk["drive: the disk<br/>disks, format, verify, fsck, space, speed, tidy"]
-    hub --> files["drive: files and backups<br/>recordings, firmware, backups, restore"]
+    hub --> files["drive: files and backups<br/>recordings, firmware, restore"]
     hub --> provision["provision<br/>a blank drive into a working copy"]
     hub --> doctor["doctor<br/>health report"]
     hub --> watch["watch<br/>save drives as they're plugged in"]
@@ -527,7 +527,7 @@ flowchart TD
     hub --> misc["bug, completions, help"]
     hub --> more["analysis bench"]
     hub --> rpc["Not in the help<br/>rpc, man, drive list, plugin serve, account client-metadata"]
-    hub --> moved["Old names, still read<br/>drives, info, adopt, disks, format, verify, fsck, space, tidy, recordings, firmware, backups, restore, log, push, history, stats, playlists, mirror, compare"]
+    hub --> moved["Old names, still read<br/>drives, info, adopt, disks, format, verify, fsck, space, tidy, recordings, firmware, restore, log, push, history, stats, playlists, mirror, compare"]
     account ~~~ more
     plugin ~~~ rpc
     misc ~~~ moved
