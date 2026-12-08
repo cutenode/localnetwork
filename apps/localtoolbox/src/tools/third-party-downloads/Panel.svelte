@@ -650,7 +650,7 @@
         {:else if left === 0}
           <Check />all done
         {:else}
-          <Download />get all ({left})
+          <Download />{`get all (${left})`}
         {/if}
       </Button>
     {/if}
@@ -706,7 +706,7 @@
             <div class="flex items-center gap-2.5 px-2.5 py-2">
               <div class="min-w-0 flex-1">
                 <p class="truncate text-label font-semibold" title={row.url}>{row.label}</p>
-                <p class="flex items-start gap-1 text-caption {state.tone}">
+                <p class={['flex items-start gap-1 text-caption', state.tone]}>
                   <span
                     class="shrink-0 rounded-full border border-line-strong px-1.5 font-mono
                            text-[10px] leading-4 text-muted"
@@ -836,7 +836,7 @@
               add links
             </Button>
             <p class="text-caption leading-relaxed text-muted">
-              anything pointing at {SITE_NAMES} is picked out.
+              {`anything pointing at ${SITE_NAMES} is picked out.`}
             </p>
           </div>
         </div>
