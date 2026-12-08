@@ -1,0 +1,59 @@
+# Written by hpy from happyview.toml. Commit it; don't edit it by hand.
+
+version = 2
+
+[happyview]
+version = "3.0.0-beta.24"
+
+[[plugin]]
+id = "happyview-db"
+kind = "library"
+keys = ["happyview.db"]
+project = "at://did:plc:mo7vq4jbioxwafy5zkcc3eux/software.release.project/happyview-db"
+version = "1.0.0-beta.1"
+version_uri = "at://did:plc:mo7vq4jbioxwafy5zkcc3eux/software.release.version/happyview-db.1.0.0-beta.1"
+manifest_cid = "bafyreic67vwjiw3tib63zs5x6taynldv4iidpw4xbkdxncdyrxte2ii3oq"
+package_cid = "bafkreiclfgauo627kgikb5uar7uye3ro2vuzhww7zbtpgc2m2kx62brpzy"
+manifest_blob_cid = "bafkreieorxqu54xzx5uwvxwx4cgyoaepltoosb5fjcpcku7ckpoe7ggoh4"
+dependencies = []
+capabilities = ["records:read"]
+
+[[plugin]]
+id = "happyview-http"
+kind = "library"
+keys = ["happyview.http"]
+project = "at://did:plc:mo7vq4jbioxwafy5zkcc3eux/software.release.project/happyview-http"
+version = "1.0.0-beta.1"
+version_uri = "at://did:plc:mo7vq4jbioxwafy5zkcc3eux/software.release.version/happyview-http.1.0.0-beta.1"
+manifest_cid = "bafyreihqyrqu57igyan3ryemnc4jxwdar7zeppgcv7aztjquzb7ji4s57u"
+package_cid = "bafkreigzybap3lobx7fec7v5oksjptd6qux57ufphljueiaxpiwhhq34nq"
+manifest_blob_cid = "bafkreicgpxxchvhkr2naposqdnrn5dx7cn6vejyefe6telvrvjjxefovsq"
+dependencies = []
+capabilities = ["network:request:unrestricted"]
+
+[[plugin]]
+id = "happyview-sql"
+kind = "library"
+keys = ["happyview.sql"]
+project = "at://did:plc:mo7vq4jbioxwafy5zkcc3eux/software.release.project/happyview-sql"
+version = "1.0.0-beta.1"
+version_uri = "at://did:plc:mo7vq4jbioxwafy5zkcc3eux/software.release.version/happyview-sql.1.0.0-beta.1"
+manifest_cid = "bafyreidyvhmlwon6a467wr7zmzb2337jeh6aco2kbdyttqyez3yplfrdfy"
+package_cid = "bafkreiemad6mqhaqocnvxnm53d2ptr57jomypbl7n2tctonwazhjmf2imi"
+manifest_blob_cid = "bafkreidre44qvi426myigls2c2hqwzkgf4ufbsr4hfvv4i36rdaopdsa2a"
+dependencies = []
+capabilities = ["database:read", "database:write"]
+
+[[plugin]]
+id = "happyview-typescript"
+kind = "interpreter"
+keys = ["typescript"]
+project = "at://did:plc:mo7vq4jbioxwafy5zkcc3eux/software.release.project/happyview-typescript"
+version = "1.0.0-beta.1"
+channel = "beta"
+version_uri = "at://did:plc:mo7vq4jbioxwafy5zkcc3eux/software.release.version/happyview-typescript.1.0.0-beta.1"
+manifest_cid = "bafyreig6o7wtw2q322rz2jasccg7xhnk77xlerbyvyx5zxdxonvkyllrua"
+package_cid = "bafkreigm637xrjiypc2jj57uhvogskp7gf6xiylz3lgx7245ujlggyyscm"
+manifest_blob_cid = "bafkreid3th7gq4sna3kcfxoklmpyczrc2dw7g6luon262fm6dkjmwqvsui"
+dependencies = []
+capabilities = ["library:call", "script:host", "script:test", "wasi:clock", "wasi:random", "wasi:stdio"]

@@ -6,12 +6,12 @@
 import { readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from 'playwright';
+import { STILL } from '../captures.ts';
 import { screenshot } from '../render.ts';
 import { ROOT, run } from '../run.ts';
 import type { Capture, Listing } from '../types.ts';
 import { MARKS, marksPage, marksStorage } from './localtoolbox-marks.ts';
 import { ARTWORK_HOST, cover, installChrome, PAGE } from './localtoolbox-page.ts';
-import { contentScripts, type Manifest } from './localtoolbox-scripts.ts';
 
 const DIST = join(ROOT, 'apps/localtoolbox/dist');
 
@@ -37,7 +37,7 @@ const WINDOWS = {
 	marksPhone: { viewport: { width: 312, height: 560 }, deviceScaleFactor: 2.5 }
 } satisfies Record<string, Window>;
 
-/** When the pages think it is: fixed, so the downloaded marks' times are the same every run. */
+/** When the pages think it is: fixed, so it's the same every run. */
 const NOW = Date.parse('2026-11-01T12:00:00Z');
 
 /** How Chrome draws a popup over the page: under the toolbar, its extension's button above its right edge. */
@@ -65,15 +65,16 @@ interface Popup {
 }
 
 /**
- * A context with every request answered or refused, the clock fixed, and the stand-in for chrome.*
- * installed, with `local` in its storage.
+ * A context with every request answered or refused, the clock fixed, motion reduced, and the
+ * stand-in for chrome.* installed, with `local` in its storage.
  */
 async function newContext(
 	browser: Browser,
 	options: BrowserContextOptions,
 	local: ReturnType<typeof marksStorage> | Record<string, never> = {}
 ): Promise<BrowserContext> {
-	const context = await browser.newContext(options);
+	// The popup's views then slide in at once (src/lib/motion.ts), so no capture is of a frame partway.
+	const context = await browser.newContext({ ...options, reducedMotion: 'reduce' });
 	await context.clock.setFixedTime(NOW);
 	await context.route('**/*', (route) => {
 		const url = route.request().url();
@@ -119,10 +120,8 @@ async function tool(page: Page, name: RegExp, shows: (page: Page) => Locator, { 
 /** The popup as Chrome draws it: as tall as what's in it, up to POPUP's height, after its toasts have gone. */
 async function shot(page: Page, name: string): Promise<Popup> {
 	await page.waitForFunction(() => !document.querySelector('[aria-live].fixed > *'));
-	// The panels' entrance transitions, over.
-	await page.waitForTimeout(800);
 	const height = Math.min(POPUP.height, await page.locator('#app').evaluate((app) => app.scrollHeight));
-	const png = await screenshot(page, { type: 'png', clip: { x: 0, y: 0, width: POPUP.width, height } });
+	const png = await screenshot(page, { ...STILL, clip: { x: 0, y: 0, width: POPUP.width, height } });
 
 	return { name, png, height };
 }
@@ -139,7 +138,8 @@ async function popups(browser: Browser): Promise<Popup[]> {
 		const page = await ctx.newPage();
 		const shots: Popup[] = [];
 
-		// A fresh install's popup opens on its first-run notice until that has been read once.
+		// Until its notice of where things are sent has been read once, the menu shows that in place
+		// of the tools (FirstRun.svelte). The captures are of every opening after.
 		await page.goto(`${ORIGIN}popup.html`);
 		await page.getByRole('button', { name: 'continue' }).click();
 
@@ -171,18 +171,24 @@ async function popups(browser: Browser): Promise<Popup[]> {
 async function marked(browser: Browser, options: BrowserContextOptions): Promise<{ ctx: BrowserContext; page: Page }> {
 	const ctx = await newContext(browser, options, marksStorage(NOW));
 	const page = await ctx.newPage();
-	const manifest: Manifest = JSON.parse(readFileSync(join(DIST, 'manifest.json'), 'utf8'));
-	const { start, css, js } = contentScripts(manifest, PAGE.tab.url);
-
-	// Every script runs in the page's own world, the one the chrome.* stand-in is installed in.
-	for (const script of start) await page.addInitScript({ path: join(DIST, script) });
 	await page.goto(PAGE.tab.url);
 
-	for (const style of css) await page.addStyleTag({ path: join(DIST, style) });
+	const manifest: { content_scripts: { matches: string[]; js: string[]; css?: string[] }[] } = JSON.parse(
+		readFileSync(join(DIST, 'manifest.json'), 'utf8')
+	);
 
-	// Run as one source, not as <script> elements: Chrome's content scripts share one world and are
-	// no element of the page, whose scripts content.js reads for the hydration.
-	await page.evaluate(js.map((script) => readFileSync(join(DIST, script), 'utf8')).join(';\n'));
+	// A match pattern's `*` stands for any run of characters, as Chrome reads it in these.
+	const matches = (pattern: string) => {
+		const parts = pattern.split('*').map((part) => RegExp.escape(part));
+
+		return new RegExp(`^${parts.join('.*')}$`).test(PAGE.tab.url);
+	};
+
+	for (const { js, css = [] } of manifest.content_scripts.filter((script) => script.matches.some(matches))) {
+		for (const style of css) await page.addStyleTag({ path: join(DIST, style) });
+
+		for (const script of js) await page.addScriptTag({ path: join(DIST, script) });
+	}
 
 	await page
 		.locator('.tbx-mark')
@@ -226,7 +232,7 @@ async function framed(browser: Browser, shots: Popup[]): Promise<Capture[]> {
 		for (const { name, png, height } of shots) {
 			const src = `data:image/png;base64,${png.toString('base64')}`;
 			await page.locator('#popup').evaluate(draw, { src, width: POPUP.width, height, style: over });
-			captures.push({ file: `${name}.png`, bytes: await screenshot(page, { type: 'png' }) });
+			captures.push({ file: `${name}.png`, bytes: await screenshot(page, STILL) });
 
 			await alone.locator('#popup').evaluate(draw, { src, width: POPUP.width, height, style: BUBBLE });
 			const phone = await screenshot(alone, { type: 'png', omitBackground: true });
@@ -254,14 +260,12 @@ async function marks(browser: Browser, file: string, { clip, ...options }: Windo
 			.evaluate((rows, under) => window.scrollBy(0, rows.getBoundingClientRect().top - under), top);
 		await page.locator('.trackList__item').nth(1).locator('.sc-artwork').hover();
 		await page.locator('.tbx-queue').first().waitFor();
-		// The queue button's fade in, over.
-		await page.waitForTimeout(400);
 		// The cut starts at the rows' bar, wherever a page too short to scroll it to the top left it.
 		const { x, y } = await page.locator('.listenEngagement').evaluate((bar) => bar.getBoundingClientRect());
 
 		return {
 			file,
-			bytes: await screenshot(page, { type: 'png', clip: clip && { x: x - 24, y, ...clip } })
+			bytes: await screenshot(page, { ...STILL, clip: clip && { x: x - 24, y, ...clip } })
 		};
 	} finally {
 		await ctx.close();

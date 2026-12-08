@@ -230,6 +230,8 @@ impl App {
         if !self.volumes_in_flight && self.last_volume_poll.elapsed() > Duration::from_secs(1) {
             self.last_volume_poll = Instant::now();
             self.volumes_in_flight = true;
+            // Once a second, too, the times drawn are made again in the time zone as it is now.
+            crate::tui::ui::forget_shown_times();
             // rekordbox's collection is on this computer: it can't be unplugged.
             let open = self.loaded.as_ref().filter(|l| !l.is_collection()).map(|l| l.root().to_path_buf());
             let watcher = self.watcher.clone();
