@@ -196,6 +196,31 @@ fn the_top_level_help_is_built_when_it_may_be_shown() {
     }
 }
 
+/// One spelling on the command line: every flag is `--color`, with `--colour` a hidden alias.
+#[test]
+fn every_colour_flag_is_spelled_color_with_colour_hidden() {
+    fn walk(cmd: &Command, path: &str, flags: &mut Vec<String>) {
+        for a in cmd.get_arguments() {
+            let Some(long) = a.get_long() else { continue };
+            let visible: Vec<&str> = a.get_visible_aliases().unwrap_or_default();
+            assert!(!long.contains("colour") && !visible.iter().any(|v| v.contains("colour")), "{path} --{long}");
+            if long.contains("color") {
+                let hidden = a.get_all_aliases().unwrap_or_default();
+                assert!(hidden.contains(&long.replace("color", "colour").as_str()), "{path} --{long} has no --colour");
+                flags.push(format!("{path} --{long}"));
+            }
+        }
+        for sc in cmd.get_subcommands() {
+            walk(sc, &format!("{path} {}", sc.get_name()), flags);
+        }
+    }
+    let mut flags = Vec::new();
+    walk(&command(), "locallibrary", &mut flags);
+    for expected in ["locallibrary --color", "locallibrary cues set --color", "locallibrary track set --color"] {
+        assert!(flags.iter().any(|f| f == expected), "{expected} missing from {flags:?}");
+    }
+}
+
 /// The export group's own children (what a drive holds, stored): a noun, so it's the one top-level
 /// `export` there may be.
 const EXPORT_GROUP: [&str; 5] = ["ls", "rename", "log", "push", "prune"];
@@ -261,4 +286,84 @@ fn every_export_and_import_is_a_nouns_and_listed_in_the_topic() {
     for path in paths {
         assert!(list.contains(&format!("locallibrary {path} ")), "`{path}` missing from the topic:\n{topic}");
     }
+}
+
+/// A command's library or drive can be left out when one drive (or one library's) is plugged in
+/// (`jobs_cmd::drive_or_default`). These still need it. `allow_missing_positional` fills it in
+/// only when one positional follows, right after it: `playlist rename`, `tags rename` and `track
+/// replace` take two, and `cues rename` and `cues color` are written with the cue's flags before
+/// the name or colour (`cues rename Home --track 1 --hot A Drop`), where clap would take `Home`
+/// for the name. `diff`, `merge` and `pack` take two, `export rename` names the one it renames,
+/// and `collection export` the drive or folder it writes to.
+const DRIVE_STILL_REQUIRED: [&str; 10] = [
+    "collection export",
+    "cues color",
+    "cues rename",
+    "diff",
+    "export rename",
+    "merge",
+    "pack",
+    "playlist rename",
+    "tags rename",
+    "track replace",
+];
+
+#[test]
+fn a_library_or_drive_can_be_left_out_where_clap_can_tell() {
+    use crate::completion::{Takes, takes};
+    fn walk(cmd: &Command, path: &str, required: &mut Vec<String>) {
+        for sc in cmd.get_subcommands() {
+            let at = format!("{path} {}", sc.get_name()).trim_start().to_string();
+            // By what it takes, as completion tells (not by its help, which a command may word its own way).
+            let library = |a: &&clap::Arg| matches!(takes(a), Some(Takes::Drive | Takes::Library));
+            if sc.get_positionals().filter(library).any(|a| a.is_required_set()) {
+                required.push(at.clone());
+            }
+            walk(sc, &at, required);
+        }
+    }
+    let mut required = Vec::new();
+    walk(&command(), "", &mut required);
+    required.sort();
+    assert_eq!(required, DRIVE_STILL_REQUIRED, "make the library or drive an Option resolved by drive_or_default");
+}
+
+/// commands.md writes an argument the command line can leave out in brackets, so a bare `<library>`
+/// or `<drive>` there is one the command needs.
+#[test]
+fn commands_md_brackets_every_library_the_command_line_can_leave_out() {
+    let docs = include_str!("../../docs/commands.md").replace("\\|", "|");
+    let root = command();
+    let mut checked = 0;
+    for span in docs.split('`').skip(1).step_by(2) {
+        for placeholder in [" <library>", " <drive>"] {
+            for (at, _) in span.match_indices(placeholder) {
+                // `[<library> | <drive>]`: the other half of a bracketed choice, already optional.
+                if span[..at].ends_with('|') {
+                    continue;
+                }
+                let before = span[..at].trim_start_matches("locallibrary ");
+                // `collection [info|...|diff <library>]`: the command, then the last alternative.
+                let words = match before.rfind('|') {
+                    Some(bar) => format!("{} {}", &before[..before.find('[').unwrap_or(0)], &before[bar + 1..]),
+                    None => before.to_string(),
+                };
+                let (mut cmd, mut positional) = (&root, 0);
+                for word in words.split_whitespace() {
+                    match cmd.find_subcommand(word) {
+                        Some(sub) => (cmd, positional) = (sub, 0),
+                        None => positional += 1,
+                    }
+                }
+                let Some(arg) = cmd.get_positionals().nth(positional) else { continue };
+                assert!(
+                    arg.is_required_set(),
+                    "commands.md: `{span}` can leave out{placeholder}; write it as [{}]",
+                    placeholder.trim()
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 0, "no bare <library> or <drive> was checked");
 }

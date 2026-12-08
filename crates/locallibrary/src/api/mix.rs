@@ -27,7 +27,7 @@ pub fn mix_drive(spec: Option<&str>) -> Result<Device> {
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct IndexMixLibrary {
-    /// Default: the only mounted rekordbox drive.
+    /// Default: the only mounted rekordbox drive, or the newest drive of the one library plugged in.
     #[serde(default)]
     pub drive: Option<String>,
 }

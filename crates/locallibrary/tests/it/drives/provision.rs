@@ -145,6 +145,36 @@ fn the_library_to_push_must_be_clear() {
     assert!(named.steps.contains(&"mark it as an archive drive".to_string()), "{:?}", named.steps);
 }
 
+/// Without a library named, provision takes the one plugged in, as every command's default drive
+/// does, and only then the only one in the store. With two in the store and neither plugged in,
+/// it says how to choose.
+#[test]
+fn provision_pushes_the_one_plugged_in_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, new) = setup(dir.path());
+    let plan = |target: &Path| api::provision_plan(&store, &request(target), &Ctx::silent());
+    // Drives are looked for in `dir` only, so Home's drive isn't plugged in.
+    let away = tempfile::tempdir().unwrap();
+    pull(&store, &common::demo_drive(away.path(), "Home"), "Home");
+    let only = plan(&new).unwrap();
+    assert!(only.steps[1].starts_with("write \"Home\"'s latest snapshot"), "{:?}", only.steps);
+
+    let club = common::bigger_drive(dir.path(), "Club");
+    pull(&store, &club, "Club");
+    let plugged = plan(&new).unwrap();
+    assert!(plugged.steps[1].starts_with("write \"Club\"'s latest snapshot"), "{:?}", plugged.steps);
+    let report = api::provision_apply(&store, &request(&new), None, &Ctx::silent()).unwrap();
+    assert!(report.stopped.is_none(), "{:?}", report.stopped);
+    assert_eq!(common::library(&new).tracks.len(), common::library(&club).tracks.len());
+
+    std::fs::remove_dir_all(&club).unwrap();
+    std::fs::remove_dir_all(&new).unwrap();
+    let other = dir.path().join("Other");
+    std::fs::create_dir(&other).unwrap();
+    let err = plan(&other).unwrap_err();
+    assert!(err.to_string().contains("several libraries; choose one"), "{err}");
+}
+
 /// Regression: the plan warned that a library on the drive would be replaced, but the push wasn't
 /// forced, so one the store doesn't hold stopped the setup at "write the library", with the drive
 /// already named and registered.

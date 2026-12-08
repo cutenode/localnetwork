@@ -186,11 +186,28 @@ fn track_command_lines_that_dont_say_enough_are_refused() {
     let club = env.club("Club");
     let d = path(&club);
     let err = env.fails(2, &["track"]);
-    assert!(err.contains("give a library or drive and the tracks"), "{err}");
+    assert!(err.contains("say which tracks"), "{err}");
     let err = env.fails(2, &["track", "set", d, "--rating", "4"]);
     assert!(err.contains("say which tracks"), "{err}");
     let err = env.fails(2, &["track", "sett"]);
     assert!(err.contains("did you mean `locallibrary track set`"), "{err}");
+}
+
+#[test]
+fn an_edit_given_no_drive_takes_the_only_one_and_asks_between_two() {
+    let env = Env::ascii();
+    let club = env.club("Club");
+    let out = env.ok(&["--yes", "playlist", "new", "Friday"]);
+    assert!(out.starts_with("Club: export.pdb\n  - create playlist Friday"), "{out}");
+    let out = env.ok(&["--yes", "track", "set", "--track", "2", "--rating", "4"]);
+    assert!(out.starts_with("Club: export.pdb") && out.contains(" change(s) written"), "{out}");
+    assert!(tree(&env, path(&club)).contains("Friday"));
+
+    env.club("Other");
+    for args in [&["playlist", "new", "Saturday"][..], &["track", "set", "--track", "2", "--rating", "5"]] {
+        let err = env.fails(2, &[&["--yes"], args].concat());
+        assert!(err.contains("say which drive to edit") && err.contains("Other"), "{args:?}: {err}");
+    }
 }
 
 #[test]

@@ -1,6 +1,7 @@
 //! `locallibrary cues`: list and edit a track's hot cues, memory cues and loops.
 
 use std::io::{BufRead, IsTerminal, Write};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Result, bail};
@@ -30,19 +31,19 @@ pub struct CuesArgs {
 enum CuesCommand {
     /// A track's cues
     List {
-        #[arg(help = crate::LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         #[command(flatten)]
         track: TrackArgs,
     },
     /// Add a hot cue or memory cue, or move the hot cue in that slot (it keeps its name and colour)
     #[command(
-        after_help = "Examples:\n  locallibrary cues set Home --track 12 --hot B --at 1:02.5 --loop 8 --name Drop --colour red\n  \
+        after_help = "Examples:\n  locallibrary cues set Home --track 12 --hot B --at 1:02.5 --loop 8 --name Drop --color red\n  \
 locallibrary cues set Home --track 12 --memory --beat 129"
     )]
     Set {
-        #[arg(help = EDIT_HELP)]
-        drive: String,
+        #[arg(help = ONE_EDIT_HELP)]
+        drive: Option<String>,
         #[command(flatten)]
         track: TrackArgs,
         #[command(flatten)]
@@ -59,7 +60,7 @@ locallibrary cues set Home --track 12 --memory --beat 129"
         #[arg(long)]
         name: Option<String>,
         /// A name (red, orange, yellow, green, aqua, blue, purple, pink...), #rrggbb, or none
-        #[arg(long, alias = "color")]
+        #[arg(long = "color", alias = "colour")]
         colour: Option<String>,
         /// Show the plan without changing anything
         #[arg(long)]
@@ -79,7 +80,7 @@ locallibrary cues set Home --track 12 --memory --beat 129"
         dry_run: bool,
     },
     /// Recolour cues: a name (red, aqua, violet...), #rrggbb, or none
-    #[command(alias = "color")]
+    #[command(name = "color", alias = "colour")]
     Colour {
         #[arg(help = EDIT_HELP)]
         drive: String,
@@ -87,6 +88,7 @@ locallibrary cues set Home --track 12 --memory --beat 129"
         track: TrackArgs,
         #[command(flatten)]
         which: Which,
+        #[arg(value_name = "COLOR")]
         colour: String,
         /// Show the plan without changing anything
         #[arg(long)]
@@ -94,8 +96,8 @@ locallibrary cues set Home --track 12 --memory --beat 129"
     },
     /// Delete cues
     Rm {
-        #[arg(help = EDIT_HELP)]
-        drive: String,
+        #[arg(help = ONE_EDIT_HELP)]
+        drive: Option<String>,
         #[command(flatten)]
         track: TrackArgs,
         #[command(flatten)]
@@ -119,8 +121,8 @@ locallibrary cues auto Home --track 12",
         after_help = crate::FILTER_HELP
     )]
     Auto {
-        #[arg(help = EDIT_HELP)]
-        drive: String,
+        #[arg(help = ONE_EDIT_HELP)]
+        drive: Option<String>,
         #[command(flatten)]
         select: SelectArgs,
         /// rekordbox, intro-chorus or first-cue (asked when not given)
@@ -135,8 +137,8 @@ locallibrary cues auto Home --track 12",
     },
     /// Replace tracks' cues with a copy of another track's (e.g. onto a duplicate)
     Copy {
-        #[arg(help = EDIT_HELP)]
-        drive: String,
+        #[arg(help = ONE_EDIT_HELP)]
+        drive: Option<String>,
         /// Track to copy from
         #[arg(long, value_name = "ID")]
         from: u32,
@@ -258,25 +260,26 @@ fn parse_time(s: &str) -> std::result::Result<u32, String> {
     Ok(ms as u32)
 }
 
-pub fn run(args: CuesArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run(args: CuesArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let command = match args.command {
         Some(c) => c,
         None => {
-            let Some(drive) = args.drive else {
+            if args.drive.is_none() && args.track.selector().is_empty() {
                 bail!("give a library or drive and a track: locallibrary cues <library> --track ID")
-            };
-            CuesCommand::List { drive, track: args.track }
+            }
+            CuesCommand::List { drive: args.drive, track: args.track }
         }
     };
+    let pick = |drive| crate::jobs_cmd::drive_or_default(drive, store_path, "edit cues on");
     let (req, dry_run) = match command {
         CuesCommand::List { drive, track } => {
-            let list = api::cues_list(&ListCues { library: drive.into(), tracks: track.selector() })?;
+            let list = api::cues_list(&ListCues { library: pick(drive)?.into(), tracks: track.selector() })?;
             out.emit(&list, |l| render_list(l));
             return Ok(ExitCode::SUCCESS);
         }
         CuesCommand::Set { drive, track, slot, position, snap, loop_beats, name, colour, dry_run } => {
             let set = SetCue { hot_cue: slot.get(), at: position.get(), snap, loop_beats, name, color: colour };
-            (request(drive, track.selector(), CueOp::Set(set)), dry_run)
+            (request(pick(drive)?, track.selector(), CueOp::Set(set)), dry_run)
         }
         CuesCommand::Rename { drive, track, which, name, dry_run } => {
             let update = UpdateCue { cue: which.get(), name: Some(name), color: None };
@@ -287,7 +290,7 @@ pub fn run(args: CuesArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
             (request(drive, track.selector(), CueOp::Update(update)), dry_run)
         }
         CuesCommand::Rm { drive, track, which, dry_run } => {
-            (request(drive, track.selector(), CueOp::Delete { cue: which.get() }), dry_run)
+            (request(pick(drive)?, track.selector(), CueOp::Delete { cue: which.get() }), dry_run)
         }
         CuesCommand::Auto { drive, select, style, overwrite, dry_run } => {
             let style = match style {
@@ -295,12 +298,12 @@ pub fn run(args: CuesArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
                 None => pick_style(out, &mut std::io::stdin().lock())?,
             };
             let auto = AutoCues { style, overwrite };
-            (request(drive, select.selector(), CueOp::Auto(auto)), dry_run)
+            (request(pick(drive)?, select.selector(), CueOp::Auto(auto)), dry_run)
         }
         CuesCommand::Copy { drive, from, to, dry_run } => {
             let from = TrackSelector { ids: vec![from], ..Default::default() };
             let tracks = TrackSelector { ids: to, ..Default::default() };
-            (request(drive, tracks, CueOp::Copy { from }), dry_run)
+            (request(pick(drive)?, tracks, CueOp::Copy { from }), dry_run)
         }
     };
     let plan = api::cues_plan(&req, ctx)?;
@@ -331,6 +334,11 @@ pub fn run(args: CuesArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
 /// The help of an edit's drive argument.
 const EDIT_HELP: &str = "A library's name, or a drive's mount path, name or id prefix; or `collection` for \
 rekordbox's collection on this computer (written once rekordbox and its agent have quit, over a backup)";
+
+/// The help of an edit's drive argument that can be left out.
+const ONE_EDIT_HELP: &str = "A library's name, or a drive's mount path, name or id prefix; or `collection` for \
+rekordbox's collection on this computer (written once rekordbox and its agent have quit, over a backup) [default: \
+the only mounted rekordbox drive, or the newest drive of the one library plugged in]";
 
 /// What the word naming rekordbox's collection on this computer is, where a drive is named.
 pub const COLLECTION: &str = "collection";

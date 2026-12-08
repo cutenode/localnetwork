@@ -42,7 +42,7 @@ pub struct NewSet {
     #[serde(default)]
     pub report: Option<String>,
     /// The drive whose library a recording is matched against (default: the only mounted
-    /// rekordbox drive).
+    /// rekordbox drive, or the newest drive of the one library plugged in).
     #[serde(default)]
     pub drive: Option<String>,
 }
@@ -131,7 +131,7 @@ pub struct EditSet {
     #[serde(default)]
     pub report: Option<String>,
     /// The drive inserted tracks are looked up on and a recording is matched against (default:
-    /// the only mounted rekordbox drive).
+    /// the only mounted rekordbox drive, or the newest drive of the one library plugged in).
     #[serde(default)]
     pub drive: Option<String>,
     /// Positions to publish without naming the track.
@@ -198,8 +198,8 @@ pub fn set_edit(store: &Store, req: &EditSet, ctx: &Ctx<'_>) -> Result<SetChange
     Ok(SetChange { set, notes })
 }
 
-/// The library tracks typed in are looked up in: the drive named, else the only mounted rekordbox
-/// drive; none when there's no drive to look in.
+/// The library tracks typed in are looked up in: the drive named, else the one a command takes
+/// when given none ([`mix_drive`]); none when there's no drive to look in.
 pub(super) fn drive_library(drive: Option<&str>) -> Result<Option<Library>> {
     match mix_drive(drive) {
         Ok(d) => Ok(Some(d.library()?)),
@@ -333,7 +333,8 @@ pub fn sets_list(store: &Store, req: &SetsQuery) -> Result<Vec<Set>> {
 pub struct SetExport {
     pub set: String,
     pub format: SetFormat,
-    /// For `m3u8`: the drive the tracks are on (default: the only mounted rekordbox drive).
+    /// For `m3u8`: the drive the tracks are on (default: the only mounted rekordbox drive, or the
+    /// newest drive of the one library plugged in).
     #[serde(default)]
     pub drive: Option<String>,
     /// Write it to this file (otherwise it's answered as `text`). An M3U8's paths are relative

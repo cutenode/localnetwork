@@ -1,5 +1,6 @@
 //! `locallibrary tags`: My Tags on a drive (see [`locallibrary::tags`]).
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::Result;
@@ -36,10 +37,10 @@ enum TagsCommand {
         tracks: bool,
     },
     /// Give tracks a tag, creating it (and its category) where it's missing
-    #[command(after_help = crate::FILTER_HELP)]
+    #[command(after_help = crate::FILTER_HELP, allow_missing_positional = true)]
     Add {
-        #[arg(help = crate::LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// Category/Tag, like "Genre/Deep House"
         tag: String,
         #[command(flatten)]
@@ -49,10 +50,10 @@ enum TagsCommand {
         dry_run: bool,
     },
     /// Take a tag off tracks (`delete` deletes the tag itself)
-    #[command(after_help = crate::FILTER_HELP)]
+    #[command(after_help = crate::FILTER_HELP, allow_missing_positional = true)]
     Untag {
-        #[arg(help = crate::LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// Category/Tag
         tag: String,
         #[command(flatten)]
@@ -74,9 +75,10 @@ enum TagsCommand {
         dry_run: bool,
     },
     /// Delete a tag, taking it off every track
+    #[command(allow_missing_positional = true)]
     Delete {
-        #[arg(help = crate::LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// Category/Tag
         tag: String,
         /// Show the plan without changing anything
@@ -85,7 +87,7 @@ enum TagsCommand {
     },
 }
 
-pub fn run(args: TagsArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run(args: TagsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let (drive, action, dry_run) = match args.command {
         None => {
             if let Some(drive) = &args.drive {
@@ -100,9 +102,10 @@ pub fn run(args: TagsArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
         Some(TagsCommand::Untag { drive, tag, select, dry_run }) => {
             (drive, TagAction::Remove { tag, tracks: select.selector() }, dry_run)
         }
-        Some(TagsCommand::Rename { drive, tag, to, dry_run }) => (drive, TagAction::Rename { tag, to }, dry_run),
+        Some(TagsCommand::Rename { drive, tag, to, dry_run }) => (Some(drive), TagAction::Rename { tag, to }, dry_run),
         Some(TagsCommand::Delete { drive, tag, dry_run }) => (drive, TagAction::Delete { tag }, dry_run),
     };
+    let drive = crate::jobs_cmd::drive_or_default(drive, store_path, "edit My Tags on")?;
     let req = TagsEdit { drive, action };
     let plan = api::tags_plan(&req)?;
     if plan.noop {

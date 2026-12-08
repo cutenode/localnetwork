@@ -81,8 +81,8 @@ enum SetsCommand {
         /// Write it to this file [default: print it]
         #[arg(long, short)]
         output: Option<PathBuf>,
-        /// For m3u8: the drive the tracks are on [default: the only mounted rekordbox drive]; for a
-        /// plugin's format, one to give it
+        /// For m3u8: the drive the tracks are on [default: the only mounted rekordbox drive, or the
+        /// newest drive of the one library plugged in]; for a plugin's format, one to give it
         #[arg(long)]
         drive: Option<String>,
         /// Replace the file if it's there already
@@ -105,8 +105,8 @@ enum SetsCommand {
     Playlist {
         #[arg(value_name = "SET")]
         set: String,
-        #[arg(help = crate::LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// The playlist [default: Sets/<date> <title or venue>]
         #[arg(long, value_name = "PATH")]
         name: Option<String>,
@@ -268,7 +268,8 @@ struct SourceArgs {
     #[arg(long, value_name = "ID")]
     report: Option<String>,
     /// The drive whose library a recording is matched against and inserted tracks are looked up
-    /// in [default: the only mounted rekordbox drive]
+    /// in [default: the only mounted rekordbox drive, or the newest drive of the one library
+    /// plugged in]
     #[arg(long)]
     drive: Option<String>,
 }
@@ -517,6 +518,7 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
             out.emit_paged(&found, |a| played(&query, a));
         }
         SetsCommand::Playlist { set, drive, name, dry_run } => {
+            let drive = crate::jobs_cmd::drive_or_default(drive, store_path, "make the playlist on")?;
             let req = api::SetPlaylist { set, drive: drive.clone(), name };
             let plan = api::set_playlist_plan(&crate::diff_cmd::store_to_read(store_path)?, &req, ctx)?;
             return crate::edit_cmd::confirm_and_apply(&drive, plan, dry_run, out, ctx);

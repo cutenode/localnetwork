@@ -50,11 +50,12 @@ pub enum PlaylistCommand {
     /// Create a playlist (or a folder), creating the folders above it
     #[command(
         after_long_help = "Examples:\n  locallibrary playlist new Home \"Sets/2026/Friday\" --filter \"bpm:122-128 key:8A~\"\n  \
-locallibrary playlist new Home Archive --folder"
+locallibrary playlist new Home Archive --folder",
+        allow_missing_positional = true
     )]
     New {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// Path like Sets/2026/Friday
         path: String,
         /// Make a folder rather than a playlist
@@ -69,11 +70,14 @@ locallibrary playlist new Home Archive --folder"
     /// Share a playlist on your Atmosphere account, where anyone can read it, or publish it as your
     /// Picks. Sharing it again replaces it
     #[cfg(feature = "account")]
-    #[command(after_long_help = "Examples:\n  locallibrary playlist publish Home \"Sets/Warm-up\"\n  \
-locallibrary playlist publish Home Picks --picks")]
+    #[command(
+        after_long_help = "Examples:\n  locallibrary playlist publish Home \"Sets/Warm-up\"\n  \
+locallibrary playlist publish Home Picks --picks",
+        allow_missing_positional = true
+    )]
     Publish {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// The playlist (path like Folder/Name, or a unique name)
         playlist: String,
         /// Publish its tracks as your Picks, replacing the ones published
@@ -119,9 +123,10 @@ locallibrary playlist unpublish --picks")]
     },
     /// Move a playlist or folder into another folder, or among its siblings (`reorder` moves
     /// the tracks in a playlist)
+    #[command(allow_missing_positional = true)]
     Move {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// The playlist or folder (path like Folder/Name, or a unique name)
         playlist: String,
         /// Folder to move into [default: where it is]
@@ -137,9 +142,10 @@ locallibrary playlist unpublish --picks")]
         dry: DryRun,
     },
     /// Delete a playlist, or a folder and everything in it (the tracks stay in the library)
+    #[command(allow_missing_positional = true)]
     Delete {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// The playlist or folder (path like Folder/Name, or a unique name)
         playlist: String,
         /// Also delete the tracks nothing else uses, with their files (e.g. a guest's merged crate)
@@ -151,11 +157,12 @@ locallibrary playlist unpublish --picks")]
     /// Add tracks to a playlist
     #[command(
         after_long_help = "Examples:\n  locallibrary playlist add Home \"Sets/2026/Friday\" --query \"floorplan\" --position 1\n  \
-locallibrary playlist add Home Peak --filter \"bpm:126-130 rating:>=4\" --sort -rating"
+locallibrary playlist add Home Peak --filter \"bpm:126-130 rating:>=4\" --sort -rating",
+        allow_missing_positional = true
     )]
     Add {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// The playlist (path like Folder/Name, or a unique name)
         #[arg(id = "target", value_name = "PLAYLIST")]
         playlist: String,
@@ -174,9 +181,10 @@ locallibrary playlist add Home Peak --filter \"bpm:126-130 rating:>=4\" --sort -
         dry: DryRun,
     },
     /// Remove tracks from a playlist, by track or by position
+    #[command(allow_missing_positional = true)]
     Remove {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// The playlist (path like Folder/Name, or a unique name)
         #[arg(id = "target", value_name = "PLAYLIST")]
         playlist: String,
@@ -190,11 +198,12 @@ locallibrary playlist add Home Peak --filter \"bpm:126-130 rating:>=4\" --sort -
     },
     /// Move tracks within a playlist, by position
     #[command(
-        after_long_help = "Example:\n  locallibrary playlist reorder Home Friday --at 7,8 --to 1    # tracks 7 and 8 open the playlist"
+        after_long_help = "Example:\n  locallibrary playlist reorder Home Friday --at 7,8 --to 1    # tracks 7 and 8 open the playlist",
+        allow_missing_positional = true
     )]
     Reorder {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// The playlist (path like Folder/Name, or a unique name)
         playlist: String,
         /// Positions to move, from 1 (comma-separated; they keep their order)
@@ -207,9 +216,10 @@ locallibrary playlist add Home Peak --filter \"bpm:126-130 rating:>=4\" --sort -
         dry: DryRun,
     },
     /// Sort a playlist, e.g. --sort key,bpm or --sort -rating
+    #[command(allow_missing_positional = true)]
     Sort {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// The playlist (path like Folder/Name, or a unique name)
         playlist: String,
         /// e.g. key,bpm or -rating (a leading - sorts highest first)
@@ -219,9 +229,10 @@ locallibrary playlist add Home Peak --filter \"bpm:126-130 rating:>=4\" --sort -
         dry: DryRun,
     },
     /// Drop repeated entries from a playlist
+    #[command(allow_missing_positional = true)]
     Dedupe {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// The playlist (path like Folder/Name, or a unique name)
         playlist: String,
         /// Also other copies of the same recording (same artist, title and duration)
@@ -232,9 +243,10 @@ locallibrary playlist add Home Peak --filter \"bpm:126-130 rating:>=4\" --sort -
     },
     /// Order a playlist for mixing: compatible keys, close tempos, energy that builds (keys the
     /// analysis `doctor --analyze` cached questions count less)
+    #[command(allow_missing_positional = true)]
     Order {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// The playlist (path like Folder/Name, or a unique name)
         playlist: String,
         /// Start with this track id [default: the calmest, slowest track]
@@ -247,9 +259,10 @@ locallibrary playlist add Home Peak --filter \"bpm:126-130 rating:>=4\" --sort -
         dry: DryRun,
     },
     /// Make a playlist hold the tracks matching a filter (created if needed)
+    #[command(allow_missing_positional = true)]
     Fill {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// The playlist's path, like Folder/Name, letter case included (made there if missing)
         playlist: String,
         /// e.g. "bpm:120-128 key:8A~ rating:>=4"
@@ -266,8 +279,8 @@ locallibrary playlist add Home Peak --filter \"bpm:126-130 rating:>=4\" --sort -
     },
     /// Collect the tracks that are in no playlist into one, so players can find them
     Unfiled {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// The playlist's path, letter case included (made there if missing)
         #[arg(long, default_value = "Unfiled")]
         name: String,
@@ -298,12 +311,12 @@ pub struct TrackArgs {
 pub enum TrackCommand {
     /// Change track details: rating, colour, genre, title, artist...
     #[command(
-        after_long_help = "Examples:\n  locallibrary track set Home --filter \"bpm:>=128 genre:techno\" --rating 5 --colour red\n  \
+        after_long_help = "Examples:\n  locallibrary track set Home --filter \"bpm:>=128 genre:techno\" --rating 5 --color red\n  \
 locallibrary track set Home --track 12 --title \"One More Time\" --artist \"Daft Punk\""
     )]
     Set {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         #[command(flatten)]
         select: SelectArgs,
         #[command(flatten)]
@@ -313,8 +326,8 @@ locallibrary track set Home --track 12 --title \"One More Time\" --artist \"Daft
     },
     /// Delete tracks with their playlist entries, and their files unless another track uses them
     Rm {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         #[command(flatten)]
         select: SelectArgs,
         /// Leave the audio, analysis and artwork files on the drive
@@ -340,8 +353,8 @@ locallibrary track set Home --track 12 --title \"One More Time\" --artist \"Daft
     /// Replace duplicate copies with the one `doctor` suggests keeping (best audio, then most cues
     /// and playlists), carrying cues onto it when it has none
     Dedupe {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// Also find copies by audio content (hashes audio files that share a size)
         #[arg(long)]
         hash_audio: bool,
@@ -360,8 +373,8 @@ locallibrary track set Home --track 12 --title \"One More Time\" --artist \"Daft
     #[command(after_long_help = "Examples:\n  locallibrary track relocate Home\n  \
 locallibrary track relocate Home --look-in ~/Music --dry-run")]
     Relocate {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// Also look in this folder and everything below it (repeatable); files found there are
         /// copied to where their track expects them
         #[arg(long = "look-in", value_name = "DIR")]
@@ -374,8 +387,8 @@ locallibrary track relocate Home --look-in ~/Music --dry-run")]
     #[command(after_long_help = "Examples:\n  locallibrary track upgrade Home --from ~/Music/Lossless --dry-run\n  \
 locallibrary track upgrade Home --from ~/Music/Lossless --remove-old")]
     Upgrade {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// A folder of lossless files (FLAC, WAV, AIFF, Apple Lossless) to look in, with everything
         /// below it (repeatable)
         #[arg(long = "from", value_name = "DIR", required = true)]
@@ -393,8 +406,8 @@ locallibrary track upgrade Home --from ~/Music/Lossless --remove-old")]
     /// Everything about tracks: details, playlists and history lists holding them, My Tags, other
     /// copies, a missing audio file, and what their analysis holds
     Show {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         #[command(flatten)]
         select: SelectArgs,
     },
@@ -405,9 +418,10 @@ they're missing is filled in. A candidate alone scoring `locallibrary plugin pro
 chosen for you; the others are asked about (or given with --choose).")]
     Fetch(crate::plugin_cmd::FetchArgs),
     /// Tracks that mix into a track: compatible key, close tempo
+    #[command(allow_missing_positional = true)]
     Matches {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// The track's id
         track: u32,
         /// Show at most this many
@@ -422,7 +436,7 @@ pub struct FieldArgs {
     #[arg(long)]
     rating: Option<u8>,
     /// pink, red, orange, yellow, green, aqua, blue, purple or none
-    #[arg(long, visible_alias = "colour")]
+    #[arg(long, alias = "colour")]
     color: Option<String>,
     /// New title
     #[arg(long)]
@@ -560,8 +574,8 @@ pub enum EditsCommand {
     },
     /// Make the recorded edits again, e.g. after rekordbox exported to the drive
     Replay {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         #[command(flatten)]
         dry: DryRun,
     },
@@ -719,6 +733,7 @@ pub fn playlist(args: PlaylistArgs, store: &Option<PathBuf>, out: Output, ctx: &
         PlaylistCommand::Export(a) => return crate::export_cmd::playlist(a, store, out, ctx),
         #[cfg(feature = "account")]
         PlaylistCommand::Publish { drive, playlist, picks, dry_run, browser } => {
+            let drive = crate::jobs_cmd::drive_or_default(drive, store, "publish from")?;
             let req = api::PlaylistPublishRequest { library: drive.into(), playlist, picks };
             return crate::publish_cmd::playlist_publish(store, &req, dry_run, browser, out, ctx);
         }
@@ -749,9 +764,11 @@ pub fn playlist(args: PlaylistArgs, store: &Option<PathBuf>, out: Output, ctx: &
             (drive, edits, dry)
         }
         PlaylistCommand::Rename { drive, playlist, name, dry } => {
-            (drive, vec![Edit::RenamePlaylist { playlist, name }], dry)
+            (Some(drive), vec![Edit::RenamePlaylist { playlist, name }], dry)
         }
         PlaylistCommand::Move { drive, playlist, into, top, position, dry } => {
+            // Reordering in place reads the drive first, so it's chosen here.
+            let drive = crate::jobs_cmd::drive_or_default(drive, store, "edit")?;
             let into = if top {
                 Some(String::new())
             } else {
@@ -766,7 +783,7 @@ pub fn playlist(args: PlaylistArgs, store: &Option<PathBuf>, out: Output, ctx: &
                     }
                 }
             };
-            (drive, vec![Edit::MovePlaylist { playlist, into, position }], dry)
+            (Some(drive), vec![Edit::MovePlaylist { playlist, into, position }], dry)
         }
         PlaylistCommand::Delete { drive, playlist, with_tracks, dry } => {
             (drive, vec![Edit::DeletePlaylist { playlist, with_tracks }], dry)
@@ -814,7 +831,7 @@ pub fn playlist(args: PlaylistArgs, store: &Option<PathBuf>, out: Output, ctx: &
             )
         }
     };
-    run_edits(drive, edits, dry.dry_run, out, ctx)
+    run_edits(crate::jobs_cmd::drive_or_default(drive, store, "edit")?, edits, dry.dry_run, out, ctx)
 }
 
 pub fn track(args: TrackArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
@@ -822,14 +839,11 @@ pub fn track(args: TrackArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
         (Some(c), _) => c,
         (None, Some(drive)) => {
             crate::help::check_drive_word("track", &drive)?;
-            TrackCommand::Show { drive, select: args.select }
+            TrackCommand::Show { drive: Some(drive), select: args.select }
         }
-        (None, None) => {
-            return Err(crate::jobs_cmd::usage(
-                "give a library or drive and the tracks: `locallibrary track LIBRARY --query ...` shows them",
-            ));
-        }
+        (None, None) => TrackCommand::Show { drive: None, select: args.select },
     };
+    let pick = |drive| crate::jobs_cmd::drive_or_default(drive, store_path, "edit");
     let (drive, edits, dry) = match command {
         TrackCommand::Set { drive, select, fields, dry } => {
             let tracks = selector(&select)?;
@@ -840,21 +854,25 @@ pub fn track(args: TrackArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
         }
         TrackCommand::Replace { drive, duplicate, keep, keep_duplicate, dry } => {
             let one = |id| TrackSelector { ids: vec![id], ..Default::default() };
-            (drive, vec![Edit::ReplaceTrack { duplicate: one(duplicate), keep: one(keep), keep_duplicate }], dry)
+            (Some(drive), vec![Edit::ReplaceTrack { duplicate: one(duplicate), keep: one(keep), keep_duplicate }], dry)
         }
         TrackCommand::Dedupe { drive, hash_audio, by_sound, metadata, dry } => {
+            let drive = pick(drive)?;
             let req = api::DedupeRequest { drive: drive.clone(), hash_audio, by_sound, metadata };
             return confirm_and_apply(&drive, api::dedupe_plan(&req, ctx)?, dry.dry_run, out, ctx);
         }
         TrackCommand::Relocate { drive, folders, dry } => {
-            return crate::relocate_cmd::run(drive, folders, dry.dry_run, out, ctx);
+            return crate::relocate_cmd::run(pick(drive)?, folders, dry.dry_run, out, ctx);
         }
         TrackCommand::Upgrade { drive, folders, remove_old, players, dry } => {
             let options = locallibrary::upgrade::UpgradeOptions { folders, remove_old, players };
-            return crate::upgrade_cmd::run(drive, options, dry.dry_run, out, ctx);
+            return crate::upgrade_cmd::run(pick(drive)?, options, dry.dry_run, out, ctx);
         }
         TrackCommand::Show { drive, select } => {
-            let req = api::TrackDetailsRequest { library: drive.clone().into(), tracks: selector(&select)? };
+            // Which tracks first: a bare `track` asks for them before for a drive.
+            let tracks = selector(&select)?;
+            let drive = pick(drive)?;
+            let req = api::TrackDetailsRequest { library: drive.clone().into(), tracks };
             let list = api::track_details(&req)?;
             // What analyzer plugins worked out for them, and their panels, with each one's details.
             let ids: Vec<u32> = list.iter().map(|d| d.track.id).collect();
@@ -894,8 +912,11 @@ pub fn track(args: TrackArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             return crate::plugin_cmd::fetch(loclib_plugin::ProviderKind::Metadata, f, store_path, out, ctx);
         }
         TrackCommand::Matches { drive, track, limit } => {
-            let list =
-                api::harmonic_matches(&api::MatchesRequest { library: drive.into(), track, limit: Some(limit) })?;
+            let list = api::harmonic_matches(&api::MatchesRequest {
+                library: pick(drive)?.into(),
+                track,
+                limit: Some(limit),
+            })?;
             out.emit(&list, |l| {
                 if l.is_empty() {
                     say!("no tracks on the drive mix into that one (its key may be unknown)");
@@ -914,7 +935,7 @@ pub fn track(args: TrackArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             return Ok(ExitCode::SUCCESS);
         }
     };
-    run_edits(drive, edits, dry.dry_run, out, ctx)
+    run_edits(pick(drive)?, edits, dry.dry_run, out, ctx)
 }
 
 pub fn smart(args: SmartArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
@@ -1022,7 +1043,7 @@ fn smart_apply(
     })
 }
 
-pub fn edits(args: EditsArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn edits(args: EditsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let command = match (args.command, args.drive) {
         (Some(c), _) => c,
         (None, Some(drive)) => {
@@ -1049,6 +1070,7 @@ pub fn edits(args: EditsArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
             Ok(outcome.exit())
         }
         EditsCommand::Replay { drive, dry } => {
+            let drive = crate::jobs_cmd::drive_or_default(drive, store_path, "replay edits on")?;
             let req = DriveRef { drive: drive.clone() };
             confirm_and_apply(&drive, api::edits_replay_plan(&req, ctx)?, dry.dry_run, out, ctx)
         }

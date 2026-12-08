@@ -128,7 +128,7 @@ writes the values rekordbox has for the drive.")]
         #[arg(long)]
         name: Option<String>,
         /// rekordbox's background colour code, 0 (none) to 8
-        #[arg(long, alias = "color")]
+        #[arg(long = "color", alias = "colour")]
         colour: Option<i64>,
         /// Show what would change without changing anything
         #[arg(long)]
@@ -414,7 +414,8 @@ pub struct ProvisionArgs {
     /// newest drive) [default: write the library's latest snapshot]
     #[arg(long, value_name = "DRIVE")]
     like: Option<String>,
-    /// The library to write [default: --like's, else the only library in the store]
+    /// The library to write [default: --like's, else the one library plugged in, else the only one
+    /// in the store]
     #[arg(long, short)]
     library: Option<String>,
     /// A name for the drive [default: its volume name]
@@ -442,7 +443,7 @@ pub struct ProvisionArgs {
     #[arg(long)]
     player_name: Option<String>,
     /// Background colour code players show with the name, 0 (none) to 8
-    #[arg(long, alias = "player-color")]
+    #[arg(long = "player-color", alias = "player-colour")]
     player_colour: Option<i64>,
     /// Don't write the settings profile
     #[arg(long)]
