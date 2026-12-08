@@ -37,7 +37,10 @@
 
 <Story name="Staff" args={{ viewer: viewer('did:plc:mod', true), project }} />
 
-<Story name="Visitor (nothing)" args={{ viewer: null, project }} />
+<!-- A visitor gets no link at all, so a frame shows that empty result and gives its screenshot something to hold. -->
+<Story name="Visitor (nothing)" args={{ viewer: null, project }}>
+	{#snippet template(args)}<div class="min-h-16 border border-dashed border-line"><ManageLink {...args} /></div>{/snippet}
+</Story>
 
 <Story name="Not public yet" asChild>
 	<PreviewBanner status="hidden" />
