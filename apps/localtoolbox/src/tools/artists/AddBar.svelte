@@ -164,8 +164,7 @@
           <LoaderCircle class="animate-spin" />
           adding…
         {:else}
-          <Plus />
-          {addable > 0 ? tabLabel : 'add'}
+          <Plus />{addable > 0 ? tabLabel : 'add'}
         {/if}
       </Button>
 
@@ -179,8 +178,7 @@
           title={listTitle}
           onclick={() => onadd('list')}
         >
-          <Download />
-          Manager ({listedFresh || listed})
+          <Download />{`Manager (${listedFresh || listed})`}
         </Button>
       {/if}
 
@@ -194,8 +192,7 @@
           title={queueTitle}
           onclick={() => onadd('queue')}
         >
-          <ListChecks />
-          queue ({queuedFresh || queued})
+          <ListChecks />{`queue (${queuedFresh || queued})`}
         </Button>
       {/if}
     </div>

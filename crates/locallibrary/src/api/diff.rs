@@ -1,10 +1,9 @@
-//! Playlist diffs between drives and snapshots, and what a restore would change.
+//! Playlist diffs between drives and snapshots, and what putting a backup back would change.
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
-use super::{RestoreBackup, resolve_drive};
-use crate::backup::{self, BackupInfo};
+use super::resolve_drive;
 use crate::device::Device;
 use crate::doctor::Databases;
 use crate::store::{Snapshot, Store};
@@ -94,33 +93,6 @@ fn both_between(left: &Databases, right: &Databases, labels: (&str, &str), playl
         out.add(diff::between(a, b, labels, playlist));
     }
     out
-}
-
-#[derive(Debug, Clone, Serialize, JsonSchema)]
-pub struct RestorePreview {
-    pub backup: BackupInfo,
-    /// From the drive as it is to the drive restored.
-    pub diff: PlaylistDiff,
-    /// Tracks that come back without the audio their change left out of its backup.
-    pub unbacked_audio: Vec<String>,
-    /// Tracks in the backup whose audio is neither on the drive nor in the backup: restoring
-    /// refuses them unless forced.
-    pub missing_audio: Vec<String>,
-}
-
-/// What restoring a backup would change, without changing anything.
-pub fn restore_preview(req: &RestoreBackup) -> Result<RestorePreview> {
-    let d = resolve_drive(&req.drive)?;
-    let backups = backup::list(&d)?;
-    let info = match &req.backup {
-        Some(id) => backups.into_iter().find(|b| &b.id == id).ok_or_else(|| Error::NotFound(format!("backup {id}")))?,
-        None => backups.into_iter().next().ok_or_else(|| Error::NotFound("no backups on this drive".into()))?,
-    };
-    let backed_up = Device::open(backup::dir(&d, &info.id))?;
-    let missing_audio = backup::missing_audio(&d, &info)?;
-    let unbacked_audio = backup::unbacked_audio(&d, &info)?;
-    let diff = to_backup(&d, &backed_up, &format!("backup {}", info.id));
-    Ok(RestorePreview { backup: info, diff, unbacked_audio, missing_audio })
 }
 
 /// How `d` would differ with the backup `backed_up` put back (a database that can't be read

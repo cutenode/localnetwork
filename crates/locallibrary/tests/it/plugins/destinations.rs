@@ -824,12 +824,12 @@ fn prop_a_destination_starts_only_when_its_accounts_will_last(tc: TestCase) {
     assert_eq!((e.code(), e.reason()), ("account", Some(reason)), "{said}: {e}");
     assert!(asked().is_empty(), "{said}: echo was asked");
     // What resolves it for the account echo has access to comes first: giving its access what it
-    // lacks when the account was granted that, else signing in again as the account.
+    // lacks when the account was granted that, else signing in again as the account, which for one
+    // signed out (or whose session ended) restores the access remembered of it.
     let actions = e.detail().actions;
     let first = actions.first().and_then(|a| Some((a.method.clone()?, a.params.get("account")?.clone())));
     let givable = matches!(mistake, Some(Mistake::Ungiven)) && asks(needs[0]).iter().all(|a| grants.contains(a));
-    let has_access = given && !matches!(mistake, Some(Mistake::SignedOut | Mistake::SessionEnded));
-    let resolving = has_access.then(|| match givable {
+    let resolving = given.then(|| match givable {
         true => ("accounts.access.give".to_string(), json!({ "plugin": WITH, "subject": "a" })),
         false => ("accounts.sign_in.begin".to_string(), json!("a")),
     });
