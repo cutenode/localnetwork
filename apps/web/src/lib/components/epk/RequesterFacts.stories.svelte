@@ -36,4 +36,8 @@
 
 <Story name="Promoter, DJ and venues on a phone" args={{ about: everything }} globals={phone} />
 
-<Story name="Neither" args={{ about: nobody }} />
+<!-- With nothing known about the requester it draws nothing, so a frame shows that empty result and gives its
+     screenshot something to hold. -->
+<Story name="Neither" args={{ about: nobody }}>
+	{#snippet template(args)}<div class="min-h-16 border border-dashed border-line"><RequesterFacts {...args} /></div>{/snippet}
+</Story>
