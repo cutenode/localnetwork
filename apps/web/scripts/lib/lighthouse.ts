@@ -5,6 +5,20 @@ export type FormFactor = 'mobile' | 'desktop';
 
 export type Account = 'dj' | 'admin';
 
+/**
+ * What `lhci collect` runs one page with: Lighthouse's desktop preset or its mobile default, and the session cookie of
+ * a signed-in page. An unlisted page (the server marks it noindex) fails is-crawlable by design, so only that audit is
+ * skipped and its other SEO audits still count; a listed page that turns noindex still fails.
+ */
+export const collectSettings = (
+	formFactor: FormFactor,
+	{ cookie, unlisted }: { cookie?: string; unlisted: boolean }
+) => ({
+	...(formFactor === 'desktop' && { preset: 'desktop' }),
+	...(cookie && { extraHeaders: { Cookie: cookie } }),
+	...(unlisted && { skipAudits: ['is-crawlable'] })
+});
+
 /** A number tracked over time: a category's score, or an audit's numericValue. */
 export type Metric = {
 	id: string;

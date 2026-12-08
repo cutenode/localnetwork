@@ -68,6 +68,23 @@ fn a_damaged_b_tree_is_refused_before_anything_reads_it() {
     assert!(err.contains("SQLite finds it damaged"), "{err}");
 }
 
+/// A column whose name isn't UTF-8 (the `onelibrary` fuzz target's crash, LOC-1172) makes the
+/// file refused rather than a panic, and the file still hashes from its bytes.
+#[test]
+fn a_column_name_that_isnt_utf8_is_refused() {
+    let one = OneLibrary::create().unwrap();
+    let (codec, mut plain) = decrypt(&one.to_encrypted().unwrap(), None).unwrap();
+    // Every copy of the column's name in the file: the schema's, and any SQLite left behind.
+    let found: Vec<usize> = (0..plain.len() - 10).filter(|&at| &plain[at..at + 10] == b"deviceName").collect();
+    for at in found {
+        plain[at + 6] = 0xff;
+    }
+    let bytes = codec.encrypt(&plain).unwrap();
+    assert_eq!(content_hashes(&bytes, None).unwrap(), content_hashes(&bytes, None).unwrap());
+    let err = OneLibrary::from_encrypted(&bytes, None).unwrap_err().to_string();
+    assert_eq!(err, Error::OneLibrary("its schema has a name that isn't UTF-8".into()).to_string());
+}
+
 /// A damaged database still hashes, the same each time, as that follows from its bytes; one
 /// SQLite can't take into memory is an error rather than a hash of another kind.
 #[test]

@@ -6,11 +6,12 @@
  */
 @plugin '@tailwindcss/forms';
 @plugin '@tailwindcss/typography';
-@import '@fontsource-variable/instrument-sans';
+@import './fonts.css';
 @import '@fontsource-variable/jetbrains-mono';
 @import '../../../../../packages/tokens/theme.css';
 
-/* The shared tokens have no mono font. The site keeps JetBrains Mono until the redesign sets labels and numbers in its text face (LOC-1259). */
+/* The shared tokens have no mono font. The site sets data in JetBrains Mono, as the Style lab does: times, BPM, keys,
+   counts and stats, code and identifiers, keys to press, and hot cues (LOC-1297). */
 @theme {
 	/* A lit hot cue pad: rekordbox's neon green with dark ink, the same in both modes, since a fill reads where a neon line or text on a light page wouldn't. */
 	--color-cue-hot-pad: #28e214;

@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 const PLC_PATH = /^\/did:plc:([a-z2-7]{24})(\/.*)?$/;
 
 /**
- * What HappyView 3 reads after a DID on the PLC directory (src/profile.rs and src/plc.rs at v3.0.0-beta.14): its
+ * What HappyView 3 reads after a DID on the PLC directory (src/profile.rs and src/plc.rs at v3.0.0-beta.24): its
  * document, its log and its last operation. It resolves a did:web from the DID's own domain, never from here.
  */
 const ROUTES = ['', '/log', '/log/last'];
