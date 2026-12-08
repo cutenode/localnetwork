@@ -136,24 +136,37 @@ fn prop_a_smart_rule_on_a_field_holds_what_was_analyzed(tc: hegel::TestCase) {
     assert_eq!(entries(&f, "Smart/Big"), want, "{filter} by {sort}");
 }
 
-/// rekordbox's collection on this computer, its tracks' audio where `dir` says: One More Time's
-/// and Only Here's files of 2000 and 500 bytes, Never Grow Old's not there.
-fn collection(dir: &Path) -> api::CollectionRef {
+/// The sample collection's tracks, by id: One More Time, Never Grow Old and Only Here.
+const TRACKS: [u32; 3] = [84935471, 205356547, 4];
+
+/// rekordbox's collection on this computer, each of its tracks' ([`TRACKS`]) audio a file in `dir`
+/// of the size `sizes` gives it, or not there.
+fn collection(dir: &Path, sizes: [Option<i64>; 3]) -> api::CollectionRef {
     use loclib_rekordbox_db::masterdb::DEFAULT_KEY;
     let music = dir.join("Music");
     std::fs::create_dir_all(&music).unwrap();
-    std::fs::write(music.join("One More Time.mp3"), "x".repeat(2000)).unwrap();
-    std::fs::write(music.join("Only Here.mp3"), "x".repeat(500)).unwrap();
     let f = loclib_rekordbox_db::test_util::sample();
-    f.exec(&format!(
-        "UPDATE djmdContent SET FolderPath = '{0}/One More Time.mp3' WHERE ID = '84935471';
-         UPDATE djmdContent SET FolderPath = '{0}/gone/ngo.mp3' WHERE ID = '205356547';
-         UPDATE djmdContent SET FolderPath = '{0}/Only Here.mp3' WHERE ID = '4';",
-        music.display()
-    ));
+    for (id, size) in TRACKS.into_iter().zip(sizes) {
+        let audio = music.join(format!("{id}.mp3"));
+        if let Some(size) = size {
+            std::fs::write(&audio, "x".repeat(size as usize)).unwrap();
+        }
+        f.exec(&format!("UPDATE djmdContent SET FolderPath = '{}' WHERE ID = '{id}';", audio.display()));
+    }
     let db = dir.join("master.db");
     std::fs::write(&db, f.encrypted(DEFAULT_KEY)).unwrap();
     api::CollectionRef { db: Some(db), key: Some(DEFAULT_KEY.into()) }
+}
+
+/// The `echo.bytes` of each of [`TRACKS`], read from the computer's root as the player reads the
+/// collection's.
+fn bytes_read(f: &Fixture, c: &api::CollectionRef) -> Vec<Option<FieldValue>> {
+    let cloud = loclib_rekordbox_db::masterdb::CloudFolders::this_computer();
+    let library = api::open_collection(c).unwrap().library_from_root(&cloud);
+    let installed = locallibrary::fields::Installed::new(Some(Store::open(f.store.root()).unwrap()), Some(&f.plugins));
+    let computer = locallibrary::Device::open("/").unwrap();
+    let values = locallibrary::fields::TrackValues::read(installed.source(), &computer, &library);
+    TRACKS.iter().map(|&id| values.get(id, "echo.bytes").cloned()).collect()
 }
 
 /// An analyzer runs on rekordbox's collection as on a drive: each track's fields are kept by its
@@ -163,20 +176,42 @@ fn collection(dir: &Path) -> api::CollectionRef {
 fn an_analyzer_runs_on_rekordboxs_collection() {
     let f = Fixture::echo();
     let dir = tempfile::tempdir().unwrap();
-    let c = collection(dir.path());
+    let c = collection(dir.path(), [Some(2000), None, Some(500)]);
     let analyzed = f.plugins.analyze_collection("echo", "size", &c, None, &f.store, &Ctx::silent()).unwrap();
     assert_eq!((analyzed.analyzed, analyzed.kept, analyzed.failed), (2, 0, 1));
-
-    let cloud = loclib_rekordbox_db::masterdb::CloudFolders::this_computer();
-    let library = api::open_collection(&c).unwrap().library_from_root(&cloud);
-    let installed = locallibrary::fields::Installed::new(Some(Store::open(f.store.root()).unwrap()), Some(&f.plugins));
-    let computer = locallibrary::Device::open("/").unwrap();
-    let values = locallibrary::fields::TrackValues::read(installed.source(), &computer, &library);
-    let bytes = |id: u32| values.get(id, "echo.bytes").cloned();
-    assert_eq!(bytes(84935471), Some(FieldValue::Integer(2000)));
-    assert_eq!(bytes(4), Some(FieldValue::Integer(500)));
-    assert_eq!(bytes(205356547), None);
+    assert_eq!(bytes_read(&f, &c), [Some(FieldValue::Integer(2000)), None, Some(FieldValue::Integer(500))]);
 
     let again = f.plugins.analyze_collection("echo", "size", &c, Some(&[4]), &f.store, &Ctx::silent()).unwrap();
     assert_eq!((again.analyzed, again.kept, again.failed), (0, 1, 0));
+}
+
+/// Analysing rekordbox's collection only reads it: whichever tracks' audio files are on this
+/// computer and whichever tracks are asked for, `master.db` stays byte for byte as it was, each
+/// track asked for is analysed for its file's size when the file is here and fails when it isn't,
+/// and a second run keeps what the first worked out.
+#[hegel::test(test_cases = 6)]
+fn prop_analysing_the_collection_only_reads_it(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let f = Fixture::echo();
+    let dir = tempfile::tempdir().unwrap();
+    let sizes: [Option<i64>; 3] =
+        std::array::from_fn(|_| tc.draw(gs::optional(gs::integers::<i64>().min_value(0).max_value(3000))));
+    let asked: Option<Vec<u32>> = tc.draw(gs::optional(gs::subsequences(TRACKS.to_vec()).min_size(1)));
+    let c = collection(dir.path(), sizes);
+    let db = c.db.clone().unwrap();
+    let before = std::fs::read(&db).unwrap();
+    let run = || f.plugins.analyze_collection("echo", "size", &c, asked.as_deref(), &f.store, &Ctx::silent()).unwrap();
+
+    let first = run();
+    let is_asked = |id: &u32| asked.as_ref().is_none_or(|a| a.contains(id));
+    let picked: Vec<Option<i64>> = TRACKS.iter().zip(sizes).filter(|(id, _)| is_asked(id)).map(|(_, s)| s).collect();
+    let here = picked.iter().flatten().count();
+    assert_eq!((first.analyzed, first.kept, first.failed), (here, 0, picked.len() - here));
+    let want: Vec<Option<FieldValue>> =
+        TRACKS.iter().zip(sizes).map(|(id, s)| s.filter(|_| is_asked(id)).map(FieldValue::Integer)).collect();
+    assert_eq!(bytes_read(&f, &c), want, "sizes {sizes:?}, asked {asked:?}");
+
+    let again = run();
+    assert_eq!((again.analyzed, again.kept, again.failed), (0, here, picked.len() - here));
+    assert!(std::fs::read(&db).unwrap() == before, "analysing the collection changed master.db");
 }
