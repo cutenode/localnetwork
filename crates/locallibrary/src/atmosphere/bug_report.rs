@@ -17,12 +17,11 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::repo::{self, Written};
 use super::{AccountInfo, directory, lexicon};
 use crate::export::one_line;
-use crate::{Error, Result};
+use crate::{Error, Result, flags};
 
 /// Local Network's space on userinput.app, where bug reports are posted, as
-/// `at://<owner DID>/app.userinput.space/<record key>`. `None` while there's none: reports then go
-/// to GitHub. [`SPACE_ENV`] names another.
-pub const SPACE: Option<&str> = None;
+/// `at://<owner DID>/app.userinput.space/<record key>`. [`SPACE_ENV`] names another.
+pub const SPACE: &str = "at://did:plc:d42l64gsczg6qh2vo243xv5l/app.userinput.space/3n33aeu7wv42s";
 
 /// The environment variable that names another space.
 pub const SPACE_ENV: &str = "LOCALLIBRARY_USERINPUT_SPACE";
@@ -63,14 +62,17 @@ impl Space {
     }
 }
 
-/// The space bug reports go to: [`SPACE_ENV`]'s, else [`SPACE`]; `None` when there's none. An
-/// error when the one named isn't a space's at:// URI.
-pub fn space() -> Result<Option<Space>> {
-    space_from(std::env::var(SPACE_ENV).ok().as_deref())
+/// The space bug reports go to: [`SPACE_ENV`]'s, else [`SPACE`]; `None` while the kill switch
+/// [`flags::keys::PAUSE_LOCALLIBRARY_BUG_REPORTS`] is on for the store at `root` (userinput.app is
+/// down, or the report's record has to change), so reports go to GitHub. An error when the one
+/// named isn't a space's at:// URI.
+pub fn space(root: &Path) -> Result<Option<Space>> {
+    let space = space_from(std::env::var(SPACE_ENV).ok().as_deref())?;
+    Ok((!flags::check(root, flags::keys::PAUSE_LOCALLIBRARY_BUG_REPORTS)).then_some(space))
 }
 
-fn space_from(env: Option<&str>) -> Result<Option<Space>> {
-    env.filter(|v| !v.trim().is_empty()).or(SPACE).map(Space::parse).transpose()
+fn space_from(env: Option<&str>) -> Result<Space> {
+    Space::parse(env.filter(|v| !v.trim().is_empty()).unwrap_or(SPACE))
 }
 
 /// `Ok` when `title` and `body` fit a discussion, otherwise what's too long. `body` counts as

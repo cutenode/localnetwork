@@ -480,11 +480,13 @@ but not used. [`keybinds.schema.json`](keybinds.schema.json) describes the file,
 
 Signed in to your [Atmosphere account](account.md), the player publishes your keys as a
 `computer.localnetwork.locallibrary.keybinds` record a couple of seconds after the last change (a
-session from before the player published keys is told to sign in again). Signing in on another
-computer loads them. When that computer has keys of its own that differ, it lists each action that
-differs (`yours → theirs`) with every row marked instead: `space` unmarks one, and `enter` takes the
-marked ones after asking. "import someone's keys…" in the palette shows the same list for anyone's
-keys, by handle or DID, read through Local Network's directory, and `from` keeps whose they were.
+session from before the player published keys is told to sign in again). While publishing to an
+account isn't available yet, they stay on this computer, and the Keys screen says why. Signing in
+on another computer loads them. When that computer has keys of its own that differ, it lists each
+action that differs (`yours → theirs`) with every row marked instead: `space` unmarks one, and
+`enter` takes the marked ones after asking. "import someone's keys…" in the palette shows the same
+list for anyone's keys, by handle or DID, read through Local Network's directory, and `from` keeps
+whose they were.
 "keys for an AZERTY keyboard" shows it for the views and hot cues on `& é " ' ( - è _`, which leaves
 the jobs without a key. Signed out, your keys stay on this computer.
 

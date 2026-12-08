@@ -33,7 +33,7 @@ use crate::device::Device;
 use crate::error::Reason;
 use crate::progress::Ctx;
 use crate::store::Store;
-use crate::{Error, Result};
+use crate::{Error, Result, flags};
 
 pub use loclib_equipment::FsKind;
 // What plans, listings and reports hold.
@@ -49,12 +49,27 @@ thread_local! {
 /// operating system's disk tools, which have only ever run on macOS (docs/install.md, "Platforms"). The
 /// plans that do it carry this. Delete it and its uses once each has had a run there.
 pub fn untested_here(what: &str) -> Option<String> {
-    let os = match THREAD_OS.with(Cell::get).unwrap_or(std::env::consts::OS) {
-        "linux" => "Linux",
-        "windows" => "Windows",
-        _ => return None,
-    };
-    Some(format!("{what} hasn't been tested on {os} yet; check the result"))
+    untested_os().map(|os| format!("{what} hasn't been tested on {os} yet; check the result"))
+}
+
+/// This operating system's name when the disk tools haven't run on it (see [`untested_here`]).
+fn untested_os() -> Option<&'static str> {
+    match THREAD_OS.with(Cell::get).unwrap_or(std::env::consts::OS) {
+        "linux" => Some("Linux"),
+        "windows" => Some("Windows"),
+        _ => None,
+    }
+}
+
+/// Refused on Linux and Windows while the kill switch
+/// [`flags::keys::PAUSE_EXPERIMENTAL_DISK_COMMANDS`] is on: `what` erases, repairs or relabels a
+/// disk with tools that haven't run on real drives there. Never asked on macOS.
+pub fn not_paused_here(store: Option<&Store>, what: &str) -> Result<()> {
+    if untested_os().is_none() {
+        return Ok(());
+    }
+    let Some(root) = crate::api::flags_root(store) else { return Ok(()) };
+    flags::unless_paused(&root, flags::keys::PAUSE_EXPERIMENTAL_DISK_COMMANDS, what)
 }
 
 /// FAT32 stores file sizes in 32 bits.
