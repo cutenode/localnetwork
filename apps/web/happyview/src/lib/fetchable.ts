@@ -1,9 +1,8 @@
-// Which URLs the public queries may fetch. A DID's document names its own PDS, so without this anyone could point a read
-// at an internal service the HappyView server reaches and the internet doesn't. The http library goes wherever it's
-// told (happyproto/plugins, plugins/happyview/http/README.md, "Capabilities"), so this only narrows what a script asks
-// for. What a script can't control: the library follows redirects (same README), so a public host can still answer
-// with one to a private address, and DNS for a public name may answer with a private address. QuickJS has no URL, hence
-// the pattern.
+// Which URLs the public queries may fetch. A DID's document names its own PDS, so anyone can point a read at any
+// host. HappyView refuses non-public addresses on every hop of a script's request, after DNS and on each redirect
+// (https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.25/src/outbound.rs), but it trusts names an
+// operator lists in ALLOW_PRIVATE_HOSTS by name, and those are usually single-label or .internal names. This refuses
+// them on the first hop; a redirect to a listed host is the one way left. QuickJS has no URL, hence the pattern.
 
 /** `https://`, a host of letters, digits, dots and dashes, port 443 or none, then a path, query, fragment or the end. */
 const HTTPS = /^https:\/\/([0-9a-z.-]+)(?::443)?(?=[/?#]|$)/;
