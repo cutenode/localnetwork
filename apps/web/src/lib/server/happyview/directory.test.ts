@@ -461,7 +461,7 @@ describe('set record script', () => {
 		async () => {
 			const hv = new FakeHappyView(ROOT);
 			const artists = Array.from({ length: 32 }, (_, i) => ({ artistName: `Artist ${i}`, artistMbId: mbid(i) }));
-			const tracks = Array.from({ length: 500 }, (_, i) => ({ title: `Track ${i}`, artists }));
+			const tracks = Array.from({ length: 500 }, (_, i) => ({ trackName: `Track ${i}`, artists }));
 			const set = await publishSet(hv, 'did:plc:dj', { tracks });
 			expect(hv.instructions).toBeLessThan(750_000);
 
@@ -469,7 +469,7 @@ describe('set record script', () => {
 			const [record] = (await query<Records>(hv, 'getRecords', { uris: set.uri })).records;
 			expect(record.value).toMatchObject({
 				trackCount: 500,
-				namedTracks: tracks.map(({ title }) => ({ title, artists: credited }))
+				namedTracks: tracks.map(({ trackName }) => ({ title: trackName, artists: credited }))
 			});
 		}
 	);
