@@ -242,7 +242,7 @@ fn rpc_lists_the_new_methods() {
         "plays.archive",
         "export",
         "diff",
-        "drive.restore.preview",
+        "drive.restore.plan",
         "check",
         "players.set.plan",
         "players.clear.plan",
