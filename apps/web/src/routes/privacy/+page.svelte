@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ScrollRegion from '#lib/ui/ScrollRegion.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -28,9 +29,7 @@
 		<p>If you turn on email for your inbox, we keep the email address your account's host shares with us, to send it to, and delete it as soon as you <a href="/dashboard/account/notifications">turn email off</a>. We send one email with a link to confirm the address is yours, and nothing else until you open it. Each email goes through our email provider, Resend, and has a link that turns email off without signing in.</p>
 		<p>If you <a href="/dashboard/account/notifications">turn on Bluesky DMs</a> for your inbox, they come from Local Network's own Bluesky account. Bluesky's chat service carries and keeps them like any other DM, and all we keep is that you turned them on.</p>
 		<h2 id="cookies">Cookies</h2>
-		<!-- Focusable so a keyboard can scroll the table sideways on a phone. -->
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<div role="region" aria-label="Cookies" tabindex="0" class="overflow-x-auto">
+		<ScrollRegion label="Cookies">
 			<table>
 				<thead><tr><th>Name</th><th>What it's for</th><th>Kept for</th></tr></thead>
 				<tbody>
@@ -41,7 +40,7 @@
 					<tr><td><code>ln_flag_preview</code></td><td>Staff only: the features they're previewing in this browser.</td><td>1 hour</td></tr>
 				</tbody>
 			</table>
-		</div>
+		</ScrollRegion>
 		<p>Your browser also keeps drafts of long forms, and whether keyboard shortcuts are on, in its local storage. Signing out clears that account's drafts.</p>
 		<h2 id="deleting">Deleting data</h2>
 		<p>Anything you wrote with your own account is in your own repo, where any atproto tool can delete it. What Local Network wrote for you when your account's server couldn't, you can delete from <a href="/dashboard/account/data">Your data</a>; audit log entries and booking status changes stay, and so do the decisions on requests you delete. Ask an admin to archive a project you manage.</p>
