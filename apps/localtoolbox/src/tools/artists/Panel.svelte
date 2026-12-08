@@ -487,7 +487,7 @@
             class="rounded-lg border border-line bg-card px-3 py-2 text-caption leading-relaxed text-fg-soft"
             role="status"
           >
-            {count(incomplete.length, 'artist')} without socials yet. {onSc ? LOAD_HINT : OPEN_A_TAB}
+            {`${count(incomplete.length, 'artist')} without socials yet. ${onSc ? LOAD_HINT : OPEN_A_TAB}`}
           </p>
         {/if}
 
@@ -594,9 +594,10 @@
                     {/if}
                   </p>
                   <p
-                    class="truncate text-caption {isUnavailable(entry) || isUnchecked(entry)
-                      ? 'text-fg-subtle italic'
-                      : 'text-muted'}"
+                    class={[
+                      'truncate text-caption',
+                      isUnavailable(entry) || isUnchecked(entry) ? 'text-fg-subtle italic' : 'text-muted'
+                    ]}
                     title={isIncomplete(entry) ? `${profileLine(entry)}. ${LOAD_HINT}` : profileLine(entry)}
                   >
                     {profileLine(entry)}
