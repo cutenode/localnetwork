@@ -107,12 +107,18 @@ local function parts(name)
 	return json.to_array(out)
 end
 
--- The artists a track credits: one by one as the writer told them apart, otherwise as its credit line names them. One
--- without a MusicBrainz ID (which says who they are) keeps the acts it could be a collaboration of.
+-- The most artists of one track the charts credit. The lexicon lets a track name 32, and crediting all of them on
+-- every track of a 500-track set would take this script past HappyView's 1,000,000-instruction limit.
+local MAX_ARTISTS = 8
+
+-- The first MAX_ARTISTS artists a track credits: one by one as the writer told them apart, otherwise as its credit
+-- line names them. One without a MusicBrainz ID (which says who they are) keeps the acts it could be a
+-- collaboration of.
 local function credits(value, credit)
 	local out = {}
 	if type(value.artists) == 'table' then
-		for _, artist in ipairs(value.artists) do
+		for i, artist in ipairs(value.artists) do
+			if i > MAX_ARTISTS then break end
 			local name = type(artist) == 'table' and text(artist.artistName, 2560)
 			local key = name and normalize(name)
 			local id = name and mbid(artist.artistMbId)
@@ -123,7 +129,8 @@ local function credits(value, credit)
 	end
 	local key = credit and normalize(credit)
 	if #out == 0 and key and key ~= '' and not PLACEHOLDER[key] then
-		for _, name in ipairs(cut(credit, CREDITS)) do
+		for i, name in ipairs(cut(credit, CREDITS)) do
+			if i > MAX_ARTISTS then break end
 			key = normalize(name)
 			if not PLACEHOLDER[key] then out[#out + 1] = { artistName = name, key = key, parts = parts(name) } end
 		end
@@ -144,6 +151,18 @@ local function actsKey(line)
 	end
 	table.sort(acts)
 	return table.concat(acts, ', ')
+end
+
+-- `place` when it's an address the directory's views can show as written: every field it has a string, a country of
+-- 2 to 10 bytes, and a locality of at most 1000.
+local function address(place)
+	if type(place) ~= 'table' or place['$type'] ~= ADDRESS then return nil end
+	local country = text(place.country, 10)
+	if not (country and #country >= 2 and (place.locality == nil or text(place.locality, 1000))) then return nil end
+	for _, field in ipairs({ 'region', 'street', 'postalCode', 'name' }) do
+		if place[field] ~= nil and not text(place[field]) then return nil end
+	end
+	return place
 end
 
 -- What the support queries need of a track, or nil for one without a real title and artist, which nobody could be
@@ -209,11 +228,7 @@ local function view(value)
 		createdAt = text(value.createdAt),
 		namedTracks = json.to_array(named),
 	}
-	local place = value.location
-	local isAddress = type(place) == 'table' and place['$type'] == ADDRESS
-	if isAddress and text(place.country, 10) and (place.locality == nil or text(place.locality, 1000)) then
-		out.location = place
-	end
+	out.location = address(value.location)
 	return out
 end
 

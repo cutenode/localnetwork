@@ -189,7 +189,14 @@ describe('runner.sh', () => {
 
 // Which of a job's steps run, by their `if`s, for the forms these jobs use: strings, `steps.*` and
 // `github.*` names, ! == != && || and parentheses, and the status functions.
-type Step = { id?: string; if?: string; uses?: string; run?: string; with?: Record<string, string> };
+type Step = {
+	id?: string;
+	if?: string;
+	uses?: string;
+	run?: string;
+	env?: Record<string, string>;
+	with?: Record<string, string>;
+};
 
 // Every value as a string, with true as 'true' and false as the empty string.
 const bool = (value: boolean) => (value ? 'true' : '');
@@ -214,7 +221,12 @@ function holds(condition: string | undefined, names: Map<string, string>): boole
 
 		if (token.startsWith("'")) return token.slice(1, -1);
 
-		if (token.endsWith('()')) return bool(['success()', 'always()'].includes(token));
+		// `failed` in `names` says a step before failed, as failure() and success() see it.
+		if (token.endsWith('()')) {
+			const failed = names.get('failed') === 'true';
+
+			return bool(token === 'always()' || (token === 'failure()' ? failed : token === 'success()' && !failed));
+		}
 
 		return names.get(token) ?? '';
 	};
@@ -281,10 +293,19 @@ describe('the budget jobs', () => {
 
 	const saves = ({ uses = '' }: Step) => uses.startsWith('actions/cache/save');
 
+	// Where a failed step leaves the frames' profiles for upload.
+	const uploadsProfiles = ({ uses = '', with: inputs = {} }: Step) =>
+		uses.startsWith('actions/upload-artifact') && inputs.name === 'frame-profiles';
+
 	// The steps that run for `event` when the cache has a measurement (`hit`) or not, with no run
-	// having measured the base, so its steps run too.
-	const ran = (steps: Step[], event: string, hit: boolean) => {
-		const names = new Map([['github.event_name', event]]);
+	// having measured the base, so its steps run too: in the frames' job, and with every step passing
+	// unless `failed`.
+	const ran = (steps: Step[], event: string, hit: boolean, failed = false) => {
+		const names = new Map([
+			['github.event_name', event],
+			['matrix.part', 'frames'],
+			['failed', String(failed)]
+		]);
 
 		return steps.filter((step) => {
 			const runs = holds(step.if, names);
@@ -294,6 +315,17 @@ describe('the budget jobs', () => {
 			return runs;
 		});
 	};
+
+	it("uploads the frames' callgrind profiles, from where measuring leaves them, only once a step failed", () => {
+		const steps = jobs['release-budgets']?.steps ?? [];
+		const measure = steps.find((step) => measures(step) && step.uses !== undefined);
+		const upload = steps.find(uploadsProfiles);
+
+		expect(measure?.env?.PROFILES).toBe(`\${{ github.workspace }}/${upload?.with?.path}`);
+		expect(steps.indexOf(upload ?? {})).toBeGreaterThan(steps.indexOf(measure ?? {}));
+		expect(ran(steps, 'pull_request', false, true).filter(uploadsProfiles)).toEqual([upload]);
+		expect(ran(steps, 'pull_request', false).filter(uploadsProfiles)).toEqual([]);
+	});
 
 	describe.each(['budgets', 'release-budgets'])('%s', (name) => {
 		const steps = jobs[name]?.steps ?? [];
@@ -312,7 +344,7 @@ describe('the budget jobs', () => {
 			const save = steps.findIndex(saves);
 			const check = steps.findIndex((step) => step.run?.includes('cli.ts check'));
 
-			expect(missed).toEqual(steps.filter((step) => !notice.includes(step)));
+			expect(missed).toEqual(steps.filter((step) => !notice.includes(step) && !uploadsProfiles(step)));
 			expect(save).toBeGreaterThan(Math.max(...measuring.map((step) => steps.indexOf(step))));
 			expect(save).toBeLessThan(check);
 		});
