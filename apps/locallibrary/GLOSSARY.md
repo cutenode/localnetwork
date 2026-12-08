@@ -311,3 +311,17 @@ _Avoid_: mix, session, take
 The player's view of what goes out to Local Network: your DJ profile and the Atmosphere account it's
 published with. Lowercase, like locallibrary; its tab sits apart at the right end of the top bar.
 _Avoid_: Publish, Profile (its old names)
+
+## Publishing
+
+**Section**:
+A group of what the localnetwork view can publish to your DJ profile, like Genres or Library,
+shown in the DJ section on the website. The same idea as the website's
+[Section](../../GLOSSARY.md#people-and-acts), and [ADR 0009](docs/adr/0009-only-counts-and-chosen-lists-are-published.md)
+names every one.
+_Avoid_: field, block, part
+
+**Picks**:
+Tracks you put on a public list one by one, to show what you're playing or rate. The website's
+charts are something else: counted from everyone's sets.
+_Avoid_: chart, favourites, top tracks

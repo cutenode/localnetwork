@@ -197,7 +197,7 @@ flowchart TD
     hub --> sets["Sets and profile<br/>sets.new, sets.edit, sets.delete, sets.export, sets.lookup, sessions.dismiss, sessions.import, profile.prefs.set"]
     hub --> mix["Mixes and files<br/>mix.index, mix.identify, mix.export, mix.reports.html, export"]
     hub --> drive["Drives<br/>drive.role, drive.retire, drive.forget, drive.repair, drive.fsck, drive.speed.measure"]
-    hub --> account["Accounts<br/>account.login.begin, finish, paste, cancel, account.logout, accounts.sign_in.begin, finish, paste, cancel, accounts.sign_out, accounts.access.give, set_default, take_away, restore, accounts.restore_automatically"]
+    hub --> account["Accounts<br/>account.login.begin, finish, paste, cancel, account.logout, account.teal.set, teal.listened, accounts.sign_in.begin, finish, paste, cancel, accounts.sign_out, accounts.access.give, set_default, take_away, restore, accounts.restore_automatically"]
     hub --> plugins["Plugins<br/>plugins.settings.set, plugins.analyze, plugins.checks.set, plugins.checks.timeout.set, plugins.providers.set, plugins.roles.set, plugins.store.copy, plugins.store.restore, plugins.store.repair"]
     store ~~~ drive
     sets ~~~ account
@@ -208,7 +208,7 @@ Source: [`src/rpc/methods.rs`](../../src/rpc/methods.rs), [`src/rpc/methods/acco
 
 ## Sidecar contract
 
-One list of methods is behind dispatch, `rpc.describe` and the files in `docs/rpc`. A release build with the `account` and `peers` features doesn't build the contract from it: it answers with `docs/rpc/schema.json`, built into the binary, which a test keeps equal to what the list makes. A build without the `account` feature lacks `account.*`, the `*.publish.*` and `playlist.unpublish.*` methods, `sets.lookup` and `settings.import_published.*`. One without `peers` lacks `store.serve` and `store.fetch`.
+One list of methods is behind dispatch, `rpc.describe` and the files in `docs/rpc`. A release build with the `account` and `peers` features doesn't build the contract from it: it answers with `docs/rpc/schema.json`, built into the binary, which a test keeps equal to what the list makes. A build without the `account` feature lacks `account.*`, `teal.listened`, the `*.publish.*` and `playlist.unpublish.*` methods, `sets.lookup` and `settings.import_published.*`. One without `peers` lacks `store.serve` and `store.fetch`.
 
 ```mermaid
 flowchart TD

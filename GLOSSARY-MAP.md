@@ -22,3 +22,7 @@
   review request.
 - **Plan and plan**: the website's plan is an event someone's going to or a show they're on.
   locallibrary's plan is what a command will change, shown before it's applied. They're unrelated.
+- **Section and Section**: the same idea. locallibrary publishes its sections of a DJ's profile
+  (Genres, Library and the rest) and the website shows them in the DJ section.
+- **Picks and charts**: a DJ's Picks are tracks they chose one by one in locallibrary. The website's
+  charts are counted from everyone's sets.

@@ -1,12 +1,12 @@
 {
-	"application_type": "native",
 	"client_id": "https://locallibrary.localnetwork.computer/oauth-client-metadata.json",
 	"client_name": "locallibrary",
 	"client_uri": "https://locallibrary.localnetwork.computer",
+	"application_type": "native",
+	"token_endpoint_auth_method": "none",
 	"dpop_bound_access_tokens": true,
 	"grant_types": ["authorization_code", "refresh_token"],
-	"redirect_uris": ["http://127.0.0.1/callback"],
 	"response_types": ["code"],
-	"scope": "atproto blob:audio/* include:computer.localnetwork.locallibraryPublishing repo:app.userinput.discussion?action=create repo:computer.localnetwork.locallibrary.keybinds?action=create&action=update rpc?aud=*&lxm=computer.localnetwork.directory.requestIndex&lxm=computer.localnetwork.flags.getFlags",
-	"token_endpoint_auth_method": "none"
+	"redirect_uris": ["http://127.0.0.1/callback"],
+	"scope": "atproto blob:audio/* include:computer.localnetwork.locallibraryPublishing repo:app.userinput.discussion?action=create repo:computer.localnetwork.locallibrary.keybinds?action=create&action=update repo:fm.teal.feed.play?action=create&action=update rpc?aud=*&lxm=computer.localnetwork.directory.requestIndex&lxm=computer.localnetwork.flags.getFlags"
 }

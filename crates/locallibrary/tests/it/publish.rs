@@ -966,6 +966,92 @@ fn someone_elses_settings_the_directory_doesnt_have_arent_found() {
     assert!(pds.calls(REQUEST_INDEX).is_empty() && pds.calls(PDS_GET).is_empty());
 }
 
+/// A prep listen goes to teal.fm as one play once plays are on and it's long enough, keyed by when
+/// it started: the same listen again writes nothing. Off, without the scope, or for a track the
+/// profile hides or nothing identifies, nothing goes.
+#[test]
+fn a_listen_goes_to_teal_once_when_plays_are_on() {
+    use locallibrary::atmosphere::teal;
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
+    let mut track = SetEntry::added("Bicep - Glue");
+    (track.duration_secs, track.isrc) = (300, "GBAHT1700123".into());
+    let started = "2026-10-03T22:15:00Z".parse().unwrap();
+    let listen = |secs| api::TealListen { track: track.clone(), started, listened_secs: secs };
+    assert_eq!(api::teal_listened(&root, &listen(300)).unwrap(), None, "off until turned on");
+    let on = api::teal_plays_set(&root, &api::TealPlaysRequest { on: true }).unwrap();
+    assert_eq!(on.missing_scope.as_deref(), Some(teal::PLAY_SCOPE), "the session can't write plays yet");
+
+    sign_in(&root, &pds.url, &format!("{PUBLISHING} {}", teal::PLAY_SCOPE), LATER, Some("refresh-1"));
+    assert_eq!(api::teal_plays_set(&root, &api::TealPlaysRequest { on: true }).unwrap().missing_scope, None);
+    assert_eq!(api::teal_listened(&root, &listen(149)).unwrap(), None, "auditioning doesn't count");
+    let unidentified = api::TealListen { track: SetEntry { isrc: String::new(), ..track.clone() }, ..listen(300) };
+    assert_eq!(api::teal_listened(&root, &unidentified).unwrap(), None, "no ISRC or recording ID");
+    let store = Store::open_or_init(&root).unwrap();
+    let hide = PrefsUpdate { hide_artist: vec!["Bicep".into()], ..Default::default() };
+    api::profile_prefs_update(&store, &hide).unwrap();
+    assert_eq!(api::teal_listened(&root, &listen(300)).unwrap(), None, "the profile hides it");
+    api::profile_prefs_update(&store, &PrefsUpdate { reset: true, ..Default::default() }).unwrap();
+    assert!(pds.record(DID, teal::PLAY, &teal::play_key(started)).is_none(), "nothing written for them");
+    let written = api::teal_listened(&root, &listen(150)).unwrap().expect("a play");
+    let key = teal::play_key(started);
+    assert_eq!(written.uri, format!("at://{DID}/{}/{key}", teal::PLAY));
+    let (play, cid) = pds.record(DID, teal::PLAY, &key).unwrap();
+    assert_eq!(play["trackName"], "Glue");
+    // Refused for anything else, it says so and nothing's written.
+    pds.set_writes(Writes::RefuseRecord);
+    let refused = api::TealListen { started: "2026-10-03T23:00:00Z".parse().unwrap(), ..listen(300) };
+    assert!(api::teal_listened(&root, &refused).is_err());
+    assert!(pds.record(DID, teal::PLAY, &teal::play_key(refused.started)).is_none());
+    pds.set_writes(Writes::Accept);
+    // Refused by the server, as there's one there already: the play stays as it was.
+    assert_eq!(api::teal_listened(&root, &listen(300)).unwrap(), None, "the same listen again");
+    assert_eq!(pds.record(DID, teal::PLAY, &key).unwrap().1, cid);
+    api::teal_plays_set(&root, &api::TealPlaysRequest { on: false }).unwrap();
+    assert_eq!(api::teal_listened(&root, &api::TealListen { started: Utc::now(), ..listen(300) }).unwrap(), None);
+}
+
+/// While what the profile hides can't be read, no play is written: not with the store damaged, a
+/// newer version's or gone, nor with the profile's choices damaged. Whole again, they hide it.
+#[test]
+fn a_listen_isnt_written_while_what_the_profile_hides_cant_be_read() {
+    use locallibrary::atmosphere::teal;
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    sign_in(&root, &pds.url, &format!("{PUBLISHING} {}", teal::PLAY_SCOPE), LATER, Some("refresh-1"));
+    let store = Store::open_or_init(&root).unwrap();
+    let hide = PrefsUpdate { hide_artist: vec!["Bicep".into()], ..Default::default() };
+    api::profile_prefs_update(&store, &hide).unwrap();
+    api::teal_plays_set(&root, &api::TealPlaysRequest { on: true }).unwrap();
+    let mut track = SetEntry::added("Bicep - Glue");
+    (track.duration_secs, track.isrc) = (300, "GBAHT1700123".into());
+    let listen = api::TealListen { track, started: "2026-10-03T22:15:00Z".parse().unwrap(), listened_secs: 300 };
+
+    let files = [root.join("store.json"), root.join(locallibrary::profile::PREFS_FILE)];
+    let whole = files.each_ref().map(|f| std::fs::read(f).unwrap());
+    let mut newer: Value = serde_json::from_slice(&whole[0]).unwrap();
+    newer["format"] = json!(9999);
+    let cases = [
+        (0, Some(b"{ not json".to_vec())),
+        (0, Some(newer.to_string().into_bytes())),
+        (0, None),
+        (1, Some(b"{ not json".to_vec())),
+    ];
+    for (file, broken) in cases {
+        match &broken {
+            Some(bytes) => std::fs::write(&files[file], bytes).unwrap(),
+            None => std::fs::remove_file(&files[file]).unwrap(),
+        }
+        assert!(api::teal_listened(&root, &listen).is_err(), "{:?}: {broken:?}", files[file]);
+        std::fs::write(&files[file], &whole[file]).unwrap();
+    }
+    assert_eq!(api::teal_listened(&root, &listen).unwrap(), None, "hidden");
+    assert!(pds.record(DID, teal::PLAY, &teal::play_key(listen.started)).is_none());
+}
+
 /// A plan for a set with no event, signed in, suggests the shows on its day (or the day before)
 /// as the directory has them: the DJ's own, however many they announced, and those another
 /// manager of their project announced for it, never one claiming a project its author doesn't

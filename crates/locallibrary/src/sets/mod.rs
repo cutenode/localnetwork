@@ -720,7 +720,7 @@ pub fn new_id(date: NaiveDate) -> Result<String> {
 
 /// An AT Protocol TID: 53 bits of microseconds since 1970 and a 10-bit clock id, in
 /// base32-sortable.
-fn tid(micros: u64, clock: u32) -> String {
+pub(crate) fn tid(micros: u64, clock: u32) -> String {
     const ALPHABET: &[u8; 32] = b"234567abcdefghijklmnopqrstuvwxyz";
     let v = ((micros & ((1 << 53) - 1)) << 10) | u64::from(clock & 0x3ff);
     (0..13).rev().map(|i| ALPHABET[((v >> (i * 5)) & 31) as usize] as char).collect()
