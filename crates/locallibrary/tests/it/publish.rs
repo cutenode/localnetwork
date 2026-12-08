@@ -25,7 +25,7 @@ use locallibrary::mix::{Transition, report};
 use locallibrary::profile::PrefsUpdate;
 use locallibrary::progress::Ctx;
 use locallibrary::publish;
-use locallibrary::sets::{EntryOrigin, MusicBrainzIds, Partner, Recording, Set, SetBook, SetEntry};
+use locallibrary::sets::{EntryOrigin, MusicBrainzIds, Partner, Recording, Set, SetBook, SetEntry, SetLink};
 use locallibrary::store::Store;
 use loclib_plugin::StrongRef;
 use mock_pds::{MockPds, Writes, base64url};
@@ -270,8 +270,11 @@ fn save_set(root: &Path, id: &str, sessions: &[&str]) -> Set {
             Partner { name: "Ayla".into(), did: Some("did:plc:ayla".into()) },
             Partner { name: "Sam".into(), did: None },
         ],
-        link: Some("https://www.mixcloud.com/dj/friday-warm-up/".into()),
-        link_name: Some("Mixcloud".into()),
+        links: vec![SetLink {
+            uri: "https://www.mixcloud.com/dj/friday-warm-up/".into(),
+            name: Some("Mixcloud".into()),
+            from: None,
+        }],
         recording_record: Some(StrongRef { uri: PLYR_TRACK.into(), cid: PLYR_TRACK_CID.into() }),
         recording: Some(Recording {
             path: "/Users/dj/Recordings/REC001.WAV".into(),
@@ -372,14 +375,14 @@ fn a_set_says_how_tracks_came_in_and_holds_as_many_as_a_record_can() {
         tracks[1]["transitionIn"],
         json!({ "technique": "blend", "durationMs": 20000, "harmony": "energyBoost", "tempoChangePermille": -159 })
     );
-    assert_eq!(tracks[1]["recordingMbId"], Uuid::from_u128(1).to_string());
+    assert_eq!(tracks[1]["recordingMbId"], format!("mbid:{}", Uuid::from_u128(1)));
     assert!(plan.notes.is_empty(), "{:?}", plan.notes);
 
     let most = publish::SET_TRACK_LIMIT;
     save_heard_set(&root, "3m2abcdefgh23", most, 256);
     let plan = api::set_publish_plan(&root, &publish_set("3m2abcdefgh23")).unwrap();
     let r = &plan.record;
-    assert_eq!(r["tracks"][most - 1]["title"].as_str().unwrap().len(), 256);
+    assert_eq!(r["tracks"][most - 1]["trackName"].as_str().unwrap().len(), 256);
     assert!(r["tracks"][most - 1]["transitionIn"].is_object());
     let request = json!({ "repo": DID, "collection": SET, "rkey": plan.rkey, "record": r, "swapRecord": Value::Null });
     let size = request.to_string().len();
@@ -490,12 +493,23 @@ fn a_set_goes_out_as_its_record_with_nothing_private() {
     let tracks = r["tracks"].as_array().unwrap();
     assert_eq!(
         tracks[0],
-        json!({ "title": "Glue", "artist": "Bicep", "isrc": "GBAHT1700123", "bpmCentis": 12998, "key": "8A", "startSeconds": 0 })
+        json!({
+            "trackName": "Glue",
+            "trackKey": "isrc:GBAHT1700123",
+            "artist": "Bicep",
+            "isrc": "GBAHT1700123",
+            "bpmCentis": 12998,
+            "key": "8A",
+            "startSeconds": 0,
+        })
     );
     assert_eq!(tracks[1], json!({ "unidentified": true, "startSeconds": 300 }), "marked unnamed");
     assert_eq!(tracks[2], json!({ "unidentified": true, "startSeconds": 600 }), "the profile hides the track");
     assert_eq!(tracks[3], json!({ "unidentified": true, "startSeconds": 900 }), "the profile hides the artist");
-    assert_eq!(tracks[4], json!({ "title": "Baby", "artist": "Four Tet", "startSeconds": 1200 }));
+    assert_eq!(
+        tracks[4],
+        json!({ "trackName": "Baby", "trackKey": "name:four tet\nbaby\n", "artist": "Four Tet", "startSeconds": 1200 })
+    );
     assert_eq!(tracks[5], json!({ "unidentified": true, "startSeconds": 1500 }), "hidden as asked");
     assert_eq!(
         plan.notes,
@@ -527,7 +541,7 @@ fn a_set_goes_out_as_its_record_with_nothing_private() {
     assert!(plan.record.get("location").is_none() && plan.record["venue"] == "Fabric");
     assert_eq!(plan.notes.last().unwrap(), "the city is left out: it goes out with a country (`sets edit --country`)");
     // A set that doesn't fit the Lexicon isn't planned.
-    book.sets[0].link = Some("mixcloud dot com".into());
+    book.sets[0].links = vec![SetLink { uri: "mixcloud dot com".into(), name: None, from: None }];
     book.save(&store).unwrap();
     let err = api::set_publish_plan(&root, &req).unwrap_err().to_string();
     assert!(err.contains("links[0].uri isn't a URI"), "{err}");

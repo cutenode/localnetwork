@@ -69,10 +69,10 @@ fn a_set_record_reads_as_its_details_and_tracks() {
 
     // Plain text, whether or not the tests run in a terminal.
     console::set_colors_enabled(false);
-    let timed = json!({ "startSeconds": 295, "artist": "Floorplan", "title": "Never Grow Old", "bpmCentis": 12650, "key": "8A" });
+    let timed = json!({ "startSeconds": 295, "artist": "Floorplan", "trackName": "Never Grow Old", "bpmCentis": 12650, "key": "8A" });
     assert_eq!(set_track(&timed), "4:55  Floorplan - Never Grow Old  126.50 BPM · 8A");
     assert_eq!(set_track(&json!({ "startSeconds": 0, "unidentified": true })), "0:00  ID - ID");
-    assert_eq!(set_track(&json!({ "title": "Dubplate" })), "Dubplate");
+    assert_eq!(set_track(&json!({ "trackName": "Dubplate" })), "Dubplate");
 }
 
 /// Whatever a lookup of a set's MusicBrainz IDs did, its notes say how many tracks it found IDs

@@ -406,7 +406,7 @@ describe('Local Network on a real atproto spaces network', () => {
 					title,
 					date: '2026-09-12',
 					venue: 'Tresor',
-					tracks: [{ title: 'Halogen', artist: 'Two Rooms' }, { unidentified: true }],
+					tracks: [{ trackName: 'Halogen', artist: 'Two Rooms' }, { unidentified: true }],
 					createdAt: '2026-09-13T10:00:00.000Z'
 				}
 			});

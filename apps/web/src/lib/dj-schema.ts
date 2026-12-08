@@ -24,7 +24,7 @@ const share = z.object({ name: z.string().max(200), share: percent });
 const mbid = z.string().transform(bareMbid).optional().catch(undefined);
 
 const track = z.object({
-	title: z.string().max(400).optional(),
+	trackName: z.string().max(400).optional(),
 	artist: z.string().max(400).optional(),
 	artists: section(z.array(z.object({ artistName: z.string().min(1).max(2560), artistMbId: mbid })).max(32)),
 	isrc: section(z.string().length(12)),
