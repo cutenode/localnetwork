@@ -340,6 +340,7 @@ jobs:
               - '.node-version'
               - '.dockerignore'
               - 'lexicons/**'
+              - 'crates/loclib-model/src/identity/cases.json'
               - 'flags/**'
               - '.oxlintrc.json'
               - '.oxfmtrc.json'
