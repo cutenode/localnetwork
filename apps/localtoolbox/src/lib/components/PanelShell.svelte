@@ -123,7 +123,7 @@
   }
 </script>
 
-<div class="flex min-h-[200px] flex-col" style:max-height="{frameHeight.max}px">
+<div class="flex min-h-[200px] flex-col" style:max-height={`${frameHeight.max}px`}>
   <!-- Renders no element of its own: the header, the body and the footer are
        still the flex column's own children. -->
   <Tooltip.Provider delayDuration={350}>
