@@ -40,7 +40,7 @@
 		['body', 'text-body', 'Running text'],
 		['small', 'text-small text-muted', 'Descriptions under a name'],
 		['label', 'text-label', 'Chips, controls, captions'],
-		['caption', 'font-mono text-caption text-fg-subtle', 'Mono: numbers, record names'],
+		['caption', 'font-mono text-caption text-fg-subtle', 'Mono: times, BPM, keys, counts'],
 		['micro', 'font-mono text-micro text-fg-subtle', 'Badges and monograms only']
 	] as const;
 

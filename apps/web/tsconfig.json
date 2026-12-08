@@ -4,5 +4,6 @@
 		"strict": true,
 		"types": ["$app/types", "node"]
 	},
-	"include": ["src", "fuzz/*.ts", "vite.config.ts", "*.test.ts", "playwright.config.ts"]
+	// Not tests/integration yet: it calls loads with events it builds by hand, which don't type-check.
+	"include": ["src", "tests/*.ts", "tests/e2e", "fuzz/*.ts", "vite.config.ts", "*.test.ts", "playwright.config.ts"]
 }

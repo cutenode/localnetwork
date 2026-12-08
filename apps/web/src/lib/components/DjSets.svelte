@@ -62,7 +62,7 @@
 				<div class="flex min-w-0 flex-1 flex-col gap-1">
 					<p class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
 						{#if link}<a class="entity-link text-emphasis text-fg" href={setHref(set.uri, handle)}>{name(set)}</a>{:else}<span class="text-emphasis">{name(set)}</span>{/if}
-						{#if set.kind}<Tag variant="mono">{labelFor(SET_KINDS, set.kind)}</Tag>{/if}
+						{#if set.kind}<Tag variant="quiet">{labelFor(SET_KINDS, set.kind)}</Tag>{/if}
 					</p>
 					<p class="text-small text-muted">
 						{[setPlace(set), set.playedWith?.length && `with ${set.playedWith.map((partner) => partner.name).join(', ')}`, `${set.tracks.length} ${set.tracks.length === 1 ? 'track' : 'tracks'}`].filter(Boolean).join(' · ')}

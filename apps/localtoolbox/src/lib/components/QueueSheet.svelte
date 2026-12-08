@@ -37,6 +37,7 @@
   import { count } from '$lib/soundcloud.ts';
   import { QUEUE, source } from '$lib/source.ts';
   import { toasts } from '$lib/toast.svelte.ts';
+  import { inkOn } from '$lib/tool-tile.ts';
   import { TOOLS } from '$lib/tools.ts';
   import { remembered } from '$lib/view.svelte.ts';
 
@@ -231,7 +232,7 @@
                     onclick={() => open(entry.id)}
                   >
                     <span
-                      class="grid size-5 place-items-center rounded-xs {entry.tone} text-black"
+                      class="grid size-5 place-items-center rounded-xs {entry.tone} {inkOn(entry.tone)}"
                       aria-hidden="true"
                     >
                       <Icon class="size-3" />
