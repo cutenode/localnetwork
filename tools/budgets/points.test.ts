@@ -7,9 +7,11 @@ import { run } from './creep.ts';
 
 const script = join(import.meta.dirname, 'points.sh');
 
-// In place of gh: the artifact listing prints `<id> <sha>` for each line of $ARTIFACTS, as the real
-// one's --jq does, and an artifact's zip is $ZIPS/<id>.zip, or a 503 for an id in $FAILING.
+// In place of gh, for points.sh and for creep, which the test runs in this process: the artifact listing
+// prints `<id> <sha>` for each line of $ARTIFACTS, as the real one's --jq does, an artifact's zip is
+// $ZIPS/<id>.zip, or a 503 for an id in $FAILING, and a pull request's body is empty.
 const gh = `#!/usr/bin/env bash
+if [[ $2 == */pulls/* ]]; then exit; fi
 for a in "$@"; do case $a in */zip) id=\${a%/zip} && id=\${id##*/} ;; --paginate) cat "$ARTIFACTS" && exit ;; esac; done
 if [[ " $FAILING " == *" $id "* ]]; then echo 'gh: HTTP 503' >&2 && exit 1; fi
 cat "$ZIPS/$id.zip"
@@ -17,6 +19,7 @@ cat "$ZIPS/$id.zip"
 
 describe('points.sh', () => {
 	const start = process.cwd();
+	const path = process.env.PATH;
 	let dir: string;
 	let shas: string[];
 
@@ -45,6 +48,7 @@ describe('points.sh', () => {
 		mkdirSync('zips');
 		writeFileSync('bin/gh', gh);
 		chmodSync('bin/gh', 0o755);
+		process.env.PATH = `${join(dir, 'bin')}:${path}`;
 		mkdirSync('benchmarks/budgets', { recursive: true });
 		writeFileSync(
 			'benchmarks/budgets/size.json',
@@ -64,6 +68,7 @@ describe('points.sh', () => {
 	});
 	afterEach(() => {
 		process.chdir(start);
+		process.env.PATH = path;
 		rmSync(dir, { recursive: true, force: true });
 	});
 
@@ -72,7 +77,6 @@ describe('points.sh', () => {
 			encoding: 'utf8',
 			env: {
 				...process.env,
-				PATH: `${join(dir, 'bin')}:${process.env.PATH}`,
 				GITHUB_REPOSITORY: 'cutenode/localnetwork',
 				ARTIFACTS: join(dir, 'artifacts'),
 				ZIPS: join(dir, 'zips'),
