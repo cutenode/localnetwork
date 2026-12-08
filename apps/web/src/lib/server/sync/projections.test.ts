@@ -389,7 +389,11 @@ describe('createProjections', () => {
 				expect(before.states).toEqual({ [STRANGER]: 'declined', [NO_SPACES]: 'declined', [FRIEND]: 'canAsk' });
 				expect(await states()).toEqual(before.states);
 				expect(before.answers.map(({ status }) => status)).toEqual(['declined', 'declined']);
-				expect(await answers()).toEqual(before.answers);
+				// By URI: the request its asker deleted comes back dated by its decision, which can reorder two asked in the
+				// same millisecond.
+				const byUri = (list: typeof before.answers) => list.toSorted((a, b) => a.uri.localeCompare(b.uri));
+
+				expect(byUri(await answers())).toEqual(byUri(before.answers));
 				expect(await f.t.epks.waiting(f.project)).toEqual([]);
 				await expect(f.t.epks.request(await f.t.viewer(STRANGER), kit, {})).rejects.toThrow(/didn't share/);
 				await expect(f.t.epks.request(await f.t.viewer(NO_SPACES), kit, {})).rejects.toThrow(/didn't share/);
