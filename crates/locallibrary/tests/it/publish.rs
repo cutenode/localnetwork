@@ -20,6 +20,7 @@ use locallibrary::api::{self, ImportPublishedSettings, ProfileRequest, SetPublis
 use locallibrary::atmosphere;
 use locallibrary::atmosphere::lexicon::{self, PROFILE, RECORDING, SET, SETTINGS};
 use locallibrary::error::Reason;
+use locallibrary::flags::keys;
 use locallibrary::mix::{Transition, report};
 use locallibrary::profile::PrefsUpdate;
 use locallibrary::progress::Ctx;
@@ -43,8 +44,16 @@ const PUBLISHING: &str = "atproto repo:computer.localnetwork.locallibrary.settin
                           repo:computer.localnetwork.dj.recording \
                           rpc:computer.localnetwork.directory.requestIndex?aud=* blob:audio/*";
 
-/// A pretend data server, which Local Network's directory and website are at too for this test.
+/// A pretend data server, which Local Network's directory and website are at too for this test,
+/// with publishing and uploads on for everyone.
 fn network() -> MockPds {
+    let pds = network_with_flags_off();
+    pds.set_flags(&[(keys::ATMOSPHERE_PUBLISHING, true, 0), (keys::ATMOSPHERE_RECORDING_UPLOADS, true, 0)], &[]);
+    pds
+}
+
+/// [`network`], with every feature flag off.
+fn network_with_flags_off() -> MockPds {
     let pds = MockPds::start();
     locallibrary::testing::directory_on_this_thread(Some(pds.url.clone()));
     pds
@@ -355,6 +364,7 @@ fn a_set_says_how_tracks_came_in_and_holds_as_many_as_a_record_can() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("store");
     save_heard_set(&root, "3m2abcdefgh22", 2, 12);
+    locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);
     let plan = api::set_publish_plan(&root, &publish_set("3m2abcdefgh22")).unwrap();
     let tracks = plan.record["tracks"].as_array().unwrap();
     assert!(tracks[0].get("transitionIn").is_none(), "the first track");
@@ -393,11 +403,62 @@ fn publish_set(set: &str) -> SetPublishRequest {
     SetPublishRequest { set: set.into(), hide: vec![] }
 }
 
+/// With the website saying publishing is off (or saying nothing), every plan, every write and
+/// importing published settings say it isn't available yet, naming the flag, and nothing reaches
+/// the data server or the directory. With it on, it publishes; uploading a recording also waits
+/// on its own flag.
+#[test]
+fn publishing_waits_on_its_flag() {
+    let pds = network_with_flags_off();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
+    set(&root, &[("quantize", "off")]);
+    let set = save_set(&root, "3m2abcdefgh22", &[]);
+    let off = |e: locallibrary::Error, flag: &str| {
+        assert_eq!((e.code(), e.reason()), ("invalid", Some(Reason::Unavailable)), "{e}");
+        assert_eq!(e.detail().fields["flag"], flag, "{e}");
+        e.to_string()
+    };
+    let publishing = "publishing to an Atmosphere account isn't available yet";
+    let profile = ProfileRequest::default();
+    let upload = api::SetUploadRequest { set: set.id.clone(), max_bytes: None, hide: vec![] };
+    let import = ImportPublishedSettings { from: Some(DID.into()), replace: false };
+    let refused = [
+        api::settings_publish_plan(&root).map(drop),
+        api::settings_publish_apply(&root).map(drop),
+        api::profile_publish_plan(&root, &profile, &Ctx::silent()).map(drop),
+        api::set_publish_plan(&root, &publish_set(&set.id)).map(drop),
+        api::set_publish_apply(&root, &publish_set(&set.id)).map(drop),
+        api::set_upload_plan(&root, &upload).map(drop),
+        api::settings_import_published_plan(&root, &import).map(drop),
+    ];
+    for r in refused {
+        assert_eq!(off(r.unwrap_err(), keys::ATMOSPHERE_PUBLISHING), publishing);
+    }
+    let asked: Vec<String> = pds.requests().into_iter().map(|r| r.path).collect();
+    assert!(asked.iter().all(|p| p.ends_with("flags.getFlags")), "{asked:?}");
+
+    // On: a plan made now publishes, but uploads wait on their own flag.
+    locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);
+    let plan = api::settings_publish_plan(&root).unwrap();
+    assert!(plan.apply(None, &Ctx::silent()).unwrap().written);
+    let e = api::set_upload_plan(&root, &upload).unwrap_err();
+    assert_eq!(off(e, keys::ATMOSPHERE_RECORDING_UPLOADS), "uploading recordings isn't available yet");
+
+    // Turned off between planning and applying: the write is refused too.
+    let plan = api::set_publish_plan(&root, &publish_set(&set.id)).unwrap();
+    locallibrary::testing::flags_answered(&root, &[]);
+    assert_eq!(off(plan.apply(None, &Ctx::silent()).unwrap_err(), keys::ATMOSPHERE_PUBLISHING), publishing);
+    assert!(pds.record(DID, SET, &set.id).is_none());
+}
+
 #[test]
 fn a_set_goes_out_as_its_record_with_nothing_private() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("store");
     let set = save_set(&root, "3m2abcdefgh22", &["0123456789abcdef0123456789abcdef"]);
+    locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);
     let store = Store::open(&root).unwrap();
     let hide = PrefsUpdate {
         hide: vec!["floorplan - never grow old".into()],
