@@ -14,7 +14,7 @@ import { startJetstream } from './jetstream.ts';
 import { startPlcProxy } from './plc-proxy.ts';
 
 /** Also pulled by the jobs that start it in .github/workflows/web-ci.yml and web-scheduled.yml. */
-const IMAGE = 'ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.14';
+const IMAGE = 'ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.24';
 
 /**
  * HappyView's database, as in production, whose dialect the scripts' SQL is written in. v3 needs Postgres 17 or later.
@@ -23,14 +23,14 @@ const IMAGE = 'ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.14';
 const POSTGRES_IMAGE = 'postgres:17.11-alpine';
 
 /**
- * The plugins the scripts in lua/ need, pinned like IMAGE: the Lua interpreter and the `happyview.sql`,
- * `happyview.db` and `happyview.http` libraries at 1.0.0-beta.1, as did:plc:mo7vq4jbioxwafy5zkcc3eux publishes them to HappyView's plugin
- * registry, by the CIDs of their manifest and module.
+ * The plugins the scripts in lua/ need, pinned like IMAGE to what production runs: the Lua interpreter at 1.0.0-beta.3
+ * and the `happyview.sql`, `happyview.db` and `happyview.http` libraries at 1.0.0-beta.1, as
+ * did:plc:mo7vq4jbioxwafy5zkcc3eux publishes them to HappyView's plugin registry, by the CIDs of their manifest and module.
  */
 const PLUGINS = {
 	'happyview-lua': {
-		manifest: 'bafkreiba4b5ytxsgam34rd6comf6ta6gv6joemzv2o6mr64iawykdjxxqi',
-		module: 'bafkreidmwmmyu7ei3bi4j3svpekwqslc7x6uhsrcdy5bti3zbrvssnnwku'
+		manifest: 'bafkreien5jur7ig3pvtnf4ukbyalibacqnis5bxlsp4b7ccgwoyznpgs64',
+		module: 'bafkreiaaacx4cdffkeevbbttpcvt3cg6kpootpcv7jzi2h6pfqmr2vg5xe'
 	},
 	'happyview-sql': {
 		manifest: 'bafkreidre44qvi426myigls2c2hqwzkgf4ufbsr4hfvv4i36rdaopdsa2a',

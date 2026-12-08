@@ -4097,6 +4097,7 @@ dependencies = [
  "loclib-drive-speed",
  "loclib-format",
  "loclib-interop",
+ "loclib-memcmp",
  "loclib-model",
  "loclib-plugin",
  "loclib-progress",
@@ -4575,6 +4576,14 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "uuid",
+]
+
+[[package]]
+name = "loclib-memcmp"
+version = "0.1.0"
+dependencies = [
+ "hegeltest",
+ "libc",
 ]
 
 [[package]]

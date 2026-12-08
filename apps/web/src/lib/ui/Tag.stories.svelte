@@ -23,6 +23,6 @@
 	</div>
 </Story>
 
-<Story name="Mono" asChild>
-	<div class="flex flex-wrap gap-1.5"><Tag variant="mono">club</Tag><Tag variant="mono">radio</Tag><Tag variant="mono">livestream</Tag></div>
+<Story name="Quiet" asChild>
+	<div class="flex flex-wrap gap-1.5"><Tag variant="quiet">club</Tag><Tag variant="quiet">radio</Tag><Tag variant="quiet">livestream</Tag></div>
 </Story>

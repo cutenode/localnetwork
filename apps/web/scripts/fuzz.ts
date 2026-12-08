@@ -4,43 +4,48 @@
  *   pnpm fuzz                                   # every target, 30 seconds each
  *   pnpm fuzz --seconds 300 range               # one target, for five minutes
  *   pnpm fuzz range --input fuzz/artifacts/range/crash-…   # replay a crash
+ *   pnpm fuzz --coverage                        # replay each corpus once and report what it reaches
  *
  * Jazzer's loader instruments JavaScript only, so esbuild bundles each target to fuzz/build/ first, leaving the
  * packages out. The instrumented code is the bundle, zod (the mix report schema) and image-size, which is what tells
  * the fuzzer an input reached somewhere new. Each target mutates its `seeds` folders, keeps what reaches new code in
  * fuzz/corpus/<target>/ and writes the input of a crash to fuzz/artifacts/<target>/ (all but the seeds ignored by
  * git). Any crash fails the run, after every target has had its turn.
+ *
+ * --coverage mutates nothing: each target runs its corpus and seeds once with Jazzer's coverage on, and the share of
+ * its bundle they reach goes to fuzz/coverage.json, compared first with what that file held (the numbers of the
+ * corpus the run started from, which CI keeps beside it). `--markdown <file>` appends the table to a file (CI's
+ * $GITHUB_STEP_SUMMARY) instead of printing it. A figure that fell prints a GitHub warning and doesn't fail the run.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { build } from 'esbuild';
+import { bundleTargets, compareCoverage, type Coverage, type CoverageReport, fuzzTargets } from './lib/fuzz.ts';
 
 const { values, positionals } = parseArgs({
-	options: { seconds: { type: 'string', default: '30' }, input: { type: 'string' } },
+	options: {
+		seconds: { type: 'string', default: '30' },
+		input: { type: 'string' },
+		coverage: { type: 'boolean', default: false },
+		markdown: { type: 'string' }
+	},
 	allowPositionals: true
 });
 
-const targets = positionals.length
-	? positionals
-	: readdirSync('fuzz')
-			.filter((file) => file.endsWith('.fuzz.ts'))
-			.map((file) => file.slice(0, -'.fuzz.ts'.length));
+const targets = positionals.length ? positionals : fuzzTargets();
 
-await build({
-	entryPoints: targets.map((target) => `fuzz/${target}.fuzz.ts`),
-	outdir: 'fuzz/build',
-	outExtension: { '.js': '.mjs' },
-	bundle: true,
-	platform: 'node',
-	format: 'esm',
-	packages: 'external',
-	logLevel: 'warning'
-});
+await bundleTargets(targets);
 
 // What Jazzer instruments: the bundle, zod (which runs the mix report schema) and image-size. Setting excludes replaces
-// its default, node_modules, which would leave those two out.
-const instrument = ['fuzz/build/', '/zod/', '/image-size/'].flatMap((path) => ['--includes', path]);
+// its default, node_modules, which would leave those two out. Coverage counts the bundle alone, the code that's ours.
+const instrument = (values.coverage ? ['fuzz/build/'] : ['fuzz/build/', '/zod/', '/image-size/']).flatMap((path) => [
+	'--includes',
+	path
+]);
+
+const COVERAGE = 'fuzz/coverage.json';
+
+const coverage: CoverageReport = {};
 
 let failed = 0;
 
@@ -54,8 +59,14 @@ for (const target of targets) {
 	mkdirSync(artifacts, { recursive: true });
 	// libFuzzer adds what it finds to the first folder and only reads the others. One file runs once instead.
 	const inputs = values.input ? [values.input] : [corpus, ...seeds];
-	const limits = values.input ? [] : [`-max_total_time=${values.seconds}`];
-	console.log(`fuzzing ${target}`);
+	const limits = values.input || values.coverage ? [] : [`-max_total_time=${values.seconds}`];
+	const report = `fuzz/coverage/${target}`;
+
+	const replay = values.coverage
+		? ['--mode', 'regression', '--coverage', '--coverage_directory', report, '--coverage_reporters', 'json-summary']
+		: [];
+
+	console.log(`${values.coverage ? 'replaying' : 'fuzzing'} ${target}`);
 
 	const { status } = spawnSync(
 		'jazzer',
@@ -66,6 +77,7 @@ for (const target of targets) {
 			...instrument,
 			'--excludes',
 			'/@jazzer.js/',
+			...replay,
 			'--',
 			...limits,
 			`-artifact_prefix=${artifacts}`
@@ -74,6 +86,25 @@ for (const target of targets) {
 	);
 
 	if (status !== 0) failed++;
+	else if (values.coverage) {
+		const { total }: { total: Record<keyof Coverage, { pct: number }> } = JSON.parse(
+			readFileSync(`${report}/coverage-summary.json`, 'utf8')
+		);
+
+		coverage[target] = { lines: total.lines.pct, branches: total.branches.pct, functions: total.functions.pct };
+	}
+}
+
+if (values.coverage) {
+	const kept: CoverageReport = existsSync(COVERAGE) ? JSON.parse(readFileSync(COVERAGE, 'utf8')) : {};
+	const { markdown, warnings } = compareCoverage(kept, coverage);
+
+	for (const warning of warnings) console.log(warning);
+
+	if (values.markdown) appendFileSync(values.markdown, `${markdown}\n`);
+	else console.log(markdown);
+
+	writeFileSync(COVERAGE, `${JSON.stringify({ ...kept, ...coverage }, null, '\t')}\n`);
 }
 
 if (failed) {
