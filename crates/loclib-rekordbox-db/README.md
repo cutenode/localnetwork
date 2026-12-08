@@ -38,8 +38,8 @@ transactions.
 
 A `OneLibrary` is a decrypted working copy in a private folder (`scratch`, below), opened with SQLite through
 [rusqlite](https://github.com/rusqlite/rusqlite). Its key is public, so anyone can write the
-file: one whose schema holds views or triggers (rekordbox makes neither), or that SQLite finds
-damaged, is refused before anything reads it. It reads the tracks, playlists and history lists,
+file: one whose schema holds views or triggers (rekordbox makes neither) or names that aren't
+UTF-8, or that SQLite finds damaged, is refused before anything reads it. It reads the tracks, playlists and history lists,
 and edits:
 
 - playlists, history lists, folders and their entries (`create_playlist`, `rename_node`,

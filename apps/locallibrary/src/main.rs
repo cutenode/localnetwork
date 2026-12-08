@@ -408,7 +408,7 @@ locallibrary pack Home /Volumes/TONIGHT --playlist Friday --transcode --players 
     /// What your sets, collection and settings say about how you play, and what a public profile would show
     #[command(after_help = PROFILE_HELP)]
     Profile(profile_cmd::ProfileArgs),
-    /// Your accounts: the DJ account (the Atmosphere account you use for Bluesky and other AT Protocol apps; alpha) and those plugins use, signed in to and out of
+    /// Your accounts: the DJ account (the Atmosphere account you use for Bluesky and other AT Protocol apps) and those plugins use, signed in to and out of
     // Named off "account", which CodeQL's cleartext-logging query reads as sensitive in any name.
     #[command(name = "account")]
     Login(account_cmd::AccountArgs),
@@ -847,11 +847,11 @@ enum SettingsCommand {
         /// settings on this computer]
         #[arg(value_name = "DRIVE|FILE")]
         drive: Option<String>,
-        /// The My Settings this account published (a handle or DID; alpha)
+        /// The My Settings this account published (a handle or DID)
         #[cfg(feature = "account")]
         #[arg(long, value_name = "HANDLE", conflicts_with_all = ["drive", "from_account"])]
         from_handle: Option<String>,
-        /// The My Settings your signed-in Atmosphere account published (alpha)
+        /// The My Settings your signed-in Atmosphere account published
         #[cfg(feature = "account")]
         #[arg(long, conflicts_with = "drive")]
         from_account: bool,
@@ -865,7 +865,7 @@ enum SettingsCommand {
         dry_run: bool,
     },
     /// Publish the profile's base to your Atmosphere account, for any computer to import
-    /// (per-drive overrides stay here; alpha)
+    /// (per-drive overrides stay here)
     #[cfg(feature = "account")]
     Publish {
         /// Show what would be published without publishing
