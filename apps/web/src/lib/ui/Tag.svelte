@@ -12,13 +12,13 @@
 		onclick,
 		variant = 'outline',
 		children
-	}: { href?: string; pressed?: boolean; onclick?: MouseEventHandler<HTMLButtonElement>; variant?: 'outline' | 'mono'; children: Snippet } = $props();
+	}: { href?: string; pressed?: boolean; onclick?: MouseEventHandler<HTMLButtonElement>; variant?: 'outline' | 'quiet'; children: Snippet } = $props();
 
 	// The chip and chip-toggle classes live in theme.css, so a plain link or checkbox label matches.
 	const classes = $derived([
 		pressed === undefined ? 'chip' : 'chip-toggle',
 		href && 'transition-colors hover:border-fg-subtle',
-		variant === 'mono' && 'px-2 py-px font-mono text-caption text-muted'
+		variant === 'quiet' && 'px-2 py-px text-caption text-muted'
 	]);
 </script>
 

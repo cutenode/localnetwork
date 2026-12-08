@@ -177,8 +177,8 @@ pub fn collection_export_plan(
     ctx: &Ctx<'_>,
 ) -> Result<Planned<CollectionExportPlan, CollectionExportOptions>> {
     let collection = open_collection(&req.collection)?;
-    let planned = export_planned("collection export", &req.drive, &req.options, ctx, |d| {
-        collection_export::plan(&collection, &CloudFolders::this_computer(), d, &req.options, ctx)
+    let planned = export_planned("collection export", &req.drive, &req.options, ctx, |d, ext| {
+        collection_export::plan(&collection, &CloudFolders::this_computer(), d, &req.options, ext, ctx)
     })?;
     // rekordbox saving its collection in between makes the plan stale.
     planned.touches(Touched::path(&collection.path, false, vec![Probe::Stamp(vec![String::new()])])).guard(None)
@@ -223,7 +223,8 @@ pub(crate) fn queue_planned(
         .map_err(|e| Error::Io { path: std::env::temp_dir(), source: e })?;
     let mut stage = Device::open(staged.path())?;
     let export = CollectionExportOptions { queue: Some(queue.clone()), ..Default::default() };
-    let exported = collection_export::plan(collection, cloud, &stage, &export, ctx)?;
+    // No exportExt.pdb in the folder: the merge brings the queue's My Tags in from its OneLibrary.
+    let exported = collection_export::plan(collection, cloud, &stage, &export, false, ctx)?;
     collection_export::apply(&exported, &mut stage, None, ctx)?;
     let options = MergeOptions { playlists: PlaylistMode::ByName, ..Default::default() };
     let mut plan = merge::plan(&stage, target, &options, ctx)?;
@@ -252,18 +253,21 @@ pub(crate) fn queue_planned(
         .guard(None)
 }
 
-/// An export (`operation`) to the drive or folder `drive` names, as `plan` plans it with `options`:
-/// a folder that isn't there yet is made for it, and taken away again when planning fails. For the
-/// caller to add what else it touches to, and guard.
+/// An export (`operation`) to the drive or folder `drive` names, as `plan` plans it with `options`
+/// and whether to write `exportExt.pdb` (the `exportExtPdb` flag: it's checked on real players
+/// first): a folder that isn't there yet is made for it, and taken away again when planning
+/// fails. For the caller to add what else it touches to, and guard.
 pub(crate) fn export_planned(
     operation: impl Into<std::borrow::Cow<'static, str>>,
     drive: &str,
     options: &CollectionExportOptions,
     ctx: &Ctx<'_>,
-    plan: impl FnOnce(&Device) -> Result<CollectionExportPlan>,
+    plan: impl FnOnce(&Device, bool) -> Result<CollectionExportPlan>,
 ) -> Result<Planned<CollectionExportPlan, CollectionExportOptions>> {
+    let ext =
+        super::flags_root(None).is_some_and(|root| crate::flags::check(&root, crate::flags::keys::EXPORT_EXT_PDB));
     let made = make_folder(drive)?;
-    let planned = resolve_drive(drive).and_then(|d| Ok((plan(&d)?, d)));
+    let planned = resolve_drive(drive).and_then(|d| Ok((plan(&d, ext)?, d)));
     let (mut plan, d) = match planned {
         Ok(p) => p,
         Err(e) => {
