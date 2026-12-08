@@ -8,7 +8,8 @@
 //! exactly that record, and only over what the plan read: if someone published in its place
 //! since, it fails with `stale_plan`. The `*_apply` functions plan again and write in one go. A
 //! plan needs no sign-in, so a record can be looked at before signing in. Everything published
-//! is public.
+//! is public. Every plan and write is refused until a feature flag turns publishing on
+//! ([`publish::available`], and [`recording::available`] for uploads).
 
 use std::path::{Path, PathBuf};
 
@@ -118,6 +119,7 @@ impl Operation for PublishPlan {
 
 /// The settings profile's base values, as they'd be published (per-drive overrides stay here).
 pub fn settings_publish_plan(store_root: &Path) -> Result<PlannedPublish> {
+    publish::available(store_root)?;
     let base = match Store::open(store_root) {
         Ok(store) => store.settings_profile()?.base,
         Err(_) => Default::default(),
@@ -184,6 +186,7 @@ pub fn settings_import_published_plan(
     store_root: &Path,
     req: &ImportPublishedSettings,
 ) -> Result<Planned<SettingsImportPlan, PathBuf>> {
+    publish::available(store_root)?;
     let (from, own) = source(store_root, req)?;
     // Your own, published before the directory kept them, may need reading again first.
     let indexing = match own {
@@ -249,6 +252,7 @@ pub fn settings_import_published_apply(store_root: &Path, req: &ImportPublishedS
 /// The profile document (built as [`super::profile_document`] builds it, so only the sections
 /// the DJ included) as it would be published.
 pub fn profile_publish_plan(store_root: &Path, req: &ProfileRequest, ctx: &Ctx<'_>) -> Result<PlannedPublish> {
+    publish::available(store_root)?;
     let store = Store::open(store_root).ok();
     let doc = super::profile_document(store.as_ref(), req, ctx)?;
     let plan = publish::plan(store_root, lexicon::PROFILE, "self", publish::profile_record(&doc))?;
@@ -295,7 +299,9 @@ fn to_publish<'b>(store: &Store, book: &'b SetBook, req: &SetPublishRequest) -> 
 /// own id, takes over that key the first time it's published; publishing changes the set's id to
 /// the key.
 pub fn set_publish_plan(store_root: &Path, req: &SetPublishRequest) -> Result<PlannedPublish> {
+    // No store, no set: said before asking about the flag.
     let store = Store::open(store_root)?;
+    publish::available(store_root)?;
     let book = SetBook::load(&store)?;
     let (set, unnamed) = to_publish(&store, &book, req)?;
     let mut notes = unnamed.notes;
@@ -396,6 +402,7 @@ pub type PlannedUpload = Planned<RecordingUpload, PathBuf>;
 /// or encoded by ffmpeg to play in browsers and fit `req.max_bytes`), and where its record goes.
 pub fn set_upload_plan(store_root: &Path, req: &SetUploadRequest) -> Result<PlannedUpload> {
     let store = Store::open(store_root)?;
+    recording::available(store_root)?;
     let book = SetBook::load(&store)?;
     let set = book.find(&req.set)?;
     let on_disk = set.recording.as_ref().map(|r| &r.path).filter(|p| p.is_file()).ok_or_else(|| {
@@ -479,6 +486,8 @@ impl Operation for RecordingUpload {
     /// the plan read), and keep the record on the set, for the set's record to point at.
     fn apply(planned: &PlannedUpload, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<Published> {
         let root = planned.request();
+        // Before the upload, which publishing the record would only refuse after.
+        recording::available(root)?;
         let info = planned.account.as_ref().ok_or_else(atmosphere::not_signed_in)?;
         if planned.missing_scope.is_some() {
             return Err(repo::scope_error(info, lexicon::RECORDING));

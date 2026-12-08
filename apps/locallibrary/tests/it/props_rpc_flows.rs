@@ -617,10 +617,9 @@ fn prop_every_method_answers_as_its_contract_says(tc: TestCase) {
 #[cfg(feature = "account")]
 #[hegel::test(test_cases = 4)]
 fn prop_the_account_and_publishing_answer_over_the_sidecar(tc: TestCase) {
-    use crate::mock_pds::MockPds;
     use crate::props_rpc::{at, contract, violation};
     use crate::support::account::{DID, PUBLISHING, sign_in};
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     pds.set_account(DID, "dj.example.com");
     let fx = Env::from_template().with_directory(&pds.url);
     let signed_in = tc.draw(gs::booleans());

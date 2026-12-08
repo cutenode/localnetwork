@@ -53,7 +53,7 @@ fn what_needs_the_collection_says_when_it_isnt_there() {
 #[test]
 fn a_relative_folder_whose_parent_isnt_there_isnt_made() {
     let spec = "Unplugged drive/USB";
-    let err = export_planned("collection export", spec, &CollectionExportOptions::default(), &Ctx::silent(), |_| {
+    let err = export_planned("collection export", spec, &CollectionExportOptions::default(), &Ctx::silent(), |_, _| {
         unreachable!("nothing is planned without the folder")
     })
     .map(|p| p.noop)
@@ -197,10 +197,11 @@ fn a_folder_under_a_file_cant_be_exported_into() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("file"), b"").unwrap();
     let spec = dir.path().join("file/USB").display().to_string();
-    let err = export_planned("collection export", &spec, &CollectionExportOptions::default(), &Ctx::silent(), |_| {
-        unreachable!("nothing is planned without the folder")
-    })
-    .unwrap_err();
+    let err =
+        export_planned("collection export", &spec, &CollectionExportOptions::default(), &Ctx::silent(), |_, _| {
+            unreachable!("nothing is planned without the folder")
+        })
+        .unwrap_err();
     assert!(matches!(&err, Error::Io { path, .. } if path.ends_with("file/USB")), "{err}");
 }
 
@@ -444,4 +445,60 @@ fn prop_a_drive_differs_from_the_collection_in_what_it_lacks(tc: hegel::TestCase
     let diff = &same.diff;
     assert!(diff.added_tracks.is_empty() && diff.removed_tracks.is_empty() && diff.changed_tracks.is_empty());
     assert!(diff.added_playlists.is_empty() && diff.removed_playlists.is_empty(), "{diff:?}");
+}
+
+/// exportExt.pdb is written only while the `exportExtPdb` flag is on for the store the export
+/// runs with: with every flag off the drive has none, and once a fresh answer says it's on, the
+/// next export writes one that parses with export.pdb's tracks tagged. Off again, the next export
+/// takes it away rather than leave one that no longer matches export.pdb, and its plan says so;
+/// no other plan does.
+#[test]
+fn export_ext_pdb_is_written_only_while_its_flag_is_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Music");
+    std::fs::create_dir_all(&music).unwrap();
+    let f = sample();
+    f.exec(&format!(
+        "UPDATE djmdContent SET FolderPath = '{m}/omt.mp3' WHERE ID = '84935471';
+         UPDATE djmdContent SET FolderPath = '{m}/ngo.mp3' WHERE ID = '205356547';",
+        m = music.display()
+    ));
+    std::fs::write(music.join("omt.mp3"), b"one more time").unwrap();
+    std::fs::write(music.join("ngo.mp3"), b"never grow old").unwrap();
+    let db = dir.path().join("master.db");
+    std::fs::write(&db, f.encrypted(DEFAULT_KEY)).unwrap();
+    let root = dir.path().join("USB");
+    std::fs::create_dir(&root).unwrap();
+    let req = CollectionExportRequest {
+        collection: CollectionRef { db: Some(db), key: Some(DEFAULT_KEY.into()) },
+        drive: root.display().to_string(),
+        options: CollectionExportOptions::default(),
+    };
+    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    crate::testing::store_root_on_this_thread(Some(store.root().to_path_buf()));
+    let ext = root.join(crate::paths::EXPORT_EXT_PDB);
+    let export = || collection_export_apply(Some(&store), &req, &Ctx::silent()).unwrap();
+    let warns = || {
+        let plan = collection_export_plan(&req, &Ctx::silent()).unwrap();
+        plan.warnings.iter().any(|w| w.starts_with("the drive's exportExt.pdb is removed"))
+    };
+
+    // Every flag off, as just said, so nothing asks the website.
+    crate::testing::flags_answered(store.root(), &[]);
+    assert!(!warns(), "warned with no exportExt.pdb to take away");
+    export();
+    assert!(!ext.exists(), "written with the flag off");
+
+    crate::testing::flags_answered(store.root(), &[crate::flags::keys::EXPORT_EXT_PDB]);
+    export();
+    let listed = crate::pdb::read_library(&root.join(crate::paths::EXPORT_PDB)).unwrap();
+    let tags = crate::tags::DbTags::ext(&std::fs::read(&ext).unwrap(), &listed).unwrap();
+    assert!(tags.tagged() > 0, "it parses, with export.pdb's tracks tagged");
+    assert!(!warns(), "warned with the flag on");
+
+    crate::testing::flags_answered(store.root(), &[]);
+    assert!(warns(), "no warning that exportExt.pdb goes");
+    export();
+    assert!(!ext.exists(), "left behind once the flag is off");
+    crate::testing::store_root_on_this_thread(None);
 }

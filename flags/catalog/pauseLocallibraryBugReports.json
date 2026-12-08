@@ -1,0 +1,6 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "pauseLocallibraryBugReports",
+	"description": "Sends locallibrary bug to GitHub's issue form instead of posting to userinput.app, for when userinput.app is down or the report's record has to change.",
+	"type": "ops"
+}
