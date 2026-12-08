@@ -23,8 +23,9 @@ to publish the keys you set in it ([Your own keys](player.md#your-own-keys)),
 locallibrary can't post or change anything. [Publishing](#publishing) asks for more the first
 time, by signing in again: permission to create, replace and delete the eight record types it
 publishes (`sets delete` takes a set and its recording off the account), to upload audio
-files (a set's recording), and to ask Local Network's directory to read them again, and nothing
-else in the account. `account login
+files (a set's recording), to ask Local Network's directory to read them again, and to keep your
+[personal space](#personal-space) and share sets with your managers before you publish them, and
+nothing else in the account. `account login
 --publish` asks for it up front. [Reporting a bug](#reporting-a-bug) asks
 the same way, the first time, for permission to post bug reports and nothing else. A plugin that
 writes records needs permission for each type it writes, which `account login --scope
@@ -41,9 +42,9 @@ writes records needs permission for each type it writes, which `account login --
   `repo:computer.localnetwork.locallibrary.keybinds`, `repo:computer.localnetwork.locallibrary.lock`,
   `repo:computer.localnetwork.dj.profile`, `repo:computer.localnetwork.dj.set`, `repo:computer.localnetwork.dj.recording`,
   `repo:computer.localnetwork.dj.picks` and `repo:computer.localnetwork.dj.playlist` for creating,
-  replacing and deleting them, and
-  `rpc:computer.localnetwork.directory.requestIndex?aud=*`, a token for that one method of Local
-  Network's website; see [Where records are read](#where-records-are-read)). A permission set
+  replacing and deleting them, your [personal space](#personal-space) and set drafts in your
+  project's backstage, and `rpc:computer.localnetwork.directory.requestIndex?aud=*`, a token for
+  that one method of Local Network's website; see [Where records are read](#where-records-are-read)). A permission set
   can't allow uploads, so the same sign-in asks for `blob:audio/*` beside it: audio files, and no
   other kind. Servers
   look the set up when you sign in and every time the session is refreshed, so it has to be
@@ -200,11 +201,76 @@ definitions they use in `dj/defs.json`). The address Lexicon they use is [Lexico
 where Lexicon Community publishes it and kept on this computer for a week. Each record is checked against its Lexicon before it's written. Everything published is public
 and copied around the network: deleting a record later doesn't delete the copies.
 
+## Personal space
+
+```bash
+locallibrary personal-space                  # what it keeps, and when it last synced
+locallibrary personal-space on               # keep all of it there
+locallibrary personal-space off settings     # keep settings on this computer only
+locallibrary personal-space sync             # bring this computer and the space up to date
+locallibrary personal-space sync --keep here # where both changed, keep this computer's
+locallibrary sets share last --project <at-uri>   # show your newest set to your project's managers
+```
+
+Your personal space is a private space on your Atmosphere account where locallibrary keeps what
+follows you between computers. Only you and the Local Network apps you sign in to can read it, and
+nothing in it is published. It's off until you turn it on, and only there for accounts the
+`atmospherePersonalSpace` [feature flag](#feature-flags) is on for. Publishing's permission set
+allows it, so a session signed in before that asks you to sign in again
+(`account login --publish`).
+
+It keeps five kinds of data, and `personal-space off <kind>` keeps one on this computer only:
+
+| Kind | Record | Holds |
+| --- | --- | --- |
+| `sets` | `computer.localnetwork.locallibrary.draft`, keyed by the set's id | each set as you keep it, published or not, notes and all, with each track's path on its drive, but not where its recording is on this computer |
+| `settings` | `computer.localnetwork.locallibrary.preferences`, keyed by area | `driveOverrides` (the My Settings that differ on a drive, by the drive's id, so a renamed drive keeps them), `profile` (what your profile hides, genre spellings, pinned tracks and its other choices), `plugins` (each plugin's own settings, but not a folder or a file it was given), `accounts` (Automatically Restore Access) and `vault` (snapshot labels and library names, which only mean something to a vault copied from this one: each applies where the same snapshot or library is there, and is skipped otherwise) |
+| `history` | `computer.localnetwork.locallibrary.history`, keyed by its fingerprint | each History the vault keeps (rekordbox deletes them from drives), and each play log you imported: its name, when it was recorded, whether you said it wasn't a set, and each play's track by its identity key with when it started, never a file's path. A History this vault no longer has stays in the space. Dismissing a session goes with it, so a computer that keeps `sets` but not `history` doesn't hear of sessions dismissed elsewhere |
+| `playlists` | `computer.localnetwork.locallibrary.playlist`, a rule keyed by a hash of its path and a library's playlists by `export.<export id>` | each smart playlist's rule (its path, filter, sort and limit; one limited to some libraries names them by id, so on a computer whose vault didn't come from this one it applies to no drive until you edit it there), and each library's playlists as its latest snapshot holds them, each track by its identity key: a copy kept in the space, which a sync never writes to a drive. The player's queue isn't kept yet |
+| `prep` | `computer.localnetwork.locallibrary.prep`, keyed `export.<export id>.<batch>` | each track's cues and loops, rating, colour, comment and My Tags, by its identity key, as each library's latest snapshot holds them, spread over 64 records a library (more for a big one, so each fits a request to your data server) so one track's change rewrites one. A copy, like playlists: a sync never writes it to a drive |
+
+A track's identity key is the one a set it's in is published with: its MusicBrainz recording ID
+(from its file's tags or the analyzer you chose, as for a set), else its ISRC, else its artists,
+title and mix name. A set kept here holds each track's path in its library (`/Contents/...`), which
+only you and the Local Network apps you sign in to read; a published set never does.
+
+My Settings themselves stay a public record (`settings publish`), and so do the player's keys.
+Sign-in tokens and keys never go, the analyzers you chose for each role don't go yet, and neither
+does what's this computer's of a plugin: a folder or a file you gave it, its schedules and
+services, the capabilities you agreed to here and its keys in the player.
+A record that has any of those sets none of them here. A setting this computer can't tell about
+(text of a plugin it doesn't have, which could be a folder) waits until the plugin is here.
+`settings export` writes the rest to a file too, for a computer without an account, and `settings
+import` leaves this computer's as they are, and takes only the switches and numbers of a plugin
+that isn't here.
+
+A sync compares each record here and in the space with the copy both had at the last sync. What
+changed on one side goes to the other, and when both changed different parts of a record, both
+changes stay. When both changed the same part differently, the sync lists it, leaves both as
+they are and exits with status 1, until `--keep here` or `--keep personal-space` says which to
+keep. Nothing syncs by itself: run `personal-space sync` on each computer.
+Overrides for a drive this computer hasn't seen wait for it, and go to the drive at the first sync
+after it's plugged in. If your account's server doesn't support spaces yet, the sync says so and
+everything stays on this computer. A library whose latest snapshot can't be read now (a file
+missing from the vault) keeps the space's copy of its playlists and prep, the sync says why, and
+the next one tries again. Signing in with another account starts afresh with its space.
+
+The space is one per account, of the type `computer.localnetwork.space.personal`, under your own
+DID, on your account's data server. It's the personal space Local Network's apps share, and
+locallibrary keeps its records there in collections of its own.
+
+`sets share <set> --project <at-uri>` shows a set to your project's managers before you publish
+it: a copy of the record publishing would write, with your notes, as a
+`computer.localnetwork.dj.setDraft` in your repository in the project's backstage, a space Local
+Network keeps for each project that only its managers read. Sharing it again replaces the copy,
+and `--stop` takes it out. It waits on `atmospherePersonalSpace` too.
+
 ## Where records are read
 
 Everything locallibrary reads from the network comes from Local Network's directory, the
 [HappyView](https://happyview.localnetwork.computer) AppView the website uses, never from an
-account's data server or Bluesky's: what's published in a record's place before a publish, My
+account's data server or Bluesky's, except your [personal space](#personal-space), which only your
+data server has: what's published in a record's place before a publish, My
 Settings for `settings import --from-handle` and `--from-account`, the keys the player loads after
 signing in and imports, and the space bug reports go to. Writes still go to your account's data server, which is otherwise only asked to sign you in
 (found from your handle or DID), to check the session, and for the tokens that have the website

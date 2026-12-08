@@ -49,6 +49,7 @@ flowchart TD
     profile -->|"settings apply, refresh, provision"| patched["Patched into each drive's files,<br/>backed up first"]
     profile -->|"settings publish: base values"| record["The DJ account"]
     profile -->|"settings export"| out["One file, for another computer"]
+    profile <-->|"personal-space sync:<br/>per-drive overrides"| space[("Your personal space")]
     keys[("keybinds.json<br/>the keys set in the player")] -->|"settings export"| out
     file -->|"settings import FILE"| keys
 ```
@@ -143,6 +144,8 @@ flowchart TD
     book --> playlist["sets playlist: a playlist on a drive"]
     book --> played["sets played: when and where<br/>you played a track"]
     book --> publish["sets publish"]
+    book --> share["sets share: a copy in your<br/>project's backstage, for its managers"]
+    book <-->|"personal-space sync"| space[("Your personal space")]
     book --> profile["DJ profile"]
 ```
 

@@ -28,6 +28,8 @@ mod launchd;
 mod library_cmd;
 mod mix_cmd;
 mod pager;
+#[cfg(feature = "account")]
+mod personal_space_cmd;
 mod players_cmd;
 mod plays_cmd;
 mod plugin_cmd;
@@ -139,7 +141,8 @@ const AFTER_LONG_HELP: &str = concat!(
     after_help!(),
     "
 
-Exit status: 0 done (or nothing to do, or a dry run), 1 error, 2 usage, 3 not applied (declined, or no \
+Exit status: 0 done (or nothing to do, or a dry run), 1 error (or a personal-space sync left in \
+conflict), 2 usage, 3 not applied (declined, or no \
 terminal to ask on and no --yes), 4 problems found (doctor, check, verify, fsck, store verify), 5 some of \
 several failed (drives, files), 130 cancelled (Ctrl-C). With --json, results that plan or check say which \
 as \"outcome\", and errors as {\"error\": {kind, message}, \"outcome\"}. Every command that writes prints \
@@ -437,6 +440,10 @@ locallibrary pack Home /Volumes/TONIGHT --playlist Friday --transcode --players 
     Collection(collection_cmd::CollectionArgs),
     /// The player models `check` uses when none are given, and what each model reads
     Players(players_cmd::PlayersArgs),
+    /// Your private space on your Atmosphere account, where your sets, settings, history, playlists and prep follow you between computers
+    #[cfg(feature = "account")]
+    #[command(after_long_help = personal_space_cmd::LONG_HELP)]
+    PersonalSpace(personal_space_cmd::PersonalSpaceArgs),
     /// How well rekordbox's keys and tempos, and the analysis doctor runs, match annotated datasets
     Analysis(analysis_cmd::AnalysisArgs),
     /// Run plugins' analyzers on a library's tracks: `track show` shows what they work out
@@ -1621,6 +1628,8 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
         Command::Collection(args) => return collection_cmd::run(args, &cli.store, out, &ctx),
         Command::Check(args) => return check_cmd::run(args, &cli.store, out, &ctx),
         Command::Players(args) => return players_cmd::run(args, &cli.store, out, &ctx),
+        #[cfg(feature = "account")]
+        Command::PersonalSpace(args) => return personal_space_cmd::run(args, &cli.store, out),
         Command::Analysis(args) => return analysis_cmd::run(args, &cli.store, out, &ctx),
         Command::Analyze(args) => return plugin_cmd::analyze(args, &cli.store, out, &ctx),
         Command::Plugin(args) => return plugin_cmd::run(args, &cli.store, out),

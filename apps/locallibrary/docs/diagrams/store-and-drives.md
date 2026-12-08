@@ -68,7 +68,7 @@ flowchart TD
     hub --> player["The player<br/>tui.json, keybinds.json"]
     hub --> art["art embed's copies<br/>embed-backups/"]
     hub --> plugins["Plugins<br/>plugins/ID/work/, plugins/ID/data/, scratch/, settings.json, plugins/settings.json, suggested.json, seen.json"]
-    hub --> accounts["Accounts<br/>atmosphere.json, accounts.json, and without a keychain atmosphere-session.json, secrets/"]
+    hub --> accounts["Accounts<br/>atmosphere.json, accounts.json, personal_space.json, and without a keychain atmosphere-session.json, secrets/"]
     hub --> copies["Its copies<br/>copies.json, and copy.json in a copy"]
     hub --> locks["Locks<br/>lock, drives.lock, accounts.lock, atmosphere.lock, views.lock, accounts/, plugins/suggested.lock, each scratch folder's .lock"]
     hub --> views["Open views<br/>views.json"]

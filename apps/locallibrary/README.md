@@ -367,8 +367,10 @@ flowchart LR
     done --> problems["problems"]
     done --> partial["partial"]
     done --> cancelled["cancelled"]
+    done --> conflict["conflict"]
     ok --> s0["0"]
     error --> s1["1"]
+    conflict --> s1
     usage --> s2["2"]
     no --> s3["3"]
     problems --> s4["4"]
@@ -390,7 +392,7 @@ flowchart TD
     hub --> library["Library and store<br/>tracks, export, library, store, diff,<br/>collection, analyze"]
     hub --> editing["Editing<br/>playlist, track, tags, cues, art, edits,<br/>smart, merge, pack, convert, clean, settings"]
     hub --> plays["Plays and players<br/>plays, sets, mix, profile, players"]
-    hub --> other["Other<br/>account, plugin, bug, completions, help,<br/>analysis"]
+    hub --> other["Other<br/>account, plugin, bug, completions, help,<br/>personal-space, analysis"]
     hub --> hidden["Not in the help<br/>rpc and man"]
     hub --> added["Plugins' own commands<br/>locallibrary PLUGIN NAME, listed under Other;<br/>those about the collection in collection --help too"]
     everyday ~~~ plays
@@ -505,7 +507,7 @@ What players recorded, what you played, and who you are as a DJ.
 flowchart TD
     hub["Plays and players"]
     hub --> plays["plays<br/>lists, stats, export, import"]
-    hub --> sets["sets<br/>list, show, new, edit, delete, suggest, export, played, playlist, publish"]
+    hub --> sets["sets<br/>list, show, new, edit, delete, suggest, export, played, playlist, publish, share"]
     hub --> mix["mix<br/>which tracks a recording plays; export"]
     hub --> profile["profile<br/>show, export, publish, sections, include, exclude, default-sections, pin, unpin, hide, unhide, alias, collab, headline, precision, prefs, reset"]
     hub --> players["players<br/>show, set, clear, models"]
@@ -526,6 +528,7 @@ flowchart TD
     hub --> plugin["plugin<br/>list, info, settings, access, roles, checks, providers, check"]
     hub --> misc["bug, completions, help"]
     hub --> more["analysis bench"]
+    hub --> space["personal-space<br/>status, on, off, sync"]
     hub --> rpc["Not in the help<br/>rpc, man, drive list, plugin serve, account client-metadata"]
     hub --> moved["Old names, still read<br/>drives, info, adopt, disks, format, verify, fsck, space, tidy, recordings, firmware, restore, log, push, history, stats, playlists, mirror, compare"]
     account ~~~ more

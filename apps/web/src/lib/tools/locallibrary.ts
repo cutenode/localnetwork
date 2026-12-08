@@ -151,7 +151,7 @@ Signing in asks who you are. Signing in from the player also asks to publish the
 		},
 		{
 			title: 'Publishing',
-			markdown: `The first time you publish, locallibrary asks for one more permission: to create, replace and delete eight kinds of record in your account, and to upload a set's recording. It can't touch anything else.
+			markdown: `The first time you publish, locallibrary asks for one more permission: to create, replace and delete eight kinds of record in your account, and to upload a set's recording. It can also keep your [personal space](docs/account.md#personal-space), if you turn it on, and share sets with your managers before you publish them. It can't touch anything else.
 
 - \`locallibrary sets publish\` writes a set: the day, venue, event and tracks in order. With \`--to atmosphere:recording\` it uploads the set's recording too.
 - \`locallibrary sets delete\` takes a set and its recording off your account.

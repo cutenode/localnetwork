@@ -10,6 +10,8 @@ use clap::builder::PossibleValuesParser;
 use clap::{Args, Subcommand, ValueEnum};
 use console::style;
 use locallibrary::api::{self, SetFields, SetFormat};
+#[cfg(feature = "account")]
+use locallibrary::personal_space::share::{self, Shared};
 use locallibrary::progress::Ctx;
 use locallibrary::sets::query::Appearance;
 use locallibrary::sets::{EntryOrigin, Session, Set, SetEntry, describe};
@@ -140,7 +142,29 @@ enum SetsCommand {
         #[command(flatten)]
         browser: crate::browser::BrowserArgs,
     },
+    /// Share a set with your project's managers before you publish it: a copy in your project's
+    /// backstage, which only its managers read
+    #[cfg(feature = "account")]
+    #[command(after_long_help = SHARE_HELP)]
+    Share {
+        /// The set: its id, title or day, or `last`
+        #[arg(value_name = "SET")]
+        set: String,
+        /// Your project, as its at:// URI
+        #[arg(long, value_name = "AT_URI")]
+        project: String,
+        /// Take it back out of the backstage
+        #[arg(long)]
+        stop: bool,
+    },
 }
+
+#[cfg(feature = "account")]
+const SHARE_HELP: &str = "Examples:
+  locallibrary sets share last --project at://did:plc:.../computer.localnetwork.project/...
+  locallibrary sets share last --project at://did:plc:.../computer.localnetwork.project/... --stop
+
+Sharing it again replaces the copy. Your notes go with it; where its recording is stays here.";
 
 const NEW_HELP: &str = "Examples:
   locallibrary sets suggest                                  which sessions look like a set
@@ -540,6 +564,18 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
             }
             #[cfg(not(feature = "account"))]
             unreachable!("clap requires --to without the Atmosphere account");
+        }
+        #[cfg(feature = "account")]
+        SetsCommand::Share { set, project, stop } => {
+            let store = store()?;
+            let shared = match stop {
+                true => share::unshare(&store, &set, &project)?,
+                false => share::share(&store, &set, &project)?,
+            };
+            out.emit(&shared, |s: &Shared| match s.removed {
+                true => ok(format!("Set {} is no longer shared with your managers", s.set)),
+                false => ok(format!("Shared set {} with your managers", s.set)),
+            });
         }
     }
     Ok(ExitCode::SUCCESS)

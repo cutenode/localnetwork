@@ -188,6 +188,7 @@ its drives.
 | `locallibrary sets played <QUERY>` / `sets playlist <SET> [<library>]` | When and where you played a track; a playlist of a set's tracks in a library |
 | `locallibrary sets publish <SET>` | Publish a set on your Atmosphere account, see [Publishing](account.md#publishing) |
 | `locallibrary sets publish <SET> --to PLUGIN:DESTINATION [--dry-run]` | Publish a set with its recording at a plugin's set destination: the plugin's dry run is shown and you're always asked; the link it answers becomes the set's, see [Plugins](plugins.md); `--to atmosphere:recording` uploads the recording to your own Atmosphere account, see [Sets](sets.md#sets) |
+| `locallibrary sets share <SET> --project AT_URI [--stop]` | Show a set to your project's managers before you publish it: a copy in the project's backstage, see [Personal space](account.md#personal-space) |
 | `locallibrary mix <recording>... [--drive LIB] [--html PATH] [--open]` | Which of a drive's tracks a recorded set plays, when, at what speed and in what key, as a tracklist and an interactive report, see [Mixes](sets.md#mixes) |
 | `locallibrary mix export <recording>... -o PATH [--drive LIB] [--replace]` | The report as data, for Local Network, see [Mixes](sets.md#mixes) |
 | `locallibrary mix export <recording> --format FORMAT -o PATH [--option KEY=VALUE]... [--dry-run]` | A mix's tracklist in a format a plugin adds for mixes (its report kept in the store). `--dry-run` lists what would be written to `-o` and writes none of it: no report is saved and no store made, though a store there already keeps the fingerprints identifying makes. See [Plugins](plugins.md#export-formats) |
@@ -202,6 +203,7 @@ its drives.
 | `locallibrary account` | Your accounts: the DJ account, then those plugins use, with the plugins that have access to each, see [Accounts](plugins.md#accounts) |
 | `locallibrary account [login\|logout\|status]` | Sign in with your Atmosphere account as the DJ account (the one you use for Bluesky and other AT Protocol apps), see [Atmosphere account](account.md) |
 | `locallibrary account flags [--refresh]` | Which feature flags are on for you, see [Feature flags](account.md#feature-flags) |
+| `locallibrary personal-space [on\|off [sets\|settings\|history\|playlists\|prep]...\|sync [--keep here\|personal-space]]` | Keep your sets, private settings, play history, playlists and tracks' cues in your personal space on your Atmosphere account, so they follow you to another computer, see [Personal space](account.md#personal-space) |
 | `locallibrary account <TYPE> sign-in [--with PLUGIN] [--for PLUGIN] [--scope NAME]...` | Sign in to an account of a type (`google`) in the browser, or with the keys its service gives you (`archive`, read from stdin), through an account plugin, giving the plugin `--for` names access to it, see [Accounts](plugins.md#accounts) |
 | `locallibrary account <TYPE>:<NAME> [status\|sign-out\|restore]` | One of those accounts, sign out of it (removing every plugin's access to it), or give plugins back the access they had before; `sign-in --restore` or `--reset` decides that as you sign in, see [Accounts](plugins.md#accounts) |
 | `locallibrary account [<TYPE>:<NAME>] --restore-automatically on\|off` | Automatically Restore Access: signing in to the account, or to any without a setting of its own, gives plugins back their access without asking |
@@ -244,7 +246,7 @@ screen is just printed); `--no-pager`, `PAGER=` or `PAGER=cat` turn it off. Outp
 | | |
 | --- | --- |
 | 0 | Done, nothing to do, or a dry run |
-| 1 | An error (`--json` prints `{"error": {"kind", "message"}, "outcome": "error"}`) |
+| 1 | An error (`--json` prints `{"error": {"kind", "message"}, "outcome": "error"}`), or a `personal-space sync` left in conflict (`"outcome": "conflict"`) |
 | 2 | Usage: an unknown command or option, a missing argument, or no drive given where several could be meant |
 | 3 | Not applied: the question was answered no, or there was no terminal to ask on and no `--yes` |
 | 4 | Problems found: `doctor`, `check`, `prep`, `drive verify` (and `drive verify --repair` when files stay wrong), `drive fsck`, `store verify`, `drive firmware` checks |
@@ -268,7 +270,7 @@ copied onto other drives of the library: each `{name, root}`, and `left_alone` s
 doesn't ask, such as `pull` or a new file `library export` writes), and `report` what applying it did
 (`null` when it wasn't applied; a list, one entry per drive, for `sync` with several drives and
 `smart apply`). `outcome` is `applied`, `nothing_to_do`, `dry_run`, `declined`, `not_confirmed`,
-`problems` or `partial`. A check (`doctor`, `check`, `drive verify` without `--repair`, `drive
+`problems`, `partial` or `conflict`. A check (`doctor`, `check`, `drive verify` without `--repair`, `drive
 fsck`, `store verify`) prints its report with `outcome` added; `drive verify --repair` prints the
 check as the plan and the repair as the report. Reads print what they read: an object (`status` is
 always `{mounted, offline, duplicates, libraries}`, `export log` is `{libraries: {<name>:
