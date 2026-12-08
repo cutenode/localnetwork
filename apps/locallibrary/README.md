@@ -158,7 +158,7 @@ such as `REKORDBOX`) or its mount path. `locallibrary --help` lists every comman
   mixes, your DJ profile
 - [Drives](docs/drives.md): your library's drives, roles, health, space, formatting, the doctor's
   report
-- [Atmosphere account](docs/account.md) (alpha): signing in, publishing sets, settings and your
+- [Atmosphere account](docs/account.md): signing in, publishing sets, settings and your
   profile, feature flags, and reporting bugs
 - [rekordbox and other DJ software](docs/other-software.md): rekordbox's own collection, Traktor,
   Serato and Engine DJ

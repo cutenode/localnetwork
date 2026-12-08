@@ -10875,6 +10875,8 @@ export type Reason =
   | "unknown_setting"
   /** The settings profile is empty: import or set some first. */
   | "empty_profile"
+  /** A feature flag (`fields.flag`) has it turned off for now: nothing to do but wait. */
+  | "unavailable"
   /** It needs administrator rights: run it again elevated. */
   | "needs_admin"
   /**
