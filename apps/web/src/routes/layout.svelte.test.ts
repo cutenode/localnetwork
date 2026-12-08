@@ -25,6 +25,11 @@ const theirs = draftKey({ did: 'did:plc:neon' }, 'project:new')!;
 
 const signedOut = () => document.cookie.includes(`${SIGNED_OUT_COOKIE}=`);
 
+/** Resolves after `count` frames have been painted, so a layout shift in between has been reported. */
+const frames = async (count: number) => {
+	for (let frame = 0; frame < count; frame++) await new Promise(requestAnimationFrame);
+};
+
 beforeEach(() => {
 	for (const key of [mine, theirs]) localStorage.setItem(key, JSON.stringify({ savedAt: '', base: '', values: {} }));
 });
@@ -32,6 +37,7 @@ beforeEach(() => {
 afterEach(async () => {
 	for (const key of [mine, theirs]) localStorage.removeItem(key);
 	document.cookie = `${SIGNED_OUT_COOKIE}=; Max-Age=0; Path=/`;
+	await page.viewport(414, 896);
 	// setLocale writes its cookie too, which the next file's tests would read.
 	await setLocale('en', { reload: false });
 	document.cookie = 'ln_locale=; Max-Age=0; Path=/';
@@ -51,6 +57,30 @@ it('keeps drafts when nobody signed out, like a session that needs signing in ag
 	await render(Layout, { params: {}, data: { viewer: null, pendingRequests: 0 }, children });
 
 	expect([localStorage.getItem(mine), localStorage.getItem(theirs)]).not.toContain(null);
+});
+
+// What a page streams in after its first paint: a list that comes back longer than its placeholders, or shorter.
+it.each([
+	['longer', 400, 700],
+	['shorter', 700, 400]
+])("moves nothing on screen when a short page's streamed content comes back %s, on a desktop", async (_, from, to) => {
+	// Lighthouse's desktop viewport, where a short page's footer used to sit in view.
+	await page.viewport(1350, 940);
+	const late = createRawSnippet(() => ({ render: () => `<div id="late" style="height: ${from}px"></div>` }));
+	await render(Layout, { params: {}, data: { viewer: null, pendingRequests: 0 }, children: late });
+	const shifts: PerformanceEntry[] = [];
+	const observer = new PerformanceObserver((list) => shifts.push(...list.getEntries()));
+	observer.observe({ type: 'layout-shift' });
+	await frames(2);
+
+	document.getElementById('late')!.style.height = `${to}px`;
+	await frames(2);
+	// Entries the browser has recorded but not yet handed to the callback.
+	shifts.push(...observer.takeRecords());
+	observer.disconnect();
+
+	// Each as its score and what moved, should one turn up.
+	expect(shifts.map((shift) => shift.toJSON())).toEqual([]);
 });
 
 it('links /for from the footer on every page, since the header leaves it out', async () => {

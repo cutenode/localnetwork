@@ -28,7 +28,7 @@ use super::super::audio::{Audio, open_file};
 use super::super::keys::Camelot;
 use super::super::screens::{Fixture, fixture};
 use super::super::{theme, ui};
-use crate::counting::{ALLOCATIONS, BYTES};
+use crate::counting::{ALLOCATIONS, BYTES, Frames};
 
 /// Frames counted for each view, after a first one that isn't.
 const FRAMES: u64 = 120;
@@ -146,13 +146,17 @@ fn frame(app: &mut App, terminal: &mut Terminal<TestBackend>, fade: bool) -> (u6
 }
 
 /// What drawing `frames` frames after the first allocates in all, and the last one's text. With
-/// `fade`, a fade over the whole screen starts with each frame, as one does after a change.
+/// `fade`, a fade over the whole screen starts with each frame, as one does after a change. The
+/// terminal, the audio and the frames allocate from chunks of their own (`Frames`), started between
+/// frames, so a frame's allocations cost the same however setting up the player left the heap.
 fn draw_frames(app: &mut App, out: &mut MixerSource, frames: u64, fade: bool) -> (u64, u64, String) {
+    let chunks = Frames::start();
     let mut terminal = Terminal::new(TestBackend::new(SIZE.0, SIZE.1)).unwrap();
     terminal.draw(|f| ui::draw(f, app)).unwrap();
     let (mut allocations, mut bytes) = (0, 0);
     for _ in 0..frames {
         play_on(app, out);
+        chunks.make_room();
         let (a, b) = frame(app, &mut terminal, fade);
         allocations += a;
         bytes += b;

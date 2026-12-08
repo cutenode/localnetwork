@@ -1,6 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import HeroHeadline from '#lib/components/HeroHeadline.svelte';
+	import { light } from '#lib/testing/light.ts';
 	import Eyebrow from './Eyebrow.svelte';
 	import SectionHeader from './SectionHeader.svelte';
 
@@ -34,8 +35,12 @@
 	{/snippet}
 </Story>
 
-<Story name="Eyebrow tones" asChild>
+{#snippet tones()}
 	<div class="flex flex-col gap-2">
 		{#each ['low', 'mid', 'high', 'chorus', 'aqua', 'link', 'muted'] as const as tone (tone)}<Eyebrow {tone}>{tone}</Eyebrow>{/each}
 	</div>
-</Story>
+{/snippet}
+
+<Story name="Eyebrow tones" asChild>{@render tones()}</Story>
+
+<Story name="Eyebrow tones, light" asChild beforeEach={light}>{@render tones()}</Story>

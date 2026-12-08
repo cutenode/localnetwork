@@ -35,7 +35,14 @@
 				"src/lib/server/happyview/lua-files.ts!",
 				"scripts/db-backup.ts!",
 				"fuzz/*.fuzz.ts",
-				"project.inlang/paraglide.config.ts"
+				"project.inlang/paraglide.config.ts",
+				// The HappyView project's record and query scripts, which HappyView runs by where they sit.
+				"happyview/src/lexicons/**/!(*.test).ts!",
+				// The project's tests, which `hpy happyview test` runs.
+				"happyview/src/**/*.test.ts",
+				// The record scripts the deploy uploads from the dashboard, which scripts/lib/happyview-dashboard-scripts.ts finds
+				// by folder.
+				"happyview/dashboard/*.ts!"
 			],
 			"project": [
 				"**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx,svelte,css}!",
@@ -43,6 +50,7 @@
 				"!lighthouserc.cjs!",
 				// Test and story helpers.
 				"!src/lib/{testing,server/testing}/**!",
+				"!happyview/src/lib/*-testing.ts!",
 				"!src/**/*fixtures.ts!",
 				"!src/lib/components/form/FormActionsHarness.svelte!",
 				"!src/lib/og/cards/CardPreview.svelte!",
@@ -56,12 +64,17 @@
 				"!src/lib/components/edit/EditPageHarness.svelte!"
 			],
 			// src/lib/server/og/render.ts resolves their font files by path at runtime, and project.inlang/settings.json
-			// loads the message format plugin by path.
+			// loads the message format plugin by path. The pattern is the modules HappyView gives the project's scripts
+			// (happyview/): its built-in ones, the libraries happyview.lock pins, and the types `hpy happyview types`
+			// declares.
 			"ignoreDependencies": [
 				"@fontsource/instrument-sans",
 				"@fontsource/jetbrains-mono",
-				"@inlang/plugin-message-format"
-			]
+				"@inlang/plugin-message-format",
+				"^(internal\\.|happyview(\\.|$))"
+			],
+			// HappyView's CLI, which isn't an npm package: web-ci.yml installs its release build.
+			"ignoreBinaries": ["hpy"]
 		},
 		"apps/localtoolbox": {
 			// The content scripts, the main-world script that feeds content.ts, the popup's classic scripts,

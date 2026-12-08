@@ -1,5 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { light } from '#lib/testing/light.ts';
 	import DateBlock from './DateBlock.svelte';
 	import Monogram from './Monogram.svelte';
 
@@ -18,6 +19,10 @@
 	<div class="flex items-end gap-3"><Monogram name="Neon Tide" size="sm" /><Monogram name="Neon Tide" /><Monogram name="Neon Tide" size="lg" /><Monogram name="Neon Tide" size="xl" /></div>
 </Story>
 
-<Story name="Dates" asChild>
+{#snippet dates()}
 	<div class="flex gap-3"><DateBlock date="2026-10-16" /><DateBlock date="2026-10-17" /><DateBlock date="2026-10-18" tone="aqua" /></div>
-</Story>
+{/snippet}
+
+<Story name="Dates" asChild>{@render dates()}</Story>
+
+<Story name="Dates, light" asChild beforeEach={light}>{@render dates()}</Story>

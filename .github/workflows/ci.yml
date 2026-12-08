@@ -86,6 +86,7 @@ jobs:
       web_e2e: ${{ steps.scope.outputs.web_e2e }}
       web_lighthouse: ${{ steps.scope.outputs.web_lighthouse }}
       web_docker: ${{ steps.scope.outputs.web_docker }}
+      web_fuzz: ${{ steps.scope.outputs.web_fuzz }}
       localtoolbox: ${{ steps.scope.outputs.localtoolbox }}
       atstore: ${{ steps.scope.outputs.atstore }}
       mix_report: ${{ steps.scope.outputs.mix_report }}
@@ -333,7 +334,10 @@ jobs:
               - '.oxfmtrc.json'
               - 'tools/oxlint/**'
               - '.github/workflows/web-ci.yml'
+              # scripts/lib/fuzz.test.ts reads web_fuzz below.
+              - '.github/workflows/ci.yml'
               - '.github/actions/patch-coverage/**'
+              - '.github/actions/hpy/**'
               - 'tools/coverage/patch.json'
             # The integration tests (`pnpm test:coverage`, every vitest project but the build's): all
             # of the above but what verify's unit tests cover (the Markdown, the labels, the bug report
@@ -429,6 +433,7 @@ jobs:
               - 'apps/web/{messages,project.inlang}/**'
               - 'apps/web/.storybook/{stub-players,tui-browser}.ts'
               - 'apps/web/lua/**'
+              - 'apps/web/happyview/**'
               - 'apps/web/scripts/**'
               - 'apps/web/package.json'
               - 'apps/web/vite.config.ts'
@@ -454,6 +459,33 @@ jobs:
               - '!apps/web/src/lib/testing/{!(viewports.ts),*/**}'
               - '!apps/web/src/lib/mix/fixtures/**'
               - '!apps/web/src/lib/tui/**'
+            # What the Jazzer.js targets bundle (scripts/lib/fuzz.test.ts holds this list to esbuild's), their seeds,
+            # the script that runs them and the packages they run on: a pull request that changes one replays the
+            # weekly run's corpus.
+            web_fuzz:
+              - 'apps/web/fuzz/**'
+              - 'apps/web/scripts/fuzz.ts'
+              - 'apps/web/scripts/lib/{fuzz,lexicon-files}.ts'
+              - 'apps/web/src/lib/{capabilities,epk,format,locale,nsid,project-form,web-url}.ts'
+              - 'apps/web/src/lib/paraglide/**'
+              - 'apps/web/project.inlang/**'
+              - 'apps/web/src/lib/mix/{report,schema}.ts'
+              - 'apps/web/src/lib/mix/fixtures/**'
+              - 'apps/web/src/lib/taxonomy/{genres,options}.ts'
+              - 'apps/web/src/lib/server/{audio,core,http,images}.ts'
+              - 'apps/web/src/lib/server/atproto/{lexicons,spaces}.ts'
+              - 'apps/web/src/lib/server/forms/{epk,project}.ts'
+              - 'apps/web/src/lib/server/media/audio.ts'
+              - 'lexicons/**'
+              - 'packages/tokens/{colors,mix}.json'
+              - 'apps/web/package.json'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'patches/**'
+              - '.node-version'
+              - '.github/workflows/web-ci.yml'
+              - '.github/actions/fuzz-artifact/**'
             localtoolbox:
               - 'apps/localtoolbox/**'
               - '.github/ISSUE_TEMPLATE/localtoolbox-bug.yml'
@@ -714,8 +746,8 @@ jobs:
           for name in locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_deny locallibrary_release \
             locallibrary_dist locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_commands locallibrary_fuzz \
             locallibrary_crates locallibrary_budgets locallibrary_coverage web_verify web_integration web_e2e web_lighthouse \
-            web_docker localtoolbox atstore mix_report npm_advisories workflow_lint repo_checks_policy repo_checks_lexicons \
-            repo_checks_diagrams repo_checks_bombadil repo_checks_text repo_checks_commits dependency_review; do
+            web_docker web_fuzz localtoolbox atstore mix_report npm_advisories workflow_lint repo_checks_policy \
+            repo_checks_lexicons repo_checks_diagrams repo_checks_bombadil repo_checks_text repo_checks_commits dependency_review; do
             out[$name]=false
           done
           if [ "$linux" = true ] && [ "$EVENT" = pull_request ]; then
@@ -735,6 +767,7 @@ jobs:
             set_if web_e2e changed web_e2e
             set_if web_lighthouse changed web_lighthouse
             set_if web_docker changed web_docker
+            set_if web_fuzz changed web_fuzz
             set_if localtoolbox changed localtoolbox
             set_if atstore changed atstore
             set_if mix_report changed mix_report
@@ -816,7 +849,7 @@ jobs:
           set_if locallibrary any locallibrary_linux locallibrary_lint locallibrary_clippy_windows locallibrary_msrv \
             locallibrary_cache locallibrary_deny locallibrary_release locallibrary_budgets locallibrary_coverage \
             locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_fuzz
-          set_if web any web_verify web_integration web_e2e web_lighthouse web_docker
+          set_if web any web_verify web_integration web_e2e web_lighthouse web_docker web_fuzz
           set_if repo_checks any repo_checks_policy repo_checks_knip repo_checks_lexicons repo_checks_bombadil \
             repo_checks_text repo_checks_commits repo_checks_diagrams
 
@@ -907,7 +940,7 @@ jobs:
     if: needs.changes.outputs.web == 'true'
     permissions:
       contents: read
-      # main's coverage and sizes, from its runs' artifacts, and the comment.
+      # main's coverage and sizes, and the fuzz corpus its weekly runs keep, from their artifacts, and the comment.
       actions: read
       pull-requests: write
     uses: ./.github/workflows/web-ci.yml
@@ -917,6 +950,7 @@ jobs:
       e2e: ${{ needs.changes.outputs.web_e2e == 'true' }}
       lighthouse: ${{ needs.changes.outputs.web_lighthouse == 'true' }}
       docker: ${{ needs.changes.outputs.web_docker == 'true' }}
+      fuzz: ${{ needs.changes.outputs.web_fuzz == 'true' }}
       group-base: ${{ needs.changes.outputs.group_base }}
 
   localtoolbox:
