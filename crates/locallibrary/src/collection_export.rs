@@ -27,7 +27,8 @@
 //! differ are copied, so exporting again is quick, and a run stopped part way finishes when it's
 //! run again. The databases are built on the target from what was copied (see
 //! `convert::build_databases`), with `exportExt.pdb` beside `export.pdb` for players that read
-//! that (`tags::new_ext` builds it), so both show My Tags. The target remembers what it was
+//! that (`tags::new_ext` builds it), so both show My Tags, while the `exportExtPdb` flag is on
+//! until real players have read it. The target remembers what it was
 //! exported from (`.locallibrary/collection.json`) and which image got which key, so images keep
 //! theirs. A library it held that wasn't exported from the collection (or loose files the export
 //! would remove) is only replaced when asked, and what only it has (history lists players
@@ -198,6 +199,10 @@ pub struct CollectionExportPlan {
     library: Library,
     #[serde(skip)]
     tags: Vec<TagCategory>,
+    /// Whether `exportExt.pdb` is written (see [`crate::api::collection_export_plan`]): otherwise
+    /// one the target has goes, with a warning, as it no longer matches `export.pdb`.
+    #[serde(skip)]
+    ext: bool,
     #[serde(skip)]
     artwork: IndexMap<String, String>,
     #[serde(skip)]
@@ -324,9 +329,10 @@ pub fn plan(
     cloud: &CloudFolders,
     target: &Device,
     opts: &CollectionExportOptions,
+    ext: bool,
     ctx: &Ctx<'_>,
 ) -> Result<CollectionExportPlan> {
-    plan_from(&Collected::rekordbox(collection, cloud), target, opts, ctx)
+    plan_from(&Collected::rekordbox(collection, cloud), target, opts, ext, ctx)
 }
 
 /// Plan writing `from` to `target`. An export from somewhere else than the target's last one
@@ -336,6 +342,7 @@ pub(crate) fn plan_from(
     from: &Collected<'_>,
     target: &Device,
     opts: &CollectionExportOptions,
+    ext: bool,
     ctx: &Ctx<'_>,
 ) -> Result<CollectionExportPlan> {
     let previous = record(target)?.filter(|r| r.source == from.source);
@@ -417,7 +424,7 @@ pub(crate) fn plan_from(
     // Rows take well under 1 KiB per track or entry, including lookups and page slack.
     let entries: usize = library.playlists.iter().map(|p| p.track_ids.len()).sum();
     let database = 256 * 1024 + (library.tracks.len() + entries) as u64 * 1024;
-    let databases = Written { pdb: Some(database), ext: Some(database), plus: Some(database) };
+    let databases = Written { pdb: Some(database), ext: ext.then_some(database), plus: Some(database) };
     let mut written = library_write::plan(target, &scanned.tree, &layout.files, &[], databases, false);
     hash_checked(&mut written, &layout.checked, ctx)?;
     let downloads: Vec<&FileCopy> = written.copies.iter().filter(|c| layout.online_only.contains(&c.path)).collect();
@@ -456,6 +463,11 @@ pub(crate) fn plan_from(
         Some(source) => format!("writing {source}"),
     };
     warnings.extend(edit::journal::forget_warning(target, None, &exporting));
+    // Without the flag, the target's exportExt.pdb goes, as it no longer matches export.pdb.
+    if !ext && target.path(paths::EXPORT_EXT_PDB).is_file() {
+        warnings
+            .push("the drive's exportExt.pdb is removed: players that read export.pdb won't show My Tags".to_string());
+    }
     if !fits {
         let downloads = match downloaded_here {
             0 => String::new(),
@@ -503,6 +515,7 @@ pub(crate) fn plan_from(
         smart_gone,
         library,
         tags,
+        ext,
         artwork: layout.artwork,
         written,
         _made: layout.made.map(Arc::new),
@@ -935,14 +948,20 @@ pub fn apply(
     let tags = DbTags::collection(&plan.tags, &plan.library);
     let (plus, pdb, built) = convert::build_databases(target, &plan.library, Some(&tags), ctx)?;
     // exportExt.pdb, for players that read export.pdb, links its tags to export.pdb's track ids.
-    let listed =
-        crate::pdb::library_from_database(&crate::pdb::parse_database(pdb.clone(), Path::new(paths::EXPORT_PDB))?);
-    let (ext, carried) = crate::tags::new_ext(&tags, &listed)?;
-    if let Some(w) = carried.warning("exportExt.pdb") {
-        ctx.warn(w);
-    }
+    let ext = match plan.ext {
+        true => {
+            let written = crate::pdb::parse_database(pdb.clone(), Path::new(paths::EXPORT_PDB))?;
+            let listed = crate::pdb::library_from_database(&written);
+            let (ext, carried) = crate::tags::new_ext(&tags, &listed)?;
+            if let Some(w) = carried.warning("exportExt.pdb") {
+                ctx.warn(w);
+            }
+            Some(ext)
+        }
+        false => None,
+    };
     let ctx = &ctx.uncancellable();
-    let databases = library_write::Databases { pdb: Some(pdb), ext: Some(ext), plus: Some(plus) };
+    let databases = library_write::Databases { pdb: Some(pdb), ext, plus: Some(plus) };
     library_write::swap_databases(target, &databases)?;
     crate::player::preserve(target, identity.as_ref())?;
     (report.deleted, report.deleted_bytes) = library_write::delete(target, &plan.written, ctx)?;

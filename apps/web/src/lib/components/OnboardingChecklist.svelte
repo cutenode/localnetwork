@@ -28,7 +28,7 @@
 					{:else}
 						<Circle class="mt-0.5 size-5 shrink-0 text-fg-subtle" aria-hidden="true" />
 						<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-							<p class="flex flex-wrap items-center gap-2"><a class="link font-medium" href={step.href}>{step.title}</a>{#if step.isNew}<Tag variant="mono">new</Tag>{/if}</p>
+							<p class="flex flex-wrap items-center gap-2"><a class="link font-medium" href={step.href}>{step.title}</a>{#if step.isNew}<Tag variant="quiet">new</Tag>{/if}</p>
 							<p class="text-small text-muted">{step.gets}</p>
 							{#if step.Form}<div class="mt-3"><step.Form {data} /></div>{/if}
 						</div>
