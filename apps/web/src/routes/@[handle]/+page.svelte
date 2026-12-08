@@ -36,7 +36,7 @@
 <div class="border-b border-line">
 	<div class="container-page flex flex-col gap-6 py-10 sm:py-14">
 		<div class="flex flex-col gap-5 sm:flex-row sm:items-end">
-			<Avatar src={data.profile?.avatarUrl} name={data.name} size="xl" />
+			<Avatar src={data.profile?.avatarUrl} name={data.name} size="2xl" />
 			<div class="flex min-w-0 flex-1 flex-col gap-2">
 				<h1 class="text-title">{data.name}</h1>
 				{#if performer?.tagline}<p class="text-lede text-fg-soft sm:text-intro">{performer.tagline}</p>{/if}

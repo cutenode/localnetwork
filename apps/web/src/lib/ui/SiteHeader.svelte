@@ -112,7 +112,7 @@
 						{#if account.alert}{@render dot()}{/if}
 					</button>
 					{#if accountOpen}
-						<div id="{id}-account" class="absolute top-full right-0 z-30 mt-1.5 flex w-60 flex-col gap-0.5 rounded-xl border border-line-strong bg-raised p-1.5">
+						<div id="{id}-account" class="absolute top-full right-0 z-30 mt-1.5 flex w-60 flex-col gap-0.5 rounded-md border border-line-strong bg-raised p-1.5">
 							<p class="truncate border-b border-line px-3 pt-1.5 pb-2.5 mb-1 text-small font-medium text-fg">{account.handle}</p>
 							{@render accountItems(account, 'flex min-h-10 items-center gap-2.5 rounded-md px-3 text-small text-muted no-underline transition-colors hover:bg-well hover:text-fg aria-[current=page]:text-fg')}
 						</div>
