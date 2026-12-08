@@ -33,7 +33,7 @@
 			</p>
 			<p class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-small text-muted">
 				<a class="entity-link" href={setHref(item.set.uri, dj?.handle)}>{setPlace(item.set) ?? item.set.title ?? 'Somewhere'}</a>
-				{#if item.set.kind}<Tag variant="mono">{item.set.kind}</Tag>{/if}
+				{#if item.set.kind}<Tag variant="quiet">{item.set.kind}</Tag>{/if}
 				{#if item.startSeconds !== undefined}<span class="text-label text-fg-subtle">at <span class="font-mono">{clock(item.startSeconds)}</span></span>{/if}
 			</p>
 		</div>

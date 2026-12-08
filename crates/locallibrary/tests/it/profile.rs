@@ -227,8 +227,11 @@ fn the_document_says_nothing_about_what_was_played() {
 fn the_published_profile_is_the_document_in_whole_numbers() {
     let dir = tempfile::tempdir().unwrap();
     let root = club_drive(dir.path(), "Main");
+    let store = dir.path().join("store");
+    std::fs::create_dir(&store).unwrap();
+    locallibrary::testing::flags_answered(&store, &[locallibrary::flags::keys::ATMOSPHERE_PUBLISHING]);
     // Signed out, publishing can still be planned: the record, with nowhere to write it yet.
-    let plan = api::profile_publish_plan(&dir.path().join("store"), &request(&[&root]), &Ctx::silent()).unwrap();
+    let plan = api::profile_publish_plan(&store, &request(&[&root]), &Ctx::silent()).unwrap();
     assert!(plan.account.is_none() && plan.uri.is_none() && plan.missing_scope.is_none());
     let r = &plan.record;
     assert_eq!(r["$type"], "computer.localnetwork.dj.profile");

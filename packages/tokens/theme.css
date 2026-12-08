@@ -14,7 +14,12 @@
 
 @theme {
 	--font-*: initial;
-	--font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+	/* The Style lab's three faces (LOC-1297): Onest for text, Archivo at its widest for page titles, and Dela Gothic One
+	   for headings and dates. text-title, text-display and text-heading set theirs below. The site's fonts.css defines the
+	   two Fallback faces, Arial Bold sized to match, so a title keeps its line breaks while its face loads. */
+	--font-sans: 'Onest Variable', ui-sans-serif, system-ui, sans-serif;
+	--font-title: 'Archivo Variable', 'Archivo Fallback', 'Onest Variable', ui-sans-serif, system-ui, sans-serif;
+	--font-heading: 'Dela Gothic One', 'Dela Gothic One Fallback', 'Onest Variable', ui-sans-serif, system-ui, sans-serif;
 
 	/* Surfaces, darkest to lightest. */
 	--color-bg: #07080d;
@@ -40,7 +45,11 @@
 	--color-acc-soft: #06262f;
 	--color-art: #05060a;
 
-	/* Headings carry their weight: emphasis and up are semibold unless a class says otherwise. */
+	/* Archivo Expanded at 900 runs about 1.45 times as wide as Instrument Sans did at the same size (fontkit, "Discover
+	   your collective." with each face's tracking), so the title and display steps are smaller than they were:
+	   "Discover your collective." stays one line in the hero's 980px (LOC-1297). */
+	/* Headings carry their weight unless a class says otherwise: emphasis is semibold, heading is Dela Gothic One's one
+	   weight, and title and display are black. */
 	--text-*: initial;
 	--text-micro: 0.625rem;
 	--text-caption: 0.75rem;
@@ -60,16 +69,16 @@
 	--text-intro--line-height: 1.5;
 	--text-heading: 1.5rem;
 	--text-heading--line-height: 1.2;
-	--text-heading--letter-spacing: -0.02em;
-	--text-heading--font-weight: 600;
-	--text-title: clamp(2rem, 4vw, 3.5rem);
+	--text-heading--letter-spacing: -0.01em;
+	--text-heading--font-weight: 400;
+	--text-title: clamp(1.75rem, 3.4vw, 3rem);
 	--text-title--line-height: 1.02;
-	--text-title--letter-spacing: -0.035em;
-	--text-title--font-weight: 600;
-	--text-display: clamp(2.5rem, 6.4vw, 5.5rem);
+	--text-title--letter-spacing: -0.03em;
+	--text-title--font-weight: 900;
+	--text-display: clamp(2rem, 4.8vw, 3.875rem);
 	--text-display--line-height: 0.98;
-	--text-display--letter-spacing: -0.045em;
-	--text-display--font-weight: 600;
+	--text-display--letter-spacing: -0.035em;
+	--text-display--font-weight: 900;
 
 	--tracking-eyebrow: 0.08em;
 
@@ -179,9 +188,39 @@
 	background-size: 64px 64px;
 }
 
-/* A mono, letter-spaced label: eyebrows, record names, table heads. */
+/* Phones get a smaller scale, except the display step: a hero stacks a word to a line there, so it stays big
+   and carries the page, as the Style lab draws it. Body text stays 16px, below which iOS zooms into a field. */
+@layer theme {
+	@media (width < 40rem) {
+		:root {
+			--text-display: 2.375rem;
+			--text-title: 1.375rem;
+			--text-heading: 1.125rem;
+			--text-intro: 1.0625rem;
+			--text-lede: 1rem;
+			--text-emphasis: 1rem;
+		}
+	}
+}
+
+/* A letter-spaced label in the text face: eyebrows, record names, table heads. */
 @utility eyebrow {
-	@apply font-mono text-caption tracking-eyebrow uppercase;
+	@apply font-sans text-caption tracking-eyebrow uppercase;
+}
+
+/* The type scale's display steps carry their faces, so a class names a size and its face together. */
+@utility text-display {
+	font-family: var(--font-title);
+	font-stretch: 125%;
+}
+@utility text-title {
+	font-family: var(--font-title);
+	font-stretch: 125%;
+}
+/* A second declaration sorts it before font-mono and font-sans, so a stat set at a heading's size keeps its face. */
+@utility text-heading {
+	font-family: var(--font-heading);
+	font-stretch: normal;
 }
 
 /* Page width with the gutter every section shares. */
