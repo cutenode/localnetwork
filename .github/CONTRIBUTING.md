@@ -185,7 +185,7 @@ On a pull request, each tool's workflow keeps one comment up to date with its co
 
 Pull requests that change a lockfile, a manifest or a workflow also get a dependency review (`dependency-review.yml`, which `ci.yml` calls, so it holds up the merge like any other check). It fails when a runtime dependency the pull request adds or updates has a known advisory, or when a dependency has a licence outside `deny.toml`'s list and the workflow's few additions (OFL-1.1 for fonts, MITNFA and BlueOak-1.0.0), unless the workflow allows that package by name. Then it comments on the pull request with what it found. GitHub's dependency graph reads `pnpm-lock.yaml` but reports dev packages as runtime, so the workflow submits the lockfile's packages for the pull request first, with dev packages marked as dev, and `ci.yml` submits them for each push to `main`, the base the review compares with. It ignores the advisories `pnpm audit` does (`auditConfig.ignoreGhsas` in `pnpm-workspace.yaml`). A pull request from a fork can't submit, so its review counts dev packages as runtime too. If it fails on an advisory in a dev-only package, leave that to a maintainer to clear.
 
-CodeQL (`codeql.yml`, which `ci.yml` calls) scans the workflows, the TypeScript and the Rust on every pull request into `main`, merge queue group and push to `main` (a language whose code didn't change uploads `main`'s analysis of the commit it was diffed against again, in place of a new one), and `main` won't take a pull request that adds a high or critical security alert, or an error. The Rust tests are left out (`.github/codeql/codeql-config.yml`), so a new `#[cfg(test)]` module needs one of the names listed there, which `ast-grep scan` checks.
+CodeQL (`codeql.yml`, which `ci.yml` calls) scans the workflows, the TypeScript and the Rust on every pull request, merge queue group and push to `main` (a language whose code didn't change uploads `main`'s analysis of the commit it was diffed against again, in place of a new one, except on a stacked pull request), and `main` won't take a pull request that adds a high or critical security alert, or an error. The Rust tests are left out (`.github/codeql/codeql-config.yml`), so a new `#[cfg(test)]` module needs one of the names listed there, which `ast-grep scan` checks.
 
 ### Adding a check
 
@@ -265,7 +265,7 @@ Labels are added automatically from the files a pull request changes (one file p
 
 ### Stacked pull requests
 
-A change too big for one review can be a stack: pull requests that each build on the one below. CI runs on each of them, except CodeQL, which waits until one targets `main`.
+A change too big for one review can be a stack: pull requests that each build on the one below. CI runs on each of them, CodeQL included, so a passing, approved stack can join the merge queue together. CodeQL analyses every language on a stacked pull request, since there is no analysis of the branch below to reuse.
 
 - Base each pull request on the branch below it.
 - Bring changes up the stack by merging each branch into the one above, not by rebasing or force-pushing.
