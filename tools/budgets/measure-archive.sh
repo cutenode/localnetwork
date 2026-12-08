@@ -8,6 +8,8 @@ set -euo pipefail
 archive=$1 measured=$2
 
 extract=$(mktemp -d)
+# Gigabytes of test binaries, and the noise job measures five times on one runner (LOC-1357).
+trap 'rm -rf "$extract"' EXIT
 mkdir -p "$measured"
 LOCALLIBRARY_BUDGETS_OUT=$measured cargo nextest run --archive-file "$archive" --extract-to "$extract" \
   -E 'binary(counters) | binary(export_counters) | test(/tui::frames::tests::/)'
