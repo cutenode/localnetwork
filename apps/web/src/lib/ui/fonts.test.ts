@@ -20,7 +20,14 @@ const faces = (css: string): Face[] =>
 
 const fontsCss = join(import.meta.dirname, 'fonts.css');
 
-const copied = faces(readFileSync(fontsCss, 'utf8'));
+const css = readFileSync(fontsCss, 'utf8');
+
+const copied = faces(css);
+
+/** The Fallback faces, which draw a local font until the real one arrives, as [family, rule body]. */
+const fallbacks = [...css.matchAll(/@font-face\s*{([^}]*font-family:\s*'([^']+ Fallback)'[^}]*)}/g)].map(
+	([, body, family]) => [family, body] as const
+);
 
 /** The ranges a package's root stylesheets give each face, by file name. */
 const packageFaces = (dir: string) =>
@@ -50,4 +57,14 @@ describe('fonts.css', () => {
 			expect(face.range).toBe(ranges.get(name));
 		}
 	);
+
+	it('has a Fallback face for the title and the heading face', () => {
+		expect(fallbacks).toHaveLength(2);
+	});
+
+	// Linux and ChromeOS have no Arial, so a face naming only Arial is skipped there and titles reflow when the real face
+	// lands. Liberation Sans and Arimo have Arial's metrics, so the same size-adjust and overrides fit them.
+	it.each(fallbacks)('names Arial Bold and its metric clones in %s', (_, body) => {
+		for (const name of ['Arial Bold', 'Liberation Sans Bold', 'Arimo Bold']) expect(body).toContain(`local('${name}')`);
+	});
 });
