@@ -180,6 +180,13 @@ local function projects(where, args, order)
 	return rows
 end
 
+-- SQL for the managers a project record (`column`) lists, a row each. Managers that aren't a list count as none, rather
+-- than failing the query: project.lua checks a list by its items, so it keeps an empty JSON object as an empty list.
+local function managersOf(column)
+	local list = column .. "::jsonb -> 'managers'"
+	return 'jsonb_array_elements_text(CASE WHEN left((' .. list .. ")::text, 1) = '[' THEN " .. list .. ' END)'
+end
+
 -- The accounts the app found inactive (deactivated, taken down, suspended or deleted), as a set. HappyView keeps a
 -- deactivated account's records, so the queries that read accounts' records take an `inactive` param and leave theirs
 -- out. Each request runs in a fresh VM, so this starts empty every time.
@@ -196,7 +203,9 @@ end
 -- ones: the accounts whose records the directory reads beyond the root's own.
 local function managers(active)
 	local rows = query(
-		"SELECT DISTINCT m AS did FROM happyview_records, jsonb_array_elements_text(record::jsonb -> 'managers') AS m"
+		'SELECT DISTINCT m AS did FROM happyview_records, '
+			.. managersOf('record')
+			.. ' AS m'
 			.. ' WHERE did = ? AND collection = ?'
 			.. (active and " AND record::jsonb ->> 'status' = 'active'" or '')
 			.. ' ORDER BY 1',
@@ -346,7 +355,7 @@ end
 -- Its placeholders are the root DID and the project collection.
 local DJS = [[djs AS (
 	SELECT m AS did, min(p.uri COLLATE "C") AS act
-	FROM happyview_records AS p, jsonb_array_elements_text(p.record::jsonb -> 'managers') AS m
+	FROM happyview_records AS p, ]] .. managersOf('p.record') .. [[ AS m
 	WHERE p.did = ? AND p.collection = ? AND p.record::jsonb ->> 'status' = 'active'
 	GROUP BY m
 )]]
