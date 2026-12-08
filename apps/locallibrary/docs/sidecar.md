@@ -281,7 +281,9 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   `account.login.paste` takes a pasted address instead; `account.login.cancel` forgets a sign-in
   that won't be finished). `account.logout` says whether the server revoked the session (`revoked`)
   and what couldn't be removed (`left_behind`). Errors about the account have `kind: "account"`.
-  The account and publishing methods are alpha (see [Atmosphere account](account.md)).
+  While a [feature flag](account.md#feature-flags) has publishing off, the publishing methods
+  and `settings.import_published.*` answer `invalid` with reason `unavailable` and the flag in
+  `fields.flag`.
   Publishing: `settings.publish.plan/apply`, `profile.publish.plan/apply` (the parameters of
   `profile.build`), `sets.publish.plan/apply` (`set`, optional `hide`), `sets.lookup` (the same
   parameters: runs the analyzers chosen for the MusicBrainz roles on the tracks publishing names

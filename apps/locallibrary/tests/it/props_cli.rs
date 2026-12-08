@@ -788,9 +788,8 @@ fn prop_exports_write_where_they_are_told(tc: TestCase) {
 #[cfg(feature = "account")]
 #[hegel::test(test_cases = 4)]
 fn prop_published_records_are_what_was_planned(tc: TestCase) {
-    use crate::mock_pds::MockPds;
     use crate::support::account::{DID, PUBLISHING, sign_in};
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let fx = Env::from_template().with_directory(&pds.url);
     sign_in(&fx.store, &pds.url, &PUBLISHING, serde_json::json!({}));
     // Records written: the server turns away the first write of a session to hand out a DPoP
