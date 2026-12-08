@@ -101,25 +101,34 @@ impl HttpClient for Http {
         if let Some(headers) = answer.headers_mut() {
             headers.extend(response.headers().clone());
         }
-        let body = body(response).await?;
-        readable_scopes(&body)?;
+        let body = readable_scopes(body(response).await?)?;
         answer.body(body).map_err(|e| NetError::Refused(e.to_string()))
     }
 }
 
 /// jacquard-oauth 0.12.2 panics on a token answer that gives a scope it can't parse
-/// (`client.rs:344-346`); refusing such an answer here makes signing in fail instead.
-fn readable_scopes(body: &[u8]) -> Result<(), NetError> {
-    let Ok(answer) = serde_json::from_slice::<serde_json::Value>(body) else { return Ok(()) };
-    match answer["scope"].as_str() {
-        Some(scope) if answer["access_token"].is_string() && Scopes::new(SmolStr::new(scope)).is_err() => {
-            Err(NetError::Refused(format!(
-                "the server gave scopes this version of locallibrary can't read ({})",
-                one_line(scope)
-            )))
-        }
-        _ => Ok(()),
+/// (`client.rs:344-346`); refusing such an answer here makes signing in fail instead. It can't
+/// parse `space:` scopes at all, which publishing's permission set gives for the personal space
+/// ([`super::personal_space`]): those are taken out of the answer first, so the session never
+/// holds them, and the space's server is the one to say what the session may do there.
+fn readable_scopes(body: Vec<u8>) -> Result<Vec<u8>, NetError> {
+    let Ok(mut answer) = serde_json::from_slice::<serde_json::Value>(&body) else { return Ok(body) };
+    let Some(scope) = answer["scope"].as_str().filter(|_| answer["access_token"].is_string()) else {
+        return Ok(body);
+    };
+    let is_space = |s: &&str| s.starts_with("space:") || s.starts_with("space?");
+    let kept = scope.split(' ').filter(|s| !is_space(s)).collect::<Vec<_>>().join(" ");
+    if Scopes::new(SmolStr::new(&kept)).is_err() {
+        return Err(NetError::Refused(format!(
+            "the server gave scopes this version of locallibrary can't read ({})",
+            one_line(scope)
+        )));
     }
+    if kept == scope {
+        return Ok(body);
+    }
+    answer["scope"] = kept.into();
+    Ok(answer.to_string().into_bytes())
 }
 
 #[cfg(test)]

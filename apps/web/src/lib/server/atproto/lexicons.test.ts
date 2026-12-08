@@ -20,6 +20,9 @@ import {
 } from './lexicons.ts';
 import { recordCid } from './repo-client.ts';
 
+/** locallibrary's permission set, which grants a write to the backstage under the root. */
+const LOCALLIBRARY_PUBLISHING = 'computer.localnetwork.locallibraryPublishing';
+
 /** The network lexicons' manifest, which pins each one. */
 const MANIFEST = new URL('../../../../../../lexicons/network.json', import.meta.url);
 
@@ -70,8 +73,18 @@ describe('schemaRecord', () => {
 		});
 	});
 
+	it("publishes locallibrary's permission set with the root's DID for the backstage it shares sets in", () => {
+		const doc = LEXICON_DOCS.find((lexicon) => lexicon.id === LOCALLIBRARY_PUBLISHING)!;
+		const record = schemaRecord(doc, root);
+
+		expect(authorities(doc)).toEqual([`"authority":"${ROOT_AUTHORITY}"`]);
+		expect(authorities(record)).toEqual([`"authority":"${root}"`]);
+	});
+
 	it('publishes every other lexicon as written', () => {
-		for (const doc of LEXICON_DOCS.filter((lexicon) => lexicon.id !== PERMISSIONS))
+		const pinned = new Set([PERMISSIONS, LOCALLIBRARY_PUBLISHING]);
+
+		for (const doc of LEXICON_DOCS.filter((lexicon) => !pinned.has(lexicon.id)))
 			expect(schemaRecord(doc, root)).toEqual({ $type: 'com.atproto.lexicon.schema', ...doc });
 	});
 });

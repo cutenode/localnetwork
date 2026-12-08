@@ -32,6 +32,18 @@ fn what_publishing_asks_for_names_everything_it_gets() {
             assert_eq!(writes_and_deletes, may_delete, "{name}");
         }
     }
+    let set: Value =
+        serde_json::from_str(include_str!("../../../../lexicons/computer/localnetwork/locallibraryPublishing.json"))
+            .unwrap();
+    let spaces = set["defs"]["main"]["permissions"].as_array().unwrap().iter().filter(|p| p["resource"] == "space");
+    for space in spaces {
+        let name = match space["spaceType"].as_str().unwrap().rsplit('.').next().unwrap() {
+            "personal" => "to keep your personal space",
+            "backstage" => "share sets with your managers",
+            other => panic!("{other} isn't named in {ASKS:?}"),
+        };
+        assert!(ASKS.contains(name), "{name}");
+    }
 }
 
 /// Every section a profile record can hold reads as one line; empty ones are left out, and so are

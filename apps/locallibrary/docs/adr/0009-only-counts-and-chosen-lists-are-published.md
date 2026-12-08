@@ -17,8 +17,8 @@ counts goes out as an `fm.teal.feed.play`, with the exact time it started (in it
 its record key). That's a play history and its exact dates, which is what teal.fm is for, so it's
 off by default, asks for its own grant, and never includes a track the profile hides.
 
-These are every record type locallibrary writes to the DJ's own repository. A new one, or a new
-section of the profile, needs a change to this ADR first.
+These are every record type locallibrary publishes to the DJ's own repository, which anyone can
+read. A new one, or a new section of the profile, needs a change to this ADR first.
 
 | Record | What it holds |
 | --- | --- |
@@ -35,6 +35,15 @@ section of the profile, needs a change to this ADR first.
 
 Plugins write their own records (a plyr.fm track for a recording, say), and each one names the
 record types it writes in its manifest, which the DJ agrees to when they turn it on.
+
+What locallibrary keeps in a space isn't published, and this rule doesn't govern it: the DJ's
+personal space (`computer.localnetwork.space.personal`, which only they read, holding the
+`computer.localnetwork.locallibrary` draft, preferences, history, playlist and prep records), and a
+set shared with the DJ's managers before it's published (`computer.localnetwork.dj.setDraft`, in
+the DJ's repository in their project's backstage, which only the project's managers read, notes
+and all). A personal-space record holds what locallibrary keeps as JSON text: the data server
+checks nothing inside it, and its shape changes with locallibrary rather than through its Lexicon,
+so a record a newer version wrote is left as it is.
 
 The profile's other sections (tempo, set shape, mixing, keys, labels, signature tracks, prep and
 player style) describe what was played, which locallibrary sees only in part: the sets it was told

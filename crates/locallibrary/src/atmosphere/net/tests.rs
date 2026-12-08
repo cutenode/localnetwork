@@ -13,12 +13,12 @@ fn five_redirects_are_followed_and_no_more() {
 #[test]
 fn an_unreadable_granted_scope_is_refused_before_jacquard_reads_it() {
     let answer = |scope: &str| serde_json::json!({ "access_token": "a", "scope": scope }).to_string();
-    assert!(readable_scopes(answer("atproto repo:computer.localnetwork.locallibrary.settings").as_bytes()).is_ok());
-    let err = readable_scopes(answer("atproto foo:bar").as_bytes()).unwrap_err();
+    assert!(readable_scopes(answer("atproto repo:computer.localnetwork.locallibrary.settings").into_bytes()).is_ok());
+    let err = readable_scopes(answer("atproto foo:bar").into_bytes()).unwrap_err();
     assert!(err.to_string().contains("can't read (atproto foo:bar)"), "{err}");
     // Anything else passes through untouched.
-    assert!(readable_scopes(br#"{"scope":"foo:bar"}"#).is_ok());
-    assert!(readable_scopes(b"<html>").is_ok());
+    assert!(readable_scopes(br#"{"scope":"foo:bar"}"#.to_vec()).is_ok());
+    assert!(readable_scopes(b"<html>".to_vec()).is_ok());
     // jacquard would panic on it.
     assert!(Scopes::new(SmolStr::new("atproto foo:bar")).is_err());
 
@@ -40,6 +40,24 @@ fn an_unreadable_granted_scope_is_refused_before_jacquard_reads_it() {
     let request = http::Request::post(url).body(Vec::new()).unwrap();
     let err = crate::atmosphere::block_on(http.send_http(request)).unwrap_err();
     assert!(err.to_string().contains("can't read"), "{err}");
+}
+
+/// Publishing's permission set grants the personal space as `space:` scopes, which jacquard can't
+/// read: they're taken out of the answer, and the rest of it is as the server sent it.
+#[test]
+fn granted_space_scopes_are_taken_out_of_a_token_answer() {
+    let space = "space:computer.localnetwork.space.personal?skey=self&action=read";
+    let scope = format!("atproto {space} repo:computer.localnetwork.dj.set");
+    let answer = serde_json::json!({ "access_token": "a", "sub": "did:plc:x", "scope": scope });
+    let kept = readable_scopes(answer.to_string().into_bytes()).unwrap();
+    let kept: serde_json::Value = serde_json::from_slice(&kept).unwrap();
+    assert_eq!(kept["scope"], "atproto repo:computer.localnetwork.dj.set");
+    assert_eq!((&kept["access_token"], &kept["sub"]), (&answer["access_token"], &answer["sub"]));
+    assert!(Scopes::new(SmolStr::new(&scope)).is_err(), "jacquard would panic on the answer as sent");
+    // A scope it can't read beside them is still refused, named as the server granted it.
+    let unreadable = serde_json::json!({ "access_token": "a", "scope": format!("{space} foo:bar") });
+    let err = readable_scopes(unreadable.to_string().into_bytes()).unwrap_err();
+    assert!(err.to_string().contains(space), "{err}");
 }
 
 use hegel::TestCase;
@@ -75,6 +93,8 @@ fn scope_list(tc: &TestCase) -> (String, bool) {
         ("transition:generic", true),
         ("repo:computer.localnetwork.locallibrary.settings?action=create&action=update", true),
         ("repo:*", true),
+        // Taken out before jacquard reads it.
+        ("space:computer.localnetwork.space.personal?skey=self&action=read", true),
         ("foo:bar", false),
         ("repo:app.example.thing?action=publish", false),
     ];
@@ -83,8 +103,9 @@ fn scope_list(tc: &TestCase) -> (String, bool) {
     (scope, picked.iter().all(|(_, ok)| *ok))
 }
 
-/// A token answer giving scopes jacquard can't read is refused, naming them on one line;
-/// anything else (not a token answer, not JSON) passes through.
+/// A token answer giving scopes jacquard can't read is refused, naming them on one line, and
+/// one giving `space:` scopes comes back without them; anything else (not a token answer, not
+/// JSON) passes through.
 #[hegel::test(test_cases = 300)]
 fn prop_only_token_answers_with_unreadable_scopes_are_refused(tc: TestCase) {
     let (scope, readable) = scope_list(&tc);
@@ -93,13 +114,20 @@ fn prop_only_token_answers_with_unreadable_scopes_are_refused(tc: TestCase) {
     if token {
         answer["access_token"] = "a".into();
     }
-    let (body, refused) = match tc.draw(gs::integers::<u8>().max_value(3)) {
-        0 => (b"<html>not json</html>".to_vec(), false),
-        1 => (serde_json::json!({ "access_token": "a", "scope": 7 }).to_string().into_bytes(), false),
-        _ => (answer.to_string().into_bytes(), token && !readable),
+    let without_space = scope.split(' ').filter(|s| !s.starts_with("space:")).collect::<Vec<_>>().join(" ");
+    let (body, refused, rewritten) = match tc.draw(gs::integers::<u8>().max_value(3)) {
+        0 => (b"<html>not json</html>".to_vec(), false, false),
+        1 => (serde_json::json!({ "access_token": "a", "scope": 7 }).to_string().into_bytes(), false, false),
+        _ => (answer.to_string().into_bytes(), token && !readable, token && without_space != scope),
     };
-    match readable_scopes(&body) {
-        Ok(()) => assert!(!refused, "{scope}"),
+    match readable_scopes(body.clone()) {
+        Ok(kept) => {
+            assert!(!refused, "{scope}");
+            match rewritten {
+                true => assert_eq!(serde_json::from_slice::<serde_json::Value>(&kept).unwrap()["scope"], without_space),
+                false => assert_eq!(kept, body, "untouched"),
+            }
+        }
         Err(e) => {
             assert!(refused, "{scope}: {e}");
             let said = format!("the server gave scopes this version of locallibrary can't read ({scope})");

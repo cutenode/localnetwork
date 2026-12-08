@@ -73,7 +73,8 @@ pub(super) struct LoginArgs {
     #[arg(long)]
     session_file: bool,
     /// Also allow publishing and taking down your My Settings, profile, sets, recordings, Picks, shared
-    /// playlists and locks, and nothing else; publishing asks for this when it's needed
+    /// playlists and locks, keeping your personal space and sharing sets with
+    /// your managers, and nothing else; publishing asks for this when it's needed
     #[arg(long)]
     publish: bool,
     /// Also allow this scope (repeatable), as AT Protocol permissions write one: repo:NSID lets a

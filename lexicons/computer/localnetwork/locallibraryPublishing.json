@@ -5,7 +5,7 @@
 		"main": {
 			"type": "permission-set",
 			"title": "Publish from locallibrary",
-			"detail": "Publish, update and remove your DJ profile, your sets, their recordings, your Picks, the playlists you share, your locallibrary settings, your player keys and the locks of your libraries, and ask Local Network's directory to read them again.",
+			"detail": "Publish, update and remove your DJ profile, your sets, their recordings, your Picks, the playlists you share, your locallibrary settings, your player keys and the locks of your libraries, keep your sets, private settings, play history, playlists and tracks' cues in your personal space, share sets with your managers before you publish them, and ask Local Network's directory to read them again.",
 			"permissions": [
 				{
 					"type": "permission",
@@ -54,6 +54,29 @@
 					"resource": "repo",
 					"collection": ["computer.localnetwork.locallibrary.keybinds"],
 					"action": ["create", "update", "delete"]
+				},
+				{
+					"type": "permission",
+					"resource": "space",
+					"spaceType": "computer.localnetwork.space.personal",
+					"skey": "self",
+					"collection": [
+						"computer.localnetwork.locallibrary.draft",
+						"computer.localnetwork.locallibrary.preferences",
+						"computer.localnetwork.locallibrary.history",
+						"computer.localnetwork.locallibrary.playlist",
+						"computer.localnetwork.locallibrary.prep"
+					],
+					"action": ["read", "create", "update", "delete"],
+					"manage": ["create"]
+				},
+				{
+					"type": "permission",
+					"resource": "space",
+					"spaceType": "computer.localnetwork.space.backstage",
+					"authority": "did:web:root.invalid",
+					"collection": ["computer.localnetwork.dj.setDraft"],
+					"action": ["read_self", "create", "update", "delete"]
 				},
 				{
 					"type": "permission",

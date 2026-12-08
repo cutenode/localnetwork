@@ -10028,7 +10028,7 @@
         },
         "publish": {
           "type": "boolean",
-          "description": "Also allow publishing: writing and deleting the My Settings, profile, set, recording, Picks,\nshared playlist and lock records in the account ([`atmosphere::PUBLISH_SCOPES`]), and\nuploading recordings ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.",
+          "description": "Also allow publishing: writing and deleting the My Settings, profile, set, recording, Picks,\nshared playlist and lock records in the account ([`atmosphere::PUBLISH_SCOPES`]),\nuploading recordings ([`atmosphere::UPLOAD_SCOPE`]), keeping\nthe personal space and sharing sets with managers, and nothing else.",
           "default": false
         }
       }
