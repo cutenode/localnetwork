@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { Menu, X } from '@lucide/svelte';
 	import Mark from './Mark.svelte';
 	import Monogram from './Monogram.svelte';
@@ -19,9 +20,16 @@
 	 * The bar across the top of every page: the logo and `links` on the left, `actions` on the right
 	 * (the last one drawn as a button), then the account menu when someone is signed in. On a phone it
 	 * all folds into one menu. `current` is the page's path; a link is current on its own page, the
-	 * pages under it, and its `also` paths.
+	 * pages under it, and its `also` paths. `modes`, the colour mode switch, sits before the actions at every width.
 	 */
-	let { links, actions, account, current, open = $bindable(false) }: { links: Link[]; actions: Link[]; account?: Account; current?: string; open?: boolean } = $props();
+	let {
+		links,
+		actions,
+		account,
+		current,
+		modes,
+		open = $bindable(false)
+	}: { links: Link[]; actions: Link[]; account?: Account; current?: string; modes?: Snippet; open?: boolean } = $props();
 
 	const id = $props.id();
 
@@ -93,6 +101,7 @@
 			{#each links as link (link.href)}<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class="menu-link">{link.label}</a>{/each}
 		</nav>
 		<div class="ml-auto flex items-center gap-x-5">
+			{@render modes?.()}
 			{#each actions as link, index (link.href)}
 				<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class={['max-md:hidden', index === actions.length - 1 ? 'btn-secondary btn-sm aria-[current=page]:border-fg-subtle' : 'menu-link text-small']}>{link.label}</a>
 			{/each}
