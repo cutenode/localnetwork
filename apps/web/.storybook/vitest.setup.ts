@@ -1,5 +1,8 @@
-import { beforeAll } from 'vitest';
+import type { composeStory } from 'storybook/preview-api';
+import { afterEach, beforeAll, vi } from 'vitest';
 import { commands } from 'vitest/browser';
+import { sticksOut } from '../src/lib/testing/sideways.ts';
+import { VIEWPORTS } from '../src/lib/testing/viewports.ts';
 
 declare module 'vitest/browser' {
 	interface BrowserCommands {
@@ -8,4 +11,29 @@ declare module 'vitest/browser' {
 	}
 }
 
+declare module 'vitest' {
+	interface TestContext {
+		/** The story under test, which the Storybook test runner composes and sets. */
+		story?: ReturnType<typeof composeStory>;
+	}
+}
+
+// Every story sees the same moment, set before a story's module reads the clock, so "tomorrow" and a date a week out
+// draw the same each run and in each screenshot. Date.now() stands still; timers still run.
+vi.setSystemTime(new Date('2026-11-20T12:00:00Z'));
+
 beforeAll(() => commands.stubPlayers());
+
+const PHONE = Number.parseInt(VIEWPORTS.phone.styles.width, 10);
+
+/**
+ * A phone never scrolls sideways: what's wider than its screen wraps, or scrolls in a box of its own. A story drawn at a
+ * phone's width, by its project or by its own globals, fails when the page is wider, naming what sticks out.
+ */
+afterEach(({ story, task }) => {
+	if (task.result?.state === 'fail' || !story || window.innerWidth > PHONE) return;
+
+	const out = sticksOut();
+
+	if (out) throw new Error(`${task.name} scrolls sideways at a phone's width: ${out}`);
+});

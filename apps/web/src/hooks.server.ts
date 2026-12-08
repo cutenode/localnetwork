@@ -156,9 +156,9 @@ export function serverHooks({
 		// upload: the locale only comes from the headers.
 		const localeRequest = new Request(event.request.url, { headers: event.request.headers });
 
-		// The two typefaces set every line and differ in width from the system fallbacks, so arriving after
+		// The text and data faces set most lines and differ in width from the system fallbacks, so arriving after
 		// the first paint they moved the whole page (Lighthouse's CLS). Their Latin files are preloaded with
-		// the CSS; the other subsets load only for pages that need them.
+		// the CSS; the title and heading faces, and the other subsets, load only for pages that need them.
 		const response = gzipped(
 			event.request,
 			await paraglideMiddleware(localeRequest, ({ locale }) =>
@@ -166,7 +166,7 @@ export function serverHooks({
 					preload: ({ type, path }) =>
 						type === 'js' ||
 						type === 'css' ||
-						(type === 'font' && /(instrument-sans|jetbrains-mono)-latin-wght-normal\.[\w-]+\.woff2$/.test(path)),
+						(type === 'font' && /(onest|jetbrains-mono)-latin-wght-normal\.[\w-]+\.woff2$/.test(path)),
 					// The marker is in the first chunk, app.html's head, after the html tag's lang, dir and colour mode. Later chunks are
 					// left alone, whatever they hold.
 					transformPageChunk: ({ html }) => {

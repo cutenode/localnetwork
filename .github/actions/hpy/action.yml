@@ -1,0 +1,20 @@
+name: hpy
+description: >-
+  Installs HappyProto's hpy CLI in /usr/local/bin, for web-ci.yml's HappyView jobs. hpy has no action or npm package,
+  so this is its release build, checked by SHA-256. The beta line, which has everything they use (check, test and types
+  with --locked, and deploy).
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      working-directory: ${{ runner.temp }}
+      run: |
+        gh release download v1.0.0-beta.5 -R happyproto/cli -p hpy-cli-x86_64-unknown-linux-musl.tar.xz
+        sha256sum -c - <<'SUMS'
+        bc5276b28fdba305d5bdecd459aa8212204fce778e27582fcd3817a53592a14e  hpy-cli-x86_64-unknown-linux-musl.tar.xz
+        SUMS
+        tar -xf hpy-cli-x86_64-unknown-linux-musl.tar.xz
+        sudo install -m 755 hpy-cli-x86_64-unknown-linux-musl/hpy /usr/local/bin/hpy

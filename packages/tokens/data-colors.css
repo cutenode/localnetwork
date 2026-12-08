@@ -29,9 +29,12 @@
 	--color-playhead: #ffffff;
 }
 
-/* On the light palette (theme.css) the phrases, cues, good, warning, critical and playhead take their light values. */
+/* On the light palette (theme.css) the bands, phrases, cues, track aqua, good, warning, critical and playhead take their light values. */
 :root {
 	@variant light {
+		--color-band-low: #2463c9;
+		--color-band-mid: #b0401a;
+		--color-band-high: #3d3a33;
 		--color-phrase-intro: #4670e8;
 		--color-phrase-up: #af7515;
 		--color-phrase-verse: #af7515;
@@ -44,6 +47,7 @@
 		--color-cue-memory: #e83030;
 		--color-cue-loop: #cb6300;
 		--color-cue-hot-text: #157a0a;
+		--color-track-aqua: #0b7a88;
 		--color-good: #1a6b2d;
 		--color-warning: #805400;
 		--color-critical: #ae2323;
