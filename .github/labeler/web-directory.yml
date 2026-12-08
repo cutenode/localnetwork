@@ -32,6 +32,5 @@
           - "apps/web/src/lib/components/NearInput.svelte"
           - "apps/web/src/lib/components/PlacePicker.svelte"
           - "apps/web/src/lib/components/ScoreBar.svelte"
-          - "apps/web/lua/**"
           - "apps/web/happyview/**"
           - "lexicons/computer/localnetwork/directory/**"

@@ -32,8 +32,8 @@ function filesIn(folder: string, extension: string): string[] {
  * A query or procedure with no script beside it stays out too: the web app serves it, and HappyView would answer it
  * with an error (`hpy happyview check` warns about each).
  * Space declarations stay out: HappyView reads them as its own older spaces draft, which wants a `name` ours don't have
- * (src/lexicon/mod.rs#L98 at v3.0.0-beta.24), so a project with them doesn't build. Our spaces live on PDSes, and no
- * script reads one.
+ * (https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.25/src/lexicon/mod.rs#L98), so a project with
+ * them doesn't build. Our spaces live on PDSes, and no script reads one.
  */
 function copyLexicons(project: string, rootDid: string): void {
 	const target = join(project, 'src/lexicons/computer');

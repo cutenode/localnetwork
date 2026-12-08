@@ -6,8 +6,10 @@
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { pluralize, shortDid, timeAgo } from '#lib/format.ts';
 	import Card from '#lib/ui/Card.svelte';
+	import ScrollRegion from '#lib/ui/ScrollRegion.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import type { ScriptHealth } from '#lib/server/happyview/client.ts';
+	import type { DeployedScripts } from '#lib/server/happyview/deployed.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -34,6 +36,19 @@
 	const [millis, seconds] = [unit('millisecond'), unit('second')];
 
 	const duration = (ms: number) => (ms < 1000 ? millis.format(ms) : seconds.format(ms / 1000));
+
+	// Enough ids to start on; HappyView's dashboard lists the rest.
+	const SHOWN_IDS = 3;
+
+	/** What's wrong with the scripts HappyView serves, worst first. */
+	const scriptProblems = (scripts: DeployedScripts) =>
+		(
+			[
+				[scripts.inert, "won't run (records stored unfiltered)", 'text-critical'],
+				[scripts.lua, 'still in Lua', 'text-warning'],
+				[scripts.shadowing, 'with a leftover dashboard copy', 'text-warning']
+			] as const
+		).filter(([ids]) => ids.length > 0);
 
 	// Spaces with errors first, so a problem isn't lost among the healthy ones.
 	const spaces = $derived(data.sync.toSorted((a, b) => Number(failing(b)) - Number(failing(a))));
@@ -91,9 +106,20 @@
 				<dt class="text-label text-fg-subtle">Write notifications</dt><dd class="max-sm:mb-2">{data.config.syncNotify ? 'registered' : 'off (polling only)'} · poll every {Math.round(data.config.pollMs / 1000)}s</dd>
 				<dt class="text-label text-fg-subtle">Geocoder</dt><dd class="max-sm:mb-2">{data.config.geocoder}</dd>
 				<dt class="text-label text-fg-subtle">HappyView</dt><dd class="break-all max-sm:mb-2">{data.happyView.url} · {#if data.happyView.reachable}<span class="text-good">answering</span>{:else}<span class="text-critical">not answering</span>{/if}</dd>
-				<dt class="text-label text-fg-subtle">Directory scripts</dt><dd class="max-sm:mb-2">{#if !data.happyView.sync}managed outside this app (no API key){:else if data.happyView.sync.error}<span class="text-critical">sync failed {timeAgo(data.happyView.sync.at)}: {data.happyView.sync.error}</span>{:else}synced {timeAgo(data.happyView.sync.at)}{/if}</dd>
+				<dt class="text-label text-fg-subtle">Directory sync</dt><dd class="wrap-anywhere max-sm:mb-2">{#if !data.happyView.sync}off (no API key){:else if data.happyView.sync.error}<span class="text-critical">failed {timeAgo(data.happyView.sync.at)}: {data.happyView.sync.error}</span>{:else}synced {timeAgo(data.happyView.sync.at)}{/if}</dd>
 				{#if data.happyView.stats}
-					{@const { jetstream, deadLetters } = data.happyView.stats}
+					{@const { deployed, jetstream, deadLetters } = data.happyView.stats}
+					<dt class="text-label text-fg-subtle">Deployed scripts</dt><dd class="max-sm:mb-2">{#await deployed}{@render ghost('Loading deployed scripts')}{:then scripts}{#if !scripts}unavailable{:else}
+						{@const problems = scriptProblems(scripts)}
+						<!-- The deploy job prints the same version, so it tells which deploy is live. -->
+						deploy <span class="font-mono" title={scripts.version}>{scripts.version.slice(0, 8)}</span> · {pluralize(scripts.project + scripts.dashboard, 'script')}{#if scripts.dashboard}, {scripts.dashboard} from the dashboard{/if}{#if problems.length}
+							<ul class="mt-1 flex flex-col gap-1">
+								{#each problems as [ids, problem, tone] (problem)}
+									<li class={tone}>{ids.length} {problem}: <span class="font-mono text-label text-muted">{#each ids.slice(0, SHOWN_IDS) as id, index (id)}{index ? ', ' : ''}{@render breakable(id)}{/each}</span>{#if ids.length > SHOWN_IDS}{` and ${ids.length - SHOWN_IDS} more`}{/if}</li>
+								{/each}
+							</ul>
+						{/if}
+					{/if}{/await}</dd>
 					<dt class="text-label text-fg-subtle">Jetstream</dt><dd class="max-sm:mb-2">{#await jetstream}{@render ghost('Loading Jetstream status')}{:then status}{#if !status}unavailable{:else if !status.connected}<span class="text-critical">disconnected</span>{:else}connected{#if status.lagMs !== null}{' · '}<span class={status.lagMs >= LAGGING_MS ? 'text-warning' : ''}>{duration(status.lagMs)} behind</span>{/if}{/if}{/await}</dd>
 					<dt class="text-label text-fg-subtle">Dead letters</dt><dd class="max-sm:mb-2">{#await deadLetters}{@render ghost('Loading dead letters')}{:then letters}{#if letters === null}unavailable{:else if letters}<span class="font-mono text-warning">{count.format(letters)}</span>{:else}none{/if}{/await}</dd>
 				{/if}
@@ -104,9 +130,7 @@
 
 	<section class="flex flex-col gap-3">
 		<h2 class="section-title">Root spaces</h2>
-		<!-- Focusable so a keyboard can scroll the table sideways on a phone. -->
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<div role="region" aria-label="Root spaces" tabindex="0" class="card overflow-x-auto">
+		<ScrollRegion label="Root spaces" class="card">
 			<table class="table-base min-w-200">
 				<thead><tr><th>Space</th><th>Read</th><th>Write</th><th>URI</th></tr></thead>
 				<tbody>
@@ -115,7 +139,7 @@
 					{/each}
 				</tbody>
 			</table>
-		</div>
+		</ScrollRegion>
 	</section>
 
 	<section class="flex flex-col gap-3">
@@ -194,14 +218,16 @@
 	<span class="inline-flex h-lh w-24 items-center align-top"><span class="h-3.5 w-full animate-pulse rounded-md bg-well"></span><span class="sr-only">{label}</span></span>
 {/snippet}
 
+<!-- A script's trigger or id, which wraps after its dots and colons on a phone, not mid-word. -->
+{#snippet breakable(id: string)}{#each id.split(/(?<=[.:])/) as part, index (index)}{part}<wbr />{/each}{/snippet}
+
 <!-- With no scripts, the ghost rows of a table still loading. -->
 {#snippet scriptTable(scripts: ScriptHealth[])}
 	<table class="table-base">
 		<thead><tr><th>Trigger</th><th class="text-right">Runs</th><th class="text-right">Failed</th><th class="text-right">p95</th></tr></thead>
 		<tbody>
 			{#each scripts as script (script.trigger)}
-				<!-- Triggers wrap after their dots and colons on a phone, not mid-word. -->
-				<tr><td class="font-mono text-label wrap-anywhere">{#each script.trigger.split(/(?<=[.:])/) as part, index (index)}{part}<wbr />{/each}</td><td class="text-right tabular-nums">{count.format(script.runs)}</td><td class={['text-right tabular-nums', script.failures > 0 && 'text-critical']}>{count.format(script.failures)}</td><td class="text-right whitespace-nowrap tabular-nums">{duration(script.p95Ms)}</td></tr>
+				<tr><td class="font-mono text-label wrap-anywhere">{@render breakable(script.trigger)}</td><td class="text-right tabular-nums">{count.format(script.runs)}</td><td class={['text-right tabular-nums', script.failures > 0 && 'text-critical']}>{count.format(script.failures)}</td><td class="text-right whitespace-nowrap tabular-nums">{duration(script.p95Ms)}</td></tr>
 			{:else}
 				{#each { length: 3 }, row (row)}<tr aria-hidden="true"><td colspan="4"><span class="flex h-lh items-center"><span class="h-3.5 w-full animate-pulse rounded-md bg-well"></span></span></td></tr>{/each}
 			{/each}
