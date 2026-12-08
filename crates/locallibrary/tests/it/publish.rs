@@ -61,7 +61,7 @@ fn network_with_flags_off() -> MockPds {
 }
 
 /// Sign `DID` in on this computer (the session in files, not the keychain) with a session for
-/// `pds` that was granted `scopes`. Returns the session's DPoP key.
+/// `pds` that was given `scopes`. Returns the session's DPoP key.
 fn sign_in(root: &Path, pds: &str, scopes: &str, expires_at: &str, refresh: Option<&str>) -> Value {
     let session = session_json(DID, "s1", pds, scopes, refresh, expires_at);
     let key = session["dpop_key"].clone();
@@ -625,7 +625,7 @@ fn deleting_a_published_set_deletes_its_record_and_recording() {
         "audio": { "$type": "blob", "ref": { "$link": PLYR_TRACK_CID }, "mimeType": "audio/mpeg", "size": 1 },
         "createdAt": "2026-10-05T00:00:00.000Z",
     });
-    // Granted create and update only, as the permission set was before it took delete.
+    // Given create and update only, as the permission set was before it took delete.
     let mut without_delete = PUBLISHING.to_string();
     for c in [SET, RECORDING] {
         without_delete =

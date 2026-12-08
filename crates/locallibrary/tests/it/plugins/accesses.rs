@@ -1,6 +1,6 @@
 //! Accesses: the scopes of an account of a type a plugin is given, at a sign-in for it or as the
 //! user says, its default for the type answering `{account:<type>}`. Its token goes into a request
-//! only where one of the access's scopes covers it and the account was granted what that scope
+//! only where one of the access's scopes covers it and the account was given what that scope
 //! asks, and only while the access has every scope the plugin needs; anything else fails before a
 //! request is sent, and an error the plugin passes on is resolved as its manifest says.
 
@@ -87,12 +87,12 @@ enum Naming {
 }
 
 /// For an echo plugin needing any of the mock type's scopes (the rest optional), an account
-/// granted what any of them ask, given to it or not (with any optional scopes, and maybe missing
+/// given what any of them ask, given to it or not (with any optional scopes, and maybe missing
 /// one it needs now), signed out or its session ended or neither, and a request of any method to
 /// any address, naming the account by type, by the access or by another: the token goes, where
 /// the type says, exactly when the plugin has the access named, the account is signed in, the
 /// access has every scope the plugin needs, one of its scopes covers the request and the account
-/// was granted what that one asks; otherwise it fails as `access` (losing the account took the
+/// was given what that one asks; otherwise it fails as `access` (losing the account took the
 /// access with it) or `scope`, naming the type and the account plugin, and nothing is sent. No
 /// token gets out.
 #[hegel::test(test_cases = 16)]
@@ -108,7 +108,7 @@ fn prop_a_token_goes_only_where_an_access_scope_covers(tc: TestCase) {
     m.state.lock().unwrap().unscoped = true;
     let asked = some(&tc);
     m.sign_in_for(None, who(json!("a"), Some("a@mock.example")), None, &asked).0.unwrap();
-    let granted: Vec<&str> = asked.iter().flat_map(|s| asks(s)).copied().collect();
+    let allowed: Vec<&str> = asked.iter().flat_map(|s| asks(s)).copied().collect();
 
     let given = tc.draw(gs::booleans());
     let (mut scopes, mut id) = (Vec::new(), "ffffffff".to_string());
@@ -144,7 +144,7 @@ fn prop_a_token_goes_only_where_an_access_scope_covers(tc: TestCase) {
         _ if !given || lost.is_some() || matches!(naming, Naming::Another) => Err(("access", None)),
         _ if dropped => Err(("scope", None)),
         _ if covering.is_empty() => Err(("scope", None)),
-        _ if !covering.iter().any(|s| asks(s).iter().all(|a| granted.contains(a))) => Err(("scope", None)),
+        _ if !covering.iter().any(|s| asks(s).iter().all(|a| allowed.contains(a))) => Err(("scope", None)),
         _ => Ok(()),
     };
     match expected {
@@ -173,10 +173,10 @@ fn sorted<S: AsRef<str>>(scopes: &[S]) -> Vec<&str> {
 
 /// For an echo plugin needing any of the mock type's scopes (the rest optional) and any sign-ins
 /// for it, as either of two people, maybe again as an account kept, asking for any of the scopes
-/// it can do without, the service granting any of what they ask (or not saying, so granting what
-/// it was asked): its access gets the scopes it needs, whatever was granted, and those it can do
-/// without whose asks were all granted; the sign-in says which scopes the service declined, and
-/// the access remembers them until a sign-in for it grants them; and a sign-in again that comes
+/// it can do without, the service giving any of what they ask (or not saying, so giving what
+/// it was asked): its access gets the scopes it needs, whatever was given, and those it can do
+/// without whose asks were all given; the sign-in says which scopes the service declined, and
+/// the access remembers them until a sign-in for it gives them; and a sign-in again that comes
 /// back as another person keeps that account but gives echo no access to it.
 #[hegel::test(test_cases = 12)]
 fn prop_a_plugin_is_given_only_what_the_service_granted(tc: TestCase) {
@@ -196,13 +196,13 @@ fn prop_a_plugin_is_given_only_what_the_service_granted(tc: TestCase) {
             false => tc.draw(gs::optional(gs::sampled_from(known.clone()))),
         };
         let asked: Vec<&str> = optional.iter().copied().filter(|_| tc.draw(gs::booleans())).collect();
-        let grants: Option<Vec<&str>> = tc
+        let gives: Option<Vec<&str>> = tc
             .draw(gs::booleans())
             .then(|| ["read", "write"].into_iter().filter(|_| tc.draw(gs::booleans())).collect());
         {
             let mut s = m.state.lock().unwrap();
-            s.unscoped = grants.is_none();
-            s.grants = grants.as_ref().map(|g| g.iter().map(|s| s.to_string()).collect());
+            s.unscoped = gives.is_none();
+            s.gives = gives.as_ref().map(|g| g.iter().map(|s| s.to_string()).collect());
         }
         let again_as = again.map(|j: usize| SUBJECTS[j]);
         let done = m.sign_in(who(json!(SUBJECTS[p]), None), again_as, &asked).0.unwrap();
@@ -214,9 +214,9 @@ fn prop_a_plugin_is_given_only_what_the_service_granted(tc: TestCase) {
             assert!(m.listed().iter().any(|a| a.subject == SUBJECTS[p]), "step {step}: not kept");
         } else {
             let given: Vec<&str> = needs.iter().chain(&asked).copied().collect();
-            let granted = |s: &str| grants.as_ref().is_none_or(|g| asks(s).iter().all(|a| g.contains(a)));
-            let declined: Vec<&str> = given.iter().copied().filter(|s| !granted(s)).collect();
-            let giving: Vec<&str> = given.iter().copied().filter(|s| needs.contains(s) || granted(s)).collect();
+            let allowed = |s: &str| gives.as_ref().is_none_or(|g| asks(s).iter().all(|a| g.contains(a)));
+            let declined: Vec<&str> = given.iter().copied().filter(|s| !allowed(s)).collect();
+            let giving: Vec<&str> = given.iter().copied().filter(|s| needs.contains(s) || allowed(s)).collect();
             let (scopes, was) = model[p].take().unwrap_or_default();
             let still: Vec<&str> = was.into_iter().filter(|s| !giving.contains(s)).chain(declined.clone()).collect();
             let now = ([scopes, giving].concat(), still);
@@ -347,7 +347,7 @@ fn signing_back_in(subject: &str, name: &str, scopes: &[&str]) -> Action {
 }
 
 /// The action an `account` error a plugin passes on offers to give echo's access to the account
-/// `subject`, shown as `name`, `scopes` it was granted what they ask.
+/// `subject`, shown as `name`, `scopes` it was given what they ask.
 fn giving(subject: &str, name: &str, scopes: &[&str]) -> Action {
     let params = json!({ "plugin": "echo", "account": account(subject), "scopes": scopes });
     Action::call("accounts.access.give", params, format!("Allow {} with {name}", scopes.join(", ")))
@@ -383,11 +383,11 @@ fn a_signed_out_accounts_access_lists_and_says_to_sign_in() {
     }
 }
 
-/// For an account granted what any of the mock type's scopes ask, echo's access to it and another
+/// For an account given what any of the mock type's scopes ask, echo's access to it and another
 /// plugin's (each with any scopes, or none), signed out or its session ended or neither, and
 /// signed in to again (for echo or not) asking for any scopes besides, the service answering a new
 /// refresh token or none: the browser is asked to sign in as the account, for what the type always
-/// asks, what the account was granted, what every access's scopes ask (remembered, once it's lost)
+/// asks, what the account was given, what every access's scopes ask (remembered, once it's lost)
 /// and what's asked for besides; the refresh token it had is kept when the service answers none;
 /// and one lost that no plugin had access to can't be signed in to again.
 #[hegel::test(test_cases = 12)]
@@ -466,7 +466,7 @@ fn actions_come_from_the_manifest_whatever_the_plugin_says() {
         assert_eq!(e.detail().actions, resolving(&["a"]), "{kind}");
         assert_eq!(e.to_string(), "it can't (the Echo plugin)");
     }
-    // Given `read` of a, which was granted `read write`: giving it `write` too helps, and only that.
+    // Given `read` of a, which was given `read write`: giving it `write` too helps, and only that.
     m.sign_in_for(None, who(json!("b"), None), None, &[]).0.unwrap();
     m.f.plugins.give_access("echo", &account("a"), &[], &m.f.store).unwrap();
     let forged = json!({ "plugin": WITH, "subject": "b" });
@@ -498,7 +498,7 @@ enum Failing {
     Missing,
     /// None of the access's scopes covers the request.
     Uncovered,
-    /// The account wasn't granted what the scope covering the request asks.
+    /// The account wasn't given what the scope covering the request asks.
     Ungranted,
     /// The request names a type echo doesn't ask for.
     Unasked,
@@ -510,7 +510,7 @@ const GONE: &str = "gone-accounts";
 /// For every way a request echo makes through its access to an account can fail (no access, the
 /// account signed out or its session ended before, the service ending it as the request is made,
 /// a refresh the service can't make now, its account plugin gone, a scope missing, not covering or
-/// not granted, a type it doesn't ask for), its token placed either way and the access named by
+/// not given, a type it doesn't ask for), its token placed either way and the access named by
 /// type or by its id: the request fails before it's sent, as `access` (an account lost before
 /// took the access with it; `signed_out` when the service ends it then), `scope`, `external` (the
 /// service's failure) or `invalid`, an account failure naming the type and the account plugins;
@@ -591,7 +591,7 @@ fn prop_a_request_an_access_cant_serve_fails_as_the_host_passes_it_on(tc: TestCa
             None => Reason::MissingScope,
         };
         assert_eq!((passed.code(), passed.reason()), ("account", Some(resolves)), "{said}");
-        // Giving echo's access what its request was refused, when the account was granted it, else
+        // Giving echo's access what its request was refused, when the account was given it, else
         // signing in again as the account, when that gives it. Once the account is lost (the
         // service ending its session mid-request too), signing in again restores echo's
         // remembered access.
@@ -685,7 +685,7 @@ enum Refreshing {
 /// passed on too, signing the account out only when it says `invalid_token`, and otherwise the
 /// next request still gets the token. An account whose refresh token the service refuses is
 /// signed out, failing `access` (`signed_out`); one the service says lacks a scope fails
-/// `scope`, naming what signing in again needs to allow, and is no longer granted what the
+/// `scope`, naming what signing in again needs to allow, and is no longer given what the
 /// service named (else what those ask); anything else, and any answer once the token was
 /// dropped, is passed on. No request is sent more than twice, and no token gets out.
 #[hegel::test(test_cases = 24)]
@@ -742,7 +742,7 @@ fn prop_a_refused_token_is_refreshed_once_then_given_up(tc: TestCase) {
             assert_eq!((e["kind"].as_str(), &e["fields"]["needs"]), (Some("scope"), &json!(needs)), "{said}");
             assert!(answer["result"].is_null(), "{said}: its body passed on");
             let lost = if last == Reply::Google { "read" } else { "write" };
-            assert!(!kept[0].scopes.iter().any(|s| s == lost), "{said}: still granted {lost}");
+            assert!(!kept[0].scopes.iter().any(|s| s == lost), "{said}: still allowed {lost}");
         }
         None => assert_eq!(answer["result"]["status"], last.status(), "{said}"),
     }
@@ -861,7 +861,7 @@ fn prop_actions_pass_over_what_isnt_the_types(tc: TestCase) {
     m.edit("accounts.json", |kept| kept["accesses"][0]["scopes"] = scopes.clone());
     let fields = json!({ "type": "mock", "needs": ["read", "nope"] });
     let use_a = resolving(&["a"]);
-    // Giving the access `read`, which the account was granted, else signing in again for it.
+    // Giving the access `read`, which the account was given, else signing in again for it.
     let more = match scopes.as_array().unwrap().is_empty() {
         true => giving("a", "a", &["read"]),
         false => signing_in_again("a", "a", &["read"]),
@@ -886,7 +886,7 @@ enum Standing {
     Gone,
     /// Its access lacks the scope it needs.
     Ungiven,
-    /// The account wasn't granted what that scope asks.
+    /// The account wasn't given what that scope asks.
     Ungranted,
     /// The account isn't refreshed, and signs itself out within the hour.
     Expiring,
@@ -910,7 +910,7 @@ fn prop_unready_says_what_keeps_each_type_from_use(tc: TestCase) {
         {
             let mut s = m.state.lock().unwrap();
             s.refreshless = standing == Expiring;
-            s.grants = (standing == Ungranted).then(|| vec!["write".into()]);
+            s.gives = (standing == Ungranted).then(|| vec!["write".into()]);
         }
         let plugin = (standing != NoAccess).then_some("echo");
         m.sign_in_for(plugin, who(json!(subject), None), None, &[]).0.unwrap();

@@ -1,7 +1,7 @@
 //! Whether a plugin's accounts will do for what it's about to start (a destination, publishing a
 //! set), checked before it starts, so nothing begins (a render, an upload) that a request of its
 //! would fail half way through: of each type it asks for, it has a default access, to an account
-//! signed in, with every scope the plugin needs, each granted what it asks, and, when the account
+//! signed in, with every scope the plugin needs, each given what it asks, and, when the account
 //! isn't refreshed, signed in for an hour yet besides how long sending its files may take.
 
 use std::time::Duration;
@@ -34,7 +34,7 @@ pub enum Unready {
     Expiring(Access),
     /// The access hasn't these of the scopes (by name) the plugin needs.
     Ungiven(Access, Vec<String>),
-    /// The account wasn't granted what these of the scopes (by name) the plugin needs ask.
+    /// The account wasn't given what these of the scopes (by name) the plugin needs ask.
     Ungranted(Access, Vec<String>),
 }
 
@@ -121,7 +121,7 @@ impl Plugin {
             }
             Unready::Ungranted(a, scopes) => {
                 let why = format!(
-                    "the {} account {} wasn't granted what {} asks: sign in again",
+                    "the {} account {} wasn't given what {} asks: sign in again",
                     a.kind,
                     a.name,
                     scopes.join(", ")

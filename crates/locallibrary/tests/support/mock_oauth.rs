@@ -233,10 +233,10 @@ pub struct Service {
     pub single_use: bool,
     /// The refresh tokens that have refreshed.
     pub spent: Vec<String>,
-    /// The token endpoint doesn't say what it granted.
+    /// The token endpoint doesn't say what it gave.
     pub unscoped: bool,
-    /// What the token endpoint says it granted, when it isn't `read write`.
-    pub grants: Option<Vec<String>>,
+    /// What the token endpoint says it gave, when it isn't `read write`.
+    pub gives: Option<Vec<String>>,
     /// What it answers the requests it doesn't serve itself, in turn, before answering what
     /// they were sent.
     pub script: VecDeque<Reply>,
@@ -334,8 +334,8 @@ pub fn service(state: Arc<Mutex<Service>>) -> Server {
                     None => s.signing_in_as.clone(),
                 };
                 s.who.insert(n, who);
-                let granted = s.grants.as_ref().map_or("read write".into(), |g| g.join(" "));
-                let mut answer = json!({ "access_token": format!("at-{n}"), "token_type": "bearer", "scope": granted });
+                let allowed = s.gives.as_ref().map_or("read write".into(), |g| g.join(" "));
+                let mut answer = json!({ "access_token": format!("at-{n}"), "token_type": "bearer", "scope": allowed });
                 if s.unscoped {
                     answer.as_object_mut().unwrap().remove("scope");
                 }

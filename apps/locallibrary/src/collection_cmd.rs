@@ -75,10 +75,10 @@ files are downloaded). Exporting again copies only what changed. A folder export
 `locallibrary pull FOLDER` saves it in the store, and `export push` writes it to a USB drive.
 
 With --from, a plugin reads the library instead (`locallibrary plugin info` lists their sources): only audio files in \
-the folders you --grant it are copied, and cues and beat grids it brings are written to new analysis files.",
+the folders you give it with --folder are copied, and cues and beat grids it brings are written to new analysis files.",
         after_long_help = "Examples:
   locallibrary collection export /Volumes/USB
-  locallibrary collection export /Volumes/USB --from PLUGIN:SOURCE --grant ~/Music"
+  locallibrary collection export /Volumes/USB --from PLUGIN:SOURCE --folder ~/Music"
     )]
     Export {
         /// The drive or folder to write to (a folder: its path)
@@ -100,8 +100,8 @@ the folders you --grant it are copied, and cues and beat grids it brings are wri
         #[arg(long, value_name = "PLUGIN:SOURCE")]
         from: Option<String>,
         /// With --from: a folder the plugin may read files in (repeatable)
-        #[arg(long = "grant", value_name = "FOLDER", requires = "from")]
-        grants: Vec<PathBuf>,
+        #[arg(long = "folder", value_name = "FOLDER", requires = "from")]
+        folders: Vec<PathBuf>,
         /// With --from: an option for the source, like key=value (repeatable; `locallibrary plugin
         /// info` shows them)
         #[arg(long = "option", value_name = "KEY=VALUE", requires = "from")]
@@ -184,7 +184,7 @@ pub fn run(args: CollectionArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx
             let c = api::open_collection(&req)?;
             out.emit_paged(&c.library.playlists, |_| crate::render::playlist_tree(&c.library));
         }
-        CollectionCommand::Export { drive, playlists, all, replace, dry_run, from, grants, options } => {
+        CollectionCommand::Export { drive, playlists, all, replace, dry_run, from, folders, options } => {
             let export = CollectionExportOptions { playlists, all, replace, overwrite_archive: false, queue: None };
             locallibrary::op::allow_measuring(out.will_decide(dry_run));
             let plan = match from {
@@ -193,7 +193,7 @@ pub fn run(args: CollectionArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx
                 }
                 Some(from) => {
                     let existing = crate::diff_cmd::existing_store(store)?;
-                    let req = from_source(&from, &grants, &options, drive.clone(), export)?;
+                    let req = from_source(&from, &folders, &options, drive.clone(), export)?;
                     crate::plugins::host()?.plan_source_export(&req, existing.as_ref(), ctx)?
                 }
                 None => {
@@ -342,10 +342,10 @@ fn written(w: &CollectionWrite) {
 }
 
 /// Building `drive` from `from`, a plugin's library source (`PLUGIN:SOURCE`), reading the folders
-/// `grants` (made absolute) with the source's `--option`s.
+/// `folders` (made absolute) with the source's `--option`s.
 fn from_source(
     from: &str,
-    grants: &[PathBuf],
+    folders: &[PathBuf],
     options: &[String],
     drive: String,
     export: CollectionExportOptions,
@@ -354,8 +354,8 @@ fn from_source(
     let declared = crate::plugins::host()?.manifest(plugin)?.contributes.sources.iter().find(|s| s.name == source);
     let declared = declared.with_context(|| format!("the {plugin} plugin has no library source {source:?}"))?;
     let options = crate::plugin_cmd::options("source", declared.options.as_ref(), options)?;
-    let grants = grants.iter().map(std::path::absolute).collect::<std::io::Result<_>>()?;
-    Ok(SourceExport { plugin: plugin.into(), source: source.into(), options, grants, drive, export })
+    let folders = folders.iter().map(std::path::absolute).collect::<std::io::Result<_>>()?;
+    Ok(SourceExport { plugin: plugin.into(), source: source.into(), options, folders, drive, export })
 }
 
 /// Shows what writing `plan` to its drive (`drive`, as it was given) does, asks first, and writes it.

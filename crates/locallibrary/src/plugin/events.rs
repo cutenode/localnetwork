@@ -1,6 +1,6 @@
 //! Plugins' events (`event/notify`): what the hosts already say happens (drives coming and going
 //! and saved into the store, the sidecar's requests finishing, plans applied), told to each
-//! plugin listening for it whose capabilities grant it. Each plugin's waiting events are a queue
+//! plugin listening for it whose capabilities allow it. Each plugin's waiting events are a queue
 //! of their own, sent on a thread of its own (starting the plugin when it isn't running): a front
 //! end only adds to it, never waiting, and once it's full the oldest is dropped. What a plugin
 //! tells the user back (`host/notify`, with the `events` or `services` feature) goes to the
@@ -129,7 +129,7 @@ impl Queue {
 }
 
 impl Plugins {
-    /// Tells every plugin listening for `event` (its capabilities granting it) of it, starting
+    /// Tells every plugin listening for `event` (its capabilities allowing it) of it, starting
     /// it (in `store`) if it isn't running. Never waits: each plugin's events are sent on a
     /// thread of their own, in order, and once [`super::Options::events`] wait the oldest is
     /// dropped (and logged).

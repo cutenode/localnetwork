@@ -67,7 +67,7 @@ fn an_operations_edits_need_their_capabilities() {
         "the Echo plugin failed: playlist removes from the library, which needs the library:delete capability"
     );
 
-    // Granted, the plan is destructive, as its edits are.
+    // Allowed, the plan is destructive, as its edits are.
     let f = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&["library:delete"]), &[])], Options::default());
     f.plan(json!({ "name": "Doomed" })).unwrap().apply(None, &Ctx::silent()).unwrap();
     let planned = f.plan(json!({ "name": "x", "edits": [delete] })).unwrap();
@@ -488,7 +488,7 @@ enum Planning {
 
 /// For any way a plugin's operation can't be planned (one it doesn't have, params it doesn't take,
 /// no drive, a question it can't ask or asks again, a file it read that isn't named by an absolute
-/// path, an edit its capabilities don't grant or whose file isn't in its scratch folder, and a
+/// path, an edit its capabilities don't allow or whose file isn't in its scratch folder, and a
 /// drive no edit is planned on), it fails, saying why; asked of a caller that can't answer, its
 /// question is refused, naming its params. Its parts of a view, sent as any request's may be,
 /// change nothing.

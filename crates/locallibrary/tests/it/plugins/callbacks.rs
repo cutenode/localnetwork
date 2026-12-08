@@ -44,7 +44,7 @@ fn a_plugin_reads_no_roots() {
     assert_eq!(info, json!({ "result": { "name": "USB", "drives": [{ "id": 1 }] } }));
 }
 
-/// rekordbox's files are read by the host itself, not the app, for a plugin granted
+/// rekordbox's files are read by the host itself, not the app, for a plugin with
 /// `collection:files` alone: where they are comes as it is, though it's in the temporary folder,
 /// which every other read says as `<temp>`. A copy outside the request's scratch folder is
 /// refused.
@@ -74,8 +74,8 @@ fn a_plugin_with_collection_files_reads_where_rekordbox_is() {
 /// name, in a path or alone.
 #[test]
 fn a_plugin_reads_where_nothing_is() {
-    let granted = with_capabilities(&["drive:info", "store:read", "sets:read", "collection:read"]);
-    let f = Fixture::new(|dir| vec![spec(dir, &granted, &[])], Options::default());
+    let allowed = with_capabilities(&["drive:info", "store:read", "sets:read", "collection:read"]);
+    let f = Fixture::new(|dir| vec![spec(dir, &allowed, &[])], Options::default());
     let read = |method: &str| call(&f, method, json!({}))["result"].clone();
     assert_eq!(read("store.copies"), json!([{ "name": "nas", "bytes": 1 }]));
     assert_eq!(read("store.info"), json!({ "copy_of": { "name": "n" }, "x": { "path": "kept" } }));

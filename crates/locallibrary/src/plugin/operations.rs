@@ -145,7 +145,7 @@ impl Slot {
     }
 
     /// The plugin's edit `i`, once it may make it: one the host can read, of a kind its
-    /// capabilities grant, and giving an image or a waveform only as a file in `scratch`, which
+    /// capabilities allow, and giving an image or a waveform only as a file in `scratch`, which
     /// the host reads as it plans.
     fn edit(&self, i: usize, edit: Value, scratch: &Scratch) -> Result<Edit> {
         let mut edit: Edit =

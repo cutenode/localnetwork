@@ -55,7 +55,7 @@ pub(super) struct Kept {
     /// Its id at the service, as the account type's whoami says it (an integer as its digits).
     pub subject: String,
     pub name: String,
-    /// What the service granted, as it names them.
+    /// What the service gave, as it names them.
     pub scopes: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<DateTime<Utc>>,
@@ -72,16 +72,16 @@ impl Kept {
         self.plugin == plugin && self.subject == subject
     }
 
-    /// What `tokens` say of it: what the service granted, when they expire and whether (and till
+    /// What `tokens` say of it: what the service gave, when they expire and whether (and till
     /// when) they refresh.
-    pub fn granted(&mut self, tokens: &Tokens) {
+    pub fn note_tokens(&mut self, tokens: &Tokens) {
         self.scopes = tokens.scopes.clone();
         self.expires_at = tokens.expires_at;
         self.refreshes = tokens.refresh_token.is_some();
         self.refresh_expires_at = tokens.refresh_expires_at;
     }
 
-    /// Signed in to with keys: granted nothing at the service, never expiring nor refreshed.
+    /// Signed in to with keys: given nothing at the service, never expiring nor refreshed.
     pub fn keyed(&mut self) {
         (self.scopes, self.expires_at, self.refreshes, self.refresh_expires_at) = (Vec::new(), None, false, None);
     }

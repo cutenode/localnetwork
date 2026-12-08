@@ -373,7 +373,7 @@ through, `signs_out` when it signs itself out: as `expires` when it isn't refres
 refresh token runs out when the service said), then each one signed out that a plugin had access
 to, `signed_in: false`; and each access (`{id, plugin, type, account: {plugin, subject},
 name, scopes, default, declined?}`, `declined` the scopes the user declined when the plugin asked
-for them, or the service didn't grant at a sign-in for that plugin, until they're given again).
+for them, or the service didn't give at a sign-in for that plugin, until they're given again).
 With any, `remembered` lists the accesses signing out (or a session ending) removed, until they're
 restored or reset, and `restore_automatically` the Automatically Restore Access settings
 (`{account?, on}`, without `account` for every account without one of its own).
@@ -389,7 +389,7 @@ redirect_uri}`. Open `url` in the browser, then `accounts.sign_in.finish {id, ti
 waits for it to come back (300 seconds unless it says, an hour at most) and answers the account,
 with `instead_of` when the browser signed in to another than `account` (the plugin it was for
 isn't given access then), `access` when it was for a plugin: the access that plugin was given, and
-`declined`: the scopes asked for that plugin that the service didn't grant. The plugin gets those
+`declined`: the scopes asked for that plugin that the service didn't give. The plugin gets those
 it needs all the same, and goes without the others. `restored` lists the access the sign-in gave
 back, and `remembered` what's still waiting, for the front end to ask about.
 A type signed in to with keys answers `{id, type, plugin, url, keys, named?}` instead: `url` is
@@ -611,11 +611,11 @@ than 1: never; `null`: back to 0.9) sets it.
 
 ### Library sources
 
-`plugins.source.plan {plugin, source, options, grants, drive, playlists?, all?, replace?}`
-(`grants`: absolute folders the plugin may read files in, for this build) answers a
+`plugins.source.plan {plugin, source, options, folders, drive, playlists?, all?, replace?}`
+(`folders`: absolute folders the plugin may read files in, for this build) answers a
 `collection.export.plan`-shaped plan (`<plugin>.source.<source>`, with `source`:
 `<plugin>:<source>`) building the drive or folder `drive` from what the plugin reads: only audio
-files in the folders granted are copied, and what's left out is in its `warnings`. Applied by
+files in the folders given are copied, and what's left out is in its `warnings`. Applied by
 `plugins.source.apply {plan_id}`, answering what `collection.export.apply` does.
 
 ### Roles

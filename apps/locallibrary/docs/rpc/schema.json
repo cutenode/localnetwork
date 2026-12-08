@@ -13608,12 +13608,12 @@
           "description": "As the source's `options` schema says.",
           "default": null
         },
-        "grants": {
+        "folders": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "The folders the plugin may read files in, absolute: granted for this read alone, and only\naudio files in them are copied."
+          "description": "The folders the plugin may read files in, absolute: chosen for this read alone, and only\naudio files in them are copied."
         },
         "drive": {
           "type": "string",
@@ -13658,7 +13658,7 @@
       "required": [
         "plugin",
         "source",
-        "grants",
+        "folders",
         "drive"
       ],
       "description": "Building a drive from a plugin's library source."
@@ -25500,7 +25500,7 @@
           "items": {
             "type": "string"
           },
-          "description": "What was granted."
+          "description": "What was given."
         },
         "signed_in_at": {
           "type": "string",
@@ -32637,7 +32637,7 @@
           "items": {
             "type": "string"
           },
-          "description": "What the service granted, as it names them."
+          "description": "What the service gave, as it names them."
         },
         "expires": {
           "type": [
@@ -32713,7 +32713,7 @@
           "items": {
             "type": "string"
           },
-          "description": "The scopes (by name) the user declined when the plugin asked for them, or a sign-in for it\nasked the service for and the service didn't grant all they ask, until it's given them\nagain: the plugin isn't asked about them till then. Those it needs are in `scopes` too, and\nstill can't be used."
+          "description": "The scopes (by name) the user declined when the plugin asked for them, or a sign-in for it\nasked the service for and the service didn't give all they ask, until it's given them\nagain: the plugin isn't asked about them till then. Those it needs are in `scopes` too, and\nstill can't be used."
         }
       },
       "required": [
@@ -32822,7 +32822,7 @@
           "items": {
             "type": "string"
           },
-          "description": "What the service granted, as it names them."
+          "description": "What the service gave, as it names them."
         },
         "expires": {
           "type": [
@@ -32871,7 +32871,7 @@
           "items": {
             "type": "string"
           },
-          "description": "The scopes (by name) asked for that plugin that the service didn't grant all they ask:\nthose it can do without aren't in its access."
+          "description": "The scopes (by name) asked for that plugin that the service didn't give all they ask:\nthose it can do without aren't in its access."
         },
         "restored": {
           "type": "array",
@@ -32922,7 +32922,7 @@
           "items": {
             "type": "string"
           },
-          "description": "What the service granted, as it names them."
+          "description": "What the service gave, as it names them."
         },
         "expires": {
           "type": [
@@ -32980,7 +32980,7 @@
         "capabilities": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/Granted"
+            "$ref": "#/$defs/CapabilityInfo"
           }
         },
         "accounts": {
@@ -33119,7 +33119,7 @@
       ],
       "description": "A plugin, as `plugin list` and the sidecar's `plugins.list` show it."
     },
-    "Granted": {
+    "CapabilityInfo": {
       "type": "object",
       "properties": {
         "capability": {
@@ -33188,7 +33188,7 @@
         "capabilities": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/Granted"
+            "$ref": "#/$defs/CapabilityInfo"
           }
         },
         "settings": {
@@ -34467,7 +34467,7 @@
         "name",
         "title"
       ],
-      "description": "Read with `library/read`, a page at a time, for the host to build a drive from. It's given the\nfolders the user grants it, which takes `fs:read`."
+      "description": "Read with `library/read`, a page at a time, for the host to build a drive from. It's given the\nfolders the user chooses for it, which takes `fs:read`."
     },
     "Theme": {
       "type": "object",

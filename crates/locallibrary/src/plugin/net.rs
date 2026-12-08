@@ -1,5 +1,5 @@
 //! `net/fetch` (the `net` feature): HTTP requests the host makes for a plugin, only to the hosts
-//! its `net:` capabilities grant, at public https addresses ([`crate::net::public`]) naming no user
+//! its `net:` capabilities allow, at public https addresses ([`crate::net::public`]) naming no user
 //! or password, redirects followed by the host and each one checked the same way, as
 //! `locallibrary/<version>` (with the plugin's `contact` setting, when it has one), spaced out as
 //! its manifest's `net` limits say, together with every other plugin's to that host. Its
@@ -168,7 +168,7 @@ fn misplaced(place: Option<&KeyPlace>) -> RpcError {
 }
 
 /// Why the plugin may not reach `url`, if it may not: it names a user or a password (as an
-/// account's endpoint may not), its host isn't one its capabilities grant, or [`unreachable`]
+/// account's endpoint may not), its host isn't one its capabilities allow, or [`unreachable`]
 /// says so.
 fn refused(capabilities: &Capabilities, url: &Url, loopback: bool) -> Option<String> {
     if loclib_plugin::names_a_user(url) {

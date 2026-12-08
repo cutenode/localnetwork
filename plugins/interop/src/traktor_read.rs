@@ -59,7 +59,7 @@ static READING: Mutex<Option<Reading>> = Mutex::new(None);
 
 /// `library/read`: a page of the collection's tracks, each by its audio file on this computer, and
 /// on the last page its playlists and what the read left out. A track whose file isn't in a folder
-/// granted is answered by its path alone, for the host to leave out and say so, without what it
+/// chosen is answered by its path alone, for the host to leave out and say so, without what it
 /// holds.
 pub(crate) fn read_library(req: ReadLibrary, host: &Host) -> Result<LibraryPage, RpcError> {
     let SourceOptions { collection: file } = params(req.options)?;
@@ -89,8 +89,8 @@ pub(crate) fn read_library(req: ReadLibrary, host: &Host) -> Result<LibraryPage,
     })?;
     let from = entries.len() - rest.len();
     let startup = traktor::startup_disk();
-    let granted = |path: &Path| req.roots.iter().any(|root| crate::resolved(path).starts_with(root));
-    let tracks = page_tracks(rest, &startup, granted, LIMITS, unlaid);
+    let chosen = |path: &Path| req.roots.iter().any(|root| crate::resolved(path).starts_with(root));
+    let tracks = page_tracks(rest, &startup, chosen, LIMITS, unlaid);
     let to = from + tracks.len();
     let last = to == entries.len();
     let (mut playlists, mut warnings) = (Vec::new(), Vec::new());
@@ -116,11 +116,11 @@ pub(crate) fn read_library(req: ReadLibrary, host: &Host) -> Result<LibraryPage,
 }
 
 /// The tracks of the page that starts with `rest`'s first, within `limits`: each whose file is
-/// `granted` (in a folder the user granted) with all it holds, the others by path alone.
+/// `chosen` (in a folder the user chose) with all it holds, the others by path alone.
 fn page_tracks(
     rest: &[Entry],
     startup: &str,
-    granted: impl Fn(&Path) -> bool,
+    chosen: impl Fn(&Path) -> bool,
     limits: Limits,
     unlaid: &mut Vec<(&'static str, usize)>,
 ) -> Vec<SourceTrack> {
@@ -131,7 +131,7 @@ fn page_tracks(
             break;
         }
         let path = e.location.path(startup);
-        let track = match granted(&path) {
+        let track = match chosen(&path) {
             true => source_track(e, path, unlaid),
             false => SourceTrack { path, ..SourceTrack::default() },
         };

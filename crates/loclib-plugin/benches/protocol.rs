@@ -37,7 +37,7 @@ const MANIFEST: &str = r#"{
     }
 }"#;
 
-/// The folder the user granted: every track's audio file is under it.
+/// The folder the user chose: every track's audio file is under it.
 const ROOT: &str = "/Users/dj/Music";
 
 /// The host's end of a plugin served on a thread, over pipes, past `hello`.

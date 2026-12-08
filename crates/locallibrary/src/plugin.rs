@@ -14,11 +14,11 @@
 //! doesn't stop as asked. None starts from an elevated process.
 //!
 //! Plugins never write to a drive. They read the library by calling back for the sidecar's read
-//! methods their capabilities grant, within limits (see [`Reads`]), and reach the servers their
-//! `net:` capabilities grant through the host (`net/fetch`), which fills in their secret settings
+//! methods their capabilities allow, within limits (see [`Reads`]), and reach the servers their
+//! `net:` capabilities allow through the host (`net/fetch`), which fills in their secret settings
 //! (kept in the keychain) and the tokens of the accounts they're given access to (signed in to by
 //! the host, see [`Plugins::begin_account_sign_in`]). They write records in the Atmosphere
-//! account, of the types their `atmosphere:write:` capabilities grant, through the host, which
+//! account, of the types their `atmosphere:write:` capabilities allow, through the host, which
 //! checks each against its Lexicon and has the user confirm it ([`RecordWrite`]). An operation's
 //! edits are planned and applied by the host as any edit plan is, and an exporter's overwrites,
 //! and what a command planned first says it will do (see [`Plugins::plan_command`]), are confirmed
@@ -29,7 +29,7 @@
 //! to its overlay store. What providers find for tracks, the host offers the user and makes the
 //! edits of itself (see [`Plugins::provide`]), as it does of what importers read (see
 //! [`Plugins::import_plan`]). A library source's tracks are copied to a drive only from the
-//! folders the user grants it, each file checked by the host (see [`Plugins::plan_source_export`]).
+//! folders the user chooses for it, each file checked by the host (see [`Plugins::plan_source_export`]).
 //! What checks find joins the check before a set and doctor, and guards say what they make of an
 //! edit plan before it's confirmed (see [`Plugins::run_checks`], [`Plugins::guard`]). A store
 //! destination keeps a copy of the store, which the host alone decides the content of and checks

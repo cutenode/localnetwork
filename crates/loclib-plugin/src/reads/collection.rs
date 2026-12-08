@@ -9,7 +9,7 @@ use serde_json::json;
 use crate::{Host, RpcError};
 
 impl Host {
-    /// The reads of rekordbox's files on this computer, which `collection:files` grants.
+    /// The reads of rekordbox's files on this computer, which `collection:files` allows.
     pub fn collection(&self) -> CollectionReads<'_> {
         CollectionReads { host: self }
     }

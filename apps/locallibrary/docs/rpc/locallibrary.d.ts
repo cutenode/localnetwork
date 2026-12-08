@@ -3049,10 +3049,10 @@ export type SourceExport = {
   /** As the source's `options` schema says. */
   options?: unknown;
   /**
-   * The folders the plugin may read files in, absolute: granted for this read alone, and only
+   * The folders the plugin may read files in, absolute: chosen for this read alone, and only
    * audio files in them are copied.
    */
-  grants: string[];
+  folders: string[];
   /** The drive or folder to write to. */
   drive: string;
   /**
@@ -6905,7 +6905,7 @@ export type AccountInfo = {
   pds: string;
   /** Where it signed in: the PDS, or an entryway such as `https://bsky.social`. */
   auth_server: string;
-  /** What was granted. */
+  /** What was given. */
   scopes: string[];
   signed_in_at: string;
   /** The latest a session can last on Bluesky's servers; sign in again before then. */
@@ -9104,7 +9104,7 @@ export type StoreAccount = {
   subject: string;
   /** What it's shown as. */
   name: string;
-  /** What the service granted, as it names them. */
+  /** What the service gave, as it names them. */
   scopes: string[];
   /**
    * When its access token expires, when the service said: it's refreshed before then when it
@@ -9139,7 +9139,7 @@ export type Access = {
   default: boolean;
   /**
    * The scopes (by name) the user declined when the plugin asked for them, or a sign-in for it
-   * asked the service for and the service didn't grant all they ask, until it's given them
+   * asked the service for and the service didn't give all they ask, until it's given them
    * again: the plugin isn't asked about them till then. Those it needs are in `scopes` too, and
    * still can't be used.
    */
@@ -9190,7 +9190,7 @@ export type AccountSignedIn = {
   subject: string;
   /** What it's shown as. */
   name: string;
-  /** What the service granted, as it names them. */
+  /** What the service gave, as it names them. */
   scopes: string[];
   /**
    * When its access token expires, when the service said: it's refreshed before then when it
@@ -9215,7 +9215,7 @@ export type AccountSignedIn = {
   /** The access it gave the plugin it was signed in for, if it was. */
   access?: Access | null;
   /**
-   * The scopes (by name) asked for that plugin that the service didn't grant all they ask:
+   * The scopes (by name) asked for that plugin that the service didn't give all they ask:
    * those it can do without aren't in its access.
    */
   declined?: string[];
@@ -9240,7 +9240,7 @@ export type AccountSignedOut = {
   subject: string;
   /** What it's shown as. */
   name: string;
-  /** What the service granted, as it names them. */
+  /** What the service gave, as it names them. */
   scopes: string[];
   /**
    * When its access token expires, when the service said: it's refreshed before then when it
@@ -9266,7 +9266,7 @@ export type Listed = {
   id: string;
   name: string;
   version: string;
-  capabilities: Granted[];
+  capabilities: CapabilityInfo[];
   /** The account types it asks for (`accounts`). */
   accounts: string[];
   /**
@@ -9299,7 +9299,7 @@ export type Listed = {
 };
 
 /** A capability a plugin asks for, what it lets the plugin do, and why the plugin says it needs it. */
-export type Granted = {
+export type CapabilityInfo = {
   capability: Capability;
   /** In plain words. */
   means: string;
@@ -9316,7 +9316,7 @@ export type Capability = string;
  */
 export type Described = {
   manifest: Manifest;
-  capabilities: Granted[];
+  capabilities: CapabilityInfo[];
   settings: { [key: string]: unknown };
   /**
    * Whether each secret setting is set, never what it is; `null` for each when the keychain
@@ -9979,7 +9979,7 @@ export type Service = {
 
 /**
  * Read with `library/read`, a page at a time, for the host to build a drive from. It's given the
- * folders the user grants it, which takes `fs:read`.
+ * folders the user chooses for it, which takes `fs:read`.
  */
 export type LibrarySource = {
   /**

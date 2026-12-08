@@ -338,7 +338,7 @@ fn a_traktor_collection_imports_back() {
 }
 
 /// A drive is built from a Traktor collection through the interop plugin's source: the tracks
-/// whose audio is in the folder granted, with their tags, key, cues and the beat grid laid out
+/// whose audio is in the folder given, with their tags, key, cues and the beat grid laid out
 /// from Traktor's grid marker, and the playlists in their folders; a track elsewhere is left out,
 /// saying so, and so is a grid with no length to end at, the plan says (with the source named).
 #[test]
@@ -395,7 +395,7 @@ fn a_drive_is_built_from_a_traktor_collection() {
 
     let stick = env.outside("stick");
     let option = format!("collection={}", path(&collection));
-    let from = ["collection", "export", path(&stick), "--from", "interop:traktor", "--grant", path(&music)];
+    let from = ["collection", "export", path(&stick), "--from", "interop:traktor", "--folder", path(&music)];
     let planned = env.ok(&[&from[..], &["--option", &option, "--dry-run"]].concat());
     assert!(planned.contains("2 track(s), 1 playlist(s)"), "{planned}");
     assert!(planned.contains("1 track(s) left out, e.g. ") && planned.contains("c.wav: isn't there"), "{planned}");

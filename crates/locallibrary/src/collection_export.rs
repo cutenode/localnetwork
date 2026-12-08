@@ -251,7 +251,7 @@ enum Files<'a> {
     Checked(FxHashMap<u32, Checked>),
 }
 
-/// A track's audio file as the plugin host checked it (in a folder the user granted, a file
+/// A track's audio file as the plugin host checked it (in a folder the user chose, a file
 /// players play), and what its analysis files are made with.
 pub(crate) struct Checked {
     /// Its size and modification time then: the export copies it as it was, hashed before it's

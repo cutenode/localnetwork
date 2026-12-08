@@ -113,7 +113,7 @@ Source: [`crates/loclib-rekordbox-db/src/masterdb.rs`](../../../../crates/loclib
 
 ```mermaid
 flowchart TD
-    source["master.db, or a plugin's source<br/>with the folders you --grant"] --> plan["Plan the files that differ, with how long it'll take.<br/>A library it holds from elsewhere is replaced only when asked"]
+    source["master.db, or a plugin's source<br/>with the folders you give it"] --> plan["Plan the files that differ, with how long it'll take.<br/>A library it holds from elsewhere is replaced only when asked"]
     queue["The player's queue from master.db:<br/>one playlist of its tracks"] --> has{"Target has a library?"}
     has -->|no| plan
     has -->|"yes: exported to a folder here,<br/>then merged in (see merge)"| merged["Only the tracks it lacks copied,<br/>the rest of its library kept"]

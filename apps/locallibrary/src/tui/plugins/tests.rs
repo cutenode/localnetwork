@@ -1328,7 +1328,7 @@ fn chosen(app: &mut App, act: Act, columns: &[FieldName], drive: Option<&Plugged
             assert_eq!((title, fields[0].as_str()), (i.title.clone(), READ_FROM));
             press(app, "\u{1b}");
         }
-        // The folders to grant, whether to replace, then the source's options.
+        // The folders to choose, whether to replace, then the source's options.
         Act::Source(p, s) => {
             let m = crate::plugins::host().unwrap().manifest(p).unwrap();
             let s = m.contributes.sources.iter().find(|x| x.name == s).unwrap();
@@ -1928,7 +1928,7 @@ fn prop_an_operation_is_planned_applied_and_taken_back(tc: TestCase) {
 }
 
 /// Building a drive from a library source, chosen from the palette on a plugged-in drive, asks
-/// for the folders to grant, whether to replace its library, and the source's options: the
+/// for the folders to choose, whether to replace its library, and the source's options: the
 /// tracklist plugin's rekordbox XML file.
 #[test]
 fn a_library_source_asks_for_its_folders_and_options() {

@@ -1,6 +1,6 @@
 //! A plugin wanting more of an account it has access to (`accounts/ensure`), asked about in the
 //! terminal a command runs in, with its progress bar out of the way: allowing it, or signing in
-//! again to in the browser, when the account wasn't granted what it asks. And a plugin writing a record in the Atmosphere account
+//! again to in the browser, when the account wasn't given what it asks. And a plugin writing a record in the Atmosphere account
 //! (`atmosphere/put_record`): the record is shown, then the user asked (`--yes` answers).
 
 use locallibrary::plugin::{AccessQuestion, AskAccess, RecordWrite};

@@ -670,7 +670,7 @@ pub fn shown_fields(
 
 /// A capability a plugin asks for, what it lets the plugin do, and why the plugin says it needs it.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
-pub struct Granted {
+pub struct CapabilityInfo {
     pub capability: Capability,
     /// In plain words.
     pub means: String,
@@ -678,9 +678,9 @@ pub struct Granted {
     pub reason: String,
 }
 
-impl Granted {
-    pub fn all(m: &Manifest) -> Vec<Granted> {
-        let info = |n: &CapabilityNeed| Granted {
+impl CapabilityInfo {
+    pub fn all(m: &Manifest) -> Vec<CapabilityInfo> {
+        let info = |n: &CapabilityNeed| CapabilityInfo {
             capability: n.capability.clone(),
             means: means(&n.capability),
             reason: n.reason.clone(),
@@ -731,7 +731,7 @@ fn means(c: &Capability) -> String {
         Capability::EventsDrives => "hear of drives plugged in, unplugged, changed and saved into the store",
         Capability::EventsJobs => "hear of the sidecar's requests finishing",
         Capability::EventsPlans => "hear of changes applied, and what they were",
-        Capability::FsRead => "read audio files in folders you grant it, to build a drive from",
+        Capability::FsRead => "read audio files in folders you choose, to build a drive from",
         Capability::Net(host) => {
             return match host.strip_prefix("*.") {
                 Some(domain) => format!("talk to any server under {domain}"),
@@ -751,7 +751,7 @@ pub struct Listed {
     pub id: String,
     pub name: String,
     pub version: String,
-    pub capabilities: Vec<Granted>,
+    pub capabilities: Vec<CapabilityInfo>,
     /// The account types it asks for (`accounts`).
     pub accounts: Vec<String>,
     /// What it adds: its account types by type, its commands, destinations, operations, panels,
@@ -786,7 +786,7 @@ impl Listed {
             id: m.id.clone(),
             name: m.name.clone(),
             version: m.version.clone(),
-            capabilities: Granted::all(m),
+            capabilities: CapabilityInfo::all(m),
             accounts: m.accounts.iter().map(|x| x.name.clone()).collect(),
             account_types: c.account_types.iter().map(|x| x.name.clone()).collect(),
             commands: c.commands.iter().map(|x| x.name.clone()).collect(),
@@ -815,7 +815,7 @@ impl Listed {
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Described {
     pub manifest: Manifest,
-    pub capabilities: Vec<Granted>,
+    pub capabilities: Vec<CapabilityInfo>,
     pub settings: IndexMap<String, Value>,
     #[serde(flatten)]
     pub secrets: Secrets,
@@ -832,7 +832,7 @@ impl Described {
         let accesses = store.map(|s| plugins.accesses(s, Some(plugin), None)).transpose()?.unwrap_or_default();
         Ok(Described {
             manifest: manifest.clone(),
-            capabilities: Granted::all(manifest),
+            capabilities: CapabilityInfo::all(manifest),
             settings: plugins.settings(plugin, store)?,
             secrets,
             accesses,

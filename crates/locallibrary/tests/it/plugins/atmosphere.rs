@@ -62,7 +62,7 @@ fn writer(confirming: &Arc<Confirming>) -> Fixture {
     Fixture::new(|dir| vec![spec(dir, &writing(), &[])], Options { ask, ..Options::default() })
 }
 
-/// [`writer`], signed in at a pretend data server granted `scopes`.
+/// [`writer`], signed in at a pretend data server given `scopes`.
 fn signed_in(scopes: &str, confirming: &Arc<Confirming>) -> (Fixture, MockPds) {
     let f = writer(confirming);
     let pds = MockPds::start();

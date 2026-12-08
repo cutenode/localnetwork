@@ -483,9 +483,9 @@ fn a_check_runs_with_the_check_and_is_on_unless_it_says() {
     assert!(when(json!(["later"])).contains("unknown variant `later`"));
 }
 
-/// A provider is given tracks' tags: it's granted reading them, whatever it finds.
+/// A provider is given tracks' tags: it may read them, whatever it finds.
 #[test]
-fn a_provider_is_granted_reading_tracks() {
+fn a_provider_may_read_tracks() {
     let provider = |capabilities: &[&str], kind: &str| {
         problem(and(
             json!({ "capabilities": asking(capabilities) }),
@@ -801,7 +801,7 @@ fn a_keys_account_type_names_its_keys_and_the_header_they_make() {
     let unused = archive_with(|x| x.authorization = Some("LOW {access}:{access}".into()));
     assert_eq!(unused, format!("{at}.keys.secret: goes nowhere: authorization doesn't name it"));
     let asks = archive_with(|x| x.scopes["upload"].asks.push("upload".into()));
-    let why = "asks the service for nothing: an account signed in to with keys was granted nothing there";
+    let why = "asks the service for nothing: an account signed in to with keys was given nothing there";
     assert_eq!(asks, format!("{at}.scopes.upload.asks: {why}"));
     let whoami = |url: &str| {
         let w = Whoami { url: url.into(), subject: "/id".into(), name: "/name".into() };
@@ -962,9 +962,9 @@ fn a_scope_covers_the_requests_it_names_and_no_others() {
     assert!(!covers("POST", "http://a.example/upload/x"));
 }
 
-/// A library source reads files in the folders the user grants it: it's granted that.
+/// A library source reads files in the folders the user chooses: it needs to be able to.
 #[test]
-fn a_source_is_granted_reading_folders() {
+fn a_source_may_read_folders() {
     let source = |capabilities: &[&str]| {
         problem(and(
             json!({ "capabilities": asking(capabilities) }),
@@ -972,7 +972,7 @@ fn a_source_is_granted_reading_folders() {
         ))
     };
     assert_eq!(source(&["fs:read"]), "");
-    let said = "contributes.sources[0]: reads files in the folders it's granted, which needs the fs:read capability";
+    let said = "contributes.sources[0]: reads files in the folders it's given, which needs the fs:read capability";
     assert_eq!(source(&["library:read"]), said);
     assert_eq!(source(&[]), said);
     assert_eq!("fs:read".parse::<Capability>().unwrap(), Capability::FsRead);
@@ -1077,9 +1077,9 @@ fn names_and_titles_arent_empty() {
 }
 
 /// `net:*.<domain>` reaches any host below the domain, and not the domain itself; any other
-/// grant only its own host.
+/// `net:` only its own host.
 #[test]
-fn a_net_grant_reaches_its_host_or_those_below_its_domain() {
+fn a_net_capability_reaches_its_host_or_those_below_its_domain() {
     let any = Capability::Net("*.archive.org".into());
     for (host, reached) in [
         ("ia800.us.archive.org", true),
@@ -1249,7 +1249,7 @@ fn prop_an_atmosphere_write_names_an_nsid_and_nothing_else(tc: TestCase) {
 }
 
 #[test]
-fn a_capability_is_granted_once() {
+fn a_capability_is_asked_for_once() {
     let e = problem(json!({ "capabilities": asking(&["library:read", "net:a.org", "net:a.org"]) }));
     assert_eq!(e, "capabilities[2]: net:a.org is there twice");
     assert_eq!(problem(json!({ "capabilities": asking(&["library:read", "net:a.org", "net:b.org"]) })), "");
@@ -1828,7 +1828,7 @@ fn token_place(tc: &TestCase) -> TokenPlace {
     }
 }
 
-/// A host granted for the requests of the accounts a plugin asks for when no other is: longer than
+/// A host allowed for the requests of the accounts a plugin asks for when no other is: longer than
 /// any drawn.
 const ACCOUNT_HOST: &str = "account-host.example";
 
@@ -2029,7 +2029,7 @@ fn manifest(tc: &TestCase) -> Manifest {
     let panels = drawn_names(tc, 3).into_iter().map(|name| Panel { name, title: title(tc), offered: Where::Track });
     let themes = drawn_names(tc, 3).into_iter().map(|name| Theme { name, title: title(tc), tokens: tokens(tc) });
     let mut capabilities = tc.draw(gs::subsequences(Capability::NAMED.to_vec()));
-    // Granted reading the sets and mixes they write out.
+    // Allowed reading the sets and mixes they write out.
     let reads_sets = exporters.iter().flat_map(Exporter::sources).any(|s| *s != ExportFrom::Drive);
     if reads_sets && !capabilities.contains(&Capability::SetsRead) {
         capabilities.push(Capability::SetsRead);
@@ -2039,7 +2039,7 @@ fn manifest(tc: &TestCase) -> Manifest {
         .into_iter()
         .map(|name| Provider { name, title: title(tc), kind: tc.draw(gs::sampled_from(kinds.clone())) })
         .collect();
-    // Granted reading what they're given.
+    // Allowed reading what they're given.
     if !providers.is_empty() && !capabilities.contains(&Capability::LibraryRead) {
         capabilities.push(Capability::LibraryRead);
     }
@@ -2047,11 +2047,11 @@ fn manifest(tc: &TestCase) -> Manifest {
         .into_iter()
         .map(|name| LibrarySource { name, title: title(tc), options: maybe_schema(tc) })
         .collect();
-    // Granted reading the folders they're given.
+    // Allowed reading the folders they're given.
     if !sources.is_empty() && !capabilities.contains(&Capability::FsRead) {
         capabilities.push(Capability::FsRead);
     }
-    // Each event once, shared out among a few listeners, and granted.
+    // Each event once, shared out among a few listeners, and allowed.
     let heard = tc.draw(gs::permutations(EventName::ALL.to_vec()));
     let heard = &heard[..tc.draw(gs::integers::<usize>().max_value(heard.len()))];
     let mut events: Vec<Listener> = Vec::new();
@@ -2076,7 +2076,7 @@ fn manifest(tc: &TestCase) -> Manifest {
             reason: title(tc),
         })
         .collect();
-    // Granted a server for the accounts' requests.
+    // Allowed a server for the accounts' requests.
     let needs: Vec<AccountNeed> = drawn_names(tc, 2).into_iter().map(|name| account_need(tc, name)).collect();
     if !needs.is_empty() && hosts.is_empty() {
         capabilities.push(Capability::Net(ACCOUNT_HOST.into()));
@@ -2205,7 +2205,7 @@ fn add(c: &mut Contributions, kind: &str, n: usize) {
         let name = format!("added-{kind}-{}", len(c, kind));
         let title = "Added".to_string();
         match kind {
-            // Granted a net: capability by the caller.
+            // Allowed a net: capability by the caller.
             "destinations" => c.destinations.push(Destination { name, title, kind: DestinationKind::Store }),
             "commands" => {
                 let offered = on_a_drive();
@@ -2238,11 +2238,11 @@ fn add(c: &mut Contributions, kind: &str, n: usize) {
                 let provides = vec![ImportKind::Fields];
                 c.importers.push(Importer { format: name, title, extension: None, options: None, provides });
             }
-            // Granted library:read by the caller.
+            // Allowed library:read by the caller.
             "providers" => c.providers.push(Provider { name, title, kind: ProviderKind::Metadata }),
             "panels" => c.panels.push(Panel { name, title, offered: Where::Track }),
             "services" => c.services.push(Service { name, title }),
-            // Granted fs:read by the caller.
+            // Allowed fs:read by the caller.
             "sources" => c.sources.push(LibrarySource { name, title, options: None }),
             "themes" => {
                 let tokens = Map::from_iter([("playhead".into(), Value::from("#ffffff"))]);
@@ -2363,9 +2363,9 @@ const MISTAKES: &[&str] = &[
     "net host",
     "net twice",
     "net rate",
-    "provider grant",
+    "provider capability",
     "check when",
-    "export grant",
+    "export capability",
     "import extension",
     "provides nothing",
     "provides twice",
@@ -2381,8 +2381,8 @@ const MISTAKES: &[&str] = &[
     "display unit",
     "no events",
     "event twice",
-    "event grant",
-    "source grant",
+    "event capability",
+    "source capability",
 ];
 
 /// A drawn manifest with `mistake` made in it is refused, as the first thing `validate` finds,
@@ -2830,19 +2830,19 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
             a.display.insert(field.clone(), d);
             (format!("{at}.{field}{said}"), false)
         }
-        "provider grant" => {
+        "provider capability" => {
             add(c, "providers", 1);
             unask(&mut m.capabilities, &Capability::LibraryRead);
             ("contributes.providers[0]: is given tracks' tags, which needs the library:read capability".into(), false)
         }
-        "source grant" => {
+        "source capability" => {
             add(c, "sources", 1);
             unask(&mut m.capabilities, &Capability::FsRead);
             let said =
-                "contributes.sources[0]: reads files in the folders it's granted, which needs the fs:read capability";
+                "contributes.sources[0]: reads files in the folders it's given, which needs the fs:read capability";
             (said.into(), false)
         }
-        "export grant" => {
+        "export capability" => {
             add(c, "exporters", 1);
             let i = index(tc, c.exporters.len());
             let read = tc.draw(gs::sampled_from(vec![ExportFrom::Set, ExportFrom::Mix]));
@@ -2902,7 +2902,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
             c.events.push(Listener { on });
             (format!("{at}: {} is listened for twice", event.name()), false)
         }
-        "event grant" => {
+        "event capability" => {
             let event = tc.draw(gs::sampled_from(EventName::ALL.to_vec()));
             let needs = event.capability();
             // No other listener hears what it takes, so nothing else is refused first.
@@ -3854,7 +3854,7 @@ fn prop_a_drawn_keys_account_type_is_valid_and_broken_in_one_place_is_refused_th
             }
             let key = tc.draw(gs::sampled_from(x.scopes.keys().cloned().collect::<Vec<_>>()));
             x.scopes[&key].asks.push(tc.draw(gs::from_regex(SERVICE_SCOPE)));
-            let why = "asks the service for nothing: an account signed in to with keys was granted nothing there";
+            let why = "asks the service for nothing: an account signed in to with keys was given nothing there";
             format!("{at}.scopes.{key}.asks: {why}")
         }
         "whoami host" => {
@@ -3953,8 +3953,8 @@ fn account_need(tc: &TestCase, name: String) -> AccountNeed {
     AccountNeed { name, scopes, reason: title(tc), optional }
 }
 
-/// A plugin asking for an account type or more, granted a server for their requests, and nothing
-/// else.
+/// A plugin asking for an account type or more, able to reach a server for their requests, and
+/// nothing else.
 #[hegel::test_helper]
 fn asking_plugin(tc: &TestCase) -> Manifest {
     let types = tc.draw(gs::vecs(gs::from_regex(DRAWN_NAME)).min_size(1).max_size(3).unique(true));
@@ -4108,12 +4108,12 @@ fn prop_every_kinds_names_and_titles_are_checked(tc: TestCase) {
     for kind in CONTRIBUTIONS {
         for mistake in ["name", "twice", "title"] {
             let mut m = drawn.clone();
-            let granted = match kind {
+            let asked_for = match kind {
                 "providers" => Some(Capability::LibraryRead),
                 "sources" => Some(Capability::FsRead),
                 _ => None,
             };
-            if let Some(g) = granted.filter(|g| !m.capabilities.contains(g)) {
+            if let Some(g) = asked_for.filter(|g| !m.capabilities.contains(g)) {
                 ask(&mut m.capabilities, g);
             }
             let c = &mut m.contributes;
@@ -4282,7 +4282,7 @@ fn selected(mut property: Value, from: Option<Value>) {
     assert_eq!(Selection::of(&property), expected, "{property}");
 }
 
-/// A `net:` grant reaches its own host, in any case, and `net:*.<domain>` any host below the
+/// A `net:` capability reaches its own host, in any case, and `net:*.<domain>` any host below the
 /// domain (not the domain itself); no other capability reaches a host, nor names one.
 #[hegel::test(test_cases = 100)]
 fn prop_a_net_grant_reaches_its_host_or_those_below_its_domain(tc: TestCase) {

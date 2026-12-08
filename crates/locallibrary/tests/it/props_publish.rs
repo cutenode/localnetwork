@@ -56,14 +56,14 @@ fn network() -> MockPds {
 }
 
 /// Sign `DID` in on this computer (the session in files, not the keychain) with a session for
-/// `pds` that was granted `scopes`.
+/// `pds` that was given `scopes`.
 fn sign_in(root: &Path, pds: &str, scopes: &str) {
     sign_in_as(root, session_json(DID, "s1", pds, scopes, Some("refresh-1"), "2099-01-01T00:00:00.000Z"));
 }
 
-/// What a sign-in that allows publishing is granted.
+/// What a sign-in that allows publishing is given.
 fn publishing() -> String {
-    crate::mock_pds::granted(&atmosphere::publish_scopes()).join(" ")
+    crate::mock_pds::allowed(&atmosphere::publish_scopes()).join(" ")
 }
 
 /// `v` without the fields that only say when.
@@ -867,12 +867,12 @@ fn prop_the_lexicon_check_refuses_each_break_and_takes_each_allowed_change(tc: T
     assert!(err.contains("isn't one of locallibrary's record types"), "{err}");
 }
 
-/// Sessions granted these scopes, and whether they may write sets.
+/// Sessions given these scopes, and whether they may write sets.
 fn scope_sets() -> Vec<(Vec<String>, bool)> {
     let s = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     vec![
         (s(&["atproto"]), false),
-        (crate::mock_pds::granted(&atmosphere::publish_scopes()), true),
+        (crate::mock_pds::allowed(&atmosphere::publish_scopes()), true),
         (s(&["atproto", "transition:generic"]), true),
         (s(&["atproto", "repo:*"]), true),
         (s(&["atproto", &format!("repo:{SETTINGS}?action=create&action=update")]), false),

@@ -1,6 +1,6 @@
 //! Plugins' library sources (`library/read`, the `sources` feature): a library a plugin reads
 //! from somewhere on this computer, written to a drive as rekordbox's collection is (see
-//! [`crate::collection_export`]). The plugin is given the folders the user grants it for the read
+//! [`crate::collection_export`]). The plugin is given the folders the user chooses for it for the read
 //! (`fs:read`) and answers pages of tracks and playlists, and what it couldn't read (warnings the
 //! plan says), until one has no `next`. None of its paths is taken on its word: a track's audio
 //! file must be, its links resolved, a file in one of those folders (not on the drive written to)
@@ -44,9 +44,9 @@ pub struct SourceExport {
     /// As the source's `options` schema says.
     #[serde(default)]
     pub options: Value,
-    /// The folders the plugin may read files in, absolute: granted for this read alone, and only
+    /// The folders the plugin may read files in, absolute: chosen for this read alone, and only
     /// audio files in them are copied.
-    pub grants: Vec<PathBuf>,
+    pub folders: Vec<PathBuf>,
     /// The drive or folder to write to.
     pub drive: String,
     #[serde(default, flatten)]
@@ -106,8 +106,8 @@ struct Answered {
 impl Plugins {
     /// Plans writing a plugin's library source to the drive or folder `req.drive` names, as
     /// rekordbox's collection is written (`collection export`): the plugin reads it from
-    /// `req.grants`, a page at a time, and the plan (operation `<plugin>.source.<source>`) says
-    /// which folders it was granted, and what was left out.
+    /// `req.folders`, a page at a time, and the plan (operation `<plugin>.source.<source>`) says
+    /// which folders it was given, and what was left out.
     pub fn plan_source_export(
         &self,
         req: &SourceExport,
@@ -116,7 +116,7 @@ impl Plugins {
     ) -> Result<Planned<CollectionExportPlan, CollectionExportOptions>> {
         let slot = self.slot(&req.plugin)?;
         let declared = slot.declared("library source", &req.source, &slot.manifest.contributes.sources, |s| &s.name)?;
-        let roots = granted(&req.grants)?;
+        let roots = chosen(&req.folders)?;
         let context = Context { settings: slot.settings(store), ..Context::default() };
         let options = super::fitting_options("source", declared.options.as_ref(), req.options.clone(), &context)?;
         let source = format!("{}:{}", req.plugin, req.source);
@@ -126,7 +126,7 @@ impl Plugins {
             let drive = without_verbatim_prefix(d.root().canonicalize().unwrap_or_else(|_| d.root().to_path_buf()));
             if let Some(root) = roots.iter().find(|r| r.starts_with(&drive)) {
                 return Err(Error::invalid(format!(
-                    "{} is on {}, the drive written to: grant a folder elsewhere",
+                    "{} is on {}, the drive written to: choose a folder elsewhere",
                     root.display(),
                     d.name()
                 )));
@@ -197,16 +197,16 @@ impl super::process::Slot {
     }
 }
 
-/// The folders granted, each absolute and there, as they are with their links resolved (each
+/// The folders chosen, each absolute and there, as they are with their links resolved (each
 /// once).
-fn granted(grants: &[PathBuf]) -> Result<Vec<PathBuf>> {
-    if grants.is_empty() {
-        return Err(Error::invalid("grant the plugin a folder to read its library's files in"));
+fn chosen(folders: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    if folders.is_empty() {
+        return Err(Error::invalid("give the plugin a folder to read its library's files in"));
     }
     let mut roots: Vec<PathBuf> = Vec::new();
-    for g in grants {
+    for g in folders {
         if !g.is_absolute() {
-            return Err(Error::invalid(format!("a folder granted must be an absolute path, not {}", g.display())));
+            return Err(Error::invalid(format!("a folder chosen must be an absolute path, not {}", g.display())));
         }
         let real = g.canonicalize().map(without_verbatim_prefix).ok().filter(|r| r.is_dir());
         let real = real.ok_or_else(|| Error::NotFound(format!("the folder {}", g.display())))?;
@@ -230,7 +230,7 @@ fn checked(
     }
     let real = path.canonicalize().map(without_verbatim_prefix).map_err(|_| "isn't there")?;
     if !roots.iter().any(|r| real.starts_with(r)) {
-        return Err("isn't in a folder granted (its links resolved)");
+        return Err("isn't in a folder chosen (its links resolved)");
     }
     if real.starts_with(drive) {
         return Err("is on the drive written to");
