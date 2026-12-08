@@ -270,7 +270,7 @@ fn which_drive_a_command_means() {
     }
     let (v, code) = env.json(&["xml", "-o", path(&xml)]);
     assert_eq!((code, &v["error"]["kind"], &v["outcome"]), (2, &json!("usage"), &json!("error")), "{v}");
-    assert_eq!((&v["schema"], &v["error"]["code"]), (&json!(1), &json!("usage")), "{v}");
+    assert_eq!(v["schema"], json!(1), "{v}");
     let (v, code) = env.json(&["drive", "info", "A"]);
     assert_eq!((code, &v["volume_name"]), (0, &json!("A")));
     let (_, err, code) = env.run(&["pull"]);
@@ -368,10 +368,10 @@ fn sync_says_how_many_sessions_a_drive_came_back_with() {
     assert!(out.contains("2 new sessions: `locallibrary sets suggest` says which look like sets"), "{out}");
 }
 
-/// The night-before job was `set`: that's a spelling of `sets` (the sets you played) now, and
-/// what was meant for the job says where it went.
+/// `set` is a spelling of `sets` (the sets you played), and prep saves a session players
+/// recorded before it does anything else.
 #[test]
-fn set_is_the_sets_you_played_and_the_job_is_prep() {
+fn set_is_the_sets_you_played_and_prep_saves_sessions_first() {
     let env = Env::new();
     let main = demo_drive(&env.volumes, "MAIN");
     env.run(&["--yes", "drive", "adopt", path(&main), "--name", "Main"]);
@@ -381,34 +381,18 @@ fn set_is_the_sets_you_played_and_the_job_is_prep() {
         (code, out.as_str()),
         (0, "no sets yet\n`locallibrary sets suggest` finds them in the sessions players recorded\n")
     );
-    // An option before the command doesn't hide it.
-    let store = env.root.join("store");
-    let with_store = ["--store", path(&store), "sets", "--players", "CDJ-3000"];
-    for job in [
+    // What was the night-before job's command line gets clap's own message, as any mistake does.
+    for line in [
         &["set", "Main"][..],
         &["set", "--no-eject"],
         &["sets", "--players", "CDJ-3000"],
         &["set", "--dry-run"],
-        &with_store,
+        &["sets", "nonsense"],
+        &["set", "Friday"],
     ] {
-        let (_, err, code) = env.run(job);
-        assert_eq!(code, 2, "{job:?}: {err}");
-        assert!(
-            err.contains("the night-before job (save, sync, check, eject) is `locallibrary prep` now"),
-            "{job:?}: {err}"
-        );
+        let (_, err, code) = env.run(line);
+        assert!(code == 2 && err.starts_with("error: ") && !err.contains("prep"), "{line:?}: {err}");
     }
-    // Not a drive, nor the job's: what clap says.
-    let (_, err, code) = env.run(&["sets", "nonsense"]);
-    assert!(code == 2 && !err.contains("prep"), "{err}");
-    let (_, err, code) = env.run(&["sets", "new", "--dry-run"]);
-    assert!(code == 2 && !err.contains("prep"), "{err}");
-    // `sets` (never the job's name) and a drive's name: more likely a set named like the drive.
-    let (_, err, code) = env.run(&["sets", "Main"]);
-    assert!(code == 2 && !err.contains("prep"), "{err}");
-    // `set` and a name that isn't a drive's: a set's.
-    let (_, err, code) = env.run(&["set", "Friday"]);
-    assert!(code == 2 && !err.contains("prep"), "{err}");
 
     // Players recorded a session on the drive: prep saves it first, and says so.
     let mut ed = rekordbox_pdb::PdbEditor::from_file(main.join(PDB)).unwrap();

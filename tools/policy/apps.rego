@@ -86,6 +86,7 @@ setup := {
 	"taiki-e/install-action",
 	"./.github/actions/apt-packages",
 	"./.github/actions/install-dist",
+	"./.github/actions/web-install",
 	"rustup toolchain install",
 	"pnpm install --frozen-lockfile",
 	"pnpm install --frozen-lockfile --filter localnetwork-monorepo",

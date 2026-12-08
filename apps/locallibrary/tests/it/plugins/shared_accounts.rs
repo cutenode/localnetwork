@@ -277,10 +277,13 @@ fn the_actions_of_an_access_error_are_methods_the_sidecar_has() {
     let failing =
         json!({ "fail": "access", "message": "it can't", "reason": "signed_out", "fields": { "type": "mock" } });
     let e = s.call(23, "plugins.run", json!({ "plugin": "echo", "command": "echo", "params": failing }));
+    // Signed out, signing in again as the account echo had comes first, for the scopes it had.
     let again = &e["error"]["data"]["actions"][0];
-    let label = "Sign in to a mock account";
+    let label = "Sign in again as a@mock.example";
     assert_eq!((&again["method"], &again["label"]), (&json!("accounts.sign_in.begin"), &json!(label)), "{e}");
-    assert_eq!(again["params"], json!({ "type": "mock", "for": "echo" }), "{e}");
+    let params =
+        json!({ "type": "mock", "with": "mock-accounts", "account": "a", "for": "echo", "scopes": ["read", "write"] });
+    assert_eq!(again["params"], params, "{e}");
     let described = contract()["methods"].as_array().unwrap().iter().find(|m| m["name"] == again["method"]).unwrap();
     assert_eq!(violation(&again["params"], &format!("{}/params", at(described))), None, "{again}");
     // Signed in to again by its subject, it's asked for what echo had, and echo gets that back.
