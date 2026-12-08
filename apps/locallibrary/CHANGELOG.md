@@ -49,7 +49,8 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   a folder as rekordbox's Export does (tracks, playlists, analysis, cues, artwork and My Tags), so
   a library can be had without a drive rekordbox exported to; tracks Cloud Library Sync keeps in
   Dropbox or Google Drive come along, online-only ones downloaded as they're copied. My Tags go
-  in `exportExt.pdb` too, for the CDJ-3000 and older players. Intelligent playlists hold the
+  in `exportExt.pdb` too, for the CDJ-3000 and older players, while the `exportExtPdb` feature
+  flag is on. Intelligent playlists hold the
   tracks their rules match, and one a filter can say gets a rule-based playlist for the drive,
   so `smart apply` keeps it up to date; the plan names the ones that are only their tracks as
   they are now.
@@ -164,7 +165,9 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   in with an Atmosphere (AT Protocol) account, and `profile publish`, `sets publish` and
   `settings publish` write their records there, asking only to create and update them (and to
   delete sets and their recordings: `sets delete` takes a published set's record and its
-  recording's off the account first). Signing in and publishing are alpha.
+  recording's off the account first). Publishing and importing published settings wait on the
+  `atmospherePublishing` feature flag, and uploading a recording on `atmosphereRecordingUploads`
+  too.
 - **Sets and sessions.** A history list a player recorded (or a Beat Link Trigger log, `plays
   import`) is a *session*: raw, private, never counted or published as a set. `plays` lists sessions
   with an id that's the same on every drive and in the store (any list name argument takes one), the

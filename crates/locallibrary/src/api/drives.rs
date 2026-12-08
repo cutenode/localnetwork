@@ -251,7 +251,10 @@ pub struct RenamePlan {
     pub label: Option<String>,
 }
 
+/// Renaming a drive, and with `label` its volume label: refused before the drive is looked for
+/// while relabelling is paused here ([`format::not_paused_here`], the default store's answer).
 pub fn drive_rename_plan(req: &RenameDrive) -> Result<Planned<RenamePlan, RenameDrive>> {
+    req.label.then(|| format::not_paused_here(None, RELABELLING)).transpose()?;
     let d = resolve_one_drive(&req.drive)?;
     let to = req.name.trim().to_string();
     if to.is_empty() {
@@ -272,12 +275,18 @@ pub fn drive_rename_plan(req: &RenameDrive) -> Result<Planned<RenamePlan, Rename
         .guard(None)
 }
 
+/// What [`format::not_paused_here`] says is paused, for `drive rename --label`.
+const RELABELLING: &str = "changing a drive's volume label";
+
 impl Operation for RenamePlan {
     type Request = RenameDrive;
     type Report = RenameReport;
 
     fn apply(planned: &Planned<Self, RenameDrive>, store: Option<&Store>, _: &Ctx<'_>) -> Result<RenameReport> {
         let req = planned.request();
+        if req.label {
+            format::not_paused_here(store, RELABELLING)?;
+        }
         fleet::rename(store, &mut planned.drive(0)?, &req.name, req.label)
     }
 }
@@ -666,6 +675,9 @@ pub struct FsCheckRequest {
 }
 
 pub fn drive_fs_check(store: Option<&Store>, req: &FsCheckRequest) -> Result<FsCheckReport> {
+    if req.repair {
+        format::not_paused_here(store, "repairing a drive's file system")?;
+    }
     let d = resolve_one_drive(&req.drive)?;
     let id = d.id();
     let report = fscheck::check(&d, req.repair)?;

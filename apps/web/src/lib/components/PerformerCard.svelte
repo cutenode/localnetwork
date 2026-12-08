@@ -26,7 +26,7 @@
 		<span class="pill self-start bg-well text-muted" title="Nobody has claimed this project yet">Unclaimed</span>
 	{/if}
 	{#if performer.tagline}<p class="line-clamp-2 text-small text-fg-soft">{performer.tagline}</p>{/if}
-	<p class="mt-auto flex flex-wrap justify-between gap-x-3 gap-y-1 font-mono text-caption text-muted">
+	<p class="mt-auto flex flex-wrap justify-between gap-x-3 gap-y-1 text-caption text-muted">
 		<span class="flex flex-wrap gap-x-1.5">
 			{#each genres as genre, index (genre)}<span class="whitespace-nowrap">{index < genres.length - 1 ? `${genre} ·` : genre}</span>{/each}
 			{#if performer.genres.length > 3}<span class="text-fg-subtle">+{performer.genres.length - 3}</span>{/if}

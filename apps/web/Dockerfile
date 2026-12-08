@@ -26,8 +26,9 @@ COPY flags flags/
 COPY packages/tokens packages/tokens/
 # apps/web, and the tools' READMEs, docs and changelogs for their pages (.dockerignore sends only those).
 COPY apps apps/
-# Offline, so the step every commit reruns can't depend on another service being up.
-RUN --network=none pnpm --filter localnetwork build
+# `vite build` fetches nothing, since the lexicons installed in the layer above, so the step every commit reruns
+# doesn't depend on another service being up. No --network=none to enforce that: Railway refuses the flag (LOC-1304).
+RUN pnpm --filter localnetwork build
 # Its own step, so a failure's log is its own; the build stage's layers never ship.
 # hadolint ignore=DL3059
 RUN pnpm --filter localnetwork deploy --prod --ignore-scripts /prod

@@ -1,12 +1,17 @@
 //! What's on every screen besides the header and the footer (see [`super::Header`] and
 //! [`super::Footer`]): messages and the log, and the small pieces every view draws with.
 
-use locallibrary::DeviceInfo;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use chrono::{DateTime, TimeZone};
+use locallibrary::{DeviceInfo, local_time};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph};
+use rustc_hash::FxHashMap;
 use unicode_width::UnicodeWidthStr;
 
 use crate::tui::app::{App, Level, UNDO_HINT, typed_tail};
@@ -322,6 +327,33 @@ pub(super) fn ago(d: std::time::Duration) -> String {
         s if s < 3600 => format!("{} min ago", s / 60),
         s => format!("{} h ago", s / 3600),
     }
+}
+
+/// A time [`shown_time`] made: its second, its nanosecond and the format.
+type ShownKey = (i64, u32, &'static str);
+
+thread_local! {
+    static SHOWN_TIMES: RefCell<FxHashMap<ShownKey, Rc<str>>> = RefCell::default();
+}
+
+/// `t` in this computer's time zone as `format` says ([`local_time`]), made once and drawn the
+/// same until [`forget_shown_times`]. chrono's `Local` reads the clock for each time it shows and,
+/// once a second has passed, reads `TZ` and /etc/localtime again, so a frame that formatted its
+/// times itself cost more the longer the frames before it had taken (LOC-1187).
+pub(in crate::tui) fn shown_time<Tz: TimeZone>(t: DateTime<Tz>, format: &'static str) -> Rc<str> {
+    let key = (t.timestamp(), t.timestamp_subsec_nanos(), format);
+    if let Some(shown) = SHOWN_TIMES.with_borrow(|m| m.get(&key).cloned()) {
+        return shown;
+    }
+    let shown: Rc<str> = local_time(t, format).to_string().into();
+    SHOWN_TIMES.with_borrow_mut(|m| m.insert(key, shown.clone()));
+    shown
+}
+
+/// Lets the shown times go, so they're made again in the time zone as it is then: the tick does,
+/// once a second, as chrono's `Local` looks for a new one.
+pub(in crate::tui) fn forget_shown_times() {
+    SHOWN_TIMES.with_borrow_mut(FxHashMap::clear);
 }
 
 /// The messages (in `:`): every message since starting, newest first.
