@@ -51,26 +51,22 @@ describe('re-reading a collection for a new record script', () => {
 	it("re-reads every account's records once per script version, in one job, without waiting for it", async () => {
 		const hv = happyView();
 
-		const refresh = (script: string, uploaded: boolean) =>
+		const refresh = (version: string) =>
 			refreshForScript(t.core, hv.client, {
 				collection: COLLECTION.djSet,
-				script,
-				uploaded,
+				version,
 				accounts: async () => managers
 			});
 
-		await refresh('v1', true);
+		await refresh('v1');
 		expect(hv.backfilled().toSorted()).toEqual(managers.map((did) => `${COLLECTION.djSet} ${did}`).toSorted());
 		expect(hv.jobs).toHaveLength(1);
 		expect(hv.polls()).toBe(0);
 
-		await refresh('v1', false);
+		await refresh('v1');
 		expect(hv.backfilled()).toHaveLength(10);
-		await refresh('v2', false);
+		await refresh('v2');
 		expect(hv.backfilled()).toHaveLength(20);
-		// HappyView was given the same script again (a new instance, say), so it needs the records again.
-		await refresh('v2', true);
-		expect(hv.backfilled()).toHaveLength(30);
 	});
 
 	it('starts one job per 500 accounts', async () => {
@@ -79,8 +75,7 @@ describe('re-reading a collection for a new record script', () => {
 
 		await refreshForScript(t.core, hv.client, {
 			collection: COLLECTION.djSet,
-			script: 'v1',
-			uploaded: false,
+			version: 'v1',
 			accounts: async () => accounts
 		});
 
@@ -94,8 +89,7 @@ describe('re-reading a collection for a new record script', () => {
 		const refresh = (collection: string) =>
 			refreshForScript(t.core, hv.client, {
 				collection,
-				script: 'v1',
-				uploaded: false,
+				version: 'v1',
 				accounts: async () => managers
 			});
 
@@ -113,8 +107,7 @@ describe('re-reading a collection for a new record script', () => {
 		const refresh = () =>
 			refreshForScript(t.core, hv.client, {
 				collection: COLLECTION.djSet,
-				script: 'v1',
-				uploaded: false,
+				version: 'v1',
 				accounts: async () => managers
 			});
 

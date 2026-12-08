@@ -3,7 +3,8 @@ name: Web scheduled
 # The end-to-end tests in every Playwright project (playwright.config.ts): Chromium, Firefox and
 # WebKit on the desktop, and a Pixel 7 and an iPhone 14. Then Lighthouse on every page in
 # lighthouse/pages.json, on a phone and a desktop, held against each page's history, the fuzz
-# targets in apps/web/fuzz/, and the unit tests twice over. Weekly and on demand (Actions > Web
+# targets in apps/web/fuzz/, the unit tests twice over, and production's HappyView version against
+# the pin. Weekly and on demand (Actions > Web
 # scheduled > Run workflow, on any branch), so pull requests only wait for web-ci.yml's Chromium run
 # and its Lighthouse run on three pages. A week that changed none of what they test skips them (see the changes job).
 on:
@@ -101,7 +102,7 @@ jobs:
           BROWSER: ${{ matrix.browser }}
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.24
+          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
           docker pull postgres:17.11-alpine
       # The GitHub reporter's annotations here, and a blob report for e2e-report to merge.
       - run: pnpm test:e2e --project "$PROJECT" --reporter github,blob
@@ -172,7 +173,7 @@ jobs:
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.24
+          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
           docker pull postgres:17.11-alpine
       - run: pnpm build
       - run: pnpm exec tsx scripts/lighthouse.ts --form-factor "$FORM_FACTOR"
@@ -372,11 +373,56 @@ jobs:
           severity-cutoff: medium
           output-format: table
 
+  # Production's HappyView, from its public /config: its version against the one apps/web/happyview/happyview.toml pins,
+  # which check, test and the dev image build with, and HappyView's own spaces, which stay off (ours live on PDSes). The
+  # host upgrades on its own and HappyView ships betas often, so a difference isn't a failure: the job keeps one issue
+  # up to date with what differs and the changelog, and closes it once nothing does. Every week, whatever changed.
+  happyview-version:
+    name: HappyView version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/web/happyview/happyview.toml
+          sparse-checkout-cone-mode: false
+      # The runner's Python reads TOML (tomllib).
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: HappyView in production differs from what we pin
+        run: |
+          config=$(curl -fsS https://happyview.localnetwork.computer/config)
+          live=$(jq -er .version <<<"$config")
+          spaces=$(jq -r '.features.spaces' <<<"$config")
+          pinned=$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["happyview"]["version"])' \
+            happyview/happyview.toml)
+          issue=$(gh issue list --label dependencies --state open --limit 100 --json number,title \
+            | jq --arg title "$TITLE" 'first(.[] | select(.title == $title) | .number) // empty')
+          if [ "$live" = "$pinned" ] && [ "$spaces" = false ]; then
+            if [ -n "$issue" ]; then
+              gh issue close "$issue" --comment "Production runs $pinned, the pinned version, with HappyView's spaces off."
+            fi
+            exit 0
+          fi
+          changelog="https://github.com/gamesgamesgamesgamesgames/happyview/releases/tag/v$live"
+          body=$(printf 'Production (https://happyview.localnetwork.computer/config) runs HappyView %s, and apps/web/happyview/happyview.toml pins %s. Changelog: %s\n\nHappyView spaces: %s (they stay off; our spaces live on PDSes).\n\nTo move the pin, change the version in happyview.toml and the image tag in apps/web/scripts/lib/happyview.ts and the workflows that pull it, then run hpy happyview check in apps/web/happyview to update happyview.lock.\n' "$live" "$pinned" "$changelog" "$spaces")
+          if [ -z "$issue" ]; then
+            gh issue create --title "$TITLE" --label dependencies --label web --body "$body"
+          elif [ "$(gh issue view "$issue" --json body --jq .body)" != "$body" ]; then
+            gh issue edit "$issue" --body "$body"
+            gh issue comment "$issue" --body "Production now runs $live with HappyView spaces $spaces: $changelog"
+          fi
+
   # Weekly runs only: a failed job opens an issue, or comments on the open one, and the next run
   # that passes closes it (scheduled-issue.yml). A skipped run counts as passed, and the image scan
   # runs every week, so a week the suites skip can still close or open the issue.
   report:
-    needs: [changes, e2e, e2e-report, lighthouse, lighthouse-history, fuzz, repeat, image-scan]
+    needs: [changes, e2e, e2e-report, lighthouse, lighthouse-history, fuzz, repeat, image-scan, happyview-version]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     permissions:
       actions: read
