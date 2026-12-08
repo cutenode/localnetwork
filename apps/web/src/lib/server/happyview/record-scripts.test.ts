@@ -435,25 +435,19 @@ const ingested = (collection: string, check: Check, values = record(collection))
 const SEARCH = { numRuns: 50, seed: 1341 };
 
 /**
- * The first of `writes(collection)` the search draws whose run calls its check with a version `counts`, which each
- * property runs before its own draws, so the counts below can't come to nothing by chance. A property's own 20 draws
- * kept nothing about once in a thousand for listing.profile and app.userinput.space, whose gates keep a record only at
- * one key. A gate that keeps nothing fails here instead.
+ * Runs `writes(collection)` the search draws through the property's `check` until `counted` says one gave it a record
+ * to count, before the property's own draws, so the counts below can't come to nothing by chance. A property's own 20
+ * draws kept nothing about once in a thousand for listing.profile and app.userinput.space, whose gates keep a record
+ * only at one key. The search finds the same write every time, so a gate that keeps nothing fails the counts.
  */
-async function countedWrite(collection: string, counts: (given: JsonObject) => boolean): Promise<Write> {
+async function countFirst(collection: string, check: Check, counted: () => boolean): Promise<void> {
 	const hv = happyView();
 
 	for (const write of fc.sample(writes(collection), SEARCH)) {
-		let found = false;
+		await run(hv, collection, write, check);
 
-		await run(hv, collection, write, (_stored, given) => {
-			found ||= counts(given);
-		});
-
-		if (found) return write;
+		if (counted()) return;
 	}
-
-	throw new Error(`none of ${SEARCH.numRuns} writes of ${collection} gave a record to count`);
 }
 
 // How often a gate let a record in, and how often what a script kept of a valid record was checked, are counted so a
@@ -463,19 +457,17 @@ describe.each(RECORD_SCRIPTS.filter((collection) => KEPT_AS_WRITTEN.has(collecti
 	'%s record script',
 	(collection) => {
 		it('never fails, and keeps records as written', async () => {
-			const counted = await countedWrite(collection, () => true);
 			let kept = 0;
 
-			await fc.assert(
-				ingested(collection, (stored, given) => {
-					kept += 1;
-					expect(stored).toEqual(given);
-				}),
-				// The counted write, then RECORD_RUNS draws.
-				{ numRuns: RECORD_RUNS + 1, examples: [[counted]] }
-			);
+			const check: Check = (stored, given) => {
+				kept += 1;
+				expect(stored).toEqual(given);
+			};
 
-			expect(kept).toBeGreaterThan(0);
+			await countFirst(collection, check, () => kept > 0);
+			await fc.assert(ingested(collection, check), { numRuns: RECORD_RUNS });
+
+			expect(kept, `records of ${collection} kept`).toBeGreaterThan(0);
 		});
 	}
 );
@@ -487,32 +479,30 @@ describe.each(RECORD_SCRIPTS.filter((collection) => !KEPT_AS_WRITTEN.has(collect
 		const fieldsAsWritten = FIELDS_AS_WRITTEN.get(collection) ?? [];
 
 		it('never fails, and keeps each field its type and a valid record valid', async () => {
-			const counted = await countedWrite(collection, (given) => isValidRecord(collection, given));
 			let kept = 0;
 			let checked = 0;
 
-			await fc.assert(
-				ingested(collection, (stored, given) => {
-					kept += 1;
+			const check: Check = (stored, given) => {
+				kept += 1;
 
-					const wrong = Object.entries(stored).filter(([key, item]) => {
-						const keptAsWritten = fieldsAsWritten.includes(key) && isDeepStrictEqual(item, given[key]);
+				const wrong = Object.entries(stored).filter(([key, item]) => {
+					const keptAsWritten = fieldsAsWritten.includes(key) && isDeepStrictEqual(item, given[key]);
 
-						return key in properties && !hasType(properties[key], item) && !keptAsWritten;
-					});
+					return key in properties && !hasType(properties[key], item) && !keptAsWritten;
+				});
 
-					expect(wrong, JSON.stringify(stored)).toEqual([]);
+				expect(wrong, JSON.stringify(stored)).toEqual([]);
 
-					if (!isValidRecord(collection, given)) return;
-					checked += 1;
-					expect(() => validateRecord(collection, stored), JSON.stringify(stored)).not.toThrow();
-				}),
-				// The counted write, then RECORD_RUNS draws.
-				{ numRuns: RECORD_RUNS + 1, examples: [[counted]] }
-			);
+				if (!isValidRecord(collection, given)) return;
+				checked += 1;
+				expect(() => validateRecord(collection, stored), JSON.stringify(stored)).not.toThrow();
+			};
 
-			expect(kept).toBeGreaterThan(0);
-			expect(checked).toBeGreaterThan(0);
+			await countFirst(collection, check, () => checked > 0);
+			await fc.assert(ingested(collection, check), { numRuns: RECORD_RUNS });
+
+			expect(kept, `records of ${collection} kept`).toBeGreaterThan(0);
+			expect(checked, `valid records of ${collection} checked`).toBeGreaterThan(0);
 		});
 	}
 );
