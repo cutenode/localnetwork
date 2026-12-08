@@ -11,7 +11,6 @@ import {
 	type EpkFieldValue,
 	type EpkPublishResult,
 	type EpkView,
-	LEGACY_KIT,
 	MAX_EPKS_PER_PROJECT
 } from '#lib/epk.ts';
 import { writerLangs } from '#lib/locale.ts';
@@ -113,8 +112,6 @@ export class EpkDrafts {
 		const kit = input.rkey ? await this.epks.get(current, input.rkey) : null;
 
 		if (input.rkey && !kit && !existing) throw new NotFoundError('That press kit does not exist');
-
-		if (kit?.epk.legacy) throw new UserError(LEGACY_KIT);
 
 		// A form opened on an older version would take back whatever was published since.
 		if (kit && kit.epk.cid !== input.cid) throw staleForm();

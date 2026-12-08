@@ -31,7 +31,6 @@ import { PlannerService } from '../services/planner';
 import { ProfileService } from '../services/profiles';
 import { RsvpService } from '../services/rsvps';
 import { ProjectAdmin } from '../services/project-admin';
-import { ProjectMigration } from '../services/project-migration';
 import { ProjectService } from '../services/projects';
 import { RequestService } from '../services/requests';
 import { type ListingSource, ListingWriter } from '../services/listings';
@@ -181,7 +180,6 @@ export async function createTestServices(
 
 	const sharedSpaces = new SharedSpaces(core, listings, profiles);
 	const performerRegistry = new PerformerService(core, sharedSpaces, projects);
-	const projectMigration = new ProjectMigration(core, projects, epks, shows, follows, performerRegistry);
 	const spaceJoins = new SpaceJoins(core, sharedSpaces, new RateLimiter(30, 30 / 60));
 	const parties = new PartyService(core, sharedSpaces);
 	const venues = new VenueService(core, sharedSpaces, new RateLimiter(30, 30 / 60));
@@ -274,7 +272,6 @@ export async function createTestServices(
 		djListings,
 		performers,
 		performerRegistry,
-		projectMigration,
 		venues,
 		venueRules,
 		events,

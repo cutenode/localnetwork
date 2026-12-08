@@ -124,23 +124,17 @@ export type EpkQuote = NonNullable<EpkContent['quotes']>[number];
 
 export type EpkView = {
 	uri: string;
-	/** The repo holding it: the root's, or for a legacy press kit, the manager's who made it. */
+	/** The repo holding it: the root's. */
 	did: string;
 	rkey: string;
 	/** Changes on every publish, so it identifies the published version. */
 	cid: string;
 	space: string;
-	/** Made before the root held press kits, and still in its maker's repo until their next visit to the dashboard. */
-	legacy: boolean;
 	record: EpkRecord;
 };
 
 /** A project's mixes and press kits are kept to the same size. */
 export const MAX_EPKS_PER_PROJECT = 20;
-
-/** What a manager is told when they try to change a press kit that hasn't moved to the root yet. */
-export const LEGACY_KIT =
-	'This press kit moves to the project the next time the manager who made it opens the dashboard';
 
 /** Some fields of a press kit: the public record's at the top level, the private part's under `content`. */
 export type EpkFields = LexiconRead<z.infer<typeof epkFieldsSchema>, localnetwork.epk.draft.Fields>;
@@ -219,7 +213,7 @@ export type EpkRequestView = {
 	requester: AccountView;
 	message: string | null;
 	status: EpkRequestStatus;
-	/** What the press kit's rules say for this person: auto requests of a legacy press kit wait for it to move. */
+	/** What the press kit's rules say for this person. */
 	rule: AccessRule;
 	createdAt: string;
 	decidedAt: string | null;

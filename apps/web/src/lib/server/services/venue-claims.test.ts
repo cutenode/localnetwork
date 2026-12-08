@@ -94,6 +94,32 @@ describe('venue claims', () => {
 		await expect(claim()).rejects.toThrow(new UserError('You already own this venue'));
 	});
 
+	it('lets the claimant in hidden, until they choose to show', async () => {
+		const request = await claim();
+
+		await t.requests.decide({ actor: mod, uri: request.uri, outcome: 'approved' });
+
+		expect(person(ADA)).toMatchObject({ hidden: true });
+		expect(await t.venues.runBy([ADA])).toEqual(new Map());
+		expect(await t.sharedSpaces.people(venue.space, null)).toEqual([]);
+		const [added] = await t.audit.list({ action: 'people.add' });
+		expect(JSON.parse(added.details ?? '{}')).toMatchObject({ person: ADA, hidden: true });
+
+		await t.sharedSpaces.setHidden(await t.viewer(ADA), venue.space, ADA, false);
+		expect(await t.venues.runBy([ADA])).toEqual(
+			new Map([[ADA, [{ role: 'owner', name: 'Tresor', locality: 'Berlin' }]]])
+		);
+	});
+
+	it.each([true, false])('keeps what someone already in the venue chose, hidden or not (%s)', async (hidden) => {
+		await t.sharedSpaces.addPerson(await t.viewer(ADMIN), venue.space, { did: ADA, role: 'booker', hidden });
+		const request = await claim();
+
+		await t.requests.decide({ actor: mod, uri: request.uri, outcome: 'approved' });
+
+		expect(person(ADA)).toMatchObject({ role: 'owner', hidden });
+	});
+
 	it('makes someone already in the venue, like a booking manager, an owner', async () => {
 		await t.sharedSpaces.addPerson(await t.viewer(ADMIN), venue.space, { did: ADA, role: 'booker' });
 		const request = await claim();
