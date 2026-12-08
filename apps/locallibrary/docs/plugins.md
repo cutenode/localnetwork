@@ -28,13 +28,13 @@ Installing and updating plugins from a registry is planned (see
   several. It reads rekordbox XML collections too, as an import format (`rekordbox-xml`) and a
   library source (see [Other DJ software](other-software.md#rekordbox-xml)).
 - **interop**: the library for Traktor, Serato and Engine DJ, and as rekordbox XML
-  (`locallibrary export LIBRARY --format traktor -o DIR`, or `locallibrary xml`), and a set or a
-  mix as a playlist for the first three (`locallibrary sets export SET --format traktor --drive
-  LIBRARY -o DIR`, see [Other DJ software](other-software.md#other-dj-software)); and Traktor's
-  collection read back: the keys, BPMs and cues it has for a drive's tracks (`locallibrary import
-  collection.nml LIBRARY`), or a whole drive built from it (`locallibrary collection export DRIVE
-  --from interop:traktor --grant FOLDER --option collection=FILE`), see [From
-  Traktor](other-software.md#from-traktor).
+  (`locallibrary library export LIBRARY --format traktor -o DIR`, or `--format rekordbox`), and
+  a set or a mix as a playlist for the first three (`locallibrary sets export SET --format
+  traktor --drive LIBRARY -o DIR`, see [Other DJ software](other-software.md#other-dj-software));
+  and Traktor's collection read back: the keys, BPMs and cues it has for a drive's tracks
+  (`locallibrary library import collection.nml LIBRARY`), or a whole drive built from it
+  (`locallibrary collection export DRIVE --from interop:traktor --grant FOLDER --option
+  collection=FILE`), see [From Traktor](other-software.md#from-traktor).
 - **demos**: `locallibrary clean LIBRARY` removes rekordbox's demo tracks and their files (see
   [Editing](editing.md#clean)), and its check lists them in `check` and `doctor`, with `clean` as
   the fix. `refresh` runs it first. Its `delete_unbacked` edit leaves the files out of the backup,
@@ -212,12 +212,13 @@ export and import formats, its providers, its services, its library sources and 
 
 A plugin whose id, commands or export or import formats clash with locallibrary's, or with another
 plugin's, is left out: every command warns which and why, and the other plugins work. Two plugins
-clashing with each other are both left out.
+clashing with each other are both left out. So is one whose id is `export` or `import`, which
+would make its commands top-level verbs.
 
 ## Where they show up
 
 On the command line, what a plugin adds runs as commands of its own or of locallibrary's
-(`analyze`, `export --format`, `import`, `art fetch`), and `locallibrary collection --help` lists
+(`analyze`, `library export --format`, `library import`, `art fetch`), and `locallibrary collection --help` lists
 the commands about rekordbox's collection on this computer. In the player (`locallibrary tui`) it's
 in the palette (`:`), and a drive's menu or the actions menu (`e`) where it works on a drive, tracks
 or a playlist (one about the collection is in the palette alone, and needs no drive open), with a
@@ -418,7 +419,8 @@ tracks without artwork have covers fetched, when a plugin finds them.
 ## Commands and operations
 
 They're `locallibrary ID NAME`, or where the plugin puts them (`locallibrary playlist import`, the
-tracklist plugin's `import`). Their params are flags (`--into Sets`, `--append`; `KEY=VALUE` pairs
+tracklist plugin's `import`). A place starts with a noun, so one starting with `export` or
+`import` is refused (`playlist import`, not `import playlist`). Their params are flags (`--into Sets`, `--append`; `KEY=VALUE` pairs
 for a map, repeated), or JSON with `--params`. `locallibrary ID NAME --help` lists them. A command
 shows what it answers as a list or a table (its rows as they come, when the plugin sends them so),
 labelled values, a tree, a chart (as a table of its points), a picture (said in words) or
@@ -508,8 +510,9 @@ planned or applied unless you choose to.
 
 ## Export formats
 
-They're `locallibrary export LIBRARY --format FORMAT -o PATH`, with the plugin's options as
-`--option KEY=VALUE`. `--dry-run` lists what it would write (each file, what goes in, what the
+They're `locallibrary library export LIBRARY --format FORMAT -o PATH` (`playlist export
+LIBRARY PLAYLIST...` for some playlists or folders, `plays export LIBRARY LIST` for a history list),
+with the plugin's options as `--option KEY=VALUE`. `--dry-run` lists what it would write (each file, what goes in, what the
 format can't hold), and overwriting a file is asked about first unless `--replace`. In the player
 they're in the palette and a drive's menu: an export shows what it would write and asks before
 writing it.
@@ -517,16 +520,16 @@ writing it.
 A format may write out a set or a recorded mix instead (`plugin info` says which): `locallibrary
 sets export SET --format FORMAT -o PATH [--drive LIBRARY]`, and `locallibrary mix export
 RECORDING --format FORMAT -o PATH` (one recording, its report kept in the store for the plugin to
-read), with `--option`, `--dry-run` and `--replace` as above. In the player, a set's formats are
-in the palette while the set is open (Browse › Sets). One format can write out more than one of
-them, with the same options: interop's `traktor`, `serato` and `engine` take a drive's library, a
-set or a mix (see [Other DJ software](other-software.md#sets-and-mixes)).
+read, but for a `--dry-run`'s: no report is saved and no store made), with `--option`, `--dry-run`
+and `--replace` as above. In the player, a set's formats are in the palette while the set is open
+(Browse › Sets). One format can write out more than one of them, with the same options: interop's
+`traktor`, `serato` and `engine` take a drive's library, a set or a mix (see [Other DJ software](other-software.md#sets-and-mixes)).
 
 ## Import formats
 
 An importer reads another program's file (a collection, a play log) for what it says about tracks:
-their keys and BPMs, cues, My Tags, and the plays it logged. `locallibrary import FILE [LIBRARY]
---format FORMAT` (the format a plugin reads files ending in the file's extension with, unless
+their keys and BPMs, cues, My Tags, and the plays it logged. `locallibrary library import FILE
+[LIBRARY] --format FORMAT` (the format a plugin reads files ending in the file's extension with, unless
 `--format` says; `--option KEY=VALUE` for its options) finds those tracks on the drive the way
 `playlist import` finds a tracklist's, by file, ISRC, then artist and title, and says how many it
 couldn't (not on the drive, or could be several). It only adds to what they have: a key and a BPM

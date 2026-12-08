@@ -74,7 +74,7 @@ fn prop_only_built_in_plugins_delete_without_a_backup(tc: TestCase) {
 #[test]
 fn only_built_in_plugins_add_cli_commands() {
     let m = Manifest::parse(&format!(
-        "{HEAD}[[contributes.commands]]\nname = \"import\"\ntitle = \"Import\"\nmode = \"headless\"\ncli = \"import\"\n"
+        "{HEAD}[[contributes.commands]]\nname = \"import\"\ntitle = \"Import\"\nmode = \"headless\"\ncli = \"clean\"\n"
     ))
     .unwrap();
     m.validate(true).unwrap();
@@ -118,12 +118,22 @@ fn a_cli_place_is_one_or_two_names() {
             Err(e) => e.to_string(),
         }
     };
-    for fine in ["import", "playlist import", "tags-2 set_all"] {
+    for fine in ["clean", "playlist import", "tags-2 set_all"] {
         assert_eq!(place(fine), "", "{fine}");
     }
     for wrong in ["playlist import now", "playlist  import", " import", "import ", "Playlist import", "a/b", ""] {
         let e = place(wrong);
         assert!(e.starts_with(&format!("contributes.operations[0].cli: {wrong:?} isn't one or two names (")), "{e}");
+    }
+    // Writing out and reading in are a noun's, never a verb of their own.
+    for verb in ["import", "export", "export playlist", "import tracks"] {
+        let e = place(verb);
+        assert_eq!(
+            e,
+            format!(
+                "contributes.operations[0].cli: {verb:?} starts with a verb: give it a noun first, like \"playlist import\""
+            )
+        );
     }
 }
 

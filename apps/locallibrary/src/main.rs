@@ -46,6 +46,7 @@ mod tags_cmd;
 mod tui;
 mod upgrade_cmd;
 mod watch_cmd;
+mod whole_cmd;
 
 use indexmap::IndexMap;
 #[cfg(feature = "tui")]
@@ -87,6 +88,10 @@ rekordbox drive]";
 /// [`jobs_cmd::drive_or_default`]).
 pub const ONE_DRIVE_HELP: &str = "The drive: its mount path, name or id prefix [default: the only mounted \
 rekordbox drive, or the newest drive of the one library plugged in]";
+
+/// [`ONE_DRIVE_HELP`] for an argument that also takes a library's name (so completion offers them).
+pub const ONE_LIBRARY_HELP: &str = "A library's name, or a drive's mount path, name or id prefix [default: the \
+only mounted rekordbox drive, or the newest drive of the one library plugged in]";
 
 /// Where the global flags show in every command's help.
 const GLOBAL: &str = "Global options";
@@ -241,7 +246,7 @@ locallibrary pull /Volumes/NEW --library Home    # into an existing library")]
         /// Note for this snapshot
         #[arg(long, short)]
         message: Option<String>,
-        /// Name the snapshot, e.g. "before NYE": shown in `library log`, usable as its id, and kept by
+        /// Name the snapshot, e.g. "before NYE": shown in `export log`, usable as its id, and kept by
         /// `store prune`
         #[arg(long)]
         label: Option<String>,
@@ -299,7 +304,12 @@ locallibrary pull /Volumes/NEW --library Home    # into an existing library")]
     #[command(flatten)]
     DriveManagement(drive_cmd::TopCommand),
     /// The libraries in the store: list them, their snapshot history, write one to a drive, prune it
+    #[command(name = "export")]
     Library(library_cmd::LibraryArgs),
+    /// Your whole library written out (M3U8, CSV, other DJ software's formats) and another
+    /// program's file read in
+    #[command(name = "library")]
+    Whole(whole_cmd::WholeArgs),
     /// What players recorded: sessions (history lists), play counts, writing a session out,
     /// importing one from Beat Link Trigger
     Plays(plays_cmd::PlaysArgs),
@@ -432,12 +442,6 @@ locallibrary pack Home /Volumes/TONIGHT --playlist Friday --transcode --players 
     },
     /// Save drives into the store as they're plugged in (history lists rekordbox would delete), and keep their group in sync
     Watch(watch_cmd::WatchArgs),
-    /// Write a playlist, folder, history list or the whole library as M3U8, CSV or text, or in a plugin's format (other DJ software's)
-    Export(export_cmd::ExportArgs),
-    /// Read another program's file with a plugin: keys, BPMs, cues and My Tags added to a drive's tracks, plays kept as sessions
-    Import(plugin_cmd::ImportArgs),
-    /// Export a drive's library as rekordbox XML (import it into rekordbox to recover a library)
-    Xml(export_cmd::XmlArgs),
     /// Shell completion: the script to load in bash, zsh, fish, elvish or PowerShell
     Completions(completion::CompletionsArgs),
     /// Man pages for every command
@@ -487,6 +491,7 @@ impl Command {
                 | Command::Track(_)
                 | Command::DriveManagement(_)
                 | Command::Library(_)
+                | Command::Whole(_)
                 | Command::Tags(_)
                 | Command::Cues(_)
                 | Command::Art(_)
@@ -675,7 +680,7 @@ enum StoreCommand {
         #[arg(value_name = "on|off", value_parser = store_cmd::parse_switch)]
         on: Option<bool>,
     },
-    /// Label a snapshot ("before NYE"): shown in `library log`, usable as its id, kept by `store prune`
+    /// Label a snapshot ("before NYE"): shown in `export log`, usable as its id, kept by `store prune`
     Label {
         /// Snapshot id (prefix) or another label
         snapshot: String,
@@ -949,10 +954,11 @@ providers`' auto-pick or more is chosen for you; the others are asked about (or 
         filter_help!()
     ))]
     Fetch(plugin_cmd::FetchArgs),
-    /// Save a track's artwork from a drive to a file
-    Get {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+    /// Write a track's artwork from a drive to a file
+    #[command(allow_missing_positional = true)]
+    Export {
+        #[arg(help = ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// The track's id
         track: u32,
         /// The file to write
@@ -1474,6 +1480,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
             }
         },
         Command::Library(a) => return library_cmd::run(a, &cli.store, out, &ctx),
+        Command::Whole(a) => return whole_cmd::run(a, &cli.store, out, &ctx),
         Command::Store { command } => {
             // Reads about the store, and changes to what it holds already, never make one.
             let existing = || diff_cmd::store_to_read(&cli.store);
@@ -1586,14 +1593,11 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
         Command::Undo { drive, list: false, force, dry_run } => {
             return restore_cmd::undo(api::UndoRequest { drive, backup: None, force }, dry_run, out, &ctx);
         }
-        Command::Xml(args) => return export_cmd::xml(args, &cli.store, out, &ctx),
         Command::Doctor(args) => return doctor_cmd::run(args, &cli.store, out, &ctx),
         Command::Plays(a) => return plays_cmd::run(a, &cli.store, out, &ctx),
         Command::Sets(a) => return sets_cmd::run(a, &cli.store, out, &ctx),
         Command::Login(args) => return account_cmd::run(args, &cli.store, out, &ctx),
         Command::Profile(args) => return profile_cmd::run(args, &cli.store, out, &ctx),
-        Command::Export(args) => return export_cmd::run(args, &cli.store, out, &ctx),
-        Command::Import(args) => return plugin_cmd::import(args, &cli.store, out, &ctx),
         Command::Diff(args) => return diff_cmd::run(args, &cli.store, out, &ctx),
         Command::Collection(args) => return collection_cmd::run(args, &cli.store, out, &ctx),
         Command::Check(args) => return check_cmd::run(args, &cli.store, out, &ctx),
@@ -2128,8 +2132,8 @@ fn art(args: ArtArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) 
                 output::ok(format!("put back {} file(s)", r.restored.len()));
             }));
         }
-        ArtCommand::Get { drive, track, output: path, replace } => {
-            let d = api::resolve_drive(&drive)?;
+        ArtCommand::Export { drive, track, output: path, replace } => {
+            let d = api::resolve_drive(&jobs_cmd::drive_or_default(drive, store_path, "export artwork from")?)?;
             let lib = d.library()?;
             let bytes =
                 locallibrary::artwork::read_from_drive(&d, &lib, track)?.context("that track has no artwork")?;

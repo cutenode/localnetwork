@@ -1,5 +1,6 @@
-//! The Traktor importer and source served over pipes, as `locallibrary import` and `collection
-//! export --from interop:traktor` run them, on collections in the shape Traktor writes them.
+//! The Traktor importer and source served over pipes, as `locallibrary library import` and
+//! `collection export --from interop:traktor` run them, on collections in the shape Traktor
+//! writes them.
 
 use hegel::generators as gs;
 use hegel::{Generator, TestCase};

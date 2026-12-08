@@ -138,7 +138,7 @@ fn setup_asks_for_the_library_name_and_not_the_drives() {
         ],
     );
     assert!(!err.contains("Name for /"), "{err}");
-    let libraries = env.json(&["library", "ls"]);
+    let libraries = env.json(&["export", "ls"]);
     assert_eq!(libraries[0]["name"], "My library", "{libraries}");
     let drives = env.json(&["drive", "ls", "--known"]);
     let names: Vec<_> = drives.as_array().unwrap().iter().map(|d| (&d["name"], &d["role"])).collect();

@@ -236,7 +236,7 @@ let manifest = Manifest::parse(r#"
     mode = "headless"
     where = ["playlist", "drive"]
     params = { type = "object", properties = { file = { type = "string" } } }
-    cli = "import"
+    cli = "playlist import"
 
     [[contributes.analyzers]]
     name = "tempo"
@@ -273,8 +273,8 @@ assert!(manifest.validate(false).is_err());
   rekordbox's collection on this computer rather than a track, a playlist or a drive (a backup of
   it, say), run without a drive when that's its only place. A palette has every one.
 - `cli` (built-in plugins only) is a command's or operation's own place on the command line:
-  one name (`import`) or two, the first a group of the host's commands (`playlist import`).
-  Otherwise it's `locallibrary <id> <name>`. A params property's `x-cli` says how the command
+  one name (`clean`) or two, the first a group of the host's commands (`playlist import`). A
+  place starting with `export` or `import` is refused: give it a noun first. Otherwise it's `locallibrary <id> <name>`. A params property's `x-cli` says how the command
   line gives it (`CliHints`): `flag` (`--from` rather than `--playlist`) and `positional = true`
   (a string given without a flag, after the drive: `playlist import DRIVE FILE`; one param at
   most).

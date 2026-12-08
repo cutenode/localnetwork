@@ -232,7 +232,7 @@ own collection. Two ways to keep edits:
 ```bash
 locallibrary edits list           # every edit made to the library (.locallibrary/edits.json on its drives)
 locallibrary edits replay Home   # make them again after an export; edits that no longer apply are skipped
-locallibrary xml --only "Sets/2026" -o sets.xml   # or take playlists back into rekordbox
+locallibrary playlist export Home "Sets/2026" --format rekordbox -o sets.xml   # or take playlists back into rekordbox
 ```
 
 `locallibrary refresh` makes the edits again along with the rest an export replaces, see [After

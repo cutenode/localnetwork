@@ -35,7 +35,7 @@ locallibrary --yes setup --library Home --primary /Volumes/REKORDBOX --role SD=s
 Until there's a store, commands other than `setup`, the player and `rpc` start with a one-line tip
 about `setup` on stderr (not with `--json` or `-q`). Commands that only read never make a store:
 they answer as if it were empty, and the ones about the store itself (`store info`, `store verify`,
-`library log`, `drive log`, `sets show`) say there's none.
+`export log`, `drive log`, `sets show`) say there's none.
 
 ## Commands
 
@@ -59,7 +59,7 @@ drive of no library; those that read what each drive keeps for itself (`drive in
 backups`, `drive space`, `settings show`, `plays lists`) read every mounted rekordbox drive. Each
 comes under its name, and one on its own reads as if it were named. `tracks --format tsv` or `csv`
 puts them in one listing with a `drive` column. One that can't be read is left out with a line on
-stderr, and the exit status is 5. `xml`, `drive verify`, `drive recordings`, `mix`, `sets export`
+stderr, and the exit status is 5. `library export`, `library import`, `playlist export`, `plays export`, `drive verify`, `drive recordings`, `mix`, `mix export`, `sets export`
 and `doctor --fix-orphans` given no drive take the only mounted rekordbox drive, or, when the
 mounted drives that belong to a library all belong to one, its lead clone (`refresh` first looks for
 the drive rekordbox exported over recorded edits on). When that can't be told, the error lists the
@@ -124,11 +124,11 @@ its drives.
 | | |
 | --- | --- |
 | `locallibrary tracks [<library>] [-s WORDS] [-p PLAYLIST] [-f FILTER] [--sort KEYS] [--columns C,...] [--format table\|tsv\|csv]` | List, search, filter and sort tracks (`-s`: words to find, as free text in the filter), see [Filters](editing.md#filters) and [Output](#output) |
-| `locallibrary library [<library>]` | With no library, the libraries in the store (`library ls`); with one, its snapshots (`library log`) |
-| `locallibrary library ls\|rename` | The libraries in the store, their latest snapshot and drives; rename one |
-| `locallibrary library log [LIB] [-n N]` | Snapshot history, with labels and the snapshots saved beside the latest |
-| `locallibrary library push <drive> [--snapshot ID]` | Write the latest (or any) snapshot onto a drive |
-| `locallibrary library prune [--keep-last N] ...` | Remove old snapshots (as `store prune`), see [Pruning old snapshots](store.md#pruning-old-snapshots) |
+| `locallibrary export [<library>]` | With no library, the libraries in the store (`export ls`); with one, its snapshots (`export log`) |
+| `locallibrary export ls\|rename` | The libraries in the store, their latest snapshot and drives; rename one |
+| `locallibrary export log [LIB] [-n N]` | Snapshot history, with labels and the snapshots saved beside the latest |
+| `locallibrary export push <drive> [--snapshot ID]` | Write the latest (or any) snapshot onto a drive |
+| `locallibrary export prune [--keep-last N] ...` | Remove old snapshots (as `store prune`), see [Pruning old snapshots](store.md#pruning-old-snapshots) |
 | `locallibrary store [info\|gc\|verify\|label\|unlabel\|prune]` | Store size, garbage collection, integrity check, snapshot labels, removing old snapshots |
 | `locallibrary store index-limit [MIB\|default]` | The largest fingerprint index `mix` keeps for a drive (512 MiB unless set), see [Mixes](sets.md#mixes) |
 | `locallibrary store copy-on-write [on\|off]` | Whether `pull` makes copy-on-write copies of rekordbox's collection (off unless set), see [Off-site copies](store.md#off-site-copies) |
@@ -142,12 +142,12 @@ its drives.
 | `locallibrary cues set collection --track ID ...` / `collection staged\|apply\|drop ID\|undo\|repair [--dry-run]` | Edit the collection's cues, written once rekordbox and its agent have quit over a backup; list what waits, write it, drop one, take the latest back, rewrite its cue lists from the rows, see [Editing its cues](other-software.md#editing-its-cues) |
 | `locallibrary collection export <drive or folder> [--playlist P]...` | Write the collection to a drive or folder as rekordbox's Export does, Cloud Library Sync tracks included, see [Exporting it without rekordbox](other-software.md#exporting-it-without-rekordbox) |
 | `locallibrary collection export <drive or folder> --from PLUGIN:SOURCE --grant FOLDER...` | Build it from a plugin's library source instead, copying only audio files in the folders granted, see [Library sources](plugins.md#library-sources) |
-| `locallibrary export <library> [PLAYLIST] -o FILE` | A playlist, folder, history list or the whole library as M3U8, CSV or text |
-| `locallibrary export <library> [PLAYLIST] --format traktor\|serato\|engine\|rekordbox -o PATH [--option KEY=VALUE]... [--dry-run]` | The library for other DJ software (the interop plugin's), written on this computer: a folder, or for `rekordbox` an XML file, see [Other DJ software](other-software.md#other-dj-software) |
-| `locallibrary export <library> [PLAYLIST] --format FORMAT -o PATH [--option KEY=VALUE]... [--dry-run] [--replace]` | A format a plugin adds; overwriting a file is asked about first unless `--replace`, see [Plugins](plugins.md) |
-| `locallibrary import FILE [<library>] [--format FORMAT] [--option KEY=VALUE]... [--dry-run]` | Read another program's file with a plugin's importer: keys, BPMs, cues and My Tags added to the tracks it finds where they have none, plays kept as histories, see [Plugins](plugins.md#import-formats) |
+| `locallibrary library export [<library>] -o FILE` / `playlist export [<library>] PLAYLIST -o FILE` | The whole library, or a playlist or folder of it, as M3U8, CSV or text (`--split`: a file per playlist) |
+| `locallibrary library export [<library>] --format traktor\|serato\|engine\|rekordbox -o PATH [--option KEY=VALUE]... [--dry-run]` | The library for other DJ software (the interop plugin's), written on this computer: a folder, or for `rekordbox` an XML file to import into rekordbox (`playlist export <library> PLAYLIST... --format rekordbox`: just those playlists or folders and their tracks), see [Other DJ software](other-software.md#other-dj-software) |
+| `locallibrary library export [<library>] --format FORMAT -o PATH [--option KEY=VALUE]... [--dry-run] [--replace]` | A format a plugin adds; overwriting a file is asked about first unless `--replace`, see [Plugins](plugins.md) |
+| `locallibrary library import FILE [<library>] [--format FORMAT] [--option KEY=VALUE]... [--dry-run]` | Read another program's file with a plugin's importer: keys, BPMs, cues and My Tags added to the tracks it finds where they have none, plays kept as histories, see [Plugins](plugins.md#import-formats) |
+| `locallibrary help export` | Every `export` and `import` there is, each under its noun |
 | `locallibrary analyze [<library>] [--plugin ID] [--analyzer NAME] [--track ID]... [--apply key,bpm\|grid,phrases,waveform [--overwrite] [--min-confidence N] [--dry-run]]` | Run plugins' analyzers on a library's tracks, once each; `track` shows what they worked out as `PLUGIN.FIELD` (`sound.bpm`); `--apply` then writes the analyzer's keys and BPMs to the tracks, or its beat grids, phrases and waveforms into their analysis files, as an edit, see [Plugins](plugins.md) |
-| `locallibrary xml [<library>] -o rekordbox.xml [--only PLAYLIST]` | Export as rekordbox XML, the same as `export --format rekordbox` (`--only`: just those playlists or folders and their tracks) |
 
 **Editing**
 
@@ -173,7 +173,8 @@ its drives.
 | --- | --- |
 | `locallibrary plays [<drive>]` | The histories players recorded on a drive, with their ids and dates (`plays lists`), see [History and play counts](sets.md#history-and-play-counts) |
 | `locallibrary plays lists [<drive> [LIST]] [--all] [--delete]` | Histories players recorded (`--all`: every one the store kept); one history's tracks; `--delete` once archived |
-| `locallibrary plays export <drive> <LIST> -o FILE` | Write a history as text, CSV or M3U8 |
+| `locallibrary plays export [<drive>] <LIST> -o FILE` | Write a history as text, CSV or M3U8 |
+| `locallibrary plays export [<drive>] <LIST> --format FORMAT -o PATH [--option KEY=VALUE]... [--dry-run]` | A history in a format a plugin adds for a library, see [Plugins](plugins.md#export-formats). `traktor`, `serato` and `engine` need `--option include_history=true` (it goes as a playlist); `rekordbox` takes none |
 | `locallibrary plays import FILE.csv [--drive D] [--name N]` | Keep a log from Beat Link Trigger's Playlist Writer as a history, with the time each track played |
 | `locallibrary plays stats <library\|drive\|snapshot:ID> [--since SNAPSHOT\|DATE]` | Most played, never played, and what was played since a snapshot or a date |
 | `locallibrary sets [list] [--venue V] [--kind K] [--since D] [--until D]` | Your sets, newest first, see [Sets](sets.md#sets) |
@@ -262,13 +263,13 @@ that writes prints the same envelope whatever it does:
 `plan` is what it planned (the same object the sidecar's `*.plan` returns, with `clones` when it's
 copied onto other drives of the library: each `{name, root}`, and `left_alone` saying why one isn't;
 `{"summary": [...]}` for a change made in one step, such as `drive role`; `null` for one that
-doesn't ask, such as `pull` or a new file `export` writes), and `report` what applying it did
+doesn't ask, such as `pull` or a new file `library export` writes), and `report` what applying it did
 (`null` when it wasn't applied; a list, one entry per drive, for `sync` with several drives and
 `smart apply`). `outcome` is `applied`, `nothing_to_do`, `dry_run`, `declined`, `not_confirmed`,
 `problems` or `partial`. A check (`doctor`, `check`, `drive verify` without `--repair`, `drive
 fsck`, `store verify`) prints its report with `outcome` added; `drive verify --repair` prints the
 check as the plan and the repair as the report. Reads print what they read: an object (`status` is
-always `{mounted, offline, duplicates, libraries}`, `library log` is `{libraries: {<name>:
+always `{mounted, offline, duplicates, libraries}`, `export log` is `{libraries: {<name>:
 [snapshots]}}`) or a list. A read given no drive while several libraries or drives are mounted
 prints a list, one `{"drive", "root", "result", "error"}` for each (a library under its name, with
 its lead clone's `root`; `doctor`'s reports without `outcome`); `error` is `{"kind", "message"}` for
@@ -279,7 +280,7 @@ as which drive, with exit status 2; `invalid` for one asking for something that 
 and `actions` (see [Building a GUI](sidecar.md)); without `--json`, the actions are printed as
 `hint:` lines with the command to type.
 
-`sync` and `library push` accept `--dry-run`, `--verify` (compare audio by content hash rather than
+`sync` and `export push` accept `--dry-run`, `--verify` (compare audio by content hash rather than
 size + modification time), `--keep-extra` (don't delete audio and other files the source lacks;
 database files it lacks still go, and the drive still compares as holding the source's library),
 `--delete-first` (free space before copying when the target is nearly full; the drive holds no
@@ -299,8 +300,8 @@ locallibrary status                            # the library and its drives at a
 **A drive went missing / got corrupted**
 
 ```bash
-locallibrary library log                       # pick a snapshot
-locallibrary library push /Volumes/NEW -l Home --snapshot 3f9a2c
+locallibrary export log                       # pick a snapshot
+locallibrary export push /Volumes/NEW -l Home --snapshot 3f9a2c
 ```
 
 **Rekordbox exported to the wrong drive, and both changed**

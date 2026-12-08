@@ -88,7 +88,7 @@ flowchart TD
     export --> write["Copy what differs, build both databases,<br/>swap them in"]
     write --> target["A drive, or a folder laid out like one"]
     target -->|"pull"| store[("Store")]
-    store -->|"library push"| drive["Any drive"]
+    store -->|"export push"| drive["Any drive"]
     cue["A cue edit, planned on master.db's cues<br/>and those waiting"] --> staged[("Store: staged.json")]
     staged -.->|"shown as if written"| player
     staged -->|"rekordbox or its agent running:<br/>waits, the player tries every 5 s"| staged
@@ -211,13 +211,14 @@ The commands that write files for other software.
 
 ```mermaid
 flowchart LR
-    export["export"] --> own["M3U8, CSV, text"]
+    export["library export,<br/>playlist export"] --> own["M3U8, CSV, text"]
     export --> format["A plugin's format"]
-    xml["xml"] --> rekordbox["interop plugin:<br/>rekordbox XML"]
+    export -->|"--format rekordbox"| rekordbox["interop plugin:<br/>rekordbox XML"]
     mix["mix export --format"] --> format
     sets["sets export"] --> format
     format --> traktor["interop plugin: Traktor, Serato, Engine DJ,<br/>and rekordbox for a drive's library"]
     plays["plays export"] --> own
+    plays --> format
     sets --> setformats["Text, Mixcloud, CUE, YouTube, 1001Tracklists,<br/>Podcasting 2.0, CSV, M3U8"]
 ```
 

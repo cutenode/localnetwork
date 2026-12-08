@@ -67,7 +67,8 @@ pub(super) fn list(all: &[Listed]) {
     }
 }
 
-/// How a plugin's command or operation is run: `locallibrary import`, `locallibrary echo titles`.
+/// How a plugin's command or operation is run: `locallibrary playlist import`, `locallibrary echo
+/// titles`.
 pub(super) fn invocation(id: &str, name: &str, cli: Option<&str>) -> String {
     format!("locallibrary {}", cli.map_or_else(|| format!("{id} {name}"), String::from))
 }
@@ -146,7 +147,7 @@ pub(super) fn info(d: &Described) {
     section("Checks (locallibrary plugin checks):", checks.collect());
     // Each kind of what they write out, and how it's run.
     let of = [
-        (ExportFrom::Drive, "Export formats (locallibrary export LIBRARY --format FORMAT -o ...):"),
+        (ExportFrom::Drive, "Export formats (locallibrary library export LIBRARY --format FORMAT -o ...):"),
         (ExportFrom::Set, "Set export formats (locallibrary sets export SET --format FORMAT -o ...):"),
         (ExportFrom::Mix, "Mix export formats (locallibrary mix export RECORDING --format FORMAT -o ...):"),
     ];
@@ -162,7 +163,7 @@ pub(super) fn info(d: &Described) {
         let provides: Vec<&str> = i.provides.iter().map(|k| k.name()).collect();
         (i.format.clone(), format!("{}, {reads}: {}", i.title, provides.join(", ")))
     });
-    section("Import formats (locallibrary import FILE LIBRARY --format FORMAT):", importers.collect());
+    section("Import formats (locallibrary library import FILE LIBRARY --format FORMAT):", importers.collect());
     let providers = c.providers.iter().map(|p| {
         let verb = match p.kind {
             loclib_plugin::ProviderKind::Artwork => "art fetch",

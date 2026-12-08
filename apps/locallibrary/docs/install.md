@@ -68,7 +68,7 @@ hardware**. CI runs the tests on both, and clippy for Windows, on every pull req
 locallibrary. Most commands only read and write files, and are
 written to work the same on all three. The commands that drive the operating system's own disk tools
 have only been tried on a real drive on macOS: `drive format` (with `--check-capacity` too, and `provision --format`),
-`drive fsck`, `eject` (and `--eject` on `sync`, `library push` and `provision`, and `prep`) and
+`drive fsck`, `eject` (and `--eject` on `sync`, `export push` and `provision`, and `prep`) and
 `drive rename --label`. On Linux and Windows the weekly disk-image tests format and eject a disk
 image (`.github/workflows/locallibrary-scheduled.yml`), and nothing runs `drive fsck` or
 `drive rename --label` there, so their plans carry a warning (the sidecar and the terminal

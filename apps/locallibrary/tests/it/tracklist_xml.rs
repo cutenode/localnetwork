@@ -49,7 +49,7 @@ fn a_rekordbox_xml_collection_adds_cues_to_the_drives_tracks() {
     );
     let xml_file = env.outside("rekordbox.xml");
     std::fs::write(&xml_file, collection).unwrap();
-    let import = ["import", path(&xml_file), d];
+    let import = ["library", "import", path(&xml_file), d];
     let planned = env.json(&[&import[..], &["--dry-run"]].concat());
     let plan = &planned["plan"];
     assert_eq!((plan["tracks"]["entries"].as_u64(), plan["tracks"]["found"].as_u64()), (Some(2), Some(1)), "{plan}");

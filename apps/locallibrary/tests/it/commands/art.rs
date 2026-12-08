@@ -34,7 +34,7 @@ fn art_commands_say_what_they_found() {
     let again = env.ok(&["--yes", "art", "set", "A", path(&image), "--track", "2"]);
     assert!(again.contains("✓ 1 change(s) written\n"), "{again}");
     let out = env.outside("saved.jpg");
-    assert!(env.ok(&["art", "get", "A", "2", "-o", path(&out)]).contains("✓ wrote "));
+    assert!(env.ok(&["art", "export", "A", "2", "-o", path(&out)]).contains("✓ wrote "));
     assert!(std::fs::read(&out).unwrap().starts_with(b"\xff\xd8\xff"), "a JPEG");
     assert_eq!(env.ok(&["art", "unembed", "--list"]).trim(), "nothing to take back");
 

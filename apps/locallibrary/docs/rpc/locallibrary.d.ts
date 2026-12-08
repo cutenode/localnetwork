@@ -11240,7 +11240,7 @@ export interface Methods {
   /** apply method; paired with `art.unembed.plan`; can delete or overwrite something */
   "art.unembed.apply": { params: ApplyPlan | (UnembedRequest & WriteOptions); result: UnembedReport };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  export: { params: ExportPlaylist & WriteOptions; result: ExportReport };
+  "library.export": { params: ExportPlaylist & WriteOptions; result: ExportReport };
   /** read method */
   diff: { params: DiffRequest; result: PlaylistDiff };
   /** read method; long running: sends `progress`, can be cancelled */

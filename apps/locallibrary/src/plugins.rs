@@ -118,7 +118,7 @@ fn loaded() -> Result<&'static Loaded> {
 }
 
 /// The plugins, if they've been checked and weren't refused: none while they're being checked,
-/// which reads the command line (whose `export --format` takes their formats).
+/// which reads the command line (whose `library export --format` takes their formats).
 pub fn checked() -> Option<&'static Plugins> {
     LOADED.get()?.as_ref().ok().map(|l| &l.plugins)
 }
@@ -347,8 +347,8 @@ pub(crate) fn exe() -> std::io::Result<PathBuf> {
     })
 }
 
-/// A name a plugin adds where it must be its alone (the command line, `export --format`, `import
-/// --format`): whose it is ("the echo plugin's command") and what it is ("the echo plugin's
+/// A name a plugin adds where it must be its alone (the command line, `library export --format`,
+/// `library import --format`): whose it is ("the echo plugin's command") and what it is ("the echo plugin's
 /// command \"say\"").
 type Claim = (String, String);
 
@@ -356,6 +356,7 @@ type Claim = (String, String);
 /// be told from locallibrary's own, or from another plugin's. That's an id or a place on the
 /// command line (`cli`) named like a command there (one of locallibrary's, or another plugin's id
 /// or command), a place in something that isn't one of locallibrary's groups of commands, an id
+/// that's `export` or `import` (a verb at the top level, see [`crate::help::IO_VERBS`]), an id
 /// that's a namespace of the sidecar's methods (its plans would be named like theirs,
 /// `sync.group`), a command and an operation of one name, a param named like a flag its command
 /// has anyway, and an export format (or an import format) named like another, or like one of
@@ -415,6 +416,12 @@ fn check(manifests: &[&Manifest], dev: bool) -> Vec<Option<String>> {
         }
         let (mut places, mut exports, mut imports) = (IndexMap::new(), IndexMap::new(), IndexMap::new());
         claim(&mut places, &top, id, format!("the {id} plugin"), format!("the {id} plugin's id"))?;
+        // Its commands are `locallibrary <id> <name>`: a verb there would be a top-level writer.
+        if crate::help::IO_VERBS.contains(&id.as_str()) {
+            return Err(format!(
+                "the {id} plugin's id is a verb, which would be a command of its own: what goes out or comes in is a noun's, like \"playlist {id}\""
+            ));
+        }
         let commands = m.contributes.commands.iter().filter_map(|c| c.cli.as_deref());
         for place in commands.chain(m.contributes.operations.iter().filter_map(|o| o.cli.as_deref())) {
             if let Some((group, _)) = place.split_once(' ')

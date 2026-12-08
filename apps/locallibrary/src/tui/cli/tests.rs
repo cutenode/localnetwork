@@ -19,8 +19,8 @@ fn stands_for(act: Act) -> Option<&'static str> {
         Act::Undo => "undo",
         Act::Eject => "eject",
         Act::SmartList | Act::SmartApply | Act::SmartNew => "smart",
-        Act::ExportList => "export",
-        Act::Snapshots => "library",
+        Act::ExportList => "library",
+        Act::Snapshots => "export",
         Act::SignIn => "account",
         Act::Tag => "tags",
         Act::Search => "tracks",
@@ -40,7 +40,6 @@ fn stands_for(act: Act) -> Option<&'static str> {
 /// Commands the palette has when a plugin offers them: its analyzers, importers and settings.
 const BY_PLUGINS: &[(&str, &str)] = &[
     ("analyze", "each plugin's analyzers are in the palette: analyze the tracks: …"),
-    ("import", "each plugin's importers are in the palette: import …"),
     ("plugin", "each plugin's settings and access are in the palette"),
 ];
 
@@ -62,7 +61,6 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("convert", "LOC-167: screens of their own in the player"),
     ("collection", "LOC-167: screens of their own in the player"),
     ("players", "LOC-167: screens of their own in the player"),
-    ("xml", "LOC-167: screens of their own in the player"),
 ];
 
 /// Every top-level command the command line lists (its hidden ones are old spellings of others)

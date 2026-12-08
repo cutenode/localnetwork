@@ -603,7 +603,7 @@ fn is_param_name(s: &str) -> bool {
         && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
-/// A place on the command line: one or two names (`import`, `playlist import`).
+/// A place on the command line: one or two names (`clean`, `playlist import`).
 fn is_cli_path(s: &str) -> bool {
     let words: Vec<&str> = s.split(' ').collect();
     words.len() <= 2 && words.iter().all(|w| is_name(w))
@@ -730,6 +730,13 @@ impl Manifest {
                 return Err(invalid(
                     at,
                     format!("{cli:?} isn't one or two names ({NAME_RULE}), like \"playlist import\""),
+                ));
+            }
+            // What goes out or comes in is a noun's (`playlist import`), as every command's is.
+            if cli.split(' ').next().is_some_and(|w| ["export", "import"].contains(&w)) {
+                return Err(invalid(
+                    at,
+                    format!("{cli:?} starts with a verb: give it a noun first, like \"playlist import\""),
                 ));
             }
             if !places.insert(cli) {
