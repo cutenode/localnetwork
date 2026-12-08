@@ -236,12 +236,12 @@ same, for the marked playlists or the whole drive (see [the player](player.md)).
 ```bash
 locallibrary sets export Friday --format traktor --drive Home -o ~/Desktop/friday-for-traktor
 locallibrary sets export Friday --format serato --drive Home -o ~/Music/friday --option write_tags=true
-locallibrary mix "Live at the Warehouse.wav" --drive Home --format engine --export ~/Desktop/warehouse
+locallibrary mix export "Live at the Warehouse.wav" --drive Home --format engine -o ~/Desktop/warehouse
 ```
 
 A set you played (see [Sets](sets.md)), or the tracklist `mix` found in a recording, goes across
 as one playlist of its tracks in the order played, in the same formats but rekordbox's: `sets
-export --format` and `mix --format` take `traktor`, `serato` and `engine` (for rekordbox, `sets
+export --format` and `mix export --format` take `traktor`, `serato` and `engine` (for rekordbox, `sets
 playlist` puts a set on the drive itself). The files point at the audio
 on a drive, so a set's export needs one (`--drive`; a mix's is the drive `mix` matched it against),
 and it's written as that drive's export is, with the same options: the playlist, named for the

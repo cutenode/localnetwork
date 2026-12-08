@@ -140,7 +140,7 @@ fn prop_the_printed_report_says_what_the_json_does(tc: TestCase) {
     }
 }
 
-/// `profile document` printed is the document `--json` gives (but for when it was made), and
+/// `profile export` printed is the document `--json` gives (but for when it was made), and
 /// written to a file with `-o`, the file holds it; a file that's there is kept unless replaced.
 #[hegel::test_helper]
 fn document_agrees(tc: &TestCase, fx: &Env, drive: &str) {
@@ -150,15 +150,15 @@ fn document_agrees(tc: &TestCase, fx: &Env, drive: &str) {
         v.as_object_mut().unwrap().remove("schema");
         v
     };
-    let printed: Value = serde_json::from_str(&fx.ok(&["profile", "document", drive, "--no-analysis"])).unwrap();
-    let doc = fx.json(&["profile", "document", drive, "--no-analysis"]);
+    let printed: Value = serde_json::from_str(&fx.ok(&["profile", "export", drive, "--no-analysis"])).unwrap();
+    let doc = fx.json(&["profile", "export", drive, "--no-analysis"]);
     assert_eq!(without_time(printed), without_time(doc.clone()));
     let file = fx.home("profile.json");
     if tc.draw(gs::booleans()) {
         std::fs::write(&file, "mine").unwrap();
     }
     let replace = tc.draw(gs::booleans());
-    let mut args = vec!["profile", "document", drive, "--no-analysis", "-o", path(&file)];
+    let mut args = vec!["profile", "export", drive, "--no-analysis", "-o", path(&file)];
     if replace {
         args.push("--replace");
     }

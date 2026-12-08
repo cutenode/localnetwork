@@ -185,9 +185,11 @@ its drives.
 | `locallibrary sets publish <SET>` | Publish a set on your Atmosphere account, see [Publishing](account.md#publishing) |
 | `locallibrary sets publish <SET> --upload [--max-mib N] [--dry-run]` | Upload the set's recording to your Atmosphere account (encoded as AAC by ffmpeg when it has to be), then publish the set pointing to it, see [Sets](sets.md#sets) |
 | `locallibrary sets publish <SET> --to PLUGIN:DESTINATION [--dry-run]` | Publish a set with its recording at a plugin's set destination: the plugin's dry run is shown and you're always asked; the link it answers becomes the set's, see [Plugins](plugins.md) |
-| `locallibrary mix <recording>... [--drive LIB] [--html PATH] [--export PATH] [--open]` | Which of a drive's tracks a recorded set plays, when, at what speed and in what key, as a tracklist and an interactive report, see [Mixes](sets.md#mixes) |
-| `locallibrary mix <recording> --format FORMAT --export PATH [--option KEY=VALUE]...` | A mix's tracklist in a format a plugin adds for mixes (its report kept in the store), see [Plugins](plugins.md#export-formats) |
+| `locallibrary mix <recording>... [--drive LIB] [--html PATH] [--open]` | Which of a drive's tracks a recorded set plays, when, at what speed and in what key, as a tracklist and an interactive report, see [Mixes](sets.md#mixes) |
+| `locallibrary mix export <recording>... -o PATH [--drive LIB] [--replace]` | The report as data, for Local Network, see [Mixes](sets.md#mixes) |
+| `locallibrary mix export <recording> --format FORMAT -o PATH [--option KEY=VALUE]... [--dry-run]` | A mix's tracklist in a format a plugin adds for mixes (its report kept in the store). `--dry-run` lists what would be written to `-o` and writes none of it: no report is saved and no store made, though a store there already keeps the fingerprints identifying makes. See [Plugins](plugins.md#export-formats) |
 | `locallibrary profile [<library>...]` | What your sets, collection and settings say about how you play, and what a public profile would show, see [DJ profile](sets.md#dj-profile) |
+| `locallibrary profile export [<library>...] [-o FILE] [--replace]` | What a public profile would show, as JSON: printed, or written to a file |
 | `locallibrary players [show\|set\|clear\|models]` | The player models `check` uses when none are given, and what each model reads, see [Before a set](sets.md#before-a-set) |
 
 **Other**

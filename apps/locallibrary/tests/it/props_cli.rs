@@ -164,7 +164,7 @@ const READS: &[&[&str]] = &[
     &["profile"],
     &["profile", "show"],
     &["profile", "prefs"],
-    &["profile", "document", "@d"],
+    &["profile", "export", "@d"],
     &["account"],
     &["account", "status"],
     &["collection", "info"],
@@ -750,7 +750,7 @@ const EXPORTS: &[&[&str]] = &[
     &["xml", "@d", "-o", "@o"],
     &["export", "@d", "@p", "--output", "@o"],
     &["plays", "export", "@d", "HISTORY 001", "-o", "@o"],
-    &["profile", "document", "@d", "-o", "@o"],
+    &["profile", "export", "@d", "-o", "@o"],
 ];
 
 /// Any of them, with any flags, does as said above.

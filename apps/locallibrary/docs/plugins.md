@@ -515,8 +515,8 @@ they're in the palette and a drive's menu: an export shows what it would write a
 writing it.
 
 A format may write out a set or a recorded mix instead (`plugin info` says which): `locallibrary
-sets export SET --format FORMAT -o PATH [--drive LIBRARY]`, and `locallibrary mix RECORDING
---format FORMAT --export PATH` (one recording, its report kept in the store for the plugin to
+sets export SET --format FORMAT -o PATH [--drive LIBRARY]`, and `locallibrary mix export
+RECORDING --format FORMAT -o PATH` (one recording, its report kept in the store for the plugin to
 read), with `--option`, `--dry-run` and `--replace` as above. In the player, a set's formats are
 in the palette while the set is open (Browse › Sets). One format can write out more than one of
 them, with the same options: interop's `traktor`, `serato` and `engine` take a drive's library, a

@@ -155,7 +155,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   into rekordbox.
 - **Mixes.** `mix` finds which of a drive's tracks a recorded set plays, when, at what speed and
   in what key (marking the matches it's unsure of), and writes an interactive report. The report
-  and `--export` (the same as data, for showing elsewhere) hold only what they show: no file
+  and `mix export` (the same as data, for showing elsewhere) hold only what they show: no file
   paths, drive name or size, and tracks your profile hides read "ID - ID". `--cover FILE` (`cover`
   in the sidecar's `mix.identify` and `mix.export`) gives the recording a cover for both. The
   player's Mixes view lists the drive's recordings next to folders of sets opened from the
@@ -303,7 +303,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   edit, confirmed and undone as any is, and keeps the plays the file logged as sessions (the
   player's drive menu has it, the sidecar `plugins.import.plan/apply`). An exporter may write out
   a set or a mix instead of a drive's library, or any of them with one format (its `source` a
-  list): `sets export --format` and `mix --format FORMAT --export PATH` take those formats, the
+  list): `sets export --format` and `mix export --format FORMAT -o PATH` take those formats, the
   player offers a set's while the set is open, and the sidecar's `plugins.export.plan` takes `set`
   and `mix`.
   A view is a list, a table (its columns tracks, durations, keys or numbers with a unit, or plain),
@@ -327,7 +327,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
     tags of copies of the audio), Engine DJ (a new Engine Library) and rekordbox (XML), with
     `export --format`; and a set or a recorded mix as one playlist of the tracks played, in order,
     from a drive, for all but rekordbox (`sets export SET --format traktor --drive DRIVE -o DIR`,
-    `mix RECORDING --drive DRIVE --format serato --export DIR`); and Traktor's `collection.nml`
+    `mix export RECORDING --drive DRIVE --format serato -o DIR`); and Traktor's `collection.nml`
     read back, `import` adding the keys, BPMs and cues it has for a drive's tracks, and
     `collection export --from interop:traktor` building a drive from it (tracks, cues, beat grids
     and playlists). With `--option include_history=true`, the Traktor, Serato and Engine DJ
@@ -612,7 +612,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   --json` prints one document for every drive, and errors are `{"error": {"kind", "reason",
   "fields", "actions", "message"}, "outcome"}` with the sidecar's kinds and detail. A `provision`
   that stops part way exits with status 5.
-- `library log --json` nests the libraries under `libraries`, and `profile document --json`
+- `library log --json` nests the libraries under `libraries`, and `profile export --json`
   carries `schema`. Incomplete or mistyped command lines (`library WORD` included) exit with
   status 2 and kind `usage`, and under `--json` a command line that
   doesn't parse prints a JSON error too.
@@ -621,7 +621,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   set/unset`, `library rename` and `store label/unlabel` show a one-line plan (`--yes` skips it;
   under `--json` without it nothing changes), and `drive reidentify` shows a plan and needs
   evidence that the drive is a copy (or `--force`). `export`, `xml`, `art get -o`, `plays export`,
-  `plays lists -o`, `profile document -o`, `mix --html`/`--export` and `account client-metadata
+  `plays lists -o`, `profile export -o`, `mix --html`, `mix export` and `account client-metadata
   -o` refuse to replace a file without `--replace`, and the player asks first. `smart apply` and
   `settings apply` with no drives leave archive and retired drives out.
 - `undo` refuses to put a backup back over a drive that changed since its change (a rekordbox
@@ -707,7 +707,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   a second SIGINT or SIGTERM waits for a database swap under way,
   `drive.fsck` is described as destructive, and a request line over 16 MiB is answered with a
   parse error while serving goes on.
-- `mix --export` writes format version 2: no `library` (drive name and size), a cover only when
+- `mix export` writes format version 2: no `library` (drive name and size), a cover only when
   it's embedded in the recording, and tracks the profile hides as "ID - ID"; the HTML report
   leaves out the same, and a page written with `mix --html` names the recording by its file name
   alone. Kept reports, pages and exports are named `<title>_<hash>`, and kept reports find their
@@ -757,7 +757,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   written the same way.
 - `mix` doesn't report riding the pitch fader as a loop or skip.
 - `mix` gives the slowest and fastest speeds of a track the pitch fader was ridden through, in the
-  HTML report, the tracklist, the player's Mixes view and `--export` (`speedRange`, which the
+  HTML report, the tracklist, the player's Mixes view and `mix export` (`speedRange`, which the
   website's mix report shows too).
 - `status` and the player's replay offer don't take a player's writes for a rekordbox export
   on drives with both databases, and replaying field edits already in place changes nothing.

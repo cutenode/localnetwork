@@ -15,7 +15,7 @@ How a tracklist gets from locallibrary onto a performer's page.
 
 ```mermaid
 flowchart TD
-  Export["locallibrary mix ... --export"] --> Form["Performer form, at most 1 MB"]
+  Export["locallibrary mix export ..."] --> Form["Performer form, at most 1 MB"]
   Export --> Preview["/mixes/preview, in the browser only"]
   Export --> Profile["/dashboard/profile: blob in their own repo"]
   Form --> Blob["Blob in the requester's PDS,<br/>with the request"]

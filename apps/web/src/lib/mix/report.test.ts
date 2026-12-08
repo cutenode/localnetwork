@@ -53,7 +53,7 @@ describe('parseMixReport', () => {
 		expect('secret' in report.report).toBe(false);
 	});
 
-	// The fixture is what `locallibrary mix … --export` writes for a mix of rekordcrate's two demo
+	// The fixture is what `locallibrary mix export …` writes for a mix of rekordcrate's two demo
 	// tracks. Regenerate it with `pnpm fixtures:mix` (scripts/mix-fixture.ts) when the format changes.
 	it('reads version 2, which has no library', () => {
 		expect(parseMixReportText(JSON.stringify(exported))).toMatchObject({
@@ -101,7 +101,7 @@ describe('parseMixReport', () => {
 	});
 
 	it('tells other files from damaged reports', () => {
-		const notReport = 'This isn’t a mix report from locallibrary (`locallibrary mix … --export`).';
+		const notReport = 'This isn’t a mix report from locallibrary (`locallibrary mix export …`).';
 		expect(parseMixReport([])).toEqual({ ok: false, error: notReport });
 		expect(parseMixReport({ version: 1 })).toEqual({ ok: false, error: notReport });
 		expect(parseMixReport(null)).toEqual({

@@ -95,10 +95,11 @@ fn a_recording_is_identified_into_a_tracklist_a_report_and_data() {
     // The fingerprints are kept: indexing finds nothing new, and the data file is written as named.
     let out = env.ok(&["mix", "--drive", d]);
     assert!(out.contains("Demo: 2 of 2 tracks fingerprinted (0 new)"), "{out}");
-    let audio = env.outside("friday.flac");
-    std::fs::write(&audio, "the master").unwrap();
-    let export = ["mix", path(&recording), "--drive", d, "--export", path(&data), "--audio", path(&audio)];
-    let out = env.ok(&export);
+    // Writing the data is `mix export`'s, not a flag of `mix`.
+    let err = env.fails(2, &["mix", path(&recording), "--drive", d, "--export", path(&data)]);
+    assert!(err.contains("unexpected argument '--export'"), "{err}");
+    assert!(!data.exists());
+    let out = env.ok(&["mix", "export", path(&recording), "--drive", d, "-o", path(&data)]);
     assert!(out.contains(&format!("data: {}", data.display())) && !out.contains("fingerprinted"), "{out}");
     let doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&data).unwrap()).unwrap();
     assert_eq!(doc["plays"].as_array().unwrap().len(), 1, "{doc}");
@@ -222,7 +223,7 @@ fn a_given_cover_goes_into_the_report_and_the_data() {
     env.ok(&["mix", path(&recording), "--drive", d, "--html", path(&page), "--cover", path(&cover)]);
     let html = std::fs::read_to_string(&page).unwrap();
     assert!(html.contains(r#""cover":"data:image/jpeg;base64,"#), "the page holds the cover");
-    env.ok(&["mix", path(&recording), "--drive", d, "--export", path(&data), "--cover", path(&cover)]);
+    env.ok(&["mix", "export", path(&recording), "--drive", d, "-o", path(&data), "--cover", path(&cover)]);
     let doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&data).unwrap()).unwrap();
     assert!(doc["mix"]["cover"].as_str().is_some_and(|c| c.starts_with("data:image/jpeg;base64,")), "{doc}");
 
@@ -232,6 +233,77 @@ fn a_given_cover_goes_into_the_report_and_the_data() {
     assert!(err.contains("notes.txt can't be a cover"), "{err}");
     let err = env.fails(1, &["mix", path(&recording), path(&recording), "--cover", path(&cover)]);
     assert!(err.contains("--cover goes with a single mix"), "{err}");
+}
+
+/// The audio `--audio` names is what the report's player plays, not the recording.
+#[test]
+fn the_report_plays_the_audio_given() {
+    let env = Env::ascii();
+    let (drive, recording) = drive_and_recording(&env);
+    let (page, audio) = (env.outside("friday.html"), env.outside("friday.m4a"));
+    std::fs::write(&audio, "audio").unwrap();
+    let args = ["mix", path(&recording), "--drive", path(&drive), "--html", path(&page)];
+    env.ok(&[&args[..], &["--audio", path(&audio)]].concat());
+    let html = std::fs::read_to_string(&page).unwrap();
+    assert!(html.contains(r#""audio":"friday.m4a","audioName":"friday.m4a""#), "{html}");
+}
+
+/// A dry run of a plugin's format lists what the run itself then writes. It writes none of it, keeps
+/// no report and makes no store where there's none, with nothing left of the one it used instead.
+#[test]
+fn a_mixs_dry_run_keeps_no_report_and_makes_no_store() {
+    let env = Env::ascii();
+    let (drive, recording) = drive_and_recording(&env);
+    let (out, temp) = (env.outside("traktor"), env.outside("temp"));
+    std::fs::create_dir(&temp).unwrap();
+    let left = || std::fs::read_dir(&temp).unwrap().map(|e| e.unwrap().path()).collect::<Vec<_>>();
+    let reports = || std::fs::read_dir(env.store.join("reports")).map_or(0, Iterator::count);
+    let args = ["mix", "export", path(&recording), "--drive", path(&drive), "--format", "traktor", "-o", path(&out)];
+    let dry_run = || {
+        let mut c = env.command();
+        c.args(["--json"]).args(args).arg("--dry-run");
+        let run = c.env("TMPDIR", &temp).env("TMP", &temp).env("TEMP", &temp).output().unwrap();
+        assert!(run.status.success(), "{run:?}");
+        let v: serde_json::Value = serde_json::from_slice(&run.stdout).unwrap();
+        assert_eq!(v["outcome"], "dry_run", "{v}");
+        assert!(!out.exists(), "a dry run writes nothing to -o");
+        v["plan"].clone()
+    };
+    let files = |plan: &serde_json::Value| {
+        let files = plan["files"].as_array().unwrap();
+        files.iter().map(|f| f["path"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+    };
+
+    let without = dry_run();
+    assert!(!env.store.exists() && left().is_empty(), "{:?}", left());
+    env.ok(&["mix", path(&recording), "--drive", path(&drive)]);
+    assert!(env.store.join("store.json").is_file(), "there's a store now");
+    let with = dry_run();
+    assert_eq!((reports(), left()), (0, Vec::new()));
+
+    let real = env.json(&args);
+    assert_eq!(reports(), 1, "the run itself keeps it");
+    for plan in [&without, &with] {
+        assert!(!files(plan).is_empty());
+        assert_eq!((files(plan), &plan["counts"]), (files(&real["plan"]), &real["plan"]["counts"]), "{real}");
+    }
+}
+
+/// The store a dry run used where there's none goes too when what it was for can't be planned.
+#[test]
+fn a_mixs_dry_run_that_fails_leaves_no_store() {
+    let env = Env::ascii();
+    let (drive, recording) = drive_and_recording(&env);
+    let (out, temp) = (env.outside("traktor"), env.outside("temp"));
+    std::fs::create_dir(&temp).unwrap();
+    let mut c = env.command();
+    c.args(["mix", "export", path(&recording), "--drive", path(&drive), "--format", "traktor", "-o", path(&out)]);
+    c.args(["--option", "no_such_option=1", "--dry-run"]);
+    let run = c.env("TMPDIR", &temp).env("TMP", &temp).env("TEMP", &temp).output().unwrap();
+    let said = String::from_utf8(run.stderr).unwrap();
+    assert!(!run.status.success() && said.contains("no_such_option"), "{said}");
+    let left: Vec<_> = std::fs::read_dir(&temp).unwrap().map(|e| e.unwrap().path()).collect();
+    assert!(left.is_empty() && !env.store.exists(), "{left:?}");
 }
 
 #[test]

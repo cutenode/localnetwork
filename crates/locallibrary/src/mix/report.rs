@@ -5,6 +5,7 @@
 
 use std::borrow::Cow;
 use std::path::{Component, Path, PathBuf, Prefix};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use base64::prelude::*;
 use chrono::{DateTime, Utc};
@@ -500,11 +501,41 @@ pub struct SavedReport {
     pub modified: DateTime<Utc>,
 }
 
+fn json(r: &MixReport) -> Result<Vec<u8>> {
+    serde_json::to_vec_pretty(r).map_err(|e| Error::invalid(e.to_string()))
+}
+
 /// Keep `r` in the store's reports folder (`<id>.json`). Returns its id.
 pub fn save(store: &Store, r: &MixReport) -> Result<String> {
-    let json = serde_json::to_vec_pretty(r).map_err(|e| Error::invalid(e.to_string()))?;
-    fsutil::write_atomic(&report_file(store, r, "json"), &json)?;
+    fsutil::write_atomic(&report_file(store, r, "json"), &json(r)?)?;
     Ok(id(r))
+}
+
+/// Reports [`load`] finds without their being kept: their stores' roots, ids and what would be
+/// written.
+static UNSAVED: Mutex<Vec<(PathBuf, String, Vec<u8>)>> = Mutex::new(Vec::new());
+
+fn unsaved_reports() -> MutexGuard<'static, Vec<(PathBuf, String, Vec<u8>)>> {
+    UNSAVED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A report [`load`] finds in its store, without its being kept there, until this is dropped.
+pub struct Unsaved {
+    root: PathBuf,
+    pub id: String,
+}
+
+impl Drop for Unsaved {
+    fn drop(&mut self) {
+        unsaved_reports().retain(|(root, id, _)| (root, id) != (&self.root, &self.id));
+    }
+}
+
+/// `r` as [`load`] would read it once [`save`]d, for a dry run.
+pub fn unsaved(store: &Store, r: &MixReport) -> Result<Unsaved> {
+    let (root, id, json) = (store.root().to_path_buf(), id(r), json(r)?);
+    unsaved_reports().push((root.clone(), id.clone(), json));
+    Ok(Unsaved { root, id })
 }
 
 /// The reports in the store's reports folder, newest first.
@@ -571,6 +602,10 @@ pub fn load(store_root: &Path, id: &str) -> Result<MixReport> {
         return Err(Error::invalid(format!("{id:?} isn't a report's id")));
     }
     let path = reports_dir(store_root).join(format!("{id}.json"));
+    let is = |(root, unsaved, _): &&(PathBuf, String, Vec<u8>)| root == store_root && unsaved == id;
+    if let Some((_, _, json)) = unsaved_reports().iter().find(is) {
+        return serde_json::from_slice(json).map_err(|e| Error::invalid(e.to_string()));
+    }
     fsutil::read_json_opt(&path)?.ok_or_else(|| Error::NotFound(format!("report {id:?} in the store")))
 }
 

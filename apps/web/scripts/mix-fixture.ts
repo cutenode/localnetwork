@@ -1,6 +1,6 @@
 /**
  * Regenerates src/lib/mix/fixtures/v2.mix.json with locallibrary's real writer, so the parser is
- * tested against the format as locallibrary writes it. The fixture is `locallibrary mix … --export`
+ * tested against the format as locallibrary writes it. The fixture is `locallibrary mix export …`
  * run on a two-minute mix of rekordcrate's two demo tracks (from locallibrary's test fixtures).
  * The demo export ships without audio, so the tracks are synthesized, and everything happens in a
  * temporary folder with its own store: no library or drive of yours is read or written.
@@ -87,7 +87,7 @@ try {
 	writeFileSync(join(dir, 'friday.wav'), wav(set));
 
 	const out = join(dir, 'out');
-	const args = ['mix', join(dir, 'friday.wav'), '--drive', drive, '--export', `${out}/`];
+	const args = ['mix', 'export', join(dir, 'friday.wav'), '--drive', drive, '-o', `${out}/`];
 	execFileSync(
 		'cargo',
 		['run', '--locked', '-q', '--manifest-path', join(repo, 'Cargo.toml'), '-p', 'locallibrary', '--', ...args],

@@ -671,7 +671,7 @@ fn locate(app: &mut App) {
 }
 
 /// What writing the set's report or export (to the store's reports folder, as `locallibrary mix
-/// --open` and `--export` do) needs, read on a worker: the store, the DJ's profile choices and the
+/// --open` and `mix export` do) needs, read on a worker: the store, the DJ's profile choices and the
 /// drive the set was matched against, which must still be the one at its root.
 fn for_writing(store_root: &Path, report: &MixReport, root: &Path) -> Result<(Store, ProfilePrefs, Device), String> {
     let device = Device::open(root).map_err(|e| format!("the set's tracks are read from its drive: {e}"))?;
@@ -683,7 +683,7 @@ fn for_writing(store_root: &Path, report: &MixReport, root: &Path) -> Result<(St
     Ok((store, prefs, device))
 }
 
-/// Save the set as data for Local Network (as `locallibrary mix --export` does), in the
+/// Save the set as data for Local Network (as `locallibrary mix export` does), in the
 /// background: it reads the drive.
 fn export_data(app: &mut App) {
     let Some(Ok(o)) = &app.mix.opened else {

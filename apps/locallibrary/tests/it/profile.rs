@@ -73,22 +73,27 @@ fn the_report_and_the_document() {
     assert!(text.contains("  CDJ-3000, XDJ-AZ\n"), "{text}");
 
     // The document alone, printed or written.
-    let out = env.run(&["profile", "document", env.drive()]);
+    let out = env.run(&["profile", "export", env.drive()]);
     let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(doc["basis"], "history");
     assert!(doc.get("sets").is_none(), "sessions are never counted in public");
     let file = env.dir.path().join("profile.json");
-    let v = env.json(&["profile", "document", env.drive(), "-o", file.to_str().unwrap()]);
+    let v = env.json(&["profile", "export", env.drive(), "-o", file.to_str().unwrap()]);
     assert_eq!(v["report"]["document"]["version"], 2);
     let written: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(written["genres"], doc["genres"]);
     // A file that's there is replaced only with --replace.
     std::fs::write(&file, "mine").unwrap();
-    let err = env.fails(&["profile", "document", env.drive(), "-o", file.to_str().unwrap()]);
+    let err = env.fails(&["profile", "export", env.drive(), "-o", file.to_str().unwrap()]);
     assert!(err.contains("already there") && err.contains("--replace"), "{err}");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "mine");
-    env.json(&["profile", "document", env.drive(), "-o", file.to_str().unwrap(), "--replace"]);
+    env.json(&["profile", "export", env.drive(), "-o", file.to_str().unwrap(), "--replace"]);
     assert!(std::fs::read_to_string(&file).unwrap().contains("\"genres\""));
+    // Written out by `profile export` alone: `document` was its old name.
+    let old = env.dir.path().join("document.json");
+    let err = env.fails(&["profile", "document", env.drive(), "-o", old.to_str().unwrap()]);
+    assert!(err.contains("unexpected argument '-o'"), "{err}");
+    assert!(!old.exists());
 }
 
 #[test]
@@ -111,7 +116,7 @@ fn choices_shape_the_document() {
 
     // Pins, hidden tracks and the headline shape the report; the document names no track and
     // has no headline.
-    let doc = env.json(&["profile", "document", env.drive()]);
+    let doc = env.json(&["profile", "export", env.drive()]);
     assert!(doc.get("headline").is_none() && doc.get("signature").is_none(), "{doc}");
     assert_eq!(doc["artists"][0]["name"], "[a]pendics.shuffle");
     assert!(doc["genres"].as_array().unwrap().iter().any(|g| g["name"] == "Electronica"));
