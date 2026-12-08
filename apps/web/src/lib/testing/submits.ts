@@ -1,8 +1,8 @@
 import { expect, fn, userEvent, within } from 'storybook/test';
 
 /**
- * Stands in for `$app/forms`' enhance in every story (.storybook/preview.ts): Storybook's SvelteKit mocks call it with
- * the submit event in place of posting. Storybook clears its calls before each story.
+ * Called with the submit event in place of posting, by the `$app/forms` every story gets (.storybook/forms.ts).
+ * Storybook clears its calls before each story.
  */
 export const enhanced = fn().mockName('enhance');
 

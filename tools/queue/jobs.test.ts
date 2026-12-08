@@ -270,7 +270,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 		[
 			'the permission set the mock PDS reads',
 			modified('lexicons/computer/localnetwork/locallibraryPublishing.json'),
-			[...RUST, ...WEB_CODE, 'repo_checks_lexicons', POLICY]
+			[...RUST, ...WEB_CODE, 'repo_checks_lexicons', 'web_fuzz', POLICY]
 		],
 		['line endings', modified('.gitattributes'), [...RUST, POLICY]],
 		[
@@ -308,7 +308,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 		[
 			'the npm lockfile',
 			modified('pnpm-lock.yaml'),
-			[...WEB_CODE, 'atstore', 'dependency_review', 'localtoolbox', 'npm_advisories', POLICY]
+			[...WEB_CODE, 'atstore', 'dependency_review', 'localtoolbox', 'npm_advisories', 'web_fuzz', POLICY]
 		],
 		['the store pictures', modified('packages/atstore/src/render.ts'), ['atstore', POLICY]],
 		["Bombadil's specs", modified('apps/locallibrary/bombadil/lib.mjs'), ['atstore', 'repo_checks_bombadil', POLICY]],
@@ -336,6 +336,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 				'locallibrary_fuzz',
 				'locallibrary_release',
 				'repo_checks_bombadil',
+				'web_fuzz',
 				POLICY
 			]
 		]

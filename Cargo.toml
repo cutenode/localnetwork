@@ -170,6 +170,13 @@ opt-level = 3
 [profile.dev.package.symphonia-codec-pcm]
 opt-level = 3
 
+# The frame test's memcmp, which every byte compare in its debug binary goes through: unoptimised
+# and checked, each one is a dozen calls, and a debug frame counted 1.3% more for it.
+[profile.dev.package.loclib-memcmp]
+opt-level = 3
+debug-assertions = false
+overflow-checks = false
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
