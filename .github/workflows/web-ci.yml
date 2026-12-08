@@ -79,7 +79,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - run: pnpm format:check
       - name: Lexicon formatting
         working-directory: .
@@ -203,7 +203,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - uses: ./.github/actions/hpy
       - run: pnpm happyview:check
       - run: pnpm happyview:types
@@ -241,7 +241,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - uses: ./.github/actions/hpy
       # Writes the project's lexicons and taxonomy, and fails on a happyview.lock that doesn't match happyview.toml
       # before anything reaches the instance (deploy takes no --locked).
@@ -267,7 +267,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
@@ -317,7 +317,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
@@ -352,7 +352,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
       # Lighthouse starts Playwright's Chromium itself, with its sandbox. Ubuntu's AppArmor policy
       # keeps programs without a profile of their own from creating the user namespaces the sandbox
@@ -418,7 +418,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm # zizmor: ignore[cache-poisoning]
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
           docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
@@ -457,7 +457,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - uses: ./.github/actions/fuzz-artifact
         with:
           name: web-fuzz-corpus

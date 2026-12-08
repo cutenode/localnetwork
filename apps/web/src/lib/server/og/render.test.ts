@@ -38,6 +38,14 @@ describe('drawing a card', () => {
 		expect(png).toEqual(await renderCard(ArtistCard, artist));
 	});
 
+	it("draws a card's text, which reaches resvg as paths since resvg here has no fonts of its own", async () => {
+		const artist = { djCount: 2, tracks: [] };
+
+		expect(await renderCard(ArtistCard, { ...artist, name: 'Ferrule' })).not.toEqual(
+			await renderCard(ArtistCard, { ...artist, name: 'Mira' })
+		);
+	});
+
 	it('draws again after the dev server loads this module anew, which sets up resvg only once a process', async () => {
 		const artist = { name: 'Ferrule', djCount: 2, tracks: [] };
 		const first = await renderCard(ArtistCard, artist);
