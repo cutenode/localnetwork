@@ -27,8 +27,8 @@ type HandleResolver = { resolve(did: string): Promise<{ handle: string | null }>
 /**
  * Bluesky verifications issued from the root account. Apps that trust the root show a badge on the account for as
  * long as its handle and display name match the ones verified, so a rename needs a fresh one. Both are read from
- * HappyView, which keeps the root's verifications (lua/app/bsky/graph/verification.lua) and the display names of the
- * accounts they and the root's projects name (lua/app/bsky/actor/profile.lua).
+ * HappyView, which keeps the root's verifications (happyview/dashboard/app.bsky.graph.verification.ts) and the
+ * display names of the accounts they and the root's projects name (happyview/dashboard/app.bsky.actor.profile.ts).
  */
 export class VerificationService {
 	constructor(

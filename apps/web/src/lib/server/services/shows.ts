@@ -214,8 +214,9 @@ function formValues(show: ShowRecord, event: EventRecord | null): Omit<ShowFormV
 /**
  * Shows projects announce. Each is a `community.lexicon.calendar.event` in the announcing manager's own repo, so
  * calendar apps can read it, beside a `computer.localnetwork.show` with the same key that ties it to the project and
- * copies what listings need. HappyView indexes both (lua/computer/localnetwork/show.lua and
- * lua/community/lexicon/calendar/event.lua), answers every listing, and is where the app reads them back.
+ * copies what listings need. HappyView indexes both (happyview/src/lexicons/computer/localnetwork/show.index.ts and
+ * happyview/dashboard/community.lexicon.calendar.event.ts), answers every listing, and is where the app reads them
+ * back.
  */
 export class ShowService {
 	constructor(
@@ -391,7 +392,7 @@ export class ShowService {
 	}
 
 	/**
-	 * Has HappyView re-read every manager's shows from their PDS, in one job per 500 managers, for any that Jetstream
+	 * Asks HappyView to re-read every manager's shows from their PDS, in one job per 500 managers, for any that Jetstream
 	 * never brought (while HappyView was down, say). Runs when the app boots.
 	 */
 	async reindexManagers(): Promise<void> {
@@ -400,7 +401,7 @@ export class ShowService {
 
 	/**
 	 * A calendar event's name, or null when HappyView doesn't have the event or can't answer. It keeps only the events
-	 * of accounts that manage a project (lua/community/lexicon/calendar/event.lua).
+	 * of accounts that manage a project (happyview/dashboard/community.lexicon.calendar.event.ts).
 	 */
 	async eventName(uri: string): Promise<string | null> {
 		if (parsePublicRecordUri(uri)?.collection !== CALENDAR_EVENT) return null;

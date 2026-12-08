@@ -1,19 +1,21 @@
 import type { JsonValue } from '@atproto/lex-json';
 import { parseLexiconDoc } from '@atproto/lexicon';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { JsonRecord } from '../atproto/repo-client';
 import { FakeHappyView } from './happyview';
 
-const probe = parseLexiconDoc({
+/** The lexicons of the TypeScript scripts in happyview-fixtures/test/fake/. */
+const typedProbe = parseLexiconDoc({
 	lexicon: 1,
-	id: 'test.fake.probe',
+	id: 'test.fake.typedProbe',
 	defs: {
 		main: {
 			type: 'query',
 			parameters: {
 				type: 'params',
 				properties: {
+					mode: { type: 'string' },
 					limit: { type: 'integer' },
 					size: { type: 'integer', default: 10 },
 					flag: { type: 'boolean' },
@@ -25,130 +27,29 @@ const probe = parseLexiconDoc({
 	}
 });
 
-const thing = parseLexiconDoc({
+const typed = parseLexiconDoc({
 	lexicon: 1,
-	id: 'test.fake.thing',
+	id: 'test.fake.typed',
 	defs: { main: { type: 'record', key: 'any', record: { type: 'object', properties: {} } } }
 });
 
-/** Reports what a query script sees, or misbehaves on request. */
-const PROBE = `local json = require('internal.json')
-local db = require('happyview.db')
-local sql = require('happyview.sql')
-
-function handle(input, ctx)
-	if input.mode == 'loop' then while true do end end
-	if input.mode == 'caught' then pcall(function() while true do end end) return {} end
-	if input.mode == 'fail' then error('broken') end
-	if input.mode == 'function' then return { f = print } end
-	if input.mode == 'internal' then return sql.raw('SELECT count(*) AS n FROM happyview_backfill_jobs') end
-	if input.mode == 'table' then return sql.raw('SELECT count(*) AS n FROM happyview_records_v2') end
-	if input.mode == 'mixed' then return sql.raw('SELECT count(*) AS n FROM happyview_records, happyview_lexicons') end
-	if input.mode == 'materialized' then
-		return sql.raw('WITH x AS MATERIALIZED (SELECT uri FROM happyview_records) SELECT uri FROM x', json.to_array({}))
-	end
-	if input.mode == 'collate' then
-		return sql.raw('SELECT uri FROM happyview_records WHERE did = upper($1::text COLLATE "C")', { 'x' })
-	end
-	if input.mode == 'empty' then return sql.raw('SELECT 1 AS one', {}) end
-	if input.mode == 'marks' then return sql.raw('SELECT ? AS one', { 1 }) end
-	if input.mode == 'global' then return { uri = uri } end
-	if input.mode == 'module' then return require('happyview.nope') end
-	if input.mode == 'http' then
-		local http = require('happyview.http')
-		local reached, response = pcall(http.get, 'https://example.com/a')
-		return { reached = reached, response = reached and response or tostring(response) }
-	end
-	if input.mode == 'unlisted' then
-		return sql.raw('SELECT jsonb_typeof(record::jsonb) AS kind FROM happyview_records', json.to_array({}))
-	end
-	if input.mode == 'denied' then return sql.raw("SELECT set_config('role', 'x', true) AS x", json.to_array({})) end
-	if input.mode == 'badop' then return db.records('test.fake.thing'):where('n', '~', 1):count() end
-	if input.mode == 'db' then
-		local things = function() return db.records('test.fake.thing') end
-		local first = things():sort('n'):limit(3):run()
-		local rest = things():sort('n', 'desc'):limit(3):cursor(first.cursor):run()
-		return {
-			first = first,
-			rest = rest,
-			all = things():where('kind', '=', nil):limit(nil):run(),
-			full = things():limit(4):run(),
-			after = things():limit(4):cursor(things():limit(4):run().cursor):run(),
-			count = things():count(),
-			strings = things():where('n', '=', '2'):count(),
-			numbers = things():where('n', '>=', 2):count(),
-			nested = things():where('tags[0]', '=', 'b'):count(),
-			deep = things():where('meta.on', '=', true):count(),
-			unlike = things():where('kind', 'not like', 'o%'):count(),
-			insensitive = things():where('kind', 'ilike', 'ODD'):count(),
-			theirs = things():did('did:plc:other'):count(),
-			top = things():sort('n', 'asc'):first(),
-			none = things():where('kind', '=', 'none'):first(),
-		}
-	end
-	return {
-		input = input,
-		ctx = ctx,
-		types = { limit = math.type(input.limit) or type(input.limit), flag = type(input.flag) },
-		decoded = json.decode('{"empty":[],"object":{},"list":[1,2.5,"x",true,null]}'),
-		encoded = json.decode(json.encode(json.decode('{"empty":[],"object":{}}'))),
-		built = {},
-		marked = json.to_array({}),
-		copied = json.to_array({ 'a', 'b', nil, 'd' }),
-		once = require('internal.json') == json,
-		rows = sql.raw(
-			"SELECT 1 AS one, 1.5::float8 AS half, 1.5 AS numeric, NULL AS none, $1 AS text, $2::boolean AS yes, coalesce(lower('A'), 'b') AS allowed",
-			{ 'hi', true }
-		),
-		none = sql.raw('SELECT 1 AS one', json.to_array({})),
-		stored = sql.raw('SELECT rkey, record FROM happyview_records ORDER BY rkey'),
-		sandbox = { io = type(io), load = type(load), execute = type(os.execute), time = type(os.time) },
-	}
-end`;
-
-/** Decides by rkey what happens to a record event. */
-const INDEX = `local log = require('internal.logging')
-
-function handle(input, ctx)
-	log.info(input.action .. ' ' .. input.rkey, { trigger = ctx.trigger })
-	if input.rkey == 'skip' then return nil end
-	if input.rkey == 'keep' and input.action == 'delete' then return nil end
-	if input.rkey == 'replace' then return { replaced = input.record.value } end
-	if input.rkey == 'context' then return { input = input, ctx = ctx } end
-	if input.rkey == 'fail' then error('broken') end
-	return true
-end`;
-
-function fake(): FakeHappyView {
-	return new FakeHappyView('did:plc:root', {
-		lexicons: [probe, thing],
-		network: [],
-		scripts: [
-			{ id: 'xrpc.query:test.fake.probe', body: PROBE },
-			{ id: 'record.index:test.fake.thing', body: INDEX }
-		]
-	});
-}
-
-async function call(hv: FakeHappyView, query: string, nsid = 'test.fake.probe') {
+async function call(hv: FakeHappyView, query: string, nsid = 'test.fake.typedProbe') {
 	const response = await hv.fetch(`http://happyview.test/xrpc/${nsid}?${query}`);
-	// SAFETY: the probe script and the fake's own errors always answer with a JSON object.
+	// SAFETY: the probe script and the fake's own errors always answer with JSON.
 	const body = (await response.json()) as Record<string, JsonValue>;
 
 	return { status: response.status, body };
 }
 
-const write = (hv: FakeHappyView, rkey: string, record: { value: string } | null, collection = 'test.fake.thing') =>
+const write = (hv: FakeHappyView, rkey: string, record: JsonRecord | null, collection = 'test.fake.typed') =>
 	hv.ingest({ did: 'did:plc:root', collection, rkey, cid: 'bafy', record });
 
 describe('FakeHappyView', () => {
 	it('parses, coerces and checks params against the lexicon like HappyView', async () => {
-		const hv = fake();
+		const hv = typedFake();
 
 		expect((await call(hv, 'limit=7&flag=1&tags=a&q=a+b%20c%2B')).body).toMatchObject({
-			input: { limit: 7, size: 10, flag: true, tags: ['a'], q: 'a b c+' },
-			ctx: { trigger: 'xrpc.query:test.fake.probe', has_pds_auth: false, env: {}, method: 'test.fake.probe' },
-			types: { limit: 'integer', flag: 'boolean' }
+			input: { limit: 7, size: 10, flag: true, tags: ['a'], q: 'a b c+' }
 		});
 		expect((await call(hv, 'size=3&flag=false&tags=a&tags=b&bare')).body).toMatchObject({
 			input: { size: 3, flag: false, tags: ['a', 'b'], bare: '' }
@@ -163,129 +64,179 @@ describe('FakeHappyView', () => {
 			expect(await call(hv, query)).toEqual({ status: 400, body: { error: 'InvalidRequest', message } });
 	});
 
-	it('converts JSON, arrays, and rows like mlua and sqlx', async () => {
-		const { body } = await call(fake(), '');
+	it('serves only a query it has the script and the lexicon for', async () => {
+		expect((await call(typedFake(), '', 'test.fake.typed')).status).toBe(404);
+		expect((await call(new FakeHappyView('did:plc:root'), 'mode=nothing')).status).toBe(404);
+	});
 
-		expect(body).toMatchObject({
-			decoded: { empty: [], object: {}, list: [1, 2.5, 'x', true, null] },
-			built: {},
-			encoded: { empty: [], object: {} },
-			marked: [],
-			copied: ['a', 'b'],
-			once: true,
-			rows: [{ one: 1, half: 1.5, text: 'hi', yes: true, allowed: 'a' }],
-			none: [{ one: 1 }],
-			sandbox: { io: 'nil', load: 'nil', execute: 'nil', time: 'function' }
+	it('runs a TypeScript query with the script variables in ctx, and rows as HappyView gives them to TypeScript', async () => {
+		const space = 'at://did:plc:userinput/app.userinput.space/3kspace';
+		const hv = new FakeHappyView('did:plc:root', { userinputSpace: space, lexicons: [typedProbe, typed] });
+
+		expect(await call(hv, 'mode=probe')).toEqual({
+			status: 200,
+			body: {
+				input: { mode: 'probe', size: 10 },
+				ctx: {
+					trigger: 'xrpc.query:test.fake.typedProbe',
+					has_pds_auth: false,
+					env: { ROOT_DID: 'did:plc:root', USERINPUT_SPACE: space },
+					method: 'test.fake.typedProbe'
+				},
+				// Every column, null where sqlx can't read it (numeric) as well as for a NULL.
+				rows: [{ one: 1, half: 1.5, numeric: null, none: null, text: 'hi', yes: true }],
+				time: ['2025-09-13T15:04:05.000Z', 1757775845000, null],
+				tid: 1757775845000,
+				created: true
+			}
+		});
+		expect((await call(typedFake(), 'mode=probe')).body).toMatchObject({
+			ctx: { env: { ROOT_DID: 'did:plc:root' } }
 		});
 	});
 
-	it('stores what the record script lets through', async () => {
-		const hv = fake();
+	it('answers a throw as a runtime error and nothing as null', async () => {
+		const hv = typedFake();
 
-		for (const rkey of ['plain', 'skip', 'replace', 'fail', 'keep']) await write(hv, rkey, { value: rkey });
-		await write(hv, 'plain', { value: 'again' });
+		expect(await call(hv, 'mode=fail')).toEqual({
+			status: 500,
+			body: { error: 'script_error', errorType: 'runtime', message: 'broken', method: 'test.fake.typedProbe' }
+		});
+		expect(await call(hv, 'mode=nothing')).toEqual({ status: 200, body: null });
+	});
+
+	it('stores what a TypeScript record script lets through, keeping the record when it throws', async () => {
+		const hv = typedFake();
+
+		for (const rkey of ['plain', 'skip', 'null', 'replace', 'fail', 'keep', 'other'])
+			await write(hv, rkey, { value: rkey });
 		await write(hv, 'keep', null);
 		await write(hv, 'replace', null);
-		await write(hv, 'other', { value: 'untracked' }, 'test.fake.other');
 
-		expect((await call(hv, '')).body.stored).toEqual([
+		expect((await call(hv, 'mode=stored')).body).toEqual([
 			{ rkey: 'fail', record: '{"value":"fail"}' },
 			{ rkey: 'keep', record: '{"value":"keep"}' },
-			{ rkey: 'plain', record: '{"value":"again"}' }
+			// Anything but nothing or an object keeps the record as it came, and the script's change to its copy is lost.
+			{ rkey: 'other', record: '{"value":"other"}' },
+			{ rkey: 'plain', record: '{"value":"plain"}' }
 		]);
+		expect(hv.failures).toEqual(['record.index:test.fake.typed runtime: broken']);
 		expect(hv.logs).toEqual([
-			'create plain',
-			'create skip',
-			'create replace',
-			'create fail',
-			'create keep',
-			'update plain',
+			...['plain', 'skip', 'null', 'replace', 'fail', 'keep', 'other'].map((rkey) => `create ${rkey}`),
 			'delete keep',
 			'delete replace'
 		]);
 	});
 
-	it('answers failed scripts the way HappyView does', async () => {
-		const hv = fake();
+	it("takes records with keys named like Object's methods", async () => {
+		const hv = typedFake();
+		const value = { toString: 'x', valueOf: 'y' };
+		await write(hv, 'replace', { value });
 
-		expect(await call(hv, 'mode=loop')).toMatchObject({ status: 408, body: { errorType: 'timeout' } });
-		expect(hv.instructions).toBe(1_000_000);
-		// A pcall can't save a run past the limit.
-		expect(await call(hv, 'mode=caught')).toMatchObject({ status: 408, body: { errorType: 'timeout' } });
-		expect(await call(hv, 'mode=fail')).toMatchObject({
-			status: 500,
-			body: { error: 'script_error', errorType: 'runtime', message: expect.stringContaining('broken') }
+		expect((await call(hv, 'mode=stored')).body).toEqual([
+			{ rkey: 'replace', record: JSON.stringify({ replaced: value }) }
+		]);
+	});
+
+	it('forgets its records, logs and failures when reset, and takes the same ones again', async () => {
+		const hv = typedFake();
+		await write(hv, 'plain', { value: 'plain' });
+		await write(hv, 'fail', { value: 'fail' });
+		expect([hv.logs, hv.failures].map((lines) => lines.length)).not.toContain(0);
+
+		await hv.reset();
+		expect((await call(hv, 'mode=stored')).body).toEqual([]);
+		expect([hv.logs, hv.failures]).toEqual([[], []]);
+
+		await write(hv, 'plain', { value: 'again' });
+		expect((await call(hv, 'mode=stored')).body).toEqual([{ rkey: 'plain', record: '{"value":"again"}' }]);
+		expect(hv.logs).toEqual(['create plain']);
+	});
+
+	it('ingests only the records of a collection it has the record script and the lexicon for', async () => {
+		const hv = typedFake();
+		await write(hv, 'other', { value: 'untracked' }, 'test.fake.other');
+		await write(hv, 'plain', { value: 'plain' });
+
+		const none = new FakeHappyView('did:plc:root');
+		await write(none, 'plain', { value: 'plain' });
+
+		expect((await call(hv, 'mode=stored')).body).toEqual([{ rkey: 'plain', record: '{"value":"plain"}' }]);
+		expect(none.logs).toEqual([]);
+	});
+
+	it('gives a TypeScript record script the event with a null record for a delete, and the context', async () => {
+		const hv = typedFake();
+		const context = { trigger: 'record.index:test.fake.typed', caller_did: 'did:plc:root', has_pds_auth: false };
+		const event = { action: 'create', uri: 'at://did:plc:root/test.fake.typed/context', did: 'did:plc:root' };
+		await write(hv, 'context', { value: 'x' });
+		await write(hv, 'replace', { value: 'y' });
+
+		expect((await call(hv, 'mode=stored')).body).toEqual([
+			{
+				rkey: 'context',
+				record: JSON.stringify({
+					input: { ...event, collection: 'test.fake.typed', rkey: 'context', record: { value: 'x' } },
+					ctx: { ...context, collection: 'test.fake.typed', env: { ROOT_DID: 'did:plc:root' } }
+				})
+			},
+			{ rkey: 'replace', record: '{"replaced":"y"}' }
+		]);
+		await write(hv, 'context', null);
+		expect((await call(hv, 'mode=stored')).body).toEqual([{ rkey: 'replace', record: '{"replaced":"y"}' }]);
+		expect(JSON.parse(hv.logs.at(-1) ?? '')).toEqual({
+			...event,
+			action: 'delete',
+			collection: 'test.fake.typed',
+			rkey: 'context',
+			record: null
 		});
-		expect(await call(hv, 'mode=function')).toMatchObject({
-			status: 500,
-			body: { errorType: 'runtime', message: expect.stringContaining('unsupported value type') }
+	});
+
+	it('reads records through the TypeScript happyview.db, skipping a step given nothing', async () => {
+		const hv = typedFake();
+
+		await hv.seed([
+			{ did: 'did:plc:root', collection: 'test.fake.typed', rkey: 'a', cid: 'bafy', record: { n: 1 } },
+			{ did: 'did:plc:root', collection: 'test.fake.typed', rkey: 'b', cid: 'bafy', record: { n: 2 } },
+			{ did: 'did:plc:other', collection: 'test.fake.typed', rkey: 'c', cid: 'bafy', record: { n: 3 } }
+		]);
+
+		const { body } = await call(hv, 'mode=db');
+
+		const envelope = (did: string, rkey: string, n: number) => ({
+			uri: `at://${did}/test.fake.typed/${rkey}`,
+			did,
+			collection: 'test.fake.typed',
+			rkey,
+			cid: 'bafy',
+			indexed_at: expect.any(String),
+			record: { n }
 		});
-		expect(await call(hv, 'mode=internal')).toMatchObject({
-			status: 500,
-			body: {
-				message: expect.stringContaining(
-					"cannot reference the protected internal HappyView table 'happyview_backfill_jobs'"
-				)
-			}
-		});
-		expect(await call(hv, 'mode=table')).toMatchObject({
-			status: 500,
-			body: { message: expect.stringContaining("protected internal HappyView table 'happyview_records_v2'") }
-		});
-		expect(await call(hv, 'mode=mixed')).toMatchObject({
-			status: 500,
-			body: { message: expect.stringContaining('FORBIDDEN: a query that reads the record views reads no other table') }
-		});
-		expect(await call(hv, 'mode=materialized')).toMatchObject({
-			status: 500,
-			body: { message: expect.stringContaining('FORBIDDEN: writes to records of a collection stored outside') }
-		});
-		expect(await call(hv, 'mode=collate')).toMatchObject({
-			status: 500,
-			body: { message: expect.stringContaining('FORBIDDEN: writes to records of a collection stored outside') }
-		});
-		expect(await call(hv, 'mode=empty')).toMatchObject({
-			status: 500,
-			body: { message: expect.stringContaining('params must be an array') }
-		});
-		expect(await call(hv, 'mode=marks')).toMatchObject({
-			status: 500,
-			body: { message: expect.stringContaining('syntax error') }
-		});
-		expect(await call(hv, 'mode=global')).toMatchObject({
-			status: 500,
-			body: { errorType: 'runtime', message: expect.stringContaining("the 'uri' global was removed in v3") }
-		});
-		expect(await call(hv, 'mode=module')).toMatchObject({
-			status: 500,
-			body: { message: expect.stringContaining("module 'happyview.nope' not found") }
-		});
-		expect(await call(hv, 'mode=unlisted')).toMatchObject({
-			status: 500,
-			body: {
-				message: expect.stringContaining(
-					"raw SQL cannot call the function 'jsonb_typeof'; it is not on the plugin SQL allowlist"
-				)
-			}
-		});
-		expect(await call(hv, 'mode=denied')).toMatchObject({
-			status: 500,
-			// Refused outright, before the allowlist, which it isn't on either.
-			body: { message: expect.stringMatching(/raw SQL cannot call the function 'set_config'$/) }
+
+		expect(body).toEqual({
+			page: {
+				records: [envelope('did:plc:root', 'a', 1), envelope('did:plc:root', 'b', 2)],
+				cursor: expect.any(String)
+			},
+			count: 2,
+			first: envelope('did:plc:other', 'c', 3),
+			got: envelope('did:plc:root', 'b', 2),
+			missing: null,
+			backend: 'postgres'
 		});
 		expect(await call(hv, 'mode=badop')).toMatchObject({
 			status: 500,
-			body: { message: expect.stringContaining("BAD_INPUT: invalid filter op '~'") }
+			body: { message: "BAD_INPUT: invalid filter op '~'" }
 		});
-		expect((await call(hv, '', 'test.fake.thing')).status).toBe(404);
 	});
 
 	it("reads records through happyview.db's chains: filters, sorts, pages, counts and first", async () => {
-		const hv = fake();
+		const hv = typedFake();
 
 		const seeded = (did: string, rkey: string, record: JsonRecord) => ({
 			did,
-			collection: 'test.fake.thing',
+			collection: 'test.fake.typed',
 			rkey,
 			cid: 'bafy',
 			record
@@ -298,7 +249,7 @@ describe('FakeHappyView', () => {
 			seeded('did:plc:other', 'd', { n: 3, kind: 'Odd', tags: ['b', 'c'] })
 		]);
 
-		const { body } = await call(hv, 'mode=db');
+		const { body } = await call(hv, 'mode=chains');
 		const page = z.object({ records: z.array(z.object({ rkey: z.string() })) });
 		const pages = z.object({ first: page, rest: page, all: page }).parse(body);
 		const rkeys = ({ records }: z.infer<typeof page>) => records.map(({ rkey }) => rkey);
@@ -313,7 +264,8 @@ describe('FakeHappyView', () => {
 			unlike: 3,
 			insensitive: 2,
 			theirs: 1,
-			top: { uri: 'at://did:plc:root/test.fake.thing/c', did: 'did:plc:root', rkey: 'c', record: { n: '2' } }
+			top: { uri: 'at://did:plc:root/test.fake.typed/c', did: 'did:plc:root', rkey: 'c', record: { n: '2' } },
+			none: null
 		});
 		// Sorting compares jsonb values, descending unless asked otherwise, where a string comes before any number. A full
 		// page carries a cursor, as HappyView's does.
@@ -323,53 +275,125 @@ describe('FakeHappyView', () => {
 		// A page that's exactly full still has a cursor, to an empty page.
 		expect(body).toMatchObject({ full: { cursor: expect.any(String) }, after: { records: [] } });
 		expect(body.after).not.toHaveProperty('cursor');
-		expect(body).not.toHaveProperty('none');
 	});
 
-	it('answers HTTP from `web`, and raises for a URL nothing answers, without the network', async () => {
-		const hv = fake();
+	it("keeps the record store's rules and HappyView's parameter types for TypeScript's raw SQL", async () => {
+		const hv = typedFake();
 
-		expect((await call(hv, 'mode=http')).body).toEqual({
-			reached: false,
-			response: expect.stringContaining('could not connect to https://example.com/a')
+		expect(await call(hv, 'mode=internal')).toMatchObject({
+			status: 500,
+			body: { message: "raw SQL cannot reference the protected internal HappyView table 'happyview_records_v2'" }
+		});
+		expect(await call(hv, 'mode=object')).toMatchObject({
+			status: 500,
+			body: { message: 'params must be an array' }
+		});
+		expect(await call(hv, 'mode=nested')).toMatchObject({
+			status: 500,
+			body: { message: 'unsupported parameter type: ["a"]' }
+		});
+
+		const raw = (q: string) => call(hv, `mode=sql&q=${encodeURIComponent(q)}`);
+
+		expect(await raw('SELECT count(*) AS n FROM happyview_backfill_jobs')).toMatchObject({
+			status: 500,
+			body: { message: "raw SQL cannot reference the protected internal HappyView table 'happyview_backfill_jobs'" }
+		});
+		expect(await raw('SELECT count(*) AS n FROM happyview_records, happyview_lexicons')).toMatchObject({
+			status: 500,
+			body: { message: 'FORBIDDEN: a query that reads the record views reads no other table' }
+		});
+		expect(await raw('WITH x AS MATERIALIZED (SELECT uri FROM happyview_records) SELECT uri FROM x')).toMatchObject({
+			status: 500,
+			body: { message: expect.stringContaining('FORBIDDEN: writes to records of a collection stored outside') }
+		});
+		expect(await raw(`SELECT uri FROM happyview_records WHERE did = upper($1::text COLLATE "C")`)).toMatchObject({
+			status: 500,
+			body: { message: expect.stringContaining('FORBIDDEN: writes to records of a collection stored outside') }
+		});
+		expect(await raw('SELECT ? AS one')).toMatchObject({
+			status: 500,
+			body: { message: expect.stringContaining('syntax error') }
+		});
+		expect(await raw('SELECT jsonb_typeof(record::jsonb) AS kind FROM happyview_records')).toMatchObject({
+			status: 500,
+			body: { message: "raw SQL cannot call the function 'jsonb_typeof'; it is not on the plugin SQL allowlist" }
+		});
+		// Refused outright, before the allowlist, which it isn't on either.
+		expect(await raw("SELECT set_config('role', 'x', true) AS x")).toMatchObject({
+			status: 500,
+			body: { message: "raw SQL cannot call the function 'set_config'" }
+		});
+		expect(await raw("SELECT coalesce(lower('A'), 'b') AS allowed")).toEqual({
+			status: 200,
+			body: [{ allowed: 'a' }]
+		});
+	});
+
+	it('answers TypeScript HTTP from `web`, and throws for a URL nothing answers', async () => {
+		const hv = typedFake();
+
+		expect(await call(hv, 'mode=http')).toMatchObject({
+			status: 500,
+			body: { message: 'could not connect to https://example.com/a' }
 		});
 		hv.web = (url) => (url === 'https://example.com/a' ? { status: 200, body: 'hi' } : undefined);
-		expect((await call(hv, 'mode=http')).body).toEqual({
-			reached: true,
-			response: { status: 200, body: 'hi', headers: {} }
-		});
+		expect((await call(hv, 'mode=http')).body).toEqual({ status: 200, body: 'hi', headers: {} });
 		expect(hv.requests).toEqual(['https://example.com/a', 'https://example.com/a']);
 	});
 
+	it('still finds its run after vi.resetModules() loads a TypeScript script and its modules again', async () => {
+		const hv = typedFake();
+		await write(hv, 'plain', { value: 'plain' });
+
+		vi.resetModules();
+
+		expect(await call(hv, 'mode=stored')).toEqual({
+			status: 200,
+			body: [{ rkey: 'plain', record: '{"value":"plain"}' }]
+		});
+	});
+
 	it("re-reads one account's records through the record script in a backfill, and says when it's done", async () => {
-		const hv = fake();
+		const hv = typedFake();
 
 		const admin = (path: string, body?: { collection: string; did: string }) =>
 			hv.fetch(`http://happyview.test${path}`, body && { method: 'POST', body: JSON.stringify(body) });
 
-		expect((await admin('/admin/backfill', { collection: 'test.fake.thing', did: 'did:plc:root' })).status).toBe(404);
+		expect((await admin('/admin/backfill', { collection: 'test.fake.typed', did: 'did:plc:root' })).status).toBe(404);
 		hv.repo = (did, collection) =>
 			['plain', 'skip'].map((rkey) => ({ did, collection, rkey, cid: 'bafy', record: { value: rkey } }));
 
 		expect(
-			await (await admin('/admin/backfill', { collection: 'test.fake.thing', did: 'did:plc:root' })).json()
-		).toEqual({
-			id: 'job-0',
-			status: 'running'
-		});
+			await (await admin('/admin/backfill', { collection: 'test.fake.typed', did: 'did:plc:root' })).json()
+		).toEqual({ id: 'job-0', status: 'running' });
 		expect(await (await admin('/admin/backfill/status')).json()).toEqual([{ id: 'job-0', status: 'completed' }]);
-		expect((await call(hv, '')).body.stored).toEqual([{ rkey: 'plain', record: '{"value":"plain"}' }]);
+		expect((await call(hv, 'mode=stored')).body).toEqual([{ rkey: 'plain', record: '{"value":"plain"}' }]);
+	});
+
+	it('reads nothing for an account backfill when it skips accounts, and notes it on the completed job', async () => {
+		const hv = typedFake();
+		hv.skipsAccounts = true;
+		hv.repo = (did, collection) => [{ did, collection, rkey: 'plain', cid: 'bafy', record: { value: 'plain' } }];
+
+		const body = JSON.stringify({ collection: 'test.fake.typed', dids: ['did:plc:root'] });
+		await hv.fetch('http://happyview.test/admin/backfill', { method: 'POST', body });
+
+		expect(await (await hv.fetch('http://happyview.test/admin/backfill/status')).json()).toEqual([
+			{ id: 'job-0', status: 'completed', note: 'test.fake.typed is backfilled as a whole, not per account.' }
+		]);
+		expect((await call(hv, 'mode=stored')).body).toEqual([]);
 	});
 
 	it('re-reads a list of accounts, with `did` added to them, as one backfill job', async () => {
-		const hv = fake();
+		const hv = typedFake();
 		hv.repo = (did, collection) => [{ did, collection, rkey: did.slice(-1), cid: 'bafy', record: { value: did } }];
 
 		const backfill = (body: { collection: string; dids: string[]; did?: string }) =>
 			hv.fetch('http://happyview.test/admin/backfill', { method: 'POST', body: JSON.stringify(body) });
 
 		const response = await backfill({
-			collection: 'test.fake.thing',
+			collection: 'test.fake.typed',
 			dids: ['did:plc:a', 'did:plc:b'],
 			did: 'did:plc:a'
 		});
@@ -378,76 +402,38 @@ describe('FakeHappyView', () => {
 			status: 201,
 			body: { id: 'job-0', status: 'running' }
 		});
-		expect((await call(hv, '')).body.stored).toEqual([
+		expect((await call(hv, 'mode=stored')).body).toEqual([
 			{ rkey: 'a', record: '{"value":"did:plc:a"}' },
 			{ rkey: 'b', record: '{"value":"did:plc:b"}' }
 		]);
 		expect(hv.logs).toEqual(['create a', 'create b']);
 		await expect(
-			backfill({ collection: 'test.fake.thing', dids: Array.from({ length: 501 }, (_, i) => `did:plc:${i}`) })
+			backfill({ collection: 'test.fake.typed', dids: Array.from({ length: 501 }, (_, i) => `did:plc:${i}`) })
 		).rejects.toThrow('500');
 	});
 
-	it('gives a record script the event and its context, and nothing in place of a deleted record', async () => {
-		const hv = fake();
-		await write(hv, 'context', { value: 'x' });
+	it("resolves each HappyView module a script imports to the harness's Node one", async () => {
+		const names = [
+			'happyview.db',
+			'happyview.http',
+			'happyview.sql',
+			'internal.logging',
+			'internal.time',
+			'internal.tids'
+		];
 
-		const [stored] = z.array(z.object({ record: z.string() })).parse((await call(hv, '')).body.stored);
+		const [byName, byPath] = await Promise.all([
+			Promise.all(names.map((name) => import(/* @vite-ignore */ name))),
+			Promise.all(names.map((name) => import(`./happyview-modules/${name.split('.')[1]}.ts`)))
+		]);
 
-		expect(JSON.parse(stored.record)).toEqual({
-			input: {
-				action: 'create',
-				uri: 'at://did:plc:root/test.fake.thing/context',
-				did: 'did:plc:root',
-				collection: 'test.fake.thing',
-				rkey: 'context',
-				record: { value: 'x' }
-			},
-			ctx: {
-				trigger: 'record.index:test.fake.thing',
-				caller_did: 'did:plc:root',
-				has_pds_auth: false,
-				env: {},
-				collection: 'test.fake.thing'
-			}
-		});
-		await write(hv, 'context', null);
-		expect((await call(hv, '')).body.stored).toEqual([]);
-		expect(hv.logs).toEqual(['create context', 'delete context']);
-	});
-
-	it('refuses a script that still reads a global HappyView 3 removed, as its upload does', () => {
-		const bundle = (body: string, id = 'xrpc.query:test.fake.probe') => ({
-			lexicons: [probe],
-			network: [],
-			scripts: [{ id, body }]
-		});
-
-		expect(
-			() => new FakeHappyView('did:plc:root', bundle(PROBE.replace("require('happyview.sql')", 'toarray')))
-		).toThrow('xrpc.query:test.fake.probe: script references removed globals: toarray');
-		expect(
-			() => new FakeHappyView('did:plc:root', bundle('function handle() log(params.q) return toarray({}) end'))
-		).toThrow('script references removed globals: log, toarray, params');
-		// A record's names were never globals in a query, and the probe's own locals and parameters aren't globals at all.
-		expect(() => new FakeHappyView('did:plc:root', bundle(PROBE))).not.toThrow();
-		expect(
-			() => new FakeHappyView('did:plc:root', bundle('function handle() return rkey end', 'record.index:x'))
-		).toThrow('record.index:x: script references removed globals: rkey');
-	});
-
-	it('refuses a script whose top level needs a module, which its upload loads without one', async () => {
-		const body = `local json = require('internal.json')
-local TAGS = json.decode('["a"]')
-local FIRST = TAGS[1]:upper()
-function handle() return { first = FIRST } end`;
-
-		const hv = new FakeHappyView('did:plc:root', {
-			lexicons: [probe],
-			network: [],
-			scripts: [{ id: 'xrpc.query:test.fake.probe', body }]
-		});
-
-		await expect(call(hv, '')).rejects.toThrow('xrpc.query:test.fake.probe: script compilation failed');
+		expect(byName).toEqual(byPath);
+		byName.forEach((module, i) => expect(module).toBe(byPath[i]));
 	});
 });
+
+// Helpers
+
+function typedFake(): FakeHappyView {
+	return new FakeHappyView('did:plc:root', { lexicons: [typedProbe, typed] });
+}
