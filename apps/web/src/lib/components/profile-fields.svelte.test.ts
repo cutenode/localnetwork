@@ -59,14 +59,22 @@ describe('BasicsFields', () => {
 		expect(posted(form, 'pronouns')).toEqual({ pronouns: [] });
 	});
 
+	// This and the mixes' and cities' tests start ten rows long and click the last two in. A click waits on the page's frames,
+	// and eleven of them took most of a test's 15 seconds on a busy machine.
 	it('adds links up to twelve', async () => {
-		const { form } = await renderInForm(BasicsFields, { description: 'Who you are.', geocoder: false });
+		const links = Array.from({ length: 10 }, (_, i) => ({ kind: 'soundcloud', url: `https://soundcloud.test/${i}` }));
 
-		for (let added = 1; added < 12; added++) await page.getByRole('button', { name: 'Add link' }).click();
+		const { form } = await renderInForm(BasicsFields, {
+			values: { links },
+			description: 'Who you are.',
+			geocoder: false
+		});
+
+		for (let rows = 10; rows < 12; rows++) await page.getByRole('button', { name: 'Add link' }).click();
 
 		expect(page.getByRole('textbox', { name: 'Link URL' }).elements()).toHaveLength(12);
 		await expect.element(page.getByRole('button', { name: 'Add link' })).not.toBeInTheDocument();
-		expect(posted(form, 'linkKind').linkKind).toEqual(['soundcloud', ...Array(11).fill('website')]);
+		expect(posted(form, 'linkKind').linkKind).toEqual([...Array(10).fill('soundcloud'), 'website', 'website']);
 	});
 });
 
@@ -157,9 +165,10 @@ describe('PerformerFields', () => {
 	});
 
 	it('adds mixes up to twelve, and drops one', async () => {
-		const { form } = await renderInForm(PerformerFields, { values: { mixes: [tidalHours] } });
+		const blanks = Array.from({ length: 9 }, () => ({ title: '', url: '' }));
+		const { form } = await renderInForm(PerformerFields, { values: { mixes: [tidalHours, ...blanks] } });
 
-		for (let added = 1; added < 12; added++) await page.getByRole('button', { name: 'Add mix' }).click();
+		for (let rows = 10; rows < 12; rows++) await page.getByRole('button', { name: 'Add mix' }).click();
 		await expect.element(page.getByRole('button', { name: 'Add mix' })).not.toBeInTheDocument();
 		await page.getByRole('button', { name: 'Remove mix' }).first().click();
 
@@ -242,10 +251,15 @@ describe('PromoterFields', () => {
 
 	it('adds cities up to twelve, and drops one', async () => {
 		const { form } = await renderInForm(PromoterFields, {
-			values: { cities: [{ city: 'Berlin', region: '', country: 'DE' }] }
+			values: {
+				cities: [
+					{ city: 'Berlin', region: '', country: 'DE' },
+					...Array.from({ length: 9 }, () => ({ city: '', region: '', country: '' }))
+				]
+			}
 		});
 
-		for (let added = 1; added < 12; added++) await page.getByRole('button', { name: 'Add city' }).click();
+		for (let rows = 10; rows < 12; rows++) await page.getByRole('button', { name: 'Add city' }).click();
 		await expect.element(page.getByRole('button', { name: 'Add city' })).not.toBeInTheDocument();
 		await page.getByRole('button', { name: 'Remove city' }).first().click();
 

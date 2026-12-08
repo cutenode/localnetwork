@@ -26,7 +26,11 @@ beforeAll(() => commands.stubPlayers());
 
 // Every font the theme declares is loaded before a story draws, so what measures the story sees its real layout: under
 // load, axe's target-size check once ran with the fallback font, whose tracklist links sit 23px apart instead of 24.
-beforeEach(() => Promise.all([...document.fonts].map((face) => face.load())));
+// Not fonts.css's Fallback faces: they're the system's Arial, which the screenshot browser's Linux image doesn't have,
+// so they fail to load there, and they're only drawn while the real face is still coming.
+beforeEach(() =>
+	Promise.all([...document.fonts].flatMap((face) => (face.family.endsWith(' Fallback') ? [] : [face.load()])))
+);
 
 const PHONE = Number.parseInt(VIEWPORTS.phone.styles.width, 10);
 

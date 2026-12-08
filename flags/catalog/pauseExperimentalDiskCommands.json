@@ -1,0 +1,6 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "pauseExperimentalDiskCommands",
+	"description": "Stops locallibrary formatting a drive, repairing it (drive fsck --repair) and relabelling it (drive rename --label) on Linux and Windows, where they haven't run on real drives yet. macOS isn't affected.",
+	"type": "ops"
+}
