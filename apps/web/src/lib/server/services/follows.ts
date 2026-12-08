@@ -28,8 +28,8 @@ const audited = (subject: Followable) => ({
 /**
  * Following projects and people. A follow is a `computer.localnetwork.follow` record in the follower's own repo, with
  * the project's or the profile's URI as its subject, so any Atmosphere account can follow, spaces or not. HappyView
- * keeps follows of the root's projects and of the profiles it keeps (lua/computer/localnetwork/follow.lua), and counts
- * and looks them up.
+ * keeps follows of the root's projects and of the profiles it keeps
+ * (happyview/src/lexicons/computer/localnetwork/follow.index.ts), and counts and looks them up.
  */
 export class FollowService {
 	constructor(

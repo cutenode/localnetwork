@@ -35,7 +35,7 @@ export class BugReportService {
 			space: string | undefined;
 			/** The root account, whose permission set a grant may name. */
 			rootDid: string;
-			/** Where the space is read: HappyView keeps it (lua/app/userinput/space.lua). */
+			/** Where the space is read: HappyView keeps it (happyview/dashboard/app.userinput.space.ts). */
 			indexed: IndexedRepo;
 			userClient: (did: string) => Promise<RepoClient | null>;
 			accounts: AccountService;

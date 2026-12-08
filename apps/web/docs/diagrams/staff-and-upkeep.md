@@ -179,7 +179,7 @@ flowchart TD
   Same -- "yes" --> Put["Root writes computer.localnetwork.listing"]
 ```
 
-Source: [`src/lib/server/services/listings.ts`](../../src/lib/server/services/listings.ts), [`src/lib/server/services/performer-index.ts`](../../src/lib/server/services/performer-index.ts), [`src/lib/server/services/party-index.ts`](../../src/lib/server/services/party-index.ts), [`src/lib/server/services/flags.ts`](../../src/lib/server/services/flags.ts), [`lua/computer/localnetwork/listing.lua`](../../lua/computer/localnetwork/listing.lua), [`src/lib/server/sync/projections.ts`](../../src/lib/server/sync/projections.ts), [`../../docs/adr/0003-profiles-in-repos-performers-in-spaces.md`](../../../../docs/adr/0003-profiles-in-repos-performers-in-spaces.md)
+Source: [`src/lib/server/services/listings.ts`](../../src/lib/server/services/listings.ts), [`src/lib/server/services/performer-index.ts`](../../src/lib/server/services/performer-index.ts), [`src/lib/server/services/party-index.ts`](../../src/lib/server/services/party-index.ts), [`src/lib/server/services/flags.ts`](../../src/lib/server/services/flags.ts), [`happyview/src/lexicons/computer/localnetwork/listing.index.ts`](../../happyview/src/lexicons/computer/localnetwork/listing.index.ts), [`src/lib/server/sync/projections.ts`](../../src/lib/server/sync/projections.ts), [`../../docs/adr/0003-profiles-in-repos-performers-in-spaces.md`](../../../../docs/adr/0003-profiles-in-repos-performers-in-spaces.md)
 
 ## Backup and restore
 
