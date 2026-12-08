@@ -71,7 +71,8 @@ them: [pyrekordbox](https://github.com/dylanljones/pyrekordbox) documents where 
   (or any SQLite file someone else wrote) with [rusqlite](https://github.com/rusqlite/rusqlite):
   SQLite's defensive mode, `trusted_schema` off and `cell_size_check` on, refusing schema objects
   the writer never makes (a view standing in for a table can loop forever when read, a trigger
-  runs on every edit), and `PRAGMA quick_check`. It builds SQLite from C; the rest of the crate
+  runs on every edit), refusing a schema whose SQL isn't UTF-8 (rusqlite panics on a column
+  name that isn't), and `PRAGMA quick_check`. It builds SQLite from C; the rest of the crate
   is Rust only.
 - `test-util`: `wal::tests::build`, WALs written as SQLite writes them, for tests. Not a stable
   API.
