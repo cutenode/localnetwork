@@ -1,5 +1,5 @@
 // What ci.yml's scope step decides about macOS, Windows and the rest of what waits for the merge
-// queue (LOC-1327), from the step's own script.
+// queue (LOC-1327), and about CodeQL (LOC-1349), from the step's own script.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -107,5 +107,41 @@ describe.skipIf(bash < 4)('the scope step', () => {
 
 	it('leaves a pull request that changes ci.yml to the queue too', () => {
 		expect(measures({}, ['locallibrary_release', 'ci'])).toBe(false);
+	});
+
+	/** What the step hands codeql.yml when `filters` matched: whether it runs, and what it reuses. */
+	const codeql = (env: Record<string, string>, filters: string[] = []) =>
+		outputs(env, filters).filter((line) => line.startsWith('codeql'));
+
+	it('runs CodeQL on a pull request into main, reusing the languages it leaves alone', () => {
+		expect(codeql({ EVENT: 'pull_request' }, ['codeql_rust'])).toEqual([
+			'codeql=true',
+			'codeql_unchanged=["javascript-typescript"]',
+			'codeql_base='
+		]);
+	});
+
+	it('runs CodeQL on a stacked pull request, analysing every language (LOC-1349)', () => {
+		expect(codeql({ EVENT: 'pull_request', BASE: 'bnb/below' }, ['codeql_rust'])).toEqual([
+			'codeql=true',
+			'codeql_unchanged=[]',
+			'codeql_base='
+		]);
+	});
+
+	it('runs no CodeQL on a draft, stacked or not', () => {
+		expect(codeql({ EVENT: 'pull_request', DRAFT: 'true' })).toContain('codeql=false');
+		expect(codeql({ EVENT: 'pull_request', DRAFT: 'true', BASE: 'bnb/below' })).toContain('codeql=false');
+	});
+
+	it("runs CodeQL on a group and a push, reusing main's last passed commit's when there is one", () => {
+		const group = { EVENT: 'merge_group', BASE: '', LAST_PASSED: 'abc' };
+
+		expect(codeql(group, ['codeql_javascript'])).toEqual([
+			'codeql=true',
+			'codeql_unchanged=["rust"]',
+			'codeql_base=abc'
+		]);
+		expect(codeql({ EVENT: 'push', BASE: '' })).toEqual(['codeql=true', 'codeql_unchanged=[]', 'codeql_base=']);
 	});
 });
