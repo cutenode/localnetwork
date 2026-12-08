@@ -36,6 +36,9 @@
 
 <Story name="With files" args={{ draft: restored(), files: true }} />
 
-<Story name="Discarded" args={{ draft: restored() }} play={discard} />
+<!-- Once discarded the notice is gone, so a frame shows that empty result and gives its screenshot something to hold. -->
+<Story name="Discarded" args={{ draft: restored() }} play={discard}>
+	{#snippet template(args)}<div class="min-h-16 border border-dashed border-line"><DraftNotice {...args} /></div>{/snippet}
+</Story>
 
 <Story name="Phone" args={{ draft: restored(true), files: true }} globals={phone} />

@@ -40,7 +40,7 @@
       <Icon class="size-3.5 shrink-0" />
       <span class="truncate">{option.label}</span>
       {#if option.value === QUEUE}
-        <span class="tabular {on ? '' : 'text-muted'}">({queued})</span>
+        <span class="tabular {on ? '' : 'text-muted'}">{`(${queued})`}</span>
       {/if}
     </button>
   {/each}
