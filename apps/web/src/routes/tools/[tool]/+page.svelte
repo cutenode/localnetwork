@@ -69,7 +69,7 @@
 						<span class="grid size-7 shrink-0 place-items-center rounded-full bg-raised font-mono text-caption text-fg-soft" aria-hidden="true">{i + 1}</span>
 						<div class="flex min-w-0 flex-1 flex-col gap-3 pt-0.5">
 							<p>{step.text}</p>
-							{#if step.command}<CodeBlock language="shell" code={step.command} />{/if}
+							{#if step.command}<CodeBlock language="shell" code={step.command} label="Step {i + 1} command" />{/if}
 						</div>
 					</li>
 				{/each}

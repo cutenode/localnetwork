@@ -214,40 +214,40 @@ The network is temporary; Ctrl-C stops it, and restarting resets everything (and
 
 ## Scripts
 
-| Script                              | What it does                                                                                                                                 |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                          | Local atproto network, HappyView, and the dev server                                                                                         |
-| `pnpm dev:network` / `pnpm dev:app` | The network and HappyView only / the dev server only (reads `.env.local`)                                                                    |
-| `pnpm build` / `pnpm start`         | Production build (adapter-node) / run it                                                                                                     |
-| `pnpm check`                        | `svelte-check` with TypeScript 6, after `pnpm lexicons:types`                                                                                |
-| `pnpm lint`                         | Oxlint with type-aware rules (tsgolint) and the anti-slop plugin, then the story check                                                       |
-| `pnpm i18n:check`                   | `inlang check` on the message catalogs ([Translation](#translation))                                                                         |
-| `pnpm format` / `pnpm format:check` | Oxfmt                                                                                                                                        |
-| `pnpm test`                         | Unit tests (Node) + component tests (Vitest browser mode, Chromium), files and unit tests in a random order                                  |
-| `pnpm test:repeat`                  | The unit tests twice over, to catch state one test leaves for the next                                                                       |
-| `pnpm test:integration`             | Full flows against an in-process spaces PDS and a HappyView container                                                                        |
-| `pnpm test:coverage`                | Unit + component + story + integration tests with `@vitest/coverage-v8`                                                                      |
-| `pnpm test:build`                   | Production build, checked for sourcemaps and measured for the client bundle budgets                                                          |
-| `pnpm storybook`                    | The design system in Storybook, at localhost:6006                                                                                            |
-| `pnpm test:storybook`               | Every story in Chromium, then again at a phone's width; a WCAG 2.2 AA violation fails it; without Docker the TUI screenshots aren't compared |
-| `pnpm test:tui-screens`             | The Terminal stories against their saved screenshots (`--update` saves them again); compares only with Docker running                        |
-| `pnpm build-storybook`              | Static Storybook in `storybook-static/`                                                                                                      |
-| `pnpm test:e2e`                     | Playwright (desktop browsers and phones) on an isolated network, axe                                                                         |
-| `pnpm test:lighthouse`              | Lighthouse CI on the production build (`lighthouserc.cjs`)                                                                                   |
-| `pnpm test:lighthouse:full`         | Lighthouse on every page, phone and desktop, against its history ([Lighthouse](#lighthouse))                                                 |
-| `pnpm fuzz`                         | Jazzer.js on the byte parsers, 30 seconds a target ([Fuzzing](#fuzzing))                                                                     |
-| `pnpm -w knip`                      | Unused files, exports, and dependencies across the repo (the root `knip.jsonc`)                                                              |
-| `pnpm lexicons:publish`             | Publish lexicons from the root account and check or set their DNS                                                                            |
-| `pnpm lexicons:install`             | Install the other authorities' lexicons from the network, as `lexicons/network.json` pins them                                               |
-| `pnpm lexicons:update`              | Move those pins to what their authorities publish now                                                                                        |
-| `pnpm lexicons:types`               | Types from the lexicons in `src/lib/lexicons` (git-ignored), to check the readers against                                                    |
-| `pnpm happyview:check`              | The HappyView project, checked by hpy against `happyview.lock` ([Directory](#directory))                                                     |
-| `pnpm happyview:types`              | Its scripts, type-checked strictly against the types hpy writes                                                                              |
-| `pnpm happyview:test`               | Its `.test.ts` files, run in HappyView's own runtime                                                                                         |
-| `pnpm db:backup`                    | Back the database up to the bucket now ([Backups](#backups))                                                                                 |
-| `pnpm db:backups`                   | List the bucket's backups                                                                                                                    |
-| `pnpm db:restore <key> [path]`      | Restore a backup (or `latest`) over the database, or to `path`                                                                               |
-| `pnpm verify`                       | CI's quick checks, in order                                                                                                                  |
+| Script                              | What it does                                                                                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                          | Local atproto network, HappyView, and the dev server                                                                                                          |
+| `pnpm dev:network` / `pnpm dev:app` | The network and HappyView only / the dev server only (reads `.env.local`)                                                                                     |
+| `pnpm build` / `pnpm start`         | Production build (adapter-node) / run it                                                                                                                      |
+| `pnpm check`                        | `svelte-check` with TypeScript 6, after `pnpm lexicons:types`; a warning fails it                                                                             |
+| `pnpm lint`                         | Oxlint with type-aware rules (tsgolint) and the anti-slop plugin, then the story check                                                                        |
+| `pnpm i18n:check`                   | `inlang check` on the message catalogs ([Translation](#translation))                                                                                          |
+| `pnpm format` / `pnpm format:check` | Oxfmt                                                                                                                                                         |
+| `pnpm test`                         | Unit tests (Node) + component tests (Vitest browser mode, Chromium), files and unit tests in a random order; a console error fails one                        |
+| `pnpm test:repeat`                  | The unit tests twice over, to catch state one test leaves for the next                                                                                        |
+| `pnpm test:integration`             | Full flows against an in-process spaces PDS and a HappyView container                                                                                         |
+| `pnpm test:coverage`                | Unit + component + story + integration tests with `@vitest/coverage-v8`                                                                                       |
+| `pnpm test:build`                   | Production build, checked for sourcemaps and measured for the client bundle budgets                                                                           |
+| `pnpm storybook`                    | The design system in Storybook, at localhost:6006                                                                                                             |
+| `pnpm test:storybook`               | Every story in Chromium, then again at a phone's width; a WCAG 2.2 AA violation or console error fails it; without Docker the TUI screenshots aren't compared |
+| `pnpm test:tui-screens`             | The Terminal stories against their saved screenshots (`--update` saves them again); compares only with Docker running                                         |
+| `pnpm build-storybook`              | Static Storybook in `storybook-static/`                                                                                                                       |
+| `pnpm test:e2e`                     | Playwright (desktop browsers and phones) on an isolated network; axe and page errors fail it                                                                  |
+| `pnpm test:lighthouse`              | Lighthouse CI on the production build (`lighthouserc.cjs`)                                                                                                    |
+| `pnpm test:lighthouse:full`         | Lighthouse on every page, phone and desktop, against its history ([Lighthouse](#lighthouse))                                                                  |
+| `pnpm fuzz`                         | Jazzer.js on the byte parsers, 30 seconds a target ([Fuzzing](#fuzzing))                                                                                      |
+| `pnpm -w knip`                      | Unused files, exports, and dependencies across the repo (the root `knip.jsonc`)                                                                               |
+| `pnpm lexicons:publish`             | Publish lexicons from the root account and check or set their DNS                                                                                             |
+| `pnpm lexicons:install`             | Install the other authorities' lexicons from the network, as `lexicons/network.json` pins them                                                                |
+| `pnpm lexicons:update`              | Move those pins to what their authorities publish now                                                                                                         |
+| `pnpm lexicons:types`               | Types from the lexicons in `src/lib/lexicons` (git-ignored), to check the readers against                                                                     |
+| `pnpm happyview:check`              | The HappyView project, checked by hpy against `happyview.lock` ([Directory](#directory))                                                                      |
+| `pnpm happyview:types`              | Its scripts, type-checked strictly against the types hpy writes                                                                                               |
+| `pnpm happyview:test`               | Its `.test.ts` files, run in HappyView's own runtime                                                                                                          |
+| `pnpm db:backup`                    | Back the database up to the bucket now ([Backups](#backups))                                                                                                  |
+| `pnpm db:backups`                   | List the bucket's backups                                                                                                                                     |
+| `pnpm db:restore <key> [path]`      | Restore a backup (or `latest`) over the database, or to `path`                                                                                                |
+| `pnpm verify`                       | CI's quick checks, in order                                                                                                                                   |
 
 Pull requests run the e2e tests in Chromium and on the Pixel 7 (`--project chromium`, `--project android`), a job each; the weekly run adds Firefox, WebKit and the iPhone, also a job each. A test that only passes on its retry fails the run (`failOnFlakyTests`).
 
