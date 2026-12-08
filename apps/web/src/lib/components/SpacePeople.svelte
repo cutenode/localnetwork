@@ -23,7 +23,7 @@
 </script>
 
 {#snippet who(person: SpacePerson)}
-	<div class="flex flex-wrap items-center gap-2"><Handle account={person} />{#if person.hidden}<Tag variant="mono">hidden</Tag>{/if}</div>
+	<div class="flex flex-wrap items-center gap-2"><Handle account={person} />{#if person.hidden}<Tag variant="quiet">hidden</Tag>{/if}</div>
 	<p class="font-mono text-label text-fg-subtle [overflow-wrap:anywhere]">{person.did}</p>
 	<p class="text-label text-muted">Joined {formatDate(person.createdAt)} by {person.via}</p>
 {/snippet}

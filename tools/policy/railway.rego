@@ -38,3 +38,23 @@ deny contains msg if {
 	replicas != 1
 	msg := sprintf(".railway/railway.ts: service %q is the website, which runs as exactly one instance", [s.name])
 }
+
+# Railway parses a Dockerfile itself before it builds one, and fails the deploy on a RUN flag other than a
+# cache mount whose id names the service (https://docs.railway.com/builds/dockerfiles#cache-mounts), as it
+# did on --network=none (LOC-1304).
+deny contains msg if {
+	some dockerfile in lib.paths("apps/*/Dockerfile")
+	some step in lib.file(dockerfile)
+	step.Cmd == "run"
+	some flag in step.Flags
+	not startswith(flag, "--mount=type=cache,id=s/")
+	msg := sprintf("%s: Railway's builder refuses `RUN %s`, and takes only a cache mount whose id is s/<service id>-<target>", [dockerfile, flag])
+}
+
+# Railway refuses a VOLUME line: a service's volume is a Railway volume, in .railway/railway.ts.
+deny contains msg if {
+	some dockerfile in lib.paths("apps/*/Dockerfile")
+	some step in lib.file(dockerfile)
+	step.Cmd == "volume"
+	msg := sprintf("%s: Railway's builder refuses VOLUME; mount a Railway volume in .railway/railway.ts instead", [dockerfile])
+}

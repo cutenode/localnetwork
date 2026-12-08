@@ -221,48 +221,6 @@ describe('soon', () => {
 	});
 });
 
-describe('needsCount', () => {
-	it('counts what needsYou lists, from the index alone', async () => {
-		const closed = await inquire('Closed', '2026-11-14');
-		await inquire('Open', '2026-11-15');
-		const dj = await f.t.viewer(DJ);
-		await f.t.bookings.setStatus({ actor: dj, space: closed, status: 'declined' });
-
-		const request = await f.t.requests.submit({
-			actor: dj,
-			kind: 'create',
-			profile: { ...f.project.profile, name: 'Second Act' }
-		});
-
-		await f.t.requests.submit({ actor: dj, kind: 'create', profile: { ...f.project.profile, name: 'Third Act' } });
-		await f.t.requests.decide({
-			actor: await f.t.viewer(ADMIN),
-			uri: request.uri,
-			outcome: 'changesRequested',
-			reason: 'Link your socials'
-		});
-
-		expect(await needsCount(f.t, DJ)).toBe(2);
-		expect(await needsYou(f.t, dj, NOW)).toHaveLength(2);
-		expect(await needsCount(f.t, STRANGER)).toBe(0);
-	});
-});
-
-describe('soon', () => {
-	it('hands back a result that is ready, and the promise itself for one that is not', async () => {
-		expect((await soon(Promise.resolve('ready'))).value).toBe('ready');
-
-		const slow = new Promise(() => {});
-		expect((await soon(slow)).value).toBe(slow);
-	});
-
-	it('leaves a failure to stream, for the page to show', async () => {
-		const failed = Promise.reject(new Error('down'));
-
-		await expect((await soon(failed)).value).rejects.toThrow('down');
-	});
-});
-
 describe('accessWaiting', () => {
 	it("asks about each person waiting on a press kit, and drops them once they're answered", async () => {
 		const epk = await f.publish(DJ);
