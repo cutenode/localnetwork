@@ -475,10 +475,10 @@ describe('set record script', () => {
 
 		const set = await publishSet(hv, 'did:plc:dj', {
 			tracks: [
-				{ title: 'Twice', artist: 'Kano, kano, Ghetts, Ghetts' },
-				{ title: 'Gap', artist: 'Ferrule, , ID' },
-				{ title: 'Same', artist: 'Kano & kano' },
-				{ title: 'Loose', artist: 'Skepta', artists: ['Skepta'] }
+				{ trackName: 'Twice', artist: 'Kano, kano, Ghetts, Ghetts' },
+				{ trackName: 'Gap', artist: 'Ferrule, , ID' },
+				{ trackName: 'Same', artist: 'Kano & kano' },
+				{ trackName: 'Loose', artist: 'Skepta', artists: ['Skepta'] }
 			]
 		});
 
@@ -504,7 +504,7 @@ describe('set record script', () => {
 	it('tells a track apart by the first 32 acts its credit line names', async () => {
 		const hv = new FakeHappyView(ROOT);
 		const credited = Array.from({ length: 40 }, (_, i) => `Act ${String(i).padStart(2, '0')}`);
-		const set = await publishSet(hv, 'did:plc:dj', { tracks: [{ title: 'Crowd', artist: credited.join(', ') }] });
+		const set = await publishSet(hv, 'did:plc:dj', { tracks: [{ trackName: 'Crowd', artist: credited.join(', ') }] });
 
 		const [record] = (await query<Records>(hv, 'getRecords', { uris: set.uri })).records;
 		expect(record.value).toMatchObject({
