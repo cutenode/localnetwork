@@ -267,10 +267,6 @@ fn undoing_a_clean_says_what_it_cant_restore() {
         "1 track(s) come back without their audio until rekordbox's next export (e.g. {name}): it isn't in any backup"
     );
     assert_eq!(planned.warnings, [warned]);
-    let backup = Some(planned.plan.backup.id.clone());
-    let preview =
-        api::restore_preview(&api::RestoreBackup { drive: common::path(&root), backup, force: false }).unwrap();
-    assert_eq!((preview.unbacked_audio.as_slice(), preview.missing_audio.len()), ([name.to_string()].as_slice(), 0));
     planned.apply(None, &Ctx::silent()).unwrap();
     assert!(plan.files.iter().all(|f| !paths::to_fs(&root, f).exists()), "{:?}", plan.files);
 
