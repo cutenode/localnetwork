@@ -16,6 +16,18 @@ fn a_schema_object_the_maker_never_makes_is_named() {
     );
 }
 
+/// A column named with bytes that aren't UTF-8 would panic rusqlite's `column_names`, so the
+/// schema is refused before anything reads it, whatever kinds of object are refused.
+#[test]
+fn a_schema_that_isnt_utf8_is_refused() {
+    let conn = database(
+        "CREATE TABLE t (name); PRAGMA writable_schema = ON; \
+         UPDATE sqlite_master SET sql = replace(sql, 'name', 'na' || CAST(x'ff' AS TEXT) || 'me'); \
+         PRAGMA writable_schema = RESET;",
+    );
+    assert_eq!(distrust(&conn, &[], "rekordbox").unwrap().as_deref(), Some("its schema has a name that isn't UTF-8"));
+}
+
 #[test]
 fn a_distrusted_schema_may_not_call_functions_with_side_effects() {
     let conn = database("CREATE TABLE t (a);");

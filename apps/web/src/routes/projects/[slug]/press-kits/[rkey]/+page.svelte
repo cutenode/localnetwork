@@ -72,7 +72,7 @@
 				<p class="text-small text-muted">{[kindLabel(profile.kind), placeLabel(profile), profile.pronouns].filter(Boolean).join(' · ')}</p>
 			</div>
 		</div>
-		{#if profile.genres.length}<p class="font-mono text-label text-muted">{profile.genres.join(' · ')}</p>{/if}
+		{#if profile.genres.length}<p class="text-label text-muted">{profile.genres.join(' · ')}</p>{/if}
 	</header>
 
 	<div class="flex flex-wrap gap-x-12 gap-y-10">
