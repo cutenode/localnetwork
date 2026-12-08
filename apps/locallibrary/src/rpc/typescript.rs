@@ -42,9 +42,6 @@ pub fn declarations(contract: &Value) -> String {
         if m["destructive"] == true {
             lines.push("can delete or overwrite something".into());
         }
-        if let Some(instead) = m["deprecated"].as_str() {
-            lines.push(format!("@deprecated use `{instead}`"));
-        }
         out.push_str(&format!("  /** {} */\n", lines.join("; ")));
         out.push_str(&format!(
             "  {}: {{ params: {params}; result: {result} }};\n",
