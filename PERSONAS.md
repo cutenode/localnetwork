@@ -1502,6 +1502,7 @@ The one code owner, who reviews every pull request ([CODEOWNERS](.github/CODEOWN
 - Blocks: Does a workflow on pull requests lack its `changes` or `passed` job, or the ruleset miss a `passed` check? Guarded by [workflows.rego's changes rule](tools/policy/workflows.rego), [its passed rule](tools/policy/workflows.rego) and [ruleset.rego](tools/policy/ruleset.rego).
 - Blocks: Does a step CI runs have no command in CONTRIBUTING and no step in a verify script? Guarded by [contributing.rego](tools/policy/contributing.rego) and [apps.rego](tools/policy/apps.rego).
 - Blocks: Does a release change make dist release more than locallibrary, or drop the third-party notices? Guarded by [Check only locallibrary is released](.github/workflows/locallibrary-ci.yml) and [release.rego](tools/policy/release.rego).
+- Blocks: Does a job give the OIDC token Azure trusts to matrix legs that don't sign in? Guarded by [oidc.rego](tools/policy/oidc.rego).
 - Blocks: Is a release flag past its `removeBy`? Guarded by [has no flag past its removeBy](apps/web/src/lib/server/flags/catalog.test.ts).
 - Note: Does it put a slow or heavy suite on every pull request instead of in a weekly `*-scheduled.yml`? Nothing checks this yet.
 
