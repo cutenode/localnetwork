@@ -1,6 +1,9 @@
 #[cfg(feature = "account")]
 use std::time::Instant;
 
+#[cfg(feature = "account")]
+use locallibrary::error::Reason;
+
 use hegel::generators as gs;
 use locallibrary::keybinds::{self, Keybinds};
 use ratatui::crossterm::event::{KeyCode, KeyModifiers, MouseEventKind};
@@ -284,7 +287,7 @@ fn a_session_without_the_scope_is_told_to_sign_in_again_once() {
     let (mut app, _dir) = app_with(library());
     for _ in 0..2 {
         app.publishing.running = true;
-        app.on_keys_event(KeysEvent::Published(Err(("no scope".into(), true))));
+        app.on_keys_event(KeysEvent::Published(Err(("no scope".into(), Some(Reason::MissingScope)))));
     }
     let said = app.log.iter().filter(|(m, ..)| m == "sign in again to publish your keys").count();
     assert_eq!(said, 1);
@@ -508,10 +511,12 @@ fn signed_out_before_they_settle_nothing_is_published() {
     assert!(app.publishing.due.is_none() && !app.publishing.running && app.publishing.error.is_none());
 }
 
-/// The directory and the account's data server on this computer, for this test's process.
+/// The directory and the account's data server on this computer, for this test's process, with
+/// publishing to an account on (keys are loaded and published behind its flag).
 #[cfg(feature = "account")]
 fn network() -> mock_pds::MockPds {
     let pds = mock_pds::MockPds::start();
+    pds.set_flags(&[(locallibrary::flags::keys::ATMOSPHERE_PUBLISHING, true, 0)], &[]);
     directory_at(&pds.url);
     pds
 }
@@ -616,6 +621,27 @@ fn signing_in_with_other_keys_published_offers_them() {
     wait(&mut app, |a| matches!(a.modal, Some(Modal::Pick(_))));
     press(&mut app, "\ny");
     assert_eq!(kept(&app).from.as_deref(), Some("did:plc:dj"));
+}
+
+/// While publishing to an account is off, signing in and changing the keys keep them here
+/// without an error: the Keys screen says why they aren't published.
+#[cfg(feature = "account")]
+#[test]
+fn with_publishing_off_the_keys_stay_here_quietly() {
+    let pds = mock_pds::MockPds::start();
+    directory_at(&pds.url);
+    let (mut app, _dir) = app_with(library());
+    app.set_keybinds(binds(&[("playback.next", &["]"])]));
+    signs_in(&mut app, &pds.url);
+    wait(&mut app, |a| a.job.is_none());
+    app.set_keybinds(binds(&[("playback.next", &["["])]));
+    app.publishing.due = Some(Instant::now());
+    app.publish_keys();
+    wait(&mut app, |a| !a.publishing.running);
+    let errors: Vec<_> = app.log.iter().filter(|(_, level, _)| *level == Level::Error).collect();
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(app.publishing.error.as_deref(), Some("publishing to an Atmosphere account isn't available yet"));
+    assert!(pds.record(session::DID, locallibrary::atmosphere::lexicon::KEYBINDS, "self").is_none());
 }
 
 /// Signed in but the directory can't be reached, the account's keys can't be read: it says so.
