@@ -21,6 +21,23 @@
 			"rules": {
 				"vitest/no-standalone-expect": ["error", { "additionalTestBlockFunctions": ["afterEach"] }]
 			}
+		},
+		{
+			"files": ["tests/e2e/**/*.e2e.ts"],
+			"rules": {
+				"no-restricted-imports": [
+					"error",
+					{
+						"paths": [
+							{
+								"name": "@playwright/test",
+								"importNames": ["test"],
+								"message": "Import test from './test.ts', which fails a test on console and page errors."
+							}
+						]
+					}
+				]
+			}
 		}
 	]
 }

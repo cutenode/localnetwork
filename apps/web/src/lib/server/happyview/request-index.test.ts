@@ -6,6 +6,7 @@ import { COLLECTION, REQUEST_INDEX } from '#lib/nsid.ts';
 import { flagsOff } from '#lib/testing/flags.ts';
 import { lexicons } from '../atproto/lexicons';
 import { silentLogger } from '../logger';
+import { FakeHappyView } from '../testing/happyview';
 import { serviceJwt } from '../testing/service-jwt';
 import { Backfills } from './backfills';
 import { HappyViewClient } from './client';
@@ -155,6 +156,17 @@ describe('requestIndex', () => {
 
 		expect(answer).toEqual({ status: 200, body: { indexed: false } });
 		expect(backfilled).toEqual([]);
+	});
+
+	it('says nothing was re-read by a HappyView that re-reads no account by itself', async () => {
+		const hv = new FakeHappyView('did:plc:root');
+		hv.repo = () => [];
+		hv.skipsAccounts = true;
+		const client = new HappyViewClient({ url: 'http://happyview.test', apiKey: 'hv_test', fetch: hv.fetch });
+
+		const answer = await call(new Backfills(client, silentLogger), await token());
+
+		expect(answer).toEqual({ status: 200, body: { indexed: false } });
 	});
 
 	it("says nothing was re-read without HappyView's API key", async () => {
