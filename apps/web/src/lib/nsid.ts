@@ -56,6 +56,8 @@ export const COLLECTION = {
 	listingProfile: `${NS}.listing.profile`,
 	/** Who a performer's space is for, an act or a DJ, written by the root at the key `self`. */
 	performer: `${NS}.performer`,
+	/** Who did something for a party or venue, written by the root into that identity's space. */
+	attribution: `${NS}.attribution`,
 	/** A performer's private booking details, written by the root into its booking details space. */
 	performerDetails: `${NS}.performer.details`,
 	/** A real place events happen, written by the root at the key `self` in the venue's space. */

@@ -220,7 +220,7 @@ The network is temporary; Ctrl-C stops it, and restarting resets everything (and
 | `pnpm dev:network` / `pnpm dev:app` | The network and HappyView only / the dev server only (reads `.env.local`)                                                                               |
 | `pnpm build` / `pnpm start`         | Production build (adapter-node) / run it                                                                                                                |
 | `pnpm check`                        | `svelte-check` with TypeScript 6, after `pnpm lexicons:types`; a warning fails it                                                                       |
-| `pnpm lint`                         | Oxlint with type-aware rules (tsgolint) and the anti-slop plugin, then the story check                                                                  |
+| `pnpm lint`                         | Oxlint (type-aware, tsgolint, anti-slop plugin), then the story and block-edge space checks                                                             |
 | `pnpm i18n:check`                   | `inlang check` on the message catalogs ([Translation](#translation))                                                                                    |
 | `pnpm format` / `pnpm format:check` | Oxfmt                                                                                                                                                   |
 | `pnpm test`                         | Unit tests (Node) + component tests (Vitest browser mode, Chromium), files and unit tests in a random order; a console error fails one                  |
@@ -249,6 +249,8 @@ The network is temporary; Ctrl-C stops it, and restarting resets everything (and
 | `pnpm db:backups`                   | List the bucket's backups                                                                                                                               |
 | `pnpm db:restore <key> [path]`      | Restore a backup (or `latest`) over the database, or to `path`                                                                                          |
 | `pnpm verify`                       | CI's quick checks, in order                                                                                                                             |
+
+`pnpm lint`'s block-edge space check (`scripts/block-edge-spaces.ts`) fails where Svelte would run text together. Svelte drops the whitespace just inside `{#if}`, `{#each}`, `{#key}` and `{#await}` and their `{:else}` branches, so `Neon Tide{#if by} by {by}{/if}` renders "Neon Tideby" and `{#if i}, {/if}{name}` renders "a,b". It names the file and line; put the space outside the block or write `{' '}`. localtoolbox's `pnpm lint` runs it too.
 
 Pull requests run the e2e tests in Chromium and on the Pixel 7 (`--project chromium`, `--project android`), a job each; the weekly run adds Firefox, WebKit and the iPhone, also a job each. A test that only passes on its retry fails the run (`failOnFlakyTests`).
 

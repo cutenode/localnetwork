@@ -6,6 +6,7 @@ import { validateRecord } from '../atproto/lexicons';
 import { parseSpaceUri } from '../atproto/spaces';
 import { ForbiddenError, NotFoundError, UserError } from '../core';
 import { performerUri } from '../performer-uri';
+import { attributionsIn } from '../testing/attributions';
 import { createTestServices, PUBLIC_URL, ROOT } from '../testing/core';
 import { calendarCopy, type EventInput, ZoneChangeError } from './events';
 import { STALE_PAGE } from './shared-spaces';
@@ -592,6 +593,47 @@ describe('EventService', () => {
 			// A confirmed one past its night is just a past event, still on calendars.
 			expect(copyOf(confirmed)).toMatchObject({ name: 'Winter Closing' });
 			expect(await t.events.reconcileCalendarCopies()).toBe(0);
+		});
+
+		it("attributes each write to the copy in the party's space, to the party's person who caused it or the root", async () => {
+			const owner = await t.viewer(OWNER);
+			await t.venues.setApproval(owner, venue.space, 'approval');
+			const uri = await t.events.create(host, party, input());
+			const copy = `at://${ROOT}/${CALENDAR_EVENT}/${uri.split('/').at(-1)}`;
+			await t.events.approve(owner, uri);
+			await t.events.update(host, uri, { ...input({ name: 'Winter Closing' }), swap: stored(uri).cid });
+			await t.venues.block(owner, venue.space, `at://${ROOT}/${COLLECTION.listing}/${party.split('/').at(-1)}`);
+			await t.events.reconcileCalendarCopies(venue.space);
+			const [block] = await t.venues.blocks(venue.space);
+			await t.venues.unblock(owner, venue.space, block.rkey);
+			// The hourly run, which writes only what differs.
+			await t.events.reconcileCalendarCopies();
+			await t.events.reconcileCalendarCopies();
+
+			const log = await attributionsIn(t.core, party);
+
+			const entries = log.flatMap(({ identity, entry }) =>
+				entry.record === copy
+					? [{ identity, action: entry.action, author: entry.author, staff: entry.staff, cid: entry.cid }]
+					: []
+			);
+
+			// Oldest first: what the venue did (confirming it, then the block) is the root's, like its upkeep after.
+			expect(entries).toEqual([
+				{ identity: party, action: 'create', author: ROOT, staff: true, cid: expect.any(String) },
+				{ identity: party, action: 'update', author: HOST, staff: undefined, cid: expect.any(String) },
+				{ identity: party, action: 'delete', author: ROOT, staff: true, cid: undefined },
+				{ identity: party, action: 'create', author: ROOT, staff: true, cid: expect.any(String) }
+			]);
+			// So the party's space never says who at the venue did, hidden there or not (ADR 0014), and the audit log does.
+			expect(JSON.stringify(log)).not.toContain(OWNER);
+			await t.audit.idle();
+			expect((await t.audit.list({ actor: OWNER })).map(({ action }) => action).toSorted()).toEqual([
+				'event.approve',
+				'page.update',
+				'venue.block',
+				'venue.unblock'
+			]);
 		});
 
 		it('never gives a private event one', async () => {
