@@ -148,12 +148,13 @@ export default defineConfig({
 			// `class="… {tone}"`) to `value ?? ''`, and the `''` half only runs
 			// when the value is null or undefined. Where its type says it never
 			// is, no test can take that half, so a component's branch percentage
-			// says more about the compiler than about the test. Those halves are
-			// the only branches left uncovered in any component, and the two that
-			// are little but interpolation (the loading ghost, the tool menu's
-			// level bars) sit at half, which is why the branch floor is as low as
-			// it is. A `??` or `||` written in a component is real behaviour and
-			// has a test.
+			// says more about the compiler than about the test. It adds none for
+			// a class array (`class={['…', tone]}`), a template literal, or a
+			// style directive holding one expression, so the loading ghost, the
+			// panel frame and the tool menu's level bars are written that way.
+			// The floor sits just under the lowest component left (the settings
+			// sheet, at 81.25%). A `??` or `||` written in a component is real
+			// behaviour and has a test.
 			//
 			// Statements, functions and lines are the full 100%: a component line
 			// no test reaches fails the run.
@@ -162,7 +163,7 @@ export default defineConfig({
 			thresholds: {
 				perFile: true,
 				statements: 100,
-				branches: 50,
+				branches: 81,
 				functions: 100,
 				lines: 100,
 				'{content.ts,gate-page.ts,page-data.ts,downloaded-store.ts,state-transfer.ts,theme-prepaint.ts,src/**/*.ts,scripts/page-script.mts}':

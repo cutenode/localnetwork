@@ -1,0 +1,20 @@
+[package]
+name = "loclib-memcmp"
+description = "A memcmp and bcmp whose instruction count depends only on the bytes compared, for the frame test's instruction budgets"
+readme = "README.md"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[package.metadata.localnetwork]
+labels = ["locallibrary: core"]
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+hegeltest.workspace = true
+libc = "0.2.191"

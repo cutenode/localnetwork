@@ -2,10 +2,10 @@ name: locallibrary CI
 
 # The quick checks of the Rust workspace, which ci.yml calls when a pull request, merge queue group
 # or push touches it: on Linux, everything below but other-os, and on macOS and Windows, other-os.
-# Pull requests run its Windows jobs, where path and separator bugs show up, and its macOS ones only
-# with the `all-os` label, since the plan's 5 macOS runners can't keep up with every push. A merge
-# queue group runs its macOS jobs, and its Windows ones unless the pull request's run passed them on
-# the same files. The slow suites (Bombadil, every feature
+# other-os and release-budgets, which take most of the shared runners' time, wait for the merge queue
+# (LOC-1327): a group runs other-os on macOS, and on Windows unless the pull request's run passed it
+# on the same files. A pull request runs Windows and release-budgets with the `queue-checks` label,
+# and Windows and macOS with `all-os`, and release-budgets when it changes how they measure. The slow suites (Bombadil, every feature
 # combination, mutation testing, fuzzing, a release build) and a weekly advisory check are in
 # locallibrary-scheduled.yml, and locallibrary-cache.yml keeps other-os's caches on main.
 on:
@@ -562,11 +562,22 @@ jobs:
         env:
           KEY: ${{ steps.key.outputs.key }}
         run: echo "::notice title=Measurement reused::An earlier run of this pull request measured the same inputs ($KEY). To measure again, delete it with gh cache delete $KEY and rerun."
+      # A view whose two runs count differently leaves both runs' callgrind profiles in PROFILES.
       - if: steps.measured.outputs.cache-hit != 'true'
         uses: ./.github/actions/release-budgets
+        env:
+          PROFILES: ${{ github.workspace }}/target/frame-profiles
         with:
           out: ${{ github.workspace }}/target/budgets
           part: ${{ matrix.part }}
+      # For callgrind_annotate to tell where they part: only one run sees a frame count differently.
+      - if: failure() && matrix.part == 'frames'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frame-profiles
+          path: target/frame-profiles
+          if-no-files-found: ignore
+          retention-days: 14
       - if: github.event_name == 'pull_request' && steps.measured.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -608,10 +619,13 @@ jobs:
         run: |
           echo "::notice::No run measured ${BASE:0:9} or a commit before it that changed none of what this measures, so this job measures it too"
           git worktree add "$RUNNER_TEMP/base" "$BASE"
+      # Counted once: a base from before LOC-1187 counts its frames differently from run to run, and
+      # only the head is held to counting the same twice.
       - if: steps.baseline.outputs.found != 'true'
         uses: ./.github/actions/release-budgets
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
+          FRAME_RUNS: 1
         with:
           root: ${{ runner.temp }}/base
           out: ${{ github.workspace }}/target/budgets-base
