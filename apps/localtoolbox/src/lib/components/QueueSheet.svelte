@@ -232,12 +232,11 @@
                     onclick={() => open(entry.id)}
                   >
                     <span
-                      class="grid size-5 place-items-center rounded-xs {entry.tone} {inkOn(entry.tone)}"
+                      class={['grid size-5 place-items-center rounded-xs', entry.tone, inkOn(entry.tone)]}
                       aria-hidden="true"
                     >
                       <Icon class="size-3" />
-                    </span>
-                    {entry.short}
+                    </span>{entry.short}
                   </Button>
                 {/snippet}
               </Tooltip.Trigger>
