@@ -16,9 +16,9 @@
 	type Account = { handle: string; name: string; links: Link[]; alert?: string; signOut: string };
 
 	/**
-	 * The bar across the top of every page: the logo and `links` on the left, `actions` on the right
-	 * (the last one drawn as a button), then the account menu when someone is signed in. On a phone it
-	 * all folds into one menu. `current` is the page's path; a link is current on its own page, the
+	 * The bar across the top of every page, the full width of the window: the logo and `links` on the
+	 * left, set in the page-title face, `actions` on the right (the last one drawn as a button), then
+	 * the account menu when someone is signed in. Below a laptop's width it all folds into one menu. `current` is the page's path; a link is current on its own page, the
 	 * pages under it, and its `also` paths.
 	 */
 	let { links, actions, account, current, open = $bindable(false) }: { links: Link[]; actions: Link[]; account?: Account; current?: string; open?: boolean } = $props();
@@ -84,20 +84,22 @@
 {/snippet}
 
 <header class="border-b border-line bg-bg print:hidden">
-	<div class="container-page flex min-h-16 items-center gap-x-8">
-		<a href="/" class="flex shrink-0 items-center gap-2.5 text-emphasis whitespace-nowrap text-fg no-underline">
+	<div class="flex min-h-16 items-center gap-x-8 px-4 sm:px-7">
+		<a href="/" class="flex shrink-0 items-center gap-2.5 title-face text-[1.0625rem] leading-none whitespace-nowrap text-fg no-underline">
 			<Mark />
 			Local Network
 		</a>
-		<nav aria-label="Main" class="hidden flex-auto gap-x-6.5 text-small md:flex">
-			{#each links as link (link.href)}<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class="menu-link">{link.label}</a>{/each}
+		<!-- The Style lab's "Title type" nav: the current page in full, the rest in the quiet text colour, which reads at
+		4.5:1 where the lab's dimmed white didn't. -->
+		<nav aria-label="Main" class="hidden flex-auto gap-x-5 lg:flex">
+			{#each links as link (link.href)}<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class="menu-link title-face text-[1.0625rem] leading-none whitespace-nowrap transition-colors">{link.label}</a>{/each}
 		</nav>
 		<div class="ml-auto flex items-center gap-x-5">
 			{#each actions as link, index (link.href)}
-				<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class={['max-md:hidden', index === actions.length - 1 ? 'btn-secondary btn-sm aria-[current=page]:border-fg-subtle' : 'menu-link text-small']}>{link.label}</a>
+				<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class={['max-lg:hidden', index === actions.length - 1 ? 'btn-secondary btn-sm aria-[current=page]:border-fg-subtle' : 'menu-link text-small']}>{link.label}</a>
 			{/each}
 			{#if account}
-				<div bind:this={accountMenu} {onfocusout} class="relative -mr-1.5 max-md:hidden">
+				<div bind:this={accountMenu} {onfocusout} class="relative -mr-1.5 max-lg:hidden">
 					<button
 						bind:this={accountButton}
 						type="button"
@@ -126,7 +128,7 @@
 				aria-controls="{id}-menu"
 				aria-label={open ? 'Close menu' : ['Menu', account?.alert].filter(Boolean).join(', ')}
 				onclick={() => (open = !open)}
-				class="btn-icon relative -mr-2 text-fg md:hidden"
+				class="btn-icon relative -mr-2 text-fg lg:hidden"
 			>
 				{#if open}<X size={20} />{:else}<Menu size={20} />{/if}
 				{#if account?.alert && !open}{@render dot()}{/if}
@@ -135,7 +137,7 @@
 	</div>
 	{#if open}
 		{@const rowClass = 'flex min-h-12 w-full items-center gap-2 text-body font-medium text-fg no-underline'}
-		<nav id="{id}-menu" aria-label="Menu" class="container-page flex flex-col border-t border-line pt-2 pb-4 md:hidden">
+		<nav id="{id}-menu" aria-label="Menu" class="flex flex-col border-t border-line px-4 pt-2 pb-4 sm:px-7 lg:hidden">
 			<div class="flex flex-col divide-y divide-line">
 				{#each links as link (link.href)}<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class={rowClass}>{link.label}</a>{/each}
 			</div>

@@ -58,7 +58,7 @@
 
 <div class="flex max-w-3xl flex-col gap-8 sm:gap-10">
 	<header class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-		<h1 class="text-heading">Bookings</h1>
+		<h1 class="text-heading title-cursor">Bookings</h1>
 		{#if data.threads.length}<a class="btn-secondary btn-sm" href="/djs">New inquiry</a>{/if}
 	</header>
 

@@ -94,7 +94,9 @@
 	--shadow-*: initial;
 	--shadow-glow: 0 -40px 120px -40px var(--color-acc-soft);
 
-	--container-page: 77.5rem;
+	/* The width of a page's content on a desktop, the Style lab's one centred column (Home's feed beside its rail), so a
+	   page title starts in the same place on every page (LOC-1299). container-page adds the gutter outside it. */
+	--container-page: 60.5rem;
 }
 
 /*
@@ -223,9 +225,19 @@
 	font-stretch: normal;
 }
 
-/* Page width with the gutter every section shares. */
+/* The page column with the gutter every section shares: the gutter sits outside the column, so the content is the
+   column's width whatever the gutter. */
 @utility container-page {
-	@apply mx-auto w-full max-w-page px-4 sm:px-8;
+	@apply mx-auto w-full px-4 sm:px-8;
+	max-width: calc(var(--container-page) + 4rem);
+}
+
+/* The page-title face at a size of its own: the logo and the header's links (LOC-1299). */
+@utility title-face {
+	font-family: var(--font-title);
+	font-stretch: 125%;
+	font-weight: 900;
+	letter-spacing: -0.03em;
 }
 
 /*
