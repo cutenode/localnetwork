@@ -12,8 +12,9 @@ extend-exclude = [
     # Test fixtures: real exports and recorded API responses
     "**/fixtures/**",
     "!crates/locallibrary/tests/fixtures/README.md",
-    # Generated: vitest snapshots, the RPC docs emitted from Rust, screenshot and terminal captures
+    # Generated: vitest snapshots and story screenshots, the RPC docs emitted from Rust, screenshot and terminal captures
     "*.snap",
+    "**/__screenshots__/",
     "apps/locallibrary/docs/rpc/",
     "apps/locallibrary/docs/player/*.svg",
     "apps/web/src/lib/tools/captures/",

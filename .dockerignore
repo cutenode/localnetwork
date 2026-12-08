@@ -22,6 +22,8 @@ apps/web/data
 apps/web/coverage
 apps/web/test-results
 apps/web/playwright-report
+apps/web/.vitest
+apps/web/**/__screenshots__
 apps/web/blob-report
 apps/web/.lighthouseci
 apps/web/lighthouse-report
