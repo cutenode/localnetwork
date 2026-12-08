@@ -12,8 +12,8 @@ const sameRef = (a: StrongRef | undefined, b: StrongRef) => a?.uri === b.uri && 
 
 /**
  * DJ sets (`computer.localnetwork.dj.set`) that a project's mixes link. They live in the managers' own repos, and
- * HappyView keeps them (lua/computer/localnetwork/dj/set.lua) and serves the ones by accounts that manage a project,
- * so every read goes through it.
+ * HappyView keeps them (happyview/src/lexicons/computer/localnetwork/dj/set.index.ts) and serves the ones by accounts
+ * that manage a project, so every read goes through it.
  */
 export class SetService {
 	/**
@@ -115,9 +115,9 @@ export class SetService {
 	}
 
 	/**
-	 * Has HappyView re-read the accounts' sets from their PDS, together (when this app has an API key, and at most every
-	 * ten minutes per account), for sets Jetstream never brought: ones published before HappyView kept every account's,
-	 * or while it was down.
+	 * Asks HappyView to re-read the accounts' sets from their PDS, together (when this app has an API key, and at most
+	 * every ten minutes per account), for sets Jetstream never brought: ones published before HappyView kept every
+	 * account's, or while it was down.
 	 */
 	async refresh(accounts: string[]): Promise<void> {
 		await this.backfills.backfill(COLLECTION.djSet, accounts);
