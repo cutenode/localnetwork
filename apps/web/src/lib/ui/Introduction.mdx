@@ -10,10 +10,10 @@ The look of the product page: dark ink, white type, and colour only where DJ dat
 
 - **No brand accent.** Colour comes from DJ data: waveform bands, phrases, track colours. Section eyebrows borrow one each (`Eyebrow` tones). Status colours are for status only.
 - **One primary action per view.** `Button` primary is white on ink. Everything else is `secondary` or `ghost`.
-- **Words in Instrument Sans, data in JetBrains Mono.** Numbers, keys, BPM, record names and eyebrows are mono.
+- **Words in Onest, titles in Archivo Expanded, headings in Dela Gothic One, data in JetBrains Mono.** Times, BPM, keys, counts and stats, code and identifiers, keys to press and hot cues are mono; eyebrows and numbers inside a sentence are Onest.
 - **Every text colour reads at 4.5:1.** Text on a data colour goes through `onColour` (`contrast.ts`), which picks the ink and darkens the colour when neither ink reads. Stories fail their test on any accessibility violation.
 - **Surfaces step up, never sideways.** `canvas`, then `sunken` for alternate sections, `surface` for cards, `well` for inputs and insets. Borders are `line`; controls use `line-strong`.
-- **The type scale carries the weight.** `text-emphasis`, `text-heading`, `text-title` and `text-display` are semibold on their own; write `font-normal` for the rare one that isn't. The smaller sizes are regular.
+- **The type scale carries the weight and the face.** `text-emphasis` is semibold, `text-heading` is Dela Gothic One, and `text-title` and `text-display` are Archivo Expanded at 900, on their own; write `font-normal` for the rare one that isn't. The smaller sizes are regular.
 - **Reach for a shared class before writing a long one.** `btn-*` and `btn-icon` for buttons, `btn-play` for the round play button, `chip` and `chip-toggle` for genres and filters (`chip-toggle` lights up on a checked input, `aria-pressed` or `aria-current`), `badge` for counts, `nav-item` and `menu-toggle` for side menus, `section-title` for a small label over a group. If you write the same class list a third time, add it to `packages/tokens/theme.css`.
 - **Don't reset what Tailwind already resets.** Its base styles zero margins and padding and drop list bullets, so `m-0`, `p-0` and `list-none` only belong where they undo something (a `label` or `hint` margin, or a `prose` block).
 

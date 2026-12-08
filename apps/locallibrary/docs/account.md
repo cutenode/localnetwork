@@ -79,7 +79,7 @@ writes records needs permission for each type it writes, which `account login --
   and falls back to the `http://localhost` development client, which servers show as "a local app"
   and ask about every time (`account` says when a session is the development client's). The
   document lists every scope a sign-in may ask for, publishing's (`blob:audio/*` too) and bug
-  reports' (`repo:app.userinput.discussion?action=create`) included, and servers refuse a sign-in that asks for more: a release that asks for new scopes needs the hosted document updated
+  reports' (`repo:app.userinput.discussion?action=create`) included, and servers refuse a sign-in that asks for more: a version that asks for new scopes needs the hosted document updated
   first. Until it allows them, sign-in stops and says so. `--dev-client` chooses that client on
   purpose; `--client-id` (or `LOCALLIBRARY_OAUTH_CLIENT_ID`) another document.
 
@@ -106,6 +106,10 @@ every write, it exits with status 3 when
 it wasn't confirmed (see `locallibrary --help`). The first time, it asks you to sign in again to
 allow publishing (`--paste`, `--no-browser` and `--timeout` work as for `account login`), then
 shows the plan again for the account you approved. Publishing again replaces the record.
+
+Publishing, and importing published settings, wait on the `atmospherePublishing`
+[feature flag](#feature-flags): while it's off for you, they say publishing isn't available yet.
+Uploading a recording also needs `atmosphereRecordingUploads`.
 
 | Command | Record | Holds |
 | --- | --- | --- |
@@ -239,14 +243,15 @@ deleting them, and nothing else in the account). Signing in again keeps what the
 already, publishing included; `--paste`, `--no-browser` and `--timeout` work as for `account
 login`. Plain sign-in and publishing never ask for it.
 
-Signed out, built without the account, or when posting doesn't work out (you'd rather not sign in
+Signed out, built without the account, while Local Network has reports paused (the
+`pauseLocallibraryBugReports` [feature flag](#feature-flags)), or when posting doesn't work out (you'd rather not sign in
 again, there's no terminal to ask in, the server refused), it opens GitHub's bug report form in the
 browser, filled in, with what you typed. `--no-browser` prints its link instead, and `--json` prints
 `{"url", "opened"}`. A report that was posted prints, with `--json`, the plan and `{uri, cid, url}`.
 
-The space reports go to is set in the source: `SPACE` in
-[`crates/locallibrary/src/atmosphere/bug_report.rs`](../../../crates/locallibrary/src/atmosphere/bug_report.rs).
-It's unset until Local Network has one, so for now every report goes to GitHub.
+Reports go to Local Network's space on userinput.app,
+`at://did:plc:d42l64gsczg6qh2vo243xv5l/app.userinput.space/3n33aeu7wv42s` (`SPACE` in
+[`crates/locallibrary/src/atmosphere/bug_report.rs`](../../../crates/locallibrary/src/atmosphere/bug_report.rs)).
 `LOCALLIBRARY_USERINPUT_SPACE` names another (`at://<DID>/app.userinput.space/<record key>`;
 anything else is refused). The report points at the space's current version, which locallibrary
 reads from Local Network's directory when it posts.

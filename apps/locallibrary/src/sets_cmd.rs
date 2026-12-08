@@ -115,7 +115,7 @@ enum SetsCommand {
         dry_run: bool,
     },
     /// Publish a set: with its recording at a plugin's set destination (--to), or on your
-    /// Atmosphere account, its recording too with --upload, where anyone can read it (alpha)
+    /// Atmosphere account, its recording too with --upload, where anyone can read it
     Publish {
         #[arg(value_name = "SET")]
         set: String,

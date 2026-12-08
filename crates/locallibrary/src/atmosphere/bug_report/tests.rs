@@ -29,12 +29,13 @@ fn a_space_is_named_by_its_at_uri_and_nothing_else() {
     }
 }
 
+/// The environment names the space, else it's Local Network's own on userinput.app.
 #[test]
 fn the_environment_names_the_space_or_the_built_in_one_is_used() {
-    assert_eq!(space_from(Some(SPACE_URI)).unwrap().map(|s| s.uri()).as_deref(), Some(SPACE_URI));
-    let built_in = SPACE.map(|s| Space::parse(s).unwrap());
-    assert_eq!(space_from(None).unwrap(), built_in);
-    assert_eq!(space_from(Some(" ")).unwrap(), built_in);
+    assert_eq!(space_from(Some(SPACE_URI)).unwrap().uri(), SPACE_URI);
+    let local_network = Space { did: "did:plc:d42l64gsczg6qh2vo243xv5l".into(), rkey: "3n33aeu7wv42s".into() };
+    assert_eq!(space_from(None).unwrap(), local_network);
+    assert_eq!(space_from(Some(" ")).unwrap(), local_network);
     assert!(space_from(Some("bugs please")).is_err());
 }
 
@@ -182,7 +183,7 @@ fn prop_a_space_is_any_at_uri_of_a_space_record(tc: TestCase) {
         (Ok(space), true) => {
             assert_eq!((space.did.as_str(), Some(space.rkey.as_str())), (did, rkey));
             assert_eq!(space.uri(), uri);
-            assert_eq!(space_from(Some(&given)).unwrap(), Some(space));
+            assert_eq!(space_from(Some(&given)).unwrap(), space);
         }
         (Err(err), false) => {
             assert_eq!(err.code(), "invalid", "{given}");

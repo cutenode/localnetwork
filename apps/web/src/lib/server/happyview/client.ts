@@ -213,10 +213,15 @@ export const HAPPYVIEW_PERMISSIONS = [
 
 const TIMEOUT_MS = 10_000;
 
+/** A directory query by name, with the params it sent. Keys only: values hold search text and lists of DIDs. */
+type QueryKeys = { name: string; params: string[] };
+
 export class HappyViewError extends Error {
 	constructor(
 		readonly status: number,
-		message: string
+		message: string,
+		/** The directory query that failed, for the logs. Unset for admin calls. */
+		readonly query?: QueryKeys
 	) {
 		super(message);
 		this.name = 'HappyViewError';
@@ -247,12 +252,16 @@ export class HappyViewClient {
 		const nsid = DIRECTORY[name];
 		lexicons.assertValidXrpcParams(nsid, params);
 
-		// Percent-encoded by hand: HappyView doesn't read `+` as a space, which URLSearchParams would write.
-		const query = Object.entries(params).flatMap(([key, value]) =>
-			[value ?? []].flat().map((item) => `${key}=${encodeURIComponent(item)}`)
-		);
+		const sent = Object.entries(params)
+			.map(([key, value]) => [key, [value ?? []].flat()] as const)
+			.filter(([, values]) => values.length > 0);
 
-		const response = await this.request(`/xrpc/${nsid}?${query.join('&')}`);
+		// Percent-encoded by hand: HappyView doesn't read `+` as a space, which URLSearchParams would write.
+		const query = sent.flatMap(([key, values]) => values.map((item) => `${key}=${encodeURIComponent(item)}`));
+
+		const response = await this.request(`/xrpc/${nsid}?${query.join('&')}`, {
+			query: { name, params: sent.map(([key]) => key) }
+		});
 
 		// SAFETY: assertValidXrpcOutput checked the body against the query's lexicon, which DirectoryOutputs mirrors.
 		return lexicons.assertValidXrpcOutput(nsid, await response.json()) as DirectoryOutputs[K];
@@ -382,7 +391,10 @@ export class HappyViewClient {
 		return scriptMetrics.parse(await response.json());
 	}
 
-	private async request(path: string, options: { admin?: boolean; body?: object; method?: 'DELETE' } = {}) {
+	private async request(
+		path: string,
+		options: { admin?: boolean; body?: object; method?: 'DELETE'; query?: QueryKeys } = {}
+	) {
 		const url = new URL(`${this.url}${path}`);
 		const headers = new Headers();
 
@@ -409,14 +421,19 @@ export class HappyViewClient {
 			// Unreachable or too slow reads the same to callers as HappyView saying it's unavailable.
 			throw new HappyViewError(
 				503,
-				`HappyView ${url.pathname}: ${cause instanceof Error ? cause.message : String(cause)}`
+				`HappyView ${url.pathname}: ${cause instanceof Error ? cause.message : String(cause)}`,
+				options.query
 			);
 		}
 
 		if (!response.ok) {
 			const detail = (await response.text()).slice(0, 300);
 
-			throw new HappyViewError(response.status, `HappyView ${url.pathname}: HTTP ${response.status} ${detail}`);
+			throw new HappyViewError(
+				response.status,
+				`HappyView ${url.pathname}: HTTP ${response.status} ${detail}`,
+				options.query
+			);
 		}
 
 		return response;

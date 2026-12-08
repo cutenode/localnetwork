@@ -131,7 +131,7 @@
 			{#each stats as stat (stat.label)}
 				<div class="flex flex-col bg-card px-3 py-3.5 sm:px-6 sm:py-4.5">
 					<dt class="text-caption text-muted sm:text-label">{stat.label}</dt>
-					<dd class="font-mono text-emphasis sm:text-heading">{stat.value}</dd>
+					<dd class="font-mono text-emphasis sm:text-heading sm:font-mono">{stat.value}</dd>
 					<dd class="text-caption text-fg-subtle max-sm:hidden">{stat.sub}</dd>
 				</div>
 			{/each}
