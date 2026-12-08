@@ -3173,6 +3173,62 @@
       }
     },
     {
+      "name": "playlist.unpublish.plan",
+      "kind": "plan",
+      "pair": "playlist.unpublish.apply",
+      "operation": "playlist.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/PlaylistUnpublishRequest"
+          },
+          {
+            "$ref": "#/$defs/WriteOptions"
+          }
+        ]
+      },
+      "result": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/UnpublishPlan"
+          },
+          {
+            "$ref": "#/$defs/PlanFields"
+          }
+        ]
+      }
+    },
+    {
+      "name": "playlist.unpublish.apply",
+      "kind": "apply",
+      "pair": "playlist.unpublish.plan",
+      "operation": "playlist.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ApplyPlan"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/$defs/PlaylistUnpublishRequest"
+              },
+              {
+                "$ref": "#/$defs/WriteOptions"
+              }
+            ]
+          }
+        ]
+      },
+      "result": {
+        "$ref": "#/$defs/Unpublished"
+      }
+    },
+    {
       "name": "sets.publish.plan",
       "kind": "plan",
       "pair": "sets.publish.apply",
@@ -10395,6 +10451,32 @@
         "drive",
         "playlist"
       ]
+    },
+    "PlaylistUnpublishRequest": {
+      "type": "object",
+      "properties": {
+        "drive": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The drive or library the playlist is in. Not with `picks`, nor with an at:// URI.",
+          "default": null
+        },
+        "playlist": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The playlist (path like Folder/Name, or a unique name), or the at:// URI it was published\nat, for one no longer in the library. Not with `picks`.",
+          "default": null
+        },
+        "picks": {
+          "type": "boolean",
+          "description": "Take down your Picks instead.",
+          "default": false
+        }
+      }
     },
     "ImportPublishedSettings": {
       "type": "object",
@@ -27184,6 +27266,87 @@
         "unmounted"
       ],
       "description": "What looking up the MusicBrainz IDs of a set's tracks did (`sets.lookup`), counting the tracks\nthe record names without IDs by file, once however often the set plays them."
+    },
+    "UnpublishPlan": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AccountInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The account it's taken from. `None`: nobody's signed in, so nothing can be taken down."
+        },
+        "collection": {
+          "type": "string"
+        },
+        "rkey": {
+          "type": "string"
+        },
+        "uri": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`at://did/collection/rkey` (`None` while signed out)."
+        },
+        "current": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Fetched"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What's published there now, as Local Network's directory has it. `None`: it has none, or\ncouldn't be asked, which doesn't say there's nothing there: taking it down asks the\naccount's own data server."
+        },
+        "unasked": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the directory couldn't be asked."
+        },
+        "missing_scope": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The scope the session lacks to delete the record: sign in again allowing publishing\n(`account.login.begin` with `publish: true`) before applying."
+        }
+      },
+      "required": [
+        "account",
+        "collection",
+        "rkey",
+        "uri",
+        "current",
+        "unasked",
+        "missing_scope"
+      ],
+      "description": "A published record to take down, and what's published there now."
+    },
+    "Unpublished": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string"
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "The account's data server says it deleted a record. False: it didn't say there was one."
+        }
+      },
+      "required": [
+        "uri",
+        "deleted"
+      ],
+      "description": "A record taken down: nothing is published there now."
     },
     "SettingsImportPlan": {
       "type": "object",

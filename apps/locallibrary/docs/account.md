@@ -111,7 +111,8 @@ shows the plan again for the account you approved. Publishing again replaces the
 
 Publishing, and importing published settings, wait on the `atmospherePublishing`
 [feature flag](#feature-flags): while it's off for you, they say publishing isn't available yet.
-Uploading a recording also needs `atmosphereRecordingUploads`.
+Taking down what you published never waits on it. Uploading a recording also needs
+`atmosphereRecordingUploads`.
 
 | Command | Record | Holds |
 | --- | --- | --- |
@@ -122,6 +123,14 @@ Uploading a recording also needs `atmosphereRecordingUploads`.
 | `sets publish <set>` | `computer.localnetwork.dj.set`, keyed by the set's id | the day, title and kind (club, festival, radio, livestream, studio, or your own word), the venue with its city and country, the event it was part of, who you played with (`playedWith`), where to listen (`links`, each with its name) and the record its recording plays from (`recording`, such as a plyr.fm track), what the tracklist came from (`sources`: `history`, `mix`, `added`), and the tracks in order: artist, title, the artists one by one, the key the track is known by everywhere, release, ISRC, MusicBrainz IDs, BPM, Camelot key, start time, and how each came in |
 | `playlist publish <drive> <playlist>` | `computer.localnetwork.dj.playlist`, keyed by a random key kept for the playlist's path in `shared-playlists.json` | its name (not the folders above it) and its tracks in order, shaped as a set's, up to 500 |
 | `playlist publish <drive> <playlist> --picks` | `computer.localnetwork.dj.picks`, key `self` | your Picks: the playlist's tracks in order, up to 50, replacing the ones published |
+
+`playlist unpublish <drive> <playlist>` takes a shared playlist down again, and `playlist unpublish
+--picks` your Picks. A playlist's record key is kept on the computer that shared it, for its path,
+so one renamed or deleted since, or shared from another computer, goes by the at:// URI it was
+published at (`playlist unpublish at://...`), which `playlist publish`
+printed, when it's on the account you're signed in to. Each shows what Local Network's directory
+has there and asks first; `--dry-run` stops there. Your own data server deletes it, whether or not
+the directory has it yet.
 
 A set keeps up to 10 links. Publishing it at a destination (`sets publish <set> --to`) replaces the
 link that destination gave before and keeps the others; an 11th is refused before anything is
@@ -135,9 +144,10 @@ paths stay on this computer. Tracks you marked unnamed (`sets edit <set> --unnam
 (`profile hide`) and the positions you give with `--hide 3,7` are published as unidentified:
 only their place in the set and when it starts. The venue, city and country also go out as a
 `community.lexicon.location.address`, which needs a country: without one, the city stays out.
-`sets delete` deletes a published set's record and its recording's from the account first, and
-says so before it asks; signed out, they stay. A session signed in before publishing could
-delete them is told to sign in again (`account login --publish`), and the set stays until then.
+`sets delete` deletes a published set's record and its recording's from the account first, whether
+or not Local Network's directory has read them yet, and names those it has before it asks; signed
+out, they stay. A session signed in before publishing could delete them, or one that has ended, is
+told to sign in again (`account login --publish`), and the set stays until then.
 
 A track's title goes out as `trackName`, its mix name (`Extended Mix`) as `trackDiscriminant` and
 its length in seconds as `duration`, named as in teal.fm's plays, and its artists one by one when

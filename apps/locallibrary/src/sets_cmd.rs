@@ -448,10 +448,11 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
             let s = api::set_get(&store, &api::SetRef { set: Some(set), venue: None })?;
             let what = format!("delete the set {} (its sessions and recording stay)", describe(&s));
             #[cfg(feature = "account")]
-            let what = match api::set_published_uris(store.root(), &s.id)?.as_slice() {
-                [] => what,
-                [uri] => format!("{what}, and its record on your Atmosphere account ({uri})"),
-                uris => format!("{what}, and its records on your Atmosphere account ({})", uris.join(", ")),
+            let what = match api::set_published_uris(store.root(), &s.id).as_deref() {
+                Ok([]) => what,
+                Ok([uri]) => format!("{what}, and its record on your Atmosphere account ({uri})"),
+                Ok(uris) => format!("{what}, and its records on your Atmosphere account ({})", uris.join(", ")),
+                Err(e) => format!("{what}, and any records of it on your Atmosphere account, not looked up ({e})"),
             };
             let id = api::SetRef { set: Some(s.id.clone()), venue: None };
             return out.one_step(
