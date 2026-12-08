@@ -94,6 +94,7 @@ export async function renderCard<Props extends Record<string, unknown>>(
 	// No `loadAdditionalAsset`: without one, Satori looks nowhere for glyphs its fonts lack.
 	const svg = await satori(toVNode(body), { ...CARD, fonts: loaded });
 
+	// resvg's wasm build can't read system fonts and is given none, so text reaches it only as Satori's paths.
 	const drawn = new Resvg(svg, { fitTo: { mode: 'width', value: CARD.width } });
 	const image = drawn.render();
 	const png = new Uint8Array(image.asPng());
