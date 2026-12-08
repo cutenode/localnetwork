@@ -1,0 +1,11 @@
+# Files and record types locallibrary used before its first release and no longer reads or
+# writes. Nothing shipped with them, so there's nothing to migrate: a new read of one is a
+# compatibility path that has no one to serve. Retire another by adding it to the regex below.
+id: no-retired-name
+language: Rust
+severity: error
+message: This names a file or record type locallibrary retired before its first release.
+note: Nothing shipped with it, so there is nothing to read back or migrate. Use the name that replaced it.
+rule:
+  any: [{ kind: string_literal }, { kind: raw_string_literal }]
+  regex: 'atmosphere-sets\.json|(^|[/"])secrets\.json\b|computer\.localnetwork\.locallibrary\.set\b'

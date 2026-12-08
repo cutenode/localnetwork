@@ -36,7 +36,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       # Drawn from nothing, so a story that's gone leaves no screenshot behind.
       - run: find src -type d -name __screenshots__ -prune -exec rm -rf {} +
       # Twice: with no saved screenshot, Vitest draws one from two shots taken at once, which can catch the page

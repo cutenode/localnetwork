@@ -3,7 +3,7 @@ use crate::common::{self, path};
 use std::fs;
 use std::path::Path;
 
-use locallibrary::api::{self, DiffRequest, LabelRequest, RestoreBackup, SnapshotLibraryRequest};
+use locallibrary::api::{self, DiffRequest, LabelRequest, SnapshotLibraryRequest, UndoRequest};
 use locallibrary::device::Device;
 use locallibrary::edit::{self, Edit, EditOptions};
 use locallibrary::progress::Ctx;
@@ -120,7 +120,7 @@ fn a_snapshot_s_library_is_the_drive_s_as_it_was() {
 }
 
 #[test]
-fn restore_preview_shows_what_deleting_a_track_would_bring_back() {
+fn undo_shows_what_deleting_a_track_would_bring_back() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "Main");
     let file = "/Contents/rekordbox/GROOVE CIRCUIT FACTORY SAMPLES/House1.wav";
@@ -138,17 +138,17 @@ fn restore_preview_shows_what_deleting_a_track_would_bring_back() {
     edit::apply(&plan, &mut d, &Ctx::silent()).unwrap();
     let before = common::library_files(&root);
 
-    let p = api::restore_preview(&RestoreBackup { drive: path(&root), backup: None, force: false }).unwrap();
+    let undo = |backup: Option<&str>| {
+        api::undo_plan(&UndoRequest { drive: Some(path(&root)), backup: backup.map(Into::into), force: false })
+    };
+    let p = undo(None).unwrap().plan;
     assert_eq!(p.backup.reason, "before editing");
     assert_eq!(p.diff.added_tracks.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["rekordbox - House 1"]);
     let entries = &p.diff.changed_playlists[0];
     assert_eq!((entries.path.as_str(), entries.added.len(), entries.added[0].position), ("aab", 1, 13));
     assert!(p.missing_audio.is_empty(), "the backup holds the deleted audio");
-    assert_eq!(common::library_files(&root), before, "a preview changes nothing");
-    assert!(matches!(
-        api::restore_preview(&RestoreBackup { drive: path(&root), backup: Some("nope".into()), force: false }),
-        Err(Error::NotFound(_))
-    ));
+    assert_eq!(common::library_files(&root), before, "a plan changes nothing");
+    assert!(matches!(undo(Some("nope")), Err(Error::NotFound(_))));
 }
 
 /// A CDJ-3000X writes only to OneLibrary: diffs between drives, and what restoring a backup
@@ -171,7 +171,7 @@ fn diffs_show_what_changed_in_onelibrary() {
     let mut added = d.added_playlists.clone();
     added.sort();
     assert_eq!(added, ["Booth", "Mine"], "{d:?}");
-    let p = api::restore_preview(&RestoreBackup { drive: path(&b), backup: None, force: false }).unwrap();
+    let p = api::undo_plan(&UndoRequest { drive: Some(path(&b)), backup: None, force: true }).unwrap().plan;
     let mut removed = p.diff.removed_playlists.clone();
     removed.sort();
     assert_eq!(removed, ["Booth", "Mine"], "{:?}", p.diff);

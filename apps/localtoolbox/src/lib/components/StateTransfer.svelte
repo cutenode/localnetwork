@@ -348,7 +348,7 @@
         <StatusNote tone={ready ? 'ok' : 'bad'} class="px-2.5 py-2 text-caption">
           {#if ready}
             {@const day = dayOf(reading.holds!.exportedAt)}
-            {day ? `a backup from ${day}` : 'a state file'} — {holdings(reading.holds!)}.
+            {`${day ? `a backup from ${day}` : 'a state file'} — ${holdings(reading.holds!)}.`}
           {:else}
             {reading.why}
           {/if}
