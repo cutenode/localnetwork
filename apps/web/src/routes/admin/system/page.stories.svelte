@@ -7,7 +7,7 @@
 
 	/**
 	 * The staff System page with a space whose synced records keep failing to project, listed under it, and HappyView's
-	 * health numbers in each state they come in.
+	 * health numbers and deployed scripts in each state they come in.
 	 */
 	const { Story } = defineMeta({ title: 'Patterns/System' });
 
@@ -57,7 +57,7 @@
 		],
 		audit: { total: 10, pending: 0, failed: 0, unsupported: 0 },
 		failed: [],
-		happyView: { url: 'https://localnetwork.hpy.at', reachable: true, sync: { at: inMinutes(-30), error: null }, stats: null },
+		happyView: { url: 'https://happyview.localnetwork.computer', reachable: true, sync: { at: inMinutes(-30), error: null }, stats: null },
 		backups: null,
 		config: {
 			publicUrl: 'https://localnetwork.computer',
@@ -73,6 +73,14 @@
 	const script = (trigger: string, runs: number, failures: number, p95Ms: number) => ({ trigger, runs, failures, p95Ms });
 
 	const healthy = {
+		deployed: {
+			project: 23,
+			dashboard: 6,
+			lua: [],
+			inert: [],
+			shadowing: [],
+			version: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'
+		},
 		jetstream: { connected: true, lagMs: 956 },
 		deadLetters: 0,
 		scripts: {
@@ -96,6 +104,7 @@
 			happyView: {
 				...data.happyView,
 				stats: {
+					deployed: Promise.resolve(stats.deployed),
 					jetstream: Promise.resolve(stats.jetstream),
 					deadLetters: Promise.resolve(stats.deadLetters),
 					scripts: Promise.resolve(stats.scripts)
@@ -108,7 +117,28 @@
 
 	const loading = {
 		...withStats(),
-		happyView: { ...data.happyView, stats: { jetstream: pending, deadLetters: pending, scripts: pending } }
+		happyView: { ...data.happyView, stats: { deployed: pending, jetstream: pending, deadLetters: pending, scripts: pending } }
+	};
+
+	/** Scripts that need a look: more that won't run than the row lists, and leftovers of the move to TypeScript. */
+	const leftovers = {
+		...healthy.deployed,
+		inert: [
+			'record.index:computer.localnetwork.project',
+			'record.index:computer.localnetwork.dj.set',
+			'record.index:computer.localnetwork.show',
+			'xrpc.query:computer.localnetwork.directory.searchPerformers'
+		],
+		lua: ['xrpc.query:computer.localnetwork.directory.getArtist'],
+		shadowing: ['record.index:computer.localnetwork.venue']
+	};
+
+	const syncFailed = {
+		...withStats(),
+		happyView: {
+			...withStats().happyView,
+			sync: { at: inMinutes(-2), error: 'HTTP 502 from https://happyview.localnetwork.computer/xrpc/com.atproto.sync.requestCrawl' }
+		}
 	};
 
 	const failing = {
@@ -137,8 +167,18 @@
 
 <Story name="No scripts ran" asChild><SystemPage data={withStats({ scripts: { enabled: true, scripts: [] } })} params={{}} form={null} /></Story>
 
-<Story name="HappyView numbers unavailable" asChild><SystemPage data={withStats({ jetstream: null, deadLetters: null, scripts: null })} params={{}} form={null} /></Story>
+<Story name="HappyView numbers unavailable" asChild><SystemPage data={withStats({ deployed: null, jetstream: null, deadLetters: null, scripts: null })} params={{}} form={null} /></Story>
 
-<Story name="HappyView numbers unavailable, on a phone" asChild globals={phone}><SystemPage data={withStats({ jetstream: null, deadLetters: null, scripts: null })} params={{}} form={null} /></Story>
+<Story name="HappyView numbers unavailable, on a phone" asChild globals={phone}><SystemPage data={withStats({ deployed: null, jetstream: null, deadLetters: null, scripts: null })} params={{}} form={null} /></Story>
 
 <Story name="No HappyView API key" asChild><SystemPage data={{ ...data, sync: [space('audit')], happyView: { ...data.happyView, sync: null } }} params={{}} form={null} /></Story>
+
+<Story name="Deployed scripts need a look" asChild><SystemPage data={withStats({ deployed: leftovers })} params={{}} form={null} /></Story>
+
+<Story name="Deployed scripts need a look, on a phone" asChild globals={phone}><SystemPage data={withStats({ deployed: leftovers })} params={{}} form={null} /></Story>
+
+<Story name="No dashboard scripts" asChild><SystemPage data={withStats({ deployed: { ...healthy.deployed, dashboard: 0 } })} params={{}} form={null} /></Story>
+
+<Story name="Directory sync failed" asChild><SystemPage data={syncFailed} params={{}} form={null} /></Story>
+
+<Story name="Directory sync failed, on a phone" asChild globals={phone}><SystemPage data={syncFailed} params={{}} form={null} /></Story>

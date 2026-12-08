@@ -30,6 +30,10 @@ on:
         description: Whether what the fuzz targets bundle changed (web_fuzz).
         type: boolean
         required: true
+      deploy:
+        description: Whether to deploy the HappyView project (a push to main that changed web_deploy's paths).
+        type: boolean
+        required: true
       group-base:
         description: The commit a merge queue group's sizes are measured over, main's tip when its run started; empty otherwise.
         type: string
@@ -76,29 +80,6 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - uses: ./.github/actions/web-install
-      # HappyView's Lua scripts: StyLua's format and selene's lint, with their configs and
-      # HappyView's globals (happyview.yml) in lua/. Neither has an action or a package of its own
-      # that pnpm can install, so these are their official release builds, checked by SHA-256.
-      - name: Install StyLua and selene
-        env:
-          GH_TOKEN: ${{ github.token }}
-        working-directory: ${{ runner.temp }}
-        run: |
-          gh release download v2.6.0 -R JohnnyMorganz/StyLua -p stylua-linux-x86_64.zip
-          gh release download 0.32.0 -R Kampfkarren/selene -p selene-0.32.0-linux.zip
-          sha256sum -c - <<'SUMS'
-          a485f72bbfa22e4642e77a84b5edc2611a5cab7477b34e2e709dd8f78e919895  stylua-linux-x86_64.zip
-          d3773393578580074386e69337d35b7acddfbaa9fc38964c07fa3e28436ade9b  selene-0.32.0-linux.zip
-          SUMS
-          mkdir lua-tools
-          unzip -q -d lua-tools stylua-linux-x86_64.zip
-          unzip -q -d lua-tools selene-0.32.0-linux.zip
-          chmod +x lua-tools/stylua lua-tools/selene
-          echo "$RUNNER_TEMP/lua-tools" >> "$GITHUB_PATH"
-      - run: stylua --check lua
-      # selene reads selene.toml and the std it names from the folder it runs in.
-      - run: selene .
-        working-directory: apps/web/lua
       - run: pnpm format:check
       - name: Lexicon formatting
         working-directory: .
@@ -239,6 +220,37 @@ jobs:
           SCRIPT_INSTRUCTION_LIMIT: 750000
           SCRIPT_WALL_CLOCK_SECONDS: 10
 
+  # Production's HappyView on a push to main that changed what the deploy sends (ci.yml's web_deploy paths):
+  # scripts/happyview-deploy.ts uploads the dashboard's record scripts, has `hpy happyview deploy` send the project and
+  # install the plugins happyview.lock pins, then checks what HappyView serves, our lexicons' publishing, and that the
+  # queries read the root's data. It's part of main's checks, so the scripts are live before Railway ships the app that
+  # reads them. The key lives in the happyview environment, which only main can use, and only the deploy step gets it;
+  # its permissions are in the script's header.
+  happyview-deploy:
+    name: HappyView deploy
+    if: inputs.deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: happyview
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: ./.github/actions/web-install
+      - uses: ./.github/actions/hpy
+      # Writes the project's lexicons and taxonomy, and fails on a happyview.lock that doesn't match happyview.toml
+      # before anything reaches the instance (deploy takes no --locked).
+      - run: pnpm happyview:check
+      - run: pnpm happyview:deploy
+        env:
+          HPY_HV_URL: https://happyview.localnetwork.computer
+          HPY_HV_API_KEY: ${{ secrets.HPY_HV_API_KEY }}
+
   integration:
     name: Integration (real spaces PDS) + coverage
     if: inputs.integration
@@ -259,7 +271,7 @@ jobs:
       - run: pnpm exec playwright install chromium
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.24
+          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
           docker pull postgres:17.11-alpine
       # The TUI stories' play tests count toward coverage here, in this runner's Chromium, and their screenshots are
       # compared in the job above: starting the pinned browser in this one too made it heavier for every other test.
@@ -312,7 +324,7 @@ jobs:
       - run: pnpm exec playwright install chromium
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.24
+          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
           docker pull postgres:17.11-alpine
       - run: pnpm test:e2e --project "$PROJECT"
         env:
@@ -351,7 +363,7 @@ jobs:
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.24
+          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
           docker pull postgres:17.11-alpine
       - run: pnpm test:lighthouse
         env:
@@ -412,7 +424,7 @@ jobs:
       - uses: ./.github/actions/web-install
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.24
+          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
           docker pull postgres:17.11-alpine
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
