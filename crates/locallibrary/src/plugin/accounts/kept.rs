@@ -129,7 +129,6 @@ pub(super) fn place<'a>(store: &'a Store, plugin: &str, subject: &str) -> Place<
         service: "locallibrary".into(),
         file: store.root().join("secrets").join(FILE),
         key: format!("account:{plugin}:{subject}"),
-        moved_from: None,
     }
 }
 

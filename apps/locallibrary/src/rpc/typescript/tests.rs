@@ -280,9 +280,9 @@ fn prop_declarations_name_each_method_once(tc: hegel::TestCase) {
     }
 }
 
-/// A contract of any methods (deprecated or not, of any kind), notifications and error: the
-/// declarations give every method a `Methods` entry, a deprecated method says what to use instead, each notification has its entry, and the error's
-/// data is declared once, by its definition when there is one.
+/// A contract of any methods (of any kind), notifications and error: the declarations give every
+/// method a `Methods` entry, each notification has its entry, and the error's data is declared
+/// once, by its definition when there is one.
 #[hegel::test(test_cases = 200)]
 fn prop_every_name_in_a_contract_is_declared(tc: hegel::TestCase) {
     use hegel::generators as gs;
@@ -299,9 +299,6 @@ fn prop_every_name_in_a_contract_is_declared(tc: hegel::TestCase) {
         });
         if tc.draw(gs::booleans()) {
             m["pair"] = format!("thing{i}.other").into();
-        }
-        if tc.draw(gs::weighted_booleans(0.3)) {
-            m["deprecated"] = "thing0.do".into();
         }
         methods.push(m);
     }
@@ -328,7 +325,6 @@ fn prop_every_name_in_a_contract_is_declared(tc: hegel::TestCase) {
         let entry = format!("  {}: {{ params:", key(name));
         let at = d.find(&entry).unwrap_or_else(|| panic!("no entry for {name}: {d}"));
         let comment = d[..at].lines().last().unwrap();
-        assert_eq!(comment.contains("@deprecated use `thing0.do`"), m.get("deprecated").is_some(), "{comment}");
         assert_eq!(comment.contains("can delete or overwrite something"), m["destructive"] == true, "{comment}");
     }
     let error_types = d.matches("export type ErrorData").count();

@@ -176,6 +176,9 @@ jobs:
               # token-exchange services the account plugins name.
               - '.github/ISSUE_TEMPLATE/locallibrary-bug.yml'
               - 'apps/web/src/lib/server/token-exchange/services.json'
+              # The HappyView the website is deployed with, which src/atmosphere/directory/tests.rs
+              # checks is the one locallibrary reads.
+              - '.railway/railway.ts'
               - '!**/*.md'
               - '!apps/locallibrary/bombadil/**'
               - '!apps/locallibrary/assets/icon.svg'
@@ -342,6 +345,7 @@ jobs:
               - '.oxfmtrc.json'
               - 'tools/oxlint/**'
               - '.github/workflows/web-ci.yml'
+              - '.github/actions/web-install/**'
               # scripts/lib/screenshots-pull.test.ts reads it.
               - '.github/workflows/web-screenshots.yml'
               # scripts/lib/fuzz.test.ts reads web_fuzz below.
@@ -392,6 +396,7 @@ jobs:
               - 'patches/**'
               - '.node-version'
               - '.github/workflows/web-ci.yml'
+              - '.github/actions/web-install/**'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -422,6 +427,7 @@ jobs:
               - 'patches/**'
               - '.dockerignore'
               - '.github/workflows/web-ci.yml'
+              - '.github/actions/web-install/**'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/{src,scripts}/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -463,6 +469,7 @@ jobs:
               - 'patches/**'
               - '.node-version'
               - '.github/workflows/web-ci.yml'
+              - '.github/actions/web-install/**'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.spec.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -499,6 +506,7 @@ jobs:
               - 'patches/**'
               - '.node-version'
               - '.github/workflows/web-ci.yml'
+              - '.github/actions/web-install/**'
               - '.github/actions/fuzz-artifact/**'
             # What the HappyView deploy sends (web-ci.yml's happyview-deploy job, on main): the project, our lexicons
             # and the taxonomy its copy step writes into it (scripts/happyview-project.ts and the files it reads them
@@ -517,6 +525,7 @@ jobs:
               - 'apps/web/package.json'
               - '.github/actions/hpy/**'
               - '.github/workflows/web-ci.yml'
+              - '.github/actions/web-install/**'
             localtoolbox:
               - 'apps/localtoolbox/**'
               # The block-edge space check its `pnpm lint` runs.
@@ -916,20 +925,21 @@ jobs:
           set_if repo_checks any repo_checks_policy repo_checks_knip repo_checks_lexicons repo_checks_bombadil \
             repo_checks_text repo_checks_commits repo_checks_diagrams
 
-          # CodeQL, every language, on every event but a draft's and a pull request's into another
-          # branch than main. The code scanning rule holds a pull request or a merge queue group until
-          # its commit has a result in every category main has: #347, which changed no Rust and got
-          # no Rust analysis, couldn't join the queue ("Code scanning is still expecting 1 result
-          # from CodeQL"). Pull requests' alerts are compared with main's, so main's pushes have
-          # every language too.
+          # CodeQL, every language, on every event but a draft's. The code scanning rule holds a pull
+          # request or a merge queue group until its commit has a result in every category main has:
+          # #347, which changed no Rust and got no Rust analysis, couldn't join the queue ("Code
+          # scanning is still expecting 1 result from CodeQL"), and neither could #904, a stacked
+          # pull request whose run skipped CodeQL (LOC-1349). Pull requests' alerts are compared
+          # with main's, so main's pushes have every language too.
           codeql=false
-          if [ "$DRAFT" != true ] && { [ "$EVENT" != pull_request ] || [ "$BASE" = main ]; }; then codeql=true; fi
+          if [ "$DRAFT" != true ]; then codeql=true; fi
           # A language whose code didn't change (not `all`: a change to this workflow doesn't change
           # what CodeQL finds) reuses the analysis of the commit this one was diffed against:
           # main's last passed one for a push or a merge queue group, the base a pull request's
-          # merge commit sits on for a pull request (codeql.yml finds that one).
+          # merge commit sits on for a pull request into main (codeql.yml finds that one). A stacked
+          # pull request's base is a branch CodeQL never analysed, so it analyses every language.
           unchanged=()
-          if [ "$EVENT" = pull_request ] || [ -n "$LAST_PASSED" ]; then
+          if [ "$BASE" = main ] || [ -n "$LAST_PASSED" ]; then
             if ! matched codeql_javascript; then unchanged+=(javascript-typescript); fi
             if ! matched codeql_rust; then unchanged+=(rust); fi
           fi

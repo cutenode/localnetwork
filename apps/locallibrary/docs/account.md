@@ -123,14 +123,10 @@ A set's notes, its recording (unless you upload it), the histories it came from 
 paths stay on this computer. Tracks you marked unnamed (`sets edit <set> --unnamed 3`), tracks your profile hides
 (`profile hide`) and the positions you give with `--hide 3,7` are published as unidentified:
 only their place in the set and when it starts. The venue, city and country also go out as a
-`community.lexicon.location.address`, which needs a country: without one, the city stays out. A
-set built from a single history list that an earlier version published with `plays publish`
-takes that list's key as its id the first time it's published. `sets delete` deletes a published
-set's record and its recording's from the account first, and says so before it asks; signed out,
-they stay. A session signed in before publishing could delete them is told to sign in again
-(`account login --publish`), and the set stays until then. The old record stays where `plays
-publish` wrote it (`computer.localnetwork.locallibrary.set`), since publishing may only write
-today's set records.
+`community.lexicon.location.address`, which needs a country: without one, the city stays out.
+`sets delete` deletes a published set's record and its recording's from the account first, and
+says so before it asks; signed out, they stay. A session signed in before publishing could
+delete them is told to sign in again (`account login --publish`), and the set stays until then.
 
 A track's artists go out one by one when its credit names several (split at commas, semicolons
 and "feat."; a collaboration such as `A & B` is split into its acts when the set has an ID for
@@ -171,7 +167,7 @@ and copied around the network: deleting a record later doesn't delete the copies
 ## Where records are read
 
 Everything locallibrary reads from the network comes from Local Network's directory, the
-[HappyView](https://localnetwork.hpy.at) AppView the website uses, never from an
+[HappyView](https://happyview.localnetwork.computer) AppView the website uses, never from an
 account's data server or Bluesky's: what's published in a record's place before a publish, My
 Settings for `settings import --from-handle` and `--from-account`, the keys the player loads after
 signing in and imports, and the space bug reports go to. Writes still go to your account's data server, which is otherwise only asked to sign you in
