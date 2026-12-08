@@ -26,10 +26,19 @@ fn network() -> MockPds {
     pds
 }
 
-/// Sign `DID` in at `root`, as the player's sign-in does: allowed to publish keys and nothing else.
+/// Sign `DID` in at `root`, as the player's sign-in does: allowed to publish keys and nothing
+/// else, with publishing to an account turned on.
 fn sign_in(root: &Path, pds: &MockPds) {
     let scopes = atmosphere::player_scopes().join(" ");
     sign_in_as(root, session_json(DID, "s1", &pds.url, &scopes, Some("refresh-1"), "2099-01-01T00:00:00.000Z"));
+    publishing_on(root);
+}
+
+/// Publishing to an account is behind its flag: on in the store at `root`, as the website would
+/// say.
+fn publishing_on(root: &Path) {
+    locallibrary::Store::open_or_init(root).unwrap();
+    locallibrary::testing::flags_answered(root, &[locallibrary::flags::keys::ATMOSPHERE_PUBLISHING]);
 }
 
 fn keys(pairs: &[(&str, &[&str])]) -> Keybinds {
@@ -98,6 +107,7 @@ fn publishing_keybinds_needs_its_scope() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("store");
     keybinds::save(&root, &keys(&[("playback.next", &["]"])])).unwrap();
+    publishing_on(&root);
     let e = api::keybinds_publish(&root).unwrap_err();
     assert_eq!(e.reason(), Some(Reason::NotSignedIn), "{e}");
 

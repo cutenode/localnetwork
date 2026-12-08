@@ -106,12 +106,12 @@ Source: [`crates/locallibrary/src/plugin/destinations/publish.rs`](../../../../c
 
 ## Reporting a bug
 
-Where `bug` sends a report. Until Local Network has a space on userinput.app, every report goes to GitHub.
+Where `bug` sends a report: Local Network's space on userinput.app, or GitHub's form.
 
 ```mermaid
 flowchart TD
     bug["locallibrary bug"] --> space{"Can it post?"}
-    space -->|"no space, signed out, no title"| github["GitHub's form,<br/>filled in, in the browser"]
+    space -->|"paused, signed out, no title"| github["GitHub's form,<br/>filled in, in the browser"]
     space -->|yes| show["Show the report"]
     show --> scope{"Allowed to?"}
     scope -->|no| again["Sign in again, allowing it"]

@@ -2,6 +2,7 @@
 //! that reading it can't be turned against the reader. Behind the `rusqlite` feature.
 
 use rusqlite::config::DbConfig;
+use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension};
 
 /// Make `conn`, open on a database someone else wrote, safe to run SQL on: SQL in its schema may
@@ -9,10 +10,21 @@ use rusqlite::{Connection, OptionalExtension};
 /// defensive mode), a malformed b-tree cell is an error rather than read out of bounds, and a
 /// schema object of one of the `refused` kinds, which `maker` never makes, is refused: a view
 /// standing in for a table could loop for ever when read, a trigger would run on every edit made
-/// here. `Some` says which one the file has.
+/// here. A schema whose SQL isn't UTF-8 is refused too: rusqlite panics on a column name that
+/// isn't, and every name SQLite gives a column comes from that SQL. `Some` says which one the file
+/// has.
 pub fn distrust(conn: &Connection, refused: &[&str], maker: &str) -> rusqlite::Result<Option<String>> {
     conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?;
     conn.execute_batch("PRAGMA trusted_schema = OFF; PRAGMA cell_size_check = ON")?;
+    let mut schema = conn.prepare("SELECT sql FROM sqlite_master")?;
+    let mut rows = schema.query([])?;
+    while let Some(row) = rows.next()? {
+        if let ValueRef::Text(sql) = row.get_ref(0)?
+            && std::str::from_utf8(sql).is_err()
+        {
+            return Ok(Some("its schema has a name that isn't UTF-8".to_owned()));
+        }
+    }
     for kind in refused {
         let name: Option<String> =
             conn.query_row("SELECT name FROM sqlite_master WHERE type = ?1", [kind], |r| r.get(0)).optional()?;
