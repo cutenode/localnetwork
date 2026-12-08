@@ -6,7 +6,8 @@
 	 * A section's eyebrow, title and lede. `start` stacks them on the left, `center` is for heroes
 	 * and closing calls, `split` puts the lede beside the title. `display` is the hero size. `title`
 	 * can be a snippet for a heading that's more than text. A page's title (`level` 1 at the title
-	 * size) ends in the block cursor; `cursor={false}` leaves it off a title that names one thing.
+	 * size) ends in the block cursor by default; `cursor={false}` leaves it off a title that names
+	 * one thing or reports a state.
 	 */
 	let {
 		id,
