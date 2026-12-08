@@ -29,7 +29,7 @@ pub struct KeybindsFetched {
 #[derive(Debug, Clone, PartialEq)]
 pub enum AfterSignIn {
     /// The account has none published. `published_here`: there were keys set here, so they're
-    /// published now.
+    /// published now (only while publishing is [`publish::available`]).
     NonePublished { published_here: bool },
     /// No keys are set here, so the account's are: written to `keybinds.json`.
     Loaded(Keybinds),
@@ -76,7 +76,7 @@ pub fn keybinds_after_sign_in(store_root: &Path) -> Result<AfterSignIn> {
     directory::request_index(store_root, &info)?;
     let here = keybinds::load(store_root)?;
     let Some((fetched, theirs, skipped)) = published(&info.did)? else {
-        let published_here = !here.keys.is_empty();
+        let published_here = !here.keys.is_empty() && publish::available(store_root).is_ok();
         if published_here {
             keybinds_publish(store_root)?;
         }

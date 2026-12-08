@@ -297,8 +297,8 @@ fn prop_wal_reader_survives_any_bytes(tc: TestCase) {
 /// `loclib_rekordbox_db::onelibrary::decrypt` lays the committed WAL pages (encrypted like the main file's) over the
 /// decrypted database, grown or truncated to the last commit's size; a commit claiming more pages
 /// than the file and the WAL's pages past it hold (and the lock-byte page SQLite skips) is
-/// refused rather than allocated. A committed frame of zeros fails authentication like any other
-/// damaged page.
+/// refused rather than allocated. A committed frame of zeros within that size fails authentication
+/// like any other damaged page; one past it is never read, as in SQLite, so it changes nothing.
 #[hegel::test(test_cases = 50)]
 fn prop_wal_frames_are_laid_over_the_database(tc: TestCase) {
     let db = fixture("empty.db");
@@ -330,7 +330,8 @@ fn prop_wal_frames_are_laid_over_the_database(tc: TestCase) {
         assert_eq!(result.unwrap().1, plain);
         return;
     };
-    if pages.values().any(|p| p.iter().all(|&b| b == 0)) {
+    let read_zeros = pages.iter().any(|(pgno, p)| *pgno <= db_pages && p.iter().all(|&b| b == 0));
+    if read_zeros {
         assert!(result.is_err(), "a committed frame of zeros was accepted");
         return;
     }
@@ -386,6 +387,19 @@ fn a_wal_claiming_a_huge_database_is_refused() {
     let page = codec().encrypt_page(2, &empty_plain()[PAGE_SIZE..2 * PAGE_SIZE]).unwrap();
     let wal = build_wal(false, PAGE_SIZE, (1, 2), &[(2, u32::MAX, page)]);
     assert!(loclib_rekordbox_db::onelibrary::decrypt(fixture("empty.db"), Some(&wal)).is_err());
+}
+
+/// Shrunk counterexample of `prop_wal_frames_are_laid_over_the_database` (LOC-1307): a frame of
+/// zeros for page 2 in a commit that shrinks the database to one page. SQLite never reads page 2
+/// then, so neither does `decrypt`; the same frame in a commit that keeps page 2 is refused.
+#[test]
+fn a_frame_of_zeros_counts_only_where_the_commit_keeps_it() {
+    let wal = build_wal(false, PAGE_SIZE, (0, 0), &[(2, 1, vec![0; PAGE_SIZE])]);
+    let (_, plain) = loclib_rekordbox_db::onelibrary::decrypt(fixture("empty.db"), Some(&wal)).unwrap();
+    assert_eq!(plain, empty_plain()[..PAGE_SIZE]);
+    let wal = build_wal(false, PAGE_SIZE, (0, 0), &[(2, 2, vec![0; PAGE_SIZE])]);
+    let err = loclib_rekordbox_db::onelibrary::decrypt(fixture("empty.db"), Some(&wal)).map(|_| ()).unwrap_err();
+    assert_eq!(err.to_string(), "exportLibrary.db: page 2 fails authentication (not a rekordbox database, or corrupt)");
 }
 
 /// The key is public, so anyone can write a valid frame: one numbered 100,000 with a commit of as

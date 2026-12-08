@@ -193,6 +193,8 @@ pub enum Reason {
     UnknownSetting,
     /// The settings profile is empty: import or set some first.
     EmptyProfile,
+    /// A feature flag (`fields.flag`) has it turned off for now: nothing to do but wait.
+    Unavailable,
 
     // `permission`.
     /// It needs administrator rights: run it again elevated.
