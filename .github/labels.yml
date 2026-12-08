@@ -181,11 +181,18 @@
   description: Pull requests that update GitHub Actions code
 
 # all-os is for pull requests only, so Linear doesn't mirror it.
-# Read by .github/workflows/ci.yml: a pull request with it runs locallibrary's macOS job too,
-# which otherwise waits for the merge queue. Re-run CI after adding it.
+# Read by .github/workflows/ci.yml: a pull request with it runs locallibrary's macOS and Windows
+# jobs, which otherwise wait for the merge queue. Re-run CI after adding it.
 - name: all-os
   color: "5319e7"
-  description: Run the macOS checks on this pull request
+  description: Run the macOS and Windows checks on this pull request
+
+# For pull requests only too. Read by .github/workflows/ci.yml: a pull request with it runs what
+# otherwise waits for the merge queue (locallibrary's Windows jobs and release budgets). Re-run CI
+# after adding it.
+- name: queue-checks
+  color: "5319e7"
+  description: Run the Windows and release budget checks on this pull request
 
 # Opened and closed by .github/workflows/scheduled-issue.yml, which finds its open issue by it.
 - name: scheduled-failure
