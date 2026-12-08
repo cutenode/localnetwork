@@ -177,10 +177,10 @@ fn a_set_is_published_at_a_plugins_destination_once_confirmed() {
 #[cfg(all(unix, feature = "account"))]
 #[test]
 fn signed_in_a_set_published_at_a_destination_offers_its_record_too() {
-    use crate::mock_pds::{MockPds, Writes};
+    use crate::mock_pds::Writes;
     use crate::support::account::{DID, PUBLISHING, sign_in};
 
-    let pds = MockPds::start();
+    let pds = crate::support::account::publishing_server();
     let mut env = Env::new().with_directory(&pds.url);
     let answer_setting = "\n[[contributes.settings]]\nkey = \"answer\"\ntitle = \"Answer\"\ntype = \"string\"\n";
     env.plugins(&[&format!("{}{answer_setting}", echo_plugin())]);

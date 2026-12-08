@@ -540,6 +540,15 @@ pub mod account {
     pub const PUBLISHING: [&str; 3] =
         ["atproto", "include:computer.localnetwork.locallibraryPublishing", "blob:audio/*"];
 
+    /// A pretend data server, with the website saying publishing and recording uploads are on
+    /// for everyone.
+    pub fn publishing_server() -> crate::mock_pds::MockPds {
+        use locallibrary::flags::keys::{ATMOSPHERE_PUBLISHING, ATMOSPHERE_RECORDING_UPLOADS};
+        let pds = crate::mock_pds::MockPds::start();
+        pds.set_flags(&[(ATMOSPHERE_PUBLISHING, true, 0), (ATMOSPHERE_RECORDING_UPLOADS, true, 0)], &[]);
+        pds
+    }
+
     /// A P-256 key made for these tests: it signs nothing but proofs sent to the pretend server.
     pub fn test_key() -> Value {
         json!({

@@ -1,0 +1,7 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "atmosphereRecordingUploads",
+	"description": "locallibrary uploading a set's recording to the signed-in Atmosphere account (sets publish --upload), with atmospherePublishing on too. Raise it by percentage: how big an upload real data servers take isn't known yet.",
+	"type": "release",
+	"removeBy": "2027-03-01"
+}

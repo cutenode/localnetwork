@@ -36900,6 +36900,11 @@
         },
         {
           "type": "string",
+          "const": "unavailable",
+          "description": "A feature flag (`fields.flag`) has it turned off for now: nothing to do but wait."
+        },
+        {
+          "type": "string",
           "const": "needs_admin",
           "description": "It needs administrator rights: run it again elevated."
         },
