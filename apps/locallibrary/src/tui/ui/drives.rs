@@ -5,7 +5,6 @@ use locallibrary::DeviceInfo;
 use locallibrary::api::{DriveStatus, FleetExport};
 use locallibrary::compare::Relation;
 use locallibrary::fleet::{Role, Standing};
-use locallibrary::local_time;
 use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::text::{Line, Span, Text};
@@ -206,7 +205,7 @@ fn draw_info(f: &mut Frame, app: &mut App, detail: Rect) {
         }
         if let Some(at) = d.exported_at {
             let rev = d.pdb.as_ref().map(|p| format!("  ·  export.pdb rev {}", p.sequence)).unwrap_or_default();
-            lines.push(pane_field("exported", format!("{}{rev}", local_time(at, "%Y-%m-%d %H:%M"))));
+            lines.push(pane_field("exported", format!("{}{rev}", shown_time(at, "%Y-%m-%d %H:%M"))));
         }
         if d.has_library_plus {
             lines.push(pane_field("players", "OneLibrary (exportLibrary.db) present".into()));
@@ -262,7 +261,7 @@ fn draw_info(f: &mut Frame, app: &mut App, detail: Rect) {
             }
             if let Some(h) = &s.head {
                 lines
-                    .push(pane_field("latest", format!("{}  {}", h.short_id, local_time(h.created, "%Y-%m-%d %H:%M"))));
+                    .push(pane_field("latest", format!("{}  {}", h.short_id, shown_time(h.created, "%Y-%m-%d %H:%M"))));
             }
             if s.settings_drift > 0 {
                 lines.push(Line::styled(
@@ -306,7 +305,7 @@ fn draw_info(f: &mut Frame, app: &mut App, detail: Rect) {
                 for (what, c) in [("verified", &log.last_scrub), ("fs check", &log.last_fs_check)] {
                     if let Some(c) = c {
                         let mark = if c.ok { icons::CHECK.get() } else { icons::CROSS.get() };
-                        lines.push(pane_field(what, format!("{mark} {}  {}", local_time(c.at, "%Y-%m-%d"), c.summary)));
+                        lines.push(pane_field(what, format!("{mark} {}  {}", shown_time(c.at, "%Y-%m-%d"), c.summary)));
                     }
                 }
                 if let Some(p) = log.problems.last() {
@@ -314,7 +313,7 @@ fn draw_info(f: &mut Frame, app: &mut App, detail: Rect) {
                         format!(
                             "  {} {} {}: {}",
                             icons::CROSS.get(),
-                            local_time(p.at, "%Y-%m-%d"),
+                            shown_time(p.at, "%Y-%m-%d"),
                             p.kind.replace('_', " "),
                             p.detail
                         ),
@@ -339,7 +338,7 @@ fn draw_info(f: &mut Frame, app: &mut App, detail: Rect) {
         let last = d
             .last_known
             .as_ref()
-            .map(|e| format!(" · last: {:?} {}", e.op, local_time(e.at, "%Y-%m-%d %H:%M")).to_lowercase())
+            .map(|e| format!(" · last: {:?} {}", e.op, shown_time(e.at, "%Y-%m-%d %H:%M")).to_lowercase())
             .unwrap_or_default();
         let states = if d.lineage_len == 1 { "state" } else { "states" };
         lines.push(Line::styled(format!("  {} {states} recorded{last}", d.lineage_len), text()));
@@ -351,7 +350,7 @@ fn draw_info(f: &mut Frame, app: &mut App, detail: Rect) {
                 "{} interrupted: {} ({}), re-run it to finish",
                 icons::WARNING.get(),
                 p.description,
-                local_time(p.started, "%Y-%m-%d %H:%M")
+                shown_time(p.started, "%Y-%m-%d %H:%M")
             ),
             bold(theme::current().warning),
         ));
@@ -517,7 +516,7 @@ fn draw_export_clones(f: &mut Frame, app: &App, id: Uuid, area: Rect) {
         (_, Some(l)) => {
             if let Some(h) = &l.head {
                 lines
-                    .push(pane_field("latest", format!("{}  {}", h.short_id, local_time(h.created, "%Y-%m-%d %H:%M"))));
+                    .push(pane_field("latest", format!("{}  {}", h.short_id, shown_time(h.created, "%Y-%m-%d %H:%M"))));
             }
             lines
                 .push(Line::from([vec![Span::styled(format!("  {:<12}", "clones"), dim())], export_state(l)].concat()));
@@ -590,7 +589,7 @@ fn draw_history(f: &mut Frame, app: &mut App, area: Rect) {
                     fg(if head { theme::current().good } else { theme::current().faint }),
                 )),
                 Cell::from(Span::styled(s.short_id.clone(), fg(theme::current().warning))),
-                Cell::from(Span::styled(local_time(s.created, "%Y-%m-%d %H:%M").to_string(), text())),
+                Cell::from(Span::styled(shown_time(s.created, "%Y-%m-%d %H:%M").to_string(), text())),
                 Cell::from(Line::styled(s.summary.tracks.to_string(), text()).right_aligned()),
                 Cell::from(Line::styled(bytes(s.bytes), dim()).right_aligned()),
                 Cell::from(Span::styled(source, fg(theme::current().info))),

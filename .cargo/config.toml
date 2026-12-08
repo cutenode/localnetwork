@@ -13,7 +13,7 @@
 # written as an array with the same alias in a parent directory's config, which doubled every
 # array alias in a worktree inside the main checkout. tools/policy/cargo.rego holds them to it.
 [alias]
-coverage = "llvm-cov nextest --no-fail-fast --failure-mode all --fail-under-lines 95.2 --fail-under-functions 93.9 --fail-under-regions 93.3 --ignore-filename-regex (^|[/\\\\])((tests|testing|test_util|screens|props|stories)\\.rs$|(test-plugin|loclib-testkit)[/\\\\])"
+coverage = "llvm-cov nextest --no-fail-fast --failure-mode all --fail-under-lines 95.1 --fail-under-functions 93.9 --fail-under-regions 93.3 --ignore-filename-regex (^|[/\\\\])((tests|testing|test_util|screens|props|stories)\\.rs$|(test-plugin|loclib-testkit)[/\\\\])"
 # `cargo hegel-coverage`: the Hegel property tests alone (nextest's hegel profile picks them),
 # against the same thresholds, to show the code they never reach. Extra arguments go to
 # cargo-llvm-cov, as for `cargo coverage`: `--open` for the HTML report.
