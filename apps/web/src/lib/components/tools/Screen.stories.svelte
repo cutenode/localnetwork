@@ -14,8 +14,7 @@
 	// The second capture never arrives: 192.0.2.1 is reserved for documentation, so nothing answers.
 	const stalled = [captures[0], capture('A capture that never arrives', { src: 'http://192.0.2.1/capture.png' }), ...captures.slice(2)];
 
-	// Pixels that load without a server. The dev server encodes a real capture on its first request,
-	// which on a busy CI runner takes longer than waitFor waits.
+	// Pixels that load without a server, so on a busy CI runner none takes longer than waitFor waits.
 	const pixels = cues.map((cue) => cue.capture);
 
 	/** Once the picked capture settles it's the one showing. */
