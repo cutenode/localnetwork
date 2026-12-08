@@ -3,7 +3,7 @@
 #   docker build -f apps/web/Dockerfile .
 # Pinned by digest, so every build gets the same image until Dependabot (.github/dependabot.yml)
 # moves the digest to the tag's newer one.
-FROM node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS base
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
 RUN corepack enable
 WORKDIR /app

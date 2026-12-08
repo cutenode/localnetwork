@@ -38,6 +38,8 @@
           - "apps/web/src/lib/server/meta-records.*"
           - "apps/web/src/lib/server/structured-data.*"
           - "apps/web/src/lib/server/services/shared-spaces.*"
+          - "apps/web/src/lib/server/services/shared-spaces-attributions.*"
+          - "apps/web/src/lib/server/services/written-records.*"
           - "apps/web/src/lib/server/services/space-joins.*"
           - "apps/web/src/lib/server/services/space-members.*"
           - "apps/web/src/lib/server/services/manager-spaces.*"

@@ -340,15 +340,20 @@ jobs:
               - '.node-version'
               - '.dockerignore'
               - 'lexicons/**'
+              - 'crates/loclib-model/src/identity/cases.json'
               - 'flags/**'
               - '.oxlintrc.json'
               - '.oxfmtrc.json'
               - 'tools/oxlint/**'
               - '.github/workflows/web-ci.yml'
+              - '.github/actions/web-install/**'
+              # scripts/lib/screenshots-pull.test.ts reads it.
+              - '.github/workflows/web-screenshots.yml'
               # scripts/lib/fuzz.test.ts reads web_fuzz below.
               - '.github/workflows/ci.yml'
               - '.github/actions/patch-coverage/**'
               - '.github/actions/hpy/**'
+              - '.github/actions/story-screenshots/**'
               - 'tools/coverage/patch.json'
             # The integration tests (`pnpm test:coverage`, every vitest project but the build's): all
             # of the above but what verify's unit tests cover (the Markdown, the labels, the bug report
@@ -372,12 +377,13 @@ jobs:
               - '!apps/web/tests/e2e/**'
               - '!apps/web/playwright.config.ts'
               - '!apps/web/lighthouserc.cjs'
+              - '!apps/web/**/__screenshots__/**'
             # What the e2e tests run: the app as `pnpm dev` serves it, on the dev network and seed
             # data, and the guides they open (app.e2e.ts follows locallibrary's install guide, whose
             # neighbours are in the order its README links them). Left out: the unit, integration and
             # build tests, stories and Storybook (locallibrary's terminal widgets' among them,
             # src/lib/tui), the app's own docs, and what only Lighthouse and the Docker image read.
-            # Vite's config loads .storybook/stub-players.ts and tui-browser.ts.
+            # Vite's config loads .storybook/captures.ts, stub-players.ts and screens-browser.ts.
             web_e2e:
               - 'apps/web/**'
               - 'apps/locallibrary/{README.md,docs/install.md}'
@@ -391,11 +397,13 @@ jobs:
               - 'patches/**'
               - '.node-version'
               - '.github/workflows/web-ci.yml'
+              - '.github/actions/web-install/**'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
+              - '!apps/web/**/__screenshots__/**'
               - '!apps/web/**/*.mdx'
-              - '!apps/web/.storybook/!(stub-players.ts|tui-browser.ts)'
+              - '!apps/web/.storybook/!(captures.ts|stub-players.ts|screens-browser.ts)'
               - '!apps/web/src/lib/tui/**'
               - '!apps/web/tests/integration/**'
               - '!apps/web/Dockerfile'
@@ -420,11 +428,13 @@ jobs:
               - 'patches/**'
               - '.dockerignore'
               - '.github/workflows/web-ci.yml'
+              - '.github/actions/web-install/**'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/{src,scripts}/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
+              - '!apps/web/**/__screenshots__/**'
               - '!apps/web/**/*.mdx'
-              - '!apps/web/.storybook/!(stub-players.ts|tui-browser.ts)'
+              - '!apps/web/.storybook/!(captures.ts|stub-players.ts|screens-browser.ts)'
               - '!apps/web/src/lib/tui/**'
               - '!apps/web/tests/{e2e,integration}/**'
               - '!apps/web/tests/{build.test,sign-in}.ts'
@@ -442,7 +452,7 @@ jobs:
               - 'apps/web/src/**'
               - 'apps/web/static/**'
               - 'apps/web/{messages,project.inlang}/**'
-              - 'apps/web/.storybook/{stub-players,tui-browser}.ts'
+              - 'apps/web/.storybook/{captures,stub-players,screens-browser}.ts'
               - 'apps/web/happyview/**'
               - 'apps/web/scripts/**'
               - 'apps/web/package.json'
@@ -460,9 +470,11 @@ jobs:
               - 'patches/**'
               - '.node-version'
               - '.github/workflows/web-ci.yml'
+              - '.github/actions/web-install/**'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.spec.ts'
               - '!apps/web/**/*.stories.svelte'
+              - '!apps/web/**/__screenshots__/**'
               - '!apps/web/**/*.mdx'
               - '!apps/web/src/lib/server/testing/**'
               # Vite's config imports its viewports.ts.
@@ -495,10 +507,11 @@ jobs:
               - 'patches/**'
               - '.node-version'
               - '.github/workflows/web-ci.yml'
+              - '.github/actions/web-install/**'
               - '.github/actions/fuzz-artifact/**'
-            # What the HappyView deploy sends (web-ci.yml's happyview-deploy job, on main): the project, our lexicons
-            # and the taxonomy its copy step writes into it (scripts/happyview-project.ts and the files it reads them
-            # through), the dashboard's record scripts and what bundles them, and what deploys and checks them
+            # What the HappyView deploy sends (happyview-deploy.yml, which web-ci.yml calls on main): the project, our
+            # lexicons and the taxonomy its copy step writes into it (scripts/happyview-project.ts and the files it reads
+            # them through), the dashboard's record scripts and what bundles them, and what deploys and checks them
             # (package.json's happyview:* scripts).
             web_deploy:
               - 'apps/web/happyview/**'
@@ -513,6 +526,8 @@ jobs:
               - 'apps/web/package.json'
               - '.github/actions/hpy/**'
               - '.github/workflows/web-ci.yml'
+              - '.github/workflows/happyview-deploy.yml'
+              - '.github/actions/web-install/**'
             localtoolbox:
               - 'apps/localtoolbox/**'
               - '.github/ISSUE_TEMPLATE/localtoolbox-bug.yml'
@@ -577,7 +592,7 @@ jobs:
               - 'apps/web/package.json'
               - 'apps/web/vite.config.ts'
               - 'apps/web/src/lib/server/testing/pglite{,.setup}.ts'
-              - 'apps/web/.storybook/{stub-players,tui-browser}.ts'
+              - 'apps/web/.storybook/{captures,stub-players,screens-browser}.ts'
               - 'apps/web/src/lib/{dj,dj-schema,nsid,supports,web-url}.ts'
               - 'apps/web/src/lib/testing/{links,viewports}.ts'
               - 'packages/tokens/colors.json'
@@ -909,20 +924,21 @@ jobs:
           set_if repo_checks any repo_checks_policy repo_checks_knip repo_checks_lexicons repo_checks_bombadil \
             repo_checks_text repo_checks_commits repo_checks_diagrams
 
-          # CodeQL, every language, on every event but a draft's and a pull request's into another
-          # branch than main. The code scanning rule holds a pull request or a merge queue group until
-          # its commit has a result in every category main has: #347, which changed no Rust and got
-          # no Rust analysis, couldn't join the queue ("Code scanning is still expecting 1 result
-          # from CodeQL"). Pull requests' alerts are compared with main's, so main's pushes have
-          # every language too.
+          # CodeQL, every language, on every event but a draft's. The code scanning rule holds a pull
+          # request or a merge queue group until its commit has a result in every category main has:
+          # #347, which changed no Rust and got no Rust analysis, couldn't join the queue ("Code
+          # scanning is still expecting 1 result from CodeQL"), and neither could #904, a stacked
+          # pull request whose run skipped CodeQL (LOC-1349). Pull requests' alerts are compared
+          # with main's, so main's pushes have every language too.
           codeql=false
-          if [ "$DRAFT" != true ] && { [ "$EVENT" != pull_request ] || [ "$BASE" = main ]; }; then codeql=true; fi
+          if [ "$DRAFT" != true ]; then codeql=true; fi
           # A language whose code didn't change (not `all`: a change to this workflow doesn't change
           # what CodeQL finds) reuses the analysis of the commit this one was diffed against:
           # main's last passed one for a push or a merge queue group, the base a pull request's
-          # merge commit sits on for a pull request (codeql.yml finds that one).
+          # merge commit sits on for a pull request into main (codeql.yml finds that one). A stacked
+          # pull request's base is a branch CodeQL never analysed, so it analyses every language.
           unchanged=()
-          if [ "$EVENT" = pull_request ] || [ -n "$LAST_PASSED" ]; then
+          if [ "$BASE" = main ] || [ -n "$LAST_PASSED" ]; then
             if ! matched codeql_javascript; then unchanged+=(javascript-typescript); fi
             if ! matched codeql_rust; then unchanged+=(rust); fi
           fi
@@ -1009,6 +1025,10 @@ jobs:
       fuzz: ${{ needs.changes.outputs.web_fuzz == 'true' }}
       deploy: ${{ needs.changes.outputs.web_deploy == 'true' }}
       group-base: ${{ needs.changes.outputs.group_base }}
+    # A called workflow gets only the secrets its caller names, its jobs' environments' too: without this the
+    # HappyView deploy saw the happyview environment's key empty (LOC-1351).
+    secrets:
+      HPY_HV_API_KEY: ${{ secrets.HPY_HV_API_KEY }}
 
   localtoolbox:
     needs: changes

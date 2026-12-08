@@ -41,7 +41,9 @@
 				"happyview/src/**/*.test.ts",
 				// The record scripts the deploy uploads from the dashboard, which scripts/lib/happyview-dashboard-scripts.ts finds
 				// by folder.
-				"happyview/dashboard/*.ts!"
+				"happyview/dashboard/*.ts!",
+				// What scripts/capture-fixtures.ts runs in its container, by path.
+				"scripts/lib/capture-encode.ts"
 			],
 			"project": [
 				"**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx,svelte,css}!",
@@ -55,6 +57,9 @@
 				"!src/lib/og/cards/CardPreview.svelte!",
 				// locallibrary's terminal widgets, which only their stories show.
 				"!src/lib/tui/**!",
+				// The track key's TypeScript copy (crates/loclib-model/src/identity.rs), for HappyView's indexes once
+				// they're TypeScript: only its tests read it until then.
+				"!src/lib/track-identity.ts!",
 				// Edit mode's story and test helpers.
 				"!src/lib/components/edit/EditBarFrame.svelte!",
 				"!src/lib/components/edit/EditPageHarness.svelte!"

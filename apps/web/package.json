@@ -20,7 +20,7 @@
 		"prepare": "(svelte-kit sync && paraglide-js compile --silent && node scripts/flag-keys.ts && node scripts/notification-kinds.ts && pnpm lexicons:types && pnpm happyview:project) || echo ''",
 		"check": "svelte-kit sync && paraglide-js compile --silent && node scripts/flag-keys.ts && node scripts/notification-kinds.ts && pnpm lexicons:types && svelte-check --fail-on-warnings --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && paraglide-js compile --silent && node scripts/flag-keys.ts && node scripts/notification-kinds.ts && pnpm lexicons:types && svelte-check --tsconfig ./tsconfig.json --watch",
-		"lint": "oxlint --type-aware && node scripts/story-coverage.ts",
+		"lint": "oxlint --type-aware && node scripts/story-coverage.ts && node scripts/block-edge-spaces.ts",
 		"lint:fix": "oxlint --type-aware --fix",
 		"i18n:check": "inlang check --project ./project.inlang",
 		"format": "oxfmt",
@@ -47,8 +47,8 @@
 		"verify": "pnpm format:check && pnpm lint && pnpm i18n:check && pnpm check && pnpm test && pnpm test:repeat && pnpm test:storybook && pnpm test:build",
 		"storybook": "storybook dev -p 6006",
 		"build-storybook": "storybook build",
-		"test:storybook": "vitest run --project storybook --project storybook-phone --project storybook-tui --project storybook-tui-phone",
-		"test:tui-screens": "vitest run --project storybook-tui --project storybook-tui-phone",
+		"test:storybook": "vitest run --project 'storybook*'",
+		"screenshots:pull": "node scripts/screenshots-pull.ts",
 		"fuzz": "node scripts/fuzz.ts",
 		"happyview:parity": "tsx scripts/happyview-parity.ts",
 		"happyview:project": "tsx scripts/happyview-project.ts",
@@ -56,7 +56,8 @@
 		"happyview:types": "pnpm happyview:project && hpy happyview -C happyview types --locked && tsc -p happyview",
 		"happyview:test": "pnpm happyview:project && hpy happyview -C happyview test --locked",
 		"happyview:deploy": "tsx scripts/happyview-deploy.ts",
-		"happyview:prune": "tsx scripts/happyview-prune.ts"
+		"happyview:prune": "tsx scripts/happyview-prune.ts",
+		"fixtures:captures": "node scripts/capture-fixtures.ts"
 	},
 	"dependencies": {
 		"@atproto-labs/did-resolver": "0.0.0-spaces-alpha-20261124235736",

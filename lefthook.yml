@@ -153,12 +153,15 @@ pre-push:
         - 'packages/tokens/**'
         - 'lexicons/**'
         - 'flags/**'
+        - 'crates/loclib-model/src/identity/cases.json'
         - '.dockerignore'
         - &shared '{package.json,pnpm-lock.yaml,pnpm-workspace.yaml,patches/**,.node-version,.oxlintrc.json,.oxfmtrc.json,tools/oxlint/**}'
       run: cd apps/web/ && pnpm check && pnpm test
     - name: typecheck localtoolbox
       glob: &localtoolbox
         - 'apps/localtoolbox/**'
+        - 'apps/web/scripts/block-edge-spaces.ts'
+        - 'apps/web/scripts/lib/block-edge-spaces.ts'
         - '.github/ISSUE_TEMPLATE/localtoolbox-bug.yml'
         - 'packages/tokens/**'
         - *shared

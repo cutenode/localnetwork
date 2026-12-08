@@ -1,0 +1,66 @@
+name: Web story screenshots
+
+# Draws every story's screenshots (apps/web/src/**/__screenshots__, .storybook/screens.setup.ts) on Linux in the
+# pinned browser that web-ci.yml compares them in, and uploads them as the run's story-screenshots artifact. After a
+# change to how stories look, run it on the branch, then put its screenshots in place and commit them:
+#
+#   gh workflow run web-screenshots.yml --ref <branch>
+#   pnpm -C apps/web screenshots:pull <run id>
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: apps/web
+    shell: bash
+
+# Pinned the same way as web-ci.yml.
+jobs:
+  screenshots:
+    name: Draw the story screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: ./.github/actions/web-install
+      # Drawn from nothing, so a story that's gone leaves no screenshot behind.
+      - run: find src -type d -name __screenshots__ -prune -exec rm -rf {} +
+      # Twice: with no saved screenshot, Vitest draws one from two shots taken at once, which can catch the page
+      # mid-paint. The second pass, with a saved one to start from, takes them one at a time and saves the settled one.
+      - run: pnpm test:storybook --update
+      - run: pnpm test:storybook --update
+      # One file, so the folders keep their paths under apps/web whichever of them there are. Without Docker the
+      # stories run but nothing is drawn, and pulling that would delete every screenshot.
+      - run: |
+          if [ -z "$(find src -path '*/__screenshots__/*.png' -print -quit)" ]; then
+            echo "::error::No screenshots were drawn; the pinned browser didn't start (.storybook/screens-browser.ts)"
+            exit 1
+          fi
+          find src -type d -name __screenshots__ -prune -print0 | tar --null -cf "$RUNNER_TEMP/screenshots.tar" -T -
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: story-screenshots
+          path: ${{ runner.temp }}/screenshots.tar
+          if-no-files-found: error
+          retention-days: 14
+      - name: How to use them
+        run: |
+          {
+            echo "## Story screenshots"
+            echo
+            echo "$(tar -tf "$RUNNER_TEMP/screenshots.tar" | grep -c '\.png$') screenshots. To commit them to \`${GITHUB_REF_NAME}\`: \`pnpm -C apps/web screenshots:pull ${GITHUB_RUN_ID}\`."
+          } >> "$GITHUB_STEP_SUMMARY"

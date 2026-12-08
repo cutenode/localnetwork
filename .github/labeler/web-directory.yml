@@ -10,6 +10,7 @@
       - any-glob-to-any-file:
           - "apps/web/src/routes/+page.*"
           - "apps/web/src/routes/page.*"
+          - "apps/web/src/routes/__screenshots__/page.stories.svelte/**"
           - "apps/web/src/routes/djs/**"
           - "apps/web/src/routes/match/**"
           - "apps/web/src/routes/charts/**"
@@ -19,6 +20,7 @@
           - "apps/web/src/lib/geo.*"
           - "apps/web/src/lib/directory-filters.*"
           - "apps/web/src/lib/supports.*"
+          - "apps/web/src/lib/track-identity.*"
           - "apps/web/src/lib/server/actor-search.*"
           - "apps/web/src/lib/server/services/listings.*"
           - "apps/web/src/lib/server/services/dj-listings.*"

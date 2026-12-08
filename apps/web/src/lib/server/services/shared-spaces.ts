@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { TID } from '@atproto/common-web';
 import type { JsonObject } from '@atproto/lex-json';
 import { z } from 'zod';
@@ -21,7 +22,8 @@ import { type Core, ForbiddenError, NotFoundError, UserError } from '../core';
 import { nowIso, parseJson } from '../db';
 import { editedLangs, sectionsText, withLangs } from '../langs';
 import type { Upload } from '../forms/project';
-import type { ListingWriter } from './listings';
+import { authorOf, recordAttribution } from './attributions';
+import type { ListingCause, ListingWriter } from './listings';
 import { ACT_TYPE, indexPerformer, PERFORMER_KEY, performerRecord } from './performer-index';
 import { slugify } from './projects';
 import { savedChanges } from './diff';
@@ -31,6 +33,7 @@ import { indexVenue, VENUE_KEY } from './venue-index';
 import type { ProfileService } from './profiles';
 import { actorRole } from './requests';
 import { reconcileMembers } from './space-members';
+import { noting, type Written } from './written-records';
 
 /** The one listing status record's key in each space. */
 const LISTING_STATUS_KEY = 'self';
@@ -121,6 +124,17 @@ type SpaceRecordChange = { space: string; collection: string; rkey: string; valu
 /** What a change sees and does: the space's kind, and its people as the root's repo has them now, by DID. */
 export type LiveSpace = { space: string; kind: SpaceKind; root: RootRepoClient; people: Map<string, PersonRecord> };
 
+/**
+ * A change in progress: its space, its people as they were before it, and the records it wrote that no attribution
+ * names yet.
+ */
+type Changing = {
+	live: LiveSpace;
+	before: Map<string, PersonRecord>;
+	written: Written[];
+	cause?: ListingCause;
+};
+
 /** What starting an act takes: its address on the site, what kind of act it is, and who it is. */
 export type ActInput = {
 	slug: string;
@@ -164,6 +178,11 @@ export const hasCapability = (kind: SpaceKind, person: PersonRecord | undefined,
  * them, after checking the person it writes for holds the capability the change needs; staff can make any change,
  * and the audit log notes their role. Each space's members follow its people: everyone reads, and those with a
  * capability that writes also write.
+ *
+ * Every record a change writes for a party or venue gets an attribution in its space (decision Q28a), naming whoever
+ * the change's audit entry names, as staff when they made it as staff (Q9a) and hidden when they are. Changes go
+ * through {@link change}, whose root notes what it writes, and {@link record}, which attributes it; a performer's space
+ * gets none.
  */
 export class SharedSpaces {
 	/**
@@ -172,6 +191,9 @@ export class SharedSpaces {
 	 * sync engine's space locks do.
 	 */
 	private readonly locks = new Map<string, Promise<void>>();
+
+	/** The change running in this call's async context, so its audit entry can attribute what it wrote. */
+	private readonly changing = new AsyncLocalStorage<Changing>();
 
 	constructor(
 		private readonly core: Core,
@@ -210,13 +232,14 @@ export class SharedSpaces {
 
 		const status: ListingStatusRecord = { listed, createdBy: actor.did, createdAt: now };
 		const people = new Map(joins ? [[actor.did, person]] : []);
+		const written: Written[] = [];
 
 		await root.createSpace({
 			spaceType: SHARED_SPACE_TYPES[kind],
 			skey,
 			policy: memberSpacePolicy()
 		});
-		await root.applySpaceWrites(space, [
+		await noting(root, written).applySpaceWrites(space, [
 			{
 				action: 'create',
 				collection: COLLECTION.listingStatus,
@@ -241,10 +264,11 @@ export class SharedSpaces {
 
 		await this.syncPeople({ space, kind, root, people });
 
-		if (listed) await this.listings.refresh(space);
+		if (listed) await this.listings.refresh(space, authorOf(actor, undefined, false));
 		await this.core.watchSpace?.(space);
 		this.core.logger.info('created a shared space', { space, kind });
 		await this.record(actor, 'member', 'space.create', space, summary, joins ? { person: actor.did, role } : {});
+		await this.attribute({ live: { space, kind, root, people }, before: new Map(), written }, actor, false);
 
 		return space;
 	}
@@ -794,14 +818,34 @@ export class SharedSpaces {
 
 	/**
 	 * Runs `task` in the space's lock with its people as the root's repo has them now, then brings the space's members
-	 * and listing in line with what the task left.
+	 * and listing in line with what the task left. What the task writes through `live.root` is attributed to whoever
+	 * its audit entry ({@link record}) names. The listing follows even when the change fails part way, after someone hid
+	 * but before that was attributed, say, so it never goes on naming them.
 	 */
 	async change(space: string, task: (live: LiveSpace) => Promise<void>): Promise<void> {
 		await this.locked(space, async () => {
 			const live = await this.live(space);
-			await task(live);
-			await this.syncPeople(live);
-			await this.listings.refresh(space);
+			const changing: Changing = { live, before: new Map(live.people), written: [] };
+			const { root } = live;
+			live.root = noting(root, changing.written);
+
+			try {
+				try {
+					await this.changing.run(changing, () => task(live));
+				} finally {
+					live.root = root;
+				}
+
+				if (changing.written.length)
+					this.core.logger.warn('a shared space change wrote records no audit entry named anyone for', {
+						space,
+						records: changing.written.map((write) => write.record)
+					});
+
+				await this.syncPeople(live);
+			} finally {
+				await this.listings.refresh(space, changing.cause);
+			}
 		});
 	}
 
@@ -1069,7 +1113,10 @@ export class SharedSpaces {
 		return handle ? `@${handle}` : did;
 	}
 
-	/** Records a change to the space in the audit log. */
+	/**
+	 * Records a change to the space in the audit log, and, inside {@link change}, attributes what it wrote there so far
+	 * to `actor`, as staff unless `role` is member.
+	 */
 	async record(
 		actor: Viewer,
 		role: ActorRole,
@@ -1089,5 +1136,33 @@ export class SharedSpaces {
 			changes,
 			details
 		});
+
+		const changing = this.changing.getStore();
+
+		if (changing?.live.space !== space) return;
+		await this.attribute(changing, actor, role !== 'member');
+	}
+
+	/**
+	 * Attributes each record `changing` wrote to `actor` in the party's or venue's space, hidden when they were hidden
+	 * before or after it (hiding, leaving), and takes them off its list. A performer's space isn't an identity, so it
+	 * gets none.
+	 */
+	private async attribute(changing: Changing, actor: Viewer, asStaff: boolean): Promise<void> {
+		const { live, before } = changing;
+		const hidden = !!(before.get(actor.did)?.hidden || live.people.get(actor.did)?.hidden);
+		const cause = authorOf(actor, { hidden }, asStaff);
+		// The listing the change rewrites after it is theirs too.
+		changing.cause = cause;
+		const written = changing.written.splice(0);
+
+		if (!written.length || live.kind === 'performer') return;
+
+		for (const write of written)
+			await recordAttribution(this.core, live.space, live.space, {
+				...write,
+				via: 'root',
+				...cause
+			});
 	}
 }

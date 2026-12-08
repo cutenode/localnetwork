@@ -36,6 +36,9 @@ include = [
 
 # HappyView indexes every record lexicon in the project unless it's told not to, so each one no script reads is off
 # (scripts/lib/happyview-project.test.ts holds this list to the scripts).
+[lexicons."computer.localnetwork.attribution"]
+indexed = false
+
 [lexicons."computer.localnetwork.audit.entry"]
 indexed = false
 
