@@ -490,7 +490,7 @@ pub fn begin_login(root: &Path, input: &str, options: &LoginOptions) -> Result<L
         ));
     }
     if options.storage == Storage::Keychain
-        && let Err(e) = keyring::Entry::store_status()
+        && let Err(e) = store::keychain_usable()
     {
         return Err(store::no_keychain(e));
     }

@@ -67,6 +67,50 @@ fn the_store_is_copied_to_a_plugins_destination_and_brought_back() {
     assert!(out.contains("A: up to date"), "{out}");
 }
 
+/// What a restore did with each library, as printed: the copy's latest snapshot missing from it
+/// leaves the library as it was; a library whose name this store uses comes in under another; it
+/// then follows the copy's newer snapshot; and once this store's latest moved on its own too, it
+/// keeps this store's.
+#[test]
+fn a_restore_says_what_became_of_each_library() {
+    let (env, _) = env();
+    env.ok(&["store", "copy", "--to", "echo:folder"]);
+    let mut other = Env::new();
+    other.plugins(&[&echo_plugin()]);
+    // A library of its own named A.
+    other.pulled("A");
+    let copied = || {
+        let _ = std::fs::remove_dir_all(kept(&other.store));
+        crate::support::copy_dir(&kept(&env.store), &kept(&other.store));
+    };
+    let restore = || other.ok(&["store", "restore", "--from", "echo:folder"]);
+
+    copied();
+    std::fs::remove_dir_all(kept(&other.store).join("manifests/snapshots")).unwrap();
+    let out = restore();
+    assert!(out.contains("! A 2: the copy's latest snapshot couldn't be had, so it's left as it was"), "{out}");
+
+    copied();
+    let out = restore();
+    assert!(out.contains("A 2: new here (called \"A\" there, a name this store uses)"), "{out}");
+
+    env.ok(&["--yes", "track", "set", "A", "--track", "1", "--rating", "2"]);
+    env.ok(&["pull", "A"]);
+    env.ok(&["store", "copy", "--to", "echo:folder"]);
+    copied();
+    let out = restore();
+    assert!(out.contains("A 2: now at the copy's latest snapshot"), "{out}");
+
+    // This store's A 2 moves to a snapshot the copy's doesn't descend from: its own A's.
+    let store = locallibrary::Store::open(&other.store).unwrap();
+    let own = store.find_library("A").unwrap().unwrap().head.unwrap();
+    store.set_head(store.find_library("A 2").unwrap().unwrap().id, own).unwrap();
+    let out = restore();
+    let diverged = "! A 2 changed here and in the copy: it keeps this store's latest; push the other's with";
+    assert!(out.contains(diverged), "{out}");
+    assert_eq!(store.find_library("A 2").unwrap().unwrap().head, Some(own));
+}
+
 /// A destination of another kind, or none, is refused, and so is a folder and a destination at
 /// once, or what a destination can't do (mirror, verify).
 #[test]
@@ -277,6 +321,19 @@ fn the_sidecar_copies_restores_repairs_and_publishes_through_destinations() {
     assert_eq!(planned["replaces"], "https://old.example/friday");
     let published = result(s.call(7, "plugins.publish.apply", json!({ "plan_id": planned["plan_id"] })));
     assert_eq!(published["url"], "https://sets.example/3m4n5o6p7q8r9");
+    assert_eq!(link(&env), json!("https://sets.example/3m4n5o6p7q8r9"));
+}
+
+/// A front end that has confirmed already can apply `plugins.publish.apply` with the destination
+/// and the set instead of a plan's id: it plans and publishes in one call, and the set keeps the
+/// link the destination answers.
+#[test]
+fn the_sidecar_publishes_a_set_at_a_destination_without_a_plan_first() {
+    let (env, _) = env();
+    a_set(&env, None, &[false]);
+    let mut s = Rpc::start(env.command());
+    let r = s.call(1, "plugins.publish.apply", json!({ "destination": "echo:nowhere", "set": "Friday" }));
+    assert_eq!(r["result"]["url"], "https://sets.example/3m4n5o6p7q8r9", "{r}");
     assert_eq!(link(&env), json!("https://sets.example/3m4n5o6p7q8r9"));
 }
 

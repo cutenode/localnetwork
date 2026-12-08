@@ -4330,6 +4330,26 @@ fn previous_from_a_pick_steps_back_through_the_picks() {
     assert!(app.crate_list.playing.is_none());
 }
 
+/// Back on the only pick played, with no list playing to go back to, starts that pick again: it
+/// stays the one playing and stays played, rather than going back to play next.
+#[test]
+fn previous_from_the_first_pick_with_no_list_starts_it_again() {
+    let (mut app, _dir) = app_with(library());
+    let l = app.loaded.as_ref().unwrap();
+    let (root, paths) = (l.root().to_path_buf(), [l.library.tracks[1].file_path.clone()]);
+    app.add_to_crate(&root, &paths);
+    app.focus = Focus::Crate;
+    app.crate_state.select(Some(0));
+    press(&mut app, "\n");
+    let id = app.now.as_ref().map(|n| n.id);
+    assert!(app.queue.is_empty() && app.crate_list.is_playing(0), "a pick, not a list");
+    press(&mut app, "p");
+    assert_eq!(app.now.as_ref().map(|n| n.id), id, "the same track, not opened again");
+    assert!(app.crate_list.is_playing(0), "still the pick playing");
+    assert_eq!(app.crate_list.up_next().count(), 0, "still played, not up next again");
+    assert_eq!(app.pending_seek, Some(Duration::ZERO), "from its start");
+}
+
 /// Fill, when it's on: with nothing queued after the playing track, its best match that hasn't
 /// played goes on the end of the queue, marked, and plays. Off, the queue stops.
 #[test]

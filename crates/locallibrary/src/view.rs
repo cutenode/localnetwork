@@ -76,9 +76,7 @@ pub struct Closed {
 
 /// Make a view of `id` in `to` (a new or empty folder) or a temporary folder.
 pub fn open(store: &Store, id: &Hash, to: Option<&Path>) -> Result<Opened> {
-    if !cfg!(unix) {
-        return Err(Error::invalid("`store browse` isn't available on Windows, where links take administrator rights"));
-    }
+    available()?;
     let snapshot = store.load_snapshot(id)?;
     let view = View { path: folder_for(id, to)?, snapshot: *id, created: Utc::now() };
     let path = view.path.clone();
@@ -87,6 +85,19 @@ pub fn open(store: &Store, id: &Hash, to: Option<&Path>) -> Result<Opened> {
         let _ = remove(store, path);
     }
     opened
+}
+
+/// Whether views can be made on this system: not on Windows, where links take administrator
+/// rights.
+fn available() -> Result<()> {
+    #[cfg(unix)]
+    {
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        Err(Error::invalid("`store browse` isn't available on Windows, where links take administrator rights"))
+    }
 }
 
 /// `to` once it's there and empty, or a new temporary folder.

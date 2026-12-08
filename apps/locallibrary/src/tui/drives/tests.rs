@@ -2,7 +2,9 @@ use locallibrary::check::{CheckItem, DrivePlayers, Finding, PlayersFrom, Unloada
 use locallibrary::model::TrackRef;
 
 use super::super::app::DrivePane;
-use super::super::app::testing::{app_on, app_with, blank, demo_drive, fleet, last_message, library, wait};
+use super::super::app::testing::{
+    app_on, app_with, blank, demo_drive, fleet, last_message, library, no_drives_or_collection, wait,
+};
 use super::*;
 
 fn report(problems: usize, warnings: usize) -> CheckReport {
@@ -130,6 +132,42 @@ fn syncing_needs_the_groups_drives() {
     assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Planning"));
     wait(&mut app, |a| a.job.is_none());
     assert!(app.toast.as_ref().is_some_and(|t| t.1 == Level::Error), "{:?}", app.toast);
+}
+
+/// Syncing is planned from the store, which has to know the library by the name the Drives
+/// view gave it: one that doesn't says which library it couldn't find.
+#[test]
+fn syncing_a_library_the_store_doesnt_know_names_it() {
+    // No drive plugged into this machine joins the group the plan looks for.
+    no_drives_or_collection();
+    let (mut app, dir, root) = demo_app();
+    Store::open_or_init(&app.store_root).unwrap();
+    let main = fleet(app.drives[0].clone(), Some("Main"));
+    let mut backup = main.clone();
+    backup.status.drive.root = dir.path().join("BACKUP");
+    app.status = Some(Ok(vec![main, backup]));
+    app.drive_act(Act::SyncGroup, root);
+    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Planning"));
+    wait(&mut app, |a| a.job.is_none());
+    let said = last_message(&app);
+    assert!(
+        app.toast.as_ref().is_some_and(|t| t.1 == Level::Error)
+            && said.starts_with("not found: ")
+            && said.ends_with(r#" "Main""#),
+        "{said}"
+    );
+}
+
+/// Bringing back a playlist from a drive the store has never pulled says to pull it first,
+/// rather than offering no snapshots.
+#[test]
+fn bringing_back_a_playlist_needs_the_drives_library_in_the_store() {
+    let (mut app, _dir, root) = demo_app();
+    Store::open_or_init(&app.store_root).unwrap();
+    app.pick_snapshot(root, "Friday".into());
+    wait(&mut app, |a| a.job.is_none());
+    assert!(app.modal.is_none(), "no snapshots to pick from");
+    assert!(last_message(&app).contains("the drive's library in the store: pull it first"), "{}", last_message(&app));
 }
 
 /// Packing asks what goes on (the marked playlists, the crate, or what went on last time),

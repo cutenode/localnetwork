@@ -25,6 +25,20 @@ fn remembered_models_are_set_shown_and_forgotten() {
     assert!(env.ok(&["players"]).contains("No player models remembered."));
 }
 
+/// Models for a library are kept in the store that has it: with no store, every library is
+/// unknown, and nothing is made.
+#[test]
+fn models_for_a_library_need_a_store_that_has_it() {
+    let env = Env::new();
+    let refused: [&[&str]; 2] =
+        [&["players", "set", "CDJ-3000", "--library", "Main"], &["players", "clear", "--library", "Main"]];
+    for args in refused {
+        let err = env.fails(1, args);
+        assert!(err.contains("not found: library \"Main\""), "{args:?}: {err}");
+    }
+    assert!(!env.store.exists(), "a refusal makes no store");
+}
+
 #[test]
 fn each_model_says_what_it_reads() {
     let env = Env::new();

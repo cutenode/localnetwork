@@ -126,6 +126,20 @@ fn keychain_error(e: keyring::Error) -> Error {
     no_keychain(e)
 }
 
+thread_local! {
+    /// For tests: the keychain can't be used on this thread, as on a Linux without a Secret
+    /// Service. keyring decides that once for the process, from the system's keychain.
+    pub(crate) static NO_KEYCHAIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the system's keychain can keep the session, or why not.
+pub(crate) fn keychain_usable() -> std::result::Result<(), String> {
+    if NO_KEYCHAIN.get() {
+        return Err("no keychain (test)".into());
+    }
+    keyring::Entry::store_status().as_ref().map_err(ToString::to_string).copied()
+}
+
 /// The keychain can't keep the session: a file only you can read can.
 pub(crate) fn no_keychain(e: impl std::fmt::Display) -> Error {
     Error::Account(format!(
