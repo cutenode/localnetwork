@@ -1,0 +1,16 @@
+{
+	// HappyView erases the scripts' types without checking them, so `pnpm happyview:types` checks them here, against the
+	// declarations `hpy happyview types` writes into .happyview/types/ and the built-in modules in internal.d.ts, along
+	// with the record scripts the deploy uploads from dashboard/.
+	// QuickJS has no DOM and no Node, hence `types` and `lib`.
+	"compilerOptions": {
+		"lib": ["es2022"],
+		"module": "es2022",
+		"moduleResolution": "bundler",
+		"noEmit": true,
+		"strict": true,
+		"target": "es2022",
+		"types": []
+	},
+	"include": ["src", "dashboard", "internal.d.ts", ".happyview/types/typescript"]
+}

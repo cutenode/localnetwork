@@ -38,6 +38,15 @@ describe('drawing a card', () => {
 		expect(png).toEqual(await renderCard(ArtistCard, artist));
 	});
 
+	it('draws again after the dev server loads this module anew, which sets up resvg only once a process', async () => {
+		const artist = { name: 'Ferrule', djCount: 2, tracks: [] };
+		const first = await renderCard(ArtistCard, artist);
+		vi.resetModules();
+		const [again, card] = await Promise.all([import('./render'), import('#lib/og/cards/ArtistCard.svelte')]);
+
+		expect(await again.renderCard(card.default, artist)).toEqual(first);
+	});
+
 	it('re-encodes a card over the limit with fewer colours until it fits', async () => {
 		const png = await noise();
 

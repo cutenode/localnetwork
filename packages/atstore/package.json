@@ -12,8 +12,9 @@
 		"format:check": "oxfmt --check",
 		"test": "vitest run --project unit",
 		"test:coverage": "vitest run --project unit --coverage",
+		"test:repeat": "vitest run --project unit --repeats=1",
 		"test:sticks": "vitest run --project sticks",
-		"verify": "pnpm format:check && pnpm lint && pnpm check && pnpm test:coverage"
+		"verify": "pnpm format:check && pnpm lint && pnpm check && pnpm test:coverage && pnpm test:repeat"
 	},
 	"devDependencies": {
 		"@atproto/lex-resolver": "^0.3.2",
