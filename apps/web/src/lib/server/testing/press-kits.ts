@@ -1,12 +1,7 @@
-import { TID } from '@atproto/common-web';
 import { ACCESS_PRESETS, type EpkAccess, type EpkFields, type EpkPhoto, type EpkView } from '#lib/epk.ts';
-import { COLLECTION, EPK_CONTENT_KEY, SPACE_TYPE } from '#lib/nsid.ts';
 import type { ProjectView } from '#lib/types.ts';
 import type { AccountStatus } from '../atproto/account-status';
-import { validateRecord } from '../atproto/lexicons';
-import { memberSpacePolicy } from '../atproto/repo-client';
-import { toJson } from '../services/epk-fields';
-import { createTestServices, ROOT } from './core';
+import { createTestServices } from './core';
 
 export const ADMIN = 'did:plc:admin';
 
@@ -89,69 +84,9 @@ export async function pressKitServices() {
 			return result.epk;
 		},
 
-		/**
-		 * A grant the root wrote into the press kit's space, as grants were, with the subject's place there, indexed as the
-		 * sync would. Returns the record's URI.
-		 */
-		async grantedBefore(epk: EpkView, value: { subject: string; via: string; createdAt: string }): Promise<string> {
-			const root = t.net.client(ROOT);
-			await root.putMember({ space: epk.space, did: value.subject, read: true, write: false });
-
-			const ref = await root.putSpaceRecord({
-				space: epk.space,
-				collection: COLLECTION.epkGrant,
-				rkey: value.subject,
-				record: validateRecord(COLLECTION.epkGrant, value)
-			});
-
-			await t.epks.indexGrant({ space: epk.space, uri: ref.uri, repoDid: ROOT, value });
-
-			return ref.uri;
-		},
-
 		/** A photo uploaded to `did`'s repo. */
 		async photo(did: string, name: string): Promise<EpkPhoto> {
 			return { image: await t.net.client(did).uploadBlob(new TextEncoder().encode(name), 'image/png'), alt: name };
-		},
-
-		/** A press kit as `did` made one before the root held them: the record in their repo, the rest in their space. */
-		async legacy(did: string, overrides: EpkFields = {}): Promise<EpkView> {
-			const client = t.net.client(did);
-			const rkey = TID.nextStr();
-			const now = new Date().toISOString();
-			const { content, ...visible } = values(overrides);
-
-			const space = await client.createSpace({
-				spaceType: SPACE_TYPE.epk,
-				skey: rkey,
-				policy: memberSpacePolicy({ publicWrite: true })
-			});
-
-			await client.putMember({ space, did: ROOT, read: true, write: true });
-			await client.putSpaceRecord({
-				space,
-				collection: COLLECTION.epkContent,
-				rkey: EPK_CONTENT_KEY,
-				record: validateRecord(COLLECTION.epkContent, toJson({ ...content, updatedAt: now }))
-			});
-			await client.putRecord({
-				collection: COLLECTION.epk,
-				rkey,
-				record: validateRecord(
-					COLLECTION.epk,
-					toJson({
-						...visible,
-						title: visible.title ?? 'Untitled',
-						access: visible.access ?? preset('review'),
-						project: fixture.project.uri,
-						createdAt: now,
-						updatedAt: now
-					})
-				)
-			});
-			t.epks.forget(did);
-
-			return (await t.epks.get(fixture.project, rkey))!.epk;
 		}
 	};
 

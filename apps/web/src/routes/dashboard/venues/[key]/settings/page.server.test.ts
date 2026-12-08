@@ -35,9 +35,7 @@ beforeEach(async () => {
 	venue = await t.venues.add(admin, { name: 'Tresor', address: { country: 'DE', locality: 'Berlin' } });
 	await t.sharedSpaces.addPerson(admin, venue.space, { did: OWNER, role: 'owner' });
 	await t.sharedSpaces.addPerson(admin, venue.space, { did: BOOKER, role: 'booker' });
-	actKey = keyOf(
-		await t.sharedSpaces.createAct(await t.viewer(DJ), { slug: 'crew', form: 'duo', basics: { name: 'Crew' } })
-	);
+	actKey = keyOf(await t.sharedSpaces.createAct(await t.viewer(DJ), { form: 'duo', basics: { name: 'Crew' } }));
 	partySpace = await t.parties.start(await t.viewer(DJ), {
 		basics: { name: 'Night Shift' },
 		avatar: 'keep',

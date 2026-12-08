@@ -435,8 +435,6 @@ export interface PerformerTable {
 	spaceUri: string;
 	skey: string;
 	kind: 'act' | 'dj';
-	/** An act's, unique among acts; null for a DJ. */
-	slug: string | null;
 	/** A DJ's; null for an act. */
 	did: string | null;
 	/** The whole record, as JSON. */

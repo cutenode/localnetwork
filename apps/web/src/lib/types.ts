@@ -206,7 +206,7 @@ export type ProfileView = {
 export type ActForm = 'alias' | 'duo' | 'group' | 'collective';
 
 /** An act's public fields (`computer.localnetwork.performer#act`). */
-export type ActSubject = { slug: string; form: ActForm; basics: BasicsSection; performer: PerformerSection };
+export type ActSubject = { form: ActForm; basics: BasicsSection; performer: PerformerSection };
 
 /**
  * Who a performer's space is for (`computer.localnetwork.performer`): an act, or a DJ under their own name, whose

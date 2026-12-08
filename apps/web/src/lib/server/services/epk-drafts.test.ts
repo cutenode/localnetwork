@@ -280,7 +280,6 @@ describe('EpkDrafts', () => {
 
 		await expect(save(STRANGER, epk.rkey)).rejects.toBeInstanceOf(ForbiddenError);
 		await expect(save(DJ, '3mynzwtu72z2t', { title: 'Nope' })).rejects.toThrow(/does not exist/);
-		await expect(save(DJ, (await f.legacy(DJ)).rkey, { title: 'Nope' })).rejects.toThrow(/moves to the project/);
 
 		await save(CODJ, epk.rkey, { title: 'Clubs 2027' });
 		await f.setManagers([DJ]);

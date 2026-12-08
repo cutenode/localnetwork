@@ -2,7 +2,6 @@
 	import { page } from '$app/state';
 	import { ArrowLeft, ExternalLink, KeyRound } from '@lucide/svelte';
 	import EpkEditor from '#lib/components/epk/EpkEditor.svelte';
-	import Handle from '#lib/components/Handle.svelte';
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import { pressKitPath } from '#lib/epk.ts';
 	import type { PageProps } from './$types';
@@ -25,18 +24,14 @@
 			<p class="section-title">{data.project.profile.name}</p>
 			<h1 class="text-title break-words">{data.title}</h1>
 		</div>
-		{#if data.epk && !data.legacyMaker}
+		{#if data.epk}
 			<div class="flex flex-wrap gap-2">
 				<a class="btn-secondary btn-sm" href="{base}/access"><KeyRound class="size-4" />Access{#if data.waiting}<span class="pill bg-acc-soft text-accent">{data.waiting}</span>{/if}</a>
 				<a class="btn-secondary btn-sm" href={pressKitPath(data.project.slug, data.epk.rkey)}><ExternalLink class="size-4" />View</a>
 			</div>
 		{/if}
 	</div>
-	{#if data.legacyMaker}
-		<p class="notice">This press kit moves to the project the next time <Handle account={data.legacyMaker} /> opens the dashboard. Until then, only they can change it.</p>
-	{:else}
-		{#if data.notice && !form}<p role="status" class="notice notice-ok">{data.notice}</p>{/if}
-		{#if form && 'reauth' in form && form.reauth && form.error && data.viewer}<SignInAgain did={data.viewer.did} next={page.url.pathname} error={form.error} />{/if}
-		<EpkEditor form={form && 'error' in form ? form : null} {values} photoBase="{base}/photos" editHref="/dashboard/projects/{data.project.slug}/profile" draft={data.draft} others={data.others} published={!!data.epk} {conflicts} />
-	{/if}
+	{#if data.notice && !form}<p role="status" class="notice notice-ok">{data.notice}</p>{/if}
+	{#if form && 'reauth' in form && form.reauth && form.error && data.viewer}<SignInAgain did={data.viewer.did} next={page.url.pathname} error={form.error} />{/if}
+	<EpkEditor form={form && 'error' in form ? form : null} {values} photoBase="{base}/photos" editHref="/dashboard/projects/{data.project.slug}/profile" draft={data.draft} others={data.others} published={!!data.epk} {conflicts} />
 </div>
