@@ -5,12 +5,14 @@ import { enhancedImages } from '@sveltejs/enhanced-img';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { playwright } from '@vitest/browser-playwright';
+import type { BrowserContextOptions } from 'playwright';
 import type { Plugin, Rolldown } from 'vite';
 import { defineConfig, type TestProjectInlineConfiguration } from 'vitest/config';
 import { resolve } from 'node:path';
+import { captures, FILES_URL } from './.storybook/captures.ts';
 import { stubPlayers } from './.storybook/stub-players.ts';
-import { PINNED, TUI_BROWSER, TUI_BROWSER_ARGS } from './.storybook/tui-browser.ts';
-import { phone, tallPhone, wide } from './src/lib/testing/viewports.ts';
+import { PINNED, SCREENS_BROWSER, SCREENS_BROWSER_ARGS } from './.storybook/screens-browser.ts';
+import { phone, tallPhone, VIEWPORTS, wide } from './src/lib/testing/viewports.ts';
 
 // Vitest's module cache leaves out a module that calls `import.meta.glob(`, whose output changes when a file the glob
 // matches is added or removed, but it misses a typed call (`import.meta.glob<string>(`), so after a new HappyView
@@ -42,98 +44,98 @@ const TEST_TIME_ZONE = 'UTC';
 
 // A media element's clock follows the audio output, and on a Mac that has stopped, a recording sitting at 0:00 while
 // its player says it's playing. Without audio output, Chromium keeps the time itself.
-const browserTests = () =>
-	playwright({
-		launchOptions: { args: ['--disable-audio-output'] },
-		contextOptions: { locale: TEST_LOCALE, timezoneId: TEST_TIME_ZONE }
-	});
+const browserTests = (contextOptions: BrowserContextOptions = { locale: TEST_LOCALE, timezoneId: TEST_TIME_ZONE }) =>
+	playwright({ launchOptions: { args: ['--disable-audio-output'] }, contextOptions });
 
-type BrowserOptions = NonNullable<NonNullable<TestProjectInlineConfiguration['test']>['browser']>;
+// The page each story's frame sits in. Vitest shrinks a frame that doesn't fit its page, and a screenshot of a shrunk
+// frame isn't the story at its size, so the page fits the largest viewport a story can pick, and the 1200×900 Storybook
+// gives one that picks none.
+const viewports = Object.values(VIEWPORTS).map(({ styles }) => styles);
 
-const storybookProject = (
-	name: string,
-	options: Parameters<typeof storybookTest>[0] = {},
-	{
-		provider = browserTests(),
-		setupFiles = [],
-		globalSetup = [],
-		expect,
-		provide
-	}: Pick<BrowserOptions, 'provider' | 'expect'> & {
-		setupFiles?: string[];
-		globalSetup?: string[];
-		provide?: NonNullable<TestProjectInlineConfiguration['test']>['provide'];
-	} = {}
-): TestProjectInlineConfiguration => ({
-	extends: './vite.config.ts',
-	plugins: [storybookTest({ configDir: `${import.meta.dirname}/.storybook`, ...options })],
-	server: BROWSER_TEST_SERVER,
-	test: {
-		name,
-		globalSetup,
-		setupFiles: ['./.storybook/vitest.setup.ts', './src/lib/testing/console-errors.ts', ...setupFiles],
-		provide,
-		browser: {
-			enabled: true,
-			provider,
-			// Without the test runner's page around the story: Vitest turns it on off CI (the instance's `headless` doesn't
-			// count), and a story drawn inside it isn't the page CI draws, so a screenshot saved here wouldn't match CI's.
-			ui: false,
-			instances: [{ browser: 'chromium' as const, headless: true }],
-			commands: { stubPlayers },
-			expect
-		}
-	}
-});
+const PAGE = {
+	width: Math.max(1200, ...viewports.map(({ width }) => Number.parseInt(width, 10))),
+	height: Math.max(900, ...viewports.map(({ height }) => Number.parseInt(height, 10)))
+};
 
-// How far a story's screenshot may stray from its saved one: not at all. Drawn by the same Chromium build everywhere
-// (`.storybook/tui-browser.ts`), with its font loaded and animations stopped, a story comes out the same to the pixel
-// each run, so any pixel of any other colour fails it, antialiased edges included.
-const TUI_SCREENSHOTS = { threshold: 0, includeAA: true, allowedMismatchedPixels: 0 };
+// How far a story's screenshot may stray from its saved one: any pixel of any other colour fails it, with no colour
+// tolerance and no allowance per story, except pixels pixelmatch detects as antialiasing (`includeAA: false`). Drawn
+// by the same Chromium build everywhere with the same flags (`.storybook/screens-browser.ts`), with its fonts loaded,
+// images decoded and animations stopped, a story comes out the same each run but for the odd antialiased edge, such as
+// a rounded corner's.
+const SCREENSHOTS = { threshold: 0, includeAA: false, allowedMismatchedPixels: 0 };
 
 /** A screenshot's file name: the story's, then its project's without the browser vitest adds to it. */
 const shotName = (arg: string, project: string, ext: string) => `${arg}-${project.replace(/ \(.*\)$/, '')}${ext}`;
 
-// The TUI's stories (tagged `tui`), each screenshotted after its play test and compared with the one saved beside
-// it, in the browser `.storybook/tui-browser.ts` starts, so they look the same on every machine. Update the saved
-// screenshots with `pnpm test:tui-screens --update`.
-const tuiProject = (name: string, options: Parameters<typeof storybookTest>[0] = {}) =>
-	storybookProject(
-		name,
-		{ tags: { include: ['tui'] }, ...options },
-		{
-			globalSetup: ['./.storybook/tui-browser.ts'],
-			setupFiles: ['./.storybook/screens.setup.ts'],
-			// Without Docker, this machine's Chromium, and no comparing (`.storybook/screens.setup.ts`).
-			provide: { screens: PINNED },
-			provider: !PINNED
-				? browserTests()
-				: playwright({
-						connectOptions: {
-							wsEndpoint: TUI_BROWSER,
-							// The browser in the container reaches this machine's dev server as its own localhost.
-							exposeNetwork: '<loopback>',
-							headers: { 'x-playwright-launch-options': JSON.stringify({ args: TUI_BROWSER_ARGS }) }
-						},
-						// Room for the story's frame (`wide` or `tallPhone`, both 2400 tall) beside and above the test
-						// runner's own page, so it's drawn whole and at full size: a frame cut short took the runner's list
-						// of tests and their times into a tall story's screenshot.
-						contextOptions: { deviceScaleFactor: 1, viewport: { width: 1920, height: 2600 } }
-					}),
-			expect: {
-				toMatchScreenshot: {
-					comparatorName: 'pixelmatch',
-					comparatorOptions: TUI_SCREENSHOTS,
-					// One per story and project (desktop, phone), whatever platform ran the tests; a failure's actual
-					// and diff images too, which would otherwise overwrite the other project's.
-					resolveScreenshotPath: ({ root, testFileDirectory, testFileName, arg, ext, project }) =>
-						resolve(root, testFileDirectory, '__screenshots__', testFileName, shotName(arg, project.name, ext)),
-					resolveDiffPath: ({ root, attachmentsDir, testFileDirectory, testFileName, arg, ext, project }) =>
-						resolve(root, attachmentsDir, testFileDirectory, testFileName, shotName(arg, project.name, ext))
+// Each story renders in a browser, fails on an accessibility violation (.storybook/preview.ts), and after its play test
+// is screenshotted and compared with the one saved beside it, in the browser `.storybook/screens-browser.ts` starts so
+// it looks the same on every machine. `pnpm test:storybook --update` saves them again. `element` is what to screenshot
+// when it isn't the story's own root, and `motion` draws without reduced motion, for stories that play on their own.
+const storybookProject = (
+	name: string,
+	options: Parameters<typeof storybookTest>[0],
+	{ element, motion = false }: { element?: string; motion?: boolean } = {}
+): TestProjectInlineConfiguration => {
+	// One device pixel per CSS pixel, one locale and time zone, and reduced motion, so what respects it holds still.
+	const contextOptions: BrowserContextOptions = {
+		deviceScaleFactor: 1,
+		viewport: PAGE,
+		locale: TEST_LOCALE,
+		timezoneId: TEST_TIME_ZONE,
+		reducedMotion: motion ? 'no-preference' : 'reduce'
+	};
+
+	return {
+		extends: './vite.config.ts',
+		plugins: [storybookTest({ configDir: `${import.meta.dirname}/.storybook`, ...options })],
+		server: BROWSER_TEST_SERVER,
+		test: {
+			name,
+			globalSetup: ['./.storybook/screens-browser.ts'],
+			setupFiles: [
+				'./.storybook/vitest.setup.ts',
+				'./src/lib/testing/console-errors.ts',
+				'./.storybook/screens.setup.ts'
+			],
+			// Without Docker, and in the coverage run, this machine's Chromium, and no comparing
+			// (`.storybook/screens.setup.ts`).
+			provide: { screens: { compare: PINNED, element, captures: FILES_URL } },
+			browser: {
+				enabled: true,
+				provider: !PINNED
+					? browserTests(contextOptions)
+					: playwright({
+							// The browser in its container reaches this machine's dev server at 127.0.0.1 through Playwright's
+							// own connection, so Docker needn't share this machine's network (.storybook/screens-browser.ts).
+							connectOptions: { wsEndpoint: SCREENS_BROWSER, exposeNetwork: '<loopback>' },
+							launchOptions: { args: SCREENS_BROWSER_ARGS },
+							contextOptions
+						}),
+				// Without the test runner's page around the story: Vitest turns it on off CI (the instance's `headless`
+				// doesn't count), and a story drawn inside it isn't the page CI draws, so a screenshot saved here wouldn't
+				// match CI's.
+				ui: false,
+				instances: [{ browser: 'chromium' as const, headless: true }],
+				commands: { stubPlayers },
+				expect: {
+					toMatchScreenshot: {
+						comparatorName: 'pixelmatch',
+						comparatorOptions: SCREENSHOTS,
+						// One per story and project (desktop, phone), whatever platform ran the tests, in a folder per
+						// stories file; a failure's actual and diff images too, under Vitest's attachments, which CI
+						// uploads, and which would otherwise overwrite the other project's.
+						resolveScreenshotPath: ({ root, testFileDirectory, testFileName, arg, ext, project }) =>
+							resolve(root, testFileDirectory, '__screenshots__', testFileName, shotName(arg, project.name, ext)),
+						resolveDiffPath: ({ root, attachmentsDir, testFileDirectory, testFileName, arg, ext, project }) =>
+							resolve(root, attachmentsDir, testFileDirectory, testFileName, shotName(arg, project.name, ext))
+					}
 				}
 			}
 		}
-	);
+	};
+};
+
+const TUI_SCREENS = { element: '[data-tui-story]', motion: true };
 
 // The most a module in the client build's shared group (below) may weigh, and our modules, which
 // the group takes with Lucide's icons.
@@ -337,6 +339,9 @@ export default defineConfig({
 		projects: [
 			{
 				extends: './vite.config.ts',
+				// The tools' captures as Storybook gets them (.storybook/captures.ts), so no test run encodes them: from cold,
+				// encoding them took ten seconds before a test that imports one could start.
+				plugins: [captures()],
 				resolve: { alias: HAPPYVIEW_MODULES },
 				test: {
 					name: 'server',
@@ -350,6 +355,8 @@ export default defineConfig({
 			},
 			{
 				extends: './vite.config.ts',
+				// As in the server project.
+				plugins: [captures()],
 				// Pre-bundled up front so a test importing them doesn't trigger a mid-run reload.
 				optimizeDeps: { include: ['zod', 'fast-check'] },
 				server: BROWSER_TEST_SERVER,
@@ -389,16 +396,15 @@ export default defineConfig({
 				// of the other runs.
 				test: { name: 'docker', environment: 'node', include: ['tests/docker.test.ts'] }
 			},
-			// Each story renders in a browser and fails on an accessibility violation (.storybook/preview.ts).
 			storybookProject('storybook', { tags: { exclude: ['tui'] } }),
 			// Every story again at a phone's width, unless it's tagged `desktop-only` (with why beside it). A story
 			// that pins its own width keeps it.
 			storybookProject('storybook-phone', { initialGlobals: phone, tags: { exclude: ['desktop-only', 'tui'] } }),
-			// The TUI's stories, also checked against their saved screenshots, at each width.
-			// Wide enough for a 160 column widget whole, so its screenshot takes in every column; on a phone, a
-			// screenshot is what the phone shows before it scrolls.
-			tuiProject('storybook-tui', { initialGlobals: wide }),
-			tuiProject('storybook-tui-phone', { initialGlobals: tallPhone })
+			// The TUI's stories (tagged `tui`), each screenshotted as its terminal, without reduced motion, which would keep a
+			// moving one's player from starting (src/lib/tui/Cast.svelte). Wide enough for a 160 column widget whole, so
+			// its screenshot takes in every column; on a phone, a tall one, so a long widget is drawn whole.
+			storybookProject('storybook-tui', { tags: { include: ['tui'] }, initialGlobals: wide }, TUI_SCREENS),
+			storybookProject('storybook-tui-phone', { tags: { include: ['tui'] }, initialGlobals: tallPhone }, TUI_SCREENS)
 		]
 	}
 });

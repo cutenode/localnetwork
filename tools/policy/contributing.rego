@@ -38,6 +38,7 @@ unlisted := {
 	"actions/download-artifact": "it takes results from an earlier job",
 	"./.github/actions/patch-coverage": "it covers the lines a pull request changes (Gates)",
 	"./.github/actions/passed": "it saves a pull request's pass for its next run (What CI runs)",
+	"./.github/actions/story-screenshots": "it uploads the screenshots a failed story run drew",
 	"pnpm exec playwright install chromium": "Setup installs it",
 	"rustup target add x86_64-pc-windows-gnu": "Setup installs it",
 	"rustup toolchain install 1.91 --profile minimal": "Setup installs it",

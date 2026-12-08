@@ -155,7 +155,12 @@ export async function startHappyView(options: {
 			POSTGRES_IMAGE,
 			// Host networking would otherwise put it on every interface.
 			'-c',
-			'listen_addresses=127.0.0.1'
+			'listen_addresses=127.0.0.1',
+			// The directory queries' jsonb_array_elements chains plan far above jit_above_cost, so this image's JIT
+			// spent seconds compiling getCharts on every call for a few milliseconds of work. Production answers it
+			// without that wait.
+			'-c',
+			'jit=off'
 		);
 
 		await waitForPostgres(database, databasePort);
