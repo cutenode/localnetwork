@@ -101,6 +101,9 @@ const storybookProject = (
 			// Without Docker, and in the coverage run, this machine's Chromium, and no comparing
 			// (`.storybook/screens.setup.ts`).
 			provide: { screens: { compare: PINNED, element, captures: FILES_URL } },
+			// Storybook's plugin turns the browser API's file writes off unless this asks for them, and they save each
+			// screenshot and a failure's actual and diff images. The server listens on localhost only.
+			api: { allowWrite: true },
 			browser: {
 				enabled: true,
 				provider: !PINNED
@@ -116,9 +119,6 @@ const storybookProject = (
 				// doesn't count), and a story drawn inside it isn't the page CI draws, so a screenshot saved here wouldn't
 				// match CI's.
 				ui: false,
-				// Storybook's plugin turns the browser API's file writes off unless this asks for them, and they save each
-				// screenshot and a failure's actual and diff images. The server listens on localhost only.
-				api: { allowWrite: true },
 				instances: [{ browser: 'chromium' as const, headless: true }],
 				commands: { stubPlayers },
 				expect: {

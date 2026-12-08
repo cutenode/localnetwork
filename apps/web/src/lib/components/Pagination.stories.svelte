@@ -20,7 +20,7 @@
 	const links = (canvasElement: HTMLElement) => {
 		const canvas = within(canvasElement);
 
-		return [canvas.queryByRole('link', { name: 'Previous' }), canvas.queryByRole('link', { name: 'Next' })].map((link) => link?.getAttribute('href') ?? null);
+		return [canvas.queryByRole('link', { name: 'Previous' }), canvas.queryByRole('link', { name: 'Next' })].map((anchor) => anchor?.getAttribute('href') ?? null);
 	};
 </script>
 
