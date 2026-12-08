@@ -6,15 +6,17 @@ name: CI
 # them did. One changes job per run, where each tool's workflow used to start its own, leaves the
 # runners to the work.
 #
-# Pull requests run on Linux, and locallibrary's Windows jobs when its code changed. A merge queue
-# group runs those again unless its pull request's run passed them on the same files. Its macOS jobs,
-# which the plan's 5 macOS runners can't keep up with on every push, run once for each merge queue
-# group instead, or on a pull request with the `all-os` label. A group also runs CodeQL,
+# Pull requests run on Linux. locallibrary's Windows and macOS jobs and its release budgets, the
+# costliest jobs in the shared pool of 20 runners, run once for each merge queue group instead
+# (LOC-1327), and on a pull request only when it changes how the release is measured. The
+# `queue-checks` label runs Windows and the release budgets on a pull request early, and `all-os`
+# runs Windows and macOS. A group skips Windows when its pull request's run passed it on the same
+# files. A group also runs CodeQL,
 # locallibrary's budgets and release build, the web app's verify and Lighthouse jobs, localtoolbox's
 # and atstore's checks, the workflow lint, Bombadil's install and type check, and the repo's
 # policies, spelling and links, on the commit that goes on main; its pull requests passed the rest on Linux. A push to main runs only what main's runs keep for pull requests to use: the
 # web app's and localtoolbox's coverage and sizes to compare with, the Rust and Docker caches when
-# what they're keyed on changed, and CodeQL's analysis.
+# what they're keyed on changed, and CodeQL's analysis, plus HappyView's deploy when what it sends changed.
 # Its commit is the merge queue group's, which already passed.
 on:
   push:
@@ -87,6 +89,7 @@ jobs:
       web_lighthouse: ${{ steps.scope.outputs.web_lighthouse }}
       web_docker: ${{ steps.scope.outputs.web_docker }}
       web_fuzz: ${{ steps.scope.outputs.web_fuzz }}
+      web_deploy: ${{ steps.scope.outputs.web_deploy }}
       localtoolbox: ${{ steps.scope.outputs.localtoolbox }}
       atstore: ${{ steps.scope.outputs.atstore }}
       mix_report: ${{ steps.scope.outputs.mix_report }}
@@ -240,6 +243,13 @@ jobs:
               - '!crates/loclib-plugin/src/test_util/**'
               - '!**/tests/**'
               - '!**/*.md'
+            # How the release budgets measure and judge (their action, tools and baselines): a pull
+            # request that changes them runs release-budgets without the queue-checks label.
+            locallibrary_release_tools:
+              - '.github/actions/release-budgets/**'
+              - 'tools/budgets/**'
+              - 'benchmarks/budgets/**'
+              - '!tools/budgets/{*.test.ts,creep.ts,points.sh}'
             # What cargo-deny and `cargo notices` read.
             locallibrary_deny:
               - 'Cargo.lock'
@@ -422,7 +432,7 @@ jobs:
               - '!apps/web/playwright.config.ts'
               - '!apps/web/lighthouserc.cjs'
             # What the pages Lighthouse measures are built and served from: the app's code, messages
-            # and Lua (HappyView answers the directory's queries), the dev network and seed
+            # and HappyView scripts (HappyView answers the directory's queries), the dev network and seed
             # data it measures them on, its build and Lighthouse config, the dependencies, and which
             # guides the tools have, whose titles the tool pages list. A guide's text is on no page
             # lighthouse/pages.json marks `pr`. Left out: the app's tests and the helpers and fixture only
@@ -434,7 +444,6 @@ jobs:
               - 'apps/web/static/**'
               - 'apps/web/{messages,project.inlang}/**'
               - 'apps/web/.storybook/{stub-players,tui-browser}.ts'
-              - 'apps/web/lua/**'
               - 'apps/web/happyview/**'
               - 'apps/web/scripts/**'
               - 'apps/web/package.json'
@@ -488,6 +497,23 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/fuzz-artifact/**'
+            # What the HappyView deploy sends (web-ci.yml's happyview-deploy job, on main): the project, our lexicons
+            # and the taxonomy its copy step writes into it (scripts/happyview-project.ts and the files it reads them
+            # through), the dashboard's record scripts and what bundles them, and what deploys and checks them
+            # (package.json's happyview:* scripts).
+            web_deploy:
+              - 'apps/web/happyview/**'
+              - 'lexicons/computer/**'
+              - 'apps/web/src/lib/taxonomy/**'
+              - 'apps/web/src/lib/nsid.ts'
+              - 'apps/web/src/lib/server/atproto/lexicons.ts'
+              - 'apps/web/src/lib/server/happyview/{client,deployed}.ts'
+              - 'apps/web/scripts/happyview-{project,deploy}.ts'
+              - 'apps/web/scripts/lib/happyview-{project,dashboard-scripts,deploy}.ts'
+              - 'apps/web/scripts/lib/lexicon-files.ts'
+              - 'apps/web/package.json'
+              - '.github/actions/hpy/**'
+              - '.github/workflows/web-ci.yml'
             localtoolbox:
               - 'apps/localtoolbox/**'
               - '.github/ISSUE_TEMPLATE/localtoolbox-bug.yml'
@@ -527,7 +553,9 @@ jobs:
             # The mix report's writer and its reader in the web app. The writer is locallibrary's
             # CLI, built from the workspace (scripts/mix-fixture.ts runs it on rekordcrate's demo
             # tracks), so it's every Rust crate the CLI builds from: the plugins it links and the
-            # vendored PDB reader too.
+            # vendored PDB reader too. The reader's check runs vitest's server project on src/lib/mix,
+            # which loads what those files import, vite.config.ts and its imports, the globalSetup
+            # and its imports, and the app's package.json (tools/queue/jobs.test.ts walks the imports).
             mix_report:
               - 'apps/locallibrary/src/**'
               - 'apps/locallibrary/{Cargo.toml,build.rs}'
@@ -547,6 +575,12 @@ jobs:
               - '.cargo/**'
               - 'apps/web/src/lib/mix/**'
               - 'apps/web/scripts/mix-fixture.ts'
+              - 'apps/web/package.json'
+              - 'apps/web/vite.config.ts'
+              - 'apps/web/src/lib/server/testing/pglite{,.setup}.ts'
+              - 'apps/web/.storybook/{stub-players,tui-browser}.ts'
+              - 'apps/web/src/lib/{dj,dj-schema,nsid,supports,web-url}.ts'
+              - 'apps/web/src/lib/testing/{links,viewports}.ts'
               - 'packages/tokens/colors.json'
               - 'packages/tokens/mix.json'
               - '.github/workflows/mix-report.yml'
@@ -620,7 +654,7 @@ jobs:
               - '**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,svelte,vue,html}'
               - '.github/codeql/**'
               - '.github/workflows/codeql.yml'
-      # Whether the pull request is a draft now, and has the `all-os` label, from the API. The event
+      # Whether the pull request is a draft now, and has the `all-os` or `queue-checks` label, from the API. The event
       # has the pull request as it was when the event was made: #211 was marked ready a second after
       # a push, GitHub started a run for the push and none for ready_for_review, and the push's event
       # still said draft. A re-run gets the same event, so only this lets one see that the pull
@@ -633,7 +667,8 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
           gh api "repos/$GH_REPO/pulls/$NUMBER" \
-            --jq '"draft=\(.draft)", "all_os=\(any(.labels[]; .name == "all-os"))"' >> "$GITHUB_OUTPUT"
+            --jq '"draft=\(.draft)", "all_os=\(any(.labels[]; .name == "all-os"))",
+              "queue_checks=\(any(.labels[]; .name == "queue-checks"))"' >> "$GITHUB_OUTPUT"
       # Main's tip, which a merge queue group's budgets are measured over. The group's own base_sha is
       # the entry ahead of it, and a pull request that grows a number the entry ahead shrank would be
       # held to what that one left: #762 failed behind #759, where the two together were under one
@@ -732,12 +767,18 @@ jobs:
           FILTER: ${{ toJSON(steps.filter.outputs) }}
           DRAFT: ${{ steps.pr.outputs.draft }}
           ALL_OS: ${{ steps.pr.outputs.all_os }}
+          QUEUE_CHECKS: ${{ steps.pr.outputs.queue_checks }}
           BASE: ${{ github.base_ref }}
           LAST_PASSED: ${{ steps.base.outputs.sha }}
           WINDOWS_TESTED: ${{ steps.windows.outputs.tested }}
           STEPS: ${{ toJSON(steps) }}
         run: |
-          matched() { [ "$(jq -r --arg f "$1" '.[$f] // "false"' <<< "$FILTER")" = true ]; }
+          # The filters that matched, read with one jq: a jq per check made the step slow to test
+          # (tools/queue/jobs.test.ts runs it for each case).
+          names=$(jq -r 'to_entries[] | select(.value == "true") | .key' <<< "$FILTER")
+          declare -A matches=()
+          for name in $names; do matches[$name]=true; done
+          matched() { [ "${matches[$1]:-}" = true ]; }
           all=false
           if [ "$CHANGED_FILES" -ge 3000 ] || matched ci; then all=true; fi
           changed() { [ "$all" = true ] || matched "$1"; }
@@ -751,7 +792,7 @@ jobs:
           for name in locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_deny locallibrary_release \
             locallibrary_dist locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_commands locallibrary_fuzz \
             locallibrary_crates locallibrary_budgets locallibrary_coverage web_verify web_integration web_e2e web_lighthouse \
-            web_docker web_fuzz localtoolbox atstore mix_report npm_advisories workflow_lint repo_checks_policy \
+            web_docker web_fuzz web_deploy localtoolbox atstore mix_report npm_advisories workflow_lint repo_checks_policy \
             repo_checks_lexicons repo_checks_diagrams repo_checks_bombadil repo_checks_text repo_checks_commits dependency_review; do
             out[$name]=false
           done
@@ -761,7 +802,11 @@ jobs:
             set_if locallibrary_coverage changed locallibrary_coverage
             set_if locallibrary_docs changed locallibrary_readmes
             set_if locallibrary_deny changed locallibrary_deny
-            set_if locallibrary_release changed locallibrary_release
+            # Two release builds, about an hour of runner time: the merge queue's, unless asked for
+            # or the pull request changes how they measure (not `all`: ci.yml's own wiring doesn't).
+            if [ "$QUEUE_CHECKS" = true ] || matched locallibrary_release_tools; then
+              set_if locallibrary_release changed locallibrary_release
+            fi
             set_if locallibrary_dist changed locallibrary_dist
             set_if locallibrary_semver changed locallibrary_semver
             set_if locallibrary_commands changed locallibrary_commands
@@ -810,31 +855,38 @@ jobs:
           # A push to main: what main's runs keep for pull requests. The sizes and coverage the
           # reports compare with change only with the code (web_integration's paths), and the Rust
           # caches (locallibrary's and the mix report's) only with what they're keyed on. The
-          # budgets job measured the commit already, in its merge queue group.
+          # budgets job measured the commit already, in its merge queue group. And the one deploy CI
+          # makes, HappyView's.
           if [ "$linux" = true ] && [ "$EVENT" = push ]; then
             set_if locallibrary_cache changed rust_cache
             set_if mix_report changed rust_cache
             set_if web_verify changed web_integration
             set_if web_integration changed web_integration
             set_if web_docker changed web_docker
+            # Only what the deploy sends, not a change to this workflow, which `changed` also counts.
+            set_if web_deploy matched web_deploy
             set_if localtoolbox changed localtoolbox
           fi
           # Not `all`: a change to this workflow tests its wiring on Linux, and macOS and Windows
-          # run only what changed for them. Windows runs on pull requests too, so a path or
-          # separator bug fails there rather than in the merge queue, which skips what its pull request
-          # passed on the same files; macOS waits for the queue.
+          # run only what changed for them. Both wait for the merge queue, as Windows' three jobs
+          # take about an hour of runner time; clippy for Windows, cross-compiled on Linux, catches
+          # most of its bugs on the pull request. A pull request with `queue-checks` or `all-os` runs
+          # Windows, and the queue skips what it passed on the same files.
           if matched locallibrary || matched locallibrary_md; then
-            if [ "$EVENT" = pull_request ]; then out[locallibrary_windows]=$linux; fi
+            if [ "$EVENT" = pull_request ] && { [ "$QUEUE_CHECKS" = true ] || [ "$ALL_OS" = true ]; }; then
+              out[locallibrary_windows]=$linux
+            fi
             if [ "$EVENT" = merge_group ] && [ "$WINDOWS_TESTED" != true ]; then out[locallibrary_windows]=true; fi
             out[locallibrary_macos]=$macos
           fi
 
           any() { local name; for name; do [ "${out[$name]}" = true ] && return 0; done; return 1; }
           # lint, clippy for Windows and msrv run on the switches above, and knip on the policy's, but
-          # each gets one of its own, which a pass below can turn off.
+          # each gets one of its own, which a pass below can turn off. The crates' READMEs (docs) are
+          # their crate docs, which clippy lints with -D warnings and every build compiles in.
           set_if locallibrary_lint any locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_dist locallibrary_crates
-          set_if locallibrary_clippy_windows any locallibrary_linux
-          set_if locallibrary_msrv any locallibrary_linux locallibrary_cache
+          set_if locallibrary_clippy_windows any locallibrary_linux locallibrary_docs
+          set_if locallibrary_msrv any locallibrary_linux locallibrary_docs locallibrary_cache
           set_if repo_checks_knip any repo_checks_policy
           # A leaf job an earlier run of this pull request passed on the same inputs (the passed_ steps
           # found its marker) doesn't run again. Not with `all`: a pull request that changes this
@@ -854,7 +906,7 @@ jobs:
           set_if locallibrary any locallibrary_linux locallibrary_lint locallibrary_clippy_windows locallibrary_msrv \
             locallibrary_cache locallibrary_deny locallibrary_release locallibrary_budgets locallibrary_coverage \
             locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_fuzz
-          set_if web any web_verify web_integration web_e2e web_lighthouse web_docker web_fuzz
+          set_if web any web_verify web_integration web_e2e web_lighthouse web_docker web_fuzz web_deploy
           set_if repo_checks any repo_checks_policy repo_checks_knip repo_checks_lexicons repo_checks_bombadil \
             repo_checks_text repo_checks_commits repo_checks_diagrams
 
@@ -956,6 +1008,7 @@ jobs:
       lighthouse: ${{ needs.changes.outputs.web_lighthouse == 'true' }}
       docker: ${{ needs.changes.outputs.web_docker == 'true' }}
       fuzz: ${{ needs.changes.outputs.web_fuzz == 'true' }}
+      deploy: ${{ needs.changes.outputs.web_deploy == 'true' }}
       group-base: ${{ needs.changes.outputs.group_base }}
 
   localtoolbox:

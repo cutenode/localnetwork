@@ -35,7 +35,7 @@ How a mix links a set a manager published, and what the page says afterwards. A 
 
 ```mermaid
 flowchart TD
-  Form["A performer form"] --> Picker["Set picker: the managers' sets from HappyView,<br/>re-read every 10 minutes at most"]
+  Form["A performer form"] --> Picker["Set picker: the managers' sets from HappyView,<br/>asked to re-read them every 10 minutes at most"]
   Picker --> Post["Form posts the set's URI and CID"]
   Post -- "a new performer,<br/>or a manager's edit" --> Review["Create or update request,<br/>until staff approve it"]
   Post -- "an admin's direct edit" --> Publish["Root publishes: each new link is checked"]
@@ -119,8 +119,8 @@ Support counts come straight from the sets HappyView keeps, and nothing stores t
 
 ```mermaid
 flowchart TD
-  Sets["dj.set records of active performers' managers,<br/>each named track kept by the gate"] --> Sql
-  Inactive["The app's list of deactivated,<br/>taken-down and suspended accounts"] -- "inactive param" --> Sql["Lua queries group plays in SQL"]
+  Sets["dj.set records of active performers' managers,<br/>each named track kept by the record script"] --> Sql
+  Inactive["The app's list of deactivated,<br/>taken-down and suspended accounts"] -- "inactive param" --> Sql["HappyView's queries group plays in SQL"]
   Sql --> Charts["getCharts"]
   Sql --> Artist["getArtist"]
   Sql --> Search["searchArtists"]
@@ -132,4 +132,4 @@ flowchart TD
   Memo --> P3["/artists"]
 ```
 
-Source: [`src/lib/server/services/supports.ts`](../../src/lib/server/services/supports.ts), [`src/lib/server/atproto/account-status.ts`](../../src/lib/server/atproto/account-status.ts), [`src/routes/charts/+page.server.ts`](../../src/routes/charts/+page.server.ts), [`lua/computer/localnetwork/directory/getCharts.lua`](../../lua/computer/localnetwork/directory/getCharts.lua), [`lua/computer/localnetwork/directory/getArtist.lua`](../../lua/computer/localnetwork/directory/getArtist.lua)
+Source: [`src/lib/server/services/supports.ts`](../../src/lib/server/services/supports.ts), [`src/lib/server/atproto/account-status.ts`](../../src/lib/server/atproto/account-status.ts), [`src/routes/charts/+page.server.ts`](../../src/routes/charts/+page.server.ts), [`happyview/src/lexicons/computer/localnetwork/directory/getCharts.ts`](../../happyview/src/lexicons/computer/localnetwork/directory/getCharts.ts), [`happyview/src/lexicons/computer/localnetwork/directory/getArtist.ts`](../../happyview/src/lexicons/computer/localnetwork/directory/getArtist.ts)
