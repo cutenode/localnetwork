@@ -232,6 +232,7 @@
  * The shared building blocks, as classes so a plain <button> in a form, a link and the Svelte
  * components (Button, Field, Card, Tag) all draw the same way. Their corners are the Style lab's
  * Terminal details (LOC-1368): 4px on a button, 6px on a card or field. Pills and chips stay round.
+ * A field is as tall as a medium button, 40px, so a form's button lines up with the fields beside it.
  */
 @utility btn {
 	@apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xs px-4 text-body font-bold whitespace-nowrap no-underline transition-colors select-none disabled:cursor-not-allowed disabled:opacity-50;
@@ -275,7 +276,7 @@
 }
 
 @utility input {
-	@apply block min-h-11 w-full rounded-sm border border-line-strong bg-well px-3 text-body text-fg placeholder:text-fg-subtle focus:border-accent focus:ring-0 focus:outline-none aria-[invalid=true]:border-critical;
+	@apply block min-h-10 w-full rounded-sm border border-line-strong bg-well px-3 py-1.5 text-body text-fg placeholder:text-fg-subtle focus:border-accent focus:ring-0 focus:outline-none aria-[invalid=true]:border-critical;
 	/* Room for a select's chevron, which the side padding would otherwise run text under. */
 	&:is(select) {
 		@apply pr-10;
