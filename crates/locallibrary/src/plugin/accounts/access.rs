@@ -228,12 +228,13 @@ pub(crate) fn actions(
 }
 
 /// Giving the plugin (its `manifest`) more of the account of its access of type `kind` that its
-/// error `said` it used, else its default: giving the access the scopes the error says it `needs`
-/// that it hasn't and the account was granted what they ask, and signing in again as the account
-/// when that can give it more: the account is signed out (and so has none of the access's
-/// scopes), or wasn't granted what one of them asks, or the error says it needs another (a fresh
-/// token for it, or one the account wasn't granted). Only scopes the manifest asks for are given
-/// or allowed, whatever the error says, and the access and account are the store's.
+/// error `said` it used, else its default (one remembered of an account signed out when it has
+/// none): giving the access the scopes the error says it `needs` that it hasn't and the account
+/// was granted what they ask, and signing in again as the account when that can give it more: the
+/// account is signed out (signing in again restores the access, see [`super::restore`]), or wasn't
+/// granted what one of the access's scopes asks, or the error says it needs another (a fresh token
+/// for it, or one the account wasn't granted). Only scopes the manifest asks for are given or
+/// allowed, whatever the error says, and the access and account are the store's.
 fn more_of(
     host: &Host,
     manifest: &Manifest,
@@ -242,8 +243,10 @@ fn more_of(
     said: &Map<String, Value>,
 ) -> Option<Vec<Action>> {
     let need = manifest.accounts.iter().find(|n| n.name == kind)?;
-    let its = || book.accesses.iter().filter(|a| a.plugin == manifest.id && a.kind == kind);
     let named = said.get("access").and_then(Value::as_str);
+    // Those it has first, then those remembered of accounts signed out: a session ended by a
+    // refused refresh mid-request leaves only the remembered one.
+    let its = || book.accesses.iter().chain(&book.remembered).filter(|a| a.plugin == manifest.id && a.kind == kind);
     let a = its().find(|a| Some(a.id.as_str()) == named).or_else(|| its().find(|a| a.default))?;
     let with = host.account_plugin(&a.account.plugin)?;
     let t = with.account_type(kind).ok()?;
@@ -267,8 +270,13 @@ fn more_of(
         let label = format!("Allow {} with {}", titles(&giving), a.name);
         actions.push(Action::call("accounts.access.give", params, label));
     }
-    if !allowing.is_empty() {
-        let label = format!("Sign in again as {}, allowing {}", a.name, titles(&allowing));
+    // Signed out, signing in again is the way back, whatever it allows: it restores the access.
+    let signed_out = k.is_none();
+    if signed_out || !allowing.is_empty() {
+        let label = match signed_out {
+            true => format!("Sign in again as {}", a.name),
+            false => format!("Sign in again as {}, allowing {}", a.name, titles(&allowing)),
+        };
         let params = json!({
             "type": kind,
             "with": a.account.plugin,

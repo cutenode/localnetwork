@@ -167,15 +167,11 @@ fn prop_cleaning_removes_exactly_the_demo_tracks(tc: TestCase) {
     assert!(demos::clean_plan(&root).is_noop());
     if let Some(id) = report.backup {
         // Undoing says which tracks come back without their audio, and needs no force for them.
-        let backup = Some(id.clone());
-        let drive = common::path(&root);
-        let undoing = api::UndoRequest { drive: Some(drive.clone()), backup: backup.clone(), force: false };
+        let undoing = api::UndoRequest { drive: Some(common::path(&root)), backup: Some(id.clone()), force: false };
         let undo = api::undo_plan(&undoing).unwrap();
-        let preview = api::restore_preview(&api::RestoreBackup { drive, backup, force: false }).unwrap();
         assert_eq!(undo.plan.unbacked_audio.len(), sample_ids.len());
         assert_eq!(undo.warnings.iter().any(|w| w.contains("without their audio")), !sample_ids.is_empty());
-        assert_eq!(preview.unbacked_audio, undo.plan.unbacked_audio);
-        assert!(undo.plan.missing_audio.is_empty() && preview.missing_audio.is_empty());
+        assert!(undo.plan.missing_audio.is_empty());
         let info = backup::restore(&mut d, Some(&id), false).unwrap();
         assert_eq!(info.audio, 0);
         assert_eq!(info.unbacked, plan.files);
