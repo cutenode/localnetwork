@@ -114,8 +114,9 @@ enum SetsCommand {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Publish a set: with its recording at a plugin's set destination (--to), or on your
-    /// Atmosphere account, its recording too with --upload, where anyone can read it
+    /// Publish a set: with its recording at a plugin's set destination (--to, your own Atmosphere
+    /// account's with atmosphere:recording), or on your Atmosphere account, where anyone can read
+    /// it
     Publish {
         #[arg(value_name = "SET")]
         set: String,
@@ -131,16 +132,6 @@ enum SetsCommand {
         /// Show what would be published without publishing (or looking anything up)
         #[arg(long)]
         dry_run: bool,
-        /// Upload its recording to your Atmosphere account first, and point its record at it
-        /// (encoded as AAC by ffmpeg when browsers can't play it or it's too big)
-        #[cfg(feature = "account")]
-        #[arg(long, conflicts_with = "to")]
-        upload: bool,
-        /// The most your account's data server takes, in MiB, when that's less than 300 (the
-        /// recording is encoded to fit)
-        #[cfg(feature = "account")]
-        #[arg(long, value_name = "MIB", requires = "upload", value_parser = clap::value_parser!(u64).range(1..))]
-        max_mib: Option<u64>,
         /// Don't look up MusicBrainz IDs for the tracks that have none
         #[cfg(feature = "account")]
         #[arg(long)]
@@ -529,10 +520,6 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
             dry_run,
             hide,
             #[cfg(feature = "account")]
-            upload,
-            #[cfg(feature = "account")]
-            max_mib,
-            #[cfg(feature = "account")]
             no_lookup,
             #[cfg(feature = "account")]
             browser,
@@ -548,12 +535,6 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
             #[cfg(feature = "account")]
             {
                 let req = api::SetPublishRequest { set, hide: all(hide) };
-                if upload {
-                    let max_bytes = max_mib.map(|m| m.saturating_mul(1024 * 1024));
-                    return crate::publish_cmd::set_upload(
-                        store_path, &req, max_bytes, dry_run, !no_lookup, browser, out, ctx,
-                    );
-                }
                 return Ok(crate::publish_cmd::set_publish(store_path, &req, dry_run, !no_lookup, browser, out, ctx)?
                     .print(out));
             }

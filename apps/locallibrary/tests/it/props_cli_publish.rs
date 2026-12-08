@@ -1,5 +1,5 @@
 //! Property tests of publishing beside `props_cli_account`'s: My Settings planned against what's
-//! published, publishing signed out or late in a session, `sets publish --upload`, and `settings
+//! published, publishing signed out or late in a session, `sets publish --to atmosphere:recording`, and `settings
 //! import --from-handle`, against a pretend data server on 127.0.0.1 (signed in as a sign-in with
 //! `--session-file` leaves it, never the keychain).
 
@@ -217,11 +217,12 @@ fn prop_late_in_a_session_publishing_says_to_sign_in_again(tc: TestCase) {
     assert_eq!(pds.record(DID, collection, rkey).is_some(), published, "{said}");
 }
 
-/// `sets publish SET --upload` for a set of drawn tracks (timed or not, some not named with
-/// `--hide`), with a stand-in ffmpeg on `PATH`: the printed plan says what the JSON's does (the
-/// account, nothing uploaded yet, the recording, how it goes up, the chapters); unconfirmed nothing
-/// goes; with `--yes`, printed or as JSON, the recording goes up and the set's record points at
-/// it; and planned again, it replaces the recording uploaded.
+/// `sets publish SET --to atmosphere:recording` for a set of drawn tracks (timed or not, some not
+/// named with `--hide`), with a stand-in ffmpeg on `PATH` and publishing and the plugin's flag on:
+/// the dry run says how it goes up and how many chapters it has; unconfirmed nothing goes; with
+/// `--yes`, printed or as JSON, the recording goes up with its timed tracks as chapters (a track
+/// not named is no chapter's title) and the set's record points at it; and planned again, it
+/// replaces the recording there.
 #[cfg(unix)]
 #[hegel::test(test_cases = 5)]
 fn prop_uploading_a_recording_publishes_the_set_pointing_at_it(tc: TestCase) {
@@ -249,12 +250,20 @@ fn prop_uploading_a_recording_publishes_the_set_pointing_at_it(tc: TestCase) {
     std::fs::write(fx.store.join("sets.json"), json!({ "sets": [set] }).to_string()).unwrap();
     let bin = fx.outside("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    let script = "#!/bin/sh\nfor last; do :; done\nprintf 'encoded audio' >\"$last\"\n\
-                  printf 'total_size=13\\nprogress=end\\n'\n";
+    // It keeps a copy of the chapters it's given (`-f ffmetadata -i FILE`), with the shell's
+    // builtins: `PATH` has only the stand-in.
+    let metadata = fx.outside("ffmpeg-metadata");
+    let script = format!(
+        "#!/bin/sh\nkeep() {{ while IFS= read -r l; do printf '%s\\n' \"$l\"; done <\"$1\" >'{}'; }}\n\
+         f=; i=; for a; do [ \"$f\" = ffmetadata ] && [ \"$i\" = -i ] && keep \"$a\"; f=$i; i=$a; done\n\
+         for last; do :; done\nprintf 'encoded audio' >\"$last\"\nprintf 'total_size=13\\nprogress=end\\n'\n",
+        metadata.display()
+    );
     std::fs::write(bin.join("ffmpeg"), script).unwrap();
     crate::support::set_mode(&bin.join("ffmpeg"), 0o755);
     let hide: Vec<usize> = tc.draw(gs::subsequences((1..=n).collect::<Vec<_>>()));
-    let mut words: Vec<String> = ["sets", "publish", "Friday", "--upload"].map(String::from).to_vec();
+    let mut words: Vec<String> =
+        ["sets", "publish", "Friday", "--to", "atmosphere:recording"].map(String::from).to_vec();
     if !hide.is_empty() {
         words.extend(["--hide".to_string(), hide.iter().map(usize::to_string).collect::<Vec<_>>().join(",")]);
     }
@@ -263,29 +272,15 @@ fn prop_uploading_a_recording_publishes_the_set_pointing_at_it(tc: TestCase) {
         (out.status.code().unwrap(), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
     };
 
-    let (code, planned, err) = run(&["--json"], &["--dry-run"]);
-    assert_eq!(code, 0, "{err}");
-    let v: Value = serde_json::from_str(&planned).unwrap();
-    let p = &v["plan"];
     let (code, out, err) = run(&[], &["--dry-run"]);
-    let said = format!("{words:?} {tracks:?}\n{out}\n{err}\n{planned}");
+    let said = format!("{words:?} {tracks:?}\n{out}\n{err}");
     assert_eq!(code, 0, "{said}");
     let uri = format!("at://{DID}/computer.localnetwork.dj.recording/{id}");
-    assert_eq!(p["uri"], uri, "{said}");
-    assert!(out.starts_with("Upload this set's recording as @dj.example.com\n"), "{said}");
-    assert!(out.contains(&format!("{uri} · not uploaded yet")), "{said}");
-    assert!(out.contains(&format!("  Recording {} · WAV · ", recording.display())), "{said}");
-    assert!(out.contains("  Goes up   as AAC at 128 kbit/s in an M4A file, about "), "{said}");
-    let chapters = p["chapters"].as_array().unwrap();
-    let plural = if chapters.len() == 1 { "" } else { "s" };
-    let line = format!("  Chapters  {} track{plural}\n", chapters.len());
-    assert_eq!(out.contains(&line), !chapters.is_empty(), "{said}");
-    // A track not named is no chapter's title.
-    for c in chapters {
-        let title = c["title"].as_str().unwrap();
-        assert!(hide.iter().all(|h| title != format!("Bicep - Track {}", h - 1)), "{title:?}: {said}");
-    }
-    assert!(out.contains("  then this set's record, pointing at it\n"), "{said}");
+    let shown = format!("{out}{err}");
+    assert!(shown.contains("friday.wav (WAV) would go up encoded by ffmpeg as AAC at 128 kbit/s"), "{said}");
+    // Of tracks that start together, the first is the chapter.
+    let starts: std::collections::BTreeSet<u64> = tracks.iter().filter_map(|t| t["start_seconds"].as_u64()).collect();
+    assert!(shown.contains(&format!("its timed tracks as {} chapter(s)", starts.len())), "{said}");
 
     // Unconfirmed: nothing goes.
     let json = tc.draw(gs::booleans());
@@ -301,21 +296,21 @@ fn prop_uploading_a_recording_publishes_the_set_pointing_at_it(tc: TestCase) {
     assert_eq!(recorded["durationSeconds"], 2, "{said}");
     let (set_record, _) = pds.record(DID, "computer.localnetwork.dj.set", id).unwrap();
     assert_eq!(set_record["recording"], json!({ "uri": uri, "cid": cid }), "{said}");
-    match json {
-        true => {
-            let v: Value = serde_json::from_str(&out).unwrap();
-            assert_eq!((&v["outcome"], &v["report"]["uri"]), (&json!("applied"), &json!(uri)), "{said}");
-            assert_eq!(v["record"]["outcome"], "applied", "{said}");
-        }
-        false => {
-            assert!(out.contains(&format!("✓ uploaded the recording\n  {uri}\n")), "{said}");
-            assert!(out.contains("published this set"), "{said}");
-        }
+    if json {
+        let v: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!((&v["outcome"], &v["report"]["record"]["uri"]), (&json!("applied"), &json!(uri)), "{said}");
+        assert_eq!(v["record"]["outcome"], "applied", "{said}");
     }
+    // A track not named is no chapter's title.
+    let chapters = std::fs::read_to_string(&metadata).unwrap();
+    for h in &hide {
+        assert!(!chapters.contains(&format!("title=Bicep - Track {}\n", h - 1)), "{chapters}: {said}");
+    }
+    assert_eq!(chapters.matches("[CHAPTER]").count(), starts.len(), "{chapters}");
 
     let (code, out, err) = run(&[], &["--dry-run"]);
     assert_eq!(code, 0, "{err}");
-    assert!(out.contains(&format!("{uri} · replaces the recording you uploaded ")), "{out}");
+    assert!(format!("{out}{err}").contains("as the set's recording, replacing the one there"), "{out}{err}");
 }
 
 /// The settings a model of `settings import` comes to: those published (only those, replacing)

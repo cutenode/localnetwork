@@ -215,6 +215,10 @@ pub struct PublishedSet {
     /// ISO 3166, `GB`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub country: Option<String>,
+    /// The Atmosphere record its recording was last published as (by whichever destination), which
+    /// publishing it again may replace. None from a host older than it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recording: Option<StrongRef>,
 }
 
 /// A track of a published set: its artist, title, album and length left out when the DJ

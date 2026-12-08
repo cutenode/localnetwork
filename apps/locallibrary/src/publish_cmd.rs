@@ -13,12 +13,11 @@ use std::sync::OnceLock;
 use anyhow::{Result, bail};
 use console::style;
 use locallibrary::Store;
-use locallibrary::api::{self, PlannedPublish, PlannedUpload, PublishPlan};
+use locallibrary::api::{self, PlannedPublish, PublishPlan};
 use locallibrary::atmosphere::{AccountInfo, publishing};
 use locallibrary::local_time;
 use locallibrary::progress::Ctx;
 use locallibrary::publish;
-use locallibrary::publish::recording::Encoding;
 use locallibrary::settings;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -678,127 +677,6 @@ fn lookup_notes(looked: &api::SetLookup) -> Vec<String> {
     let unmounted = (looked.unmounted > 0)
         .then(|| format!("plug in the drive to look up MusicBrainz IDs for {}", plural(looked.unmounted, "track")));
     found.into_iter().chain(unmounted).collect()
-}
-
-fn render_upload(p: &PlannedUpload) {
-    match &p.account {
-        Some(a) => heading(&format!("Upload this set's recording as {}", a.name())),
-        None => heading("This set's recording, as it would be uploaded"),
-    }
-    if let Some(uri) = &p.uri {
-        let state = match p.current.as_ref().and_then(|c| date(&c.value, "createdAt")) {
-            None if p.current.is_none() => "not uploaded yet".to_string(),
-            None => "replaces the recording there".to_string(),
-            Some(d) => format!("replaces the recording you uploaded {d}"),
-        };
-        say!("  {}", dim(format!("{uri} · {state}")));
-    } else {
-        crate::output::hint_at("  ", "not signed in: `locallibrary account login <handle> --publish` signs in");
-    }
-    let a = &p.audio;
-    say!(
-        "  {:<9} {} {}",
-        "Recording",
-        a.path.display(),
-        dim(format!(
-            "· {} · {} · {}",
-            a.format,
-            crate::output::bytes(a.bytes),
-            crate::output::clock(a.duration_secs as f64)
-        ))
-    );
-    let how = match p.encoding {
-        Encoding::AsIs => "as it is".to_string(),
-        Encoding::Aac { kbps, bytes } => {
-            format!("as AAC at {kbps} kbit/s in an M4A file, about {} (ffmpeg encodes it)", crate::output::bytes(bytes))
-        }
-    };
-    say!("  {:<9} {how}", "Goes up");
-    if !p.chapters.is_empty() {
-        say!("  {:<9} {}", "Chapters", crate::output::plural(p.chapters.len(), "track"));
-    }
-    for note in &p.notes {
-        say!("  {}", dim(note));
-    }
-    if p.missing_scope.is_some() {
-        warn(not_open().unwrap_or(
-            "this session can't upload yet: it was signed in without permission to (uploading signs in again)",
-        ));
-    }
-    say!("  {}", dim("then this set's record, pointing at it"));
-    say!("{}", dim("Anyone can read what you publish, and copies stay on the network even after it's deleted."));
-}
-
-/// `locallibrary sets publish SET --upload`: the set's recording uploaded to the account (encoded
-/// first when it has to be) and published as a recording record, then the set's record pointing at
-/// it, published as `sets publish SET` publishes it. One question covers both. A set record that
-/// fails to publish says so (exit status 5), with the recording up.
-#[allow(clippy::too_many_arguments)]
-pub fn set_upload(
-    store: &Option<PathBuf>,
-    req: &api::SetPublishRequest,
-    max_bytes: Option<u64>,
-    dry_run: bool,
-    lookup: bool,
-    browser: BrowserArgs,
-    out: Output,
-    ctx: &Ctx<'_>,
-) -> Result<ExitCode> {
-    let root = root(store);
-    let upload = api::SetUploadRequest { set: req.set.clone(), max_bytes, hide: req.hide.clone() };
-    let mut p = api::set_upload_plan(&root, &upload)?;
-    if !out.json {
-        render_upload(&p);
-    }
-    if dry_run || (out.json && !out.yes) {
-        return Ok(out.not_applied(&p, if dry_run { Outcome::DryRun } else { Outcome::NotConfirmed }));
-    }
-    let Some(account) = p.account.clone() else {
-        bail!("not signed in to an Atmosphere account: `locallibrary account login <handle> --publish` signs in");
-    };
-    if p.missing_scope.is_some() {
-        let signed_in = match sign_in_to_publish(Run { root: &root, dry_run, browser, out, ctx }, &account)? {
-            Ok(signed_in) => signed_in,
-            Err(o) => return Ok(out.not_applied(&p, o)),
-        };
-        p = api::set_upload_plan(&root, &upload)?;
-        if !out.json {
-            render_upload(&p);
-        }
-        if p.missing_scope.is_some() {
-            bail!("{} didn't allow publishing (it wasn't allowed when you signed in)", signed_in.name());
-        }
-    }
-    // The upload's heading named the account: the question, on stderr, doesn't.
-    if let Some(o) = out.decide(false, "Upload the recording and publish this set? Anyone can read them") {
-        return Ok(out.not_applied(&p, o));
-    }
-    let uploaded = p.apply(None, ctx)?;
-    if !out.json {
-        ok("uploaded the recording");
-        say!("  {}", dim(&uploaded.uri));
-    }
-    let mut done = envelope(&p, &uploaded, true, Outcome::Applied);
-    // Already asked about: the set's record goes out without asking again.
-    let outcome = match set_publish(store, req, false, lookup, browser, Output { yes: true, ..out }, ctx) {
-        Ok(record) => {
-            done["record"] = record.envelope;
-            Outcome::Applied
-        }
-        Err(e) => {
-            let e = format!("{e:#}");
-            if !out.json {
-                warn(format!("the set's record wasn't published: {e}"));
-                crate::output::hint(format!("`locallibrary sets publish {}` publishes it later", p.set));
-            }
-            done["record"] = json!({ "error": { "message": e }, "outcome": "error" });
-            Outcome::Partial
-        }
-    };
-    if out.json {
-        print_json(done);
-    }
-    Ok(outcome.exit())
 }
 
 /// `locallibrary settings import --from-handle HANDLE` / `--from-account`.

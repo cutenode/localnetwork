@@ -99,7 +99,7 @@ pub(crate) fn render(
             Vec::new(),
         ),
         SetFormat::Chapters => {
-            let (chapters, notes) = chapters::chapters(set, None, |_, e| public_name(e, prefs));
+            let (chapters, notes) = chapters::chapters(set, |_, e| public_name(e, prefs));
             let text = chapters_json(&set.heading(), &chapters);
             return Ok(Rendered { text, tracks: chapters.len(), warnings: notes });
         }
