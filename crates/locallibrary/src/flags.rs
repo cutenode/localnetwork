@@ -16,6 +16,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::error::Reason;
+use crate::{Error, Result};
+
 /// The flags in the repository's `flags/catalog/`: a removed flag fails to compile where it's used.
 pub mod keys {
     include!(concat!(env!("OUT_DIR"), "/flag_keys.rs"));
@@ -197,6 +200,27 @@ pub fn check(root: &Path, key: &str) -> bool {
 pub(crate) fn check_at(root: &Path, key: &str, now: DateTime<Utc>) -> bool {
     let (cache, caller) = answer(root, false, now);
     cache.on(key, caller.did.as_deref(), now)
+}
+
+/// Refused unless the release flag `key` is on: `what` ("publishing to an Atmosphere account")
+/// isn't available yet.
+pub fn require(root: &Path, key: &str, what: &str) -> Result<()> {
+    match check(root, key) {
+        true => Ok(()),
+        false => Err(off(key, format!("{what} isn't available yet"))),
+    }
+}
+
+/// Refused while the kill switch `key` is on: `what` is paused.
+pub fn unless_paused(root: &Path, key: &str, what: &str) -> Result<()> {
+    match check(root, key) {
+        true => Err(off(key, format!("{what} is paused for now"))),
+        false => Ok(()),
+    }
+}
+
+fn off(key: &str, message: String) -> Error {
+    Error::invalid(message).because(Reason::Unavailable).with("flag", key)
 }
 
 /// A flag in [`FlagReport`].

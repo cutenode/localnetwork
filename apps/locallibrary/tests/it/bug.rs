@@ -52,6 +52,8 @@ fn signed_out_it_gives_githubs_form_filled_in() {
 mod posting {
     use serde_json::{Value, json};
 
+    use locallibrary::atmosphere::bug_report::{SPACE, Space};
+
     use super::{FORM, bug, form_in};
     use crate::mock_pds::{MockPds, Writes};
     use crate::support::Env;
@@ -99,14 +101,42 @@ mod posting {
         assert!(r.out.contains(&format!("https://userinput.app/d/{DID}/3mockrecord02")), "{}", r.out);
         assert!(!r.out.contains(FORM), "{}", r.out);
 
-        // No space to post to: GitHub's form.
-        let v = env.json(&["--yes", "bug", "--title", "Again"]);
-        assert!(v["url"].as_str().unwrap().starts_with(FORM), "{v}");
         let r = bug(&env, Some(&space), &["--json", "--yes", "--title", "Again"]);
         let v: Value = serde_json::from_str(&r.out).unwrap();
         assert_eq!(v["outcome"], "applied", "{}", r.out);
         assert_eq!(v["report"]["url"], format!("https://userinput.app/d/{DID}/3mockrecord03"));
         assert_eq!(v["plan"]["title"], "Again");
+    }
+
+    /// With no other space named, a report goes to Local Network's own on userinput.app, pointing
+    /// at the version Local Network's directory has.
+    #[test]
+    fn a_report_goes_to_local_networks_space() {
+        let pds = MockPds::start();
+        let space = Space::parse(SPACE).unwrap();
+        let space_cid = pds.put(&space.did, "app.userinput.space", &space.rkey, json!({ "name": "locallibrary" }));
+        let env = Env::new().with_directory(&pds.url);
+        sign_in(&env.store, &pds.url, &REPORTING, json!({}));
+        let v = env.json(&["--yes", "bug", "--title", "Sync stops"]);
+        assert_eq!(v["outcome"], "applied", "{v}");
+        let record = &pds.calls(CREATE).pop().expect("posted").json()["record"];
+        assert_eq!(record["space"], json!({ "uri": SPACE, "cid": space_cid }));
+    }
+
+    /// While Local Network has reports paused, a report that would post goes to GitHub's form
+    /// instead, with what was typed, and nothing reaches the data server.
+    #[test]
+    fn paused_reports_go_to_githubs_form() {
+        let (pds, space) = server_with_a_space();
+        pds.set_flags(&[(locallibrary::flags::keys::PAUSE_LOCALLIBRARY_BUG_REPORTS, true, 0)], &[]);
+        let env = Env::new().with_directory(&pds.url);
+        sign_in(&env.store, &pds.url, &REPORTING, json!({}));
+        let r = bug(&env, Some(&space), &["--json", "--yes", "--title", "Sync stops", "-m", "It stopped."]);
+        let v: Value = serde_json::from_str(&r.out).unwrap();
+        assert_eq!(r.code, 0, "{}", r.err);
+        let url = v["url"].as_str().unwrap();
+        assert!(url.starts_with(FORM) && url.contains("title=Sync%20stops"), "{v}");
+        assert!(pds.calls(CREATE).is_empty(), "posted");
     }
 
     #[test]
