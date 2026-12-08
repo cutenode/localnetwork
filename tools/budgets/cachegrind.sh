@@ -6,11 +6,12 @@
 # a CI run's environment holds its branch names and ids (LOC-830). With --toggle-collect, only the
 # instructions <function> and what it calls run on its thread count, under callgrind, which can tell
 # them apart. The command's output is dropped and what it and valgrind print to stderr goes on to stderr.
+# CALLGRIND_OUT keeps callgrind's profile in that file, for frame-instructions.sh to keep runs that differ.
 #   cachegrind.sh [--toggle-collect=<function>] [<name>=<value>...] <command> [<arg>...]
 set -euo pipefail
 tool=(--tool=cachegrind --cache-sim=no --cachegrind-out-file=/dev/null)
 if [[ ${1:-} == --toggle-collect=* ]]; then
-  tool=(--tool=callgrind --callgrind-out-file=/dev/null --collect-atstart=no "$1") && shift
+  tool=(--tool=callgrind --callgrind-out-file="${CALLGRIND_OUT:-/dev/null}" --collect-atstart=no "$1") && shift
 fi
 vars=()
 while [[ ${1:-} == *=* ]]; do vars+=("$1") && shift; done

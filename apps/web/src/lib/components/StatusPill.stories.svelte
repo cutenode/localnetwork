@@ -7,9 +7,9 @@
 
 	const tones = {
 		Good: ['approved', 'active', 'confirmed', 'success', 'verified', 'listed'],
-		Warning: ['pending', 'hidden', 'negotiating', 'changes_requested', 'denied', 'outdated'],
+		Warning: ['pending', 'hidden', 'negotiating', 'changes_requested', 'denied', 'outdated', 'date_passed'],
 		Critical: ['rejected', 'declined', 'failure', 'failed'],
-		Info: ['open', 'written'],
+		Info: ['open', 'new', 'written'],
 		Neutral: ['paused', 'unlisted', 'self', 'unsupported', 'unverified']
 	};
 </script>
@@ -27,5 +27,10 @@
 
 <Story name="Every status" asChild>{@render every()}</Story>
 
-<!-- Light's status colours are darker so each pill's text reads at 4.5:1 on its own wash (LOC-671). -->
-<Story name="Every status, light" asChild beforeEach={light}>{@render every()}</Story>
+<!-- Light's status colours are darker so each pill's text reads at 4.5:1 on its own wash (LOC-671), on the page and on the well. -->
+<Story name="Every status, light" asChild beforeEach={light}>
+	<div class="flex flex-col gap-4">
+		{@render every()}
+		<div class="rounded-lg bg-well p-4">{@render every()}</div>
+	</div>
+</Story>

@@ -8,7 +8,6 @@ use std::path::Path;
 use locallibrary::api::{self, AccountInfo, Client};
 use locallibrary::atmosphere;
 use locallibrary::error::Reason;
-use locallibrary::local_time;
 use locallibrary::progress::{CancelToken, Ctx, NoProgress};
 use ratatui::crossterm::event::KeyEvent;
 use ratatui::text::{Line, Span};
@@ -176,7 +175,7 @@ impl Account {
                     let again = account.as_ref().map_or_else(|| " in :".to_string(), |k| format!(" from {k}"));
                     Some(format!(" · the session has likely ended; sign in again{again}"))
                 } else if a.due_soon() {
-                    let by = local_time(a.sign_in_again_by, "%Y-%m-%d");
+                    let by = crate::tui::ui::shown_time(a.sign_in_again_by, "%Y-%m-%d");
                     Some(format!(" · sign in again by {by} ({} days)", a.days_left()))
                 } else {
                     None

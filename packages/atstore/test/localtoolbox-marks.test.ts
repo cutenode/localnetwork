@@ -57,16 +57,18 @@ describe('marksPage', () => {
 		expect(await playing.getAttribute('href')).toBe(tracks[0].permalink);
 	});
 
-	it("has every track in the page's hydration, as SoundCloud serves a playlist, one with no download at all", async () => {
-		const hydration: Hydration = await page.evaluate('window.__sc_hydration');
-		const playlist = hydration.find((entry) => entry.hydratable === 'playlist');
-		const served = playlist?.data.tracks ?? [];
+	it('is served with every track whole, one of them with no download at all and not downloaded', async () => {
+		type Track = { permalink_url: string; downloadable: boolean; purchase_url: string | null };
 
-		expect(served.map((t) => t.permalink_url)).toEqual(tracks.map((t) => `https://soundcloud.com${t.permalink}`));
-		expect(served.every((t) => t.kind === 'track')).toBe(true);
+		const script = (await page.locator('script').textContent()) ?? '';
+		const hydration: { data: { tracks: Track[] } }[] = JSON.parse(script.replace(/^window\.\w+ = |;$/g, ''));
+		const served = hydration.flatMap(({ data }) => data.tracks);
+
+		expect(served.map((t) => new URL(t.permalink_url).pathname)).toEqual(tracks.map((t) => t.permalink));
 
 		const none = served.filter((t) => !t.downloadable && !t.purchase_url);
-		expect(none.map((t) => t.permalink_url)).toEqual(['https://soundcloud.com/velvet-arcade/night-bus-to-ostend']);
+
+		expect(none.map((t) => new URL(t.permalink_url).pathname)).toEqual(['/velvet-arcade/night-bus-to-ostend']);
 		expect(marksStorage(0).downloaded).not.toHaveProperty('/velvet-arcade/night-bus-to-ostend');
 	});
 
@@ -75,11 +77,3 @@ describe('marksPage', () => {
 		expect(asked.filter((url) => !url.startsWith(ARTWORK_HOST))).toEqual([]);
 	});
 });
-
-// Helpers
-
-/** The page's `window.__sc_hydration`, as far as these tests read it. */
-type Hydration = {
-	hydratable: string;
-	data: { tracks?: { kind: string; permalink_url: string; downloadable: boolean; purchase_url: string | null }[] };
-}[];

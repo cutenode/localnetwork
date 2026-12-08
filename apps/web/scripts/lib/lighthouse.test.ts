@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { isUnlisted } from '../../src/lib/server/http.ts';
 import {
+	collectSettings,
 	compare,
 	formatValue,
 	type HistoryEntry,
@@ -58,6 +60,26 @@ const entry = (results: HistoryEntry['results'], extra: Partial<HistoryEntry> = 
 });
 
 const RUN = { date: '2026-10-31T00:00:00.000Z', commit: '0123456789abcdef' };
+
+describe('collectSettings', () => {
+	it('skips only is-crawlable on a page the server marks noindex', () => {
+		expect(collectSettings('mobile', { unlisted: isUnlisted('/dashboard/profile') })).toEqual({
+			skipAudits: ['is-crawlable']
+		});
+	});
+
+	it('keeps every SEO audit on a listed page', () => {
+		expect(collectSettings('mobile', { unlisted: isUnlisted('/charts') })).toEqual({});
+	});
+
+	it('runs a desktop page with the desktop preset, and a signed-in one with its session', () => {
+		expect(collectSettings('desktop', { cookie: 'session=1', unlisted: isUnlisted('/dashboard') })).toEqual({
+			preset: 'desktop',
+			extraHeaders: { Cookie: 'session=1' },
+			skipAudits: ['is-crawlable']
+		});
+	});
+});
 
 describe('median', () => {
 	it('takes the middle value, or the mean of the two middle ones', () => {
