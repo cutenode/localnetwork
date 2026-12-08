@@ -33,7 +33,7 @@ use crate::mix::{MixReport, Play, Transition};
 use crate::profile::{Count, DocShare, ProfileDocument};
 use crate::sets::{EntryOrigin, Set, SetEntry};
 use crate::settings::{self, BaseChange, Category};
-use crate::{Error, Result};
+use crate::{Error, Result, flags};
 
 pub mod recording;
 
@@ -569,9 +569,17 @@ pub fn plan_over(
     Ok(plan)
 }
 
+/// Refused until [`flags::keys::ATMOSPHERE_PUBLISHING`] is on: publishing waits on a real data
+/// server's check. Every publish and every import of what was published asks first.
+pub fn available(root: &Path) -> Result<()> {
+    flags::require(root, flags::keys::ATMOSPHERE_PUBLISHING, "publishing to an Atmosphere account")
+}
+
 /// Publish a plan's record: written only when it changes something, only to the account the plan
-/// is for, and only over the version the plan read (otherwise a conflict).
+/// is for, and only over the version the plan read (otherwise a conflict). Refused while
+/// publishing isn't [`available`], whatever the plan said.
 pub fn apply(root: &Path, plan: &PublishPlan) -> Result<Published> {
+    available(root)?;
     let info = plan.account.as_ref().ok_or_else(atmosphere::not_signed_in)?;
     if let Some(current) = plan.current.as_ref().filter(|_| !plan.changed) {
         return Ok(Published {
