@@ -1,0 +1,362 @@
+{
+	"src/lib/tools/captures/locallibrary/check-phone.png?enhanced": {
+		"source": "7d4dc6e32d1e0318cd7bf04a18c6b360b9652e25f8055f5a098e2a59934b9474",
+		"picture": {
+			"sources": {
+				"avif": "/captures/e70fc6360fa8d6581c9b6a07543e7ad70cb45d41.avif 1x, /captures/872b0f6346575a6b37c2bae66212ee8750cfce20.avif 2x",
+				"webp": "/captures/b6e941b0c8a95453586beca75e9cb45f252bf954.webp 1x, /captures/7d360bcc75b4361ee854e07d0e9106ee44ce9ebb.webp 2x",
+				"jpeg": "/captures/b3aabea4acbe41766e0d86ffb453b071e35ecbb2.jpeg 1x, /captures/e76121b000fb74f8edfaeb7735904ff2f6c91ae5.jpeg 2x"
+			},
+			"img": {
+				"src": "/captures/e76121b000fb74f8edfaeb7735904ff2f6c91ae5.jpeg",
+				"w": 780,
+				"h": 1400
+			}
+		}
+	},
+	"src/lib/tools/captures/locallibrary/check.png?enhanced&w=2560;1600;960": {
+		"source": "70e58d4fe20fe1e3893fc3e64ddfd55b1f0c5f9455b0b9c0eac779d9b57fe849",
+		"picture": {
+			"sources": {
+				"avif": "/captures/e1ec0205872c179ab134602d674de704eafdff0f.avif 2560w, /captures/272705370cb548ce7881249592460e37907071bc.avif 1600w, /captures/87b395951766d9ef3e3b7aaeda668674b003591d.avif 960w",
+				"webp": "/captures/20e80f4babd46335a3f07a3631c593914604b117.webp 2560w, /captures/d2822edf218c8805cbc88b58a1b18f49cd859ce2.webp 1600w, /captures/a88eb1170f49477119d206b623c6876d60abd39f.webp 960w",
+				"jpeg": "/captures/9b7070863d36211a1cec38a54271903c2ee5c344.jpeg 2560w, /captures/2f1d4a59b39928e9a1489773631e33e98a112db7.jpeg 1600w, /captures/71df7040376830221899cd52196bc3a6f510632b.jpeg 960w"
+			},
+			"img": {
+				"src": "/captures/9b7070863d36211a1cec38a54271903c2ee5c344.jpeg",
+				"w": 2560,
+				"h": 1600
+			}
+		}
+	},
+	"src/lib/tools/captures/locallibrary/drives-phone.png?enhanced": {
+		"source": "cbfce023c4e212607a6c076952fff3f54d94bc18afe5d972133074d89de520c6",
+		"picture": {
+			"sources": {
+				"avif": "/captures/f9498d21dbd8c736bfae18d6ba6681b24f77aaad.avif 1x, /captures/a6e0ea4c6820105c44be06e9e11b6ceb39cb255a.avif 2x",
+				"webp": "/captures/85c4f606abb5e76d967ba93c540500da09e74284.webp 1x, /captures/79b0ab43b8fbcd2eaad39a0d10488977d3b12d48.webp 2x",
+				"jpeg": "/captures/4815fff824ccc527c8c9efe4d650973369199721.jpeg 1x, /captures/3d291a31c91e08e5721e12e5d2f07d52e1960af0.jpeg 2x"
+			},
+			"img": {
+				"src": "/captures/3d291a31c91e08e5721e12e5d2f07d52e1960af0.jpeg",
+				"w": 780,
+				"h": 1400
+			}
+		}
+	},
+	"src/lib/tools/captures/locallibrary/drives.png?enhanced&w=2560;1600;960": {
+		"source": "5a1c335e2ec58d6d3a7f2a51104f6ad1faeb708dad59838d488ac12a55604d78",
+		"picture": {
+			"sources": {
+				"avif": "/captures/c43256759cfccc06559a4e1bd32b75f204de0add.avif 2560w, /captures/22bb8a44e2ec8ab6293ce944779e322cc3e18a16.avif 1600w, /captures/b3544ebbfae403da11f41fcc23b6dee637cd5ec4.avif 960w",
+				"webp": "/captures/9bda99534468f495e7c9876c0363a1d16ef9f90b.webp 2560w, /captures/b1e60beaf55d87523c0f65553d55767ee110ad68.webp 1600w, /captures/a4d7dbf73cecec165c74745f45ec8222610126f3.webp 960w",
+				"jpeg": "/captures/d9d0406bba07d70190c2a3a65eb3cf08cf9381bd.jpeg 2560w, /captures/0a460909d641f953fde69797b147ed77731121ba.jpeg 1600w, /captures/0b3f0f3d38389aa79914ff04c71a72e078ece191.jpeg 960w"
+			},
+			"img": {
+				"src": "/captures/d9d0406bba07d70190c2a3a65eb3cf08cf9381bd.jpeg",
+				"w": 2560,
+				"h": 1600
+			}
+		}
+	},
+	"src/lib/tools/captures/locallibrary/library-phone.png?enhanced": {
+		"source": "cf0b601eb86061bcbcc2721b5c5fe7227faaea85babc50364983443dec036c6d",
+		"picture": {
+			"sources": {
+				"avif": "/captures/3a738c0dbe807bd1581a863dfe0161e0bcedba08.avif 1x, /captures/f0da44cbf9dec5e62a580e735391e29e78ef5dcc.avif 2x",
+				"webp": "/captures/18a2fd60d5ad2664401117ade6e448db6fee92c8.webp 1x, /captures/c1f93065b8d004a722231197deba7911d956d702.webp 2x",
+				"jpeg": "/captures/040515d9d425a993cfa727e9337d888475880dc1.jpeg 1x, /captures/1fe493c791cca9bc6162a3146f45b5cc9a611ced.jpeg 2x"
+			},
+			"img": {
+				"src": "/captures/1fe493c791cca9bc6162a3146f45b5cc9a611ced.jpeg",
+				"w": 780,
+				"h": 1400
+			}
+		}
+	},
+	"src/lib/tools/captures/locallibrary/library.png?enhanced&w=2560;1600;960": {
+		"source": "23ede043b89589caa6e89650cd9834d2bce8ae634b38dee7f806add3023e1b17",
+		"picture": {
+			"sources": {
+				"avif": "/captures/31afec2a66f3c6ac48c244a02cdbaa8d095dd0ae.avif 2560w, /captures/c1944759e89e0b246cf359e4a4ecb7670b047a00.avif 1600w, /captures/0e93cff72ef0a446b2157e260493b0f730fcb2b2.avif 960w",
+				"webp": "/captures/0003818f7acb07760f5e250e709ec179c09509a5.webp 2560w, /captures/4e6852384574659852799aea8ef67b252d2727c1.webp 1600w, /captures/b9fc99dd8290c8132e9c33c25f6468bc6cacaedd.webp 960w",
+				"jpeg": "/captures/fc12a25e90fe426fbbabd016bdbcd632ae65340f.jpeg 2560w, /captures/adc9ee8c842127e54d3ab05de955e196a9d7807d.jpeg 1600w, /captures/0ec78bacaa8c30602fe87490ceeb019c9ba99238.jpeg 960w"
+			},
+			"img": {
+				"src": "/captures/fc12a25e90fe426fbbabd016bdbcd632ae65340f.jpeg",
+				"w": 2560,
+				"h": 1600
+			}
+		}
+	},
+	"src/lib/tools/captures/locallibrary/mixes-phone.png?enhanced": {
+		"source": "aad0b26a94ef20d9868239ec7300da7daf583e91276aa1036a5c1e8ba3dd199d",
+		"picture": {
+			"sources": {
+				"avif": "/captures/8646fbc24ba1d3c07e338b1aea663a82c5fabfb5.avif 1x, /captures/c900b3c0d8191ca2491bc106c0108f50dfcef08b.avif 2x",
+				"webp": "/captures/3ebd4cddef8cae58cf49b8edab02ca4510796532.webp 1x, /captures/21a75f022dba6787412ea7aafce2fcfa5c406231.webp 2x",
+				"jpeg": "/captures/84ba90bb37a9bdc70735ede26cc57f1d18bd624f.jpeg 1x, /captures/6395b83a0f897e7e4f09b0da2af269c43f94b568.jpeg 2x"
+			},
+			"img": {
+				"src": "/captures/6395b83a0f897e7e4f09b0da2af269c43f94b568.jpeg",
+				"w": 780,
+				"h": 1400
+			}
+		}
+	},
+	"src/lib/tools/captures/locallibrary/mixes.png?enhanced&w=2560;1600;960": {
+		"source": "d5cbbf83d71b1d25c6a502cff8608838e6562194dc9226c1e521a782587511bb",
+		"picture": {
+			"sources": {
+				"avif": "/captures/88a9ee41f6475d7381478a870489dbcda239ead8.avif 2560w, /captures/e9d88f43f48c41489aaae765bbc7b34879078227.avif 1600w, /captures/44beafede51385d59fee38a693978517a8e494ea.avif 960w",
+				"webp": "/captures/6d3b9dd6d55925b2e9380d5789906ebb9ea5e6e8.webp 2560w, /captures/56ca66509615865f3214c4e61cfcd3342e9712ed.webp 1600w, /captures/f03c927747cc394b6fd4ccf4b5d5cab5aca4f3ae.webp 960w",
+				"jpeg": "/captures/98fc4bf3aa0bbd5ac7ab25a80b502d62b5386094.jpeg 2560w, /captures/921d8b8d19b4cbbe1f62e18fc9032ed176f69ac0.jpeg 1600w, /captures/8b6d2133cbccda5f7fae567a8df1f1030af2e95c.jpeg 960w"
+			},
+			"img": {
+				"src": "/captures/98fc4bf3aa0bbd5ac7ab25a80b502d62b5386094.jpeg",
+				"w": 2560,
+				"h": 1600
+			}
+		}
+	},
+	"src/lib/tools/captures/locallibrary/player-phone.png?enhanced": {
+		"source": "06dbc20bd63a92ac81104ccbb2560777c3658e79d014411e18c418832b2c00b7",
+		"picture": {
+			"sources": {
+				"avif": "/captures/2ed7a1ee6c1277f5a93e6a9abe0547fcb6ecac7e.avif 1x, /captures/6b14998e29613dfee9fb4724f5949a119921ad92.avif 2x",
+				"webp": "/captures/3198bd282c8781c87fcebea8dfd7bbc33adb8b42.webp 1x, /captures/0c9b69be27fb2b8b29688686e643339f53ab60ae.webp 2x",
+				"jpeg": "/captures/400b4cc623c424ab4cfd1857d6a1623a0349d364.jpeg 1x, /captures/f102bc517f53b565fb82301ba7f7adf8d1e75bc8.jpeg 2x"
+			},
+			"img": {
+				"src": "/captures/f102bc517f53b565fb82301ba7f7adf8d1e75bc8.jpeg",
+				"w": 780,
+				"h": 1400
+			}
+		}
+	},
+	"src/lib/tools/captures/locallibrary/player.png?enhanced&w=2560;1600;960": {
+		"source": "f429b3e7cdd9196fd855d381f4467f52569266b6e08037923ee3a7e4ff2b45d9",
+		"picture": {
+			"sources": {
+				"avif": "/captures/68660691c932a3777cab1e11af4c8824ae1a097b.avif 2560w, /captures/d860685ebd12d189704c11a169fab2e467149334.avif 1600w, /captures/65d86042ee43e9beffab044c15e33b2db6de37c7.avif 960w",
+				"webp": "/captures/d66607afaf164ca78866222712701d7bf9bc2935.webp 2560w, /captures/469d4f10c01eaacc96a730ae5b4add33503f9d0f.webp 1600w, /captures/baac1d8f456cb3d1828ad8652e75f6c5739dde47.webp 960w",
+				"jpeg": "/captures/80c7688a8802579c14c99fc434c3ed4bab7953bf.jpeg 2560w, /captures/2ef8fefd12e36ee430026c7949651352df72f247.jpeg 1600w, /captures/1ffaa57a01d99a8a78d627a96db697ce70bf7fc9.jpeg 960w"
+			},
+			"img": {
+				"src": "/captures/80c7688a8802579c14c99fc434c3ed4bab7953bf.jpeg",
+				"w": 2560,
+				"h": 1600
+			}
+		}
+	},
+	"src/lib/tools/captures/locallibrary/report-phone.png?enhanced": {
+		"source": "2992e112a3f759435b0891b622f1b61a46df24e5565f1e793ae491cab5ee6460",
+		"picture": {
+			"sources": {
+				"avif": "/captures/60b538b231c6811034e8b52e80433d734a52fdc5.avif 1x, /captures/3ebc7b860d5b46af5abd7f23891ae9d930804b0f.avif 2x",
+				"webp": "/captures/93a4e03a36c94906235fc8a90b51d349e8dc897a.webp 1x, /captures/f03f37343289d8bf15d76096bc6ac283938ba110.webp 2x",
+				"jpeg": "/captures/ceee0181357461e51e2853d63fbd8a0121a1d1d9.jpeg 1x, /captures/f40667f31f98c3b5a479c1d686e7e1bb64847619.jpeg 2x"
+			},
+			"img": {
+				"src": "/captures/f40667f31f98c3b5a479c1d686e7e1bb64847619.jpeg",
+				"w": 780,
+				"h": 1400
+			}
+		}
+	},
+	"src/lib/tools/captures/locallibrary/report.png?enhanced&w=2560;1600;960": {
+		"source": "13b7a1003341be1321008574a5bc69201b94981673539a3e329086be7e61b58a",
+		"picture": {
+			"sources": {
+				"avif": "/captures/b0f08f29520f7808efe95b50238f3e83c609d33f.avif 2560w, /captures/3fb26cb9b1d654ca738ce7ccc23f31da47ab8ae1.avif 1600w, /captures/11965c798e31ced38ca8a11d8b221f598e34f526.avif 960w",
+				"webp": "/captures/edb4c4a08a47332e7c7cc8507c2e8b0cf2e84945.webp 2560w, /captures/bed9c13e71b36db7ff9aeccba67f7b8e214b3f6a.webp 1600w, /captures/0648af30f6f107927412d75257093cd71f2c78ce.webp 960w",
+				"jpeg": "/captures/7ba11f68a01869b87447a387f17a06c9dbd977b8.jpeg 2560w, /captures/97ccd236275c53c99087d18e51f0cb82c836388b.jpeg 1600w, /captures/5d5075d9e097fb4c82a9ea4f8117780e4bd7f7bd.jpeg 960w"
+			},
+			"img": {
+				"src": "/captures/7ba11f68a01869b87447a387f17a06c9dbd977b8.jpeg",
+				"w": 2560,
+				"h": 1600
+			}
+		}
+	},
+	"src/lib/tools/captures/locallibrary/snapshots-phone.png?enhanced": {
+		"source": "0a57fad9f8c8607325e38e63d9b4121a7fcda88fad4e095e5346de91ff111a9a",
+		"picture": {
+			"sources": {
+				"avif": "/captures/c8319406b6273ea190c7b6a556cc27399682b6d4.avif 1x, /captures/58272fe5a8b46979992923e9ce93bc02432cbae2.avif 2x",
+				"webp": "/captures/6ec5becbd4785bb44f052084b56a941eaef4a2db.webp 1x, /captures/56c9635d24f9431cee1f53c7078691097bdb1711.webp 2x",
+				"jpeg": "/captures/d7312a5f0d4776a50b44dc19108eae0bf7f145bb.jpeg 1x, /captures/6bb705f5a32434fdb432f86735cf0aa99bac3fcd.jpeg 2x"
+			},
+			"img": {
+				"src": "/captures/6bb705f5a32434fdb432f86735cf0aa99bac3fcd.jpeg",
+				"w": 780,
+				"h": 1400
+			}
+		}
+	},
+	"src/lib/tools/captures/locallibrary/snapshots.png?enhanced&w=2560;1600;960": {
+		"source": "9f20ac34554c0665f6c289593eb01deab9d1cdbb1d39351f87556e0708f07b90",
+		"picture": {
+			"sources": {
+				"avif": "/captures/7c2a6a37bee98ca9feebfa837a643ade66c62527.avif 2560w, /captures/bcad03c5e4124e9b8b01c6475e7cfff055ef54df.avif 1600w, /captures/195612a47c072b7c059099527fa90ce895c1701a.avif 960w",
+				"webp": "/captures/e51880e20331ecf728e92c3ff7ffbcafac512583.webp 2560w, /captures/ecd27ea509fba6063322c3a0b4ea0a1e58dcf74d.webp 1600w, /captures/20869d53bbc7f3077ad0136883fc4c37b9e23d13.webp 960w",
+				"jpeg": "/captures/c968c4c565db981684e93fb45c279518094a3361.jpeg 2560w, /captures/8e8db7a5fac466be5f2f5fb5e115a69c0b8ac726.jpeg 1600w, /captures/7f07affcfc23f67772e7adf9a9bb36b5ff7f185b.jpeg 960w"
+			},
+			"img": {
+				"src": "/captures/c968c4c565db981684e93fb45c279518094a3361.jpeg",
+				"w": 2560,
+				"h": 1600
+			}
+		}
+	},
+	"src/lib/tools/captures/localtoolbox/artists-phone.png?enhanced": {
+		"source": "d999792824fc619420cbc070851664801d2e129f907400f430ba9f126d8d16a3",
+		"picture": {
+			"sources": {
+				"avif": "/captures/9b0deff98ef5eebe2e97ce81d07501345f1fec8b.avif 1x, /captures/3e1593902897c5414db9f3749a3d996c9e132be1.avif 2x",
+				"webp": "/captures/c830e870c5371397b0194ac0627dd56d8400ae46.webp 1x, /captures/b8474a583b3544c40b745430dd778b1bd754c7e2.webp 2x",
+				"png": "/captures/6f3016beedf45b8de509f467a78cd410b38ca0c3.png 1x, /captures/5afac90c6bd4b2d16f8c964ea5b425d3fc340cb1.png 2x"
+			},
+			"img": {
+				"src": "/captures/5afac90c6bd4b2d16f8c964ea5b425d3fc340cb1.png",
+				"w": 780,
+				"h": 1400
+			}
+		}
+	},
+	"src/lib/tools/captures/localtoolbox/artists.png?enhanced&w=2560;1600;960": {
+		"source": "625865ec3fed64158db5d150fffca2d4021d94bf70b76b10931225c34849b720",
+		"picture": {
+			"sources": {
+				"avif": "/captures/fdf32245593b26c2a3c07cedeeff455ecb2b0031.avif 2560w, /captures/acb9fcf6bce75e154fc5d71a33cedc0021afaaf8.avif 1600w, /captures/9c3303dec610cd7c651d15d7126095c098cf4293.avif 960w",
+				"webp": "/captures/507e6e7018212db09a5d3b7127e06c510cb5bd1d.webp 2560w, /captures/db0fc5de8bce01c3db615ccb53776fa574327b9f.webp 1600w, /captures/8aee191f15712e5da2377863b11c226e170e6e6f.webp 960w",
+				"jpeg": "/captures/040717796caf5cc0c93d5541340a644a6d8a838f.jpeg 2560w, /captures/76e960d2c9fed67e3d22fe68a5b8479541cf4309.jpeg 1600w, /captures/cb37e423c789230d1b555712da34013c205708d5.jpeg 960w"
+			},
+			"img": {
+				"src": "/captures/040717796caf5cc0c93d5541340a644a6d8a838f.jpeg",
+				"w": 2560,
+				"h": 1600
+			}
+		}
+	},
+	"src/lib/tools/captures/localtoolbox/manager-phone.png?enhanced": {
+		"source": "ac283ad1ec86c19c84007f1a9458e7edb56908b351e3f516be40309111186353",
+		"picture": {
+			"sources": {
+				"avif": "/captures/dfe5ff9a4dd3002c5560806dfd4163d6803f0c64.avif 1x, /captures/aad72569ac7f8e0edaacac9786f033b45b67ad36.avif 2x",
+				"webp": "/captures/c3ca65df0b8694bbfedbababc8e9f3daed637b1d.webp 1x, /captures/d5efba0c3b8c1ef7ea557def57842e147d4cdb1d.webp 2x",
+				"png": "/captures/b6a7a9b456067c8858bba2acf910ad787588c7b5.png 1x, /captures/252f9588b7d9f9b007a28515ccbb695775ae41c2.png 2x"
+			},
+			"img": {
+				"src": "/captures/252f9588b7d9f9b007a28515ccbb695775ae41c2.png",
+				"w": 780,
+				"h": 1400
+			}
+		}
+	},
+	"src/lib/tools/captures/localtoolbox/manager.png?enhanced&w=2560;1600;960": {
+		"source": "508d4c10ece4d391b342d40898e2e7e20ceb4475f76ec93f9ad4d978981ba85a",
+		"picture": {
+			"sources": {
+				"avif": "/captures/9894b566a36f21657a017d7c8b446e2589dfd6b9.avif 2560w, /captures/d339529139f040a8c27658d9c6c068afeeac1daa.avif 1600w, /captures/66e744446e9e2ca6edca1cf12f20caf9efa8b7ab.avif 960w",
+				"webp": "/captures/ac6b8476967d31f18e08e10d1960f6ef06e57ee6.webp 2560w, /captures/6af7af6ae116e0d661d8f1a03d698dea70d86144.webp 1600w, /captures/f3a56fd558a28710a193786de6f9d8f418123616.webp 960w",
+				"jpeg": "/captures/7fa5fa444192f2b43a588f66de40d524feb0e632.jpeg 2560w, /captures/14cea082a2a5f4fc46b3c3825cf8b878d78a83c8.jpeg 1600w, /captures/a96061c31e444799c759d0d5ed17fc9a8b4cadbd.jpeg 960w"
+			},
+			"img": {
+				"src": "/captures/7fa5fa444192f2b43a588f66de40d524feb0e632.jpeg",
+				"w": 2560,
+				"h": 1600
+			}
+		}
+	},
+	"src/lib/tools/captures/localtoolbox/marks-phone.png?enhanced": {
+		"source": "f7345f8585f98f74f0af23189eb0ac3d4048d6bbbfd5154d698b458a297dd881",
+		"picture": {
+			"sources": {
+				"avif": "/captures/3e73765fa68b177df420a5a001c3ad9fd05f33f7.avif 1x, /captures/854243d0a12cb9bbdff4e3de46889e18b2ffc815.avif 2x",
+				"webp": "/captures/4a7cfdfc373c9bae6f76972c6ef617c13aea643b.webp 1x, /captures/cacb700ec9e2c0ac2cbb5e9ab6b7630a8f41949f.webp 2x",
+				"jpeg": "/captures/b30f7bd03b7d1f9c63709aa29ce718c7e630ec2a.jpeg 1x, /captures/fa7e6bf6189b7f7708cfff388cadd7b97fa5b5ee.jpeg 2x"
+			},
+			"img": {
+				"src": "/captures/fa7e6bf6189b7f7708cfff388cadd7b97fa5b5ee.jpeg",
+				"w": 780,
+				"h": 1400
+			}
+		}
+	},
+	"src/lib/tools/captures/localtoolbox/marks.png?enhanced&w=2560;1600;960": {
+		"source": "f04d587d924eb0ac829446f8afed78d568d1e462fee6769053827fc9e9d19c1c",
+		"picture": {
+			"sources": {
+				"avif": "/captures/0574bb636397d377bab6fbd7e912309c61633247.avif 2560w, /captures/10822e93ea8377f1fd3fc27f9d8fe19cca6987df.avif 1600w, /captures/903b5db6358bc722617edb269da6a6f675623018.avif 960w",
+				"webp": "/captures/1fb90a2ab160176d6714eacc4c459a3370e0f881.webp 2560w, /captures/ca412e0ad29a9589cd04fd2022aee4d0c89df26f.webp 1600w, /captures/6b8d090f5e38b3c18f2883b29b23bde5ac88cbd6.webp 960w",
+				"jpeg": "/captures/efb98ee5dc85f4e1f29ee05ec88aa795ea2e24f9.jpeg 2560w, /captures/d813d33f62bfb8d042e047110383dafa6dc45693.jpeg 1600w, /captures/6489008e2d6c8a48a09318c0099122aa982f4d60.jpeg 960w"
+			},
+			"img": {
+				"src": "/captures/efb98ee5dc85f4e1f29ee05ec88aa795ea2e24f9.jpeg",
+				"w": 2560,
+				"h": 1600
+			}
+		}
+	},
+	"src/lib/tools/captures/localtoolbox/menu-phone.png?enhanced": {
+		"source": "37dfbddac2c6d28c1a54d3f0b2a0c9e0473385b2564d2bbd63a74b7d5377a2b6",
+		"picture": {
+			"sources": {
+				"avif": "/captures/2d0bbc3d398abb49b1a66c28a99818b6e42a02cd.avif 1x, /captures/c0ffd9f9eefa614f6ba5f154632b56d3fe4442e5.avif 2x",
+				"webp": "/captures/082e0682a51f1695e89ec94219764b74ec1c06f9.webp 1x, /captures/4c422908d32d997c37f7efe9fe92754f8fc0e40e.webp 2x",
+				"png": "/captures/b411be35bcf2a1c50fd367020fdafe9ab1312466.png 1x, /captures/f00e06b68c15cf48e17598762ed2e574929e057d.png 2x"
+			},
+			"img": {
+				"src": "/captures/f00e06b68c15cf48e17598762ed2e574929e057d.png",
+				"w": 780,
+				"h": 1400
+			}
+		}
+	},
+	"src/lib/tools/captures/localtoolbox/menu.png?enhanced&w=2560;1600;960": {
+		"source": "acf67d925d496822e07568b6b2b950b2bfedf0941e37d78d8d3dfb038361a6c6",
+		"picture": {
+			"sources": {
+				"avif": "/captures/116fbd06fdac828b91838811ddbe240fc7bc74c2.avif 2560w, /captures/caa7067097631c1a272d14050eb6e13440aa2913.avif 1600w, /captures/d63d28010005b729bc6f94b399bfbe374da940b8.avif 960w",
+				"webp": "/captures/34669bdc806e47ff081596b16136532bf34ce40c.webp 2560w, /captures/5f3aa71b6e41deb3d9d05dae30e58869b1ea50cd.webp 1600w, /captures/505998ade89abeb21b172308e780034c01283d9d.webp 960w",
+				"jpeg": "/captures/b19ef494327d6f171997f68eca527c0aa0df3745.jpeg 2560w, /captures/f8282a0d3fd584898382141af73003a3d18c8e0c.jpeg 1600w, /captures/b696f16b8d667fa4e26cf58259e515dff63a88a1.jpeg 960w"
+			},
+			"img": {
+				"src": "/captures/b19ef494327d6f171997f68eca527c0aa0df3745.jpeg",
+				"w": 2560,
+				"h": 1600
+			}
+		}
+	},
+	"src/lib/tools/captures/localtoolbox/playlist-to-text-phone.png?enhanced": {
+		"source": "52a227c039e42d21cfbf0e9de5f66b3df1ad3fad96123f3b5311269180820d53",
+		"picture": {
+			"sources": {
+				"avif": "/captures/b851fd943e8be79eb1bc5c6dacb333c75393607a.avif 1x, /captures/91cf00a6e02520ee5ad57b7a911e6beb008924a0.avif 2x",
+				"webp": "/captures/444f424e5ee42d620e340bcbe8e9b5ea49405481.webp 1x, /captures/cb36b8e8fd0593a674a5309f434051324e1d696e.webp 2x",
+				"png": "/captures/5af04d0b9471bc80e98280dc921d1004860c2629.png 1x, /captures/256f8ca8e6985ffd4062d30a9f12556e5bd87622.png 2x"
+			},
+			"img": {
+				"src": "/captures/256f8ca8e6985ffd4062d30a9f12556e5bd87622.png",
+				"w": 780,
+				"h": 1400
+			}
+		}
+	},
+	"src/lib/tools/captures/localtoolbox/playlist-to-text.png?enhanced&w=2560;1600;960": {
+		"source": "c11c88fb777d0c425a0202d77e3f0326f74e7f50550c117798f1736664d84807",
+		"picture": {
+			"sources": {
+				"avif": "/captures/bcfad02aae432a6521d4b6e1c43f89129d861474.avif 2560w, /captures/6697f6aed389f6c81e6b556f38666c3bfe8d2a00.avif 1600w, /captures/34f91a5f28dd79ef6532970d0c45a6b9881ac84a.avif 960w",
+				"webp": "/captures/a4633bece5f9a900b03566a66340e45bfacdaac7.webp 2560w, /captures/de1651527850a81ed5428920991ab2367c33f298.webp 1600w, /captures/71e85f1b28c87d5e0403ba7dec430c45d855e7b9.webp 960w",
+				"jpeg": "/captures/f38d791217485394dcad05b30db83434e2318143.jpeg 2560w, /captures/692f643cb87b5912f9eb3eedddbad091af1679ce.jpeg 1600w, /captures/acedadee09b9e2863fe8e4bcae5ce6c9bd90380d.jpeg 960w"
+			},
+			"img": {
+				"src": "/captures/f38d791217485394dcad05b30db83434e2318143.jpeg",
+				"w": 2560,
+				"h": 1600
+			}
+		}
+	}
+}

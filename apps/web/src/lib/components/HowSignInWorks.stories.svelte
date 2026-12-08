@@ -11,6 +11,12 @@
 	};
 </script>
 
-<Story name="Open" play={open} />
+<!-- The open dialog sits in the top layer, centred in the viewport, outside the story's own box. A frame as tall as
+     the viewport puts it inside that box, so the screenshot is of the dialog itself. -->
+<Story name="Open" play={open}>
+	{#snippet template(args)}<div class="h-svh"><HowSignInWorks {...args} /></div>{/snippet}
+</Story>
 
-<Story name="Phone, open" play={open} globals={phone} />
+<Story name="Phone, open" play={open} globals={phone}>
+	{#snippet template(args)}<div class="h-svh"><HowSignInWorks {...args} /></div>{/snippet}
+</Story>
