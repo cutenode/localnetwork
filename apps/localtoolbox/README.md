@@ -587,15 +587,14 @@ pnpm zip             # the release build, zipped as localtoolbox.zip
 pnpm validate:state <file.json>   # check an exported state file
 ```
 
-Everything that is not a component — the content script, the shared classic
-scripts, and every `.ts` file under `src/` — is held to 100% of statements,
-branches, functions and lines, file by file. Components are held to 100% of
-statements, functions and lines too, and clear a floor for branches (see
-`vitest.config.ts`): Svelte compiles every value interpolated into text or an
-attribute to `value ?? ''`, and no test can take the `''` half of one whose type
-is never null, so a component's branch percentage says more about the compiler
-than about the test. The few branches in the logic that no caller can reach —
-defensive guards — carry a `v8 ignore` hint next to a comment saying why.
+Every file, components included, is held to 100% of statements, branches,
+functions and lines, file by file. Svelte compiles a value interpolated next to
+other text to `value ?? ''`, and no test can take the `''` half of one whose
+type is never null, so components write such values in forms the compiler
+leaves alone: a class array, a style directive, a template literal, or an
+expression alone in its text node (see `vitest.config.ts`). The few branches in
+the logic that no caller can reach, defensive guards, carry a `v8 ignore` hint
+next to a comment saying why.
 
 Coverage says every line ran. It does not say the line was right, that it is
 still right at five hundred rows, that the page it read was the page
