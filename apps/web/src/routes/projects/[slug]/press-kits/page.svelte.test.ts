@@ -147,7 +147,7 @@ it('holds one card of room for each press kit the project has while they load, a
 	await expect.element(page.getByRole('status', { name: 'Loading press kits' })).not.toBeInTheDocument();
 });
 
-it('holds room for the playing stats while they load only when a manager has DJ records', async () => {
+it('holds room for the library stats while they load only when a manager has DJ records', async () => {
 	const loading = new Promise<never>(() => {});
 	const counts = { pressKits: 0, upcomingShows: 0 };
 
@@ -157,7 +157,7 @@ it('holds room for the playing stats while they load only when a manager has DJ 
 		form: null
 	});
 
-	await expect.element(page.getByRole('status', { name: 'Loading playing stats' })).toBeInTheDocument();
+	await expect.element(page.getByRole('status', { name: 'Loading library stats' })).toBeInTheDocument();
 	await unmount();
 
 	await render(Page, {
@@ -167,5 +167,5 @@ it('holds room for the playing stats while they load only when a manager has DJ 
 	});
 
 	await expect.element(page.getByRole('link', { name: 'Tidal Hours 004' })).toBeInTheDocument();
-	await expect.element(page.getByRole('status', { name: 'Loading playing stats' })).not.toBeInTheDocument();
+	await expect.element(page.getByRole('status', { name: 'Loading library stats' })).not.toBeInTheDocument();
 });

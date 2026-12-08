@@ -1,0 +1,12 @@
+### Added
+
+- The profile gains a Players section: the models `players set` remembered, published on
+  `computer.localnetwork.dj.profile` as `players`.
+
+### Changed
+
+- The profile record no longer has the headline and tags, nor the sections only this computer
+  shows (tempo, set shape, mixing, keys, labels, signature tracks, prep, player style): a
+  published profile holds Sets, Energy, Genres, Artists, Era, Library and Players alone.
+- The profile's Collection section is Library, and its `basis` value `collection` is `library`,
+  in the record, the report and the player.

@@ -1753,7 +1753,7 @@ export type PrefsUpdate = {
   headline?: string | null;
 };
 
-export type ProfileSection = "summary" | "sets" | "tempo" | "arc" | "mixing" | "keys" | "energy" | "genres" | "labels" | "artists" | "era" | "signature" | "prep" | "collection" | "style";
+export type ProfileSection = "summary" | "sets" | "tempo" | "arc" | "mixing" | "keys" | "energy" | "genres" | "labels" | "artists" | "era" | "signature" | "prep" | "library" | "players" | "style";
 
 export type Precision =
   | "exact"
@@ -6893,7 +6893,12 @@ export type ProfileReport = {
   signature: SignatureSection;
   /** `None` without analysis files. */
   prep: PrepSection | null;
-  collection: CollectionSection;
+  library: LibrarySection;
+  /**
+   * The models the DJ plays on, as the store remembers them (`players.json`): what `check`
+   * checks drives against.
+   */
+  players: string[];
   /** `None` when no drive has My Settings files and the store has no settings profile. */
   style: StyleSection | null;
   warnings: string[];
@@ -6931,15 +6936,15 @@ export type Basis =
   /** Tracks as played in the DJ's sets (a track played in three sets counts three times). */
   | "plays"
   /**
-   * No sets declared (or the store left out): tracks as played in the sessions players
+   * No sets declared (or the store left out): tracks as played in the history lists players
    * recorded with `min_set_tracks` or more tracks, which can be practice as well as gigs.
    */
-  | "sessions"
+  | "history"
   /**
-   * Nothing played to count (no sets in the range, or no sets declared and no sessions): the
-   * collection, each track once.
+   * Nothing played to count (no sets in the range, or no sets declared and no history lists):
+   * the library, each track once.
    */
-  | "collection";
+  | "library";
 
 export type SourceInfo = {
   /** `collection` (rekordbox's `master.db` on this computer), `drive` or `store`. */
@@ -7166,7 +7171,7 @@ export type PrepSection = {
   loop_share: number;
 };
 
-export type CollectionSection = {
+export type LibrarySection = {
   tracks: number;
   playlists: number;
   folders: number;
@@ -7226,26 +7231,17 @@ export type ProfileDocument = {
   version: number;
   generatedAt: string;
   precision: Precision;
-  /** `plays`, `sessions` or `collection` (see [`Basis`]). */
+  /** `plays`, `history` or `library` (see [`Basis`]). */
   basis: Basis;
-  headline?: string | null;
-  tags?: string[];
   sets?: DocSets | null;
-  tempo?: DocTempo | null;
-  arc?: DocArc | null;
-  mixing?: DocMixing | null;
-  keys?: DocKeys | null;
   energy?: DocEnergy | null;
   genres?: DocShare[] | null;
-  labels?: DocShare[] | null;
   /** A track credited to several artists counts for each, so shares can add up to more than 1. */
   artists?: DocShare[] | null;
   era?: DocEra | null;
-  signature?: DocTrack[] | null;
-  prep?: DocPrep | null;
-  collection?: DocCollection | null;
-  /** Setting key → value, e.g. `{"quantize": "off", "jogMode": "vinyl"}`. */
-  style?: { [key: string]: string } | null;
+  library?: DocLibrary | null;
+  /** The models the DJ plays on, as the player table spells them (`CDJ-3000`). */
+  players?: string[] | null;
 };
 
 /** A count: exact, or (rounded) a round number it's at least. */
@@ -7258,33 +7254,6 @@ export type DocSets = {
 } | {
   atLeast: number;
 });
-
-export type DocTempo = {
-  low: number;
-  high: number;
-  median: number;
-};
-
-export type DocArc = {
-  shape: ArcShape;
-  builds: number;
-  steady: number;
-  windsDown: number;
-};
-
-export type ArcShape = "builds" | "steady" | "windsDown" | "varies";
-
-export type DocMixing = {
-  harmonic?: number | null;
-  /** Transitions that change tempo by 3% or less. */
-  smoothTempo?: number | null;
-  genreChanges?: number | null;
-};
-
-export type DocKeys = {
-  top: string[];
-  minor?: number | null;
-};
 
 export type DocEnergy = {
   high: number;
@@ -7302,18 +7271,7 @@ export type DocEra = {
   recent?: number | null;
 };
 
-export type DocTrack = {
-  artist: string;
-  title: string;
-};
-
-export type DocPrep = {
-  hotCues: number;
-  memoryCues: number;
-  loops: number;
-};
-
-export type DocCollection = {
+export type DocLibrary = {
   tracks: Count;
   playlists: Count;
 };
