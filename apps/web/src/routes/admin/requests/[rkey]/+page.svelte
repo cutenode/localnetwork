@@ -124,7 +124,7 @@
 					{#if data.project}
 						<p class="text-muted">
 							Current managers:
-							{#each data.managers as manager, index (manager.did)}{#if index}, {/if}<Handle account={manager} />{:else}none{/each}.
+							{#each data.managers as manager, index (manager.did)}{#if index}{', '}{/if}<Handle account={manager} />{:else}none{/each}.
 							<a class="link" href="/projects/{data.project.slug}" target="_blank">Open project</a>
 						</p>
 					{/if}
@@ -139,7 +139,7 @@
 					{#if data.tracklists.length}
 						<p class="mt-4 text-small">
 							<span class="text-muted">Tracklists:</span>
-							{#each data.tracklists as t, k (t.n)}{#if k}, {/if}<a class="link" href="/admin/requests/{request.rkey}/mixes/{t.n}">{t.title}</a>{/each}
+							{#each data.tracklists as t, k (t.n)}{#if k}{', '}{/if}<a class="link" href="/admin/requests/{request.rkey}/mixes/{t.n}">{t.title}</a>{/each}
 						</p>
 					{/if}
 				</Card>
