@@ -338,6 +338,14 @@ fn signing_in_again(subject: &str, name: &str, scopes: &[&str]) -> Action {
     Action::call("accounts.sign_in.begin", params, format!("Sign in again as {name}, allowing {}", scopes.join(", ")))
 }
 
+/// The action an `account` error a plugin passes on offers to sign in again as the account
+/// `subject`, shown as `name`, once it's signed out: for echo, asking for `scopes` (its remembered
+/// access's), which signing in restores.
+fn signing_back_in(subject: &str, name: &str, scopes: &[&str]) -> Action {
+    let params = json!({ "type": "mock", "with": WITH, "account": subject, "for": "echo", "scopes": scopes });
+    Action::call("accounts.sign_in.begin", params, format!("Sign in again as {name}"))
+}
+
 /// The action an `account` error a plugin passes on offers to give echo's access to the account
 /// `subject`, shown as `name`, `scopes` it was granted what they ask.
 fn giving(subject: &str, name: &str, scopes: &[&str]) -> Action {
@@ -347,8 +355,8 @@ fn giving(subject: &str, name: &str, scopes: &[&str]) -> Action {
 
 /// An account signed out, or whose session ended, takes echo's access with it: none lists, the
 /// account lists signed out with the access remembered, and a request fails as `access` naming no
-/// access, which passed on says to sign in for echo; signed in again for echo, its access is back
-/// as it was, with the new token.
+/// access, which passed on offers signing in again as the account, or to another, for echo; signed
+/// in again for echo, its access is back as it was, with the new token.
 #[test]
 fn a_signed_out_accounts_access_lists_and_says_to_sign_in() {
     for losing in Losing::BOTH {
@@ -365,7 +373,8 @@ fn a_signed_out_accounts_access_lists_and_says_to_sign_in() {
         assert!(failed["fields"].get("access").is_none(), "{losing:?}: {answer}");
         let e = m.passed_on("access", None, &failed["fields"]);
         assert_eq!((e.code(), e.reason()), ("account", Some(Reason::NoAccess)), "{losing:?}: {e}");
-        assert_eq!(e.detail().actions, resolving(&[]), "{losing:?}");
+        let again = signing_back_in("a", "a@mock.example", &["read"]);
+        assert_eq!(e.detail().actions, [vec![again], resolving(&[])].concat(), "{losing:?}");
 
         m.sign_in(who(json!("a"), Some("a@mock.example")), Some("a"), &["read"]).0.unwrap();
         let newest = format!("/r/x Bearer at-{}", m.state.lock().unwrap().issued);
@@ -583,10 +592,12 @@ fn prop_a_request_an_access_cant_serve_fails_as_the_host_passes_it_on(tc: TestCa
         };
         assert_eq!((passed.code(), passed.reason()), ("account", Some(resolves)), "{said}");
         // Giving echo's access what its request was refused, when the account was granted it, else
-        // signing in again as the account, when that gives it. Once the account is lost, echo has
-        // no access left to give more of.
+        // signing in again as the account, when that gives it. Once the account is lost (the
+        // service ending its session mid-request too), signing in again restores echo's
+        // remembered access.
         let mut actions: Vec<Action> = match failing {
             Ungranted => vec![signing_in_again("a", "a", &["write"])],
+            SignedOut | SessionEnded | Refused => vec![signing_back_in("a", "a", &["read"])],
             Missing if !lying => vec![giving("a", "a", &["read"])],
             _ => Vec::new(),
         };

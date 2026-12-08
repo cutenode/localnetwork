@@ -181,8 +181,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   store's `sets.json`. Saving a drive that came back with new sessions (`pull`, `sync`, `prep`,
   `watch`) says how many. The profile counts declared sets, with sessions standing in (and never
   published) until there are some, and never names a track a set marks unnamed. `sets publish`
-  replaces `plays publish`: a set made from a single list that `plays publish` published takes that
-  list's key the first time it's published. Sets and the profile are
+  replaces `plays publish`. Sets and the profile are
   `computer.localnetwork.dj.set` and `computer.localnetwork.dj.profile`, record types Local
   Network's tools share (with `computer.localnetwork.dj.defs`), and My Settings stay
   `computer.localnetwork.locallibrary.settings`. The set Lexicon gains `kind`, `location` (an open
@@ -612,8 +611,8 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   changes made in one step (`pull`, `drive role`) included. Every top-level JSON object has
   `"schema": 1`, `status --json` is always `{mounted, offline, duplicates, libraries}`, `smart apply
   --json` prints one document for every drive, and errors are `{"error": {"kind", "reason",
-  "fields", "actions", "message"}, "outcome"}` with the sidecar's kinds and detail (`code` is still
-  there). A `provision` that stops part way exits with status 5.
+  "fields", "actions", "message"}, "outcome"}` with the sidecar's kinds and detail. A `provision`
+  that stops part way exits with status 5.
 - `library log --json` nests the libraries under `libraries`, and `profile document --json`
   carries `schema`. Incomplete or mistyped command lines (`library WORD` included) exit with
   status 2 and kind `usage`, and under `--json` a command line that
@@ -734,9 +733,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   published before it kept locallibrary's records, through Local Network's website
   (`computer.localnetwork.directory.requestIndex`, which publishing's permission set now allows).
   A handle is resolved
-  only from its DNS record or `/.well-known/atproto-did`, never through Bluesky's AppView. A set
-  taking the key `plays publish` gave its list doesn't copy the old record's first-published
-  time.
+  only from its DNS record or `/.well-known/atproto-did`, never through Bluesky's AppView.
 - In the player, `u` undoes the last change on the drive it was made to (after a pack, the drive
   packed onto), in every view, and confirmations say what they do ("Eject DEMO?", "Pack a set onto
   SET?", "Undo the last change on DEMO?").
