@@ -5,6 +5,7 @@
 use locallibrary::api::{DriveRef, EditRequest, SetSmartPlaylist};
 use locallibrary::edit::{Edit, EditOptions};
 use locallibrary::query::TrackSelector;
+use loclib_plugin::FieldValue;
 
 use super::*;
 
@@ -133,4 +134,49 @@ fn prop_a_smart_rule_on_a_field_holds_what_was_analyzed(tc: hegel::TestCase) {
     }
     let want: Vec<u32> = want.into_iter().map(|(_, id)| id).collect();
     assert_eq!(entries(&f, "Smart/Big"), want, "{filter} by {sort}");
+}
+
+/// rekordbox's collection on this computer, its tracks' audio where `dir` says: One More Time's
+/// and Only Here's files of 2000 and 500 bytes, Never Grow Old's not there.
+fn collection(dir: &Path) -> api::CollectionRef {
+    use loclib_rekordbox_db::masterdb::DEFAULT_KEY;
+    let music = dir.join("Music");
+    std::fs::create_dir_all(&music).unwrap();
+    std::fs::write(music.join("One More Time.mp3"), "x".repeat(2000)).unwrap();
+    std::fs::write(music.join("Only Here.mp3"), "x".repeat(500)).unwrap();
+    let f = loclib_rekordbox_db::test_util::sample();
+    f.exec(&format!(
+        "UPDATE djmdContent SET FolderPath = '{0}/One More Time.mp3' WHERE ID = '84935471';
+         UPDATE djmdContent SET FolderPath = '{0}/gone/ngo.mp3' WHERE ID = '205356547';
+         UPDATE djmdContent SET FolderPath = '{0}/Only Here.mp3' WHERE ID = '4';",
+        music.display()
+    ));
+    let db = dir.join("master.db");
+    std::fs::write(&db, f.encrypted(DEFAULT_KEY)).unwrap();
+    api::CollectionRef { db: Some(db), key: Some(DEFAULT_KEY.into()) }
+}
+
+/// An analyzer runs on rekordbox's collection as on a drive: each track's fields are kept by its
+/// audio file and read back from the computer's root, as the player reads the collection's, and a
+/// track whose audio isn't on this computer fails. Run again, nothing is analysed twice.
+#[test]
+fn an_analyzer_runs_on_rekordboxs_collection() {
+    let f = Fixture::echo();
+    let dir = tempfile::tempdir().unwrap();
+    let c = collection(dir.path());
+    let analyzed = f.plugins.analyze_collection("echo", "size", &c, None, &f.store, &Ctx::silent()).unwrap();
+    assert_eq!((analyzed.analyzed, analyzed.kept, analyzed.failed), (2, 0, 1));
+
+    let cloud = loclib_rekordbox_db::masterdb::CloudFolders::this_computer();
+    let library = api::open_collection(&c).unwrap().library_from_root(&cloud);
+    let installed = locallibrary::fields::Installed::new(Some(Store::open(f.store.root()).unwrap()), Some(&f.plugins));
+    let computer = locallibrary::Device::open("/").unwrap();
+    let values = locallibrary::fields::TrackValues::read(installed.source(), &computer, &library);
+    let bytes = |id: u32| values.get(id, "echo.bytes").cloned();
+    assert_eq!(bytes(84935471), Some(FieldValue::Integer(2000)));
+    assert_eq!(bytes(4), Some(FieldValue::Integer(500)));
+    assert_eq!(bytes(205356547), None);
+
+    let again = f.plugins.analyze_collection("echo", "size", &c, Some(&[4]), &f.store, &Ctx::silent()).unwrap();
+    assert_eq!((again.analyzed, again.kept, again.failed), (0, 1, 0));
 }
