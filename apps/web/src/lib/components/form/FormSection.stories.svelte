@@ -9,7 +9,7 @@
 {#snippet fields()}
 	<div>
 		<label class="label" for="bookingEmail">Booking email</label>
-		<input id="bookingEmail" class="input" type="email" name="bookingEmail" value="bookings@neontide.test" />
+		<input id="bookingEmail" class="input" type="email" autocomplete="email" name="bookingEmail" value="bookings@neontide.test" />
 	</div>
 	<div>
 		<label class="label" for="rider">Rider</label>

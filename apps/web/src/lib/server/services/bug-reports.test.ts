@@ -3,7 +3,6 @@ import { USERINPUT } from '#lib/bug-report.ts';
 import { RecordValidationError } from '../atproto/lexicons';
 import { SCOPES } from '../atproto/oauth';
 import { type Db, openDatabase } from '../db';
-import { happyViewBundle } from '../happyview/bundle';
 import { HappyViewClient, HappyViewError } from '../happyview/client';
 import { IndexedRepo } from '../happyview/indexed';
 import { silentLogger } from '../logger';
@@ -69,7 +68,7 @@ describe('BugReportService', () => {
 		db = await openDatabase(':memory:');
 		net = new FakeNetwork();
 		accounts = new AccountService(db, silentLogger);
-		happyView = new FakeHappyView('did:plc:root', happyViewBundle('did:plc:root', SPACE));
+		happyView = new FakeHappyView('did:plc:root', { userinputSpace: SPACE });
 		net.onRecord = (event) => happyView.ingest(event);
 		happyView.repo = (did, collection) => net.listed(did, collection);
 		await net.client(OWNER).putRecord({
@@ -123,7 +122,7 @@ describe('BugReportService', () => {
 	it("has HappyView re-read a space it doesn't have yet, and won't post while it's down", async () => {
 		// The space from before HappyView kept spaces, which Jetstream won't bring again.
 		const space = net.records.get(`${OWNER}|${USERINPUT.space}|3mspace`)!;
-		happyView = new FakeHappyView('did:plc:root', happyViewBundle('did:plc:root', SPACE));
+		happyView = new FakeHappyView('did:plc:root', { userinputSpace: SPACE });
 		happyView.repo = (did, collection) => net.listed(did, collection);
 
 		await service(SPACE).post(USER, { title: 'Blank map', body: '' });
