@@ -435,7 +435,13 @@ async function main() {
 
 	log(`Seeded ${DEMO_SHOWS.length} shows and ${DEMO_FOLLOWS.length} follows`);
 
-	const happyView = await startHappyView({ plcUrl: plc.url, pdsUrl: pds.url });
+	const happyView = await startHappyView({
+		plcUrl: plc.url,
+		pdsUrl: pds.url,
+		rootDid: root.did,
+		userinputSpace: userinputSpace.uri
+	});
+
 	log(`HappyView      ${happyView.url}`);
 	void backfillSeeds(new HappyViewClient(happyView), projectUris, [
 		{ collection: COLLECTION.djProfile, did: dids['neon.test'] },
@@ -531,18 +537,16 @@ async function main() {
 
 /**
  * HappyView hears of the seeded DJ records, press kits, shows, calendar events and follows only through a backfill,
- * and keeps them only once the app has uploaded their lexicons and scripts and HappyView has the projects they name or
- * their authors manage, which happens when the app boots (maybe later, with `pnpm dev:app`). So this waits for that in
- * the background, then has HappyView read them, a job per collection, DJ records first since project pages show them.
+ * and keeps them only once it has the projects they name or their authors manage, which it reads when the app boots
+ * (maybe later, with `pnpm dev:app`). So this waits for that in the background, then has HappyView read them, a job per
+ * collection, DJ records first since project pages show them.
  */
 async function backfillSeeds(
 	client: HappyViewClient,
 	projects: string[],
 	repos: { collection: string; did: string }[]
 ) {
-	const ready = async () =>
-		(await client.lexicon(COLLECTION.follow)) !== null &&
-		(await client.query('getProjects', { uris: projects })).projects.length === projects.length;
+	const ready = async () => (await client.query('getProjects', { uris: projects })).projects.length === projects.length;
 
 	while (!(await ready().catch(() => false))) await sleep(1_000);
 
