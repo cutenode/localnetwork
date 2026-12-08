@@ -1,4 +1,4 @@
-//! Commands planned first (`plan = true`): a dry run answers the plan, and the host runs the same
+//! Commands planned first (`"plan": true`): a dry run answers the plan, and the host runs the same
 //! request once the user confirms; commands that run long; the collection as a place; what a
 //! command's context says of the plugin's own folder; and suggesting a command (`host/notify`).
 
@@ -17,17 +17,16 @@ use crate::{
 /// The echo plugin's manifest, with `keep`: a headless command about the collection, planned first
 /// and running long, writing a file it's given.
 fn with_keep() -> String {
-    let keep = r#"
-[[contributes.commands]]
-name = "keep"
-title = "Keep a copy"
-mode = "headless"
-where = ["collection"]
-plan = true
-long_running = true
-params = { type = "object", properties = { to = { type = "string", "x-path" = true } }, required = ["to"] }
-"#;
-    format!("{}{keep}", echo::MANIFEST)
+    let keep = json!({
+        "name": "keep",
+        "title": "Keep a copy",
+        "mode": "headless",
+        "where": ["collection"],
+        "plan": true,
+        "long_running": true,
+        "params": { "type": "object", "properties": { "to": { "type": "string", "x-path": true } }, "required": ["to"] },
+    });
+    echo_with("commands", keep)
 }
 
 /// Echo's hooks, `keep` planning to write its `to` (the plan `plan` makes of the request), then
@@ -107,7 +106,7 @@ fn a_dry_run_of_a_command_not_planned_first_is_refused() {
     let e = s.call(method::RUN_COMMAND, json!({ "command": "echo", "dry_run": true })).unwrap_err();
     assert_eq!(
         (e.code, e.message.as_str()),
-        (code::INVALID_PARAMS, "invalid params: echo isn't planned first (plan = true)")
+        (code::INVALID_PARAMS, "invalid params: echo isn't planned first (\"plan\": true)")
     );
     s.stop();
 }
@@ -143,8 +142,7 @@ fn commands_say_whether_they_plan_first_run_long_and_are_the_collections() {
     assert_eq!((echo.plan, echo.long_running), (false, false));
     let written = serde_json::to_value(echo).unwrap();
     assert_eq!((written.get("plan"), written.get("long_running")), (None, None));
-    let collection = echo::MANIFEST.replace(r#"where = ["track", "playlist", "drive"]"#, r#"where = ["collection"]"#);
-    assert_ne!(collection, echo::MANIFEST);
+    let collection = echo_changed(|m| m["contributes"]["operations"][0]["where"] = json!(["collection"]));
     let e = Manifest::parse(&collection).unwrap().validate(false).unwrap_err();
     assert_eq!(
         e.to_string(),
@@ -244,10 +242,10 @@ fn prop_a_planned_command_runs_only_where_its_planned_first(tc: TestCase) {
     let planned = tc.draw(gs::booleans());
     let dry_run = tc.draw(gs::booleans());
     let plans_first = tc.draw(gs::booleans());
-    let manifest = match planned {
-        true => with_keep(),
-        false => with_keep().replace("plan = true\n", ""),
-    };
+    let mut manifest: Value = serde_json::from_str(&with_keep()).unwrap();
+    let commands = manifest["contributes"]["commands"].as_array_mut().unwrap();
+    commands.iter_mut().find(|c| c["name"] == "keep").unwrap()["plan"] = json!(planned);
+    let manifest = manifest.to_string();
     let (seen, requests) = channel();
     let s = greeted_with(manifest, keeping(seen, writes_to), if plans_first { &["plans"] } else { &[] });
     let answered = s.call(method::RUN_COMMAND, keep(&absolute("k"), dry_run));

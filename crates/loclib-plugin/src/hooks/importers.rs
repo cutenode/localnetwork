@@ -238,7 +238,7 @@ impl ImportKind {
     }
 }
 
-/// `[[contributes.importers]]`: formats, titles, a file's extension, options, and what each
+/// `contributes.importers`: formats, titles, a file's extension, options, and what each
 /// provides, each once.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let (at, c) = ("contributes.importers", &m.contributes);

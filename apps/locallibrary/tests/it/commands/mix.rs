@@ -110,10 +110,9 @@ fn a_recording_is_identified_into_a_tracklist_a_report_and_data() {
 #[test]
 fn the_report_shows_the_fields_analyzers_say_how_to_show() {
     let mut env = Env::ascii();
-    let hinted = crate::support::echo_plugin().replace(
-        "fields = { bytes = \"integer\" }",
-        "fields = { bytes = \"integer\" }\ndisplay.bytes = { unit = \"B\" }",
-    );
+    let hinted = crate::manifests::edited(&crate::support::echo_plugin(), |m| {
+        m["contributes"]["analyzers"][0]["display"] = serde_json::json!({ "bytes": { "unit": "B" } });
+    });
     env.plugins(&[&hinted]);
     let (drive, recording) = drive_and_recording(&env);
     let d = path(&drive);
@@ -133,9 +132,11 @@ fn prop_the_report_shows_a_field_only_as_its_analyzer_says(tc: hegel::TestCase) 
     use hegel::generators as gs;
     let mut env = Env::ascii();
     let unit = tc.draw(gs::sampled_from(vec![None, Some("B"), Some("bytes"), Some("o")]));
-    let display = unit.map(|u| format!("\ndisplay.bytes = {{ unit = \"{u}\" }}")).unwrap_or_default();
-    let hinted = crate::support::echo_plugin()
-        .replace("fields = { bytes = \"integer\" }", &format!("fields = {{ bytes = \"integer\" }}{display}"));
+    let hinted = crate::manifests::edited(&crate::support::echo_plugin(), |m| {
+        if let Some(u) = unit {
+            m["contributes"]["analyzers"][0]["display"] = serde_json::json!({ "bytes": { "unit": u } });
+        }
+    });
     env.plugins(&[&hinted]);
     let (drive, recording) = drive_and_recording(&env);
     let d = path(&drive);

@@ -69,8 +69,8 @@ pub use loclib_model;
 /// What a check finds, as [`CheckFinding`]s carry it.
 pub use loclib_model::finding::{Finding, Level};
 pub use manifest::{
-    Capability, CliHints, Contributions, Manifest, ManifestError, NetLimit, Selection, Setting, SettingType, Where,
-    check_params, is_path,
+    Capabilities, Capability, CapabilityNeed, CliHints, Contributions, Manifest, ManifestError, NetLimit, Selection,
+    Setting, SettingType, Where, check_params, is_path,
 };
 pub use peer::{Incoming, Peer, Pending, Request};
 pub use protocol::*;

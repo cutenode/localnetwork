@@ -15,7 +15,7 @@ use crate::RpcError;
 /// The protocol's version, versioned apart from locallibrary's. A new kind of hook doesn't change
 /// it: it's an optional feature (see [`crate::FEATURES`]). What a side may leave out or ignore
 /// raises the patch version: before 1.0 the caret rule keeps those compatible.
-pub const PROTOCOL_VERSION: &str = "0.2.1";
+pub const PROTOCOL_VERSION: &str = "0.3.0";
 
 /// The methods' names.
 pub mod method {

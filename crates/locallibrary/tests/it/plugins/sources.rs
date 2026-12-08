@@ -16,12 +16,14 @@ use super::*;
 /// The echo manifest granted `fs:read`, with the library source `folder` (any of the test plugin's
 /// reads the files in its folders).
 fn sourcing() -> String {
-    let options = "{ type = \"object\", properties = { per_page = { type = \"integer\" }, as_blob = { type = \
-                   \"boolean\" }, again = { type = \"boolean\" }, also = { type = \"array\", items = { type = \
-                   \"string\" } } } }";
-    let source =
-        format!("\n[[contributes.sources]]\nname = \"folder\"\ntitle = \"Audio files\"\noptions = {options}\n");
-    granting(&["fs:read"]) + &source
+    let options = json!({ "type": "object", "properties": {
+        "per_page": { "type": "integer" },
+        "as_blob": { "type": "boolean" },
+        "again": { "type": "boolean" },
+        "also": { "type": "array", "items": { "type": "string" } },
+    } });
+    let source = json!({ "name": "folder", "title": "Audio files", "options": options });
+    crate::manifests::adding(&with_capabilities(&["fs:read"]), "/contributes/sources", source)
 }
 
 /// `secs` of silence, as a WAV file.
@@ -846,10 +848,11 @@ fn prop_a_source_is_read_as_it_answers_or_fails_saying_why(tc: TestCase) {
 /// [`prop_a_source_is_read_as_it_answers_or_fails_saying_why`] for one `case`.
 #[hegel::test_helper]
 fn prop_a_source_is_read_as_it_answers_or_fails_saying_why_case(tc: &TestCase, case: u8) {
-    let manifest = sourcing().replace(
-        "also = {",
-        "warnings = { type = \"array\", items = { type = \"string\" } }, page_blob = { type = \"string\" }, also = {",
-    );
+    let manifest = crate::manifests::edited(&sourcing(), |m| {
+        let properties = &mut m["contributes"]["sources"][0]["options"]["properties"];
+        properties["warnings"] = json!({ "type": "array", "items": { "type": "string" } });
+        properties["page_blob"] = json!({ "type": "string" });
+    });
     let f = Fixture::new(|dir| vec![spec(dir, &manifest, &["--partials"])], Options::default());
     let music = f.folder("music");
     let secs = if case == 5 { 0.0 } else { 1.0 };

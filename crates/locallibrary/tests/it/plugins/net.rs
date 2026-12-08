@@ -19,20 +19,19 @@ fn redirect(to: String) -> Reply {
 /// The echo plugin, talking to this computer (`net:127.0.0.1`), at most
 /// `per_second` requests a second to this computer, with a contact and a secret setting.
 pub(super) fn talking(per_second: f64) -> String {
-    let settings = r#"
-[[contributes.settings]]
-key = "contact"
-title = "Contact"
-type = "string"
-default = "https://contact.example"
+    talking_also(per_second, &[])
+}
 
-[[contributes.settings]]
-key = "token"
-title = "Token"
-type = "secret"
-"#;
-    let limit = format!("\n[[net]]\nhost = \"127.0.0.1\"\nper_second = {per_second:?}\n");
-    format!("{}{settings}{limit}", granting(&["net:127.0.0.1"]))
+/// [`talking`], with the capabilities `more` besides.
+pub(super) fn talking_also(per_second: f64, more: &[&str]) -> String {
+    let capabilities: Vec<&str> = std::iter::once("net:127.0.0.1").chain(more.iter().copied()).collect();
+    let mut m = crate::manifests::also_asking(echo(), &capabilities);
+    let settings = m["contributes"]["settings"].as_array_mut().unwrap();
+    settings
+        .push(json!({ "key": "contact", "title": "Contact", "type": "string", "default": "https://contact.example" }));
+    settings.push(json!({ "key": "token", "title": "Token", "type": "secret" }));
+    m["net"] = json!([{ "host": "127.0.0.1", "per_second": per_second, "reason": "Tests reach this computer." }]);
+    text(&m)
 }
 
 /// The plugin as `talking` declares it, reaching servers on this computer, its secrets in a file.
@@ -398,7 +397,7 @@ fn a_killed_plugins_requests_stop_with_it() {
 #[test]
 fn plugins_limiting_one_host_share_its_turns() {
     let server = Server::new(|_, _| ok("x"));
-    let second = talking(2.0).replace("id = \"echo\"", "id = \"second\"");
+    let second = talking(2.0).replace("\"id\": \"echo\"", "\"id\": \"second\"");
     let options = Options { test_loopback: true, secrets: Storage::File, ..Options::default() };
     let f = Fixture::new(|dir| vec![spec(dir, &talking(2.0), &[]), spec(dir, &second, &[])], options);
     let run = |plugin: &str, params: Value| {
@@ -423,7 +422,7 @@ fn plugins_limiting_one_host_share_its_turns() {
 #[test]
 fn tests_kept_offline_reach_only_this_computer() {
     let server = Server::new(|_, _| ok("here"));
-    let manifest = talking(100.0).replacen("\"net:127.0.0.1\"", "\"net:127.0.0.1\", \"net:example.org\"", 1);
+    let manifest = talking_also(100.0, &["net:example.org"]);
     let f = fixture(&manifest, &[], Options { test_offline: true, ..Options::default() });
     assert_eq!(f.fetch(json!({ "url": server.url.clone() }))["result"]["body"], "here");
     let answer = f.fetch(json!({ "url": "https://example.org/" }));
@@ -436,7 +435,7 @@ fn tests_kept_offline_reach_only_this_computer() {
 #[test]
 fn only_a_plugin_with_the_net_feature_fetches() {
     let server = Server::new(|_, _| ok("x"));
-    let f = fixture(&granting(&["net:127.0.0.1"]), &["--without", "net"], Options::default());
+    let f = fixture(&with_capabilities(&["net:127.0.0.1"]), &["--without", "net"], Options::default());
     let e = f.fetch(json!({ "url": server.url.clone() }));
     assert_eq!(e["error"]["message"], "\"net/fetch\" isn't a read a plugin can call");
     assert!(server.got().is_empty());
@@ -559,7 +558,7 @@ fn a_request_sends_only_a_file_in_its_scratch_folder() {
 /// The echo plugin as `talking` declares it, talking to this computer by its name too
 /// (`net:localhost`): a second server, for redirects to lead to.
 fn talking_to_two() -> String {
-    talking(100.0).replace(r#""net:127.0.0.1""#, r#""net:127.0.0.1", "net:localhost""#)
+    talking_also(100.0, &["net:localhost"])
 }
 
 /// A server whose `/r/<status>/<same|other>/<rest>` redirects with that status to `/<rest>` on
@@ -1295,8 +1294,7 @@ fn prop_each_fetch_is_answered_as_its_rule_says_case(tc: &hegel::TestCase, askin
         _ => ok(format!("{} {}", got.headers.get("x-token").cloned().unwrap_or_default(), got.body)),
     });
     let per_second = if asking == Asking::WaitCancelled { 1.0 / 3600.0 } else { 100.0 };
-    let manifest =
-        talking(per_second).replace(r#""net:127.0.0.1""#, r#""net:127.0.0.1", "net:localhost", "net:example.org""#);
+    let manifest = talking_also(per_second, &["net:localhost", "net:example.org"]);
     let options = Options { max_body: 32, max_blobs: 100, test_offline: true, ..Options::default() };
     let f = fixture(&manifest, &[], options);
     if !matches!(asking, Asking::SecretUnset) {
@@ -1492,7 +1490,7 @@ fn prop_a_request_through_an_account_is_answered_as_its_rule_says_case(tc: &hege
         _ => mock_with(
             3600,
             move |server| {
-                let plugin = crate::mock_oauth::account_plugin(server, &format!("{server}/userinfo"), "");
+                let plugin = crate::mock_oauth::account_plugin(server, &format!("{server}/userinfo"), json!({}));
                 match &raw_at {
                     Some(raw) => plugin.replace(&format!("{server}/r/*"), &format!("{raw}/r/*")),
                     None => plugin,

@@ -6,14 +6,14 @@ use super::*;
 /// The echo manifest as these tests register it, granting `sets:read`, with an importer
 /// answering a JSON file as it is (`given`), and a set's and a mix's format writing a tracklist.
 fn tracklists() -> String {
-    echo().replace("capabilities = [\"library:read\", \"library:plan\"]", "capabilities = [\"library:read\", \"library:plan\", \"sets:read\"]").replace(
-        "[[contributes.providers]]",
-        "[[contributes.importers]]\nformat = \"given\"\ntitle = \"Given\"\nextension = \"json\"\n\
-         provides = [\"fields\", \"cues\", \"tags\", \"sessions\"]\n\n\
-         [[contributes.exporters]]\nformat = \"sheet\"\ntitle = \"Set sheet\"\nextension = \"txt\"\nsource = \"set\"\n\n\
-         [[contributes.exporters]]\nformat = \"mixsheet\"\ntitle = \"Mix sheet\"\nextension = \"txt\"\nsource = \"mix\"\n\n\
-         [[contributes.providers]]",
-    )
+    crate::manifests::edited(&crate::manifests::asking_also(&echo(), &["sets:read"]), |m| {
+        let provides = json!(["fields", "cues", "tags", "sessions"]);
+        let given = json!({ "format": "given", "title": "Given", "extension": "json", "provides": provides });
+        m["contributes"]["importers"].as_array_mut().unwrap().push(given);
+        let exporters = m["contributes"]["exporters"].as_array_mut().unwrap();
+        exporters.push(json!({ "format": "sheet", "title": "Set sheet", "extension": "txt", "source": "set" }));
+        exporters.push(json!({ "format": "mixsheet", "title": "Mix sheet", "extension": "txt", "source": "mix" }));
+    })
 }
 
 fn tracklists_env() -> Env {
@@ -138,10 +138,11 @@ fn the_sidecar_imports_and_writes_out_sets() {
 /// The tracklists manifest, its importer providing `provides`, with an option: `blob`, the file in
 /// its scratch folder it answers in.
 fn importing(provides: &[&str]) -> String {
-    tracklists().replace(
-        r#"provides = ["fields", "cues", "tags", "sessions"]"#,
-        &format!("provides = {provides:?}\noptions = {{ type = \"object\", properties = {{ blob = {{ type = \"string\" }} }} }}"),
-    )
+    crate::manifests::edited(&tracklists(), |m| {
+        let given = m["contributes"]["importers"].as_array_mut().unwrap().last_mut().unwrap();
+        given["provides"] = json!(provides);
+        given["options"] = json!({ "type": "object", "properties": { "blob": { "type": "string" } } });
+    })
 }
 
 /// For any file an importer reads (tracks on the drive or not, with keys, cues and My Tags, and

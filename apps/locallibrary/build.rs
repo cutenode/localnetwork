@@ -27,7 +27,7 @@ fn contract_from_docs() {
 /// in the repository's `plugins/` but `accounts/` is a plugin crate, `locallibrary-plugin-<id>`,
 /// exporting `MANIFEST` and `serve`. Cargo only links a crate this one depends on, so a folder
 /// without a dependency here, or a dependency without a folder, fails the build saying what to
-/// change. Every folder in `plugins/accounts/` is an account plugin, its `locallibrary-plugin.toml`
+/// change. Every folder in `plugins/accounts/` is an account plugin, its `locallibrary-plugin.json`
 /// alone, which nothing serves: a folder without one fails the build too.
 fn built_in() {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -62,13 +62,13 @@ fn built_in() {
         .into_iter()
         .map(|id| {
             let krate = format!("locallibrary_plugin_{}", id.replace('-', "_"));
-            let manifest = as_json(&dir.join(&id).join("locallibrary-plugin.toml"));
+            let manifest = as_json(&dir.join(&id).join("locallibrary-plugin.json"));
             let row = format!("    ({id:?}, {manifest:?}, Some({krate}::serve)),\n");
             (id, row)
         })
         .collect();
     for (id, path) in folders(&manifest_only) {
-        let file = path.join("locallibrary-plugin.toml");
+        let file = path.join("locallibrary-plugin.json");
         match file.is_file() {
             true => {
                 let manifest = as_json(&file);
@@ -76,7 +76,7 @@ fn built_in() {
                 table.push((id, row));
             }
             false => wrong.push(format!(
-                "plugins/accounts/{id}/ has no locallibrary-plugin.toml: an account plugin is that manifest alone"
+                "plugins/accounts/{id}/ has no locallibrary-plugin.json: an account plugin is that manifest alone"
             )),
         }
     }
@@ -88,11 +88,12 @@ fn built_in() {
     std::fs::write(&out, format!("&[\n{table}]\n")).unwrap_or_else(|e| panic!("writing {}: {e}", out.display()));
 }
 
-/// The manifest at `path`, as JSON: read on every start, where TOML took ten times as long.
+/// The manifest at `path`, as compact JSON: read on every start.
 fn as_json(path: &Path) -> String {
     println!("cargo:rerun-if-changed={}", path.display());
     let manifest = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
-    let manifest: serde_json::Value = toml::from_str(&manifest).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let manifest: serde_json::Value =
+        serde_json::from_str(&manifest).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     manifest.to_string()
 }
 

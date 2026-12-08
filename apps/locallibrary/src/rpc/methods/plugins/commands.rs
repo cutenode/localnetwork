@@ -1,4 +1,4 @@
-//! `plugins.run`: a plugin's command; and `plugins.command.*`, one planned first (`plan = true`),
+//! `plugins.run`: a plugin's command; and `plugins.command.*`, one planned first (`"plan": true`),
 //! planned (or the question it asks first) and applied.
 
 use locallibrary::plugin::{CommandOutput, CommandPlanned};

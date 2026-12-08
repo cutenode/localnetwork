@@ -177,7 +177,7 @@ impl ProviderKind {
     }
 }
 
-/// `[[contributes.providers]]`: names and titles, and reading the tracks it's given.
+/// `contributes.providers`: names and titles, and reading the tracks it's given.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let (at, c) = ("contributes.providers", &m.contributes);
     unique_names(at, "name", c.providers.iter().map(|x| x.name.as_str()).enumerate())?;

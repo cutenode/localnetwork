@@ -1,0 +1,39 @@
+{
+	"$schema": "../../../crates/loclib-plugin/manifest.schema.json",
+	"id": "discogs-account",
+	"name": "Discogs Account",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"contributes": {
+		"account_types": [
+			{
+				"type": "discogs",
+				"title": "Discogs",
+				"kind": "keys",
+				"keys_url": "https://www.discogs.com/settings/developers",
+				"authorization": "Discogs token={token}",
+				"whoami": {
+					"url": "https://api.discogs.com/oauth/identity",
+					"subject": "/id",
+					"name": "/username"
+				},
+				"keys": {
+					"token": {
+						"title": "Personal access token"
+					}
+				},
+				"scopes": {
+					"database": {
+						"title": "search the Discogs database",
+						"requests": [
+							{
+								"method": "GET",
+								"url": "https://api.discogs.com/database/search*"
+							}
+						]
+					}
+				}
+			}
+		]
+	}
+}

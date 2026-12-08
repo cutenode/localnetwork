@@ -24,8 +24,8 @@ const SUBJECTS: [&str; 2] = ["a", "b"];
 /// and maybe `write`.
 fn two_plugins() -> Mock {
     let echo = asking(&["read"], &["write"]);
-    let other = echo.replace("id = \"echo\"", "id = \"other\"");
-    let manifests = move |server: &str| vec![account_plugin(server, &format!("{server}/userinfo"), ""), other];
+    let other = echo.replace("\"id\": \"echo\"", "\"id\": \"other\"");
+    let manifests = move |server: &str| vec![account_plugin(server, &format!("{server}/userinfo"), json!({})), other];
     mock_among(3600, manifests, &echo, options())
 }
 

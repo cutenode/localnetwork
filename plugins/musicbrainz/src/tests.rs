@@ -223,7 +223,12 @@ fn the_manifest_is_a_built_in_analyzer_of_musicbrainz_ids() {
     manifest.validate(true).unwrap();
     let capabilities: Vec<String> = manifest.capabilities.iter().map(ToString::to_string).collect();
     assert_eq!(capabilities, ["library:read", "net:musicbrainz.org"]);
-    assert_eq!(manifest.net, [NetLimit { host: "musicbrainz.org".into(), per_second: 1.0 }]);
+    let limit = NetLimit {
+        host: "musicbrainz.org".into(),
+        per_second: 1.0,
+        reason: "MusicBrainz asks for a request a second from each address, on average.".into(),
+    };
+    assert_eq!(manifest.net, [limit]);
     let [analyzer] = &manifest.contributes.analyzers[..] else { panic!("{manifest:?}") };
     assert_eq!((manifest.id.as_str(), analyzer.name.as_str()), ("musicbrainz", "ids"));
     // Version 1 kept IDs for an only recording of another length, and no ISRC or credits.

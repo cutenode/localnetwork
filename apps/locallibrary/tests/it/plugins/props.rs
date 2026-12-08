@@ -12,24 +12,6 @@ use super::SHIPPED;
 use crate::props_rpc::{at, contract, violation};
 use crate::support::{Env, Rpc, path};
 
-/// `v` (a JSON object without nulls) as TOML, which the test plugin reads manifests in: each
-/// key on a line of its own, with inline tables and arrays under it.
-fn toml(v: &Value) -> String {
-    fn inline(v: &Value) -> String {
-        match v {
-            Value::Object(o) => {
-                let pairs: Vec<String> = o.iter().map(|(k, v)| format!("{} = {}", json!(k), inline(v))).collect();
-                format!("{{ {} }}", pairs.join(", "))
-            }
-            Value::Array(a) => format!("[{}]", a.iter().map(inline).collect::<Vec<_>>().join(", ")),
-            Value::Null => panic!("TOML has no null"),
-            // JSON's strings, numbers and booleans are TOML's too.
-            other => other.to_string(),
-        }
-    }
-    v.as_object().unwrap().iter().map(|(k, v)| format!("{} = {}\n", json!(k), inline(v))).collect()
-}
-
 /// Every capability a manifest can name but `net:<host>`.
 const CAPABILITIES: [&str; 22] = [
     "library:read",
@@ -111,6 +93,13 @@ fn offered(tc: &TestCase, x: &mut Value) {
     if tc.draw(gs::booleans()) {
         x["where"] = json!(tc.draw(gs::subsequences(&["track", "playlist", "drive"][..]).min_size(1)));
     }
+}
+
+/// `capabilities` as a manifest asks for them, each with a reason naming it.
+fn asked<S: AsRef<str>>(capabilities: &[S]) -> Value {
+    let asked =
+        capabilities.iter().map(|c| json!({ "capability": c.as_ref(), "reason": format!("Needs {}.", c.as_ref()) }));
+    Value::Array(asked.collect())
 }
 
 /// A plugin `id` with drawn capabilities and contributions: commands (`cmd0`...) and
@@ -235,18 +224,18 @@ fn manifest(tc: &TestCase, id: &str) -> Value {
     if !providers.is_empty() && !capabilities.iter().any(|c| c == "library:read") {
         capabilities.push("library:read".into());
     }
-    let asked: Vec<(&str, &str, &str)> = tc.draw(gs::subsequences(vec![
+    let kinds: Vec<(&str, &str, &str)> = tc.draw(gs::subsequences(vec![
         ("google", "youtube-upload", "net:www.googleapis.com"),
         ("mixcloud", "upload", "net:api.mixcloud.com"),
         ("soundcloud", "upload", "net:api.soundcloud.com"),
     ]));
-    let accounts: Vec<Value> = asked
+    let accounts: Vec<Value> = kinds
         .into_iter()
         .map(|(kind, scope, grant)| {
             if !capabilities.iter().any(|c| c == grant) {
                 capabilities.push(grant.into());
             }
-            json!({ "type": kind, "scopes": [scope], "why": title(tc) })
+            json!({ "type": kind, "scopes": [scope], "reason": title(tc) })
         })
         .collect();
     let destinations: Vec<Value> = (0..tc.draw(gs::integers::<usize>().max_value(2)))
@@ -302,8 +291,8 @@ fn manifest(tc: &TestCase, id: &str) -> Value {
         "id": id,
         "name": title(tc),
         "version": version,
-        "protocol": "^0.2",
-        "capabilities": capabilities,
+        "protocol": "^0.3",
+        "capabilities": asked(&capabilities),
         "contributes": {
             "account_types": [],
             "commands": commands,
@@ -331,8 +320,8 @@ fn manifest(tc: &TestCase, id: &str) -> Value {
 /// An [`Env`] with `manifests` besides the plugins locallibrary ships.
 fn env_with(manifests: &[Value]) -> Env {
     let mut env = Env::new();
-    let tomls: Vec<String> = manifests.iter().map(toml).collect();
-    env.plugins(&tomls.iter().map(String::as_str).collect::<Vec<_>>());
+    let texts: Vec<String> = manifests.iter().map(crate::manifests::text).collect();
+    env.plugins(&texts.iter().map(String::as_str).collect::<Vec<_>>());
     env
 }
 
@@ -382,7 +371,7 @@ fn listed_text(listed: &[Value]) -> String {
             p["version"].as_str().unwrap()
         ));
         for c in p["capabilities"].as_array().unwrap() {
-            out.push_str(&format!("  may {}\n", c["means"].as_str().unwrap()));
+            out.push_str(&format!("  may {}  {}\n", c["means"].as_str().unwrap(), c["reason"].as_str().unwrap()));
         }
         let asked = names(&p["accounts"]);
         if !asked.is_empty() {
@@ -440,15 +429,22 @@ fn described_text(d: &Value) -> String {
         }
     };
     let list = |key: &str| m["contributes"][key].as_array().cloned().unwrap_or_default();
-    let means = d["capabilities"].as_array().unwrap().iter().map(|c| (str_of(&c["means"]), String::new()));
+    let means = d["capabilities"].as_array().unwrap().iter().map(|c| (str_of(&c["means"]), str_of(&c["reason"])));
     section("May:".into(), means.collect());
     // No access to any, in a store of the test's own.
     let needs = m["accounts"].as_array().cloned().unwrap_or_default();
     let accounts = needs.iter().map(|n| {
         let scopes: Vec<String> = n["scopes"].as_array().unwrap().iter().map(str_of).collect();
-        (str_of(&n["type"]), format!("{} ({}; no access)", str_of(&n["why"]), scopes.join(", ")))
+        (str_of(&n["type"]), format!("{} ({}; no access)", str_of(&n["reason"]), scopes.join(", ")))
     });
     section(format!("Accounts (locallibrary plugin access {id}):"), accounts.collect());
+    let limits = m["net"].as_array().cloned().unwrap_or_default();
+    let limits = limits.iter().map(|l| {
+        let n = l["per_second"].as_f64().unwrap();
+        let s = if n == 1.0 { "" } else { "s" };
+        (format!("{n} request{s} a second to {}", str_of(&l["host"])), str_of(&l["reason"]))
+    });
+    section("Limits:".into(), limits.collect());
     let invocation = |x: &Value| match x["cli"].as_str() {
         Some(place) => format!("locallibrary {place}"),
         None => format!("locallibrary {id} {}", str_of(&x["name"])),
@@ -588,7 +584,8 @@ fn prop_plugins_are_listed_and_described_in_text_as_in_json(tc: TestCase) {
         };
         let capabilities: Vec<&Value> =
             p["capabilities"].as_array().unwrap().iter().map(|g| &g["capability"]).collect();
-        assert_eq!(capabilities, m["capabilities"].as_array().unwrap().iter().collect::<Vec<_>>());
+        let asked: Vec<&Value> = m["capabilities"].as_array().unwrap().iter().map(|c| &c["capability"]).collect();
+        assert_eq!(capabilities, asked);
         let asked: Vec<Value> = m["accounts"].as_array().into_iter().flatten().map(|n| n["type"].clone()).collect();
         assert_eq!(p["accounts"].as_array().unwrap(), &asked);
         for (key, field) in [
@@ -702,7 +699,8 @@ fn prop_each_capability_is_said_in_words_of_its_own(tc: TestCase) {
     for i in (1..granted.len()).rev() {
         granted.swap(i, tc.draw(gs::integers::<usize>().max_value(i)));
     }
-    let m = json!({ "id": "plug-a", "name": "P", "version": "0.1.0", "protocol": "^0.2", "capabilities": granted });
+    let m =
+        json!({ "id": "plug-a", "name": "P", "version": "0.1.0", "protocol": "^0.3", "capabilities": asked(&granted) });
     let env = env_with(&[m]);
     let info = env.json(&["plugin", "info", "plug-a"]);
     let said: Vec<(&str, &str)> = (info["capabilities"].as_array().unwrap().iter())
@@ -949,8 +947,8 @@ fn prop_a_commands_flags_give_it_the_params_typed(tc: TestCase) {
         op["cli"] = json!(p);
     }
     let m = json!({
-        "id": id, "name": "Flags", "version": "0.1.0", "protocol": "^0.2",
-        "capabilities": ["library:read", "library:plan"],
+        "id": id, "name": "Flags", "version": "0.1.0", "protocol": "^0.3",
+        "capabilities": asked(&["library:read", "library:plan"]),
         "contributes": { "commands": [command], "operations": [op] },
     });
     let env = env_with(&[m]);
@@ -1185,7 +1183,7 @@ fn view_text(v: &Value) -> String {
 /// The `views` plugin, whose `echo` (the test plugin's) answers its params: here, a view.
 fn views_env() -> Env {
     env_with(&[json!({
-        "id": "views", "name": "Views", "version": "0.1.0", "protocol": "^0.2",
+        "id": "views", "name": "Views", "version": "0.1.0", "protocol": "^0.3",
         "contributes": { "commands": [{ "name": "echo", "title": "Show", "mode": "view" }] },
     })])
 }
@@ -1301,7 +1299,7 @@ fn prop_analyzers_work_out_each_file_once(tc: TestCase) {
     };
     let names: Vec<String> = analyzers.iter().map(|a| a["name"].as_str().unwrap().to_string()).collect();
     let m = json!({
-        "id": id, "name": "Meter", "version": "0.2.0", "protocol": "^0.2",
+        "id": id, "name": "Meter", "version": "0.2.0", "protocol": "^0.3",
         "contributes": { "analyzers": analyzers },
     });
     let env = env_with(&[m]);
@@ -1508,7 +1506,7 @@ fn prop_analyzers_work_out_each_file_once(tc: TestCase) {
 /// sidecar listing it with why (as the contract says), while a plugin beside it works.
 #[hegel::test(test_cases = 4)]
 fn prop_a_plugin_that_clashes_is_left_out_saying_why(tc: TestCase) {
-    let plain = |id: &str| json!({ "id": id, "name": "P", "version": "0.1.0", "protocol": "^0.2" });
+    let plain = |id: &str| json!({ "id": id, "name": "P", "version": "0.1.0", "protocol": "^0.3" });
     let (clashing, why) = match tc.draw(gs::integers::<u8>().max_value(3)) {
         0 => {
             let ns = tc.draw(gs::sampled_from(&["events", "tracks", "playlists", "drive"][..]));
@@ -1566,7 +1564,7 @@ fn prop_a_plugin_that_clashes_is_left_out_saying_why(tc: TestCase) {
     drop(s);
 
     // A manifest that can't be read leaves no plugin to run, saying which.
-    let missing = env.outside("missing.toml");
+    let missing = env.outside("missing.json");
     let out = env.command().env("LOCALLIBRARY_TEST_PLUGINS", &missing).args(["plugin", "list"]).output().unwrap();
     let err = String::from_utf8(out.stderr).unwrap();
     assert_eq!(out.status.code(), Some(1), "{err}");
@@ -1642,8 +1640,8 @@ fn prop_the_sidecar_hosts_plugins_as_the_command_line_does(tc: TestCase) {
     // Its operation plans edits and its export reads the drive's tracks: each needs a capability.
     let caps = &mut manifests[0]["capabilities"];
     for cap in ["library:read", "library:plan"] {
-        if !caps.as_array().unwrap().contains(&json!(cap)) {
-            push(caps, json!(cap));
+        if !caps.as_array().unwrap().iter().any(|c| c["capability"] == cap) {
+            push(caps, asked(&[cap])[0].clone());
         }
     }
     let env = env_with(&manifests);

@@ -12,7 +12,7 @@ use super::video::{self, MAX_TITLE};
 use super::*;
 
 /// The Google account plugin's manifest: the account type the plugin asks for.
-const GOOGLE_ACCOUNT: &str = include_str!("../../accounts/google-account/locallibrary-plugin.toml");
+const GOOGLE_ACCOUNT: &str = include_str!("../../accounts/google-account/locallibrary-plugin.json");
 
 fn set() -> PublishedSet {
     PublishedSet {

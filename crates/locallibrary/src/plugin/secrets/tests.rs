@@ -14,23 +14,16 @@ impl Reads for NoReads {
     }
 }
 
-const MANIFEST: &str = r#"
-    id = "keeper"
-    name = "Keeper"
-    version = "0.1.0"
-    protocol = "^0.2"
-
-    [[contributes.settings]]
-    key = "token"
-    title = "Token"
-    type = "secret"
-
-    [[contributes.settings]]
-    key = "name"
-    title = "Name"
-    type = "string"
-    default = "me"
-"#;
+const MANIFEST: &str = r#"{
+    "id": "keeper",
+    "name": "Keeper",
+    "version": "0.1.0",
+    "protocol": "^0.3",
+    "contributes": { "settings": [
+        { "key": "token", "title": "Token", "type": "secret" },
+        { "key": "name", "title": "Name", "type": "string", "default": "me" }
+    ] }
+}"#;
 
 /// A host for a plugin with a secret setting, keeping secrets in `secrets`, and a store.
 fn host(secrets: Storage) -> (Plugins, tempfile::TempDir, Store) {

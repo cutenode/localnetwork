@@ -1,0 +1,70 @@
+{
+	"$schema": "../../crates/loclib-plugin/manifest.schema.json",
+	"id": "coverart",
+	"name": "Cover art",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"capabilities": [
+		{
+			"capability": "library:read",
+			"reason": "It reads the tags of the tracks it finds covers and tags for."
+		},
+		{
+			"capability": "events:drives",
+			"reason": "It suggests covers for a drive's tracks without any once the drive changes."
+		},
+		{
+			"capability": "net:musicbrainz.org",
+			"reason": "It looks up albums on MusicBrainz."
+		},
+		{
+			"capability": "net:coverartarchive.org",
+			"reason": "It asks the Cover Art Archive for an album's covers."
+		},
+		{
+			"capability": "net:archive.org",
+			"reason": "The Cover Art Archive's images are served by archive.org."
+		},
+		{
+			"capability": "net:*.archive.org",
+			"reason": "archive.org redirects images to its own servers (ia800100.us.archive.org, say)."
+		}
+	],
+	"net": [
+		{
+			"host": "musicbrainz.org",
+			"per_second": 1,
+			"reason": "MusicBrainz asks for a request a second from each address, on average."
+		}
+	],
+	"contributes": {
+		"providers": [
+			{
+				"name": "covers",
+				"title": "Cover Art Archive",
+				"kind": "artwork"
+			},
+			{
+				"name": "tags",
+				"title": "MusicBrainz",
+				"kind": "metadata"
+			}
+		],
+		"settings": [
+			{
+				"key": "contact",
+				"title": "Contact for MusicBrainz (a web page or email address)",
+				"type": "string",
+				"default": "https://localnetwork.computer"
+			}
+		],
+		"events": [
+			{
+				"on": [
+					"drive.mounted",
+					"drive.changed"
+				]
+			}
+		]
+	}
+}

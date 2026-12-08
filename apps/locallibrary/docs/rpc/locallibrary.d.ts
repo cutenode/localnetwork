@@ -6271,7 +6271,7 @@ export type HostAction =
   }
   /**
    * Run one of its commands with these params, as from a menu where the user is: one planned
-   * first (`plan = true`) is planned and confirmed as any.
+   * first (`"plan": true`) is planned and confirmed as any.
    */
   | {
     name: "command";
@@ -9267,7 +9267,7 @@ export type Listed = {
   name: string;
   version: string;
   capabilities: Granted[];
-  /** The account types it asks for (`[[accounts]]`). */
+  /** The account types it asks for (`accounts`). */
   accounts: string[];
   /**
    * What it adds: its account types by type, its commands, destinations, operations, panels,
@@ -9298,11 +9298,13 @@ export type Listed = {
   left_out: string | null;
 };
 
-/** A capability a plugin has, and what it lets the plugin do. */
+/** A capability a plugin asks for, what it lets the plugin do, and why the plugin says it needs it. */
 export type Granted = {
   capability: Capability;
   /** In plain words. */
   means: string;
+  /** The plugin's own words, from its manifest. */
+  reason: string;
 };
 
 export type Capability = string;
@@ -9336,16 +9338,18 @@ export type Described = {
  * it only in a plugin locallibrary ships (see [`Manifest::unknown`]).
  */
 export type Manifest = {
+  /** The JSON Schema editors check it with (`manifest.schema.json`). Nothing else reads it. */
+  $schema?: string | null;
   /** Lowercase letters, digits, `-` and `_`, starting with a letter. */
   id: string;
   /** The plugin's name, as hosts show it to the user. Not empty. */
   name: string;
   /** The plugin's version (semver). */
   version: string;
-  /** The protocol versions it speaks, as a semver requirement (`^0.2`). */
+  /** The protocol versions it speaks, as a semver requirement (`^0.3`). */
   protocol: string;
-  /** What it may call back for (see [`Capability`]). */
-  capabilities: Capability[];
+  /** What it may call back for, each with why (see [`Capability`]). */
+  capabilities: Capabilities;
   /** The account types it asks for, and the scopes of each it needs. */
   accounts?: AccountNeed[];
   /** What it adds to locallibrary, by kind (see [`Contributions`]). */
@@ -9359,8 +9363,22 @@ export type Manifest = {
   lexicons?: unknown[];
 };
 
+/** The capabilities a manifest asks for, in its order, each with why. */
+export type Capabilities = CapabilityNeed[];
+
 /**
- * `[[accounts]]`: an account type a plugin asks for, the scopes of it it needs and why, and those
+ * A capability a manifest asks for, and why: the reason is shown wherever someone decides whether
+ * to trust the plugin (`plugin info`, `plugin check`, the prompt before it first runs).
+ */
+export type CapabilityNeed = {
+  /** What it may do. */
+  capability: Capability;
+  /** Why it needs to, in the plugin's own words: never blank. */
+  reason: string;
+};
+
+/**
+ * `accounts`: an account type a plugin asks for, the scopes of it it needs and why, and those
  * it can do without.
  */
 export type AccountNeed = {
@@ -9369,20 +9387,20 @@ export type AccountNeed = {
   /** The type's scopes it needs, by name (`youtube-upload`). */
   scopes: string[];
   /** Why it needs them, shown when the user gives it access. */
-  why: string;
+  reason: string;
   /** Scopes it asks for besides, which the user may leave out. */
   optional?: OptionalScopes[];
 };
 
 /**
- * `optional = [{ scopes = ["read"], why = "..." }]`: scopes a plugin can do without, and what
+ * `"optional": [{ "scopes": ["read"], "reason": "..." }]`: scopes a plugin can do without, and what
  * they're for.
  */
 export type OptionalScopes = {
   /** The type's scopes, by name. */
   scopes: string[];
   /** What they're for, shown when the user is asked for them. */
-  why: string;
+  reason: string;
 };
 
 /**
@@ -9451,8 +9469,8 @@ export type Contributions = {
 };
 
 /**
- * `[[contributes.account_types]]`: an account type, signed in to in the browser, or by entering
- * keys (`kind = "keys"`). Its OAuth fields are an account type's signed in to in the browser,
+ * `contributes.account_types`: an account type, signed in to in the browser, or by entering
+ * keys (`"kind": "keys"`). Its OAuth fields are an account type's signed in to in the browser,
  * and only its; `keys`, `keys_url` and `authorization` are one's signed in to with keys, and only
  * its.
  */
@@ -9503,11 +9521,11 @@ export type AccountType = {
   one_account?: { [key: string]: string };
   /**
    * The authorize params that sign in to another account than those the browser has
-   * (`prompt = "select_account"`).
+   * (`"prompt": "select_account"`).
    */
   another_account?: { [key: string]: string };
   /**
-   * The authorize params every sign-in sends besides (`access_type = "offline"`), none of
+   * The authorize params every sign-in sends besides (`"access_type": "offline"`), none of
    * `one_account`'s or `another_account`'s.
    */
   params?: { [key: string]: string };
@@ -9532,8 +9550,8 @@ export type SignIn =
   | "keys";
 
 /**
- * Where an account type's access token goes in a `net/fetch` request: `token = { scheme =
- * "OAuth" }` or `token = { query = "access_token" }`. The request names the account there, and
+ * Where an account type's access token goes in a `net/fetch` request: `"token": { "scheme":
+ * "OAuth" }` or `"token": { "query": "access_token" }`. The request names the account there, and
  * only there.
  */
 export type TokenPlace =
@@ -9550,7 +9568,7 @@ export type TokenPlace =
   };
 
 /**
- * `whoami = { url = "...", subject = "/sub", name = "/email" }`: the endpoint the host gets with a
+ * `"whoami": { "url": "...", "subject": "/sub", "name": "/email" }`: the endpoint the host gets with a
  * new access token, or keys just entered, and JSON pointers into its answer.
  */
 export type Whoami = {
@@ -9562,13 +9580,13 @@ export type Whoami = {
   name: string;
 };
 
-/** `[contributes.account_types.keys.<name>]`: a key the user enters. */
+/** `contributes.account_types[].keys.<name>`: a key the user enters. */
 export type Key = {
   /** What it's called where the user gets it (`S3 access key`). */
   title: string;
 };
 
-/** `[contributes.account_types.scopes.<name>]`: one thing a plugin may do with an account. */
+/** `contributes.account_types[].scopes.<name>`: one thing a plugin may do with an account. */
 export type Scope = {
   /** What it lets a plugin do, in a few words, as the user is asked to allow it. */
   title: string;
@@ -9649,7 +9667,7 @@ export type Where =
   | "collection";
 
 /**
- * `[[contributes.destinations]]`: somewhere the user copies their store to (`store`), or
+ * `contributes.destinations`: somewhere the user copies their store to (`store`), or
  * publishes sets at (`set`).
  */
 export type Destination = {
@@ -9671,7 +9689,7 @@ export type DestinationKind =
   /** Sets, published: `set/publish`. */
   | "set";
 
-/** `[[contributes.events]]`: what the plugin is told of (`event/notify`). */
+/** `contributes.events`: what the plugin is told of (`event/notify`). */
 export type Listener = {
   /** The events, none listened for twice, each needing its capability. */
   on: EventName[];
@@ -9762,12 +9780,12 @@ export type Analyzer = {
    */
   fields: { [key: string]: FieldType };
   /**
-   * Which of its fields has each role it answers (`bpm = "bpm"`): what the host reads for
+   * Which of its fields has each role it answers (`"bpm": "bpm"`): what the host reads for
    * that role (see [`Role`]).
    */
   roles?: { [key: string]: string };
   /**
-   * How hosts show some of its fields, by field (`display.lufs = { unit = "LUFS" }`): in the
+   * How hosts show some of its fields, by field (`"display": { "lufs": { "unit": "LUFS" } }`): in the
    * player's columns, `track show` and the mix report.
    */
   display?: { [key: string]: FieldDisplay };
@@ -9975,9 +9993,9 @@ export type LibrarySource = {
 };
 
 /**
- * `[[contributes.themes]]`: a theme's colours, by the names of [`theme::TOKENS`] as tables (`cues.hot =
- * "#28e214"`, `ui = { accent = "#ff8800" }`), each `#rrggbb` (a gradient, `waveform.*`, a list
- * of two or more). What it leaves out is the default's.
+ * `contributes.themes`: a theme's colours, by the names of [`theme::TOKENS`] as objects
+ * (`"cues": { "hot": "#28e214" }`, `"ui": { "accent": "#ff8800" }`), each `#rrggbb` (a gradient,
+ * `waveform.*`, a list of two or more). What it leaves out is the default's.
  */
 export type Theme = {
   /**
@@ -10029,9 +10047,9 @@ export type SettingType =
   | "secret";
 
 /**
- * `[[net]]`: at most `per_second` `net/fetch` requests a second to `host`, one of the plugin's
- * `net:` capabilities as it's written (`musicbrainz.org`, `*.archive.org`), however many hooks
- * are under way: the limit the server asks its clients to keep.
+ * `net`: at most `per_second` `net/fetch` requests a second to `host`, one of the plugin's `net:`
+ * capabilities as it's written (`musicbrainz.org`, `*.archive.org`), however many hooks are under
+ * way: the limit the server asks its clients to keep.
  */
 export type NetLimit = {
   /**
@@ -10044,6 +10062,8 @@ export type NetLimit = {
    * an hour).
    */
   per_second: number;
+  /** Why this limit: whose rule it is. */
+  reason: string;
 };
 
 /** A plugin's settings now: each one set, else its default. */

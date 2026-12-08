@@ -39,7 +39,7 @@ fn a_plugin_reads_what_its_capabilities_grant_in_pages() {
 /// What a plugin reads says nothing of where drives are mounted: no `root`, however deep.
 #[test]
 fn a_plugin_reads_no_roots() {
-    let f = Fixture::new(|dir| vec![spec(dir, &granting(&["drive:info"]), &[])], Options::default());
+    let f = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&["drive:info"]), &[])], Options::default());
     let info = call(&f, "drive.info", json!({ "drive": "USB" }));
     assert_eq!(info, json!({ "result": { "name": "USB", "drives": [{ "id": 1 }] } }));
 }
@@ -50,7 +50,7 @@ fn a_plugin_reads_no_roots() {
 /// refused.
 #[test]
 fn a_plugin_with_collection_files_reads_where_rekordbox_is() {
-    let f = Fixture::new(|dir| vec![spec(dir, &granting(&["collection:files"]), &[])], Options::default());
+    let f = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&["collection:files"]), &[])], Options::default());
     let master = f._dir.path().join("rekordbox/master.db");
     // SAFETY: nextest runs each test in a process of its own.
     unsafe { std::env::set_var("LOCALLIBRARY_MASTERDB", &master) };
@@ -74,7 +74,7 @@ fn a_plugin_with_collection_files_reads_where_rekordbox_is() {
 /// name, in a path or alone.
 #[test]
 fn a_plugin_reads_where_nothing_is() {
-    let granted = granting(&["drive:info", "store:read", "sets:read", "collection:read"]);
+    let granted = with_capabilities(&["drive:info", "store:read", "sets:read", "collection:read"]);
     let f = Fixture::new(|dir| vec![spec(dir, &granted, &[])], Options::default());
     let read = |method: &str| call(&f, method, json!({}))["result"].clone();
     assert_eq!(read("store.copies"), json!([{ "name": "nas", "bytes": 1 }]));
@@ -139,7 +139,7 @@ fn a_hook_on_a_folder_reads_only_that_folder() {
 /// Params a read takes that a plugin may not give are refused, as every one not listed is.
 #[test]
 fn a_plugin_gives_only_the_params_listed() {
-    let f = Fixture::new(|dir| vec![spec(dir, &granting(&["health:read"]), &[])], Options::default());
+    let f = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&["health:read"]), &[])], Options::default());
     let verify = call(&f, "drive.verify", json!({ "drive": "USB", "against": ["/Volumes/SD"] }))["error"].clone();
     assert_eq!(verify["data"]["kind"], "invalid_params");
     assert_eq!(verify["message"], "invalid params: a plugin doesn't give drive.verify `against`");
@@ -200,7 +200,7 @@ impl Reads for StoreReads {
 fn a_plugin_reads_in_its_hosts_store() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let specs = vec![spec(dir.path(), &granting(&["store:read"]), &[])];
+    let specs = vec![spec(dir.path(), &with_capabilities(&["store:read"]), &[])];
     let plugins = Plugins::new(specs, Arc::new(StoreReads), Options::default()).unwrap();
     let params = json!({ "call": "store.info", "params": {} });
     let ran = plugins.run_command("echo", "echo", params, Context::default(), Some(&store), &Ctx::silent(), &|_| {});

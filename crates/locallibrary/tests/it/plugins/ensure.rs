@@ -128,7 +128,7 @@ fn prop_ensure_answers_granted_or_declined_never_a_token(tc: TestCase) {
     // Mostly a front end that asks.
     let nobody = tc.draw(gs::sampled_from(vec![false, false, true]));
     let ask = (!nobody).then(|| script.clone() as Arc<dyn AskAccess>);
-    let manifest = |server: &str| account_plugin(server, &format!("{server}/userinfo"), "");
+    let manifest = |server: &str| account_plugin(server, &format!("{server}/userinfo"), json!({}));
     let m: Mock = mock_with(3600, manifest, &asking(&needs, &optional), Options { ask, ..options() });
     assert!(script.service.set(m.state.clone()).is_ok());
     let grants = || ["read", "write"].into_iter().filter(|_| tc.draw(gs::booleans())).collect::<Vec<&str>>();
@@ -329,8 +329,8 @@ fn prop_ensure_answers_what_it_can_and_says_why_not(tc: TestCase) {
         let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let manifest = |server: &str| match ensuring {
             SignedOut => keys_account_plugin(server, None),
-            PortHeld => account_plugin(server, &format!("{server}/userinfo"), &format!("redirect_port = {port}")),
-            _ => account_plugin(server, &format!("{server}/userinfo"), ""),
+            PortHeld => account_plugin(server, &format!("{server}/userinfo"), json!({ "redirect_port": port })),
+            _ => account_plugin(server, &format!("{server}/userinfo"), json!({})),
         };
         let m: Mock = mock_with(3600, manifest, &asking(&["read"], &["write"]), Options { ask, ..options() });
         assert!(script.service.set(m.state.clone()).is_ok());

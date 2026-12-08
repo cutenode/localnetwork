@@ -335,7 +335,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 		],
 		[
 			"#600, the plugins' manifests, compiled into the release",
-			modified('crates/loclib-plugin/README.md', 'plugins/accounts/google-account/locallibrary-plugin.toml'),
+			modified('crates/loclib-plugin/README.md', 'plugins/accounts/google-account/locallibrary-plugin.json'),
 			[...RUST, 'locallibrary_docs', 'locallibrary_fuzz', 'mix_report', POLICY]
 		],
 		[

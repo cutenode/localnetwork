@@ -103,7 +103,7 @@ fn contributed(name: &str, hook: Cli<'_>) -> clap::Command {
 
 /// `cmd` with the commands and operations plugins add: `locallibrary <plugin> <name>` for each,
 /// and each at the place its manifest gives it (`clean`, `playlist import`). `collection --help`
-/// lists those about rekordbox's collection (`where = ["collection"]`).
+/// lists those about rekordbox's collection (`"where": ["collection"]`).
 pub fn add_to(mut cmd: clap::Command, plugins: &Plugins) -> clap::Command {
     let mut collection = Vec::new();
     for m in plugins.manifests() {

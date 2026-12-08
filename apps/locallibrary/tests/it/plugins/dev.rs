@@ -56,13 +56,25 @@ fn ids(listed: &Value) -> Vec<&str> {
 fn a_plugin_given_for_the_run_answers_its_commands() {
     let env = Env::new();
     env.demo("USB");
-    let manifest = written(&env, "plugin.toml", &echo_plugin());
+    let manifest = written(&env, "plugin.json", &echo_plugin());
     let r = run_given(&env, &manifest, &["--json", "echo", "echo", "--params", r#"{"n": 1}"#]);
     assert_eq!(r.code, 0, "{}", r.err);
     assert_eq!(serde_json::from_str::<Value>(&r.out).unwrap()["n"], 1, "{}", r.out);
-    let warning =
-        "the echo plugin isn't one locallibrary ships: it runs as you, with capabilities library:read, library:plan";
+    let warning = "the echo plugin isn't one locallibrary ships: it runs as you, with these capabilities:";
     assert!(r.err.contains(warning), "{}", r.err);
+    // Each with the reason its manifest gives.
+    assert!(r.err.contains("  library:read (It reads a drive's tracks for its commands.)"), "{}", r.err);
+    // Its accounts and net limits too.
+    let asking = crate::manifests::edited(&echo_plugin(), |m| {
+        let capabilities = m["capabilities"].as_array_mut().unwrap();
+        capabilities.push(json!({ "capability": "net:www.googleapis.com", "reason": "It uploads." }));
+        m["accounts"] = json!([{ "type": "google", "scopes": ["youtube-upload"], "reason": "It uploads sets." }]);
+        m["net"] = json!([{ "host": "www.googleapis.com", "per_second": 2, "reason": "Google's limit." }]);
+    });
+    let asking = written(&env, "asking.json", &asking);
+    let r = run_given(&env, &asking, &["status"]);
+    assert!(r.err.contains("  google accounts: youtube-upload (It uploads sets.)"), "{}", r.err);
+    assert!(r.err.contains("  at most 2 requests a second to www.googleapis.com (Google's limit.)"), "{}", r.err);
 
     let r = run_given(&env, &manifest, &["--json", "plugin", "list"]);
     assert_eq!(ids(&serde_json::from_str(&r.out).unwrap()), [&SHIPPED[..], &["echo"]].concat(), "{}", r.err);
@@ -89,29 +101,34 @@ fn a_plugin_given_for_the_run_that_cant_run_fails_the_run() {
         assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
         (file, r.err)
     };
-    let placed =
-        echo_plugin().replacen("title = \"Answer the params\"", "title = \"Answer the params\"\ncli = \"say\"", 1);
-    let (_, err) = fails("placed.toml", &placed);
+    let placed = crate::manifests::edited(&echo_plugin(), |m| m["contributes"]["commands"][0]["cli"] = json!("say"));
+    let (_, err) = fails("placed.json", &placed);
     let why =
         "the echo plugin's manifest: contributes.commands[0].cli: only plugins locallibrary ships add CLI commands";
     assert!(err.contains(why), "{err}");
-    let unbacked = echo_plugin().replace("\"library:plan\"]", "\"library:plan\", \"library:delete-unbacked\"]");
-    let (_, err) = fails("unbacked.toml", &unbacked);
+    let unbacked = crate::manifests::edited(&echo_plugin(), |m| {
+        let capabilities = m["capabilities"].as_array_mut().unwrap();
+        capabilities.push(json!({ "capability": "library:delete-unbacked", "reason": "Tests." }));
+    });
+    let (_, err) = fails("unbacked.json", &unbacked);
     assert!(err.contains("capabilities[2]: only plugins locallibrary ships delete without a backup"), "{err}");
-    let (file, err) = fails("sound.toml", &echo_plugin().replace("id = \"echo\"", "id = \"sound\""));
+    let (file, err) = fails("locallibrary-plugin.toml", "id = \"echo\"\n");
+    let json = file.with_file_name("locallibrary-plugin.json");
+    assert!(err.contains("is JSON") && err.contains(&json.display().to_string()), "{err}");
+    let (file, err) = fails("sound.json", &echo_plugin().replace("\"id\": \"echo\"", "\"id\": \"sound\""));
     let why = "the sound plugin is one locallibrary ships: another can't take its id, or its settings and access to your accounts";
     assert!(err.contains(&format!("the plugin in {} can't run: {why}", file.display())), "{err}");
-    let (_, err) = fails("events.toml", &echo_plugin().replace("id = \"echo\"", "id = \"events\""));
+    let (_, err) = fails("events.json", &echo_plugin().replace("\"id\": \"echo\"", "\"id\": \"events\""));
     assert!(err.contains("the events plugin's id is the sidecar's events.* methods' too"), "{err}");
 
-    let file = written(&env, "plugin.toml", &echo_plugin());
+    let file = written(&env, "plugin.json", &echo_plugin());
     let r = run(&env, &file, &["--json".as_ref(), "--dev-plugin".as_ref(), file.as_os_str(), "status".as_ref()]);
     let error: Value = serde_json::from_str(&r.out).unwrap();
     assert_eq!((r.code, &error["error"]["kind"]), (1, &json!("invalid")), "{error}");
     let separator = if cfg!(windows) { ';' } else { ':' };
     let why = format!("give each plugin's manifest and the program to run it with, as MANIFEST{separator}PROGRAM");
     assert!(error["error"]["message"].as_str().unwrap().ends_with(&why), "{error}");
-    let missing = env.outside("missing.toml");
+    let missing = env.outside("missing.json");
     let r = run_given(&env, &missing, &["status"]);
     assert_eq!(r.code, 1, "{}", r.err);
     assert!(r.err.contains(&missing.display().to_string()), "{}", r.err);
@@ -124,7 +141,7 @@ fn a_plugin_given_for_the_run_that_cant_run_fails_the_run() {
 #[test]
 fn plugin_check_says_whether_a_plugin_would_run() {
     let env = Env::new();
-    let manifest = written(&env, "plugin.toml", &echo_plugin());
+    let manifest = written(&env, "plugin.json", &echo_plugin());
     let check = |manifest: &Path, served: &Path, json: bool| {
         let mut args: Vec<&OsStr> = vec!["plugin".as_ref(), "check".as_ref(), manifest.as_os_str()];
         let program = program();
@@ -137,10 +154,18 @@ fn plugin_check_says_whether_a_plugin_would_run() {
     let r = check(&manifest, &manifest, false);
     assert_eq!(r.code, 0, "{}", r.err);
     assert!(r.out.contains("the echo plugin 0.1.0 would run"), "{}", r.out);
+    assert!(r.out.contains("It plans a playlist, which you confirm."), "{}", r.out);
     let r = check(&manifest, &manifest, true);
     let checked: Value = serde_json::from_str(&r.out).unwrap();
     assert_eq!((r.code, &checked["problems"], &checked["outcome"]), (0, &json!([]), &json!("applied")), "{checked}");
     assert!(checked["features"].as_array().unwrap().contains(&json!("commands")), "{checked}");
+    // Each capability with what it lets the plugin do and the reason its manifest gives.
+    let first = json!({
+        "capability": "library:read",
+        "means": "read your libraries' tracks and playlists",
+        "reason": "It reads a drive's tracks for its commands.",
+    });
+    assert_eq!(checked["capabilities"][0], first, "{checked}");
 
     let problems = |manifest: &Path, served: &Path| {
         let r = check(manifest, served, true);
@@ -148,20 +173,48 @@ fn plugin_check_says_whether_a_plugin_would_run() {
         assert_eq!((r.code, &checked["outcome"]), (4, &json!("problems")), "{checked}");
         checked["problems"].clone()
     };
-    let retitled = written(&env, "retitled.toml", &echo_plugin().replace("Answer the params", "Say it back"));
+    let retitled = written(&env, "retitled.json", &echo_plugin().replace("Answer the params", "Say it back"));
     let otherwise = "the Echo plugin failed: it describes itself otherwise than the manifest locallibrary has for it";
     assert_eq!(problems(&manifest, &retitled), json!([otherwise]));
-    let placed =
-        echo_plugin().replacen("title = \"Answer the params\"", "title = \"Answer the params\"\ncli = \"say\"", 1);
-    let placed = written(&env, "placed.toml", &placed);
+    let placed = crate::manifests::edited(&echo_plugin(), |m| m["contributes"]["commands"][0]["cli"] = json!("say"));
+    let placed = written(&env, "placed.json", &placed);
     let why =
         "the echo plugin's manifest: contributes.commands[0].cli: only plugins locallibrary ships add CLI commands";
     assert_eq!(problems(&placed, &placed), json!([why]));
-    let sound = written(&env, "sound.toml", &echo_plugin().replace("id = \"echo\"", "id = \"sound\""));
+    let blank = crate::manifests::edited(&echo_plugin(), |m| m["capabilities"][0]["reason"] = json!(" "));
+    let blank = written(&env, "blank.json", &blank);
+    assert_eq!(problems(&blank, &blank), json!(["the echo plugin's manifest: capabilities[0].reason: is empty"]));
+    let sound = written(&env, "sound.json", &echo_plugin().replace("\"id\": \"echo\"", "\"id\": \"sound\""));
     let why = "the sound plugin is one locallibrary ships: another can't take its id, or its settings and access to your accounts";
     assert_eq!(problems(&sound, &sound), json!([why]));
 
     let r = env.run(&["plugin", "check", path(&manifest), "--", path(&env.outside("no-such-program"))]);
     assert_eq!(r.code, 4, "{}", r.err);
     assert!(r.out.contains("the Echo plugin failed: it couldn't be started: "), "{}", r.out);
+}
+
+/// `plugin check` lists the accounts a plugin asks for and the limits it keeps to each server,
+/// each with the reason its manifest gives, as it lists its capabilities.
+#[test]
+fn plugin_check_says_why_it_asks_for_accounts_and_limits() {
+    let env = Env::new();
+    let asking = crate::manifests::edited(&echo_plugin(), |m| {
+        let capabilities = m["capabilities"].as_array_mut().unwrap();
+        capabilities.push(json!({ "capability": "net:api.example.com", "reason": "It talks to Example." }));
+        capabilities.push(json!({ "capability": "net:www.googleapis.com", "reason": "It uploads there." }));
+        m["accounts"] = json!([{ "type": "google", "scopes": ["youtube-upload"], "reason": "It uploads." }]);
+        m["net"] = json!([
+            { "host": "api.example.com", "per_second": 0.5, "reason": "Example's rule." },
+            { "host": "www.googleapis.com", "per_second": 1.0 / 3600.0, "reason": "Google's rule." },
+        ]);
+    });
+    let manifest = written(&env, "asking.json", &asking);
+    let program = program();
+    let args: [&OsStr; 5] =
+        ["plugin".as_ref(), "check".as_ref(), manifest.as_os_str(), "--".as_ref(), program.as_os_str()];
+    let r = run(&env, &manifest, &args);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(r.out.contains("asks for google accounts (youtube-upload)  It uploads."), "{}", r.out);
+    assert!(r.out.contains("limits itself to 30 requests a minute to api.example.com  Example's rule."), "{}", r.out);
+    assert!(r.out.contains("limits itself to 1 request an hour to www.googleapis.com  Google's rule."), "{}", r.out);
 }

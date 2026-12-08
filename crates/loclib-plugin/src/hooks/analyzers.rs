@@ -84,11 +84,11 @@ pub struct Analyzer {
     /// Its fields by name (named as it is), with the type of each: the columns it fills, a field at
     /// least, and none that another analyzer has.
     pub fields: IndexMap<String, FieldType>,
-    /// Which of its fields has each role it answers (`bpm = "bpm"`): what the host reads for
+    /// Which of its fields has each role it answers (`"bpm": "bpm"`): what the host reads for
     /// that role (see [`Role`]).
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub roles: IndexMap<Role, String>,
-    /// How hosts show some of its fields, by field (`display.lufs = { unit = "LUFS" }`): in the
+    /// How hosts show some of its fields, by field (`"display": { "lufs": { "unit": "LUFS" } }`): in the
     /// player's columns, `track show` and the mix report.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub display: IndexMap<String, FieldDisplay>,
@@ -402,7 +402,7 @@ fn is_version(s: &str) -> bool {
         && s.chars().all(|c| c.is_ascii_alphanumeric() || "._+-".contains(c))
 }
 
-/// `[[contributes.analyzers]]`: names, titles, versions, fields (no two analyzers with one),
+/// `contributes.analyzers`: names, titles, versions, fields (no two analyzers with one),
 /// roles of their fields' types, and how fields are shown.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let (at, c) = ("contributes.analyzers", &m.contributes);

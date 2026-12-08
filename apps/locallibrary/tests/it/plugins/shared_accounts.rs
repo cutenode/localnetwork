@@ -17,9 +17,12 @@ use crate::support::{Env, Rpc, echo_plugin};
 
 /// The echo plugin, talking to this computer, needing `read` of a `mock` account and maybe `write`.
 pub(super) fn asking() -> String {
-    let accounts = "\n[[accounts]]\ntype = \"mock\"\nscopes = [\"read\"]\nwhy = \"Tests\"\n\
-                    optional = [{ scopes = [\"write\"], why = \"More\" }]\n";
-    echo_plugin().replace(r#""library:plan"]"#, r#""library:plan", "net:127.0.0.1"]"#) + accounts
+    let asking = crate::manifests::asking_also(&echo_plugin(), &["net:127.0.0.1"]);
+    crate::manifests::edited(&asking, |m| {
+        let optional = serde_json::json!([{ "scopes": ["write"], "reason": "More" }]);
+        m["accounts"] =
+            serde_json::json!([{ "type": "mock", "scopes": ["read"], "reason": "Tests", "optional": optional }]);
+    })
 }
 
 /// The mock service, and the echo plugin and an account plugin for it.
@@ -34,7 +37,7 @@ impl Mock {
         let state = Arc::new(Mutex::new(Service { expires_in: Some(3600), ..Service::default() }));
         let server = service(state.clone());
         let mut env = Env::new();
-        env.plugins(&[&asking(), &account_plugin(&server.url, &format!("{}/userinfo", server.url), "")]);
+        env.plugins(&[&asking(), &account_plugin(&server.url, &format!("{}/userinfo", server.url), json!({}))]);
         Mock { state, server, env }
     }
 

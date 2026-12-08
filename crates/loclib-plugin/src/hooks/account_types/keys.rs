@@ -1,4 +1,4 @@
-//! Account types signed in to with keys (`kind = "keys"`): the keys the user enters, which the
+//! Account types signed in to with keys (`"kind": "keys"`): the keys the user enters, which the
 //! service gave them, and the `Authorization` header's value they make in a request, which names
 //! them.
 
@@ -10,7 +10,7 @@ use crate::ManifestError;
 use crate::hooks::accounts::endpoints;
 use crate::manifest::{NAME_RULE, invalid, is_name, shown};
 
-/// `[contributes.account_types.keys.<name>]`: a key the user enters.
+/// `contributes.account_types[].keys.<name>`: a key the user enters.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Key {
     /// What it's called where the user gets it (`S3 access key`).

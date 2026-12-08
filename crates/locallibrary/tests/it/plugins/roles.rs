@@ -16,12 +16,14 @@ use super::*;
 /// The echo manifest (as plugin `id`) with an analyzer, `heard`, answering what the test writes
 /// in each audio file: a key and a BPM, and how sure it is of each.
 pub(super) fn heard(id: &str) -> String {
-    ECHO.replace("id = \"echo\"", &format!("id = \"{id}\"")).replace(
-        "fields = { bytes = \"integer\" }\n",
-        "fields = { bytes = \"integer\" }\n\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\n\
-         version = \"1\"\nfields = { tone = \"string\", tempo = \"number\", sure = \"number\", steady = \"number\" }\n\
-         roles = { key = \"tone\", bpm = \"tempo\", key_confidence = \"sure\", bpm_confidence = \"steady\" }\n",
-    )
+    let heard = json!({
+        "name": "heard",
+        "title": "Heard",
+        "version": "1",
+        "fields": { "tone": "string", "tempo": "number", "sure": "number", "steady": "number" },
+        "roles": { "key": "tone", "bpm": "tempo", "key_confidence": "sure", "bpm_confidence": "steady" },
+    });
+    text(&crate::manifests::push(set(echo(), "/id", json!(id)), "/contributes/analyzers", heard))
 }
 
 #[test]
@@ -427,7 +429,11 @@ fn prop_writing_an_analyzers_fields_to_a_drive_nothing_is_planned_for_fails_case
 #[hegel::test(test_cases = 1)]
 fn prop_values_an_analyzer_says_no_confidence_for_are_left_out(tc: hegel::TestCase) {
     use hegel::generators as gs;
-    let unsure = heard("echo").replace(", key_confidence = \"sure\", bpm_confidence = \"steady\"", "");
+    let unsure = crate::manifests::edited(&heard("echo"), |m| {
+        let roles = m["contributes"]["analyzers"][1]["roles"].as_object_mut().unwrap();
+        roles.remove("key_confidence");
+        roles.remove("bpm_confidence");
+    });
     let f = Fixture::new(|dir| vec![spec(dir, &unsure, &[])], Options::default());
     let t = common::library(&f.drive).tracks[0].clone();
     let other = Camelot::parse(&t.key).unwrap().parallel().code();

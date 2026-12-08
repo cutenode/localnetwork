@@ -260,7 +260,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   --auto-pick` (0.9) or more chosen for you, and locallibrary plans the edits itself, confirmed
   as any are (the player's actions menu has both, and its palette the auto-pick; the sidecar
   `plugins.provide`, `plugins.provide.plan/apply`, `plugins.providers` and `plugins.providers.set`).
-  Checks (`[[contributes.checks]]`, `check/run`, the `checks` feature) find what's wrong with a
+  Checks (`contributes.checks`, `check/run`, the `checks` feature) find what's wrong with a
   drive: what they find is in `check` and `doctor` (`--only checks`), named `PLUGIN.CHECK`, a
   problem counting as one, with the command line of the plugin's operation that fixes it when
   there is one; a check that fails or takes longer than 10 seconds is a warning. Guards (`when =
@@ -433,7 +433,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   encodes, and ID3 chapters in a copy of an MP3 that goes up as it is (an AAC or M4A file that goes
   up as it is gets none). They name tracks as the set's record does, `--hide` included.
 - **Account plugins.** An account plugin provides one account type and nothing else: a manifest
-  (`[[contributes.account_types]]`) saying how to sign in to the service, who signed in, and the
+  (`contributes.account_types`) saying how to sign in to the service, who signed in, and the
   scopes a plugin may be given, each with the requests it covers. It has no code, so locallibrary
   never starts one (`plugin serve` refuses), and only the ones it ships may use Local Network's
   token exchange. Five ship, a folder each in `plugins/accounts/`: google-account (its scope
@@ -544,8 +544,8 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   - `loclib-waveform`: the player's ratatui widgets (overview and detail waveforms, cue lane,
     phrase strip, spectrum, scope, cover art in half blocks), in the colours of a palette the
     caller passes, a theme's (`Palette::of`).
-  - `loclib-plugin`: the plugin protocol (versioned on its own, at 0.2.0; each family of hooks
-    an optional feature named in its handshake), the `locallibrary-plugin.toml` manifest (read
+  - `loclib-plugin`: the plugin protocol (versioned on its own, at 0.3.0; each family of hooks
+    an optional feature named in its handshake), the `locallibrary-plugin.json` manifest (read
     tolerantly, keys a newer locallibrary adds left out) and its checks, a JSON-RPC peer over a
     pair of pipes and an SDK for writing plugins in Rust, a hook per request type, with typed
     reads of a drive, `net/fetch` through the host, files in a request's scratch folder for big

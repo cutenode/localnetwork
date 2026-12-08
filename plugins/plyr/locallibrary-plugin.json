@@ -1,0 +1,31 @@
+{
+	"$schema": "../../crates/loclib-plugin/manifest.schema.json",
+	"id": "plyr",
+	"name": "plyr.fm",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"capabilities": [
+		{
+			"capability": "net:api.plyr.fm",
+			"reason": "It sends a set's recording, title and tracklist to plyr.fm's API."
+		}
+	],
+	"contributes": {
+		"destinations": [
+			{
+				"name": "track",
+				"title": "A track on plyr.fm",
+				"kind": "set"
+			}
+		]
+	},
+	"accounts": [
+		{
+			"type": "plyr",
+			"scopes": [
+				"upload"
+			],
+			"reason": "It uploads each set you publish to plyr.fm as a track on your account."
+		}
+	]
+}

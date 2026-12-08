@@ -168,7 +168,7 @@ impl<'a> Cli<'a> {
         matches!(self, Cli::Operation(_) | Cli::Command(Command { plan: true, .. }))
     }
 
-    /// Whether it's about the collection alone (`where = ["collection"]`): no drive is named.
+    /// Whether it's about the collection alone (`"where": ["collection"]`): no drive is named.
     pub fn collection_only(self) -> bool {
         self.offered() == [Where::Collection]
     }
@@ -195,7 +195,7 @@ pub struct PluginSpec {
 }
 
 impl PluginSpec {
-    /// A plugin locallibrary ships, from its manifest (`locallibrary-plugin.toml`, compiled in).
+    /// A plugin locallibrary ships, from its manifest (`locallibrary-plugin.json`, compiled in).
     pub fn built_in(manifest: &str, launch: Launch) -> Result<PluginSpec> {
         let manifest = Manifest::parse(manifest).map_err(|e| Error::invalid(format!("a plugin's manifest: {e}")))?;
         PluginSpec::shipped(manifest, launch)
@@ -242,7 +242,7 @@ pub struct Options {
     /// How long a plugin has to answer a request it was asked to cancel, and to exit once it's
     /// stopped (idle, or at [`Plugins::shutdown`]), before it's killed.
     pub grace: Duration,
-    /// [`Options::grace`] for a long-running command (`long_running = true`), which may be writing
+    /// [`Options::grace`] for a long-running command (`"long_running": true`), which may be writing
     /// something big (a backup) it should tidy up before it answers.
     pub long_grace: Duration,
     /// The most read callbacks one plugin may have under way at once: more are refused.

@@ -20,12 +20,12 @@ use super::{Screen, entry, move_to, picker};
 /// of music beside the drives, with one WAV file.
 fn sourcing(dir: &Path) -> PathBuf {
     echo_plugin(dir);
-    let file = dir.join("echo.toml");
-    let manifest = std::fs::read_to_string(&file).unwrap();
-    let granted = manifest.replace(r#""library:plan"]"#, r#""library:plan", "fs:read"]"#);
-    let source = "\n[[contributes.sources]]\nname = \"folder\"\ntitle = \"Audio files\"\n\
-                  options = { type = \"object\", properties = { per_page = { type = \"integer\" } } }\n";
-    std::fs::write(&file, granted + source).unwrap();
+    crate::tui::app::testing::edit_echo(dir, |m| {
+        crate::tui::app::testing::also_asking(m, &["fs:read"]);
+        let options = serde_json::json!({ "type": "object", "properties": { "per_page": { "type": "integer" } } });
+        m["contributes"]["sources"] =
+            serde_json::json!([{ "name": "folder", "title": "Audio files", "options": options }]);
+    });
     let music = dir.join("music");
     std::fs::create_dir_all(&music).unwrap();
     let pcm = loclib_testkit::audio::synth(1.0, 1).into_iter().map(|s| (s * 12_000.0) as i32);

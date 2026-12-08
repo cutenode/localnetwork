@@ -3,22 +3,44 @@ use serde_json::json;
 use super::*;
 use crate::export_cmd::FormatArg;
 
-/// A built-in plugin's manifest with the id `id` and `contributes` (TOML) added.
-fn manifest(id: &str, contributes: &str) -> Manifest {
-    let m = Manifest::parse(&format!(
-        "id = \"{id}\"\nname = \"Test\"\nversion = \"0.1.0\"\nprotocol = \"^0.2\"\n{contributes}"
-    ))
-    .unwrap();
+/// `a` with `b` merged in: objects key by key, lists one after the other.
+fn merged(a: Value, b: Value) -> Value {
+    match (a, b) {
+        (Value::Object(mut a), Value::Object(b)) => {
+            for (key, value) in b {
+                let mine = a.remove(&key).unwrap_or(Value::Null);
+                a.insert(key, if mine.is_null() { value } else { merged(mine, value) });
+            }
+            Value::Object(a)
+        }
+        (Value::Array(a), Value::Array(b)) => Value::Array([a, b].concat()),
+        (_, b) => b,
+    }
+}
+
+/// A built-in plugin's manifest with the id `id` and `more` (an object) merged in.
+fn manifest(id: &str, more: Value) -> Manifest {
+    let head = json!({ "id": id, "name": "Test", "version": "0.1.0", "protocol": "^0.3" });
+    let m = Manifest::parse(&merged(head, more).to_string()).unwrap();
     m.validate(true).unwrap();
     m
 }
 
-fn command(name: &str, more: &str) -> String {
-    format!("[[contributes.commands]]\nname = \"{name}\"\ntitle = \"T\"\nmode = \"headless\"\n{more}\n")
+/// A command `name` with `more` (an object) besides, as a manifest adds it.
+fn command(name: &str, more: Value) -> Value {
+    let c = merged(json!({ "name": name, "title": "T", "mode": "headless" }), more);
+    json!({ "contributes": { "commands": [c] } })
 }
 
-fn operation(name: &str, more: &str) -> String {
-    format!("[[contributes.operations]]\nname = \"{name}\"\ntitle = \"T\"\n{more}\n")
+/// An operation `name` with `more` (an object) besides, as a manifest adds it.
+fn operation(name: &str, more: Value) -> Value {
+    json!({ "contributes": { "operations": [merged(json!({ "name": name, "title": "T" }), more)] } })
+}
+
+/// `capabilities` as a manifest asks for them, each with a reason.
+fn asking(capabilities: &[&str]) -> Value {
+    let asked: Vec<Value> = capabilities.iter().map(|c| json!({ "capability": c, "reason": "R" })).collect();
+    json!({ "capabilities": asked })
 }
 
 /// Why each of `manifests` is left out, if it is.
@@ -61,13 +83,25 @@ fn the_manifests_locallibrary_ships_are_valid() {
         let problems: Vec<String> =
             schema.iter_errors(&serde_json::from_str(json).unwrap()).map(|e| e.to_string()).collect();
         assert!(problems.is_empty(), "the {id} plugin's manifest doesn't fit manifest.schema.json: {problems:?}");
-        let at = |dir: std::path::PathBuf| dir.join("locallibrary-plugin.toml");
+        let at = |dir: std::path::PathBuf| dir.join("locallibrary-plugin.json");
         let file = [at(plugins.join(id)), at(plugins.join("accounts").join(id))].into_iter().find(|f| f.is_file());
         let toml = Manifest::parse(&std::fs::read_to_string(file.unwrap()).unwrap()).unwrap();
         toml.validate(true).unwrap_or_else(|e| panic!("the {} plugin's manifest: {e}", toml.id));
         // As text: the order of a form's fields is what it shows them in.
         assert_eq!(serde_json::to_string(&m).unwrap(), serde_json::to_string(&toml).unwrap(), "{json}");
     }
+}
+
+/// A manifest is JSON: one given for a run as TOML, as manifests once were, is refused naming the
+/// file to write instead, and nothing is read from it.
+#[test]
+fn a_toml_manifest_is_refused_naming_the_json_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let toml = dir.path().join("locallibrary-plugin.toml");
+    std::fs::write(&toml, "id = \"mine\"\n").unwrap();
+    let e = dev_manifest(&toml).unwrap_err().to_string();
+    assert!(e.contains(&dir.path().join("locallibrary-plugin.json").display().to_string()), "{e}");
+    assert!(e.contains("is JSON"), "{e}");
 }
 
 /// What the host says of the plugins locallibrary ships is their manifests as they are, so a
@@ -114,36 +148,38 @@ fn the_account_plugins_locallibrary_ships_use_services_the_token_exchange_has() 
 /// locallibrary (by a flag, after its command's place) clashes with no other plugin.
 #[test]
 fn only_plugins_that_clash_are_left_out() {
-    let echo = manifest("echo", &command("say", "cli = \"say\""));
-    let params = "params = { type = \"object\", properties = { json = { type = \"boolean\" } } }";
-    let flagged = manifest("flagged", &command("say", &format!("cli = \"say\"\n{params}")));
+    let echo = manifest("echo", command("say", json!({ "cli": "say" })));
+    let params = json!({ "type": "object", "properties": { "json": { "type": "boolean" } } });
+    let flagged = manifest("flagged", command("say", json!({ "cli": "say", "params": params })));
     let why = "the flagged plugin's say has a param \"json\" for --json, a flag it has already".to_string();
     assert_eq!(left_out(&[flagged.clone(), echo.clone()]), [Some(why.clone()), None]);
     assert_eq!(left_out(&[echo.clone(), flagged]), [None, Some(why)]);
     let why = "the say plugin's id is the echo plugin's command already".to_string();
-    let other = manifest("other", "");
-    assert_eq!(left_out(&[echo, other, manifest("say", "")]), [Some(why.clone()), None, Some(why)]);
+    let other = manifest("other", json!({}));
+    assert_eq!(left_out(&[echo, other, manifest("say", json!({}))]), [Some(why.clone()), None, Some(why)]);
 }
 
 /// An account plugin `id` providing the type `kind`, its scopes (`read`, `write`) covering
 /// requests to the hosts given.
 fn account_plugin(id: &str, kind: &str, scopes: &[(&str, &str)]) -> Manifest {
-    let scopes: String = scopes
+    let scopes: serde_json::Map<String, Value> = scopes
         .iter()
         .map(|(scope, host)| {
-            format!(
-                "[contributes.account_types.scopes.{scope}]\ntitle = \"T\"\nrequests = [{{ method = \"GET\", url = \"https://{host}/*\" }}]\n"
-            )
+            let requests = json!([{ "method": "GET", "url": format!("https://{host}/*") }]);
+            (scope.to_string(), json!({ "title": "T", "requests": requests }))
         })
         .collect();
     let at = "https://accounts.example";
-    manifest(
-        id,
-        &format!(
-            "[[contributes.account_types]]\ntype = \"{kind}\"\ntitle = \"T\"\nauthorize_url = \"{at}/authorize\"\n\
-             token_url = \"{at}/token\"\nclient_id = \"c\"\nwhoami = {{ url = \"{at}/me\", subject = \"/sub\", name = \"/name\" }}\n{scopes}"
-        ),
-    )
+    let account_type = json!({
+        "type": kind,
+        "title": "T",
+        "authorize_url": format!("{at}/authorize"),
+        "token_url": format!("{at}/token"),
+        "client_id": "c",
+        "whoami": { "url": format!("{at}/me"), "subject": "/sub", "name": "/name" },
+        "scopes": scopes,
+    });
+    manifest(id, json!({ "contributes": { "account_types": [account_type] } }))
 }
 
 /// For any account plugins providing `mock` (or a type named like an `account` command), listing
@@ -171,10 +207,9 @@ fn prop_only_plugins_whose_accounts_can_be_used_are_kept(tc: hegel::TestCase) {
     let needs = if needs.is_empty() { vec!["read"] } else { needs };
     let reaches: Vec<&str> = hosts.into_iter().filter(|_| tc.draw(gs::booleans())).collect();
     let capabilities: Vec<String> = ["c.example"].iter().chain(&reaches).map(|h| format!("net:{h}")).collect();
-    let asker = manifest(
-        "asker",
-        &format!("capabilities = {capabilities:?}\n[[accounts]]\ntype = \"mock\"\nscopes = {needs:?}\nwhy = \"W\"\n"),
-    );
+    let capabilities: Vec<&str> = capabilities.iter().map(String::as_str).collect();
+    let accounts = json!({ "accounts": [{ "type": "mock", "scopes": needs, "reason": "W" }] });
+    let asker = manifest("asker", merged(asking(&capabilities), accounts));
     let mut all: Vec<Manifest> = providers.iter().map(|(id, kind, scopes)| account_plugin(id, kind, scopes)).collect();
     let at = tc.draw(gs::integers::<usize>().max_value(all.len()));
     all.insert(at, asker);
@@ -219,28 +254,28 @@ fn prop_only_plugins_whose_accounts_can_be_used_are_kept(tc: hegel::TestCase) {
 /// sidecar's method namespaces and each other's.
 #[test]
 fn ids_and_places_that_clash_are_refused() {
-    let echo = manifest("echo", &command("say", "cli = \"say\""));
+    let echo = manifest("echo", command("say", json!({ "cli": "say" })));
     assert_eq!(check(&[&echo], false), [None]);
-    assert_eq!(refused(&[manifest("eject", "")]), "the eject plugin's id is a locallibrary command already");
+    assert_eq!(refused(&[manifest("eject", json!({}))]), "the eject plugin's id is a locallibrary command already");
     // `set` is an alias of `sets`.
-    assert_eq!(refused(&[manifest("set", "")]), "the set plugin's id is a locallibrary command already");
+    assert_eq!(refused(&[manifest("set", json!({}))]), "the set plugin's id is a locallibrary command already");
     assert_eq!(
-        refused(&[manifest("events", "")]),
+        refused(&[manifest("events", json!({}))]),
         "the events plugin's id is the sidecar's events.* methods' too: its plans would be named like them"
     );
     // `import` isn't a command of locallibrary's, but a plugin's id would make it a top-level
     // verb; `export` is the store's libraries' group already.
     assert_eq!(
-        refused(&[manifest("import", "")]),
+        refused(&[manifest("import", json!({}))]),
         "the import plugin's id is a verb, which would be a command of its own: what goes out or comes in is a noun's, like \"playlist import\""
     );
-    assert_eq!(refused(&[manifest("export", "")]), "the export plugin's id is a locallibrary command already");
+    assert_eq!(refused(&[manifest("export", json!({}))]), "the export plugin's id is a locallibrary command already");
     assert_eq!(
-        refused(&[echo.clone(), manifest("say", "")]),
+        refused(&[echo.clone(), manifest("say", json!({}))]),
         "the say plugin's id is the echo plugin's command already"
     );
     assert_eq!(refused(&[echo.clone(), echo.clone()]), "the echo plugin's id is the echo plugin already");
-    let place = |p: &str| manifest("other", &operation("go", &format!("cli = \"{p}\"")));
+    let place = |p: &str| manifest("other", operation("go", json!({ "cli": p })));
     let taken = |p: &str| format!("the other plugin's command \"{p}\" is a locallibrary command already");
     for p in ["status", "playlist new", "playlist ls"] {
         assert_eq!(refused(&[place(p)]), taken(p));
@@ -251,7 +286,7 @@ fn ids_and_places_that_clash_are_refused() {
     }
     assert_eq!(check(&[&place("playlist fresh"), &echo], false), [None, None]);
     assert_eq!(
-        refused(&[place("playlist fresh"), manifest("third", &command("x", "cli = \"playlist fresh\""))]),
+        refused(&[place("playlist fresh"), manifest("third", command("x", json!({ "cli": "playlist fresh" })))]),
         "the third plugin's command \"playlist fresh\" is the other plugin's command already"
     );
 }
@@ -261,26 +296,25 @@ fn ids_and_places_that_clash_are_refused() {
 #[test]
 fn commands_and_params_that_clash_are_refused() {
     let twice = "the p plugin has two commands called";
-    let both = manifest("p", &format!("{}{}", command("go", ""), operation("go", "")));
+    let both = manifest("p", merged(command("go", json!({})), operation("go", json!({}))));
     assert_eq!(refused(&[both]), format!("{twice} \"go\" (a command and an operation)"));
     assert_eq!(
-        refused(&[manifest("p", &command("help", ""))]),
+        refused(&[manifest("p", command("help", json!({})))]),
         format!("{twice} \"help\" (a command and an operation)")
     );
-    let with = |property: &str| {
-        let params = format!("params = {{ type = \"object\", properties = {{ {property} }} }}");
-        manifest("p", &operation("go", &params))
+    let with = |properties: Value| {
+        manifest("p", operation("go", json!({ "params": { "type": "object", "properties": properties } })))
     };
-    assert_eq!(check(&[&with("name = { type = \"string\" }")], false), [None]);
+    assert_eq!(check(&[&with(json!({ "name": { "type": "string" } }))], false), [None]);
     for (property, flag) in [
-        ("json = { type = \"boolean\" }", "json"),
-        ("dry_run = { type = \"boolean\" }", "dry-run"),
-        ("params = { type = \"string\" }", "params"),
-        ("store = { type = \"string\" }", "store"),
-        ("from = { type = \"string\", x-cli = { flag = \"yes\" } }", "yes"),
-        ("a_b = { type = \"string\" }, c = { type = \"string\", x-cli = { flag = \"a-b\" } }", "a-b"),
+        (json!({ "json": { "type": "boolean" } }), "json"),
+        (json!({ "dry_run": { "type": "boolean" } }), "dry-run"),
+        (json!({ "params": { "type": "string" } }), "params"),
+        (json!({ "store": { "type": "string" } }), "store"),
+        (json!({ "from": { "type": "string", "x-cli": { "flag": "yes" } } }), "yes"),
+        (json!({ "a_b": { "type": "string" }, "c": { "type": "string", "x-cli": { "flag": "a-b" } } }), "a-b"),
     ] {
-        let e = refused(&[with(property)]);
+        let e = refused(&[with(property.clone())]);
         assert!(e.ends_with(&format!("for --{flag}, a flag it has already")), "{property}: {e}");
     }
 }
@@ -290,10 +324,8 @@ fn commands_and_params_that_clash_are_refused() {
 #[test]
 fn import_formats_and_set_formats_that_clash_are_refused() {
     let importer = |id: &str, format: &str| {
-        manifest(
-            id,
-            &format!("[[contributes.importers]]\nformat = \"{format}\"\ntitle = \"T\"\nprovides = [\"tags\"]\n"),
-        )
+        let importer = json!({ "format": format, "title": "T", "provides": ["tags"] });
+        manifest(id, json!({ "contributes": { "importers": [importer] } }))
     };
     // An import format is named apart from export formats.
     assert_eq!(check(&[&importer("a", "csv")], false), [None]);
@@ -302,11 +334,8 @@ fn import_formats_and_set_formats_that_clash_are_refused() {
         "the b plugin's import format \"nml\" is the a plugin's already"
     );
     let set = |format: &str| {
-        let exporter = format!(
-            "capabilities = [\"sets:read\"]\n[[contributes.exporters]]\nformat = \"{format}\"\ntitle = \"T\"\n\
-             extension = \"txt\"\nsource = \"set\"\n"
-        );
-        manifest("a", &exporter)
+        let exporter = json!({ "format": format, "title": "T", "extension": "txt", "source": "set" });
+        manifest("a", merged(asking(&["sets:read"]), json!({ "contributes": { "exporters": [exporter] } })))
     };
     assert_eq!(
         refused(&[set("mixcloud")]),
@@ -318,8 +347,8 @@ fn import_formats_and_set_formats_that_clash_are_refused() {
 #[test]
 fn formats_that_clash_are_refused() {
     let exporter = |id: &str, format: &str| {
-        let toml = format!("[[contributes.exporters]]\nformat = \"{format}\"\ntitle = \"T\"\nextension = \"txt\"\n");
-        manifest(id, &toml)
+        let exporter = json!({ "format": format, "title": "T", "extension": "txt" });
+        manifest(id, json!({ "contributes": { "exporters": [exporter] } }))
     };
     assert_eq!(check(&[&exporter("a", "plain")], false), [None]);
     for format in ["csv", "m3u", "txt"] {
@@ -335,9 +364,10 @@ fn formats_that_clash_are_refused() {
 /// Capabilities are said in plain words, a server by its name, each in words of its own.
 #[test]
 fn capabilities_are_said_plainly() {
-    let m = manifest("p", "capabilities = [\"library:read\", \"net:musicbrainz.org\"]");
+    let m = manifest("p", asking(&["library:read", "net:musicbrainz.org"]));
     let said: Vec<String> = Granted::all(&m).into_iter().map(|g| g.means).collect();
     assert_eq!(said, ["read your libraries' tracks and playlists", "talk to musicbrainz.org"]);
+    assert!(Granted::all(&m).iter().all(|c| c.reason == "R"), "each says why, as its manifest does");
     let mut all: Vec<String> = Capability::NAMED.iter().map(means).collect();
     all.sort();
     all.dedup();
@@ -361,7 +391,7 @@ impl Planned {
     fn clean(tc: &hegel::TestCase, id: &str, i: usize) -> Planned {
         use hegel::generators as gs;
         let mut p = Planned {
-            manifest: json!({ "id": id, "name": "P", "version": "0.1.0", "protocol": "^0.2" }),
+            manifest: json!({ "id": id, "name": "P", "version": "0.1.0", "protocol": "^0.3" }),
             places: vec![(id.into(), format!("the {id} plugin"), format!("the {id} plugin's id"))],
             formats: Vec::new(),
             imports: Vec::new(),
@@ -414,7 +444,7 @@ impl Planned {
         let id = self.id();
         let exporter = json!({ "format": format, "title": "T", "extension": "txt", "source": source });
         if source != "drive" {
-            self.manifest["capabilities"] = json!(["sets:read"]);
+            self.manifest["capabilities"] = json!([{ "capability": "sets:read", "reason": "R" }]);
         }
         let exporters = self.manifest["contributes"]["exporters"].as_array().cloned().unwrap_or_default();
         self.manifest["contributes"]["exporters"] = json!([exporters, vec![exporter]].concat());
@@ -656,7 +686,7 @@ fn prop_a_plugin_locallibrary_doesnt_ship_needs_an_id_of_its_own(tc: hegel::Test
         1 => format!("dev-{}", tc.draw(gs::from_regex("[a-z]{1,8}").fullmatch(true))),
         _ => tc.draw(gs::sampled_from(vec!["status", "sync", "plugin"])).to_string(),
     };
-    let m = manifest(&id, &command("hello", ""));
+    let m = manifest(&id, command("hello", json!({})));
     let expected = match (shipped.contains(&id.as_str()), id.starts_with("dev-")) {
         (true, _) => Some(format!(
             "the {id} plugin is one locallibrary ships: another can't take its id, or its settings and access to your accounts"

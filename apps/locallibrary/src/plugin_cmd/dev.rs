@@ -12,6 +12,7 @@ use locallibrary::Error;
 use locallibrary::api::RpcFailure;
 use locallibrary::plugin::{Launch, Options, PluginSpec, Plugins, Reads};
 use locallibrary::progress::Ctx;
+use loclib_plugin::{AccountNeed, NetLimit};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -23,6 +24,12 @@ use crate::plugins;
 struct Checked {
     id: String,
     version: String,
+    /// What it asks to be able to do, and why it says it needs to.
+    capabilities: Vec<plugins::Granted>,
+    /// The account types it asks for, with the scopes and why.
+    accounts: Vec<AccountNeed>,
+    /// How often it may ask each server, and whose rule that is.
+    net: Vec<NetLimit>,
     /// The features it and locallibrary both have, once it has shaken hands: none when it hasn't.
     features: Vec<String>,
     /// What keeps it from running: none when it would.
@@ -42,8 +49,15 @@ pub fn check(manifest: &Path, program: Vec<OsString>, out: Output) -> Result<Exi
         args: program.collect(),
         env_remove: plugins::ENV_REMOVE.map(OsString::from).to_vec(),
     };
-    let mut checked =
-        Checked { id: m.id.clone(), version: m.version.clone(), features: Vec::new(), problems: Vec::new() };
+    let mut checked = Checked {
+        id: m.id.clone(),
+        version: m.version.clone(),
+        capabilities: plugins::Granted::all(&m),
+        accounts: m.accounts.clone(),
+        net: m.net.clone(),
+        features: Vec::new(),
+        problems: Vec::new(),
+    };
     let hosted = PluginSpec::third_party(m.clone(), launch)
         .and_then(|spec| Plugins::new(vec![spec], Arc::new(NoReads), options()));
     match hosted {
@@ -69,6 +83,15 @@ fn render(c: &Checked) {
     }
     for problem in &c.problems {
         say!("{} {problem}", style("✗").red().bold());
+    }
+    for capability in &c.capabilities {
+        say!("  {} {}  {}", dim("may"), capability.means, dim(&capability.reason));
+    }
+    for need in &c.accounts {
+        say!("  {} {} accounts ({})  {}", dim("asks for"), need.name, need.scopes.join(", "), dim(&need.reason));
+    }
+    for limit in &c.net {
+        say!("  {} {}  {}", dim("limits itself to"), plugins::rate(limit), dim(&limit.reason));
     }
     if !c.features.is_empty() {
         say!("  {} {}", dim("features"), c.features.join(", "));

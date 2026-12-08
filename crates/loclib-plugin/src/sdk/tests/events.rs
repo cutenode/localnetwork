@@ -11,7 +11,7 @@ use crate::{
 
 /// The echo plugin's manifest, with a service.
 fn with_service() -> String {
-    format!("{}\n[[contributes.services]]\nname = \"beat\"\ntitle = \"Beat\"\n", echo::MANIFEST)
+    echo_with("services", json!({ "name": "beat", "title": "Beat" }))
 }
 
 /// What it sends the host next, a notification: its method and params.
@@ -218,13 +218,12 @@ fn a_suggestion_the_plugin_may_not_make_is_refused() {
 /// writes out a drive's library alone; one naming both a set and a mix is refused either way.
 #[test]
 fn a_suggested_export_takes_a_source_its_exporter_writes_out() {
-    let lists = "\n[[contributes.exporters]]\nformat = \"lists\"\ntitle = \"Lists\"\nextension = \"txt\"\nsource = [\"drive\", \"set\"]\n";
-    let manifest = echo::MANIFEST.replacen(
-        r#"capabilities = ["library:read""#,
-        r#"capabilities = ["sets:read", "library:read""#,
-        1,
-    );
-    let m = Manifest::parse(&(manifest + lists)).unwrap();
+    let manifest = echo_changed(|m| {
+        ask_first(m, "sets:read");
+        let lists = json!({ "format": "lists", "title": "Lists", "extension": "txt", "source": ["drive", "set"] });
+        contribute(m, "exporters", lists);
+    });
+    let m = Manifest::parse(&manifest).unwrap();
     let export = |format: &str, params: Value| {
         let mut params = params;
         params["format"] = json!(format);
@@ -409,9 +408,13 @@ fn prop_an_action_names_its_drive_and_tracks(tc: TestCase) {
 /// takes them, and refused, saying so, when it names no drive, set or mix at all.
 #[hegel::test(test_cases = 50)]
 fn prop_an_export_takes_options_its_exporter_takes_and_names_a_source(tc: TestCase) {
-    let loud = "\n[[contributes.exporters]]\nformat = \"loud\"\ntitle = \"Loud\"\nextension = \"txt\"\n\
-                options = { type = \"object\", properties = { loud = { type = \"boolean\" } } }\n";
-    let m = Manifest::parse(&format!("{}{loud}", echo::MANIFEST)).unwrap();
+    let loud = json!({
+        "format": "loud",
+        "title": "Loud",
+        "extension": "txt",
+        "options": { "type": "object", "properties": { "loud": { "type": "boolean" } } },
+    });
+    let m = Manifest::parse(&echo_with("exporters", loud)).unwrap();
     let suggest = |params: Value| {
         let action = Some(Suggested { name: "export".into(), params });
         HostNotify { message: "m".into(), operation: None, action }.suggestion(&m)

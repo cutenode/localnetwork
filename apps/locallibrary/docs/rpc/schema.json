@@ -23605,7 +23605,7 @@
             "name",
             "params"
           ],
-          "description": "Run one of its commands with these params, as from a menu where the user is: one planned\nfirst (`plan = true`) is planned and confirmed as any."
+          "description": "Run one of its commands with these params, as from a menu where the user is: one planned\nfirst (`\"plan\": true`) is planned and confirmed as any."
         },
         {
           "type": "object",
@@ -32988,7 +32988,7 @@
           "items": {
             "type": "string"
           },
-          "description": "The account types it asks for (`[[accounts]]`)."
+          "description": "The account types it asks for (`accounts`)."
         },
         "account_types": {
           "type": "array",
@@ -33128,13 +33128,18 @@
         "means": {
           "type": "string",
           "description": "In plain words."
+        },
+        "reason": {
+          "type": "string",
+          "description": "The plugin's own words, from its manifest."
         }
       },
       "required": [
         "capability",
-        "means"
+        "means",
+        "reason"
       ],
-      "description": "A capability a plugin has, and what it lets the plugin do."
+      "description": "A capability a plugin asks for, what it lets the plugin do, and why the plugin says it needs it."
     },
     "Capability": {
       "type": "string",
@@ -33231,6 +33236,13 @@
     "Manifest": {
       "type": "object",
       "properties": {
+        "$schema": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The JSON Schema editors check it with (`manifest.schema.json`). Nothing else reads it."
+        },
         "id": {
           "type": "string",
           "description": "Lowercase letters, digits, `-` and `_`, starting with a letter."
@@ -33245,14 +33257,11 @@
         },
         "protocol": {
           "type": "string",
-          "description": "The protocol versions it speaks, as a semver requirement (`^0.2`)."
+          "description": "The protocol versions it speaks, as a semver requirement (`^0.3`)."
         },
         "capabilities": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Capability"
-          },
-          "description": "What it may call back for (see [`Capability`]).",
+          "$ref": "#/$defs/Capabilities",
+          "description": "What it may call back for, each with why (see [`Capability`]).",
           "default": []
         },
         "accounts": {
@@ -33306,6 +33315,31 @@
       ],
       "description": "Read tolerantly: a key this side doesn't know is left out, and [`Manifest::validate`] refuses\nit only in a plugin locallibrary ships (see [`Manifest::unknown`])."
     },
+    "Capabilities": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CapabilityNeed"
+      },
+      "description": "The capabilities a manifest asks for, in its order, each with why."
+    },
+    "CapabilityNeed": {
+      "type": "object",
+      "properties": {
+        "capability": {
+          "$ref": "#/$defs/Capability",
+          "description": "What it may do."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it needs to, in the plugin's own words: never blank."
+        }
+      },
+      "required": [
+        "capability",
+        "reason"
+      ],
+      "description": "A capability a manifest asks for, and why: the reason is shown wherever someone decides whether\nto trust the plugin (`plugin info`, `plugin check`, the prompt before it first runs)."
+    },
     "AccountNeed": {
       "type": "object",
       "properties": {
@@ -33320,7 +33354,7 @@
           },
           "description": "The type's scopes it needs, by name (`youtube-upload`)."
         },
-        "why": {
+        "reason": {
           "type": "string",
           "description": "Why it needs them, shown when the user gives it access."
         },
@@ -33335,9 +33369,9 @@
       "required": [
         "type",
         "scopes",
-        "why"
+        "reason"
       ],
-      "description": "`[[accounts]]`: an account type a plugin asks for, the scopes of it it needs and why, and those\nit can do without."
+      "description": "`accounts`: an account type a plugin asks for, the scopes of it it needs and why, and those\nit can do without."
     },
     "OptionalScopes": {
       "type": "object",
@@ -33349,16 +33383,16 @@
           },
           "description": "The type's scopes, by name."
         },
-        "why": {
+        "reason": {
           "type": "string",
           "description": "What they're for, shown when the user is asked for them."
         }
       },
       "required": [
         "scopes",
-        "why"
+        "reason"
       ],
-      "description": "`optional = [{ scopes = [\"read\"], why = \"...\" }]`: scopes a plugin can do without, and what\nthey're for."
+      "description": "`\"optional\": [{ \"scopes\": [\"read\"], \"reason\": \"...\" }]`: scopes a plugin can do without, and what\nthey're for."
     },
     "Contributions": {
       "type": "object",
@@ -33597,14 +33631,14 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "The authorize params that sign in to another account than those the browser has\n(`prompt = \"select_account\"`)."
+          "description": "The authorize params that sign in to another account than those the browser has\n(`\"prompt\": \"select_account\"`)."
         },
         "params": {
           "type": "object",
           "additionalProperties": {
             "type": "string"
           },
-          "description": "The authorize params every sign-in sends besides (`access_type = \"offline\"`), none of\n`one_account`'s or `another_account`'s."
+          "description": "The authorize params every sign-in sends besides (`\"access_type\": \"offline\"`), none of\n`one_account`'s or `another_account`'s."
         },
         "keys": {
           "type": "object",
@@ -33639,7 +33673,7 @@
         "type",
         "title"
       ],
-      "description": "`[[contributes.account_types]]`: an account type, signed in to in the browser, or by entering\nkeys (`kind = \"keys\"`). Its OAuth fields are an account type's signed in to in the browser,\nand only its; `keys`, `keys_url` and `authorization` are one's signed in to with keys, and only\nits."
+      "description": "`contributes.account_types`: an account type, signed in to in the browser, or by entering\nkeys (`\"kind\": \"keys\"`). Its OAuth fields are an account type's signed in to in the browser,\nand only its; `keys`, `keys_url` and `authorization` are one's signed in to with keys, and only\nits."
     },
     "SignIn": {
       "oneOf": [
@@ -33685,7 +33719,7 @@
           "description": "This query parameter's value (`?access_token=<token>`), for a service that takes it only\nthere (Mixcloud)."
         }
       ],
-      "description": "Where an account type's access token goes in a `net/fetch` request: `token = { scheme =\n\"OAuth\" }` or `token = { query = \"access_token\" }`. The request names the account there, and\nonly there."
+      "description": "Where an account type's access token goes in a `net/fetch` request: `\"token\": { \"scheme\":\n\"OAuth\" }` or `\"token\": { \"query\": \"access_token\" }`. The request names the account there, and\nonly there."
     },
     "Whoami": {
       "type": "object",
@@ -33708,7 +33742,7 @@
         "subject",
         "name"
       ],
-      "description": "`whoami = { url = \"...\", subject = \"/sub\", name = \"/email\" }`: the endpoint the host gets with a\nnew access token, or keys just entered, and JSON pointers into its answer."
+      "description": "`\"whoami\": { \"url\": \"...\", \"subject\": \"/sub\", \"name\": \"/email\" }`: the endpoint the host gets with a\nnew access token, or keys just entered, and JSON pointers into its answer."
     },
     "Key": {
       "type": "object",
@@ -33721,7 +33755,7 @@
       "required": [
         "title"
       ],
-      "description": "`[contributes.account_types.keys.<name>]`: a key the user enters."
+      "description": "`contributes.account_types[].keys.<name>`: a key the user enters."
     },
     "Scope": {
       "type": "object",
@@ -33749,7 +33783,7 @@
         "title",
         "requests"
       ],
-      "description": "`[contributes.account_types.scopes.<name>]`: one thing a plugin may do with an account."
+      "description": "`contributes.account_types[].scopes.<name>`: one thing a plugin may do with an account."
     },
     "ScopeRequest": {
       "type": "object",
@@ -33882,7 +33916,7 @@
         "title",
         "kind"
       ],
-      "description": "`[[contributes.destinations]]`: somewhere the user copies their store to (`store`), or\npublishes sets at (`set`)."
+      "description": "`contributes.destinations`: somewhere the user copies their store to (`store`), or\npublishes sets at (`set`)."
     },
     "DestinationKind": {
       "oneOf": [
@@ -33913,7 +33947,7 @@
       "required": [
         "on"
       ],
-      "description": "`[[contributes.events]]`: what the plugin is told of (`event/notify`)."
+      "description": "`contributes.events`: what the plugin is told of (`event/notify`)."
     },
     "EventName": {
       "oneOf": [
@@ -34051,14 +34085,14 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Which of its fields has each role it answers (`bpm = \"bpm\"`): what the host reads for\nthat role (see [`Role`])."
+          "description": "Which of its fields has each role it answers (`\"bpm\": \"bpm\"`): what the host reads for\nthat role (see [`Role`])."
         },
         "display": {
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/FieldDisplay"
           },
-          "description": "How hosts show some of its fields, by field (`display.lufs = { unit = \"LUFS\" }`): in the\nplayer's columns, `track show` and the mix report."
+          "description": "How hosts show some of its fields, by field (`\"display\": { \"lufs\": { \"unit\": \"LUFS\" } }`): in the\nplayer's columns, `track show` and the mix report."
         }
       },
       "required": [
@@ -34457,7 +34491,7 @@
         "title",
         "tokens"
       ],
-      "description": "`[[contributes.themes]]`: a theme's colours, by the names of [`theme::TOKENS`] as tables (`cues.hot =\n\"#28e214\"`, `ui = { accent = \"#ff8800\" }`), each `#rrggbb` (a gradient, `waveform.*`, a list\nof two or more). What it leaves out is the default's."
+      "description": "`contributes.themes`: a theme's colours, by the names of [`theme::TOKENS`] as objects\n(`\"cues\": { \"hot\": \"#28e214\" }`, `\"ui\": { \"accent\": \"#ff8800\" }`), each `#rrggbb` (a gradient,\n`waveform.*`, a list of two or more). What it leaves out is the default's."
     },
     "Setting": {
       "type": "object",
@@ -34543,13 +34577,18 @@
           "type": "number",
           "format": "double",
           "description": "How many `net/fetch` requests a second the host sends there at most: at least 1/3600 (one\nan hour)."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why this limit: whose rule it is."
         }
       },
       "required": [
         "host",
-        "per_second"
+        "per_second",
+        "reason"
       ],
-      "description": "`[[net]]`: at most `per_second` `net/fetch` requests a second to `host`, one of the plugin's\n`net:` capabilities as it's written (`musicbrainz.org`, `*.archive.org`), however many hooks\nare under way: the limit the server asks its clients to keep."
+      "description": "`net`: at most `per_second` `net/fetch` requests a second to `host`, one of the plugin's `net:`\ncapabilities as it's written (`musicbrainz.org`, `*.archive.org`), however many hooks are under\nway: the limit the server asks its clients to keep."
     },
     "Settings": {
       "type": "object",

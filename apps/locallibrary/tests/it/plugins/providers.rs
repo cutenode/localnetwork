@@ -12,12 +12,14 @@ use crate::support::{Env, echo_plugin, jpeg};
 /// The echo manifest with a metadata provider `found` (in place of its own) and an artwork
 /// provider `covers`, each answering as its `answer` setting says.
 fn providing() -> String {
-    let more = "[[contributes.providers]]\nname = \"covers\"\ntitle = \"Covers\"\nkind = \"artwork\"\n\n\
-                [[contributes.settings]]\nkey = \"answer\"\ntitle = \"Answer\"\ntype = \"string\"\n\n\
-                [[contributes.settings]]";
-    echo_plugin()
-        .replace("name = \"tags\"\ntitle = \"The tags as they are\"", "name = \"found\"\ntitle = \"Found\"")
-        .replacen("[[contributes.settings]]", more, 1)
+    crate::manifests::edited(&echo_plugin(), |m| {
+        m["contributes"]["providers"] = json!([
+            { "name": "found", "title": "Found", "kind": "metadata" },
+            { "name": "covers", "title": "Covers", "kind": "artwork" },
+        ]);
+        let answer = json!({ "key": "answer", "title": "Answer", "type": "string" });
+        m["contributes"]["settings"].as_array_mut().unwrap().insert(0, answer);
+    })
 }
 
 /// An [`Env`] with [`providing`]'s plugin, and the demo drive USB (two tracks), where it is. Each

@@ -435,12 +435,9 @@ fn plugins_fields() {
 fn plugins_field_hints() {
     let Fixture { _dir, mut app, root } = fixture();
     super::app::testing::echo_plugin(_dir.path());
-    let file = _dir.path().join("echo.toml");
-    let hinted = std::fs::read_to_string(&file).unwrap().replace(
-        "fields = { bytes = \"integer\" }",
-        "fields = { bytes = \"integer\" }\ndisplay.bytes = { unit = \"B\", width = 12 }",
-    );
-    std::fs::write(&file, hinted).unwrap();
+    super::app::testing::edit_echo(_dir.path(), |m| {
+        m["contributes"]["analyzers"][0]["display"] = serde_json::json!({ "bytes": { "unit": "B", "width": 12 } });
+    });
     let lib = app.loaded.as_ref().unwrap().library.clone();
     std::fs::write(root.join(lib.tracks[1].file_path.trim_start_matches('/')), "x".repeat(4000)).unwrap();
     let store = Store::open(&app.store_root).unwrap();

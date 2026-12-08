@@ -202,7 +202,7 @@ pub(crate) fn is_extension(s: &str) -> bool {
     (1..=16).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
 }
 
-/// `[[contributes.exporters]]`: formats (one per exporter, whatever it writes out), titles, a
+/// `contributes.exporters`: formats (one per exporter, whatever it writes out), titles, a
 /// file's extension or a folder, options, and sources, each once.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let (at, c) = ("contributes.exporters", &m.contributes);
@@ -210,7 +210,7 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     for (i, x) in c.exporters.iter().enumerate() {
         shown(format!("{at}[{i}].title"), &x.title)?;
         if x.extension.is_some() == x.folder {
-            return Err(invalid(format!("{at}[{i}]"), "an exporter has either an extension or folder = true"));
+            return Err(invalid(format!("{at}[{i}]"), "an exporter has either an extension or \"folder\": true"));
         }
         if let Some(ext) = x.extension.as_deref().filter(|ext| !is_extension(ext)) {
             let message = format!("{ext:?} isn't an extension: lowercase letters and digits, without the dot");

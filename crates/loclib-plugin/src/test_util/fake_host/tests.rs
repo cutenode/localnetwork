@@ -14,28 +14,23 @@ use crate::{EventName, Hooks, Host, Progressed, RunCommand};
 /// A plugin that makes the call its params name, leaves a file in its scratch folder, or starts
 /// a phase, reads `drive.info`, tells the user what it read and waits to be cancelled; and tells
 /// the user of each event.
-const MANIFEST: &str = r#"
-id = "probe"
-name = "Probe"
-version = "0.1.0"
-protocol = "^0.2"
-capabilities = ["library:read", "net:example.com"]
-
-[[contributes.commands]]
-name = "call"
-title = "Make the call its params name"
-mode = "headless"
-
-[[contributes.commands]]
-name = "blob"
-title = "Leave a file in the scratch folder"
-mode = "headless"
-
-[[contributes.commands]]
-name = "wait"
-title = "Wait until cancelled"
-mode = "headless"
-"#;
+const MANIFEST: &str = r#"{
+    "id": "probe",
+    "name": "Probe",
+    "version": "0.1.0",
+    "protocol": "^0.3",
+    "capabilities": [
+        { "capability": "library:read", "reason": "It reads drive.info." },
+        { "capability": "net:example.com", "reason": "It calls what its params name." }
+    ],
+    "contributes": {
+        "commands": [
+            { "name": "call", "title": "Make the call its params name", "mode": "headless" },
+            { "name": "blob", "title": "Leave a file in the scratch folder", "mode": "headless" },
+            { "name": "wait", "title": "Wait until cancelled", "mode": "headless" }
+        ]
+    }
+}"#;
 
 fn run(req: RunCommand, host: &Host) -> Result<Value, RpcError> {
     match req.command.as_str() {
@@ -84,7 +79,8 @@ fn it_greets_the_plugin() {
 #[test]
 #[should_panic(expected = "describe answers the plugin's manifest")]
 fn a_plugin_describing_another_manifest_is_refused() {
-    let other = MANIFEST.replace("name = \"Probe\"", "name = \"Other\"");
+    let other = MANIFEST.replace(r#""name": "Probe""#, r#""name": "Other""#);
+    assert_ne!(other, MANIFEST);
     let _ = FakeHost::start(&other, serve);
 }
 

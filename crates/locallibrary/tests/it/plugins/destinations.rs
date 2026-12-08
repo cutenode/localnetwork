@@ -365,9 +365,13 @@ fn tracks_the_profile_hides_or_hide_names_are_published_without_their_names() {
 fn a_set_published_at_two_destinations_keeps_both_links_and_publishes_them() {
     use crate::session::{DID, session_json, sign_in_as};
     use locallibrary::flags::keys;
-    let answer = "\n[[contributes.settings]]\nkey = \"answer\"\ntitle = \"Answer\"\ntype = \"string\"\n";
-    let elsewhere = "\n[[contributes.destinations]]\nname = \"elsewhere\"\ntitle = \"Elsewhere\"\nkind = \"set\"\n";
-    let f = Fixture::new(|dir| vec![spec(dir, &format!("{ECHO}{answer}{elsewhere}"), &[])], Options::default());
+    let elsewhere = json!({ "name": "elsewhere", "title": "Elsewhere", "kind": "set" });
+    let manifest = crate::manifests::adding(
+        &crate::manifests::with_settings(ECHO, &[("answer", "string")]),
+        "/contributes/destinations",
+        elsewhere,
+    );
+    let f = Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default());
     let s = set(&f.store, f.store.root());
     let publish = |at: &str| {
         let plan = f.plugins.publish_plan(at, &s.id, &[], &f.store, &Ctx::silent()).unwrap();
@@ -420,13 +424,7 @@ fn a_set_published_at_two_destinations_keeps_both_links_and_publishes_them() {
 #[test]
 fn a_set_is_published_only_with_its_recording_at_a_set_destination() {
     let f = Fixture::new(
-        |dir| {
-            vec![spec(
-                dir,
-                &format!("{ECHO}\n[[contributes.settings]]\nkey = \"answer\"\ntitle = \"Answer\"\ntype = \"string\"\n"),
-                &[],
-            )]
-        },
+        |dir| vec![spec(dir, &crate::manifests::with_settings(ECHO, &[("answer", "string")]), &[])],
         Options::default(),
     );
     let s = set(&f.store, f.store.root());
@@ -516,8 +514,7 @@ const TRACK: (&str, &str) =
 /// asked.
 #[hegel::test(test_cases = 20)]
 fn prop_a_set_is_published_as_its_dry_run_said(tc: TestCase) {
-    let manifest =
-        format!("{ECHO}\n[[contributes.settings]]\nkey = \"answer\"\ntitle = \"Answer\"\ntype = \"string\"\n");
+    let manifest = crate::manifests::with_settings(ECHO, &[("answer", "string")]);
     let f = Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default());
     let titled = tc.draw(gs::booleans());
     // Each named (0), marked unnamed (1) or by an artist the profile hides (2).
@@ -795,7 +792,7 @@ enum Mistake {
 fn prop_a_destination_starts_only_when_its_accounts_will_last(tc: TestCase) {
     let some = vec![vec![], vec!["read"], vec!["write"], vec!["read", "write"]];
     let needs: Vec<&str> = tc.draw(gs::sampled_from(some[1..].to_vec()));
-    let m = mock_for(3600, "/userinfo", "", &asking(&needs, &[]));
+    let m = mock_for(3600, "/userinfo", json!({}), &asking(&needs, &[]));
     let lasting =
         tc.draw(gs::sampled_from(vec![Lasting::Refreshed, Lasting::TwoHours, Lasting::HalfAnHour, Lasting::Ever]));
     let grants: Vec<&str> = tc.draw(gs::sampled_from(some));
@@ -1028,8 +1025,8 @@ fn prop_a_store_copied_through_a_plugin_comes_back_as_it_was_last_copied(tc: Tes
 
 /// The test plugin reaching servers on this computer, uploading as its `upload` setting says.
 fn uploading() -> Fixture {
-    let upload = "\n[[contributes.settings]]\nkey = \"upload\"\ntitle = \"Upload\"\ntype = \"string\"\n";
-    super::net::fixture(&format!("{}{upload}", super::net::talking(100.0)), &[], Options::default())
+    let manifest = crate::manifests::with_settings(&super::net::talking(100.0), &[("upload", "string")]);
+    super::net::fixture(&manifest, &[], Options::default())
 }
 
 /// For any recording and any way of cutting it into parts, each sent by a request of its own (as
@@ -1236,9 +1233,7 @@ fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why(tc: TestC
 /// [`prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why`] for one `publishing`.
 #[hegel::test_helper]
 fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why_case(tc: &TestCase, publishing: Publishing) {
-    let upload = "\n[[contributes.settings]]\nkey = \"upload\"\ntitle = \"Upload\"\ntype = \"string\"\n";
-    let manifest =
-        format!("{ECHO}\n[[contributes.settings]]\nkey = \"answer\"\ntitle = \"Answer\"\ntype = \"string\"\n{upload}");
+    let manifest = crate::manifests::with_settings(ECHO, &[("answer", "string"), ("upload", "string")]);
     let f = Fixture::new(|dir| vec![spec(dir, &manifest, &["--partials"])], Options::default());
     let s = set(&f.store, f.store.root());
     let url = format!("https://sets.example/{}", s.id);
@@ -1390,8 +1385,7 @@ fn prop_a_store_destination_that_misbehaves_fails_the_copy(tc: TestCase) {
 #[hegel::test_helper]
 fn prop_a_store_destination_that_misbehaves_fails_the_copy_case(tc: &TestCase, keeping: Keeping) {
     use locallibrary::offsite::Destination;
-    let misbehave = "\n[[contributes.settings]]\nkey = \"misbehave\"\ntitle = \"Misbehave\"\ntype = \"boolean\"\n";
-    let manifest = format!("{ECHO}{misbehave}");
+    let manifest = crate::manifests::with_settings(ECHO, &[("misbehave", "boolean")]);
     let f = Fixture::new(|dir| vec![spec(dir, &manifest, &["--partials"])], Options::default());
     if keeping == Keeping::Misbehaves {
         f.plugins.set_setting("echo", &f.store, "misbehave", Some(json!(true))).unwrap();

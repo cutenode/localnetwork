@@ -19,18 +19,19 @@ use serde_json::{Value, json};
 use crate::support::{Env, Rpc, echo_plugin, path};
 
 /// The plugin making the reads.
-const READER: &str = r#"
-    id = "reader"
-    name = "Reader"
-    version = "0.1.0"
-    protocol = "^0.2"
-    capabilities = ["library:read", "analysis:read", "artwork:read", "drive:info"]
-
-    [[contributes.commands]]
-    name = "read"
-    title = "Read the drive"
-    mode = "headless"
-"#;
+const READER: &str = r#"{
+    "id": "reader",
+    "name": "Reader",
+    "version": "0.1.0",
+    "protocol": "^0.3",
+    "capabilities": [
+        { "capability": "library:read", "reason": "Tests." },
+        { "capability": "analysis:read", "reason": "Tests." },
+        { "capability": "artwork:read", "reason": "Tests." },
+        { "capability": "drive:info", "reason": "Tests." }
+    ],
+    "contributes": { "commands": [{ "name": "read", "title": "Read the drive", "mode": "headless" }] }
+}"#;
 
 /// Every read the drive USB has, in batches of more than the host takes at once: the tracks
 /// with ids 1 and 2 (and the ids up to 1001, which it hasn't), their analysis (up to 101) and
@@ -92,9 +93,7 @@ fn check(method: &str, answer: &Value) {
 fn typed_reads_are_what_the_host_answers() {
     let mut env = Env::new();
     // Granted every read, to answer the plugin's.
-    let (echo, granted) = (echo_plugin(), r#"capabilities = ["library:read", "library:plan""#);
-    assert!(echo.contains(granted), "{echo}");
-    env.plugins(&[&echo.replace(granted, &format!(r#"{granted}, "analysis:read", "artwork:read", "drive:info""#))]);
+    env.plugins(&[&crate::manifests::asking_also(&echo_plugin(), &["analysis:read", "artwork:read", "drive:info"])]);
     let usb = env.demo("USB");
     image::RgbImage::new(300, 300).save(usb.join("Contents/Loopmasters/UnknownAlbum/cover.png")).unwrap();
     let set = env.ok(&["--yes", "art", "auto", "USB"]);

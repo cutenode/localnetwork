@@ -6,9 +6,10 @@ use super::*;
 
 /// The echo manifest granted `fs:read`, with the library source `folder` (its `per_page` option).
 fn sourcing() -> String {
-    let granted = echo_plugin().replace(r#""library:plan"]"#, r#""library:plan", "fs:read"]"#);
-    let options = "{ type = \"object\", properties = { per_page = { type = \"integer\" } } }";
-    format!("{granted}\n[[contributes.sources]]\nname = \"folder\"\ntitle = \"Audio files\"\noptions = {options}\n")
+    let asking = crate::manifests::asking_also(&echo_plugin(), &["fs:read"]);
+    let options = serde_json::json!({ "type": "object", "properties": { "per_page": { "type": "integer" } } });
+    let source = serde_json::json!({ "name": "folder", "title": "Audio files", "options": options });
+    crate::manifests::adding(&asking, "/contributes/sources", source)
 }
 
 /// An [`Env`] with [`sourcing`]'s plugin and a folder of music: two WAV files (one titled, in a

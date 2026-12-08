@@ -89,7 +89,7 @@ fn list(plugins: &Plugins, plugin: &str, needs: &[AccountNeed], accesses: &[Acce
         say!("{}", dim(format!("{plugin} asks for no accounts.")));
     }
     for kind in kinds {
-        let why = needs.iter().find(|n| n.name == kind).map(|n| format!(": {}", n.why)).unwrap_or_default();
+        let why = needs.iter().find(|n| n.name == kind).map(|n| format!(": {}", n.reason)).unwrap_or_default();
         heading(&format!("{kind}{why}"));
         let of_kind: Vec<&Access> = accesses.iter().filter(|a| a.kind == kind).collect();
         if of_kind.is_empty() {
@@ -236,7 +236,7 @@ fn give(plugins: &Plugins, plugin: &str, need: &AccountNeed, store: &Store, out:
         };
         items.push(ChoiceItem { label, detail: None, value: json!(signed_in.len() + i) });
     }
-    let question = format!("Which {title} account may {name} use, to {}? {}", scopes.join(", "), need.why);
+    let question = format!("Which {title} account may {name} use, to {}? {}", scopes.join(", "), need.reason);
     let choice = Choice { title: question, param: kind.clone(), multi: false, items, more: Vec::new() };
     let picked = answer(&choice, "", &mut std::io::stdin().lock())?;
     let i = picked.first().and_then(|v| v.as_u64()).unwrap_or_default() as usize;

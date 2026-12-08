@@ -98,13 +98,13 @@ enum Naming {
 #[hegel::test(test_cases = 16)]
 fn prop_a_token_goes_only_where_an_access_scope_covers(tc: TestCase) {
     let query = tc.draw(gs::sampled_from(vec![None, Some("access_token")]));
-    let place = query.map_or(String::new(), |name| format!("token = {{ query = \"{name}\" }}"));
+    let place = query.map_or(json!({}), |name| json!({ "token": { "query": name } }));
     let mut needs = some(&tc);
     if needs.is_empty() {
         needs.push(tc.draw(gs::sampled_from(SCOPES.to_vec())));
     }
     let optional: Vec<&str> = SCOPES.into_iter().filter(|s| !needs.contains(s)).collect();
-    let m = mock_for(3600, "/userinfo", &place, &asking(&needs, &optional));
+    let m = mock_for(3600, "/userinfo", place, &asking(&needs, &optional));
     m.state.lock().unwrap().unscoped = true;
     let asked = some(&tc);
     m.sign_in_for(None, who(json!("a"), Some("a@mock.example")), None, &asked).0.unwrap();
@@ -185,7 +185,7 @@ fn prop_a_plugin_is_given_only_what_the_service_granted(tc: TestCase) {
         needs.push(tc.draw(gs::sampled_from(SCOPES.to_vec())));
     }
     let optional: Vec<&str> = SCOPES.into_iter().filter(|s| !needs.contains(s)).collect();
-    let m = mock_for(3600, "/userinfo", "", &asking(&needs, &optional));
+    let m = mock_for(3600, "/userinfo", json!({}), &asking(&needs, &optional));
     // Echo's access to each of `SUBJECTS[..2]`, if it has one: its scopes, and those declined.
     let mut model: [Option<(Vec<&str>, Vec<&str>)>; 2] = [None, None];
     let mut known = Vec::new();
@@ -256,7 +256,7 @@ const SUBJECTS: [&str; 3] = ["a", "b", "c"];
 /// default's token, or fails as `access` when there's none.
 #[hegel::test(test_cases = 8)]
 fn prop_the_default_access_answers_the_type_alone(tc: TestCase) {
-    let m = mock_for(3600, "/userinfo", "", &asking(&["read"], &[]));
+    let m = mock_for(3600, "/userinfo", json!({}), &asking(&["read"], &[]));
     for subject in SUBJECTS {
         // Each gets the next token: `at-1` for the first.
         m.sign_in_for(None, who(json!(subject), None), None, &["read"]).0.unwrap();
@@ -311,7 +311,7 @@ fn prop_the_default_access_answers_the_type_alone(tc: TestCase) {
 /// where a scope covers keeps it.
 #[test]
 fn a_redirect_outside_the_scopes_drops_the_token() {
-    let m = mock_for(3600, "/userinfo", "", &asking(&["read"], &[]));
+    let m = mock_for(3600, "/userinfo", json!({}), &asking(&["read"], &[]));
     m.sign_in(who(json!("a"), None), None, &["read"]).0.unwrap();
     let kept = m.fetch_as("GET", "/r/go/r/there", "{account:mock}", None);
     assert_eq!(kept["result"]["body"], "/r/there Bearer at-1", "the token didn't go along");
@@ -360,7 +360,7 @@ fn giving(subject: &str, name: &str, scopes: &[&str]) -> Action {
 #[test]
 fn a_signed_out_accounts_access_lists_and_says_to_sign_in() {
     for losing in Losing::BOTH {
-        let m = mock_for(3600, "/userinfo", "", &asking(&["read"], &[]));
+        let m = mock_for(3600, "/userinfo", json!({}), &asking(&["read"], &[]));
         let had = m.sign_in(who(json!("a"), Some("a@mock.example")), None, &[]).0.unwrap().access.unwrap();
         m.lose("a", losing);
         assert_eq!(m.f.plugins.accesses(&m.f.store, None, None).unwrap(), [], "{losing:?}");
@@ -392,7 +392,7 @@ fn a_signed_out_accounts_access_lists_and_says_to_sign_in() {
 /// and one lost that no plugin had access to can't be signed in to again.
 #[hegel::test(test_cases = 12)]
 fn prop_signing_in_again_asks_for_what_every_access_needs(tc: TestCase) {
-    let m = mock_for(30, "/userinfo", "", &asking(&["read"], &["write", "peek"]));
+    let m = mock_for(30, "/userinfo", json!({}), &asking(&["read"], &["write", "peek"]));
     m.state.lock().unwrap().unscoped = true;
     let first = some(&tc);
     m.sign_in_for(None, who(json!("a"), None), None, &first).0.unwrap();
@@ -457,7 +457,7 @@ fn prop_signing_in_again_asks_for_what_every_access_needs(tc: TestCase) {
 /// again for, as the account of its own access.
 #[test]
 fn actions_come_from_the_manifest_whatever_the_plugin_says() {
-    let m = mock_for(3600, "/userinfo", "", &asking(&["read"], &["write"]));
+    let m = mock_for(3600, "/userinfo", json!({}), &asking(&["read"], &["write"]));
     m.sign_in_for(None, who(json!("a"), None), None, &[]).0.unwrap();
     let lying = json!({ "type": "evil", "for": "other", "account_plugins": ["evil-accounts"] });
     for (kind, reason) in [("access", Reason::NoAccess), ("scope", Reason::MissingScope)] {
@@ -524,9 +524,9 @@ fn prop_a_request_an_access_cant_serve_fails_as_the_host_passes_it_on(tc: TestCa
         [NoAccess, SignedOut, SessionEnded, Refused, Unavailable, Uninstalled, Missing, Uncovered, Ungranted, Unasked];
     for failing in all {
         let query = tc.draw(gs::sampled_from(vec![None, Some("access_token")]));
-        let place = query.map_or(String::new(), |name| format!("token = {{ query = \"{name}\" }}"));
+        let place = query.map_or(json!({}), |name| json!({ "token": { "query": name } }));
         let expiring = matches!(failing, Refused | Unavailable);
-        let m = mock_for(if expiring { 0 } else { 3600 }, "/userinfo", &place, &asking(&["read"], &["write"]));
+        let m = mock_for(if expiring { 0 } else { 3600 }, "/userinfo", place, &asking(&["read"], &["write"]));
         m.state.lock().unwrap().unscoped = true;
         let for_echo = (!matches!(failing, NoAccess)).then_some("echo");
         m.sign_in_for(for_echo, who(json!("a"), None), None, &["read"]).0.unwrap();
@@ -691,8 +691,8 @@ enum Refreshing {
 #[hegel::test(test_cases = 24)]
 fn prop_a_refused_token_is_refreshed_once_then_given_up(tc: TestCase) {
     let query = tc.draw(gs::sampled_from(vec![None, Some("access_token")]));
-    let place = query.map_or(String::new(), |name| format!("token = {{ query = \"{name}\" }}"));
-    let m = mock_for(3600, "/userinfo", &place, &asking(&["read"], &["write"]));
+    let place = query.map_or(json!({}), |name| json!({ "token": { "query": name } }));
+    let m = mock_for(3600, "/userinfo", place, &asking(&["read"], &["write"]));
     let refreshing = tc.draw(gs::sampled_from(vec![Refreshing::Refreshes, Refreshing::Never, Refreshing::Refused]));
     m.state.lock().unwrap().refreshless = refreshing == Refreshing::Never;
     m.sign_in(who(json!("a"), None), None, &[]).0.unwrap();
@@ -765,8 +765,8 @@ fn prop_a_refused_token_is_refreshed_once_then_given_up(tc: TestCase) {
 #[hegel::test(test_cases = 2)]
 fn prop_a_scope_the_type_no_longer_has_is_passed_over(tc: TestCase) {
     let query = tc.draw(gs::sampled_from(vec![None, Some("access_token")]));
-    let place = query.map_or(String::new(), |name| format!("token = {{ query = \"{name}\" }}"));
-    let m = mock_for(3600, "/userinfo", &place, &asking(&["read"], &[]));
+    let place = query.map_or(json!({}), |name| json!({ "token": { "query": name } }));
+    let m = mock_for(3600, "/userinfo", place, &asking(&["read"], &[]));
     m.sign_in(who(json!("a"), None), None, &["read"]).0.unwrap();
     // Run without a store first: a plugin keeps the store it was started with.
     let url = format!("{}/r/x", m.server.url);
@@ -799,7 +799,7 @@ fn prop_a_scope_the_type_no_longer_has_is_passed_over(tc: TestCase) {
 #[hegel::test(test_cases = 2)]
 fn prop_access_is_given_only_to_what_a_plugin_asks_for(tc: TestCase) {
     let subject = tc.draw(gs::sampled_from(vec!["a", "42"]));
-    let m = mock_for(3600, "/userinfo", "", &granting(&["net:127.0.0.1"]));
+    let m = mock_for(3600, "/userinfo", json!({}), &with_capabilities(&["net:127.0.0.1"]));
     m.sign_in_for(None, who(json!(subject), None), None, &[]).0.unwrap();
     let (plugins, store) = (&m.f.plugins, &m.f.store);
     let unasked = "the echo plugin doesn't ask for mock accounts";
@@ -827,7 +827,7 @@ fn prop_access_is_given_only_to_what_a_plugin_asks_for(tc: TestCase) {
 fn prop_the_one_access_left_is_the_default(tc: TestCase) {
     let first = tc.draw(gs::integers::<usize>().max_value(1));
     let (one, other) = (SUBJECTS[first], SUBJECTS[1 - first]);
-    let m = mock_for(3600, "/userinfo", "", &asking(&["read"], &[]));
+    let m = mock_for(3600, "/userinfo", json!({}), &asking(&["read"], &[]));
     for subject in [one, other] {
         m.sign_in_for(None, who(json!(subject), None), None, &[]).0.unwrap();
     }
@@ -852,7 +852,7 @@ const OTHER: &str = "other-accounts";
 #[hegel::test(test_cases = 2)]
 fn prop_actions_pass_over_what_isnt_the_types(tc: TestCase) {
     let manifests = |server: &str| {
-        let manifest = crate::mock_oauth::account_plugin(server, &format!("{server}/userinfo"), "");
+        let manifest = crate::mock_oauth::account_plugin(server, &format!("{server}/userinfo"), json!({}));
         vec![manifest, keys_plugin(server, OTHER, "other")]
     };
     let m = mock_among(3600, manifests, &asking(&["read"], &["nope"]), options());
@@ -905,7 +905,8 @@ fn prop_unready_says_what_keeps_each_type_from_use(tc: TestCase) {
     use locallibrary::plugin::Unready;
     let subject = tc.draw(gs::sampled_from(vec!["a", "42"]));
     for standing in [Ready, NoAccess, SignedOut, SessionEnded, Lost, Gone, Ungiven, Ungranted, Expiring] {
-        let m = mock_for(if standing == Expiring { 1800 } else { 3600 }, "/userinfo", "", &asking(&["read"], &[]));
+        let m =
+            mock_for(if standing == Expiring { 1800 } else { 3600 }, "/userinfo", json!({}), &asking(&["read"], &[]));
         {
             let mut s = m.state.lock().unwrap();
             s.refreshless = standing == Expiring;

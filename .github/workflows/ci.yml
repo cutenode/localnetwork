@@ -226,7 +226,7 @@ jobs:
               - '.cargo/config.toml'
               - '{apps/locallibrary,crates/*}/build.rs'
               - 'apps/locallibrary/docs/rpc/schema.json'
-              - 'plugins/*/locallibrary-plugin.toml'
+              - 'plugins/*/locallibrary-plugin.json'
               - 'plugins/accounts/**'
               - 'lexicons/computer/localnetwork/{locallibrary,dj}/**'
               - 'benchmarks/budgets/**'

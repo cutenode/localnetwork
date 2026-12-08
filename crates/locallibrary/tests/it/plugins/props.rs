@@ -271,18 +271,17 @@ fn prop_an_analyzers_answers_are_kept_only_as_it_declares(tc: TestCase) {
         Some(_) if tc.draw(gs::booleans()) => "order",
         _ => "size",
     };
-    let toml_fields = |fields: &[(&str, &str)]| {
-        let listed: Vec<String> = fields.iter().map(|(n, t)| format!("{n} = {t:?}")).collect();
-        format!("fields = {{ {} }}\n", listed.join(", "))
+    let json_fields = |fields: &[(&str, &str)]| -> Value {
+        Value::Object(fields.iter().map(|(n, t)| (n.to_string(), json!(t))).collect())
     };
     let mut size: Vec<(&str, &str)> = vec![("bytes", bytes)];
     size.extend(tempo.map(|t| ("tempo", t)));
-    let mut analyzers = toml_fields(&size);
+    let mut m = set(echo(), "/contributes/analyzers/0/fields", json_fields(&size));
     if let Some(order) = &order {
-        analyzers.push_str("\n[[contributes.analyzers]]\nname = \"order\"\ntitle = \"Order\"\nversion = \"1\"\n");
-        analyzers.push_str(&toml_fields(order));
+        let order = json!({ "name": "order", "title": "Order", "version": "1", "fields": json_fields(order) });
+        m = crate::manifests::push(m, "/contributes/analyzers", order);
     }
-    let manifest = ECHO.replace("fields = { bytes = \"integer\" }\n", &analyzers);
+    let manifest = text(&m);
     let args: &[&str] = if wrong_fields { &["--wrong-fields"] } else { &[] };
     let analyses = tc.draw(gs::integers::<usize>().min_value(1).max_value(4));
     let f = Fixture::new(|dir| vec![spec(dir, &manifest, args)], Options { analyses, ..Options::default() });
@@ -428,7 +427,7 @@ fn prop_an_operations_edits_are_planned_as_its_grants_say(tc: TestCase) {
         PluginEdit::ArtworkBlob,
         PluginEdit::Nonsense,
     ];
-    let f = Fixture::new(|dir| vec![spec(dir, &granting(&grants), &[])], Options::default());
+    let f = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&grants), &[])], Options::default());
     let plan = |params: Value| {
         f.plugins
             .plan_op("echo", "playlist", params, f.context(), Some(&f.store), &Ctx::silent())
@@ -655,14 +654,13 @@ impl Declared {
         }
     }
 
-    fn toml(&self) -> String {
-        let mut s =
-            format!("\n[[contributes.settings]]\nkey = {:?}\ntitle = \"S\"\ntype = {:?}\n", self.key, self.kind);
+    fn json(&self) -> Value {
+        let mut s = json!({ "key": self.key, "title": "S", "type": self.kind });
         if !self.choices.is_empty() {
-            s.push_str(&format!("choices = {:?}\n", self.choices));
+            s["choices"] = json!(self.choices);
         }
         if let Some(d) = &self.default {
-            s.push_str(&format!("default = {d}\n"));
+            s["default"] = d.clone();
         }
         s
     }
@@ -711,8 +709,8 @@ fn prop_a_plugins_settings_are_what_was_set_while_it_fits(tc: TestCase) {
         d.default = (tc.draw(gs::booleans()) && kind != "secret" && d.accepts(&default)).then_some(default);
         declared.push(d);
     }
-    let start = ECHO.find("\n[[contributes.settings]]").unwrap();
-    let manifest = declared.iter().fold(ECHO[..start].to_string(), |m, d| m + &d.toml());
+    let settings: Vec<Value> = declared.iter().map(Declared::json).collect();
+    let manifest = text(&set(echo(), "/contributes/settings", json!(settings)));
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open_or_init(dir.path().join("store")).unwrap();
     let options = Options { secrets: locallibrary::keychain::Storage::File, ..Options::default() };
@@ -847,22 +845,22 @@ fn prop_a_host_takes_exactly_the_plugins_it_can_run(tc: TestCase) {
     let specs: Vec<PluginSpec> = offered
         .iter()
         .map(|o| {
-            let mut toml = ECHO.replace("id = \"echo\"", &format!("id = \"{}\"", o.id));
+            let mut m = set(echo(), "/id", json!(o.id));
             if let Some(place) = o.command {
-                toml = toml.replace(
-                    "title = \"Answer the params\"",
-                    &format!("title = \"Answer the params\"\ncli = {place:?}"),
-                );
+                m = set(m, "/contributes/commands/0/cli", json!(place));
             }
             if let Some(place) = o.operation {
-                toml = toml
-                    .replace("title = \"Make a playlist\"", &format!("title = \"Make a playlist\"\ncli = {place:?}"));
+                m = set(m, "/contributes/operations/0/cli", json!(place));
             }
             if o.secret {
-                toml = toml.replace("type = \"string\"\ndefault = \"hello\"", "type = \"secret\"");
+                m = set(
+                    m,
+                    "/contributes/settings/0",
+                    json!({ "key": "greeting", "title": "Greeting", "type": "secret" }),
+                );
             }
             // Parsed and checked as the host does: a secret setting is a valid manifest.
-            let manifest = loclib_plugin::Manifest::parse(&toml).unwrap();
+            let manifest = loclib_plugin::Manifest::parse(&text(&m)).unwrap();
             PluginSpec { manifest, launch: launch_nothing(), built_in: o.built_in }
         })
         .collect();
@@ -949,8 +947,8 @@ fn maybe_a_view(tc: &TestCase) -> (Value, bool) {
 /// plugin failing, saying so, when it isn't; params that aren't what it takes never reach it.
 #[hegel::test(test_cases = 4)]
 fn prop_a_view_commands_answer_is_a_view_or_the_plugin_failing(tc: TestCase) {
-    let toml = ECHO.replacen("mode = \"headless\"", "mode = \"view\"", 1);
-    let f = Fixture::new(|dir| vec![spec(dir, &toml, &[])], Options::default());
+    let manifest = text(&set(echo(), "/contributes/commands/0/mode", json!("view")));
+    let f = Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default());
     for _ in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(6)) {
         // Params that don't fit the command's schema (an object) are refused before it's asked.
         let unfit = tc.draw(gs::sampled_from(vec![json!([1]), json!("x"), json!(4), json!(true)]));
@@ -995,13 +993,13 @@ fn prop_only_a_plugin_that_is_what_its_manifest_says_runs(tc: TestCase) {
     let f = Fixture::new(
         |dir| {
             let specs = order.iter().enumerate().map(|(i, how)| {
-                let toml = ECHO.replace("id = \"echo\"", &format!("id = \"p{i}\""));
+                let manifest = ECHO.replace("\"id\": \"echo\"", &format!("\"id\": \"p{i}\""));
                 let args: &[&str] = match how {
                     AnotherProtocol => &["--protocol", "9.0.0"],
                     Silent => &["--silent"],
                     _ => &[],
                 };
-                let mut s = spec(dir, &toml, args);
+                let mut s = spec(dir, &manifest, args);
                 match how {
                     AnotherId => s.manifest.id = format!("q{i}"),
                     AnotherVersion => s.manifest.version = "0.2.0".into(),
@@ -1292,10 +1290,8 @@ fn prop_only_valid_plugins_are_hosted(tc: TestCase) {
     assert!(new(vec![third]).is_none());
     assert_eq!(new(vec![echo.clone(), echo.clone()]).unwrap().to_string(), "two plugins are called \"echo\"");
     let placed = |id: &str| {
-        let toml = ECHO
-            .replace("id = \"echo\"", &format!("id = \"{id}\""))
-            .replace("title = \"Answer the params\"", &format!("title = \"Answer the params\"\ncli = \"{name}\""));
-        spec(dir.path(), &toml, &[])
+        let m = set(set(manifests::echo(), "/id", json!(id)), "/contributes/commands/0/cli", json!(name));
+        spec(dir.path(), &text(&m), &[])
     };
     let e = new(vec![placed("one"), placed("two")]).unwrap();
     assert_eq!(e.to_string(), format!("the two plugin's command \"{name}\" is another plugin's too"));
@@ -1305,12 +1301,12 @@ fn prop_only_valid_plugins_are_hosted(tc: TestCase) {
     let mut invalid = echo;
     invalid.manifest.name = " ".into();
     assert_eq!(new(vec![invalid]).unwrap().to_string(), "the echo plugin's manifest: name: is empty");
-    let e = PluginSpec::built_in(&format!("id = {}", name.len()), launch_nothing()).unwrap_err();
+    let e = PluginSpec::built_in(&format!("{{\"id\": {}}}", name.len()), launch_nothing()).unwrap_err();
     assert!(e.to_string().starts_with("a plugin's manifest: "), "{e}");
-    let e = PluginSpec::built_in(&ECHO.replace("name = \"Echo\"", "name = \"\""), launch_nothing()).unwrap_err();
+    let e = PluginSpec::built_in(&text(&set(manifests::echo(), "/name", json!(""))), launch_nothing()).unwrap_err();
     assert_eq!(e.to_string(), "the echo plugin's manifest: name: is empty");
     // A manifest is taken in as it prints, as all a plugin says is.
-    let colored = ECHO.replace("title = \"Answer the params\"", &format!("title = \"\\u001b[31m{name}\""));
+    let colored = text(&set(manifests::echo(), "/contributes/commands/0/title", json!(format!("\u{1b}[31m{name}"))));
     let hosted = Plugins::new(vec![spec(dir.path(), &colored, &[])], Arc::new(NoReads), Options::default()).unwrap();
     let titles: Vec<&str> =
         hosted.manifests().flat_map(|m| m.contributes.commands.iter().map(|c| c.title.as_str())).collect();
@@ -1322,8 +1318,12 @@ fn prop_only_valid_plugins_are_hosted(tc: TestCase) {
 /// the schema are refused, naming where.
 #[hegel::test(test_cases = 10)]
 fn prop_a_param_from_the_selection_is_filled_in_unless_given(tc: TestCase) {
-    let from = r#"params = { type = "object", properties = { ids = { type = "array", items = { type = "integer" }, x-from = "selection.tracks" }, list = { type = "string", x-from = "selection.playlist" }, n = { type = "integer" } } }"#;
-    let manifest = ECHO.replacen("params = { type = \"object\" }", from, 1);
+    let from = json!({ "type": "object", "properties": {
+        "ids": { "type": "array", "items": { "type": "integer" }, "x-from": "selection.tracks" },
+        "list": { "type": "string", "x-from": "selection.playlist" },
+        "n": { "type": "integer" },
+    } });
+    let manifest = text(&set(echo(), "/contributes/commands/0/params", from));
     let f = Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default());
     let playlist: Option<String> = tc.draw(gs::optional(gs::from_regex("[A-Za-z]{1,8}").fullmatch(true)));
     let tracks: Vec<u32> = tc.draw(gs::vecs(gs::integers::<u32>().min_value(1).max_value(9)).max_size(3));
