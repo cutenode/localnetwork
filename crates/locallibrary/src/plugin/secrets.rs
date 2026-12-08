@@ -29,8 +29,6 @@ pub(super) struct Place<'a> {
     pub service: String,
     pub file: PathBuf,
     pub key: String,
-    /// Where `file` was kept before, moved to `file` the first time it's read.
-    pub moved_from: Option<PathBuf>,
 }
 
 /// `dir`, and the folders above it it needs, made for the user alone.
@@ -59,10 +57,6 @@ fn entry(place: &Place) -> Result<keyring_core::Entry> {
 
 /// The secrets in `place`'s file, by key.
 fn secrets_file(place: &Place) -> Result<IndexMap<String, String>> {
-    if let Some(old) = place.moved_from.as_deref().filter(|old| old.is_file() && !place.file.exists()) {
-        private_dir(place.file.parent().expect("in a folder"))?;
-        std::fs::rename(old, &place.file).at(old)?;
-    }
     Ok(fsutil::read_json_opt(&place.file)?.unwrap_or_default())
 }
 
@@ -103,8 +97,7 @@ pub(super) fn set_secret(storage: Storage, place: &Place, secret: Option<&str>) 
 }
 
 impl Plugin {
-    /// Where its secret setting `key` is kept in `store`. Its secrets file was in the plugin's
-    /// own folder in the first builds with secrets.
+    /// Where its secret setting `key` is kept in `store`.
     fn place<'a>(&self, store: &'a Store, key: &str) -> Place<'a> {
         let id = &self.manifest.id;
         Place {
@@ -112,7 +105,6 @@ impl Plugin {
             service: format!("locallibrary-plugin-{id}"),
             file: store.root().join("secrets").join("plugins").join(format!("{id}.json")),
             key: key.into(),
-            moved_from: Some(store.root().join("plugins").join(id).join("secrets.json")),
         }
     }
 
