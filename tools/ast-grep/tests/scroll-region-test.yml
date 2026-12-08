@@ -1,0 +1,14 @@
+id: scroll-region
+valid:
+  - |
+    <ScrollRegion label="Cookies"><table></table></ScrollRegion>
+  - |
+    <!-- svelte-ignore a11y_autofocus -->
+    <button autofocus>Keep editing</button>
+invalid:
+  - |
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div role="region" aria-label="Cookies" tabindex="0" class="overflow-x-auto"></div>
+  - |
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_tabindex -->
+    <pre tabindex="0" class="overflow-x-auto"></pre>

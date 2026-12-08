@@ -10,9 +10,9 @@ import { z } from 'zod';
 import { COLLECTION, DIRECTORY, VERIFICATION } from '#lib/nsid.ts';
 import { type App, createApp } from './app';
 import { rootSpacePolicies } from './bootstrap';
-import { MANAGER_COLLECTIONS } from './happyview/refresh';
 import { loadConfig } from './config';
 import { nowIso } from './db';
+import { MANAGER_COLLECTIONS } from './happyview/refresh';
 import { type Logger, silentLogger } from './logger';
 import { MEBIBYTE, streamed } from './testing/streamed';
 import { writtenLog } from './testing/written-log';
@@ -25,7 +25,26 @@ const NEON = 'did:plc:neonneonneonneonneonneon';
 
 const SEARCH = `GET /xrpc/${DIRECTORY.searchProjects}`;
 
-/** Config without a HappyView API key, so the app leaves HappyView's scripts alone. */
+const BUGS = `at://${NEON}/app.userinput.space/bugs`;
+
+/** Every collection the app re-reads (refreshTargets), each with the record script a deploy left on HappyView. */
+const RECORD_SCRIPTS = [
+	...MANAGER_COLLECTIONS,
+	'app.bsky.graph.follow',
+	VERIFICATION,
+	COLLECTION.listingProfile,
+	COLLECTION.listing,
+	'app.userinput.space'
+].map((collection) => ({
+	id: `record.index:${collection}`,
+	script_type: 'typescript',
+	body: `export default function handle() {} // ${collection}`,
+	path: `src/lexicons/${collection.replaceAll('.', '/')}.index.ts`,
+	shadows_stored: false,
+	runnable: true
+}));
+
+/** Config without a HappyView API key, so the app leaves HappyView alone. */
 const NO_KEY = { HAPPYVIEW_API_KEY: undefined };
 
 const ENV = {
@@ -86,11 +105,8 @@ function stubNetwork() {
 				return Response.json({ credential });
 			}
 		],
-		['GET /admin/scripts', () => Response.json([])],
-		['POST /admin/scripts', () => Response.json({}, { status: 201 })],
-		['POST /admin/lexicons', () => Response.json({})],
-		['GET /admin/network-lexicons', () => Response.json([])],
-		['POST /admin/network-lexicons', () => Response.json({}, { status: 201 })],
+		['GET /admin/scripts', () => Response.json(RECORD_SCRIPTS)],
+		['GET /admin/scripts/modules', () => Response.json([])],
 		['POST /admin/backfill', () => Response.json({ id: 'job', status: 'running' }, { status: 201 })],
 		['GET /admin/backfill/status', () => Response.json([{ id: 'job', status: 'completed' }])]
 	]);
@@ -399,12 +415,16 @@ describe('createApp', () => {
 });
 
 describe('syncDirectory', () => {
-	it("uploads the app's scripts and has HappyView re-read the older records once per script", async () => {
-		const app = await start({ USERINPUT_SPACE: `at://${NEON}/app.userinput.space/bugs` });
+	it('has HappyView re-read the older records once per record script version it serves, and uploads nothing', async () => {
+		const app = await start({ USERINPUT_SPACE: BUGS });
 
 		expect(app.directorySync).toEqual({ at: expect.any(String), error: null });
-		const uploads = net.seen.filter((call) => call.method === 'POST' && call.path === '/admin/scripts');
-		expect(uploads.length).toBeGreaterThan(0);
+
+		const writes = net.seen.filter(
+			(call) => call.host === 'hv.test' && call.method !== 'GET' && call.path !== '/admin/backfill'
+		);
+
+		expect(writes).toEqual([]);
 
 		const refreshed = await app.db
 			.selectFrom('kv')
@@ -424,10 +444,21 @@ describe('syncDirectory', () => {
 		const before = net.backfills();
 		await app.refreshRecords();
 		expect(net.backfills()).toBe(before);
+
+		// A deploy changes the set script, so the next round re-reads sets, and only sets.
+		net.routes.set('GET /admin/scripts', () =>
+			Response.json(
+				RECORD_SCRIPTS.map((script) =>
+					script.id === `record.index:${COLLECTION.djSet}` ? { ...script, body: `${script.body} // edited` } : script
+				)
+			)
+		);
+		await app.refreshRecords();
+		expect(net.backfills()).toBe(before + 1);
 	});
 
 	it("keeps a failed sync's error for the System page instead of throwing", async () => {
-		net.routes.set('GET /admin/scripts', () => new Response('down', { status: 500 }));
+		net.routes.set('POST /admin/backfill', () => new Response('down', { status: 500 }));
 		const app = await start();
 
 		expect(app.directorySync).toEqual({ at: expect.any(String), error: expect.stringContaining('HTTP 500') });
@@ -436,7 +467,7 @@ describe('syncDirectory', () => {
 	it("keeps an error that isn't an Error as text", async () => {
 		// A body that fails with a bare string, which is what reading it rejects with.
 		net.routes.set(
-			'GET /admin/scripts',
+			'POST /admin/backfill',
 			() =>
 				new Response(
 					new ReadableStream({
@@ -449,6 +480,32 @@ describe('syncDirectory', () => {
 		const app = await start();
 
 		expect(app.directorySync?.error).toBe('connection reset');
+	});
+
+	it("re-reads nothing while it can't read HappyView's record scripts, and logs the collections it serves none for", async () => {
+		net.routes.set('GET /admin/scripts', () => new Response('down', { status: 500 }));
+		const { logger, notes } = capture();
+		const app = await start({}, logger);
+
+		expect(app.directorySync?.error).toBeNull();
+		expect(notes().map((note) => note.message)).toContain("could not read HappyView's record scripts");
+
+		const refreshed = await app.db
+			.selectFrom('kv')
+			.select('key')
+			.where('key', 'like', 'happyview_refreshed:%')
+			.execute();
+
+		expect(refreshed).toEqual([]);
+
+		net.routes.set('GET /admin/scripts', () => Response.json(RECORD_SCRIPTS.slice(1)));
+		await app.refreshRecords();
+
+		const missing = notes().filter(
+			(note) => note.message === 'HappyView serves no record script for a collection the app re-reads'
+		);
+
+		expect(missing.map((note) => note.collection)).toEqual([MANAGER_COLLECTIONS[0]]);
 	});
 
 	it("logs the collections HappyView couldn't re-read, and still marks the sync done", async () => {
@@ -552,13 +609,14 @@ describe('start', () => {
 	});
 
 	it('retries a failed directory sync, then re-reads older records on later rounds', async () => {
-		net.routes.set('GET /admin/scripts', () => new Response('down', { status: 500 }));
+		const backfill = net.routes.get('POST /admin/backfill')!;
+		net.routes.set('POST /admin/backfill', () => new Response('down', { status: 500 }));
 		net.routes.set(SEARCH, () => new Response('down', { status: 500 }));
 		const app = await start();
 		app.start();
 		expect(app.directorySync?.error).toContain('HTTP 500');
 
-		net.routes.set('GET /admin/scripts', () => Response.json([]));
+		net.routes.set('POST /admin/backfill', backfill);
 		await vi.advanceTimersByTimeAsync(1_000);
 		await vi.waitFor(() => expect(app.directorySync?.error).toBeNull());
 

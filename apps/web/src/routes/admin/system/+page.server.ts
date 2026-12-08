@@ -1,6 +1,7 @@
 import { rootSpacePolicies } from '#lib/server/bootstrap.ts';
 import { UserError } from '#lib/server/core.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
+import { deployedScripts } from '#lib/server/happyview/deployed.ts';
 import { act, requireAdmin } from '#lib/server/http.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -24,7 +25,12 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		? {
 				jetstream: unlessUnavailable('Jetstream status', () => app.happyView.jetstreamStatus()),
 				deadLetters: unlessUnavailable('dead letter count', () => app.happyView.deadLetterCount()),
-				scripts: unlessUnavailable('script metrics', () => app.happyView.scriptMetrics('24h'))
+				scripts: unlessUnavailable('script metrics', () => app.happyView.scriptMetrics('24h')),
+				deployed: unlessUnavailable('scripts', async () => {
+					const [scripts, modules] = await Promise.all([app.happyView.scripts(), app.happyView.modules()]);
+
+					return deployedScripts(scripts, modules);
+				})
 			}
 		: null;
 

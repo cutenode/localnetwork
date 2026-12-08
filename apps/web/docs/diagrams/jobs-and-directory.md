@@ -7,7 +7,7 @@ Startup, scheduled jobs and HappyView. The rest are listed in the [README](../..
 - [Directory sync](#directory-sync)
 - [HappyView re-reads](#happyview-re-reads)
 - [requestIndex](#requestindex)
-- [HappyView record gates](#happyview-record-gates)
+- [HappyView record scripts](#happyview-record-scripts)
 - [Directory queries](#directory-queries)
 
 ## Startup
@@ -59,24 +59,20 @@ Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server
 
 ## Directory sync
 
-What `syncDirectory` does with `HAPPYVIEW_API_KEY` set, at boot and from the System page. A failed upload or root re-read is kept for the System page and retried. The re-reads after it only log a failure. While the `pauseBackfills` flag is on for every account (everyone, or 100%), the shows and refreshRecords re-reads are skipped and logged, here and on the directory-sync round; the root's performers are still re-read, since the directory lists nothing without them.
+What `syncDirectory` does with `HAPPYVIEW_API_KEY` set, at boot and from the System page. It uploads nothing: CI's HappyView deploy sends the scripts and lexicons. A failed root re-read is kept for the System page and retried. The re-reads after it only log a failure. While the `pauseBackfills` flag is on for every account (everyone, or 100%), the shows and refreshRecords re-reads are skipped and logged, here and on the directory-sync round; the root's performers are still re-read, since the directory lists nothing without them.
 
 ```mermaid
 flowchart TD
-  Compare["Compare scripts and lexicons<br/>with what HappyView stores"] --> Scripts["Upload changed scripts first,<br/>so the gate is in place"]
-  Scripts --> Network["Have HappyView track other authorities'<br/>lexicons from the network"]
-  Network --> Lexicons["Upload our changed lexicons,<br/>one at a time"]
-  Lexicons --> Root["Re-read the root's performers,<br/>wait up to 30 s"]
-  Root --> Shows["Every manager's shows,<br/>one batch, in the background"]
-  Root --> Refresh["refreshRecords: older records,<br/>once per script version"]
+  Root["Re-read the root's performers,<br/>wait up to 30 s"] --> Shows["Every manager's shows,<br/>one batch, in the background"]
+  Root --> Refresh["refreshRecords: older records,<br/>once per version of each record<br/>script HappyView serves"]
   Refresh --> Kv["Version kept in kv<br/>once every re-read has started"]
 ```
 
-Source: [`src/lib/server/happyview/sync.ts`](../../src/lib/server/happyview/sync.ts), [`src/lib/server/happyview/bundle.ts`](../../src/lib/server/happyview/bundle.ts), [`src/lib/server/happyview/refresh.ts`](../../src/lib/server/happyview/refresh.ts), [`src/lib/server/app.ts`](../../src/lib/server/app.ts)
+Source: [`src/lib/server/happyview/sync.ts`](../../src/lib/server/happyview/sync.ts), [`src/lib/server/happyview/deployed.ts`](../../src/lib/server/happyview/deployed.ts), [`src/lib/server/happyview/refresh.ts`](../../src/lib/server/happyview/refresh.ts), [`src/lib/server/app.ts`](../../src/lib/server/app.ts)
 
 ## HappyView re-reads
 
-What makes the app ask HappyView to read repos again through `/admin/backfill`, up to 500 accounts a job. Jetstream only brings new writes, so these fill the gaps; on the hosted instance's shared Network store, they run the record script over what the store holds. The `pauseBackfills` flag stops all of them but the root's performers at boot, which the directory needs to list anything.
+What makes the app ask HappyView to read repos again through `/admin/backfill`, up to 500 accounts a job. Jetstream only brings new writes, so these fill the gaps on a HappyView that crawls PDSes; the hosted instance completes each without reading anything. The `pauseBackfills` flag stops all of them but the root's performers at boot, which the directory needs to list anything.
 
 ```mermaid
 flowchart LR
@@ -114,15 +110,15 @@ sequenceDiagram
       A->>H: Backfill the issuer's repo,<br/>unless done in the last 10 minutes
       A->>H: Wait up to 5 s
     end
-    A-->>L: indexed: true when all finished,<br/>false without HAPPYVIEW_API_KEY
+    A-->>L: indexed: true when all finished,<br/>false without HAPPYVIEW_API_KEY<br/>or when HappyView skipped one
   end
 ```
 
 Source: [`src/routes/xrpc/computer.localnetwork.directory.requestIndex/+server.ts`](../../src/routes/xrpc/computer.localnetwork.directory.requestIndex/+server.ts), [`src/lib/server/happyview/request-index.ts`](../../src/lib/server/happyview/request-index.ts), [`src/lib/server/happyview/backfills.ts`](../../src/lib/server/happyview/backfills.ts)
 
-## HappyView record gates
+## HappyView record scripts
 
-What each record script keeps of what Jetstream, or on the hosted instance the shared Network store, sends. Anyone can write these collections, so the gates decide what the directory holds. On the store a gate hides what it skips, and only from records it has run over.
+What each record script keeps of what Jetstream, or on the hosted instance the shared Network store, sends. Anyone can write these collections, so the record scripts decide what the directory holds. On the store a record script hides what it skips, and only from records it has run over.
 
 ```mermaid
 flowchart LR
@@ -139,11 +135,11 @@ flowchart LR
   Jet -- "any app's, answering the<br/>root's calendar events" --> Rsvps["community.lexicon.calendar.rsvp"]
 ```
 
-Source: [`lua/computer/localnetwork/project.lua`](../../lua/computer/localnetwork/project.lua), [`lua/computer/localnetwork/listing.lua`](../../lua/computer/localnetwork/listing.lua), [`lua/computer/localnetwork/show.lua`](../../lua/computer/localnetwork/show.lua), [`lua/computer/localnetwork/epk.lua`](../../lua/computer/localnetwork/epk.lua), [`lua/computer/localnetwork/follow.lua`](../../lua/computer/localnetwork/follow.lua), [`lua/app/bsky/actor/profile.lua`](../../lua/app/bsky/actor/profile.lua), [`lua/app/bsky/graph/follow.lua`](../../lua/app/bsky/graph/follow.lua), [`lua/app/userinput/space.lua`](../../lua/app/userinput/space.lua), [`lua/community/lexicon/calendar/event.lua`](../../lua/community/lexicon/calendar/event.lua), [`lua/community/lexicon/calendar/rsvp.lua`](../../lua/community/lexicon/calendar/rsvp.lua), [`src/lib/server/happyview/bundle.ts`](../../src/lib/server/happyview/bundle.ts)
+Source: [`happyview/src/lexicons/computer/localnetwork/project.index.ts`](../../happyview/src/lexicons/computer/localnetwork/project.index.ts), [`happyview/src/lexicons/computer/localnetwork/listing.index.ts`](../../happyview/src/lexicons/computer/localnetwork/listing.index.ts), [`happyview/src/lexicons/computer/localnetwork/show.index.ts`](../../happyview/src/lexicons/computer/localnetwork/show.index.ts), [`happyview/src/lexicons/computer/localnetwork/epk.index.ts`](../../happyview/src/lexicons/computer/localnetwork/epk.index.ts), [`happyview/src/lexicons/computer/localnetwork/follow.index.ts`](../../happyview/src/lexicons/computer/localnetwork/follow.index.ts), [`happyview/dashboard/app.bsky.actor.profile.ts`](../../happyview/dashboard/app.bsky.actor.profile.ts), [`happyview/dashboard/app.bsky.graph.follow.ts`](../../happyview/dashboard/app.bsky.graph.follow.ts), [`happyview/dashboard/app.userinput.space.ts`](../../happyview/dashboard/app.userinput.space.ts), [`happyview/dashboard/community.lexicon.calendar.event.ts`](../../happyview/dashboard/community.lexicon.calendar.event.ts), [`happyview/dashboard/community.lexicon.calendar.rsvp.ts`](../../happyview/dashboard/community.lexicon.calendar.rsvp.ts), [`happyview/src/lib/record-scripts/`](../../happyview/src/lib/record-scripts/)
 
 ## Directory queries
 
-Which query answers which page. All of them are Lua scripts on HappyView, and `getRecords` and `listRecords` also back `IndexedRepo`.
+Which query answers which page. Each is a query script in the HappyView project ([`happyview/src/lexicons/computer/localnetwork/directory/`](../../happyview/src/lexicons/computer/localnetwork/directory/)), and `getRecords` and `listRecords` also back `IndexedRepo`.
 
 ```mermaid
 flowchart LR
