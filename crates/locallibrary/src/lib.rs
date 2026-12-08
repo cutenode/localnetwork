@@ -265,6 +265,18 @@ pub mod testing {
         crate::format::THREAD_OS.with(|o| o.set(os));
     }
 
+    /// The store at `root` holds the website's answer about feature flags as if it had just
+    /// given it: the flags in `on` on for everyone, the rest off. Flag checks then ask nothing
+    /// for a while ([`crate::flags::RETRY_AFTER_FAILURE`]).
+    pub fn flags_answered(root: &std::path::Path, on: &[&str]) {
+        use crate::flags::{CACHE_FILE, Cache, Flag, Gates};
+        let gates = Gates { enabled: true, signed_out: true, everyone: true, percentage: 0, targeted: false };
+        let now = chrono::Utc::now();
+        let flags = on.iter().map(|key| Flag { key: key.to_string(), gates }).collect();
+        let cache = Cache { did: None, fetched_at: Some(now), last_attempt_at: Some(now), flags };
+        crate::fsutil::write_json_atomic(&root.join(CACHE_FILE), &cache).expect("the store folder takes the answer");
+    }
+
     /// Local Network's directory and website are both at `url` for requests from this thread
     /// (`None`: where `$LOCALLIBRARY_HAPPYVIEW_URL` and `$LOCALLIBRARY_WEBSITE_URL` say), as those
     /// variables would have them for the whole process: one stand-in server for each test.
