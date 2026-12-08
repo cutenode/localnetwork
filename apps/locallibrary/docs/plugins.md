@@ -390,8 +390,8 @@ locallibrary itself reads from them is their [roles](#roles).
 
 A plugin may write records in your [Atmosphere account](account.md), of the record types its
 capabilities name (`atmosphere:write:fm.plyr.track`, one type each, never a pattern; `plugin
-info` lists them). Only plugins built into locallibrary write Local Network's own
-(`computer.localnetwork.*`), and none writes the AT Protocol's (`com.atproto.*`). locallibrary
+info` lists them). Any plugin may write Local Network's own (`computer.localnetwork.*`), and
+none writes the AT Protocol's (`com.atproto.*`). locallibrary
 writes each one itself, with your session, which the plugin never sees, and only after you
 confirm it: the command line shows you the record, which account it goes to and whether it's new
 or replaces one, and asks (`--yes` answers yes, and the record is still shown). Records are
@@ -402,7 +402,8 @@ Before you're asked, the record is checked against its Lexicon, strictly: a fiel
 doesn't define is an error, as with the records locallibrary publishes. The Lexicon is
 locallibrary's own for the record types it knows, else the one the plugin ships in its manifest,
 which can't stand in for one of locallibrary's. A plugin replaces a record only by naming the
-version it read, and can't delete one or upload files.
+version it read, and can't delete one. It may upload a file for a record to link to (a set's
+recording), which shows nowhere until a record you confirm links to it.
 
 Your session needs permission for the record type, which signing in doesn't ask for: the plugin
 fails saying how to sign in again allowing it (`locallibrary account login --scope
@@ -774,6 +775,30 @@ have, or what's wrong, with exit status 4 (`--json`: `{id, version, capabilities
 features, problems, unknown_keys, outcome}`). A key the manifest has that locallibrary doesn't know
 (a newer locallibrary's, or a slip like `capability` for `capabilities`) is left out, so the plugin runs without it:
 `plugin check` warns of each, never failing for one.
+
+### Replacing a built-in plugin
+
+A plugin of your own can do what a built-in one does, under an id of its own, and runs beside it.
+Two things wait until plugins install from a reviewed registry: Local Network's token exchange
+and schedules (see [the decision](adr/0011-third-party-plugins-follow-the-same-rules.md)), so a
+replacement for google-account, mixcloud-account or soundcloud-account, or for
+rekordbox-backup's schedule, has to wait too. A set destination runs only when `--to` names it, so to publish recordings your own way
+in place of the atmosphere plugin's, name yours instead. Your plugin needs:
+
+- a set destination (`"kind": "set"` under `contributes.destinations`), say `recording`;
+- `atmosphere:write:computer.localnetwork.dj.recording`, and `exec:ffmpeg` if it encodes;
+- to write that record at the set's id (`rkey`), with `swap` the CID of `set.recording` when that
+  points at the same key, and answer it as `record`, as
+  [the atmosphere plugin](../../../plugins/atmosphere/src/lib.rs) does. The set's record then
+  points at it, and `sets delete` takes it down with the set.
+
+A `flag` is optional: name `atmosphereRecordingUploads` to wait on the same rollout. Its uploads
+and records wait on `atmospherePublishing` either way. Then publish with it:
+`locallibrary --dev-plugin my-recording.json:path/to/my-recording sets publish SET --to
+my-recording:recording`. Until plugins install, it runs only where it's given like that, or
+through `LOCALLIBRARY_DEV_PLUGINS`. Rebuild it for each new protocol
+minor (see [loclib-plugin](../../../crates/loclib-plugin)): the built-in plugins are rebuilt with
+locallibrary.
 
 ## The manifest
 
