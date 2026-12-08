@@ -10,6 +10,7 @@
       - any-glob-to-any-file:
           - "apps/web/src/routes/+page.*"
           - "apps/web/src/routes/page.*"
+          - "apps/web/src/routes/__screenshots__/page.stories.svelte/**"
           - "apps/web/src/routes/djs/**"
           - "apps/web/src/routes/match/**"
           - "apps/web/src/routes/charts/**"
