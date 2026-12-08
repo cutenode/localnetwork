@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use serde_json::json;
+use serde_json::{Map, json};
 use uuid::Uuid;
 
 use super::*;
@@ -386,7 +386,7 @@ fn snapshot_labels_and_library_names_apply_where_the_vault_has_the_same_ids() {
     // Only settings: these snapshots are bare files, which the other kinds would read.
     for store in [&here, &copy, &other] {
         turn(store, true, &[]).unwrap();
-        turn(store, false, &[Kind::Sets, Kind::History]).unwrap();
+        turn(store, false, &[Kind::Sets, Kind::History, Kind::Playlists, Kind::Prep]).unwrap();
     }
     let (library, snapshot) = (Uuid::new_v4(), crate::hash::Hash::of(b"before NYE"));
     let now = Utc::now();
@@ -474,6 +474,393 @@ fn another_account_starts_afresh() {
     assert_eq!(report.pushed.len(), 1, "its space hasn't the set yet");
     assert_eq!(Saved::load(&here).unwrap().did.as_deref(), Some(other));
     assert_eq!(pds.space_records(&uri(other), other, lexicon::DRAFT).len(), 1);
+}
+
+#[test]
+fn smart_playlists_follow_the_dj_keeping_their_order() {
+    let pds = MockPds::start();
+    let (_a, here) = computer(&pds);
+    let (_b, there) = computer(&pds);
+    turn(&here, true, &[]).unwrap();
+    turn(&there, true, &[]).unwrap();
+    let rule = |path: &str, filter: &str| crate::smart::SmartPlaylist {
+        path: path.into(),
+        filter: filter.into(),
+        sort: None,
+        limit: Some(50),
+        drives: Vec::new(),
+    };
+    let save = |store: &Store, rules: Vec<crate::smart::SmartPlaylist>| {
+        let mut smart = store.smart_playlists().unwrap();
+        smart.playlists = rules;
+        store.save_smart_playlists(&smart).unwrap();
+    };
+    save(&here, vec![rule("Smart/Peak time", "bpm:126-132"), rule("Smart/Warm-up", "bpm:118-124")]);
+    sync(&here, None).unwrap();
+    assert_eq!(pds.space_records(&uri(DID), DID, lexicon::SPACE_PLAYLIST).len(), 2);
+    sync(&there, None).unwrap();
+    assert_eq!(there.smart_playlists().unwrap(), here.smart_playlists().unwrap());
+
+    // Changed on one computer: changed in place on the other. Removed: removed.
+    save(&there, vec![rule("Smart/Peak time", "bpm:128-134")]);
+    sync(&there, None).unwrap();
+    let report = sync(&here, None).unwrap();
+    assert_eq!(report.pulled.len(), 2, "{report:?}");
+    assert_eq!(here.smart_playlists().unwrap().playlists, vec![rule("Smart/Peak time", "bpm:128-134")]);
+
+    // A newer version's field stays in the rule; a rule this version can't read stops nothing.
+    let key = pds.space_records(&uri(DID), DID, lexicon::SPACE_PLAYLIST).keys().next().unwrap().clone();
+    newer(&pds, lexicon::SPACE_PLAYLIST, "playlist", &key, |r| r["shuffle"] = true.into());
+    sync(&here, None).unwrap();
+    save(&here, vec![rule("Smart/Peak time", "bpm:130-136")]);
+    sync(&here, None).unwrap();
+    let kept = there_now(&pds, lexicon::SPACE_PLAYLIST, "playlist", &key);
+    assert_eq!((&kept["filter"], &kept["shuffle"]), (&json!("bpm:130-136"), &json!(true)));
+    newer(&pds, lexicon::SPACE_PLAYLIST, "playlist", &key, |r| r["limit"] = "fifty".into());
+    for _ in 0..2 {
+        assert_eq!(sync(&here, None).unwrap().unreadable.len(), 1);
+    }
+}
+
+/// rekordcrate's demo export: tracks rated and coloured, no playlists.
+const DEMO_PDB: &str = "tests/fixtures/rekordcrate/demo_tracks/PIONEER/rekordbox/export.pdb";
+/// rekordbox-pdb's twelve-track export with a playlist.
+const PLAYLIST_PDB: &str = "../../vendor/rekordbox-pdb/tests/data/bigger-export.pdb";
+
+fn fixture(pdb: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(pdb)
+}
+
+/// `track`'s identity key, as a set it's in would be published with it (no MusicBrainz IDs).
+fn key(track: &crate::model::Track) -> Option<String> {
+    crate::sets::SetEntry::from_track(track, crate::sets::EntryOrigin::Added, None).track_key()
+}
+
+/// Each of `lib`'s tracks' keys ([`key`]), by track id.
+fn keys(lib: &crate::model::Library) -> libraries::Keys {
+    lib.tracks.iter().filter_map(|t| Some((t.id, key(t)?))).collect()
+}
+
+/// A library in `store` whose latest snapshot holds the export `pdb`, as `message` saved it.
+fn library_with_snapshot(store: &Store, pdb: &str, message: &str) -> (Uuid, crate::hash::Hash) {
+    let bytes = std::fs::read(fixture(pdb)).unwrap();
+    let hash = store.import_bytes(&bytes).unwrap();
+    let library = match store.libraries().unwrap().first() {
+        Some(l) => l.id,
+        None => store.create_library("Home").unwrap().id,
+    };
+    let entry = crate::tree::FileEntry {
+        path: crate::paths::EXPORT_PDB.into(),
+        size: bytes.len() as u64,
+        mtime: 0,
+        class: crate::paths::FileClass::Database,
+        hash: Some(hash),
+    };
+    let snapshot = store
+        .save_snapshot(crate::store::Snapshot {
+            id: crate::hash::Hash::of(b""),
+            library_id: library,
+            parents: vec![],
+            created: Utc::now(),
+            message: Some(message.into()),
+            source: None,
+            fingerprint: crate::hash::Hash::of(message.as_bytes()),
+            summary: Default::default(),
+            lineage: vec![],
+            files: vec![entry],
+        })
+        .unwrap();
+    store.set_head(library, snapshot.id).unwrap();
+    (library, snapshot.id)
+}
+
+#[test]
+fn playlists_in_a_library_are_kept_by_track_identity_and_never_written_to_a_drive() {
+    let pds = MockPds::start();
+    let (_a, here) = computer(&pds);
+    let (_b, there) = computer(&pds);
+    turn(&here, true, &[]).unwrap();
+    turn(&there, true, &[]).unwrap();
+    let (library, _) = library_with_snapshot(&here, PLAYLIST_PDB, "pulled");
+    let key = format!("export.{library}");
+
+    let report = sync(&here, None).unwrap();
+    assert!(report.pushed.contains(&Moved { kind: Kind::Playlists, key: key.clone(), removed: false }), "{report:?}");
+    let record = pds.space_record(&uri(DID), DID, lexicon::SPACE_PLAYLIST, &key).unwrap();
+    let text = record["playlist"].as_str().unwrap();
+    assert!(!text.contains("/Contents"), "no paths: {text}");
+    let kept: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(kept["library"], "Home");
+    let lists = kept["playlists"].as_array().unwrap();
+    assert!(!lists.is_empty());
+    let lib = crate::pdb::read_library(&fixture(PLAYLIST_PDB)).unwrap();
+    assert_eq!(kept, playlists::library_content("Home", &lib, &keys(&lib)));
+    let first = lib.playlists.iter().find(|p| !p.is_folder && lib.playlist_path(p.id) == lists[0]["path"]).unwrap();
+    assert_eq!(lists[0]["tracks"].as_array().unwrap().len(), lib.tracks_by_id(&first.track_ids).len());
+    let keys: Vec<&Value> = lists.iter().flat_map(|l| l["tracks"].as_array().unwrap()).collect();
+    assert!(
+        keys.iter()
+            .all(|t| t.is_null() || t.as_str().is_some_and(|k| k.starts_with("name:") || k.starts_with("isrc:")))
+    );
+    assert!(keys.iter().any(|t| t.is_string()), "{keys:?}");
+
+    // Another computer without the library keeps the copy and writes nothing anywhere.
+    sync(&there, None).unwrap();
+    assert!(there.libraries().unwrap().is_empty());
+    assert!(sync(&there, None).unwrap().pushed.is_empty());
+
+    // A newer snapshot of the same export reads the same playlists: nothing to send.
+    library_with_snapshot(&here, PLAYLIST_PDB, "pulled again");
+    assert!(sync(&here, None).unwrap().pushed.is_empty());
+}
+
+/// A big library's prep fits what the data server takes: 100,000 tracks prepped as a DJ preps
+/// them (8 hot cues, 4 memory cues and 2 loops, rating, colour, comment, My Tags) spread over as
+/// many records as it takes, each track once, none bigger in a request than a record may be.
+#[test]
+fn the_prep_of_a_big_library_fits_in_the_requests_the_data_server_takes() {
+    use crate::atmosphere::personal_space::{BODY_BYTES, RECORD_BYTES};
+    let cue = |hot: Option<u8>, at: u32, looped: bool| {
+        json!({
+            "hot_cue": hot,
+            "start_ms": 123_456 + at,
+            "end_ms": looped.then_some(131_456 + at),
+            "comment": "Drop",
+            "color": [255, 0, 128],
+            "color_id": 1,
+            "loop_beats": looped.then_some([4, 1]),
+            "active_loop": false,
+        })
+    };
+    let cues: Vec<Value> = (0..8u8)
+        .map(|n| cue(Some(n), u32::from(n) * 16_000, false))
+        .chain((0..4).map(|n| cue(None, n * 30_000, false)))
+        .chain((0..2).map(|n| cue(None, n * 60_000, true)))
+        .collect();
+    let prepped = json!({
+        "cues": cues,
+        "rating": 5,
+        "colour": 3,
+        "comment": "Peak time, big room, mix out on the break",
+        "tags": ["Genre/Techno", "Venue/Booth", "Mood/Dark"],
+    });
+    let tracks: IndexMap<String, Value> =
+        (0..100_000).map(|i| (format!("isrc:GBAHT17{i:05}"), prepped.clone())).collect();
+    let records = prep::batched("export.x", "Home", tracks);
+    let sent = |r: &Value| serde_json::to_string(&Value::String(r.to_string())).unwrap().len();
+    let sizes: Vec<usize> = records.values().map(sent).collect();
+    let (biggest, all) = (sizes.iter().max().copied().unwrap(), sizes.iter().sum::<usize>());
+    eprintln!("{} records, the biggest {biggest} bytes in a request, {all} in all", records.len());
+    assert!(biggest <= RECORD_BYTES && RECORD_BYTES < BODY_BYTES, "{biggest}");
+    assert!(records.len() > prep::BATCHES, "64 aren't enough: {}", records.len());
+    let held: usize = records.values().map(|r| r["tracks"].as_object().unwrap().len()).sum();
+    assert_eq!(held, 100_000, "each track once");
+    // A small library stays in 64 at most.
+    let few: IndexMap<String, Value> = (0..1_000).map(|i| (format!("isrc:GBAHT17{i:05}"), prepped.clone())).collect();
+    assert!(prep::batched("export.x", "Home", few).len() <= prep::BATCHES);
+}
+
+/// A track whose file is tagged with its recording's MusicBrainz ID goes by it in the personal
+/// space, as in a set it's published in: one key for it everywhere.
+#[test]
+fn a_tagged_track_goes_by_its_musicbrainz_id_as_when_published() {
+    use lofty::config::WriteOptions;
+    use lofty::tag::{ItemKey, Tag, TagExt, TagType};
+    let pds = MockPds::start();
+    let (dir, here) = computer(&pds);
+    turn(&here, true, &[]).unwrap();
+    let lib = crate::pdb::read_library(&fixture(PLAYLIST_PDB)).unwrap();
+    let list = lib.playlists.iter().find(|p| !p.is_folder && !p.track_ids.is_empty()).unwrap();
+    let track = lib.tracks_by_id(&list.track_ids)[0].clone();
+    let (library, head) = library_with_snapshot(&here, PLAYLIST_PDB, "pulled");
+    // Its file in the vault, as a pull keeps it, tagged as MusicBrainz Picard tags one.
+    let id = Uuid::from_u128(7);
+    let wav = dir.path().join("tagged.wav");
+    std::fs::write(&wav, crate::probe::tests::wav(8_000, 16, 0.25)).unwrap();
+    let mut tag = Tag::new(TagType::Id3v2);
+    tag.insert_text(ItemKey::MusicBrainzRecordingId, id.to_string());
+    tag.save_to_path(&wav, WriteOptions::default()).unwrap();
+    let hash = here.import_file(&wav, None, &crate::Ctx::silent()).unwrap().0;
+    let mut snapshot = here.load_snapshot(&head).unwrap();
+    snapshot.files.push(crate::tree::FileEntry {
+        path: track.file_path.trim_start_matches('/').into(),
+        size: 0,
+        mtime: 0,
+        class: crate::paths::FileClass::Audio,
+        hash: Some(hash),
+    });
+    fsutil::write_json_atomic(&here.snapshot_path(&head), &snapshot).unwrap();
+
+    sync(&here, None).unwrap();
+    let record = pds.space_record(&uri(DID), DID, lexicon::SPACE_PLAYLIST, &format!("export.{library}")).unwrap();
+    let kept: Value = serde_json::from_str(record["playlist"].as_str().unwrap()).unwrap();
+    let path = lib.playlist_path(list.id);
+    let listed = kept["playlists"].as_array().unwrap().iter().find(|p| p["path"] == path.as_str()).unwrap();
+    assert_eq!(listed["tracks"][0], format!("mbid:{id}"), "{listed}");
+    let mut published = crate::sets::SetEntry::from_track(&track, crate::sets::EntryOrigin::Added, None);
+    published.musicbrainz.recording = Some(id);
+    assert_eq!(listed["tracks"][0], published.track_key().unwrap(), "as its published set keys it");
+}
+
+#[test]
+fn track_prep_is_batched_by_track_identity_and_follows_a_newer_snapshot() {
+    let pds = MockPds::start();
+    let (_a, here) = computer(&pds);
+    turn(&here, true, &[]).unwrap();
+    let (library, _) = library_with_snapshot(&here, DEMO_PDB, "pulled");
+    let lib = crate::pdb::read_library(&fixture(DEMO_PDB)).unwrap();
+    sync(&here, None).unwrap();
+    let records = pds.space_records(&uri(DID), DID, lexicon::PREP);
+    let prefix = format!("export.{library}.");
+    assert!(
+        records
+            .keys()
+            .all(|k| k.strip_prefix(&prefix).is_some_and(|n| n.parse::<usize>().is_ok_and(|n| n < prep::BATCHES)))
+    );
+    // Every track with a rating, colour or comment is kept once, by its key, and nothing has a path.
+    let mut kept = Map::new();
+    for record in records.values() {
+        let text = record["prep"].as_str().unwrap();
+        assert!(!text.contains("/Contents") && !text.contains("USBANLZ"), "{text}");
+        let batch: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(batch["library"], "Home");
+        kept.extend(batch["tracks"].as_object().unwrap().clone());
+    }
+    let prepped: Vec<_> = lib
+        .tracks
+        .iter()
+        .filter(|t| t.rating > 0 || t.color.is_some() || !t.comment.trim().is_empty())
+        .filter_map(key)
+        .collect();
+    assert!(!prepped.is_empty(), "the demo export has a comment, rating or colour on some tracks");
+    for key in &prepped {
+        assert!(kept.contains_key(key), "{key}");
+    }
+    // Each kept track says what its library does, under the names the record uses.
+    for t in &lib.tracks {
+        let Some(prep) = key(t).and_then(|k| kept.get(&k)) else { continue };
+        let rating = (t.rating > 0).then(|| json!(t.rating));
+        assert_eq!(prep.get("rating").cloned(), rating, "{}", t.title);
+        assert_eq!(prep.get("colour").cloned(), t.color.map(|c| json!(c.id())), "{}", t.title);
+        let comment = Some(t.comment.trim()).filter(|c| !c.is_empty()).map(|_| json!(t.comment));
+        assert_eq!(prep.get("comment").cloned(), comment, "{}", t.title);
+    }
+
+    // Unchanged snapshot: nothing read, nothing sent. A new one with the same export: the same prep.
+    assert!(sync(&here, None).unwrap().pushed.is_empty());
+    library_with_snapshot(&here, DEMO_PDB, "again");
+    assert!(sync(&here, None).unwrap().pushed.is_empty());
+    assert_eq!(Saved::load(&here).unwrap().heads[lexicon::PREP][&library], here.libraries().unwrap()[0].head.unwrap());
+}
+
+/// A drive with only OneLibrary, whose tracks have no analysis files yet, keeps its My Tags with
+/// its tracks' prep, and no cues.
+#[test]
+fn a_onelibrary_drives_my_tags_are_kept_with_track_prep() {
+    let pds = MockPds::start();
+    let (_a, here) = computer(&pds);
+    turn(&here, true, &[]).unwrap();
+    let drive = tempfile::tempdir().unwrap();
+    let lib = crate::tags::tests::tagged_drive(drive.path());
+    for key in [crate::paths::EXPORT_PDB, crate::paths::EXPORT_EXT_PDB] {
+        std::fs::remove_file(crate::paths::to_fs(drive.path(), key)).unwrap();
+    }
+    let mut device = crate::Device::open(drive.path()).unwrap();
+    crate::sync::pull(&here, &mut device, &Default::default(), &crate::Ctx::silent()).unwrap();
+
+    sync(&here, None).unwrap();
+
+    let mut kept = Map::new();
+    for record in pds.space_records(&uri(DID), DID, lexicon::PREP).values() {
+        let batch: Value = serde_json::from_str(record["prep"].as_str().unwrap()).unwrap();
+        kept.extend(batch["tracks"].as_object().unwrap().clone());
+    }
+    assert_eq!(kept[&key(&lib.tracks[1]).unwrap()]["tags"], json!(["Venue/Booth"]));
+    assert!(kept.values().all(|prep| prep.get("cues").is_none()), "{kept:?}");
+}
+
+/// A vault missing an analysis file its library's snapshot lists can't make that library's prep:
+/// the sync goes on with everything else, says which file, and sends none of that library's prep
+/// until it can.
+#[test]
+fn prep_waits_while_the_vault_is_missing_an_analysis_file() {
+    let pds = MockPds::start();
+    let (_a, here) = computer(&pds);
+    turn(&here, true, &[]).unwrap();
+    let drive = tempfile::tempdir().unwrap();
+    crate::tags::tests::tagged_drive(drive.path());
+    let mut device = crate::Device::open(drive.path()).unwrap();
+    crate::sync::pull(&here, &mut device, &Default::default(), &crate::Ctx::silent()).unwrap();
+    let head = here.libraries().unwrap()[0].head.unwrap();
+    let snapshot = here.load_snapshot(&head).unwrap();
+    let object = |ext: &str| {
+        let file = snapshot.files.iter().find(|f| f.path.contains("USBANLZ") && f.path.ends_with(ext)).unwrap();
+        here.object_path(&file.hash.unwrap())
+    };
+
+    for ext in [".EXT", ".DAT"] {
+        let missing = object(ext);
+        let bytes = std::fs::read(&missing).unwrap();
+        std::fs::remove_file(&missing).unwrap();
+        let report = sync(&here, None).unwrap();
+        let said = format!("prep of {}: {}", here.libraries().unwrap()[0].name, missing.display());
+        assert!(report.left_out.len() == 1 && report.left_out[0].starts_with(&said), "{:?}", report.left_out);
+        assert!(pds.space_records(&uri(DID), DID, lexicon::PREP).is_empty());
+        assert!(!pds.space_records(&uri(DID), DID, lexicon::SPACE_PLAYLIST).is_empty(), "the rest went");
+        std::fs::write(&missing, bytes).unwrap();
+    }
+    let report = sync(&here, None).unwrap();
+    assert!(report.left_out.is_empty(), "{:?}", report.left_out);
+    assert!(!pds.space_records(&uri(DID), DID, lexicon::PREP).is_empty(), "read again once it's there");
+}
+
+/// A pulled drive's My Tags ride with its tracks' prep, from exportExt.pdb and OneLibrary both,
+/// beside the rating, colour and hot cue the DJ gave a track. (The demo export has none of them,
+/// so this is the test that sees them.)
+#[test]
+fn my_tags_cues_rating_and_colour_from_a_pulled_drive_are_kept_with_track_prep() {
+    let pds = MockPds::start();
+    let (_a, here) = computer(&pds);
+    turn(&here, true, &[]).unwrap();
+    let drive = tempfile::tempdir().unwrap();
+    let lib = crate::tags::tests::tagged_drive(drive.path());
+    let mut device = crate::Device::open(drive.path()).unwrap();
+    let fields = crate::model::TrackFields { rating: Some(4), color: Some("aqua".into()), ..Default::default() };
+    let tracks = crate::query::TrackSelector { ids: vec![lib.tracks[0].id], ..Default::default() };
+    let cue = crate::cue_edit::SetCue {
+        hot_cue: Some(crate::cue_edit::HotCue(0)),
+        at: crate::cue_edit::CuePosition::Ms(1000),
+        snap: false,
+        loop_beats: None,
+        name: Some("Drop".into()),
+        color: None,
+    };
+    let edits = [
+        crate::edit::Edit::EditTracks { tracks, fields },
+        crate::edit::Edit::Cues {
+            tracks: vec![lib.tracks[0].file_path.clone()],
+            change: crate::cue_edit::CueChange::Set(cue),
+        },
+    ];
+    let plan = crate::edit::plan(&device, &edits, &Default::default(), &crate::Ctx::silent()).unwrap();
+    crate::edit::apply(&plan, &mut device, &crate::Ctx::silent()).unwrap();
+    crate::sync::pull(&here, &mut device, &Default::default(), &crate::Ctx::silent()).unwrap();
+
+    sync(&here, None).unwrap();
+
+    let mut kept = Map::new();
+    for record in pds.space_records(&uri(DID), DID, lexicon::PREP).values() {
+        let batch: Value = serde_json::from_str(record["prep"].as_str().unwrap()).unwrap();
+        kept.extend(batch["tracks"].as_object().unwrap().clone());
+    }
+    for t in &lib.tracks[..2] {
+        assert_eq!(kept[&key(t).unwrap()]["tags"], json!(["Venue/Booth"]), "{}", t.title);
+    }
+    let first = &kept[&key(&lib.tracks[0]).unwrap()];
+    assert_eq!((&first["rating"], &first["colour"]), (&json!(4), &json!(crate::model::TrackColor::Aqua.id())));
+    let cues = first["cues"].as_array().unwrap();
+    assert_eq!(cues.len(), 1, "{cues:?}");
+    assert!(cues[0].to_string().contains("Drop"), "{cues:?}");
 }
 
 /// An imported play log of two plays a minute apart, the first with an ISRC.

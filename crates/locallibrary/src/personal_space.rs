@@ -13,12 +13,17 @@
 //! computer, and the sync says so.
 //!
 //! Each kind turns what the vault keeps into records and back: [`sets`] (each set, notes and all),
-//! [`preferences`] (the private settings, an area per record) and [`history`] (each History, its
-//! plays by track identity).
+//! [`preferences`] (the private settings, an area per record), [`history`] (each History, its
+//! plays by track identity) and [`playlists`] (smart playlists' rules, and each library's
+//! playlists by track identity) and [`prep`] (each track's cues, loops, rating, colour and
+//! comment, by track identity).
 
 pub mod history;
+pub mod libraries;
 pub mod merge;
+pub mod playlists;
 pub mod preferences;
+pub mod prep;
 pub mod sets;
 
 use indexmap::IndexMap;
@@ -56,16 +61,22 @@ pub enum Kind {
     Settings,
     /// Each History players recorded, or a log imported from another tool, with its plays.
     History,
+    /// Smart playlists' rules, and each library's playlists by track identity.
+    Playlists,
+    /// Each track's cues, loops, rating, colour and comment, by track identity.
+    Prep,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 3] = [Kind::Sets, Kind::Settings, Kind::History];
+    pub const ALL: [Kind; 5] = [Kind::Sets, Kind::Settings, Kind::History, Kind::Playlists, Kind::Prep];
 
     pub fn name(self) -> &'static str {
         match self {
             Kind::Sets => "sets",
             Kind::Settings => "settings",
             Kind::History => "history",
+            Kind::Playlists => "playlists",
+            Kind::Prep => "prep",
         }
     }
 
@@ -81,6 +92,8 @@ impl Kind {
             Kind::Sets => lexicon::DRAFT,
             Kind::Settings => lexicon::PREFERENCES,
             Kind::History => lexicon::HISTORY,
+            Kind::Playlists => lexicon::SPACE_PLAYLIST,
+            Kind::Prep => lexicon::PREP,
         }
     }
 
@@ -90,6 +103,8 @@ impl Kind {
             Kind::Sets => "set",
             Kind::Settings => "values",
             Kind::History => "history",
+            Kind::Playlists => "playlist",
+            Kind::Prep => "prep",
         }
     }
 
@@ -99,6 +114,8 @@ impl Kind {
             Kind::Sets => sets::here(store),
             Kind::Settings => preferences::here(store, saved),
             Kind::History => history::here(store, saved),
+            Kind::Playlists => playlists::here(store, saved),
+            Kind::Prep => prep::here(store, saved),
         }
     }
 
@@ -108,6 +125,9 @@ impl Kind {
             Kind::Sets => sets::keep(store, changes),
             Kind::Settings => preferences::keep(store, saved, changes),
             Kind::History => history::keep(store, changes),
+            Kind::Playlists => playlists::keep(store, changes),
+            // A copy: nothing on this computer changes.
+            Kind::Prep => Ok(()),
         }
     }
 
@@ -124,6 +144,8 @@ impl Kind {
             Kind::Sets => sets::known(content),
             Kind::Settings => preferences::known(key, content),
             Kind::History => history::known(content),
+            Kind::Playlists => playlists::known(key, content),
+            Kind::Prep => Ok(content.clone()),
         }
     }
 
@@ -163,6 +185,22 @@ pub struct Saved {
     /// plugin once it says what they are.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub waiting_plugins: plugin::ByPlugin,
+    /// By record type, each library's latest snapshot when it was last read for the space: while
+    /// it's the same, the space's copy stands (see [`playlists`] and [`prep`]).
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub heads: IndexMap<String, IndexMap<uuid::Uuid, crate::hash::Hash>>,
+    /// What one sync works out on its way, never kept.
+    #[serde(skip)]
+    pub(crate) run: Run,
+}
+
+/// What a sync works out once for every kind, and what it couldn't read here.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Run {
+    /// Each library's tracks' identity keys, by the library's id ([`libraries`]).
+    keys: rustc_hash::FxHashMap<uuid::Uuid, std::sync::Arc<libraries::Keys>>,
+    /// What this computer couldn't read for the space, the space's copy standing for it.
+    left_out: Vec<String>,
 }
 
 impl Saved {
@@ -250,6 +288,9 @@ pub struct SyncReport {
     pub conflicts: Vec<Conflict>,
     /// Records in the space this version can't read, left as they are: `kind/key: why`.
     pub unreadable: Vec<String>,
+    /// What this computer couldn't read for the space (a library's snapshot missing an object
+    /// from the vault, say), so the space's copy stands until a sync can: `what of library: why`.
+    pub left_out: Vec<String>,
 }
 
 /// Syncs every kind the DJ keeps in the personal space (see the module's docs), keeping `prefer`'s
@@ -279,6 +320,7 @@ pub fn sync(store: &Store, prefer: Option<Side>) -> Result<SyncReport> {
     for kind in kinds {
         sync_kind(store, &account.did, kind, prefer, &mut saved, &mut report)?;
     }
+    report.left_out = std::mem::take(&mut saved.run.left_out);
     saved.synced_at = Some(Utc::now());
     saved.save(store)?;
     Ok(report)

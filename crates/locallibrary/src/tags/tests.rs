@@ -43,15 +43,134 @@ fn six_tracks() -> Library {
 fn onelibrary_of(library: &Library) -> OneLibrary {
     static BYTES: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
     let bytes = BYTES.get_or_init(|| {
-        let mut one = OneLibrary::create().unwrap();
-        let defaults = one.content_defaults().unwrap();
-        for t in &library.tracks {
-            let rec = loclib_rekordbox_db::onelibrary::ContentRecord::from_track(t, false, &defaults);
-            assert_eq!(one.add_track(&rec, &t.file_path, "", None).unwrap(), t.id);
-        }
+        let (one, ids) = onelibrary_listing(library);
+        assert!(ids.iter().eq(library.tracks.iter().map(|t| &t.id)));
         one.to_encrypted().unwrap()
     });
     OneLibrary::from_encrypted(bytes, None).unwrap()
+}
+
+/// A new OneLibrary database listing `library`'s tracks, and their ids in it, in order.
+fn onelibrary_listing(library: &Library) -> (OneLibrary, Vec<u32>) {
+    let mut one = OneLibrary::create().unwrap();
+    let defaults = one.content_defaults().unwrap();
+    let ids = (library.tracks.iter())
+        .map(|t| {
+            let rec = loclib_rekordbox_db::onelibrary::ContentRecord::from_track(t, false, &defaults);
+            one.add_track(&rec, &t.file_path, "", None).unwrap()
+        })
+        .collect();
+    (one, ids)
+}
+
+/// A drive at `root` holding rekordcrate's demo export (its analysis files too) and a OneLibrary
+/// of the same tracks, with the My Tag Venue/Booth on its first track in exportExt.pdb and on its
+/// second in OneLibrary, so each database tags a track the other doesn't. Its library, with
+/// export.pdb's ids.
+pub(crate) fn tagged_drive(root: &Path) -> Library {
+    let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rekordcrate/demo_tracks");
+    let file = |key: &str| std::fs::read(paths::to_fs(&demo, key)).unwrap();
+    for e in walkdir::WalkDir::new(&demo).into_iter().map(Result::unwrap).filter(|e| e.file_type().is_file()) {
+        let to = root.join(e.path().strip_prefix(&demo).unwrap());
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::copy(e.path(), to).unwrap();
+    }
+    let library = pdb::read_library(&paths::to_fs(&demo, paths::EXPORT_PDB)).unwrap();
+    let (mut one, plus_ids) = onelibrary_listing(&library);
+    let key = |i: usize| paths::file_key(&library.tracks[i].file_path);
+    let booth = |track| {
+        [
+            Op::AddCategory { id: 900, name: "Venue".into() },
+            Op::AddTag { category: 900, id: 901, name: "Booth".into() },
+            Op::Link { tag: 901, tracks: vec![track] },
+        ]
+    };
+    let ext = edit_ext(file(paths::EXPORT_EXT_PDB), &booth((library.tracks[0].id, key(0)))).unwrap();
+    edit_plus(&mut one, &booth((plus_ids[1], key(1)))).unwrap();
+    let plus = paths::to_fs(root, paths::LIBRARY_PLUS_DB);
+    std::fs::create_dir_all(plus.parent().unwrap()).unwrap();
+    std::fs::write(plus, one.to_encrypted().unwrap()).unwrap();
+    std::fs::write(paths::to_fs(root, paths::EXPORT_EXT_PDB), ext).unwrap();
+    library
+}
+
+/// A snapshot of a drive reads the My Tags the drive does, from both its databases, by the same
+/// track ids.
+#[test]
+fn a_snapshots_my_tags_are_the_drives() {
+    let (vault, drive) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let store = Store::open_or_init(vault.path()).unwrap();
+    let library = tagged_drive(drive.path());
+    let mut device = Device::open(drive.path()).unwrap();
+    let on_drive = by_track(&device).unwrap();
+    let pulled = crate::sync::pull(&store, &mut device, &Default::default(), &Ctx::silent()).unwrap();
+    let snapshot = store.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
+
+    let in_snapshot = by_track_in_snapshot(&store, &snapshot).unwrap();
+
+    assert_eq!(in_snapshot, on_drive);
+    let booth = ["Venue/Booth".to_string()];
+    assert_eq!([in_snapshot.of(&library.tracks[0]), in_snapshot.of(&library.tracks[1])], [booth.as_slice(); 2]);
+}
+
+/// A snapshot without export.pdb has its OneLibrary's tags. An unreadable OneLibrary is left out
+/// beside export.pdb, as a drive's is, and without it can't be read at all.
+#[test]
+fn a_snapshots_onelibrary_counts_alone_and_an_unreadable_one_only_beside_export_pdb() {
+    let (vault, drive) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let store = Store::open_or_init(vault.path()).unwrap();
+    let library = tagged_drive(drive.path());
+    let read = |key: &str| std::fs::read(paths::to_fs(drive.path(), key)).unwrap();
+    let home = store.create_library("Home").unwrap().id;
+    let booth = vec!["Venue/Booth".to_string()];
+
+    let alone = snapshot_of(&store, home, &[(paths::LIBRARY_PLUS_DB, read(paths::LIBRARY_PLUS_DB))]);
+    let tags = by_track_in_snapshot(&store, &alone).unwrap();
+    assert_eq!(tags.by_id.values().collect::<Vec<_>>(), [&booth], "{tags:?}");
+
+    let unreadable = b"not a database".to_vec();
+    let beside = snapshot_of(
+        &store,
+        home,
+        &[
+            (paths::EXPORT_PDB, read(paths::EXPORT_PDB)),
+            (paths::EXPORT_EXT_PDB, read(paths::EXPORT_EXT_PDB)),
+            (paths::LIBRARY_PLUS_DB, unreadable.clone()),
+        ],
+    );
+    let tags = by_track_in_snapshot(&store, &beside).unwrap();
+    assert_eq!([tags.of(&library.tracks[0]), tags.of(&library.tracks[1])], [booth.as_slice(), &[]]);
+
+    let alone = snapshot_of(&store, home, &[(paths::LIBRARY_PLUS_DB, unreadable)]);
+    assert!(by_track_in_snapshot(&store, &alone).is_err());
+}
+
+/// A snapshot in `store` of `library`, holding just `files` (each key and its bytes).
+fn snapshot_of(store: &Store, library: uuid::Uuid, files: &[(&str, Vec<u8>)]) -> Snapshot {
+    let files = files
+        .iter()
+        .map(|(key, bytes)| crate::tree::FileEntry {
+            path: (*key).into(),
+            size: bytes.len() as u64,
+            mtime: 0,
+            class: paths::classify(key).unwrap(),
+            hash: Some(store.import_bytes(bytes).unwrap()),
+        })
+        .collect();
+    store
+        .save_snapshot(Snapshot {
+            id: crate::hash::Hash::of(b""),
+            library_id: library,
+            parents: vec![],
+            created: chrono::Utc::now(),
+            message: None,
+            source: None,
+            fingerprint: crate::hash::Hash::of(b""),
+            summary: Default::default(),
+            lineage: vec![],
+            files,
+        })
+        .unwrap()
 }
 
 /// What a database must refuse `op` for, as the model has it: an id it has no row for, or, to
