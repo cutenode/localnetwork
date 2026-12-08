@@ -1,20 +1,25 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { type AddressInfo, createServer } from 'node:net';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { isCidForBytes, parseCid } from '@atproto/lex-data';
+import type { LexiconDoc } from '@atproto/lexicon';
+import { parse } from 'smol-toml';
 import { z } from 'zod';
-import { HAPPYVIEW_PERMISSIONS } from '../../src/lib/server/happyview/client.ts';
+import { HAPPYVIEW_PERMISSIONS, HappyViewClient } from '../../src/lib/server/happyview/client.ts';
+import { dashboardScripts } from './happyview-dashboard-scripts.ts';
+import { uploadDashboardScripts } from './happyview-deploy.ts';
+import { offlineProject } from './happyview-network-lexicons.ts';
+import { PROJECT } from './happyview-project.ts';
 import { startJetstream } from './jetstream.ts';
-import { startPlcProxy } from './plc-proxy.ts';
 
 /** Also pulled by the jobs that start it in .github/workflows/web-ci.yml and web-scheduled.yml. */
-const IMAGE = 'ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.24';
+const IMAGE = 'ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25';
 
 /**
  * HappyView's database, as in production, whose dialect the scripts' SQL is written in. v3 needs Postgres 17 or later.
@@ -23,28 +28,16 @@ const IMAGE = 'ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.24';
 const POSTGRES_IMAGE = 'postgres:17.11-alpine';
 
 /**
- * The plugins the scripts in lua/ need, pinned like IMAGE to what production runs: the Lua interpreter at 1.0.0-beta.3
- * and the `happyview.sql`, `happyview.db` and `happyview.http` libraries at 1.0.0-beta.1, as
- * did:plc:mo7vq4jbioxwafy5zkcc3eux publishes them to HappyView's plugin registry, by the CIDs of their manifest and module.
+ * The plugins the project's scripts need, as happyview.lock pins them for the deploy: each one's id, and the CIDs of its
+ * manifest and module in HappyView's plugin registry. Production runs these too.
  */
-const PLUGINS = {
-	'happyview-lua': {
-		manifest: 'bafkreien5jur7ig3pvtnf4ukbyalibacqnis5bxlsp4b7ccgwoyznpgs64',
-		module: 'bafkreiaaacx4cdffkeevbbttpcvt3cg6kpootpcv7jzi2h6pfqmr2vg5xe'
-	},
-	'happyview-sql': {
-		manifest: 'bafkreidre44qvi426myigls2c2hqwzkgf4ufbsr4hfvv4i36rdaopdsa2a',
-		module: 'bafkreiemad6mqhaqocnvxnm53d2ptr57jomypbl7n2tctonwazhjmf2imi'
-	},
-	'happyview-db': {
-		manifest: 'bafkreieorxqu54xzx5uwvxwx4cgyoaepltoosb5fjcpcku7ckpoe7ggoh4',
-		module: 'bafkreiclfgauo627kgikb5uar7uye3ro2vuzhww7zbtpgc2m2kx62brpzy'
-	},
-	'happyview-http': {
-		manifest: 'bafkreicgpxxchvhkr2naposqdnrn5dx7cn6vejyefe6telvrvjjxefovsq',
-		module: 'bafkreigzybap3lobx7fec7v5oksjptd6qux57ufphljueiaxpiwhhq34nq'
-	}
-};
+const lockedPlugins = z
+	.object({
+		plugin: z.array(z.object({ id: z.string(), manifest_blob_cid: z.string(), package_cid: z.string() }))
+	})
+	.transform(({ plugin }) =>
+		plugin.map(({ id, manifest_blob_cid, package_cid }) => ({ id, manifest: manifest_blob_cid, module: package_cid }))
+	);
 
 const REGISTRY_ARTIFACT = 'https://api.happyproto.at/xrpc/at.happyproto.registry.getArtifact';
 
@@ -53,19 +46,37 @@ const PLUGIN_CACHE = fileURLToPath(new URL('../../node_modules/.cache/happyview-
 
 const pluginManifest = z.object({ wasm_file: z.string() });
 
+const apiKeyOutput = z.object({ key: z.string() });
+
 const ADMIN_DID = 'did:web:localhost';
+
+/** Where the container sees the project, which it builds and serves at boot (HAPPYVIEW_PROJECT). */
+const PROJECT_MOUNT = '/project';
+
+/** The project's happyview.toml as `offlineProject` leaves it, mounted over the project's own. */
+const PROJECT_CONFIG = fileURLToPath(
+	new URL('../../node_modules/.cache/happyview-project/happyview.toml', import.meta.url)
+);
 
 const execFileAsync = promisify(execFile);
 
 export type HappyView = { url: string; apiKey: string; stop(): Promise<void> };
 
 /**
- * Runs a real HappyView in Docker for development and tests: host networking so it reaches the local PLC (through a
- * proxy that asks plc.directory for any other DID, so it can track network lexicons) and PDS, Postgres in a container
- * of its own, a Jetstream stand-in fed by the PDS firehose, and the PLUGINS the scripts need.
- * Resolves once it answers, with an admin API key. `stop()` removes both containers and their data.
+ * Runs a real HappyView in Docker for development and tests: host networking so it reaches the local PLC and PDS,
+ * Postgres in a container of its own, a Jetstream stand-in fed by the PDS firehose, and the plugins happyview.lock pins.
+ * It serves the HappyView project (happyview/, as `pnpm happyview:project` last wrote it) and the dashboard's record
+ * scripts, uploaded the way the deploy uploads them, with the script variables production sets by hand: ROOT_DID, and
+ * USERINPUT_SPACE when there's one. The other authorities' lexicons the project tracks from the network are uploaded
+ * from lexicons/network/ instead (`offlineProject`), so starting it needs no internet. Resolves once it answers, with an
+ * API key holding the app's permissions. `stop()` removes both containers and their data.
  */
-export async function startHappyView(options: { plcUrl: string; pdsUrl: string }): Promise<HappyView> {
+export async function startHappyView(options: {
+	plcUrl: string;
+	pdsUrl: string;
+	rootDid: string;
+	userinputSpace?: string;
+}): Promise<HappyView> {
 	await checkDocker();
 
 	for (const image of [IMAGE, POSTGRES_IMAGE]) {
@@ -82,10 +93,11 @@ export async function startHappyView(options: { plcUrl: string; pdsUrl: string }
 
 	await cachePlugins();
 
+	const project = offlineProject(await readFile(join(PROJECT, 'happyview.toml'), 'utf8'));
+
 	const name = `localnetwork-happyview-${randomBytes(4).toString('hex')}`;
 	const database = `${name}-postgres`;
 	const jetstream = await startJetstream(options);
-	const plc = await startPlcProxy(options.plcUrl);
 	const port = await freePort();
 	const databasePort = await freePort();
 	const url = `http://127.0.0.1:${port}`;
@@ -95,11 +107,11 @@ export async function startHappyView(options: { plcUrl: string; pdsUrl: string }
 	// The containers outlive this process, so an exit that skips stop() (a failed test setup) removes them too.
 	process.once('exit', remove);
 
+	// The containers go first: a caller that exits before the rest closes (dev-network gives it 5s) leaves none behind.
 	const stop = async () => {
+		remove();
 		process.off('exit', remove);
 		await jetstream.close();
-		await plc.close();
-		remove();
 	};
 
 	const env = {
@@ -107,8 +119,7 @@ export async function startHappyView(options: { plcUrl: string; pdsUrl: string }
 		PUBLIC_URL: url,
 		HOST: '127.0.0.1',
 		PORT: String(port),
-		// The local PLC for the network's accounts, plc.directory for the network lexicons' authorities.
-		PLC_URL: plc.url,
+		PLC_URL: options.plcUrl,
 		// Only network-wide backfills ask the relay; targeted ones (with a DID) read the PDS.
 		RELAY_URL: options.pdsUrl,
 		JETSTREAM_URL: jetstream.url,
@@ -116,6 +127,7 @@ export async function startHappyView(options: { plcUrl: string; pdsUrl: string }
 		JETSTREAM_PROTOCOL: 'v1',
 		// Loaded before HappyView answers, so /health also means scripts can run.
 		PLUGIN_DIR: '/plugins',
+		HAPPYVIEW_PROJECT: PROJECT_MOUNT,
 		// Nothing installs from the registry here, so HappyView never needs to read it.
 		PLUGIN_REGISTRY_URL: 'off',
 		SESSION_SECRET: sessionSecret,
@@ -148,6 +160,12 @@ export async function startHappyView(options: { plcUrl: string; pdsUrl: string }
 
 		await waitForPostgres(database, databasePort);
 
+		// Renamed into place, so a HappyView starting beside this one never mounts a half-written file.
+		const staged = `${PROJECT_CONFIG}.${name}`;
+		await mkdir(dirname(PROJECT_CONFIG), { recursive: true });
+		await writeFile(staged, project.config);
+		await rename(staged, PROJECT_CONFIG);
+
 		await docker(
 			'run',
 			'--detach',
@@ -157,13 +175,33 @@ export async function startHappyView(options: { plcUrl: string; pdsUrl: string }
 			'host',
 			'--volume',
 			`${PLUGIN_CACHE}:/plugins:ro`,
+			'--volume',
+			`${PROJECT}:${PROJECT_MOUNT}:ro`,
+			'--volume',
+			`${PROJECT_CONFIG}:${PROJECT_MOUNT}/happyview.toml:ro`,
 			...Object.entries(env).flatMap(([key, value]) => ['--env', `${key}=${value}`]),
 			IMAGE
 		);
 
 		await waitForHealth(url, name);
 
-		return { url, apiKey: await createAdminKey(url, sessionSecret), stop };
+		const admin = await adminSession(url, sessionSecret);
+
+		// Before the scripts, so the dashboard's record scripts find their collections' lexicons, as in production.
+		for (const lexicon of project.lexicons) await admin.putLexicon(lexicon);
+
+		const variables = { ROOT_DID: options.rootDid, USERINPUT_SPACE: options.userinputSpace };
+
+		for (const [key, value] of Object.entries(variables)) if (value) await admin.setVariable(key, value);
+
+		const deploy = new HappyViewClient({
+			url,
+			apiKey: await admin.createKey('deploy', ['scripts:read', 'scripts:manage'])
+		});
+
+		await uploadDashboardScripts(deploy, await dashboardScripts());
+
+		return { url, apiKey: await admin.createKey('localnetwork', [...HAPPYVIEW_PERMISSIONS]), stop };
 	} catch (error) {
 		await stop().catch(() => undefined);
 		throw error;
@@ -175,7 +213,9 @@ export async function startHappyView(options: { plcUrl: string; pdsUrl: string }
  * directory of its own. A plugin loaded from there gets the capabilities its manifest declares.
  */
 async function cachePlugins(): Promise<void> {
-	for (const [id, cids] of Object.entries(PLUGINS)) {
+	const plugins = lockedPlugins.parse(parse(await readFile(join(PROJECT, 'happyview.lock'), 'utf8')));
+
+	for (const { id, ...cids } of plugins) {
 		const dir = join(PLUGIN_CACHE, id);
 		await mkdir(dir, { recursive: true });
 
@@ -210,15 +250,13 @@ async function cached(path: string, cid: string): Promise<Buffer> {
 	return bytes;
 }
 
-const apiKeyOutput = z.object({ key: z.string() });
-
 /**
- * With no SUPERADMIN_DID, whoever first uses HappyView's admin API with a session becomes its
- * super user. So this signs a session cookie the way its cookie library does, which
- * runs that bootstrap, and creates an API key with only the permissions the app documents, so
- * dev and tests catch it needing more.
+ * With no SUPERADMIN_DID, whoever first uses HappyView's admin API with a session becomes its super user. So this signs
+ * a session cookie the way its cookie library does, which runs that bootstrap, and does with it what production's
+ * operators do by hand in the dashboard: set script variables and create API keys. The app gets a key with only the
+ * permissions it documents, so dev and tests catch it needing more.
  */
-async function createAdminKey(url: string, sessionSecret: string): Promise<string> {
+async function adminSession(url: string, sessionSecret: string) {
 	// The cookie crate's `Key::derive_from`: HKDF-Expand with the secret as the PRK, signing key first.
 	const signingKey = createHmac('sha256', sessionSecret)
 		.update('COOKIE;SIGNED:HMAC-SHA256;PRIVATE:AEAD-AES-256-GCM\x01')
@@ -228,7 +266,7 @@ async function createAdminKey(url: string, sessionSecret: string): Promise<strin
 	const signature = createHmac('sha256', signingKey).update(ADMIN_DID).digest('base64');
 	const headers = { cookie: `happyview_session=${signature}${ADMIN_DID}`, 'content-type': 'application/json' };
 
-	const send = async (path: string, body?: { name: string; permissions: string[] }) => {
+	const send = async (path: string, body?: AdminBody) => {
 		const response = await fetch(`${url}${path}`, {
 			method: body ? 'POST' : 'GET',
 			headers,
@@ -237,16 +275,36 @@ async function createAdminKey(url: string, sessionSecret: string): Promise<strin
 
 		if (!response.ok) throw new Error(`HappyView ${path} answered ${response.status}: ${await response.text()}`);
 
-		return response.json();
+		return response;
 	};
 
 	// Any authenticated admin request makes the first caller the super user.
 	await send('/admin/permissions');
 
-	return apiKeyOutput.parse(
-		await send('/admin/api-keys', { name: 'localnetwork', permissions: [...HAPPYVIEW_PERMISSIONS] })
-	).key;
+	return {
+		/** Saves `lexicon` as a dashboard lexicon, with no backfill, as HappyView tracks a network lexicon at boot. */
+		async putLexicon(lexicon: LexiconDoc): Promise<void> {
+			await send('/admin/lexicons', { lexicon_json: lexicon, backfill: false });
+		},
+
+		async setVariable(key: string, value: string): Promise<void> {
+			await send('/admin/script-variables', { key, value });
+		},
+
+		/** A new API key with `permissions`. */
+		async createKey(name: string, permissions: string[]): Promise<string> {
+			const response = await send('/admin/api-keys', { name, permissions });
+
+			return apiKeyOutput.parse(await response.json()).key;
+		}
+	};
 }
+
+/** What the setup sends: a lexicon, a script variable, or an API key to create. */
+type AdminBody =
+	| { lexicon_json: LexiconDoc; backfill: boolean }
+	| { key: string; value: string }
+	| { name: string; permissions: string[] };
 
 /**
  * Waits for Postgres to take connections over TCP. The image's first start runs its setup on a
