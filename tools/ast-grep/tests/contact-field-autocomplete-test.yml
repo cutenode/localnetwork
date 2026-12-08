@@ -1,0 +1,17 @@
+id: contact-field-autocomplete
+valid:
+  - |
+    <TextField id="email" name="email" type="email" autocomplete="email" label="Booking email" />
+  - |
+    <input id="bookingPhone" class="input" type="tel" autocomplete="tel" name="bookingPhone" bind:value={fields.bookingPhone} />
+  - |
+    <Input id="email" type="email" autocomplete="off" bind:value={downloader.email.value} />
+  - |
+    <input name="quoteUrl" type="url" bind:value={quote.url} />
+invalid:
+  - |
+    <TextField id="email" name="email" type="email" label="Booking email" maxlength={320} />
+  - |
+    <input id="bookingEmail" class="input" type="email" name="bookingEmail" bind:value={fields.bookingEmail}>
+  - |
+    <Input id="phone" type='tel' class="h-8" />
