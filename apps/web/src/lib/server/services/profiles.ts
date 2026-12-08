@@ -81,10 +81,11 @@ export type ProfileInput = {
 };
 
 /**
- * People's profiles (`computer.localnetwork.profile`), read from what HappyView indexed (lua/computer/localnetwork/
- * profile.lua keeps every account's) and written to the account's own repo with its session. A HappyView that's down
- * throws its HappyViewError, which pages show as the directory not answering, since reading it as no profile would
- * show a 404. A record that doesn't match the lexicon is logged and read as none.
+ * People's profiles (`computer.localnetwork.profile`), read from what HappyView indexed
+ * (happyview/src/lexicons/computer/localnetwork/profile.index.ts keeps every account's) and written to the account's
+ * own repo with its session. A HappyView that's down throws its HappyViewError, which pages show as the directory not
+ * answering, since reading it as no profile would show a 404. A record that doesn't match the lexicon is logged and
+ * read as none.
  */
 export class ProfileService {
 	constructor(

@@ -10,6 +10,8 @@ export default defineConfig({
 	testMatch: '**/*.e2e.ts',
 	fullyParallel: false,
 	workers: 1,
+	// A stray test.only would quietly skip every other e2e test in CI.
+	forbidOnly: !!process.env.CI,
 	// One retry on CI, for the failed attempt's trace. A test that passes on it still fails the run: it's flaky.
 	retries: process.env.CI ? 1 : 0,
 	failOnFlakyTests: true,
