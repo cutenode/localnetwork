@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hotkeys, hotkeyTarget, loadHotkeyPreference, setHotkeysEnabled } from './hotkeys.svelte.ts';
 
@@ -115,17 +116,25 @@ describe('hotkeyTarget', () => {
 	});
 
 	it('never acts on a held or modified key', () => {
-		// Every mix of the flags with at least one set (15 of them), on each key. Checked one by one rather than
-		// sampled with fast-check, which the client project doesn't pre-bundle, so importing it here reloads the run.
-		const flags = ['repeat', 'ctrlKey', 'metaKey', 'altKey'] as const;
+		// Any mapped key, in either case, with at least one of the flags set.
+		const mappedKey = fc.constantFrom(...Object.keys(map).flatMap((key) => [key, key.toUpperCase()]));
 
-		const mixes = Array.from({ length: 15 }, (_, i) =>
-			Object.fromEntries(flags.map((flag, bit) => [flag, Boolean((i + 1) & (1 << bit))]))
+		const flags = fc.record({
+			repeat: fc.boolean(),
+			ctrlKey: fc.boolean(),
+			metaKey: fc.boolean(),
+			altKey: fc.boolean()
+		});
+
+		const held = fc
+			.tuple(fc.constantFrom('repeat', 'ctrlKey', 'metaKey', 'altKey'), flags)
+			.map(([flag, init]) => ({ ...init, [flag]: true }));
+
+		fc.assert(
+			fc.property(mappedKey, held, (key, init) => {
+				expect(hotkeyTarget(keydown(key, init), map)).toBeNull();
+			})
 		);
-
-		for (const key of ['s', 'p', 'S'])
-			for (const init of mixes)
-				expect(hotkeyTarget(keydown(key, init), map), `${key} ${JSON.stringify(init)}`).toBeNull();
 	});
 });
 

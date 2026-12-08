@@ -80,7 +80,9 @@ fi
 [ "$part" != cli ] || exit 0
 # A frame of the player, in the release profile, as dist's test binary would take a second fat LTO
 # link. Unstripped, for frame-instructions.sh to find the frame by its name: the symbols aren't loaded
-# when it runs, so it runs the same instructions.
+# when it runs, so it runs the same instructions. Each view is counted FRAME_RUNS times (2 unless
+# set), and a frame that counts differently from one run to the next fails here; the debug count in
+# measure-archive.sh draws the same frames, so once is enough there.
 unit=$(CARGO_PROFILE_RELEASE_STRIP=false cargo test --release -p "$cli" --test unit --locked --no-run --message-format=json-render-diagnostics |
   jq -r 'select(.executable != null and .target.name == "unit") | .executable')
-"$(dirname "$0")/frame-instructions.sh" "$unit" 600 tui-instructions "$measured"
+"$(dirname "$0")/frame-instructions.sh" "$unit" 600 tui-instructions "$measured" "${FRAME_RUNS:-2}"

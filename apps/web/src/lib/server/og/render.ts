@@ -40,7 +40,13 @@ const resolve = createRequire(import.meta.url).resolve;
 
 let fonts: Promise<Font[]> | undefined;
 
-let resvg: Promise<void> | undefined;
+declare global {
+	/**
+	 * resvg's wasm, set up. It can be set up once a process, and the dev server evaluates this module again after an
+	 * edit, so the setup is kept where the next copy finds it.
+	 */
+	var resvgReady: Promise<void> | undefined;
+}
 
 /**
  * The fonts and resvg's wasm, read from the installed packages on the first render. Drawing a card asks nothing of the
@@ -56,7 +62,7 @@ const prepare = () =>
 				data: await readFile(resolve(file))
 			}))
 		)),
-		(resvg ??= readFile(resolve('@resvg/resvg-wasm/index_bg.wasm')).then(initWasm))
+		(globalThis.resvgReady ??= readFile(resolve('@resvg/resvg-wasm/index_bg.wasm')).then(initWasm))
 	]);
 
 /**
