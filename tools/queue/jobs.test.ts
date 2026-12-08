@@ -426,10 +426,11 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 			[...WEB_CODE, 'mix_report', POLICY]
 		],
 		[
-			"the TUI stories' pinned browser",
-			modified('apps/web/.storybook/tui-browser.ts'),
+			"the stories' pinned browser",
+			modified('apps/web/.storybook/screens-browser.ts'),
 			[...WEB_CODE, 'mix_report', POLICY]
 		],
+		["the stories' encoded captures", modified('apps/web/.storybook/captures.ts'), [...WEB_CODE, 'mix_report', POLICY]],
 		['the rest of Storybook', modified('apps/web/.storybook/preview.ts'), ['web_verify', 'web_integration', POLICY]],
 		[
 			'the Node version',

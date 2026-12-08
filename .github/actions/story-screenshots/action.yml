@@ -1,0 +1,63 @@
+name: Story screenshots
+description: >-
+  After a story run fails, uploads each story whose screenshot didn't match its saved one (the
+  saved one, the one drawn and their difference) and each with none saved yet, and lists them in
+  the job's summary with a link to the artifact. Does nothing when no screenshot failed.
+
+inputs:
+  name:
+    description: The artifact's name.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Vitest leaves the drawn screenshot and the difference under .vitest/attachments, in the layout
+    # of the saved ones (vite.config.ts), so the saved one is copied in beside them.
+    - id: collect
+      shell: bash
+      working-directory: apps/web
+      run: |
+        : > "$RUNNER_TEMP/screenshots.md"
+        if [ -d .vitest/attachments ]; then
+          cd .vitest/attachments
+          while IFS= read -r -d '' shot; do
+            shot=${shot#./}
+            case $shot in
+              *-actual-*)
+                story=${shot%-actual-*} project=${shot##*-actual-}
+                # The saved one is <dir>/__screenshots__/<stories file>/<story>-<project> (vite.config.ts).
+                file=${story%/*}
+                cp "../../${file%/*}/__screenshots__/${file##*/}/${story##*/}-$project" "$story-expected-$project"
+                echo "- \`$story\` (${project%.png}) doesn't match its saved screenshot" ;;
+              *-reference-*)
+                story=${shot%-reference-*} project=${shot##*-reference-}
+                echo "- \`$story\` (${project%.png}) has no saved screenshot" ;;
+            esac >> "$RUNNER_TEMP/screenshots.md"
+          done < <(find . -name '*.png' \( -name '*-actual-*' -o -name '*-reference-*' \) -print0 | sort -z)
+        fi
+        if [ -s "$RUNNER_TEMP/screenshots.md" ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+    - id: upload
+      if: steps.collect.outputs.found == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: apps/web/.vitest/attachments/
+    - if: steps.upload.outcome == 'success'
+      shell: bash
+      env:
+        ARTIFACT: ${{ steps.upload.outputs.artifact-url }}
+        BRANCH: ${{ github.head_ref || github.ref_name }}
+      run: |
+        {
+          echo "## Story screenshots"
+          echo
+          cat "$RUNNER_TEMP/screenshots.md"
+          echo
+          echo "[The saved, drawn and difference images]($ARTIFACT). If the change is meant, draw them again on the branch, then commit them:"
+          echo
+          echo "\`\`\`sh"
+          echo "gh workflow run web-screenshots.yml --ref $BRANCH"
+          echo "pnpm -C apps/web screenshots:pull <run id>"
+          echo "\`\`\`"
+        } >> "$GITHUB_STEP_SUMMARY"
