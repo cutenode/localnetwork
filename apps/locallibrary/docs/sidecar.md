@@ -67,8 +67,8 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   one list of methods the sidecar dispatches from, and a test fails when the files in `docs/rpc`
   are out of date.
 - Names are `noun.verb` (`drive.info`, `tracks.query`); a change is `<op>.plan` and
-  `<op>.apply`. `drive.restore.preview` is kept as it was; `drive.restore.plan` is the plan
-  `drive.restore.apply` applies (an `undo` plan), as `drive.eject.plan` makes `eject` plans. A few
+  `<op>.apply`. `drive.restore.plan` is the plan `drive.restore.apply` applies (an `undo`
+  plan), as `drive.eject.plan` makes `eject` plans. A few
   methods are a single verb, as the CLI's commands are: `status`, `compare`, `diff`, `check`, `doctor`, `export`;
   `refresh` and `prep` are jobs of several steps.
 - Every `*.plan` answers with the plan's own fields plus `plan_id`, `operation` (the method's name
