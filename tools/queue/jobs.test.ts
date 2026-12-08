@@ -417,7 +417,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 			modified('apps/web/src/lib/testing/flags.ts'),
 			[...WEB_CODE.filter((name) => name !== 'web_lighthouse'), POLICY]
 		],
-		["the extension's README", modified('apps/localtoolbox/README.md'), ['localtoolbox', POLICY]],
+		["the extension's README", modified('apps/localtoolbox/README.md'), ['localtoolbox', 'web_verify', POLICY]],
 		['what the mix report reader imports', modified('apps/web/src/lib/dj.ts'), [...WEB_CODE, 'mix_report', POLICY]],
 		["the website's messages", modified('apps/web/messages/en.json'), [...WEB_CODE, POLICY]],
 		[

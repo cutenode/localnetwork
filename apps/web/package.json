@@ -51,6 +51,7 @@
 		"screenshots:pull": "node scripts/screenshots-pull.ts",
 		"fuzz": "node scripts/fuzz.ts",
 		"happyview:parity": "tsx scripts/happyview-parity.ts",
+		"locallibrary:version": "node scripts/locallibrary-version.ts",
 		"happyview:project": "tsx scripts/happyview-project.ts",
 		"happyview:check": "pnpm happyview:project && hpy happyview -C happyview check --locked",
 		"happyview:types": "pnpm happyview:project && hpy happyview -C happyview types --locked && tsc -p happyview",

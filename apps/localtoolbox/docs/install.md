@@ -1,7 +1,7 @@
 # Installing localtoolbox
 
-localtoolbox isn't in the Chrome Web Store yet, so for now you build it from source and load it
-into Chrome yourself. It's free.
+localtoolbox is free. It will be in the Chrome Web Store once Google approves it. Until then,
+build it from source and load it into Chrome yourself.
 
 ## Build it
 

@@ -482,21 +482,56 @@ repository root, `.github/workflows/locallibrary-release.yml`) when a version ta
    core and the plugins that state it, in `apps/locallibrary/Cargo.toml` and `fuzz/Cargo.toml`,
    since `^0.1.0` matches neither a new minor version nor a prerelease of the same one. Run
    `cargo check`, and `cargo metadata --manifest-path fuzz/Cargo.toml` for fuzz's, so the
-   lockfiles follow, and commit.
+   lockfiles follow. Then run `pnpm -C apps/web locallibrary:version`, which writes the
+   version `/tools/locallibrary` shows (a prerelease leaves it alone), and commit.
 3. Tag the commit `<package>-v<version>`, the one tag rule for every release in the repository
    ([ADR 0005](docs/adr/0005-the-app-gets-the-plain-name.md)), and push the tag:
    `git tag locallibrary-v0.2.0 && git push origin locallibrary-v0.2.0`. dist refuses a tag that
    isn't the package's version. Only tags that start with `locallibrary` release it
    (`tag-namespace` in `dist-workspace.toml`), so the repository's other apps can tag their own.
    A version with a suffix (`0.2.0-beta.1`, tagged `locallibrary-v0.2.0-beta.1`) is a prerelease,
-   which leaves the Homebrew formula alone.
+   which leaves the Homebrew formula alone. A release fails unless every secret below is set,
+   the tap's included; a prerelease warns and ships unsigned where a signing secret is missing.
+4. For 0.1.0, the first version with installers, once its GitHub Release is out and the formula
+   is in the tap: lead with the installers. In `README.md`'s Install, put the first command below
+   and Homebrew's in place of the build steps, keeping `locallibrary --version`. In
+   `docs/install.md`, put all of it first under Install, with building from source after it under
+   `### Build from source`. Then turn on the `locallibraryInstallers` flag, which shows the same
+   commands on `/tools/locallibrary`.
+
+   ````markdown
+   Each version of locallibrary is a [GitHub Release](https://github.com/cutenode/localnetwork/releases)
+   with `locallibrary` for macOS (Apple silicon and Intel), Linux (x86_64) and Windows (x86_64), and
+   installers for it. The Linux and Windows builds are experimental and untested on hardware (see
+   [Platforms](#platforms)).
+
+   ```bash
+   # macOS and Linux
+   curl --proto '=https' --tlsv1.2 -LsSf https://github.com/cutenode/localnetwork/releases/latest/download/locallibrary-installer.sh | sh
+
+   # Homebrew
+   brew install cutenode/tap/locallibrary
+   ```
+
+   ```powershell
+   # Windows
+   powershell -ExecutionPolicy Bypass -c "irm https://github.com/cutenode/localnetwork/releases/latest/download/locallibrary-installer.ps1 | iex"
+   ```
+
+   The shell and PowerShell installers put `locallibrary` in `~/.local/bin` (`%USERPROFILE%\.local\bin`
+   on Windows), or in `$XDG_BIN_HOME` when that's set, and add it to your `PATH`. The macOS and
+   Windows binaries are signed. The Linux build needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12)
+   and ALSA's library (`libasound2`, which desktops already have) for the player's audio.
+   ````
 
 The workflow builds an archive for each of macOS (Apple silicon, Intel), Linux (x86_64 glibc) and
 Windows (x86_64), plus `locallibrary-installer.sh`, `locallibrary-installer.ps1` and a
 Homebrew formula, creates the GitHub Release with all of them and pushes the formula to the tap.
 On pull requests that change a `Cargo.toml`, `dist-workspace.toml`, `rust-toolchain.toml`,
-`.github/build-setup.yml`, `.github/actions/install-dist` or the workflow itself,
-`locallibrary-ci.yml`'s lint job runs `dist plan`, which checks the configuration.
+`.github/build-setup.yml`, `.github/actions/install-dist`, `.github/actions/unsigned-windows`
+or the workflow itself, `locallibrary-ci.yml`'s lint job runs `dist plan`, which checks the
+configuration, then plans again with Windows signing taken out, as a build without the Azure
+secrets does.
 `locallibrary-release.yml` is dist 0.33.0's generated workflow with hand-written additions listed
 at its top, so `dist-workspace.toml` sets `allow-dirty = ["ci"]`. After changing the dist
 configuration or upgrading dist, regenerate the file (`dist generate --mode=ci`, with
@@ -512,30 +547,47 @@ installs it in `share/locallibrary`. `about.toml` accepts the licences `deny.tom
 that change the lockfile or their configuration. To see what it writes, run `cargo install
 --locked cargo-about` and then `cargo notices`, which writes `THIRD-PARTY-NOTICES.md` at the root.
 
-Still to set up before the first release (the workflow runs without them, and says what it
-skipped):
+The installers put `locallibrary` in `$XDG_BIN_HOME`, or `~/.local/bin` when that isn't set
+(`install-path` in `dist-workspace.toml`).
 
-- The Homebrew tap: create the `cutenode/homebrew-tap` repository, and save a fine-grained
-  token that can write to its contents as the `HOMEBREW_TAP_TOKEN` secret. Until then the
-  formula is only attached to the release.
-- macOS signing and notarization, with an Apple Developer Program membership. Without these
-  secrets the macOS binaries ship unsigned, and macOS refuses one downloaded with a browser
-  until its quarantine flag is removed (the installers and Homebrew don't set it). Signing
-  (dist runs `codesign` with the hardened runtime before archiving) needs:
+The signing and tap secrets live in the `release` environment, which deploys only from
+`locallibrary-v*` tags, not in the repository's secrets. `tools/release-signing.sh` lists which
+are set, and sets them (`azure`, `apple`, `tap`). Both certificates are in the maintainer's own
+name.
+
+- macOS signing and notarization, with an Apple Developer Program membership. dist runs
+  `codesign` with the hardened runtime before archiving, then the workflow sends each binary to
+  Apple's notary service. A macOS binary that isn't signed is refused when it was downloaded with
+  a browser, until its quarantine flag is removed (the installers and Homebrew don't set it).
   - `APPLE_CERTIFICATE`: a Developer ID Application certificate and its private key, exported
-    from Keychain Access as a `.p12` and base64-encoded (`base64 -i cert.p12 | pbcopy`);
+    from Keychain Access as a `.p12` and base64-encoded;
   - `APPLE_CERTIFICATE_PASSWORD`: the password the `.p12` was exported with;
-  - `APPLE_SIGNING_IDENTITY`: the certificate's name, `Developer ID Application: Name (TEAMID)`.
-
-  Notarization (of signed binaries) needs an App Store Connect API key with the Developer role:
-  - `APPLE_API_KEY`: the contents of its `AuthKey_<key id>.p8` file;
+  - `APPLE_SIGNING_IDENTITY`: the certificate's name, `Developer ID Application: Name (TEAMID)`;
+  - `APPLE_API_KEY`: an App Store Connect API key with the Developer role, the contents of its
+    `AuthKey_<key id>.p8` file;
   - `APPLE_API_KEY_ID`: the key's ID;
   - `APPLE_API_ISSUER`: the issuer ID shown above the keys list.
+- Windows signing, through Azure Artifact Signing: the account, endpoint and certificate profile
+  named under `[dist.azure-windows-sign]` in `dist-workspace.toml`, with a Public Trust profile.
+  dist signs `locallibrary.exe` as it builds it and the PowerShell installer in the
+  `sign-artifacts` job, signed in to Azure through GitHub's OIDC token, so these name an
+  identity and aren't passwords:
+  - `AZURE_CLIENT_ID`: the app registration whose federated credential trusts the `release`
+    environment, with the Artifact Signing Certificate Profile Signer role on the account;
+  - `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`: where the account is.
+- The Homebrew tap, the `cutenode/homebrew-tap` repository, and `HOMEBREW_TAP_TOKEN`: a
+  fine-grained token that can write to its contents. A prerelease doesn't need it, as it never
+  touches the tap.
 
-  Setting only some of a group fails the release instead of shipping it half done. None of this
-  has run yet: check the first signed release's log for Apple's verdict.
-- Windows binaries aren't signed (SmartScreen warns about them); dist can sign them through
-  Azure Artifact Signing if that's ever wanted.
+Setting only some of a group of three (the certificate's, or the API key's) fails even a
+prerelease, rather than shipping it half done. The plan job's check is `tools/release-secrets.sh`,
+tested by `tools/release-secrets.test.ts`.
+
+Once signed, each macOS binary has to pass `codesign --verify --strict` and Apple's notary
+service, and `locallibrary.exe` and the PowerShell installer a valid Authenticode signature, or the
+workflow fails. SmartScreen also weighs a certificate's download history, which CI can't check. On
+a release candidate, download the archive and the installer on a Windows computer, and the archive
+on a Mac with a browser, and open each.
 
 ## Releasing crates
 

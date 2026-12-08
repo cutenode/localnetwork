@@ -207,6 +207,12 @@ jobs:
       # has published it.
       - if: inputs.crates
         run: node tools/crates-io/cli.ts check
+      # A release or the weekly build without the AZURE_* secrets builds Windows this way: the
+      # configuration left has to plan too. Last of the checks, as it changes dist-workspace.toml.
+      - if: inputs.dist
+        uses: ./.github/actions/unsigned-windows
+      - if: inputs.dist
+        run: dist plan > /dev/null
       # Last, so only a pass is saved: the pull request's next run on the same inputs skips this job.
       # Only a pass of the workspace's own checks, the only ones the changes job skips lint for: the
       # crates.io check reads the network.

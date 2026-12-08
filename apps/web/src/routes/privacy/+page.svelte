@@ -44,5 +44,8 @@
 		<p>Your browser also keeps drafts of long forms, and whether keyboard shortcuts are on, in its local storage. Signing out clears that account's drafts.</p>
 		<h2 id="deleting">Deleting data</h2>
 		<p>Anything you wrote with your own account is in your own repo, where any atproto tool can delete it. What Local Network wrote for you when your account's server couldn't, you can delete from <a href="/dashboard/account/data">Your data</a>; audit log entries and booking status changes stay, and so do the decisions on requests you delete. Ask an admin to archive a project you manage.</p>
+		<h2 id="localtoolbox">localtoolbox</h2>
+		<!-- Rendered on the server from localtoolbox's README, with raw HTML escaped. -->
+		{@html data.localtoolboxHtml}
 	</div>
 </div>

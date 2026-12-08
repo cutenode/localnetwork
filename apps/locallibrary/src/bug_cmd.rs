@@ -147,7 +147,8 @@ fn os_label(kind: os_info::Type, version: &os_info::Version, os: &str, arch: &st
 
 /// How the binary at `exe` (its real path) was installed, when its place tells: Homebrew keeps
 /// it in its Cellar; `cargo install` and the installer script both put it in a `bin` folder
-/// (`~/.cargo/bin`), but only `cargo install` lists it in that folder's `.crates2.json`.
+/// (`~/.cargo/bin` and `~/.local/bin`), but only `cargo install` lists it in the `.crates2.json`
+/// beside its own.
 fn install_method(exe: &Path) -> Option<&'static str> {
     if exe.components().any(|c| c.as_os_str() == "Cellar") {
         return Some(HOMEBREW);
@@ -167,11 +168,12 @@ fn install_method(exe: &Path) -> Option<&'static str> {
     if listed {
         return Some(CARGO_INSTALL);
     }
-    // The installer script puts it in `$CARGO_HOME/bin`, `~/.cargo/bin` unless that's set.
-    let cargo_home = std::env::var_os("CARGO_HOME");
-    let in_cargo_home =
-        cargo_home.is_some_and(|h| Path::new(&h) == root) || root.file_name().is_some_and(|n| n == ".cargo");
-    in_cargo_home.then_some(INSTALLER)
+    // The installer scripts put it in `$XDG_BIN_HOME`, `~/.local/bin` unless that's set
+    // (`install-path` in dist-workspace.toml).
+    let xdg_bin_home = std::env::var_os("XDG_BIN_HOME");
+    let installed_there =
+        xdg_bin_home.is_some_and(|b| Path::new(&b) == bin) || root.file_name().is_some_and(|n| n == ".local");
+    installed_there.then_some(INSTALLER)
 }
 
 /// `locallibrary bug`.
