@@ -52,7 +52,7 @@
 			tabindex={on ? 0 : -1}
 			onclick={() => pick(index)}
 			onkeydown={(event) => onkeydown(event, index)}
-			class="group grid size-8 cursor-pointer place-items-center rounded-full"
+			class="group grid size-7 cursor-pointer sm:size-8 place-items-center rounded-full"
 		>
 			<span
 				aria-hidden="true"

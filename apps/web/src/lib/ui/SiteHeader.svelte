@@ -92,7 +92,7 @@
 {/snippet}
 
 <header class="border-b border-line bg-bg print:hidden">
-	<div class="container-page flex min-h-16 items-center gap-x-8">
+	<div class="container-page flex min-h-16 items-center gap-x-4 sm:gap-x-8">
 		<a href="/" class="flex shrink-0 items-center gap-2.5 text-emphasis whitespace-nowrap text-fg no-underline">
 			<Mark />
 			Local Network
@@ -100,7 +100,7 @@
 		<nav aria-label="Main" class="hidden flex-auto gap-x-6.5 text-small md:flex">
 			{#each links as link (link.href)}<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class="menu-link">{link.label}</a>{/each}
 		</nav>
-		<div class="ml-auto flex items-center gap-x-5">
+		<div class="ml-auto flex items-center gap-x-3 sm:gap-x-5">
 			{@render modes?.()}
 			{#each actions as link, index (link.href)}
 				<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class={['max-md:hidden', index === actions.length - 1 ? 'btn-secondary btn-sm aria-[current=page]:border-fg-subtle' : 'menu-link text-small']}>{link.label}</a>
