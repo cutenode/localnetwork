@@ -109,6 +109,17 @@ impl Plugin {
         }
     }
 
+    /// The folders the user chose in its `directory` settings (absolute), below which a hook's
+    /// `net/fetch` may send a file however big, as `body_blob`: a collection backup too big for
+    /// the scratch folder is written there. Only what the user saved: a manifest's default would
+    /// be the plugin choosing.
+    pub(crate) fn chosen_folders(&self, store: Option<&Store>) -> Vec<PathBuf> {
+        let saved = store.map(|s| self.saved(s).unwrap_or_default()).unwrap_or_default();
+        let folders = self.manifest.contributes.settings.iter().filter(|s| s.kind == SettingType::Directory);
+        let chosen = folders.filter_map(|s| saved.get(&s.key).filter(|v| s.accepts(v))?.as_str().map(PathBuf::from));
+        chosen.filter(|p| p.is_absolute()).collect()
+    }
+
     /// The capabilities agreed to on their own that its manifest asks for and the user agreed to
     /// (see [`Plugin::agreed`]), as its hooks are told them.
     pub(crate) fn agreed_list(&self, store: Option<&Store>) -> Vec<Capability> {
@@ -221,3 +232,6 @@ impl Plugins {
         Ok(slot.values(Some(store), &listed))
     }
 }
+
+#[cfg(test)]
+mod tests;

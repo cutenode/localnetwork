@@ -91,6 +91,15 @@ fn running() -> Option<Option<PathBuf>> {
     Some(found.exe().map(Path::to_path_buf))
 }
 
+/// Whether rekordbox is running now: what locallibrary's collection watch polls, without reading
+/// where any program is.
+pub fn rekordbox_running() -> bool {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+    let mut system = System::new();
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    system.processes().values().any(|p| is_rekordbox(p.name()))
+}
+
 /// Whether a process named `name` is rekordbox (`rekordbox`, `rekordbox.exe`, or anything else
 /// named for it, a helper or a later version), not its agent (`rekordboxAgent`) or the agent's
 /// helpers. One taken for rekordbox that isn't only holds a write back.

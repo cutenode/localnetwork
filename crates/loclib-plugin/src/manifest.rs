@@ -264,7 +264,8 @@ pub enum SettingType {
     Enum,
     /// A file on the computer, by its path.
     File,
-    /// A folder on the computer, by its path.
+    /// A folder. It has no default: which folder a plugin may send files from (see `body_blob`) is
+    /// the user's to choose.
     Directory,
     /// A password or a key: kept in the system's keychain, never shown, and given to the plugin
     /// only as the host fills it into its `net/fetch` requests. It has no default.
@@ -407,6 +408,9 @@ pub enum Capability {
     EventsJobs,
     /// Told of plans applied.
     EventsPlans,
+    /// Told of rekordbox's library on this computer changing (`master.db` written) and of rekordbox
+    /// starting and quitting, while a host is open.
+    EventsCollection,
     /// Read files in the folders the user chooses for a read of its library sources: the host
     /// copies only audio files in them (links resolved), whatever the plugin says.
     FsRead,
@@ -414,6 +418,9 @@ pub enum Capability {
     /// `net:*.<domain>` to any server below that domain. Shown to the user; a native plugin can't
     /// be held to it.
     Net(String),
+    /// `exec:<program>`: it runs this program (`ffmpeg`), found on `PATH`. Shown to the user and
+    /// nothing more: plugins aren't sandboxed, so the host can't hold one to it.
+    Exec(String),
     /// `atmosphere:write:<nsid>`: it writes records of this type (an NSID, never a pattern) in the
     /// Atmosphere account signed in to the host (`atmosphere/put_record`), each one the user
     /// confirms.
@@ -421,8 +428,8 @@ pub enum Capability {
 }
 
 impl Capability {
-    /// Every capability but `net:<host>` and `atmosphere:write:<nsid>`.
-    pub const NAMED: [Capability; 24] = [
+    /// Every capability but `net:<host>`, `exec:<program>` and `atmosphere:write:<nsid>`.
+    pub const NAMED: [Capability; 25] = [
         Capability::LibraryRead,
         Capability::AnalysisRead,
         Capability::ArtworkRead,
@@ -446,6 +453,7 @@ impl Capability {
         Capability::EventsDrives,
         Capability::EventsJobs,
         Capability::EventsPlans,
+        Capability::EventsCollection,
         Capability::FsRead,
     ];
 
@@ -456,7 +464,7 @@ impl Capability {
         matches!(self, Capability::CollectionSignIn | Capability::LibraryDeleteWithoutUndoCopy)
     }
 
-    /// Its name, unless it names a host or a record type.
+    /// Its name, unless it names a host, a program or a record type.
     fn name(&self) -> Option<&'static str> {
         Some(match self {
             Capability::LibraryRead => "library:read",
@@ -482,8 +490,9 @@ impl Capability {
             Capability::EventsDrives => "events:drives",
             Capability::EventsJobs => "events:jobs",
             Capability::EventsPlans => "events:plans",
+            Capability::EventsCollection => "events:collection",
             Capability::FsRead => "fs:read",
-            Capability::Net(_) | Capability::AtmosphereWrite(_) => return None,
+            Capability::Net(_) | Capability::Exec(_) | Capability::AtmosphereWrite(_) => return None,
         })
     }
 }
@@ -505,6 +514,7 @@ impl fmt::Display for Capability {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Capability::Net(host) => write!(f, "net:{host}"),
+            Capability::Exec(program) => write!(f, "{EXEC}{program}"),
             Capability::AtmosphereWrite(nsid) => write!(f, "{ATMOSPHERE_WRITE}{nsid}"),
             named => f.write_str(named.name().unwrap_or_default()),
         }
@@ -513,6 +523,17 @@ impl fmt::Display for Capability {
 
 /// What an `atmosphere:write:<nsid>` capability starts with.
 const ATMOSPHERE_WRITE: &str = "atmosphere:write:";
+
+/// What an `exec:<program>` capability starts with.
+const EXEC: &str = "exec:";
+
+/// A program's name as `PATH` finds it: letters, digits, `.`, `-` and `_`, no path.
+fn is_program(program: &str) -> bool {
+    !program.is_empty()
+        && program.len() <= 64
+        && !program.starts_with('.')
+        && program.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+}
 
 /// A host name, or `*.` and a domain: no scheme, path, port or spaces.
 fn is_host(host: &str) -> bool {
@@ -530,6 +551,12 @@ impl FromStr for Capability {
                 false => Err(format!("{s:?} names no host: net:<host> or net:*.<domain>, like net:musicbrainz.org")),
             };
         }
+        if let Some(program) = s.strip_prefix(EXEC) {
+            return match is_program(program) {
+                true => Ok(Capability::Exec(program.into())),
+                false => Err(format!("{s:?} names no program: exec:<program>, its name alone, like exec:ffmpeg")),
+            };
+        }
         if let Some(nsid) = s.strip_prefix(ATMOSPHERE_WRITE) {
             return match hooks::atmosphere::is_nsid(nsid) {
                 true => Ok(Capability::AtmosphereWrite(nsid.into())),
@@ -541,7 +568,10 @@ impl FromStr for Capability {
         }
         Capability::NAMED.into_iter().find(|c| c.name() == Some(s)).ok_or_else(|| {
             let known: Vec<_> = Capability::NAMED.iter().filter_map(Capability::name).collect();
-            format!("unknown capability {s:?}: one of {}, net:<host> or atmosphere:write:<nsid>", known.join(", "))
+            format!(
+                "unknown capability {s:?}: one of {}, net:<host>, exec:<program> or atmosphere:write:<nsid>",
+                known.join(", ")
+            )
         })
     }
 }
@@ -570,6 +600,7 @@ impl JsonSchema for Capability {
             "anyOf": [
                 { "enum": named },
                 { "pattern": "^net:(\\*\\.)?[A-Za-z0-9.-]+$" },
+                { "pattern": "^exec:[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$" },
                 { "pattern": "^atmosphere:write:[a-z][a-z0-9.-]*\\.[A-Za-z][A-Za-z0-9]*$" },
             ],
         })
@@ -868,6 +899,12 @@ impl Manifest {
             let mut choices = FxHashSet::default();
             if let Some(choice) = x.choices.iter().find(|c| !choices.insert(*c)) {
                 return Err(invalid(format!("{at}[{i}].choices"), format!("{choice:?} is there twice")));
+            }
+            if x.kind == SettingType::Directory && x.default.is_some() {
+                return Err(invalid(
+                    format!("{at}[{i}].default"),
+                    "a directory setting has none: the user chooses the folder",
+                ));
             }
             if x.default.as_ref().is_some_and(|d| x.kind == SettingType::Secret || !x.accepts(d)) {
                 return Err(invalid(

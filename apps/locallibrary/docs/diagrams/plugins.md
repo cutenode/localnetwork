@@ -189,7 +189,7 @@ The limits the host keeps. Your system doesn't enforce them: a plugin runs as yo
 ```mermaid
 flowchart LR
     plugin["Plugin process"] -->|"reads its capabilities allow"| reads["Sidecar read methods: drives by name,<br/>pages bounded, paths scrubbed"]
-    plugin -->|"net/fetch"| net["Servers its net: capabilities name,<br/>sending files lent to the hook"]
+    plugin -->|"net/fetch"| net["Servers its net: capabilities name,<br/>sending files lent to the hook<br/>or below a folder its settings chose"]
     plugin -->|"accounts/ensure"| ensure["More scopes of an account"]
     plugin -->|"atmosphere/put_record"| record["Records of the types its atmosphere:write:<br/>capabilities name, in the DJ account, each one you confirm"]
     plugin -->|"its answers"| scratch["Its request's scratch folder"]
@@ -235,7 +235,7 @@ Plugins never write to a drive. What each kind of hook answers becomes a plan th
 flowchart TD
     op["Operation:<br/>answers edits"] --> plan["One edit plan, made by the host"]
     fix["A check's fix:<br/>an operation"] --> plan
-    provider["Provider: you pick,<br/>or a clear best is picked"] --> plan
+    provider["Provider: you pick, or a clear<br/>best once you set an auto-pick"] --> plan
     importer["Importer:<br/>what a file says"] --> plan
     importer -->|"its plays"| sessions[("Histories, in sets.json")]
     analyzer["Analyzer: fields<br/>kept in cache/"] -->|"analyze --apply"| plan
@@ -341,6 +341,7 @@ What plugins are told, and how what they say back reaches you.
 ```mermaid
 flowchart TD
     volumes["Player, sidecar, watch"] -->|"drive.mounted,<br/>unmounted, changed"| queue["A queue per plugin listening,<br/>its capability allowing, 64 at most"]
+    volumes -->|"collection.changed, rekordbox.started,<br/>rekordbox.quit"| queue
     pulls["watch, watch.start"] -->|"drive.pulled,<br/>set.returned"| queue
     sidecar["The sidecar"] -->|"job.finished"| queue
     apply["Any plan applied"] -->|"plan.applied"| queue

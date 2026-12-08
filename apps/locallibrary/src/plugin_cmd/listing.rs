@@ -44,6 +44,9 @@ pub(super) fn list(all: &[Listed]) {
         if !p.accounts.is_empty() {
             say!("  {} {} accounts", dim("asks for"), p.accounts.join(", "));
         }
+        if !p.uploads_from.is_empty() {
+            say!("  {} any file in the folder you choose for {}", dim("may upload"), p.uploads_from.join(" or "));
+        }
         let adds: Vec<String> = [
             named("account type", &p.account_types),
             named("command", &p.commands),
@@ -275,8 +278,12 @@ pub(super) fn settings(
         out.emit(&Settings { plugin, settings, secrets }, |s| show_settings(&shown, s));
         return Ok(ExitCode::SUCCESS);
     };
+    let uploads = plugins::uploads_from(plugins.manifest(&plugin)?).contains(&setting.key);
     let change = match (&value, keychained.is_some()) {
         (Some(_), true) => format!("set the {plugin} plugin's {}", setting.key),
+        (Some(v), false) if uploads => {
+            format!("set the {plugin} plugin's {} to {}: {}", setting.key, cell(v), plugins::UPLOADS_FROM)
+        }
         (Some(v), false) => format!("set the {plugin} plugin's {} to {}", setting.key, cell(v)),
         (None, true) => format!("forget the {plugin} plugin's {}", setting.key),
         (None, false) => format!("put the {plugin} plugin's {} back to its default", setting.key),
@@ -395,7 +402,7 @@ pub(super) fn providers(
     }
     let change = match auto_pick {
         Some(score) => format!("choose a candidate alone scoring {score} or more"),
-        None => format!("choose a candidate alone scoring {} or more, as by default", locallibrary::plugin::AUTO_PICK),
+        None => "choose no candidate for you, as by default".to_string(),
     };
     out.one_step(
         &change,
@@ -419,5 +426,8 @@ fn show_providers(p: &Providers) {
         let name = format!("{}.{}", x.plugin, x.name);
         say!("{}  {}  {}", output::fit(&name, width), output::fit(x.kind.name(), kinds), dim(&x.title));
     }
-    say!("{}", dim(format!("a candidate alone scoring {} or more is chosen for you", p.auto_pick)));
+    match p.auto_pick {
+        Some(score) => say!("{}", dim(format!("a candidate alone scoring {score} or more is chosen for you"))),
+        None => say!("{}", dim("no candidate is chosen for you: you pick each one")),
+    }
 }

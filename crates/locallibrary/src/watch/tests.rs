@@ -144,3 +144,56 @@ fn a_drive_at_the_root_is_named_by_its_path() {
     let d = describe(root.clone(), &LibraryStamp::of(&root));
     assert_eq!((d.root, d.id, d.name.as_str()), (root, None, "/"));
 }
+
+/// Whether rekordbox runs, as the collection test says it does.
+static REKORDBOX: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn rekordbox() -> bool {
+    REKORDBOX.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// rekordbox's library is watched from what's there when watching starts: its `master.db` (or
+/// the log beside it) written is `collection.changed`, rekordbox starting and quitting are
+/// `rekordbox.started` and `rekordbox.quit`, each said once, and its process is looked for only
+/// every [`RUNNING_EVERY`]. No `master.db` at all says nothing until one appears.
+#[test]
+fn the_collection_is_watched_for_writes_and_rekordbox_starting_and_quitting() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("master.db");
+    let t0 = std::time::Instant::now();
+    REKORDBOX.store(false, std::sync::atomic::Ordering::SeqCst);
+    let mut c = Collection::new(Some(db.clone()), rekordbox, t0);
+    let kinds = |events: Vec<WatchEvent>| events.iter().map(WatchEvent::kind).collect::<Vec<_>>();
+    assert_eq!(kinds(c.poll(t0)), Vec::<&str>::new());
+    write(&db, b"one");
+    assert_eq!(kinds(c.poll(t0)), ["collection.changed"]);
+    assert_eq!(kinds(c.poll(t0)), Vec::<&str>::new());
+    write(&dir.path().join("master.db-wal"), b"log");
+    assert_eq!(kinds(c.poll(t0)), ["collection.changed"]);
+    REKORDBOX.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(kinds(c.poll(t0 + RUNNING_EVERY / 2)), Vec::<&str>::new(), "looked for too soon");
+    assert_eq!(kinds(c.poll(t0 + RUNNING_EVERY)), ["rekordbox.started"]);
+    assert_eq!(kinds(c.poll(t0 + RUNNING_EVERY * 2)), Vec::<&str>::new());
+    REKORDBOX.store(false, std::sync::atomic::Ordering::SeqCst);
+    write(&db, b"two, longer");
+    assert_eq!(kinds(c.poll(t0 + RUNNING_EVERY * 3)), ["collection.changed", "rekordbox.quit"]);
+    assert_eq!(
+        serde_json::to_value(WatchEvent::RekordboxQuit).unwrap(),
+        serde_json::json!({ "event": "rekordbox.quit" })
+    );
+}
+
+/// A watcher asked to watch the collection too, as one is when a plugin listens for it, says
+/// rekordbox's library written: its `master.db` where `LOCALLIBRARY_MASTERDB` says.
+#[test]
+fn a_volume_watcher_watches_the_collection_when_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("master.db");
+    // SAFETY: nextest runs each test in a process of its own.
+    unsafe { std::env::set_var(loclib_rekordbox_db::masterdb::PATH_ENV, &db) };
+    let mut w = VolumeWatcher::in_folders(vec![dir.path().join("volumes")]).with_collection();
+    assert!(w.poll().is_empty());
+    write(&db, b"one");
+    let kinds: Vec<&str> = w.poll().iter().map(WatchEvent::kind).collect();
+    assert_eq!(kinds, ["collection.changed"]);
+}

@@ -12,8 +12,8 @@ use super::SHIPPED;
 use crate::props_rpc::{at, contract, violation};
 use crate::support::{Env, Rpc, path};
 
-/// Every capability a manifest can name but `net:<host>`.
-const CAPABILITIES: [&str; 24] = [
+/// Every capability a manifest can name but `net:<host>` and `exec:<program>`.
+const CAPABILITIES: [&str; 25] = [
     "library:read",
     "analysis:read",
     "artwork:read",
@@ -37,6 +37,7 @@ const CAPABILITIES: [&str; 24] = [
     "events:drives",
     "events:jobs",
     "events:plans",
+    "events:collection",
     "fs:read",
 ];
 
@@ -55,7 +56,7 @@ fn title(tc: &TestCase) -> String {
     }
 }
 
-/// A setting of a drawn kind, with a default or not, keyed `key`.
+/// A setting of a drawn kind, with a default or not (a directory never has one), keyed `key`.
 #[hegel::test_helper]
 fn setting(tc: &TestCase, key: &str) -> Value {
     let kind = tc.draw(gs::sampled_from(&["string", "number", "boolean", "enum", "file", "directory"][..]));
@@ -64,7 +65,7 @@ fn setting(tc: &TestCase, key: &str) -> Value {
     if kind == "enum" {
         s["choices"] = json!(choices);
     }
-    if tc.draw(gs::booleans()) {
+    if kind != "directory" && tc.draw(gs::booleans()) {
         s["default"] = match kind {
             "number" => match tc.draw(gs::booleans()) {
                 true => json!(tc.draw(gs::integers::<i64>().min_value(-500).max_value(500))),
@@ -72,7 +73,7 @@ fn setting(tc: &TestCase, key: &str) -> Value {
             },
             "boolean" => json!(tc.draw(gs::booleans())),
             "enum" => json!(tc.draw(gs::sampled_from(choices))),
-            "file" | "directory" => json!(tc.draw(gs::sampled_from(&["/tmp/x", "~/Music", "list.txt"][..]))),
+            "file" => json!(tc.draw(gs::sampled_from(&["/tmp/x", "~/Music", "list.txt"][..]))),
             _ => json!(title(tc)),
         };
     }
@@ -385,6 +386,10 @@ fn listed_text(listed: &[Value]) -> String {
         let asked = names(&p["accounts"]);
         if !asked.is_empty() {
             out.push_str(&format!("  asks for {} accounts\n", asked.join(", ")));
+        }
+        let uploads = names(&p["uploads_from"]);
+        if !uploads.is_empty() {
+            out.push_str(&format!("  may upload any file in the folder you choose for {}\n", uploads.join(" or ")));
         }
         let kinds = [
             ("account type", "account_types"),
@@ -831,6 +836,8 @@ fn prop_settings_read_back_as_last_set(tc: TestCase) {
     m["capabilities"].as_array_mut().unwrap().retain(|c| !AGREED_APART.contains(&c["capability"].as_str().unwrap()));
     // A command that answers what it's given, settings included.
     m["contributes"]["commands"] = json!([{ "name": "ask", "title": "Ask", "mode": "headless" }]);
+    let reaches_net =
+        m["capabilities"].as_array().unwrap().iter().any(|c| c["capability"].as_str().unwrap().starts_with("net:"));
     let env = env_with(&[m]);
     let mut set: Map<String, Value> = Map::new();
     let now = |set: &Map<String, Value>| -> Value {
@@ -852,7 +859,10 @@ fn prop_settings_read_back_as_last_set(tc: TestCase) {
                 let (raw, value) = typed_value(&tc, s);
                 let yes = tc.draw(gs::weighted_booleans(0.7));
                 let args = [&["plugin", "settings", id, key][..], &["--", &raw]].concat();
-                let change = format!("• set the {id} plugin's {key} to {}\n", cell(&value));
+                // A folder a plugin that reaches the network may upload from says so.
+                let warning =
+                    if kind == "directory" && reaches_net { ": it may upload any file in that folder" } else { "" };
+                let change = format!("• set the {id} plugin's {key} to {}{warning}\n", cell(&value));
                 match yes {
                     true => {
                         let out = env.ok(&[&["-y"], &args[..]].concat());

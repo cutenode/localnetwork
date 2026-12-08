@@ -33081,6 +33081,13 @@
             "type": "string"
           }
         },
+        "uploads_from": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The keys of its `directory` settings whose folder it may upload any file from (see\n[`uploads_from`])."
+        },
         "running": {
           "type": "boolean",
           "description": "It's running now: plugins start when they're first used, and stop once they're idle."
@@ -33121,6 +33128,7 @@
         "sources",
         "themes",
         "settings",
+        "uploads_from",
         "running",
         "left_out",
         "held_back"
@@ -33182,11 +33190,15 @@
             "events:drives",
             "events:jobs",
             "events:plans",
+            "events:collection",
             "fs:read"
           ]
         },
         {
           "pattern": "^net:(\\*\\.)?[A-Za-z0-9.-]+$"
+        },
+        {
+          "pattern": "^exec:[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$"
         },
         {
           "pattern": "^atmosphere:write:[a-z][a-z0-9.-]*\\.[A-Za-z][A-Za-z0-9]*$"
@@ -34013,6 +34025,21 @@
           "type": "string",
           "const": "plan.applied",
           "description": "A plan was applied (`payload.operation`, `payload.summary`)."
+        },
+        {
+          "type": "string",
+          "const": "collection.changed",
+          "description": "rekordbox's library on this computer changed: its `master.db` was written."
+        },
+        {
+          "type": "string",
+          "const": "rekordbox.started",
+          "description": "rekordbox started on this computer."
+        },
+        {
+          "type": "string",
+          "const": "rekordbox.quit",
+          "description": "rekordbox quit on this computer, when it rotates its own `master.backup*.db`: a good time\nfor a collection backup."
         }
       ],
       "description": "What a host tells plugins of: a closed list, each needing a capability (see\n[`EventName::capability`])."
@@ -34584,7 +34611,7 @@
         {
           "type": "string",
           "const": "directory",
-          "description": "A folder on the computer, by its path."
+          "description": "A folder. It has no default: which folder a plugin may send files from (see `body_blob`) is\nthe user's to choose."
         },
         {
           "type": "string",
@@ -35796,9 +35823,12 @@
           "description": "In the order the plugins are."
         },
         "auto_pick": {
-          "type": "number",
+          "type": [
+            "number",
+            "null"
+          ],
           "format": "double",
-          "description": "A candidate alone scoring this or more (0 to 1) is picked for the user: the\n`providers.auto_pick` setting."
+          "description": "A candidate alone scoring this or more (0 to 1) is picked for the user: the\n`providers.auto_pick` setting. None (the default): every candidate waits to be picked."
         }
       },
       "required": [
@@ -36301,6 +36331,45 @@
             "changed"
           ],
           "description": "The store's libraries, snapshots, labels, drive registry, settings, smart playlists or\nsets changed."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string",
+              "const": "collection.changed"
+            }
+          },
+          "required": [
+            "event"
+          ],
+          "description": "rekordbox's library on this computer changed: its `master.db` (or the log rekordbox\nwrites beside it) was written."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string",
+              "const": "rekordbox.started"
+            }
+          },
+          "required": [
+            "event"
+          ],
+          "description": "rekordbox started on this computer."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string",
+              "const": "rekordbox.quit"
+            }
+          },
+          "required": [
+            "event"
+          ],
+          "description": "rekordbox quit on this computer."
         }
       ],
       "description": "What a poll noticed."

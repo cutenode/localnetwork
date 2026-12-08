@@ -148,11 +148,15 @@
             "events:drives",
             "events:jobs",
             "events:plans",
+            "events:collection",
             "fs:read"
           ]
         },
         {
           "pattern": "^net:(\\*\\.)?[A-Za-z0-9.-]+$"
+        },
+        {
+          "pattern": "^exec:[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$"
         },
         {
           "pattern": "^atmosphere:write:[a-z][a-z0-9.-]*\\.[A-Za-z][A-Za-z0-9]*$"
@@ -787,6 +791,21 @@
           "description": "A plan was applied (`payload.operation`, `payload.summary`).",
           "type": "string",
           "const": "plan.applied"
+        },
+        {
+          "description": "rekordbox's library on this computer changed: its `master.db` was written.",
+          "type": "string",
+          "const": "collection.changed"
+        },
+        {
+          "description": "rekordbox started on this computer.",
+          "type": "string",
+          "const": "rekordbox.started"
+        },
+        {
+          "description": "rekordbox quit on this computer, when it rotates its own `master.backup*.db`: a good time\nfor a collection backup.",
+          "type": "string",
+          "const": "rekordbox.quit"
         }
       ]
     },
@@ -1365,7 +1384,7 @@
           "const": "file"
         },
         {
-          "description": "A folder on the computer, by its path.",
+          "description": "A folder. It has no default: which folder a plugin may send files from (see `body_blob`) is\nthe user's to choose.",
           "type": "string",
           "const": "directory"
         },

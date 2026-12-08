@@ -270,3 +270,40 @@ fn plugin_check_warns_of_keys_it_doesnt_know() {
     unknown.sort();
     assert_eq!(unknown, ["capability", "contributes.commands[0].longrunning"], "{checked}");
 }
+
+/// A plugin that reaches the network may upload any file in a folder chosen in its `directory`
+/// settings: `plugin list` says so in its text and its JSON, and so does
+/// choosing the folder. A plugin that can't reach the network says nothing of it.
+#[test]
+fn a_folder_a_plugin_may_upload_from_is_said_where_its_chosen() {
+    let env = Env::new();
+    let with = |net: bool| {
+        crate::manifests::edited(&echo_plugin(), |m| {
+            if net {
+                let capabilities = m["capabilities"].as_array_mut().unwrap();
+                capabilities.push(json!({ "capability": "net:api.example.com", "reason": "It talks to Example." }));
+            }
+            let settings = m["contributes"]["settings"].as_array_mut().unwrap();
+            settings.push(json!({ "key": "folder", "title": "Where to keep it", "type": "directory" }));
+        })
+    };
+    let said = "may upload any file in the folder you choose for folder";
+    let uploads = written(&env, "uploads.json", &with(true));
+    let r = run_given(&env, &uploads, &["plugin", "list"]);
+    assert!(r.out.contains(said), "{}", r.out);
+    let r = run_given(&env, &uploads, &["--json", "plugin", "list"]);
+    let listed: Value = serde_json::from_str(&r.out).unwrap();
+    let echo = listed.as_array().unwrap().iter().find(|p| p["id"] == "echo").unwrap();
+    assert_eq!(echo["uploads_from"], json!(["folder"]), "{echo}");
+    let folder = env.outside("kept");
+    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder.display().to_string();
+    let r = run_given(&env, &uploads, &["plugin", "settings", "echo", "folder", &folder]);
+    assert!(format!("{}{}", r.out, r.err).contains("it may upload any file in that folder"), "{}{}", r.out, r.err);
+
+    let offline = written(&env, "offline.json", &with(false));
+    let r = run_given(&env, &offline, &["plugin", "list"]);
+    assert!(!r.out.contains("may upload"), "{}", r.out);
+    let r = run_given(&env, &offline, &["plugin", "settings", "echo", "folder", &folder]);
+    assert!(!format!("{}{}", r.out, r.err).contains("may upload"), "{}{}", r.out, r.err);
+}

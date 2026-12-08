@@ -9289,6 +9289,11 @@ export type Listed = {
   sources: string[];
   themes: string[];
   settings: string[];
+  /**
+   * The keys of its `directory` settings whose folder it may upload any file from (see
+   * [`uploads_from`]).
+   */
+  uploads_from: string[];
   /** It's running now: plugins start when they're first used, and stop once they're idle. */
   running: boolean;
   /**
@@ -9738,7 +9743,16 @@ export type EventName =
   /** A request to the sidecar finished (`payload.method`, `payload.ok`). */
   | "job.finished"
   /** A plan was applied (`payload.operation`, `payload.summary`). */
-  | "plan.applied";
+  | "plan.applied"
+  /** rekordbox's library on this computer changed: its `master.db` was written. */
+  | "collection.changed"
+  /** rekordbox started on this computer. */
+  | "rekordbox.started"
+  /**
+   * rekordbox quit on this computer, when it rotates its own `master.backup*.db`: a good time
+   * for a collection backup.
+   */
+  | "rekordbox.quit";
 
 /**
  * Planned with `op/plan`, applied by the host, which works out from the edits whether it's
@@ -10060,7 +10074,10 @@ export type SettingType =
   | "enum"
   /** A file on the computer, by its path. */
   | "file"
-  /** A folder on the computer, by its path. */
+  /**
+   * A folder. It has no default: which folder a plugin may send files from (see `body_blob`) is
+   * the user's to choose.
+   */
   | "directory"
   /**
    * A password or a key: kept in the system's keychain, never shown, and given to the plugin
@@ -10550,9 +10567,9 @@ export type Providers = {
   providers: ListedProvider[];
   /**
    * A candidate alone scoring this or more (0 to 1) is picked for the user: the
-   * `providers.auto_pick` setting.
+   * `providers.auto_pick` setting. None (the default): every candidate waits to be picked.
    */
-  auto_pick: number;
+  auto_pick: number | null;
 };
 
 export type ListedProvider = {
@@ -10731,6 +10748,21 @@ export type WatchEvent =
     event: "store.changed";
     root: string;
     changed: string[];
+  }
+  /**
+   * rekordbox's library on this computer changed: its `master.db` (or the log rekordbox
+   * writes beside it) was written.
+   */
+  | {
+    event: "collection.changed";
+  }
+  /** rekordbox started on this computer. */
+  | {
+    event: "rekordbox.started";
+  }
+  /** rekordbox quit on this computer. */
+  | {
+    event: "rekordbox.quit";
   };
 
 /** What changed on a drive (see [`WatchEvent::Changed`]). */

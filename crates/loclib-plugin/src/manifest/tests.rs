@@ -369,6 +369,25 @@ fn unknown_capabilities_are_refused() {
     assert!(problem(json!({ "capabilities": asking(&["net:https://example.com"]) })).contains("names no host"));
 }
 
+/// `exec:<program>` says which program a plugin runs, by its name alone: it's shown, and nothing
+/// holds the plugin to it.
+#[test]
+fn exec_names_a_program() {
+    for program in ["ffmpeg", "ffprobe", "sox-14.4", "my_tool"] {
+        let c: Capability = format!("exec:{program}").parse().unwrap();
+        assert_eq!(c, Capability::Exec(program.into()));
+        assert_eq!(c.to_string(), format!("exec:{program}"));
+        assert_eq!(serde_json::from_value::<Capability>(serde_json::to_value(&c).unwrap()).unwrap(), c);
+    }
+    for wrong in ["exec:", "exec:../x", "exec:a/b", "exec:.hidden", "exec:a b", &format!("exec:{}", "a".repeat(65))] {
+        let e = wrong.parse::<Capability>().unwrap_err();
+        assert!(e.contains("names no program"), "{wrong}: {e}");
+    }
+    let m = parsed(json!({ "capabilities": asking(&["exec:ffprobe", "exec:ffmpeg"]) }));
+    m.validate().unwrap();
+    assert_eq!(m.capabilities, [Capability::Exec("ffprobe".into()), Capability::Exec("ffmpeg".into())]);
+}
+
 /// A key a manifest has that this side doesn't know is left out, saying where it was: it may be a
 /// newer locallibrary's. (locallibrary's build refuses one in a plugin it ships.)
 #[test]
@@ -397,6 +416,7 @@ fn unknown_keys_are_left_out() {
 fn capabilities_read_and_write_as_their_names() {
     let mut all = Capability::NAMED.to_vec();
     all.push(Capability::Net("coverartarchive.org".into()));
+    all.push(Capability::Exec("ffmpeg".into()));
     for c in all {
         let name = c.to_string();
         assert_eq!(name.parse::<Capability>().unwrap(), c);
@@ -405,6 +425,7 @@ fn capabilities_read_and_write_as_their_names() {
     assert_eq!(Capability::ArtworkPlan.to_string(), "artwork:plan");
     assert_eq!(Capability::CollectionSignIn.to_string(), "collection:sign-in");
     assert_eq!(Capability::LibraryDeleteWithoutUndoCopy.to_string(), "library:delete-without-undo-copy");
+    assert_eq!(Capability::EventsCollection.to_string(), "events:collection");
 }
 
 /// Capabilities the person agrees to on their own, apart from trusting the plugin: those that can't
@@ -1066,8 +1087,8 @@ fn settings_have_known_types_and_fitting_defaults() {
         json!({ "type": "string", "default": "x" }),
         json!({ "type": "number", "default": 2.5 }),
         json!({ "type": "boolean", "default": false }),
-        json!({ "type": "file" }),
-        json!({ "type": "directory", "default": "/tmp" }),
+        json!({ "type": "file", "default": "/tmp/list.txt" }),
+        json!({ "type": "directory" }),
         json!({ "type": "secret" }),
         json!({ "type": "enum", "choices": ["a", "b"], "default": "b" }),
     ];
@@ -1086,6 +1107,9 @@ fn settings_have_known_types_and_fitting_defaults() {
     ] {
         assert_eq!(setting(rest.clone()), default, "{rest}");
     }
+    // Which folder a plugin may send files from is the user's to choose, never its manifest's.
+    let folder = "contributes.settings[0].default: a directory setting has none: the user chooses the folder";
+    assert_eq!(setting(json!({ "type": "directory", "default": "/" })), folder);
 }
 
 #[test]
@@ -1781,8 +1805,8 @@ fn number(tc: &TestCase) -> Value {
     }
 }
 
-/// A setting of any type, with choices when it's an enum and, but for a secret, maybe a default
-/// that fits.
+/// A setting of any type, with choices when it's an enum and, but for a secret or a directory,
+/// maybe a default that fits.
 #[hegel::test_helper]
 fn setting(tc: &TestCase, key: String) -> Setting {
     let kind = tc.draw(gs::sampled_from(SETTING_TYPES.to_vec()));
@@ -1791,9 +1815,9 @@ fn setting(tc: &TestCase, key: String) -> Setting {
         _ => Vec::new(),
     };
     let default = match kind {
-        SettingType::Secret => None,
+        SettingType::Secret | SettingType::Directory => None,
         _ if !tc.draw(gs::booleans()) => None,
-        SettingType::String | SettingType::File | SettingType::Directory => Some(tc.draw(gs::text()).into()),
+        SettingType::String | SettingType::File => Some(tc.draw(gs::text()).into()),
         SettingType::Number => Some(number(tc)),
         SettingType::Boolean => Some(tc.draw(gs::booleans()).into()),
         SettingType::Enum => Some(tc.draw(gs::sampled_from(choices.clone())).into()),
@@ -2110,6 +2134,8 @@ fn manifest(tc: &TestCase) -> Manifest {
         capabilities.push(Capability::Net(ACCOUNT_HOST.into()));
     }
     capabilities.extend(hosts.into_iter().map(Capability::Net));
+    let programs = tc.draw(gs::vecs(gs::from_regex("[a-z][a-z0-9_-]{0,11}").fullmatch(true)).max_size(2).unique(true));
+    capabilities.extend(programs.into_iter().map(Capability::Exec));
     let capabilities = tc.draw(gs::permutations(capabilities));
     let flag_key = || gs::optional(gs::from_regex("[a-z][A-Za-z0-9]{0,15}").fullmatch(true));
     let pre = tc.draw(gs::optional(gs::from_regex("[a-z][a-z0-9]{0,4}"))).map(|p| format!("-{p}")).unwrap_or_default();
@@ -2985,13 +3011,18 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
                 _ => {
                     let choices = x.choices.clone();
                     x.default = Some(match x.kind {
-                        SettingType::String | SettingType::File | SettingType::Directory => number(tc),
+                        SettingType::String | SettingType::File => number(tc),
+                        SettingType::Directory => tc.draw(gs::text()).into(),
                         SettingType::Number => tc.draw(gs::text()).into(),
                         SettingType::Boolean => number(tc),
                         SettingType::Enum => tc.draw(gs::text().filter(move |s: &String| !choices.contains(s))).into(),
                         SettingType::Secret => tc.draw(gs::text()).into(),
                     });
-                    (format!("{at}.default: doesn't fit the setting's type (and a secret has none)"), false)
+                    let why = match x.kind {
+                        SettingType::Directory => "a directory setting has none: the user chooses the folder",
+                        _ => "doesn't fit the setting's type (and a secret has none)",
+                    };
+                    (format!("{at}.default: {why}"), false)
                 }
             }
         }
@@ -3282,35 +3313,54 @@ fn prop_capabilities_read_back_from_their_names_and_nothing_else(tc: TestCase) {
         "events:drives",
         "events:jobs",
         "events:plans",
+        "events:collection",
         "fs:read",
     ];
-    let s = match tc.draw(gs::integers::<u8>().max_value(3)) {
+    let s = match tc.draw(gs::integers::<u8>().max_value(5)) {
         0 => tc.draw(gs::sampled_from(named.to_vec())).to_string(),
         1 => format!("net:{}", tc.draw(gs::from_regex(r"(\*\.)?[A-Za-z0-9.-]{0,12}"))),
         2 => format!("net:{}", tc.draw(gs::text().max_size(12))),
+        3 => format!("exec:{}", tc.draw(gs::from_regex(r"[A-Za-z0-9._/-]{0,12}"))),
+        4 => format!("exec:{}", tc.draw(gs::text().max_size(12))),
         _ => tc.draw(gs::text().max_size(16)),
     };
     let parsed = s.parse::<Capability>();
     let host = s.strip_prefix("net:");
+    let program = s.strip_prefix("exec:");
     // A host's name, or `*.` and a domain's.
     let named_host = |h: &str| {
         let h = h.strip_prefix("*.").unwrap_or(h);
         !h.is_empty() && h.chars().all(|c| c.is_ascii_alphanumeric() || ".-".contains(c))
+    };
+    // A program's name alone, not a path.
+    let named_program = |p: &str| {
+        (1..=64).contains(&p.len())
+            && !p.starts_with('.')
+            && p.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
     };
     match parsed {
         Ok(Capability::Net(ref h)) => {
             assert_eq!(Some(h.as_str()), host);
             assert!(named_host(h), "{s:?}");
         }
+        Ok(Capability::Exec(ref p)) => {
+            assert_eq!(Some(p.as_str()), program);
+            assert!(named_program(p), "{s:?}");
+        }
         Ok(ref c) => assert!(named.contains(&s.as_str()) && c.to_string() == s, "{s:?}"),
         Err(ref e) if host.is_some() => {
             assert_eq!(*e, format!("{s:?} names no host: net:<host> or net:*.<domain>, like net:musicbrainz.org"));
             assert!(!named_host(host.unwrap()), "{s:?}");
         }
+        Err(ref e) if program.is_some() => {
+            assert_eq!(*e, format!("{s:?} names no program: exec:<program>, its name alone, like exec:ffmpeg"));
+            assert!(!named_program(program.unwrap()), "{s:?}");
+        }
         Err(ref e) => {
             assert!(!named.contains(&s.as_str()), "{s:?}");
             let known = named.join(", ");
-            assert_eq!(*e, format!("unknown capability {s:?}: one of {known}, net:<host> or atmosphere:write:<nsid>"));
+            let rest = "net:<host>, exec:<program> or atmosphere:write:<nsid>";
+            assert_eq!(*e, format!("unknown capability {s:?}: one of {known}, {rest}"));
         }
     }
     if let Ok(c) = &parsed {
