@@ -208,6 +208,6 @@ loclib-rekordbox-db = { workspace = true, features = ["test-util"] }
 workspace = true
 
 [build-dependencies]
-serde_json.workspace = true
+loclib-plugin.workspace = true
 # Reads this manifest's dependencies, to check there's one for every plugin (build.rs).
 toml = { version = "1.1.6", default-features = false, features = ["std", "serde", "parse", "preserve_order"] }

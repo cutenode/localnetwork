@@ -19,9 +19,19 @@ it shows the capabilities' reasons only. `$schema` points
 at `crates/loclib-plugin/manifest.schema.json` for editors. Anything only maintainers need goes in
 the plugin's README.
 
+locallibrary's own manifests are checked when it's built: its build script runs
+`Manifest::validate` over each one, refuses keys it doesn't know, and fails the build saying which.
+Nothing checks them again as locallibrary runs, which kept a millisecond of JSON Schema compiling
+out of every command.
+This replaces the 2026-12-01 decision to check them again when a release first loads plugins and
+leave a bad one out (decided 2026-12-04): compiled-in manifests can't change after the build, so
+that check could never fail.
+
 ## Considered options
 
 - JSONC, for comments: one more parser, and editors and the registry's record would each need to
   agree on the dialect. The reasons people need are data now, and the rest fits in a README.
 - Keep TOML and its build-time conversion: the format a manifest is written in and the one it's
   read and published in would stay different.
+- Check built-in manifests on every start of a release build: the same check, paid on every run
+  instead of once per build.

@@ -9334,8 +9334,8 @@ export type Described = {
 };
 
 /**
- * Read tolerantly: a key this side doesn't know is left out, and [`Manifest::validate`] refuses
- * it only in a plugin locallibrary ships (see [`Manifest::unknown`]).
+ * Read tolerantly: a key this side doesn't know is left out (see [`Manifest::unknown`]), and a
+ * manifest locallibrary ships may have none, which its build checks.
  */
 export type Manifest = {
   /** The JSON Schema editors check it with (`manifest.schema.json`). Nothing else reads it. */

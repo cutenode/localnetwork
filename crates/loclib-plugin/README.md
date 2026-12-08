@@ -200,7 +200,7 @@ elevated) included.
 `locallibrary-plugin.json` says who the plugin is, what it may call back for and why, and what it
 adds. It's plain JSON. `Manifest::parse` reads it and `Manifest::validate` checks it. A key it
 doesn't know is left out (`Manifest::unknown` lists them), so an older locallibrary reads a newer
-plugin's manifest; in a plugin locallibrary ships it's a mistake, refused.
+plugin's manifest; locallibrary's build refuses one in a plugin it ships, where it's a mistake.
 
 [`manifest.schema.json`](https://github.com/cutenode/localnetwork/blob/main/crates/loclib-plugin/manifest.schema.json)
 is its JSON Schema, made from `Manifest`, for an editor to check and complete it with. Name it in

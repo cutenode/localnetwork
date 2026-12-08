@@ -79,7 +79,7 @@ fn visible_names(cmd: &Command, out: &mut Vec<String>) {
 /// The command line `locallibrary` parses: [`crate::Cli`] and what plugins add, with the
 /// top-level help grouped.
 pub fn command() -> Command {
-    let mut cmd = tree();
+    let mut cmd = tree(crate::plugins::host().ok());
     let topic = exports_and_imports(&cmd);
     // Before the group's own usage, so `help export` opens with the list it's asked for.
     cmd = cmd.mut_subcommand(TOPIC, |c| c.before_long_help(topic));
@@ -93,13 +93,27 @@ pub fn command() -> Command {
     cmd.help_template(template)
 }
 
-/// [`command`] for reading this run's command line. Only asking for help shows the top-level help,
-/// and building every command for that took a sixth of the time of each run.
-pub fn for_this_run() -> Command {
-    match help_may_be_asked(std::env::args_os().skip(1)) {
-        true => command(),
-        false => tree(),
+/// This run's command line, read with what it was read with. Only asking for help shows the
+/// top-level help, and building every command for that took a sixth of the time of each run. And
+/// only a command line naming a plugin's place on it is read with the plugins' (see
+/// [`crate::plugins::needed_to_parse`]): one that doesn't read without them is read again with them.
+pub fn for_this_run() -> (Command, Result<clap::ArgMatches, clap::Error>) {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    let read = |mut cmd: Command| {
+        let matches = cmd.try_get_matches_from_mut(&args);
+        (cmd, matches)
+    };
+    if help_may_be_asked(args.iter().skip(1).cloned()) {
+        return read(command());
     }
+    if !crate::plugins::needed_to_parse(&args[1.min(args.len())..]) {
+        match read(tree(None)) {
+            (cmd, Ok(matches)) => return (cmd, Ok(matches)),
+            // Dropping it takes as long as a tenth of building it, for nothing.
+            (cmd, Err(_)) => std::mem::forget(cmd),
+        }
+    }
+    read(tree(crate::plugins::host().ok()))
 }
 
 /// Whether `args` might show the top-level help: none at all, `help`, or `-h`, `--help` or a short
@@ -152,11 +166,10 @@ fn exports_and_imports(cmd: &Command) -> String {
     format!("What goes out of locallibrary and comes in: each is a noun's export or import.\n{}", lines.join("\n"))
 }
 
-/// Every command and flag, with the plugins' and the marks of what writes.
-fn tree() -> Command {
-    // The plugins first: `library export --format` lists their formats once they're checked. Refused,
-    // they add nothing (what uses them says why).
-    let plugins = crate::plugins::host().ok();
+/// Every command and flag, with those of `plugins` (none: they weren't needed, or were refused,
+/// and what uses them says why), and the marks of what writes.
+fn tree(plugins: Option<&locallibrary::plugin::Plugins>) -> Command {
+    // The plugins come first: `library export --format` lists their formats once they're checked.
     let mut cmd = crate::Cli::command();
     if let Some(plugins) = plugins {
         cmd = crate::plugin_cmd::add_to(cmd, plugins);

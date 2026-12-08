@@ -1298,13 +1298,14 @@ fn prop_only_valid_plugins_are_hosted(tc: TestCase) {
     let e = new(vec![PluginSpec { built_in: false, ..placed("one") }]).unwrap();
     let why = "contributes.commands[0].cli: only plugins locallibrary ships add CLI commands";
     assert_eq!(e.to_string(), format!("the one plugin's manifest: {why}"));
+    // Checked when it's built, a manifest locallibrary ships isn't checked again as it runs.
     let mut invalid = echo;
     invalid.manifest.name = " ".into();
-    assert_eq!(new(vec![invalid]).unwrap().to_string(), "the echo plugin's manifest: name: is empty");
+    assert!(new(vec![invalid.clone()]).is_none());
+    let third = PluginSpec { built_in: false, ..invalid };
+    assert_eq!(new(vec![third]).unwrap().to_string(), "the echo plugin's manifest: name: is empty");
     let e = PluginSpec::built_in(&format!("{{\"id\": {}}}", name.len()), launch_nothing()).unwrap_err();
     assert!(e.to_string().starts_with("a plugin's manifest: "), "{e}");
-    let e = PluginSpec::built_in(&text(&set(manifests::echo(), "/name", json!(""))), launch_nothing()).unwrap_err();
-    assert_eq!(e.to_string(), "the echo plugin's manifest: name: is empty");
     // A manifest is taken in as it prints, as all a plugin says is.
     let colored = text(&set(manifests::echo(), "/contributes/commands/0/title", json!(format!("\u{1b}[31m{name}"))));
     let hosted = Plugins::new(vec![spec(dir.path(), &colored, &[])], Arc::new(NoReads), Options::default()).unwrap();

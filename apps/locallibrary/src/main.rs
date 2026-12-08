@@ -1093,8 +1093,8 @@ fn main() -> ExitCode {
     if let Err(e) = plugins::dev_loaded() {
         return failed(&anyhow::Error::from(e), json_asked());
     }
-    let mut cmd = help::for_this_run();
-    let mut matches = match cmd.try_get_matches_from_mut(std::env::args_os()) {
+    let (cmd, matches) = help::for_this_run();
+    let mut matches = match matches {
         Ok(m) => m,
         Err(e) => return usage_error(help::tidy_suggestions(e, &cmd)),
     };
@@ -1152,7 +1152,7 @@ fn main() -> ExitCode {
     }
     let code = run(cli, out, contributed);
     // Plugins started for the command stop with it.
-    if let Ok(plugins) = plugins::host() {
+    if let Some(plugins) = plugins::checked() {
         plugins.shutdown();
     }
     pager::finish();

@@ -14,8 +14,8 @@ use serde_json::Value;
 
 use crate::{Context, PROTOCOL_VERSION, RpcError, hooks};
 
-/// Read tolerantly: a key this side doesn't know is left out, and [`Manifest::validate`] refuses
-/// it only in a plugin locallibrary ships (see [`Manifest::unknown`]).
+/// Read tolerantly: a key this side doesn't know is left out (see [`Manifest::unknown`]), and a
+/// manifest locallibrary ships may have none, which its build checks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Manifest {
     /// The JSON Schema editors check it with (`manifest.schema.json`). Nothing else reads it.
@@ -729,15 +729,9 @@ impl Manifest {
         Ok(manifest)
     }
 
-    /// A manifest the app's build read from TOML and wrote as JSON: what it ships parses in a
-    /// tenth of the time, on every start.
-    pub fn from_json(json: &str) -> serde_json::Result<Manifest> {
-        serde_json::from_str(json)
-    }
-
     /// The keys [`Manifest::parse`] left out, where they were (`contributes.commands[0].colour`):
-    /// a newer locallibrary's, or mistakes, which [`Manifest::validate`] refuses in a plugin
-    /// locallibrary ships.
+    /// a newer locallibrary's, or mistakes, which the build of locallibrary refuses in a plugin it
+    /// ships.
     pub fn unknown(&self) -> &[String] {
         &self.unknown
     }
@@ -755,13 +749,9 @@ impl Manifest {
 
     /// Checks what parsing doesn't: names, titles, versions, capabilities and why each is asked for,
     /// schemas and settings. `built_in`: the host ships this plugin itself, so its commands and
-    /// operations may have places of their own on the command line (`cli`), its account type may
-    /// use Local Network's token exchange, and a key it doesn't know is a mistake, refused (another
-    /// plugin's is left out, see [`Manifest::unknown`]).
+    /// operations may have places of their own on the command line (`cli`), and its account type
+    /// may use Local Network's token exchange.
     pub fn validate(&self, built_in: bool) -> Result<(), ManifestError> {
-        if let Some(key) = self.unknown.first().filter(|_| built_in) {
-            return Err(invalid(key, "isn't a key locallibrary knows"));
-        }
         if !is_name(&self.id) {
             return Err(invalid("id", format!("{:?} isn't a name: {NAME_RULE}", self.id)));
         }

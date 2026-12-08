@@ -33313,7 +33313,7 @@
         "capabilities",
         "contributes"
       ],
-      "description": "Read tolerantly: a key this side doesn't know is left out, and [`Manifest::validate`] refuses\nit only in a plugin locallibrary ships (see [`Manifest::unknown`])."
+      "description": "Read tolerantly: a key this side doesn't know is left out (see [`Manifest::unknown`]), and a\nmanifest locallibrary ships may have none, which its build checks."
     },
     "Capabilities": {
       "type": "array",

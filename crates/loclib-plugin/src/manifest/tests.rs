@@ -364,10 +364,10 @@ fn unknown_capabilities_are_refused() {
     assert!(problem(json!({ "capabilities": asking(&["net:https://example.com"]) })).contains("names no host"));
 }
 
-/// A key a manifest has that this side doesn't know is left out, saying where it was: a mistake
-/// in a plugin locallibrary ships, refused; another plugin's may be a newer locallibrary's.
+/// A key a manifest has that this side doesn't know is left out, saying where it was: it may be a
+/// newer locallibrary's. (locallibrary's build refuses one in a plugin it ships.)
 #[test]
-fn unknown_keys_are_left_out_and_refused_only_built_in() {
+fn unknown_keys_are_left_out() {
     // The host works out whether an operation is destructive from its edits.
     let m = parsed(json!({
         "homepage": "https://example.com",
@@ -378,12 +378,11 @@ fn unknown_keys_are_left_out_and_refused_only_built_in() {
     }));
     assert_eq!(m.unknown(), ["homepage", "contributes.operations[0].destructive", "contributes.widgets"]);
     assert_eq!((m.contributes.operations[0].name.as_str(), m.validate(false).is_ok()), ("o", true));
-    assert_eq!(m.validate(true).unwrap_err().to_string(), "homepage: isn't a key locallibrary knows");
     assert!(Manifest::parse(ECHO).unwrap().unknown().is_empty());
     // Plugins once had accounts of their own, which they now ask for by type: one still declaring
     // one is told where.
     let own = parsed(contributing("accounts", json!({ "id": "main", "title": "Main" })));
-    assert_eq!(own.validate(true).unwrap_err().to_string(), "contributes.accounts: isn't a key locallibrary knows");
+    assert_eq!(own.unknown(), ["contributes.accounts"]);
 }
 
 #[test]
@@ -4221,8 +4220,8 @@ fn unknown_key(tc: &TestCase) -> (String, Value) {
 
 /// Any keys a manifest has that this side doesn't know, at the top, among its contributions, in a
 /// contribution or in one's optional table (an account type's whoami), are left out, each said
-/// where it was; another plugin's manifest is still valid, and one locallibrary ships is refused
-/// for the first of them.
+/// where it was, and the manifest is still valid (locallibrary's build refuses them in a plugin it
+/// ships).
 #[hegel::test(test_cases = 30)]
 fn prop_unknown_keys_are_left_out_saying_where_they_were(tc: TestCase) {
     let mut drawn = manifest(&tc, false);
@@ -4265,8 +4264,6 @@ fn prop_unknown_keys_are_left_out_saying_where_they_were(tc: TestCase) {
         assert_eq!(unknown, said);
         assert_eq!(Manifest { unknown: Vec::new(), ..read.clone() }, m);
         assert_eq!(problem_with(&read, false), "");
-        let refused = read.unknown().first().map(|key| format!("{key}: isn't a key locallibrary knows"));
-        assert_eq!(problem_with(&read, true), refused.unwrap_or_default());
     }
 }
 

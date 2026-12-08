@@ -189,8 +189,8 @@ pub struct Launch {
 pub struct PluginSpec {
     pub manifest: Manifest,
     pub launch: Launch,
-    /// locallibrary ships it. Another's manifest is checked by a third party's rules, and made
-    /// printable, in every build.
+    /// locallibrary ships it: its manifest was checked when locallibrary was built. Another's is
+    /// checked here, and made printable, in every build.
     pub built_in: bool,
 }
 
@@ -198,16 +198,14 @@ impl PluginSpec {
     /// A plugin locallibrary ships, from its manifest (`locallibrary-plugin.json`, compiled in).
     pub fn built_in(manifest: &str, launch: Launch) -> Result<PluginSpec> {
         let manifest = Manifest::parse(manifest).map_err(|e| Error::invalid(format!("a plugin's manifest: {e}")))?;
-        PluginSpec::shipped(manifest, launch)
+        Ok(PluginSpec::shipped(manifest, launch))
     }
 
-    /// A plugin locallibrary ships, from its parsed manifest, which is checked only in builds with
-    /// debug assertions (the tests'): it's the same on every start, and checking it compiles its
-    /// JSON Schemas against the 2020-12 meta-schema, which added about a millisecond to every run
-    /// of the CLI.
-    pub fn shipped(manifest: Manifest, launch: Launch) -> Result<PluginSpec> {
-        check_built_in(&manifest)?;
-        Ok(PluginSpec { manifest, launch, built_in: true })
+    /// A plugin locallibrary ships, from its parsed manifest, which isn't checked again: the build
+    /// that compiled it in refused it if [`Manifest::validate`] did, and checking it compiles its
+    /// JSON Schemas against the 2020-12 meta-schema, about a millisecond on every run of the CLI.
+    pub fn shipped(manifest: Manifest, launch: Launch) -> PluginSpec {
+        PluginSpec { manifest, launch, built_in: true }
     }
 
     /// A plugin locallibrary doesn't ship, from its parsed manifest, checked by a third party's
@@ -216,15 +214,6 @@ impl PluginSpec {
         check_third_party(&manifest)?;
         Ok(PluginSpec { manifest, launch, built_in: false })
     }
-}
-
-/// [`Manifest::validate`] for a plugin locallibrary ships, in builds with debug assertions (see
-/// [`PluginSpec::built_in`]). The app's tests check each manifest it ships.
-fn check_built_in(m: &Manifest) -> Result<()> {
-    if !cfg!(debug_assertions) {
-        return Ok(());
-    }
-    m.validate(true).map_err(|e| Error::invalid(format!("the {} plugin's manifest: {e}", m.id)))
 }
 
 /// [`Manifest::validate`] for a plugin locallibrary doesn't ship (see [`PluginSpec::third_party`]).
@@ -340,10 +329,10 @@ pub struct Plugins {
 
 impl Plugins {
     /// The host for `specs` (their manifests' text made printable, as all a plugin tells the host
-    /// is), reading for them through `reads`. Refused: an invalid manifest (one locallibrary ships
-    /// only in builds with debug assertions, see [`PluginSpec::built_in`]; another's by a third
-    /// party's rules), two plugins with one id, and two commands (or operations) with one `cli`
-    /// place (the app checks them against its own commands).
+    /// is), reading for them through `reads`. Refused: an invalid manifest of a plugin locallibrary
+    /// doesn't ship (one it ships was checked when it was built, see [`PluginSpec::shipped`]), two
+    /// plugins with one id, and two commands (or operations) with one `cli` place (the app checks
+    /// them against its own commands).
     pub fn new(specs: Vec<PluginSpec>, reads: Arc<dyn Reads>, options: Options) -> Result<Plugins> {
         let host = Arc::new(process::Host::new(reads, options));
         let mut plugins = IndexMap::new();
@@ -361,9 +350,8 @@ impl Plugins {
                 },
             };
             let m = &spec.manifest;
-            match spec.built_in {
-                true => check_built_in(m)?,
-                false => check_third_party(m)?,
+            if !spec.built_in {
+                check_third_party(m)?;
             }
             let commands = m.contributes.commands.iter().filter_map(|c| c.cli.as_deref());
             let operations = m.contributes.operations.iter().filter_map(|o| o.cli.as_deref());
