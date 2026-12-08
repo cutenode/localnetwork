@@ -64,6 +64,7 @@
 		"unicorn/consistent-function-scoping": "off",
 		"unicorn/no-await-in-promise-methods": "error",
 		"vitest/no-conditional-tests": "off",
+		"vitest/no-identical-title": "error",
 		"vitest/valid-expect": [
 			"error",
 			{

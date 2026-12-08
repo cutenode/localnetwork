@@ -1,4 +1,7 @@
-# What a run makes: the bundled targets, the grown corpus (CI caches it) and crashes.
+# What a run makes: the bundled targets, the grown corpus (CI keeps it as an artifact), crashes, and a replay's
+# coverage reports and the numbers the next replay compares with.
 /build
 /corpus
 /artifacts
+/coverage
+/coverage.json

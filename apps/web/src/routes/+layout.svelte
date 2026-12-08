@@ -94,20 +94,25 @@
 
 <a href="#main" class="sr-only rounded-md focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:bg-fg focus:px-3 focus:py-2 focus:text-fg-inverse">{m.skip_to_content()}</a>
 
-<SiteHeader
-	links={nav.links.map(withShortcut)}
-	actions={nav.actions.map(withShortcut)}
-	account={nav.account && { ...nav.account, links: nav.account.links.map(withShortcut) }}
-	current={page.url.pathname}
-	bind:open={menuOpen}
-/>
+<!-- A screen tall at least, header included, so the footer starts just below the fold: when a page's streamed parts come
+in longer or shorter than their placeholders, nothing on screen moves, and a desktop's scrollbar doesn't come and go.
+Paper has no fold. -->
+<div class="flex min-h-svh flex-col print:block print:min-h-0">
+	<SiteHeader
+		links={nav.links.map(withShortcut)}
+		actions={nav.actions.map(withShortcut)}
+		account={nav.account && { ...nav.account, links: nav.account.links.map(withShortcut) }}
+		current={page.url.pathname}
+		bind:open={menuOpen}
+	/>
 
-<main id="main" class="min-h-[60vh]">
-	{#if data.flagPreview && Object.keys(data.flagPreview).length > 0}
-		<div class="container-page pt-4"><FlagPreviewBanner preview={data.flagPreview} /></div>
-	{/if}
-	{@render children()}
-</main>
+	<main id="main" class="flex-1">
+		{#if data.flagPreview && Object.keys(data.flagPreview).length > 0}
+			<div class="container-page pt-4"><FlagPreviewBanner preview={data.flagPreview} /></div>
+		{/if}
+		{@render children()}
+	</main>
+</div>
 
 <!-- The dashboard's tabs are fixed to the bottom on a phone, so its footer finishes above them. -->
 <footer class={['border-t border-line print:hidden', page.url.pathname.startsWith('/dashboard') && 'max-lg:pb-[calc(3.5rem+env(safe-area-inset-bottom))]']}>

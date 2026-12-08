@@ -278,6 +278,18 @@ _Avoid_: badge, blue check, claim (a claim is a review request)
 The list of DJs, acts and parties people browse and search, which only shows what staff have approved.
 _Avoid_: index, catalogue
 
+**Record script**:
+Code the directory runs on a record from the network before keeping it, which decides whether it's kept and how much of it.
+_Avoid_: gate, hook, filter
+
+**Query script**:
+Code the directory runs to answer one of its questions, like a search or how many people follow an act.
+_Avoid_: handler, endpoint
+
+**HappyView project**:
+The record scripts and query scripts, with the lexicons they read and the code they share, which go out to the directory together.
+_Avoid_: hpy project, bundle
+
 **Staff**:
 The people who moderate and run the site. A moderator decides review requests, hides what shouldn't show and changes who's in a space. An admin can do all that, edit directly, and decide who's staff.
 _Avoid_: mod, team, superuser
