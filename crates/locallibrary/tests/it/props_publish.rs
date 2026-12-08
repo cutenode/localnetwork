@@ -1021,43 +1021,6 @@ fn prop_a_plan_keeps_when_a_set_first_went_out_and_knows_when_nothing_changed(tc
     assert_eq!(publish::plan_over(account, SET, &s.id, broken, current).unwrap_err().code(), "invalid");
 }
 
-/// The keys `plays publish` remembered read back for the account and history list they were
-/// remembered for, and for nothing else; with nothing remembered there are none, and a damaged
-/// file is an error rather than nothing.
-#[hegel::test(test_cases = 30)]
-fn prop_the_keys_plays_publish_gave_read_back(tc: TestCase) {
-    let dids = vec!["did:plc:a", "did:plc:b", "did:plc:c"];
-    let lists = vec!["0123", "4567", "89ab"];
-    let keys: Vec<(&str, &str, String)> = tc.draw(
-        gs::vecs(gs::tuples!(
-            gs::sampled_from(dids.clone()),
-            gs::sampled_from(lists.clone()),
-            gs::from_regex("[2-7a-j][2-7a-z]{12}").fullmatch(true)
-        ))
-        .max_size(6),
-    );
-    let mut model: IndexMap<(&str, &str), String> = IndexMap::new();
-    let mut file: IndexMap<&str, IndexMap<&str, String>> = IndexMap::new();
-    for (did, list, key) in keys {
-        model.insert((did, list), key.clone());
-        file.entry(did).or_default().insert(list, key);
-    }
-    let dir = tempfile::tempdir().unwrap();
-    for did in &dids {
-        for list in &lists {
-            assert_eq!(publish::published_set_key(dir.path(), did, list).unwrap(), None);
-        }
-    }
-    std::fs::write(dir.path().join(publish::SET_KEYS_FILE), json!(file).to_string()).unwrap();
-    for did in &dids {
-        for list in &lists {
-            assert_eq!(publish::published_set_key(dir.path(), did, list).unwrap(), model.get(&(*did, *list)).cloned());
-        }
-    }
-    std::fs::write(dir.path().join(publish::SET_KEYS_FILE), "{\"did:plc:a\": [").unwrap();
-    assert!(publish::published_set_key(dir.path(), "did:plc:a", "0123").is_err());
-}
-
 /// Something that happens to My Settings between publishes.
 #[derive(Debug, Clone)]
 enum Step {
@@ -1342,9 +1305,6 @@ fn prop_importing_my_settings_adds_to_the_base_or_replaces_it(tc: TestCase) {
     assert_eq!(profile.base.into_iter().collect::<IndexMap<_, _>>(), after);
 }
 
-/// The key `plays publish` gave a history list.
-const OLD_KEY: &str = "3lzzzzzzzzz22";
-
 /// `track 3 isn't named: why`, or `tracks 3, 7 aren't named: why`.
 fn unnamed_note(positions: &[usize], why: &str) -> Option<String> {
     let list: Vec<String> = positions.iter().map(usize::to_string).collect();
@@ -1358,11 +1318,10 @@ fn unnamed_note(positions: &[usize], why: &str) -> Option<String> {
 /// A set published from the store is the record `set_record` makes for it, with the tracks the
 /// set marks unnamed, the request hides and the profile hides left unidentified, and notes saying
 /// which and why; a track that isn't there can't be hidden. Signed in, it goes out under the
-/// set's id, or under the key `plays publish` gave its history list (which becomes its id);
-/// publishing it again unchanged writes nothing, and once it's edited
-/// replaces exactly what was read, keeping when it first went out; it's listed as published by
-/// its key, and deleting the set takes the record off the account. Signed out, it can only be
-/// looked at, and nothing is listed.
+/// set's id; publishing it again unchanged writes nothing, and once it's edited replaces exactly
+/// what was read, keeping when it first went out; it's listed as published by its key, and
+/// deleting the set takes the record off the account. Signed out, it can only be looked at, and
+/// nothing is listed.
 #[hegel::test(test_cases = 3)]
 fn prop_a_published_set_is_its_record_and_replaces_only_what_was_read(tc: TestCase) {
     let pds = network();
@@ -1383,12 +1342,6 @@ fn prop_a_published_set_is_its_record_and_replaces_only_what_was_read(tc: TestCa
     } else {
         tc.draw(gs::vecs(gs::sampled_from(artists)).min_size(1).max_size(1))
     };
-    // A set from a history list `plays publish` published takes over its key.
-    let legacy = signed_in && tc.draw(gs::weighted_booleans(0.7));
-    if legacy {
-        let session = s.sessions[0].clone();
-        std::fs::write(root.join(publish::SET_KEYS_FILE), json!({ DID: { session: OLD_KEY } }).to_string()).unwrap();
-    }
     api::profile_prefs_update(&store, &PrefsUpdate { hide_artist, ..Default::default() }).unwrap();
     let prefs = api::profile_prefs(&store).unwrap();
     let n = s.tracks.len();
@@ -1425,13 +1378,7 @@ fn prop_a_published_set_is_its_record_and_replaces_only_what_was_read(tc: TestCa
     if plan.record.get("location").is_none() && trimmed(&s.city).is_some() {
         notes.push("the city is left out: it goes out with a country (`sets edit --country`)".into());
     }
-    let key = if legacy { OLD_KEY.to_string() } else { s.id.clone() };
-    if legacy {
-        notes.push(format!(
-            "takes the key `plays publish` gave session {}; the set's id becomes {OLD_KEY}",
-            &s.sessions[0][..8]
-        ));
-    }
+    let key = s.id.clone();
     assert_eq!(plan.notes, notes);
     assert_eq!(plan.rkey, key);
     assert!(!plan.destructive);
@@ -1449,8 +1396,6 @@ fn prop_a_published_set_is_its_record_and_replaces_only_what_was_read(tc: TestCa
     assert_eq!(first, plan.record);
     assert_eq!(pds.calls(PUT).last().unwrap().json()["swapRecord"], Value::Null);
     assert_eq!(SetBook::load(&store).unwrap().sets[0].id, key, "the set's id is its key");
-    assert_eq!(pds.record(DID, SET, &s.id).is_some(), !legacy, "published once");
-    // The set goes by its key from now on.
     let req = SetPublishRequest { set: "last".into(), ..req };
     let again = api::set_publish_plan(&root, &req).unwrap();
     assert!(again.noop && !again.changed && !again.destructive);

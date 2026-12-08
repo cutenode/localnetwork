@@ -166,7 +166,7 @@ fn errors_are_reported_with_codes() {
     let out = env.locallibrary().args(["--json", "drive", "info", "/definitely/not/here"]).output().unwrap();
     assert!(!out.status.success());
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(v["error"]["code"], "not_found");
+    assert_eq!(v["error"]["kind"], "not_found");
 
     let a = demo_drive(&env.root, "A");
     let other = env.root.join("unrelated");
@@ -174,7 +174,7 @@ fn errors_are_reported_with_codes() {
     std::fs::copy(club_export(), other.join(PDB)).unwrap();
     let out = env.locallibrary().args(["--json", "--yes", "sync", path(&a), path(&other)]).output().unwrap();
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(v["error"]["code"], "conflict", "different libraries must not be synced automatically");
+    assert_eq!(v["error"]["kind"], "conflict", "different libraries must not be synced automatically");
 }
 
 #[test]
@@ -481,7 +481,7 @@ fn format_refuses_a_folder_and_never_applies_without_yes() {
     let a = demo_drive(&env.root, "A");
     // A folder is not a volume: refused before any tool runs.
     let v = env.json(&["drive", "format", path(&a)]);
-    let code = v["error"]["code"].as_str().unwrap_or_default();
+    let code = v["error"]["kind"].as_str().unwrap_or_default();
     assert!(matches!(code, "invalid" | "not_found"), "{v}");
     assert!(a.join("PIONEER/rekordbox/export.pdb").is_file());
 }
@@ -895,7 +895,7 @@ fn commands_that_only_read_make_no_store() {
     ] {
         let (code, v) = run(args);
         assert_ne!(code, Some(0), "{args:?}: {v}");
-        assert_eq!(v["error"]["code"], "not_found", "{args:?}: {v}");
+        assert_eq!(v["error"]["kind"], "not_found", "{args:?}: {v}");
     }
     // Not applied without --yes, so nothing to make one for.
     for args in [

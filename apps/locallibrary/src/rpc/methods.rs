@@ -129,8 +129,6 @@ pub struct Method {
     pub long_running: bool,
     /// It can delete or overwrite something: a front end should say so when it asks.
     pub destructive: bool,
-    /// Kept for older clients: use this method instead.
-    pub deprecated: Option<&'static str>,
     /// A quick read, run on its own pool of workers.
     pub quick: bool,
     /// Changes no drive even though it isn't a read (the library cache is kept).
@@ -160,7 +158,6 @@ impl Method {
             operation: None,
             long_running: false,
             destructive: false,
-            deprecated: None,
             quick: false,
             keeps_cache: false,
             hidden: false,
@@ -194,11 +191,6 @@ impl Method {
 
     fn operation(&mut self, operation: &'static str) -> &mut Self {
         self.operation = Some(operation);
-        self
-    }
-
-    fn deprecated(&mut self, instead: &'static str) -> &mut Self {
-        self.deprecated = Some(instead);
         self
     }
 
@@ -545,7 +537,6 @@ fn build() -> Registry {
 
     // Backups and undo.
     r.read("drive.backups", |_, req| Ok(api::list_backups(&req)?)).quick();
-    r.read("drive.restore.preview", |_, req| Ok(api::restore_preview(&req)?)).deprecated("drive.restore.plan");
     r.plan("drive.restore.plan", |_, req: api::RestoreBackup| {
         Ok(api::undo_plan(&api::UndoRequest { drive: Some(req.drive), backup: req.backup, force: req.force })?)
     })
