@@ -68,6 +68,7 @@ jobs:
               - 'patches/**'
               - '.node-version'
               - '.github/workflows/web-scheduled.yml'
+              - '.github/actions/web-install/**'
 
   # A job a Playwright project, side by side, each with only the browser it runs in: the phones run in
   # Chromium (Pixel 7) and WebKit (iPhone 14). Each uploads a blob report, which e2e-report merges.
@@ -95,7 +96,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install --with-deps "$BROWSER"
         env:
           BROWSER: ${{ matrix.browser }}
@@ -132,7 +133,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: blob-report-*
@@ -166,7 +167,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
       # As in web-ci.yml's Lighthouse job: lets Chromium's sandbox create its user namespaces.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -286,7 +287,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       # fuzz/corpus/ and fuzz/coverage.json, as the last run on main kept them.
       - id: kept
         uses: ./.github/actions/fuzz-artifact
@@ -329,7 +330,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - run: pnpm test:repeat
 
   # Known vulnerabilities in the deployed image's OS packages and node_modules (Grype), every week

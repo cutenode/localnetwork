@@ -75,7 +75,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       # HappyView's Lua scripts: StyLua's format and selene's lint, with their configs and
       # HappyView's globals (happyview.yml) in lua/. Neither has an action or a package of its own
       # that pnpm can install, so these are their official release builds, checked by SHA-256.
@@ -222,7 +222,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - uses: ./.github/actions/hpy
       - run: pnpm happyview:check
       - run: pnpm happyview:types
@@ -255,7 +255,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
@@ -308,7 +308,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
@@ -343,7 +343,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
       # Lighthouse starts Playwright's Chromium itself, with its sandbox. Ubuntu's AppArmor policy
       # keeps programs without a profile of their own from creating the user namespaces the sandbox
@@ -409,7 +409,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm # zizmor: ignore[cache-poisoning]
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
           docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.24
@@ -448,7 +448,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - uses: ./.github/actions/fuzz-artifact
         with:
           name: web-fuzz-corpus
