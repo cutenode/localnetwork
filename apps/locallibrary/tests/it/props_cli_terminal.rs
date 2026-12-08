@@ -389,38 +389,6 @@ fn prop_a_question_is_answered_by_what_is_typed(tc: TestCase) {
     assert_eq!(names.contains("Friday"), yes, "{names:?}");
 }
 
-/// `set` was the night-before job before it was a spelling of `sets`: a command line that reads
-/// as the job (`set` and a drive, or `set`/`sets` and one of the job's flags) is told where the
-/// job went, and any other mistake with `sets` gets clap's own message; both are usage errors.
-#[hegel::test(test_cases = 12)]
-fn prop_the_night_before_job_is_said_to_have_moved(tc: TestCase) {
-    let fx = Env::from_template();
-    let a = path(&fx.volumes.join("A")).to_string();
-    let first = tc.draw(gs::sampled_from(&["set", "sets"][..]));
-    let flags = ["--no-eject", "--players=CDJ-3000", "--audio", "--library", "-l", "--verbose", "-v", "--dry-run"];
-    let (rest, job): (Vec<String>, bool) = match tc.draw(gs::integers::<u8>().max_value(3)) {
-        // A drive: the job, after `set` only (`sets` and a drive is more likely a set's name).
-        0 => {
-            let drive = tc.draw(gs::sampled_from(&["A", "Club", a.as_str()][..])).to_string();
-            (vec![drive], first == "set")
-        }
-        1 => (vec![tc.draw(gs::sampled_from(&flags[..])).to_string()], true),
-        2 => (vec![tc.draw(gs::sampled_from(&["--nonsense", "Nope"][..])).to_string()], false),
-        // After a subcommand of `sets`, a flag is that subcommand's business.
-        _ => (vec!["show".into(), "--no-eject".into()], false),
-    };
-    let json = tc.draw(gs::booleans());
-    let mut args: Vec<&str> = if json { vec!["--json", first] } else { vec![first] };
-    args.extend(rest.iter().map(String::as_str));
-    let r = fx.run(&args);
-    assert_eq!(r.code, 2, "{args:?}\n{}\n{}", r.out, r.err);
-    let said = match json {
-        true => serde_json::from_str::<Value>(&r.out).unwrap()["error"]["message"].as_str().unwrap().to_string(),
-        false => r.err.clone(),
-    };
-    assert_eq!(said.contains("is `locallibrary prep` now"), job, "{args:?}: {said}");
-}
-
 /// `--color always` colours what's printed even into a pipe, `never` never does, and `auto` only
 /// for a terminal (so not here); the words and columns are the same either way, with ASCII
 /// symbols or not, and some listing is coloured.

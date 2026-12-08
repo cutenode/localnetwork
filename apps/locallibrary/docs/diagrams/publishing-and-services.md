@@ -50,7 +50,7 @@ flowchart LR
     settings["settings publish"] --> settingsrec["computer.localnetwork.locallibrary.settings<br/>key self: the profile's base values"]
     keys["The player, signed in,<br/>after a key changes"] --> keysrec["computer.localnetwork.locallibrary.keybinds<br/>key self: the keys that differ<br/>from the player's own"]
     profile["profile publish"] --> profilerec["computer.localnetwork.dj.profile<br/>key self: the profile document: sets,<br/>energy, genres, artists, era, collection"]
-    sets["sets publish"] --> setrec["computer.localnetwork.dj.set<br/>keyed by the set's id or an older<br/>plays publish key, hidden tracks unnamed"]
+    sets["sets publish"] --> setrec["computer.localnetwork.dj.set<br/>keyed by the set's id, hidden tracks unnamed"]
     upload["sets publish --upload"] --> recording["computer.localnetwork.dj.recording<br/>the audio as a blob"]
     upload --> setrec
     delete["sets delete"] --> gone["Deletes both from the account"]
@@ -134,7 +134,7 @@ flowchart LR
     core["locallibrary-core"] --> pds["The account's server:<br/>sign-in, records, blobs"]
     core --> handle["A handle's DNS or web<br/>address: finding its DID"]
     core --> plc["plc.directory: a did:plc<br/>account's server"]
-    core --> happyview["localnetwork.hpy.at:<br/>the directory"]
+    core --> happyview["happyview.localnetwork.computer:<br/>the directory"]
     core --> website["localnetwork.computer:<br/>requestIndex, getFlags"]
     core --> client["locallibrary.localnetwork.computer:<br/>client document"]
     core --> iroh["iroh and n0's relays:<br/>store serve, store fetch"]
