@@ -61,5 +61,8 @@
 
 <Story name="With a new feature's step on a phone" args={{ data: partly, flags: { ...flagsOff, parityCanary: true }, steps: withFeature }} globals={phone} />
 
-<!-- Every step done: the checklist is gone. -->
-<Story name="All done" args={{ data: finished, flags: undefined }} globals={desktop} />
+<!-- Every step done: the checklist is gone. It draws nothing, so a frame shows that empty result and gives its
+     screenshot something to hold. -->
+<Story name="All done" args={{ data: finished, flags: undefined }} globals={desktop}>
+	{#snippet template(args)}<div class="min-h-16 border border-dashed border-line"><OnboardingChecklist {...args} /></div>{/snippet}
+</Story>

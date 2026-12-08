@@ -38,7 +38,7 @@
       onfocusin={() => toasts.hold(toast.id)}
       onfocusout={() => toasts.release(toast.id)}
     >
-      <Icon class="size-3.5 shrink-0 {TONES[toast.tone]}" />
+      <Icon class={['size-3.5 shrink-0', TONES[toast.tone]]} />
       <span class="truncate">{toast.message}</span>
       {#if toast.tone === 'bad'}
         <!-- Something that went wrong can be put away by hand, since it stays
