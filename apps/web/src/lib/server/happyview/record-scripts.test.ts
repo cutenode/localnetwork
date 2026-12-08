@@ -390,42 +390,66 @@ const writes = (collection: string, accounts = someone, records = record(collect
 			return fc.oneof(...keys).map((rkey) => ({ did, rkey, versions, deleted }));
 		});
 
+type Write = { did: string; rkey: string; versions: JsonObject[]; deleted: boolean };
+
+type Check = (stored: JsonObject, given: JsonObject) => void;
+
 /**
- * Runs each of `writes(collection)` (of `values`) as the root, the first DJ and one other account, failing on any
+ * Runs `write` on `hv`, from LISTED alone, as the root, the first DJ and the write's own account, failing on any
  * error, and calls `check` with each record a version changed and that version.
  */
-const ingested = (
-	collection: string,
-	check: (stored: JsonObject, given: JsonObject) => void,
-	values = record(collection)
-) => {
+async function run(hv: FakeHappyView, collection: string, write: Write, check: Check): Promise<void> {
+	const { did: other, rkey, versions, deleted } = write;
+
+	await start(hv);
+	const authors = [ROOT, DJ, other];
+	const uris = authors.map((author) => `at://${author}/${collection}/${rkey}`);
+	const read = async () => (await client(hv).query('getRecords', { uris })).records;
+	// start() already stored some, like the DJs' profiles, which no version changed yet.
+	let before = new Map((await read()).map(({ uri, value }) => [uri, value]));
+
+	for (const version of [...versions, ...(deleted ? [null] : [])]) {
+		for (const author of authors) {
+			await hv.ingest(event(author, collection, rkey, version));
+			expect(errorsIn(hv)).toEqual([]);
+		}
+
+		const stored = new Map((await read()).map(({ uri, value }) => [uri, value]));
+		// A script that skips an update leaves the version before it in place.
+		const changed = [...stored].filter(([uri, value]) => !isDeepStrictEqual(value, before.get(uri)));
+		before = stored;
+
+		if (!version) continue;
+
+		for (const [, value] of changed) check(value, received(version));
+	}
+}
+
+/** Runs each of `writes(collection)` (of `values`) the way `run` does. */
+const ingested = (collection: string, check: Check, values = record(collection)) => {
 	const hv = happyView();
 
-	return fc.asyncProperty(writes(collection, someone, values), async ({ did: other, rkey, versions, deleted }) => {
-		await start(hv);
-		const authors = [ROOT, DJ, other];
-		const uris = authors.map((author) => `at://${author}/${collection}/${rkey}`);
-		const read = async () => (await client(hv).query('getRecords', { uris })).records;
-		// start() already stored some, like the DJs' profiles, which no version changed yet.
-		let before = new Map((await read()).map(({ uri, value }) => [uri, value]));
-
-		for (const version of [...versions, ...(deleted ? [null] : [])]) {
-			for (const author of authors) {
-				await hv.ingest(event(author, collection, rkey, version));
-				expect(errorsIn(hv)).toEqual([]);
-			}
-
-			const stored = new Map((await read()).map(({ uri, value }) => [uri, value]));
-			// A script that skips an update leaves the version before it in place.
-			const changed = [...stored].filter(([uri, value]) => !isDeepStrictEqual(value, before.get(uri)));
-			before = stored;
-
-			if (!version) continue;
-
-			for (const [, value] of changed) check(value, received(version));
-		}
-	});
+	return fc.asyncProperty(writes(collection, someone, values), (write) => run(hv, collection, write, check));
 };
+
+/** The draws searched for a write a property counts, from a seed of their own, so every test run finds the same one. */
+const SEARCH = { numRuns: 50, seed: 1341 };
+
+/**
+ * Runs `writes(collection)` the search draws through the property's `check` until `counted` says one gave it a record
+ * to count, before the property's own draws, so the counts below can't come to nothing by chance. A property's own 20
+ * draws kept nothing about once in a thousand for listing.profile and app.userinput.space, whose gates keep a record
+ * only at one key. The search finds the same write every time, so a gate that keeps nothing fails the counts.
+ */
+async function countFirst(collection: string, check: Check, counted: () => boolean): Promise<void> {
+	const hv = happyView();
+
+	for (const write of fc.sample(writes(collection), SEARCH)) {
+		await run(hv, collection, write, check);
+
+		if (counted()) return;
+	}
+}
 
 // How often a gate let a record in, and how often what a script kept of a valid record was checked, are counted so a
 // property can't pass by keeping nothing.
@@ -436,15 +460,15 @@ describe.each(RECORD_SCRIPTS.filter((collection) => KEPT_AS_WRITTEN.has(collecti
 		it('never fails, and keeps records as written', async () => {
 			let kept = 0;
 
-			await fc.assert(
-				ingested(collection, (stored, given) => {
-					kept += 1;
-					expect(stored).toEqual(given);
-				}),
-				{ numRuns: RECORD_RUNS }
-			);
+			const check: Check = (stored, given) => {
+				kept += 1;
+				expect(stored).toEqual(given);
+			};
 
-			expect(kept).toBeGreaterThan(0);
+			await countFirst(collection, check, () => kept > 0);
+			await fc.assert(ingested(collection, check), { numRuns: RECORD_RUNS });
+
+			expect(kept, `records of ${collection} kept`).toBeGreaterThan(0);
 		});
 	}
 );
@@ -459,27 +483,27 @@ describe.each(RECORD_SCRIPTS.filter((collection) => !KEPT_AS_WRITTEN.has(collect
 			let kept = 0;
 			let checked = 0;
 
-			await fc.assert(
-				ingested(collection, (stored, given) => {
-					kept += 1;
+			const check: Check = (stored, given) => {
+				kept += 1;
 
-					const wrong = Object.entries(stored).filter(([key, item]) => {
-						const keptAsWritten = fieldsAsWritten.includes(key) && isDeepStrictEqual(item, given[key]);
+				const wrong = Object.entries(stored).filter(([key, item]) => {
+					const keptAsWritten = fieldsAsWritten.includes(key) && isDeepStrictEqual(item, given[key]);
 
-						return key in properties && !hasType(properties[key], item) && !keptAsWritten;
-					});
+					return key in properties && !hasType(properties[key], item) && !keptAsWritten;
+				});
 
-					expect(wrong, JSON.stringify(stored)).toEqual([]);
+				expect(wrong, JSON.stringify(stored)).toEqual([]);
 
-					if (!isValidRecord(collection, given)) return;
-					checked += 1;
-					expect(() => validateRecord(collection, stored), JSON.stringify(stored)).not.toThrow();
-				}),
-				{ numRuns: RECORD_RUNS }
-			);
+				if (!isValidRecord(collection, given)) return;
+				checked += 1;
+				expect(() => validateRecord(collection, stored), JSON.stringify(stored)).not.toThrow();
+			};
 
-			expect(kept).toBeGreaterThan(0);
-			expect(checked).toBeGreaterThan(0);
+			await countFirst(collection, check, () => checked > 0);
+			await fc.assert(ingested(collection, check), { numRuns: RECORD_RUNS });
+
+			expect(kept, `records of ${collection} kept`).toBeGreaterThan(0);
+			expect(checked, `valid records of ${collection} checked`).toBeGreaterThan(0);
 		});
 	}
 );

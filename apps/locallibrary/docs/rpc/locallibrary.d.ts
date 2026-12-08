@@ -3931,17 +3931,41 @@ export type BackupInfo = {
   unbacked?: string[];
 };
 
-export type RestorePreview = {
+/** What putting a backup back would change. */
+export type UndoPlan = {
+  drive: string;
+  root: string;
   backup: BackupInfo;
-  /** From the drive as it is to the drive restored. */
+  /** The files that change. */
+  files: FileChange[];
+  /** How the playlists and tracks change, from the drive as it is to the drive put back. */
   diff: PlaylistDiff;
-  /** Tracks that come back without the audio their change left out of its backup. */
+  /** History lists on the drive that the backup doesn't have: putting it back drops them. */
+  history_lists: string[];
+  /** Recorded edits taken off the journal: `edits replay` won't make them again. */
+  journal: JournalEntry[];
+  /**
+   * Tracks that come back without the audio their change left out of its backup, which
+   * rekordbox's next export puts back.
+   */
   unbacked_audio: string[];
   /**
-   * Tracks in the backup whose audio is neither on the drive nor in the backup: restoring
-   * refuses them unless forced.
+   * Tracks the backup lists whose audio is neither on the drive nor in the backup: putting it
+   * back is refused unless forced.
    */
   missing_audio: string[];
+};
+
+/** A file undoing changes. */
+export type FileChange = {
+  /** The file, as a drive key. */
+  path: string;
+  /**
+   * `put back` (it's gone), `replaced` (it differs) or `removed` (a database the backup didn't
+   * have).
+   */
+  change: string;
+  bytes: number;
 };
 
 /** How the playlists and tracks of one library differ from another's. */
@@ -3996,43 +4020,6 @@ export type PhraseOutput = {
   end_beat: number;
   /** Beat where a fill-in leads into the next phrase. */
   fill_beat: number | null;
-};
-
-/** What putting a backup back would change. */
-export type UndoPlan = {
-  drive: string;
-  root: string;
-  backup: BackupInfo;
-  /** The files that change. */
-  files: FileChange[];
-  /** How the playlists and tracks change, from the drive as it is to the drive put back. */
-  diff: PlaylistDiff;
-  /** History lists on the drive that the backup doesn't have: putting it back drops them. */
-  history_lists: string[];
-  /** Recorded edits taken off the journal: `edits replay` won't make them again. */
-  journal: JournalEntry[];
-  /**
-   * Tracks that come back without the audio their change left out of its backup, which
-   * rekordbox's next export puts back.
-   */
-  unbacked_audio: string[];
-  /**
-   * Tracks the backup lists whose audio is neither on the drive nor in the backup: putting it
-   * back is refused unless forced.
-   */
-  missing_audio: string[];
-};
-
-/** A file undoing changes. */
-export type FileChange = {
-  /** The file, as a drive key. */
-  path: string;
-  /**
-   * `put back` (it's gone), `replaced` (it differs) or `removed` (a database the backup didn't
-   * have).
-   */
-  change: string;
-  bytes: number;
 };
 
 export type JournalEntry = {
@@ -10971,8 +10958,6 @@ export interface Methods {
   "track.matches": { params: MatchesRequest; result: HarmonicMatch[] };
   /** read method */
   "drive.backups": { params: DriveRef; result: BackupInfo[] };
-  /** read method; @deprecated use `drive.restore.plan` */
-  "drive.restore.preview": { params: RestoreBackup; result: RestorePreview };
   /** plan method; paired with `drive.restore.apply`; can delete or overwrite something */
   "drive.restore.plan": { params: RestoreBackup & WriteOptions; result: UndoPlan & PlanFields };
   /** apply method; paired with `drive.restore.plan`; can delete or overwrite something */
