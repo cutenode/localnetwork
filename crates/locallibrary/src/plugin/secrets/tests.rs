@@ -108,19 +108,6 @@ fn a_failing_keychain_says_how_to_do_without() {
     assert!(e.ends_with("LOCALLIBRARY_SESSION_STORE=file to keep secrets in files only you can read"), "{e}");
 }
 
-/// A secrets file where the first builds with secrets kept it, in the plugin's own folder, is
-/// moved out of it the first time it's read, and its secrets kept.
-#[test]
-fn a_secrets_file_in_the_plugins_folder_is_moved_out_of_it() {
-    let (plugins, _dir, store) = host(Storage::File);
-    let old = store.root().join("plugins/keeper/secrets.json");
-    std::fs::create_dir_all(old.parent().unwrap()).unwrap();
-    std::fs::write(&old, r#"{ "token": "kept" }"#).unwrap();
-    assert!(plugins.secrets("keeper", Some(&store)).unwrap()["token"]);
-    assert!(!old.exists() && store.root().join("secrets/plugins/keeper.json").is_file());
-    assert_eq!(plugins.slot("keeper").unwrap().secret(&store, "token").unwrap().as_deref(), Some("kept"));
-}
-
 /// Makes `file` unreadable or readable again. Whether it worked is for the caller to check: root
 /// reads anything.
 #[cfg(unix)]
@@ -142,7 +129,6 @@ fn a_secrets_file_that_cant_be_read_keeps_its_other_secrets() {
         service: "locallibrary-plugin-keeper".into(),
         file: file.clone(),
         key: key.into(),
-        moved_from: None,
     };
     set_secret(Storage::File, &place("a"), Some("1")).unwrap();
     set_secret(Storage::File, &place("b"), Some("2")).unwrap();
@@ -158,35 +144,6 @@ fn a_secrets_file_that_cant_be_read_keeps_its_other_secrets() {
     assert!(refused(set.unwrap_err()));
     assert!(refused(forgot.unwrap_err()));
     assert_eq!(std::fs::read(&file).unwrap(), before);
-}
-
-/// A secrets file left in the plugin's folder that can't be moved out of it is still its secrets:
-/// setting another one is refused, where it used to start a new file that hid the old one for good.
-#[cfg(unix)]
-#[test]
-fn a_secrets_file_that_cant_be_moved_stays_the_plugins_secrets() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
-    let old = store.root().join("plugins/keeper/secrets.json");
-    let file = store.root().join("secrets/plugins/keeper.json");
-    std::fs::create_dir_all(old.parent().unwrap()).unwrap();
-    std::fs::write(&old, r#"{"a":"1"}"#).unwrap();
-    let place = Place {
-        store: &store,
-        service: "locallibrary-plugin-keeper".into(),
-        file: file.clone(),
-        key: "b".into(),
-        moved_from: Some(old.clone()),
-    };
-    set_mode(old.parent().unwrap(), 0o555);
-    let set = set_secret(Storage::File, &place, Some("2"));
-    set_mode(old.parent().unwrap(), 0o755);
-    // Root moves it anyway.
-    if !old.exists() {
-        return;
-    }
-    assert!(matches!(set.unwrap_err(), Error::Io { path, .. } if path == old));
-    assert!(!file.exists());
 }
 
 /// A change to any of a plugin's files that can't be read right now is refused with the read's
@@ -300,32 +257,15 @@ enum Unkept {
     NoStoreId,
     /// A file where the folder for secrets files goes.
     NoFolder,
-    /// The first builds' secrets file, with no folder to move it to.
-    OldNoFolder,
-    /// The first builds' secrets file, with a folder it can't be moved into (on Unix).
-    OldUnmovable,
 }
 
-/// For any way a store's secrets can't be read (a damaged file, a store whose id can't be read,
-/// an old file that can't be moved where they're kept now), whether a secret is set can't be said
-/// and the secret can't be read; for one where they can't be kept, setting one fails. A plugin
-/// that isn't there has none. The old file stays where it was.
+/// For any way a store's secrets can't be read (a damaged file, a store whose id can't be read),
+/// whether a secret is set can't be said and the secret can't be read; for one where they can't
+/// be kept, setting one fails. A plugin that isn't there has none.
 #[hegel::test(test_cases = 1)]
 fn prop_secrets_that_cant_be_read_or_kept_fail_and_stay(tc: TestCase) {
-    for unkept in [Unkept::Damaged, Unkept::NoStoreId, Unkept::NoFolder, Unkept::OldNoFolder, Unkept::OldUnmovable] {
+    for unkept in [Unkept::Damaged, Unkept::NoStoreId, Unkept::NoFolder] {
         prop_secrets_that_cant_be_read_or_kept_fail_and_stay_case(&tc, unkept);
-    }
-}
-
-/// Makes `dir`, if there is one, a folder the host can write in or can't (on Unix).
-fn writable(dir: Option<&std::path::Path>, can: bool) {
-    #[cfg(not(unix))]
-    let _ = (dir, can);
-    #[cfg(unix)]
-    if let Some(dir) = dir {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = if can { 0o700 } else { 0o500 };
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
     }
 }
 
@@ -341,30 +281,18 @@ fn prop_secrets_that_cant_be_read_or_kept_fail_and_stay_case(tc: &TestCase, unke
     assert_eq!(plugins.secrets("nope", Some(&store)).unwrap_err().code(), "not_found");
     let slot = plugins.slot("keeper").unwrap();
     let secrets = store.root().join("secrets");
-    let old = store.root().join("plugins/keeper/secrets.json");
     let secret: String = tc.draw(gs::from_regex("[a-z0-9]{1,8}").fullmatch(true));
-    let blocked = (unkept == Unkept::OldUnmovable).then(|| secrets.join("plugins"));
     match unkept {
         Unkept::Damaged => {
             std::fs::create_dir_all(secrets.join("plugins")).unwrap();
             std::fs::write(secrets.join("plugins/keeper.json"), "damaged").unwrap();
         }
         Unkept::NoStoreId => std::fs::write(store.root().join("store.json"), "damaged").unwrap(),
-        Unkept::NoFolder | Unkept::OldNoFolder => std::fs::write(&secrets, "").unwrap(),
-        Unkept::OldUnmovable => std::fs::create_dir_all(secrets.join("plugins")).unwrap(),
+        Unkept::NoFolder => std::fs::write(&secrets, "").unwrap(),
     }
-    if matches!(unkept, Unkept::OldNoFolder | Unkept::OldUnmovable) {
-        std::fs::create_dir_all(old.parent().unwrap()).unwrap();
-        std::fs::write(&old, json!({ "token": secret }).to_string()).unwrap();
-    }
-    writable(blocked.as_deref(), false);
     let said = plugins.secrets("keeper", Some(&store));
     let read = slot.secret(&store, "token");
     let set = plugins.set_setting("keeper", &store, "token", Some(json!(secret)));
-    writable(blocked.as_deref(), true);
-    if unkept == Unkept::OldUnmovable && cfg!(not(unix)) {
-        return;
-    }
     match unkept {
         // One that can't be read is written anew.
         Unkept::Damaged => assert!(set.is_ok(), "{set:?}"),
@@ -372,8 +300,5 @@ fn prop_secrets_that_cant_be_read_or_kept_fail_and_stay_case(tc: &TestCase, unke
     }
     if unkept != Unkept::NoFolder {
         assert!(said.is_err() && read.is_err(), "{unkept:?}");
-    }
-    if matches!(unkept, Unkept::OldNoFolder | Unkept::OldUnmovable) {
-        assert!(old.is_file(), "the old file stays");
     }
 }

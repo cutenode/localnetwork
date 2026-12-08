@@ -446,19 +446,6 @@ pub fn set_record(set: &Set, hidden: &BTreeSet<usize>, report: Option<&MixReport
     Value::Object(r)
 }
 
-/// The store file where `plays publish`, in earlier versions, kept the record key of each history
-/// list it published, by account and the list's fingerprint. Nothing writes it now: a set built
-/// from one of those lists alone takes over its key (see [`crate::api::set_publish_plan`]).
-pub const SET_KEYS_FILE: &str = "atmosphere-sets.json";
-
-/// The key `did` published the history list (session) `fingerprint` under with `plays publish`,
-/// if it did.
-pub fn published_set_key(root: &Path, did: &str, fingerprint: &str) -> Result<Option<String>> {
-    let keys: IndexMap<String, IndexMap<String, String>> =
-        crate::fsutil::read_json_opt(&root.join(SET_KEYS_FILE))?.unwrap_or_default();
-    Ok(keys.get(did).and_then(|k| k.get(fingerprint)).cloned())
-}
-
 // ---------------------------------------------------------------------------------------------
 // Publishing
 // ---------------------------------------------------------------------------------------------

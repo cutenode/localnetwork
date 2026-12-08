@@ -15,9 +15,6 @@ fn every_plan_has_its_apply_and_every_name_one_method() {
             _ => assert!(m.pair.is_none(), "{}", m.name),
         }
         assert_eq!(m.run.is_none(), m.kind == Kind::Control, "{}", m.name);
-        if let Some(instead) = m.deprecated {
-            assert!(r.get(instead).is_some(), "{} points to {instead}", m.name);
-        }
         let name = m.name;
         assert!(!name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || "._$/".contains(c)));
     }
@@ -656,8 +653,8 @@ fn prop_changes_of_every_kind_do_what_they_say(tc: TestCase) {
                 assert_eq!(plan["operation"], "relocate", "{plan}");
             }
             "no backups" => {
-                let e = s.call("drive.restore.preview", json!({ "drive": b })).err().map(|e| (e.kind, e.message));
-                assert_eq!(e, Some(("not_found", "not found: no backups on this drive".into())));
+                let e = s.call("drive.restore.plan", json!({ "drive": b })).err().map(|e| e.kind);
+                assert_eq!(e, Some("not_found"));
             }
             "alike" => {
                 let settings = s.dir.path().join(format!("settings {n}.json"));
