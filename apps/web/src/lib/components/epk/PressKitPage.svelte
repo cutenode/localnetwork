@@ -101,7 +101,7 @@
 				<p class="text-small text-muted">{[performer.kind, place, performer.pronouns].filter(Boolean).join(' · ')}</p>
 			</div>
 		</div>
-		{#if performer.genres?.length}<p class="font-mono text-label text-muted">{performer.genres.join(' · ')}</p>{/if}
+		{#if performer.genres?.length}<p class="text-label text-muted">{performer.genres.join(' · ')}</p>{/if}
 	</header>
 
 	<div class="flex flex-wrap gap-x-12 gap-y-10">
@@ -140,13 +140,13 @@
 			{@const whose = (accounts?.length ?? 0) > 1 ? ` · @${account.handle}` : ''}
 			{#if account.profile}
 				<section aria-labelledby="epk-sound-{account.did}" class="flex flex-col gap-4 print:break-inside-avoid">
-					<h2 id="epk-sound-{account.did}" class="text-heading">Sound{whose}</h2>
+					<h2 id="epk-sound-{account.did}" class="text-heading">Sound{#if whose}<span class="font-sans">{whose}</span>{/if}</h2>
 					<DjStats profile={account.profile} />
 				</section>
 			{/if}
 			{#if account.sets.length}
 				<section aria-labelledby="epk-sets-{account.did}" class="flex flex-col gap-4">
-					<h2 id="epk-sets-{account.did}" class="text-heading">Recent sets{whose}</h2>
+					<h2 id="epk-sets-{account.did}" class="text-heading">Recent sets{#if whose}<span class="font-sans">{whose}</span>{/if}</h2>
 					<DjSets sets={account.sets} handle={account.handle} limit={6} />
 				</section>
 			{/if}

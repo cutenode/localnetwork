@@ -73,7 +73,7 @@ impl Computer {
         target: &mut Device,
         opts: &CollectionExportOptions,
     ) -> (CollectionExportPlan, CollectionExportReport) {
-        let plan = plan(&self.collection(), &self.cloud(), target, opts, &Ctx::silent()).unwrap();
+        let plan = plan(&self.collection(), &self.cloud(), target, opts, true, &Ctx::silent()).unwrap();
         let report = apply(&plan, target, None, &Ctx::silent()).unwrap();
         (plan, report)
     }
@@ -135,6 +135,40 @@ fn exports_the_collection_to_a_folder_players_read() {
     assert_eq!(record(&target).unwrap().unwrap().collection, plan.collection);
 }
 
+/// A collection with more My Tag categories than a player's drive holds (rekordbox's four) is
+/// exported, and the export says which tags it left out of exportExt.pdb.
+#[test]
+fn tags_beyond_rekordboxs_categories_are_left_out_saying_so() {
+    use std::sync::Mutex;
+
+    use crate::progress::CancelToken;
+
+    let pc = Computer::with(
+        "INSERT INTO djmdMyTag (ID, Seq, Name, Attribute, ParentID) VALUES
+             ('300', 2, 'Mood', 1, 'root'), ('301', 0, 'Dark', 0, '300'),
+             ('400', 3, 'Era', 1, 'root'), ('401', 0, 'Nineties', 0, '400'),
+             ('500', 4, 'Energy', 1, 'root'), ('501', 0, 'Rising', 0, '500');
+         INSERT INTO djmdSongMyTag (ID, MyTagID, ContentID, TrackNo) VALUES
+             ('t4', '301', '84935471', 3), ('t5', '401', '84935471', 4), ('t6', '501', '84935471', 5);",
+    );
+    let mut target = pc.folder("Export");
+    let warnings = Mutex::new(Vec::new());
+    let sink = |e: &Event| {
+        if let Event::Warning { message } = e {
+            warnings.lock().unwrap().push(message.clone());
+        }
+    };
+    let ctx = Ctx::new(&sink, CancelToken::new());
+    let plan = plan(&pc.collection(), &pc.cloud(), &target, &CollectionExportOptions::default(), true, &ctx).unwrap();
+    apply(&plan, &mut target, None, &ctx).unwrap();
+    let warnings = warnings.into_inner().unwrap();
+    let left_out = "1 My Tag(s) weren't added to exportExt.pdb (e.g. ";
+    assert!(
+        warnings.iter().any(|w| w.starts_with(left_out) && w.ends_with("4 categories of up to 50 tags")),
+        "{warnings:?}"
+    );
+}
+
 /// rekordbox's intelligent playlists hold the tracks their rules match. One a filter can say gets
 /// a smart rule for the target, which the next export takes away once it's gone; the plan says
 /// which one a filter can't say.
@@ -174,7 +208,8 @@ fn intelligent_playlists_hold_what_their_rules_match() {
     let mut collection = pc.collection();
     collection.smart_lists.remove(&12);
     let again =
-        super::plan(&collection, &pc.cloud(), &target, &CollectionExportOptions::default(), &Ctx::silent()).unwrap();
+        super::plan(&collection, &pc.cloud(), &target, &CollectionExportOptions::default(), true, &Ctx::silent())
+            .unwrap();
     assert!(again.smart.is_empty());
     assert_eq!(again.smart_gone, ["Recent"]);
     assert!(again.warnings.iter().any(|w| w.contains("Recent: its rules can't be read")), "{:?}", again.warnings);
@@ -302,7 +337,7 @@ fn copy_dir(from: &Path, to: &Path) {
 }
 
 fn plan_err(pc: &Computer, target: &Device, opts: &CollectionExportOptions) -> Error {
-    plan(&pc.collection(), &pc.cloud(), target, opts, &Ctx::silent()).unwrap_err()
+    plan(&pc.collection(), &pc.cloud(), target, opts, true, &Ctx::silent()).unwrap_err()
 }
 
 #[test]
@@ -349,14 +384,14 @@ fn changes_since_the_last_export_are_saved_first() {
     bytes.push(0);
     std::fs::write(&dat, bytes).unwrap();
 
-    let planned = plan(&pc.collection(), &pc.cloud(), &target, &Default::default(), &Ctx::silent()).unwrap();
+    let planned = plan(&pc.collection(), &pc.cloud(), &target, &Default::default(), true, &Ctx::silent()).unwrap();
     assert!(planned.unsaved.as_ref().is_some_and(|u| u.changed), "{:?}", planned.unsaved);
     let err = apply(&planned, &mut target, None, &Ctx::silent()).unwrap_err();
     assert!(err.to_string().contains("keeping it needs the store"), "{err}");
     let store = crate::store::Store::open_or_init(pc.dir.path().join("store")).unwrap();
     let report = apply(&planned, &mut target, Some(&store), &Ctx::silent()).unwrap();
     assert!(report.saved.is_some(), "the changed state is in the store");
-    let again = plan(&pc.collection(), &pc.cloud(), &target, &Default::default(), &Ctx::silent()).unwrap();
+    let again = plan(&pc.collection(), &pc.cloud(), &target, &Default::default(), true, &Ctx::silent()).unwrap();
     assert!(again.unsaved.is_none());
 }
 
@@ -369,7 +404,7 @@ fn a_onelibrary_that_cant_be_read_is_saved_first() {
     pc.export(&mut target, &CollectionExportOptions::default());
     std::fs::write(target.path(paths::LIBRARY_PLUS_DB), b"not a database").unwrap();
 
-    let planned = plan(&pc.collection(), &pc.cloud(), &target, &Default::default(), &Ctx::silent()).unwrap();
+    let planned = plan(&pc.collection(), &pc.cloud(), &target, &Default::default(), true, &Ctx::silent()).unwrap();
     assert!(planned.unsaved.as_ref().is_some_and(|u| u.unreadable_onelibrary), "{:?}", planned.unsaved);
     let err = apply(&planned, &mut target, None, &Ctx::silent()).unwrap_err();
     assert!(err.to_string().contains("keeping it needs the store"), "{err}");
@@ -408,14 +443,14 @@ fn an_image_keeps_its_key_from_one_export_to_the_next() {
         c
     };
     let mut target = pc.folder("Export");
-    let first = plan(&with_art(true), &pc.cloud(), &target, &Default::default(), &Ctx::silent()).unwrap();
+    let first = plan(&with_art(true), &pc.cloud(), &target, &Default::default(), true, &Ctx::silent()).unwrap();
     apply(&first, &mut target, None, &Ctx::silent()).unwrap();
     let art_of = |target: &Device, title: &str| {
         target.library().unwrap().tracks.into_iter().find(|t| t.title == title).unwrap().artwork_path
     };
     assert_eq!(art_of(&target, "Never Grow Old").as_deref(), Some("/PIONEER/Artwork/00001/a1.jpg"));
     // One More Time, earlier in the collection, gets artwork: Never Grow Old's keeps its key.
-    let second = plan(&with_art(false), &pc.cloud(), &target, &Default::default(), &Ctx::silent()).unwrap();
+    let second = plan(&with_art(false), &pc.cloud(), &target, &Default::default(), true, &Ctx::silent()).unwrap();
     assert!(second.copies.iter().all(|c| c.path != "PIONEER/Artwork/00001/a1.jpg"), "{:?}", second.copies);
     apply(&second, &mut target, None, &Ctx::silent()).unwrap();
     assert_eq!(art_of(&target, "Never Grow Old").as_deref(), Some("/PIONEER/Artwork/00001/a1.jpg"));
@@ -429,7 +464,7 @@ fn an_export_cut_off_before_it_was_recorded_is_finished_without_asking() {
     pc.export(&mut target, &CollectionExportOptions::default());
     forget(&target).unwrap();
     target.begin(LineageOp::Export, "export rekordbox's collection", None).unwrap();
-    let planned = plan(&pc.collection(), &pc.cloud(), &target, &Default::default(), &Ctx::silent()).unwrap();
+    let planned = plan(&pc.collection(), &pc.cloud(), &target, &Default::default(), true, &Ctx::silent()).unwrap();
     assert!(!planned.replaces_library);
     apply(&planned, &mut target, None, &Ctx::silent()).unwrap();
     assert!(target.finished().is_ok() && record(&target).unwrap().is_some());
@@ -444,10 +479,11 @@ fn says_what_cloud_library_sync_has_still_to_bring() {
         c
     };
     let target = pc.folder("Export");
-    let planned = plan(&collection, &pc.cloud(), &target, &CollectionExportOptions::default(), &Ctx::silent()).unwrap();
+    let planned =
+        plan(&collection, &pc.cloud(), &target, &CollectionExportOptions::default(), true, &Ctx::silent()).unwrap();
     assert_eq!(planned.syncing, ["Daft Punk - One More Time"]);
     let gone =
-        plan(&collection, &CloudFolders::default(), &target, &CollectionExportOptions::default(), &Ctx::silent())
+        plan(&collection, &CloudFolders::default(), &target, &CollectionExportOptions::default(), true, &Ctx::silent())
             .unwrap();
     assert!(gone.missing.contains(&"Floorplan - Never Grow Old".to_string()), "{:?}", gone.missing);
 }
@@ -521,7 +557,7 @@ fn prop_a_drawn_collection_exports_exactly_what_is_here(tc: hegel::TestCase) {
     let mut target = Device::open(&root).unwrap();
     let opts = CollectionExportOptions { playlists: chosen.clone(), ..Default::default() };
     let cloud = CloudFolders::default();
-    let planned = plan(&collection, &cloud, &target, &opts, &Ctx::silent()).unwrap();
+    let planned = plan(&collection, &cloud, &target, &opts, true, &Ctx::silent()).unwrap();
     let report = apply(&planned, &mut target, None, &Ctx::silent()).unwrap();
 
     // What should be there: the chosen playlists' tracks (or all), less those not here.
@@ -569,7 +605,7 @@ fn prop_a_drawn_collection_exports_exactly_what_is_here(tc: hegel::TestCase) {
     assert_eq!(exported.playlists.iter().filter(|p| !p.is_folder).count(), shown.len());
     assert_eq!(record(&target).unwrap().unwrap().playlists, chosen);
 
-    let again = plan(&collection, &cloud, &target, &CollectionExportOptions::default(), &Ctx::silent()).unwrap();
+    let again = plan(&collection, &cloud, &target, &CollectionExportOptions::default(), true, &Ctx::silent()).unwrap();
     assert!(again.copies.is_empty() && again.deletes.is_empty(), "{:?} {:?}", again.copies, again.deletes);
     assert_eq!(again.playlists, chosen, "the last selection");
 }
@@ -641,7 +677,7 @@ fn an_export_takes_what_the_target_holds_as_it_should_with(tc: &hegel::TestCase,
             .collect()
     };
     let files_before = files(target.root());
-    let planned = plan(&collection, &pc.cloud(), &target, &opts, &Ctx::silent());
+    let planned = plan(&collection, &pc.cloud(), &target, &opts, true, &Ctx::silent());
     let not_ours = matches!(before, 1 | 2);
     let planned = match planned {
         Err(e) => {
@@ -714,7 +750,7 @@ fn prop_an_export_plan_says_what_it_leaves_out_and_what_it_needs(tc: hegel::Test
     let target = Device::open(&root).unwrap();
     let chosen = tc.draw(gs::sampled_from(vec![vec![], vec!["Shows".to_string()], vec!["Nowhere".to_string()]]));
     let opts = CollectionExportOptions { replace: true, all: true, playlists: chosen, ..Default::default() };
-    let planned = plan(&collection, &pc.cloud(), &target, &opts, &Ctx::silent()).unwrap();
+    let planned = plan(&collection, &pc.cloud(), &target, &opts, true, &Ctx::silent()).unwrap();
     assert!(!planned.is_noop(), "the databases are always rebuilt");
     assert!(planned.playlists.is_empty(), "every playlist, whatever was chosen");
     assert_eq!(planned.unreadable, ["Daft Punk - One More Time"]);
@@ -743,7 +779,7 @@ fn prop_an_export_plan_says_what_it_leaves_out_and_what_it_needs(tc: hegel::Test
         crate::testing::sparse(&audio, big).unwrap();
         let mut folder = pc.folder("Small");
         let planned =
-            plan(&collection, &pc.cloud(), &folder, &CollectionExportOptions::default(), &Ctx::silent()).unwrap();
+            plan(&collection, &pc.cloud(), &folder, &CollectionExportOptions::default(), true, &Ctx::silent()).unwrap();
         assert!(!planned.fits && planned.needed_bytes > big, "{planned:?}");
         assert!(planned.warnings.iter().any(|w| w.starts_with("the export needs about")), "{:?}", planned.warnings);
         assert!(matches!(apply(&planned, &mut folder, None, &Ctx::silent()), Err(Error::NoSpace { .. })));
@@ -841,7 +877,7 @@ fn prop_an_export_recopies_an_unfinished_file_matching_the_current_source(tc: he
 fn an_export_reports_every_byte_it_copies() {
     let pc = Computer::new();
     let mut target = pc.folder("Export");
-    let planned = plan(&pc.collection(), &pc.cloud(), &target, &Default::default(), &Ctx::silent()).unwrap();
+    let planned = plan(&pc.collection(), &pc.cloud(), &target, &Default::default(), true, &Ctx::silent()).unwrap();
     let copied = std::sync::atomic::AtomicU64::new(0);
     let progress = |e: &Event| {
         if let Event::Bytes { phase: Phase::Copy, bytes } = e {
@@ -857,7 +893,7 @@ fn an_export_reports_every_byte_it_copies() {
 fn an_export_stopped_part_way_finishes_when_run_again() {
     let pc = Computer::new();
     let mut target = pc.folder("Export");
-    let planned = plan(&pc.collection(), &pc.cloud(), &target, &Default::default(), &Ctx::silent()).unwrap();
+    let planned = plan(&pc.collection(), &pc.cloud(), &target, &Default::default(), true, &Ctx::silent()).unwrap();
     let cancel = crate::progress::CancelToken::new();
     let stop = cancel.clone();
     let progress = move |e: &Event| {
@@ -1066,12 +1102,12 @@ fn prop_a_library_source_exports_its_tracks_as_checked(tc: hegel::TestCase) {
     let opts = CollectionExportOptions::default();
     let some = tc.draw(gs::integers::<u32>().min_value(1).max_value(kinds.len() as u32));
 
-    let unchecked = plan_from(&source("p:lib", Some(some), None), &target, &opts, &Ctx::silent()).unwrap_err();
+    let unchecked = plan_from(&source("p:lib", Some(some), None), &target, &opts, true, &Ctx::silent()).unwrap_err();
     assert!(unchecked.to_string().contains("wasn't checked"), "{unchecked}");
-    let changed = plan_from(&source("p:lib", None, Some(some)), &target, &opts, &Ctx::silent()).unwrap_err();
+    let changed = plan_from(&source("p:lib", None, Some(some)), &target, &opts, true, &Ctx::silent()).unwrap_err();
     assert!(changed.to_string().contains("changed while the export was planned"), "{changed}");
 
-    let planned = plan_from(&source("p:lib", None, None), &target, &opts, &Ctx::silent()).unwrap();
+    let planned = plan_from(&source("p:lib", None, None), &target, &opts, true, &Ctx::silent()).unwrap();
     assert_eq!(planned.what(), "the library source p:lib");
     let shown = |k: Brings| -> Vec<String> {
         library.tracks.iter().zip(&kinds).filter(|(_, b)| **b == k).map(|(t, _)| t.display_name()).collect()
@@ -1101,31 +1137,33 @@ fn prop_a_library_source_exports_its_tracks_as_checked(tc: hegel::TestCase) {
         }
     }
 
-    let again = plan_from(&source("p:lib", None, None), &target, &opts, &Ctx::silent()).unwrap();
+    let again = plan_from(&source("p:lib", None, None), &target, &opts, true, &Ctx::silent()).unwrap();
     assert!(again.copies.is_empty() && again.deletes.is_empty(), "{:?} {:?}", again.copies, again.deletes);
     let report = apply(&again, &mut target, None, &Ctx::silent()).unwrap();
     assert!(report.backup.is_some(), "the databases it replaces are backed up");
     assert_eq!(target.library().unwrap().tracks.len(), kinds.len());
-    let other = plan_from(&source("p:other", None, None), &target, &opts, &Ctx::silent()).unwrap_err();
+    let other = plan_from(&source("p:other", None, None), &target, &opts, true, &Ctx::silent()).unwrap_err();
     assert_eq!(other.reason(), Some(Reason::Exists), "{other}");
     assert!(other.to_string().contains("a library that wasn't built from p:other"), "{other}");
     let replace = CollectionExportOptions { replace: true, ..Default::default() };
-    assert!(plan_from(&source("p:other", None, None), &target, &replace, &Ctx::silent()).unwrap().replaces_library);
+    assert!(
+        plan_from(&source("p:other", None, None), &target, &replace, true, &Ctx::silent()).unwrap().replaces_library
+    );
 
     let token = crate::progress::CancelToken::new();
     token.cancel();
     let cancelled = Ctx::new(&crate::progress::NoProgress, token);
-    let e = plan_from(&source("p:lib", None, None), &target, &opts, &cancelled).unwrap_err();
+    let e = plan_from(&source("p:lib", None, None), &target, &opts, true, &cancelled).unwrap_err();
     assert!(matches!(e, Error::Cancelled), "{e}");
     std::fs::write(target.state_dir().join(RECORD_FILE), b"not json").unwrap();
     assert!(record(&target).is_err(), "a damaged record");
-    assert!(plan_from(&source("p:lib", None, None), &target, &opts, &Ctx::silent()).is_err(), "a damaged record");
+    assert!(plan_from(&source("p:lib", None, None), &target, &opts, true, &Ctx::silent()).is_err(), "a damaged record");
     forget(&target).unwrap();
     assert!(record(&target).unwrap().is_none(), "forgotten");
     forget(&target).unwrap();
     let checked_before = source("p:lib", None, None);
     std::fs::remove_file(&library.tracks[some as usize - 1].file_path).unwrap();
-    let gone = plan_from(&checked_before, &target, &opts, &Ctx::silent());
+    let gone = plan_from(&checked_before, &target, &opts, true, &Ctx::silent());
     assert!(gone.is_err(), "a checked file that's gone");
 }
 
@@ -1178,7 +1216,7 @@ fn prop_intelligent_playlists_export_what_their_rules_match(tc: hegel::TestCase)
     let playlists = tc.draw(gs::sampled_from(vec![vec![], vec!["Recent".to_string()], vec!["Shows".to_string()]]));
     let opts = CollectionExportOptions { playlists: playlists.clone(), ..Default::default() };
     let mut target = pc.folder("Export");
-    let planned = plan(&collection, &pc.cloud(), &target, &opts, &Ctx::silent()).unwrap();
+    let planned = plan(&collection, &pc.cloud(), &target, &opts, true, &Ctx::silent()).unwrap();
     let says = |what: &str| planned.warnings.iter().any(|w| w.contains(what));
     let kept = playlists.is_empty() || playlists == ["Recent"];
     let evaluable = list.as_ref().is_some_and(|l| l.unevaluable().is_none());
@@ -1218,7 +1256,7 @@ fn prop_intelligent_playlists_export_what_their_rules_match(tc: hegel::TestCase)
     assert_eq!(says("exported as the tracks they hold now"), kept && evaluable && filter.is_none());
 
     apply(&planned, &mut target, None, &Ctx::silent()).unwrap();
-    let again = plan(&collection, &pc.cloud(), &target, &opts, &Ctx::silent()).unwrap();
+    let again = plan(&collection, &pc.cloud(), &target, &opts, true, &Ctx::silent()).unwrap();
     assert!(again.smart_gone.is_empty(), "{:?}", again.smart_gone);
     assert_eq!(again.smart.len(), planned.smart.len());
 }

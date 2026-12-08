@@ -13,8 +13,8 @@ use super::manifests;
 
 /// News from the keys' worker threads.
 pub enum KeysEvent {
-    /// A publish finished: why not, when it didn't (and whether the session lacks the scope).
-    Published(Result<(), (String, bool)>),
+    /// A publish finished: why not, when it didn't, and the reason the library gave.
+    Published(Result<(), (String, Option<Reason>)>),
     /// What the account had, read after signing in.
     AfterSignIn(Result<AfterSignIn, String>),
     /// Someone's keys, read to import.
@@ -41,12 +41,9 @@ impl App {
         let root = self.store_root.clone();
         let job = move || {
             let published = api::keybinds_publish(&root);
-            send(KeysEvent::Published(published.map(|_| ()).map_err(|e| {
-                let missing = e.reason() == Some(Reason::MissingScope);
-                (e.to_string(), missing)
-            })))
+            send(KeysEvent::Published(published.map(|_| ()).map_err(|e| (e.to_string(), e.reason()))))
         };
-        self.spawn_or(job, |e| send(KeysEvent::Published(Err((e, false)))));
+        self.spawn_or(job, |e| send(KeysEvent::Published(Err((e, None)))));
     }
 
     /// Signed in: what the account published, against the keys here (see [`AfterSignIn`]).
@@ -81,13 +78,15 @@ impl App {
                 self.publishing.published = result.is_ok();
                 self.publishing.error = match result {
                     Ok(()) => None,
-                    Err((_, true)) if self.publishing.scope_said => Some(SIGN_IN_AGAIN.into()),
-                    Err((_, true)) => {
+                    Err((_, Some(Reason::MissingScope))) if self.publishing.scope_said => Some(SIGN_IN_AGAIN.into()),
+                    Err((_, Some(Reason::MissingScope))) => {
                         self.publishing.scope_said = true;
                         self.toast(SIGN_IN_AGAIN, Level::Info);
                         Some(SIGN_IN_AGAIN.into())
                     }
-                    Err((why, false)) => {
+                    // Publishing isn't open yet: the Keys screen says so, without an error each change.
+                    Err((why, Some(Reason::Unavailable))) => Some(why),
+                    Err((why, _)) => {
                         self.toast(format!("your keys weren't published: {why}"), Level::Error);
                         Some(why)
                     }
