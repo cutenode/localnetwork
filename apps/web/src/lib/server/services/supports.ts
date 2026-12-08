@@ -24,9 +24,9 @@ const MEMO_SIZE = 200;
 type Query = 'getCharts' | 'getArtist' | 'searchArtists';
 
 /**
- * Who played whose tracks, from the sets the directory keeps (lua/computer/localnetwork/directory/getCharts.lua,
- * getArtist.lua and searchArtists.lua count them), leaving out the sets of accounts that aren't active. Reads only; a
- * HappyViewError means the directory is down, which pages show as such.
+ * Who played whose tracks, from the sets the directory keeps (getCharts.ts, getArtist.ts and searchArtists.ts in
+ * happyview/src/lexicons/computer/localnetwork/directory/ count them), leaving out the sets of accounts that aren't
+ * active. Reads only; a HappyViewError means the directory is down, which pages show as such.
  */
 export class SupportService {
 	private readonly memo = new Map<string, { at: number; answer: Promise<DirectoryOutputs[Query]> }>();

@@ -151,3 +151,19 @@ glob_holds(pattern, path) if {
 	not startswith(pattern, "!")
 	lib.matches(pattern, path)
 }
+
+# The labels a workflow reads off the pull request (`any(.labels[]; .name == "all-os")` in a step's
+# jq), which turn nothing on while no label of that name exists to add.
+workflow_labels contains [path, name] if {
+	some path in lib.paths(".github/workflows/*.yml")
+	some job in lib.file(path).jobs
+	some step in job.steps
+	some found in regex.find_all_string_submatch_n(`\.labels\[\]; \.name == "([^"]+)"`, step.run, -1)
+	name := found[1]
+}
+
+deny contains msg if {
+	some [path, name] in workflow_labels
+	not name in label_names
+	msg := sprintf("%s: it reads the %q label, which isn't in .github/labels.yml", [path, name])
+}

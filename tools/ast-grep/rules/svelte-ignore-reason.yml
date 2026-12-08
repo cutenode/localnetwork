@@ -1,0 +1,15 @@
+# A `svelte-ignore` turns off a compiler warning, usually an accessibility one, so the next reader needs to
+# know why it's safe here. The reason goes in a comment right above it, or after the codes in the same
+# comment (Svelte reads anything after the last code as prose).
+id: svelte-ignore-reason
+language: Html
+severity: error
+message: This `svelte-ignore` doesn't say why.
+note: Put the reason in a comment on the line above, or after the codes, like `<!-- svelte-ignore a11y_autofocus (the dialog opens on the safe choice) -->`.
+files:
+  - 'apps/**/*.svelte'
+rule:
+  kind: comment
+  regex: '^<!--\s*svelte-ignore\s+[\w$-]+(\s*,\s*[\w$-]+)*\s*-->$'
+  not:
+    follows: { kind: comment, not: { regex: 'svelte-ignore' } }
