@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
   import type { LucideIcon } from '@lucide/svelte';
+  import { inkOn } from '$lib/tool-tile.ts';
 
   let {
     icon: Icon,
@@ -19,7 +20,7 @@
 <span
   aria-hidden="true"
   class="grid shrink-0 place-items-center rounded-md
-         {tone ? `${tone} text-black` : 'bg-well text-fg'}
+         {tone ? `${tone} ${inkOn(tone)}` : 'bg-well text-fg'}
          {size === 'md' ? 'size-9' : 'size-8'}"
 >
   <Icon class={size === 'md' ? 'size-4.5' : 'size-4'} />

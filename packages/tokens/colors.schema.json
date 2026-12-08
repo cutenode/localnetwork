@@ -7,11 +7,13 @@
 	"additionalProperties": false,
 	"required": [
 		"bands",
+		"bandsLight",
 		"phrases",
 		"phrasesLight",
 		"cues",
 		"cuesLight",
 		"trackColors",
+		"trackColorsLight",
 		"status",
 		"hotCueTextLight",
 		"playhead",
@@ -39,6 +41,17 @@
 						"high": { "$ref": "#/$defs/scale" }
 					}
 				}
+			}
+		},
+		"bandsLight": {
+			"description": "The band colours for a light background, where the site writes them as text and draws its mark: 4.5:1 against a near-white page. The highs turn from a bright core to an ink one, as the playhead does. Waveforms keep the bands.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["low", "mid", "high"],
+			"properties": {
+				"low": { "$ref": "#/$defs/hex" },
+				"mid": { "$ref": "#/$defs/hex" },
+				"high": { "$ref": "#/$defs/hex" }
 			}
 		},
 		"phrases": {
@@ -73,8 +86,17 @@
 				"purple": { "$ref": "#/$defs/hex" }
 			}
 		},
+		"trackColorsLight": {
+			"description": "The track colours the site writes as text, for a light background: 4.5:1 against a near-white page.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["aqua"],
+			"properties": {
+				"aqua": { "$ref": "#/$defs/hex" }
+			}
+		},
 		"status": {
-			"description": "Good, warning and critical, for a dark background and a light one. The light ones reach 4.5:1 on a near-white page so they work as text.",
+			"description": "Good, warning and critical, for a dark background and a light one. The light ones reach 4.5:1 on a near-white page, and on their own 15% tint over it, so they work as text and as a pill's label.",
 			"type": "object",
 			"additionalProperties": false,
 			"required": ["dark", "light"],

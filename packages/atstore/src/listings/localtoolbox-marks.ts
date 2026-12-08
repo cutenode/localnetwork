@@ -2,7 +2,7 @@
 // as a playlist page, in the markup the content script's own tests build
 // (apps/localtoolbox/test/helpers/dom.ts), under a plain stylesheet of this file's: the layout of
 // SoundCloud's playlist pages, none of its branding.
-import { playerBar, playlistPage, playlistRow } from '../../../../apps/localtoolbox/test/helpers/dom.ts';
+import { apiTrack, playerBar, playlistPage, playlistRow } from '../../../../apps/localtoolbox/test/helpers/dom.ts';
 import { ARTWORK_HOST, PAGE } from './localtoolbox-page.ts';
 
 const { EXTRACT_TRACKS: playlist, GET_DOWNLOAD_DETAILS: looked } = PAGE.answers;
@@ -21,18 +21,37 @@ const NO_DOWNLOAD = looked.tracks.flatMap(({ details }, i) =>
 /** How many marks the content script puts on the page: the rows', and the player bar's. */
 export const MARKS = DOWNLOADED.length + NO_DOWNLOAD.length + 1;
 
-/**
- * What chrome.storage.local holds as the page opens: the downloaded marks, and every track's
- * details as if looked up `now`, which the content script only trusts while they're fresh.
- */
+/** What chrome.storage.local holds as the page opens: the downloaded marks, made at `now`. */
 export function marksStorage(now: number) {
 	const at = new Date(now).toISOString();
 
-	return {
-		downloaded: Object.fromEntries(DOWNLOADED.map((i) => [playlist.tracks[i].permalink, at])),
-		details: Object.fromEntries(looked.tracks.map((track) => [track.permalink, { ...track.details, at: now }]))
-	};
+	return { downloaded: Object.fromEntries(DOWNLOADED.map((i) => [playlist.tracks[i].permalink, at])) };
 }
+
+/**
+ * The hydration SoundCloud serves a playlist page with: the playlist and its tracks whole, which
+ * is where the content script learns which tracks have no download.
+ */
+const HYDRATION = [
+	{
+		hydratable: 'playlist',
+		data: {
+			kind: 'playlist',
+			tracks: looked.tracks.map(({ details }) =>
+				apiTrack({
+					id: details.id,
+					permalink: details.permalink,
+					downloadable: details.downloadable,
+					hasDownloadsLeft: details.hasDownloadsLeft,
+					purchaseUrl: details.purchaseUrl || null,
+					purchaseTitle: details.purchaseTitle || null,
+					genre: details.genre,
+					artworkUrl: details.artworkUrl
+				})
+			)
+		}
+	}
+];
 
 const STYLE = `
 * { box-sizing: border-box; }
@@ -148,6 +167,7 @@ export function marksPage(): string {
 <meta charset="utf-8">
 <title>${playlist.title} | Playlists</title>
 <style>${STYLE}</style>
+<script>window.__sc_hydration = ${JSON.stringify(HYDRATION)};</script>
 <body>
 <header class="top"><div class="top__inner">
 	<nav><a href="/discover">Home</a><a href="/feed">Feed</a><a href="/you/library">Library</a></nav>

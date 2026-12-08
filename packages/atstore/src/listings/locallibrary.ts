@@ -9,6 +9,7 @@ import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Browser } from 'playwright';
 import { fixtureDrive } from '../../../../apps/locallibrary/bombadil/lib.mjs';
+import { STILL } from '../captures.ts';
 import { lock } from '../lock.ts';
 import { screenshot } from '../render.ts';
 import { ROOT, run } from '../run.ts';
@@ -117,8 +118,11 @@ async function report(browser: Browser, html: string): Promise<Capture[]> {
 	for (const { suffix, ...options } of VIEWPORTS) {
 		const page = await browser.newPage({ ...options, colorScheme: 'dark' });
 		await page.goto(pathToFileURL(html).href, { waitUntil: 'load' });
+		// The line under the deck says whether the set's audio plays here, once it has loaded or
+		// failed to, which can be after `load`.
+		await page.waitForFunction(() => document.querySelector('#decksrc')?.textContent);
 		await page.locator('#deck').evaluate((deck) => window.scrollBy(0, deck.getBoundingClientRect().top - 16));
-		captures.push({ file: `report${suffix}.png`, bytes: await screenshot(page, { type: 'png' }) });
+		captures.push({ file: `report${suffix}.png`, bytes: await screenshot(page, STILL) });
 		await page.close();
 	}
 
