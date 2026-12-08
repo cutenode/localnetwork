@@ -91,9 +91,6 @@ fn build(registry: &Registry, methods: Vec<&Method>) -> Value {
         }
         d.insert("long_running".into(), m.long_running.into());
         d.insert("destructive".into(), m.destructive.into());
-        if let Some(instead) = m.deprecated {
-            d.insert("deprecated".into(), instead.into());
-        }
         d.insert("params".into(), m.params_schema(&mut params).to_value());
         d.insert("result".into(), m.result_schema(&mut results, registry).to_value());
         described.push(Value::Object(d));

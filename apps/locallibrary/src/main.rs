@@ -1083,10 +1083,7 @@ fn main() -> ExitCode {
     let mut cmd = help::for_this_run();
     let mut matches = match cmd.try_get_matches_from_mut(std::env::args_os()) {
         Ok(m) => m,
-        Err(e) => match help::prep_moved(&e) {
-            Some(moved) => return usage_error(cmd.error(clap::error::ErrorKind::InvalidSubcommand, moved)),
-            None => return usage_error(help::tidy_suggestions(e, &cmd)),
-        },
+        Err(e) => return usage_error(help::tidy_suggestions(e, &cmd)),
     };
     // Dropping it takes as long as a tenth of building it, for nothing: the process is ending.
     std::mem::forget(cmd);
@@ -1196,13 +1193,11 @@ fn version_line() -> String {
     format!("locallibrary {}\n", env!("CARGO_PKG_VERSION"))
 }
 
-/// An error under `--json`: `kind` as the sidecar's `error.data.kind` (`code`, its old name, is
-/// the same), with what the error is about and what would resolve it, as the sidecar's
-/// `error.data`.
+/// An error under `--json`: `kind` as the sidecar's `error.data.kind`, with what the error is
+/// about and what would resolve it, as the sidecar's `error.data`.
 fn print_error(kind: &str, detail: locallibrary::error::Detail, message: &str) {
     let error = serde_json::json!({
         "kind": kind,
-        "code": kind,
         "reason": detail.reason,
         "fields": detail.fields,
         "actions": detail.actions,

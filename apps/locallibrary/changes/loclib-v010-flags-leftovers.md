@@ -10,3 +10,5 @@
   The kill switches `pauseExperimentalDiskCommands` (formatting, `drive fsck --repair` and
   `drive rename --label` on Linux and Windows) and `pauseLocallibraryBugReports` (`locallibrary
   bug` opens GitHub's form) let Local Network pause those without a new version.
+- A plugin request whose account session ended, a refused refresh included, offers "Sign in again
+  as NAME" for the account the plugin used.

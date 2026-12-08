@@ -153,6 +153,36 @@ describe('FakeHappyView', () => {
 		expect(hv.logs).toEqual(['create plain']);
 	});
 
+	it('tells a record script whether a write updates a record it kept or creates one', async () => {
+		const hv = typedFake();
+
+		// `skip` is never kept, and `keep` stays through a delete its script skips.
+		for (const [rkey, record] of [
+			['plain', { value: 'a' }],
+			['plain', { value: 'b' }],
+			['plain', null],
+			['plain', { value: 'c' }],
+			['skip', { value: 'a' }],
+			['skip', { value: 'b' }],
+			['keep', { value: 'a' }],
+			['keep', null],
+			['keep', { value: 'b' }]
+		] as const)
+			await write(hv, rkey, record);
+
+		expect(hv.logs).toEqual([
+			'create plain',
+			'update plain',
+			'delete plain',
+			'create plain',
+			'create skip',
+			'create skip',
+			'create keep',
+			'delete keep',
+			'update keep'
+		]);
+	});
+
 	it('ingests only the records of a collection it has the record script and the lexicon for', async () => {
 		const hv = typedFake();
 		await write(hv, 'other', { value: 'untracked' }, 'test.fake.other');

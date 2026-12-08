@@ -483,6 +483,19 @@ describe('search sites of your own', () => {
 		expect(button('add a site')).toBeTruthy();
 	});
 
+	it('leaves the form open on another site when one is removed', async () => {
+		await addJuno();
+		await click(button('add a site'));
+		await fill({ name: 'Boomkat', badge: 'B', url: 'https://boomkat.com/search?q={query}' });
+		await click(formButton('save'));
+		await click(byLabel('edit Boomkat'));
+
+		await click(byLabel('remove Juno'));
+		expect(own()).toEqual([expect.objectContaining({ name: 'Boomkat' })]);
+		expect(siteForm()!.getAttribute('aria-label')).toBe('edit search site');
+		expect(formField('name')).toHaveProperty('value', 'Boomkat');
+	});
+
 	// The address is copied out of a shop's own tab, and going there closes
 	// the popup: what was typed is waiting when it comes back.
 	it('keeps a half-typed site when the popup closes, until it is cancelled', async () => {
