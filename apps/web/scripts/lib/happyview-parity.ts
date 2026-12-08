@@ -1,8 +1,7 @@
 import { deepStrictEqual } from 'node:assert/strict';
 import { AtUri } from '@atproto/syntax';
 import PQueue from 'p-queue';
-import { COLLECTION } from '#lib/nsid.ts';
-import type { HappyViewBundle } from '../../src/lib/server/happyview/bundle.ts';
+import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
 import type { DirectoryOutputs, HappyViewClient } from '../../src/lib/server/happyview/client.ts';
 import { refreshTargets } from '../../src/lib/server/happyview/refresh.ts';
 import { syncHappyView } from '../../src/lib/server/happyview/sync.ts';
@@ -64,8 +63,8 @@ async function projects(client: HappyViewClient) {
 
 /**
  * The queries to compare: every computer.localnetwork.directory.* query, asked about the root and about the projects,
- * DJs, shows, sets, artists and records `old` knows (each page of the paged ones), and each record collection in
- * `collections` for every one of those accounts.
+ * DJs, shows, sets, artists, records and the root's calendar events `old` knows (each page of the paged ones), and
+ * each record collection in `collections` for every one of those accounts.
  */
 export async function parityCases(old: HappyViewClient, rootDid: string, collections: string[]): Promise<ParityCase[]> {
 	const found = await projects(old);
@@ -94,6 +93,9 @@ export async function parityCases(old: HappyViewClient, rootDid: string, collect
 		answers.flatMap((page) => page.records.map((record) => record.uri))
 	);
 
+	// The root's calendar events, whose RSVPs getRsvpStatus counts.
+	const events = recordUris.filter((uri) => uri.startsWith(`at://${rootDid}/${CALENDAR_EVENT}/`));
+
 	return [
 		{ name: 'getStats', params: {} },
 		{ name: 'searchProjects', params: {} },
@@ -117,6 +119,7 @@ export async function parityCases(old: HappyViewClient, rootDid: string, collect
 			params: artist.mbid ? { mbid: artist.mbid } : { name: artist.name }
 		})),
 		...records.flatMap(({ cases }) => cases),
+		...events.map((subject): ParityCase => ({ name: 'getRsvpStatus', params: { subject } })),
 		...chunks(recordUris, URIS).map((uris): ParityCase => ({ name: 'getRecords', params: { uris } }))
 	];
 }
@@ -150,18 +153,16 @@ export async function compare(cases: ParityCase[], old: HappyViewClient, next: H
 }
 
 /**
- * Brings `next` in step with this app the way it does on boot: uploads the bundle's lexicons and scripts and re-reads
- * the root's projects (syncHappyView), then re-reads what refreshTargets lists and every manager's shows, a collection
+ * Brings `next` in step with this app the way it does on boot: re-reads the root's projects (syncHappyView), then re-reads what refreshTargets lists and every manager's shows, a collection
  * per job (per 500 accounts), and waits up to `waitMs` for each job. The managers stand in for the follow readers too:
  * a manager whose press kits don't read follows has their follows dropped by the follow script. Returns how many jobs
  * ended in each status, with a collection HappyView turned away counted once, as its error.
  */
 export async function syncLikeTheApp(
 	next: HappyViewClient,
-	bundle: HappyViewBundle,
 	options: { rootDid: string; userinputSpace?: string; waitMs: number }
 ): Promise<Record<string, number>> {
-	await syncHappyView(next, bundle, options.rootDid);
+	await syncHappyView(next, options.rootDid);
 	const { managers } = await projects(next);
 	const fromManagers = async () => managers;
 

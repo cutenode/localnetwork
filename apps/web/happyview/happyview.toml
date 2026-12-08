@@ -5,7 +5,7 @@
 [happyview]
 # The version production runs, as its public /config reports it, so check, test and types build the way it does. A
 # deploy ignores it.
-version = "3.0.0-beta.24"
+version = "3.0.0-beta.25"
 
 [interpreters]
 typescript = { did = "did:plc:mo7vq4jbioxwafy5zkcc3eux", name = "happyview-typescript", channel = "beta" }

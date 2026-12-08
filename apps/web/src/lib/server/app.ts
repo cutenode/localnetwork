@@ -18,8 +18,8 @@ import type { Core } from './core';
 import { type Db, nowIso, openDatabase } from './db';
 import { Geocoder } from './geocode';
 import { Backfills } from './happyview/backfills';
-import { happyViewBundle } from './happyview/bundle';
 import { HappyViewClient } from './happyview/client';
+import { recordScriptVersions } from './happyview/deployed';
 import { INDEX_WAIT_MS, IndexedRepo } from './happyview/indexed';
 import { MANAGER_COLLECTIONS, refreshForScript, refreshTargets } from './happyview/refresh';
 import { syncHappyView } from './happyview/sync';
@@ -188,8 +188,9 @@ export async function createApp(options: CreateAppOptions) {
 	});
 
 	/**
-	 * Has HappyView re-read a reinstated account's records, which it dropped at the takedown. Nothing tries again later,
-	 * so a re-read that's paused, failed or still going after its wait is logged for staff to run by hand.
+	 * Asks HappyView to re-read a reinstated account's records, which it dropped at the takedown. Nothing tries again
+	 * later, so a re-read that's paused, failed, skipped or still going after its wait is logged. Staff can run one by
+	 * hand, except on the hosted instance, which skips every one (LOC-1129).
 	 */
 	const rereadReinstated = async (did: string) => {
 		const done = await Promise.all(
@@ -266,7 +267,6 @@ export async function createApp(options: CreateAppOptions) {
 	};
 
 	const happyView = new HappyViewClient(config.happyView);
-	const bundle = () => happyViewBundle(rootDid, config.userinputSpace);
 	const staff = new StaffService(core);
 	const flags = new FlagService(core, staff, config.flagOverrides);
 
@@ -533,17 +533,16 @@ export async function createApp(options: CreateAppOptions) {
 		},
 
 		/**
-		 * Uploads this app's lexicons and scripts to HappyView where they changed and backfills the root's
-		 * projects, then each manager's shows and (once per record script) the older records the site reads from other
-		 * repos, when there's an API key. A failure is logged and kept for the System page rather than thrown: the rest of
-		 * the app works without the directory, and HappyView keeps its last scripts.
+		 * Asks HappyView to re-read the root's projects, then each manager's shows and (once per record script version) the
+		 * older records the site reads from other repos, when there's an API key. A failure is logged and kept for the
+		 * System page rather than thrown: the rest of the app works without the directory.
 		 */
 		async syncDirectory() {
 			if (!config.happyView.apiKey) return;
 
 			try {
-				const uploaded = await syncHappyView(happyView, bundle(), rootDid);
-				logger.info('synced the HappyView directory', uploaded);
+				await syncHappyView(happyView, rootDid);
+				logger.info('synced the HappyView directory');
 				directorySync = { at: nowIso(), error: null };
 				// In the background: the shows Jetstream missed don't hold the app up.
 				void logger.job('reindex-shows', async () => {
@@ -553,7 +552,7 @@ export async function createApp(options: CreateAppOptions) {
 						logger.warn('could not re-read shows', { err: error });
 					}
 				});
-				await app.refreshRecords(uploaded.scripts);
+				await app.refreshRecords();
 			} catch (error) {
 				logger.error('could not sync the HappyView directory', { err: error });
 				directorySync = { at: nowIso(), error: error instanceof Error ? error.message : String(error) };
@@ -561,14 +560,23 @@ export async function createApp(options: CreateAppOptions) {
 		},
 
 		/**
-		 * Has HappyView re-read, once for each collection's current record script (`uploaded` lists the scripts it just
-		 * got), the older records the site reads from other repos (refreshTargets), with the follows of the accounts press
-		 * kits' audience checks read. A failure is logged and tried again on the next round, without marking the directory
-		 * sync failed. pauseBackfills skips it; a script whose version changed gets its re-reads on a round once it's off.
+		 * Asks HappyView to re-read, once for each version of each collection's record script it serves, the older records
+		 * the site reads from other repos (refreshTargets), with the follows of the accounts press kits' audience checks
+		 * read. A failure is logged and tried again on the next round, without marking the directory sync failed.
+		 * pauseBackfills skips it; a script whose version changed gets its re-reads on a round once it's off.
 		 */
-		async refreshRecords(uploaded: string[] = []) {
+		async refreshRecords() {
 			if (!config.happyView.apiKey || (await paused('pauseBackfills', 'refresh-records'))) return;
-			const { scripts } = bundle();
+			let versions: Map<string, string>;
+
+			try {
+				const [scripts, modules] = await Promise.all([happyView.scripts(), happyView.modules()]);
+				versions = recordScriptVersions(scripts, modules);
+			} catch (error) {
+				logger.warn("could not read HappyView's record scripts", { err: error });
+
+				return;
+			}
 
 			const refreshes = refreshTargets(rootDid, {
 				managers: () => projects.managers(),
@@ -577,11 +585,17 @@ export async function createApp(options: CreateAppOptions) {
 			});
 
 			for (const refresh of refreshes) {
-				const id = `record.index:${refresh.collection}`;
-				const script = scripts.find((candidate) => candidate.id === id)!.body;
+				const version = versions.get(refresh.collection);
+
+				if (!version) {
+					logger.warn('HappyView serves no record script for a collection the app re-reads', {
+						collection: refresh.collection
+					});
+					continue;
+				}
 
 				try {
-					await refreshForScript(core, happyView, { ...refresh, script, uploaded: uploaded.includes(id) });
+					await refreshForScript(core, happyView, { ...refresh, version });
 				} catch (error) {
 					logger.warn('could not have HappyView re-read older records', { err: error, collection: refresh.collection });
 				}
@@ -611,8 +625,8 @@ export async function createApp(options: CreateAppOptions) {
 		start() {
 			every(config.syncPollIntervalMs, () => (bootstrapped ? syncer.syncAll() : app.bootstrap()), 'sync');
 			every(15_000, () => audit.processPending(), 'audit-retry');
-			// Retries a failed directory sync, so a HappyView that was down at boot still gets this app's scripts, and
-			// the older records until HappyView has re-read them all.
+			// Retries a failed directory sync, so a HappyView that was down at boot still re-reads the root's projects,
+			// and the older records until HappyView has re-read them all for the record scripts it serves.
 			every(
 				config.syncPollIntervalMs,
 				async () => {
