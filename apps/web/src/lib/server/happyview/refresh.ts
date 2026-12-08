@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { AtUri } from '@atproto/syntax';
 import { USERINPUT } from '#lib/bug-report.ts';
 import { BSKY_FOLLOW, BSKY_PROFILE, CALENDAR_EVENT, COLLECTION, VERIFICATION } from '#lib/nsid.ts';
@@ -50,26 +49,18 @@ export function refreshTargets(
 }
 
 /**
- * Has HappyView re-read `collection` from each account `accounts` lists, once per version of its record script
- * (`script`), which only applies to records HappyView reads after it. The version is kept in the app's database once
- * every re-read has started, so a failure or a restart before then tries again, and a later boot doesn't. `uploaded` says
- * HappyView was just given the script, so it needs the re-reads even if this app made them for the same version before.
- * Starts one job per 500 accounts and doesn't wait for them to finish.
+ * Asks HappyView to re-read `collection` from each account `accounts` lists, once per `version` of its record script
+ * (the handler HappyView serves and the modules it imports, `recordScriptVersions`), which only applies to records
+ * HappyView reads after it. A deploy that changes the script changes its version, so the re-reads follow the deploy.
+ * The version is kept in the app's database once every re-read has started, so a failure or a restart before then tries
+ * again, and a later boot doesn't. Starts one job per 500 accounts and doesn't wait for them to finish.
  */
 export async function refreshForScript(
 	core: Pick<Core, 'db' | 'logger'>,
 	directory: HappyViewClient,
-	{
-		collection,
-		script,
-		uploaded,
-		accounts
-	}: { collection: string; script: string; uploaded: boolean; accounts: () => Promise<string[]> }
+	{ collection, version, accounts }: { collection: string; version: string; accounts: () => Promise<string[]> }
 ): Promise<void> {
 	const key = `happyview_refreshed:${collection}`;
-	const version = createHash('sha256').update(script).digest('hex');
-
-	if (uploaded) await core.db.deleteFrom('kv').where('key', '=', key).execute();
 	const done = await core.db.selectFrom('kv').select('value').where('key', '=', key).executeTakeFirst();
 
 	if (done?.value === version) return;

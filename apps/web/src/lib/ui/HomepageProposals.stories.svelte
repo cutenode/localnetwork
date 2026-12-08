@@ -89,7 +89,7 @@
 
 	const record = JSON.stringify(shows[0].record, null, 2);
 
-	/** The matcher's factors and weights, in the order the match page lists them (matchProjects.lua). */
+	/** The matcher's factors and weights, in the order the match page lists them (matchProjects.ts). */
 	const factors = [
 		['sound', 40],
 		['distance', 25],
