@@ -22,9 +22,9 @@ const profileUri = (did: string) => `at://${did}/${COLLECTION.djProfile}/self`;
 
 /**
  * DJs' own records, read from HappyView when a page needs them: the playing stats and sets locallibrary publishes to
- * their repos (lua/computer/localnetwork/dj/). Nothing is stored here; a short-lived cache in memory keeps a busy
- * profile from asking again within a few minutes. A HappyView that's down gives accounts with nothing on file, never
- * an error page.
+ * their repos (happyview/src/lexicons/computer/localnetwork/dj/). Nothing is stored here; a short-lived cache in
+ * memory keeps a busy profile from asking again within a few minutes. A HappyView that's down gives accounts with
+ * nothing on file, never an error page.
  */
 export class DjService {
 	private readonly cache = new Map<string, { at: number; value: DjActivity }>();
