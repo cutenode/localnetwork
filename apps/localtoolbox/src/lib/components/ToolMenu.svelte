@@ -36,7 +36,7 @@
     >
       <span aria-hidden="true" class="flex h-4 items-center gap-0.5">
         {#each BARS as [height, colour], i (i)}
-          <span class="w-0.5 rounded-[1px] {height} {colour}"></span>
+          <span class={['w-0.5 rounded-[1px]', height, colour]}></span>
         {/each}
       </span>
       localtoolbox

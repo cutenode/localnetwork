@@ -243,8 +243,11 @@ jobs:
           tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.1
       # The same archive locallibrary-ci.yml's budgets job measures from.
       - run: cargo llvm-cov nextest-archive --workspace --locked --archive-file tests.tar.zst
-      # Each round after the first rebuilds nothing.
-      - run: |
+      # Each round after the first rebuilds nothing. The rounds are what tell the noise, so each counts
+      # its frames once.
+      - env:
+          FRAME_RUNS: 1
+        run: |
           for round in 1 2 3 4 5; do
             tools/budgets/measure-archive.sh tests.tar.zst "$PWD/target/noise/$round"
             tools/budgets/measure-release.sh "$PWD/target/noise/$round"
