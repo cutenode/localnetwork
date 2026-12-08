@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { Activity, CalendarPlus, ClipboardCheck, ClipboardList, Disc3, Globe, History, House, Inbox, LayoutDashboard, NotebookPen, Plus, ScrollText, ShieldCheck } from '@lucide/svelte';
 	import { phone } from '#lib/testing/viewports.ts';
 	import SidebarLayout, { type SidebarGroup } from './SidebarLayout.svelte';

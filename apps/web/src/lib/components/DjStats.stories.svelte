@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { DEMO_DJ_PROFILE } from '../../../scripts/seed-data.ts';
 	import { djProfileSchema } from '#lib/dj-schema.ts';
 	import { desktop, phone } from '#lib/testing/viewports.ts';

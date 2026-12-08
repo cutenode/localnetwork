@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { Combobox } from '#lib/combobox.page-only.svelte.ts';
 	import { placeKey, placeText, type Place } from '#lib/places.ts';
 	import { phone } from '#lib/testing/viewports.ts';

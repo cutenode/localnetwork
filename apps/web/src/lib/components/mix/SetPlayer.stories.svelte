@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { waitFor, within } from 'storybook/test';
 	import type { PlayerSource } from '#lib/mix/source.ts';
 	import { phone } from '#lib/testing/viewports.ts';

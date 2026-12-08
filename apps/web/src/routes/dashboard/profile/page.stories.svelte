@@ -1,9 +1,10 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, within } from 'storybook/test';
 	import type { ProfileView, Viewer } from '#lib/types.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import Page from './+page.svelte';
+	import { page } from '$app/state';
 
 	/**
 	 * The profile editor of a DJ Find DJs lists, with Take inquiries off and on, and right after a save, which points to
@@ -11,7 +12,7 @@
 	 */
 	const { Story } = defineMeta({
 		title: 'Patterns/Profile editor',
-		parameters: { sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/dashboard/profile') } } } }
+		beforeEach: at('')
 	});
 
 	const viewer: Viewer = { did: 'did:plc:neon', handle: 'neon.test', roles: [], isAdmin: false, isStaff: false, spacesCapable: true };
@@ -63,7 +64,11 @@
 		listing: null
 	};
 
-	const at = (search: string) => ({ sveltekit_experimental: { state: { page: { url: new URL(`https://localnetwork.computer/dashboard/profile${search}`) } } } });
+	function at(search: string) {
+		return () => {
+			page.url = new URL(`https://localnetwork.computer/dashboard/profile${search}`);
+		};
+	}
 </script>
 
 <Story
@@ -90,6 +95,6 @@
 
 <Story name="Taking inquiries on a phone" asChild globals={phone}><Page data={on} params={{}} form={null} /></Story>
 
-<Story name="Saved" asChild parameters={at('?saved=1')}><Page data={promoting} params={{}} form={null} /></Story>
+<Story name="Saved" asChild beforeEach={at('?saved=1')}><Page data={promoting} params={{}} form={null} /></Story>
 
-<Story name="Saved, promoting just turned on" asChild parameters={at('?saved=1&promoting=1')}><Page data={promoting} params={{}} form={null} /></Story>
+<Story name="Saved, promoting just turned on" asChild beforeEach={at('?saved=1&promoting=1')}><Page data={promoting} params={{}} form={null} /></Story>

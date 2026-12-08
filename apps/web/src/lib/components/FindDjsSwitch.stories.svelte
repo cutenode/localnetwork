@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import FindDjsSwitch from './FindDjsSwitch.svelte';
 
 	const { Story } = defineMeta({ title: 'Patterns/Find DJs switch', component: FindDjsSwitch, tags: ['autodocs'] });

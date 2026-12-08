@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, userEvent, within } from 'storybook/test';
 	import HotCues, { lookOf } from '#lib/components/tools/HotCues.svelte';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
@@ -9,6 +9,7 @@
 	import ToolsPage from './+page.svelte';
 	import ToolPage from './[tool]/+page.svelte';
 	import GuidePage from './[tool]/docs/[page]/+page.svelte';
+	import { page } from '$app/state';
 
 	/**
 	 * The live Tools pages: the real layout around the real pages, fed the real tools, their captures
@@ -17,7 +18,10 @@
 	 */
 	const { Story } = defineMeta({
 		title: 'Patterns/Tools',
-		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/tools') } } } }
+		parameters: { layout: 'fullscreen' },
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/tools');
+		}
 	});
 
 	const layout = { viewer: null, pendingRequests: 0, meta: PAGE_META };

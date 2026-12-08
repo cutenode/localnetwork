@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { clock, colors } from '#lib/mix/report.ts';
 	import { sampleReport } from '#lib/mix/sample.ts';
 	import { locallibrary } from '#lib/tools/locallibrary.ts';

@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, within } from 'storybook/test';
 	import { NEON, NEON_CREW, neonProfile } from '#lib/testing/profiles.ts';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
@@ -7,11 +7,15 @@
 	import { phone } from '#lib/testing/viewports.ts';
 	import Layout from '../+layout.svelte';
 	import Page from './+page.svelte';
+	import { page as pageState } from '$app/state';
 
 	/** A person's profile, with its Follow button in each state a visitor can find it in, and Send inquiry on a listed DJ's. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Profile page',
-		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/@neon.test') } } } }
+		parameters: { layout: 'fullscreen' },
+		beforeEach() {
+			pageState.url = new URL('https://localnetwork.computer/@neon.test');
+		}
 	});
 
 	const fan: Viewer = { did: 'did:plc:fan', handle: 'fan.test', roles: [], isAdmin: false, isStaff: false, spacesCapable: true };

@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { ACCESS_PRESETS, epkFormDefaults } from '#lib/epk.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import AccessMatrix from './AccessMatrix.svelte';

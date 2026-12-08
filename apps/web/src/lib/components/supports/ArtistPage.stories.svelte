@@ -1,16 +1,20 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, within } from 'storybook/test';
 	import { phone } from '#lib/testing/viewports.ts';
 	import ArtistPage from './ArtistPage.svelte';
 	import { artistSupports } from './fixtures.ts';
+	import { page } from '$app/state';
 
 	/** An artist's page: the way back to Artists over their supports. Retry asks for the page it's on. */
 	const { Story } = defineMeta({
 		title: 'Supports/Artist page',
 		component: ArtistPage,
 		tags: ['autodocs'],
-		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/artists/name/Ferrule?from=charts') } } } }
+		parameters: { layout: 'fullscreen', docs: { story: { inline: false } } },
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/artists/name/Ferrule?from=charts');
+		}
 	});
 
 	const backToArtists = async ({ canvasElement }: { canvasElement: HTMLElement }) => {

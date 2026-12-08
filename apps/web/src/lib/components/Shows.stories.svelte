@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { EVENT_STATUS, showFormDefaults } from '#lib/shows.ts';
 	import { light } from '#lib/testing/light.ts';
 	import { listedEvent } from '#lib/testing/listed-events.ts';

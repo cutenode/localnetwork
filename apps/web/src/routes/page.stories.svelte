@@ -1,13 +1,16 @@
 <script module lang="ts">
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
 	import { phone } from '#lib/testing/viewports.ts';
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
+	import { goto } from '@storybook/sveltekit/navigation.mock';
+	import { expect, userEvent } from 'storybook/test';
 	import { toolCards } from '#lib/tools/index.ts';
 	import type { HomeArea } from '#lib/home-events.ts';
 	import type { FollowState, ProjectView, ShowView, SupportedTrack, Viewer } from '#lib/types.ts';
 	import { DEMO_PROJECTS } from '../../scripts/seed-data.ts';
 	import Layout from './+layout.svelte';
 	import Page from './+page.svelte';
+	import { page } from '$app/state';
 
 	/**
 	 * The live homepage: the real `+layout.svelte` around the real `+page.svelte`, fed the seed data's
@@ -16,7 +19,10 @@
 	 */
 	const { Story } = defineMeta({
 		title: 'Patterns/Homepage',
-		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/') } } } }
+		parameters: { layout: 'fullscreen' },
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/');
+		}
 	});
 
 	const projects: ProjectView[] = DEMO_PROJECTS.map((profile, index) => ({
@@ -165,7 +171,17 @@
 	</Layout>
 {/snippet}
 
-<Story name="Full page" asChild>{@render home(null, directory)}</Story>
+<!-- The header's keys go where its links do. -->
+<Story
+	name="Full page"
+	asChild
+	play={async () => {
+		await userEvent.keyboard('w');
+		await expect(goto).toHaveBeenCalledWith('/shows');
+	}}
+>
+	{@render home(null, directory)}
+</Story>
 
 <Story name="Full page on a phone" asChild globals={phone}>{@render home(null, directory)}</Story>
 

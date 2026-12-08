@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { ACCOUNT_PAGES } from '#lib/account.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import LinkRows from './LinkRows.svelte';
