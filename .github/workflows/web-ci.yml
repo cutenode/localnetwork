@@ -97,14 +97,14 @@ jobs:
       # would add come from Ubuntu's mirror, which has taken long enough to cancel the job.
       - run: pnpm exec playwright install chromium
       - run: pnpm test
+      # Each story is also compared with its saved screenshots (.storybook/screens.setup.ts), which
+      # web-screenshots.yml draws again. Its artifact is named apart from that workflow's, which
+      # `pnpm screenshots:pull` reads.
       - run: pnpm test:storybook
-      # A TUI story's screenshot, the saved one and the difference, when they don't match.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+      - if: failure()
+        uses: ./.github/actions/story-screenshots
         with:
-          name: tui-screenshots
-          path: apps/web/.vitest/attachments/
-          if-no-files-found: ignore
+          name: story-screenshot-diffs
       # The static Storybook, which also loads what the stories' tests skip: the manager config
       # (.storybook/manager.ts) and the MDX docs pages. The step names its folder, which knip's
       # GitHub Actions plugin reads where it skips the job's default.
@@ -273,12 +273,9 @@ jobs:
         run: |
           docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
           docker pull postgres:17.11-alpine
-      # The TUI stories' play tests count toward coverage here, in this runner's Chromium, and their screenshots are
-      # compared in the job above: starting the pinned browser in this one too made it heavier for every other test.
-      # Each test's name as it finishes, so a run that stalls says where (LOC-688); the annotations as well.
+      # Each test's name as it finishes, so a run that stalls says where (LOC-688); the annotations as well. The stories
+      # run here for coverage without comparing their screenshots (.storybook/screens-browser.ts).
       - run: pnpm test:coverage --reporter=verbose --reporter=github-actions
-        env:
-          TUI_BROWSER: 'off'
       # What a failed browser test showed when it failed.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
