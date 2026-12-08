@@ -6,11 +6,11 @@
 use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
-use loclib_plugin::{Setting, SettingType};
+use loclib_plugin::{Capability, Setting, SettingType};
 use serde_json::Value;
 
 use super::process::Plugin;
-use super::{Plugins, SERVICES};
+use super::{AGREED, Plugins, SERVICES};
 use crate::error::IoContext;
 use crate::store::Store;
 use crate::{Error, Result, fsutil};
@@ -91,17 +91,55 @@ impl Plugin {
         self.values(store, &self.manifest.contributes.settings)
     }
 
+    /// Whether the user agreed to `capability`, one agreed to on its own
+    /// ([`Capability::agreed_apart`]): its manifest asks for it and its switch,
+    /// `capabilities.<name>`, is on. Why not, otherwise, saying how to agree: only the calls that
+    /// need it fail.
+    pub(crate) fn agreed(&self, store: Option<&Store>, capability: &Capability) -> std::result::Result<(), String> {
+        let id = &self.manifest.id;
+        if !self.manifest.capabilities.contains(capability) {
+            return Err(format!("this needs the {capability} capability, which the {id} plugin doesn't have"));
+        }
+        match self.agreed_list(store).contains(capability) {
+            true => Ok(()),
+            false => Err(format!(
+                "this needs the {capability} capability, which you haven't agreed to: \
+                 `locallibrary plugin settings {id} {AGREED}{capability} true` agrees to it"
+            )),
+        }
+    }
+
+    /// The capabilities agreed to on their own that its manifest asks for and the user agreed to
+    /// (see [`Plugin::agreed`]), as its hooks are told them.
+    pub(crate) fn agreed_list(&self, store: Option<&Store>) -> Vec<Capability> {
+        let saved = store.map(|s| self.saved(s).unwrap_or_default()).unwrap_or_default();
+        let on = |c: &&Capability| saved.get(&format!("{AGREED}{c}")) == Some(&Value::Bool(true));
+        self.manifest.capabilities.iter().filter(|c| c.agreed_apart()).filter(on).cloned().collect()
+    }
+
     /// Its settings, then a switch for each service, `services.<name>` (off until it's turned
-    /// on): what a user sets.
+    /// on), then one for each capability agreed to on its own, `capabilities.<name>` (off until
+    /// it's agreed to): what a user sets.
     fn listed(&self) -> Vec<Setting> {
         let c = &self.manifest.contributes;
-        let services = c.services.iter().map(|s| Setting {
-            key: format!("{SERVICES}{}", s.name),
-            title: format!("{}: keep it running", s.title),
+        let switch = |key: String, title: String| Setting {
+            key,
+            title,
             kind: SettingType::Boolean,
             default: Some(Value::Bool(false)),
             choices: Vec::new(),
+        };
+        let services =
+            c.services.iter().map(|s| switch(format!("{SERVICES}{}", s.name), format!("{}: keep it running", s.title)));
+        let agreed = self.manifest.capabilities.iter().filter_map(|c| {
+            let title = match c {
+                Capability::CollectionSignIn => "Keep rekordbox's sign-in tokens in copies of its collection",
+                Capability::LibraryDeleteWithoutUndoCopy => "Delete tracks without keeping an undo copy of their files",
+                _ => return None,
+            };
+            Some(switch(format!("{AGREED}{c}"), title.into()))
         });
+        let services = services.chain(agreed);
         c.settings.iter().cloned().chain(services).collect()
     }
 

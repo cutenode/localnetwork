@@ -1,0 +1,7 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "mixcloudDestination",
+	"description": "locallibrary's Mixcloud destination and Mixcloud account plugins. Staff only until one real publish works with Local Network's registered Mixcloud client.",
+	"type": "release",
+	"removeBy": "2027-03-01"
+}

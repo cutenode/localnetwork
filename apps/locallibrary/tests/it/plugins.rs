@@ -16,6 +16,8 @@ mod choose;
 mod destinations;
 mod dev;
 mod events;
+#[cfg(feature = "account")]
+mod flags;
 mod imports;
 mod panels;
 mod plans;
@@ -94,7 +96,11 @@ fn every_shipped_plugin_is_documented() {
 fn account_plugins_are_listed_and_never_served() {
     let env = Env::new();
     let list = env.ok(&["plugin"]);
-    assert!(list.contains("google-account  Google Account 0.1.0\n  adds account type google\n"), "{list}");
+    let held = "not available yet (its flag youtubeDestination is off, as last known)";
+    assert!(
+        list.contains(&format!("google-account  Google Account 0.1.0\n  {held}\n  adds account type google\n")),
+        "{list}"
+    );
     let info = env.ok(&["plugin", "info", "google-account"]);
     for line in ["Account type:\n    google  Google\n", "Scopes:\n    youtube-upload  upload videos to YouTube\n"] {
         assert!(info.contains(line), "{line}: {info}");
@@ -445,6 +451,24 @@ fn operations_are_confirmed_and_applied_as_edits_are() {
     assert!(env.ok(&["playlist", "ls", "USB"]).contains("Fresh"));
     let again = env.json(&["--yes", "echo", "playlist", "USB", "--name", "Other"]);
     assert_eq!(again["outcome"], "applied");
+}
+
+/// An operation's edit deleting tracks without an undo copy is refused until the user agrees to
+/// that apart, even from a plugin that asks for it: nothing is planned.
+#[test]
+fn deleting_without_an_undo_copy_waits_for_the_users_agreement() {
+    let mut env = Env::new();
+    env.plugins(&[&crate::manifests::edited(&echo(), |m| {
+        let capabilities = m["capabilities"].as_array_mut().unwrap();
+        capabilities.push(json!({ "capability": "library:delete-without-undo-copy", "reason": "Tests." }));
+    })]);
+    env.demo("USB");
+    let edits = json!([{ "op": "delete_unbacked", "tracks": { "ids": [1] } }]);
+    let params = json!({ "name": "Fresh", "edits": edits }).to_string();
+    let refused = env.fails(1, &["playlist", "fresh", "USB", "--params", &params, "--dry-run"]);
+    let why = "the echo plugin can't plan its edit 0: this needs the library:delete-without-undo-copy capability, \
+               which you haven't agreed to";
+    assert!(refused.contains(why), "{refused}");
 }
 
 /// A plugin's format is one `export --format` takes: a dry run shows what goes in and each file
@@ -837,4 +861,17 @@ fn a_signalled_sidecar_waits_for_its_plugins_to_stop() {
 
 fn strs(args: &[String]) -> Vec<&str> {
     args.iter().map(String::as_str).collect()
+}
+
+/// Agreeing to a capability agreed to on its own is kept, and read back by later runs, until it's
+/// put back to off.
+#[test]
+fn an_agreement_is_kept_and_read_back() {
+    let env = Env::new();
+    let settings = ["plugin", "settings", "rekordbox-backup"];
+    let key = "capabilities.collection:sign-in";
+    for (change, on) in [("true", true), ("--reset", false)] {
+        env.ok(&[&["--yes"], &settings[..], &[key, change]].concat());
+        assert_eq!(env.json(&settings)["settings"][key], on, "{change}");
+    }
 }

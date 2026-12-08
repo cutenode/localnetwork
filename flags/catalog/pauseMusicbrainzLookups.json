@@ -1,0 +1,6 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "pauseMusicbrainzLookups",
+	"description": "Stops locallibrary's MusicBrainz and cover art plugins. Every copy shares MusicBrainz's one request a second and names itself the same way, so a bug that floods it could get Local Network blocked for everyone.",
+	"type": "ops"
+}

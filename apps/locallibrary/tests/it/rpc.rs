@@ -825,7 +825,10 @@ fn errors_say_why_and_what_would_resolve_them() {
     for method in ["edit.plan", "edit.apply"] {
         let v = s.call(1, method, json!({ "drive": a, "edits": [unbacked] }));
         let message = v["error"]["message"].as_str().unwrap_or_default();
-        assert!(message.contains("only for plugins with the library:delete-unbacked capability"), "{method}: {v}");
+        assert!(
+            message.contains("only for plugins with the library:delete-without-undo-copy capability"),
+            "{method}: {v}"
+        );
     }
 
     // A library the store doesn't have: start it, by sending the same request with one more

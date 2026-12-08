@@ -78,7 +78,7 @@ impl Plugins {
         let device = device.ok_or_else(|| Error::invalid(format!("{operation} edits a drive: say which")))?;
         let op = PlanOp { operation: operation.into(), params, context };
         let planned = |answer, scratch: &Scratch, live: &Live| match answer {
-            OpAnswer::Plan(plan) => Ok(OpPlanned::Plan(slot.planned(operation, plan, scratch, &device, ctx)?)),
+            OpAnswer::Plan(plan) => Ok(OpPlanned::Plan(slot.planned(operation, plan, scratch, &device, store, ctx)?)),
             OpAnswer::Choose { choose } => {
                 slot.askable(&choose, declared.params.as_ref(), &op.params, live)?;
                 Ok(OpPlanned::Choose { choose })
@@ -111,10 +111,12 @@ impl Slot {
         plan: OpPlan,
         scratch: &Scratch,
         device: &crate::device::Device,
+        store: Option<&Store>,
         ctx: &Ctx<'_>,
     ) -> Result<Planned<EditPlan>> {
         let OpPlan { summary, warnings, edits, inputs } = plan;
-        let edits = edits.into_iter().enumerate().map(|(i, e)| self.edit(i, e, scratch)).collect::<Result<Vec<_>>>()?;
+        let edits = edits.into_iter().enumerate().map(|(i, e)| self.edit(i, e, scratch, store));
+        let edits = edits.collect::<Result<Vec<_>>>()?;
         if let Some(input) = inputs.iter().find(|f| !f.is_absolute()) {
             return Err(self.misbehaved(format!("it read {}, which isn't an absolute path", input.display())));
         }
@@ -147,7 +149,7 @@ impl Slot {
     /// The plugin's edit `i`, once it may make it: one the host can read, of a kind its
     /// capabilities allow, and giving an image or a waveform only as a file in `scratch`, which
     /// the host reads as it plans.
-    fn edit(&self, i: usize, edit: Value, scratch: &Scratch) -> Result<Edit> {
+    fn edit(&self, i: usize, edit: Value, scratch: &Scratch, store: Option<&Store>) -> Result<Edit> {
         let mut edit: Edit =
             serde_json::from_value(edit).map_err(|e| self.misbehaved(format!("its edit {i} isn't one: {e}")))?;
         let needs = match edit {
@@ -155,11 +157,16 @@ impl Slot {
             Edit::Cues { .. } => Capability::CuesPlan,
             Edit::SetArtwork { .. } => Capability::ArtworkPlan,
             Edit::SetAnalysis { .. } => Capability::AnalysisPlan,
-            Edit::DeleteUnbacked { .. } => Capability::LibraryDeleteUnbacked,
+            Edit::DeleteUnbacked { .. } => Capability::LibraryDeleteWithoutUndoCopy,
             _ => Capability::LibraryPlan,
         };
         if !self.manifest.capabilities.contains(&needs) {
             return Err(self.misbehaved(format!("its edit {i} needs the {needs} capability, which it doesn't have")));
+        }
+        if needs.agreed_apart()
+            && let Err(why) = self.agreed(store, &needs)
+        {
+            return Err(Error::invalid(format!("the {} plugin can't plan its edit {i}: {why}", self.manifest.id)));
         }
         // A file named in its scratch folder, read now: the plugin can't change it once it's
         // checked.

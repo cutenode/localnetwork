@@ -93,7 +93,7 @@ fn render(c: &Checked) {
         warn(format!("{key} isn't a key locallibrary knows, so it's left out"));
     }
     for capability in &c.capabilities {
-        say!("  {} {}  {}", dim("may"), capability.means, dim(&capability.reason));
+        say!("  {} {}  {}", dim(capability.may()), capability.means, dim(&capability.reason));
     }
     for need in &c.accounts {
         say!("  {} {} accounts ({})  {}", dim("asks for"), need.name, need.scopes.join(", "), dim(&need.reason));

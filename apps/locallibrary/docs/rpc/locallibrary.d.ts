@@ -635,7 +635,7 @@ export type Edit =
    * Delete tracks as `delete_tracks` does, leaving their files out of the backup: for tracks
    * rekordbox's next export puts back, whose copies would only fill the drive. Undoing brings
    * the tracks back without their files, until that export. Only a plugin with the
-   * `library:delete-unbacked` capability can ask for it: `edit.plan` refuses it.
+   * `library:delete-without-undo-copy` capability can ask for it: `edit.plan` refuses it.
    */
   | {
     op: "delete_unbacked";
@@ -5230,7 +5230,7 @@ export type EditOutput =
    * Delete tracks as `delete_tracks` does, leaving their files out of the backup: for tracks
    * rekordbox's next export puts back, whose copies would only fill the drive. Undoing brings
    * the tracks back without their files, until that export. Only a plugin with the
-   * `library:delete-unbacked` capability can ask for it: `edit.plan` refuses it.
+   * `library:delete-without-undo-copy` capability can ask for it: `edit.plan` refuses it.
    */
   | {
     op: "delete_unbacked";
@@ -9296,6 +9296,11 @@ export type Listed = {
    * the sidecar lists these: the command line says why as it starts.
    */
   left_out: string | null;
+  /**
+   * Why its flags hold it back, as the flags cache last knew (never asked for this): it's
+   * checked when a command first reaches it.
+   */
+  held_back: string | null;
 };
 
 /** A capability a plugin asks for, what it lets the plugin do, and why the plugin says it needs it. */
@@ -9305,6 +9310,11 @@ export type CapabilityInfo = {
   means: string;
   /** The plugin's own words, from its manifest. */
   reason: string;
+  /**
+   * It's off until the user agrees to it on its own, with `capabilities.<name>` among the
+   * plugin's settings, apart from the rest.
+   */
+  agreed_apart: boolean;
 };
 
 export type Capability = string;
@@ -9348,6 +9358,17 @@ export type Manifest = {
   version: string;
   /** The protocol versions it speaks, as a semver requirement (`^0.3`). */
   protocol: string;
+  /**
+   * A feature flag it needs on, by its key in the repository's `flags/catalog/`
+   * (`youtubeDestination`): while it's off for whoever is signed in, the host leaves the plugin
+   * out and says why.
+   */
+  flag?: string | null;
+  /**
+   * A kill switch, by its key there (`pauseMusicbrainzLookups`): while it's on, the host leaves
+   * the plugin out.
+   */
+  kill_switch?: string | null;
   /** What it may call back for, each with why (see [`Capability`]). */
   capabilities: Capabilities;
   /** The account types it asks for, and the scopes of each it needs. */

@@ -1,0 +1,7 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "rekordboxBackup",
+	"description": "locallibrary's rekordbox library backup plugin, which reads rekordbox's live master.db. Staff first. The flag only paces the rollout: anyone can change what's on their own computer.",
+	"type": "release",
+	"removeBy": "2027-03-01"
+}

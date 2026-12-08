@@ -1337,11 +1337,13 @@ fn chosen(app: &mut App, act: Act, columns: &[FieldName], drive: Option<&Plugged
             assert_eq!(form_open(app), (s.title.clone(), fields));
             press(app, "\u{1b}");
         }
-        // Its settings, then its services' switches.
+        // Its settings, then its services' switches and the capabilities it asks to be agreed to on
+        // their own.
         Act::PluginSettings(p) => {
             let m = crate::plugins::host().unwrap().manifest(p).unwrap();
             let c = &m.contributes;
-            let services = c.services.iter().map(|s| format!("services.{}", s.name));
+            let agreed = m.capabilities.iter().filter(|c| c.agreed_apart()).map(|c| format!("capabilities.{c}"));
+            let services = c.services.iter().map(|s| format!("services.{}", s.name)).chain(agreed);
             let keys: Vec<String> = c.settings.iter().map(|s| s.key.clone()).chain(services).collect();
             assert_eq!(form_open(app), (format!("{} settings", m.name), keys));
             press(app, "\u{1b}");

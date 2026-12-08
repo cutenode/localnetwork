@@ -43,7 +43,9 @@ see [commands](#commands)).
    (commands without `commands`, `net` limits without `net`).
 3. The host calls hooks, one for each kind of contribution (see [Hooks](#hooks)), each with a
    `context`: the drive (by id or name), for a command or an operation the playlist, tracks and set
-   (by id) the user is on, the plugin's `settings` (never a secret one), with a store `data_dir`
+   (by id) the user is on, the plugin's `settings` (never a secret one), `agreed` (the
+   capabilities agreed to on their own that the user has agreed to, so a plugin can do without
+   one instead of failing), with a store `data_dir`
    (the plugin's own folder for what it keeps between requests, `<store>/plugins/<id>/data/`,
    absolute, made before the request and never removed; none without a store, where the folder it
    runs in is a temporary one) and, with `blobs`, `scratch`: an absolute, empty folder for this
@@ -133,7 +135,8 @@ see [commands](#commands)).
    [//]: # (End of the table of reads.)
 
    With `collection:files`, a plugin reads rekordbox's own files on the computer, to back them
-   up (`Host::collection`). The host answers these reads itself and never writes to rekordbox's
+   up (`Host::collection`), its settings among them, which hold rekordbox's and Dropbox's sign-in
+   tokens. The host answers these reads itself and never writes to rekordbox's
    folders. `collection.locations` and `collection.tracks` answer paths as they are, not said
    from `~` or `<store>`: where the files are is what they're for. `master.db` is where
    `LOCALLIBRARY_MASTERDB` says, else where rekordbox's settings say it moved its library, else
@@ -275,12 +278,18 @@ assert!(manifest.validate().is_ok());
   decides whether to trust the plugin. The capabilities are `library:read`, `analysis:read`,
   `artwork:read`, `drive:info`, `health:read`, `store:read`, `settings:read`, `plays:read`,
   `sets:read`, `account:status`, `collection:read`, `collection:files` (rekordbox's own files,
-  sign-in tokens included, see above), `library:plan`, `library:delete`, `library:delete-unbacked`,
-  `tags:plan`, `cues:plan`, `artwork:plan`, `analysis:plan`, `events:drives`, `events:jobs`,
-  `events:plans`, `fs:read`, and `net:<host>`, or `net:*.<domain>` for any host below the
-  domain: what `net/fetch` may reach (shown to the user; a native plugin can't be held to it
-  otherwise); and `atmosphere:write:<nsid>`, a record type it may write in the user's Atmosphere
-  account (see [atmosphere](#atmosphere)). Any other is refused, and each is asked for once.
+  see above), `collection:sign-in` (a copy of rekordbox's database that keeps its sign-in tokens),
+  `library:plan`, `library:delete`, `library:delete-without-undo-copy`, `tags:plan`, `cues:plan`,
+  `artwork:plan`, `analysis:plan`, `events:drives`, `events:jobs`, `events:plans`, `fs:read`, and
+  `net:<host>`, or `net:*.<domain>` for any host below the domain: what `net/fetch` may reach
+  (shown to the user; a native plugin can't be held to it otherwise); and
+  `atmosphere:write:<nsid>`, a record type it may write in the user's Atmosphere account (see
+  [atmosphere](#atmosphere)). Any other is refused, and each is asked for once.
+  `collection:sign-in` and `library:delete-without-undo-copy` are agreed to on their own
+  (`Capability::agreed_apart`): until the user agrees, only the calls that need one fail.
+- `flag` and `kill_switch`: a feature flag the plugin needs on, and a kill switch that leaves it
+  out while it's on, each by its key in the repository's `flags/catalog/`
+  (`youtubeDestination`). The host checks them; here a key is only checked for its shape.
 - `lexicons`: the Lexicon documents of the record types its `atmosphere:write:` capabilities
   name, and of the definitions they refer to, as their authorities publish them. Each is a
   Lexicon document (`"lexicon": 1`, an NSID for its `id`, `defs`), each id once.

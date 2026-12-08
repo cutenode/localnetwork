@@ -138,20 +138,36 @@ fn every_capability_account_and_limit_says_why() {
     assert_eq!(m.capabilities, [Capability::LibraryRead]);
 }
 
+/// `flag` and `kill_switch` name feature flags by their keys in the repository's catalog, which
+/// the app checks: here, only that they're keys.
+#[test]
+fn flags_are_named_by_their_keys() {
+    let m = parsed(json!({ "flag": "youtubeDestination", "kill_switch": "pauseMusicbrainzLookups" }));
+    m.validate().unwrap();
+    assert_eq!(
+        (m.flag.as_deref(), m.kill_switch.as_deref()),
+        (Some("youtubeDestination"), Some("pauseMusicbrainzLookups"))
+    );
+    for (at, key) in [("flag", "Bad-Key"), ("kill_switch", "kill_switch"), ("flag", ""), ("flag", "2fast")] {
+        let e = problem(json!({ at: key }));
+        assert!(e.starts_with(&format!("{at}: {key:?} isn't a flag's key: ")), "{at} {key}: {e}");
+    }
+}
+
 /// A capability locallibrary once kept for the plugins it ships is any plugin's to ask for, and
 /// the same mistakes are refused in any manifest: a third party's plugin is held to the same rules.
 #[hegel::test(test_cases = 8)]
-fn prop_any_plugin_may_delete_without_a_backup(tc: TestCase) {
+fn prop_any_plugin_may_delete_without_an_undo_copy(tc: TestCase) {
     let mut capabilities = tc.draw(gs::subsequences(
-        Capability::NAMED.into_iter().filter(|c| *c != Capability::LibraryDeleteUnbacked).collect::<Vec<_>>(),
+        Capability::NAMED.into_iter().filter(|c| *c != Capability::LibraryDeleteWithoutUndoCopy).collect::<Vec<_>>(),
     ));
     let at = tc.draw(gs::integers::<usize>().max_value(capabilities.len()));
-    capabilities.insert(at, Capability::LibraryDeleteUnbacked);
+    capabilities.insert(at, Capability::LibraryDeleteWithoutUndoCopy);
     let names: Vec<String> = capabilities.iter().map(ToString::to_string).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let m = parsed(json!({ "capabilities": asking(&names) }));
     m.validate().unwrap();
-    assert!(m.capabilities.contains(&Capability::LibraryDeleteUnbacked));
+    assert!(m.capabilities.contains(&Capability::LibraryDeleteWithoutUndoCopy));
 }
 
 #[test]
@@ -387,6 +403,16 @@ fn capabilities_read_and_write_as_their_names() {
         assert_eq!(serde_json::to_value(&c).unwrap(), json!(name));
     }
     assert_eq!(Capability::ArtworkPlan.to_string(), "artwork:plan");
+    assert_eq!(Capability::CollectionSignIn.to_string(), "collection:sign-in");
+    assert_eq!(Capability::LibraryDeleteWithoutUndoCopy.to_string(), "library:delete-without-undo-copy");
+}
+
+/// Capabilities the person agrees to on their own, apart from trusting the plugin: those that can't
+/// be undone or leave locallibrary's hands.
+#[test]
+fn some_capabilities_are_agreed_to_apart() {
+    let apart: Vec<Capability> = Capability::NAMED.into_iter().filter(Capability::agreed_apart).collect();
+    assert_eq!(apart, [Capability::CollectionSignIn, Capability::LibraryDeleteWithoutUndoCopy]);
 }
 
 #[test]
@@ -576,6 +602,8 @@ fn an_account_plugin_provides_one_account_type_and_nothing_else() {
     }
     let twice = google_with(|m| m.contributes.account_types.push(m.contributes.account_types[0].clone()));
     assert_eq!(twice, "contributes.account_types[1]: is a second account type: an account plugin provides one");
+    // A flag gates an account plugin as it does any other.
+    assert_eq!(google_with(|m| m.flag = Some("youtubeDestination".into())), "");
 }
 
 /// An account type's endpoints are read as the HTTP client reads them: https, or http to this
@@ -2083,6 +2111,7 @@ fn manifest(tc: &TestCase) -> Manifest {
     }
     capabilities.extend(hosts.into_iter().map(Capability::Net));
     let capabilities = tc.draw(gs::permutations(capabilities));
+    let flag_key = || gs::optional(gs::from_regex("[a-z][A-Za-z0-9]{0,15}").fullmatch(true));
     let pre = tc.draw(gs::optional(gs::from_regex("[a-z][a-z0-9]{0,4}"))).map(|p| format!("-{p}")).unwrap_or_default();
     let [major, minor, patch] = tc.draw(gs::arrays(gs::integers::<u16>()));
     let ours = &protocol()[1..];
@@ -2102,6 +2131,8 @@ fn manifest(tc: &TestCase) -> Manifest {
         name: title(tc),
         version: format!("{major}.{minor}.{patch}{pre}"),
         protocol: tc.draw(gs::sampled_from(protocols)),
+        flag: tc.draw(flag_key()),
+        kill_switch: tc.draw(flag_key()),
         capabilities: capabilities
             .into_iter()
             .map(|capability| CapabilityNeed { capability, reason: title(tc) })
@@ -2338,6 +2369,7 @@ const MISTAKES: &[&str] = &[
     "protocol range",
     "capability twice",
     "capability reason",
+    "flag key",
     "cli place",
     "cli twice",
     "contribution name",
@@ -2437,6 +2469,21 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
             needs[i].reason = tc.draw(gs::text().alphabet(" \t\r\n").max_size(3));
             m.capabilities = needs.into_iter().collect();
             (format!("capabilities[{i}].reason: is empty"), false)
+        }
+        "flag key" => {
+            let key = tc.draw(gs::from_regex("([A-Z0-9_-][a-zA-Z0-9]{0,8})|([a-z][a-zA-Z0-9]{0,4}[_.:-][a-z]{0,4})|"));
+            let at = match tc.draw(gs::booleans()) {
+                true => {
+                    m.flag = Some(key.clone());
+                    "flag"
+                }
+                false => {
+                    (m.flag, m.kill_switch) = (None, Some(key.clone()));
+                    "kill_switch"
+                }
+            };
+            let rule = "a lowercase letter, then letters and digits, like \"youtubeDestination\"";
+            (format!("{at}: {key:?} isn't a flag's key: {rule}"), false)
         }
         "cli place" | "cli twice" => {
             let at_least = if mistake == "cli twice" { 2 } else { 1 };
@@ -3224,9 +3271,10 @@ fn prop_capabilities_read_back_from_their_names_and_nothing_else(tc: TestCase) {
         "account:status",
         "collection:read",
         "collection:files",
+        "collection:sign-in",
         "library:plan",
         "library:delete",
-        "library:delete-unbacked",
+        "library:delete-without-undo-copy",
         "tags:plan",
         "cues:plan",
         "artwork:plan",
@@ -3371,6 +3419,8 @@ fn account_plugin(tc: &TestCase) -> Manifest {
         name: title(tc),
         version: "0.1.0".into(),
         protocol: protocol(),
+        flag: None,
+        kill_switch: None,
         capabilities: Capabilities::default(),
         accounts: Vec::new(),
         contributes: Contributions { account_types: vec![account_type(tc)], ..Contributions::default() },
@@ -3965,6 +4015,8 @@ fn asking_plugin(tc: &TestCase) -> Manifest {
         name: title(tc),
         version: "0.1.0".into(),
         protocol: protocol(),
+        flag: None,
+        kill_switch: None,
         capabilities: [net].into_iter().collect(),
         accounts: types.into_iter().map(|name| account_need(tc, name)).collect(),
         contributes: Contributions::default(),

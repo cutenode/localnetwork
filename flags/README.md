@@ -23,7 +23,7 @@ Who a flag is on for lives in the staff space and is set at `/admin/flags`, not 
 
 Check a flag on the website with `locals.flags.newPlanner` on the server or `data.flags?.newPlanner` in a page. An xrpc route gets the flags a signed-out visitor does, since the website never reads the sign-in cookie there: targeting and percentages don't reach it. A route that has checked a service token can call `app.flags.evaluate(did)` with that token's DID to get them.
 
-In locallibrary, use `locallibrary::flags::check(root, flags::keys::NEW_PLANNER)`. A flag in locallibrary is for rolling something out. Anything that has to be enforced belongs on the server, since anyone can change what's on their own computer.
+In locallibrary, use `locallibrary::flags::check(root, flags::keys::NEW_PLANNER)`. A plugin's manifest names its own (`flag`, and `kill_switch` for a kill switch), which locallibrary checks when a command first reaches the plugin and again once that answer is an hour old. `plugin list` shows only what the last answer said, without asking. A flag in locallibrary is for rolling something out. Anything that has to be enforced belongs on the server, since anyone can change what's on their own computer.
 
 ## How a flag is decided
 

@@ -53,6 +53,7 @@ mod commands;
 mod destinations;
 mod events;
 mod exports;
+mod held;
 mod imports;
 pub(crate) mod net;
 mod operations;
@@ -78,7 +79,7 @@ use crate::fields::Analyzer;
 use crate::fields::roles::{Offered, RoleField, RoleOrPart};
 use crate::keychain::Storage;
 use crate::model::{Library, Track};
-use crate::{Error, Result};
+use crate::{Error, Result, flags};
 
 pub use accounts::access::{Access, AccountId};
 pub use accounts::ensure::{AccessQuestion, AskAccess, EnteredKeys};
@@ -216,9 +217,10 @@ impl PluginSpec {
 }
 
 /// [`Manifest::validate`] for a plugin locallibrary doesn't ship (see [`PluginSpec::third_party`]),
-/// which may not name Local Network's token exchange: it signs people in as Local Network, so
-/// until plugins install from a reviewed registry (ADR 0008), only plugins locallibrary ships use
-/// it.
+/// which may not name Local Network's token exchange (it signs people in as Local Network, so until
+/// plugins install from a reviewed registry, ADR 0008, only plugins locallibrary ships use it), and
+/// its `flag` and `kill_switch` flags this locallibrary knows (the build checks those of the plugins
+/// it ships).
 fn check_third_party(m: &Manifest) -> Result<()> {
     m.validate().map_err(|e| Error::invalid(format!("the {} plugin's manifest: {e}", m.id)))?;
     if m.contributes.account_types.iter().any(|x| x.token_exchange.is_some()) {
@@ -228,7 +230,17 @@ fn check_third_party(m: &Manifest) -> Result<()> {
             m.id
         )));
     }
-    Ok(())
+    let keys = [("flag", &m.flag), ("kill_switch", &m.kill_switch)];
+    match keys
+        .into_iter()
+        .find_map(|(at, key)| Some((at, key.as_deref()?)).filter(|(_, k)| !flags::keys::ALL.contains(k)))
+    {
+        Some((at, key)) => Err(Error::invalid(format!(
+            "the {} plugin's manifest: {at}: {key:?} isn't a flag locallibrary knows",
+            m.id
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// How the host runs plugins.
@@ -302,6 +314,10 @@ pub type Notices = Arc<dyn Fn(PluginNotice) + Send + Sync>;
 /// What the switch turning one of a plugin's services on is named with, among its settings:
 /// `services.<name>`.
 pub const SERVICES: &str = "services.";
+
+/// What the switch agreeing to one of a plugin's capabilities agreed to on its own is named with,
+/// among its settings: `capabilities.<name>` (see [`loclib_plugin::Capability::agreed_apart`]).
+pub const AGREED: &str = "capabilities.";
 
 impl Default for Options {
     fn default() -> Options {

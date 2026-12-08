@@ -44,6 +44,8 @@ fn built_in() {
     // or removed reruns this, an account plugin's too.
     println!("cargo:rerun-if-changed={}", dir.display());
     println!("cargo:rerun-if-changed={}", manifest.display());
+    // A flag a manifest names, removed from the catalog.
+    println!("cargo:rerun-if-changed={}", here.join("../../flags/catalog").display());
 
     let ids: Vec<String> =
         folders(&dir).into_iter().filter(|(_, path)| *path != manifest_only).map(|(id, _)| id).collect();

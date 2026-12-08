@@ -1133,7 +1133,8 @@ fn main() -> ExitCode {
             let with = if asks_nothing { "no capabilities" } else { "these capabilities:" };
             output::diag(format!("the {} plugin isn't one locallibrary ships: it runs as you, with {with}", m.id));
             for need in m.capabilities.needs() {
-                output::diag(format!("  {} ({})", need.capability, need.reason));
+                let apart = if need.capability.agreed_apart() { ", off until you agree to it on its own" } else { "" };
+                output::diag(format!("  {} ({}){apart}", need.capability, need.reason));
             }
             // Each with its reason, as `plugin check` shows them.
             for need in &m.accounts {

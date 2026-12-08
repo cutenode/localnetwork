@@ -64,11 +64,12 @@ struct SetPluginSetting {
 }
 
 pub(super) fn register(r: &mut Registry) {
-    r.read("plugins.list", |_, _: locallibrary::api::NoParams| {
+    r.read("plugins.list", |c, _: locallibrary::api::NoParams| {
         let plugins = host()?;
-        let left_out =
-            left_out().iter().map(|(m, why)| Listed { left_out: Some(why.clone()), ..Listed::of(m, plugins) });
-        Ok(plugins.manifests().map(|m| Listed::of(m, plugins)).chain(left_out).collect::<Vec<_>>())
+        let store = c.existing()?;
+        let listed = |m| Listed::of(m, plugins, store.as_ref());
+        let left_out = left_out().iter().map(|(m, why)| Listed { left_out: Some(why.clone()), ..listed(m) });
+        Ok(plugins.manifests().map(listed).chain(left_out).collect::<Vec<_>>())
     })
     .quick();
     r.read("plugins.describe", |c, req: PluginRef| Ok(Described::of(&req.plugin, host()?, c.existing()?.as_ref())?))
