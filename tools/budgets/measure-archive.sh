@@ -11,7 +11,10 @@ extract=$(mktemp -d)
 # Gigabytes of test binaries, and the noise job measures five times on one runner (LOC-1357).
 trap 'rm -rf "$extract"' EXIT
 mkdir -p "$measured"
-LOCALLIBRARY_BUDGETS_OUT=$measured cargo nextest run --archive-file "$archive" --extract-to "$extract" \
+# The archive's binaries are built for coverage, and each one nextest runs, if only to list its tests,
+# would leave a profile in its package's folder. One under plugins/ reruns locallibrary's build script,
+# which rebuilds the CLI in the next release build (LOC-1357).
+LLVM_PROFILE_FILE=/dev/null LOCALLIBRARY_BUDGETS_OUT=$measured cargo nextest run --archive-file "$archive" --extract-to "$extract" \
   -E 'binary(counters) | binary(export_counters) | test(/tui::frames::tests::/)'
 # So a pure CPU slowdown shows on the pull request and doesn't wait for the weekly release-profile
 # run. Unoptimised and built for coverage, these only compare one build's frame with another's.
