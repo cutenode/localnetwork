@@ -425,7 +425,10 @@ describe('/tools/[tool]', () => {
 		await expect.element(page.getByRole('link', { name: 'How to install it' })).toHaveAttribute('href', '#install');
 		await expect.element(page.getByRole('heading', { name: 'Install' })).toBeInTheDocument();
 		await expect.element(page.getByText("There's no download yet.")).toBeInTheDocument();
-		await expect.element(page.getByText('cargo install localthing')).toBeInTheDocument();
+		// Each step's command is a region of its own name, so two on a page aren't both "Code".
+		await expect
+			.element(page.getByRole('region', { name: 'Step 1 command', exact: true }))
+			.toHaveTextContent('cargo install localthing');
 		await expect.element(page.getByText('Open it.')).toBeInTheDocument();
 		await expect.element(page.getByRole('heading', { name: 'Signing in' })).toBeInTheDocument();
 		await expect.element(page.getByText('password')).toBeInTheDocument();
