@@ -39,7 +39,7 @@
 	}
 </script>
 
-<div role="radiogroup" aria-label={label} class="flex items-center gap-0.5 rounded-full border border-line p-0.5">
+<div role="radiogroup" aria-label={label} class="flex w-fit items-center gap-0.5 rounded-full border border-line p-0.5">
 	{#each COLOR_SCHEMES as mode, index (mode)}
 		{@const on = mode === scheme}
 		<button

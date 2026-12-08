@@ -7,7 +7,7 @@
 	import type { FollowState, ProjectView, ShowView, SupportedTrack, Viewer } from '#lib/types.ts';
 	import { DEMO_PROJECTS } from '../../scripts/seed-data.ts';
 	import { flagsOff } from '#lib/testing/flags.ts';
-	import { green } from '#lib/testing/green.ts';
+	import { green } from '#lib/testing/light.ts';
 	import Layout from './+layout.svelte';
 	import Page from './+page.svelte';
 

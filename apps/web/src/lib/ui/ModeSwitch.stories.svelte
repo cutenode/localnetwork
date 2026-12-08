@@ -1,12 +1,13 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { expect, fn, userEvent, within } from 'storybook/test';
+	import { green, light } from '#lib/testing/light.ts';
 	import { desktop, phone } from '#lib/testing/viewports.ts';
 	import ModeSwitch from './ModeSwitch.svelte';
 
 	const labels = { auto: 'Match system', dark: 'Dark', light: 'Light', green: 'Green' };
 
-	// The header's colour mode switch in each mode, and picked by click and by arrow key.
+	// The header's colour mode switch in each mode, drawn on that mode's ground, and picked by click and by arrow key.
 	const { Story } = defineMeta({
 		title: 'Primitives/Mode switch',
 		component: ModeSwitch,
@@ -20,7 +21,9 @@
 
 <Story name="Match system" args={{ scheme: 'auto' }} globals={desktop} />
 
-<Story name="Green" args={{ scheme: 'green' }} globals={desktop} />
+<Story name="Light" args={{ scheme: 'light' }} globals={desktop} beforeEach={light} />
+
+<Story name="Green" args={{ scheme: 'green' }} globals={desktop} beforeEach={green} />
 
 <Story
 	name="Picking a mode"
@@ -29,8 +32,12 @@
 	play={async ({ canvasElement, args }) => {
 		const modes = within(canvasElement).getByRole('radiogroup', { name: 'Colours' });
 		await expect(within(modes).getByRole('radio', { name: 'Green' })).toBeChecked();
-		await userEvent.click(within(modes).getByRole('radio', { name: 'Light' }));
-		await expect(args.onpick).toHaveBeenCalledWith('light', expect.anything());
+		const light = within(modes).getByRole('radio', { name: 'Light' });
+		await userEvent.click(light);
+		// The sweep starts from the picked swatch's centre. Storybook's instrumenter wraps a bare function argument, so
+		// `expect.any(Number)` never matches in a play function.
+		const box = light.getBoundingClientRect();
+		await expect(args.onpick).toHaveBeenCalledWith('light', { x: box.left + box.width / 2, y: box.top + box.height / 2 });
 	}}
 />
 
