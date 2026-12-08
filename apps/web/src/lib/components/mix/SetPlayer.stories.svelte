@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
-	import { waitFor } from 'storybook/test';
+	import { waitFor, within } from 'storybook/test';
 	import type { PlayerSource } from '#lib/mix/source.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import SetPlayer from './SetPlayer.svelte';
@@ -45,6 +45,12 @@
 
 <Story name="Won't play" args={{ ...base, load: () => Promise.reject(new Error('player.json: HTTP 502')) }} />
 
-<Story name="Audio that fails, with its page elsewhere" args={{ ...base, load: found({ ...recording.plyr, src: 'https://audio.invalid/missing.mp3' }) }} />
+<Story
+	name="Audio that fails, with its page elsewhere"
+	args={{ ...base, load: found({ ...recording.plyr, src: 'https://audio.invalid/missing.mp3' }) }}
+	play={async ({ canvasElement }) => {
+		await within(canvasElement).findByRole('link', { name: 'Listen on plyr.fm' });
+	}}
+/>
 
 <Story name="On a phone" args={{ ...base, load: found(recording.pds) }} globals={phone} />
