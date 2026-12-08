@@ -173,6 +173,9 @@ terminal-trx = { version = "0.2.6", optional = true }
 # A terminal for the tests of drive writes run as a launchd job (`tests/it/launchd_writes.rs`).
 portable-pty = "0.9.0"
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+loclib-memcmp = { path = "../../crates/loclib-memcmp" }
+
 [dev-dependencies]
 tempfile.workspace = true
 hegeltest.workspace = true

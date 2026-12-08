@@ -11,7 +11,8 @@ export async function unlessOffline<T>(log: Pick<Logger, 'warn'>, query: () => P
 	} catch (error) {
 		if (!(error instanceof HappyViewError)) throw error;
 
-		log.warn('directory offline', { err: error });
+		// Which query and filters failed, so a log shows when only some searches do (LOC-1264). Never the values.
+		log.warn('directory offline', { err: error, query: error.query });
 
 		return null;
 	}
