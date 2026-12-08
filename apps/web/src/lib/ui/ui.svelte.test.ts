@@ -59,7 +59,7 @@ describe('Tag', () => {
 	it('links with an href and is plain text otherwise', async () => {
 		await render(Tag, { href: '/djs?genres=disco', children: text('disco') });
 		await expect.element(page.getByRole('link', { name: 'disco' })).toBeInTheDocument();
-		await render(Tag, { variant: 'mono', children: text('radio') });
+		await render(Tag, { variant: 'quiet', children: text('radio') });
 		await expect.element(page.getByText('radio')).toBeInTheDocument();
 		expect(page.getByRole('button').elements()).toHaveLength(0);
 	});
