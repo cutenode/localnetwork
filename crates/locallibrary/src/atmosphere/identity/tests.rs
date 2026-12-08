@@ -3,7 +3,6 @@ use std::sync::{Arc, Mutex};
 
 use hegel::TestCase;
 use hegel::generators as gs;
-use hickory_resolver::config::{NameServerConfig, ResolverConfig};
 use hickory_resolver::proto::op::{Message, OpCode, ResponseCode};
 use hickory_resolver::proto::rr::Record;
 use hickory_resolver::proto::rr::rdata::TXT;
@@ -16,17 +15,41 @@ use crate::atmosphere::block_on;
 /// TXT records by name (lowercase, without the final dot), each record its strings.
 pub(crate) type Records = Arc<Mutex<FxHashMap<String, Vec<Vec<String>>>>>;
 
-/// A resolver whose DNS is a server on this computer, answering with `records` (and that a name
-/// without any doesn't exist).
+/// A resolver whose DNS is [`dns`] `records`.
 fn asking(records: Records) -> Resolver {
-    Resolver::new(Http::new(true).unwrap(), Some(dns(records, ResponseCode::NXDomain)))
+    Resolver::new(Http::new(true).unwrap(), Some(dns(records, ResponseCode::NXDomain)), PlcSource::default())
 }
 
 /// DNS from a server on this computer, answering with `records`, and `missing` for a name without
 /// any.
 pub(crate) fn dns(records: Records, missing: ResponseCode) -> TokioResolver {
+    let _guard = runtime().enter();
+    dns_at(dns_answering(records, missing))
+}
+
+/// This thread's lookups ask stand-ins ([`THREAD_IDENTITY`]) until it's dropped.
+pub(crate) struct StandIns;
+
+impl StandIns {
+    /// DNS answering `records`, and the PLC directory at `plc`.
+    pub(crate) fn at(records: Records, plc: &str) -> StandIns {
+        let dns = dns_answering(records, ResponseCode::NXDomain);
+        THREAD_IDENTITY.with(|s| *s.borrow_mut() = Some((dns, plc.to_string())));
+        StandIns
+    }
+}
+
+impl Drop for StandIns {
+    fn drop(&mut self) {
+        THREAD_IDENTITY.with(|s| *s.borrow_mut() = None);
+    }
+}
+
+/// A DNS server on this computer answering with `records`, and `missing` for a name without any:
+/// where it listens.
+fn dns_answering(records: Records, missing: ResponseCode) -> SocketAddr {
     let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = socket.local_addr().unwrap().port();
+    let at = socket.local_addr().unwrap();
     std::thread::spawn(move || {
         let mut buf = [0; 4096];
         while let Ok((len, from)) = socket.recv_from(&mut buf) {
@@ -46,12 +69,7 @@ pub(crate) fn dns(records: Records, missing: ResponseCode) -> TokioResolver {
             socket.send_to(&answer.to_vec().unwrap(), from).unwrap();
         }
     });
-    let mut server = NameServerConfig::udp([127, 0, 0, 1].into());
-    server.connections[0].port = port;
-    let _guard = runtime().enter();
-    TokioResolver::builder_with_config(ResolverConfig::from_name_servers(vec![server]), Default::default())
-        .build()
-        .unwrap()
+    at
 }
 
 /// Regression: a handle with a DNS record and no `/.well-known/atproto-did` wasn't found, as

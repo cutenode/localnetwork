@@ -54,3 +54,11 @@ fuzz-keybinds = "fuzz run keybinds fuzz/corpus/keybinds fuzz/seeds/keybinds -- -
 # Needs cargo-about. `--fail` stops it when it can't work out a crate's licence, rather than
 # leaving that crate out.
 notices = "about generate --locked --fail --manifest-path apps/locallibrary/Cargo.toml --output-file THIRD-PARTY-NOTICES.md about.hbs"
+
+# The Lexicon documents locallibrary checks records against that other authorities publish
+# (crates/locallibrary/src/atmosphere/lexicon/network.rs), read for every `cargo` run (tests, and
+# the CLI they run) from where `pnpm lexicons:install` installs them, as lexicons/network.json pins
+# them, instead of fetched, so no test reaches DNS. Without them, a test that needs one fails saying
+# to install them. An installed locallibrary fetches them and keeps them in its cache folder.
+[env]
+LOCALLIBRARY_LEXICON_CACHE = { value = "lexicons/network", relative = true }

@@ -137,6 +137,7 @@ flowchart LR
     core["locallibrary-core"] --> pds["The account's server:<br/>sign-in, records, blobs"]
     core --> handle["A handle's DNS or web<br/>address: finding its DID"]
     core --> plc["plc.directory: a did:plc<br/>account's server"]
+    core --> lexicons["Each other authority's _lexicon<br/>DNS record and data server:<br/>its lexicons, kept a week"]
     core --> happyview["happyview.localnetwork.computer:<br/>the directory"]
     core --> website["localnetwork.computer:<br/>requestIndex, getFlags"]
     core --> client["locallibrary.localnetwork.computer:<br/>client document"]
