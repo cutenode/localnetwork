@@ -1,5 +1,6 @@
 import { cdp, page } from 'vitest/browser';
-import { afterEach, describe, expect, it } from 'vitest';
+import { flushSync } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import headline from '#lib/headline.json' with { type: 'json' };
 import HeroHeadline from './HeroHeadline.svelte';
@@ -20,10 +21,26 @@ const words = (els: Element[]) => els.map((el) => el.textContent).join('|');
 
 const show = (interval: number) => render(HeroHeadline, { interval });
 
+// Draws the swaps that fake timers just made, and plays their animations to the end, since an outgoing
+// word stays in sight until its own animation is done.
+const settle = () => {
+	flushSync();
+	document.getAnimations().forEach((animation) => animation.finish());
+};
+
 const reducedMotion = (value: 'reduce' | 'no-preference') =>
 	cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
 
-afterEach(() => reducedMotion('no-preference'));
+// The swaps run on the test's clock, so a slow machine can't make the headline look stuck or miss a swap.
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+
+	return reducedMotion('no-preference');
+});
 
 describe('HeroHeadline', () => {
 	it('reads as the first pair', async () => {
@@ -55,52 +72,61 @@ describe('HeroHeadline', () => {
 			return alone && seen.every((slot) => slot.size > 1);
 		};
 
-		await expect.poll(sample, { interval: 16, timeout: interval * 10 }).toBe(true);
+		// A frame at a time, for ten intervals.
+		let done = false;
+
+		for (let t = 0; t < interval * 10 && !done; t += 16) {
+			vi.advanceTimersByTime(16);
+			settle();
+			done = sample();
+		}
+
+		expect(done).toBe(true);
 		expect(your.getBoundingClientRect()).toMatchObject({ left, top });
 	});
 
 	it('brings new words in from above and from below', async () => {
 		const { container } = await show(250);
 		const slots = [...container.querySelectorAll('[aria-hidden="true"] > .inline-grid')];
-		const met = new WeakSet<Element>();
 		const from = new Set<'above' | 'below'>();
 
-		// A word first met off its resting line is an incoming one, still where it came from.
-		await expect
-			.poll(
-				() => {
-					for (const slot of slots) {
-						const home = slot.getBoundingClientRect().top;
+		// Each swap's direction is a coin toss, so forty swaps all one way would be a broken headline (two in a
+		// trillion by chance).
+		for (let swap = 0; swap < 40 && from.size < 2; swap++) {
+			vi.advanceTimersToNextTimer();
+			flushSync();
 
-						for (const word of slot.querySelectorAll(':scope > :not(.invisible)')) {
-							if (met.has(word)) continue;
-							met.add(word);
+			// Its animation hasn't started yet, so the word just swapped in still sits where it comes from.
+			for (const slot of slots) {
+				const home = slot.getBoundingClientRect().top;
 
-							const offset = word.getBoundingClientRect().top - home;
+				for (const word of slot.querySelectorAll(':scope > :not(.invisible)')) {
+					const offset = word.getBoundingClientRect().top - home;
 
-							if (Math.abs(offset) >= 1) from.add(offset < 0 ? 'above' : 'below');
-						}
-					}
+					if (Math.abs(offset) >= 1) from.add(offset < 0 ? 'above' : 'below');
+				}
+			}
 
-					return from.size;
-				},
-				{ interval: 16, timeout: 10_000 }
-			)
-			.toBe(2);
+			settle();
+		}
+
+		expect(from.size).toBe(2);
 	});
 
 	it('holds still while paused, and moves again after', async () => {
 		const interval = 100;
 		const { rerender } = await render(HeroHeadline, { interval, paused: true });
 
-		await new Promise((resolve) => setTimeout(resolve, interval * 4));
+		vi.advanceTimersByTime(interval * 4);
+		settle();
 		expect(words(showing(verbs))).toBe(verbs[0]);
 		expect(words(showing(nouns))).toBe(nouns[0]);
 
 		await rerender({ interval, paused: false });
-		await expect
-			.poll(() => words(showing(verbs)) !== verbs[0] || words(showing(nouns)) !== nouns[0], { timeout: interval * 10 })
-			.toBe(true);
+		// One swap and no more, since a second one could bring the first word back.
+		vi.advanceTimersToNextTimer();
+		settle();
+		expect(words(showing(verbs)) !== verbs[0] || words(showing(nouns)) !== nouns[0]).toBe(true);
 	});
 
 	it('stays on the first pair with reduced motion', async () => {
@@ -109,7 +135,8 @@ describe('HeroHeadline', () => {
 		await show(interval);
 
 		// Moving, both slots would have swapped by now.
-		await new Promise((resolve) => setTimeout(resolve, interval * 4));
+		vi.advanceTimersByTime(interval * 4);
+		settle();
 		expect(words(showing(verbs))).toBe(verbs[0]);
 		expect(words(showing(nouns))).toBe(nouns[0]);
 	});
