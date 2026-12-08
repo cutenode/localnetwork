@@ -16,6 +16,10 @@
 
 <Story name="Removals on a phone" args={{ strays }} globals={phone} />
 
-<Story name="Nobody left over" args={{ strays: [] }} />
+<!-- With nobody left over it draws nothing, so a frame shows that empty result and gives its screenshot something to
+     hold. -->
+<Story name="Nobody left over" args={{ strays: [] }}>
+	{#snippet template(args)}<div class="min-h-16 border border-dashed border-line"><StrayMembers {...args} /></div>{/snippet}
+</Story>
 
 <Story name="Couldn't check" args={{ strays: null }} />

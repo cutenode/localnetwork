@@ -69,40 +69,44 @@
 	{/if}
 {/snippet}
 
-<main class="container-page flex flex-col gap-4 py-8">
-	{#if status === 'draft' && phase !== 'visitor'}<p class="notice notice-info">This is a draft. Only its people can see it.</p>{/if}
-	{#if phase === 'edit'}
-		<h1 class="text-display"><InlineText class="text-display" name="name" label="Name" required placeholder="Act name" value={empty ? '' : 'Halflight'} error={refused} readonly={activity === 'saving'} /></h1>
-		<p class="text-emphasis font-normal text-fg-soft"><InlineText class="text-emphasis font-normal" name="tagline" label="Tagline" placeholder="A line about the act" value={empty ? '' : dirty ? 'Deep, patient house, mostly records' : 'Deep, patient house for small rooms'} readonly={activity === 'saving'} /></p>
-		<InlineText name="bio" label="About" multiline placeholder="Who they are and how they play" value={empty ? '' : 'Halflight is Neon and Sam, playing back to back since a basement party in 2019.'} readonly={activity === 'saving'} class="text-body text-fg-soft" />
-		<AddSlot label="Add links" hint="Where to hear them and book them" />
-	{:else}
-		<h1 class="text-display">Halflight</h1>
-		<p class="text-emphasis font-normal text-fg-soft">Deep, patient house for small rooms</p>
-		<p class="text-body text-fg-soft">Halflight is Neon and Sam, playing back to back since a basement party in 2019.</p>
-		{#if phase === 'view'}<p class="notice notice-info">Bookings and press kits are in its dashboard.</p>{/if}
-	{/if}
-</main>
+<!-- A screen tall, so the bar, its menu and the toast (fixed to the window's bottom) and the leave question (centred in
+     it) sit inside the frame's box, which is what a story's screenshot takes. -->
+<div class="h-svh overflow-hidden">
+	<main class="container-page flex flex-col gap-4 py-8">
+		{#if status === 'draft' && phase !== 'visitor'}<p class="notice notice-info">This is a draft. Only its people can see it.</p>{/if}
+		{#if phase === 'edit'}
+			<h1 class="text-display"><InlineText class="text-display" name="name" label="Name" required placeholder="Act name" value={empty ? '' : 'Halflight'} error={refused} readonly={activity === 'saving'} /></h1>
+			<p class="text-emphasis font-normal text-fg-soft"><InlineText class="text-emphasis font-normal" name="tagline" label="Tagline" placeholder="A line about the act" value={empty ? '' : dirty ? 'Deep, patient house, mostly records' : 'Deep, patient house for small rooms'} readonly={activity === 'saving'} /></p>
+			<InlineText name="bio" label="About" multiline placeholder="Who they are and how they play" value={empty ? '' : 'Halflight is Neon and Sam, playing back to back since a basement party in 2019.'} readonly={activity === 'saving'} class="text-body text-fg-soft" />
+			<AddSlot label="Add links" hint="Where to hear them and book them" />
+		{:else}
+			<h1 class="text-display">Halflight</h1>
+			<p class="text-emphasis font-normal text-fg-soft">Deep, patient house for small rooms</p>
+			<p class="text-body text-fg-soft">Halflight is Neon and Sam, playing back to back since a basement party in 2019.</p>
+			{#if phase === 'view'}<p class="notice notice-info">Bookings and press kits are in its dashboard.</p>{/if}
+		{/if}
+	</main>
 
-<EditBar
-	{phase}
-	{activity}
-	{dirty}
-	{status}
-	{missing}
-	{name}
-	{role}
-	{signedOut}
-	shortcuts
-	error={refused}
-	editHref="#edit"
-	viewHref="#view"
-	signInHref="#sign-in"
-	menuOpen={menu}
-	panel={menu || activity === 'conflict' ? panel : undefined}
-	onvisitor={nothing}
-/>
+	<EditBar
+		{phase}
+		{activity}
+		{dirty}
+		{status}
+		{missing}
+		{name}
+		{role}
+		{signedOut}
+		shortcuts
+		error={refused}
+		editHref="#edit"
+		viewHref="#view"
+		signInHref="#sign-in"
+		menuOpen={menu}
+		panel={menu || activity === 'conflict' ? panel : undefined}
+		onvisitor={nothing}
+	/>
 
-<SaveToast message={toast} undo={undo ? nothing : undefined} onclose={nothing} />
+	<SaveToast message={toast} undo={undo ? nothing : undefined} onclose={nothing} />
 
-<LeaveDialog open={leaving} {name} onstay={nothing} ondiscard={nothing} onsave={nothing} />
+	<LeaveDialog open={leaving} {name} onstay={nothing} ondiscard={nothing} onsave={nothing} />
+</div>

@@ -13,7 +13,7 @@ async function commands(command: string | undefined) {
 
 const { run } = await commands(process.argv[2]);
 
-const { lines, ok } = run(process.argv.slice(2));
+const { lines, ok } = await run(process.argv.slice(2));
 
 for (const line of lines) console.log(line);
 
