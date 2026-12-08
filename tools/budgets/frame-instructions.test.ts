@@ -10,10 +10,13 @@ const views = Object.keys(JSON.parse(readFileSync('benchmarks/budgets/tui-instru
 
 // In place of cachegrind.sh: each view counts 1,000 times its name's length, and the view `UNSTEADY`
 // names counts one more on each run after its first. Its profile, where CALLGRIND_OUT says, is the count.
+// The runs go at once, and the first is the one whose noclobber redirect creates $RUNS/<view>: that's
+// an O_EXCL open, so exactly one run makes it. mkdir isn't: uutils' (Ubuntu 26.04's) can tell two
+// racing runs that each made the directory, and then both count the same (LOC-1332).
 const fake = `#!/usr/bin/env bash
 for a in "$@"; do case $a in LOCALLIBRARY_TUI_VIEW=*) view=\${a#*=} ;; esac; done
 n=$((\${#view} * 1000))
-if [ "$view" = "$UNSTEADY" ] && ! mkdir "$RUNS/$view" 2>/dev/null; then n=$((n + 1)); fi
+if [ "$view" = "$UNSTEADY" ] && ! (set -C && : >"$RUNS/$view") 2>/dev/null; then n=$((n + 1)); fi
 echo "$n" > "\${CALLGRIND_OUT:-/dev/null}"
 echo "$n"
 `;
