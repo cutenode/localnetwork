@@ -40,7 +40,7 @@ use crate::export::one_line;
 use crate::op::bytes;
 use crate::progress::{Ctx, Event, Phase};
 use crate::sets::chapters::{Chapter, ends};
-use crate::{Error, Result};
+use crate::{Error, Result, flags};
 
 /// The most a recording may be: the recording Lexicon's `maxSize`, 300 MiB.
 pub const MAX_BYTES: u64 = 300 * 1024 * 1024;
@@ -54,6 +54,14 @@ pub const LEAST_KBPS: u32 = 64;
 /// The share of the limit an encoding aims for, leaving room for the M4A file's index and an
 /// encoder that runs a little over its bitrate.
 const HEADROOM: f64 = 0.97;
+
+/// Refused until publishing is [`super::available`] and
+/// [`flags::keys::ATMOSPHERE_RECORDING_UPLOADS`] is on too: what size of file real data servers
+/// take is only known once some have tried.
+pub fn available(root: &Path) -> Result<()> {
+    super::available(root)?;
+    flags::require(root, flags::keys::ATMOSPHERE_RECORDING_UPLOADS, "uploading recordings")
+}
 
 /// A recording on this computer, as uploading it needs it.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
