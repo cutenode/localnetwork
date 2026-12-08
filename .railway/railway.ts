@@ -47,7 +47,7 @@ export default defineRailway(() => {
 			PUBLIC_URL: 'https://localnetwork.computer',
 			DATABASE_PATH: '/data/localnetwork.db',
 			ROOT_IDENTIFIER: 'localnetwork.computer',
-			HAPPYVIEW_URL: 'https://localnetwork.hpy.at',
+			HAPPYVIEW_URL: 'https://happyview.localnetwork.computer',
 			PLC_URL: 'https://plc.directory',
 			ADMIN_DIDS: preserve(),
 			ROOT_PASSWORD: preserve(),

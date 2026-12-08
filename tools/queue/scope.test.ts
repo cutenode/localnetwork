@@ -1,4 +1,5 @@
-// What ci.yml's scope step decides about macOS and Windows, from the step's own script.
+// What ci.yml's scope step decides about macOS, Windows and the rest of what waits for the merge
+// queue (LOC-1327), from the step's own script.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,42 +27,55 @@ describe.skipIf(bash < 4)('the scope step', () => {
 		rmSync(dir, { recursive: true });
 	});
 
-	/** Which of locallibrary's OSes the step runs, and `called` when it calls its workflow, when `filter` matched. */
-	const decided = (env: Record<string, string>, filter = 'locallibrary') => {
+	/** The step's outputs when `filters` matched. */
+	const outputs = (env: Record<string, string>, filters: string[]) => {
 		const output = join(dir, 'output');
+		rmSync(output, { force: true });
 
 		execFileSync('bash', ['-eo', 'pipefail', '-c', script], {
 			env: {
 				...process.env,
 				GITHUB_OUTPUT: output,
 				CHANGED_FILES: '0',
-				FILTER: JSON.stringify({ [filter]: 'true' }),
+				FILTER: JSON.stringify(Object.fromEntries(filters.map((name) => [name, 'true']))),
 				DRAFT: '',
 				ALL_OS: '',
+				QUEUE_CHECKS: '',
 				BASE: 'main',
 				LAST_PASSED: '',
 				WINDOWS_TESTED: '',
 				...env
 			}
 		});
-		const on = readFileSync(output, 'utf8').split('\n');
+
+		return readFileSync(output, 'utf8').split('\n');
+	};
+
+	/** Which of locallibrary's OSes the step runs, and `called` when it calls its workflow, when `filter` matched. */
+	const decided = (env: Record<string, string>, filter = 'locallibrary') => {
+		const on = outputs(env, [filter]);
 
 		return ['windows', 'macos']
 			.filter((os) => on.includes(`locallibrary_${os}=true`))
 			.concat(on.includes('locallibrary=true') ? ['called'] : []);
 	};
 
-	it('runs Windows on a pull request, and macOS too with the all-os label', () => {
-		expect(decided({ EVENT: 'pull_request' })).toEqual(['windows', 'called']);
+	it('runs neither on a pull request, Windows with the queue-checks label, and both with all-os', () => {
+		expect(decided({ EVENT: 'pull_request' })).toEqual(['called']);
+		expect(decided({ EVENT: 'pull_request', QUEUE_CHECKS: 'true' })).toEqual(['windows', 'called']);
 		expect(decided({ EVENT: 'pull_request', ALL_OS: 'true' })).toEqual(['windows', 'macos', 'called']);
 	});
 
-	it("runs Windows on a pull request whatever a group's check says", () => {
-		expect(decided({ EVENT: 'pull_request', WINDOWS_TESTED: 'true' })).toEqual(['windows', 'called']);
+	it("runs Windows on a pull request by its labels, whatever a group's check says", () => {
+		expect(decided({ EVENT: 'pull_request', WINDOWS_TESTED: 'true' })).toEqual(['called']);
+		expect(decided({ EVENT: 'pull_request', WINDOWS_TESTED: 'true', QUEUE_CHECKS: 'true' })).toEqual([
+			'windows',
+			'called'
+		]);
 	});
 
 	it('runs neither on a draft', () => {
-		expect(decided({ EVENT: 'pull_request', DRAFT: 'true', ALL_OS: 'true' })).toEqual([]);
+		expect(decided({ EVENT: 'pull_request', DRAFT: 'true', ALL_OS: 'true', QUEUE_CHECKS: 'true' })).toEqual([]);
 	});
 
 	it('runs macOS alone on a group whose pull request passed Windows on the same files', () => {
@@ -75,5 +89,23 @@ describe.skipIf(bash < 4)('the scope step', () => {
 	it('runs neither on a group that changes none of their code, or a push', () => {
 		expect(decided({ EVENT: 'merge_group' }, 'web')).toEqual([]);
 		expect(decided({ EVENT: 'push' })).toEqual([]);
+	});
+
+	/** Whether a pull request's run measures the release, when `filters` matched. */
+	const measures = (env: Record<string, string>, filters: string[]) =>
+		outputs({ EVENT: 'pull_request', ...env }, filters).includes('locallibrary_release=true');
+
+	it("leaves a pull request's release budgets to the queue, unless it has queue-checks", () => {
+		expect(measures({}, ['locallibrary_release'])).toBe(false);
+		expect(measures({ QUEUE_CHECKS: 'true' }, ['locallibrary_release'])).toBe(true);
+		expect(outputs({ EVENT: 'merge_group' }, ['locallibrary_release'])).toContain('locallibrary_release=true');
+	});
+
+	it('measures a pull request that changes how the release is measured, without the label', () => {
+		expect(measures({}, ['locallibrary_release', 'locallibrary_release_tools'])).toBe(true);
+	});
+
+	it('leaves a pull request that changes ci.yml to the queue too', () => {
+		expect(measures({}, ['locallibrary_release', 'ci'])).toBe(false);
 	});
 });
