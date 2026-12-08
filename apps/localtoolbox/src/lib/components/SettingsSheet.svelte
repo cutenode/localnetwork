@@ -326,8 +326,7 @@
             aria-pressed={on}
             onclick={() => theme.set(option.mode)}
           >
-            <Icon />
-            {option.label}
+            <Icon />{option.label}
           </Button>
         {/each}
       </div>
@@ -360,7 +359,7 @@
       <h3 class="section-title m-0">about</h3>
       <div class="flex items-center gap-2.5">
         <p class="m-0 min-w-0 flex-1 truncate font-mono text-caption text-muted">
-          localtoolbox {version}
+          {`localtoolbox ${version}`}
         </p>
         <Button
           size="sm"

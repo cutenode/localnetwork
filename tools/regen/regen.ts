@@ -21,7 +21,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' });
+const git = (cwd: string, ...args: string[]) =>
+	execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
 
 // For the commands whose exit code is the answer.
 const exitCode = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd }).status;
@@ -45,7 +46,9 @@ const attributes = (cwd: string, paths: string[]) => {
 	const out = execFileSync('git', ['check-attr', '-z', '--stdin', 'merge', 'regen'], {
 		cwd,
 		input: paths.join('\0'),
-		encoding: 'utf8'
+		encoding: 'utf8',
+		// Two triples per file, for every tracked file: past the default 1 MiB once the story screenshots are tracked.
+		maxBuffer: 1 << 28
 	}).split('\0');
 
 	for (let i = 0; i + 2 < out.length; i += 3) {
