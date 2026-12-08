@@ -12,7 +12,9 @@ local function managed(dids)
 	table.move(dids, 1, #dids, 3, args)
 	local rows = query(
 		"SELECT m AS did, p.record::jsonb ->> 'slug' AS slug, p.record::jsonb #>> '{profile,name}' AS name"
-			.. " FROM happyview_records AS p, jsonb_array_elements_text(p.record::jsonb -> 'managers') AS m"
+			.. ' FROM happyview_records AS p, '
+			.. managersOf('p.record')
+			.. ' AS m'
 			.. " WHERE p.collection = ? AND p.did = ? AND p.record::jsonb ->> 'status' = 'active'"
 			.. ' AND m IN ('
 			.. marks(#dids)
