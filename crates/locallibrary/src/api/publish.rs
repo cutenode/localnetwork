@@ -43,25 +43,12 @@ use crate::settings::SettingsProfile;
 use crate::store::Store;
 use crate::{Error, Result, paths};
 
-/// Where a planned record goes: the store whose account publishes it, and, for a set that takes
-/// over the key `plays publish` gave its history list, the set's id to change to that key.
-#[derive(Debug, Clone)]
-pub struct PublishTo {
-    root: PathBuf,
-    renamed: Option<String>,
-}
-
-/// A record ready to publish, as [`Planned::apply`] takes it.
-pub type PlannedPublish = Planned<PublishPlan, PublishTo>;
+/// A record ready to publish, as [`Planned::apply`] takes it (with the store whose account
+/// publishes it).
+pub type PlannedPublish = Planned<PublishPlan, PathBuf>;
 
 /// Wrap a record's plan: `what` names it in the summary ("your My Settings").
-fn planned(
-    operation: &'static str,
-    what: &str,
-    root: &Path,
-    plan: PublishPlan,
-    renamed: Option<String>,
-) -> PlannedPublish {
+fn planned(operation: &'static str, what: &str, root: &Path, plan: PublishPlan) -> PlannedPublish {
     let mut lines = Vec::new();
     let mut warnings = Vec::new();
     match (&plan.account, &plan.uri) {
@@ -85,32 +72,17 @@ fn planned(
     }
     let noop = plan.account.is_some() && !plan.changed;
     let replaces = plan.current.is_some() && plan.changed;
-    let to = PublishTo { root: root.to_path_buf(), renamed };
-    Planned::new(operation, plan, to).summary(lines).warnings(warnings).noop(noop).destructive(replaces)
-}
-
-/// Publish `plan`'s record; for a set that takes over an older record's key, make that its id.
-fn publish_to(to: &PublishTo, plan: &PublishPlan) -> Result<Published> {
-    let Some(id) = &to.renamed else { return publish::apply(&to.root, plan) };
-    // The store is locked first, so the set's id changes along with the record.
-    let store = Store::open(&to.root)?;
-    let _lock = store.lock()?;
-    let published = publish::apply(&to.root, plan)?;
-    let mut book = SetBook::load(&store)?;
-    if let Some(set) = book.sets.iter_mut().find(|s| s.id == *id) {
-        set.id = plan.rkey.clone();
-        book.save(&store)?;
-    }
-    Ok(published)
+    Planned::new(operation, plan, root.to_path_buf()).summary(lines).warnings(warnings).noop(noop).destructive(replaces)
 }
 
 impl Operation for PublishPlan {
-    type Request = PublishTo;
+    /// The store's root.
+    type Request = PathBuf;
     type Report = Published;
 
     fn apply(planned: &PlannedPublish, _: Option<&Store>, _: &Ctx<'_>) -> Result<Published> {
         // Published in its place since the plan read it: not what the user confirmed replacing.
-        publish_to(planned.request(), planned).map_err(|e| match e {
+        publish::apply(planned.request(), planned).map_err(|e| match e {
             e if e.code() == "conflict" => Error::StalePlan(e.to_string()),
             e => e,
         })
@@ -134,7 +106,7 @@ pub fn settings_publish_plan(store_root: &Path) -> Result<PlannedPublish> {
             )));
     }
     let plan = publish::plan(store_root, lexicon::SETTINGS, "self", publish::settings_record(&base, Utc::now()))?;
-    Ok(planned("settings.publish", "your My Settings", store_root, plan, None).touches(Touched::path(
+    Ok(planned("settings.publish", "your My Settings", store_root, plan).touches(Touched::path(
         store_root,
         false,
         vec![Probe::Content(vec!["settings.json".into()])],
@@ -145,7 +117,7 @@ pub fn settings_publish_plan(store_root: &Path) -> Result<PlannedPublish> {
 /// published in one go).
 pub fn settings_publish_apply(store_root: &Path) -> Result<Published> {
     let plan = settings_publish_plan(store_root)?;
-    publish_to(plan.request(), &plan)
+    publish::apply(plan.request(), &plan)
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
@@ -256,13 +228,13 @@ pub fn profile_publish_plan(store_root: &Path, req: &ProfileRequest, ctx: &Ctx<'
     let store = Store::open(store_root).ok();
     let doc = super::profile_document(store.as_ref(), req, ctx)?;
     let plan = publish::plan(store_root, lexicon::PROFILE, "self", publish::profile_record(&doc))?;
-    Ok(planned("profile.publish", "your profile", store_root, plan, None))
+    Ok(planned("profile.publish", "your profile", store_root, plan))
 }
 
 /// Publish the profile document as the account's profile (planned and published in one go).
 pub fn profile_publish_apply(store_root: &Path, req: &ProfileRequest, ctx: &Ctx<'_>) -> Result<Published> {
     let plan = profile_publish_plan(store_root, req, ctx)?;
-    publish_to(plan.request(), &plan)
+    publish::apply(plan.request(), &plan)
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
@@ -293,11 +265,6 @@ fn to_publish<'b>(store: &Store, book: &'b SetBook, req: &SetPublishRequest) -> 
 /// A set as its record: where and when it was played, who with, and its tracks in order
 /// (unidentified where the set, the request or the profile says not to name them), keyed by the
 /// set's id. Planned signed out, it can only be looked at.
-///
-/// `plays publish` published history lists as sets under keys of their own (`atmosphere-sets.json`
-/// remembers them). A set built from one of those lists alone, with nothing published under its
-/// own id, takes over that key the first time it's published; publishing changes the set's id to
-/// the key.
 pub fn set_publish_plan(store_root: &Path, req: &SetPublishRequest) -> Result<PlannedPublish> {
     // No store, no set: said before asking about the flag.
     let store = Store::open(store_root)?;
@@ -322,37 +289,24 @@ pub fn set_publish_plan(store_root: &Path, req: &SetPublishRequest) -> Result<Pl
     }
 
     let account = atmosphere::status(store_root)?;
-    let read = |info: &AccountInfo, rkey: &str| directory::get_record(&info.did, lexicon::SET, rkey);
-    let mut rkey = set.id.clone();
-    let mut current = match &account {
+    let current = match &account {
         Some(info) => {
             notes.extend(directory::request_index(store_root, info)?);
-            read(info, &rkey)?
+            directory::get_record(&info.did, lexicon::SET, &set.id)?
         }
         None => None,
     };
-    let mut renamed = None;
-    if let (Some(info), None, [session]) = (&account, &current, set.sessions.as_slice())
-        && let Some(old) = publish::published_set_key(store_root, &info.did, session)?
-        && !book.sets.iter().any(|s| s.id == old)
-    {
-        let short = &session[..session.len().min(8)];
-        notes.push(format!("takes the key `plays publish` gave session {short}; the set's id becomes {old}"));
-        current = read(info, &old)?;
-        renamed = Some(std::mem::replace(&mut rkey, old));
-    }
-    let mut plan = publish::plan_over(account, lexicon::SET, &rkey, record, current)?;
+    let mut plan = publish::plan_over(account, lexicon::SET, &set.id, record, current)?;
     plan.notes = notes;
     // The record is built from the set and the profile's choices: either changing makes it stale.
-    let read_from =
-        Touched::path(store_root, renamed.is_some(), vec![Probe::Content(vec![SETS_FILE.into(), PREFS_FILE.into()])]);
-    Ok(planned("sets.publish", "this set", store_root, plan, renamed).touches(read_from))
+    let read_from = Touched::path(store_root, false, vec![Probe::Content(vec![SETS_FILE.into(), PREFS_FILE.into()])]);
+    Ok(planned("sets.publish", "this set", store_root, plan).touches(read_from))
 }
 
 /// Publish a set (planned and published in one go). Publishing it again replaces its record.
 pub fn set_publish_apply(store_root: &Path, req: &SetPublishRequest) -> Result<Published> {
     let plan = set_publish_plan(store_root, req)?;
-    publish_to(plan.request(), &plan)
+    publish::apply(plan.request(), &plan)
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
