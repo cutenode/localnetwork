@@ -13,14 +13,14 @@ use std::process::ExitCode;
 use anyhow::{Result, bail};
 use clap::Args;
 use console::style;
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::api::{self, JobPlan, JobReport, StepKind};
 use locallibrary::device::DeviceInfo;
 use locallibrary::error::Reason;
 use locallibrary::fleet::Role;
 use locallibrary::op::{AnyPlanned, Planned};
 use locallibrary::progress::{Ctx, Event, Progress, Scope};
-use locallibrary::store::LibraryRecord;
+use locallibrary::vault::ExportRecord;
 use serde_json::{Value, json};
 
 use crate::autostart;
@@ -30,7 +30,7 @@ use crate::output::{self, Outcome, Output, dim};
 // Which drive
 // ---------------------------------------------------------------------------------------------
 
-/// A command line that doesn't say enough (which drive, which library). Exits with status 2, as
+/// A command line that doesn't say enough (which drive, which export). Exits with status 2, as
 /// clap's own usage errors do.
 #[derive(Debug)]
 pub struct Usage(pub String);
@@ -53,44 +53,40 @@ pub fn is_usage(e: &anyhow::Error) -> bool {
 }
 
 /// `drive`, or else the drive a command means when it's given none (the only mounted rekordbox
-/// drive, or the lead clone of the one library whose drives are mounted). When that can't be
-/// told, a usage error lists the mounted drives. `purpose` finishes "say which library or drive
+/// drive, or the lead clone of the one export whose drives are mounted). When that can't be
+/// told, a usage error lists the mounted drives. `purpose` finishes "say which export or drive
 /// to ...".
-pub fn drive_or_default(drive: Option<String>, store_path: &Option<PathBuf>, purpose: &str) -> Result<String> {
-    drive_or(drive, store_path, |store| api::default_drive(store, purpose))
+pub fn drive_or_default(drive: Option<String>, vault_path: &Option<PathBuf>, purpose: &str) -> Result<String> {
+    drive_or(drive, vault_path, |vault| api::default_drive(vault, purpose))
 }
 
 /// `drive`, or else the one `pick` chooses (a usage error when it can't).
 fn drive_or(
     drive: Option<String>,
-    store_path: &Option<PathBuf>,
-    pick: impl FnOnce(Option<&Store>) -> locallibrary::Result<locallibrary::device::Device>,
+    vault_path: &Option<PathBuf>,
+    pick: impl FnOnce(Option<&Vault>) -> locallibrary::Result<locallibrary::device::Device>,
 ) -> Result<String> {
     if let Some(d) = drive {
         return Ok(d);
     }
-    let store = crate::diff_cmd::existing_store(store_path)?;
-    match pick(store.as_ref()) {
+    let vault = crate::diff_cmd::existing_vault(vault_path)?;
+    match pick(vault.as_ref()) {
         Ok(d) => Ok(d.root().display().to_string()),
         Err(e) => Err(usage(e.to_string())),
     }
 }
 
-/// `drives`, a library's name meaning its mounted drives (see `api::expand_libraries`), or else
-/// the mounted drives of one library (its drive group). Archive and retired drives a library's
+/// `drives`, an export's name meaning its mounted drives (see `api::expand_exports`), or else
+/// the mounted drives of one export (its drive group). Archive and retired drives an export's
 /// name would take are left out, and said so.
-pub fn drives_or_group(
-    drives: Vec<String>,
-    store_path: &Option<PathBuf>,
-    library: Option<&str>,
-) -> Result<Vec<String>> {
+pub fn drives_or_group(drives: Vec<String>, vault_path: &Option<PathBuf>, export: Option<&str>) -> Result<Vec<String>> {
     let (drives, left_out) = match drives.is_empty() {
         true => {
-            let store = crate::diff_cmd::existing_store(store_path)?;
-            let group = api::drive_group(store.as_ref(), library).map_err(|e| usage(e.to_string()))?;
+            let vault = crate::diff_cmd::existing_vault(vault_path)?;
+            let group = api::drive_group(vault.as_ref(), export).map_err(|e| usage(e.to_string()))?;
             (group.specs(), group.excluded)
         }
-        false => api::expand_libraries(&drives)?,
+        false => api::expand_exports(&drives)?,
     };
     if let Some(w) = api::left_out(&left_out) {
         output::warn(w);
@@ -98,32 +94,32 @@ pub fn drives_or_group(
     Ok(drives)
 }
 
-/// When there's no store yet: one line on stderr suggesting `setup`.
-pub fn suggest_setup(store_path: &Option<PathBuf>, out: Output) {
+/// When there's no vault yet: one line on stderr suggesting `setup`.
+pub fn suggest_setup(vault_path: &Option<PathBuf>, out: Output) {
     if out.json || out.quiet {
         return;
     }
-    let root = store_path.clone().unwrap_or_else(Store::default_root);
-    if !root.join("store.json").exists() {
+    let root = vault_path.clone().unwrap_or_else(Vault::default_root);
+    if !root.join("vault.json").exists() {
         eprintln!(
-            "{} there's no locallibrary store yet: `locallibrary setup` starts your library from the drives you have",
+            "{} there's no locallibrary vault yet: `locallibrary setup` starts your library from the drives you have",
             style("tip:").cyan().bold()
         );
     }
 }
 
-/// `pull` with no drive: every mounted drive of one library, the newest export first, then
+/// `pull` with no drive: every mounted drive of one export, the newest export first, then
 /// drives back from a set beside it.
 pub fn pull_group(
-    store: &Store,
-    library: Option<String>,
+    vault: &Vault,
+    export: Option<String>,
     message: Option<String>,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let group = api::drive_group(Some(store), library.as_deref()).map_err(|e| usage(e.to_string()))?;
-    let req = api::PullGroupRequest { library: group.library.clone().or(library), message };
-    let report = api::pull_group(store, &req, ctx)?;
+    let group = api::drive_group(Some(vault), export.as_deref()).map_err(|e| usage(e.to_string()))?;
+    let req = api::PullGroupRequest { export: group.export.clone().or(export), message };
+    let report = api::pull_group(vault, &req, ctx)?;
     if let Some(s) = &report.stopped
         && !report.did_anything()
     {
@@ -142,7 +138,7 @@ pub fn pull_group(
         if let Some(s) = &r.stopped {
             output::warn(format!("stopped: {}", s.message));
         }
-        crate::hints::new_sessions(crate::hints::job_sessions(store, r));
+        crate::hints::new_sessions(crate::hints::job_sessions(vault, r));
     }))
 }
 
@@ -199,7 +195,7 @@ fn title_of(plan: &JobPlan, step: &str) -> String {
     plan.steps.iter().find(|s| s.step.id() == step).map_or_else(|| step.to_string(), |s| s.title.clone())
 }
 
-fn render_report(plan: &JobPlan, r: &JobReport, store: &Store, verbose: bool) {
+fn render_report(plan: &JobPlan, r: &JobReport, vault: &Vault, verbose: bool) {
     for s in &r.steps {
         if s.step == StepKind::Check {
             continue;
@@ -211,7 +207,7 @@ fn render_report(plan: &JobPlan, r: &JobReport, store: &Store, verbose: bool) {
             output::warn(w);
         }
     }
-    crate::hints::new_sessions(crate::hints::job_sessions(store, r));
+    crate::hints::new_sessions(crate::hints::job_sessions(vault, r));
     if let Some(c) = &r.check {
         say!();
         crate::check_cmd::render(c, verbose);
@@ -238,7 +234,7 @@ struct Shown<'a> {
 }
 
 /// Show the plan, ask, apply, report.
-fn run_job(plan: Planned<JobPlan>, store: &Store, shown: Shown<'_>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+fn run_job(plan: Planned<JobPlan>, vault: &Vault, shown: Shown<'_>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let Shown { heading, nothing, dry_run, verbose } = shown;
     if !out.json {
         render_plan(heading, &plan);
@@ -251,7 +247,7 @@ fn run_job(plan: Planned<JobPlan>, store: &Store, shown: Shown<'_>, out: Output,
     }
     let titles = plan.steps.iter().map(|s| (s.step.id(), s.title.clone())).collect();
     let headings = Headings { inner: ctx.progress, titles, show: !out.json && !out.quiet };
-    let report = plan.apply(Some(store), &Ctx::new(&headings, ctx.cancel.clone()))?;
+    let report = plan.apply(Some(vault), &Ctx::new(&headings, ctx.cancel.clone()))?;
     if let Some(s) = &report.stopped
         && !report.did_anything()
     {
@@ -262,7 +258,7 @@ fn run_job(plan: Planned<JobPlan>, store: &Store, shown: Shown<'_>, out: Output,
         (None, true) => Outcome::Problems,
         (None, false) => Outcome::Applied,
     };
-    Ok(out.applied(&plan, &report, outcome, || render_report(&plan, &report, store, verbose)))
+    Ok(out.applied(&plan, &report, outcome, || render_report(&plan, &report, vault, verbose)))
 }
 
 fn parse_step(s: &str) -> std::result::Result<StepKind, String> {
@@ -275,15 +271,15 @@ fn parse_step(s: &str) -> std::result::Result<StepKind, String> {
 
 #[derive(Args)]
 pub struct RefreshArgs {
-    /// The drive rekordbox exported to (a library's name: its newest drive plugged in) [default:
+    /// The drive rekordbox exported to (an export's name: its newest drive plugged in) [default:
     /// the only mounted rekordbox drive, else the one rekordbox exported over recorded edits on,
-    /// else the newest drive of the one library plugged in]
+    /// else the newest drive of the one export plugged in]
     pub drive: Option<String>,
     /// Leave a step out: clean, replay, smart, player, settings, operations, pull or sync
     /// (repeatable or comma-separated)
     #[arg(long, value_name = "STEP", value_delimiter = ',', value_parser = parse_step)]
     pub skip: Vec<StepKind>,
-    /// Then copy the drive onto the other mounted drives of its library, when it's the newest
+    /// Then copy the drive onto the other mounted drives of its export, when it's the newest
     #[arg(long)]
     pub sync: bool,
     /// Also run a plugin's operation on the drive before it's saved: one quoted value, the
@@ -299,21 +295,21 @@ pub struct RefreshArgs {
 pub const REFRESH_HELP: &str = "Steps, each only when needed: remove rekordbox's demo samples (clean), make the \
 recorded edits again (edits replay: playlists, tracks, My Tags, cues), fill the rule-based playlists (smart \
 apply), put back the name and colour players show (as `drive player` last set them), write My Settings \
-(settings apply), run the plugins' operations --then asks for (operations), save the drive in the store \
-(pull), and with --sync copy it onto the other mounted drives of its library. One plan lists them all and \
+(settings apply), run the plugins' operations --then asks for (operations), save the drive in the vault \
+(pull), and with --sync copy it onto the other mounted drives of its export. One plan lists them all and \
 asks once; the first step that fails stops it (exit status 5 when some steps were done).";
 
 /// `locallibrary refresh [DRIVE]`: rekordbox just exported to this drive.
-pub fn refresh(args: RefreshArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let drive = drive_or(args.drive, store_path, api::refresh_drive)?;
-    let store = crate::open_store(store_path)?;
+pub fn refresh(args: RefreshArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+    let drive = drive_or(args.drive, vault_path, api::refresh_drive)?;
+    let vault = crate::open_vault(vault_path)?;
     let operations = operation_steps(&args.then)?;
     let req = api::RefreshRequest { drive: Some(drive), skip: args.skip, sync: args.sync, operations };
-    let plan = api::refresh_plan(&store, &req, ctx)?;
+    let plan = api::refresh_plan(&vault, &req, ctx)?;
     let target = plan.targets.first().map(|t| format!("{} ({})", t.name, t.root.display())).unwrap_or_default();
     let heading = format!("Refresh {target} after rekordbox's export");
     let nothing = "nothing to do: the drive has everything rekordbox's export left out";
-    run_job(plan, &store, Shown { heading: &heading, nothing, dry_run: args.dry_run, verbose: false }, out, ctx)
+    run_job(plan, &vault, Shown { heading: &heading, nothing, dry_run: args.dry_run, verbose: false }, out, ctx)
 }
 
 /// The plugins' operations the `--then`s give, each split into words as a shell would:
@@ -352,12 +348,12 @@ fn operation_step(operation: &str, pairs: &[String]) -> Result<api::OperationSte
 
 #[derive(Args)]
 pub struct PrepArgs {
-    /// The drives you're taking (a library's name: its mounted drives) [default: the mounted
-    /// drives of one library]
+    /// The drives you're taking (an export's name: its mounted drives) [default: the mounted
+    /// drives of one export]
     pub drives: Vec<String>,
-    /// The library whose mounted drives to take (with no drives given)
+    /// The export whose mounted drives to take (with no drives given)
     #[arg(long, short)]
-    pub library: Option<String>,
+    pub export: Option<String>,
     /// Player models to check against, e.g. CDJ-3000X,CDJ-2000NXS2 [default: the ones `players set`
     /// remembered]
     #[arg(long, value_delimiter = ',')]
@@ -376,22 +372,22 @@ pub struct PrepArgs {
     pub dry_run: bool,
 }
 
-pub const PREP_HELP: &str = "Steps: save the drives in the store (history lists first, so the sync doesn't lose \
-any), copy the newest library onto the others, check them against the player models (`players set`, or \
+pub const PREP_HELP: &str = "Steps: save the drives in the vault (history lists first, so the sync doesn't lose \
+any), copy the newest export onto the others, check them against the player models (`players set`, or \
 --players), and eject them when everything passed. One plan lists them all and asks once. Exit status 4 when \
 the check finds problems (the drives stay mounted), 5 when a step failed after others were done.";
 
 /// `locallibrary prep [DRIVES...]`: the night before a set.
-pub fn prep(args: PrepArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let drives = drives_or_group(args.drives, store_path, args.library.as_deref())?;
-    let store = crate::open_store(store_path)?;
+pub fn prep(args: PrepArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+    let drives = drives_or_group(args.drives, vault_path, args.export.as_deref())?;
+    let vault = crate::open_vault(vault_path)?;
     let req =
-        api::SetJobRequest { drives, library: None, players: args.players, audio: args.audio, eject: !args.no_eject };
-    let plan = api::set_job_plan(&store, &req, ctx)?;
+        api::SetJobRequest { drives, export: None, players: args.players, audio: args.audio, eject: !args.no_eject };
+    let plan = api::set_job_plan(&vault, &req, ctx)?;
     let names: Vec<&str> = plan.targets.iter().map(|t| t.name.as_str()).collect();
     let heading = format!("Get {} ready for a set", names.join(", "));
     let shown = Shown { heading: &heading, nothing: "nothing to do", dry_run: args.dry_run, verbose: args.verbose };
-    run_job(plan, &store, shown, out, ctx)
+    run_job(plan, &vault, shown, out, ctx)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -401,12 +397,12 @@ pub fn prep(args: PrepArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx
 #[derive(Args)]
 pub struct SetupArgs {
     /// The drives to set up (names, mount paths or volume names) [default: asked in a terminal;
-    /// with --yes, every mounted rekordbox drive but those of another library in the store]
+    /// with --yes, every mounted rekordbox drive but those of another export in the vault]
     pub drives: Vec<String>,
-    /// The library's name: a new one, or one the store has [default: asked, offering the library
-    /// the drives are in, else "My library"; needed with --yes]
+    /// The export's name: a new one, or one the vault has [default: asked, offering the export
+    /// the drives are in, else "My export"; needed with --yes]
     #[arg(long, short)]
-    pub library: Option<String>,
+    pub export: Option<String>,
     /// The drive rekordbox exports to [default: asked, or the first drive named or found]
     #[arg(long, value_name = "DRIVE")]
     pub primary: Option<String>,
@@ -433,28 +429,28 @@ pub struct SetupArgs {
     /// Don't import My Settings from the primary drive
     #[arg(long)]
     pub no_settings: bool,
-    /// Save drives into the store as they're plugged in and sync the other copies, whenever
+    /// Save drives into the vault as they're plugged in and sync the other copies, whenever
     /// you're logged in (`watch --install`; asked in a terminal)
     #[arg(long)]
     pub watch: bool,
 }
 
 pub const SETUP_HELP: &str = "Starts your library from your rekordbox drives, each one a copy of it: asks \
-which drives and what to call the library, which drive rekordbox exports to and the others' roles, then saves \
-them in the library with a first pull (or joins the library they're in already) and imports My Settings from \
+which drives and what to call the export, which drive rekordbox exports to and the others' roles, then saves \
+them in the export with a first pull (or joins the export they're in already) and imports My Settings from \
 the drive rekordbox exports to. If you like, it also sets the name players show, your contact details and the \
-player models you play on, and saves drives into the store as they're plugged in from then on, syncing the \
+player models you play on, and saves drives into the vault as they're plugged in from then on, syncing the \
 other copies plugged in. Drives keep \
 their volume names (--name DRIVE=NAME gives one another). Each change shows its plan first. It asks its \
-questions in a terminal; without one, pass --yes and --library NAME (the other flags answer the rest). \
-Drives of another library in the store are left out unless named (or, in a terminal, said yes to), and \
+questions in a terminal; without one, pass --yes and --export NAME (the other flags answer the rest). \
+Drives of another export in the vault are left out unless named (or, in a terminal, said yes to), and \
 archive drives are kept as they are.";
 
 /// Asking (in a terminal) or taking the answers from flags (with `--yes`).
 struct Setup<'a> {
     out: Output,
     asking: bool,
-    store: &'a Store,
+    vault: &'a Vault,
     ctx: &'a Ctx<'a>,
     /// What was done, for `--json`.
     log: Vec<Value>,
@@ -522,7 +518,7 @@ impl Setup<'_> {
             return Ok(false);
         }
         for p in plans {
-            let report = p.apply_json(Some(self.store), self.ctx)?;
+            let report = p.apply_json(Some(self.vault), self.ctx)?;
             self.log.push(json!({ "step": what, "plan": p.to_json(), "report": report }));
         }
         Ok(true)
@@ -580,18 +576,18 @@ fn role_arg(s: &str) -> Result<String> {
     }
 }
 
-fn mounted_exports(store: Option<&Store>) -> Vec<api::ListedDrive> {
-    let listed = api::list_drives_in_libraries(store, &api::ListDrives { all: false });
+fn mounted_exports(vault: Option<&Vault>) -> Vec<api::ListedDrive> {
+    let listed = api::list_drives_in_exports(vault, &api::ListDrives { all: false });
     listed.into_iter().filter(|d| d.drive.has_export).collect()
 }
 
 /// The drives to set up: the ones named; else each mounted one the user says yes to (in a
-/// terminal), or (with --yes) all of them. A drive of a library the store has, other than
-/// `library` (or the store's only library), is left out unless named or said yes to.
+/// terminal), or (with --yes) all of them. A drive of an export the vault has, other than
+/// `export` (or the vault's only export), is left out unless named or said yes to.
 fn choose_drives(
     s: &mut Setup,
     named: &[String],
-    library: Option<&str>,
+    export: Option<&str>,
     mounted: Vec<DeviceInfo>,
 ) -> Result<Vec<DeviceInfo>> {
     if !named.is_empty() {
@@ -604,30 +600,30 @@ fn choose_drives(
         }
         return Ok(out);
     }
-    let libraries = s.store.libraries()?;
-    let target = match library {
-        Some(l) => s.store.find_library(l.trim())?,
-        None if libraries.len() == 1 => libraries.first().cloned(),
+    let exports = s.vault.exports()?;
+    let target = match export {
+        Some(l) => s.vault.find_export(l.trim())?,
+        None if exports.len() == 1 => exports.first().cloned(),
         None => None,
     };
     let several = mounted.len() > 1;
     let mut out = Vec::new();
     for d in &mounted {
         let label = |d| label_among(d, &mounted);
-        let other = d.library_id.filter(|id| target.as_ref().is_none_or(|t| t.id != *id));
-        let other = other.and_then(|id| libraries.iter().find(|l| l.id == id));
+        let other = d.export_id.filter(|id| target.as_ref().is_none_or(|t| t.id != *id));
+        let other = other.and_then(|id| exports.iter().find(|l| l.id == id));
         let take = match other {
             None if !several => true,
             None => s.ask_yes(&format!("Is {} a copy of your library?", label(d)), true)?,
             Some(l) => s.ask_yes(
-                &format!("Is {} a copy of your library? It's a drive of library {:?}", label(d), l.name),
+                &format!("Is {} a copy of your library? It's a drive of export {:?}", label(d), l.name),
                 false,
             )?,
         };
         match (take, other) {
             (true, _) => out.push(d.clone()),
             (false, Some(l)) => {
-                s.note(format!("left out {}, a drive of library {:?} (name it to set it up)", label(d), l.name))
+                s.note(format!("left out {}, a drive of export {:?} (name it to set it up)", label(d), l.name))
             }
             (false, None) => s.note(format!("left out {}", label(d))),
         }
@@ -655,30 +651,30 @@ fn given_primary<'d>(primary: Option<&str>, drives: &'d [DeviceInfo]) -> Result<
     primary.map(|p| being_set_up(&format!("--primary {p:?}"), p, drives)).transpose()
 }
 
-/// The library the store has that `primary` is a drive of.
-fn linked_library(store: &Store, primary: &DeviceInfo) -> Result<Option<LibraryRecord>> {
-    Ok(primary.library_id.map(|id| store.library_by_id(id)).transpose()?.flatten())
+/// The export the vault has that `primary` is a drive of.
+fn linked_export(vault: &Vault, primary: &DeviceInfo) -> Result<Option<ExportRecord>> {
+    Ok(primary.export_id.map(|id| vault.export_by_id(id)).transpose()?.flatten())
 }
 
-/// The library the primary is a drive of (`linked`), when that isn't the one it's set up in
-/// (`existing`, the store's library of the name given): setting it up there would leave `linked`
+/// The export the primary is a drive of (`linked`), when that isn't the one it's set up in
+/// (`existing`, the vault's export of the name given): setting it up there would leave `linked`
 /// without it.
-fn left_behind<'l>(linked: &'l Option<LibraryRecord>, existing: &Option<LibraryRecord>) -> Option<&'l LibraryRecord> {
+fn left_behind<'l>(linked: &'l Option<ExportRecord>, existing: &Option<ExportRecord>) -> Option<&'l ExportRecord> {
     linked.as_ref().filter(|l| existing.as_ref().is_none_or(|e| e.id != l.id))
 }
 
-/// What setup offers to call the library: the one the drives are in already (`primary`'s first),
-/// else "My library" (numbered when the store has one) rather than a drive's name, which
+/// What setup offers to call the export: the one the drives are in already (`primary`'s first),
+/// else "My export" (numbered when the vault has one) rather than a drive's name, which
 /// commands would take for the drive.
-fn default_library(store: &Store, primary: Option<&DeviceInfo>, drives: &[DeviceInfo]) -> Result<String> {
-    if let Some(l) = primary.into_iter().chain(drives).map(|d| linked_library(store, d)).find_map(Result::transpose) {
+fn default_export(vault: &Vault, primary: Option<&DeviceInfo>, drives: &[DeviceInfo]) -> Result<String> {
+    if let Some(l) = primary.into_iter().chain(drives).map(|d| linked_export(vault, d)).find_map(Result::transpose) {
         return Ok(l?.name);
     }
-    Ok(store.unused_library_name("My library")?)
+    Ok(vault.unused_export_name("My export")?)
 }
 
-fn leaving(primary: &DeviceInfo, from: &LibraryRecord) -> String {
-    format!("{} is a drive of library {:?}, which would be left without it", label(primary), from.name)
+fn leaving(primary: &DeviceInfo, from: &ExportRecord) -> String {
+    format!("{} is a drive of export {:?}, which would be left without it", label(primary), from.name)
 }
 
 /// A drive's plan for setup's last steps, or `None` (said) when the drive is kept as it is: an
@@ -704,38 +700,38 @@ fn plan_for<P: AnyPlanned + 'static>(
 }
 
 /// `locallibrary setup`: the first run.
-pub fn setup(args: SetupArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn setup(args: SetupArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let asking = !out.json && !out.yes && std::io::stdin().is_terminal();
     if !asking && !out.yes {
         return Err(usage(
-            "setup asks questions, so it needs a terminal; without one, pass --yes with --library NAME \
+            "setup asks questions, so it needs a terminal; without one, pass --yes with --export NAME \
              (and --primary, --role, --player-name, --contact, --players as you like)",
         ));
     }
-    if !asking && args.library.is_none() {
-        return Err(usage("without a terminal to ask in, setup needs --library NAME: what to call your library"));
+    if !asking && args.export.is_none() {
+        return Err(usage("without a terminal to ask in, setup needs --export NAME: what to call your export"));
     }
-    // The store as it is: one that isn't there yet has no libraries to name.
-    let mounted = mounted_exports(crate::diff_cmd::existing_store(store_path)?.as_ref());
+    // The vault as it is: one that isn't there yet has no exports to name.
+    let mounted = mounted_exports(crate::diff_cmd::existing_vault(vault_path)?.as_ref());
     if mounted.is_empty() {
         bail!(
             "no rekordbox drive is mounted: plug in a drive rekordbox exported to, then run `locallibrary setup` again"
         );
     }
-    let store = crate::open_store(store_path)?;
-    let mut s = Setup { out, asking, store: &store, ctx, log: Vec::new(), notes: Vec::new() };
+    let vault = crate::open_vault(vault_path)?;
+    let mut s = Setup { out, asking, vault: &vault, ctx, log: Vec::new(), notes: Vec::new() };
     if !out.json {
         output::heading(&format!("{} rekordbox drive(s) mounted", mounted.len()));
-        for (i, api::ListedDrive { drive: d, library }) in mounted.iter().enumerate() {
+        for (i, api::ListedDrive { drive: d, export }) in mounted.iter().enumerate() {
             let tracks = d.summary.as_ref().map(|s| format!("{} tracks", s.tracks)).unwrap_or_default();
-            let library = library.as_ref().map(|l| format!("library {l:?}")).unwrap_or_default();
-            say!("  {}. {}  {}  {}  {}", i + 1, label(d), dim(d.root.display()), dim(tracks), dim(library));
+            let export = export.as_ref().map(|l| format!("export {l:?}")).unwrap_or_default();
+            say!("  {}. {}  {}  {}  {}", i + 1, label(d), dim(d.root.display()), dim(tracks), dim(export));
         }
     }
-    // A drive mounted now is another drive, not one the store knew before it was erased.
+    // A drive mounted now is another drive, not one the vault knew before it was erased.
     let held: Vec<_> = mounted.iter().filter_map(|d| d.drive.id).collect();
     let choices = mounted.iter().map(|d| d.drive.clone()).collect();
-    let drives = choose_drives(&mut s, &args.drives, args.library.as_deref(), choices)?;
+    let drives = choose_drives(&mut s, &args.drives, args.export.as_deref(), choices)?;
     let names = by_drive(&args.names, &drives, "--name")?;
     let roles = by_drive(&args.roles, &drives, "--role")?;
     let player_names = by_drive(&args.player_names, &drives, "--player-name")?;
@@ -745,19 +741,19 @@ pub fn setup(args: SetupArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
     if let Some(primary) = given.or((drives.len() == 1 || !asking).then(|| &drives[0])) {
         no_role_for_primary(&roles, primary)?;
     }
-    let library = match args.library {
+    let export = match args.export {
         Some(l) => l,
-        None => s.ask("Name for your library", &default_library(&store, given, &drives)?)?,
+        None => s.ask("Name for your export", &default_export(&vault, given, &drives)?)?,
     };
-    // Without a terminal, a primary that would leave its library behind is refused before
+    // Without a terminal, a primary that would leave its export behind is refused before
     // anything is written.
     if !asking {
         let primary = given.unwrap_or(&drives[0]);
-        let linked = linked_library(&store, primary)?;
-        if let Some(from) = left_behind(&linked, &store.find_library(library.trim())?) {
+        let linked = linked_export(&vault, primary)?;
+        if let Some(from) = left_behind(&linked, &vault.find_export(export.trim())?) {
             let why = leaving(primary, from);
             return Err(usage(format!(
-                "{why}: set that library up with --library {:?}, or choose another primary",
+                "{why}: set that export up with --export {:?}, or choose another primary",
                 from.name
             )));
         }
@@ -769,7 +765,7 @@ pub fn setup(args: SetupArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
         let spec = d.root.display().to_string();
         if d.id.is_none()
             && !names.contains_key(&d.root)
-            && let Ok(r) = api::drive_recognise(Some(&store), &api::DriveRef { drive: spec.clone() }, ctx)
+            && let Ok(r) = api::drive_recognise(Some(&vault), &api::DriveRef { drive: spec.clone() }, ctx)
             && let Some(best) = r.best().filter(|b| !held.contains(&b.id))
             && s.ask_yes(
                 &format!("{} looks like {}, a drive you had before. Give it that identity back?", label(d), best.name),
@@ -777,7 +773,7 @@ pub fn setup(args: SetupArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             )?
         {
             let req = api::AdoptAs { drive: spec, known: best.id.to_string() };
-            plans.push(Box::new(api::drive_adopt_as_plan(&store, &req)?));
+            plans.push(Box::new(api::drive_adopt_as_plan(&vault, &req)?));
             continue;
         }
         let name = names.get(&d.root).cloned();
@@ -793,7 +789,7 @@ pub fn setup(args: SetupArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
     let listed = api::list_drives(&api::ListDrives { all: false });
     let drives: Vec<DeviceInfo> = roots.iter().filter_map(|r| listed.iter().find(|d| d.root == *r).cloned()).collect();
 
-    // 2. The primary, the other drives' roles, and the library.
+    // 2. The primary, the other drives' roles, and the export.
     if !out.json {
         say!();
         output::heading("Your library");
@@ -816,7 +812,7 @@ pub fn setup(args: SetupArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
     no_role_for_primary(&roles, primary)?;
     let mut chosen: Vec<(&DeviceInfo, String)> = vec![(primary, "primary".into())];
     // Run again, setup keeps the roles drives have unless told otherwise.
-    let registry = store.drives()?;
+    let registry = vault.drives()?;
     for d in drives.iter().filter(|d| d.root != primary.root) {
         let had = d.id.and_then(|id| registry.get(&id)).and_then(|r| r.role).filter(|r| *r != Role::Primary);
         let default = roles.get(&d.root).cloned().unwrap_or_else(|| had.map_or("backup", Role::name).to_string());
@@ -830,30 +826,30 @@ pub fn setup(args: SetupArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
         };
         chosen.push((d, role));
     }
-    // The library the primary is in already, if the store has it.
-    let linked = linked_library(&store, primary)?;
-    let existing = store.find_library(library.trim())?;
+    // The export the primary is in already, if the vault has it.
+    let linked = linked_export(&vault, primary)?;
+    let existing = vault.find_export(export.trim())?;
     if let Some(from) = left_behind(&linked, &existing).filter(|_| s.asking)
-        && !out.confirm(&format!("{}. Set it up in {library:?} anyway?", leaving(primary, from)))
+        && !out.confirm(&format!("{}. Set it up in {export:?} anyway?", leaving(primary, from)))
     {
-        bail!("left as it is: run setup again with --library {:?}", from.name);
+        bail!("left as it is: run setup again with --export {:?}", from.name);
     }
     let first = match &existing {
-        None => format!("save {} in the store as the first snapshot of a new library, {library:?}", label(primary)),
+        None => format!("save {} in the vault as the first snapshot of a new export, {export:?}", label(primary)),
         Some(l) if linked.as_ref().is_some_and(|x| x.id == l.id) => {
             format!(
-                "save {} in {:?}, the library it's in already (`locallibrary pull` does this from now on)",
+                "save {} in {:?}, the export it's in already (`locallibrary pull` does this from now on)",
                 label(primary),
                 l.name
             )
         }
-        Some(l) => format!("save {} in {:?}, a library the store has", label(primary), l.name),
+        Some(l) => format!("save {} in {:?}, an export the vault has", label(primary), l.name),
     };
     if !out.json {
         output::summary(
             &[
                 first,
-                "then the other drives in it too, as copies, where they hold the same library".into(),
+                "then the other drives in it too, as copies, where they hold the same export".into(),
                 format!(
                     "roles: {}",
                     chosen.iter().map(|(d, r)| format!("{} {r}", label(d))).collect::<Vec<_>>().join(", ")
@@ -866,55 +862,55 @@ pub fn setup(args: SetupArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
     if !s.asking || out.confirm(question) {
         let req = api::PullRequest {
             drive: primary.root.display().to_string(),
-            library: Some(existing.as_ref().map_or_else(|| library.clone(), |l| l.name.clone())),
-            new_library: existing.is_none(),
+            export: Some(existing.as_ref().map_or_else(|| export.clone(), |l| l.name.clone())),
+            new_export: existing.is_none(),
             message: Some("the first pull (setup)".into()),
             ..Default::default()
         };
-        let r = api::pull(&store, &req, ctx)?;
+        let r = api::pull(&vault, &req, ctx)?;
         s.log.push(json!({ "step": "pull", "report": r }));
         if !out.json {
-            output::ok(format!("saved {} in {}", label(primary), r.library));
+            output::ok(format!("saved {} in {}", label(primary), r.export));
         }
         for (d, role) in &chosen {
             if d.root != primary.root && role != "archive" {
                 let req = api::PullRequest {
                     drive: d.root.display().to_string(),
-                    library: Some(r.library.clone()),
+                    export: Some(r.export.clone()),
                     message: Some("the first pull (setup)".into()),
                     ..Default::default()
                 };
-                match api::pull(&store, &req, ctx) {
+                match api::pull(&vault, &req, ctx) {
                     Ok(p) => {
                         s.log.push(json!({ "step": "pull", "report": p }));
                         if !out.json {
-                            output::ok(format!("saved {} in {}", label(d), p.library));
+                            output::ok(format!("saved {} in {}", label(d), p.export));
                         }
                     }
                     Err(locallibrary::Error::Cancelled) => return Err(locallibrary::Error::Cancelled.into()),
-                    // A drive older than the library a sync from the primary brings up to date; for
+                    // A drive older than the export a sync from the primary brings up to date; for
                     // any other refusal, what it says is what to do.
-                    Err(e) if e.reason() == Some(Reason::OlderThanStore) => s.note(format!(
+                    Err(e) if e.reason() == Some(Reason::OlderThanVault) => s.note(format!(
                         "{} isn't in {} yet ({e}); `{}` brings it up to date and adds it",
                         label(d),
-                        r.library,
+                        r.export,
                         locallibrary::command_line::locallibrary(&[
                             "sync",
                             &primary.root.to_string_lossy(),
                             &d.root.to_string_lossy()
                         ])
                     )),
-                    Err(e) => s.note(format!("{} isn't in {} yet: {e}", label(d), r.library)),
+                    Err(e) => s.note(format!("{} isn't in {} yet: {e}", label(d), r.export)),
                 }
             }
             let rec = api::drive_role(
-                &store,
+                &vault,
                 &api::SetRole { drive: d.root.display().to_string(), role: Some(role.clone()) },
             )?;
             s.log.push(json!({ "step": "role", "report": rec }));
         }
     } else {
-        s.note("no library yet: `locallibrary pull <drive>` starts one");
+        s.note("no export yet: `locallibrary pull <drive>` starts one");
     }
 
     // 3. My Settings, from the primary drive.
@@ -924,7 +920,7 @@ pub fn setup(args: SetupArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             output::heading("My Settings");
         }
         let req = api::ImportSettings { drive: Some(primary.root.display().to_string()) };
-        match api::settings_import_plan(&store, &req) {
+        match api::settings_import_plan(&vault, &req) {
             Err(locallibrary::Error::NotFound(_)) => {
                 s.note(format!("{} has no My Settings files to import", label(primary)));
             }
@@ -1003,7 +999,7 @@ pub fn setup(args: SetupArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
     };
     let models: Vec<String> = models.split(',').map(|m| m.trim().to_string()).filter(|m| !m.is_empty()).collect();
     if !models.is_empty() {
-        match api::players_set_plan(Some(&store), &api::SetPlayers { models, library: None }) {
+        match api::players_set_plan(Some(&vault), &api::SetPlayers { models, export: None }) {
             Ok(plan) => {
                 s.apply("players", "Remember them?", vec![Box::new(plan)])?;
             }
@@ -1016,10 +1012,10 @@ pub fn setup(args: SetupArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
 
     // 6. Saving drives as they're plugged in, from then on.
     let mut watching = autostart::installed();
-    let offer = "Save drives into the store whenever they're plugged in, and sync the other copies plugged in (runs \
+    let offer = "Save drives into the vault whenever they're plugged in, and sync the other copies plugged in (runs \
          `locallibrary watch --pull --sync-group` when you log in)?";
     if !watching && (args.watch || (asking && autostart::path().is_some() && s.ask_yes(offer, true)?)) {
-        let command = crate::watch_cmd::agent_args(store_path, false, crate::watch_cmd::SETTLE)?;
+        let command = crate::watch_cmd::agent_args(vault_path, false, crate::watch_cmd::SETTLE)?;
         let path = crate::watch_cmd::install(&command, out)?;
         s.log.push(json!({ "step": "watch", "installed": path, "command": command }));
         watching = true;

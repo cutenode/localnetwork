@@ -3,7 +3,7 @@ use crate::Error;
 use crate::device::Device;
 use crate::format::{Filesystem, FormatOptions, FsKind, Scheme, apply, disk_by_id, plan};
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 
 /// The disk `image` is now, checked to be it.
 fn mine(image: &TestImage) -> Disk {
@@ -56,16 +56,16 @@ fn formats_the_image_it_attached_as_planned() {
     // FAT32 with the default 4 KB clusters needs about 256 MiB.
     let image = TestImage::attach(300);
     let ctx = Ctx::silent();
-    let store_dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(store_dir.path().join("store")).unwrap();
-    let protected = vec![store.root().to_path_buf()];
+    let vault_dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open_or_init(vault_dir.path().join("vault")).unwrap();
+    let protected = vec![vault.root().to_path_buf()];
 
     // Linux doesn't take a loop device for a disk at all.
     let unadmitted = disk_by_id(&image.id).unwrap();
     assert_eq!(unadmitted.is_none(), cfg!(all(unix, not(target_os = "macos"))));
     if let Some(disk) = unadmitted {
         image.assert_mine(&disk);
-        let refused = plan(disk, &FormatOptions::default(), Some(&store), &protected, &ctx).unwrap_err();
+        let refused = plan(disk, &FormatOptions::default(), Some(&vault), &protected, &ctx).unwrap_err();
         assert!(
             matches!(&refused, Error::Invalid(m) if m.ends_with("it's a disk image or virtual disk")),
             "{refused:?}"
@@ -75,31 +75,31 @@ fn formats_the_image_it_attached_as_planned() {
     image.admit();
     let label = unique_label('F');
     let fat32 = FormatOptions { label: Some(label.clone()), ..FormatOptions::default() };
-    let planned = plan(mine(&image), &fat32, Some(&store), &protected, &ctx).unwrap();
+    let planned = plan(mine(&image), &fat32, Some(&vault), &protected, &ctx).unwrap();
     assert_eq!((planned.filesystem, planned.label.as_str()), (Filesystem::Fat32, label.as_str()));
     image.assert_mine(&planned.disk);
-    let report = apply(planned.disk.clone(), &planned.identity, &fat32, Some(&store), &protected, &ctx).unwrap();
+    let report = apply(planned.disk.clone(), &planned.identity, &fat32, Some(&vault), &protected, &ctx).unwrap();
     assert_eq!((report.disk.as_str(), report.filesystem), (image.id.as_str(), Filesystem::Fat32));
     let formatted = mine(&image);
     assert_eq!(formatted.scheme, Some(Scheme::Mbr));
     assert_eq!(volumes(&formatted), [(Some(FsKind::Fat32), Some(label.as_str()))]);
     assert_eq!(report.mount, formatted.volumes[0].mount);
 
-    let stale = apply(formatted.clone(), &planned.identity, &fat32, Some(&store), &protected, &ctx).unwrap_err();
+    let stale = apply(formatted.clone(), &planned.identity, &fat32, Some(&vault), &protected, &ctx).unwrap_err();
     assert!(matches!(stale, Error::StalePlan(_)), "{stale:?}");
 
     let kept = report.mount.as_ref().map(|m| {
         let mut d = Device::open(m).unwrap();
         let name = unique_label('K');
         d.adopt(Some(&name)).unwrap();
-        crate::sync::register_drive(&store, &d, None).unwrap();
+        crate::sync::register_drive(&vault, &d, None).unwrap();
         (name, d.id().unwrap())
     });
     let exfat = FormatOptions { filesystem: Some(Filesystem::Exfat), ..FormatOptions::default() };
-    let planned = plan(mine(&image), &exfat, Some(&store), &protected, &ctx).unwrap();
+    let planned = plan(mine(&image), &exfat, Some(&vault), &protected, &ctx).unwrap();
     assert_eq!(planned.keeps_name, kept.as_ref().map(|(name, _)| name.clone()));
     image.assert_mine(&planned.disk);
-    let report = apply(planned.disk.clone(), &planned.identity, &exfat, Some(&store), &protected, &ctx).unwrap();
+    let report = apply(planned.disk.clone(), &planned.identity, &exfat, Some(&vault), &protected, &ctx).unwrap();
     assert_eq!(report.drive_name, planned.keeps_name);
     assert_eq!(volumes(&mine(&image)), [(Some(FsKind::Exfat), Some(planned.label.as_str()))]);
     if let (Some(m), Some((_, id))) = (&report.mount, &kept) {
@@ -107,7 +107,7 @@ fn formats_the_image_it_attached_as_planned() {
     }
 }
 
-/// Ejecting a drive on one partition of a two-partition image is refused while the store is on
+/// Ejecting a drive on one partition of a two-partition image is refused while the vault is on
 /// the other, which ejecting would unmount, and nothing runs. Otherwise the plan names the other
 /// volume, and applying it unmounts both and detaches the image.
 #[cfg(target_os = "macos")]
@@ -133,23 +133,23 @@ fn ejecting_a_drive_unmounts_the_other_volume_of_its_disk() {
     d.adopt(Some(&name)).unwrap();
     let req = EjectDrives { drives: vec![on_a.display().to_string()] };
 
-    let refused = drive_eject_plan(Some(&on_b.join("store")), &req).unwrap_err();
+    let refused = drive_eject_plan(Some(&on_b.join("vault")), &req).unwrap_err();
     let unmounts = format!("would unmount {}, which holds", on_b.display());
     assert!(matches!(&refused, Error::Invalid(m) if m.contains(&unmounts)), "{refused:?}");
     assert!(on_a.is_dir() && on_b.is_dir());
 
-    let store_dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(store_dir.path().join("store")).unwrap();
-    crate::sync::register_drive(&store, &d, None).unwrap();
-    let planned = drive_eject_plan(Some(store.root()), &req).unwrap();
+    let vault_dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open_or_init(vault_dir.path().join("vault")).unwrap();
+    crate::sync::register_drive(&vault, &d, None).unwrap();
+    let planned = drive_eject_plan(Some(vault.root()), &req).unwrap();
     assert_eq!(planned.plan.drives[0].also_unmounts, std::slice::from_ref(&on_b));
     let summary = format!("eject {name}: unmount it (and {}, on the same disk) and power it off", on_b.display());
     assert_eq!(planned.summary, [summary]);
     image.assert_mine(&crate::format::disk_at(&on_a).unwrap());
-    let reports = planned.apply(Some(&store), &Ctx::silent()).unwrap();
+    let reports = planned.apply(Some(&vault), &Ctx::silent()).unwrap();
     assert_eq!(reports[0].commands, planned.plan.drives[0].commands);
     assert!(reports[0].powered_off);
     assert!(!on_a.exists() && !on_b.exists());
     assert_eq!(image.attached(), None);
-    assert_eq!(store.drives().unwrap().shift_remove(&d.id().unwrap()).unwrap().log.clean_ejects, 1);
+    assert_eq!(vault.drives().unwrap().shift_remove(&d.id().unwrap()).unwrap().log.clean_ejects, 1);
 }

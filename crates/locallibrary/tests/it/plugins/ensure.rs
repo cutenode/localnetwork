@@ -218,7 +218,7 @@ fn prop_ensure_answers_granted_or_declined_never_a_token(tc: TestCase) {
         let (said_allowed, said_declined): (Vec<&str>, Vec<&str>) = (listed("allowed"), listed("declined"));
         assert_eq!((sorted(&said_allowed), sorted(&said_declined)), (sorted(&gave), sorted(&declined)), "{said}");
         assert!(!m.leaked(&[answered]), "a token is out: {said}");
-        let access = &m.f.plugins.accesses(&m.f.store, Some("echo"), None).unwrap()[0];
+        let access = &m.f.plugins.accesses(&m.f.vault, Some("echo"), None).unwrap()[0];
         let have: Vec<&str> = access.scopes.iter().map(String::as_str).collect();
         let left_out: Vec<&str> = access.declined.iter().map(String::as_str).collect();
         assert_eq!((sorted(&have), sorted(&left_out)), (sorted(&model.scopes), sorted(&model.declined)), "{said}");
@@ -239,11 +239,11 @@ fn prop_ensure_signs_in_again_with_the_keys_entered(tc: TestCase) {
     let first = tc.draw(gs::sampled_from(vec![("ak-0123456789", "sk-9876543210"), ("ak-3333333333", "sk-4444444444")]));
     let (old, new) = (entered(first.0, first.1), entered("ak-1111111111", "sk-2222222222"));
     let sign_in = |keys: &IndexMap<String, String>, again: Option<&str>| {
-        let start = m.f.plugins.begin_account_sign_in("mock", WITH, Some("echo"), again, &[], None, &m.f.store);
+        let start = m.f.plugins.begin_account_sign_in("mock", WITH, Some("echo"), again, &[], None, &m.f.vault);
         m.f.plugins.finish_account_sign_in_with_keys(&start.unwrap().id, keys, Some("me")).unwrap()
     };
     let had = sign_in(&old, None).access.unwrap();
-    m.f.plugins.sign_out_account(WITH, "me", &m.f.store).unwrap();
+    m.f.plugins.sign_out_account(WITH, "me", &m.f.vault).unwrap();
     let ensure = || m.f.command("ensure", json!({ "type": "mock", "scopes": ["write"] }), &Ctx::silent());
 
     let e = ensure().unwrap_err();
@@ -258,7 +258,7 @@ fn prop_ensure_signs_in_again_with_the_keys_entered(tc: TestCase) {
     assert_eq!(sent["result"]["body"], "/w/x LOW ak-1111111111:sk-2222222222", "{sent}");
 }
 
-/// A front end that allows whatever it's asked, after forgetting every access the store at
+/// A front end that allows whatever it's asked, after forgetting every access the vault at
 /// `forgets` keeps when it's given. It never signs in in the browser.
 #[derive(Default)]
 struct Allowing {
@@ -285,8 +285,8 @@ enum Ensuring {
     Unreadable,
     /// The plugin has no access to an account of the type.
     NoAccess,
-    /// It runs without a store.
-    NoStore,
+    /// It runs without a vault.
+    NoVault,
     /// Its access is taken away while the user is asked.
     TakenAway,
     /// The account was given what the scope asks: allowed, the access is given it.
@@ -307,7 +307,7 @@ enum Ensuring {
 /// For an echo plugin needing `read` of an account (signed in to as anyone) and asking for
 /// `write` besides, a front end allowing whatever it's asked: an `accounts/ensure` that can't be
 /// read is refused; without an access (none given, or the account signed out or its session
-/// ended), or without a store, it fails as a request would; an access taken away while the user
+/// ended), or without a vault, it fails as a request would; an access taken away while the user
 /// is asked fails it too; a scope the account was given is given as the user allows, and
 /// remembered as declined as they decline; one it wasn't given is signed in again for in the
 /// browser, given nothing when the browser signs in as another; and where signing in again can't
@@ -317,7 +317,7 @@ fn prop_ensure_answers_what_it_can_and_says_why_not(tc: TestCase) {
     use Ensuring::*;
     let subject = tc.draw(gs::sampled_from(vec!["a", "42"]));
     for ensuring in
-        [Unreadable, NoAccess, NoStore, TakenAway, Given, Declined, Browser, PortHeld, SignedOut, SessionEnded]
+        [Unreadable, NoAccess, NoVault, TakenAway, Given, Declined, Browser, PortHeld, SignedOut, SessionEnded]
     {
         let allowing = Arc::new(Allowing::default());
         let script = Arc::new(Script { answer: Mutex::new(Some(ensuring == Browser)), ..Script::default() });
@@ -341,7 +341,7 @@ fn prop_ensure_answers_what_it_can_and_says_why_not(tc: TestCase) {
         match ensuring {
             SignedOut => {
                 let start =
-                    m.f.plugins.begin_account_sign_in("mock", WITH, plugin, None, &[], None, &m.f.store).unwrap();
+                    m.f.plugins.begin_account_sign_in("mock", WITH, plugin, None, &[], None, &m.f.vault).unwrap();
                 m.f.plugins
                     .finish_account_sign_in_with_keys(
                         &start.id,
@@ -358,7 +358,7 @@ fn prop_ensure_answers_what_it_can_and_says_why_not(tc: TestCase) {
             _ => {}
         }
         if let TakenAway = ensuring {
-            allowing.forgets.set(m.f.store.root().into()).unwrap();
+            allowing.forgets.set(m.f.vault.root().into()).unwrap();
         }
         let _held = matches!(ensuring, PortHeld).then(|| TcpListener::bind(("127.0.0.1", port)).unwrap());
         let asked = json!({ "type": "mock", "scopes": ["write"] });
@@ -368,7 +368,7 @@ fn prop_ensure_answers_what_it_can_and_says_why_not(tc: TestCase) {
                 assert!(answer["result"].is_null() && answer["error"]["message"].is_string(), "{answer}");
                 continue;
             }
-            NoStore => m.f.plugins.run_command("echo", "ensure", asked, m.f.context(), None, &Ctx::silent(), &|_| {}),
+            NoVault => m.f.plugins.run_command("echo", "ensure", asked, m.f.context(), None, &Ctx::silent(), &|_| {}),
             _ => m.f.command("ensure", asked, &Ctx::silent()),
         };
         script.browser.lock().unwrap().drain(..).for_each(|b| drop(b.join().unwrap()));
@@ -386,7 +386,7 @@ fn prop_ensure_answers_what_it_can_and_says_why_not(tc: TestCase) {
         }
         let e = done.unwrap_err();
         let expected = match ensuring {
-            NoAccess | NoStore | TakenAway | SignedOut | SessionEnded => ("account", Some(Reason::NoAccess)),
+            NoAccess | NoVault | TakenAway | SignedOut | SessionEnded => ("account", Some(Reason::NoAccess)),
             // The browser can't come back: the plugin is told why, as any other failure.
             _ => ("external", None),
         };

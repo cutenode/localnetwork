@@ -3,7 +3,7 @@
 - `playlist publish DRIVE PLAYLIST` shares a playlist on your Atmosphere account
   (`computer.localnetwork.dj.playlist`), and `--picks` publishes its tracks as your Picks
   (`computer.localnetwork.dj.picks`). Tracks your profile hides go out unidentified. A shared
-  playlist's record key is random, kept for its path in `shared-playlists.json` in the store
+  playlist's record key is random, kept for its path in `shared-playlists.json` in the vault
   folder, so it says nothing about the folders the playlist is in.
 - `playlist unpublish DRIVE PLAYLIST` takes a shared playlist down, or `playlist unpublish AT_URI`
   one renamed or deleted since or shared from another computer, and `playlist unpublish --picks`
@@ -14,10 +14,10 @@
 - `sets publish` suggests the event a set was played at, from the shows on Local Network that
   start that day or the day before, yours or announced for your project by another of its
   managers, past ones included; `sets edit --event` links it.
-- One key per track across libraries and teal.fm plays (`loclib_model::identity::track_key`): the
+- One key per track across exports and teal.fm plays (`loclib_model::identity::track_key`): the
   recording's MusicBrainz ID, else its ISRC, else its artists and title normalized as teal.fm does.
   Each named track in a published set, Picks or playlist carries it as `trackKey`.
-- Publishing's permission also covers locks of your libraries' snapshots
+- Publishing's permission also covers locks of your exports' snapshots
   (`computer.localnetwork.locallibrary.lock`, keyed by the lock's label), so publishing one later
   doesn't ask you to approve again.
 - Publishing's permission also lets locallibrary delete your My Settings, profile and player keys,

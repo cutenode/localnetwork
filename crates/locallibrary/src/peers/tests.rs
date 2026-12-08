@@ -65,19 +65,19 @@ fn prop_mangled_share_codes_are_refused(tc: TestCase) {
 
 use crate::hash::Hash;
 use crate::progress::{CancelToken, Ctx, Event, Phase, Progress};
-use crate::store::{Snapshot, Store};
+use crate::vault::{Snapshot, Vault};
 use protocol::{ALPN, NOT_FOUND, OK, REFUSED, Request};
 
-/// The other computer's store: a library "Home" whose latest snapshot builds on an earlier one,
+/// The other computer's vault: an export "Home" whose latest snapshot builds on an earlier one,
 /// listing three stored files between them.
-fn there(dir: &std::path::Path) -> (Store, [Hash; 2]) {
+fn there(dir: &std::path::Path) -> (Vault, [Hash; 2]) {
     use crate::paths::FileClass;
     use crate::tree::FileEntry;
-    let store = Store::open_or_init(dir.join("there")).unwrap();
-    let home = store.create_library("Home").unwrap();
+    let vault = Vault::open_or_init(dir.join("there")).unwrap();
+    let home = vault.create_export("Home").unwrap();
     let file = |i: usize| {
         let bytes = format!("track {i} bytes").into_bytes();
-        let hash = store.import_bytes(&bytes).unwrap();
+        let hash = vault.import_bytes(&bytes).unwrap();
         FileEntry {
             path: format!("Contents/{i}.mp3"),
             size: bytes.len() as u64,
@@ -89,7 +89,7 @@ fn there(dir: &std::path::Path) -> (Store, [Hash; 2]) {
     let made = |k: u8, parents: Vec<Hash>, files: Vec<FileEntry>| {
         let snap = Snapshot {
             id: Hash::of(b""),
-            library_id: home.id,
+            export_id: home.id,
             parents,
             created: chrono::DateTime::from_timestamp(1_790_000_000, 0).unwrap(),
             message: None,
@@ -99,19 +99,19 @@ fn there(dir: &std::path::Path) -> (Store, [Hash; 2]) {
             lineage: Vec::new(),
             files,
         };
-        store.save_snapshot(snap).unwrap().id
+        vault.save_snapshot(snap).unwrap().id
     };
     let first = made(0, Vec::new(), vec![file(0), file(1)]);
     let latest = made(1, vec![first], vec![file(0), file(1), file(2)]);
-    store.set_head(home.id, latest).unwrap();
-    (store, [first, latest])
+    vault.set_head(home.id, latest).unwrap();
+    (vault, [first, latest])
 }
 
 /// How the fake other computer gets an answer wrong.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Fault {
     None,
-    /// It can't read its store.
+    /// It can't read its vault.
     HelloFails,
     /// Its catalog isn't JSON.
     CatalogGarbage,
@@ -125,10 +125,10 @@ enum Fault {
     ObjectLonger,
 }
 
-/// A computer serving `store` the way `serve` would, but with `fault`.
+/// A computer serving `vault` the way `serve` would, but with `fault`.
 #[derive(Debug, Clone)]
 struct Faulty {
-    store: Store,
+    vault: Vault,
     fault: Fault,
     snapshots: [Hash; 2],
 }
@@ -139,17 +139,17 @@ impl Faulty {
         match (request, self.fault) {
             (Request::Hello { .. }, Fault::HelloFails) => (NOT_FOUND, b"disk gone".to_vec()),
             (Request::Hello { .. }, Fault::CatalogGarbage) => (OK, b"not a catalog".to_vec()),
-            (Request::Hello { .. }, _) => (OK, serde_json::to_vec(&crate::catalog::of(&self.store).unwrap()).unwrap()),
+            (Request::Hello { .. }, _) => (OK, serde_json::to_vec(&crate::catalog::of(&self.vault).unwrap()).unwrap()),
             (Request::Snapshot { id }, Fault::SnapshotGone(k)) if id == self.snapshots[k] => (NOT_FOUND, Vec::new()),
             (Request::Snapshot { .. }, Fault::SnapshotGarbage) => (OK, b"{".to_vec()),
-            (Request::Snapshot { id }, _) => read(self.store.snapshot_path(&id)),
+            (Request::Snapshot { id }, _) => read(self.vault.snapshot_path(&id)),
             (Request::Object { .. }, Fault::ObjectGone) => (NOT_FOUND, Vec::new()),
             (Request::Object { hash }, Fault::ObjectLonger) => {
-                let (status, mut bytes) = read(self.store.object_path(&hash));
+                let (status, mut bytes) = read(self.vault.object_path(&hash));
                 bytes.push(b'!');
                 (status, bytes)
             }
-            (Request::Object { hash }, _) => read(self.store.object_path(&hash)),
+            (Request::Object { hash }, _) => read(self.vault.object_path(&hash)),
         }
     }
 }
@@ -193,11 +193,11 @@ impl Progress for CancelAt {
 }
 
 /// However the other computer gets its answers wrong, the fetch says what went wrong and records
-/// nothing: a store it can't read is said in its words, a catalog or manifest that isn't one is
+/// nothing: a vault it can't read is said in its words, a catalog or manifest that isn't one is
 /// refused, a stored file missing there or longer than its snapshot says stops the fetch, and a
 /// fetch cancelled while it scans or copies stops. A snapshot pruned there since the catalog is
-/// left out: the rest comes over, and a library whose latest went is left alone. Answered right,
-/// the library comes over whole.
+/// left out: the rest comes over, and an export whose latest went is left alone. Answered right,
+/// the export comes over whole.
 #[hegel::test(test_cases = 30)]
 #[hegel::explicit_test_case(fault = Fault::ObjectLonger, cancel_in = None::<Phase>)]
 #[hegel::explicit_test_case(fault = Fault::SnapshotGone(1), cancel_in = Some(Phase::Copy))]
@@ -215,9 +215,9 @@ fn prop_a_fetch_from_a_computer_that_answers_wrong_records_nothing(tc: TestCase)
     // Now and then cancelled instead, while scanning or copying.
     let cancel_in = tc.draw(gs::optional(gs::sampled_from(vec![Phase::Scan, Phase::Copy])));
     let dir = tempfile::tempdir().unwrap();
-    let (store, snapshots) = there(dir.path());
-    let (code, stop, thread) = faulty(Faulty { store: store.clone(), fault, snapshots });
-    let here = Store::open_or_init(dir.path().join("here")).unwrap();
+    let (vault, snapshots) = there(dir.path());
+    let (code, stop, thread) = faulty(Faulty { vault: vault.clone(), fault, snapshots });
+    let here = Vault::open_or_init(dir.path().join("here")).unwrap();
     let cancel = CancelToken::new();
     let progress = CancelAt(cancel_in.unwrap_or(Phase::Upload), cancel.clone());
     let opts = FetchOptions { local_only: true, ..Default::default() };
@@ -225,14 +225,14 @@ fn prop_a_fetch_from_a_computer_that_answers_wrong_records_nothing(tc: TestCase)
     drop(stop);
     thread.join().unwrap();
 
-    let nothing_recorded = || assert!(here.libraries().unwrap().is_empty() && here.snapshot_ids().unwrap().is_empty());
+    let nothing_recorded = || assert!(here.exports().unwrap().is_empty() && here.snapshot_ids().unwrap().is_empty());
     let said = |want: &str| {
         let err = fetched.as_ref().unwrap_err().to_string();
         assert!(err.contains(want), "{fault:?} {cancel_in:?}: {err}");
         nothing_recorded();
     };
     match fault {
-        Fault::HelloFails => said("the other computer couldn't read its store: disk gone"),
+        Fault::HelloFails => said("the other computer couldn't read its vault: disk gone"),
         Fault::CatalogGarbage => said("the other computer's catalog can't be read"),
         Fault::SnapshotGarbage => said("can't be read"),
         // Cancelled at the first snapshot scanned, the fetch stops before the second.
@@ -251,13 +251,13 @@ fn prop_a_fetch_from_a_computer_that_answers_wrong_records_nothing(tc: TestCase)
             let report = fetched.unwrap();
             assert_eq!(report.snapshots, 1);
             assert_eq!(here.snapshot_ids().unwrap(), vec![snapshots[1 - k]]);
-            let outcome = report.libraries[0].outcome;
-            assert_eq!(outcome == LibraryOutcome::Unavailable, k == 1, "{outcome:?}");
+            let outcome = report.exports[0].outcome;
+            assert_eq!(outcome == ExportOutcome::Unavailable, k == 1, "{outcome:?}");
         }
         Fault::None => {
             let report = fetched.unwrap();
             assert_eq!((report.snapshots, report.files), (2, 3));
-            assert_eq!(report.libraries[0].outcome, LibraryOutcome::Added);
+            assert_eq!(report.exports[0].outcome, ExportOutcome::Added);
             let mut ids = here.snapshot_ids().unwrap();
             ids.sort();
             let mut want = snapshots.to_vec();
@@ -267,14 +267,14 @@ fn prop_a_fetch_from_a_computer_that_answers_wrong_records_nothing(tc: TestCase)
     }
 }
 
-/// `store` served on this computer's network on a thread of its own until `cancel` is, with the
+/// `vault` served on this computer's network on a thread of its own until `cancel` is, with the
 /// share code it printed.
-fn served(store: &Store, cancel: &CancelToken) -> (ShareCode, std::thread::JoinHandle<Result<ServeReport>>) {
-    let (store, stop) = (store.clone(), cancel.clone());
+fn served(vault: &Vault, cancel: &CancelToken) -> (ShareCode, std::thread::JoinHandle<Result<ServeReport>>) {
+    let (vault, stop) = (vault.clone(), cancel.clone());
     let (tx, rx) = std::sync::mpsc::channel();
     let thread = std::thread::spawn(move || {
         let ctx = Ctx::new(&crate::progress::NoProgress, stop);
-        serve(&store, &ServeOptions { local_only: true }, &ctx, &mut |e| {
+        serve(&vault, &ServeOptions { local_only: true }, &ctx, &mut |e| {
             if let ServeEvent::Ready { code } = e {
                 tx.send(code.clone()).unwrap();
             }
@@ -297,18 +297,18 @@ async fn asked(conn: &iroh::endpoint::Connection, request: &[u8]) -> Option<(u8,
 /// second hello is refused, a request that isn't one (or is too long to be one) goes unanswered,
 /// and a snapshot or file it doesn't have is not found; the connection stays usable throughout,
 /// whoever else connected and hung up without asking anything.
-/// A store whose catalog can't be read is said so to the computer that connects, in words a
+/// A vault whose catalog can't be read is said so to the computer that connects, in words a
 /// fetch shows, and one that can't be read before serving isn't served.
 #[hegel::test(test_cases = 4)]
 #[hegel::explicit_test_case(broken = false, strays = vec![0u8, 1, 2, 3], hung_up = true)]
 fn prop_serving_answers_only_what_the_protocol_asks(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let (store, snapshots) = there(dir.path());
+    let (vault, snapshots) = there(dir.path());
     let broken = tc.draw(gs::booleans());
     let cancel = CancelToken::new();
-    let (code, thread) = served(&store, &cancel);
+    let (code, thread) = served(&vault, &cancel);
     if broken {
-        std::fs::remove_file(store.root().join("store.json")).unwrap();
+        std::fs::remove_file(vault.root().join("vault.json")).unwrap();
     }
     let strays: Vec<u8> = tc.draw(gs::vecs(gs::integers::<u8>().max_value(3)).max_size(4));
     let hung_up = tc.draw(gs::booleans());
@@ -343,13 +343,13 @@ fn prop_serving_answers_only_what_the_protocol_asks(tc: TestCase) {
     let (status, body) = answers[0].clone().unwrap();
     if broken {
         assert_eq!(status, NOT_FOUND);
-        assert!(String::from_utf8_lossy(&body).contains("store.json"), "{}", String::from_utf8_lossy(&body));
-        let err = serve(&store, &ServeOptions { local_only: true }, &Ctx::silent(), &mut |_| {}).unwrap_err();
-        assert!(err.to_string().contains("store.json"), "{err}");
+        assert!(String::from_utf8_lossy(&body).contains("vault.json"), "{}", String::from_utf8_lossy(&body));
+        let err = serve(&vault, &ServeOptions { local_only: true }, &Ctx::silent(), &mut |_| {}).unwrap_err();
+        assert!(err.to_string().contains("vault.json"), "{err}");
     } else {
         assert_eq!(status, OK);
         let catalog: crate::catalog::Catalog = serde_json::from_slice(&body).unwrap();
-        assert_eq!(catalog.store, store.id().unwrap());
+        assert_eq!(catalog.vault, vault.id().unwrap());
     }
     for (stray, answer) in strays.iter().zip(&answers[1..]) {
         match stray {
@@ -359,7 +359,7 @@ fn prop_serving_answers_only_what_the_protocol_asks(tc: TestCase) {
         }
     }
     let (status, body) = answers.last().unwrap().clone().unwrap();
-    assert_eq!((status, body), (OK, std::fs::read(store.snapshot_path(&snapshots[1])).unwrap()));
+    assert_eq!((status, body), (OK, std::fs::read(vault.snapshot_path(&snapshots[1])).unwrap()));
 }
 
 /// A share code naming a computer this one has no way to reach (no address, and no relays on the
@@ -367,11 +367,11 @@ fn prop_serving_answers_only_what_the_protocol_asks(tc: TestCase) {
 #[test]
 fn a_computer_that_cant_be_reached_asks_whether_it_still_serves() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("here")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("here")).unwrap();
     let key = iroh::SecretKey::from_bytes(&[7; 32]).public();
     let code = ShareCode::new(iroh::EndpointAddr::new(key));
     let opts = FetchOptions { local_only: true, ..Default::default() };
-    let err = fetch(&store, &code, &opts, &Ctx::silent()).unwrap_err();
+    let err = fetch(&vault, &code, &opts, &Ctx::silent()).unwrap_err();
     assert_eq!(err.code(), "peer");
-    assert!(err.to_string().contains("is `locallibrary store serve` still running there?"), "{err}");
+    assert!(err.to_string().contains("is `locallibrary vault serve` still running there?"), "{err}");
 }

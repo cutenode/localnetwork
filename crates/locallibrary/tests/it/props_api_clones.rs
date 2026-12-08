@@ -1,5 +1,5 @@
-//! A write to one clone of a library and the library's other mounted clones: which are copied
-//! onto, and why the rest are left alone; and the drives a library named beside them means.
+//! A write to one clone of an export and the export's other mounted clones: which are copied
+//! onto, and why the rest are left alone; and the drives an export named beside them means.
 
 use crate::common::{self, path};
 use crate::props_api_drives::saved_copy;
@@ -15,14 +15,14 @@ use locallibrary::paths;
 use locallibrary::progress::Ctx;
 
 /// A clone of Main as it is now at `root`, adopted under its folder's name and registered.
-fn clone_of(store: &locallibrary::store::Store, main: &Path, root: &Path) -> PathBuf {
+fn clone_of(vault: &locallibrary::vault::Vault, main: &Path, root: &Path) -> PathBuf {
     std::fs::create_dir(root).unwrap();
-    api::sync_apply(Some(store), &common::sync_pair(main, root), &Ctx::silent()).unwrap();
-    common::adopt(Some(store), root, root.file_name().unwrap().to_str().unwrap());
+    api::sync_apply(Some(vault), &common::sync_pair(main, root), &Ctx::silent()).unwrap();
+    common::adopt(Some(vault), root, root.file_name().unwrap().to_str().unwrap());
     dunce_canonicalize(root)
 }
 
-/// Main, saved and exported to since, with clones of its library mounted, each drawn: Club, played
+/// Main, saved and exported to since, with clones of its export mounted, each drawn: Club, played
 /// at a set since it was a clone of the state before; Copy, holding Main's library; Backup, newer
 /// than Main; and Spare, holding no export. A playlist made on Main is planned to be copied onto
 /// the clones that hold no more than Main, said in its summary; Backup is left alone as the newer,
@@ -39,21 +39,21 @@ fn prop_a_write_reaches_the_clones_that_are_no_newer(tc: TestCase) {
 
     let dir = tempfile::tempdir().unwrap();
     let ctx = Ctx::silent();
-    let (store, main) = saved_copy(dir.path());
+    let (vault, main) = saved_copy(dir.path());
     let volumes = main.parent().unwrap().to_path_buf();
-    let club = club.then(|| clone_of(&store, &main, &volumes.join("Club")));
+    let club = club.then(|| clone_of(&vault, &main, &volumes.join("Club")));
     common::export_new_track(&main, "Artist", "At home");
-    api::pull(&store, &api::PullRequest { drive: path(&main), ..Default::default() }, &ctx).unwrap();
+    api::pull(&vault, &api::PullRequest { drive: path(&main), ..Default::default() }, &ctx).unwrap();
     if let Some(c) = &club {
         let ids: Vec<u32> = common::library(c).tracks.iter().map(|t| t.id).collect();
         common::add_history(c, "HISTORY 001", &ids[..1]);
     }
-    let copy = copy.then(|| clone_of(&store, &main, &volumes.join("Copy")));
-    let backup = backup.then(|| clone_of(&store, &main, &volumes.join("Backup")));
+    let copy = copy.then(|| clone_of(&vault, &main, &volumes.join("Copy")));
+    let backup = backup.then(|| clone_of(&vault, &main, &volumes.join("Backup")));
     if let Some(b) = &backup {
         common::export_new_track(b, "Artist", "At the club");
     }
-    let spare = spare.then(|| clone_of(&store, &main, &volumes.join("Spare")));
+    let spare = spare.then(|| clone_of(&vault, &main, &volumes.join("Spare")));
     if let Some(s) = &spare {
         std::fs::remove_file(s.join(paths::EXPORT_PDB)).unwrap();
     }
@@ -75,7 +75,7 @@ fn prop_a_write_reaches_the_clones_that_are_no_newer(tc: TestCase) {
     }
     if let Some(c) = &club {
         let why = "not copying Main onto Club: one of them came back from a set (sync the two first, which keeps the \
-                   players' changes in the store)";
+                   players' changes in the vault)";
         want.push((c.clone(), Some(why.into())));
     }
     if let Some(c) = &copy {
@@ -91,7 +91,7 @@ fn prop_a_write_reaches_the_clones_that_are_no_newer(tc: TestCase) {
     let copied_onto = plan.summary.iter().any(|l| l == "then copied onto Copy");
     assert_eq!(copied_onto, copy.is_some(), "{:?}", plan.summary);
 
-    plan.apply(Some(&store), &ctx).unwrap();
+    plan.apply(Some(&vault), &ctx).unwrap();
     let friday = |r: &Path| common::library(r).playlists.iter().any(|p| p.name == "Friday");
     assert!(friday(&main));
     if let Some(c) = &copy {
@@ -106,7 +106,7 @@ fn prop_a_write_reaches_the_clones_that_are_no_newer(tc: TestCase) {
 }
 
 /// A library (House: Main and its clone Copy, mounted) and its drives named by path, in any
-/// order and any number of times: the drives meant are each of the library's clones once for
+/// order and any number of times: the drives meant are each of the export's clones once for
 /// the library, where neither was named by path before it; and each drive named by path as
 /// often as it's named, unless the library named before it brought it in already. Nothing is
 /// left out (neither is an archive or retired drive).
@@ -115,15 +115,15 @@ fn prop_a_write_reaches_the_clones_that_are_no_newer(tc: TestCase) {
 fn prop_a_library_and_its_drives_named_together_mean_each_drive_once(tc: TestCase) {
     let specs: Vec<usize> = tc.draw(gs::vecs(gs::integers::<usize>().max_value(2)).min_size(1).max_size(5));
     let dir = tempfile::tempdir().unwrap();
-    let (store, main) = saved_copy(dir.path());
-    let copy = clone_of(&store, &main, &main.with_file_name("Copy"));
-    api::library_rename(&store, &api::RenameLibrary { library: "Main".into(), name: "House".into() }).unwrap();
-    let group = api::library_clones("House").unwrap().expect("a library").drives;
+    let (vault, main) = saved_copy(dir.path());
+    let copy = clone_of(&vault, &main, &main.with_file_name("Copy"));
+    api::export_rename(&vault, &api::RenameExport { export: "Main".into(), name: "House".into() }).unwrap();
+    let group = api::export_clones("House").unwrap().expect("a library").drives;
     let mut clones = group.clone();
     clones.sort();
     let mut both = vec![main.clone(), copy.clone()];
     both.sort();
-    assert_eq!(clones, both, "the library's mounted clones");
+    assert_eq!(clones, both, "the export's mounted clones");
 
     // The model: what each spec brings in, by root.
     let (mut named, mut cloned, mut want): (Vec<PathBuf>, Vec<PathBuf>, Vec<PathBuf>) = Default::default();
@@ -149,7 +149,7 @@ fn prop_a_library_and_its_drives_named_together_mean_each_drive_once(tc: TestCas
             }
         }
     }
-    let (drives, left_out) = api::expand_libraries(&asked).unwrap();
+    let (drives, left_out) = api::expand_exports(&asked).unwrap();
     let got: Vec<PathBuf> = drives.iter().map(|d| dunce_canonicalize(Path::new(d))).collect();
     assert_eq!(got, want, "{asked:?}");
     assert!(left_out.is_empty());

@@ -40,11 +40,11 @@ fn a_checks_report_says_how_it_went_problems_first() {
         drive: "DNA".into(),
         models: models.iter().map(|m| m.to_string()).collect(),
         from,
-        library: None,
+        export: None,
     };
     r.players = vec![
         players(&["CDJ-3000"], PlayersFrom::Given),
-        players(&["XDJ-AZ"], PlayersFrom::Library),
+        players(&["XDJ-AZ"], PlayersFrom::Export),
         players(&["CDJ-2000NXS2"], PlayersFrom::Default),
         players(&[], PlayersFrom::None),
     ];
@@ -70,7 +70,7 @@ fn a_checks_report_says_how_it_went_problems_first() {
     let lines: Vec<String> = check_lines(&r).into_iter().map(|(_, l)| l).collect();
     let at = |l: &str| lines.iter().position(|x| x == l).unwrap_or_else(|| panic!("{l}: {lines:#?}"));
     at("DNA: CDJ-3000");
-    at("DNA: XDJ-AZ (remembered for its library)");
+    at("DNA: XDJ-AZ (remembered for its export)");
     at("DNA: CDJ-2000NXS2 (remembered)");
     at("DNA: no player models (locallibrary players set remembers some)");
     assert!(at("2 tracks missing") < at("the export reads"), "problems first");
@@ -92,7 +92,7 @@ fn a_drives_commands_need_a_drive() {
     assert_eq!(last_message(&app), "open a drive first");
 }
 
-/// Set prep checks the other drives of the drive's library plugged in with it, in one report.
+/// Set prep checks the other drives of the drive's export plugged in with it, in one report.
 #[test]
 fn set_prep_checks_the_library_drives_together() {
     let (mut app, _dir, root) = demo_app();
@@ -106,7 +106,7 @@ fn set_prep_checks_the_library_drives_together() {
     assert_eq!(r.title, "Check · DEMO, DEMO");
 }
 
-/// Syncing a group needs the store to know the drive's library, and another of its drives.
+/// Syncing a group needs the vault to know the drive's export, and another of its drives.
 #[test]
 fn syncing_needs_the_groups_drives() {
     let (mut app, dir, root) = demo_app();
@@ -119,12 +119,12 @@ fn syncing_needs_the_groups_drives() {
     let (unknown, main) = (primary(None), primary(Some("Main")));
     app.status = Some(Ok(vec![unknown]));
     app.drive_act(Act::SyncGroup, root.clone());
-    assert_eq!(last_message(&app), "DEMO isn't in the store yet: save a snapshot of it first");
+    assert_eq!(last_message(&app), "DEMO isn't in the vault yet: save a snapshot of it first");
     app.status = Some(Ok(vec![main.clone()]));
     app.drive_act(Act::SyncGroup, root.clone());
     assert_eq!(last_message(&app), "DEMO is the only drive of Main plugged in: plug in the others to sync them");
 
-    // With another of its drives, syncing is planned; here there's no store to plan from.
+    // With another of its drives, syncing is planned; here there's no vault to plan from.
     let mut backup = main.clone();
     backup.status.drive.root = dir.path().join("BACKUP");
     app.status = Some(Ok(vec![main, backup]));
@@ -134,14 +134,14 @@ fn syncing_needs_the_groups_drives() {
     assert!(app.toast.as_ref().is_some_and(|t| t.1 == Level::Error), "{:?}", app.toast);
 }
 
-/// Syncing is planned from the store, which has to know the library by the name the Drives
+/// Syncing is planned from the vault, which has to know the library by the name the Drives
 /// view gave it: one that doesn't says which library it couldn't find.
 #[test]
-fn syncing_a_library_the_store_doesnt_know_names_it() {
+fn syncing_a_library_the_vault_doesnt_know_names_it() {
     // No drive plugged into this machine joins the group the plan looks for.
     no_drives_or_collection();
     let (mut app, dir, root) = demo_app();
-    Store::open_or_init(&app.store_root).unwrap();
+    Vault::open_or_init(&app.vault_root).unwrap();
     let main = fleet(app.drives[0].clone(), Some("Main"));
     let mut backup = main.clone();
     backup.status.drive.root = dir.path().join("BACKUP");
@@ -158,27 +158,27 @@ fn syncing_a_library_the_store_doesnt_know_names_it() {
     );
 }
 
-/// Bringing back a playlist from a drive the store has never pulled says to pull it first,
+/// Bringing back a playlist from a drive the vault has never pulled says to pull it first,
 /// rather than offering no snapshots.
 #[test]
-fn bringing_back_a_playlist_needs_the_drives_library_in_the_store() {
+fn bringing_back_a_playlist_needs_the_drives_library_in_the_vault() {
     let (mut app, _dir, root) = demo_app();
-    Store::open_or_init(&app.store_root).unwrap();
+    Vault::open_or_init(&app.vault_root).unwrap();
     app.pick_snapshot(root, "Friday".into());
     wait(&mut app, |a| a.job.is_none());
     assert!(app.modal.is_none(), "no snapshots to pick from");
-    assert!(last_message(&app).contains("the drive's library in the store: pull it first"), "{}", last_message(&app));
+    assert!(last_message(&app).contains("the drive's export in the vault: pull it first"), "{}", last_message(&app));
 }
 
-/// Packing asks what goes on (the marked playlists, the crate, or what went on last time),
-/// then onto which drive; the crate is saved as a playlist first, named by the DJ.
+/// Packing asks what goes on (the marked playlists, the queue, or what went on last time),
+/// then onto which drive; the queue is saved as a playlist first, named by the DJ.
 #[test]
 fn packing_asks_what_goes_on_and_where() {
     let (mut app, _dir, root) = demo_app();
     app.list_marks = vec!["Sets/Friday".into()];
     let track = app.loaded.as_ref().unwrap().library.tracks[0].clone();
-    let crate_track = super::super::crate_list::CrateTrack::new(&root, "DEMO", track);
-    app.crate_list.items.push(crate_track);
+    let queue_pick = super::super::queue_picks::QueuePick::new(&root, "DEMO", track);
+    app.queue_picks.items.push(queue_pick);
     app.pack(None);
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no picker") };
     let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_str()).collect();
@@ -204,7 +204,7 @@ fn packing_asks_what_goes_on_and_where() {
     // From the drive menu of the drive to pack onto, it isn't asked for.
     app.drive_act(Act::Pack, other.clone());
     let Some(Modal::Pick(_)) = app.modal.take() else { panic!("no picker") };
-    app.pack_what(root.clone(), Some(other.clone()), PackWhat::Crate(vec!["/Contents/1.mp3".into()]));
+    app.pack_what(root.clone(), Some(other.clone()), PackWhat::QueuePicks(vec!["/Contents/1.mp3".into()]));
     let Some(Modal::Prompt(p)) = &app.modal else { panic!("no prompt") };
     assert_eq!(p.label, "Save the queue as (then pack it onto DEMO)");
     assert_eq!(p.text, format!("Sets/{}", chrono::Local::now().format("%Y-%m-%d")));
@@ -228,8 +228,8 @@ fn replaying_with_no_edits_recorded_changes_nothing() {
     assert_eq!((last_message(&app), app.modal.is_some()), ("nothing to change", false));
 }
 
-/// Bringing a playlist back asks which, then from which snapshot of the drive's library in
-/// the store, once there is one.
+/// Bringing a playlist back asks which, then from which snapshot of the drive's export in
+/// the vault, once there is one.
 #[test]
 fn bringing_back_a_playlist_asks_which_and_from_when() {
     let (mut app, _dir, root) = demo_app();
@@ -240,18 +240,18 @@ fn bringing_back_a_playlist_asks_which_and_from_when() {
 
     app.pick_snapshot(root.clone(), "Friday".into());
     wait(&mut app, |a| a.job.is_none());
-    assert!(last_message(&app).contains("a store: locallibrary pull saves the drive in one"), "{}", last_message(&app));
+    assert!(last_message(&app).contains("a vault: locallibrary pull saves the drive in one"), "{}", last_message(&app));
 
-    let store = Store::open_or_init(&app.store_root).unwrap();
+    let vault = Vault::open_or_init(&app.vault_root).unwrap();
     let pull = PullRequest {
         drive: root.display().to_string(),
-        library: Some("Demo".into()),
+        export: Some("Demo".into()),
         message: Some("after Friday's export".into()),
-        new_library: true,
+        new_export: true,
         ..Default::default()
     };
-    api::pull(&store, &pull, &Ctx::silent()).unwrap();
-    // Listed again: pulling gave the drive its identity in the store.
+    api::pull(&vault, &pull, &Ctx::silent()).unwrap();
+    // Listed again: pulling gave the drive its identity in the vault.
     app.drives = vec![locallibrary::Device::open(&root).unwrap().info()];
     app.pick_snapshot(root, "Friday".into());
     wait(&mut app, |a| a.job.is_none());
@@ -382,9 +382,9 @@ fn prop_a_checks_report_lists_each_drive_problems_first(tc: hegel::TestCase) {
 }
 
 /// What the Drives view's keys act on is what's selected: a drive's actions that drive (set prep
-/// with its library's other drives plugged in; syncing once the status says its library and
+/// with its export's other drives plugged in; syncing once the status says its library and
 /// another of its drives is here), a library's its clones with an export, and the row of the
-/// drives of no library asks for one of them; enter on a library shows it, on a drive with an
+/// drives of no export asks for one of them; enter on a library shows it, on a drive with an
 /// export reads it, on one without says so.
 #[hegel::test(test_cases = 200)]
 fn prop_the_drives_views_actions_act_on_what_is_selected(tc: hegel::TestCase) {
@@ -401,7 +401,7 @@ fn prop_the_drives_views_actions_act_on_what_is_selected(tc: hegel::TestCase) {
             DeviceInfo {
                 name: Some(format!("D{i}")),
                 has_export: i < 2 || tc.draw(gs::booleans()),
-                library_id: if i < 2 {
+                export_id: if i < 2 {
                     Some(main)
                 } else {
                     tc.draw(gs::sampled_from(&[Some(main), Some(backup), None][..]))
@@ -410,7 +410,7 @@ fn prop_the_drives_views_actions_act_on_what_is_selected(tc: hegel::TestCase) {
             }
         })
         .collect();
-    app.library_names = [(main, "Main".to_string()), (backup, "Backup".to_string())].into_iter().collect();
+    app.export_names = [(main, "Main".to_string()), (backup, "Backup".to_string())].into_iter().collect();
     let name_of = |id: Option<Uuid>| match id {
         Some(id) if id == main => Some("Main"),
         Some(_) => Some("Backup"),
@@ -418,7 +418,7 @@ fn prop_the_drives_views_actions_act_on_what_is_selected(tc: hegel::TestCase) {
     };
     let known = tc.draw(gs::booleans());
     if known {
-        app.status = Some(Ok(app.drives.iter().map(|d| fleet(d.clone(), name_of(d.library_id))).collect()));
+        app.status = Some(Ok(app.drives.iter().map(|d| fleet(d.clone(), name_of(d.export_id))).collect()));
     }
     // Every row, every action.
     for row in app.drive_rows() {
@@ -459,9 +459,9 @@ fn acts_on_what_is_selected(app: &mut App, row: DriveRow, act: Act, known: bool,
         [first, rest @ ..] => format!("Checking {} and {} more", label(*first), rest.len()),
         [] => unreachable!(),
     };
-    let of = |lib: Option<Uuid>| (0..n).filter(|&i| app.drives[i].library_id == lib).collect::<Vec<_>>();
+    let of = |lib: Option<Uuid>| (0..n).filter(|&i| app.drives[i].export_id == lib).collect::<Vec<_>>();
     match row {
-        DriveRow::Library(id) => {
+        DriveRow::Export(id) => {
             let name = name_of(Some(id)).unwrap();
             let clones: Vec<usize> = of(Some(id)).into_iter().filter(|&i| app.drives[i].has_export).collect();
             if enter {
@@ -491,7 +491,7 @@ fn acts_on_what_is_selected(app: &mut App, row: DriveRow, act: Act, known: bool,
                 }
                 return;
             }
-            let lib = d.library_id;
+            let lib = d.export_id;
             let group: Vec<usize> =
                 std::iter::once(i).chain(of(lib).into_iter().filter(|&j| j != i && known && lib.is_some())).collect();
             match act {
@@ -499,7 +499,7 @@ fn acts_on_what_is_selected(app: &mut App, row: DriveRow, act: Act, known: bool,
                 Act::SetPrep => assert_eq!(job, Some(checking(&group))),
                 Act::SyncGroup if !known => assert!(said.starts_with("reading the drives' status"), "{said}"),
                 Act::SyncGroup if lib.is_none() => {
-                    assert_eq!(said, format!("D{i} isn't in the store yet: save a snapshot of it first"))
+                    assert_eq!(said, format!("D{i} isn't in the vault yet: save a snapshot of it first"))
                 }
                 Act::SyncGroup if group.len() < 2 => assert_eq!(
                     said,
@@ -559,7 +559,7 @@ fn prop_an_export_writes_the_list_shown_where_asked(tc: hegel::TestCase) {
     }
 
     // Any list's file is named for it: a playlist in a folder by its path, a session by its name.
-    let (mut app, _store) = app_with(library());
+    let (mut app, _vault) = app_with(library());
     let lib = app.loaded.as_ref().unwrap().library.clone();
     for p in lib.playlists.iter().filter(|p| !p.is_folder) {
         let path = lib.playlist_path(p.id);
@@ -652,8 +652,8 @@ fn exports_the_list_shown(
 }
 
 /// Packing offers what there is to pack (the marked playlists, else the playlist shown or picked
-/// in the tree; the crate's tracks from this drive; what went on last time), then asks onto which
-/// drive (not this one, and only when one's plugged in) unless it was picked; the crate is saved
+/// in the tree; the queue's tracks from this drive; what went on last time), then asks onto which
+/// drive (not this one, and only when one's plugged in) unless it was picked; the queue is saved
 /// as a playlist first, named. A drive's other commands need a drive, a playlist to bring back
 /// is guessed from the one shown, rekordbox XML (the interop plugin's) takes the marked
 /// playlists, and a session is exported by its name.
@@ -679,9 +679,9 @@ fn prop_packing_and_the_drives_commands_offer_what_there_is(tc: hegel::TestCase)
         let row = shown.and_then(|id| app.loaded.as_ref().unwrap().tree_position(&NodeId::Playlist(id))).unwrap_or(0);
         app.playlist_state.select(Some(row));
     }
-    let crated = tc.draw(gs::integers::<usize>().max_value(2));
-    for t in lib.tracks.iter().take(crated) {
-        app.crate_list.add(&root, "DEMO", [t.clone()]);
+    let in_queue = tc.draw(gs::integers::<usize>().max_value(2));
+    for t in lib.tracks.iter().take(in_queue) {
+        app.queue_picks.add(&root, "DEMO", [t.clone()]);
     }
     app.pack(None);
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no picker: {}", last_message(&app)) };
@@ -692,7 +692,7 @@ fn prop_packing_and_the_drives_commands_offer_what_there_is(tc: hegel::TestCase)
     } else if let Some(id) = shown {
         want.push(format!("the playlist {}", lib.playlist_path(id)));
     }
-    let n = crated.min(lib.tracks.len());
+    let n = in_queue.min(lib.tracks.len());
     if n > 0 {
         want.push(format!("the queue's {n} track{} (saved as a playlist first)", if n == 1 { "" } else { "s" }));
     }
@@ -704,10 +704,10 @@ fn prop_packing_and_the_drives_commands_offer_what_there_is(tc: hegel::TestCase)
     p.state.select(Some(i));
     key(&mut app, ratatui::crossterm::event::KeyCode::Enter);
     assert_eq!(last_message(&app), "plug in the drive to pack onto");
-    // Onto a drive picked: the crate saved first, named; the rest planned.
+    // Onto a drive picked: the queue saved first, named; the rest planned.
     let other = root.with_file_name("OTHER");
     if labels[i].starts_with("the queue's") {
-        app.pack_onto(root.clone(), other.clone(), PackWhat::Crate(vec!["/Contents/1.mp3".into()]));
+        app.pack_onto(root.clone(), other.clone(), PackWhat::QueuePicks(vec!["/Contents/1.mp3".into()]));
         let Some(Modal::Prompt(p)) = &app.modal else { panic!("no prompt") };
         assert!(p.label.starts_with("Save the queue as (then pack it onto "), "{}", p.label);
     } else {
@@ -756,7 +756,7 @@ fn prop_packing_and_the_drives_commands_offer_what_there_is(tc: hegel::TestCase)
     }
 
     // With no drive: each says one's needed.
-    let (mut none, _store) = blank(View::Library);
+    let (mut none, _vault) = blank(View::Library);
     for (act, says) in
         [(Act::Check, "no drive: plug one in, or open one in the library"), (Act::ExportList, "open a drive first")]
     {
@@ -771,13 +771,13 @@ fn prop_packing_and_the_drives_commands_offer_what_there_is(tc: hegel::TestCase)
 }
 
 /// Each drive checked says which player models it was checked for and where they came from: as
-/// given says nothing more, and remembered for its library, remembered, or none remembered each
+/// given says nothing more, and remembered for its export, remembered, or none remembered each
 /// say which. Checked for real, the demo drive's report is titled for it and starts by saying how
 /// it went.
 #[hegel::test(test_cases = 30)]
 fn prop_a_check_says_which_players_it_was_for(tc: hegel::TestCase) {
     use hegel::generators as gs;
-    const FROM: [PlayersFrom; 4] = [PlayersFrom::Given, PlayersFrom::Library, PlayersFrom::Default, PlayersFrom::None];
+    const FROM: [PlayersFrom; 4] = [PlayersFrom::Given, PlayersFrom::Export, PlayersFrom::Default, PlayersFrom::None];
     let mut r = report(0, 0);
     let models = ["CDJ-3000", "XDJ-AZ"];
     // Every source once, then as drawn.
@@ -789,7 +789,7 @@ fn prop_a_check_says_which_players_it_was_for(tc: hegel::TestCase) {
                 .map(|m| m.to_string())
                 .collect(),
             from: if i < 4 { FROM[i] } else { tc.draw(gs::sampled_from(&FROM[..])) },
-            library: None,
+            export: None,
         })
         .collect();
     let lines = check_lines(&r);
@@ -801,7 +801,7 @@ fn prop_a_check_says_which_players_it_was_for(tc: hegel::TestCase) {
         let more = &line[head.len()..];
         match p.from {
             PlayersFrom::Given => assert_eq!(more, "", "{line}"),
-            PlayersFrom::Library => assert!(more.contains("remembered for its library"), "{line}"),
+            PlayersFrom::Export => assert!(more.contains("remembered for its export"), "{line}"),
             PlayersFrom::Default => assert_eq!(more, " (remembered)", "{line}"),
             PlayersFrom::None => assert!(more.contains("players set remembers"), "{line}"),
         }

@@ -25,7 +25,7 @@ use crate::atmosphere::lexicon::HISTORY;
 use crate::progress::Ctx;
 use crate::sets::session::gather;
 use crate::sets::{Session, SetBook, build};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// A History's record content.
@@ -75,12 +75,12 @@ pub(super) fn known(history: &Value) -> Result<Value> {
 
 /// Each History the vault has, by fingerprint, with those it no longer has as they were last
 /// synced.
-pub(super) fn here(store: &Store, saved: &Saved) -> Result<IndexMap<String, Value>> {
-    let book = SetBook::load(store)?;
+pub(super) fn here(vault: &Vault, saved: &Saved) -> Result<IndexMap<String, Value>> {
+    let book = SetBook::load(vault)?;
     let mut out = saved.synced.get(HISTORY).cloned().unwrap_or_default();
-    let mut sessions = gather(Some(store), &[], &book, &Ctx::silent())?.sessions;
+    let mut sessions = gather(Some(vault), &[], &book, &Ctx::silent())?.sessions;
     let drives = crate::api::mounted_exports();
-    build::read_musicbrainz(store, sessions.iter_mut().flat_map(|s| s.tracks.iter_mut()), &drives);
+    build::read_musicbrainz(vault, sessions.iter_mut().flat_map(|s| s.tracks.iter_mut()), &drives);
     for s in sessions {
         out.insert(s.id.clone(), content(&s)?);
     }
@@ -88,11 +88,11 @@ pub(super) fn here(store: &Store, saved: &Saved) -> Result<IndexMap<String, Valu
 }
 
 /// Keeps what the space says of each History in `changes`: whether the DJ dismissed it.
-pub(super) fn keep(store: &Store, changes: &IndexMap<String, Option<Value>>) -> Result<()> {
+pub(super) fn keep(vault: &Vault, changes: &IndexMap<String, Option<Value>>) -> Result<()> {
     if changes.is_empty() {
         return Ok(());
     }
-    let mut book = SetBook::load(store)?;
+    let mut book = SetBook::load(vault)?;
     for (id, content) in changes {
         if content.as_ref().is_some_and(|c| c["dismissed"] == true) {
             book.dismissed.insert(id.clone());
@@ -100,5 +100,5 @@ pub(super) fn keep(store: &Store, changes: &IndexMap<String, Option<Value>>) -> 
             book.dismissed.remove(id);
         }
     }
-    book.save(store)
+    book.save(vault)
 }

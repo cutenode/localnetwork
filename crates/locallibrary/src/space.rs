@@ -2,9 +2,9 @@
 //!
 //! [`breakdown`] walks the whole volume (not just `PIONEER/` and `Contents/`) and sorts every
 //! file into what a DJ would recognise: audio, analysis, artwork, databases, locallibrary's own
-//! undo backups, recordings made on the player, OS clutter, the Finder or Windows trash, and
+//! undo copies, recordings made on the player, OS clutter, the Finder or Windows trash, and
 //! audio copied onto the drive by hand (players list it when browsing folders, with no
-//! analysis). [`forecast`] fits the library's growth across its stored snapshots.
+//! analysis). [`forecast`] fits the export's growth across its stored snapshots.
 
 use indexmap::IndexMap;
 
@@ -22,8 +22,8 @@ use crate::device::Device;
 use crate::fsutil;
 use crate::paths::{self, FileClass};
 use crate::progress::{Ctx, Phase};
-use crate::store::Store;
 use crate::tidy::TidyKind;
+use crate::vault::Vault;
 
 /// Space players need for history lists and cues; plans warn before leaving less.
 pub const PLAYER_HEADROOM: u64 = 200 * 1000 * 1000;
@@ -40,8 +40,8 @@ pub enum SpaceKind {
     Settings,
     /// Everything else rekordbox keeps under `PIONEER/`.
     RekordboxOther,
-    /// `.locallibrary/backups`: undo copies taken before merges, cleans and edits.
-    LocallibraryBackups,
+    /// `.locallibrary/undo-copies`: undo copies taken before merges, cleans and edits.
+    LocallibraryUndoCopies,
     /// The rest of `.locallibrary/` (identity, hash cache).
     Locallibrary,
     /// WAV files recorded on the player (`PIONEER REC`, `ALPHATHETA REC`).
@@ -50,7 +50,7 @@ pub enum SpaceKind {
     OsClutter,
     /// `.Trashes`, `$RECYCLE.BIN`: deleted files still using space.
     Trash,
-    /// Audio files outside the library.
+    /// Audio files outside the export.
     LooseAudio,
     Other,
 }
@@ -82,7 +82,7 @@ pub struct SpaceReport {
     /// Files that couldn't be measured (no permission).
     pub unreadable: usize,
     pub forecast: Option<Forecast>,
-    /// Whether this drive's library fits on the other drives of its library.
+    /// Whether this drive's export fits on the other drives of its export.
     pub fits: Vec<DriveFit>,
 }
 
@@ -109,9 +109,9 @@ pub fn is_audio_name(name: &str) -> bool {
 /// Sort every file on the volume into a [`SpaceKind`].
 pub fn breakdown(device: &Device, ctx: &Ctx<'_>) -> Result<SpaceReport> {
     let root = device.root();
-    let library = device.library().ok();
+    let export = device.library().ok();
     let referenced: FxHashSet<String> =
-        library.iter().flat_map(|l| l.tracks.iter()).map(|t| paths::file_key(&t.file_path)).collect();
+        export.iter().flat_map(|l| l.tracks.iter()).map(|t| paths::file_key(&t.file_path)).collect();
     let mut by_kind: IndexMap<SpaceKind, (usize, u64)> = IndexMap::new();
     let mut loose = Vec::new();
     let mut unreadable = 0;
@@ -195,7 +195,11 @@ fn classify(key: &str, name: &str, referenced: &FxHashSet<String>) -> SpaceKind 
         return SpaceKind::OsClutter;
     }
     if let Some(rest) = key.strip_prefix(".locallibrary/") {
-        return if rest.starts_with("backups/") { SpaceKind::LocallibraryBackups } else { SpaceKind::Locallibrary };
+        return if rest.starts_with("undo-copies/") {
+            SpaceKind::LocallibraryUndoCopies
+        } else {
+            SpaceKind::Locallibrary
+        };
     }
     if referenced.contains(&key.to_lowercase()) {
         return SpaceKind::Audio;
@@ -237,8 +241,8 @@ pub fn dir_size(dir: &Path) -> (usize, u64, usize) {
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Forecast {
-    pub library: String,
-    /// Library size in the newest snapshot.
+    pub export: String,
+    /// Export size in the newest snapshot.
     pub library_bytes: u64,
     /// Average growth, bytes per 30 days (negative when it shrinks).
     pub per_month: i64,
@@ -250,10 +254,10 @@ pub struct Forecast {
 
 /// Fit a line through the library's size over its snapshots from the last year. Needs at least
 /// two snapshots a week apart.
-pub fn forecast(store: &Store, device: &Device, free: Option<u64>) -> Result<Option<Forecast>> {
-    let Some(lib_id) = device.state().and_then(|s| s.library_id) else { return Ok(None) };
-    let Some(lib) = store.library_by_id(lib_id)? else { return Ok(None) };
-    let history = store.history(&lib, None)?;
+pub fn forecast(vault: &Vault, device: &Device, free: Option<u64>) -> Result<Option<Forecast>> {
+    let Some(lib_id) = device.state().and_then(|s| s.export_id) else { return Ok(None) };
+    let Some(lib) = vault.export_by_id(lib_id)? else { return Ok(None) };
+    let history = vault.history(&lib, None)?;
     let cutoff = Utc::now() - Duration::days(365);
     let points: Vec<(DateTime<Utc>, u64)> =
         history.iter().filter(|s| s.created >= cutoff).map(|s| (s.created, s.bytes)).collect();
@@ -262,7 +266,7 @@ pub fn forecast(store: &Store, device: &Device, free: Option<u64>) -> Result<Opt
 }
 
 fn fit(
-    library: &str,
+    export: &str,
     library_bytes: u64,
     points: &[(DateTime<Utc>, u64)],
     free: Option<u64>,
@@ -292,7 +296,7 @@ fn fit(
         _ => None,
     };
     Some(Forecast {
-        library: library.to_string(),
+        export: export.to_string(),
         library_bytes,
         per_month: (per_day * 30.0).round() as i64,
         snapshots: points.len(),
@@ -305,21 +309,21 @@ fn fit(
 pub struct DriveFit {
     pub name: String,
     pub capacity: u64,
-    /// The library plus the players' headroom.
+    /// The export plus the players' headroom.
     pub needed: u64,
     pub fits: bool,
     pub mounted: bool,
 }
 
-/// Whether `library_bytes` fits on each other registered drive of the same library. Capacity
+/// Whether `library_bytes` fits on each other registered drive of the same export. Capacity
 /// is the volume size last seen, less 3% for the file system's own structures.
-pub fn fits_on_set(store: &Store, device: &Device, library_bytes: u64, mounted: &[Device]) -> Result<Vec<DriveFit>> {
-    let Some(lib) = device.state().and_then(|s| s.library_id) else { return Ok(Vec::new()) };
+pub fn fits_on_set(vault: &Vault, device: &Device, library_bytes: u64, mounted: &[Device]) -> Result<Vec<DriveFit>> {
+    let Some(lib) = device.state().and_then(|s| s.export_id) else { return Ok(Vec::new()) };
     let needed = library_bytes + PLAYER_HEADROOM;
-    let mut out: Vec<DriveFit> = store
+    let mut out: Vec<DriveFit> = vault
         .drives()?
         .into_values()
-        .filter(|r| r.library_id == Some(lib) && Some(r.id) != device.id() && r.log.retired.is_none())
+        .filter(|r| r.export_id == Some(lib) && Some(r.id) != device.id() && r.log.retired.is_none())
         .filter_map(|r| {
             let capacity = r.capacity? / 100 * 97;
             Some(DriveFit {

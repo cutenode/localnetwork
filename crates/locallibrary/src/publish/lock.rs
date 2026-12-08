@@ -1,4 +1,4 @@
-//! A published lock of a library's snapshot ([`crate::atmosphere::lexicon::LOCK`]) is keyed by its
+//! A published lock of an export's snapshot ([`crate::atmosphere::lexicon::LOCK`]) is keyed by its
 //! label, so publishing a lock with the same label again replaces it: [`key`] makes the key, and
 //! [`refuse_same_key`] keeps two labels that make the same key from replacing each other.
 

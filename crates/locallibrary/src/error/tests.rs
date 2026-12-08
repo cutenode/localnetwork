@@ -4,11 +4,11 @@ use super::*;
 
 #[test]
 fn detail_rides_along_without_changing_the_error() {
-    let e = Error::conflict(Reason::NotSaved, "DNA's history isn't in the store yet")
+    let e = Error::conflict(Reason::NotSaved, "DNA's history isn't in the vault yet")
         .with("drive", "/Volumes/DNA")
         .action(Action::call("pull.apply", json!({ "drive": "/Volumes/DNA" }), "Pull DNA"))
         .action(Action::retry(json!({ "force": true }), "Delete them anyway"));
-    assert_eq!((e.code(), e.to_string().as_str()), ("conflict", "DNA's history isn't in the store yet"));
+    assert_eq!((e.code(), e.to_string().as_str()), ("conflict", "DNA's history isn't in the vault yet"));
     assert!(matches!(e.inner(), Error::Conflict(_)));
     let d = e.detail();
     assert_eq!(d.reason, Some(Reason::NotSaved));

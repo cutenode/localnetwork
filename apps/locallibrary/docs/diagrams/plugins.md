@@ -57,7 +57,7 @@ Source: [`crates/loclib-plugin/src/manifest.rs`](../../../../crates/loclib-plugi
 
 ## Built-in plugins that work on a library
 
-The built-in plugins that read and change libraries, what each adds, and the servers it may reach.
+The built-in plugins that read and change exports, what each adds, and the servers it may reach.
 
 ```mermaid
 flowchart LR
@@ -127,7 +127,7 @@ stateDiagram-v2
     [*] --> Off
     Off --> Start: first used
     Start --> Off: won't start, or the host runs as root or an administrator
-    Start --> Hello: spawned in STORE/plugins/ID/work, a temporary folder with no store
+    Start --> Hello: spawned in VAULT/plugins/ID/work, a temporary folder with no vault
     Hello --> Off: wrong protocol, id, version, manifest or features, or no answer in 10 s
     Hello --> Run: all as its manifest says
     Run --> Off: it crashed, started again on next use
@@ -197,12 +197,12 @@ flowchart LR
     plugin -->|"accounts/ensure"| ensure["More scopes of an account"]
     plugin -->|"atmosphere/put_record,<br/>upload_blob"| record["Records of the types its atmosphere:write:<br/>capabilities name, and files they link to,<br/>in the DJ account, each record you confirm"]
     plugin -->|"its answers"| scratch["Its request's scratch folder"]
-    plugin -->|"its files"| work["STORE/plugins/ID/work/"]
-    plugin -->|"what it keeps"| data["STORE/plugins/ID/data/"]
+    plugin -->|"its files"| work["VAULT/plugins/ID/work/"]
+    plugin -->|"what it keeps"| data["VAULT/plugins/ID/data/"]
     plugin -->|"fs:read"| folders["Folders you choose for a source read"]
     plugin -->|"collection:files"| rekordbox["rekordbox's library here: where its files are,<br/>whether it runs, a copy of master.db in scratch,<br/>its tracks, with real paths"]
     plugin -->|"host/notify"| notify["A message or a suggestion"]
-    plugin -.->|"no way through the host"| drive[("Writing a drive or the store")]
+    plugin -.->|"no way through the host"| drive[("Writing a drive or the vault")]
     plugin -.->|"no way through the host"| tokens["Tokens, keys, secret settings"]
 ```
 
@@ -246,7 +246,7 @@ flowchart TD
     plan --> guards["Plugins' guards"]
     guards --> confirm["Confirmed like any change"]
     guards -->|"a blocking guard found something"| blocked["Not applied"]
-    confirm --> write["The one write routine:<br/>backed up, journaled"]
+    confirm --> write["The one write routine:<br/>with an undo copy, journaled"]
 ```
 
 Source: [`crates/locallibrary/src/plugin/operations.rs`](../../../../crates/locallibrary/src/plugin/operations.rs), [`crates/locallibrary/src/plugin/providers.rs`](../../../../crates/locallibrary/src/plugin/providers.rs), [`crates/locallibrary/src/plugin/imports.rs`](../../../../crates/locallibrary/src/plugin/imports.rs), [`crates/locallibrary/src/plugin/analyzers.rs`](../../../../crates/locallibrary/src/plugin/analyzers.rs), [`crates/locallibrary/src/plugin/apply.rs`](../../../../crates/locallibrary/src/plugin/apply.rs), [`crates/locallibrary/src/plugin/sources.rs`](../../../../crates/locallibrary/src/plugin/sources.rs), [`crates/locallibrary/src/plugin/exports.rs`](../../../../crates/locallibrary/src/plugin/exports.rs)
@@ -259,7 +259,7 @@ Three hooks that write files without an edit plan, and what the host checks.
 flowchart TD
     source["Library source:<br/>answers tracks"] --> copied["The host checks each file is in<br/>a folder you chose, and hashes it"]
     copied --> built["Written as collection export writes"]
-    exporter["Exporter: writes its own<br/>files, where you say"] --> dry["A dry run first, overwrites confirmed. Never on<br/>a drive or in the store, and it must write what it said"]
+    exporter["Exporter: writes its own<br/>files, where you say"] --> dry["A dry run first, overwrites confirmed. Never on<br/>a drive or in the vault, and it must write what it said"]
     command["Command planned first: writes<br/>its own files on this computer"] --> planned["A dry run first, its files and their overwrites<br/>confirmed. Stale once one of them changes"]
 ```
 

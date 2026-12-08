@@ -7,7 +7,7 @@
 
 use std::time::{Duration, Instant};
 
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::keybinds::{self, Keybinds};
 use loclib_plugin::Manifest;
 use ratatui::crossterm::event::KeyEvent;
@@ -277,7 +277,7 @@ impl App {
         binds.updated_at = Some(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
         if self.keybinds_unreadable {
             self.toast("keybinds.json can't be read, so the keys aren't saved over it", Level::Error);
-        } else if let Err(e) = keybinds::save(&self.store_root, &binds) {
+        } else if let Err(e) = keybinds::save(&self.vault_root, &binds) {
             self.toast(format!("the keys weren't saved: {e}"), Level::Error);
         }
         effective::install(Effective::new(&binds, &plugins));
@@ -291,8 +291,8 @@ impl App {
     /// effect, saying what of it can't be. One that can't be read leaves the keys as they came,
     /// and is never saved over.
     pub(in crate::tui) fn load_keybinds(&mut self) {
-        if let Ok(store) = Store::open(&self.store_root) {
-            match keybinds::migrate::plugin_keys(&store) {
+        if let Ok(vault) = Vault::open(&self.vault_root) {
+            match keybinds::migrate::plugin_keys(&vault) {
                 Ok(dropped) => {
                     for line in dropped {
                         self.toast(format!("a plugin's key wasn't moved to keybinds.json: {line}"), Level::Error);
@@ -301,7 +301,7 @@ impl App {
                 Err(e) => self.toast(format!("plugins' keys weren't moved to keybinds.json: {e}"), Level::Error),
             }
         }
-        match keybinds::load(&self.store_root) {
+        match keybinds::load(&self.vault_root) {
             Ok(binds) => {
                 let e = Effective::new(&binds, &manifests());
                 for line in &e.problems {

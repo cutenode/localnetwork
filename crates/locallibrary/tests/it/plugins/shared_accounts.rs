@@ -1,7 +1,7 @@
-//! Accounts of a type, kept once per store: signed in to through an account plugin (a manifest
+//! Accounts of a type, kept once per vault: signed in to through an account plugin (a manifest
 //! the host never runs) at a mock OAuth service on this computer, which says who signed in at its
 //! `/userinfo`; kept once for each account plugin and subject, whoever signs in; refreshed one at
-//! a time, whichever host on the store asks; signed out; and no token anywhere but the secrets.
+//! a time, whichever host on the vault asks; signed out; and no token anywhere but the secrets.
 
 use std::sync::Barrier;
 
@@ -32,7 +32,7 @@ pub(super) fn options() -> Options {
     Options { test_loopback: true, secrets: Storage::File, ..Options::default() }
 }
 
-/// The mock service, and the echo plugin and an account plugin for it in a store.
+/// The mock service, and the echo plugin and an account plugin for it in a vault.
 pub(super) struct Mock {
     pub(super) state: Arc<Mutex<Service>>,
     pub(super) server: Server,
@@ -123,7 +123,7 @@ impl Mock {
     /// no refresh token one first, which the service refuses all the same.
     pub(super) fn lose(&self, subject: &str, how: Losing) {
         if how == Losing::SignOut {
-            self.f.plugins.sign_out_account(WITH, subject, &self.f.store).unwrap();
+            self.f.plugins.sign_out_account(WITH, subject, &self.f.vault).unwrap();
             return;
         }
         self.edit("accounts.json", |book| {
@@ -185,8 +185,8 @@ impl Mock {
         restoring: Option<Restoring>,
     ) -> (locallibrary::Result<AccountSignedIn>, IndexMap<String, String>) {
         let scopes: Vec<String> = scopes.iter().map(|s| s.to_string()).collect();
-        let (plugins, store) = (&self.f.plugins, &self.f.store);
-        let start = plugins.begin_account_sign_in("mock", WITH, plugin, again, &scopes, restoring, store);
+        let (plugins, vault) = (&self.f.plugins, &self.f.vault);
+        let start = plugins.begin_account_sign_in("mock", WITH, plugin, again, &scopes, restoring, vault);
         let start = match start {
             Ok(start) => start,
             Err(e) => return (Err(e), IndexMap::new()),
@@ -202,17 +202,17 @@ impl Mock {
         (done, query)
     }
 
-    /// Changes the store's `file` (`accounts.json`, or `secrets/accounts.json`) as `change` does.
+    /// Changes the vault's `file` (`accounts.json`, or `secrets/accounts.json`) as `change` does.
     pub(super) fn edit(&self, file: &str, change: impl FnOnce(&mut Value)) {
-        edit_json(&self.f.store.root().join(file), change);
+        edit_json(&self.f.vault.root().join(file), change);
     }
 
     pub(super) fn listed(&self) -> Vec<Account> {
-        self.f.plugins.store_accounts(&self.f.store).unwrap()
+        self.f.plugins.vault_accounts(&self.f.vault).unwrap()
     }
 
     pub(super) fn token(&self, subject: &str) -> locallibrary::Result<String> {
-        locallibrary::testing::account_token(&self.f.plugins, &self.f.store, WITH, subject)
+        locallibrary::testing::account_token(&self.f.plugins, &self.f.vault, WITH, subject)
     }
 
     /// How many times the service was asked to refresh a token.
@@ -221,7 +221,7 @@ impl Mock {
         self.server.got().iter().filter(|g| refreshing(g)).count()
     }
 
-    /// Whether any token the service gave is out in the plugins' logs, the store but its secrets,
+    /// Whether any token the service gave is out in the plugins' logs, the vault but its secrets,
     /// or `answers`.
     pub(super) fn leaked(&self, answers: &[Value]) -> bool {
         holds_token(&self.f.seen(&answers.iter().collect::<Vec<_>>()), self.state.lock().unwrap().issued)
@@ -266,7 +266,7 @@ enum Step {
 
 /// For any order of signing in as one person or another (by a string or an integer subject), in
 /// again as an account kept or one signed out that the plugin it's for had access to (the
-/// browser maybe signing in as another), out, its session ending, and refreshing: the store keeps
+/// browser maybe signing in as another), out, its session ending, and refreshing: the vault keeps
 /// exactly the accounts signed in since they were last signed out or their session ended, once
 /// each, in the order they were first signed in then, each changed in place; the browser is asked
 /// to sign in as the account signed in again, or to another when the account plugin has signed in
@@ -321,12 +321,12 @@ fn prop_an_account_is_kept_once_whoever_signs_in(tc: TestCase) {
                 let subject = person(p).0;
                 match kept.shift_remove(&subject) {
                     Some(_) => {
-                        let out = m.f.plugins.sign_out_account(WITH, &subject, &m.f.store).unwrap();
+                        let out = m.f.plugins.sign_out_account(WITH, &subject, &m.f.vault).unwrap();
                         assert!(out.revoked && out.account.signed_in, "step {i}");
                         answers.push(serde_json::to_value(&out).unwrap());
                     }
                     None => {
-                        let e = m.f.plugins.sign_out_account(WITH, &subject, &m.f.store).unwrap_err();
+                        let e = m.f.plugins.sign_out_account(WITH, &subject, &m.f.vault).unwrap_err();
                         assert_eq!(e.code(), "not_found", "step {i}");
                     }
                 }
@@ -361,7 +361,7 @@ fn prop_an_account_is_kept_once_whoever_signs_in(tc: TestCase) {
     assert!(!m.leaked(&answers), "a token is out where it may not be");
 }
 
-/// Any number of hosts on one store (threads let go together, each with its own) asking for an
+/// Any number of hosts on one vault (threads let go together, each with its own) asking for an
 /// account's expiring token get the newest one, refreshed one at a time: once, when the refreshed
 /// token lasts, or once each, when it expires again within the minute. The service's refresh
 /// tokens refresh once, so a token refreshed twice would sign the account out.
@@ -385,9 +385,9 @@ fn prop_refreshes_of_an_account_happen_one_at_a_time(tc: TestCase) {
             .map(|_| {
                 s.spawn(|| {
                     let plugins = Plugins::new(specs.clone(), Arc::new(NoReads), options()).unwrap();
-                    let store = Store::open(m.f.store.root()).unwrap();
+                    let vault = Vault::open(m.f.vault.root()).unwrap();
                     start.wait();
-                    locallibrary::testing::account_token(&plugins, &store, WITH, "a")
+                    locallibrary::testing::account_token(&plugins, &vault, WITH, "a")
                 })
             })
             .collect();
@@ -464,7 +464,7 @@ fn a_service_that_doesnt_say_what_it_granted_granted_what_was_asked() {
     assert_eq!(opened["scope"], "openid read write");
     assert_eq!(done.unwrap().account.scopes, ["openid", "read", "write"]);
     let e =
-        m.f.plugins.begin_account_sign_in("mock", WITH, None, None, &["nope".into()], None, &m.f.store).unwrap_err();
+        m.f.plugins.begin_account_sign_in("mock", WITH, None, None, &["nope".into()], None, &m.f.vault).unwrap_err();
     assert_eq!(e.to_string(), "not found: the mock account type's scope \"nope\"");
 }
 
@@ -478,7 +478,7 @@ fn an_account_plugin_its_flag_leaves_out_signs_nobody_in() {
         crate::manifests::edited(&manifest, |m| m["flag"] = json!("youtubeDestination"))
     };
     let m = mock_with(3600, flagged, &asking(&["read"], &[]), options());
-    locallibrary::testing::flags_answered(m.f.store.root(), &[]);
+    locallibrary::testing::flags_answered(m.f.vault.root(), &[]);
     let e = m.sign_in(who(json!("a"), None), None, &[]).0.unwrap_err();
     let off = format!("the {WITH} plugin isn't available yet (its flag youtubeDestination is off)");
     assert_eq!((e.to_string(), e.reason()), (off, Some(locallibrary::error::Reason::Unavailable)));
@@ -511,12 +511,12 @@ fn the_browser_is_asked_for_one_account_or_another() {
 fn signing_out_revokes_and_forgets_the_account() {
     let m = mock(3600);
     m.sign_in(who(json!("a"), None), None, &[]).0.unwrap();
-    let out = m.f.plugins.sign_out_account(WITH, "a", &m.f.store).unwrap();
+    let out = m.f.plugins.sign_out_account(WITH, "a", &m.f.vault).unwrap();
     assert!(out.revoked && out.account.signed_in);
     let revoked = form(m.server.got().last().unwrap());
     assert!(has(&revoked, "token", "rt-1") && has(&revoked, "token_type_hint", "refresh_token"), "not revoked");
     assert!(m.listed().is_empty());
-    let secrets = std::fs::read_to_string(m.f.store.root().join("secrets/accounts.json")).unwrap_or_default();
+    let secrets = std::fs::read_to_string(m.f.vault.root().join("secrets/accounts.json")).unwrap_or_default();
     assert!(!secrets.contains("at-1") && !secrets.contains("rt-1"), "forgotten here too");
     assert_eq!(m.token("a").unwrap_err().code(), "not_found");
 }
@@ -730,7 +730,7 @@ fn prop_whoami_keeps_its_query_but_where_the_token_goes(tc: TestCase) {
     assert_eq!(asked.target, format!("/userinfo?{kept}access_token=at-1"), "{query}");
 }
 
-/// A way the files a store keeps its accounts in can be damaged.
+/// A way the files a vault keeps its accounts in can be damaged.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Damage {
     /// `accounts.json` isn't JSON.
@@ -748,13 +748,13 @@ pub(super) enum Damage {
 impl Damage {
     pub(super) const ALL: [Damage; 5] = [Damage::Book, Damage::Lock, Damage::Holds, Damage::Locker, Damage::Secrets];
 
-    /// Those that damage a store on this system. Windows finds no file under a file, where other
+    /// Those that damage a vault on this system. Windows finds no file under a file, where other
     /// systems fail to open it, so the secrets file behind a file is only not there.
     pub(super) fn here() -> impl Iterator<Item = Damage> {
         Damage::ALL.into_iter().filter(|d| !cfg!(windows) || *d != Damage::Locker)
     }
 
-    /// Damages the store at `root` so.
+    /// Damages the vault at `root` so.
     pub(super) fn to(self, root: &Path) {
         let [book, lock, holds, secrets] = files(root);
         match self {
@@ -789,13 +789,13 @@ impl Damage {
     }
 }
 
-/// `accounts.json`, `accounts.lock`, `accounts/` and the secrets file of the store at `root`.
+/// `accounts.json`, `accounts.lock`, `accounts/` and the secrets file of the vault at `root`.
 fn files(root: &Path) -> [PathBuf; 4] {
     let secrets = root.join("secrets").join("accounts.json");
     [root.join("accounts.json"), root.join("accounts.lock"), root.join("accounts"), secrets]
 }
 
-/// `accounts.json` and the secrets file of a store as they were, to put back.
+/// `accounts.json` and the secrets file of a vault as they were, to put back.
 pub(super) struct Snapshot {
     root: PathBuf,
     book: Option<Vec<u8>>,
@@ -845,7 +845,7 @@ impl Snapshot {
     }
 }
 
-/// What [`prop_a_damaged_store_fails_what_reads_it_and_changes_nothing`] does with the accounts.
+/// What [`prop_a_damaged_vault_fails_what_reads_it_and_changes_nothing`] does with the accounts.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Use {
     /// Lists the accounts, asking where their tokens are kept.
@@ -867,7 +867,7 @@ enum Use {
     /// Finishes a sign-in again as the account, begun before the damage.
     SignIn,
     Unready,
-    /// Starts the echo plugin's store destination, checking its accounts first.
+    /// Starts the echo plugin's vault destination, checking its accounts first.
     Destination,
     /// The echo plugin's request with the account's token.
     Fetch,
@@ -910,34 +910,34 @@ impl Use {
 }
 
 impl Mock {
-    /// Does `u` with the echo plugin's access to the account `a`, the store damaged as `damage`
+    /// Does `u` with the echo plugin's access to the account `a`, the vault damaged as `damage`
     /// says once anything begun beforehand is: the error's code (a request's, its kind) and
     /// message when it fails.
     fn use_damaged(&self, u: Use, damage: Damage, query: Option<&str>) -> Result<(), (String, String)> {
-        let (plugins, store) = (&self.f.plugins, &self.f.store);
+        let (plugins, vault) = (&self.f.plugins, &self.f.vault);
         let a = super::accesses::account("a");
         let begun = (u == Use::SignIn).then(|| {
-            let start = plugins.begin_account_sign_in("mock", WITH, Some("echo"), Some("a"), &[], None, store).unwrap();
+            let start = plugins.begin_account_sign_in("mock", WITH, Some("echo"), Some("a"), &[], None, vault).unwrap();
             let query = opened_at(&start.url);
             let mut s = self.state.lock().unwrap();
             (s.challenge, s.signing_in_as) = (query["code_challenge"].clone(), who(json!("a"), None));
             (start, query)
         });
-        damage.to(store.root());
+        damage.to(vault.root());
         let begin = |again: Option<&str>| {
-            let start = plugins.begin_account_sign_in("mock", WITH, None, again, &[], None, store);
+            let start = plugins.begin_account_sign_in("mock", WITH, None, again, &[], None, vault);
             start.map(|s| assert!(plugins.cancel_sign_in(&s.id), "not waiting"))
         };
         let done = match u {
-            Use::List => plugins.store_accounts(store).map(drop),
-            Use::Kept => plugins.kept_accounts(store).map(drop),
-            Use::Listing => plugins.accounts_and_accesses(store).map(drop),
-            Use::Accesses => plugins.accesses(store, Some("echo"), None).map(drop),
-            Use::Give => plugins.give_access("echo", &a, &[], store).map(drop),
-            Use::SetDefault => plugins.set_default_access("echo", &a, store).map(drop),
-            Use::TakeAway => plugins.take_away_access("echo", &a, store).map(drop),
+            Use::List => plugins.vault_accounts(vault).map(drop),
+            Use::Kept => plugins.kept_accounts(vault).map(drop),
+            Use::Listing => plugins.accounts_and_accesses(vault).map(drop),
+            Use::Accesses => plugins.accesses(vault, Some("echo"), None).map(drop),
+            Use::Give => plugins.give_access("echo", &a, &[], vault).map(drop),
+            Use::SetDefault => plugins.set_default_access("echo", &a, vault).map(drop),
+            Use::TakeAway => plugins.take_away_access("echo", &a, vault).map(drop),
             Use::Token => self.token("a").map(drop),
-            Use::SignOut => plugins.sign_out_account(WITH, "a", store).map(drop),
+            Use::SignOut => plugins.sign_out_account(WITH, "a", vault).map(drop),
             Use::Begin => begin(None),
             Use::Again => begin(Some("a")),
             Use::SignIn => {
@@ -947,8 +947,8 @@ impl Mock {
                 browser.join().unwrap();
                 done.map(drop)
             }
-            Use::Unready => plugins.unready("echo", store).map(drop),
-            Use::Destination => plugins.store_destination("echo:folder", Some(store)).map(drop),
+            Use::Unready => plugins.unready("echo", vault).map(drop),
+            Use::Destination => plugins.vault_destination("echo:folder", Some(vault)).map(drop),
             Use::Fetch => {
                 let answer = self.fetch_as("GET", "/r/x", "{account:mock}", query);
                 let e = &answer["error"];
@@ -963,19 +963,19 @@ impl Mock {
 }
 
 /// For an account the echo plugin has access to, its token in the header or the query, and each
-/// way the files the store keeps its accounts in can be damaged (`accounts.json` or the secrets
+/// way the files the vault keeps its accounts in can be damaged (`accounts.json` or the secrets
 /// file not JSON, the lock of `accounts.json`, of each account's tokens or the secrets' folder
 /// taken by a file or a folder): everything that reads or changes what's damaged fails saying it
 /// can't be read or opened (a request, as the service's failure) and changes nothing else, but a
 /// sign-in, which writes a secrets file it can't read anew; and everything else does as it
 /// would. No token gets out.
 #[hegel::test(test_cases = 2)]
-fn prop_a_damaged_store_fails_what_reads_it_and_changes_nothing(tc: TestCase) {
+fn prop_a_damaged_vault_fails_what_reads_it_and_changes_nothing(tc: TestCase) {
     let query = tc.draw(gs::sampled_from(vec![None, Some("access_token")]));
     let place = query.map_or(json!({}), |name| json!({ "token": { "query": name } }));
     let m = mock_for(3600, "/userinfo", place, &asking(&["read"], &["write"]));
     m.sign_in(who(json!("a"), None), None, &["read"]).0.unwrap();
-    let snapshot = Snapshot::of(m.f.store.root());
+    let snapshot = Snapshot::of(m.f.vault.root());
     let mut answers = Vec::new();
     for damage in Damage::here() {
         for u in Use::ALL {
@@ -995,30 +995,30 @@ fn prop_a_damaged_store_fails_what_reads_it_and_changes_nothing(tc: TestCase) {
     assert!(!m.leaked(&answers), "a token is out where it may not be");
 }
 
-/// For an access given more of an account, taken away or made the default, in a store whose
+/// For an access given more of an account, taken away or made the default, in a vault whose
 /// folder can't be written to: `accounts.json` can't be changed, the change fails saying so, and
 /// the accesses are as they were.
 #[cfg(unix)]
 #[hegel::test(test_cases = 3)]
-fn prop_a_store_it_cant_write_to_keeps_its_accesses_as_they_were(tc: TestCase) {
+fn prop_a_vault_it_cant_write_to_keeps_its_accesses_as_they_were(tc: TestCase) {
     use std::os::unix::fs::PermissionsExt;
     let m = mock(3600);
     m.sign_in(who(json!("a"), None), None, &["read"]).0.unwrap();
     m.sign_in_for(None, who(json!("b"), None), None, &[]).0.unwrap();
-    let (plugins, store, root) = (&m.f.plugins, &m.f.store, m.f.store.root());
-    let before = plugins.accesses(store, None, None).unwrap();
+    let (plugins, vault, root) = (&m.f.plugins, &m.f.vault, m.f.vault.root());
+    let before = plugins.accesses(vault, None, None).unwrap();
     let change = tc.draw(gs::integers::<usize>().max_value(2));
     let mode = |m: u32| std::fs::set_permissions(root, std::fs::Permissions::from_mode(m)).unwrap();
     let account = super::accesses::account;
     mode(0o555);
     let done = match change {
-        0 => plugins.give_access("echo", &account("a"), &["write".into()], store).map(drop),
-        1 => plugins.take_away_access("echo", &account("a"), store).map(drop),
-        _ => plugins.set_default_access("echo", &account("b"), store).map(drop),
+        0 => plugins.give_access("echo", &account("a"), &["write".into()], vault).map(drop),
+        1 => plugins.take_away_access("echo", &account("a"), vault).map(drop),
+        _ => plugins.set_default_access("echo", &account("b"), vault).map(drop),
     };
     mode(0o755);
     assert_eq!(done.unwrap_err().code(), "io", "change {change}");
-    assert_eq!(plugins.accesses(store, None, None).unwrap(), before, "change {change}");
+    assert_eq!(plugins.accesses(vault, None, None).unwrap(), before, "change {change}");
 }
 
 /// Whether an account type can be told to forget a token decides whether signing out tells it:
@@ -1039,7 +1039,7 @@ fn prop_signing_out_tells_the_service_only_when_its_type_can_be_told(tc: TestCas
         };
         let m = mock_with(3600, manifest, &asking(&["read"], &[]), options());
         m.sign_in(who(json!("a"), email), None, &[]).0.unwrap();
-        let out = m.f.plugins.sign_out_account(WITH, "a", &m.f.store).unwrap();
+        let out = m.f.plugins.sign_out_account(WITH, "a", &m.f.vault).unwrap();
         assert_eq!((out.revoked, out.account.signed_in), (revokes, true), "revokes {revokes}");
         assert_eq!(m.server.got().iter().any(|g| g.target == "/revoke"), revokes, "revokes {revokes}");
         assert!(m.listed().is_empty(), "revokes {revokes}");
@@ -1055,10 +1055,10 @@ fn prop_what_isnt_there_is_said_not_to_be(tc: TestCase) {
     let subject = tc.draw(gs::sampled_from(vec!["a", "42"]));
     let m = mock(3600);
     m.sign_in(who(json!(subject), None), None, &["read"]).0.unwrap();
-    let (plugins, store) = (&m.f.plugins, &m.f.store);
+    let (plugins, vault) = (&m.f.plugins, &m.f.vault);
     let begin = |kind: &str, with: &str, plugin: Option<&str>, scopes: &[&str]| {
         let scopes: Vec<String> = scopes.iter().map(|s| s.to_string()).collect();
-        plugins.begin_account_sign_in(kind, with, plugin, None, &scopes, None, store).unwrap_err()
+        plugins.begin_account_sign_in(kind, with, plugin, None, &scopes, None, vault).unwrap_err()
     };
     let said = [
         (begin("mock", "nope", None, &[]), "not_found"),
@@ -1066,14 +1066,14 @@ fn prop_what_isnt_there_is_said_not_to_be(tc: TestCase) {
         (begin("nope", WITH, None, &[]), "not_found"),
         (begin("mock", WITH, None, &["nope"]), "not_found"),
         (begin("mock", WITH, Some("echo"), &["peek"]), "invalid"),
-        (locallibrary::testing::account_token(plugins, store, "nope", subject).unwrap_err(), "not_found"),
-        (plugins.sign_out_account("nope", subject, store).unwrap_err(), "not_found"),
-        (plugins.unready("nope", store).unwrap_err(), "not_found"),
+        (locallibrary::testing::account_token(plugins, vault, "nope", subject).unwrap_err(), "not_found"),
+        (plugins.sign_out_account("nope", subject, vault).unwrap_err(), "not_found"),
+        (plugins.unready("nope", vault).unwrap_err(), "not_found"),
     ];
     for (i, (e, code)) in said.iter().enumerate() {
         assert_eq!(e.code(), *code, "{i}: {e}");
     }
-    let secrets = store.root().join("secrets/accounts.json");
+    let secrets = vault.root().join("secrets/accounts.json");
     let kept = std::fs::read(&secrets).unwrap();
     std::fs::write(&secrets, "{}").unwrap();
     let e = m.token(subject).unwrap_err();
@@ -1082,7 +1082,7 @@ fn prop_what_isnt_there_is_said_not_to_be(tc: TestCase) {
 
     m.edit("accounts.json", |book| book["accounts"][0]["type"] = json!("gone"));
     let gone = "not found: the mock-accounts plugin's account type \"gone\"";
-    assert_eq!(plugins.sign_out_account(WITH, subject, store).unwrap_err().to_string(), gone);
+    assert_eq!(plugins.sign_out_account(WITH, subject, vault).unwrap_err().to_string(), gone);
     assert_eq!(m.fetch_as("GET", "/r/x", "{account:mock}", None)["error"]["message"], gone);
     assert_eq!(m.token(subject).unwrap_err().to_string(), gone);
     assert_eq!(m.listed().len(), 1, "signed out");

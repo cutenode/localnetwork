@@ -1,5 +1,5 @@
 //! `locallibrary tui`: browse drives, play tracks with their rekordbox waveforms, and watch the
-//! store, in the terminal.
+//! vault, in the terminal.
 
 // Without the `account` feature, a stand-in that says there's no account.
 #[cfg_attr(not(feature = "account"), path = "account_off.rs")]
@@ -10,7 +10,6 @@ mod audio;
 mod browse;
 mod choices;
 mod cli;
-mod crate_list;
 mod cue_saves;
 mod deck;
 mod docs;
@@ -33,6 +32,7 @@ mod prepare;
 mod profile;
 #[cfg(test)]
 mod props;
+mod queue_picks;
 #[cfg(test)]
 mod screens;
 mod state;
@@ -56,9 +56,9 @@ use ratatui::crossterm::terminal::{
 
 use self::app::App;
 
-/// Run the player. `store_root` is the store's directory, where the player also remembers what
+/// Run the player. `vault_root` is the vault's directory, where the player also remembers what
 /// it was showing (see `state.rs`).
-pub fn run(store_root: PathBuf, drive: Option<String>) -> Result<()> {
+pub fn run(vault_root: PathBuf, drive: Option<String>) -> Result<()> {
     theme::init();
     icons::init();
     on_panic();
@@ -67,7 +67,7 @@ pub fn run(store_root: PathBuf, drive: Option<String>) -> Result<()> {
     let tier_forced = theme::tier_forced();
     let asked = std::thread::spawn(move || terminal::probe(on_terminal, tier_forced));
     // Open the audio device before taking over the screen: some backends print while starting.
-    let mut app = App::new(store_root, drive);
+    let mut app = App::new(vault_root, drive);
     // rekordbox's collection on this computer, as a source beside the drives. Looked for here,
     // not in `App::new`: tests mustn't find the collection of the computer they run on.
     app.collection_db = loclib_rekordbox_db::masterdb::default_path().filter(|p| p.is_file());

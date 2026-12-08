@@ -13,8 +13,8 @@ use locallibrary::mix::report::{self, Drive, playable_audio};
 use locallibrary::mix::{CoverSource, Identifier, MixReport, Options, Play, export};
 use locallibrary::profile::ProfilePrefs;
 use locallibrary::progress::Ctx;
-use locallibrary::store::TemporaryStore;
-use locallibrary::{Store, api, fsutil};
+use locallibrary::vault::TemporaryVault;
+use locallibrary::{Vault, api, fsutil};
 use loclib_plugin::ExportSource;
 
 use crate::output::{self, Output, clock, dim};
@@ -24,7 +24,7 @@ use crate::output::{self, Output, clock, dim};
 #[command(
     args_conflicts_with_subcommands = true,
     after_help = "Without a mix, fingerprints the drive's tracks ahead of time (identifying does it on demand).\n\
-Fingerprints are cached in the store, so each track is only decoded once."
+Fingerprints are cached in the vault, so each track is only decoded once."
 )]
 pub struct MixArgs {
     #[command(subcommand)]
@@ -36,7 +36,7 @@ pub struct MixArgs {
     /// Write the interactive report here (a folder when there are several mixes)
     #[arg(long, value_name = "PATH")]
     html: Option<PathBuf>,
-    /// Open the report in a browser (written to the store's reports folder without --html)
+    /// Open the report in a browser (written to the vault's reports folder without --html)
     #[arg(long)]
     open: bool,
     /// Replace files --html would write that are there already
@@ -67,7 +67,7 @@ struct MixExportArgs {
     #[arg(long, short, value_name = "PATH")]
     output: PathBuf,
     /// What to write of a single mix: a format a plugin adds for mixes (the report is kept in
-    /// the store for it) [default: the report as data]
+    /// the vault for it) [default: the report as data]
     #[arg(long, value_parser = formats())]
     format: Option<String>,
     /// A plugin's format: an option for it, like key=value (repeatable; `locallibrary plugin
@@ -78,7 +78,7 @@ struct MixExportArgs {
     #[arg(long)]
     replace: bool,
     /// A plugin's format: list what would be written to --output and write none of it; no report
-    /// is saved (a store there already keeps the fingerprints made)
+    /// is saved (a vault there already keeps the fingerprints made)
     #[arg(long, requires = "format")]
     dry_run: bool,
 }
@@ -86,7 +86,7 @@ struct MixExportArgs {
 /// How `mix` and `mix export` identify recordings.
 #[derive(Args)]
 struct Identify {
-    /// Library or drive to look in [default: the mounted rekordbox drive]
+    /// Export or drive to look in [default: the mounted rekordbox drive]
     #[arg(long, short)]
     drive: Option<String>,
     /// The mix's cover, a JPEG, PNG or WebP image, for its report and data [default: the one
@@ -103,9 +103,9 @@ fn formats() -> clap::builder::PossibleValuesParser {
     clap::builder::PossibleValuesParser::new(crate::export_cmd::plugin_formats(loclib_plugin::ExportFrom::Mix))
 }
 
-pub fn run(args: MixArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run(args: MixArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     if let Some(MixCommand::Export(a)) = args.command {
-        return export(a, store, out, ctx);
+        return export(a, vault, out, ctx);
     }
     // `mix` takes recordings, so a typo of `mix export` would be taken for one: say which command it
     // looks like instead.
@@ -117,16 +117,16 @@ pub fn run(args: MixArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -
     if args.audio.is_some() && args.mixes.len() != 1 {
         bail!("--audio goes with a single mix");
     }
-    let x = identify(&args.mixes, &args.identify, store, false, ctx)?;
+    let x = identify(&args.mixes, &args.identify, vault, false, ctx)?;
     if args.mixes.is_empty() {
         out.emit(&x.id.report, |r| index_summary(&x.id.drive, r));
         return Ok(ExitCode::SUCCESS);
     }
     let pages: Vec<PathBuf> = match args.html.is_some() || args.open {
-        true => x.reports.iter().map(|r| report_path(args.html.as_deref(), x.reports.len(), r, &x.store)).collect(),
+        true => x.reports.iter().map(|r| report_path(args.html.as_deref(), x.reports.len(), r, &x.vault)).collect(),
         false => Vec::new(),
     };
-    // Every page named with --html is checked before any is written. The store's own copy of a
+    // Every page named with --html is checked before any is written. The vault's own copy of a
     // page (--open alone) is the recording's, replaced each time it's identified.
     if args.html.is_some() {
         fsutil::refuse_to_replace(&pages.iter().map(PathBuf::as_path).collect::<Vec<_>>(), args.replace)?;
@@ -149,11 +149,11 @@ pub fn run(args: MixArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -
 }
 
 /// `mix export`: the report as data, or a single mix in a plugin's format.
-fn export(a: MixExportArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+fn export(a: MixExportArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     if a.format.is_some() && a.mixes.len() != 1 {
         bail!("--format goes with a single mix");
     }
-    let x = identify(&a.mixes, &a.identify, store, a.dry_run, ctx)?;
+    let x = identify(&a.mixes, &a.identify, vault, a.dry_run, ctx)?;
     let Some(format) = &a.format else {
         let data: Vec<PathBuf> =
             x.reports.iter().map(|r| in_folder(&a.output, x.reports.len(), r, "mix.json")).collect();
@@ -167,32 +167,32 @@ fn export(a: MixExportArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
         show(&x, &[], out);
     }
     // The plugin reads the report by its id: a dry run's isn't kept.
-    let unsaved = a.dry_run.then(|| report::unsaved(&x.store, &x.reports[0])).transpose()?;
+    let unsaved = a.dry_run.then(|| report::unsaved(&x.vault, &x.reports[0])).transpose()?;
     let mix = match &unsaved {
         Some(report) => report.id.clone(),
-        None => report::save(&x.store, &x.reports[0])?,
+        None => report::save(&x.vault, &x.reports[0])?,
     };
     let source =
         ExportSource { drive: x.device.root().display().to_string(), mix: Some(mix), ..ExportSource::default() };
     let written =
         crate::export_cmd::Written { output: &a.output, options: &a.options, dry_run: a.dry_run, replace: a.replace };
-    crate::export_cmd::plugin_export(format, source, written, Some(&x.store), out, ctx)
+    crate::export_cmd::plugin_export(format, source, written, Some(&x.vault), out, ctx)
 }
 
-/// What identifying found: the drive, the store its fingerprints are kept in, and a report for
+/// What identifying found: the drive, the vault its fingerprints are kept in, and a report for
 /// each recording.
 struct Identified {
     device: locallibrary::Device,
-    store: Store,
+    vault: Vault,
     id: Identifier,
     reports: Vec<MixReport>,
     _temporary: Option<Temporary>,
 }
 
-/// The store of a dry run where there's none: plugins running in it are stopped before it goes,
+/// The vault of a dry run where there's none: plugins running in it are stopped before it goes,
 /// as Windows removes no folder a program is in.
 struct Temporary {
-    _store: TemporaryStore,
+    _vault: TemporaryVault,
 }
 
 impl Drop for Temporary {
@@ -204,11 +204,11 @@ impl Drop for Temporary {
 }
 
 /// Identifies `mixes` on the drive `a` names (with none, only fingerprints the drive). A `dry_run`
-/// makes no store.
+/// makes no vault.
 fn identify(
     mixes: &[PathBuf],
     a: &Identify,
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     dry_run: bool,
     ctx: &Ctx<'_>,
 ) -> Result<Identified> {
@@ -229,17 +229,17 @@ fn identify(
     // Checked before the minutes identifying takes.
     let cover = a.cover.as_deref().map(CoverSource::given).transpose()?;
     let device = api::mix_drive(a.drive.as_deref())?;
-    // Fingerprints are cached in the store, made here if there's none yet, but for a dry run, whose
+    // Fingerprints are cached in the vault, made here if there's none yet, but for a dry run, whose
     // own goes with it.
-    let there = if dry_run { crate::diff_cmd::existing_store(store)? } else { Some(crate::open_store(store)?) };
-    let (store, temporary) = match there {
-        Some(store) => (store, None),
+    let there = if dry_run { crate::diff_cmd::existing_vault(vault)? } else { Some(crate::open_vault(vault)?) };
+    let (vault, temporary) = match there {
+        Some(vault) => (vault, None),
         None => {
-            let temporary = Store::temporary()?;
-            (temporary.store.clone(), Some(Temporary { _store: temporary }))
+            let temporary = Vault::temporary()?;
+            (temporary.vault.clone(), Some(Temporary { _vault: temporary }))
         }
     };
-    let id = Identifier::new(&device, &Cache::in_store(&store), &MixPrefs::load(&store)?, ctx)?;
+    let id = Identifier::new(&device, &Cache::in_vault(&vault), &MixPrefs::load(&vault)?, ctx)?;
     let options = Options { tempo_range: a.tempo_range / 100.0 };
     let mut reports = Vec::new();
     for m in mixes {
@@ -249,7 +249,7 @@ fn identify(
         }
         reports.push(r);
     }
-    Ok(Identified { device, store, id, reports, _temporary: temporary })
+    Ok(Identified { device, vault, id, reports, _temporary: temporary })
 }
 
 /// Writes each of `paths`, one for each report, with what `content` makes of the report.
@@ -258,8 +258,8 @@ fn write_each(
     paths: &[PathBuf],
     content: impl Fn(&MixReport, Option<Drive<'_>>, &ProfilePrefs, &Path) -> Result<Vec<u8>>,
 ) -> Result<()> {
-    let prefs = ProfilePrefs::load(&x.store)?;
-    let shown = crate::plugins::shown_fields(Some(x.store.clone()));
+    let prefs = ProfilePrefs::load(&x.vault)?;
+    let shown = crate::plugins::shown_fields(Some(x.vault.clone()));
     let drive = Some(Drive { fields: Some(&shown), ..Drive::new(&x.device, &x.id.library) });
     for (r, path) in x.reports.iter().zip(paths) {
         fsutil::write_atomic(path, &content(r, drive, &prefs, path)?)?;
@@ -402,11 +402,11 @@ fn played(p: &Play) -> String {
 }
 
 /// Where a report goes: `--html` as given (a directory when there are several mixes), or the
-/// store's reports folder for `--open` on its own.
-fn report_path(html: Option<&Path>, count: usize, r: &MixReport, store: &Store) -> PathBuf {
+/// vault's reports folder for `--open` on its own.
+fn report_path(html: Option<&Path>, count: usize, r: &MixReport, vault: &Vault) -> PathBuf {
     match html {
         Some(p) => in_folder(p, count, r, "html"),
-        None => report::report_file(store, r, "html"),
+        None => report::report_file(vault, r, "html"),
     }
 }
 

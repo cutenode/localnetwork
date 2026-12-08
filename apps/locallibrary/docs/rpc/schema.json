@@ -239,12 +239,12 @@
       }
     },
     {
-      "name": "drive.library",
+      "name": "drive.contents",
       "kind": "read",
       "long_running": false,
       "destructive": false,
       "params": {
-        "$ref": "#/$defs/LibraryRequest"
+        "$ref": "#/$defs/DriveContentsRequest"
       },
       "result": {
         "$ref": "#/$defs/LibraryPage"
@@ -417,7 +417,7 @@
         ]
       },
       "result": {
-        "$ref": "#/$defs/BackupInfo"
+        "$ref": "#/$defs/UndoCopyInfo"
       }
     },
     {
@@ -831,7 +831,7 @@
       }
     },
     {
-      "name": "store.info",
+      "name": "vault.info",
       "kind": "read",
       "long_running": false,
       "destructive": false,
@@ -839,11 +839,11 @@
         "$ref": "#/$defs/NoParams"
       },
       "result": {
-        "$ref": "#/$defs/StoreInfo"
+        "$ref": "#/$defs/VaultInfo"
       }
     },
     {
-      "name": "store.history",
+      "name": "vault.history",
       "kind": "read",
       "long_running": false,
       "destructive": false,
@@ -858,10 +858,10 @@
       }
     },
     {
-      "name": "store.gc.plan",
+      "name": "vault.gc.plan",
       "kind": "plan",
-      "pair": "store.gc.apply",
-      "operation": "store.gc",
+      "pair": "vault.gc.apply",
+      "operation": "vault.gc",
       "long_running": true,
       "destructive": true,
       "params": {
@@ -886,10 +886,10 @@
       }
     },
     {
-      "name": "store.gc.apply",
+      "name": "vault.gc.apply",
       "kind": "apply",
-      "pair": "store.gc.plan",
-      "operation": "store.gc",
+      "pair": "vault.gc.plan",
+      "operation": "vault.gc",
       "long_running": true,
       "destructive": true,
       "params": {
@@ -914,7 +914,7 @@
       }
     },
     {
-      "name": "store.verify",
+      "name": "vault.verify",
       "kind": "read",
       "long_running": true,
       "destructive": false,
@@ -926,10 +926,10 @@
       }
     },
     {
-      "name": "store.prune.plan",
+      "name": "vault.prune.plan",
       "kind": "plan",
-      "pair": "store.prune.apply",
-      "operation": "store.prune",
+      "pair": "vault.prune.apply",
+      "operation": "vault.prune",
       "long_running": true,
       "destructive": true,
       "params": {
@@ -954,10 +954,10 @@
       }
     },
     {
-      "name": "store.prune.apply",
+      "name": "vault.prune.apply",
       "kind": "apply",
-      "pair": "store.prune.plan",
-      "operation": "store.prune",
+      "pair": "vault.prune.plan",
+      "operation": "vault.prune",
       "long_running": true,
       "destructive": true,
       "params": {
@@ -982,14 +982,14 @@
       }
     },
     {
-      "name": "store.copy",
+      "name": "vault.copy",
       "kind": "immediate",
       "long_running": true,
       "destructive": true,
       "params": {
         "allOf": [
           {
-            "$ref": "#/$defs/StoreCopyRequest"
+            "$ref": "#/$defs/VaultCopyRequest"
           },
           {
             "$ref": "#/$defs/WriteOptions"
@@ -1001,7 +1001,7 @@
       }
     },
     {
-      "name": "store.copies",
+      "name": "vault.copies",
       "kind": "read",
       "long_running": false,
       "destructive": false,
@@ -1035,19 +1035,19 @@
       }
     },
     {
-      "name": "snapshot.library",
+      "name": "snapshot.contents",
       "kind": "read",
       "long_running": false,
       "destructive": false,
       "params": {
-        "$ref": "#/$defs/SnapshotLibraryRequest"
+        "$ref": "#/$defs/SnapshotContentsRequest"
       },
       "result": {
         "$ref": "#/$defs/LibraryPage"
       }
     },
     {
-      "name": "library.list",
+      "name": "export.list",
       "kind": "read",
       "long_running": false,
       "destructive": false,
@@ -1057,12 +1057,12 @@
       "result": {
         "type": "array",
         "items": {
-          "$ref": "#/$defs/LibraryListing"
+          "$ref": "#/$defs/ExportListing"
         }
       }
     },
     {
-      "name": "store.serve",
+      "name": "vault.serve",
       "kind": "read",
       "long_running": true,
       "destructive": false,
@@ -1074,7 +1074,7 @@
       }
     },
     {
-      "name": "store.fetch",
+      "name": "vault.fetch",
       "kind": "immediate",
       "long_running": true,
       "destructive": false,
@@ -1093,14 +1093,14 @@
       }
     },
     {
-      "name": "library.rename",
+      "name": "export.rename",
       "kind": "immediate",
       "long_running": false,
       "destructive": false,
       "params": {
         "allOf": [
           {
-            "$ref": "#/$defs/RenameLibrary"
+            "$ref": "#/$defs/RenameExport"
           },
           {
             "$ref": "#/$defs/WriteOptions"
@@ -1108,7 +1108,7 @@
         ]
       },
       "result": {
-        "$ref": "#/$defs/LibraryRecord"
+        "$ref": "#/$defs/ExportRecord"
       }
     },
     {
@@ -5177,7 +5177,7 @@
       }
     },
     {
-      "name": "plugins.store.copy",
+      "name": "plugins.vault.copy",
       "kind": "immediate",
       "long_running": true,
       "destructive": true,
@@ -5196,7 +5196,7 @@
       }
     },
     {
-      "name": "plugins.store.restore",
+      "name": "plugins.vault.restore",
       "kind": "immediate",
       "long_running": true,
       "destructive": false,
@@ -5215,7 +5215,7 @@
       }
     },
     {
-      "name": "plugins.store.verify",
+      "name": "plugins.vault.verify",
       "kind": "read",
       "long_running": true,
       "destructive": false,
@@ -5227,7 +5227,7 @@
       }
     },
     {
-      "name": "plugins.store.repair",
+      "name": "plugins.vault.repair",
       "kind": "immediate",
       "long_running": true,
       "destructive": true,
@@ -5862,7 +5862,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Event kinds (`drive.attached`) or groups (`drive`, `store`, `job`, `watch`); empty: all.",
+          "description": "Event kinds (`drive.attached`) or groups (`drive`, `vault`, `job`, `watch`); empty: all.",
           "default": []
         },
         "interval_ms": {
@@ -5872,7 +5872,7 @@
           ],
           "format": "uint64",
           "minimum": 0,
-          "description": "How often drives and the store are looked at, in milliseconds (at least 100; default\n1000).",
+          "description": "How often drives and the vault are looked at, in milliseconds (at least 100; default\n1000).",
           "default": null
         }
       },
@@ -5883,7 +5883,7 @@
       "properties": {
         "pull": {
           "type": "boolean",
-          "description": "Pull drives that hold changes the store lacks.",
+          "description": "Pull drives that hold changes the vault lacks.",
           "default": false
         },
         "sync_group": {
@@ -5998,7 +5998,7 @@
       ],
       "description": "`*.apply` by the id of the plan `*.plan` returned: applies exactly that plan, once."
     },
-    "LibraryRequest": {
+    "DriveContentsRequest": {
       "type": "object",
       "properties": {
         "drive": {
@@ -6031,7 +6031,7 @@
       "required": [
         "drive"
       ],
-      "description": "`drive.library`, optionally paged: without `offset` or `limit` every track comes, as before."
+      "description": "`drive.contents`, optionally paged: without `offset` or `limit` every track comes, as before."
     },
     "LibraryRef": {
       "type": "object",
@@ -6383,10 +6383,10 @@
             "string",
             "null"
           ],
-          "description": "The drive [default: the mounted drive holding `backup`, else the only mounted drive with\nbackups].",
+          "description": "The drive [default: the mounted drive holding `undo_copy`, else the only mounted drive with\nundo copies].",
           "default": null
         },
-        "backup": {
+        "undo_copy": {
           "type": [
             "string",
             "null"
@@ -6396,7 +6396,7 @@
         },
         "force": {
           "type": "boolean",
-          "description": "Put it back even if the drive changed since its change, a backup made since is gone, or its\ndatabase lists audio that's no longer on the drive (the library was replaced since).",
+          "description": "Put it back even if the drive changed since its change, an undo copy made since is gone, or its\ndatabase lists audio that's no longer on the drive (the library was replaced since).",
           "default": false
         }
       }
@@ -6453,7 +6453,7 @@
         },
         "keep_player_changes": {
           "type": "boolean",
-          "description": "With an explicit direction: the target came back from a set, so save it in the store\nfirst (as an automatic sync does; see [`SyncPreview::after_set`]).",
+          "description": "With an explicit direction: the target came back from a set, so save it in the vault\nfirst (as an automatic sync does; see [`SyncPreview::after_set`]).",
           "default": false
         }
       },
@@ -6489,7 +6489,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Drives, or a library's name for its mounted clones (but archive and retired ones)."
+          "description": "Drives, or an export's name for its mounted clones (but archive and retired ones)."
         },
         "allow_low_confidence": {
           "type": "boolean",
@@ -6520,12 +6520,12 @@
     "SyncSetRequest": {
       "type": "object",
       "properties": {
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
           ],
-          "description": "The library whose group to sync [default: the only group with two or more drives mounted;\nwith several, refused as `choose_library`, listing them].",
+          "description": "The export whose group to sync [default: the only group with two or more drives mounted;\nwith several, refused as `choose_export`, listing them].",
           "default": null
         },
         "allow_low_confidence": {
@@ -6545,7 +6545,7 @@
           "default": false
         }
       },
-      "description": "Sync a drive group: every mounted member of a library's group (not archive or retired drives)\nfrom the newest of them, which should be the primary."
+      "description": "Sync a drive group: every mounted member of an export's group (not archive or retired drives)\nfrom the newest of them, which should be the primary."
     },
     "PullRequest": {
       "type": "object",
@@ -6553,17 +6553,17 @@
         "drive": {
           "type": "string"
         },
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
           ],
-          "description": "The library to pull into [default: the drive's, else a new one named after the drive].",
+          "description": "The export to pull into [default: the drive's, else a new one named after the drive].",
           "default": null
         },
-        "new_library": {
+        "new_export": {
           "type": "boolean",
-          "description": "Start a new library when no library has the name `library` gives. Without it, an unknown\nname is refused, so a typo doesn't start a new library.",
+          "description": "Start a new export when no export has the name `export` gives. Without it, an unknown\nname is refused, so a typo doesn't start a new export.",
           "default": false
         },
         "message": {
@@ -6578,7 +6578,7 @@
             "string",
             "null"
           ],
-          "description": "Label the snapshot (see [`Store::add_label`]); when the drive is already saved, the label\ngoes on the snapshot it matches.",
+          "description": "Label the snapshot (see [`Vault::add_label`]); when the drive is already saved, the label\ngoes on the snapshot it matches.",
           "default": null
         },
         "force": {
@@ -6596,7 +6596,7 @@
         "drive": {
           "type": "string"
         },
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
@@ -6746,7 +6746,7 @@
     "HistoryRequest": {
       "type": "object",
       "properties": {
-        "library": {
+        "export": {
           "type": "string"
         },
         "limit": {
@@ -6760,7 +6760,7 @@
         }
       },
       "required": [
-        "library"
+        "export"
       ]
     },
     "GcRequest": {
@@ -6772,7 +6772,7 @@
           "default": false
         }
       },
-      "description": "`store.gc` with a request (rather than a `plan_id`)."
+      "description": "`vault.gc` with a request (rather than a `plan_id`)."
     },
     "PruneOptions": {
       "type": "object",
@@ -6784,7 +6784,7 @@
           ],
           "format": "uint",
           "minimum": 0,
-          "description": "Keep each library's newest N snapshots.",
+          "description": "Keep each export's newest N snapshots.",
           "default": null
         },
         "keep_daily": {
@@ -6807,12 +6807,12 @@
           "description": "Keep the newest snapshot of each of the last N weeks that have one.",
           "default": null
         },
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Only this library (name or id) [default: every library].",
+          "description": "Only this export (name or id) [default: every export].",
           "default": null
         },
         "dry_run": {
@@ -6822,7 +6822,7 @@
         }
       }
     },
-    "StoreCopyRequest": {
+    "VaultCopyRequest": {
       "type": "object",
       "properties": {
         "path": {
@@ -6831,7 +6831,7 @@
         },
         "mirror": {
           "type": "boolean",
-          "description": "Also remove from the copy what the store no longer has (pruned or collected snapshots,\nand files nothing in the store uses).",
+          "description": "Also remove from the copy what the vault no longer has (pruned or collected snapshots,\nand files nothing in the vault uses).",
           "default": false
         },
         "verify": {
@@ -6841,7 +6841,7 @@
         },
         "force": {
           "type": "boolean",
-          "description": "Copy over a copy that was written to since it was last copied to (with `--store`), or that\nhas snapshots the store doesn't.",
+          "description": "Copy over a copy that was written to since it was last copied to (with `--vault`), or that\nhas snapshots the vault doesn't.",
           "default": false
         },
         "dry_run": {
@@ -6878,7 +6878,7 @@
         "label"
       ]
     },
-    "SnapshotLibraryRequest": {
+    "SnapshotContentsRequest": {
       "type": "object",
       "properties": {
         "snapshot": {
@@ -6907,7 +6907,7 @@
       "required": [
         "snapshot"
       ],
-      "description": "`snapshot.library`, optionally paged as `drive.library` is."
+      "description": "`snapshot.contents`, optionally paged as `drive.contents` is."
     },
     "ServeOptions": {
       "type": "object",
@@ -6924,14 +6924,14 @@
       "properties": {
         "code": {
           "type": "string",
-          "description": "The share code the other computer's `store.serve` gave (its `ready` event)."
+          "description": "The share code the other computer's `vault.serve` gave (its `ready` event)."
         },
-        "libraries": {
+        "exports": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Libraries to fetch, by name or id on the other computer. Empty: all of them.",
+          "description": "Exports to fetch, by name or id on the other computer. Empty: all of them.",
           "default": []
         },
         "local_only": {
@@ -6948,21 +6948,21 @@
       "required": [
         "code"
       ],
-      "description": "`store.fetch`: the code to fetch with, and what to fetch."
+      "description": "`vault.fetch`: the code to fetch with, and what to fetch."
     },
-    "RenameLibrary": {
+    "RenameExport": {
       "type": "object",
       "properties": {
-        "library": {
+        "export": {
           "type": "string",
-          "description": "The library's name (any case) or id."
+          "description": "The export's name (any case) or id."
         },
         "name": {
           "type": "string"
         }
       },
       "required": [
-        "library",
+        "export",
         "name"
       ]
     },
@@ -7088,7 +7088,7 @@
             "op",
             "playlist"
           ],
-          "description": "Delete a playlist, or a folder with everything in it. Tracks stay in the library unless\n`with_tracks`: then tracks no playlist outside it (and no history list) uses go too, with\ntheir files, as when removing a guest's crate after a back-to-back set."
+          "description": "Delete a playlist, or a folder with everything in it. Tracks stay in the library unless\n`with_tracks`: then tracks no playlist outside it (and no history list) uses go too, with\ntheir files, as when removing a guest's playlist after a back-to-back set."
         },
         {
           "type": "object",
@@ -7392,7 +7392,7 @@
           "properties": {
             "op": {
               "type": "string",
-              "const": "delete_unbacked"
+              "const": "delete_without_undo_copy"
             },
             "tracks": {
               "$ref": "#/$defs/TrackSelector"
@@ -7402,7 +7402,7 @@
             "op",
             "tracks"
           ],
-          "description": "Delete tracks as `delete_tracks` does, leaving their files out of the backup: for tracks\nrekordbox's next export puts back, whose copies would only fill the drive. Undoing brings\nthe tracks back without their files, until that export. Only a plugin with the\n`library:delete-without-undo-copy` capability can ask for it: `edit.plan` refuses it."
+          "description": "Delete tracks as `delete_tracks` does, leaving their files out of the undo copy: for tracks\nrekordbox's next export puts back, whose copies would only fill the drive. Undoing brings\nthe tracks back without their files, until that export. Only a plugin with the\n`library:delete-without-undo-copy` capability can ask for it: `edit.plan` refuses it."
         },
         {
           "type": "object",
@@ -7616,7 +7616,7 @@
           "description": "Write a beat grid, phrases or a waveform into the analysis files of the track of this\naudio file (a device path, see [`crate::analysis_edit`]). Planned, a grid brings the\ntrack's BPM with it (an `edit_tracks`); the journal records a waveform as staged on the\ndrive."
         }
       ],
-      "description": "One change to a drive's library. Playlists are given as paths (`Folder/Name`) or unique\nnames; positions in a playlist count from 1."
+      "description": "One change to a drive's export. Playlists are given as paths (`Folder/Name`) or unique\nnames; positions in a playlist count from 1."
     },
     "TrackSelector": {
       "type": "object",
@@ -8589,7 +8589,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Only for these libraries, or the libraries of these drives (names, ids or mount paths);\nevery drive when empty.",
+          "description": "Only for these exports, or the exports of these drives (names, ids or mount paths);\nevery drive when empty.",
           "default": []
         }
       },
@@ -8669,7 +8669,7 @@
         },
         "remove_old": {
           "type": "boolean",
-          "description": "Delete the lossy files the tracks used (they're backed up first).",
+          "description": "Delete the lossy files the tracks used (they're kept in an undo copy first).",
           "default": false
         },
         "players": {
@@ -8677,7 +8677,7 @@
           "items": {
             "type": "string"
           },
-          "description": "The players the drive is for: a lossless file one of them can't play isn't used. None: the\nones remembered for the drive's library (none remembered: not checked).",
+          "description": "The players the drive is for: a lossless file one of them can't play isn't used. None: the\nones remembered for the drive's export (none remembered: not checked).",
           "default": []
         }
       },
@@ -8702,7 +8702,7 @@
         },
         "force": {
           "type": "boolean",
-          "description": "Delete lists the store hasn't kept (`locallibrary pull` keeps them).",
+          "description": "Delete lists the vault hasn't kept (`locallibrary pull` keeps them).",
           "default": false
         }
       },
@@ -8767,7 +8767,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Player models (see `players models`); none: the ones remembered for the source's library.",
+          "description": "Player models (see `players models`); none: the ones remembered for the source's export.",
           "default": []
         },
         "container": {
@@ -9070,7 +9070,7 @@
               "type": "null"
             }
           ],
-          "description": "Edit rekordbox's collection on this computer instead of a drive (`{}` for rekordbox's own\n`master.db`). It's written only while rekordbox and its agent are closed, over a fresh\nbackup in the store; an edit made while either runs waits in the store until both have quit."
+          "description": "Edit rekordbox's collection on this computer instead of a drive (`{}` for rekordbox's own\n`master.db`). It's written only while rekordbox and its agent are closed, over a fresh\nbackup in the vault; an edit made while either runs waits in the vault until both have quit."
         },
         "ids": {
           "type": "array",
@@ -9238,14 +9238,14 @@
         },
         "playlist": {
           "type": "string",
-          "description": "The playlist or folder: its path (`Folder/Name`), or its name when that's unique, as the\nsnapshot or backup has it."
+          "description": "The playlist or folder: its path (`Folder/Name`), or its name when that's unique, as the\nsnapshot or undo copy has it."
         },
         "from": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Where to take it from: a change's id (as [`super::undo_list`] gives it: the drive as it was\nbefore that change), or a snapshot's id prefix or label [default: the newest snapshot of the\ndrive's library that has it].",
+          "description": "Where to take it from: a change's id (as [`super::undo_list`] gives it: the drive as it was\nbefore that change), or a snapshot's id prefix or label [default: the newest snapshot of the\ndrive's export that has it].",
           "default": null
         }
       },
@@ -9306,7 +9306,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Drives, or libraries: each of a library's mounted clones (settings are each drive's own) but\narchive and retired ones [default: every mounted rekordbox drive but archive and retired\nones].",
+          "description": "Drives, or exports: each of an export's mounted clones (settings are each drive's own) but\narchive and retired ones [default: every mounted rekordbox drive but archive and retired\nones].",
           "default": []
         },
         "create_missing": {
@@ -9506,7 +9506,7 @@
     "UnembedRequest": {
       "type": "object",
       "properties": {
-        "backup": {
+        "undo_copy": {
           "type": [
             "string",
             "null"
@@ -9540,7 +9540,7 @@
         },
         "archived": {
           "type": "boolean",
-          "description": "Also look for `history` among the lists archived in the store.",
+          "description": "Also look for `history` among the lists archived in the vault.",
           "default": false
         },
         "format": {
@@ -9612,7 +9612,7 @@
       "properties": {
         "left": {
           "type": "string",
-          "description": "A library (its newest drive plugged in, else its latest snapshot), a drive, or\n`snapshot:<id prefix>`."
+          "description": "An export (its newest drive plugged in, else its latest snapshot), a drive, or\n`snapshot:<id prefix>`."
         },
         "right": {
           "type": "string"
@@ -9644,7 +9644,7 @@
         },
         "by_sound": {
           "type": "boolean",
-          "description": "Also find the same recording in other files and encodings (a FLAC and an MP3 of it) by its\nsound: every track is fingerprinted (once: the store keeps the prints) and tracks of about\nthe same length are compared. Decoding a library's audio the first time takes a while.",
+          "description": "Also find the same recording in other files and encodings (a FLAC and an MP3 of it) by its\nsound: every track is fingerprinted (once: the vault keeps the prints) and tracks of about\nthe same length are compared. Decoding a library's audio the first time takes a while.",
           "default": false
         },
         "only": {
@@ -9714,14 +9714,14 @@
           "items": {
             "type": "string"
           },
-          "description": "The drives going to the set (a library's name: its mounted clones, but archive and retired\nones); the first is the reference the others must match."
+          "description": "The drives going to the set (an export's name: its mounted clones, but archive and retired\nones); the first is the reference the others must match."
         },
         "players": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Player models to check the drives against (`CDJ-2000NXS2`, `CDJ-3000X`...). Without any,\neach drive is checked against the models remembered for its library, if any.",
+          "description": "Player models to check the drives against (`CDJ-2000NXS2`, `CDJ-3000X`...). Without any,\neach drive is checked against the models remembered for its export, if any.",
           "default": []
         },
         "audio": {
@@ -9774,12 +9774,12 @@
     "HistoryArchiveRequest": {
       "type": "object",
       "properties": {
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Only this library (name or id).",
+          "description": "Only this export (name or id).",
           "default": null
         },
         "drive": {
@@ -9787,7 +9787,7 @@
             "string",
             "null"
           ],
-          "description": "Only the library this drive is linked to (every library when it isn't linked).",
+          "description": "Only the export this drive is linked to (every export when it isn't linked).",
           "default": null
         }
       }
@@ -9797,14 +9797,14 @@
       "properties": {
         "source": {
           "type": "string",
-          "description": "A library (its newest drive plugged in, else its latest snapshot), a drive, or\n`snapshot:<id prefix>`."
+          "description": "An export (its newest drive plugged in, else its latest snapshot), a drive, or\n`snapshot:<id prefix>`."
         },
         "since": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Also report what was played since this snapshot (a label, `snapshot:<id prefix>` or an id\nprefix), or since this date (`2026`, `2026-09` or `2026-09-30`: since the newest snapshot\nof the source's library from before it).",
+          "description": "Also report what was played since this snapshot (a label, `snapshot:<id prefix>` or an id\nprefix), or since this date (`2026`, `2026-09` or `2026-09-30`: since the newest snapshot\nof the source's export from before it).",
           "default": null
         },
         "limit": {
@@ -9832,12 +9832,12 @@
           },
           "description": "Model names (`CDJ-3000X`, `cdj-2000nxs2`...); stored as the table spells them."
         },
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
           ],
-          "description": "The library (name or id) they're for; without one, every library without models of its own.",
+          "description": "The export (name or id) they're for; without one, every export without models of its own.",
           "default": null
         }
       },
@@ -9848,12 +9848,12 @@
     "ClearPlayers": {
       "type": "object",
       "properties": {
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
           ],
-          "description": "The library (name or id) whose models to forget; without one, the default.",
+          "description": "The export (name or id) whose models to forget; without one, the default.",
           "default": null
         }
       }
@@ -10281,20 +10281,20 @@
           "items": {
             "type": "string"
           },
-          "description": "Drives to read. Default: the mounted rekordbox drives in the store's registry, so a drive\nsomeone else plugged in doesn't count as the DJ's; every mounted rekordbox drive when the\nregistry is empty.",
+          "description": "Drives to read. Default: the mounted rekordbox drives in the vault's registry, so a drive\nsomeone else plugged in doesn't count as the DJ's; every mounted rekordbox drive when the\nregistry is empty.",
           "default": []
         },
-        "no_store": {
+        "no_vault": {
           "type": "boolean",
-          "description": "Leave the store out (its sets, archived history lists and libraries).",
+          "description": "Leave the vault out (its sets, archived history lists and exports).",
           "default": false
         },
-        "libraries": {
+        "exports": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Only these store libraries (names or ids). Default: the libraries the named drives are\nlinked to, or every library.",
+          "description": "Only these vault exports (names or ids). Default: the exports the named drives are\nlinked to, or every export.",
           "default": []
         },
         "since": {
@@ -10340,7 +10340,7 @@
         },
         "no_collection": {
           "type": "boolean",
-          "description": "Leave out rekordbox's collection on this computer (`master.db`). It's read only when no\ndrive or library is named: then it's the collection the profile describes, as rekordbox\nshows it now, rather than the copies on drives and in the store.",
+          "description": "Leave out rekordbox's collection on this computer (`master.db`). It's read only when no\ndrive or export is named: then it's the collection the profile describes, as rekordbox\nshows it now, rather than the copies on drives and in the vault.",
           "default": false
         }
       }
@@ -10770,7 +10770,7 @@
             "string",
             "null"
           ],
-          "description": "A recording of the set: identified against `drive`'s library, its report kept in the\nstore. Its tracklist beats the sessions'.",
+          "description": "A recording of the set: identified against `drive`'s library, its report kept in the\nvault. Its tracklist beats the sessions'.",
           "default": null
         },
         "report": {
@@ -10778,7 +10778,7 @@
             "string",
             "null"
           ],
-          "description": "Or a report kept in the store already (`mix.reports.list`).",
+          "description": "Or a report kept in the vault already (`mix.reports.list`).",
           "default": null
         },
         "drive": {
@@ -10786,7 +10786,7 @@
             "string",
             "null"
           ],
-          "description": "The drive whose library a recording is matched against (default: the only mounted\nrekordbox drive, or the newest drive of the one library plugged in).",
+          "description": "The drive whose library a recording is matched against (default: the only mounted\nrekordbox drive, or the newest drive of the one export plugged in).",
           "default": null
         }
       },
@@ -10932,7 +10932,7 @@
             "string",
             "null"
           ],
-          "description": "The drive inserted tracks are looked up on and a recording is matched against (default:\nthe only mounted rekordbox drive, or the newest drive of the one library plugged in).",
+          "description": "The drive inserted tracks are looked up on and a recording is matched against (default:\nthe only mounted rekordbox drive, or the newest drive of the one export plugged in).",
           "default": null
         },
         "unnamed": {
@@ -11012,7 +11012,7 @@
             "string",
             "null"
           ],
-          "description": "For `m3u8`: the drive the tracks are on (default: the only mounted rekordbox drive, or the\nnewest drive of the one library plugged in).",
+          "description": "For `m3u8`: the drive the tracks are on (default: the only mounted rekordbox drive, or the\nnewest drive of the one export plugged in).",
           "default": null
         },
         "output": {
@@ -11122,7 +11122,7 @@
             "string",
             "null"
           ],
-          "description": "Only this drive's sessions and those of its library in the store. Default: every mounted\nrekordbox drive's and the whole store's.",
+          "description": "Only this drive's sessions and those of its export in the vault. Default: every mounted\nrekordbox drive's and the whole vault's.",
           "default": null
         }
       }
@@ -11135,7 +11135,7 @@
             "string",
             "null"
           ],
-          "description": "Only this drive's sessions and those of its library in the store. Default: every mounted\nrekordbox drive's and the whole store's.",
+          "description": "Only this drive's sessions and those of its export in the vault. Default: every mounted\nrekordbox drive's and the whole vault's.",
           "default": null
         },
         "unassigned": {
@@ -11177,7 +11177,7 @@
             "string",
             "null"
           ],
-          "description": "The drive whose library the log's tracks are looked up in. Default: the only mounted\nrekordbox drive, or the newest drive of the one library plugged in (with none, the log is\nkept as it is).",
+          "description": "The drive whose library the log's tracks are looked up in. Default: the only mounted\nrekordbox drive, or the newest drive of the one export plugged in (with none, the log is\nkept as it is).",
           "default": null
         },
         "name": {
@@ -11201,7 +11201,7 @@
             "string",
             "null"
           ],
-          "description": "Default: the only mounted rekordbox drive, or the newest drive of the one library plugged in.",
+          "description": "Default: the only mounted rekordbox drive, or the newest drive of the one export plugged in.",
           "default": null
         }
       }
@@ -11244,7 +11244,7 @@
         },
         "save": {
           "type": "boolean",
-          "description": "Keep the report in the store's reports folder (`saved` is its id; see\n[`mix_reports_list`]).",
+          "description": "Keep the report in the vault's reports folder (`saved` is its id; see\n[`mix_reports_list`]).",
           "default": false
         }
       },
@@ -11452,7 +11452,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Drives, or a library's name for its mounted clones (but archive and retired ones)."
+          "description": "Drives, or an export's name for its mounted clones (but archive and retired ones)."
         }
       },
       "required": [
@@ -11629,7 +11629,7 @@
         {
           "type": "string",
           "const": "private",
-          "description": "`PIONEER/extracted/**`: per-drive data rekordbox writes when it first sets a drive up\n(`gcred.dat`, which looks like an account credential). Never copied between drives or into\nthe store, never deleted."
+          "description": "`PIONEER/extracted/**`: per-drive data rekordbox writes when it first sets a drive up\n(`gcred.dat`, which looks like an account credential). Never copied between drives or into\nthe vault, never deleted."
         },
         {
           "type": "string",
@@ -11649,7 +11649,7 @@
         {
           "type": "string",
           "const": "snapshot",
-          "description": "A snapshot of exactly this library state."
+          "description": "A snapshot of exactly this export state."
         },
         {
           "type": "string",
@@ -11671,7 +11671,7 @@
           "properties": {
             "from": {
               "type": "string",
-              "const": "store"
+              "const": "vault"
             }
           },
           "required": [
@@ -11717,7 +11717,7 @@
             "plugin",
             "destination"
           ],
-          "description": "The copy of the store at a plugin's destination, from which it's fetched into the store."
+          "description": "The copy of the vault at a plugin's destination, from which it's fetched into the vault."
         }
       ],
       "description": "Where a damaged or missing file can be rewritten from."
@@ -11899,15 +11899,15 @@
             "string",
             "null"
           ],
-          "description": "A drive to copy the library from [default: push the library's latest snapshot].",
+          "description": "A drive to copy the export from [default: push the export's latest snapshot].",
           "default": null
         },
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
           ],
-          "description": "The library to push (without `like`) [default: the one library plugged in, else the only one\nin the store].",
+          "description": "The export to push (without `like`) [default: the one export plugged in, else the only one\nin the vault].",
           "default": null
         },
         "name": {
@@ -12012,15 +12012,15 @@
             "string",
             "null"
           ],
-          "description": "A drive to copy the library from [default: push the library's latest snapshot].",
+          "description": "A drive to copy the export from [default: push the export's latest snapshot].",
           "default": null
         },
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
           ],
-          "description": "The library to push (without `like`) [default: the one library plugged in, else the only one\nin the store].",
+          "description": "The export to push (without `like`) [default: the one export plugged in, else the only one\nin the vault].",
           "default": null
         },
         "name": {
@@ -12143,7 +12143,7 @@
         },
         "sync": {
           "type": "boolean",
-          "description": "Then copy the drive onto the other mounted drives of its library, when it's the newest.",
+          "description": "Then copy the drive onto the other mounted drives of its export, when it's the newest.",
           "default": false
         },
         "operations": {
@@ -12191,12 +12191,12 @@
         {
           "type": "string",
           "const": "pull",
-          "description": "Save drives in the store (`pull`)."
+          "description": "Save drives in the vault (`pull`)."
         },
         {
           "type": "string",
           "const": "sync",
-          "description": "Copy the newest library onto the other drives (`sync`)."
+          "description": "Copy the newest export onto the other drives (`sync`)."
         },
         {
           "type": "string",
@@ -12236,15 +12236,15 @@
           "items": {
             "type": "string"
           },
-          "description": "The drives you're taking, or a library's name for its mounted clones [default: the mounted\ndrives of one library, see [`drive_group`]].",
+          "description": "The drives you're taking, or an export's name for its mounted clones [default: the mounted\ndrives of one export, see [`drive_group`]].",
           "default": []
         },
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
           ],
-          "description": "The library whose mounted drives to take, when `drives` is empty.",
+          "description": "The export whose mounted drives to take, when `drives` is empty.",
           "default": null
         },
         "players": {
@@ -12419,7 +12419,7 @@
             "string",
             "null"
           ],
-          "description": "An account the store keeps, or one signed out that plugins had access to, by subject, to\nsign in to again (asking for more scopes, say).",
+          "description": "An account the vault keeps, or one signed out that plugins had access to, by subject, to\nsign in to again (asking for more scopes, say).",
           "default": null
         },
         "scopes": {
@@ -12555,7 +12555,7 @@
         "plugin",
         "subject"
       ],
-      "description": "An account kept in a store: the account plugin that signed it in, and its subject there."
+      "description": "An account kept in a vault: the account plugin that signed it in, and its subject there."
     },
     "ListAccesses": {
       "type": "object",
@@ -12727,7 +12727,7 @@
         },
         "drive": {
           "type": "string",
-          "description": "The library or drive whose tracks to write to."
+          "description": "The export or drive whose tracks to write to."
         },
         "parts": {
           "type": "array",
@@ -12811,7 +12811,7 @@
             "string",
             "null"
           ],
-          "description": "A library's name, or a drive's mount path, name or id prefix. An operation needs one.",
+          "description": "An export's name, or a drive's mount path, name or id prefix. An operation needs one.",
           "default": null
         },
         "playlist": {
@@ -12848,11 +12848,11 @@
       "properties": {
         "destination": {
           "type": "string",
-          "description": "`<plugin>:<destination>`: one of a plugin's store destinations."
+          "description": "`<plugin>:<destination>`: one of a plugin's vault destinations."
         },
         "force": {
           "type": "boolean",
-          "description": "Copy over a copy that has snapshots the store doesn't, or that's another store's.",
+          "description": "Copy over a copy that has snapshots the vault doesn't, or that's another vault's.",
           "default": false
         },
         "dry_run": {
@@ -12871,12 +12871,12 @@
         "destination": {
           "type": "string"
         },
-        "libraries": {
+        "exports": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Libraries to bring back, by name or id. Empty: all of them.",
+          "description": "Exports to bring back, by name or id. Empty: all of them.",
           "default": []
         },
         "dry_run": {
@@ -12894,7 +12894,7 @@
       "properties": {
         "destination": {
           "type": "string",
-          "description": "Whose good copies the files the store and the drives lack are offered from."
+          "description": "Whose good copies the files the vault and the drives lack are offered from."
         },
         "drive": {
           "type": "string"
@@ -12926,7 +12926,7 @@
       "properties": {
         "destination": {
           "type": "string",
-          "description": "Whose good copies are fetched into the store first."
+          "description": "Whose good copies are fetched into the vault first."
         },
         "drive": {
           "type": "string"
@@ -13014,7 +13014,7 @@
         },
         "drive": {
           "type": "string",
-          "description": "A library's name, or a drive's mount path, name or id prefix."
+          "description": "An export's name, or a drive's mount path, name or id prefix."
         },
         "track": {
           "type": "integer",
@@ -13042,7 +13042,7 @@
         },
         "drive": {
           "type": "string",
-          "description": "The library or drive to export, or (for a set's or a mix's exporter) whose tracks to give\nit.",
+          "description": "The export or drive to export, or (for a set's or a mix's exporter) whose tracks to give\nit.",
           "default": ""
         },
         "playlists": {
@@ -13074,12 +13074,12 @@
             "string",
             "null"
           ],
-          "description": "A mix's exporter's mix: the id of its report in the store (`mix.reports.list`).",
+          "description": "A mix's exporter's mix: the id of its report in the vault (`mix.reports.list`).",
           "default": null
         },
         "output": {
           "type": "string",
-          "description": "The file, or folder, to write (absolute), on this computer: never on a drive or in the\nstore."
+          "description": "The file, or folder, to write (absolute), on this computer: never on a drive or in the\nvault."
         },
         "options": {
           "description": "As the exporter's `options` schema says (`plugins.describe`).",
@@ -13108,7 +13108,7 @@
         },
         "drive": {
           "type": "string",
-          "description": "The library or drive whose tracks it's about."
+          "description": "The export or drive whose tracks it's about."
         },
         "options": {
           "description": "As the importer's `options` schema says (`plugins.describe`).",
@@ -13133,7 +13133,7 @@
         },
         "drive": {
           "type": "string",
-          "description": "The library or drive whose tracks to analyse."
+          "description": "The export or drive whose tracks to analyse."
         },
         "tracks": {
           "type": [
@@ -13166,7 +13166,7 @@
         },
         "drive": {
           "type": "string",
-          "description": "The library or drive whose tracks to write to."
+          "description": "The export or drive whose tracks to write to."
         },
         "fields": {
           "type": "array",
@@ -13341,7 +13341,7 @@
         },
         "drive": {
           "type": "string",
-          "description": "The library or drive whose tracks to find it for."
+          "description": "The export or drive whose tracks to find it for."
         },
         "tracks": {
           "$ref": "#/$defs/TrackSelector",
@@ -13391,7 +13391,7 @@
         },
         "drive": {
           "type": "string",
-          "description": "The library or drive whose tracks they're for."
+          "description": "The export or drive whose tracks they're for."
         },
         "picks": {
           "type": "array",
@@ -13858,7 +13858,7 @@
         "drive": {
           "$ref": "#/$defs/DeviceInfo"
         },
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
@@ -13873,7 +13873,7 @@
               "type": "null"
             }
           ],
-          "description": "The library head (left) vs. the drive (right): `identical`, `left_newer` (the drive is\nbehind: push), `right_newer` (the drive has newer changes: pull them), `diverged`... `None`\nif not linked to a library."
+          "description": "The export head (left) vs. the drive (right): `identical`, `left_newer` (the drive is\nbehind: push), `right_newer` (the drive has newer changes: pull them), `diverged`... `None`\nif not linked to an export."
         },
         "head": {
           "anyOf": [
@@ -13909,14 +13909,14 @@
       },
       "required": [
         "drive",
-        "library",
+        "export",
         "relation",
         "head",
         "back_from_set",
         "settings_drift",
         "error"
       ],
-      "description": "One drive's standing relative to its library's latest snapshot."
+      "description": "One drive's standing relative to its export's latest snapshot."
     },
     "DeviceInfo": {
       "type": "object",
@@ -13940,7 +13940,7 @@
             "null"
           ]
         },
-        "library_id": {
+        "export_id": {
           "type": [
             "string",
             "null"
@@ -14057,7 +14057,7 @@
         "volume_name",
         "id",
         "name",
-        "library_id",
+        "export_id",
         "has_export",
         "has_device_library",
         "has_library_plus",
@@ -14172,12 +14172,12 @@
         "description": {
           "type": "string"
         },
-        "backup": {
+        "undo_copy": {
           "type": [
             "string",
             "null"
           ],
-          "description": "The backup it made before changing anything: putting it back takes it back."
+          "description": "The undo copy it made before changing anything: putting it back takes it back."
         },
         "player": {
           "anyOf": [
@@ -14229,7 +14229,7 @@
         {
           "type": "string",
           "const": "pack",
-          "description": "A subset of another drive's library written to this one (see [`crate::pack`])."
+          "description": "A subset of another drive's export written to this one (see [`crate::pack`])."
         },
         {
           "type": "string",
@@ -14368,7 +14368,7 @@
         "playlists",
         "error"
       ],
-      "description": "Differences between a drive's two databases. rekordbox exports the same collection to both,\nbut they can drift apart (rekordbox applies some edits to only one of them), and then players\nthat read OneLibrary (CDJ-3000X, OPUS-QUAD...) show a different library from the others."
+      "description": "Differences between a drive's two databases. rekordbox exports the same collection to both,\nbut they can drift apart (rekordbox applies some edits to only one of them), and then players\nthat read OneLibrary (CDJ-3000X, OPUS-QUAD...) show a different export from the others."
     },
     "TrackRef": {
       "type": "object",
@@ -14495,7 +14495,7 @@
         {
           "type": "string",
           "const": "unrelated",
-          "description": "Different libraries (little overlap): merge rather than sync."
+          "description": "Different exports (little overlap): merge rather than sync."
         },
         {
           "type": "string",
@@ -14513,7 +14513,7 @@
         "short_id": {
           "type": "string"
         },
-        "library_id": {
+        "export_id": {
           "type": "string",
           "format": "uuid"
         },
@@ -14564,17 +14564,17 @@
           "items": {
             "type": "string"
           },
-          "description": "Its labels (see [`Store::add_label`]). Empty from [`Snapshot::info`]; the store's\nlistings fill them in."
+          "description": "Its labels (see [`Vault::add_label`]). Empty from [`Snapshot::info`]; the vault's\nlistings fill them in."
         },
         "beside": {
           "type": "boolean",
-          "description": "Off the line back from the library's latest: saved beside it (a drive back from a set, see\n[`crate::sync::pull_beside`]). False from [`Snapshot::info`]; [`crate::api::history`]\nfills it in."
+          "description": "Off the line back from the export's latest: saved beside it (a drive back from a set, see\n[`crate::sync::pull_beside`]). False from [`Snapshot::info`]; [`crate::api::history`]\nfills it in."
         }
       },
       "required": [
         "id",
         "short_id",
-        "library_id",
+        "export_id",
         "parents",
         "created",
         "message",
@@ -14627,7 +14627,7 @@
             "null"
           ]
         },
-        "library_id": {
+        "export_id": {
           "type": [
             "string",
             "null"
@@ -14738,12 +14738,12 @@
           },
           "description": "rekordbox's automatic playlist sync to this drive, per database."
         },
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
           ],
-          "description": "The store's name for the library `library_id` is, when the store has it."
+          "description": "The vault's name for the export `export_id` is, when the vault has it."
         }
       },
       "required": [
@@ -14751,7 +14751,7 @@
         "volume_name",
         "id",
         "name",
-        "library_id",
+        "export_id",
         "has_export",
         "has_device_library",
         "has_library_plus",
@@ -14766,9 +14766,9 @@
         "last_known",
         "drift",
         "rekordbox_sync",
-        "library"
+        "export"
       ],
-      "description": "A drive [`list_drives`] lists, with the name of the library it's a clone of."
+      "description": "A drive [`list_drives`] lists, with the name of the export it's a clone of."
     },
     "AdoptPlan": {
       "type": "object",
@@ -14852,7 +14852,7 @@
           "items": {
             "$ref": "#/$defs/CloneTarget"
           },
-          "description": "The library's other mounted clones, which applying copies the drive it writes onto, but\nthose `left_alone`."
+          "description": "The export's other mounted clones, which applying copies the drive it writes onto, but\nthose `left_alone`."
         },
         "estimate": {
           "anyOf": [
@@ -14930,7 +14930,7 @@
         "name",
         "root"
       ],
-      "description": "A mounted clone of the library a plan writes, which applying the plan copies the drive it wrote\nonto unless it's left alone (see `Planned::reaching_clones`)."
+      "description": "A mounted clone of the export a plan writes, which applying the plan copies the drive it wrote\nonto unless it's left alone (see `Planned::reaching_clones`)."
     },
     "WriteEstimate": {
       "type": "object",
@@ -16442,7 +16442,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Embeds left out, as they (or the store) can't be read."
+          "description": "Embeds left out, as they (or the vault) can't be read."
         }
       },
       "required": [
@@ -16485,7 +16485,7 @@
               "type": "integer",
               "format": "uint64",
               "minimum": 0,
-              "description": "Its place among the drive's backups, counting up (0: made by a version that didn't number\nthem).",
+              "description": "Its place among the drive's undo copies, counting up (0: made by a version that didn't number\nthem).",
               "default": 0
             },
             "audio": {
@@ -16500,14 +16500,14 @@
                 "string",
                 "null"
               ],
-              "description": "When an undo took it: the backup that undo put back. Putting this one back redoes what the\nundo took back; `undo` passes it by."
+              "description": "When an undo took it: the undo copy that undo put back. Putting this one back redoes what the\nundo took back; `undo` passes it by."
             },
             "hashes": {
               "type": "object",
               "additionalProperties": {
                 "$ref": "#/$defs/Hash"
               },
-              "description": "Each of `files` as it was backed up, by content."
+              "description": "Each of `files` as the undo copy holds it, by content."
             },
             "after": {
               "type": [
@@ -16524,7 +16524,7 @@
                   }
                 ]
               },
-              "description": "What its change left in each file putting it back replaces or removes, by content (`null`:\nabsent). Missing when the change didn't finish, or an earlier version made the backup."
+              "description": "What its change left in each file putting it back replaces or removes, by content (`null`:\nabsent). Missing when the change didn't finish, or an earlier version made the undo copy."
             },
             "added": {
               "type": "array",
@@ -16538,14 +16538,14 @@
               "additionalProperties": {
                 "$ref": "#/$defs/Hash"
               },
-              "description": "Other files its change wrote that weren't there, under names older backups hold (an image\nwhere a removed track's was), by content. Putting it back leaves them; they say that what's\nthere is locallibrary's own."
+              "description": "Other files its change wrote that weren't there, under names older undo copies hold (an image\nwhere a removed track's was), by content. Putting it back leaves them; they say that what's\nthere is locallibrary's own."
             },
-            "unbacked": {
+            "without_undo_copy": {
               "type": "array",
               "items": {
                 "type": "string"
               },
-              "description": "Files its change deleted that it doesn't hold, as rekordbox's next export puts them back\n(see [`crate::edit::Edit::DeleteUnbacked`]): putting it back leaves their tracks without\nthem until then."
+              "description": "Files its change deleted that it doesn't hold, as rekordbox's next export puts them back\n(see [`crate::edit::Edit::DeleteWithoutUndoCopy`]): putting it back leaves their tracks without\nthem until then."
             },
             "journal": {
               "type": "integer",
@@ -16571,10 +16571,10 @@
             "journal",
             "next"
           ],
-          "description": "A change to a drive, with its backup kept on the drive."
+          "description": "A change to a drive, with its undo copy kept on the drive."
         },
         {
-          "$ref": "#/$defs/EmbedBackup",
+          "$ref": "#/$defs/EmbedUndoCopy",
           "type": "object",
           "properties": {
             "kind": {
@@ -16585,7 +16585,7 @@
           "required": [
             "kind"
           ],
-          "description": "Art embedded in audio files on this computer, with the files as they were kept in the\nstore."
+          "description": "Art embedded in audio files on this computer, with the files as they were kept in the\nvault."
         }
       ],
       "description": "A change kept so `undo` can take it back."
@@ -16599,7 +16599,7 @@
         },
         "saved": {
           "type": "string",
-          "description": "Its copy as it was, in the backup's folder."
+          "description": "Its copy as it was, in the undo copy's folder."
         },
         "mtime_before": {
           "type": "integer",
@@ -16636,7 +16636,7 @@
         "mtime"
       ]
     },
-    "EmbedBackup": {
+    "EmbedUndoCopy": {
       "type": "object",
       "properties": {
         "id": {
@@ -16663,7 +16663,7 @@
         "image",
         "files"
       ],
-      "description": "Copies of the audio files one embed rewrote, as they were, kept in the store\n(`embed-backups/<id>/`) so [`restore_embedded`] can put them back."
+      "description": "Copies of the audio files one embed rewrote, as they were, kept in the vault\n(`embed-undo-copies/<id>/`) so [`restore_embedded`] can put them back."
     },
     "UndoPlan": {
       "type": "object",
@@ -16674,13 +16674,13 @@
         "root": {
           "type": "string"
         },
-        "backup": {
-          "$ref": "#/$defs/BackupInfo"
+        "undo_copy": {
+          "$ref": "#/$defs/UndoCopyInfo"
         },
         "later": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/BackupInfo"
+            "$ref": "#/$defs/UndoCopyInfo"
           },
           "description": "Going back to before a change: the drive's changes since it, newest first, taken back too."
         },
@@ -16700,7 +16700,7 @@
           "items": {
             "type": "string"
           },
-          "description": "History lists on the drive that the backup doesn't have: putting it back drops them."
+          "description": "History lists on the drive that the undo copy doesn't have: putting it back drops them."
         },
         "journal": {
           "type": "array",
@@ -16709,36 +16709,36 @@
           },
           "description": "Recorded edits taken off the journal: `edits replay` won't make them again."
         },
-        "unbacked_audio": {
+        "audio_without_undo_copy": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Tracks that come back without the audio their change left out of its backup, which\nrekordbox's next export puts back."
+          "description": "Tracks that come back without the audio their change left out of its undo copy, which\nrekordbox's next export puts back."
         },
         "missing_audio": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Tracks the backup lists whose audio is neither on the drive nor in the backup: putting it\nback is refused unless forced."
+          "description": "Tracks the undo copy lists whose audio is neither on the drive nor in the undo copy: putting it\nback is refused unless forced."
         }
       },
       "required": [
         "drive",
         "root",
-        "backup",
+        "undo_copy",
         "later",
         "files",
         "diff",
         "history_lists",
         "journal",
-        "unbacked_audio",
+        "audio_without_undo_copy",
         "missing_audio"
       ],
-      "description": "What putting a backup back would change."
+      "description": "What putting an undo copy back would change."
     },
-    "BackupInfo": {
+    "UndoCopyInfo": {
       "type": "object",
       "properties": {
         "id": {
@@ -16761,7 +16761,7 @@
           "type": "integer",
           "format": "uint64",
           "minimum": 0,
-          "description": "Its place among the drive's backups, counting up (0: made by a version that didn't number\nthem).",
+          "description": "Its place among the drive's undo copies, counting up (0: made by a version that didn't number\nthem).",
           "default": 0
         },
         "audio": {
@@ -16776,14 +16776,14 @@
             "string",
             "null"
           ],
-          "description": "When an undo took it: the backup that undo put back. Putting this one back redoes what the\nundo took back; `undo` passes it by."
+          "description": "When an undo took it: the undo copy that undo put back. Putting this one back redoes what the\nundo took back; `undo` passes it by."
         },
         "hashes": {
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/Hash"
           },
-          "description": "Each of `files` as it was backed up, by content."
+          "description": "Each of `files` as the undo copy holds it, by content."
         },
         "after": {
           "type": [
@@ -16800,7 +16800,7 @@
               }
             ]
           },
-          "description": "What its change left in each file putting it back replaces or removes, by content (`null`:\nabsent). Missing when the change didn't finish, or an earlier version made the backup."
+          "description": "What its change left in each file putting it back replaces or removes, by content (`null`:\nabsent). Missing when the change didn't finish, or an earlier version made the undo copy."
         },
         "added": {
           "type": "array",
@@ -16814,14 +16814,14 @@
           "additionalProperties": {
             "$ref": "#/$defs/Hash"
           },
-          "description": "Other files its change wrote that weren't there, under names older backups hold (an image\nwhere a removed track's was), by content. Putting it back leaves them; they say that what's\nthere is locallibrary's own."
+          "description": "Other files its change wrote that weren't there, under names older undo copies hold (an image\nwhere a removed track's was), by content. Putting it back leaves them; they say that what's\nthere is locallibrary's own."
         },
-        "unbacked": {
+        "without_undo_copy": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Files its change deleted that it doesn't hold, as rekordbox's next export puts them back\n(see [`crate::edit::Edit::DeleteUnbacked`]): putting it back leaves their tracks without\nthem until then."
+          "description": "Files its change deleted that it doesn't hold, as rekordbox's next export puts them back\n(see [`crate::edit::Edit::DeleteWithoutUndoCopy`]): putting it back leaves their tracks without\nthem until then."
         }
       },
       "required": [
@@ -17047,12 +17047,12 @@
           },
           "description": "What the edits did, as described when they were applied."
         },
-        "backup": {
+        "undo_copy": {
           "type": [
             "string",
             "null"
           ],
-          "description": "The backup made before them, which `restore` undoes them with."
+          "description": "The undo copy made before them, which `restore` undoes them with."
         }
       },
       "required": [
@@ -17173,7 +17173,7 @@
           ],
           "format": "uuid"
         },
-        "library_id": {
+        "export_id": {
           "type": [
             "string",
             "null"
@@ -17232,7 +17232,7 @@
       "required": [
         "label",
         "id",
-        "library_id",
+        "export_id",
         "fingerprint",
         "tracks",
         "playlists",
@@ -17364,7 +17364,7 @@
               "type": "null"
             }
           ],
-          "description": "The drives diverged, but the target's changes are all player-made (it came back from a\nset): it is saved in the store before being overwritten (see [`crate::after_set`])."
+          "description": "The drives diverged, but the target's changes are all player-made (it came back from a\nset): it is saved in the vault before being overwritten (see [`crate::after_set`])."
         }
       },
       "required": [
@@ -17820,13 +17820,13 @@
         "root": {
           "type": "string"
         },
-        "library": {
+        "export": {
           "type": "string",
-          "description": "The library it's saved into."
+          "description": "The export it's saved into."
         },
-        "new_library": {
+        "new_export": {
           "type": "boolean",
-          "description": "The store has no such library yet (or no store at all): pulling starts it."
+          "description": "The vault has no such export yet (or no vault at all): pulling starts it."
         },
         "relation": {
           "anyOf": [
@@ -17837,7 +17837,7 @@
               "type": "null"
             }
           ],
-          "description": "The library's latest snapshot (left) against the drive (right): `right_newer` means the\ndrive holds changes the store lacks, `identical` that it's saved already. `None` when the\nlibrary has no snapshot yet."
+          "description": "The export's latest snapshot (left) against the drive (right): `right_newer` means the\ndrive holds changes the vault lacks, `identical` that it's saved already. `None` when the\nexport has no snapshot yet."
         },
         "head": {
           "anyOf": [
@@ -17848,26 +17848,26 @@
               "type": "null"
             }
           ],
-          "description": "The library's latest snapshot."
+          "description": "The export's latest snapshot."
         }
       },
       "required": [
         "drive",
         "root",
-        "library",
-        "new_library",
+        "export",
+        "new_export",
         "relation",
         "head"
       ],
-      "description": "What saving a drive in the store (`pull`) would do."
+      "description": "What saving a drive in the vault (`pull`) would do."
     },
     "PullReport": {
       "type": "object",
       "properties": {
-        "library": {
+        "export": {
           "type": "string"
         },
-        "library_id": {
+        "export_id": {
           "type": "string",
           "format": "uuid"
         },
@@ -17898,7 +17898,7 @@
           "type": "integer",
           "format": "uint",
           "minimum": 0,
-          "description": "Of the new files, those made from rekordbox's collection's copy of the file, copy-on-write\nwhere the volume can (with [`crate::store::prefs::StorePrefs::copy_on_write`] on); the rest\nwere copied from the drive."
+          "description": "Of the new files, those made from rekordbox's collection's copy of the file, copy-on-write\nwhere the volume can (with [`crate::vault::prefs::VaultPrefs::copy_on_write`] on); the rest\nwere copied from the drive."
         },
         "reused_files": {
           "type": "integer",
@@ -17907,8 +17907,8 @@
         }
       },
       "required": [
-        "library",
-        "library_id",
+        "export",
+        "export_id",
         "snapshot",
         "up_to_date",
         "imported_files",
@@ -18186,7 +18186,7 @@
           "format": "uint64",
           "minimum": 0
         },
-        "backup": {
+        "undo_copy": {
           "type": [
             "string",
             "null"
@@ -18213,7 +18213,7 @@
         "hot_cue_bank_lists_added",
         "tagged_tracks",
         "copied_bytes",
-        "backup",
+        "undo_copy",
         "fingerprint"
       ]
     },
@@ -18273,7 +18273,7 @@
           "type": "integer",
           "format": "uint64",
           "minimum": 0,
-          "description": "Space needed: the new database, copied artwork, and the backup of the database files."
+          "description": "Space needed: the new database, copied artwork, and the undo copy of the database files."
         },
         "free_space": {
           "type": [
@@ -18346,7 +18346,7 @@
           "minimum": 0,
           "description": "OneLibrary cue rows made from analysis files."
         },
-        "backup": {
+        "undo_copy": {
           "type": [
             "string",
             "null"
@@ -18370,30 +18370,30 @@
         "artwork",
         "tagged_tracks",
         "cues",
-        "backup",
+        "undo_copy",
         "fingerprint"
       ],
       "description": "What a conversion made (added, when the drive had the database: see [`ConvertPlan::adds`])."
     },
-    "StoreInfo": {
+    "VaultInfo": {
       "type": "object",
       "properties": {
         "root": {
           "type": "string"
         },
         "stats": {
-          "$ref": "#/$defs/StoreStats"
+          "$ref": "#/$defs/VaultStats"
         },
-        "embed_backup_bytes": {
+        "embed_undo_copy_bytes": {
           "type": "integer",
           "format": "uint64",
           "minimum": 0,
           "description": "Size of the copies `art embed` keeps of the files it rewrote, for `art unembed`."
         },
-        "libraries": {
+        "exports": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/LibraryRecord"
+            "$ref": "#/$defs/ExportRecord"
           }
         },
         "copy_of": {
@@ -18405,20 +18405,20 @@
               "type": "null"
             }
           ],
-          "description": "When this store is a copy of another (`store copy`): when it was made."
+          "description": "When this vault is a copy of another (`vault copy`): when it was made."
         }
       },
       "required": [
         "root",
         "stats",
-        "embed_backup_bytes",
-        "libraries"
+        "embed_undo_copy_bytes",
+        "exports"
       ]
     },
-    "StoreStats": {
+    "VaultStats": {
       "type": "object",
       "properties": {
-        "libraries": {
+        "exports": {
           "type": "integer",
           "format": "uint",
           "minimum": 0
@@ -18445,14 +18445,14 @@
         }
       },
       "required": [
-        "libraries",
+        "exports",
         "snapshots",
         "objects",
         "object_bytes",
         "drives"
       ]
     },
-    "LibraryRecord": {
+    "ExportRecord": {
       "type": "object",
       "properties": {
         "id": {
@@ -18495,10 +18495,10 @@
         "path": {
           "type": "string"
         },
-        "store": {
+        "vault": {
           "type": "string",
           "format": "uuid",
-          "description": "The store copied: its id, and where it was."
+          "description": "The vault copied: its id, and where it was."
         },
         "from": {
           "type": "string"
@@ -18522,7 +18522,7 @@
             "null"
           ],
           "format": "date-time",
-          "description": "When a copy last finished with every snapshot: the copy holds the store as it was then."
+          "description": "When a copy last finished with every snapshot: the copy holds the vault as it was then."
         },
         "snapshots": {
           "type": "integer",
@@ -18554,12 +18554,12 @@
               "type": "null"
             }
           ],
-          "description": "A hash of what the copy held besides stored files (snapshots, libraries, labels, the\nstore's other records) when the latest copy finished: one that changed since was written\nto."
+          "description": "A hash of what the copy held besides stored files (snapshots, exports, labels, the\nvault's other records) when the latest copy finished: one that changed since was written\nto."
         }
       },
       "required": [
         "path",
-        "store",
+        "vault",
         "from",
         "started",
         "finished",
@@ -18568,7 +18568,7 @@
         "objects",
         "bytes"
       ],
-      "description": "A copy of a store: kept in the copy as `copy.json`, and in the store's `copies.json`."
+      "description": "A copy of a vault: kept in the copy as `copy.json`, and in the vault's `copies.json`."
     },
     "GcReport": {
       "type": "object",
@@ -18637,10 +18637,10 @@
     "PruneReport": {
       "type": "object",
       "properties": {
-        "libraries": {
+        "exports": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/LibraryPrune"
+            "$ref": "#/$defs/ExportPrune"
           }
         },
         "removed_snapshots": {
@@ -18670,7 +18670,7 @@
         }
       },
       "required": [
-        "libraries",
+        "exports",
         "removed_snapshots",
         "removed_objects",
         "freed_bytes",
@@ -18678,10 +18678,10 @@
         "warnings"
       ]
     },
-    "LibraryPrune": {
+    "ExportPrune": {
       "type": "object",
       "properties": {
-        "library": {
+        "export": {
           "type": "string"
         },
         "kept": {
@@ -18700,7 +18700,7 @@
         }
       },
       "required": [
-        "library",
+        "export",
         "kept",
         "removed"
       ]
@@ -18751,7 +18751,7 @@
         {
           "type": "string",
           "const": "latest",
-          "description": "The library's latest."
+          "description": "The export's latest."
         },
         {
           "type": "string",
@@ -18827,7 +18827,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Snapshots left out because their files are damaged or missing in the store."
+          "description": "Snapshots left out because their files are damaged or missing in the vault."
         },
         "complete": {
           "type": "boolean",
@@ -18858,10 +18858,10 @@
         "path": {
           "type": "string"
         },
-        "store": {
+        "vault": {
           "type": "string",
           "format": "uuid",
-          "description": "The store copied: its id, and where it was."
+          "description": "The vault copied: its id, and where it was."
         },
         "from": {
           "type": "string"
@@ -18885,7 +18885,7 @@
             "null"
           ],
           "format": "date-time",
-          "description": "When a copy last finished with every snapshot: the copy holds the store as it was then."
+          "description": "When a copy last finished with every snapshot: the copy holds the vault as it was then."
         },
         "snapshots": {
           "type": "integer",
@@ -18917,7 +18917,7 @@
               "type": "null"
             }
           ],
-          "description": "A hash of what the copy held besides stored files (snapshots, libraries, labels, the\nstore's other records) when the latest copy finished: one that changed since was written\nto."
+          "description": "A hash of what the copy held besides stored files (snapshots, exports, labels, the\nvault's other records) when the latest copy finished: one that changed since was written\nto."
         },
         "available": {
           "type": "boolean",
@@ -18928,12 +18928,12 @@
             "boolean",
             "null"
           ],
-          "description": "Whether it holds every library's latest snapshot, when available."
+          "description": "Whether it holds every export's latest snapshot, when available."
         }
       },
       "required": [
         "path",
-        "store",
+        "vault",
         "from",
         "started",
         "finished",
@@ -18944,7 +18944,7 @@
         "available",
         "up_to_date"
       ],
-      "description": "A copy the store made, and how it stands now."
+      "description": "A copy the vault made, and how it stands now."
     },
     "SnapshotLabel": {
       "type": "object",
@@ -18965,9 +18965,9 @@
         "snapshot",
         "created"
       ],
-      "description": "A name given to a snapshot (`pull --label \"before NYE\"`). Labels are unique in a store (any\ncase), stand in for the snapshot's id wherever one is asked for, and keep the snapshot from\nbeing pruned or collected."
+      "description": "A name given to a snapshot (`pull --label \"before NYE\"`). Labels are unique in a vault (any\ncase), stand in for the snapshot's id wherever one is asked for, and keep the snapshot from\nbeing pruned or collected."
     },
-    "LibraryListing": {
+    "ExportListing": {
       "type": "object",
       "properties": {
         "id": {
@@ -19019,7 +19019,7 @@
         "head",
         "drives"
       ],
-      "description": "A library in the store, for listings."
+      "description": "An export in the vault, for listings."
     },
     "ServeReport": {
       "type": "object",
@@ -19052,12 +19052,12 @@
       "properties": {
         "peer": {
           "type": "string",
-          "description": "Where it was fetched from: the other computer's key, shortened, or a plugin's store\ndestination (`<plugin>:<destination>`)."
+          "description": "Where it was fetched from: the other computer's key, shortened, or a plugin's vault\ndestination (`<plugin>:<destination>`)."
         },
-        "libraries": {
+        "exports": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/FetchedLibrary"
+            "$ref": "#/$defs/FetchedExport"
           }
         },
         "snapshots": {
@@ -19069,7 +19069,7 @@
           "type": "integer",
           "format": "uint",
           "minimum": 0,
-          "description": "Stored files copied, and the store had already."
+          "description": "Stored files copied, and the vault had already."
         },
         "bytes": {
           "type": "integer",
@@ -19087,7 +19087,7 @@
       },
       "required": [
         "peer",
-        "libraries",
+        "exports",
         "snapshots",
         "files",
         "bytes",
@@ -19095,12 +19095,12 @@
         "dry_run"
       ]
     },
-    "FetchedLibrary": {
+    "FetchedExport": {
       "type": "object",
       "properties": {
         "name": {
           "type": "string",
-          "description": "Its name in this store."
+          "description": "Its name in this vault."
         },
         "was": {
           "type": [
@@ -19125,7 +19125,7 @@
           "description": "The other computer's latest snapshot."
         },
         "outcome": {
-          "$ref": "#/$defs/LibraryOutcome"
+          "$ref": "#/$defs/ExportOutcome"
         }
       },
       "required": [
@@ -19135,12 +19135,12 @@
         "outcome"
       ]
     },
-    "LibraryOutcome": {
+    "ExportOutcome": {
       "oneOf": [
         {
           "type": "string",
           "const": "added",
-          "description": "This store didn't have it."
+          "description": "This vault didn't have it."
         },
         {
           "type": "string",
@@ -19150,17 +19150,17 @@
         {
           "type": "string",
           "const": "up_to_date",
-          "description": "This store was as new, or newer."
+          "description": "This vault was as new, or newer."
         },
         {
           "type": "string",
           "const": "diverged",
-          "description": "Both changed: this store keeps its latest, and has the other's beside it."
+          "description": "Both changed: this vault keeps its latest, and has the other's beside it."
         },
         {
           "type": "string",
           "const": "unavailable",
-          "description": "The other computer's latest snapshot couldn't be had (removed there during the fetch, or\nmissing from its store): the library is left as it was."
+          "description": "The other computer's latest snapshot couldn't be had (removed there during the fetch, or\nmissing from its vault): the export is left as it was."
         }
       ]
     },
@@ -19221,12 +19221,12 @@
           },
           "description": "Files to delete (removed tracks' audio, analysis and artwork), as drive keys."
         },
-        "unbacked": {
+        "without_undo_copy": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Those of `files` the backup leaves out (see [`Edit::DeleteUnbacked`])."
+          "description": "Those of `files` the undo copy leaves out (see [`Edit::DeleteWithoutUndoCopy`])."
         },
         "bytes": {
           "type": "integer",
@@ -19360,7 +19360,7 @@
           "format": "uint64",
           "minimum": 0
         },
-        "backup": {
+        "undo_copy": {
           "type": [
             "string",
             "null"
@@ -19388,7 +19388,7 @@
         "databases",
         "files_deleted",
         "freed_bytes",
-        "backup",
+        "undo_copy",
         "fingerprint",
         "warnings"
       ]
@@ -19475,7 +19475,7 @@
             "type": "string",
             "format": "uuid"
           },
-          "description": "The libraries it's limited to, by a library's id or one of its drives' (any clone of that\ndrive's library takes it, as clones are kept identical); every drive when empty."
+          "description": "The exports it's limited to, by an export's id or one of its drives' (any clone of that\ndrive's export takes it, as clones are kept identical); every drive when empty."
         }
       },
       "required": [
@@ -19536,7 +19536,7 @@
           "type": "integer",
           "format": "uint64",
           "minimum": 0,
-          "description": "Space needed for that, the backup and the new databases."
+          "description": "Space needed for that, the undo copy and the new databases."
         },
         "free_space": {
           "type": [
@@ -19680,7 +19680,7 @@
           "type": "integer",
           "format": "uint64",
           "minimum": 0,
-          "description": "Space for the copies, the backup and the new databases."
+          "description": "Space for the copies, the undo copy and the new databases."
         },
         "free_space": {
           "type": [
@@ -19830,7 +19830,7 @@
           "format": "uint",
           "minimum": 0
         },
-        "replaces_library": {
+        "replaces_export": {
           "type": "boolean",
           "description": "The target holds a library that isn't an earlier pack of this source."
         },
@@ -19843,7 +19843,7 @@
               "type": "null"
             }
           ],
-          "description": "What the target holds that only it has: saved in the store before packing."
+          "description": "What the target holds that only it has: saved in the vault before packing."
         },
         "transcodes": {
           "type": "array",
@@ -19880,7 +19880,7 @@
           "type": "integer",
           "format": "uint64",
           "minimum": 0,
-          "description": "Space the pack needs on the target: the files it copies, the copies it makes, its new\ndatabases and the backup of what it replaces."
+          "description": "Space the pack needs on the target: the files it copies, the copies it makes, its new\ndatabases and the undo copy of what it replaces."
         },
         "free_space": {
           "type": [
@@ -19912,7 +19912,7 @@
         "deletes",
         "delete_bytes",
         "unchanged",
-        "replaces_library",
+        "replaces_export",
         "unsaved",
         "transcodes",
         "transcode_bytes",
@@ -19966,7 +19966,7 @@
         "changed",
         "unreadable_onelibrary"
       ],
-      "description": "What the target holds that packing would replace and that nothing else keeps: it is saved in\nthe store first, as `sync` saves a drive back from a set before overwriting it."
+      "description": "What the target holds that packing would replace and that nothing else keeps: it is saved in\nthe vault first, as `sync` saves a drive back from a set before overwriting it."
     },
     "PackTranscode": {
       "type": "object",
@@ -20108,7 +20108,7 @@
             "op",
             "playlist"
           ],
-          "description": "Delete a playlist, or a folder with everything in it. Tracks stay in the library unless\n`with_tracks`: then tracks no playlist outside it (and no history list) uses go too, with\ntheir files, as when removing a guest's crate after a back-to-back set."
+          "description": "Delete a playlist, or a folder with everything in it. Tracks stay in the library unless\n`with_tracks`: then tracks no playlist outside it (and no history list) uses go too, with\ntheir files, as when removing a guest's playlist after a back-to-back set."
         },
         {
           "type": "object",
@@ -20424,7 +20424,7 @@
           "properties": {
             "op": {
               "type": "string",
-              "const": "delete_unbacked"
+              "const": "delete_without_undo_copy"
             },
             "tracks": {
               "$ref": "#/$defs/TrackSelector"
@@ -20434,7 +20434,7 @@
             "op",
             "tracks"
           ],
-          "description": "Delete tracks as `delete_tracks` does, leaving their files out of the backup: for tracks\nrekordbox's next export puts back, whose copies would only fill the drive. Undoing brings\nthe tracks back without their files, until that export. Only a plugin with the\n`library:delete-without-undo-copy` capability can ask for it: `edit.plan` refuses it."
+          "description": "Delete tracks as `delete_tracks` does, leaving their files out of the undo copy: for tracks\nrekordbox's next export puts back, whose copies would only fill the drive. Undoing brings\nthe tracks back without their files, until that export. Only a plugin with the\n`library:delete-without-undo-copy` capability can ask for it: `edit.plan` refuses it."
         },
         {
           "type": "object",
@@ -20651,7 +20651,7 @@
           "description": "Write a beat grid, phrases or a waveform into the analysis files of the track of this\naudio file (a device path, see [`crate::analysis_edit`]). Planned, a grid brings the\ntrack's BPM with it (an `edit_tracks`); the journal records a waveform as staged on the\ndrive."
         }
       ],
-      "description": "One change to a drive's library. Playlists are given as paths (`Folder/Name`) or unique\nnames; positions in a playlist count from 1."
+      "description": "One change to a drive's export. Playlists are given as paths (`Folder/Name`) or unique\nnames; positions in a playlist count from 1."
     },
     "PackUnplayable": {
       "type": "object",
@@ -20717,14 +20717,14 @@
               "type": "null"
             }
           ],
-          "description": "The target's state, saved in the store before packing (see [`PackPlan::unsaved`])."
+          "description": "The target's state, saved in the vault before packing (see [`PackPlan::unsaved`])."
         },
-        "backup": {
+        "undo_copy": {
           "type": [
             "string",
             "null"
           ],
-          "description": "The backup of what the pack replaced: `locallibrary undo` puts its databases, analysis and\nartwork back. Tracks the pack removed have no audio in it (their audio is on the source),\nso taking back a pack that removed tracks needs `--force` (and leaves them without audio)\nor packing again with the old selection."
+          "description": "The undo copy of what the pack replaced: `locallibrary undo` puts its databases, analysis and\nartwork back. Tracks the pack removed have no audio in it (their audio is on the source),\nso taking back a pack that removed tracks needs `--force` (and leaves them without audio)\nor packing again with the old selection."
         }
       },
       "required": [
@@ -20735,7 +20735,7 @@
         "deleted_bytes",
         "fingerprint",
         "saved",
-        "backup"
+        "undo_copy"
       ]
     },
     "MyTags": {
@@ -20923,7 +20923,7 @@
           "format": "uint",
           "minimum": 0
         },
-        "backup": {
+        "undo_copy": {
           "type": [
             "string",
             "null"
@@ -20943,7 +20943,7 @@
       "required": [
         "databases",
         "tracks_changed",
-        "backup",
+        "undo_copy",
         "fingerprint"
       ]
     },
@@ -21074,7 +21074,7 @@
           "type": "integer",
           "format": "uint64",
           "minimum": 0,
-          "description": "Space needed for the backup and the rewritten files."
+          "description": "Space needed for the undo copy and the rewritten files."
         },
         "free_space": {
           "type": [
@@ -21177,7 +21177,7 @@
             }
           ]
         },
-        "backup": {
+        "undo_copy": {
           "type": [
             "string",
             "null"
@@ -21198,7 +21198,7 @@
         "tracks_changed",
         "files_written",
         "onelibrary",
-        "backup",
+        "undo_copy",
         "fingerprint"
       ]
     },
@@ -21383,7 +21383,7 @@
             "snapshot": {
               "$ref": "#/$defs/SnapshotInfo"
             },
-            "library": {
+            "export": {
               "type": [
                 "string",
                 "null"
@@ -21393,7 +21393,7 @@
           "required": [
             "kind",
             "snapshot",
-            "library"
+            "export"
           ]
         },
         {
@@ -21401,15 +21401,15 @@
           "properties": {
             "kind": {
               "type": "string",
-              "const": "backup"
+              "const": "undo_copy"
             },
-            "backup": {
-              "$ref": "#/$defs/BackupInfo"
+            "undo_copy": {
+              "$ref": "#/$defs/UndoCopyInfo"
             }
           },
           "required": [
             "kind",
-            "backup"
+            "undo_copy"
           ]
         }
       ],
@@ -21965,7 +21965,7 @@
         "players": {
           "type": "object",
           "additionalProperties": true,
-          "description": "The player models `check` uses: `default`, and `libraries`' own by library id.",
+          "description": "The player models `check` uses: `default`, and `exports`' own by export id.",
           "default": {}
         },
         "profile": {
@@ -21986,10 +21986,10 @@
           "description": "What's set for identifying mixes ([`MixPrefs`]): the largest fingerprint index kept.",
           "default": {}
         },
-        "store": {
+        "vault": {
           "type": "object",
           "additionalProperties": true,
-          "description": "What's set for the store ([`StorePrefs`]): whether a pull makes copy-on-write copies of\nrekordbox's collection.",
+          "description": "What's set for the vault ([`VaultPrefs`]): whether a pull makes copy-on-write copies of\nrekordbox's collection.",
           "default": {}
         },
         "plugin_host": {
@@ -22018,12 +22018,12 @@
         "profile",
         "player",
         "mix",
-        "store",
+        "vault",
         "plugin_host",
         "plugins",
         "keybinds"
       ],
-      "description": "What [`export`] writes and [`merge`] reads. Each section is as the store keeps it, with empty\nmaps and lists left out."
+      "description": "What [`export`] writes and [`merge`] reads. Each section is as the vault keeps it, with empty\nmaps and lists left out."
     },
     "ImportSettingsFilePlan": {
       "type": "object",
@@ -22279,7 +22279,7 @@
             "type": "string"
           }
         },
-        "backup": {
+        "undo_copy": {
           "type": [
             "string",
             "null"
@@ -22300,7 +22300,7 @@
         "tracks_updated",
         "artwork_rows_added",
         "files_written",
-        "backup",
+        "undo_copy",
         "fingerprint"
       ]
     },
@@ -22323,18 +22323,18 @@
           },
           "description": "Files left alone, and why (on a rekordbox export, missing...)."
         },
-        "backup_bytes": {
+        "undo_copy_bytes": {
           "type": "integer",
           "format": "uint64",
           "minimum": 0,
-          "description": "Kept in the store before they're rewritten, so `art unembed` can put them back."
+          "description": "Kept in the vault before they're rewritten, so `art unembed` can put them back."
         }
       },
       "required": [
         "image",
         "files",
         "skipped",
-        "backup_bytes"
+        "undo_copy_bytes"
       ],
       "description": "What embedding art in files would rewrite."
     },
@@ -22392,7 +22392,7 @@
             "$ref": "#/$defs/Failure"
           }
         },
-        "backup": {
+        "undo_copy": {
           "type": [
             "string",
             "null"
@@ -22403,7 +22403,7 @@
       "required": [
         "embedded",
         "failed",
-        "backup"
+        "undo_copy"
       ],
       "description": "What embedding art into files did."
     },
@@ -22426,8 +22426,8 @@
     "UnembedPlan": {
       "type": "object",
       "properties": {
-        "backup": {
-          "$ref": "#/$defs/EmbedBackup"
+        "undo_copy": {
+          "$ref": "#/$defs/EmbedUndoCopy"
         },
         "restored": {
           "type": "array",
@@ -22445,7 +22445,7 @@
         }
       },
       "required": [
-        "backup",
+        "undo_copy",
         "restored",
         "skipped"
       ],
@@ -22454,7 +22454,7 @@
     "UnembedReport": {
       "type": "object",
       "properties": {
-        "backup": {
+        "undo_copy": {
           "type": "string"
         },
         "restored": {
@@ -22472,7 +22472,7 @@
         }
       },
       "required": [
-        "backup",
+        "undo_copy",
         "restored",
         "skipped"
       ],
@@ -23469,7 +23469,7 @@
         "check",
         "message"
       ],
-      "description": "What a check found on one of the drives. Its `check` is `export`, `same_library`, `databases`,\n`files`, `audio`, `loudness`, `large_files`, `interrupted`, `history`, `file_system`, `players`\nor `formats`, or a plugin's `<plugin>.<check>`; what was found fine is `info`."
+      "description": "What a check found on one of the drives. Its `check` is `export`, `same_export`, `databases`,\n`files`, `audio`, `loudness`, `large_files`, `interrupted`, `history`, `file_system`, `players`\nor `formats`, or a plugin's `<plugin>.<check>`; what was found fine is `info`."
     },
     "Level": {
       "oneOf": [
@@ -23622,7 +23622,7 @@
             "name",
             "params"
           ],
-          "description": "Save a drive in the store as a snapshot (`locallibrary pull`)."
+          "description": "Save a drive in the vault as a snapshot (`locallibrary pull`)."
         },
         {
           "type": "object",
@@ -23639,7 +23639,7 @@
             "name",
             "params"
           ],
-          "description": "Sync a drive's library's drives plugged in from the newest of them (`locallibrary sync`)."
+          "description": "Sync a drive's export's drives plugged in from the newest of them (`locallibrary sync`)."
         }
       ],
       "description": "One of the host's own flows, started with these params filled in, and planned and confirmed as\nwhen the user starts it: what a plugin may suggest (`host/notify`'s `action`), each on its own\ncontributions alone so it never starts another plugin's work, and what fixes one of the host's\nown check findings. `pull` and `sync` are only ever the host's: no plugin suggests them."
@@ -23712,7 +23712,7 @@
       "required": [
         "format"
       ],
-      "description": "`export`'s params: what its exporter writes out (a drive's library, a set or a mix, as\n`export/write`'s source names them) and its options. Where to is the user's to pick."
+      "description": "`export`'s params: what its exporter writes out (a drive's export, a set or a mix, as\n`export/write`'s source names them) and its options. Where to is the user's to pick."
     },
     "AnalyzeAction": {
       "type": "object",
@@ -23800,7 +23800,7 @@
           "type": "integer",
           "format": "uint64",
           "minimum": 0,
-          "description": "Space needed for the backup of the database and the deleted files."
+          "description": "Space needed for the undo copy of the database and the deleted files."
         },
         "free_space": {
           "type": [
@@ -23844,7 +23844,7 @@
           "format": "uint64",
           "minimum": 0
         },
-        "backup": {
+        "undo_copy": {
           "type": [
             "string",
             "null"
@@ -23864,7 +23864,7 @@
       "required": [
         "files_deleted",
         "freed_bytes",
-        "backup",
+        "undo_copy",
         "fingerprint"
       ]
     },
@@ -23948,7 +23948,7 @@
         "from": {
           "$ref": "#/$defs/PlayersFrom"
         },
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
@@ -23971,13 +23971,13 @@
         },
         {
           "type": "string",
-          "const": "library",
-          "description": "Remembered for the drive's library."
+          "const": "export",
+          "description": "Remembered for the drive's export."
         },
         {
           "type": "string",
           "const": "default",
-          "description": "Remembered for every library."
+          "description": "Remembered for every export."
         },
         {
           "type": "string",
@@ -24488,7 +24488,7 @@
           "type": "string",
           "format": "date-time"
         },
-        "library": {
+        "export": {
           "type": "string"
         },
         "drive": {
@@ -24503,7 +24503,7 @@
         "snapshot",
         "short_id",
         "created",
-        "library",
+        "export",
         "drive"
       ],
       "description": "Where an archived list was first seen."
@@ -24886,22 +24886,22 @@
           "items": {
             "type": "string"
           },
-          "description": "For drives of a library without models of its own."
+          "description": "For drives of an export without models of its own."
         },
-        "libraries": {
+        "exports": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/LibraryPlayers"
+            "$ref": "#/$defs/ExportPlayers"
           }
         }
       },
       "required": [
         "default",
-        "libraries"
+        "exports"
       ],
       "description": "The player models `check` uses when none are given."
     },
-    "LibraryPlayers": {
+    "ExportPlayers": {
       "type": "object",
       "properties": {
         "id": {
@@ -24913,7 +24913,7 @@
             "string",
             "null"
           ],
-          "description": "`None` when the library is no longer in the store."
+          "description": "`None` when the export is no longer in the vault."
         },
         "models": {
           "type": "array",
@@ -24931,15 +24931,15 @@
     "PlayersPlan": {
       "type": "object",
       "properties": {
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
           ],
           "format": "uuid",
-          "description": "The library they're for; `None` for the default (every library without models of its\nown)."
+          "description": "The export they're for; `None` for the default (every export without models of its\nown)."
         },
-        "library_name": {
+        "export_name": {
           "type": [
             "string",
             "null"
@@ -24961,8 +24961,8 @@
         }
       },
       "required": [
-        "library",
-        "library_name",
+        "export",
+        "export_name",
         "from",
         "to"
       ],
@@ -25334,11 +25334,11 @@
               "type": "null"
             }
           ],
-          "description": "Its role in the store. An archive or retired drive is only erased when writing to one is\nallowed (see [`crate::fleet::check_target`])."
+          "description": "Its role in the vault. An archive or retired drive is only erased when writing to one is\nallowed (see [`crate::fleet::check_target`])."
         },
         "retired": {
           "type": "boolean",
-          "description": "Retired in the store."
+          "description": "Retired in the vault."
         },
         "tracks": {
           "type": [
@@ -25349,12 +25349,12 @@
           "minimum": 0,
           "description": "Tracks in the rekordbox library on it, if any."
         },
-        "in_store": {
+        "in_vault": {
           "type": [
             "boolean",
             "null"
           ],
-          "description": "Whether that library's current state is in the store (`None`: no library, or no store)."
+          "description": "Whether that library's current state is in the vault (`None`: no library, or no vault)."
         }
       },
       "required": [
@@ -25363,7 +25363,7 @@
         "role",
         "retired",
         "tracks",
-        "in_store"
+        "in_vault"
       ],
       "description": "A volume that formatting destroys."
     },
@@ -25584,7 +25584,7 @@
         {
           "type": "string",
           "const": "file",
-          "description": "Files in the store folder, readable only by you (`atmosphere-session.json`,\n`secrets/plugins/<id>.json`): for computers without a keychain (a Linux server without a\ndesktop session)."
+          "description": "Files in the vault folder, readable only by you (`atmosphere-session.json`,\n`secrets/plugins/<id>.json`): for computers without a keychain (a Linux server without a\ndesktop session)."
         }
       ],
       "description": "Where secrets are kept."
@@ -25880,7 +25880,7 @@
           "items": {
             "type": "string"
           },
-          "description": "The models the DJ plays on, as the store remembers them (`players.json`): what `check`\nchecks drives against."
+          "description": "The models the DJ plays on, as the vault remembers them (`players.json`): what `check`\nchecks drives against."
         },
         "style": {
           "anyOf": [
@@ -25891,7 +25891,7 @@
               "type": "null"
             }
           ],
-          "description": "`None` when no drive has My Settings files and the store has no settings profile."
+          "description": "`None` when no drive has My Settings files and the vault has no settings profile."
         },
         "warnings": {
           "type": "array",
@@ -26009,7 +26009,7 @@
         {
           "type": "string",
           "const": "history",
-          "description": "No sets declared (or the store left out): tracks as played in the history lists players\nrecorded with `min_set_tracks` or more tracks, which can be practice as well as gigs."
+          "description": "No sets declared (or the vault left out): tracks as played in the history lists players\nrecorded with `min_set_tracks` or more tracks, which can be practice as well as gigs."
         },
         {
           "type": "string",
@@ -26024,7 +26024,7 @@
       "properties": {
         "kind": {
           "type": "string",
-          "description": "`collection` (rekordbox's `master.db` on this computer), `drive` or `store`."
+          "description": "`collection` (rekordbox's `master.db` on this computer), `drive` or `vault`."
         },
         "name": {
           "type": "string"
@@ -26134,7 +26134,7 @@
           "type": "integer",
           "format": "uint",
           "minimum": 0,
-          "description": "Sessions only on a drive, which the store hasn't archived yet."
+          "description": "Sessions only on a drive, which the vault hasn't archived yet."
         },
         "too_short": {
           "type": "integer",
@@ -26929,7 +26929,7 @@
       "properties": {
         "source": {
           "type": "string",
-          "description": "`settings profile` (the store's) or the drive the files were read from."
+          "description": "`settings profile` (the vault's) or the drive the files were read from."
         },
         "values": {
           "type": "array",
@@ -27045,7 +27045,7 @@
         "hidden_artists",
         "genre_aliases"
       ],
-      "description": "The DJ's choices about their profile, kept in the store."
+      "description": "The DJ's choices about their profile, kept in the vault."
     },
     "ProfileDocument": {
       "type": "object",
@@ -27819,7 +27819,7 @@
             "string",
             "null"
           ],
-          "description": "The mix report kept in the store for it (`mix.reports.get`)."
+          "description": "The mix report kept in the vault for it (`mix.reports.get`)."
         }
       },
       "required": [
@@ -27835,7 +27835,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Player models (see `players models`); none: the ones remembered for the source's library.",
+          "description": "Player models (see `players models`); none: the ones remembered for the source's export.",
           "default": []
         },
         "container": {
@@ -28365,7 +28365,7 @@
             "string",
             "null"
           ],
-          "description": "The id the report is kept under in the store's reports (`mix.reports.get`), when saved."
+          "description": "The id the report is kept under in the vault's reports (`mix.reports.get`), when saved."
         }
       },
       "required": [
@@ -29650,7 +29650,7 @@
         "export",
         "modified"
       ],
-      "description": "A report kept in the store's `reports` folder."
+      "description": "A report kept in the vault's `reports` folder."
     },
     "ReportPage": {
       "type": "object",
@@ -29660,7 +29660,7 @@
         },
         "path": {
           "type": "string",
-          "description": "`<id>.html` in the store's reports folder: open it in a browser or a webview."
+          "description": "`<id>.html` in the vault's reports folder: open it in a browser or a webview."
         },
         "bytes": {
           "type": "integer",
@@ -29705,19 +29705,19 @@
           },
           "description": "Mounted drives sharing one identity (copies of each other)."
         },
-        "libraries": {
+        "exports": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/FleetLibrary"
+            "$ref": "#/$defs/FleetExport"
           },
-          "description": "The libraries of the mounted drives (with `all`, of every registered drive too), by name:\neach with its clones. Drives of no library in the store are in none."
+          "description": "The exports of the mounted drives (with `all`, of every registered drive too), by name:\neach with its clones. Drives of no export in the vault are in none."
         }
       },
       "required": [
         "mounted",
         "offline",
         "duplicates",
-        "libraries"
+        "exports"
       ]
     },
     "FleetDrive": {
@@ -29726,7 +29726,7 @@
         "drive": {
           "$ref": "#/$defs/DeviceInfo"
         },
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
@@ -29741,7 +29741,7 @@
               "type": "null"
             }
           ],
-          "description": "The library head (left) vs. the drive (right): `identical`, `left_newer` (the drive is\nbehind: push), `right_newer` (the drive has newer changes: pull them), `diverged`... `None`\nif not linked to a library."
+          "description": "The export head (left) vs. the drive (right): `identical`, `left_newer` (the drive is\nbehind: push), `right_newer` (the drive has newer changes: pull them), `diverged`... `None`\nif not linked to an export."
         },
         "head": {
           "anyOf": [
@@ -29818,7 +29818,7 @@
       },
       "required": [
         "drive",
-        "library",
+        "export",
         "relation",
         "head",
         "back_from_set",
@@ -29903,7 +29903,7 @@
         "writes",
         "clean_ejects"
       ],
-      "description": "A drive's logbook, kept in the store's registry."
+      "description": "A drive's logbook, kept in the vault's registry."
     },
     "CheckEntry": {
       "type": "object",
@@ -29966,7 +29966,7 @@
             }
           ]
         },
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
@@ -30005,7 +30005,7 @@
         "id",
         "name",
         "role",
-        "library",
+        "export",
         "mounted",
         "last_mount",
         "last_seen",
@@ -30054,7 +30054,7 @@
             "snapshots",
             "held"
           ],
-          "description": "It held an older state: `snapshots` newer ones have been saved since. `held` is the\nsnapshot holding it, none when the library's latest went through it unsaved."
+          "description": "It held an older state: `snapshots` newer ones have been saved since. `held` is the\nsnapshot holding it, none when the export's latest went through it unsaved."
         },
         {
           "type": "object",
@@ -30067,7 +30067,7 @@
           "required": [
             "standing"
           ],
-          "description": "It held a state the store never saved, which the library's latest never went through (a\nlater export or edit that wasn't pulled)."
+          "description": "It held a state the vault never saved, which the export's latest never went through (a\nlater export or edit that wasn't pulled)."
         },
         {
           "type": "object",
@@ -30080,10 +30080,10 @@
           "required": [
             "standing"
           ],
-          "description": "Not linked to a library, or the library has no snapshots."
+          "description": "Not linked to an export, or the export has no snapshots."
         }
       ],
-      "description": "Where a drive stood against its library's latest snapshot when it was last seen."
+      "description": "Where a drive stood against its export's latest snapshot when it was last seen."
     },
     "Duplicate": {
       "type": "object",
@@ -30117,7 +30117,7 @@
       ],
       "description": "Mounted drives sharing one identity."
     },
-    "FleetLibrary": {
+    "FleetExport": {
       "type": "object",
       "properties": {
         "id": {
@@ -30157,11 +30157,11 @@
             "boolean",
             "null"
           ],
-          "description": "Whether its clones plugged in hold the same library: `None` with fewer than two, or when\none couldn't be compared with the store."
+          "description": "Whether its clones plugged in hold the same export: `None` with fewer than two, or when\none couldn't be compared with the vault."
         },
         "unsaved": {
           "type": "boolean",
-          "description": "Whether a clone plugged in holds changes the store doesn't have (it's newer than the latest\nsnapshot, or diverged from it)."
+          "description": "Whether a clone plugged in holds changes the vault doesn't have (it's newer than the latest\nsnapshot, or diverged from it)."
         }
       },
       "required": [
@@ -30173,7 +30173,7 @@
         "identical",
         "unsaved"
       ],
-      "description": "A library and its clones, the drives holding it: those plugged in, and those that aren't."
+      "description": "An export and its clones, the drives holding it: those plugged in, and those that aren't."
     },
     "RenamePlan": {
       "type": "object",
@@ -30245,7 +30245,7 @@
         "name": {
           "type": "string"
         },
-        "library_id": {
+        "export_id": {
           "type": [
             "string",
             "null"
@@ -30314,7 +30314,7 @@
       "required": [
         "id",
         "name",
-        "library_id",
+        "export_id",
         "last_mount",
         "last_seen",
         "last_fingerprint",
@@ -30408,7 +30408,7 @@
               "type": "null"
             }
           ],
-          "description": "Its library state is a stored snapshot."
+          "description": "Its export state is a stored snapshot."
         },
         "drive_by_content": {
           "anyOf": [
@@ -30443,7 +30443,7 @@
     "SnapshotMatch": {
       "type": "object",
       "properties": {
-        "library": {
+        "export": {
           "type": "string"
         },
         "snapshot": {
@@ -30451,7 +30451,7 @@
         }
       },
       "required": [
-        "library",
+        "export",
         "snapshot"
       ]
     },
@@ -30527,14 +30527,14 @@
     "DriveSet": {
       "type": "object",
       "properties": {
-        "library_id": {
+        "export_id": {
           "type": [
             "string",
             "null"
           ],
           "format": "uuid"
         },
-        "library": {
+        "export": {
           "type": [
             "string",
             "null"
@@ -30561,13 +30561,13 @@
         }
       },
       "required": [
-        "library_id",
-        "library",
+        "export_id",
+        "export",
         "primary",
         "members",
         "excluded"
       ],
-      "description": "A drive group: the mounted drives that share a library and can be synced together (not\narchive or retired), plus the library's primary if it's mounted."
+      "description": "A drive group: the mounted drives that share an export and can be synced together (not\narchive or retired), plus the export's primary if it's mounted."
     },
     "EjectPlan": {
       "type": "object",
@@ -30989,7 +30989,7 @@
           "items": {
             "$ref": "#/$defs/DriveFit"
           },
-          "description": "Whether this drive's library fits on the other drives of its library."
+          "description": "Whether this drive's export fits on the other drives of its export."
         }
       },
       "required": [
@@ -31052,8 +31052,8 @@
         },
         {
           "type": "string",
-          "const": "locallibrary_backups",
-          "description": "`.locallibrary/backups`: undo copies taken before merges, cleans and edits."
+          "const": "locallibrary_undo_copies",
+          "description": "`.locallibrary/undo-copies`: undo copies taken before merges, cleans and edits."
         },
         {
           "type": "string",
@@ -31078,7 +31078,7 @@
         {
           "type": "string",
           "const": "loose_audio",
-          "description": "Audio files outside the library."
+          "description": "Audio files outside the export."
         }
       ]
     },
@@ -31102,14 +31102,14 @@
     "Forecast": {
       "type": "object",
       "properties": {
-        "library": {
+        "export": {
           "type": "string"
         },
         "library_bytes": {
           "type": "integer",
           "format": "uint64",
           "minimum": 0,
-          "description": "Library size in the newest snapshot."
+          "description": "Export size in the newest snapshot."
         },
         "per_month": {
           "type": "integer",
@@ -31135,7 +31135,7 @@
         }
       },
       "required": [
-        "library",
+        "export",
         "library_bytes",
         "per_month",
         "snapshots",
@@ -31158,7 +31158,7 @@
           "type": "integer",
           "format": "uint64",
           "minimum": 0,
-          "description": "The library plus the players' headroom."
+          "description": "The export plus the players' headroom."
         },
         "fits": {
           "type": "boolean"
@@ -31977,7 +31977,7 @@
           "items": {
             "type": "string"
           },
-          "description": "What it will change, in a line each; the pull step also names the drives the store holds\nalready, which it leaves alone. A step after one that writes to the same drive is planned\non the drive as it is now, and planned again when it runs."
+          "description": "What it will change, in a line each; the pull step also names the drives the vault holds\nalready, which it leaves alone. A step after one that writes to the same drive is planned\non the drive as it is now, and planned again when it runs."
         },
         "warnings": {
           "type": "array",
@@ -32411,9 +32411,9 @@
           },
           "description": "Tracks with an analysis file that can't be read, or (from a plugin's source) whose cues,\nbeat grid or waveform can't be written: exported without it."
         },
-        "replaces_library": {
+        "replaces_export": {
           "type": "boolean",
-          "description": "The target holds a library that wasn't exported from the collection, or files the export\nremoves though it holds no library."
+          "description": "The target holds a library that wasn't exported from the collection, or files the export\nremoves though it holds no export."
         },
         "made_folder": {
           "type": "boolean",
@@ -32428,13 +32428,13 @@
               "type": "null"
             }
           ],
-          "description": "What the target holds that the export replaces and only it has (history lists players\nrecorded, changes since the last export): saved in the store first."
+          "description": "What the target holds that the export replaces and only it has (history lists players\nrecorded, changes since the last export): saved in the vault first."
         },
         "needed_bytes": {
           "type": "integer",
           "format": "uint64",
           "minimum": 0,
-          "description": "Space the export needs on the target: the files it copies, its new databases, the backup\nof what it replaces, and the online-only files it downloads when their cloud folder is on\nthe same disk."
+          "description": "Space the export needs on the target: the files it copies, its new databases, the undo copy\nof what it replaces, and the online-only files it downloads when their cloud folder is on\nthe same disk."
         },
         "free_space": {
           "type": [
@@ -32458,7 +32458,7 @@
           "items": {
             "$ref": "#/$defs/SmartPlaylist"
           },
-          "description": "Intelligent playlists exported with a smart rule for the target (see [`crate::smart`]),\nwhich `smart apply` keeps up to date: kept in the store once the export is applied."
+          "description": "Intelligent playlists exported with a smart rule for the target (see [`crate::smart`]),\nwhich `smart apply` keeps up to date: kept in the vault once the export is applied."
         }
       },
       "required": [
@@ -32479,7 +32479,7 @@
         "missing",
         "syncing",
         "unreadable",
-        "replaces_library",
+        "replaces_export",
         "made_folder",
         "unsaved",
         "needed_bytes",
@@ -32553,14 +32553,14 @@
               "type": "null"
             }
           ],
-          "description": "The target's state, saved in the store before the export (see\n[`CollectionExportPlan::unsaved`])."
+          "description": "The target's state, saved in the vault before the export (see\n[`CollectionExportPlan::unsaved`])."
         },
-        "backup": {
+        "undo_copy": {
           "type": [
             "string",
             "null"
           ],
-          "description": "The backup of what the export replaced (its databases, analysis and artwork)."
+          "description": "The undo copy of what the export replaced (its databases, analysis and artwork)."
         }
       },
       "required": [
@@ -32574,7 +32574,7 @@
         "tagged_tracks",
         "fingerprint",
         "saved",
-        "backup"
+        "undo_copy"
       ]
     },
     "Accounts": {
@@ -32583,7 +32583,7 @@
         "accounts": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/StoreAccount"
+            "$ref": "#/$defs/VaultAccount"
           },
           "description": "Those it keeps, in the order they were first signed in, then those signed out that plugins\nhad access to."
         },
@@ -32612,9 +32612,9 @@
         "accounts",
         "accesses"
       ],
-      "description": "The accounts a store keeps and the accesses plugins were given to them, as hosts show them."
+      "description": "The accounts a vault keeps and the accesses plugins were given to them, as hosts show them."
     },
-    "StoreAccount": {
+    "VaultAccount": {
       "type": "object",
       "properties": {
         "type": {
@@ -32673,7 +32673,7 @@
         "refreshes",
         "signed_in"
       ],
-      "description": "An account a store keeps, as hosts show it: never a token."
+      "description": "An account a vault keeps, as hosts show it: never a token."
     },
     "Access": {
       "type": "object",
@@ -33179,7 +33179,7 @@
             "artwork:read",
             "drive:info",
             "health:read",
-            "store:read",
+            "vault:read",
             "settings:read",
             "plays:read",
             "sets:read",
@@ -33250,7 +33250,7 @@
           "items": {
             "$ref": "#/$defs/Access"
           },
-          "description": "Its access to the accounts the store keeps, of the types it asks for (`manifest.accounts`)\nor any other."
+          "description": "Its access to the accounts the vault keeps, of the types it asks for (`manifest.accounts`)\nor any other."
         },
         "running": {
           "type": "boolean"
@@ -33466,7 +33466,7 @@
           "items": {
             "$ref": "#/$defs/Destination"
           },
-          "description": "Where it keeps things for the user somewhere else: copies of the store (`store`), or sets\nit publishes (`set`).",
+          "description": "Where it keeps things for the user somewhere else: copies of the vault (`vault`), or sets\nit publishes (`set`).",
           "default": []
         },
         "events": {
@@ -33514,7 +33514,7 @@
           "items": {
             "$ref": "#/$defs/Exporter"
           },
-          "description": "The formats of other programs it writes a drive's library, a set or a mix in, on this\ncomputer (`export/write`).",
+          "description": "The formats of other programs it writes a drive's export, a set or a mix in, on this\ncomputer (`export/write`).",
           "default": []
         },
         "importers": {
@@ -33554,7 +33554,7 @@
           "items": {
             "$ref": "#/$defs/LibrarySource"
           },
-          "description": "The libraries it reads from somewhere on this computer (`library/read`), which the host\nbuilds a drive from.",
+          "description": "The exports it reads from somewhere on this computer (`library/read`), which the host\nbuilds a drive from.",
           "default": []
         },
         "themes": {
@@ -33965,7 +33965,7 @@
         },
         "kind": {
           "$ref": "#/$defs/DestinationKind",
-          "description": "What it keeps: `store` or `set`."
+          "description": "What it keeps: `vault` or `set`."
         }
       },
       "required": [
@@ -33973,14 +33973,14 @@
         "title",
         "kind"
       ],
-      "description": "`contributes.destinations`: somewhere the user copies their store to (`store`), or\npublishes sets at (`set`)."
+      "description": "`contributes.destinations`: somewhere the user copies their vault to (`vault`), or\npublishes sets at (`set`)."
     },
     "DestinationKind": {
       "oneOf": [
         {
           "type": "string",
-          "const": "store",
-          "description": "Copies of the store: `blobs/*` and `manifest/*`."
+          "const": "vault",
+          "description": "Copies of the vault: `blobs/*` and `manifest/*`."
         },
         {
           "type": "string",
@@ -34026,12 +34026,12 @@
         {
           "type": "string",
           "const": "drive.pulled",
-          "description": "A drive was saved into the store as a new snapshot (`payload.history_lists`: the\nhistory lists the store lacked)."
+          "description": "A drive was saved into the vault as a new snapshot (`payload.history_lists`: the\nhistory lists the vault lacked)."
         },
         {
           "type": "string",
           "const": "set.returned",
-          "description": "A drive back from a set was saved beside its library's newest snapshot."
+          "description": "A drive back from a set was saved beside its export's newest snapshot."
         },
         {
           "type": "string",
@@ -34372,7 +34372,7 @@
         },
         "source": {
           "$ref": "#/$defs/ExportSources",
-          "description": "What it writes out [default: a drive's library]: one source (`\"set\"`), or a list of them\n(`[\"drive\", \"set\", \"mix\"]`) for an exporter that writes each out the same way."
+          "description": "What it writes out [default: a drive's export]: one source (`\"set\"`), or a list of them\n(`[\"drive\", \"set\", \"mix\"]`) for an exporter that writes each out the same way."
         }
       },
       "required": [
@@ -34403,7 +34403,7 @@
         {
           "type": "string",
           "const": "drive",
-          "description": "A drive's library."
+          "description": "A drive's export."
         },
         {
           "type": "string",
@@ -35085,7 +35085,7 @@
         {
           "type": "string",
           "const": "track",
-          "description": "A track, by id: shown by its artist and title where the host has the drive's library."
+          "description": "A track, by id: shown by its artist and title where the host has the drive's export."
         },
         {
           "type": "string",
@@ -35613,7 +35613,7 @@
           "items": {
             "$ref": "#/$defs/ImportedSession"
           },
-          "description": "The sessions it keeps in the store, as `sessions.list` will list them."
+          "description": "The sessions it keeps in the vault, as `sessions.list` will list them."
         }
       },
       "required": [
@@ -36263,7 +36263,7 @@
         "total",
         "id"
       ],
-      "description": "Step `index` of `total`, counting from 1. `id` names it (`format`, `library`, `verify`, ...)."
+      "description": "Step `index` of `total`, counting from 1. `id` names it (`format`, `export`, `verify`, ...)."
     },
     "Notice": {
       "anyOf": [
@@ -36280,7 +36280,7 @@
           "$ref": "#/$defs/PluginEvent"
         }
       ],
-      "description": "An `event` notification's parameters: drives and the store (after `events.subscribe`),\nrequests starting and finishing, what `watch.start` does, and what plugins tell the user."
+      "description": "An `event` notification's parameters: drives and the vault (after `events.subscribe`),\nrequests starting and finishing, what `watch.start` does, and what plugins tell the user."
     },
     "WatchEvent": {
       "oneOf": [
@@ -36360,7 +36360,7 @@
           "properties": {
             "event": {
               "type": "string",
-              "const": "store.changed"
+              "const": "vault.changed"
             },
             "root": {
               "type": "string"
@@ -36377,7 +36377,7 @@
             "root",
             "changed"
           ],
-          "description": "The store's libraries, snapshots, labels, drive registry, settings, smart playlists or\nsets changed."
+          "description": "The vault's exports, snapshots, labels, drive registry, settings, smart playlists or\nsets changed."
         },
         {
           "type": "object",
@@ -36539,7 +36539,7 @@
               "type": "boolean",
               "description": "Whether it holds a rekordbox export (either database)."
             },
-            "library": {
+            "export": {
               "type": "string"
             }
           },
@@ -36549,9 +36549,9 @@
             "id",
             "name",
             "has_export",
-            "library"
+            "export"
           ],
-          "description": "The store holds the drive's state already."
+          "description": "The vault holds the drive's state already."
         },
         {
           "type": "object",
@@ -36579,7 +36579,7 @@
               "type": "boolean",
               "description": "Whether it holds a rekordbox export (either database)."
             },
-            "library": {
+            "export": {
               "type": "string"
             },
             "history_lists": {
@@ -36587,11 +36587,11 @@
               "items": {
                 "type": "string"
               },
-              "description": "History lists the store lacks."
+              "description": "History lists the vault lacks."
             },
             "beside": {
               "type": "boolean",
-              "description": "It would be saved beside the library's newest snapshot (back from a set)."
+              "description": "It would be saved beside the export's newest snapshot (back from a set)."
             }
           },
           "required": [
@@ -36600,11 +36600,11 @@
             "id",
             "name",
             "has_export",
-            "library",
+            "export",
             "history_lists",
             "beside"
           ],
-          "description": "The drive holds a state the store lacks, and it wasn't pulled (watching without `pull`)."
+          "description": "The drive holds a state the vault lacks, and it wasn't pulled (watching without `pull`)."
         },
         {
           "type": "object",
@@ -36632,7 +36632,7 @@
               "type": "boolean",
               "description": "Whether it holds a rekordbox export (either database)."
             },
-            "library": {
+            "export": {
               "type": "string"
             },
             "snapshot": {
@@ -36643,11 +36643,11 @@
               "items": {
                 "type": "string"
               },
-              "description": "History lists the store lacked."
+              "description": "History lists the vault lacked."
             },
             "beside": {
               "type": "boolean",
-              "description": "Saved beside the library's newest snapshot, which stays the newest."
+              "description": "Saved beside the export's newest snapshot, which stays the newest."
             }
           },
           "required": [
@@ -36656,12 +36656,12 @@
             "id",
             "name",
             "has_export",
-            "library",
+            "export",
             "snapshot",
             "history_lists",
             "beside"
           ],
-          "description": "The drive's state was pulled into the store as a new snapshot."
+          "description": "The drive's state was pulled into the vault as a new snapshot."
         },
         {
           "type": "object",
@@ -36689,7 +36689,7 @@
               "type": "boolean",
               "description": "Whether it holds a rekordbox export (either database)."
             },
-            "library": {
+            "export": {
               "type": "string"
             },
             "targets": {
@@ -36705,10 +36705,10 @@
             "id",
             "name",
             "has_export",
-            "library",
+            "export",
             "targets"
           ],
-          "description": "The library's other mounted drives were synced from this one."
+          "description": "The export's other mounted drives were synced from this one."
         },
         {
           "type": "object",
@@ -36748,7 +36748,7 @@
             "has_export",
             "reason"
           ],
-          "description": "Another operation holds the store or the drive: it's looked at again once that's done.\nSaid once per wait."
+          "description": "Another operation holds the vault or the drive: it's looked at again once that's done.\nSaid once per wait."
         },
         {
           "type": "object",
@@ -36909,7 +36909,7 @@
               "type": "null"
             }
           ],
-          "description": "The `store.serve` request it's about."
+          "description": "The `vault.serve` request it's about."
         },
         "event": {
           "$ref": "#/$defs/ServeEvent"
@@ -36919,7 +36919,7 @@
         "id",
         "event"
       ],
-      "description": "A `serve` notification's parameters: what `store.serve` is doing."
+      "description": "A `serve` notification's parameters: what `vault.serve` is doing."
     },
     "ServeEvent": {
       "oneOf": [
@@ -37066,27 +37066,27 @@
         {
           "type": "string",
           "const": "unrelated",
-          "description": "The drives hold different libraries: merge them, or choose a direction to overwrite one."
+          "description": "The drives hold different exports: merge them, or choose a direction to overwrite one."
         },
         {
           "type": "string",
           "const": "back_from_set",
-          "description": "A drive came back from a set with changes players made: sync it as a pair first, which\nkeeps them in the store."
+          "description": "A drive came back from a set with changes players made: sync it as a pair first, which\nkeeps them in the vault."
         },
         {
           "type": "string",
           "const": "not_saved",
-          "description": "What would be overwritten (a library state, history lists) isn't saved in the store:\npull the drive first, or force it."
+          "description": "What would be overwritten (an export state, history lists) isn't saved in the vault:\npull the drive first, or force it."
         },
         {
           "type": "string",
-          "const": "older_than_store",
-          "description": "The drive holds an older state of the library than the store: one its latest went\nthrough, or an earlier snapshot's (`fields.snapshot`, when a snapshot holds it). Push to\nupdate it, or force the pull to record it as the newest."
+          "const": "older_than_vault",
+          "description": "The drive holds an older state of the library than the vault: one its latest went\nthrough, or an earlier snapshot's (`fields.snapshot`, when a snapshot holds it). Push to\nupdate it, or force the pull to record it as the newest."
         },
         {
           "type": "string",
-          "const": "diverged_from_store",
-          "description": "The drive's library has diverged from the store's: force the pull, pull into another\nlibrary, or merge."
+          "const": "diverged_from_vault",
+          "description": "The drive's export has diverged from the vault's: force the pull, pull into another\nlibrary, or merge."
         },
         {
           "type": "string",
@@ -37111,17 +37111,17 @@
         {
           "type": "string",
           "const": "missing_audio",
-          "description": "A backup lists audio that's no longer on the drive (`fields.missing`): force it."
+          "description": "An undo copy lists audio that's no longer on the drive (`fields.missing`): force it."
         },
         {
           "type": "string",
           "const": "changed_since",
-          "description": "The drive changed since the change a backup takes back (`fields.changed`), or the backup\ndoesn't record what its change left, so that can't be told (`fields.changed` empty):\nputting it back would take that back too. Force it."
+          "description": "The drive changed since the change an undo copy takes back (`fields.changed`), or the undo copy\ndoesn't record what its change left, so that can't be told (`fields.changed` empty):\nputting it back would take that back too. Force it."
         },
         {
           "type": "string",
-          "const": "backups_gone",
-          "description": "Backups made since the one to go back to are gone, so what their changes touched can't be\nput back as it was: force it to put back what's kept."
+          "const": "undo_copies_gone",
+          "description": "Undo copies made since the one to go back to are gone, so what their changes touched can't be\nput back as it was: force it to put back what's kept."
         },
         {
           "type": "string",
@@ -37140,13 +37140,13 @@
         },
         {
           "type": "string",
-          "const": "different_store",
-          "description": "The copy holds a different store."
+          "const": "different_vault",
+          "description": "The copy holds a different vault."
         },
         {
           "type": "string",
           "const": "copy_ahead",
-          "description": "The copy has snapshots this store doesn't, or changed since it was last copied to: force\nit to replace them."
+          "description": "The copy has snapshots this vault doesn't, or changed since it was last copied to: force\nit to replace them."
         },
         {
           "type": "string",
@@ -37156,7 +37156,7 @@
         {
           "type": "string",
           "const": "snapshot_kept",
-          "description": "The snapshot is a library's latest or labelled, and stays."
+          "description": "The snapshot is an export's latest or labelled, and stays."
         },
         {
           "type": "string",
@@ -37190,8 +37190,8 @@
         },
         {
           "type": "string",
-          "const": "choose_library",
-          "description": "Several libraries could be meant: name one (`fields.libraries`)."
+          "const": "choose_export",
+          "description": "Several exports could be meant: name one (`fields.exports`)."
         },
         {
           "type": "string",
@@ -37200,13 +37200,13 @@
         },
         {
           "type": "string",
-          "const": "unknown_library",
-          "description": "No library has that name (`fields.library`): start one, or name another."
+          "const": "unknown_export",
+          "description": "No export has that name (`fields.export`): start one, or name another."
         },
         {
           "type": "string",
-          "const": "no_store",
-          "description": "It needs the store, and there's none (or it isn't given)."
+          "const": "no_vault",
+          "description": "It needs the vault, and there's none (or it isn't given)."
         },
         {
           "type": "string",

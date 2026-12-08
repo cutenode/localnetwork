@@ -1,4 +1,4 @@
-//! A drive's library as the player holds it, and what's read for a track on it.
+//! A drive's export as the player holds it, and what's read for a track on it.
 
 use rustc_hash::FxHashMap;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use locallibrary::fields::{OverlayStore, TrackValues, roles};
 use locallibrary::query::SortField;
 use locallibrary::sets::Set;
 use locallibrary::settings::{self, DriveSettings, SettingValue, SettingsFile, SettingsLocation};
-use locallibrary::{Device, Library, Store, Track, artwork, paths};
+use locallibrary::{Device, Library, Track, Vault, artwork, paths};
 use loclib_waveform::{Art, band_gain};
 
 use crate::tui::browse::{self, Category, Group, Node, NodeId, Problems, SavedNode};
@@ -48,7 +48,7 @@ pub enum Fields {
     Failed(String),
 }
 
-/// A drive's library, loaded for browsing.
+/// A drive's export, loaded for browsing.
 pub struct Loaded {
     pub device: Device,
     pub library: Arc<Library>,
@@ -73,9 +73,9 @@ pub struct Loaded {
     pub problems: Problems,
     pub my_tags: MyTags,
     pub fields: Fields,
-    /// How Browse › Artist splits collaborations: the store's choices, read when the drive is.
+    /// How Browse › Artist splits collaborations: the vault's choices, read when the drive is.
     pub(in crate::tui) collabs: browse::Collabs,
-    /// The store's sets, for Browse › Sets: `None` until first read (see `App::read_sets`).
+    /// The vault's sets, for Browse › Sets: `None` until first read (see `App::read_sets`).
     pub(super) sets: Option<Vec<Set>>,
     /// The drive went away: what's shown may be out of date, and can't be played or edited.
     pub stale: bool,
@@ -160,7 +160,7 @@ impl Loaded {
         }
     }
 
-    /// The list shown is a set, and the store's sets haven't been read yet.
+    /// The list shown is a set, and the vault's sets haven't been read yet.
     pub fn reading_set(&self) -> bool {
         self.sets.is_none() && matches!(self.node, NodeId::Group(Category::Sets, _))
     }
@@ -219,7 +219,7 @@ impl Loaded {
         self.device.root()
     }
 
-    /// Whether this is rekordbox's collection rather than a drive's library.
+    /// Whether this is rekordbox's collection rather than a drive's export.
     pub fn is_collection(&self) -> bool {
         self.collection.is_some()
     }
@@ -372,7 +372,7 @@ pub struct Details {
 }
 
 /// What starting a track reads in the background: its analysis files and artwork from the
-/// drive (what they lack from what plugins' analyzers kept in the store, if they have it, each part
+/// drive (what they lack from what plugins' analyzers kept in the vault, if they have it, each part
 /// from the analyzer chosen for it first), and its matches and playlists from the library.
 #[derive(Default)]
 pub struct TrackInfo {
@@ -391,7 +391,7 @@ pub(super) fn track_info(
     track: &Track,
     library: Option<Arc<Library>>,
     cues: Option<Vec<Cue>>,
-    store_root: &Path,
+    vault_root: &Path,
 ) -> TrackInfo {
     let device = Device::open(root).ok();
     let mut analysis = device.as_ref().map(|d| api::analysis_of(d, track)).unwrap_or_default();
@@ -401,9 +401,9 @@ pub(super) fn track_info(
     let analyzers = crate::plugins::host().map(|p| p.analyzers()).unwrap_or_default();
     let audio = device.as_ref().and_then(|d| d.checked_path(&paths::key(&track.file_path)).ok());
     let from_plugins = audio.filter(|_| !analyzers.is_empty()).and_then(|audio| {
-        let store = Store::open(store_root).ok()?;
-        let chosen = roles::parts_chosen(Some(&store));
-        OverlayStore::in_store(&store).first(&audio, &analyzers, &chosen, true).fill(&mut analysis)
+        let vault = Vault::open(vault_root).ok()?;
+        let chosen = roles::parts_chosen(Some(&vault));
+        OverlayStore::in_vault(&vault).first(&audio, &analyzers, &chosen, true).fill(&mut analysis)
     });
     let art = (device.as_ref().and_then(|d| artwork::file_on_drive(d, track)))
         .and_then(|f| std::fs::read(f).ok())

@@ -50,7 +50,7 @@ fn prop_a_plugin_runs_exactly_when_the_model_says(tc: TestCase) {
                 running = true;
             }
             Life::UseLeavingWord => {
-                let file = f.store.root().join(format!("stopped-{i}"));
+                let file = f.vault.root().join(format!("stopped-{i}"));
                 f.echo_params(json!({ "stopped": file })).unwrap();
                 never.extend(word.replace(file));
                 running = true;
@@ -139,7 +139,7 @@ fn prop_a_plugin_that_wont_stop_is_killed_after_its_grace(tc: TestCase) {
                 assert_eq!(kills(), stuck);
             }
             Stubborn::Lingering => {
-                let file = f.store.root().join(format!("stopped-{i}"));
+                let file = f.vault.root().join(format!("stopped-{i}"));
                 f.echo_params(json!({ "stopped": file, "linger": 60_000 })).unwrap();
                 f.plugins.shutdown();
                 assert!(!file.exists(), "killed before it finished lingering");
@@ -190,7 +190,7 @@ fn prop_a_plugins_error_reaches_the_caller_as_the_kind_it_says(tc: TestCase) {
     let f = Fixture::echo();
     // Every kind, in any order.
     for kind in tc.draw(gs::permutations(ERROR_KINDS.to_vec())) {
-        let params = plugin_error(&tc, f.store.root(), kind);
+        let params = plugin_error(&tc, f.vault.root(), kind);
         let (message, fields) = (params["message"].as_str().unwrap(), params["fields"].as_object().unwrap());
         let e = f.echo_params(params.clone()).unwrap_err();
         let about_a_file = fields.contains_key("path");
@@ -240,7 +240,7 @@ enum Audio {
 /// the fields of `analyzer`, in order.
 fn read_back(f: &Fixture, analyzer: &str) -> Vec<(u32, Vec<(String, Value)>)> {
     let req = PluginFieldsRequest { library: LibraryRef::from(common::path(&f.drive)), tracks: None, plugin: None };
-    let read = api::track_fields_of(LibraryCache::none(), Some(&f.store), &req, &f.plugins.analyzers()).unwrap();
+    let read = api::track_fields_of(LibraryCache::none(), Some(&f.vault), &req, &f.plugins.analyzers()).unwrap();
     read.tracks
         .iter()
         .map(|t| {
@@ -343,7 +343,7 @@ fn prop_an_analyzers_answers_are_kept_only_as_it_declares(tc: TestCase) {
     };
     let every: Vec<u32> = tracks.iter().map(|t| t.id).collect();
     let said = common::Warnings::default();
-    let done = f.plugins.analyze("echo", analyzer, "USB", None, &f.store, &said.ctx()).unwrap();
+    let done = f.plugins.analyze("echo", analyzer, "USB", None, &f.vault, &said.ctx()).unwrap();
     assert_eq!((done.analyzed, done.kept, done.failed), (kept.len(), 0, warnings.len()));
     let mut warned = said.said();
     warned.sort();
@@ -353,14 +353,14 @@ fn prop_an_analyzers_answers_are_kept_only_as_it_declares(tc: TestCase) {
     // Again, for some tracks: what's kept is left as it is, and what failed fails again.
     let some: Vec<u32> = tc.draw(gs::subsequences(every));
     let said = common::Warnings::default();
-    let again = f.plugins.analyze("echo", analyzer, "USB", Some(&some), &f.store, &said.ctx()).unwrap();
+    let again = f.plugins.analyze("echo", analyzer, "USB", Some(&some), &f.vault, &said.ctx()).unwrap();
     let kept_of = kept.iter().filter(|(id, _)| some.contains(id)).count();
     assert_eq!((again.analyzed, again.kept, again.failed), (0, kept_of, said_of(&some).len()));
     let mut warned = said.said();
     warned.sort();
     assert_eq!(warned, said_of(&some));
     assert_eq!(read_back(&f, analyzer), kept);
-    let e = f.plugins.analyze("echo", analyzer, "USB", Some(&[9999]), &f.store, &Ctx::silent()).unwrap_err();
+    let e = f.plugins.analyze("echo", analyzer, "USB", Some(&[9999]), &f.vault, &Ctx::silent()).unwrap_err();
     assert_eq!(e.code(), "not_found");
 }
 
@@ -380,11 +380,11 @@ fn prop_an_analysis_cancelled_part_way_picks_up_where_it_stopped(tc: TestCase) {
             cancelling.cancel();
         }
     };
-    let e = f.plugins.analyze("echo", "size", "USB", None, &f.store, &Ctx::new(&on_event, cancel)).unwrap_err();
+    let e = f.plugins.analyze("echo", "size", "USB", None, &f.vault, &Ctx::new(&on_event, cancel)).unwrap_err();
     assert!(matches!(e, Error::Cancelled), "{e}");
     let finished = read_back(&f, "size").len();
     assert!(finished < at, "{finished} kept, cancelled at item {at}");
-    let rest = f.plugins.analyze("echo", "size", "USB", None, &f.store, &Ctx::silent()).unwrap();
+    let rest = f.plugins.analyze("echo", "size", "USB", None, &f.vault, &Ctx::silent()).unwrap();
     assert_eq!((rest.analyzed, rest.kept, rest.failed), (n - finished, finished, 0));
     assert_eq!(read_back(&f, "size").len(), n);
 }
@@ -430,7 +430,7 @@ fn prop_an_operations_edits_are_planned_as_its_grants_say(tc: TestCase) {
     let f = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&held), &[])], Options::default());
     let plan = |params: Value| {
         f.plugins
-            .plan_op("echo", "playlist", params, f.context(), Some(&f.store), &Ctx::silent())
+            .plan_op("echo", "playlist", params, f.context(), Some(&f.vault), &Ctx::silent())
             .and_then(OpPlanned::plan)
     };
     let first = common::library(&f.drive).tracks[0].file_path.clone();
@@ -489,18 +489,18 @@ fn prop_an_operations_edits_are_planned_as_its_grants_say(tc: TestCase) {
             _ => None,
         });
         // What the plugin says it read: a file, or something it can't have read as one.
-        let list = f.store.root().parent().unwrap().join("set.txt");
+        let list = f.vault.root().parent().unwrap().join("set.txt");
         std::fs::write(&list, "one\n").unwrap();
         let input = tc.draw(gs::sampled_from(vec![None, Some(0), Some(1), Some(2)]));
         let inputs: Vec<PathBuf> = match input {
             None => Vec::new(),
             Some(0) => vec![list.clone()],
             Some(1) => vec![PathBuf::from("set.txt")],
-            _ => vec![f.store.root().to_path_buf()],
+            _ => vec![f.vault.root().to_path_buf()],
         };
         let refused = refused.or_else(|| match input {
             Some(1) => Some("it read set.txt, which isn't an absolute path".into()),
-            Some(2) => Some(format!("it read {}, which isn't a file", f.store.root().display())),
+            Some(2) => Some(format!("it read {}, which isn't a file", f.vault.root().display())),
             _ => None,
         });
         let renames = answered.iter().any(|e| e["op"] == "rename_playlist");
@@ -530,25 +530,25 @@ fn prop_an_operations_edits_are_planned_as_its_grants_say(tc: TestCase) {
     }
 }
 
-/// Where an export is written: a folder of the test's, a drive, or the store.
+/// Where an export is written: a folder of the test's, a drive, or the vault.
 #[derive(Debug, Clone, Copy)]
 enum Output {
     Here,
     OnTheDrive,
-    InTheStore,
+    InTheVault,
 }
 
 /// For any outputs, whether a file is there already, and whether it changes before the export is
 /// applied: an export planned there says which files it writes, overwriting one only as a
 /// destructive plan, which applies as planned unless a file it writes changed since (then it's
 /// stale, and the file is left as it is). One not given by an absolute path, onto a drive or into
-/// the store is refused, as is a plugin saying it would write outside the output (beside it,
+/// the vault is refused, as is a plugin saying it would write outside the output (beside it,
 /// above it, or by `..`), and one writing more than it said.
 #[hegel::test(test_cases = 5)]
 fn prop_an_export_overwrites_only_as_planned(tc: TestCase) {
     let mine = |i: usize| format!("mine{}", "!".repeat(i));
     let f = Fixture::exporting();
-    let here = f.store.root().parent().unwrap().join("exports");
+    let here = f.vault.root().parent().unwrap().join("exports");
     let relative = tc.draw(gs::sampled_from(vec!["out.m3u", "exports/out.m3u", "./x", ""]));
     let source = ExportSource { drive: "USB".into(), ..ExportSource::default() };
     let e = f.plugins.export_plan("echo", "m3u", source, Path::new(relative), Value::Null, None, &Ctx::silent());
@@ -557,11 +557,11 @@ fn prop_an_export_overwrites_only_as_planned(tc: TestCase) {
     let text = format!("#EXTM3U\n{}\n", lines.join("\n"));
     for i in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(4)) {
         let where_to =
-            tc.draw(gs::sampled_from(vec![Output::Here, Output::Here, Output::OnTheDrive, Output::InTheStore]));
+            tc.draw(gs::sampled_from(vec![Output::Here, Output::Here, Output::OnTheDrive, Output::InTheVault]));
         let root = match where_to {
             Output::Here => here.clone(),
             Output::OnTheDrive => f.drive.join("PIONEER"),
-            Output::InTheStore => f.store.root().join("exports"),
+            Output::InTheVault => f.vault.root().join("exports"),
         };
         let out = root.join(format!("out-{}.m3u", tc.draw(gs::integers::<u8>().max_value(2))));
         let playlists: Vec<String> = tc.draw(gs::subsequences(vec!["Warmup".to_string(), "Peak".to_string()]));
@@ -572,10 +572,10 @@ fn prop_an_export_overwrites_only_as_planned(tc: TestCase) {
             _ => Value::Null,
         };
         let plan = |options: &Value| {
-            f.plugins.export_plan("echo", "m3u", source.clone(), &out, options.clone(), Some(&f.store), &Ctx::silent())
+            f.plugins.export_plan("echo", "m3u", source.clone(), &out, options.clone(), Some(&f.vault), &Ctx::silent())
         };
         if !matches!(where_to, Output::Here) {
-            let what = if matches!(where_to, Output::OnTheDrive) { "the drive at" } else { "the store at" };
+            let what = if matches!(where_to, Output::OnTheDrive) { "the drive at" } else { "the vault at" };
             let e = plan(&options).err().unwrap().to_string();
             assert!(e.starts_with(&format!("a plugin's export isn't written to {what}")), "{e}");
             continue;
@@ -681,7 +681,7 @@ fn setting_value(tc: &TestCase) -> Value {
     ]))
 }
 
-/// What the store has for a plugin's settings, as the model keeps it.
+/// What the vault has for a plugin's settings, as the model keeps it.
 #[derive(Debug, Clone)]
 enum Kept {
     /// What was written, by key.
@@ -711,10 +711,10 @@ fn prop_a_plugins_settings_are_what_was_set_while_it_fits(tc: TestCase) {
     let settings: Vec<Value> = declared.iter().map(Declared::json).collect();
     let manifest = text(&set(echo(), "/contributes/settings", json!(settings)));
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let options = Options { secrets: locallibrary::keychain::Storage::File, ..Options::default() };
     let plugins = Plugins::new(vec![spec(dir.path(), &manifest, &[])], Arc::new(NoReads), options).unwrap();
-    let file = store.root().join("plugins/echo/settings.json");
+    let file = vault.root().join("plugins/echo/settings.json");
     // The secrets set, by key.
     let mut secrets: IndexMap<String, String> = IndexMap::new();
     let expected = |kept: &Kept| -> Value {
@@ -750,7 +750,7 @@ fn prop_a_plugins_settings_are_what_was_set_while_it_fits(tc: TestCase) {
             }
             step => {
                 let value = (step > 2).then(|| setting_value(&tc));
-                let set = plugins.set_setting("echo", &store, &key, value.clone());
+                let set = plugins.set_setting("echo", &vault, &key, value.clone());
                 let Some(d) = declared.iter().find(|d| d.key == key) else {
                     assert_eq!(set.unwrap_err().code(), "not_found");
                     continue;
@@ -791,14 +791,14 @@ fn prop_a_plugins_settings_are_what_was_set_while_it_fits(tc: TestCase) {
                 }
             }
         }
-        let settings = plugins.settings("echo", Some(&store)).unwrap();
+        let settings = plugins.settings("echo", Some(&vault)).unwrap();
         assert_eq!(serde_json::to_value(&settings).unwrap(), expected(&kept));
         let set: IndexMap<String, bool> = declared
             .iter()
             .filter(|d| d.kind == "secret")
             .map(|d| (d.key.clone(), secrets.contains_key(&d.key)))
             .collect();
-        assert_eq!(plugins.secrets("echo", Some(&store)).unwrap(), set);
+        assert_eq!(plugins.secrets("echo", Some(&vault)).unwrap(), set);
         let keys: Vec<&String> = settings.keys().collect();
         let in_order: Vec<&String> = declared.iter().map(|d| &d.key).filter(|k| keys.contains(k)).collect();
         assert_eq!(keys, in_order, "in the order the plugin declares them");
@@ -809,7 +809,7 @@ fn prop_a_plugins_settings_are_what_was_set_while_it_fits(tc: TestCase) {
         }
     }
     let defaults = plugins.settings("echo", None).unwrap();
-    assert_eq!(serde_json::to_value(defaults).unwrap(), expected(&Kept::Unreadable), "without a store, the defaults");
+    assert_eq!(serde_json::to_value(defaults).unwrap(), expected(&Kept::Unreadable), "without a vault, the defaults");
 }
 
 /// A plugin offered to the host: its id, whether locallibrary ships it, its command's and
@@ -886,7 +886,7 @@ fn prop_a_host_takes_exactly_the_plugins_it_can_run(tc: TestCase) {
     assert_eq!(hosted.manifests().map(|m| m.id.as_str()).collect::<Vec<_>>(), ids);
     for o in &offered {
         assert_eq!(hosted.manifest(o.id).unwrap().id, o.id);
-        // A secret is never among the settings hooks get, and isn't set without a store.
+        // A secret is never among the settings hooks get, and isn't set without a vault.
         assert_eq!(hosted.settings(o.id, None).unwrap().contains_key("greeting"), !o.secret);
         let secrets = hosted.secrets(o.id, None).unwrap();
         assert_eq!(secrets, o.secret.then(|| ("greeting".to_string(), false)).into_iter().collect::<IndexMap<_, _>>());
@@ -1041,7 +1041,7 @@ fn prop_an_idle_plugin_stops_on_its_own_and_starts_again(tc: TestCase) {
     let idle = Duration::from_millis(tc.draw(gs::sampled_from(vec![400, 700])));
     let f = Fixture::new(|dir| vec![spec(dir, ECHO, &[])], Options { idle, ..Options::default() });
     for round in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(3)) {
-        let file = f.store.root().join(format!("stopped-{round}"));
+        let file = f.vault.root().join(format!("stopped-{round}"));
         f.echo_params(json!({ "stopped": file })).unwrap();
         eventually("an idle plugin stops on its own", || file.exists());
         // Taken out before it's asked to stop: by the time it has, it isn't running.
@@ -1150,10 +1150,10 @@ fn prop_a_plugin_that_cant_start_or_answer_fails_saying_why_case(tc: &TestCase, 
         },
         options,
     );
-    let in_store = |params: Value| {
-        f.plugins.run_command("echo", "echo", params, f.context(), Some(&f.store), &Ctx::silent(), &|_| {})
+    let in_vault = |params: Value| {
+        f.plugins.run_command("echo", "echo", params, f.context(), Some(&f.vault), &Ctx::silent(), &|_| {})
     };
-    let own = f.store.root().join("plugins").join("echo");
+    let own = f.vault.root().join("plugins").join("echo");
     match starting {
         Starting::AtOnce => {
             // Without a drive: the fixture's drives are this thread's.
@@ -1186,7 +1186,7 @@ fn prop_a_plugin_that_cant_start_or_answer_fails_saying_why_case(tc: &TestCase, 
                 std::fs::create_dir_all(own.join("work")).unwrap();
             }
             std::fs::write(&blocked, "").unwrap();
-            let e = in_store(json!({ "n": n })).unwrap_err();
+            let e = in_vault(json!({ "n": n })).unwrap_err();
             assert!(e.to_string().contains(&blocked.display().to_string()), "{starting:?}: {e}");
         }
         Starting::Garbage => {
@@ -1223,8 +1223,8 @@ fn prop_a_plugin_that_cant_start_or_answer_fails_saying_why_case(tc: &TestCase, 
         }
         Starting::NoBlobs => {
             assert_eq!(f.echo_params(json!({ "n": n })).unwrap(), json!({ "n": n }), "it runs, given no folder");
-            let dest = f.plugins.store_destination("echo:folder", Some(&f.store)).unwrap();
-            let e = dest.put_manifest("store.json", n.to_string().as_bytes(), &Ctx::silent()).unwrap_err();
+            let dest = f.plugins.vault_destination("echo:folder", Some(&f.vault)).unwrap();
+            let e = dest.put_manifest("vault.json", n.to_string().as_bytes(), &Ctx::silent()).unwrap_err();
             assert_eq!(failure(e), "the Echo plugin failed: it has no scratch folder for files (the blobs feature)");
         }
         Starting::Lacking => {
@@ -1244,7 +1244,7 @@ fn prop_a_plugin_that_cant_start_or_answer_fails_saying_why_case(tc: &TestCase, 
                 drive: None,
                 payload: json!({ "n": n }),
             };
-            f.plugins.deliver(&event, Some(&f.store));
+            f.plugins.deliver(&event, Some(&f.vault));
             let said = |l: &str| l.starts_with("the plan.applied event wasn't sent: ");
             eventually("it says the event wasn't sent", || f.logs.lock().unwrap().iter().any(|(_, l)| said(l)));
         }
@@ -1351,7 +1351,7 @@ fn prop_a_plugin_that_isnt_there_has_nothing(tc: TestCase) {
     use locallibrary::plugin::{AnalysisPart, ApplyAnalysis, ApplyFields, CheckChange, SourceExport};
     let nope: String = tc.draw(gs::from_regex("[a-z]{1,6}").fullmatch(true)) + "-nope";
     let f = Fixture::echo();
-    let (store, ctx) = (&f.store, Ctx::silent());
+    let (vault, ctx) = (&f.vault, Ctx::silent());
     let fields = ApplyFields {
         plugin: nope.clone(),
         analyzer: "size".into(),
@@ -1381,14 +1381,14 @@ fn prop_a_plugin_that_isnt_there_has_nothing(tc: TestCase) {
     std::fs::write(&file, "").unwrap();
     let out = f._dir.path().join("out.m3u");
     let codes = [
-        f.plugins.settings(&nope, Some(store)).err().map(|e| e.code()),
+        f.plugins.settings(&nope, Some(vault)).err().map(|e| e.code()),
         f.plugins.setting_list(&nope).err().map(|e| e.code()),
-        f.plugins.set_setting(&nope, store, "greeting", None).err().map(|e| e.code()),
+        f.plugins.set_setting(&nope, vault, "greeting", None).err().map(|e| e.code()),
         f.plugins.check_settings(&nope, "untitled", None).err().map(|e| e.code()),
-        f.plugins.set_check(store, &nope, "untitled", CheckChange::default()).err().map(|e| e.code()),
-        f.plugins.analyze(&nope, "size", "USB", None, store, &ctx).err().map(|e| e.code()),
-        f.plugins.plan_apply_fields(&fields, store, &ctx).err().map(|e| e.code()),
-        f.plugins.plan_apply_analysis(&analysis, store, &ctx).err().map(|e| e.code()),
+        f.plugins.set_check(vault, &nope, "untitled", CheckChange::default()).err().map(|e| e.code()),
+        f.plugins.analyze(&nope, "size", "USB", None, vault, &ctx).err().map(|e| e.code()),
+        f.plugins.plan_apply_fields(&fields, vault, &ctx).err().map(|e| e.code()),
+        f.plugins.plan_apply_analysis(&analysis, vault, &ctx).err().map(|e| e.code()),
         f.plugins.export_plan(&nope, "m3u", Default::default(), &out, Value::Null, None, &ctx).err().map(|e| e.code()),
         f.plugins.import_plan(&nope, "lines", &file, "USB", Value::Null, None, &ctx).err().map(|e| e.code()),
         f.plugins.plan_op(&nope, "playlist", Value::Null, f.context(), None, &ctx).err().map(|e| e.code()),

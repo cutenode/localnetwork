@@ -1,5 +1,5 @@
-//! `locallibrary library ...`: what goes out of the DJ's whole library and comes into it,
-//! `export` and `import`. (A drive's stored copies are the `export` group's, in `library_cmd`.)
+//! `locallibrary export ...`: what goes out of the DJ's whole library and comes into it,
+//! `export` and `import`. (A drive's stored copies are the `export` group's, in `export_group_cmd`.)
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -27,9 +27,9 @@ enum WholeCommand {
     Import(crate::plugin_cmd::ImportArgs),
 }
 
-pub fn run(args: WholeArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run(args: WholeArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     match args.command {
-        WholeCommand::Export(a) => crate::export_cmd::whole(a, store, out, ctx),
-        WholeCommand::Import(a) => crate::plugin_cmd::import(a, store, out, ctx),
+        WholeCommand::Export(a) => crate::export_cmd::whole(a, vault, out, ctx),
+        WholeCommand::Import(a) => crate::plugin_cmd::import(a, vault, out, ctx),
     }
 }

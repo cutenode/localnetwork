@@ -1,23 +1,23 @@
-//! Copying snapshots from another computer's store over the network, so a library on one
+//! Copying snapshots from another computer's vault over the network, so an export on one
 //! computer can be had on another without a drive in between.
 //!
 //! One computer runs [`serve`], which prints a share code and answers until it's stopped; the
 //! other runs [`fetch`] with that code. The code holds the serving computer's iroh address (its
 //! public key, and where it can be reached) and a random token made for that run: only someone
-//! with the code can read the store, and only while it's served. Connections are iroh's QUIC
+//! with the code can read the vault, and only while it's served. Connections are iroh's QUIC
 //! ones, encrypted and authenticated by that key. They go directly between the computers when they
 //! can (on the same network, or through a NAT), and through n0's public relays otherwise, unless
 //! `local_only` keeps them on the local network.
 //!
-//! The protocol (`locallibrary/store/1`) is small: the first request names the
-//! token and gets the store's catalog (its libraries, their snapshots and labels), then each
+//! The protocol (`locallibrary/vault/1`) is small: the first request names the
+//! token and gets the vault's catalog (its exports, their snapshots and labels), then each
 //! snapshot manifest and stored file is asked for by hash, one stream each. Serving only reads
-//! the store, and only those: not the account session, settings or anything else in it.
+//! the vault, and only those: not the account session, settings or anything else in it.
 //!
-//! Fetching copies the snapshots the store lacks and the files they list that it lacks, each
+//! Fetching copies the snapshots the vault lacks and the files they list that it lacks, each
 //! hashed as it arrives and refused unless its BLAKE3 hash is the one asked for, so a fetch
 //! stopped part way keeps what it finished and the next one copies the rest. Then manifests,
-//! libraries and labels are saved as [`crate::catalog`] says.
+//! exports and labels are saved as [`crate::catalog`] says.
 
 mod fetch;
 mod protocol;
@@ -32,7 +32,7 @@ use uuid::Uuid;
 
 use crate::{Error, Result};
 
-pub use crate::catalog::{FetchReport, FetchedLibrary, LibraryOutcome};
+pub use crate::catalog::{ExportOutcome, FetchReport, FetchedExport};
 pub use fetch::fetch;
 pub use serve::serve;
 
@@ -64,7 +64,7 @@ impl FromStr for ShareCode {
     type Err = Error;
 
     fn from_str(s: &str) -> Result<ShareCode> {
-        let bad = || Error::invalid("that isn't a share code from `locallibrary store serve`");
+        let bad = || Error::invalid("that isn't a share code from `locallibrary vault serve`");
         let (ticket, token) = s.trim().rsplit_once('-').ok_or_else(bad)?;
         if token.len() != 32 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(bad());
@@ -83,9 +83,9 @@ pub struct ServeOptions {
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct FetchOptions {
-    /// Libraries to fetch, by name or id on the other computer. Empty: all of them.
+    /// Exports to fetch, by name or id on the other computer. Empty: all of them.
     #[serde(default)]
-    pub libraries: Vec<String>,
+    pub exports: Vec<String>,
     /// Stay on the local network: no relays.
     #[serde(default)]
     pub local_only: bool,
@@ -94,10 +94,10 @@ pub struct FetchOptions {
     pub dry_run: bool,
 }
 
-/// `store.fetch`: the code to fetch with, and what to fetch.
+/// `vault.fetch`: the code to fetch with, and what to fetch.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct FetchRequest {
-    /// The share code the other computer's `store.serve` gave (its `ready` event).
+    /// The share code the other computer's `vault.serve` gave (its `ready` event).
     pub code: String,
     #[serde(flatten)]
     pub options: FetchOptions,

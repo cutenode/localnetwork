@@ -38,7 +38,7 @@ enum Kind {
 }
 
 /// A commit of drawn new files (some failing, some optional), deletes (some of files that aren't
-/// there) and a drawn backup either goes through, writing every file that could be made and
+/// there) and a drawn undo copy either goes through, writing every file that could be made and
 /// reporting the optional ones that couldn't, or, when a file it needs can't be made, a path is
 /// unsafe, it's stopped, or it fails just before its swap, leaves the drive exactly as it was.
 #[hegel::test(test_cases = 25)]
@@ -53,10 +53,10 @@ fn prop_a_commit_writes_everything_or_leaves_the_drive_as_it_was(tc: hegel::Test
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, bytes).unwrap();
     }
-    // At times the drive has been written before: it has a state and backups to put back.
+    // At times the drive has been written before: it has a state and undo copies to put back.
     if tc.draw(gs::booleans()) {
         let mut device = Device::open(&root).unwrap();
-        let mut opts = Options::new(LineageOp::Edit, "an earlier commit").backup("before an earlier commit");
+        let mut opts = Options::new(LineageOp::Edit, "an earlier commit").undo_copy("before an earlier commit");
         opts.lineage = false;
         let changes =
             Changes { files: vec![NewFile::bytes("Contents/prior.mp3", b"prior".to_vec())], ..Default::default() };
@@ -144,7 +144,7 @@ fn prop_a_commit_writes_everything_or_leaves_the_drive_as_it_was(tc: hegel::Test
         .map(String::from)
         .collect();
     unsafe_path |= deletes.iter().any(|d| d.starts_with(".."));
-    let backup = tc.draw(gs::booleans());
+    let undo_copy = tc.draw(gs::booleans());
     let fail = tc.draw(gs::booleans());
     let needed_fails = wanted.iter().any(|(_, needed, made)| *needed && made.is_none());
 
@@ -152,8 +152,8 @@ fn prop_a_commit_writes_everything_or_leaves_the_drive_as_it_was(tc: hegel::Test
     let before = snapshot(device.root());
     let mut opts = Options::new(LineageOp::Edit, "a drawn commit");
     opts.lineage = false;
-    if backup {
-        opts = opts.backup("before a drawn commit");
+    if undo_copy {
+        opts = opts.undo_copy("before a drawn commit");
     }
     // Stops the commit as it starts on a file that's stopped as it's copied.
     let progress = {
@@ -172,7 +172,7 @@ fn prop_a_commit_writes_everything_or_leaves_the_drive_as_it_was(tc: hegel::Test
     let result = commit(&mut device, changes, opts, &ctx);
     fail_before_swap(false);
     let stopped = cancel.is_cancelled();
-    tc.note(&format!("{wanted:?} {deletes:?} backup {backup} fail {fail} stopped {stopped}: {result:?}"));
+    tc.note(&format!("{wanted:?} {deletes:?} undo copy {undo_copy} fail {fail} stopped {stopped}: {result:?}"));
     if unsafe_path || needed_fails || fail || stopped {
         assert!(result.is_err());
         assert_eq!(snapshot(device.root()), before, "a failed commit changed the drive");
@@ -192,7 +192,7 @@ fn prop_a_commit_writes_everything_or_leaves_the_drive_as_it_was(tc: hegel::Test
     let gone = deletes.iter().any(|d| d == "Contents/gone.mp3");
     assert_eq!((done.deleted, done.freed), (usize::from(gone), if gone { 4 } else { 0 }));
     assert_eq!(device.path("Contents/gone.mp3").is_file(), !gone);
-    assert_eq!(done.backup.is_some(), backup);
+    assert_eq!(done.undo_copy.is_some(), undo_copy);
 }
 
 /// The lock is taken for a plan made from the databases the drive holds, and refused, as a stale
@@ -339,8 +339,8 @@ enum Obstacle {
     Cancelled,
     /// Cancelled as its last file is staged, before the databases.
     CancelledAfterFiles,
-    /// `.locallibrary/backups` is a file, so no backup can be made.
-    BackupsIsAFile,
+    /// `.locallibrary/undo-copies` is a file, so no undo copy can be made.
+    UndoCopiesIsAFile,
     /// The databases' folder is a file, so the new database can't be staged.
     DatabaseFolderIsAFile,
     /// A needed file goes below a file, so its folder can't be made.
@@ -355,15 +355,15 @@ enum Obstacle {
     DatabaseFolderOutside,
 }
 
-/// A commit stopped before its swap (cancelled, or a backup, file or database it can't stage)
+/// A commit stopped before its swap (cancelled, or an undo copy, file or database it can't stage)
 /// fails and leaves the drive exactly as it was, with no pending marker: whatever it would have
-/// written, whether it was backing up, and whether the drive was written before.
+/// written, whether it was keeping an undo copy, and whether the drive was written before.
 #[hegel::test(test_cases = 30)]
 fn prop_a_commit_stopped_before_its_swap_leaves_the_drive_as_it_was(tc: hegel::TestCase) {
     let obstacles = [
         Obstacle::Cancelled,
         Obstacle::CancelledAfterFiles,
-        Obstacle::BackupsIsAFile,
+        Obstacle::UndoCopiesIsAFile,
         Obstacle::DatabaseFolderIsAFile,
         Obstacle::BelowAFile,
         Obstacle::CantMake,
@@ -377,13 +377,13 @@ fn prop_a_commit_stopped_before_its_swap_leaves_the_drive_as_it_was(tc: hegel::T
     let root = dir.path().join("drive");
     std::fs::create_dir_all(root.join("Contents")).unwrap();
     std::fs::write(root.join("Contents/blocker"), b"x").unwrap();
-    // At times the drive was written before, backed up or not: its backups are kept on a rollback.
+    // At times the drive was written before, with an undo copy or not: its undo copies are kept on a rollback.
     if let Some(backed_up) = tc.draw(gs::optional(gs::booleans())) {
         let mut device = Device::open(&root).unwrap();
         let mut opts = Options::new(LineageOp::Edit, "an earlier commit");
         opts.lineage = false;
-        if backed_up && !matches!(obstacle, Obstacle::BackupsIsAFile) {
-            opts = opts.backup("before an earlier commit");
+        if backed_up && !matches!(obstacle, Obstacle::UndoCopiesIsAFile) {
+            opts = opts.undo_copy("before an earlier commit");
         }
         let changes =
             Changes { files: vec![NewFile::bytes("Contents/prior.mp3", b"p".to_vec())], ..Default::default() };
@@ -392,15 +392,15 @@ fn prop_a_commit_stopped_before_its_swap_leaves_the_drive_as_it_was(tc: hegel::T
     let bytes = tc.draw(gs::binary().max_size(16));
     let mut files = vec![NewFile::bytes("Contents/new/a.mp3", bytes.clone())];
     let mut databases = NewDatabases::default();
-    let backup = match obstacle {
-        Obstacle::BackupsIsAFile => {
+    let undo_copy = match obstacle {
+        Obstacle::UndoCopiesIsAFile => {
             std::fs::create_dir_all(root.join(paths::STATE_DIR)).unwrap();
-            std::fs::write(root.join(paths::STATE_DIR).join("backups"), b"not a folder").unwrap();
+            std::fs::write(root.join(paths::STATE_DIR).join("undo-copies"), b"not a folder").unwrap();
             true
         }
-        // Rolling back takes away a backups folder the commit made.
+        // Rolling back takes away a undo copies folder the commit made.
         Obstacle::BelowAFile => true,
-        // A backup would refuse the databases first.
+        // An undo copy would refuse the databases first.
         #[cfg(unix)]
         Obstacle::DatabaseFolderOutside => false,
         _ => tc.draw(gs::booleans()),
@@ -433,8 +433,8 @@ fn prop_a_commit_stopped_before_its_swap_leaves_the_drive_as_it_was(tc: hegel::T
     let before = snapshot(device.root());
     let mut opts = Options::new(LineageOp::Edit, "a stopped commit");
     opts.lineage = false;
-    if backup {
-        opts = opts.backup("before a stopped commit");
+    if undo_copy {
+        opts = opts.undo_copy("before a stopped commit");
     }
     let cancel = CancelToken::new();
     if matches!(obstacle, Obstacle::Cancelled) {
@@ -458,7 +458,7 @@ fn prop_a_commit_stopped_before_its_swap_leaves_the_drive_as_it_was(tc: hegel::T
             std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
     }
-    tc.note(&format!("{obstacle:?} backup {backup}: {result:?}"));
+    tc.note(&format!("{obstacle:?} undo copy {undo_copy}: {result:?}"));
     let err = result.unwrap_err();
     if matches!(obstacle, Obstacle::Cancelled | Obstacle::CancelledAfterFiles) {
         assert!(matches!(err.inner(), Error::Cancelled), "{err}");
@@ -474,8 +474,8 @@ enum Late {
     UnsafeRemoveFirst,
     /// Its file goes where a folder with something in it is: the swap stops there.
     OverAFolder,
-    /// The backup it seals, made by its caller, isn't there.
-    MissingCallerBackup,
+    /// The undo copy it seals, made by its caller, isn't there.
+    MissingCallerUndoCopy,
     /// It records its lineage, and the drive has no library to record.
     NoLibrary,
     /// It records its lineage, and the drive's hash index can't be saved.
@@ -483,14 +483,14 @@ enum Late {
 }
 
 /// A commit whose remove-first path is unsafe fails without swapping anything in. Once it has
-/// swapped (a library to record that isn't there, a hash index it can't save, a caller's backup
+/// swapped (a library to record that isn't there, a hash index it can't save, a caller's undo copy
 /// that's gone), it fails with its file in place; a swap that can't place its file fails with the folder there left alone.
 #[hegel::test(test_cases = 20)]
 fn prop_a_commit_failing_at_or_after_its_swap_reports_it(tc: hegel::TestCase) {
     let late = tc.draw(gs::sampled_from(&[
         Late::UnsafeRemoveFirst,
         Late::OverAFolder,
-        Late::MissingCallerBackup,
+        Late::MissingCallerUndoCopy,
         Late::NoLibrary,
         Late::IndexUnsaved,
     ]));
@@ -523,8 +523,8 @@ fn prop_a_commit_failing_at_or_after_its_swap_reports_it(tc: hegel::TestCase) {
         ..Default::default()
     };
     let result = match late {
-        Late::MissingCallerBackup => {
-            under_backup("19700101T000000.000Z", || commit(&mut device, changes, opts, &Ctx::silent()))
+        Late::MissingCallerUndoCopy => {
+            under_undo_copy("19700101T000000.000Z", || commit(&mut device, changes, opts, &Ctx::silent()))
         }
         _ => commit(&mut device, changes, opts, &Ctx::silent()),
     };
@@ -537,7 +537,7 @@ fn prop_a_commit_failing_at_or_after_its_swap_reports_it(tc: hegel::TestCase) {
             assert!(matches!(err.inner(), Error::NotAnExport(_)), "{err}");
             assert_eq!(std::fs::read(device.path(key)).unwrap(), bytes);
         }
-        Late::MissingCallerBackup | Late::IndexUnsaved => {
+        Late::MissingCallerUndoCopy | Late::IndexUnsaved => {
             assert_eq!(std::fs::read(device.path(key)).unwrap(), bytes)
         }
     }

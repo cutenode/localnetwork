@@ -1,4 +1,4 @@
-//! `plugins.export.*`: a drive's library, a set or a mix in a plugin's format, planned (the files
+//! `plugins.export.*`: a drive's export, a set or a mix in a plugin's format, planned (the files
 //! it would write) and written.
 
 use std::path::PathBuf;
@@ -12,14 +12,14 @@ use serde_json::Value;
 
 use crate::plugins::host;
 use crate::rpc::RpcError;
-use crate::rpc::methods::{Call, PlanStore, Registry};
+use crate::rpc::methods::{Call, PlanVault, Registry};
 
 #[derive(Deserialize, JsonSchema)]
 struct PlanPluginExport {
     plugin: String,
     /// The exporter's format.
     exporter: String,
-    /// The library or drive to export, or (for a set's or a mix's exporter) whose tracks to give
+    /// The export or drive to export, or (for a set's or a mix's exporter) whose tracks to give
     /// it.
     #[serde(default)]
     drive: String,
@@ -32,11 +32,11 @@ struct PlanPluginExport {
     /// A set's exporter's set: its id, title or day, or `last` (as `sets.get` takes it).
     #[serde(default)]
     set: Option<String>,
-    /// A mix's exporter's mix: the id of its report in the store (`mix.reports.list`).
+    /// A mix's exporter's mix: the id of its report in the vault (`mix.reports.list`).
     #[serde(default)]
     mix: Option<String>,
     /// The file, or folder, to write (absolute), on this computer: never on a drive or in the
-    /// store.
+    /// vault.
     output: PathBuf,
     /// As the exporter's `options` schema says (`plugins.describe`).
     #[serde(default)]
@@ -45,7 +45,7 @@ struct PlanPluginExport {
 
 pub(super) fn register(r: &mut Registry) {
     r.plan("plugins.export.plan", export_plan).long().destructive().writes_to("output");
-    r.apply("plugins.export.apply", PlanStore::Existing, |c, req: PlanPluginExport| -> Result<Exported, _> {
+    r.apply("plugins.export.apply", PlanVault::Existing, |c, req: PlanPluginExport| -> Result<Exported, _> {
         let plan = export_plan(c, req)?;
         Ok(plan.apply(c.existing()?.as_ref(), c.ctx)?)
     })
@@ -63,6 +63,6 @@ fn export_plan(c: &Call<'_>, req: PlanPluginExport) -> Result<Planned<PluginExpo
         mix: req.mix,
         ..ExportSource::default()
     };
-    let store = c.existing()?;
-    Ok(host()?.export_plan(&req.plugin, &req.exporter, source, &req.output, req.options, store.as_ref(), c.ctx)?)
+    let vault = c.existing()?;
+    Ok(host()?.export_plan(&req.plugin, &req.exporter, source, &req.output, req.options, vault.as_ref(), c.ctx)?)
 }

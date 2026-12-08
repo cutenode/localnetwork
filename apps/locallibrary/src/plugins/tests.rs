@@ -350,12 +350,15 @@ fn ids_and_places_that_clash_are_refused() {
         "the events plugin's id is the sidecar's events.* methods' too: its plans would be named like them"
     );
     // `import` isn't a command of locallibrary's, but a plugin's id would make it a top-level
-    // verb; `export` is the store's libraries' group already.
+    // verb; `export` is the vault's exports' group already.
     assert_eq!(
         refused(&[manifest("import", json!({}))]),
         "the import plugin's id is a verb, which would be a command of its own: what goes out or comes in is a noun's, like \"playlist import\""
     );
-    assert_eq!(refused(&[manifest("export", json!({}))]), "the export plugin's id is a locallibrary command already");
+    assert_eq!(
+        refused(&[manifest("export", json!({}))]),
+        "the export plugin's id is the sidecar's export.* methods' too: its plans would be named like them"
+    );
     assert_eq!(
         refused(&[echo.clone(), manifest("say", json!({}))]),
         "the say plugin's id is the echo plugin's command already"
@@ -396,7 +399,7 @@ fn commands_and_params_that_clash_are_refused() {
         (json!({ "json": { "type": "boolean" } }), "json"),
         (json!({ "dry_run": { "type": "boolean" } }), "dry-run"),
         (json!({ "params": { "type": "string" } }), "params"),
-        (json!({ "store": { "type": "string" } }), "store"),
+        (json!({ "vault": { "type": "string" } }), "vault"),
         (json!({ "from": { "type": "string", "x-cli": { "flag": "yes" } } }), "yes"),
         (json!({ "a_b": { "type": "string" }, "c": { "type": "string", "x-cli": { "flag": "a-b" } } }), "a-b"),
     ] {
@@ -452,8 +455,7 @@ fn formats_that_clash_are_refused() {
 fn capabilities_are_said_plainly() {
     let m = manifest("p", asking(&["library:read", "net:musicbrainz.org", "exec:ffmpeg"]));
     let said: Vec<String> = CapabilityInfo::all(&m).into_iter().map(|g| g.means).collect();
-    let plainly =
-        ["read your libraries' tracks and playlists", "talk to musicbrainz.org", "run ffmpeg on this computer"];
+    let plainly = ["read your exports' tracks and playlists", "talk to musicbrainz.org", "run ffmpeg on this computer"];
     assert_eq!(said, plainly);
     assert!(CapabilityInfo::all(&m).iter().all(|c| c.reason == "R"), "each says why, as its manifest does");
     let mut all: Vec<String> = Capability::NAMED.iter().map(means).collect();

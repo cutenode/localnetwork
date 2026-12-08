@@ -2,12 +2,12 @@
 
 A plugin adds to locallibrary the kinds of things below (commands, operations that change a
 library, analyzers that work out values for each track, export and import formats, accounts,
-places to copy the store to...). It's a program of its own that locallibrary starts when it's
+places to copy the vault to...). It's a program of its own that locallibrary starts when it's
 first used and talks to over its stdin and stdout (the protocol is in
 [loclib-plugin](../../../crates/loclib-plugin)). A plugin never writes to a drive: it reads the
 library through locallibrary, within what its capabilities allow, and an operation hands
-locallibrary the edits it would make, which you're shown and asked about as any edit is, backed up
-and journaled.
+locallibrary the edits it would make, which you're shown and asked about as any edit is, with an
+undo copy and a journal entry.
 
 There's no way to install a plugin yet: those built into locallibrary run, and one you're writing
 runs for as long as one command, the player or the sidecar does (see [Writing one](#writing-one)).
@@ -28,18 +28,18 @@ Installing and updating plugins from a registry is planned (see
   several. It reads rekordbox XML collections too, as an import format (`rekordbox-xml`) and a
   library source (see [Other DJ software](other-software.md#rekordbox-xml)).
 - **interop**: the library for Traktor, Serato and Engine DJ, and as rekordbox XML
-  (`locallibrary library export LIBRARY --format traktor -o DIR`, or `--format rekordbox`), and
+  (`locallibrary library export DRIVE --format traktor -o DIR`, or `--format rekordbox`), and
   a set or a mix as a playlist for the first three (`locallibrary sets export SET --format
   traktor --drive LIBRARY -o DIR`, see [Other DJ software](other-software.md#other-dj-software));
   and Traktor's collection read back: the keys, BPMs and cues it has for a drive's tracks
   (`locallibrary library import collection.nml LIBRARY`), or a whole drive built from it
   (`locallibrary collection export DRIVE --from interop:traktor --folder FOLDER --option
   collection=FILE`), see [From Traktor](other-software.md#from-traktor).
-- **demos**: `locallibrary clean LIBRARY` removes rekordbox's demo tracks and their files (see
+- **demos**: `locallibrary clean EXPORT` removes rekordbox's demo tracks and their files (see
   [Editing](editing.md#clean)), and its check lists them in `check` and `doctor`, with `clean` as
   the fix. `refresh` runs it first. The undo copy keeps their files until you agree to
   `library:delete-without-undo-copy` (see [Capabilities you agree to on their
-  own](#capabilities-you-agree-to-on-their-own)); then its `delete_unbacked` edit leaves them out,
+  own](#capabilities-you-agree-to-on-their-own)); then its `delete_without_undo_copy` edit leaves them out,
   as every export puts them back. `edit.plan` refuses that edit.
 - **coverart**: finds front covers on MusicBrainz and the Cover Art Archive for `locallibrary art
   fetch`, and track details on MusicBrainz for `locallibrary track fetch` (see
@@ -66,7 +66,10 @@ Installing and updating plugins from a registry is planned (see
   `rekordbox_bak/` beside it when `music` is on. `locallibrary collection backups` lists the
   backups there and `locallibrary collection verify` checks one. Its `backup` schedule, once
   turned on, makes one every `every_days` with nothing open. It doesn't restore: rekordbox's
-  File > Library > Restore Library does. It's written as a plugin from outside locallibrary
+  File > Library > Restore Library does. The copy of `master.db` locallibrary keeps before
+  each of its own writes to the collection is a backup too, for a write that goes wrong; this
+  plugin's is the whole library (with its music when `music` is on), for a disk that does.
+  It's written as a plugin from outside locallibrary
   would be, with the SDK alone (see its
   [README](../../../plugins/rekordbox-backup/README.md)).
 - **plyr**: a set destination, `track`: `locallibrary sets publish SET --to plyr:track` uploads
@@ -256,7 +259,7 @@ with.
 
 ## Accounts
 
-You sign in to an account once, through an account plugin, and the store keeps it. A plugin uses
+You sign in to an account once, through an account plugin, and the vault keeps it. A plugin uses
 it only through the access you give it: the scopes it may use, on that account. `locallibrary
 account` lists your accounts after the DJ account, each with whether it's signed in and the
 plugins that have access to it. `locallibrary account TYPE sign-in` opens the service's sign-in
@@ -275,7 +278,7 @@ for gets no access to it.
 `locallibrary account TYPE:NAME sign-out` forgets its tokens and tells the service when it can.
 Signing out, or the account's session ending (the service won't refresh it, or says its token is
 no good), removes every plugin's access to it, and a plugin that used it as its default has none
-until you pick one. This computer remembers that access, never in a copy of the store. Signing in
+until you pick one. This computer remembers that access, never in a copy of the vault. Signing in
 again asks what to do with it: Restore (enter) gives it all back, Choose picks the plugins and
 their scopes, and Reset forgets it. The plugin you sign in for gets its own back either way.
 `--restore` or `--reset` answers without asking; with neither and no terminal, the access stays
@@ -348,12 +351,12 @@ says so.
 ## Analysis
 
 An analyzer may also work out a track's beat grid, phrases and waveform (fields of type `beats`,
-`phrases` and `waveform`). They're not columns: locallibrary keeps them in the store beside the
+`phrases` and `waveform`). They're not columns: locallibrary keeps them in the vault beside the
 analyzer's other values, and the player draws them for a track whose drive has none, marked as not
 on the drive. When several analyzers work one out, it's drawn from the one chosen for it in
 `locallibrary plugin roles` (see [Roles](#roles)) where that one has worked it out for the track,
 else from the first with one.
-`locallibrary analyze [LIBRARY] --apply grid,phrases,waveform` writes them into the
+`locallibrary analyze [EXPORT] --apply grid,phrases,waveform` writes them into the
 tracks' analysis files, planned and confirmed as any edit is (`undo` takes it back, and `edits
 replay` makes it again after rekordbox exports): only where a track has none, unless
 `--overwrite`. A grid sets the track's BPM too, and its cues stay where they are (the plan says
@@ -369,10 +372,10 @@ drive on yours before you rely on it.
 
 ## Analyzers
 
-`locallibrary analyze [LIBRARY] [--plugin ID] [--analyzer NAME]` runs them, which works out each
+`locallibrary analyze [EXPORT] [--plugin ID] [--analyzer NAME]` runs them, which works out each
 track's values once (again only for a changed audio file, or a new version of the analyzer) and
-keeps them in the store. A value worked out with nothing to show (silence's key) shows as `-`,
-matches no filter and sorts last. `locallibrary track LIBRARY --track ID` shows them under the
+keeps them in the vault. A value worked out with nothing to show (silence's key) shows as `-`,
+matches no filter and sorts last. `locallibrary track EXPORT --track ID` shows them under the
 track's details, each as `ID.FIELD` (`sound.bpm`), and `locallibrary tracks` filters and sorts by
 them (`--filter "sound.bpm:>120" --sort -sound.bpm`), as the sidecar's `tracks.query`, smart
 playlists' rules, edits' track selectors and playlist sorts do. In
@@ -414,17 +417,17 @@ A plugin's check looks for something on a drive, and what it finds is in `locall
 is a problem (`check` exits 4), a warning a warning; when a fix goes with it, the command line
 that runs it follows (the plugin's operation, planned and asked about as any is). A check that
 fails or takes longer than 10 seconds is a warning saying so, never a failure. A guard is a check
-run before changes to a library are made (edits, cues, a playlist restored, a contact's
+run before changes to an export are made (edits, cues, a playlist restored, a contact's
 playlist): what it says is among the plan's warnings, and once you make it
 blocking (`locallibrary plugin checks PLUGIN.CHECK --blocking`), a warning or a problem it finds
 stops the changes. `locallibrary plugin checks` lists them, whether each runs and blocks, and how
 long one has; `--on`, `--off`, `--no-blocking`, `--reset` and `--timeout SECS` (an hour at
 most) change that (kept
-in the store's `plugins/settings.json` as `checks.PLUGIN.CHECK.on`, `.blocking` and
+in the vault's `plugins/settings.json` as `checks.PLUGIN.CHECK.on`, `.blocking` and
 `checks.timeout`). In the player, a check's results have plugins' findings too, their fixes are
 in the palette until the next check ("fix on DRIVE: ..."), and "check settings…" there is a form
 for which run. locallibrary's own findings that something fixes are offered there the same way:
-a drive behind or ahead of the first is synced, history lists the store lacks are pulled, and
+a drive behind or ahead of the first is synced, history lists the vault lacks are pulled, and
 tracks without artwork have covers fetched, when a plugin finds them.
 
 ## Commands and operations
@@ -461,15 +464,15 @@ refused there.
 
 A destination is somewhere a plugin keeps things for you.
 
-A store destination keeps a copy of the store, as a copy in a folder does (`store copy DIR`):
-`locallibrary store copy --to PLUGIN:DESTINATION` copies only what it lacks, in the same order
-(stored files, then snapshots once all their files are there, then the libraries last), and
-`--dry-run` says what would go. The account session never goes. `locallibrary store restore
---from PLUGIN:DESTINATION` brings back what the copy has that the store lacks (`--library L` for
+A vault destination keeps a copy of the vault, as a copy in a folder does (`vault copy DIR`):
+`locallibrary vault copy --to PLUGIN:DESTINATION` copies only what it lacks, in the same order
+(stored files, then snapshots once all their files are there, then the exports last), and
+`--dry-run` says what would go. The account session never goes. `locallibrary vault restore
+--from PLUGIN:DESTINATION` brings back what the copy has that the vault lacks (`--export L` for
 some, `--dry-run`), after losing this computer say, and `locallibrary drive verify DRIVE --from
 PLUGIN:DESTINATION --repair` rewrites damaged files from it when nothing nearer has them. Every
-file that comes back is checked against its BLAKE3 hash before it goes in the store, and only
-locallibrary writes the store. Stored files reach a plugin read-only on macOS and Linux, and a
+file that comes back is checked against its BLAKE3 hash before it goes in the vault, and only
+locallibrary writes the vault. Stored files reach a plugin read-only on macOS and Linux, and a
 system copy call keeps that, so a plugin that may write its copy again copies the bytes.
 
 A set destination publishes a set's recording with its tracklist (tracks marked unnamed, tracks
@@ -486,15 +489,15 @@ them (see [Sets](sets.md)).
 ## Events
 
 A plugin may listen for what locallibrary notices happen: a drive plugged in (`drive.mounted`),
-unplugged (`drive.unmounted`) or changed (`drive.changed`), saved into the store (`drive.pulled`,
-with the history lists the store lacked) or back from a set (`set.returned`), one of the sidecar's
+unplugged (`drive.unmounted`) or changed (`drive.changed`), saved into the vault (`drive.pulled`,
+with the history lists the vault lacked) or back from a set (`set.returned`), one of the sidecar's
 requests finishing (`job.finished`), a plan applied (`plan.applied`), rekordbox's collection on
 this computer changing (`collection.changed`) and rekordbox starting or quitting
 (`rekordbox.started`, `rekordbox.quit`). Each needs a capability, shown as any is:
 `events:drives`, `events:jobs`, `events:plans` or `events:collection`. The player, the sidecar and the
 `watch` agent tell it as they notice them, and any command tells it of the plans it applies. It's
 told by name or id, never where a drive is mounted, and whatever path it's told is said from its
-drive, the store or `~`. Events wait in a queue for each plugin (64 at most: past that the oldest
+drive, the vault or `~`. Events wait in a queue for each plugin (64 at most: past that the oldest
 is dropped, and its log says so), so a slow plugin never holds up the player, the sidecar or
 `watch`.
 
@@ -510,10 +513,10 @@ plans first is shown and asked about), or opens the flow as if you'd started it,
 form only from its providers to start with, saying which drive and how many tracks; the export
 form with its options and a set's own name for the file (where it goes is yours to pick, as
 always); or a question before analyzing. The player doesn't export mixes, so it says so for a
-mix's format. "dismiss: ..." lets it go. Suggestions are kept in the store until you
+mix's format. "dismiss: ..." lets it go. Suggestions are kept in the vault until you
 do either (the newest 20), so they're still there when the player opens again; `watch` says what
 it's told and keeps its suggestions for the player the same way. What you reviewed or dismissed
-is remembered (in the store's `plugins/seen.json`), and a plugin suggesting it again, or one
+is remembered (in the vault's `plugins/seen.json`), and a plugin suggesting it again, or one
 waiting already, is left out: an action on tracks keeps only the tracks not suggested before.
 So the coverart plugin, which suggests fetching covers for a drive's tracks without artwork once
 it's plugged in or its databases change, and the sound plugin, which suggests analysing the tracks it has no
@@ -523,7 +526,7 @@ planned or applied unless you choose to.
 
 ## Export formats
 
-They're `locallibrary library export LIBRARY --format FORMAT -o PATH` (`playlist export
+They're `locallibrary library export DRIVE --format FORMAT -o PATH` (`playlist export
 LIBRARY PLAYLIST...` for some playlists or folders, `plays export LIBRARY LIST` for a history list),
 with the plugin's options as `--option KEY=VALUE`. `--dry-run` lists what it would write (each file, what goes in, what the
 format can't hold), and overwriting a file is asked about first unless `--replace`. In the player
@@ -532,17 +535,17 @@ writing it.
 
 A format may write out a set or a recorded mix instead (`plugin info` says which): `locallibrary
 sets export SET --format FORMAT -o PATH [--drive LIBRARY]`, and `locallibrary mix export
-RECORDING --format FORMAT -o PATH` (one recording, its report kept in the store for the plugin to
-read, but for a `--dry-run`'s: no report is saved and no store made), with `--option`, `--dry-run`
+RECORDING --format FORMAT -o PATH` (one recording, its report kept in the vault for the plugin to
+read, but for a `--dry-run`'s: no report is saved and no vault made), with `--option`, `--dry-run`
 and `--replace` as above. In the player, a set's formats are in the palette while the set is open
 (Browse › Sets). One format can write out more than one of them, with the same options: interop's
-`traktor`, `serato` and `engine` take a drive's library, a set or a mix (see [Other DJ software](other-software.md#sets-and-mixes)).
+`traktor`, `serato` and `engine` take a drive's export, a set or a mix (see [Other DJ software](other-software.md#sets-and-mixes)).
 
 ## Import formats
 
 An importer reads another program's file (a collection, a play log) for what it says about tracks:
 their keys and BPMs, cues, My Tags, and the plays it logged. `locallibrary library import FILE
-[LIBRARY] --format FORMAT` (the format a plugin reads files ending in the file's extension with, unless
+[EXPORT] --format FORMAT` (the format a plugin reads files ending in the file's extension with, unless
 `--format` says; `--option KEY=VALUE` for its options) finds those tracks on the drive the way
 `playlist import` finds a tracklist's, by file, ISRC, then artist and title, and says how many it
 couldn't (not on the drive, or could be several). It only adds to what they have: a key and a BPM
@@ -550,7 +553,7 @@ where a track has none (a key written as rekordbox names it, a BPM to hundredths
 cue slot (or at a place) a track has none in (one a cue edit can't set, say a colour or a loop it
 doesn't take, is left out, saying why), and the My Tags a track lacks. It's one edit, shown
 and asked about as any is (`--dry-run`), and `undo` takes it back. The plays it logged are kept in
-the store as histories, as Beat Link Trigger's are (`plays`), each play found on the drive or kept
+the vault as histories, as Beat Link Trigger's are (`plays`), each play found on the drive or kept
 as the log names it; the same log imported again replaces its history. In the player, a drive's
 menu and the palette have "import ...", a form asking for the file. An importer plans nothing
 itself and needs no capability to: it only answers what it read.
@@ -575,7 +578,7 @@ player, "build from …" in the palette and a drive's menu asks for the folders 
 
 ## Panels
 
-A panel shows something about a track under its details: `locallibrary track LIBRARY --track ID`
+A panel shows something about a track under its details: `locallibrary track EXPORT --track ID`
 prints each plugin's panel after the track's details and fields (with `--json`, each panel's
 view, or why it couldn't show one), and the player shows them under the selected track's details,
 asked for once the selection settles on a track. A panel that fails says so, and the others show
@@ -584,14 +587,14 @@ all the same. The sidecar's `plugins.panel` renders one for a desktop app.
 ## Providers
 
 A provider finds cover art or details (tags) for tracks, online usually: `locallibrary art fetch
-[LIBRARY]` cover art, and `locallibrary track fetch [LIBRARY]` track details (title, artist,
-album, year, genre, label, ISRC). They ask every provider of that kind about a library's tracks
+[EXPORT]` cover art, and `locallibrary track fetch [EXPORT]` track details (title, artist,
+album, year, genre, label, ISRC). They ask every provider of that kind about an export's tracks
 (`--track`, `--playlist`, `--filter`... for some), only those without artwork, or missing a tag,
 unless `--replace`; `--from PLUGIN` (or `PLUGIN.PROVIDER`) asks only that one. What they find for
 each track is listed best first, with how sure each provider is, leaving out tags that would
 change nothing (what the track has, or a tag it has without `--replace`). Each is a suggestion: none is
 applied until you pick it, however high its score. Setting an auto-pick (`plugin providers
---auto-pick 0.9`, or "provider settings…" in the player's palette, kept in the store as
+--auto-pick 0.9`, or "provider settings…" in the player's palette, kept in the vault as
 `providers.auto_pick`) has one alone scoring it or more chosen for you; you pick the rest, in a terminal, or with `--choose TRACK=N` (`--choose
 812=null` for none). Then locallibrary plans the changes itself, cover art set on the tracks or
 the tags they lack filled in (over what they have, with `--replace`), shown and asked about as any
@@ -640,7 +643,7 @@ artist its credit names, in order, split as a published set splits them (at comm
 each, the sound plugin's and the musicbrainz plugin's unless another does too: `locallibrary
 plugin roles` shows which, `plugin roles key PLUGIN.ANALYZER` chooses another that has it,
 `plugin roles recording --none` reads one from none (`sets publish` then looks nothing up), and
-`plugin roles key --reset` puts it back (kept in the store's `plugins/settings.json` as
+`plugin roles key --reset` puts it back (kept in the vault's `plugins/settings.json` as
 `analysis.roles.key`). Nothing reads `identity` yet: it's reserved for telling when two tracks are
 the same recording (their values are equal), and the musicbrainz plugin answers it with the
 recording's ID. `doctor --analyze` runs those analyzers first on the tracks they haven't
@@ -661,7 +664,7 @@ write it and no other's. With `--none` neither draws or writes any.
 Unchosen, the player draws each from the first analyzer with one for the track, and `--apply`
 asks which analyzer when several have it (`--plugin`, `--analyzer`).
 
-`locallibrary analyze LIBRARY --apply key,bpm` writes what the analyzer heard to the tracks, as an
+`locallibrary analyze EXPORT --apply key,bpm` writes what the analyzer heard to the tracks, as an
 edit you're shown and asked about (only where a track has none unless `--overwrite`;
 `--min-confidence 0.8` leaves out what it's less sure of; `--dry-run`), and `undo` takes it back.
 In the player, "write keys and BPMs to the tracks: …" does the same.
@@ -683,16 +686,16 @@ hours, so it runs with nothing of locallibrary open. It's off until you turn it 
 `locallibrary plugin settings ID schedules.NAME true`, which registers it with launchd on macOS, a
 systemd user timer on Linux or Task Scheduler on Windows (as you, whether you're logged on or
 not and with no password kept, so a run opens no window); turning it off takes it off again. Each
-run is `locallibrary --store STORE ID COMMAND`, once, in the store it was turned on in. What's
+run is `locallibrary --vault VAULT ID COMMAND`, once, in the vault it was turned on in. What's
 registered is this computer's alone. Only a plugin locallibrary ships can turn one on: a
 scheduled run can't load one given with `--dev-plugin`, so turning on its schedule is refused. A
 manifest's `contributes.schedules` gives each a `name`, a `title`, the `command` (one about the
 collection alone, not planned first and requiring no params, since nobody is there to answer) and
 `every_hours`. The command decides whether there's anything to do: rekordbox-backup's runs every
 hour and makes a collection backup only when its last one is
-`every_days` old. On macOS a run logs to `~/Library/Logs/locallibrary.schedule.ID.NAME.STORE.log` (STORE a short hash of the store's folder), and on Linux to
+`every_days` old. On macOS a run logs to `~/Library/Logs/locallibrary.schedule.ID.NAME.VAULT.log` (VAULT a short hash of the vault's folder), and on Linux to
 the journal. On Windows a run's output isn't kept, only how it ended:
-`schtasks /Query /TN \locallibrary\schedule.ID.NAME.STORE /V /FO LIST` shows its last result.
+`schtasks /Query /TN \locallibrary\schedule.ID.NAME.VAULT /V /FO LIST` shows its last result.
 `plugin info` shows each plugin's schedules, and whether they're on.
 
 ## Keys
@@ -707,7 +710,7 @@ kept these keys in the plugin's settings, as `keys.NAME`; the player moves them 
 ## Settings
 
 `locallibrary plugin settings ID` shows them, `plugin settings ID KEY VALUE` sets one and `plugin
-settings ID KEY --reset` puts it back to its default. They're kept in the store
+settings ID KEY --reset` puts it back to its default. They're kept in the vault
 (`plugins/ID/settings.json`, beside the plugin's own folder). A secret one (a password, a key) is
 set with `plugin settings ID KEY --secret`, which reads it from stdin without showing it, and is
 kept in the system's keychain (or with `LOCALLIBRARY_SESSION_STORE=file` in
@@ -742,7 +745,7 @@ at once (`Choice::together`), and is run again with your answers as its params. 
 when it's asked for a dry run, and is run with the same request once you confirm; one with
 `"long_running": true` is shown with its progress. `"where": ["collection"]` puts a command with
 rekordbox's collection rather than on a drive, and `context.data_dir` is the plugin's own folder
-for what it keeps (`plugins/ID/data/` in the store). A view (a
+for what it keeps (`plugins/ID/data/` in the vault). A view (a
 command's, a panel's) is any of loclib-plugin's kinds, each with a plain text form for a host
 that can't draw it, and a theme is a table of colours in the manifest. `Hooks::on_event`
 handles events, a service is a hook that runs until it's cancelled, and `host.notify(..)` tells
@@ -814,16 +817,16 @@ A plugin is refused if it says it's something other than what locallibrary knows
 call only the reads its capabilities allow (loclib-plugin's README lists them), naming drives by name or id (never a path), in pages of
 bounded size. Those are the drives known here, and the one a hook under way runs on, a folder
 opened by path too, named as the hook's context names it, until the hook is done. What it gets back, errors too, doesn't say where things are on this computer:
-a drive is said by its name, where the store's copies, a set's or a mix's recording and
-rekordbox's collection are is left out, and any other path is said from its drive, the store
-(`<store>`) or your home folder (`~`). A plugin with `collection:files` is told where rekordbox's
+a drive is said by its name, where the vault's copies, a set's or a mix's recording and
+rekordbox's collection are is left out, and any other path is said from its drive, the vault
+(`<vault>`) or your home folder (`~`). A plugin with `collection:files` is told where rekordbox's
 own files and its tracks' audio are, as backing them up needs, and can read them: its database and settings hold your
 rekordbox and Dropbox sign-in tokens. locallibrary still never writes to rekordbox's folders, and
 the copy of rekordbox's database it makes for the plugin leaves the cloud agent's sign-in out.
 Keeping it takes `collection:sign-in` as well, agreed to on its own: without it the copy is refused
 and nothing is written (see [the decision](adr/0006-sign-in-tokens-in-copies-are-their-own-capability.md)). An exporter alone is told where the drive it exports is, as
 the files it writes name the audio there, and an importer only where the file it reads is. None is started from a process running as an administrator or
-root, and each runs in a folder of its own in the store (`plugins/ID/work/`), keeping what it
+root, and each runs in a folder of its own in the vault (`plugins/ID/work/`), keeping what it
 needs between runs in another (`plugins/ID/data/`), which locallibrary makes and never removes. One that stops
 answering is stopped, and started again the next time it's needed. What a plugin says (its
 manifest, its answers, its errors and what it tells you) is shown without control characters or
@@ -849,11 +852,11 @@ files a plugin sends are those in its request's folder (see below), a set's reco
 publishes the set, and those below a folder you chose in one of its `directory` settings (a
 collection backup too big for the request's folder), nothing else. A manifest can't choose that
 folder for you: a `directory` setting has no default. Choosing one says the plugin may upload any
-file in it, and so does `plugin list`. A destination is given stored files to read, never the store's
+file in it, and so does `plugin list`. A destination is given stored files to read, never the vault's
 folder to write: what it gives back is checked before locallibrary keeps it.
 Images and other large answers come back as files in a folder locallibrary makes for each request
 (`plugins/ID/scratch/`), which it reads itself, never past the folder (nor a link, or a file with
-another name) or more than 512 MiB of them, and removes; `store gc` removes those a locallibrary
+another name) or more than 512 MiB of them, and removes; `vault gc` removes those a locallibrary
 that crashed left. A library source names audio files by path, and locallibrary copies a file
 only when it's in a folder you gave it for that build, its links resolved (see
 [Library sources](#library-sources)).

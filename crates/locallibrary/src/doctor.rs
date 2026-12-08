@@ -8,7 +8,7 @@
 //! The report never writes to the drive (with `hash_audio`, the hash cache is kept on adopted
 //! drives, as every scan does). [`plan_orphans`] / [`apply_orphans`] remove orphaned files: audio
 //! under `Contents/`, analysis under `PIONEER/USBANLZ/` and images under `PIONEER/Artwork/` that no
-//! track in either database references. They are backed up first (see [`crate::backup`]), so
+//! track in either database references. They are kept in an undo copy first (see [`crate::undo_copy`]), so
 //! `locallibrary undo` takes it back.
 
 use indexmap::IndexMap;
@@ -32,9 +32,9 @@ use crate::model::{Library, Track, TrackRef, normalize};
 use crate::paths::{self, FileClass, fold};
 use crate::pdb;
 use crate::progress::{Ctx, Phase};
-use crate::store::{Snapshot, Store};
 use crate::timeline;
 use crate::tree::FileTree;
+use crate::vault::{Snapshot, Vault};
 use crate::{Error, Result};
 use loclib_mixid::matcher;
 use loclib_model::audio::Format;
@@ -73,7 +73,7 @@ pub struct DoctorOptions {
     #[serde(default)]
     pub hash_audio: bool,
     /// Also find the same recording in other files and encodings (a FLAC and an MP3 of it) by its
-    /// sound: every track is fingerprinted (once: the store keeps the prints) and tracks of about
+    /// sound: every track is fingerprinted (once: the vault keeps the prints) and tracks of about
     /// the same length are compared. Decoding a library's audio the first time takes a while.
     #[serde(default)]
     pub by_sound: bool,
@@ -345,8 +345,8 @@ impl Databases {
     }
 
     /// Read the databases stored in a snapshot.
-    pub fn from_snapshot(store: &Store, snapshot: &Snapshot) -> Result<Databases> {
-        let object = |key: &str| crate::compare::snapshot_object(store, snapshot, key);
+    pub fn from_snapshot(vault: &Vault, snapshot: &Snapshot) -> Result<Databases> {
+        let object = |key: &str| crate::compare::snapshot_object(vault, snapshot, key);
         let pdb = match object(paths::EXPORT_PDB)? {
             Some((path, bytes)) => Some(pdb::into_library(pdb::parse_database(bytes, &path)?)),
             None => None,
@@ -454,10 +454,10 @@ pub fn run(device: &Device, opts: &DoctorOptions, ctx: &Ctx<'_>) -> Result<Docto
         }
         false => None,
     };
-    // From what was kept: the app analyses the tracks first. Without a store nothing was.
+    // From what was kept: the app analyses the tracks first. Without a vault nothing was.
     let analysis = opts
         .wants(Section::Analysis)
-        .then(|| crate::api::registry().map(|store| crate::sound::report(&store, device, library)).unwrap_or_default());
+        .then(|| crate::api::registry().map(|vault| crate::sound::report(&vault, device, library)).unwrap_or_default());
     let volume = opts.wants(Section::Compatibility).then(|| volume_of(device.root())).flatten();
     let plugins = crate::plugin::hosted().filter(|_| opts.wants(Section::Checks));
     let checks = plugins.map(|p| p.run_checks(device, crate::api::registry().as_ref(), ctx)).transpose()?;
@@ -701,7 +701,7 @@ pub(crate) const SAME_LENGTH_SECS: f32 = 2.0;
 pub(crate) const SAME_RECORDING_COVERAGE: f64 = 0.8;
 
 /// Pairs of `library`'s tracks (indexes) that are one recording by their sound: every track is
-/// fingerprinted (through the store's cache, so only new files are decoded) and those of about
+/// fingerprinted (through the vault's cache, so only new files are decoded) and those of about
 /// the same length compared. Tracks that couldn't be fingerprinted are left out with a warning.
 fn same_recordings(
     device: &Device,
@@ -709,7 +709,7 @@ fn same_recordings(
     warnings: &mut Vec<String>,
     ctx: &Ctx<'_>,
 ) -> Result<Vec<(usize, usize)>> {
-    let (cache, _temp) = Cache::of_default_store()?;
+    let (cache, _temp) = Cache::of_default_vault()?;
     let (mut prints, report) = fingerprint_library(device, library, &cache, ctx)?;
     if let Some(f) = report.failed.first() {
         warnings.push(format!(
@@ -761,7 +761,7 @@ pub(crate) fn offset_between(
     b: &Track,
     ctx: &Ctx<'_>,
 ) -> Result<std::result::Result<f64, &'static str>> {
-    let (cache, _temp) = Cache::of_default_store()?;
+    let (cache, _temp) = Cache::of_default_vault()?;
     let both = Library { tracks: vec![a.clone(), b.clone()], ..Default::default() };
     let (prints, _) = fingerprint_library(device, &both, &cache, ctx)?;
     let [pa, pb] = prints.as_slice() else { return Ok(Err("one of them couldn't be decoded")) };
@@ -971,7 +971,7 @@ pub struct OrphanPlan {
     pub files: Vec<OrphanFile>,
     /// Total size of `files`.
     pub bytes: u64,
-    /// Space needed for the backup of the database and the deleted files.
+    /// Space needed for the undo copy of the database and the deleted files.
     pub needed_bytes: u64,
     pub free_space: Option<u64>,
     pub fits: bool,
@@ -988,7 +988,7 @@ impl OrphanPlan {
 pub struct OrphanCleanReport {
     pub files_deleted: usize,
     pub freed_bytes: u64,
-    pub backup: Option<String>,
+    pub undo_copy: Option<String>,
     pub fingerprint: Option<Hash>,
 }
 
@@ -1023,14 +1023,14 @@ pub fn plan_orphans(device: &Device, ctx: &Ctx<'_>) -> Result<OrphanPlan> {
     let bytes = files.iter().map(|f| f.size).sum();
     let needed_bytes = match files.is_empty() {
         true => 0,
-        false => crate::backup::needed_bytes(device, files.iter().map(|f| f.path.as_str())),
+        false => crate::undo_copy::needed_bytes(device, files.iter().map(|f| f.path.as_str())),
     };
     let free_space = fsutil::available_space(device.root());
     let fits = free_space.is_none_or(|f| needed_bytes <= f);
     let mut warnings = Vec::new();
     if !fits {
         warnings.push(format!(
-            "the backup needs about {needed_bytes} bytes but only {} are free on the drive",
+            "the undo copy needs about {needed_bytes} bytes but only {} are free on the drive",
             free_space.unwrap_or(0)
         ));
     }
@@ -1072,12 +1072,12 @@ pub fn apply_orphans(plan: &OrphanPlan, device: &mut Device, ctx: &Ctx<'_>) -> R
         .map(|f| f.path.clone())
         .filter(|k| matches!(paths::classify(k), Some(FileClass::Audio | FileClass::Analysis | FileClass::Artwork)))
         .collect();
-    let opts = Options::new(LineageOp::Edit, "remove orphaned files").backup("before removing orphaned files");
+    let opts = Options::new(LineageOp::Edit, "remove orphaned files").undo_copy("before removing orphaned files");
     let done = commit::commit(device, Changes { deletes, ..Default::default() }, opts, ctx)?;
     Ok(OrphanCleanReport {
         files_deleted: done.deleted,
         freed_bytes: done.freed,
-        backup: done.backup,
+        undo_copy: done.undo_copy,
         fingerprint: done.fingerprint,
     })
 }

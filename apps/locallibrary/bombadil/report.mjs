@@ -33,7 +33,7 @@ copyFileSync(
 	join(drive, 'PIONEER/rekordbox/export.pdb')
 );
 
-Object.assign(process.env, { LOCALLIBRARY_VOLUMES: join(work, 'no-volumes'), LOCALLIBRARY_STORE: join(work, 'store') });
+Object.assign(process.env, { LOCALLIBRARY_VOLUMES: join(work, 'no-volumes'), LOCALLIBRARY_VAULT: join(work, 'vault') });
 
 execFileSync(process.execPath, [join(import.meta.dirname, 'make-mix.mjs'), drive, join(site, 'set.wav')], {
 	input: execFileSync(bin, ['--json', 'tracks', drive]),

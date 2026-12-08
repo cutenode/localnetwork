@@ -22,7 +22,7 @@ use super::keys::Credential;
 use crate::Error;
 use crate::error::Reason;
 use crate::plugin::process::{Live, Plugin};
-use crate::store::Store;
+use crate::vault::Vault;
 
 /// An access a request may use, of the type `need` asks for: where its account goes (see
 /// [`AccountType::place`]), and the scopes (by name) it may use it for (those the account was
@@ -108,7 +108,7 @@ impl Plugin {
 
     /// What `f` makes of its access of the type `need` asks for that `access` names, else its
     /// default for the type: the access, its account (signing out removes the access, so it's one
-    /// the store keeps), and the account plugin that signed it in with the type as it provides it.
+    /// the vault keeps), and the account plugin that signed it in with the type as it provides it.
     /// `access` when it has no such access, or that account plugin isn't installed.
     pub(super) fn with_access<T>(
         &self,
@@ -119,10 +119,10 @@ impl Plugin {
     ) -> Result<T, RpcError> {
         let kind = &need.name;
         let no_access = |why: String| failed("access", why, need, &need.scopes, self.host.providing(kind));
-        let Some(store) = live.store.as_ref() else {
-            return Err(no_access(format!("it has no access to {} account without a store", a_or_an(kind))));
+        let Some(vault) = live.vault.as_ref() else {
+            return Err(no_access(format!("it has no access to {} account without a vault", a_or_an(kind))));
         };
-        let book = kept::read(store).map_err(|e| RpcError::failed("external", e.to_string()))?;
+        let book = kept::read(vault).map_err(|e| RpcError::failed("external", e.to_string()))?;
         let its = book.accesses.iter().filter(|a| a.plugin == self.manifest.id && a.kind == *kind);
         let mut its = its.flat_map(|a| book.account(&a.account.plugin, &a.account.subject).map(|k| (a, k)));
         let (a, k) = match access {
@@ -147,8 +147,8 @@ impl Plugin {
     /// What `usable`'s account is signed in with (its token, or keys), told to
     /// [`crate::plugin::net::State::scrub`]: `access` (`signed_out`) when it's signed out, or the
     /// service signs it out.
-    pub(crate) fn usable_credential(&self, usable: &Usable, store: &Store) -> Result<Credential, RpcError> {
-        let signed = usable.with.account_credential(store, &usable.access.account.subject);
+    pub(crate) fn usable_credential(&self, usable: &Usable, vault: &Vault) -> Result<Credential, RpcError> {
+        let signed = usable.with.account_credential(vault, &usable.access.account.subject);
         let signed = signed.map_err(|e| self.token_failed(usable, e))?;
         signed.secrets().into_iter().for_each(|s| self.net.saw(s));
         Ok(signed)
@@ -168,10 +168,10 @@ impl Plugin {
     /// another host already has (see [`Plugin::account_token_refused`]), for the request to be
     /// sent again with it. Whether there's another token to send, which there isn't without a
     /// refresh token; `access` (`signed_out`) when the service won't refresh it.
-    pub(crate) fn refused_token(&self, usable: &Usable, token: &str, store: &Store) -> Result<bool, RpcError> {
+    pub(crate) fn refused_token(&self, usable: &Usable, token: &str, vault: &Vault) -> Result<bool, RpcError> {
         let subject = &usable.access.account.subject;
         let instead =
-            usable.with.account_token_refused(store, subject, token).map_err(|e| self.token_failed(usable, e))?;
+            usable.with.account_token_refused(vault, subject, token).map_err(|e| self.token_failed(usable, e))?;
         Ok(instead != token)
     }
 
@@ -179,9 +179,9 @@ impl Plugin {
     /// `error="invalid_token"`: `usable`'s account is signed out, unless another host signed it in
     /// again since. Only the service saying so signs it out: a plugin can draw a 401 from any URL
     /// its scope covers, for reasons of the service's own.
-    pub(crate) fn invalid_token(&self, usable: &Usable, token: &str, store: &Store) -> Result<(), RpcError> {
+    pub(crate) fn invalid_token(&self, usable: &Usable, token: &str, vault: &Vault) -> Result<(), RpcError> {
         let subject = &usable.access.account.subject;
-        usable.with.forget_refused(store, subject, token).map_err(|e| RpcError::failed("external", e.to_string()))
+        usable.with.forget_refused(vault, subject, token).map_err(|e| RpcError::failed("external", e.to_string()))
     }
 
     /// Its service said `usable`'s token hasn't the scopes a `method` request to `url` (as the
@@ -195,7 +195,7 @@ impl Plugin {
         asked: &[String],
         method: &str,
         url: &Url,
-        store: &Store,
+        vault: &Vault,
     ) -> RpcError {
         let (kind, at, on) = (&usable.need.name, &usable.access.name, &usable.access.account.plugin);
         let t = usable.with.account_type(kind).ok();
@@ -209,7 +209,7 @@ impl Plugin {
             asked => asked.to_vec(),
         };
         let needs: Vec<String> = needs.into_iter().map(|(n, _)| n.clone()).collect();
-        if let Err(e) = usable.with.not_granted(store, &usable.access.account.subject, &ungranted) {
+        if let Err(e) = usable.with.not_granted(vault, &usable.access.account.subject, &ungranted) {
             return RpcError::failed("external", e.to_string());
         }
         let why = format!(

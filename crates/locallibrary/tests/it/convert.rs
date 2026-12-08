@@ -12,7 +12,7 @@ use locallibrary::artwork;
 use locallibrary::convert::{self, ConvertOptions, Target};
 use locallibrary::device::{Device, LibraryDrift, LineageOp};
 use locallibrary::progress::Ctx;
-use locallibrary::{anlz, backup, paths, pdb};
+use locallibrary::{anlz, paths, pdb, undo_copy};
 
 fn opts(to: Target, replace: bool) -> ConvertOptions {
     ConvertOptions { to, replace }
@@ -39,7 +39,7 @@ fn builds_onelibrary_from_export_pdb() {
     let report = convert::apply(&plan, &mut d, &opts(Target::OneLibrary, false), &Ctx::silent()).unwrap();
     assert_eq!((report.tracks, report.artwork, report.history_playlists), (12, 1, 1));
 
-    // Both databases now hold the same library, artwork included.
+    // Both databases now hold the same export, artwork included.
     let pdb_lib = d.library().unwrap();
     let plus = common::plus_library(&root);
     let drift = LibraryDrift::between(&pdb_lib, &plus);
@@ -62,7 +62,7 @@ fn builds_onelibrary_from_export_pdb() {
     // A second conversion has nothing to add; undoing removes the new database.
     let again = convert::plan(&d, &opts(Target::OneLibrary, false), &Ctx::silent()).unwrap();
     assert!(again.adds && again.is_noop(), "{again:?}");
-    backup::restore(&mut d, report.backup.as_deref(), false).unwrap();
+    undo_copy::restore(&mut d, report.undo_copy.as_deref(), false).unwrap();
     assert!(!d.has_library_plus());
 }
 
@@ -168,7 +168,7 @@ fn a_converted_onelibrary_has_the_analysis_files_cues() {
     assert!(warnings.lock().unwrap().iter().all(|w| !w.contains("can't be read")), "{warnings:?}");
 }
 
-/// Regression: convert made its backup, marked the drive as interrupted and copied artwork before
+/// Regression: convert made its undo copy, marked the drive as interrupted and copied artwork before
 /// building the new database, so one that failed (here a comment too long for an export.pdb row)
 /// said "drive left unchanged" when it wasn't. Now it is.
 /// A track export.pdb can't hold is refused when planning, by name. One that only gets that way

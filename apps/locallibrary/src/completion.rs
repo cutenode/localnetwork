@@ -1,7 +1,7 @@
 //! Shell completion and man pages. `locallibrary completions SHELL` prints a script that has the
 //! shell ask `locallibrary` itself on Tab (`COMPLETE=SHELL locallibrary -- ...`, clap_complete's
 //! dynamic completion), so drives, playlist paths, My Tags and history lists complete from what's
-//! mounted now, and libraries, sets and sessions from the store; `--static` prints a script that
+//! mounted now, and exports, sets and sessions from the vault; `--static` prints a script that
 //! completes only commands and flags.
 
 use std::io::Write;
@@ -124,14 +124,14 @@ pub fn man(args: ManArgs, out: Output) -> Result<ExitCode> {
 /// What an argument takes, for completing it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Takes {
-    /// A drive, or a library (its lead clone).
+    /// A drive, or an export (its lead clone).
     Drive,
-    /// One particular drive: a library's name isn't taken (see [`is_drive_only`]).
+    /// One particular drive: an export's name isn't taken (see [`is_drive_only`]).
     OneDrive,
     Playlist,
     Tag,
     HistoryList,
-    Library,
+    Export,
     /// A player model (`--players`, `players set`).
     Model,
     /// A step `refresh` can leave out (`--skip`).
@@ -156,7 +156,7 @@ pub(crate) fn takes(a: &Arg) -> Option<Takes> {
         (_, Some("SESSION")) => Some(Takes::Session),
         ("tag", _) => Some(Takes::Tag),
         ("list" | "history", _) => Some(Takes::HistoryList),
-        ("library", _) | (_, Some("LIBRARY")) => Some(Takes::Library),
+        ("export", _) | (_, Some("EXPORT")) => Some(Takes::Export),
         ("players" | "models", _) => Some(Takes::Model),
         ("skip", _) => Some(Takes::Step),
         _ => None,
@@ -170,7 +170,7 @@ pub struct DriveOnly;
 
 impl clap::builder::ArgExt for DriveOnly {}
 
-/// Whether a drive argument is about one particular drive, so a library's name isn't taken: its
+/// Whether a drive argument is about one particular drive, so an export's name isn't taken: its
 /// help is one of those such arguments share, or it's marked [`DriveOnly`].
 fn is_drive_only(a: &Arg) -> bool {
     let help = a.get_help().map(ToString::to_string);
@@ -180,12 +180,12 @@ fn is_drive_only(a: &Arg) -> bool {
 
 fn with_candidates(cmd: Command) -> Command {
     cmd.mut_args(|a| match takes(&a) {
-        Some(Takes::Drive) => a.add(ArgValueCandidates::new(drives_and_libraries)),
+        Some(Takes::Drive) => a.add(ArgValueCandidates::new(drives_and_exports)),
         Some(Takes::OneDrive) => a.add(ArgValueCandidates::new(drives)),
         Some(Takes::Playlist) => a.add(ArgValueCandidates::new(playlists)),
         Some(Takes::Tag) => a.add(ArgValueCandidates::new(tags)),
         Some(Takes::HistoryList) => a.add(ArgValueCandidates::new(history_lists)),
-        Some(Takes::Library) => a.add(ArgValueCandidates::new(libraries)),
+        Some(Takes::Export) => a.add(ArgValueCandidates::new(exports)),
         Some(Takes::Model) => a.add(ArgValueCandidates::new(models)),
         Some(Takes::Step) => a.add(ArgValueCandidates::new(steps)),
         Some(Takes::Set) => a.add(ArgValueCandidates::new(sets)),
@@ -195,7 +195,7 @@ fn with_candidates(cmd: Command) -> Command {
     .mut_subcommands(with_candidates)
 }
 
-/// The mounted drives, by name and by mount path, and the drives the store knows by name.
+/// The mounted drives, by name and by mount path, and the drives the vault knows by name.
 fn drives() -> Vec<CompletionCandidate> {
     let mut out = Vec::new();
     for d in api::drives_mounted() {
@@ -203,8 +203,8 @@ fn drives() -> Vec<CompletionCandidate> {
         out.push(CompletionCandidate::new(&d.name).help(Some(root.clone().into())));
         out.push(CompletionCandidate::new(&root).help(Some(d.name.clone().into())));
     }
-    if let Ok(store) = locallibrary::Store::open(store_root()) {
-        for r in store.drives().map(|d| d.into_values().collect::<Vec<_>>()).unwrap_or_default() {
+    if let Ok(vault) = locallibrary::Vault::open(vault_root()) {
+        for r in vault.drives().map(|d| d.into_values().collect::<Vec<_>>()).unwrap_or_default() {
             if !out.iter().any(|c| c.get_value() == r.name.as_str()) {
                 out.push(CompletionCandidate::new(&r.name).help(Some("not mounted".into())));
             }
@@ -213,11 +213,11 @@ fn drives() -> Vec<CompletionCandidate> {
     out
 }
 
-fn store_root() -> PathBuf {
-    std::env::var_os("LOCALLIBRARY_STORE").map(PathBuf::from).unwrap_or_else(locallibrary::Store::default_root)
+fn vault_root() -> PathBuf {
+    std::env::var_os("LOCALLIBRARY_VAULT").map(PathBuf::from).unwrap_or_else(locallibrary::Vault::default_root)
 }
 
-/// The mounted drives the command line names so far, else every mounted drive with a library.
+/// The mounted drives the command line names so far, else every mounted drive with an export.
 fn drives_in_command_line() -> Vec<String> {
     let words: Vec<String> = std::env::args().skip_while(|a| a != "--").collect();
     let mounted: Vec<_> = api::drives_mounted().into_iter().filter(|d| d.has_export).collect();
@@ -278,38 +278,38 @@ fn history_lists() -> Vec<CompletionCandidate> {
     out
 }
 
-/// [`drives`], then the libraries in the store (a library's name means its lead clone).
-fn drives_and_libraries() -> Vec<CompletionCandidate> {
+/// [`drives`], then the exports in the vault (an export's name means its lead clone).
+fn drives_and_exports() -> Vec<CompletionCandidate> {
     let mut out = drives();
-    for l in libraries() {
+    for l in exports() {
         if !out.iter().any(|c| c.get_value() == l.get_value()) {
-            out.push(l.help(Some("library".into())));
+            out.push(l.help(Some("export".into())));
         }
     }
     out
 }
 
-/// The libraries in the store.
-fn libraries() -> Vec<CompletionCandidate> {
-    let Ok(store) = locallibrary::Store::open(store_root()) else { return Vec::new() };
-    store.libraries().unwrap_or_default().into_iter().map(|l| CompletionCandidate::new(l.name)).collect()
+/// The exports in the vault.
+fn exports() -> Vec<CompletionCandidate> {
+    let Ok(vault) = locallibrary::Vault::open(vault_root()) else { return Vec::new() };
+    vault.exports().unwrap_or_default().into_iter().map(|l| CompletionCandidate::new(l.name)).collect()
 }
 
 /// The DJ's sets, by id, newest first.
 fn sets() -> Vec<CompletionCandidate> {
-    let Ok(store) = locallibrary::Store::open(store_root()) else { return Vec::new() };
-    let book = locallibrary::sets::SetBook::load(&store).unwrap_or_default();
+    let Ok(vault) = locallibrary::Vault::open(vault_root()) else { return Vec::new() };
+    let book = locallibrary::sets::SetBook::load(&vault).unwrap_or_default();
     book.sets
         .iter()
         .map(|s| CompletionCandidate::new(&s.id).help(Some(locallibrary::sets::describe(s).into())))
         .collect()
 }
 
-/// The sessions on the mounted drives and in the store, by id, newest first.
+/// The sessions on the mounted drives and in the vault, by id, newest first.
 fn sessions() -> Vec<CompletionCandidate> {
-    let store = locallibrary::Store::open(store_root()).ok();
+    let vault = locallibrary::Vault::open(vault_root()).ok();
     let req = api::SessionsRequest::default();
-    let Ok(got) = api::sessions(store.as_ref(), &req, &locallibrary::progress::Ctx::silent()) else {
+    let Ok(got) = api::sessions(vault.as_ref(), &req, &locallibrary::progress::Ctx::silent()) else {
         return Vec::new();
     };
     got.sessions

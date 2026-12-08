@@ -2,7 +2,7 @@
 //!
 //! [`check`] is the only gate: commands that don't call it run none of this, and nothing asks the
 //! website but a check that finds the cache due, or `account flags`. The website's answer is kept
-//! in [`CACHE_FILE`] in the store folder, and every flag is off without one. Asking is
+//! in [`CACHE_FILE`] in the vault folder, and every flag is off without one. Asking is
 //! `atmosphere::flags`' part, so a build without the account never asks and has every flag off.
 //!
 //! A flag here is for rolling something out. Anyone can edit the cache, so anything that has to be
@@ -24,7 +24,7 @@ pub mod keys {
     include!(concat!(env!("OUT_DIR"), "/flag_keys.rs"));
 }
 
-/// The website's last answer, in the store folder.
+/// The website's last answer, in the vault folder.
 pub const CACHE_FILE: &str = "flags.json";
 
 /// How long an answer lasts before a check asks again.
@@ -115,7 +115,7 @@ pub(crate) struct Cache {
 }
 
 impl Cache {
-    /// What's in the store at `root`. One that's damaged or can't be read is no answer, never an
+    /// What's in the vault at `root`. One that's damaged or can't be read is no answer, never an
     /// error: a flag check has nothing to say to whoever ran the command.
     #[cfg(feature = "account")]
     pub(crate) fn load(root: &Path) -> Cache {
@@ -190,7 +190,7 @@ fn answer(root: &Path, force: bool, now: DateTime<Utc>) -> (Cache, Caller) {
 }
 
 /// Without the account there's nothing to ask with, and every flag is off, whatever a build with
-/// it left in the same store.
+/// it left in the same vault.
 #[cfg(not(feature = "account"))]
 fn answer(_: &Path, _: bool, _: DateTime<Utc>) -> (Cache, Caller) {
     Default::default()

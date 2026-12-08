@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use anyhow::Result;
 use clap::{Args, Subcommand};
 use console::style;
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::api::{self, DriveRef};
 use locallibrary::command_line::locallibrary;
 use locallibrary::compare::Relation;
@@ -23,7 +23,7 @@ use loclib_drive_speed::MeasuredBy;
 
 use crate::completion::DriveOnly;
 use crate::output::{self, Outcome, Output, bytes, dim, duration, heading, ok, warn};
-use crate::{DRIVE_HELP, FsArg, each_drive, open_store, parse_size, render};
+use crate::{DRIVE_HELP, FsArg, each_drive, open_vault, parse_size, render};
 
 /// `locallibrary drive`: with no subcommand, the mounted drives; with a drive, its details.
 #[derive(Args)]
@@ -41,7 +41,7 @@ pub struct DriveArgs {
 pub enum DriveCommand {
     /// Mounted rekordbox drives (--known: every drive locallibrary has seen, mounted or not)
     Ls(LsArgs),
-    /// A drive's library, space, settings files, identity and history
+    /// A drive's export, space, settings files, identity and history
     #[command(alias = "show")]
     Info(DriveArg),
     /// Give a drive a stable identity and a name
@@ -61,13 +61,13 @@ locallibrary drive adopt /Volumes/USB --as BACKUP    # after it was erased elsew
         #[arg(long)]
         dry_run: bool,
     },
-    /// Remove a drive from the store's registry (it's added again the next time it's synced)
+    /// Remove a drive from the vault's registry (it's added again the next time it's synced)
     Forget {
         #[arg(help = DRIVE_HELP)]
         drive: String,
     },
     /// Say what a drive is for: primary, backup, set or archive ("none" clears it)
-    #[command(after_help = "A library has one primary. Archive drives are never overwritten by sync or push \
+    #[command(after_help = "An export has one primary. Archive drives are never overwritten by sync or push \
 unless --overwrite-archive (or --force for push) is given.")]
     Role {
         #[arg(help = DRIVE_HELP)]
@@ -147,7 +147,7 @@ writes the values rekordbox has for the drive.")]
         #[arg(long)]
         dry_run: bool,
     },
-    /// Mounted drives grouped by library: the drive groups `locallibrary sync` with no drives syncs
+    /// Mounted drives grouped by export: the drive groups `locallibrary sync` with no drives syncs
     Groups,
     /// External disks: their format, and how players get on with it
     Disks,
@@ -185,20 +185,20 @@ pub enum TopCommand {
     /// Unmount drives and power them off so they can be pulled out safely
     #[command(after_long_help = "Examples:\n  locallibrary eject    # the mounted drives of your library\n  \
 locallibrary eject Home SPARE\n  \
-locallibrary sync --eject    # sync every library's drives, then eject them")]
+locallibrary sync --eject    # sync every export's drives, then eject them")]
     Eject(EjectArgs),
-    /// Turn a blank drive into a working copy of the library, in one step
+    /// Turn a blank drive into a working copy of the export, in one step
     #[command(after_help = PROVISION_HELP, after_long_help = PROVISION_LONG_HELP)]
     Provision(ProvisionArgs),
 }
 
 const FORMAT_HELP: &str = "Everything on the disk is erased, including other partitions. The plan is shown first, \
 and you confirm by typing the drive's name (--yes doesn't skip that; --erase NAME gives it, for scripts). To set a \
-new drive up in one step (format, identity, library, settings), see `locallibrary provision`.";
+new drive up in one step (format, identity, export, settings), see `locallibrary provision`.";
 
 const FORMAT_LONG_HELP: &str = "Everything on the disk is erased, including other partitions. The plan is shown \
 first, and you confirm by typing the drive's name (--yes doesn't skip that; --erase NAME gives it, for scripts). To \
-set a new drive up in one step (format, identity, library, settings), see `locallibrary provision`.
+set a new drive up in one step (format, identity, export, settings), see `locallibrary provision`.
 
 Examples:
   locallibrary drive format BACKUP --dry-run      the plan: what gets erased, what gets created
@@ -207,17 +207,17 @@ Examples:
 
 const VERIFY_HELP: &str = "Compares with a stored snapshot of the drive's state, the drive's own hash records, or \
 an older snapshot holding the same version of a file. With --repair, damaged and missing files are rewritten from \
-the store or the --against drives, verified, and read back.";
+the vault or the --against drives, verified, and read back.";
 
 const FSCK_HELP: &str = "macOS: diskutil verifyVolume/repairVolume (the drive is unmounted for the duration). \
 Linux: fsck.vfat/fsck.exfat, as root. Windows: chkdsk, from an elevated prompt.";
 
 const PROVISION_HELP: &str = "Steps: format (with --format), give it an identity, make it another copy of \
---like's library or write the latest snapshot, write the settings profile, set its role and player name, read \
+--like's export or write the latest snapshot, write the settings profile, set its role and player name, read \
 everything back, eject (with --eject). One plan lists them all.";
 
 const PROVISION_LONG_HELP: &str = "Steps: format (with --format), give it an identity, make it another copy of \
---like's library or write the latest snapshot, write the settings profile, set its role and player name, read \
+--like's export or write the latest snapshot, write the settings profile, set its role and player name, read \
 everything back, eject (with --eject). One plan lists them all.
 
 Examples:
@@ -295,10 +295,10 @@ pub struct VerifyArgs {
     /// Compare with this snapshot (id prefix)
     #[arg(long)]
     snapshot: Option<String>,
-    /// Another mounted drive with the same library, for good copies (repeatable)
+    /// Another mounted drive with the same export, for good copies (repeatable)
     #[arg(long = "against", value_name = "DRIVE", add = DriveOnly)]
     against: Vec<String>,
-    /// A copy of the store at a plugin's destination, for good copies the store lacks
+    /// A copy of the vault at a plugin's destination, for good copies the vault lacks
     #[arg(long, value_name = "PLUGIN:DESTINATION")]
     from: Option<String>,
     /// Rewrite what's damaged or missing
@@ -398,8 +398,8 @@ pub struct RestoreArgs {
 /// `eject`.
 #[derive(Args)]
 pub struct EjectArgs {
-    /// The drives: mount paths, names or id prefixes, or a library's name for its mounted drives
-    /// [default: the mounted drives of one library]
+    /// The drives: mount paths, names or id prefixes, or an export's name for its mounted drives
+    /// [default: the mounted drives of one export]
     #[arg(value_name = "DRIVE")]
     drives: Vec<String>,
 }
@@ -410,14 +410,14 @@ pub struct ProvisionArgs {
     /// The new drive (with --format, a disk such as disk4 or /dev/sdb works too)
     #[arg(add = DriveOnly)]
     target: String,
-    /// Make it another copy of this drive's library, or of a library by name (copied from its
-    /// newest drive) [default: write the library's latest snapshot]
+    /// Make it another copy of this drive's export, or of an export by name (copied from its
+    /// newest drive) [default: write the export's latest snapshot]
     #[arg(long, value_name = "DRIVE")]
     like: Option<String>,
-    /// The library to write [default: --like's, else the one library plugged in, else the only one
-    /// in the store]
+    /// The export to write [default: --like's, else the one export plugged in, else the only one
+    /// in the vault]
     #[arg(long, short)]
-    library: Option<String>,
+    export: Option<String>,
     /// A name for the drive [default: its volume name]
     #[arg(long)]
     name: Option<String>,
@@ -463,17 +463,17 @@ pub struct ProvisionArgs {
 }
 
 /// The top-level drive commands.
-pub fn run(command: TopCommand, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run(command: TopCommand, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     match command {
-        TopCommand::Drive(args) => drive(args, store_path, out, ctx),
-        TopCommand::Eject(a) => eject(a, store_path, out, ctx),
-        TopCommand::Provision(a) => provision(a, store_path, out, ctx),
+        TopCommand::Drive(args) => drive(args, vault_path, out, ctx),
+        TopCommand::Eject(a) => eject(a, vault_path, out, ctx),
+        TopCommand::Provision(a) => provision(a, vault_path, out, ctx),
     }
 }
 
 /// `locallibrary drive ...`
-pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let store = || open_store(store_path);
+pub fn drive(args: DriveArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+    let vault = || open_vault(vault_path);
     let command = match (args.command, args.drive) {
         (Some(c), _) => c,
         (None, Some(drive)) => {
@@ -483,18 +483,18 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
         (None, None) => DriveCommand::Ls(LsArgs { all: false, known: false, retired: false }),
     };
     match command {
-        DriveCommand::Ls(a) => return ls(a, store_path, out),
+        DriveCommand::Ls(a) => return ls(a, vault_path, out),
         DriveCommand::Info(a) => return info(a.drive, out),
-        DriveCommand::Adopt(a) => return adopt(a, store_path, out, ctx),
-        DriveCommand::Disks => return disks(store_path, out),
-        DriveCommand::Format(a) => return format(a, store_path, out, ctx),
-        DriveCommand::Verify(a) => return verify(a, store_path, out, ctx),
-        DriveCommand::Fsck(a) => return fsck(a, store_path, out),
-        DriveCommand::Space(a) => return space(a.drive, store_path, out, ctx),
+        DriveCommand::Adopt(a) => return adopt(a, vault_path, out, ctx),
+        DriveCommand::Disks => return disks(vault_path, out),
+        DriveCommand::Format(a) => return format(a, vault_path, out, ctx),
+        DriveCommand::Verify(a) => return verify(a, vault_path, out, ctx),
+        DriveCommand::Fsck(a) => return fsck(a, vault_path, out),
+        DriveCommand::Space(a) => return space(a.drive, vault_path, out, ctx),
         DriveCommand::Tidy(a) => return tidy(a, out, ctx),
-        DriveCommand::Recordings(a) => return recordings(a, store_path, out, ctx),
+        DriveCommand::Recordings(a) => return recordings(a, vault_path, out, ctx),
         DriveCommand::Firmware(a) => return firmware(a, out, ctx),
-        DriveCommand::Restore(a) => return restore(a, store_path, out, ctx),
+        DriveCommand::Restore(a) => return restore(a, vault_path, out, ctx),
         DriveCommand::Rename { drive, name, label, dry_run } => {
             let plan = api::drive_rename_plan(&api::RenameDrive { drive, name, label })?;
             if plan.noop {
@@ -506,7 +506,7 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             if let Some(o) = out.decide(dry_run, "Rename it?") {
                 return Ok(out.not_applied(&plan, o));
             }
-            let r = plan.apply(store().ok().as_ref(), ctx)?;
+            let r = plan.apply(vault().ok().as_ref(), ctx)?;
             return Ok(out.applied(&plan, &r, Outcome::Applied, || {
                 ok(format!("{} is now {}", r.old_name, r.name));
                 if let Some(l) = &r.label {
@@ -516,22 +516,22 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
         }
         DriveCommand::Speed { drive, measure } => return speed(drive, measure, out, ctx),
         DriveCommand::Forget { drive } => {
-            let store = crate::diff_cmd::store_to_read(store_path)?;
+            let vault = crate::diff_cmd::vault_to_read(vault_path)?;
             let req = DriveRef { drive };
-            let rec = api::drive_find(&store, &req)?;
+            let rec = api::drive_find(&vault, &req)?;
             let change = format!("forget {} ({}): it's registered again the next time it's synced", rec.name, rec.id);
             return out.one_step(
                 &change,
                 "Forget it?",
-                || Ok(api::drive_forget(&store, &req)?),
+                || Ok(api::drive_forget(&vault, &req)?),
                 |r| ok(format!("forgot {} ({})", r.name, r.id)),
             );
         }
         DriveCommand::Role { drive, role } => {
             let role = (!role.eq_ignore_ascii_case("none")).then_some(role);
             let parsed = role.as_deref().map(Role::parse).transpose()?;
-            let store = crate::diff_cmd::store_to_read(store_path)?;
-            let rec = api::drive_to_change(&store, &DriveRef { drive: drive.clone() })?;
+            let vault = crate::diff_cmd::vault_to_read(vault_path)?;
+            let rec = api::drive_to_change(&vault, &DriveRef { drive: drive.clone() })?;
             let change = match parsed {
                 Some(r) => format!("make {} ({}) {}", rec.name, rec.id, role_drive(r)),
                 None => format!("take the role off {} ({})", rec.name, rec.id),
@@ -539,7 +539,7 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             return out.one_step(
                 &change,
                 "Set it?",
-                || Ok(api::drive_role(&store, &api::SetRole { drive, role })?),
+                || Ok(api::drive_role(&vault, &api::SetRole { drive, role })?),
                 |r| match r.role {
                     Some(role) => ok(format!("{} is {}", r.name, role_drive(role))),
                     None => ok(format!("{} has no role", r.name)),
@@ -547,8 +547,8 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             );
         }
         DriveCommand::Retire { drive, undo } => {
-            let store = crate::diff_cmd::store_to_read(store_path)?;
-            let rec = api::drive_to_change(&store, &DriveRef { drive: drive.clone() })?;
+            let vault = crate::diff_cmd::vault_to_read(vault_path)?;
+            let rec = api::drive_to_change(&vault, &DriveRef { drive: drive.clone() })?;
             let change = match undo {
                 true => format!("put {} ({}) back in use", rec.name, rec.id),
                 false => format!("retire {} ({}): syncs leave it out, and writes to it are refused", rec.name, rec.id),
@@ -556,12 +556,12 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             return out.one_step(
                 &change,
                 "Go ahead?",
-                || Ok(api::drive_retire(&store, &api::RetireDrive { drive, undo })?),
+                || Ok(api::drive_retire(&vault, &api::RetireDrive { drive, undo })?),
                 |r| ok(format!("{} is {}", r.name, if undo { "back in use" } else { "retired" })),
             );
         }
         DriveCommand::Log { drive } => {
-            let r = api::drive_log(&crate::diff_cmd::store_to_read(store_path)?, &DriveRef { drive })?;
+            let r = api::drive_log(&crate::diff_cmd::vault_to_read(vault_path)?, &DriveRef { drive })?;
             out.emit(&r, |r| {
                 heading(&r.name);
                 say!("  id          {}", r.id);
@@ -583,17 +583,17 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             });
         }
         DriveCommand::Recognise { drive } => {
-            let store = crate::diff_cmd::existing_store(store_path)?;
-            let r = api::drive_recognise(store.as_ref(), &DriveRef { drive: drive.clone() }, ctx)?;
+            let vault = crate::diff_cmd::existing_vault(vault_path)?;
+            let r = api::drive_recognise(vault.as_ref(), &DriveRef { drive: drive.clone() }, ctx)?;
             out.emit(&r, |r| {
                 if r.is_empty() {
-                    say!("{drive} doesn't match any drive or snapshot the store knows.");
+                    say!("{drive} doesn't match any drive or snapshot the vault knows.");
                     return;
                 }
                 if let Some(m) = &r.snapshot {
                     say!(
                         "holds {:?} as of snapshot {} ({})",
-                        m.library,
+                        m.export,
                         m.snapshot.short_id,
                         local_time(m.snapshot.created, "%Y-%m-%d %H:%M")
                     );
@@ -618,14 +618,14 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
         }
         DriveCommand::Reidentify { path, name, force, dry_run } => {
             let req = api::Reidentify { drive: path.display().to_string(), name, force };
-            let plan = api::drive_reidentify_plan(crate::diff_cmd::existing_store(store_path)?.as_ref(), &req)?;
+            let plan = api::drive_reidentify_plan(crate::diff_cmd::existing_vault(vault_path)?.as_ref(), &req)?;
             if !out.json {
                 output::summary(&plan.summary, &plan.warnings);
             }
             if let Some(o) = out.decide(dry_run, "Give it a new identity?") {
                 return Ok(out.not_applied(&plan, o));
             }
-            let r = plan.apply(store().ok().as_ref(), ctx)?;
+            let r = plan.apply(vault().ok().as_ref(), ctx)?;
             return Ok(out.applied(&plan, &r, Outcome::Applied, || {
                 ok(format!("{} is now {} ({})", r.root.display(), r.name.clone().unwrap_or_default(), r.id.unwrap()))
             }));
@@ -687,15 +687,15 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             }));
         }
         DriveCommand::Groups => {
-            // With no store, still the mounted drives grouped by the library each holds, unnamed.
-            let groups = api::drive_sets(crate::diff_cmd::existing_store(store_path)?.as_ref())?;
+            // With no vault, still the mounted drives grouped by the export each holds, unnamed.
+            let groups = api::drive_sets(crate::diff_cmd::existing_vault(vault_path)?.as_ref())?;
             out.emit(&groups, |groups| {
                 if groups.is_empty() {
-                    say!("No mounted drives are linked to a library.");
+                    say!("No mounted drives are linked to an export.");
                 }
                 for s in groups {
-                    let unnamed = || s.library_id.map_or("?".into(), |id| format!("an unnamed library ({id})"));
-                    heading(&s.library.clone().unwrap_or_else(unnamed));
+                    let unnamed = || s.export_id.map_or("?".into(), |id| format!("an unnamed export ({id})"));
+                    heading(&s.export.clone().unwrap_or_else(unnamed));
                     for m in &s.members {
                         let primary = if Some(m) == s.primary.as_ref() { " (primary)" } else { "" };
                         say!("  {}{primary}", m.display());
@@ -710,15 +710,15 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
     Ok(ExitCode::SUCCESS)
 }
 
-/// `drive ls`: the mounted drives, or (--known) every drive the store has seen.
-fn ls(a: LsArgs, store_path: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
+/// `drive ls`: the mounted drives, or (--known) every drive the vault has seen.
+fn ls(a: LsArgs, vault_path: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
     if a.known {
         let req = api::FleetRequest { all: true, retired: a.retired };
-        let list = crate::diff_cmd::read_or_empty(store_path, |s| api::drives_known(s, &req))?;
+        let list = crate::diff_cmd::read_or_empty(vault_path, |s| api::drives_known(s, &req))?;
         out.emit(&list, |l| known_drives(l));
     } else {
-        let store = crate::diff_cmd::existing_store(store_path)?;
-        let drives = api::list_drives_in_libraries(store.as_ref(), &api::ListDrives { all: a.all });
+        let vault = crate::diff_cmd::existing_vault(vault_path)?;
+        let drives = api::list_drives_in_exports(vault.as_ref(), &api::ListDrives { all: a.all });
         out.emit(&drives, |d| render::drives(d));
     }
     Ok(ExitCode::SUCCESS)
@@ -729,18 +729,18 @@ fn info(drive: Option<String>, out: Output) -> Result<ExitCode> {
     Ok(reads.emit(out, render::info).exit())
 }
 
-fn adopt(a: AdoptArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+fn adopt(a: AdoptArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let AdoptArgs { drive, name, known, dry_run } = a;
     if let Some(known) = known {
-        let store = crate::diff_cmd::store_to_read(store_path)?;
-        let plan = api::drive_adopt_as_plan(&store, &api::AdoptAs { drive, known })?;
+        let vault = crate::diff_cmd::vault_to_read(vault_path)?;
+        let plan = api::drive_adopt_as_plan(&vault, &api::AdoptAs { drive, known })?;
         if !out.json {
             output::summary(&plan.summary, &plan.warnings);
         }
         if let Some(o) = out.decide(dry_run, "Give it that identity?") {
             return Ok(out.not_applied(&plan, o));
         }
-        let info = plan.apply(Some(&store), ctx)?;
+        let info = plan.apply(Some(&vault), ctx)?;
         return Ok(out.applied(&plan, &info, Outcome::Applied, || {
             ok(format!(
                 "{} is {} again ({})",
@@ -760,39 +760,39 @@ fn adopt(a: AdoptArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
     if let Some(o) = out.decide(dry_run, "Go ahead?") {
         return Ok(out.not_applied(&plan, o));
     }
-    let info = plan.apply(open_store(store_path).ok().as_ref(), ctx)?;
+    let info = plan.apply(open_vault(vault_path).ok().as_ref(), ctx)?;
     Ok(out.applied(&plan, &info, Outcome::Applied, || {
         ok(format!("{} is {} ({})", info.root.display(), info.name.clone().unwrap_or_default(), info.id.unwrap()))
     }))
 }
 
-fn disks(store: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
-    let disks = api::list_disks(&store.clone().unwrap_or_else(Store::default_root))?;
+fn disks(vault: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
+    let disks = api::list_disks(&vault.clone().unwrap_or_else(Vault::default_root))?;
     out.emit(&disks, |d| render::disks(d));
     Ok(ExitCode::SUCCESS)
 }
 
-/// The store `--store` names, else the default one: refused under sudo when the default belongs to
+/// The vault `--vault` names, else the default one: refused under sudo when the default belongs to
 /// someone other than the user who ran sudo (root's: sudo resets `$HOME` and drops
-/// `$LOCALLIBRARY_STORE` on most systems), as a format would then protect and read the wrong one.
-fn store_root(store: &Option<PathBuf>) -> Result<PathBuf> {
-    if let Some(root) = store {
+/// `$LOCALLIBRARY_VAULT` on most systems), as a format would then protect and read the wrong one.
+fn vault_root(vault: &Option<PathBuf>) -> Result<PathBuf> {
+    if let Some(root) = vault {
         return Ok(root.clone());
     }
-    let root = Store::default_root();
+    let root = Vault::default_root();
     #[cfg(unix)]
     if let Some(uid) = std::env::var("SUDO_UID").ok().and_then(|u| u.parse().ok())
         && someone_elses(&root, uid)
     {
         anyhow::bail!(
-            "under sudo the default store is {}, which isn't yours: pass --store with your store's folder",
+            "under sudo the default vault is {}, which isn't yours: pass --vault with your vault's folder",
             root.display()
         );
     }
     Ok(root)
 }
 
-/// Whether the store at `root` (or the nearest folder above it that exists) isn't the user
+/// Whether the vault at `root` (or the nearest folder above it that exists) isn't the user
 /// `uid`'s.
 #[cfg(unix)]
 fn someone_elses(root: &std::path::Path, uid: u32) -> bool {
@@ -800,15 +800,15 @@ fn someone_elses(root: &std::path::Path, uid: u32) -> bool {
     root.ancestors().find_map(|p| std::fs::metadata(p).ok()).is_some_and(|m| m.uid() != uid)
 }
 
-fn format(a: FormatArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+fn format(a: FormatArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let FormatArgs { drive, filesystem, label, cluster_size, check_capacity, erase, dry_run } = a;
     let options = FormatOptions { filesystem: filesystem.map(Into::into), label, cluster_size, check_capacity };
-    // Only an existing store is consulted (to say whether a library on the drive is backed up);
+    // Only an existing vault is consulted (to say whether an export on the drive is backed up);
     // formatting never creates one, which matters under sudo. Its disk is never formatted.
-    let root = store_root(store)?;
+    let root = vault_root(vault)?;
     let req = api::FormatRequest { drive, options };
     let plan = api::format_plan(&root, &req, ctx)?;
-    let store = Store::open(&root).ok();
+    let vault = Vault::open(&root).ok();
     if !out.json {
         render::format_plan(&plan);
     }
@@ -818,7 +818,7 @@ fn format(a: FormatArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) ->
     if let Some(o) = confirm_erase(&out, &plan, erase.as_deref()) {
         return Ok(out.not_applied(&plan, o));
     }
-    let report = plan.apply(store.as_ref(), ctx)?;
+    let report = plan.apply(vault.as_ref(), ctx)?;
     Ok(out.applied(&plan, &report, Outcome::Applied, || render::format_report(&report)))
 }
 
@@ -829,35 +829,35 @@ fn confirm_erase(out: &Output, plan: &FormatPlan, erase: Option<&str>) -> Option
     out.confirm_typed(&prompt, name, erase)
 }
 
-/// What a backup holds, in a few words: `12 file(s), 4 audio` (audio may be a track's only copy),
+/// What an undo copy holds, in a few words: `12 file(s), 4 audio` (audio may be a track's only copy),
 /// and how many files its change deleted that it can't put back.
-pub fn backup_files(b: &locallibrary::backup::BackupInfo) -> String {
+pub fn undo_copy_files(b: &locallibrary::undo_copy::UndoCopyInfo) -> String {
     let held = match b.audio {
         0 => format!("{} file(s)", b.files.len()),
         n => format!("{} file(s), {n} audio", b.files.len()),
     };
-    match b.unbacked.len() {
+    match b.without_undo_copy.len() {
         0 => held,
         n => format!("{held}, {n} deleted not kept"),
     }
 }
 
-fn restore(a: RestoreArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+fn restore(a: RestoreArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let RestoreArgs { drive, playlist, from, dry_run } = a;
-    let drive = crate::jobs_cmd::drive_or_default(drive, store_path, "restore a playlist on")?;
+    let drive = crate::jobs_cmd::drive_or_default(drive, vault_path, "restore a playlist on")?;
     let req = api::PlaylistRestoreRequest { drive, playlist, from };
-    crate::restore_cmd::playlist(req, store_path, dry_run, out, ctx)
+    crate::restore_cmd::playlist(req, vault_path, dry_run, out, ctx)
 }
 
-fn eject(a: EjectArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let drives = crate::jobs_cmd::drives_or_group(a.drives, store_path, None)?;
-    let store_root = store_path.clone().unwrap_or_else(Store::default_root);
+fn eject(a: EjectArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+    let drives = crate::jobs_cmd::drives_or_group(a.drives, vault_path, None)?;
+    let vault_root = vault_path.clone().unwrap_or_else(Vault::default_root);
     // Shown, not asked: ejecting changes nothing on a drive, but takes its disk's other volumes.
-    let plan = api::drive_eject_plan(Some(&store_root), &api::EjectDrives { drives })?;
+    let plan = api::drive_eject_plan(Some(&vault_root), &api::EjectDrives { drives })?;
     if !out.json {
         output::summary(&plan.summary, &plan.warnings);
     }
-    let r = plan.apply(open_store(store_path).ok().as_ref(), ctx)?;
+    let r = plan.apply(open_vault(vault_path).ok().as_ref(), ctx)?;
     Ok(out.applied(&plan, &r, Outcome::Applied, || {
         for e in &r {
             ok(format!(
@@ -869,23 +869,23 @@ fn eject(a: EjectArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
     }))
 }
 
-fn verify(a: VerifyArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+fn verify(a: VerifyArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let VerifyArgs { drive, snapshot, against, from, repair, all } = a;
-    let drive = crate::jobs_cmd::drive_or_default(drive, store_path, "verify")?;
+    let drive = crate::jobs_cmd::drive_or_default(drive, vault_path, "verify")?;
     output::show_all(all);
-    // The check is recorded in the store only if there is one.
-    let store = crate::diff_cmd::existing_store(store_path)?;
-    // Its good copies are fetched into the store.
-    let dest = match (&from, &store) {
+    // The check is recorded in the vault only if there is one.
+    let vault = crate::diff_cmd::existing_vault(vault_path)?;
+    // Its good copies are fetched into the vault.
+    let dest = match (&from, &vault) {
         (None, _) => None,
-        (Some(spec), Some(store)) => {
-            crate::account_cmd::access::ask(spec, store, out, ctx)?;
-            Some(crate::plugins::host()?.store_destination(spec, Some(store))?)
+        (Some(spec), Some(vault)) => {
+            crate::account_cmd::access::ask(spec, vault, out, ctx)?;
+            Some(crate::plugins::host()?.vault_destination(spec, Some(vault))?)
         }
-        (Some(_), None) => return Err(crate::jobs_cmd::usage("--from needs the store, and there's none yet")),
+        (Some(_), None) => return Err(crate::jobs_cmd::usage("--from needs the vault, and there's none yet")),
     };
     let req = api::VerifyRequest { drive: drive.clone(), snapshot, against: against.clone() };
-    let mut report = api::drive_verify(store.as_ref(), &req, ctx)?;
+    let mut report = api::drive_verify(vault.as_ref(), &req, ctx)?;
     if let Some(dest) = &dest {
         locallibrary::scrub::offer(&mut report, dest, ctx)?;
     }
@@ -901,7 +901,7 @@ fn verify(a: VerifyArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
     let fixable = report.problems().filter(|p| p.repair.is_some()).count();
     if fixable == 0 {
         warn(
-            "no known-good copy of the damaged files is available (pull the drive regularly, or pass --against another drive, or --from a copy of the store)",
+            "no known-good copy of the damaged files is available (pull the drive regularly, or pass --against another drive, or --from a copy of the vault)",
         );
         return Ok(out.not_applied(&report, found));
     }
@@ -909,10 +909,10 @@ fn verify(a: VerifyArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
         return Ok(out.not_applied(&report, o));
     }
     let problems: Vec<_> = report.problems().cloned().collect();
-    if let (Some(dest), Some(store)) = (&dest, &store) {
-        locallibrary::scrub::fetch(store, dest, &problems, ctx)?;
+    if let (Some(dest), Some(vault)) = (&dest, &vault) {
+        locallibrary::scrub::fetch(vault, dest, &problems, ctx)?;
     }
-    let r = api::drive_repair(store.as_ref(), &api::RepairRequest { drive, problems, against }, ctx)?;
+    let r = api::drive_repair(vault.as_ref(), &api::RepairRequest { drive, problems, against }, ctx)?;
     let failed = !r.failed.is_empty();
     // Files still wrong after being rewritten: problems found, not fixed.
     let outcome = if failed { Outcome::Problems } else { Outcome::Applied };
@@ -932,7 +932,7 @@ fn verify(a: VerifyArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
     }))
 }
 
-fn fsck(a: FsckArgs, store_path: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
+fn fsck(a: FsckArgs, vault_path: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
     let FsckArgs { drive, repair } = a;
     if repair
         && let Some(o) =
@@ -940,8 +940,8 @@ fn fsck(a: FsckArgs, store_path: &Option<PathBuf>, out: Output) -> Result<ExitCo
     {
         return Ok(out.not_applied(&serde_json::Value::Null, o));
     }
-    let store = crate::diff_cmd::existing_store(store_path)?;
-    let r = api::drive_fs_check(store.as_ref(), &api::FsCheckRequest { drive, repair })?;
+    let vault = crate::diff_cmd::existing_vault(vault_path)?;
+    let r = api::drive_fs_check(vault.as_ref(), &api::FsCheckRequest { drive, repair })?;
     let outcome = if r.ok { Outcome::Applied } else { Outcome::Problems };
     // Checking is a report; repairing changes the drive.
     Ok(match repair {
@@ -965,16 +965,16 @@ fn render_fsck(r: &locallibrary::fscheck::FsCheckReport) {
             warn(format!("{}: {}", r.drive, r.summary()));
             if !r.repaired {
                 crate::output::hint(
-                    "Pull the drive into the store first, then run `locallibrary drive fsck --repair`.",
+                    "Pull the drive into the vault first, then run `locallibrary drive fsck --repair`.",
                 );
             }
         }
     }
 }
 
-fn space(drive: Option<String>, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let store = crate::diff_cmd::existing_store(store_path)?;
-    let reads = each_drive::read_each_drive(drive, |drive| api::drive_space(store.as_ref(), &DriveRef { drive }, ctx))?;
+fn space(drive: Option<String>, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+    let vault = crate::diff_cmd::existing_vault(vault_path)?;
+    let reads = each_drive::read_each_drive(drive, |drive| api::drive_space(vault.as_ref(), &DriveRef { drive }, ctx))?;
     Ok(reads.emit(out, space_report).exit())
 }
 
@@ -1011,9 +1011,9 @@ fn tidy(a: TidyArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     }))
 }
 
-fn recordings(a: RecordingsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+fn recordings(a: RecordingsArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let RecordingsArgs { drive, copy_to, only, tracklist, delete, dry_run } = a;
-    let drive = crate::jobs_cmd::drive_or_default(drive, store_path, "take recordings from")?;
+    let drive = crate::jobs_cmd::drive_or_default(drive, vault_path, "take recordings from")?;
     let Some(to) = copy_to else {
         let list = api::recordings_list(&DriveRef { drive })?;
         out.emit(&list, |l| {
@@ -1125,11 +1125,11 @@ fn firmware(a: FirmwareArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     }))
 }
 
-fn provision(a: ProvisionArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+fn provision(a: ProvisionArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let ProvisionArgs {
         target,
         like,
-        library,
+        export,
         name,
         format,
         filesystem,
@@ -1146,14 +1146,14 @@ fn provision(a: ProvisionArgs, store_path: &Option<PathBuf>, out: Output, ctx: &
         dry_run,
     } = a;
     // Under sudo, never one made now: it would belong to root.
-    let store = match std::env::var_os("SUDO_UID") {
-        Some(_) => crate::open_store_with(&Some(store_root(store_path)?), Store::open)?,
-        None => open_store(store_path)?,
+    let vault = match std::env::var_os("SUDO_UID") {
+        Some(_) => crate::open_vault_with(&Some(vault_root(vault_path)?), Vault::open)?,
+        None => open_vault(vault_path)?,
     };
     let req = api::ProvisionRequest {
         target,
         like,
-        library,
+        export,
         name,
         format,
         format_options: FormatOptions { filesystem: filesystem.map(Into::into), label, cluster_size, check_capacity },
@@ -1164,7 +1164,7 @@ fn provision(a: ProvisionArgs, store_path: &Option<PathBuf>, out: Output, ctx: &
         verify: !no_verify,
         eject,
     };
-    let plan = api::provision_plan(&store, &req, ctx)?;
+    let plan = api::provision_plan(&vault, &req, ctx)?;
     if !out.json {
         if let Some(f) = &plan.format {
             render::format_plan(f);
@@ -1188,7 +1188,7 @@ fn provision(a: ProvisionArgs, store_path: &Option<PathBuf>, out: Output, ctx: &
     if let Some(o) = decline {
         return Ok(out.not_applied(&plan, o));
     }
-    let r = plan.apply(Some(&store), ctx)?;
+    let r = plan.apply(Some(&vault), ctx)?;
     let stopped = r.stopped.is_some();
     // Stopped part way: the steps before it were made.
     let outcome = if stopped { Outcome::Partial } else { Outcome::Applied };
@@ -1234,8 +1234,8 @@ fn standing(s: &Standing) -> String {
             let held = held.as_ref().map(|h| format!(" (held {h})")).unwrap_or_default();
             style(format!("{snapshots} snapshot(s) behind{held}")).yellow().to_string()
         }
-        Standing::Unsaved => style("had changes not in the store").yellow().to_string(),
-        Standing::Unknown => dim("not linked to a library").to_string(),
+        Standing::Unsaved => style("had changes not in the vault").yellow().to_string(),
+        Standing::Unknown => dim("not linked to an export").to_string(),
     }
 }
 
@@ -1254,7 +1254,7 @@ pub fn known_drives(list: &[KnownDrive]) {
         say!(
             "{}{role}{retired}  {}  {place}  {}",
             style(&k.name).bold(),
-            k.library.as_deref().unwrap_or("-"),
+            k.export.as_deref().unwrap_or("-"),
             standing(&k.standing)
         );
         if let Some(p) = k.log.problems.last() {
@@ -1315,17 +1315,17 @@ fn drive_log(l: &DriveLog) {
     }
 }
 
-/// Each library, a line saying how its clones stand together, then a line for each clone (those
-/// not plugged in too); the drives of no library last.
+/// Each export, a line saying how its clones stand together, then a line for each clone (those
+/// not plugged in too); the drives of no export last.
 pub fn fleet_status(s: &api::FleetStatus) {
-    let in_library = |root: &PathBuf| s.libraries.iter().any(|l| l.mounted.contains(root));
+    let in_library = |root: &PathBuf| s.exports.iter().any(|l| l.mounted.contains(root));
     let loose: Vec<&api::FleetDrive> = s.mounted.iter().filter(|d| !in_library(&d.status.drive.root)).collect();
-    let loose_away: Vec<&KnownDrive> = s.offline.iter().filter(|k| k.library.is_none()).collect();
-    if s.libraries.is_empty() && loose.is_empty() && loose_away.is_empty() {
+    let loose_away: Vec<&KnownDrive> = s.offline.iter().filter(|k| k.export.is_none()).collect();
+    if s.exports.is_empty() && loose.is_empty() && loose_away.is_empty() {
         say!("No rekordbox drives mounted.");
         return;
     }
-    let away = s.libraries.iter().flat_map(|l| &l.offline).chain(loose_away.iter().copied());
+    let away = s.exports.iter().flat_map(|l| &l.offline).chain(loose_away.iter().copied());
     let name_w = (s.mounted.iter().map(|d| drive_name(&d.status.drive).chars().count()))
         .chain(away.clone().map(|k| k.name.chars().count()))
         .max()
@@ -1361,7 +1361,7 @@ pub fn fleet_status(s: &api::FleetStatus) {
         clone(&k.name, k.role, &state);
     };
     let mounted = |root: &PathBuf| s.mounted.iter().find(|d| d.status.drive.root == *root);
-    for lib in &s.libraries {
+    for lib in &s.exports {
         let clones = lib.mounted.len() + lib.offline.len();
         let mut about = vec![format!("{} of {} plugged in", lib.mounted.len(), output::plural(clones, "clone"))];
         match lib.identical {
@@ -1379,7 +1379,7 @@ pub fn fleet_status(s: &api::FleetStatus) {
         lib.offline.iter().for_each(unplugged);
     }
     if !loose.is_empty() || !loose_away.is_empty() {
-        heading("No library");
+        heading("No export");
         loose.into_iter().for_each(plugged_in);
         loose_away.into_iter().for_each(unplugged);
     }
@@ -1394,7 +1394,7 @@ pub fn fleet_status(s: &api::FleetStatus) {
     }
     let unsaved = s.mounted.iter().any(|d| d.status.relation == Some(Relation::RightNewer));
     if unsaved && !crate::autostart::installed() && crate::autostart::path().is_some() {
-        output::hint("`locallibrary watch --install` saves drives into the store as they're plugged in");
+        output::hint("`locallibrary watch --install` saves drives into the vault as they're plugged in");
     }
 }
 
@@ -1433,7 +1433,7 @@ pub fn scrub_report(r: &ScrubReport) {
     }
     say!("  {} intact, {} without a reference to compare with", r.verified, r.unverified);
     let source = |p: &locallibrary::scrub::FileProblem| match &p.repair {
-        Some(locallibrary::scrub::RepairSource::Store) => dim(" (good copy in the store)").to_string(),
+        Some(locallibrary::scrub::RepairSource::Vault) => dim(" (good copy in the vault)").to_string(),
         Some(locallibrary::scrub::RepairSource::Drive { name, .. }) => {
             dim(format!(" (good copy on {name})")).to_string()
         }
@@ -1478,12 +1478,12 @@ pub(crate) fn kind_name(k: SpaceKind) -> &'static str {
         SpaceKind::Databases => "databases",
         SpaceKind::Settings => "My Settings",
         SpaceKind::RekordboxOther => "other rekordbox files",
-        SpaceKind::LocallibraryBackups => "locallibrary undo backups",
+        SpaceKind::LocallibraryUndoCopies => "locallibrary undo copies",
         SpaceKind::Locallibrary => "locallibrary records",
         SpaceKind::Recordings => "recordings made on the player",
         SpaceKind::OsClutter => "macOS/Windows clutter (locallibrary drive tidy)",
         SpaceKind::Trash => "trash (locallibrary drive tidy --empty-trash)",
-        SpaceKind::LooseAudio => "audio outside the library",
+        SpaceKind::LooseAudio => "audio outside the export",
         SpaceKind::Other => "other files",
         _ => "other",
     }
@@ -1506,7 +1506,7 @@ pub fn space_report(r: &SpaceReport) {
         say!(
             "    {}",
             dim(format!(
-                "... and {} more not in the library (players list them with no analysis)",
+                "... and {} more not in the export (players list them with no analysis)",
                 r.loose_audio.len() - 5
             ))
         );
@@ -1519,7 +1519,7 @@ pub fn space_report(r: &SpaceReport) {
         };
         say!(
             "  {:?} {rate} ({} snapshots over {} days){}",
-            f.library,
+            f.export,
             f.snapshots,
             f.span_days,
             f.full_around.map(|d| format!("; full around {}", d.format("%B %Y"))).unwrap_or_default()
@@ -1537,58 +1537,51 @@ pub fn space_report(r: &SpaceReport) {
     }
 }
 
-/// `sync` with a library, or no drives: the library's mounted drive group, or each mounted
-/// library's, the newest drive of each onto the others, with one question for them all.
+/// `sync` with an export, or no drives: the export's mounted drive group, or each mounted
+/// export's, the newest drive of each onto the others, with one question for them all.
 pub fn sync_set(
-    store_path: &Option<PathBuf>,
-    library: Option<String>,
+    vault_path: &Option<PathBuf>,
+    export: Option<String>,
     f: &crate::SyncFlags,
     allow_guess: bool,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let store: Store = open_store(store_path)?;
-    let req = |library| api::SyncSetRequest {
-        library,
+    let vault: Vault = open_vault(vault_path)?;
+    let req = |export| api::SyncSetRequest {
+        export,
         allow_low_confidence: allow_guess,
         verify: f.verify,
         keep_extra: f.keep_extra,
         delete_first: f.delete_first,
     };
-    let mut libraries: Vec<String> = match library {
+    let mut exports: Vec<String> = match export {
         Some(l) => vec![l],
         None => {
-            let sets = api::drive_sets(Some(&store))?.into_iter().filter(|s| s.members.len() >= 2);
-            sets.filter_map(|s| s.library).collect()
+            let sets = api::drive_sets(Some(&vault))?.into_iter().filter(|s| s.members.len() >= 2);
+            sets.filter_map(|s| s.export).collect()
         }
     };
-    if libraries.len() < 2 {
+    if exports.len() < 2 {
         // A group has two or more mounted drives: `resolve` refuses fewer.
-        return crate::run_sync_many(
-            store_path,
-            req(libraries.pop()).resolve(&store)?.drives,
-            f,
-            allow_guess,
-            out,
-            ctx,
-        );
+        return crate::run_sync_many(vault_path, req(exports.pop()).resolve(&vault)?.drives, f, allow_guess, out, ctx);
     }
-    // Every mounted library: one that can't be planned (its drives diverged, say) is left out.
+    // Every mounted export: one that can't be planned (its drives diverged, say) is left out.
     let (mut previews, mut left_out) = (Vec::new(), None);
-    for library in libraries {
-        let many = req(Some(library.clone())).resolve(&store);
+    for export in exports {
+        let many = req(Some(export.clone())).resolve(&vault);
         match many.and_then(|many| api::sync_many_plan(&many, ctx)) {
             Ok(p) => previews.push(p),
             Err(locallibrary::Error::Cancelled) => return Err(locallibrary::Error::Cancelled.into()),
             Err(e) => {
-                warn(format!("{library} left out: {e}"));
+                warn(format!("{export} left out: {e}"));
                 left_out = Some(e);
             }
         }
     }
     match (previews.is_empty(), left_out) {
         (true, Some(e)) => Err(e.into()),
-        (_, left_out) => crate::many_targets(previews, left_out.is_some(), store_path, f, out, ctx),
+        (_, left_out) => crate::many_targets(previews, left_out.is_some(), vault_path, f, out, ctx),
     }
 }
 
@@ -1606,20 +1599,20 @@ pub fn target_results(results: &[api::TargetResult]) {
 }
 
 /// Eject drives after a sync, reporting failures without failing the sync.
-pub fn eject_after(store_path: &Option<PathBuf>, drives: Vec<String>, out: Output) {
-    let store_root = store_path.clone().unwrap_or_else(Store::default_root);
-    let store = open_store(store_path).ok();
+pub fn eject_after(vault_path: &Option<PathBuf>, drives: Vec<String>, out: Output) {
+    let vault_root = vault_path.clone().unwrap_or_else(Vault::default_root);
+    let vault = open_vault(vault_path).ok();
     let mut said = Vec::new();
     for d in drives {
         let ejected =
-            api::drive_eject_plan(Some(&store_root), &api::EjectDrives { drives: vec![d.clone()] }).and_then(|plan| {
+            api::drive_eject_plan(Some(&vault_root), &api::EjectDrives { drives: vec![d.clone()] }).and_then(|plan| {
                 for w in &plan.warnings {
                     if !said.contains(w) {
                         output::warn(w);
                         said.push(w.clone());
                     }
                 }
-                plan.apply(store.as_ref(), &Ctx::silent())
+                plan.apply(vault.as_ref(), &Ctx::silent())
             });
         match ejected {
             Ok(r) => {

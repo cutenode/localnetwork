@@ -1,4 +1,4 @@
-//! Rule-based ("smart") playlists: a filter, sort order and limit kept in the store and written to
+//! Rule-based ("smart") playlists: a filter, sort order and limit kept in the vault and written to
 //! drives as ordinary playlists, which is what players can show. rekordbox's own Intelligent
 //! Playlists reach a drive the same way, as fixed lists from export time; `collection export`
 //! keeps a rule for each one a filter can say (see [`SmartPlaylists::keep_for_drive`]).
@@ -22,8 +22,8 @@ pub struct SmartPlaylist {
     pub sort: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<usize>,
-    /// The libraries it's limited to, by a library's id or one of its drives' (any clone of that
-    /// drive's library takes it, as clones are kept identical); every drive when empty.
+    /// The exports it's limited to, by an export's id or one of its drives' (any clone of that
+    /// drive's export takes it, as clones are kept identical); every drive when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drives: Vec<Uuid>,
 }
@@ -55,7 +55,7 @@ impl SmartPlaylist {
     }
 
     /// Whether it applies to a drive that answers to `ids`: its own, its library's and its
-    /// library's other drives'.
+    /// export's other drives'.
     pub fn applies_to(&self, ids: &[Uuid]) -> bool {
         self.drives.is_empty() || ids.iter().any(|id| self.drives.contains(id))
     }

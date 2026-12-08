@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use anyhow::{Result, bail};
 use clap::{Args, Subcommand};
 use console::style;
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::api::{self, DriveRef, EditRequest};
 use locallibrary::command_line::locallibrary;
 use locallibrary::edit::{Edit, EditOptions, EditPlan, EditReport};
@@ -18,7 +18,7 @@ use locallibrary::progress::Ctx;
 use locallibrary::query::TrackSelector;
 
 use crate::output::{self, Outcome, Output, bytes, dim, warn};
-use crate::{LIBRARY_HELP, SelectArgs, render};
+use crate::{EXPORT_OR_DRIVE_HELP, SelectArgs, render};
 
 #[derive(Args)]
 pub struct DryRun {
@@ -27,14 +27,14 @@ pub struct DryRun {
     dry_run: bool,
 }
 
-/// `playlist`: with a library or drive and no subcommand, its playlist tree.
+/// `playlist`: with an export or drive and no subcommand, its playlist tree.
 #[derive(Args)]
 #[command(args_conflicts_with_subcommands = true)]
 pub struct PlaylistArgs {
     #[command(subcommand)]
     command: Option<PlaylistCommand>,
-    /// A library (or drive) whose playlist tree to show, as `playlist ls` does [default: each
-    /// library plugged in, and each rekordbox drive of none]
+    /// An export (or drive) whose playlist tree to show, as `playlist ls` does [default: each
+    /// export plugged in, and each rekordbox drive of none]
     #[arg(value_name = "DRIVE")]
     drive: Option<String>,
 }
@@ -44,7 +44,7 @@ pub enum PlaylistCommand {
     /// A library's playlist tree: folders, playlists and how many tracks each holds
     #[command(visible_alias = "tree", alias = "list")]
     Ls {
-        #[arg(help = crate::DEFAULT_LIBRARY_HELP)]
+        #[arg(help = crate::DEFAULT_EXPORT_OR_DRIVE_HELP)]
         drive: Option<String>,
     },
     /// Create a playlist (or a folder), creating the folders above it
@@ -96,7 +96,7 @@ locallibrary playlist publish Home Picks --picks",
 locallibrary playlist unpublish at://did:plc:abc123/computer.localnetwork.dj.playlist/3f2a9c1d0b7e4a65\n  \
 locallibrary playlist unpublish --picks")]
     Unpublish {
-        /// The library or drive the playlist is in, or the at:// URI it was published at
+        /// The export or drive the playlist is in, or the at:// URI it was published at
         #[arg(value_name = "DRIVE", required_unless_present = "picks")]
         drive: Option<String>,
         /// The playlist (path like Folder/Name, or a unique name)
@@ -112,7 +112,7 @@ locallibrary playlist unpublish --picks")]
     },
     /// Rename a playlist or folder
     Rename {
-        #[arg(help = LIBRARY_HELP)]
+        #[arg(help = EXPORT_OR_DRIVE_HELP)]
         drive: String,
         /// The playlist or folder (path like Folder/Name, or a unique name)
         playlist: String,
@@ -148,7 +148,7 @@ locallibrary playlist unpublish --picks")]
         drive: Option<String>,
         /// The playlist or folder (path like Folder/Name, or a unique name)
         playlist: String,
-        /// Also delete the tracks nothing else uses, with their files (e.g. a guest's merged crate)
+        /// Also delete the tracks nothing else uses, with their files (e.g. a guest's merged playlist)
         #[arg(long)]
         with_tracks: bool,
         #[command(flatten)]
@@ -292,13 +292,13 @@ locallibrary playlist add Home Peak --filter \"bpm:126-130 rating:>=4\" --sort -
     Export(crate::export_cmd::PlaylistExportArgs),
 }
 
-/// `track`: with a library or drive and no subcommand, the chosen tracks' details.
+/// `track`: with an export or drive and no subcommand, the chosen tracks' details.
 #[derive(Args)]
 #[command(args_conflicts_with_subcommands = true)]
 pub struct TrackArgs {
     #[command(subcommand)]
     command: Option<TrackCommand>,
-    /// A library (or drive) whose tracks to show, as `track show` does
+    /// An export (or drive) whose tracks to show, as `track show` does
     #[arg(value_name = "DRIVE")]
     drive: Option<String>,
     #[command(flatten)]
@@ -338,7 +338,7 @@ locallibrary track set Home --track 12 --title \"One More Time\" --artist \"Daft
     },
     /// Replace one copy of a recording with another everywhere, then delete it
     Replace {
-        #[arg(help = LIBRARY_HELP)]
+        #[arg(help = EXPORT_OR_DRIVE_HELP)]
         drive: String,
         /// Track id of the copy to replace
         duplicate: u32,
@@ -359,7 +359,7 @@ locallibrary track set Home --track 12 --title \"One More Time\" --artist \"Daft
         #[arg(long)]
         hash_audio: bool,
         /// Also find the same recording in other files and encodings by its sound (decodes every
-        /// track the first time; the store keeps the fingerprints)
+        /// track the first time; the vault keeps the fingerprints)
         #[arg(long)]
         by_sound: bool,
         /// Also tracks that only share artist, title and length (they may be different edits)
@@ -393,7 +393,7 @@ locallibrary track upgrade Home --from ~/Music/Lossless --remove-old")]
         /// below it (repeatable)
         #[arg(long = "from", value_name = "DIR", required = true)]
         folders: Vec<std::path::PathBuf>,
-        /// Delete the lossy files the tracks used (backed up first, so undo brings them back)
+        /// Delete the lossy files the tracks used (kept in an undo copy first, so undo brings them back)
         #[arg(long)]
         remove_old: bool,
         /// The players the drive is for, comma-separated: a lossless file one of them can't play
@@ -510,7 +510,7 @@ impl FieldArgs {
     }
 }
 
-/// `smart`: with no subcommand, the rule-based playlists in the store.
+/// `smart`: with no subcommand, the rule-based playlists in the vault.
 #[derive(Args)]
 pub struct SmartArgs {
     #[command(subcommand)]
@@ -519,7 +519,7 @@ pub struct SmartArgs {
 
 #[derive(Subcommand)]
 pub enum SmartCommand {
-    /// The rule-based playlists in the store
+    /// The rule-based playlists in the vault
     List,
     /// Add (or replace) a rule-based playlist
     Add {
@@ -534,18 +534,18 @@ pub enum SmartCommand {
         /// At most this many tracks (the first, in --sort's order)
         #[arg(long)]
         limit: Option<usize>,
-        /// Only for this library, or this drive's library (repeatable) [default: every drive]
+        /// Only for this export, or this drive's export (repeatable) [default: every drive]
         #[arg(long = "drive")]
         drives: Vec<String>,
     },
-    /// Remove a rule-based playlist from the store (drives keep their copies)
+    /// Remove a rule-based playlist from the vault (drives keep their copies)
     Rm {
         /// The rule's path, e.g. "Smart/Peak time"
         path: String,
     },
-    /// Write the rule-based playlists to drives, filled from each drive's library
+    /// Write the rule-based playlists to drives, filled from each drive's export
     Apply {
-        /// Libraries or drives [default: each library plugged in, and each rekordbox drive of none,
+        /// Exports or drives [default: each export plugged in, and each rekordbox drive of none,
         /// but archive and retired ones and those no rule is for]
         drives: Vec<String>,
         #[command(flatten)]
@@ -559,17 +559,17 @@ pub enum SmartCommand {
 pub struct EditsArgs {
     #[command(subcommand)]
     command: Option<EditsCommand>,
-    /// A library (or drive) whose recorded edits to list, as `edits list` does [default: each
-    /// library plugged in, and each rekordbox drive of none]
+    /// An export (or drive) whose recorded edits to list, as `edits list` does [default: each
+    /// export plugged in, and each rekordbox drive of none]
     #[arg(value_name = "DRIVE")]
     drive: Option<String>,
 }
 
 #[derive(Subcommand)]
 pub enum EditsCommand {
-    /// The edits recorded on a library's drives
+    /// The edits recorded on an export's drives
     List {
-        #[arg(help = crate::DEFAULT_LIBRARY_HELP)]
+        #[arg(help = crate::DEFAULT_EXPORT_OR_DRIVE_HELP)]
         drive: Option<String>,
     },
     /// Make the recorded edits again, e.g. after rekordbox exported to the drive
@@ -719,7 +719,7 @@ pub fn tree(drive: Option<String>, out: Output) -> Result<ExitCode> {
     Ok(outcome.exit())
 }
 
-pub fn playlist(args: PlaylistArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn playlist(args: PlaylistArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let command = match (args.command, args.drive) {
         (Some(c), _) => c,
         (None, Some(drive)) => {
@@ -730,12 +730,12 @@ pub fn playlist(args: PlaylistArgs, store: &Option<PathBuf>, out: Output, ctx: &
     };
     let (drive, edits, dry) = match command {
         PlaylistCommand::Ls { drive } => return tree(drive, out),
-        PlaylistCommand::Export(a) => return crate::export_cmd::playlist(a, store, out, ctx),
+        PlaylistCommand::Export(a) => return crate::export_cmd::playlist(a, vault, out, ctx),
         #[cfg(feature = "account")]
         PlaylistCommand::Publish { drive, playlist, picks, dry_run, browser } => {
-            let drive = crate::jobs_cmd::drive_or_default(drive, store, "publish from")?;
+            let drive = crate::jobs_cmd::drive_or_default(drive, vault, "publish from")?;
             let req = api::PlaylistPublishRequest { library: drive.into(), playlist, picks };
-            return crate::publish_cmd::playlist_publish(store, &req, dry_run, browser, out, ctx);
+            return crate::publish_cmd::playlist_publish(vault, &req, dry_run, browser, out, ctx);
         }
         #[cfg(feature = "account")]
         PlaylistCommand::Unpublish { drive, playlist, picks, dry_run, browser } => {
@@ -745,7 +745,7 @@ pub fn playlist(args: PlaylistArgs, store: &Option<PathBuf>, out: Output, ctx: &
                 named => named,
             };
             let req = api::PlaylistUnpublishRequest { drive, playlist, picks };
-            return crate::publish_cmd::playlist_unpublish(store, &req, dry_run, browser, out, ctx);
+            return crate::publish_cmd::playlist_unpublish(vault, &req, dry_run, browser, out, ctx);
         }
         PlaylistCommand::New { drive, path, folder, select, dry } => {
             let mut edits = vec![Edit::CreatePlaylist { path: path.clone(), folder }];
@@ -768,7 +768,7 @@ pub fn playlist(args: PlaylistArgs, store: &Option<PathBuf>, out: Output, ctx: &
         }
         PlaylistCommand::Move { drive, playlist, into, top, position, dry } => {
             // Reordering in place reads the drive first, so it's chosen here.
-            let drive = crate::jobs_cmd::drive_or_default(drive, store, "edit")?;
+            let drive = crate::jobs_cmd::drive_or_default(drive, vault, "edit")?;
             let into = if top {
                 Some(String::new())
             } else {
@@ -831,10 +831,10 @@ pub fn playlist(args: PlaylistArgs, store: &Option<PathBuf>, out: Output, ctx: &
             )
         }
     };
-    run_edits(crate::jobs_cmd::drive_or_default(drive, store, "edit")?, edits, dry.dry_run, out, ctx)
+    run_edits(crate::jobs_cmd::drive_or_default(drive, vault, "edit")?, edits, dry.dry_run, out, ctx)
 }
 
-pub fn track(args: TrackArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn track(args: TrackArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let command = match (args.command, args.drive) {
         (Some(c), _) => c,
         (None, Some(drive)) => {
@@ -843,7 +843,7 @@ pub fn track(args: TrackArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
         }
         (None, None) => TrackCommand::Show { drive: None, select: args.select },
     };
-    let pick = |drive| crate::jobs_cmd::drive_or_default(drive, store_path, "edit");
+    let pick = |drive| crate::jobs_cmd::drive_or_default(drive, vault_path, "edit");
     let (drive, edits, dry) = match command {
         TrackCommand::Set { drive, select, fields, dry } => {
             let tracks = selector(&select)?;
@@ -876,8 +876,8 @@ pub fn track(args: TrackArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             let list = api::track_details(&req)?;
             // What analyzer plugins worked out for them, and their panels, with each one's details.
             let ids: Vec<u32> = list.iter().map(|d| d.track.id).collect();
-            let fields = crate::plugin_cmd::fields(&drive, ids.clone(), store_path)?;
-            let panels = crate::plugin_cmd::panels(&drive, &ids, store_path, ctx)?;
+            let fields = crate::plugin_cmd::fields(&drive, ids.clone(), vault_path)?;
+            let panels = crate::plugin_cmd::panels(&drive, &ids, vault_path, ctx)?;
             let shown: Vec<serde_json::Value> = list
                 .iter()
                 .map(|d| {
@@ -909,7 +909,7 @@ pub fn track(args: TrackArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             return Ok(ExitCode::SUCCESS);
         }
         TrackCommand::Fetch(f) => {
-            return crate::plugin_cmd::fetch(loclib_plugin::ProviderKind::Metadata, f, store_path, out, ctx);
+            return crate::plugin_cmd::fetch(loclib_plugin::ProviderKind::Metadata, f, vault_path, out, ctx);
         }
         TrackCommand::Matches { drive, track, limit } => {
             let list = api::harmonic_matches(&api::MatchesRequest {
@@ -938,7 +938,7 @@ pub fn track(args: TrackArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
     run_edits(pick(drive)?, edits, dry.dry_run, out, ctx)
 }
 
-pub fn smart(args: SmartArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn smart(args: SmartArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let show = |all: &locallibrary::smart::SmartPlaylists| {
         if all.playlists.is_empty() {
             say!("no smart playlists (add one with `locallibrary smart add PATH --filter ...`)");
@@ -952,13 +952,13 @@ pub fn smart(args: SmartArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
                 extra.push(format!("at most {n}"));
             }
             if !p.drives.is_empty() {
-                extra.push("some libraries only".to_string());
+                extra.push("some exports only".to_string());
             }
             say!("{}  {}  {}", style(&p.path).bold(), p.filter, dim(extra.join(", ")));
         }
     };
     match args.command.unwrap_or(SmartCommand::List) {
-        SmartCommand::List => out.emit(&crate::diff_cmd::read_or_empty(store_path, api::smart_list)?, show),
+        SmartCommand::List => out.emit(&crate::diff_cmd::read_or_empty(vault_path, api::smart_list)?, show),
         SmartCommand::Add { path, filter, sort, limit, drives } => {
             let rule = locallibrary::smart::SmartPlaylist {
                 path: path.clone(),
@@ -968,7 +968,7 @@ pub fn smart(args: SmartArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
                 drives: Vec::new(),
             };
             rule.validate(&crate::plugins::host().map(|p| p.fields()).unwrap_or_default())?;
-            let change = match crate::diff_cmd::read_or_empty(store_path, api::smart_list)?.get(&path) {
+            let change = match crate::diff_cmd::read_or_empty(vault_path, api::smart_list)?.get(&path) {
                 Some(old) => format!("replace the rule for {path:?} ({}) with {filter:?}", old.filter),
                 None => format!("add a rule for {path:?}: {filter:?}"),
             };
@@ -976,7 +976,7 @@ pub fn smart(args: SmartArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             return out.one_step(
                 &change,
                 "Save it?",
-                || Ok(api::smart_set(&crate::open_store(store_path)?, &req)?),
+                || Ok(api::smart_set(&crate::open_vault(vault_path)?, &req)?),
                 |a| {
                     show(a);
                     crate::output::hint("Run `locallibrary smart apply` to write them to your drives.");
@@ -984,30 +984,30 @@ pub fn smart(args: SmartArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             );
         }
         SmartCommand::Rm { path } => {
-            let store = &crate::diff_cmd::store_to_read(store_path)?;
-            let rule = api::smart_list(store)?.remove(&path)?;
+            let vault = &crate::diff_cmd::vault_to_read(vault_path)?;
+            let rule = api::smart_list(vault)?.remove(&path)?;
             let change = format!("remove the rule for {:?} (drives keep their playlists)", rule.path);
             let req = api::RemoveSmartPlaylist { path };
-            return out.one_step(&change, "Remove it?", || Ok(api::smart_remove(store, &req)?), show);
+            return out.one_step(&change, "Remove it?", || Ok(api::smart_remove(vault, &req)?), show);
         }
         SmartCommand::Apply { drives, dry } => {
-            let store = &crate::diff_cmd::store_to_read(store_path)?;
+            let vault = &crate::diff_cmd::vault_to_read(vault_path)?;
             let named = !drives.is_empty();
             let targets = match named {
-                false => crate::each_drive::targets(Some(store))?,
-                true => api::libraries_once(drives)?,
+                false => crate::each_drive::targets(Some(vault))?,
+                true => api::exports_once(drives)?,
             };
-            return smart_apply(store, targets, named, dry.dry_run, out, ctx);
+            return smart_apply(vault, targets, named, dry.dry_run, out, ctx);
         }
     }
     Ok(ExitCode::SUCCESS)
 }
 
 /// `smart apply`: every drive's plan shown, one question, then each drive written. Given no drive
-/// (`named` false), a drive no rule is for (one of another library) is left out: only when no
+/// (`named` false), a drive no rule is for (one of another export) is left out: only when no
 /// rule is for any of them is that an error.
 fn smart_apply(
-    store: &Store,
+    vault: &Vault,
     drives: Vec<String>,
     named: bool,
     dry_run: bool,
@@ -1017,7 +1017,7 @@ fn smart_apply(
     let mut plans = Vec::new();
     let mut none_apply = None;
     for drive in drives {
-        match api::smart_apply_plan(store, &DriveRef { drive: drive.clone() }, ctx) {
+        match api::smart_apply_plan(vault, &DriveRef { drive: drive.clone() }, ctx) {
             Ok(p) => plans.push((drive, p)),
             Err(e @ locallibrary::Error::NotFound(_)) if !named => none_apply = Some(e),
             Err(e) => return Err(e.into()),
@@ -1043,7 +1043,7 @@ fn smart_apply(
     })
 }
 
-pub fn edits(args: EditsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn edits(args: EditsArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let command = match (args.command, args.drive) {
         (Some(c), _) => c,
         (None, Some(drive)) => {
@@ -1070,7 +1070,7 @@ pub fn edits(args: EditsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             Ok(outcome.exit())
         }
         EditsCommand::Replay { drive, dry } => {
-            let drive = crate::jobs_cmd::drive_or_default(drive, store_path, "replay edits on")?;
+            let drive = crate::jobs_cmd::drive_or_default(drive, vault_path, "replay edits on")?;
             let req = DriveRef { drive: drive.clone() };
             confirm_and_apply(&drive, api::edits_replay_plan(&req, ctx)?, dry.dry_run, out, ctx)
         }
@@ -1096,7 +1096,7 @@ pub fn edits(args: EditsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
 pub fn pack(
     req: api::PackRequest,
     dry_run: bool,
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
@@ -1138,15 +1138,15 @@ pub fn pack(
             warn(w);
         }
     }
-    let question = if plan.replaces_library {
-        format!("Replace the library on {} with this?", plan.target)
+    let question = if plan.replaces_export {
+        format!("Replace the export on {} with this?", plan.target)
     } else {
         format!("Update {}?", plan.target)
     };
     if let Some(o) = out.decide(dry_run, &question) {
         return Ok(out.not_applied(&plan, o));
     }
-    let report = plan.apply(crate::open_store(store).ok().as_ref(), ctx)?;
+    let report = plan.apply(crate::open_vault(vault).ok().as_ref(), ctx)?;
     Ok(out.applied(&plan, &report, Outcome::Applied, || {
         if let Some(s) = &report.saved {
             output::ok(format!("saved snapshot {} ({})", s.short_id, s.message.as_deref().unwrap_or("")));
@@ -1160,8 +1160,8 @@ pub fn pack(
             report.deleted
         ));
         crate::output::hint(format!("Run the same command without --playlist to update {} later.", plan.target));
-        if let Some(b) = &report.backup {
-            crate::output::hint(format!("undo with: {} (backup {b})", locallibrary(&["undo", &req.target])));
+        if let Some(b) = &report.undo_copy {
+            crate::output::hint(format!("undo with: {} (undo copy {b})", locallibrary(&["undo", &req.target])));
         }
     }))
 }

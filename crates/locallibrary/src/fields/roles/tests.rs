@@ -31,8 +31,8 @@ fn offer() {
     crate::testing::roles_on_this_thread(Some(offered));
 }
 
-fn store(dir: &Path) -> Store {
-    Store::open_or_init(dir.join("store")).unwrap()
+fn vault(dir: &Path) -> Vault {
+    Vault::open_or_init(dir.join("vault")).unwrap()
 }
 
 /// A role is read from the analyzer chosen for it, else the first offered; a choice of one no
@@ -41,14 +41,14 @@ fn store(dir: &Path) -> Store {
 fn a_role_is_read_from_the_analyzer_chosen_else_the_first() {
     offer();
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
-    let name = |s: Option<&Store>, r| chosen(s, r).map(|f| f.name());
+    let vault = vault(dir.path());
+    let name = |s: Option<&Vault>, r| chosen(s, r).map(|f| f.name());
     assert_eq!(name(None, Role::Key).as_deref(), Some("sound.tkl"));
-    assert_eq!(name(Some(&store), Role::Bpm).as_deref(), Some("other.keys"), "the only one");
-    assert_eq!(name(Some(&store), Role::Loudness), None);
+    assert_eq!(name(Some(&vault), Role::Bpm).as_deref(), Some("other.keys"), "the only one");
+    assert_eq!(name(Some(&vault), Role::Loudness), None);
 
-    let all = choose(&store, Role::Key, Some("other.keys")).unwrap();
-    assert_eq!(chosen(Some(&store), Role::Key), Some(field("other", "keys", "camelot")));
+    let all = choose(&vault, Role::Key, Some("other.keys")).unwrap();
+    assert_eq!(chosen(Some(&vault), Role::Key), Some(field("other", "keys", "camelot")));
     let key = &all[0];
     assert_eq!(
         (key.role, key.chosen.as_deref(), key.set, key.offered.clone()),
@@ -57,22 +57,22 @@ fn a_role_is_read_from_the_analyzer_chosen_else_the_first() {
     assert_eq!(all.iter().map(|c| c.role).collect::<Vec<_>>(), RoleOrPart::all().collect::<Vec<_>>(), "every role");
     let none = all.iter().find(|c| c.role == RoleOrPart::Role(Role::Identity)).unwrap();
     assert_eq!((none.chosen.as_ref(), none.set, none.offered.len()), (None, false, 0));
-    let kept: Value = serde_json::from_slice(&fs::read(store.root().join("plugins/settings.json")).unwrap()).unwrap();
+    let kept: Value = serde_json::from_slice(&fs::read(vault.root().join("plugins/settings.json")).unwrap()).unwrap();
     assert_eq!(kept, serde_json::json!({ "analysis.roles.key": "other.keys" }));
 
     // Turned off: read from none, until chosen or put back.
-    let off = turn_off(&store, Role::Key).unwrap().remove(0);
+    let off = turn_off(&vault, Role::Key).unwrap().remove(0);
     assert_eq!((off.chosen, off.set, off.off), (None, false, true));
-    assert_eq!(chosen(Some(&store), Role::Key), None);
-    assert_eq!(name(Some(&store), Role::Bpm).as_deref(), Some("other.keys"), "only that role");
+    assert_eq!(chosen(Some(&vault), Role::Key), None);
+    assert_eq!(name(Some(&vault), Role::Bpm).as_deref(), Some("other.keys"), "only that role");
 
     // Put back, or no longer offered: the default.
-    choose(&store, Role::Key, None).unwrap();
-    assert_eq!(name(Some(&store), Role::Key).as_deref(), Some("sound.tkl"));
-    choose(&store, Role::Key, Some("other.keys")).unwrap();
+    choose(&vault, Role::Key, None).unwrap();
+    assert_eq!(name(Some(&vault), Role::Key).as_deref(), Some("sound.tkl"));
+    choose(&vault, Role::Key, Some("other.keys")).unwrap();
     let key = [(RoleOrPart::Role(Role::Key), vec![field("sound", "tkl", "key")])];
     crate::testing::roles_on_this_thread(Some(key.into_iter().collect()));
-    let key = choices(Some(&store)).remove(0);
+    let key = choices(Some(&vault)).remove(0);
     assert_eq!((key.chosen.as_deref(), key.set, key.off), (Some("sound.tkl"), false, false));
     crate::testing::roles_on_this_thread(None);
 }
@@ -83,16 +83,16 @@ fn a_role_is_read_from_the_analyzer_chosen_else_the_first() {
 fn only_an_analyzer_with_the_role_is_chosen() {
     offer();
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
-    let e = choose(&store, Role::Bpm, Some("sound.tkl")).unwrap_err();
+    let vault = vault(dir.path());
+    let e = choose(&vault, Role::Bpm, Some("sound.tkl")).unwrap_err();
     assert_eq!(e.to_string(), "sound.tkl doesn't work out bpm: other.keys does");
-    let e = choose(&store, Role::Loudness, Some("sound.tkl")).unwrap_err();
+    let e = choose(&vault, Role::Loudness, Some("sound.tkl")).unwrap_err();
     assert_eq!(e.to_string(), "no analyzer works out loudness");
-    fs::create_dir_all(store.root().join("plugins")).unwrap();
-    fs::write(store.root().join("plugins/settings.json"), "not json").unwrap();
-    assert_eq!(chosen(Some(&store), Role::Key).unwrap().name(), "sound.tkl");
-    choose(&store, Role::Key, Some("other.keys")).unwrap();
-    assert_eq!(chosen(Some(&store), Role::Key).unwrap().name(), "other.keys");
+    fs::create_dir_all(vault.root().join("plugins")).unwrap();
+    fs::write(vault.root().join("plugins/settings.json"), "not json").unwrap();
+    assert_eq!(chosen(Some(&vault), Role::Key).unwrap().name(), "sound.tkl");
+    choose(&vault, Role::Key, Some("other.keys")).unwrap();
+    assert_eq!(chosen(Some(&vault), Role::Key).unwrap().name(), "other.keys");
     crate::testing::roles_on_this_thread(None);
 }
 
@@ -102,7 +102,7 @@ fn only_an_analyzer_with_the_role_is_chosen() {
 fn values_are_read_by_role() {
     offer();
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let drive = dir.path().join("USB");
     fs::create_dir_all(drive.join("Contents")).unwrap();
     let audio = |name: &str| {
@@ -111,7 +111,7 @@ fn values_are_read_by_role() {
         filetime::set_file_mtime(&path, FileTime::from_unix_time(1_790_000_000, 0)).unwrap();
         path
     };
-    let fields = FieldStore::in_store(&store);
+    let fields = FieldStore::in_vault(&vault);
     let kept = |pairs: &[(&str, FieldValue)]| pairs.iter().map(|(k, v)| ((*k).to_string(), v.clone())).collect();
     let (a, b) = (audio("a.mp3"), audio("b.mp3"));
     audio("c.mp3");
@@ -125,13 +125,13 @@ fn values_are_read_by_role() {
     };
     let tracks: Vec<&Track> = library.tracks.iter().collect();
     let device = Device::open(&drive).unwrap();
-    let heard = by_role(&store, &[Role::Key, Role::Bpm, Role::Loudness], &device, &tracks);
+    let heard = by_role(&vault, &[Role::Key, Role::Bpm, Role::Loudness], &device, &tracks);
     let one: RoleValues =
         [(Role::Key, FieldValue::String("8A".into())), (Role::Bpm, FieldValue::Number(128.0))].into_iter().collect();
     assert_eq!(heard[&1], one);
     assert_eq!(heard[&2], [(Role::Bpm, FieldValue::Null)].into_iter().collect::<RoleValues>());
     assert!(!heard.contains_key(&3), "nothing kept for it");
-    assert!(by_role(&store, &[Role::Loudness], &device, &tracks).is_empty(), "no analyzer has it");
+    assert!(by_role(&vault, &[Role::Loudness], &device, &tracks).is_empty(), "no analyzer has it");
     crate::testing::roles_on_this_thread(None);
 }
 
@@ -152,7 +152,7 @@ fn prop_each_role_is_read_from_what_its_last_choice_says(tc: hegel::TestCase) {
     .collect();
     crate::testing::roles_on_this_thread(Some(offered.clone()));
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     // The model: a role's last choice (`None`: the default, `Some(None)`: turned off).
     let mut model: IndexMap<Role, Option<Option<String>>> = IndexMap::new();
     let roles = [Role::Key, Role::Bpm, Role::Loudness, Role::Identity];
@@ -162,16 +162,16 @@ fn prop_each_role_is_read_from_what_its_last_choice_says(tc: hegel::TestCase) {
             offered.get(&RoleOrPart::Role(role)).into_iter().flatten().map(RoleField::name).collect();
         match tc.draw(gs::integers::<u8>().max_value(2)) {
             0 => {
-                turn_off(&store, role).unwrap();
+                turn_off(&vault, role).unwrap();
                 model.insert(role, Some(None));
             }
             1 => {
-                choose(&store, role, None).unwrap();
+                choose(&vault, role, None).unwrap();
                 model.insert(role, None);
             }
             _ => {
                 let name = tc.draw(gs::sampled_from(vec!["sound.tkl", "other.keys", "sound.loud", "nope.x"]));
-                match choose(&store, role, Some(name)) {
+                match choose(&vault, role, Some(name)) {
                     Ok(_) => {
                         assert!(names.iter().any(|n| n == name));
                         model.insert(role, Some(Some(name.to_string())));
@@ -190,7 +190,7 @@ fn prop_each_role_is_read_from_what_its_last_choice_says(tc: hegel::TestCase) {
         }
     };
     for role in roles {
-        assert_eq!(chosen(Some(&store), role), want(role), "{role:?}");
+        assert_eq!(chosen(Some(&vault), role), want(role), "{role:?}");
     }
 
     let drive = dir.path().join("USB");
@@ -203,7 +203,7 @@ fn prop_each_role_is_read_from_what_its_last_choice_says(tc: hegel::TestCase) {
         ("other", "keys", "camelot", FieldValue::String("9A".into())),
         ("other", "keys", "tempo", FieldValue::Number(128.0)),
     ];
-    let fields = FieldStore::in_store(&store);
+    let fields = FieldStore::in_vault(&vault);
     for (plugin, a_name) in [("sound", "tkl"), ("other", "keys")] {
         let values = kept.iter().filter(|k| (k.0, k.1) == (plugin, a_name)).map(|k| (k.2.to_string(), k.3.clone()));
         fields.put(&a, &analyzer(plugin, a_name), &values.collect()).unwrap();
@@ -211,7 +211,7 @@ fn prop_each_role_is_read_from_what_its_last_choice_says(tc: hegel::TestCase) {
     let track = |id, file: &str| loclib_model::test_util::track(id, "A", "T", file);
     let library = Library { tracks: vec![track(1, "/Contents/a.mp3"), track(2, "/../a.mp3")], ..Default::default() };
     let tracks: Vec<&Track> = library.tracks.iter().collect();
-    let heard = by_role(&store, &roles, &Device::open(&drive).unwrap(), &tracks);
+    let heard = by_role(&vault, &roles, &Device::open(&drive).unwrap(), &tracks);
     let expected: RoleValues = roles
         .into_iter()
         .filter_map(|r| {
@@ -231,34 +231,34 @@ fn prop_each_role_is_read_from_what_its_last_choice_says(tc: hegel::TestCase) {
 fn a_part_of_the_analysis_is_chosen_as_a_role_is() {
     offer();
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let wave =
         |all: Vec<RoleChoice>| all.into_iter().find(|c| c.role == RoleOrPart::Part(AnalysisPart::Waveform)).unwrap();
-    let default = wave(choices(Some(&store)));
+    let default = wave(choices(Some(&vault)));
     assert_eq!((default.chosen.as_deref(), default.set, default.off), (Some("sound.tkl"), false, false));
-    assert_eq!(parts_chosen(Some(&store)), PartsChosen::new(), "none chosen: any analyzer's");
+    assert_eq!(parts_chosen(Some(&vault)), PartsChosen::new(), "none chosen: any analyzer's");
 
-    let chosen = wave(choose(&store, AnalysisPart::Waveform, Some("other.keys")).unwrap());
+    let chosen = wave(choose(&vault, AnalysisPart::Waveform, Some("other.keys")).unwrap());
     assert_eq!((chosen.chosen.as_deref(), chosen.set, chosen.offered.len()), (Some("other.keys"), true, 2));
     assert_eq!(
-        parts_chosen(Some(&store)),
+        parts_chosen(Some(&vault)),
         PartsChosen::from([(AnalysisPart::Waveform, Some(analyzer("other", "keys")))])
     );
-    let kept: Value = serde_json::from_slice(&fs::read(store.root().join("plugins/settings.json")).unwrap()).unwrap();
+    let kept: Value = serde_json::from_slice(&fs::read(vault.root().join("plugins/settings.json")).unwrap()).unwrap();
     assert_eq!(kept, serde_json::json!({ "analysis.roles.waveform": "other.keys" }));
 
-    let e = choose(&store, AnalysisPart::Waveform, Some("nope.x")).unwrap_err();
+    let e = choose(&vault, AnalysisPart::Waveform, Some("nope.x")).unwrap_err();
     assert_eq!(e.to_string(), "nope.x doesn't work out waveform: sound.tkl, other.keys does");
-    let e = choose(&store, AnalysisPart::Grid, Some("sound.tkl")).unwrap_err();
+    let e = choose(&vault, AnalysisPart::Grid, Some("sound.tkl")).unwrap_err();
     assert_eq!(e.to_string(), "no analyzer works out grid");
-    let waveform = parts_chosen(Some(&store)).shift_remove(&AnalysisPart::Waveform);
+    let waveform = parts_chosen(Some(&vault)).shift_remove(&AnalysisPart::Waveform);
     assert_eq!(waveform, Some(Some(analyzer("other", "keys"))), "a refusal changes nothing");
 
-    let off = wave(turn_off(&store, AnalysisPart::Waveform).unwrap());
+    let off = wave(turn_off(&vault, AnalysisPart::Waveform).unwrap());
     assert_eq!((off.chosen, off.set, off.off), (None, false, true));
-    assert_eq!(parts_chosen(Some(&store)), PartsChosen::from([(AnalysisPart::Waveform, None)]));
-    choose(&store, AnalysisPart::Waveform, None).unwrap();
-    assert_eq!(parts_chosen(Some(&store)), PartsChosen::new());
+    assert_eq!(parts_chosen(Some(&vault)), PartsChosen::from([(AnalysisPart::Waveform, None)]));
+    choose(&vault, AnalysisPart::Waveform, None).unwrap();
+    assert_eq!(parts_chosen(Some(&vault)), PartsChosen::new());
     crate::testing::roles_on_this_thread(None);
 }
 
@@ -295,7 +295,7 @@ fn prop_each_part_is_read_from_what_its_last_choice_says(tc: hegel::TestCase) {
     .collect();
     crate::testing::roles_on_this_thread(Some(offered.clone()));
     let dir = tempfile::tempdir().unwrap();
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let names = |part: AnalysisPart| -> Vec<String> {
         offered.get(&RoleOrPart::Part(part)).into_iter().flatten().map(RoleField::name).collect()
     };
@@ -305,16 +305,16 @@ fn prop_each_part_is_read_from_what_its_last_choice_says(tc: hegel::TestCase) {
         let part = tc.draw(gs::sampled_from(AnalysisPart::ALL.to_vec()));
         match tc.draw(gs::integers::<u8>().max_value(2)) {
             0 => {
-                turn_off(&store, part).unwrap();
+                turn_off(&vault, part).unwrap();
                 model.insert(part, Some(None));
             }
             1 => {
-                choose(&store, part, None).unwrap();
+                choose(&vault, part, None).unwrap();
                 model.insert(part, None);
             }
             _ => {
                 let name = tc.draw(gs::sampled_from(vec!["sound.tkl", "other.keys", "nope.x"]));
-                match choose(&store, part, Some(name)) {
+                match choose(&vault, part, Some(name)) {
                     Ok(_) => {
                         assert!(names(part).iter().any(|n| n == name));
                         model.insert(part, Some(Some(name.to_string())));
@@ -330,8 +330,8 @@ fn prop_each_part_is_read_from_what_its_last_choice_says(tc: hegel::TestCase) {
         .filter_map(|(part, last)| Some((*part, last.as_ref()?.as_deref().map(|n| by_name(n).unwrap()))))
         .collect();
     // In any order.
-    assert_eq!(parts_chosen(Some(&store)), expected);
-    for c in choices(Some(&store)) {
+    assert_eq!(parts_chosen(Some(&vault)), expected);
+    for c in choices(Some(&vault)) {
         let RoleOrPart::Part(part) = c.role else { continue };
         let last = model.get(&part).cloned().flatten();
         let want = match &last {

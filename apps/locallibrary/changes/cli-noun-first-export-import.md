@@ -1,17 +1,17 @@
 ### Changed
 
 - Exports and imports go under what they're of, as the other commands do. The whole library is
-  `library export [LIBRARY] -o FILE` and a playlist or folder `playlist export [LIBRARY] PLAYLIST
+  `library export [EXPORT] -o FILE` and a playlist or folder `playlist export [EXPORT] PLAYLIST
   -o FILE`, with the same flags as before (`--format`, `--split`, `--paths`, `--replace`,
   `--dry-run`, `--option`). In a plugin's format `playlist export` takes several playlists
-  after the library or drive, as `xml --only` did. rekordbox XML is `--format rekordbox` on
+  after the export or drive, as `xml --only` did. rekordbox XML is `--format rekordbox` on
   either, and what `xml`'s `--location-root` and `--no-analysis` did is `--option
   location_root=DIR` and `--option skip_analysis=true`. A history list is written with `plays
   export [DRIVE] LIST -o FILE` alone: `plays lists` prints a session's tracks and no longer
   takes `-o`, `--paths` or `--replace`.
-  Reading another program's file is `library import FILE [LIBRARY]`, and `art get` is `art
+  Reading another program's file is `library import FILE [EXPORT]`, and `art get` is `art
   export`. `locallibrary help export` lists every export and import there is.
-- The libraries kept in the store are `export` on the command line: `export [LIBRARY]`, `export
+- The exports kept in the vault are `export` on the command line: `export [EXPORT]`, `export
   ls`, `export rename`, `export log`, `export push` and `export prune`, where they were under
   `library`. `library` is now only `library export` and `library import`.
 - A mix's data is written with `mix export RECORDING... -o PATH` (with `--format`, `--option`
@@ -19,8 +19,8 @@
   `profile document` is `profile export`. `plays export` takes a plugin's `--format` for a
   history list (by its name, path or id), as `library export` does.
 - `plays stats` and `provision` go by the drive every other command takes when given none: the
-  only mounted rekordbox drive, or the newest drive of the one library plugged in. `plays stats`
-  no longer needs one named, and `provision` writes the library plugged in before the store's
+  only mounted rekordbox drive, or the newest drive of the one export plugged in. `plays stats`
+  no longer needs one named, and `provision` writes the export plugged in before the vault's
   only one.
 - The sidecar's `export` is `library.export`, with the same params.
 - A plugin's `cli` place can't start with `export` or `import`: give it a noun first, like

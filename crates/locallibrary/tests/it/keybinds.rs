@@ -34,10 +34,10 @@ fn sign_in(root: &Path, pds: &MockPds) {
     publishing_on(root);
 }
 
-/// Publishing to an account is behind its flag: on in the store at `root`, as the website would
+/// Publishing to an account is behind its flag: on in the vault at `root`, as the website would
 /// say.
 fn publishing_on(root: &Path) {
-    locallibrary::Store::open_or_init(root).unwrap();
+    locallibrary::Vault::open_or_init(root).unwrap();
     locallibrary::testing::flags_answered(root, &[locallibrary::flags::keys::ATMOSPHERE_PUBLISHING]);
 }
 
@@ -57,7 +57,7 @@ fn bindings(record: &Value) -> Value {
 fn publishing_keybinds_writes_the_record() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds);
     let mut mine = keys(&[("playback.next", &["]"]), ("player.jobs", &[]), ("library.search", &["Ctrl+F"])]);
     mine.from = Some("did:plc:someoneelse".into());
@@ -105,7 +105,7 @@ fn publishing_keybinds_writes_the_record() {
 fn publishing_keybinds_needs_its_scope() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     keybinds::save(&root, &keys(&[("playback.next", &["]"])])).unwrap();
     publishing_on(&root);
     let e = api::keybinds_publish(&root).unwrap_err();

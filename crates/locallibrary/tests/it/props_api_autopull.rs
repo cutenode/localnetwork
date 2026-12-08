@@ -1,4 +1,4 @@
-//! Watching a library's drives with `sync_set`, step by step, against a model of which drive
+//! Watching an export's drives with `sync_set`, step by step, against a model of which drive
 //! holds the newest state: what each drive is told, and which way its group is synced.
 
 use crate::common;
@@ -17,13 +17,13 @@ use locallibrary::sync;
 use locallibrary::watch::{MountedDrive, VolumeWatcher};
 
 /// What one look at every drive in `volumes` did.
-fn watch(store_root: &Path, volumes: &Path, pull: bool, sync_set: bool) -> Vec<WatchAction> {
+fn watch(vault_root: &Path, volumes: &Path, pull: bool, sync_set: bool) -> Vec<WatchAction> {
     let mut w = Watching::new(
         VolumeWatcher::in_folders(vec![volumes.to_path_buf()]),
         WatchOptions { pull, sync_set, settle: Duration::ZERO },
     );
     let mut did = Vec::new();
-    w.once(store_root, &Ctx::silent(), &mut |x| {
+    w.once(vault_root, &Ctx::silent(), &mut |x| {
         if let Watched::Did(a) = x {
             did.push(a.clone());
         }
@@ -69,9 +69,9 @@ fn same(a: &Path, b: &Path) -> bool {
     common::library(a) == common::library(b)
 }
 
-/// Main and Backup, clones of the library Main, watched as they change in turn, beside drives
-/// that can't be saved. Without a store, adopted drives wait for one. A drive linked to a library
-/// the store lacks isn't linked; one holding another library, or behind the library's newest
+/// Main and Backup, clones of the export Main, watched as they change in turn, beside drives
+/// that can't be saved. Without a vault, adopted drives wait for one. A drive linked to an export
+/// the vault lacks isn't linked; one holding another library, or behind the export's newest
 /// snapshot, is left alone, saying so; one that can't be read fails; one of a library with no
 /// snapshot yet is its first. With `sync_set`, a drive found up to date or pulled copies itself
 /// onto the rest of its group when it's the newest, and says why not otherwise: another is newer,
@@ -80,22 +80,22 @@ fn same(a: &Path, b: &Path) -> bool {
 #[hegel::test(test_cases = 3)]
 fn prop_a_watched_group_is_synced_from_its_newest_drive(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let (store, main) = saved_copy(dir.path());
+    let (vault, main) = saved_copy(dir.path());
     let volumes = main.parent().unwrap().to_path_buf();
     let in_volumes = |name: &str| dunce_canonicalize(&volumes).join(name);
     let backup = in_volumes("Backup");
     saved_demo().1.write(&backup);
-    own_identity(&store, &mut Device::open(&backup).unwrap(), "Backup");
+    own_identity(&vault, &mut Device::open(&backup).unwrap(), "Backup");
     let main = dunce_canonicalize(&main);
-    let lib = store.find_library("Main").unwrap().unwrap();
+    let lib = vault.find_export("Main").unwrap().unwrap();
 
     // Drives that can't be saved, each in its own way.
     let link = |root: &Path, name: &str, library: uuid::Uuid| {
         let mut d = Device::open(root).unwrap();
         d.adopt(Some(name)).unwrap();
-        d.state_mut().unwrap().library_id = Some(library);
+        d.state_mut().unwrap().export_id = Some(library);
         d.save_state().unwrap();
-        sync::register_drive(&store, &d, None).unwrap();
+        sync::register_drive(&vault, &d, None).unwrap();
     };
     let broken = in_volumes("Broken");
     bare_export(&broken);
@@ -107,15 +107,15 @@ fn prop_a_watched_group_is_synced_from_its_newest_drive(tc: TestCase) {
     let other = in_volumes("Other");
     common::bigger_drive(&volumes, "Other");
     link(&other, "Other", lib.id);
-    let radio = store.create_library("Radio").unwrap();
+    let radio = vault.create_export("Radio").unwrap();
     let fresh = in_volumes("Fresh");
     bare_export(&fresh);
     link(&fresh, "Fresh", radio.id);
 
-    // No store yet: adopted drives wait for one.
-    let did = watch(&dir.path().join("no store"), &volumes, true, false);
+    // No vault yet: adopted drives wait for one.
+    let did = watch(&dir.path().join("no vault"), &volumes, true, false);
     for root in [&main, &backup, &stray] {
-        assert_eq!(told(&did, root), ["watch.skipped: there's no store yet (pull a drive once to start one)"]);
+        assert_eq!(told(&did, root), ["watch.skipped: there's no vault yet (pull a drive once to start one)"]);
     }
     // A drive with no export, though the watcher saw one, is passed over.
     let blank = common::blank(&volumes, "Blank");
@@ -123,33 +123,33 @@ fn prop_a_watched_group_is_synced_from_its_newest_drive(tc: TestCase) {
     let claimed = MountedDrive { root: dunce_canonicalize(&blank), id: None, name: "Blank".into(), has_export: true };
     auto.check_now(std::slice::from_ref(&claimed));
     let mut said = Vec::new();
-    auto.run(store.root(), &[claimed], &Ctx::silent(), &mut |a| said.push(a.clone())).unwrap();
+    auto.run(vault.root(), &[claimed], &Ctx::silent(), &mut |a| said.push(a.clone())).unwrap();
     assert!(said.is_empty() && auto.is_idle(), "{said:?}");
     std::fs::remove_dir(blank).unwrap();
 
     // Main moves on, and is saved; Backup is now behind.
     change(&tc, &main, "at home");
-    let did = watch(store.root(), &volumes, true, false);
+    let did = watch(vault.root(), &volumes, true, false);
     assert_eq!(told(&did, &main), ["watch.pulled"]);
     assert_eq!(told(&did, &backup), ["watch.skipped: behind \"Main\"'s newest snapshot: nothing new to save"]);
     assert_eq!(told(&did, &broken).len(), 1);
     assert!(told(&did, &broken)[0].starts_with("watch.failed: "), "{:?}", told(&did, &broken));
-    assert_eq!(told(&did, &stray), ["watch.skipped: not linked to a library in the store (pull it once to start one)"]);
-    assert_eq!(told(&did, &other), ["watch.skipped: holds a different library from \"Main\""]);
+    assert_eq!(told(&did, &stray), ["watch.skipped: not linked to an export in the vault (pull it once to start one)"]);
+    assert_eq!(told(&did, &other), ["watch.skipped: holds a different export from \"Main\""]);
     assert_eq!(told(&did, &fresh), ["watch.pulled"]);
-    assert!(store.find_library("Radio").unwrap().unwrap().head.is_some(), "its first snapshot");
+    assert!(vault.find_export("Radio").unwrap().unwrap().head.is_some(), "its first snapshot");
     for root in [&broken, &stray, &other, &fresh] {
         std::fs::remove_dir_all(root).unwrap();
     }
 
     // With its group: Main, up to date, copies itself onto Backup; then neither has anything to do.
-    let did = watch(store.root(), &volumes, true, true);
+    let did = watch(vault.root(), &volumes, true, true);
     assert_eq!(told(&did, &main), ["watch.up_to_date", "watch.synced"]);
     let synced: Vec<&WatchAction> = did.iter().filter(|a| matches!(a, WatchAction::Synced { .. })).collect();
     let [WatchAction::Synced { targets, .. }] = &synced[..] else { panic!("{did:?}") };
     assert_eq!(targets.iter().map(|t| &t.target).collect::<Vec<&PathBuf>>(), [&backup]);
     assert!(same(&main, &backup));
-    let did = watch(store.root(), &volumes, true, true);
+    let did = watch(vault.root(), &volumes, true, true);
     assert_eq!(
         (told(&did, &main), told(&did, &backup)),
         (vec!["watch.up_to_date".to_string()], vec!["watch.up_to_date".to_string()])
@@ -157,7 +157,7 @@ fn prop_a_watched_group_is_synced_from_its_newest_drive(tc: TestCase) {
 
     // Backup moves on, unsaved: Main isn't copied over it.
     let backup_played = change(&tc, &backup, "at the club");
-    let did = watch(store.root(), &volumes, false, true);
+    let did = watch(vault.root(), &volumes, false, true);
     assert_eq!(told(&did, &backup), ["watch.pending"]);
     assert_eq!(told(&did, &main), ["watch.up_to_date", "watch.skipped: not syncing its group: Backup is newer"]);
 
@@ -170,7 +170,7 @@ fn prop_a_watched_group_is_synced_from_its_newest_drive(tc: TestCase) {
         true => (&backup, &main, main_played),
         false => (&main, &backup, backup_played),
     };
-    let did = watch(store.root(), &volumes, true, true);
+    let did = watch(vault.root(), &volumes, true, true);
     let firsts = told(&did, first);
     assert_eq!(firsts[0], "watch.pulled", "{did:?}");
     assert!(firsts[1].starts_with("watch.skipped: not syncing its group: "), "{firsts:?}");
@@ -192,7 +192,7 @@ fn prop_a_drive_changed_while_watched_is_seen_and_saved(tc: TestCase) {
     use locallibrary::watch::{DriveChange, WatchEvent};
     use std::cell::Cell;
     let dir = tempfile::tempdir().unwrap();
-    let (store, main) = saved_copy(dir.path());
+    let (vault, main) = saved_copy(dir.path());
     let volumes = main.parent().unwrap().to_path_buf();
     let main = dunce_canonicalize(&main);
     let mut w = Watching::new(
@@ -201,7 +201,7 @@ fn prop_a_drive_changed_while_watched_is_seen_and_saved(tc: TestCase) {
     );
     w.every = Duration::from_millis(1);
     let mut first = Vec::new();
-    w.once(store.root(), &Ctx::silent(), &mut |x| {
+    w.once(vault.root(), &Ctx::silent(), &mut |x| {
         if let Watched::Did(a) = x {
             first.push(a.clone());
         }
@@ -212,7 +212,7 @@ fn prop_a_drive_changed_while_watched_is_seen_and_saved(tc: TestCase) {
     change(&tc, &main, "while watched");
     let pulled = Cell::new(false);
     let mut seen: Vec<WatchEvent> = Vec::new();
-    w.run(store.root(), &Ctx::silent(), &|| pulled.get(), &mut |x| match x {
+    w.run(vault.root(), &Ctx::silent(), &|| pulled.get(), &mut |x| match x {
         Watched::Seen(e) => seen.push(e.clone()),
         Watched::Did(a) => pulled.set(pulled.get() || matches!(a, WatchAction::Pulled { .. })),
     })
@@ -227,7 +227,7 @@ fn prop_a_drive_changed_while_watched_is_seen_and_saved(tc: TestCase) {
     assert_eq!(w.watcher.poll(), [], "nothing since");
 }
 
-/// A drive linked to Main by hand, an identity of its own that the store's registry lacks, with
+/// A drive linked to Main by hand, an identity of its own that the vault's registry lacks, with
 /// a new export: watched, it's saved on top of Main's newest snapshot while its lineage holds
 /// that snapshot; once its lineage is lost, it may have changed beside Main as much as after it,
 /// and it's left alone, saying so.
@@ -236,7 +236,7 @@ fn prop_a_drive_changed_while_watched_is_seen_and_saved(tc: TestCase) {
 #[hegel::explicit_test_case(lineage = false)]
 fn prop_a_drive_the_registry_lacks_is_saved_by_its_lineage(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let (store, main) = saved_copy(dir.path());
+    let (vault, main) = saved_copy(dir.path());
     let volumes = main.parent().unwrap().to_path_buf();
     let copy = dunce_canonicalize(&volumes).join("Copy");
     saved_demo().1.write(&copy);
@@ -249,11 +249,11 @@ fn prop_a_drive_the_registry_lacks_is_saved_by_its_lineage(tc: TestCase) {
         state.lineage.clear();
     }
     d.save_state().unwrap();
-    assert!(!store.drives().unwrap().contains_key(&d.id().unwrap()), "not registered");
+    assert!(!vault.drives().unwrap().contains_key(&d.id().unwrap()), "not registered");
     common::export_new_track(&copy, "Artist", "By hand");
-    let snapshots = store.snapshot_ids().unwrap().len();
+    let snapshots = vault.snapshot_ids().unwrap().len();
 
-    let did = watch(store.root(), &volumes, true, false);
+    let did = watch(vault.root(), &volumes, true, false);
     match lineage {
         true => assert_eq!(told(&did, &copy), ["watch.pulled"]),
         false => assert_eq!(
@@ -261,16 +261,16 @@ fn prop_a_drive_the_registry_lacks_is_saved_by_its_lineage(tc: TestCase) {
             ["watch.skipped: both it and \"Main\" changed since they last matched: merge, or sync it by hand"]
         ),
     }
-    assert_eq!(store.snapshot_ids().unwrap().len(), snapshots + usize::from(lineage));
+    assert_eq!(vault.snapshot_ids().unwrap().len(), snapshots + usize::from(lineage));
 }
 
-/// Main, saved and then exported to, watched while another operation holds the store: the
+/// Main, saved and then exported to, watched while another operation holds the vault: the
 /// watcher says it's waiting, with how long it will (and with no patience, gives up at once,
 /// failing as locked); with patience left, Main is looked at again later.
 #[hegel::test(test_cases = 3)]
-fn prop_a_held_store_is_waited_for_as_long_as_patience_lasts(tc: TestCase) {
+fn prop_a_held_vault_is_waited_for_as_long_as_patience_lasts(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let (store, main) = saved_copy(dir.path());
+    let (vault, main) = saved_copy(dir.path());
     let volumes = main.parent().unwrap().to_path_buf();
     let main = dunce_canonicalize(&main);
     change(&tc, &main, "while held");
@@ -286,8 +286,8 @@ fn prop_a_held_store_is_waited_for_as_long_as_patience_lasts(tc: TestCase) {
             did.push(a.clone());
         }
     };
-    let held = store.lock().unwrap();
-    let looked = w.once(store.root(), &Ctx::silent(), &mut on);
+    let held = vault.lock().unwrap();
+    let looked = w.once(vault.root(), &Ctx::silent(), &mut on);
     drop(held);
     let [WatchAction::Waiting { reason, .. }] = did.as_slice() else { panic!("{did:?}") };
     assert!(reason.ends_with(&format!("; giving up after {}s", patience.as_secs())), "{reason}");
@@ -306,14 +306,14 @@ fn prop_a_held_store_is_waited_for_as_long_as_patience_lasts(tc: TestCase) {
 #[hegel::test(test_cases = 4)]
 fn prop_an_export_is_saved_before_a_drive_only_players_changed(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let (store, main) = saved_copy(dir.path());
+    let (vault, main) = saved_copy(dir.path());
     let volumes = main.parent().unwrap().to_path_buf();
     let main = dunce_canonicalize(&main);
     // Main's path comes first, or last.
     let name = tc.draw(gs::sampled_from(vec!["Backup", "A Backup"]));
     let backup = dunce_canonicalize(&volumes).join(name);
     saved_demo().1.write(&backup);
-    own_identity(&store, &mut Device::open(&backup).unwrap(), name);
+    own_identity(&vault, &mut Device::open(&backup).unwrap(), name);
     common::export_new_track(&main, "Artist", "at home");
     let played = tc.draw(gs::booleans());
     match played {
@@ -325,7 +325,7 @@ fn prop_an_export_is_saved_before_a_drive_only_players_changed(tc: TestCase) {
             common::export_new_track(&backup, "Artist", "at the club");
         }
     }
-    let did = watch(store.root(), &volumes, true, false);
+    let did = watch(vault.root(), &volumes, true, false);
     let (first, second) = match played {
         true => (&main, &backup),
         false if main < backup => (&main, &backup),

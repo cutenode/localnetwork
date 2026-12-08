@@ -1,4 +1,4 @@
-//! The JSON another computer's store sends over `locallibrary/store/1` (the `peers` feature's
+//! The JSON another computer's vault sends over `locallibrary/vault/1` (the `peers` feature's
 //! protocol): the requests a serving computer reads, the catalog it answers `hello` with, and the
 //! snapshot manifests it answers with. They're plain serde, so they build without the network code.
 
@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Catalog;
 use crate::hash::Hash;
-use crate::store::Snapshot;
+use crate::vault::Snapshot;
 use crate::{Error, Result};
 
 #[derive(Debug, Serialize, Deserialize)]

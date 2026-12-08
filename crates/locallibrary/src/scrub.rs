@@ -6,7 +6,7 @@
 //! which would vouch for a damaged file by its size and modification time) and compares each
 //! file with the best reference available for it:
 //!
-//! 1. a stored snapshot of exactly this library state (found by fingerprint, or named), which
+//! 1. a stored snapshot of exactly this export state (found by fingerprint, or named), which
 //!    has a hash for every file, audio included;
 //! 2. the drive's hash cache, when the file's size and modification time are what they were
 //!    when locallibrary wrote it or a scrub last read it (a changed file has a new mtime; a
@@ -21,9 +21,9 @@
 //! Files that can't be read at all are reported too, and missing ones: those the exact snapshot
 //! lists, or without one (a file gone changes the state), those of a consulted snapshot whose
 //! databases the drive still holds. [`repair`] rewrites damaged and missing
-//! files from store objects or another mounted drive, verifying every byte on the way, then
-//! reads them back. A copy of the store at a plugin's destination can supply them too
-//! ([`offer`]): they're fetched into the store first ([`fetch`]), each checked against its hash.
+//! files from vault objects or another mounted drive, verifying every byte on the way, then
+//! reads them back. A copy of the vault at a plugin's destination can supply them too
+//! ([`offer`]): they're fetched into the vault first ([`fetch`]), each checked against its hash.
 //!
 //! `exportLibrary.db` and its WAL are the exception to comparing bytes: a reference holding the
 //! same library vouches for them whatever their bytes (see `same_onelibrary`).
@@ -48,16 +48,16 @@ use crate::paths::{self, FileClass};
 use crate::player;
 use crate::progress::{Ctx, Event, Phase};
 use crate::schema::{Failure, Skip};
-use crate::store::{Snapshot, Store};
 use crate::sync::is_library_plus;
 use crate::tree::{FileEntry, FileTree, HashIndex};
+use crate::vault::{Snapshot, Vault};
 use crate::{Error, Result};
 
 /// Where a file's expected content came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ReferenceKind {
-    /// A snapshot of exactly this library state.
+    /// A snapshot of exactly this export state.
     Snapshot,
     /// The drive's hash cache.
     Cache,
@@ -77,12 +77,12 @@ struct Expected {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "from", rename_all = "snake_case")]
 pub enum RepairSource {
-    Store,
+    Vault,
     Drive {
         name: String,
         root: PathBuf,
     },
-    /// The copy of the store at a plugin's destination, from which it's fetched into the store.
+    /// The copy of the vault at a plugin's destination, from which it's fetched into the vault.
     Destination {
         plugin: String,
         destination: String,
@@ -169,7 +169,7 @@ struct References<'a> {
     history: Vec<&'a Snapshot>,
     /// Without an exact snapshot, the consulted one whose databases the drive still holds.
     listing: Option<&'a Snapshot>,
-    /// The kind of reference holding the library the drive's `exportLibrary.db` holds, when one
+    /// The kind of reference holding the export the drive's `exportLibrary.db` holds, when one
     /// does (see [`same_onelibrary`]).
     onelibrary: Option<ReferenceKind>,
     index: HashIndex,
@@ -181,14 +181,14 @@ impl<'a> References<'a> {
         history: Vec<&'a Snapshot>,
         tree: &FileTree,
         index: HashIndex,
-        same_library: impl Fn(&Snapshot) -> bool,
+        same_export: impl Fn(&Snapshot) -> bool,
     ) -> Self {
         let listing = match exact {
             Some(_) => None,
-            None => history.iter().copied().find(|s| same_databases(s, tree, &same_library)),
+            None => history.iter().copied().find(|s| same_databases(s, tree, &same_export)),
         };
         let onelibrary = match (exact, listing) {
-            (Some(s), _) => same_library(s).then_some(ReferenceKind::Snapshot),
+            (Some(s), _) => same_export(s).then_some(ReferenceKind::Snapshot),
             (None, s) => s.map(|_| ReferenceKind::History),
         };
         References {
@@ -274,16 +274,16 @@ impl<'a> References<'a> {
 
 /// Whether `tree` (hashed) holds `snapshot`'s databases as it saved them: then the drive holds the
 /// library that snapshot is of, and every file it lists belongs there. Anything else (a rekordbox
-/// export since, a player's history list) changed what belongs. `same_library` says it of
+/// export since, a player's history list) changed what belongs. `same_export` says it of
 /// `exportLibrary.db` and its WAL, whose bytes don't have to match (see [`same_onelibrary`]).
-fn same_databases(snapshot: &Snapshot, tree: &FileTree, same_library: impl Fn(&Snapshot) -> bool) -> bool {
+fn same_databases(snapshot: &Snapshot, tree: &FileTree, same_export: impl Fn(&Snapshot) -> bool) -> bool {
     let saved = |key: &str| snapshot.files.iter().find(|f| f.path.eq_ignore_ascii_case(key)).and_then(|f| f.hash);
     let now = |key: &str| tree.resolve(key).and_then(|e| e.hash);
     let same = |key: &&&str| saved(key) == now(key);
     let (plus, others): (Vec<&&str>, Vec<&&str>) = paths::DATABASE_FILES.iter().partition(|k| is_library_plus(k));
     paths::DATABASE_FILES.iter().any(|k| now(k).is_some())
         && others.iter().all(same)
-        && (plus.iter().all(same) || same_library(snapshot))
+        && (plus.iter().all(same) || same_export(snapshot))
 }
 
 /// Whether `snapshot`'s OneLibrary database holds the library the one below `root` does. Its
@@ -291,21 +291,21 @@ fn same_databases(snapshot: &Snapshot, tree: &FileTree, same_library: impl Fn(&S
 /// files and leave the library as it was (see [`onelibrary::content_hash`]), so a reference
 /// compared by bytes calls an intact drive damaged. Every page must authenticate, so a damaged
 /// file has no such hash.
-fn same_onelibrary(store: &Store, snapshot: &Snapshot, root: &Path) -> bool {
+fn same_onelibrary(vault: &Vault, snapshot: &Snapshot, root: &Path) -> bool {
     let saved = || {
-        let object = |key| snapshot_object(store, snapshot, key).ok().flatten().map(|(_, bytes)| bytes);
+        let object = |key| snapshot_object(vault, snapshot, key).ok().flatten().map(|(_, bytes)| bytes);
         onelibrary::content_hash(&object(paths::LIBRARY_PLUS_DB)?, object(paths::LIBRARY_PLUS_WAL).as_deref()).ok()
     };
     let now = onelibrary::read_files(root).and_then(|(db, wal)| onelibrary::content_hash(&db, wal.as_deref())).ok();
     now.is_some_and(|now| saved() == Some(now))
 }
 
-/// Snapshots worth consulting for a drive: its library's head, and the snapshot its lineage
+/// Snapshots worth consulting for a drive: its export's head, and the snapshot its lineage
 /// says it last held.
-fn history_snapshots(store: &Store, device: &Device) -> Vec<Snapshot> {
+fn history_snapshots(vault: &Vault, device: &Device) -> Vec<Snapshot> {
     let mut ids = Vec::new();
     if let Some(state) = device.state() {
-        if let Some(id) = state.library_id.and_then(|id| store.library_by_id(id).ok().flatten()).and_then(|l| l.head) {
+        if let Some(id) = state.export_id.and_then(|id| vault.export_by_id(id).ok().flatten()).and_then(|l| l.head) {
             ids.push(id);
         }
         if let Some(id) = state.lineage.iter().rev().find_map(|e| e.snapshot) {
@@ -313,18 +313,18 @@ fn history_snapshots(store: &Store, device: &Device) -> Vec<Snapshot> {
         }
     }
     ids.dedup();
-    ids.into_iter().filter_map(|id| store.load_snapshot(&id).ok()).collect()
+    ids.into_iter().filter_map(|id| vault.load_snapshot(&id).ok()).collect()
 }
 
 /// A snapshot (in any library) whose fingerprint is `fp`.
-fn snapshot_by_fingerprint(store: &Store, device: &Device, fp: &Hash) -> Result<Option<Snapshot>> {
-    let mut libs = store.libraries()?;
-    // The drive's own library first.
-    let own = device.state().and_then(|s| s.library_id);
+fn snapshot_by_fingerprint(vault: &Vault, device: &Device, fp: &Hash) -> Result<Option<Snapshot>> {
+    let mut libs = vault.exports()?;
+    // The drive's own export first.
+    let own = device.state().and_then(|s| s.export_id);
     libs.sort_by_key(|l| Some(l.id) != own);
     for lib in libs {
-        if let Some(info) = store.find_by_fingerprint(&lib, fp)? {
-            return Ok(Some(store.load_snapshot(&info.id)?));
+        if let Some(info) = vault.find_by_fingerprint(&lib, fp)? {
+            return Ok(Some(vault.load_snapshot(&info.id)?));
         }
     }
     Ok(None)
@@ -334,7 +334,7 @@ fn snapshot_by_fingerprint(store: &Store, device: &Device, fp: &Hash) -> Result<
 /// other mounted drives that may supply good copies.
 pub fn scrub(
     device: &Device,
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     siblings: &[Device],
     opts: &ScrubOptions,
     ctx: &Ctx<'_>,
@@ -370,12 +370,12 @@ pub fn scrub(
     } else {
         Vec::new()
     };
-    let exact = match (store, opts.snapshot) {
-        (Some(store), Some(id)) => Some(store.load_snapshot(&id)?),
-        (Some(store), None) => {
+    let exact = match (vault, opts.snapshot) {
+        (Some(vault), Some(id)) => Some(vault.load_snapshot(&id)?),
+        (Some(vault), None) => {
             let mut found = None;
             for fp in &fps {
-                found = snapshot_by_fingerprint(store, device, fp)?;
+                found = snapshot_by_fingerprint(vault, device, fp)?;
                 if found.is_some() {
                     break;
                 }
@@ -384,15 +384,15 @@ pub fn scrub(
         }
         _ => None,
     };
-    let history = store.map(|s| history_snapshots(s, device)).unwrap_or_default();
+    let history = vault.map(|s| history_snapshots(s, device)).unwrap_or_default();
     let mut index = device.load_index();
-    let same_library = |s: &Snapshot| {
-        fps.contains(&s.fingerprint) || store.is_some_and(|store| same_onelibrary(store, s, device.root()))
+    let same_export = |s: &Snapshot| {
+        fps.contains(&s.fingerprint) || vault.is_some_and(|vault| same_onelibrary(vault, s, device.root()))
     };
-    let refs = References::new(exact.as_ref(), history.iter().collect(), &tree, index.clone(), same_library);
+    let refs = References::new(exact.as_ref(), history.iter().collect(), &tree, index.clone(), same_export);
 
     // 3. Compare.
-    let sources = RepairSources::new(store, siblings, ctx)?;
+    let sources = RepairSources::new(vault, siblings, ctx)?;
     let mut report = ScrubReport {
         drive: device.name(),
         root: device.root().to_path_buf(),
@@ -516,26 +516,26 @@ pub fn affected<'k>(lib: &Library, keys: impl Iterator<Item = &'k str>) -> (Vec<
     (tracks, playlists)
 }
 
-/// Known-good copies: store objects, and files on sibling drives with the right size (whose
+/// Known-good copies: vault objects, and files on sibling drives with the right size (whose
 /// content is checked while copying).
 struct RepairSources<'a> {
-    store: Option<&'a Store>,
+    vault: Option<&'a Vault>,
     siblings: Vec<(&'a Device, FileTree)>,
 }
 
 impl<'a> RepairSources<'a> {
-    fn new(store: Option<&'a Store>, siblings: &'a [Device], ctx: &Ctx<'_>) -> Result<Self> {
+    fn new(vault: Option<&'a Vault>, siblings: &'a [Device], ctx: &Ctx<'_>) -> Result<Self> {
         let mut out = Vec::new();
         for d in siblings {
             let lib = d.library().ok();
             out.push((d, d.scan(lib.as_ref(), ctx)?));
         }
-        Ok(RepairSources { store, siblings: out })
+        Ok(RepairSources { vault, siblings: out })
     }
 
     fn find(&self, key: &str, x: &Expected) -> Option<RepairSource> {
-        if self.store.is_some_and(|s| s.has_object(&x.hash)) {
-            return Some(RepairSource::Store);
+        if self.vault.is_some_and(|s| s.has_object(&x.hash)) {
+            return Some(RepairSource::Vault);
         }
         self.siblings
             .iter()
@@ -560,7 +560,7 @@ pub struct RepairReport {
 /// flushed, and read back.
 pub fn repair(
     device: &mut Device,
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     siblings: &[Device],
     problems: &[FileProblem],
     ctx: &Ctx<'_>,
@@ -594,8 +594,8 @@ pub fn repair(
         }
         let src = match &p.repair {
             // A destination's once it's fetched (see `fetch`).
-            Some(RepairSource::Store | RepairSource::Destination { .. }) => {
-                store.filter(|s| s.has_object(&expected)).map(|s| s.object_path(&expected))
+            Some(RepairSource::Vault | RepairSource::Destination { .. }) => {
+                vault.filter(|s| s.has_object(&expected)).map(|s| s.object_path(&expected))
             }
             Some(RepairSource::Drive { root, .. }) => sibling_trees
                 .iter()
@@ -620,7 +620,7 @@ pub fn repair(
         .flatten();
 
     // Each copy is verified against the expected hash as it's staged; one that can't be made
-    // is reported and the others go in. There's no backup: what's written back is a good copy of
+    // is reported and the others go in. There's no undo copy: what's written back is a good copy of
     // the same state.
     let mut expected: FxHashMap<String, (FileClass, Hash, u64)> = FxHashMap::default();
     let mut files = Vec::new();
@@ -673,8 +673,8 @@ pub fn repair(
     Ok(report)
 }
 
-/// Offers the good copies a store destination has of the files `report` found no other for:
-/// their repair is from it, once they're fetched into the store ([`fetch`]).
+/// Offers the good copies a vault destination has of the files `report` found no other for:
+/// their repair is from it, once they're fetched into the vault ([`fetch`]).
 pub fn offer(report: &mut ScrubReport, dest: &dyn Destination, ctx: &Ctx<'_>) -> Result<()> {
     let unrepaired = |p: &FileProblem| p.repair.is_none().then_some(p.expected).flatten();
     let hashes: FxHashSet<Hash> = report.problems().filter_map(unrepaired).collect();
@@ -689,23 +689,23 @@ pub fn offer(report: &mut ScrubReport, dest: &dyn Destination, ctx: &Ctx<'_>) ->
     Ok(())
 }
 
-/// Fetches into `store` the good copies `dest` has of `problems` that are to be repaired from it
-/// (see [`offer`]), each checked against its hash: then [`repair`] rewrites them from the store.
-pub fn fetch(store: &Store, dest: &dyn Destination, problems: &[FileProblem], ctx: &Ctx<'_>) -> Result<()> {
-    let _lock = store.lock()?;
+/// Fetches into `vault` the good copies `dest` has of `problems` that are to be repaired from it
+/// (see [`offer`]), each checked against its hash: then [`repair`] rewrites them from the vault.
+pub fn fetch(vault: &Vault, dest: &dyn Destination, problems: &[FileProblem], ctx: &Ctx<'_>) -> Result<()> {
+    let _lock = vault.lock()?;
     let ours = |p: &&FileProblem| {
         matches!(&p.repair, Some(RepairSource::Destination { plugin, destination })
             if plugin == dest.plugin() && destination == dest.name())
     };
     let mut fetched = Vec::new();
     let got: Result<()> = problems.iter().filter(ours).filter_map(|p| p.expected).try_for_each(|h| {
-        if !store.has_object(&h) && !fetched.contains(&h) {
-            offsite::fetch_object(store, dest, &h, ctx)?;
+        if !vault.has_object(&h) && !fetched.contains(&h) {
+            offsite::fetch_object(vault, dest, &h, ctx)?;
             fetched.push(h);
         }
         Ok(())
     });
-    store.flush_objects(&fetched)?;
+    vault.flush_objects(&fetched)?;
     got
 }
 

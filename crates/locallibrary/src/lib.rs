@@ -2,14 +2,14 @@
 //!
 //! Tooling for rekordbox USB library exports ("device libraries"):
 //!
-//! * [`store`]: a content-addressed, deduplicating vault of library snapshots with history;
+//! * [`vault`]: a content-addressed, deduplicating home for library snapshots with history;
 //!   [`retention`] prunes it and [`offsite`] copies it elsewhere.
 //! * [`sync`]: incremental, crash-safe mirroring between drives and snapshots.
 //! * [`compare`]: decide which of two drives holds the newer state of a library.
 //! * [`merge`]: merge one library's tracks, analysis, artwork and playlists into another.
 //! * [`import`]: read outside tracklists (M3U, CSV, rekordbox text and XML, plain text) and find
 //!   their tracks in a library (the `loclib-tracklist` crate, re-exported).
-//! * [`smart`]: rule-based playlists kept in the store and written to drives as plain playlists.
+//! * [`smart`]: rule-based playlists kept in the vault and written to drives as plain playlists.
 //! * [`pack`]: drives for a set, holding only chosen playlists of another drive.
 //! * how long a write to a drive will take, from what's measured on it: loclib-drive-speed's
 //!   numbers, which [`api`] words for plans.
@@ -63,7 +63,6 @@ pub mod artwork;
 #[cfg(feature = "account")]
 pub mod atmosphere;
 pub mod audio_cache;
-pub mod backup;
 pub mod callback;
 pub mod catalog;
 pub mod check;
@@ -82,6 +81,7 @@ pub mod eject;
 pub mod equipment;
 pub mod error;
 pub mod export;
+pub mod export_write;
 pub mod fields;
 pub mod firmware;
 pub mod flags;
@@ -94,7 +94,6 @@ pub mod import;
 mod incoming;
 pub mod keybinds;
 pub mod keychain;
-pub mod library_write;
 mod local_time;
 pub mod merge;
 pub mod mix;
@@ -130,7 +129,6 @@ pub mod smart;
 pub mod sound;
 pub mod space;
 mod staged;
-pub mod store;
 pub mod sync;
 pub mod tags;
 pub mod tidy;
@@ -138,7 +136,9 @@ mod timeline;
 mod track_files;
 pub mod tree;
 mod twins;
+pub mod undo_copy;
 pub mod upgrade;
+pub mod vault;
 pub mod view;
 pub mod watch;
 mod workers;
@@ -151,7 +151,7 @@ mod writing;
 pub mod testing {
     use crate::callback::CallbackQuery;
     use crate::hash::Hash;
-    use crate::store::Snapshot;
+    use crate::vault::Snapshot;
 
     pub use crate::catalog::wire::Request as PeerRequest;
     pub use crate::plugin::net::challenge::{Challenge, challenges, insufficient_scope};
@@ -216,11 +216,11 @@ pub mod testing {
         f.set_len(len)
     }
 
-    /// Drive lookups on this thread consult the store at `root` (`None`: the one
-    /// [`crate::api::set_store_root`] named), as `set_store_root` would make them do for the whole
-    /// process, which it can only do once: tests sharing a process each name their own store.
-    pub fn store_root_on_this_thread(root: Option<std::path::PathBuf>) {
-        crate::api::THREAD_STORE_ROOT.with(|r| *r.borrow_mut() = root);
+    /// Drive lookups on this thread consult the vault at `root` (`None`: the one
+    /// [`crate::api::set_vault_root`] named), as `set_vault_root` would make them do for the whole
+    /// process, which it can only do once: tests sharing a process each name their own vault.
+    pub fn vault_root_on_this_thread(root: Option<std::path::PathBuf>) {
+        crate::api::THREAD_VAULT_ROOT.with(|r| *r.borrow_mut() = root);
     }
 
     /// Drives on this thread are looked for only in the subfolders of `folders` (`None`: as
@@ -245,14 +245,14 @@ pub mod testing {
     }
 
     /// The access token of the account `subject` that the account plugin `with` signed in to in
-    /// `store`, refreshed as a plugin's request has it, without a plugin to make one.
+    /// `vault`, refreshed as a plugin's request has it, without a plugin to make one.
     pub fn account_token(
         plugins: &crate::plugin::Plugins,
-        store: &crate::store::Store,
+        vault: &crate::vault::Vault,
         with: &str,
         subject: &str,
     ) -> crate::Result<String> {
-        plugins.account_token(store, with, subject)
+        plugins.account_token(vault, with, subject)
     }
 
     /// Plugins started from this thread are refused as from an elevated process (`Some(true)`),
@@ -267,7 +267,7 @@ pub mod testing {
         crate::format::THREAD_OS.with(|o| o.set(os));
     }
 
-    /// The store at `root` holds the website's answer about feature flags as if it had just
+    /// The vault at `root` holds the website's answer about feature flags as if it had just
     /// given it: the flags in `on` on for everyone, the rest off. Flag checks then ask nothing
     /// for a while ([`crate::flags::RETRY_AFTER_FAILURE`]).
     pub fn flags_answered(root: &std::path::Path, on: &[&str]) {
@@ -276,7 +276,7 @@ pub mod testing {
         let now = chrono::Utc::now();
         let flags = on.iter().map(|key| Flag { key: key.to_string(), gates }).collect();
         let cache = Cache { did: None, fetched_at: Some(now), last_attempt_at: Some(now), flags };
-        crate::fsutil::write_json_atomic(&root.join(CACHE_FILE), &cache).expect("the store folder takes the answer");
+        crate::fsutil::write_json_atomic(&root.join(CACHE_FILE), &cache).expect("the vault folder takes the answer");
     }
 
     /// Local Network's directory and website are both at `url` for requests from this thread
@@ -291,7 +291,7 @@ pub mod testing {
     /// Secret Service, or it's as the system says.
     #[cfg(feature = "account")]
     pub fn no_keychain_on_this_thread(yes: bool) {
-        crate::atmosphere::store::NO_KEYCHAIN.set(yes);
+        crate::atmosphere::session_store::NO_KEYCHAIN.set(yes);
     }
 
     /// Making a file read-only on this thread keeps nothing (`true`), as on FAT, exFAT and some
@@ -300,9 +300,9 @@ pub mod testing {
         crate::fsutil::KEEPS_NO_READ_ONLY.set(yes);
     }
 
-    /// Sealing a backup on this thread fails (`true`), as on a failing disk, or works.
-    pub fn fail_backup_seal(yes: bool) {
-        crate::backup::FAIL_SEAL.set(yes);
+    /// Sealing an undo copy on this thread fails (`true`), as on a failing disk, or works.
+    pub fn fail_undo_copy_seal(yes: bool) {
+        crate::undo_copy::FAIL_SEAL.set(yes);
     }
 }
 
@@ -320,4 +320,4 @@ pub use hash::Hash;
 pub use local_time::local_time;
 pub use model::{Library, Playlist, Track};
 pub use progress::{CancelToken, Ctx, Event, Progress};
-pub use store::Store;
+pub use vault::Vault;

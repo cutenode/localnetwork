@@ -20,7 +20,7 @@ use crate::progress::Ctx;
 use crate::query::{self, Filter, QueryContext, TrackSelector};
 use crate::relocate::{self, RelocateOptions, RelocatePlan};
 use crate::smart::{SmartPlaylist, SmartPlaylists};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 use loclib_drive_speed::Work;
 
@@ -38,10 +38,10 @@ pub struct EditRequest {
 
 /// What edits would do to a drive.
 pub fn edit_plan(req: &EditRequest, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
-    // No backup can bring its files back, so it comes only from a plugin that may ask for it.
-    if req.edits.iter().any(|e| matches!(e, Edit::DeleteUnbacked { .. })) {
+    // No undo copy can bring its files back, so it comes only from a plugin that may ask for it.
+    if req.edits.iter().any(|e| matches!(e, Edit::DeleteWithoutUndoCopy { .. })) {
         return Err(Error::invalid(
-            "delete_unbacked is only for plugins with the library:delete-without-undo-copy capability",
+            "delete_without_undo_copy is only for plugins with the library:delete-without-undo-copy capability",
         ));
     }
     let d = resolve_drive(&req.drive)?;
@@ -54,7 +54,7 @@ pub fn edit_apply(req: &EditRequest, ctx: &Ctx<'_>) -> Result<EditReport> {
 }
 
 /// An edit plan, as the operation `operation`, for the drive `touched` measured (its library, see
-/// [`Touched::library`], and whatever else the plan was made from), reaching its library's other
+/// [`Touched::library`], and whatever else the plan was made from), reaching its export's other
 /// clones (see `Planned::reaching_clones`), with what plugins' guards make of it (see
 /// [`crate::plugin::Plugins::guard`]).
 pub(crate) fn planned_edit(
@@ -88,7 +88,7 @@ impl Operation for EditPlan {
     type Request = ();
     type Report = EditReport;
 
-    fn apply(planned: &Planned<Self>, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<EditReport> {
+    fn apply(planned: &Planned<Self>, _: Option<&Vault>, ctx: &Ctx<'_>) -> Result<EditReport> {
         edit::apply(&planned.plan, &mut planned.drive(0)?, ctx)
     }
 }
@@ -157,7 +157,7 @@ impl Operation for ClearEditsPlan {
     type Request = ClearEdits;
     type Report = ClearedEdits;
 
-    fn apply(planned: &Planned<Self, ClearEdits>, _: Option<&Store>, _: &Ctx<'_>) -> Result<ClearedEdits> {
+    fn apply(planned: &Planned<Self, ClearEdits>, _: Option<&Vault>, _: &Ctx<'_>) -> Result<ClearedEdits> {
         let d = planned.drive(0)?;
         let _lock = d.lock()?;
         Ok(ClearedEdits { removed: edit::journal::clear(&d, planned.request().before)? })
@@ -312,7 +312,7 @@ pub fn dedupe_plan(req: &DedupeRequest, ctx: &Ctx<'_>) -> Result<Planned<EditPla
              title and length"
         )
     });
-    // Carried cues are made first, after the plan's one backup; the replacements stay strict.
+    // Carried cues are made first, after the plan's one undo copy; the replacements stay strict.
     let plan = edit::plan(&d, &edits, &EditOptions::default(), ctx)?;
     // The analysis files carrying writes and reads: one changed since is another plan.
     let carrying: Vec<String> = edits
@@ -394,7 +394,7 @@ impl Operation for RelocatePlan {
     type Request = ();
     type Report = EditReport;
 
-    fn apply(planned: &Planned<Self>, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<EditReport> {
+    fn apply(planned: &Planned<Self>, _: Option<&Vault>, ctx: &Ctx<'_>) -> Result<EditReport> {
         relocate::apply(&planned.plan, &mut planned.drive(0)?, ctx)
     }
 }
@@ -416,11 +416,11 @@ pub struct UpgradeRequest {
 pub fn upgrade_plan(req: &UpgradeRequest, ctx: &Ctx<'_>) -> Result<Planned<crate::upgrade::UpgradePlan>> {
     let d = resolve_drive(&req.drive)?;
     let mut options = req.options.clone();
-    // No players named: those remembered for the drive's library.
+    // No players named: those remembered for the drive's export.
     if options.players.is_empty()
-        && let Some(store) = super::registry()
+        && let Some(vault) = super::registry()
     {
-        options.players = store.player_models()?.for_library(d.state().and_then(|s| s.library_id)).0.to_vec();
+        options.players = vault.player_models()?.for_export(d.state().and_then(|s| s.export_id)).0.to_vec();
     }
     let plan = crate::upgrade::plan(&d, &options, ctx)?;
     let mut summary = vec![format!(
@@ -447,7 +447,7 @@ impl Operation for crate::upgrade::UpgradePlan {
     type Request = ();
     type Report = EditReport;
 
-    fn apply(planned: &Planned<Self>, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<EditReport> {
+    fn apply(planned: &Planned<Self>, _: Option<&Vault>, ctx: &Ctx<'_>) -> Result<EditReport> {
         crate::upgrade::apply(&planned.plan, &mut planned.drive(0)?, ctx)
     }
 }
@@ -463,14 +463,14 @@ pub struct DeleteHistoryRequest {
     /// History lists by name; all of them when empty.
     #[serde(default)]
     pub names: Vec<String>,
-    /// Delete lists the store hasn't kept (`locallibrary pull` keeps them).
+    /// Delete lists the vault hasn't kept (`locallibrary pull` keeps them).
     #[serde(default)]
     pub force: bool,
 }
 
-/// Delete history lists from a drive, the way a player's ALL DELETE does, but only those the store
+/// Delete history lists from a drive, the way a player's ALL DELETE does, but only those the vault
 /// has archived unless `force`.
-fn delete_history_edits(store: Option<&Store>, req: &DeleteHistoryRequest, ctx: &Ctx<'_>) -> Result<Vec<Edit>> {
+fn delete_history_edits(vault: Option<&Vault>, req: &DeleteHistoryRequest, ctx: &Ctx<'_>) -> Result<Vec<Edit>> {
     let d = resolve_drive(&req.drive)?;
     let on_drive = crate::plays::drive_history(&d)?;
     let wanted: Vec<&crate::plays::HistoryList> = on_drive
@@ -482,10 +482,10 @@ fn delete_history_edits(store: Option<&Store>, req: &DeleteHistoryRequest, ctx: 
         return Err(Error::NotFound("no such history list on the drive".into()));
     }
     if !req.force {
-        let archive = match store {
+        let archive = match vault {
             Some(s) => Some(super::history_archive(
                 s,
-                &super::HistoryArchiveRequest { library: None, drive: Some(req.drive.clone()) },
+                &super::HistoryArchiveRequest { export: None, drive: Some(req.drive.clone()) },
                 ctx,
             )?),
             None => None,
@@ -498,14 +498,14 @@ fn delete_history_edits(store: Option<&Store>, req: &DeleteHistoryRequest, ctx: 
         if !unsaved.is_empty() {
             return Err(Error::conflict(
                 Reason::NotSaved,
-                format!("{} isn't in the store yet: pull the drive first to keep it, or force it", unsaved.join(", ")),
+                format!("{} isn't in the vault yet: pull the drive first to keep it, or force it", unsaved.join(", ")),
             )
             .with("drive", &req.drive)
             .with("lists", &unsaved)
             .action(Action::call(
                 "pull.apply",
                 serde_json::json!({ "drive": req.drive }),
-                "Pull the drive into the store",
+                "Pull the drive into the vault",
             ))
             .action(Action::retry(serde_json::json!({ "force": true }), "Delete them anyway")));
         }
@@ -518,18 +518,18 @@ fn delete_history_edits(store: Option<&Store>, req: &DeleteHistoryRequest, ctx: 
 }
 
 pub fn delete_history_plan(
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     req: &DeleteHistoryRequest,
     ctx: &Ctx<'_>,
 ) -> Result<Planned<EditPlan>> {
-    let edits = delete_history_edits(store, req, ctx)?;
+    let edits = delete_history_edits(vault, req, ctx)?;
     let d = resolve_drive(&req.drive)?;
     let plan = edit::plan(&d, &edits, &EditOptions::default(), ctx)?;
     planned_edit("history.delete", plan, Touched::library(&d, true), ctx)
 }
 
-pub fn delete_history_apply(store: Option<&Store>, req: &DeleteHistoryRequest, ctx: &Ctx<'_>) -> Result<EditReport> {
-    delete_history_plan(store, req, ctx)?.apply(store, ctx)
+pub fn delete_history_apply(vault: Option<&Vault>, req: &DeleteHistoryRequest, ctx: &Ctx<'_>) -> Result<EditReport> {
+    delete_history_plan(vault, req, ctx)?.apply(vault, ctx)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -825,12 +825,12 @@ pub fn pack_plan(req: &PackRequest, ctx: &Ctx<'_>) -> Result<Planned<crate::pack
     let src = resolve_drive(&req.source)?;
     let dst = resolve_drive(&req.target)?;
     let mut options = req.options.clone();
-    // Copies for no players named are for those remembered for the source's library.
+    // Copies for no players named are for those remembered for the source's export.
     if let Some(t) = options.transcode.as_mut().filter(|t| t.players.is_empty())
-        && let Some(store) = super::registry()
+        && let Some(vault) = super::registry()
     {
-        let library = src.state().and_then(|s| s.library_id);
-        t.players = store.player_models()?.for_library(library).0.to_vec();
+        let library = src.state().and_then(|s| s.export_id);
+        t.players = vault.player_models()?.for_export(library).0.to_vec();
     }
     let plan = crate::pack::plan(&src, &dst, &options, ctx)?;
     let mut summary = vec![format!(
@@ -859,7 +859,7 @@ pub fn pack_plan(req: &PackRequest, ctx: &Ctx<'_>) -> Result<Planned<crate::pack
     if !plan.unplayable.is_empty() {
         summary.push(format!("{} track(s) stay unplayable on these players", plan.unplayable.len()));
     }
-    let destructive = !plan.deletes.is_empty() || plan.replaces_library;
+    let destructive = !plan.deletes.is_empty() || plan.replaces_export;
     let warnings = plan.warnings.clone();
     let overwrite_archive = options.overwrite_archive;
     let work = Work::copying(dst.root(), plan.copies.iter().map(|c| (c.path.as_str(), c.size))).read_elsewhere();
@@ -882,32 +882,32 @@ impl Operation for crate::pack::PackPlan {
 
     fn apply(
         planned: &Planned<Self, crate::pack::PackOptions>,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
     ) -> Result<crate::pack::PackReport> {
         let (mut dst, mut src) = (planned.drive(0)?, planned.drive(1)?);
-        crate::fleet::check_target(store, &dst, planned.request().overwrite_archive)?;
+        crate::fleet::check_target(vault, &dst, planned.request().overwrite_archive)?;
         // The target remembers its source by id.
         src.adopt(None)?;
-        let report = crate::pack::apply(&planned.plan, &src, &mut dst, store, ctx)?;
-        if let Some(store) = store {
-            crate::sync::register_drive(store, &dst, report.fingerprint)?;
-            crate::fleet::record_write(store, &dst, report.copied_bytes)?;
+        let report = crate::pack::apply(&planned.plan, &src, &mut dst, vault, ctx)?;
+        if let Some(vault) = vault {
+            crate::sync::register_drive(vault, &dst, report.fingerprint)?;
+            crate::fleet::record_write(vault, &dst, report.copied_bytes)?;
         }
         Ok(report)
     }
 }
 
 /// Plan and pack in one go, for callers that don't confirm (see [`pack_plan`]).
-pub fn pack_apply(store: Option<&Store>, req: &PackRequest, ctx: &Ctx<'_>) -> Result<crate::pack::PackReport> {
-    pack_plan(req, ctx)?.apply(store, ctx)
+pub fn pack_apply(vault: Option<&Vault>, req: &PackRequest, ctx: &Ctx<'_>) -> Result<crate::pack::PackReport> {
+    pack_plan(req, ctx)?.apply(vault, ctx)
 }
 // ---------------------------------------------------------------------------------------------
 // Rule-based playlists
 // ---------------------------------------------------------------------------------------------
 
-pub fn smart_list(store: &Store) -> Result<SmartPlaylists> {
-    store.smart_playlists()
+pub fn smart_list(vault: &Vault) -> Result<SmartPlaylists> {
+    vault.smart_playlists()
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -918,23 +918,23 @@ pub struct SetSmartPlaylist {
     pub sort: Option<String>,
     #[serde(default)]
     pub limit: Option<usize>,
-    /// Only for these libraries, or the libraries of these drives (names, ids or mount paths);
+    /// Only for these exports, or the exports of these drives (names, ids or mount paths);
     /// every drive when empty.
     #[serde(default)]
     pub drives: Vec<String>,
 }
 
-pub fn smart_set(store: &Store, req: &SetSmartPlaylist) -> Result<SmartPlaylists> {
-    let _lock = store.lock()?;
+pub fn smart_set(vault: &Vault, req: &SetSmartPlaylist) -> Result<SmartPlaylists> {
+    let _lock = vault.lock()?;
     let mut drives = Vec::new();
     for d in &req.drives {
-        drives.push(match super::override_target(store, d) {
+        drives.push(match super::override_target(vault, d) {
             Ok((id, _)) => id,
-            Err(e @ Error::NotFound(_)) => store.find_library(d)?.ok_or(e)?.id,
+            Err(e @ Error::NotFound(_)) => vault.find_export(d)?.ok_or(e)?.id,
             Err(e) => return Err(e),
         });
     }
-    let mut all = store.smart_playlists()?;
+    let mut all = vault.smart_playlists()?;
     let rule = SmartPlaylist {
         path: req.path.trim().trim_matches('/').to_string(),
         filter: req.filter.clone(),
@@ -943,7 +943,7 @@ pub fn smart_set(store: &Store, req: &SetSmartPlaylist) -> Result<SmartPlaylists
         drives,
     };
     all.set(rule, &crate::plugin::hosted().map(crate::plugin::Plugins::fields).unwrap_or_default())?;
-    store.save_smart_playlists(&all)?;
+    vault.save_smart_playlists(&all)?;
     Ok(all)
 }
 
@@ -952,23 +952,23 @@ pub struct RemoveSmartPlaylist {
     pub path: String,
 }
 
-pub fn smart_remove(store: &Store, req: &RemoveSmartPlaylist) -> Result<SmartPlaylists> {
-    let _lock = store.lock()?;
-    let mut all = store.smart_playlists()?;
+pub fn smart_remove(vault: &Vault, req: &RemoveSmartPlaylist) -> Result<SmartPlaylists> {
+    let _lock = vault.lock()?;
+    let mut all = vault.smart_playlists()?;
     all.remove(&req.path)?;
-    store.save_smart_playlists(&all)?;
+    vault.save_smart_playlists(&all)?;
     Ok(all)
 }
 
-fn smart_request(store: &Store, drive: &str) -> Result<EditRequest> {
+fn smart_request(vault: &Vault, drive: &str) -> Result<EditRequest> {
     let d = resolve_drive(drive)?;
-    // A rule limited to a drive is limited to its library: its clones are kept identical.
+    // A rule limited to a drive is limited to its export: its clones are kept identical.
     let mut ids: Vec<Uuid> = d.id().into_iter().collect();
-    if let Some(library) = d.state().and_then(|s| s.library_id) {
-        let drives = store.drives()?.into_values();
-        ids.extend(drives.filter(|r| r.library_id == Some(library)).map(|r| r.id).chain([library]));
+    if let Some(library) = d.state().and_then(|s| s.export_id) {
+        let drives = vault.drives()?.into_values();
+        ids.extend(drives.filter(|r| r.export_id == Some(library)).map(|r| r.id).chain([library]));
     }
-    let edits = store.smart_playlists()?.edits_for(&ids);
+    let edits = vault.smart_playlists()?.edits_for(&ids);
     if edits.is_empty() {
         return Err(Error::NotFound("no smart playlists apply to this drive (add one with `smart add`)".into()));
     }
@@ -976,20 +976,20 @@ fn smart_request(store: &Store, drive: &str) -> Result<EditRequest> {
 }
 
 /// Bring a drive's copies of the smart playlists up to date.
-pub fn smart_apply_plan(store: &Store, req: &DriveRef, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
-    smart_fill_plan(store, req, true, ctx)
+pub fn smart_apply_plan(vault: &Vault, req: &DriveRef, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
+    smart_fill_plan(vault, req, true, ctx)
 }
 
 /// [`smart_apply_plan`], recording the fill in the drive's journal (so `edits replay` makes it
 /// again) or not. A refresh fills them from their rules each time, so it can do without the
 /// journal when that can't be read.
-pub(super) fn smart_fill_plan(store: &Store, req: &DriveRef, record: bool, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
-    let mut req = smart_request(store, &req.drive)?;
+pub(super) fn smart_fill_plan(vault: &Vault, req: &DriveRef, record: bool, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
+    let mut req = smart_request(vault, &req.drive)?;
     req.options.no_journal = !record;
     let d = resolve_drive(&req.drive)?;
     planned_edit("smart.write", edit::plan(&d, &req.edits, &req.options, ctx)?, Touched::library(&d, true), ctx)
 }
 
-pub fn smart_apply(store: &Store, req: &DriveRef, ctx: &Ctx<'_>) -> Result<EditReport> {
-    smart_apply_plan(store, req, ctx)?.apply(Some(store), ctx)
+pub fn smart_apply(vault: &Vault, req: &DriveRef, ctx: &Ctx<'_>) -> Result<EditReport> {
+    smart_apply_plan(vault, req, ctx)?.apply(Some(vault), ctx)
 }

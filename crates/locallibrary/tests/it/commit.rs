@@ -16,7 +16,7 @@ use locallibrary::query::TrackSelector;
 use locallibrary::recordings::{self, CollectOptions, Tracklist};
 use locallibrary::scrub::{self, ScrubOptions};
 use locallibrary::sync::{self, PullOptions};
-use locallibrary::{Device, Result, Store, doctor, firmware, paths, player, settings, tags};
+use locallibrary::{Device, Result, Vault, doctor, firmware, paths, player, settings, tags};
 
 /// Every file and folder below `root` but locallibrary's lock file and hash cache, by path.
 fn snapshot(root: &Path) -> IndexMap<String, Option<Vec<u8>>> {
@@ -98,7 +98,7 @@ fn edits() {
     let mut d = Device::open_export(&root).unwrap();
     let plan = edit::plan(&d, &edits, &EditOptions::default(), &Ctx::silent()).unwrap();
     let report = fails_cleanly_and_undoes(&root, || edit::apply(&plan, &mut d, &Ctx::silent()));
-    assert!(report.files_deleted > 0 && report.backup.is_some(), "{report:?}");
+    assert!(report.files_deleted > 0 && report.undo_copy.is_some(), "{report:?}");
     assert!(edit::journal::list(&d).unwrap().is_empty(), "the undone edit comes off the journal");
 }
 
@@ -134,7 +134,7 @@ fn cues() {
 }
 
 #[test]
-fn putting_a_backup_back() {
+fn putting_an_undo_copy_back() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "Main");
     common::add_onelibrary(&root);
@@ -143,8 +143,8 @@ fn putting_a_backup_back() {
     let edits = [Edit::DeleteTracks { tracks: ids(&[house]), keep_files: false }];
     let plan = edit::plan(&d, &edits, &EditOptions::default(), &Ctx::silent()).unwrap();
     edit::apply(&plan, &mut d, &Ctx::silent()).unwrap();
-    // The restore itself stages the backup's files and swaps them in through the same routine.
-    let info = fails_cleanly(&root, || locallibrary::backup::restore(&mut d, None, false));
+    // The restore itself stages the undo copy's files and swaps them in through the same routine.
+    let info = fails_cleanly(&root, || locallibrary::undo_copy::restore(&mut d, None, false));
     assert_eq!(info.reason, "before editing");
     assert!(d.library().unwrap().tracks.iter().any(|t| t.title == "House 1"));
 }
@@ -185,12 +185,12 @@ fn artwork() {
     let report = fails_cleanly(&root, || set_artwork(&mut d, &[1], &art, &Ctx::silent()));
     assert_eq!(report.databases.iter().filter(|f| database(f)).count(), 2, "a new row in each: {report:?}");
     // Again: the track is the only one using its art, so the images are overwritten in place, and
-    // the backup keeps the old ones.
+    // the undo copy keeps the old ones.
     let art = png(120, 90, 99);
     let report = fails_cleanly_and_undoes(&root, || set_artwork(&mut d, &[1], &art, &Ctx::silent()));
     assert!(!report.databases.iter().any(database), "{report:?}");
-    let backup = locallibrary::backup::list(&d).unwrap().remove(0);
-    assert!(backup.files.iter().any(|f| f.starts_with("PIONEER/Artwork/")), "{backup:?}");
+    let undo_copy = locallibrary::undo_copy::list(&d).unwrap().remove(0);
+    assert!(undo_copy.files.iter().any(|f| f.starts_with("PIONEER/Artwork/")), "{undo_copy:?}");
 }
 
 #[test]
@@ -224,10 +224,10 @@ fn orphaned_files() {
 #[test]
 fn repair() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let root = common::demo_drive(dir.path(), "Main");
     let mut d = Device::open(&root).unwrap();
-    sync::pull(&store, &mut d, &PullOptions::default(), &Ctx::silent()).unwrap();
+    sync::pull(&vault, &mut d, &PullOptions::default(), &Ctx::silent()).unwrap();
     // A byte of the audio rots; its size and time stay.
     let audio = paths::key(&d.library().unwrap().tracks[0].file_path);
     let p = paths::to_fs(&root, &audio);
@@ -237,10 +237,10 @@ fn repair() {
     bytes[mid] ^= 0xff;
     std::fs::write(&p, bytes).unwrap();
     filetime::set_file_mtime(&p, mtime).unwrap();
-    let r = scrub::scrub(&d, Some(&store), &[], &ScrubOptions::default(), &Ctx::silent()).unwrap();
+    let r = scrub::scrub(&d, Some(&vault), &[], &ScrubOptions::default(), &Ctx::silent()).unwrap();
     let problems: Vec<_> = r.problems().cloned().collect();
     assert_eq!(problems.len(), 1);
-    let report = fails_cleanly(&root, || scrub::repair(&mut d, Some(&store), &[], &problems, &Ctx::silent()));
+    let report = fails_cleanly(&root, || scrub::repair(&mut d, Some(&vault), &[], &problems, &Ctx::silent()));
     assert_eq!(report.repaired, [audio]);
 }
 

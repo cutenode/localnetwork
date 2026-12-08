@@ -1,5 +1,5 @@
 //! Entry-level differences between the playlists of two libraries: two drives, a drive and a
-//! snapshot of one, or two snapshots (or a drive and one of its backups, to preview a restore).
+//! snapshot of one, or two snapshots (or a drive and one of its undo copies, to preview a restore).
 //!
 //! Playlists are matched by their place in the folder tree ([`PlaylistKey`]), tracks by
 //! file (as everywhere: rekordbox keeps paths stable across exports of one library). Within a

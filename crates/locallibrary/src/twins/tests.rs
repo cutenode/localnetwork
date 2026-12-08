@@ -15,7 +15,7 @@ fn prop_a_twin_holds_what_the_drives_file_does(tc: hegel::TestCase) {
     let on_drive = tc.draw(gs::integers::<u8>().max_value(3));
     let longer = tc.draw(gs::booleans());
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let files: Vec<PathBuf> = contents
         .iter()
         .enumerate()
@@ -25,7 +25,7 @@ fn prop_a_twin_holds_what_the_drives_file_does(tc: hegel::TestCase) {
             file
         })
         .collect();
-    let twins = Twins::among(&store, files.iter().cloned().chain([dir.path().join("gone.mp3")]).collect());
+    let twins = Twins::among(&vault, files.iter().cloned().chain([dir.path().join("gone.mp3")]).collect());
 
     let drive = dir.path().join("drive.mp3");
     std::fs::write(&drive, if longer { vec![on_drive; 9] } else { vec![on_drive; 8] }).unwrap();
@@ -80,7 +80,7 @@ fn prop_no_collection_means_no_twins(tc: hegel::TestCase) {
     // Unset, gone, not a database, a folder.
     let how = tc.draw(hegel::generators::integers::<u8>().max_value(3));
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let at = dir.path().join("master.db");
     match how {
         0 | 1 => {}
@@ -94,6 +94,6 @@ fn prop_no_collection_means_no_twins(tc: hegel::TestCase) {
             _ => std::env::set_var(masterdb::PATH_ENV, &at),
         }
     }
-    assert!(Twins::of_collection(&store).by_size.is_empty());
+    assert!(Twins::of_collection(&vault).by_size.is_empty());
     unsafe { std::env::remove_var(masterdb::PATH_ENV) };
 }

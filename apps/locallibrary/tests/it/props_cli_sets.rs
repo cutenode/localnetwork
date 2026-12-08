@@ -1,7 +1,7 @@
 //! Property tests of `locallibrary sets` and `plays`: sets declared, edited and deleted in any
 //! order agree with a model of their tracklists, and every listing (`sets`, `sets show`, `sets
 //! suggest`, `sets played`, `sets export`, `plays`, `plays stats`...) printed for people says
-//! what its `--json` does on the same store.
+//! what its `--json` does on the same vault.
 
 use hegel::TestCase;
 use hegel::generators as gs;
@@ -41,7 +41,7 @@ fn entry_name(e: &Value) -> String {
     }
 }
 
-/// The sets the store has, newest first, as `sets --json` lists them.
+/// The sets the vault has, newest first, as `sets --json` lists them.
 fn listed(fx: &Env) -> Vec<Value> {
     fx.json(&["sets"]).as_array().unwrap().clone()
 }
@@ -105,7 +105,7 @@ fn prop_sets_agree_with_a_model_and_print_what_their_json_says(tc: TestCase) {
     for (i, s) in sessions.iter().enumerate() {
         play(&club, &format!("HISTORY {:03}", i + 1), s);
     }
-    fx.ok(&["pull", path(&club), "--library", "Club", "--new-library"]);
+    fx.ok(&["pull", path(&club), "--export", "Club", "--new-export"]);
     // Sessions by id: A has a "HISTORY 001" too.
     let listed_sessions = fx.json(&["plays", "lists", "Club"]);
     let session_id = |name: &str| -> String {
@@ -259,7 +259,7 @@ fn prop_sets_agree_with_a_model_and_print_what_their_json_says(tc: TestCase) {
             _ => unreachable!(),
         }
 
-        // The store holds what the model does.
+        // The vault holds what the model does.
         let mut ids_now: Vec<&str> = now.iter().map(|s| s["id"].as_str().unwrap()).collect();
         let mut ids_model: Vec<&str> = model.iter().map(|s| s.id.as_str()).collect();
         ids_now.sort_unstable();
@@ -353,7 +353,7 @@ fn prop_suggestions_and_plays_print_what_their_json_says(tc: TestCase) {
         let tracks: Vec<u32> = tc.draw(gs::permutations(tc.draw(gs::subsequences(ids.clone()))));
         play(&club, &format!("HISTORY {:03}", i + 1), &tracks);
     }
-    fx.ok(&["pull", path(&club), "--library", "Club", "--new-library"]);
+    fx.ok(&["pull", path(&club), "--export", "Club", "--new-export"]);
     let candidates = |fx: &Env| -> Vec<Vec<String>> {
         let v = fx.json(&["sets", "suggest"]);
         let printed = fx.ok(&["sets", "suggest"]);
@@ -415,8 +415,8 @@ fn prop_suggestions_and_plays_print_what_their_json_says(tc: TestCase) {
     assert!(printed.ends_with(&last), "{last:?}: {printed}");
 }
 
-/// The club drive's sessions, some kept by the store and some only on the drive: `plays` lists
-/// each (with `--all`, those only the store has too), one session prints its tracks in any
+/// The club drive's sessions, some kept by the vault and some only on the drive: `plays` lists
+/// each (with `--all`, those only the vault has too), one session prints its tracks in any
 /// format, `plays stats` prints its JSON's counts, and a session written to a file holds what
 /// it printed.
 #[hegel::test(test_cases = 5)]
@@ -431,7 +431,7 @@ fn prop_plays_print_what_their_json_says(tc: TestCase) {
         let tracks: Vec<u32> = tc.draw(gs::permutations(tc.draw(gs::subsequences(ids.clone()))));
         play(&club, &format!("HISTORY {:03}", i + 1), &tracks);
         if i + 1 == pulled {
-            fx.ok(&["pull", &d, "--library", "Club", "--new-library"]);
+            fx.ok(&["pull", &d, "--export", "Club", "--new-export"]);
         }
     }
     // Once saved, a session may be dismissed, or made a set.
@@ -479,14 +479,14 @@ fn prop_plays_print_what_their_json_says(tc: TestCase) {
         let n = s["tracks"].as_array().unwrap().len();
         assert!(line.contains(&format!(" {n} track")), "{line}");
         if pulled > 0 {
-            assert!(line.contains("in the store") || line.contains("not in the store yet"), "{line}");
+            assert!(line.contains("in the vault") || line.contains("not in the vault yet"), "{line}");
         }
     }
-    assert_eq!(printed.contains("Only in the store ("), all, "{printed}");
+    assert_eq!(printed.contains("Only in the vault ("), all, "{printed}");
     if let Some(s) = v["sessions"].as_array().unwrap().first() {
         let name = s["name"].as_str().unwrap();
         let format = tc.draw(gs::sampled_from(&["txt", "m3u8", "csv"][..]));
-        // A session only the store has is looked for there with --all.
+        // A session only the vault has is looked for there with --all.
         let mut args = vec!["plays", "lists", d.as_str(), name, "--format", format];
         if all {
             args.push("--all");
@@ -601,7 +601,7 @@ fn prop_a_set_from_a_recording_holds_what_it_plays(tc: TestCase) {
 #[hegel::test(test_cases = 6)]
 fn prop_a_set_shows_where_it_came_from_and_goes_when_deleted(tc: TestCase) {
     let fx = Env::new();
-    locallibrary::Store::open_or_init(&fx.store).unwrap();
+    locallibrary::Vault::open_or_init(&fx.vault).unwrap();
     let (id, at) = ("3m4n5o6p7q8r9", "2026-10-03T23:00:00Z");
     let sessions: Vec<String> = (0..tc.draw(gs::integers::<usize>().max_value(3)))
         .map(|i| format!("{i}a1b2c3d-0000-4000-8000-00000000000{i}"))
@@ -621,7 +621,7 @@ fn prop_a_set_shows_where_it_came_from_and_goes_when_deleted(tc: TestCase) {
     if let Some(r) = &recording {
         set["recording"] = serde_json::json!({ "path": r });
     }
-    std::fs::write(fx.store.join("sets.json"), serde_json::json!({ "sets": [set] }).to_string()).unwrap();
+    std::fs::write(fx.vault.join("sets.json"), serde_json::json!({ "sets": [set] }).to_string()).unwrap();
 
     let shown = fx.json(&["sets", "show", id]);
     let out = fx.ok(&["sets", "show", id]);
@@ -657,15 +657,15 @@ fn prop_a_set_shows_where_it_came_from_and_goes_when_deleted(tc: TestCase) {
     assert!(listed(&fx).is_empty());
 }
 
-/// Sessions a player recorded on a club drive with no store yet: `plays DRIVE` lists them without
-/// saying whether a store has them, and `--all` says there's no store to look in. Pulled, one
+/// Sessions a player recorded on a club drive with no vault yet: `plays DRIVE` lists them without
+/// saying whether a vault has them, and `--all` says there's no vault to look in. Pulled, one
 /// made a set, and more played after: `plays --all` lists them all on the drive, marks the set's,
-/// and has none only in the store, until a list is taken off the drive: then it's the one only in
-/// the store, named with the drive it was kept from. `plays stats --since` the pull's snapshot
+/// and has none only in the vault, until a list is taken off the drive: then it's the one only in
+/// the vault, named with the drive it was kept from. `plays stats --since` the pull's snapshot
 /// names the lists played since and how much more each track was played (its play count raised,
 /// or not).
 #[hegel::test(test_cases = 5)]
-fn prop_plays_say_what_the_store_has_and_what_was_played_since(tc: TestCase) {
+fn prop_plays_say_what_the_vault_has_and_what_was_played_since(tc: TestCase) {
     let fx = Env::new();
     let club = fx.club("Club");
     let d = path(&club).to_string();
@@ -688,13 +688,13 @@ fn prop_plays_say_what_the_store_has_and_what_was_played_since(tc: TestCase) {
     assert_eq!(listed_ids(&fx.json(&["plays"])), listed_ids(&v));
     for s in sessions {
         let line = printed.lines().find(|l| l.contains(&s["id"].as_str().unwrap()[..8])).unwrap();
-        assert!(!line.contains("in the store"), "{line}: {printed}");
+        assert!(!line.contains("in the vault"), "{line}: {printed}");
     }
     let r = fx.run(&["plays", "lists", &d, "--all"]);
     assert_eq!(r.code, 0, "{}", r.err);
-    assert!((r.out + &r.err).contains("there's no store yet, so nothing is archived"));
+    assert!((r.out + &r.err).contains("there's no vault yet, so nothing is archived"));
 
-    fx.ok(&["pull", &d, "--library", "Club", "--new-library"]);
+    fx.ok(&["pull", &d, "--export", "Club", "--new-export"]);
     let set = &fx.json(&["plays", "lists", &d])["sessions"][tc.draw(gs::integers::<usize>().max_value(before - 1))];
     let short = set["id"].as_str().unwrap()[..8].to_string();
     fx.ok(&["--yes", "sets", "new", "--from", &short, "--title", "Friday"]);
@@ -705,10 +705,10 @@ fn prop_plays_say_what_the_store_has_and_what_was_played_since(tc: TestCase) {
         let count = tc.draw(gs::integers::<u16>().min_value(1).max_value(9)).to_string();
         fx.ok(&["--yes", "track", "set", &d, "--track", &id.to_string(), "--play-count", &count]);
     }
-    // While the drive has every list, none is only in the store.
+    // While the drive has every list, none is only in the vault.
     let listed = fx.ok(&["plays", "lists", &d, "--all"]);
-    assert!(listed.contains("Only in the store (0)\n  none\n"), "{listed}");
-    // rekordbox took a saved list off the drive: then only the store has it.
+    assert!(listed.contains("Only in the vault (0)\n  none\n"), "{listed}");
+    // rekordbox took a saved list off the drive: then only the vault has it.
     let gone = tc.draw(gs::integers::<usize>().min_value(1).max_value(before));
     let name = format!("HISTORY {gone:03}");
     let pdb = club.join(crate::support::PDB);
@@ -720,12 +720,12 @@ fn prop_plays_say_what_the_store_has_and_what_was_played_since(tc: TestCase) {
     let all = fx.json(&["plays", "lists", &d, "--all"]);
     let listed = fx.ok(&["plays", "lists", &d, "--all"]);
     let line = listed.lines().find(|l| l.contains(&short)).unwrap();
-    assert!(line.contains("in the store") && line.contains(" · in "), "{line}: {listed}");
-    let (_, only) = listed.split_once("Only in the store (1)\n").unwrap_or_else(|| panic!("{listed}"));
+    assert!(line.contains("in the vault") && line.contains(" · in "), "{line}: {listed}");
+    let (_, only) = listed.split_once("Only in the vault (1)\n").unwrap_or_else(|| panic!("{listed}"));
     let s = all["sessions"].as_array().unwrap().iter().find(|s| s["name"] == name.as_str()).unwrap();
     let row = only.lines().next().unwrap();
     assert!(row.contains(&s["id"].as_str().unwrap()[..8]) && row.contains(&name), "{row}: {listed}");
-    assert!(row.contains("in the store"), "{row}: {listed}");
+    assert!(row.contains("in the vault"), "{row}: {listed}");
     // Off the drive, it says which drive it was kept from.
     let after = row.split_once(&name).unwrap().1;
     assert!(after.trim_start().starts_with("Club "), "{row}: {listed}");
@@ -861,7 +861,7 @@ fn prop_saving_says_how_many_sessions_are_new(tc: TestCase) {
             play(&club, &format!("HISTORY {lists:03}"), &tracks);
         }
         let out = match (round, tc.draw(gs::booleans())) {
-            (0, _) => fx.ok(&["pull", &d, "--library", "Club", "--new-library"]),
+            (0, _) => fx.ok(&["pull", &d, "--export", "Club", "--new-export"]),
             (_, true) => fx.ok(&["pull", &d]),
             (_, false) => fx.ok(&["--yes", "refresh", &d, "--skip", "clean,replay,smart,player,settings"]),
         };

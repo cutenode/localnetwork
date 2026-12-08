@@ -42,7 +42,7 @@ fn panel(app: &App) -> String {
 fn plugins_commands_are_in_the_palette() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     press(&mut app, ":");
     let (item, why) = entry(&app, "answer the params…");
     assert_eq!((item.detail.as_str(), why), ("Echo", Some("open a drive first")));
@@ -308,7 +308,7 @@ fn a_secret_typed_in_the_form_is_kept_apart() {
     });
     // SAFETY: as in `echo_plugin`, before the host reads its options.
     unsafe { std::env::set_var("LOCALLIBRARY_SESSION_STORE", "file") };
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     let texts = |f: &super::super::form::Form| f.fields.iter().map(|x| x.text.clone()).collect::<Vec<_>>();
     assert_eq!(texts(settings_form(&mut app)).last().map(String::as_str), Some(""));
     press(&mut app, "\t\t\t\t");
@@ -317,16 +317,16 @@ fn a_secret_typed_in_the_form_is_kept_apart() {
     press(&mut app, "hunter2\n");
     wait(&mut app, |a| a.job.is_none());
     let plugins = crate::plugins::host().unwrap();
-    let store = locallibrary::Store::open(&app.store_root).unwrap();
-    assert!(plugins.secrets("echo", Some(&store)).unwrap()["token"], "{}", last_message(&app));
-    let settings = std::fs::read_to_string(app.store_root.join("plugins/echo/settings.json")).unwrap_or_default();
+    let vault = locallibrary::Vault::open(&app.vault_root).unwrap();
+    assert!(plugins.secrets("echo", Some(&vault)).unwrap()["token"], "{}", last_message(&app));
+    let settings = std::fs::read_to_string(app.vault_root.join("plugins/echo/settings.json")).unwrap_or_default();
     assert!(!settings.contains("hunter2"), "{settings}");
     // Open again: not filled in; saved empty, kept.
     assert_eq!(texts(settings_form(&mut app)).last().map(String::as_str), Some(""));
     press(&mut app, "\n");
     wait(&mut app, |a| a.job.is_none());
     assert_eq!(last_message(&app), "nothing changed");
-    assert!(plugins.secrets("echo", Some(&store)).unwrap()["token"]);
+    assert!(plugins.secrets("echo", Some(&vault)).unwrap()["token"]);
 }
 
 /// Each kind of view as a panel's lines: a list's details under their labels, a table aligned
@@ -381,7 +381,7 @@ fn operations_are_offered_where_they_can_run() {
         m["capabilities"].as_array_mut().unwrap().retain(|c| c["capability"] != "library:read");
         m["contributes"].as_object_mut().unwrap().remove("providers").expect("a provider");
     });
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     press(&mut app, ":");
     assert_eq!(entry(&app, "answer the params…").1, None);
     assert_eq!(entry(&app, "make a playlist…").1, Some("open a drive first"));
@@ -410,7 +410,7 @@ fn operations_are_offered_where_they_can_run() {
 
 /// An operation from the actions menu: its form starts with the marked tracks, it's planned in
 /// the background, its plan (the plugin's summary first) is confirmed as any edit is, applied
-/// with a backup, the drive read again, and `u` takes it back.
+/// with an undo copy, the drive read again, and `u` takes it back.
 #[test]
 fn an_operation_is_planned_confirmed_applied_and_undone() {
     let (dir, root) = demo_drive();
@@ -537,7 +537,7 @@ fn plugin_warnings_show_in_the_confirmation() {
 fn an_operation_without_a_drive_isnt_planned() {
     let (dir, _root) = demo_drive();
     echo_plugin(dir.path());
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     let manifest = crate::plugins::host().unwrap().manifest("echo").unwrap();
     let hook = Cli::Operation(&manifest.contributes.operations[0]);
     app.run_plugin(Run { plugin: "echo", hook, root: None, context: Context::default() }, json!({ "name": "x" }));
@@ -567,7 +567,7 @@ fn shown(app: &App) -> Vec<u32> {
 #[test]
 fn analyzers_run_from_the_palette_and_fill_their_columns() {
     let (_dir, _root) = demo_drive();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     echo_plugin(_dir.path());
     press(&mut app, ":");
     assert_eq!(entry(&app, "analyze the tracks: file size").1, Some("open a drive first"));
@@ -666,10 +666,10 @@ fn settings_form(app: &mut App) -> &super::super::form::Form {
 /// A plugin's settings are in the palette, with or without a drive, and open in a form as they're
 /// set now; saved, only what changed is kept, and one left empty goes back to its default.
 #[test]
-fn plugins_settings_are_a_form_kept_in_the_store() {
+fn plugins_settings_are_a_form_kept_in_the_vault() {
     let (dir, _root) = demo_drive();
     echo_plugin(dir.path());
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     press(&mut app, ":");
     assert_eq!(entry(&app, "Echo plugin settings…").1, None);
     assert_eq!(entry(&app, "Cover art plugin settings…").0.detail, "Cover art");
@@ -705,16 +705,16 @@ fn plugins_settings_are_a_form_kept_in_the_store() {
     wait(&mut app, |a| a.job.is_none());
     assert_eq!(last_message(&app), "Echo settings saved");
     let plugins = crate::plugins::host().unwrap();
-    let store_root = app.store_root.clone();
+    let vault_root = app.vault_root.clone();
     let kept = || {
-        let store = locallibrary::Store::open(&store_root).unwrap();
-        plugins.settings("echo", Some(&store)).unwrap()
+        let vault = locallibrary::Vault::open(&vault_root).unwrap();
+        plugins.settings("echo", Some(&vault)).unwrap()
     };
     assert_eq!(
         serde_json::to_value(kept()).unwrap(),
         json!({ "greeting": "hi", "speed": 1.5, "loud": true, "mood": "wild" })
     );
-    let file = store_root.join("plugins/echo/settings.json");
+    let file = vault_root.join("plugins/echo/settings.json");
     let written: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(written, json!({ "greeting": "hi", "loud": true, "mood": "wild" }), "only what changed");
     // Open again: as set now. Nothing changed: nothing written.
@@ -738,12 +738,12 @@ fn plugins_settings_are_a_form_kept_in_the_store() {
 fn a_setting_of_the_wrong_kind_isnt_saved() {
     let (dir, _root) = demo_drive();
     echo_plugin(dir.path());
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     settings_form(&mut app);
     press(&mut app, "\tfast\n");
     let Some(Modal::Form(f)) = &app.modal else { panic!("closed") };
     assert_eq!((f.selected, f.error.as_deref()), (1, Some("speed takes a number, not \"1.5fast\"")));
-    assert!(app.job.is_none() && !app.store_root.join("plugins").exists());
+    assert!(app.job.is_none() && !app.vault_root.join("plugins").exists());
 }
 
 /// Each kind of setting as the form's schema has it, with its title and default said, and a
@@ -799,7 +799,7 @@ fn export_to(app: &mut App, to: &std::path::Path) {
 fn an_export_is_planned_confirmed_and_written() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     press(&mut app, ":");
     assert_eq!(entry(&app, "export for echo-m3u…").1, Some("open a drive first"));
     assert_eq!(entry(&app, "export for traktor…").0.detail, "Other DJ software");
@@ -967,7 +967,7 @@ fn a_secret_is_typed_unseen() {
     };
     let mut form = Form::with("Keys".into(), Some(settings_schema(&[secret], &[])), &Map::new(), For::Settings("echo"));
     form.fields[0].text = "hunter2".into();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     app.modal = Some(Modal::Form(form));
     let s = screen(&mut app, 80, 24);
     assert!(s.contains("•••••••") && !s.contains("hunter2"), "{s}");
@@ -1021,7 +1021,7 @@ fn an_analyzers_key_and_bpm_are_written_from_the_palette() {
         assert_eq!((&a.key, a.bpm), (&key, b.bpm * 2.0));
     }
     // Without a drive open, it says so.
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     press(&mut app, ":");
     assert_eq!(entry(&app, "write keys and BPMs to the tracks: heard…").1, Some("open a drive first"));
 }
@@ -1045,24 +1045,24 @@ enum Opened {
     Folder,
 }
 
-/// The library shown with a drive as `at` says, its store in a folder of its own, and the drive
+/// The library shown with a drive as `at` says, its vault in a folder of its own, and the drive
 /// (taken out when it's dropped).
 #[hegel::test_helper]
 fn somewhere(tc: &TestCase) -> (Opened, App, Option<Plugged>, tempfile::TempDir) {
     plugins_once();
     let at = tc.draw(gs::sampled_from(&[Opened::Nowhere, Opened::Plugged, Opened::Plugged, Opened::Folder][..]));
-    let (mut app, store) = blank(Screen::Library);
+    let (mut app, vault) = blank(Screen::Library);
     if at == Opened::Nowhere {
-        return (at, app, None, store);
+        return (at, app, None, vault);
     }
     let drive = plugged();
-    let store_root = app.store_root.clone();
+    let vault_root = app.vault_root.clone();
     app = app_on(&drive.0);
-    app.store_root = store_root;
+    app.vault_root = vault_root;
     if at == Opened::Folder {
         app.extra_roots.push(drive.0.clone());
     }
-    (at, app, Some(drive), store)
+    (at, app, Some(drive), vault)
 }
 
 /// Whether the palette's entry for `act` is a plugin's.
@@ -1149,7 +1149,7 @@ fn form_open(app: &App) -> (String, Vec<String>) {
 /// of it to the view it started in.
 #[hegel::test(test_cases = 20)]
 fn prop_the_palettes_plugin_entries_do_what_they_say(tc: TestCase) {
-    let (at, mut app, drive, _store) = somewhere(&tc);
+    let (at, mut app, drive, _vault) = somewhere(&tc);
     // Every plugin here reads the drive, or reads only rekordbox's collection: its hooks need a
     // drive open (a folder opened by path too) but for its commands about the collection alone;
     // its settings and columns don't.
@@ -1252,7 +1252,7 @@ fn prop_the_palettes_plugin_entries_do_what_they_say(tc: TestCase) {
 #[hegel::test(test_cases = 10)]
 fn prop_the_theme_chosen_last_is_drawn_and_kept(tc: TestCase) {
     plugins_once();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     for _ in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(4)) {
         press(&mut app, ":");
         let (items, acts) = palette(&app);
@@ -2034,7 +2034,7 @@ fn prop_an_export_is_planned_then_written_or_left_be(tc: TestCase) {
 #[hegel::test(test_cases = 15)]
 fn prop_settings_are_kept_as_the_form_has_them(tc: TestCase) {
     plugins_once();
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     let greeting = tc.draw(gs::sampled_from(&["", "hi", "日本 😹", "hello"][..]));
     let speed = tc.draw(gs::sampled_from(&["", "2", "0.5", "1.5", "-1", "fast"][..]));
     let loud = tc.draw(gs::booleans());
@@ -2058,7 +2058,7 @@ fn prop_settings_are_kept_as_the_form_has_them(tc: TestCase) {
             _ => {}
         }
     }
-    let file = app.store_root.join("plugins/echo/settings.json");
+    let file = app.vault_root.join("plugins/echo/settings.json");
     if tc.draw(gs::integers::<u8>().max_value(4)) == 0 {
         press(&mut app, "\u{1b}");
         assert!(app.modal.is_none() && app.job.is_none() && !file.exists());
@@ -2092,9 +2092,9 @@ fn prop_settings_are_kept_as_the_form_has_them(tc: TestCase) {
     let mut kept = defaults.as_object().unwrap().clone();
     kept.extend(given.clone());
     let plugins = crate::plugins::host().unwrap();
-    let store = locallibrary::Store::open(&app.store_root).unwrap();
+    let vault = locallibrary::Vault::open(&app.vault_root).unwrap();
     assert_eq!(
-        serde_json::to_value(plugins.settings("echo", Some(&store)).unwrap()).unwrap(),
+        serde_json::to_value(plugins.settings("echo", Some(&vault)).unwrap()).unwrap(),
         Value::Object(kept.clone())
     );
     let written: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();

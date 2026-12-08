@@ -191,7 +191,7 @@ fn prop_the_sidecar_keeps_plans_subscriptions_and_watches_as_modelled(tc: TestCa
             }
             2 => {
                 let kinds: Vec<String> = tc
-                    .draw(gs::subsequences(vec!["job", "drive", "store", "job.finished"]))
+                    .draw(gs::subsequences(vec!["job", "drive", "vault", "job.finished"]))
                     .into_iter()
                     .map(String::from)
                     .collect();
@@ -391,7 +391,7 @@ fn prop_progress_counts_what_the_request_copies(tc: TestCase) {
 }
 
 /// Plans of several kinds over the sidecar (undoing an edit, a playlist brought back from the
-/// store's snapshot, a history list deleted once the store has it, the store's garbage), in any
+/// vault's snapshot, a history list deleted once the vault has it, the vault's garbage), in any
 /// order: each is answered with an id and its operation, applied by that id once (or refused as
 /// stale when the drive changed since), and never again.
 #[hegel::test(test_cases = 4)]
@@ -407,7 +407,7 @@ fn prop_plans_of_any_kind_apply_once(tc: TestCase) {
         ("undo", "undo", json!({ "drive": a })),
         ("playlist.restore", "playlist.restore", json!({ "drive": a, "playlist": "Set" })),
         ("history.delete", "history.delete", json!({ "drive": a, "names": ["HISTORY 001"] })),
-        ("store.gc", "store.gc", json!({})),
+        ("vault.gc", "vault.gc", json!({})),
     ];
     for i in tc.draw(gs::permutations(vec![0, 1, 2, 3])) {
         let (method, operation, params) = &kinds[i];
@@ -429,7 +429,7 @@ fn prop_plans_of_any_kind_apply_once(tc: TestCase) {
     for (method, params) in [
         ("history.delete.apply", json!({ "drive": a, "names": ["HISTORY 001"], "force": true })),
         ("playlist.restore.apply", json!({ "drive": a, "playlist": "Set" })),
-        ("store.gc.apply", json!({})),
+        ("vault.gc.apply", json!({})),
     ] {
         let v = s.call(method, params);
         assert!(v["error"].is_null() || v["error"]["data"]["kind"].is_string(), "{method}: {v}");
@@ -624,7 +624,7 @@ fn prop_the_account_and_publishing_answer_over_the_sidecar(tc: TestCase) {
     let fx = Env::from_template().with_directory(&pds.url);
     let signed_in = tc.draw(gs::booleans());
     if signed_in {
-        sign_in(&fx.store, &pds.url, &PUBLISHING, json!({}));
+        sign_in(&fx.vault, &pds.url, &PUBLISHING, json!({}));
     }
     fx.ok(&["--yes", "settings", "set", "quantize=off"]);
     fx.ok(&["--yes", "sets", "new", "--from", "HISTORY 001", "--title", "Friday", "--date", "2026-10-03"]);
@@ -719,19 +719,19 @@ fn served(s: &mut Sidecar, id: &Value) -> Vec<Value> {
     served.into_iter().map(|m: Value| m["params"]["event"].clone()).collect()
 }
 
-/// A store served over the sidecar and fetched by another computer's sidecar, any number of
-/// times (a dry run or not; all its libraries, the one it has or one it hasn't): a dry run adds
+/// A vault served over the sidecar and fetched by another computer's sidecar, any number of
+/// times (a dry run or not; all its exports, the one it has or one it hasn't): a dry run adds
 /// nothing, the library is added by the first fetch that isn't one and is up to date after, and
-/// one the store doesn't have is refused. Serving runs until it's cancelled or the sidecar shuts
+/// one the vault doesn't have is refused. Serving runs until it's cancelled or the sidecar shuts
 /// down cancelling what's running, then says how many computers fetched, each of which it said
 /// had connected.
 #[cfg(feature = "peers")]
 #[hegel::test(test_cases = 4)]
-fn prop_a_store_served_over_the_sidecar_is_fetched_as_asked(tc: TestCase) {
+fn prop_a_vault_served_over_the_sidecar_is_fetched_as_asked(tc: TestCase) {
     let (laptop_fx, studio_fx) = (Env::from_template(), Env::new());
     let (mut laptop, mut studio) = (Sidecar::start(&laptop_fx), Sidecar::start(&studio_fx));
     let serving = json!(0);
-    let serve = json!({ "jsonrpc": "2.0", "id": serving, "method": "store.serve", "params": { "local_only": true } });
+    let serve = json!({ "jsonrpc": "2.0", "id": serving, "method": "vault.serve", "params": { "local_only": true } });
     laptop.write(serve.to_string().as_bytes());
     let ready = loop {
         if let Some(e) = served(&mut laptop, &serving).pop() {
@@ -744,20 +744,20 @@ fn prop_a_store_served_over_the_sidecar_is_fetched_as_asked(tc: TestCase) {
     let (mut tries, mut fetched, mut has) = (0u64, 0u64, false);
     for _ in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(3)) {
         let dry_run = tc.draw(gs::booleans());
-        let libraries: Vec<&str> = tc.draw(gs::sampled_from(vec![vec![], vec!["A"], vec!["Nope"]]));
-        let asked = json!({ "code": ready["code"], "local_only": true, "dry_run": dry_run, "libraries": libraries });
-        let v = studio.call("store.fetch", asked);
+        let exports: Vec<&str> = tc.draw(gs::sampled_from(vec![vec![], vec!["A"], vec!["Nope"]]));
+        let asked = json!({ "code": ready["code"], "local_only": true, "dry_run": dry_run, "exports": exports });
+        let v = studio.call("vault.fetch", asked);
         tries += 1;
-        if libraries == ["Nope"] {
+        if exports == ["Nope"] {
             assert!(v["error"].is_object(), "{v}");
         } else {
             fetched += 1;
             let (r, outcome) = (&v["result"], if has { "up_to_date" } else { "added" });
-            let got = (&r["libraries"][0]["name"], &r["libraries"][0]["outcome"], &r["dry_run"]);
+            let got = (&r["exports"][0]["name"], &r["exports"][0]["outcome"], &r["dry_run"]);
             assert_eq!(got, (&json!("A"), &json!(outcome), &json!(dry_run)), "{v}");
             has |= !dry_run;
         }
-        let listed = studio.call("library.list", json!({}));
+        let listed = studio.call("export.list", json!({}));
         let names: Vec<&Value> = listed["result"].as_array().unwrap().iter().map(|l| &l["name"]).collect();
         assert_eq!(names, if has { vec!["A"] } else { vec![] }, "{listed}");
     }

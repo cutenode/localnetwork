@@ -10,7 +10,7 @@ a release moves in here.
 ## [Unreleased]
 
 The first release: a Rust library (`locallibrary-core`) and a command line tool for the rekordbox
-libraries on USB drives, with a terminal player and a JSON-RPC sidecar for desktop apps. Linux and
+exports on USB drives, with a terminal player and a JSON-RPC sidecar for desktop apps. Linux and
 Windows builds are experimental and untested on hardware (see Platforms in the README).
 
 ### Added
@@ -18,12 +18,12 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
 - **Drive sync and history.** `drive ls`, `drive adopt` and `status`; `diff --summary` says which
   drive is newer and why, from each drive's lineage or from the evidence; `sync`, `sync --from`
   and `export push` copy only what changed, to several drives at once, crash-safely; `pull` keeps
-  content-addressed snapshots in a store that holds each audio file once, and `watch --pull`
+  content-addressed snapshots in a vault that holds each audio file once, and `watch --pull`
   saves drives as they're plugged in (`watch --install`, which `setup` offers, runs it whenever
-  you log in with `--sync-group`, so the library's other drives plugged in follow, as a launchd
+  you log in with `--sync-group`, so the export's other drives plugged in follow, as a launchd
   agent or systemd user service). Files players and
   rekordbox keep for one drive (`PIONEER/LOG`, `CDJ`, `MPJ`, `RBFLTR.DAT`...) stay with that
-  drive. `store prune` removes old snapshots, keeping each library's latest, the state each drive
+  drive. `vault prune` removes old snapshots, keeping each export's latest, the state each drive
   was last seen holding and the newest snapshot of every history list.
 - **Both rekordbox 7 databases.** Every edit updates `export.pdb` and OneLibrary's
   `exportLibrary.db` (the only one the CDJ-3000X, CDJ-1500X, OPUS-QUAD, OMNIS-DUO, XDJ-AZ and
@@ -37,14 +37,14 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   both databases, so a sync doesn't take a CDJ-3000X's playlist edits for player-only changes and
   copy over them. `status`, `diff`, sync and undo previews, `drive restore --playlist`, `edits
   replay` and exports for other software look at OneLibrary too, and `pack` keeps a drive whose
-  OneLibrary can't be read in the store before packing over it, and refuses a source whose
+  OneLibrary can't be read in the vault before packing over it, and refuses a source whose
   OneLibrary can't be read rather than leave the packed drive without one.
-- **Between computers.** `store serve` prints a code and `store fetch <code>` on another
-  computer copies the snapshots and files its store lacks over the network (iroh, directly or
-  through relays, or `--local` for the local network alone), checking each file's hash; libraries
+- **Between computers.** `vault serve` prints a code and `vault fetch <code>` on another
+  computer copies the snapshots and files its vault lacks over the network (iroh, directly or
+  through relays, or `--local` for the local network alone), checking each file's hash; exports
   it lacks are added and ones it has move to the other's newer snapshot. The sidecar has them as
-  `store.serve`, which gives its code and says who connects in `serve` notifications until it's
-  cancelled, and `store.fetch`.
+  `vault.serve`, which gives its code and says who connects in `serve` notifications until it's
+  cancelled, and `vault.fetch`.
 - **Exporting without rekordbox.** `collection export` writes rekordbox's collection to a drive or
   a folder as rekordbox's Export does (tracks, playlists, analysis, cues, artwork and My Tags), so
   a library can be had without a drive rekordbox exported to; tracks Cloud Library Sync keeps in
@@ -57,15 +57,15 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
 - **Editing on the drive.** Playlists and folders (create, rename, move, delete, fill, sort, order
   for mixing, import), track details (BPM, album artist, ISRC and release date too), ratings and
   colours, My Tags, hot cues, memory cues and loops, cover art, replacing duplicates and deleting
-  tracks, with a backup before every change and a journal so `edits replay` can redo them after
-  rekordbox exports again. One plan can mix them all, under one backup. `undo` takes the last change
+  tracks, with an undo copy before every change and a journal so `edits replay` can redo them after
+  rekordbox exports again. One plan can mix them all, under one undo copy. `undo` takes the last change
   back (run again, the one before) and is refused when the drive changed since (a rekordbox export,
-  a sync, history players recorded) unless `--force`; putting a backup back backs up what it
+  a sync, history players recorded) unless `--force`; putting an undo copy back keeps one of what it
   replaces, so an undo can be redone. `undo --list` and `undo ID` reach older ones, and each
-  drive keeps its newest 10 backups of each kind, so small edits never prune the only copy of a
+  drive keeps its newest 10 undo copies of each kind, so small edits never prune the only copy of a
   deleted track.
 - **Plans before changes.** Every command that changes or deletes something (on a drive, in the
-  store, in your Atmosphere account or on this computer) shows its plan and asks first, then makes
+  vault, in your Atmosphere account or on this computer) shows its plan and asks first, then makes
   exactly the change it showed, or nothing if what it read changed in between (`stale_plan`).
   `pull` (which only adds a snapshot) and `eject` don't ask, and files on this computer are never
   replaced without `--replace`. Archive and retired drives need `--overwrite-archive`. Every
@@ -75,16 +75,16 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   statuses say what happened (3 not applied, 4 problems found, 5 some failed), and `--json`
   output carries the outcome. Over RPC, `*.plan` returns a `plan_id` that `*.apply` applies, and a
   plan refused before anything was written is kept for a retry.
-- **Libraries across drives.** `merge` brings another library's tracks, playlists, cues,
+- **Exports across drives.** `merge` brings another export's tracks, playlists, cues,
   artwork, My Tags and (optionally) history across; `pack` writes a drive with only some
-  playlists; rule-based playlists (`smart`) live in the store and are written to every drive.
+  playlists; rule-based playlists (`smart`) live in the vault and are written to every drive.
 - **Drive health.** `doctor` (duplicates, missing and orphaned files, database drift, files too
   big for FAT32), `check` before a set, `clean` for rekordbox's demo tracks, `drive verify`,
   `fsck`, `space`, `tidy` and `recordings`, and the history lists players recorded, kept even after
   rekordbox removes them.
 - **A second opinion on tempo, key and level.** `doctor --analyze` estimates each track's tempo
   and key from its audio (stratum-dsp, through the new loclib-analysis crate, in the sound
-  plugin) and its loudness, keeps the results in the store, and lists stored tempos that look
+  plugin) and its loudness, keeps the results in the vault, and lists stored tempos that look
   half, double or 3/2 of the estimate (with which one the library's other tempos favour), stored
   keys heard as a fifth, the relative or the parallel key, and tracks over 0 dBTP, clipped, or
   far from the library's level (a track whose best keys tie has no key estimate, rather than one
@@ -98,7 +98,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   tempo Accuracy1 and Accuracy2).
 - **Duplicates by sound.** `doctor --by-sound` and `track dedupe --by-sound` find the same
   recording in another file or encoding (a FLAC and an MP3 made from it) from the fingerprints
-  `mix` keeps in the store, so a library is decoded once; tracks of different lengths, such as an
+  `mix` keeps in the vault, so a library is decoded once; tracks of different lengths, such as an
   extended mix and its radio edit, are never copies. The suggested keeper has the best audio
   (lossless, then bitrate, sample rate and bit depth), then the most cues, playlists and history
   lists, and `doctor` says what decided it. Replacing a copy carries its hot cues, memory cues and
@@ -124,7 +124,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   recorded on the drive with its master's content hash and its recipe, so packing again keeps
   current copies and makes them again when the master or the recipe changed. `check` points to
   it when lossless tracks won't load.
-- **Upgrading to lossless.** `track upgrade <library> --from DIR` finds, by their sound, lossless
+- **Upgrading to lossless.** `track upgrade <export> --from DIR` finds, by their sound, lossless
   files of the recordings the drive holds as MP3 or AAC, copies each beside the old file and
   points the track at it, keeping its row (playlists, history, My Tags, rating), with its cues,
   beat grid and detail waveforms moved by the offset between the two files' audio, measured to
@@ -150,8 +150,8 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   FILE` adds it to another computer's: it shows what it adds, skips what's there already and keeps
   values that differ unless `--replace` (also `settings.export` and `settings.import_file.*` in the
   sidecar; `docs/settings-export.schema.json` describes the file).
-- **Cover art** on drives and in audio files (`art auto` given no drive fills in each library
-  plugged in, with one question), and rekordbox XML export (`library export --format rekordbox`) to take a drive's library back
+- **Cover art** on drives and in audio files (`art auto` given no drive fills in each export
+  plugged in, with one question), and rekordbox XML export (`library export --format rekordbox`) to take a drive's export back
   into rekordbox.
 - **Mixes.** `mix` finds which of a drive's tracks a recorded set plays, when, at what speed and
   in what key (marking the matches it's unsure of), and writes an interactive report. The report
@@ -161,7 +161,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   player's Mixes view lists the drive's recordings next to folders of sets opened from the
   computer.
 - **DJ profile.** `profile` sums up how you play from your sets, collection and settings (with no
-  drives named, the mounted drives the store knows), with a rounded public view; `account` signs
+  drives named, the mounted drives the vault knows), with a rounded public view; `account` signs
   in with an Atmosphere (AT Protocol) account, and `profile publish`, `sets publish` and
   `settings publish` write their records there, asking only to create and update them (and to
   delete sets and their recordings: `sets delete` takes a published set's record and its
@@ -170,7 +170,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   too.
 - **Sets and sessions.** A history list a player recorded (or a Beat Link Trigger log, `plays
   import`) is a *session*: raw, private, never counted or published as a set. `plays` lists sessions
-  with an id that's the same on every drive and in the store (any list name argument takes one), the
+  with an id that's the same on every drive and in the vault (any list name argument takes one), the
   window each was recorded in (players have no clock: after locallibrary last saw the drive without
   it, before it first saw it with it), and the set made from it. A *set* is what the DJ declares in
   `sets`: `suggest` lists the sessions that look like sets with the evidence (a night's together,
@@ -178,7 +178,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   (its timed tracklist wins), `edit` changes its details (kind, venue, city, country, event, who it
   was played with, a link, notes) and tracklist by position, and `export` (text, Mixcloud, CUE,
   YouTube, 1001Tracklists, CSV, M3U8), `played`, `playlist` and `publish` use it. Sets live in the
-  store's `sets.json`. Saving a drive that came back with new sessions (`pull`, `sync`, `prep`,
+  vault's `sets.json`. Saving a drive that came back with new sessions (`pull`, `sync`, `prep`,
   `watch`) says how many. The profile counts declared sets, with sessions standing in (and never
   published) until there are some, and never names a track a set marks unnamed. `sets publish`
   replaces `plays publish`. Sets and the profile are
@@ -199,9 +199,9 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
 - **Player.** A terminal UI to browse a drive the way players show it and listen to it: search
   and filters, track details, harmonic suggestions, history and mixes. It does the drive work
   too, each change planned and confirmed as on the command line: the Drives view lists each library
-  with its drives under it, opens a library at its newest drive, and pulls, checks (alone, or a
-  set's drives together), syncs a library's drives, packs a set (from playlists or the
-  crate, the CDJ's TAG LIST), brings back playlists from snapshots, replays edits and ejects;
+  with its drives under it, opens an export at its newest drive, and pulls, checks (alone, or a
+  set's drives together), syncs an export's drives, packs a set (from playlists or the
+  queue, the CDJ's TAG LIST), brings back playlists from snapshots, replays edits and ejects;
   `u` undoes the last change, on the drive it was made to; after a rekordbox export it offers to
   replay the edits it went over; My Tags show in a column and under Browse, and the actions menu
   (`e`) gives tracks one; rule-based playlists come from the search box; "next phrase" and
@@ -218,11 +218,11 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   `reason` (which decision a `conflict` needs), the `fields` it's about and `actions` ready to
   call, and bad parameters say where they are. The library's messages leave commands and flags to
   the CLI, which prints them as hints. The mix report lives in the library: `mix.identify` can
-  answer each play's waveform, cues and phrases and keep the report in the store, and
+  answer each play's waveform, cues and phrases and keep the report in the vault, and
   `mix.reports.list`, `.get` and `.html` find kept reports and write their pages. Library reads
   take `combined: true` for the whole library exports are made from (OneLibrary's own tracks, with
   ids of their own, and playlists too), `tracks.analysis` answers up to 100 tracks' analyses at
-  once, and `track.fields` reads what analyzer plugins worked out for each track, kept in the store
+  once, and `track.fields` reads what analyzer plugins worked out for each track, kept in the vault
   by audio file. The library hosts the plugins locallibrary ships (`plugin::Plugins`), each a
   child process started when it's first used: it checks every read a plugin calls back for
   against the plugin's capabilities and the params each read lets a plugin give, finds the drives
@@ -234,7 +234,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
 - **Plugins.** The plugins built into locallibrary (and one given for a run with
   `--dev-plugin`) add commands and operations to the command line (`locallibrary ID NAME`, or
   where the plugin puts them, like `playlist import`), with flags made from their params' JSON Schemas; an operation's plan is
-  shown and asked about like any edit. `analyze` runs their analyzers on a library's tracks and
+  shown and asked about like any edit. `analyze` runs their analyzers on an export's tracks and
   `track` shows what they worked out (`sound.bpm`); `library export --format` takes their formats, showing
   each file, what goes in and what the format can't hold, and asking before overwriting a file;
   `plugin` lists them and what each may do, and `plugin settings` keeps their settings (a secret
@@ -244,17 +244,17 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   from its plugin's; a value can be null, worked out with nothing to show). A plugin whose id or
   commands clash with locallibrary's or another plugin's is left out, with a warning saying why,
   and the others work; a plugin's errors keep their kinds (`not_found`, `io`...). Each plugin runs
-  in a folder of its own in the store, and goes online only through locallibrary, to the servers
+  in a folder of its own in the vault, and goes online only through locallibrary, to the servers
   its manifest names, at public https addresses, as often as each allows, with its secrets filled
   in where a request names them (never sent on to another server) and left out of what it logs;
   what it reads never says where things are on the computer, and images come back as files
-  locallibrary reads itself, in a folder for each request that `store gc` removes if a crash
+  locallibrary reads itself, in a folder for each request that `vault gc` removes if a crash
   left it. A view command's
   rows show as they come. A command or an operation may ask you something first (which track a
   tracklist's entry is), or several things in one round (a `Choice`'s `more`, up to 64): picked
   from a list each in a terminal and in the player, or answered with
   `--choose PARAM=VALUE`; over RPC the question is the answer, to call again with. Providers find
-  cover art (`art fetch`) or track details (`track fetch`) for a library's tracks: every provider of
+  cover art (`art fetch`) or track details (`track fetch`) for an export's tracks: every provider of
   the kind is asked, what they find is offered best first (tags only when they'd change a track,
   each image held and sent once, and what's kept bounded), one alone scoring `plugin providers
   --auto-pick` (0.9) or more chosen for you, and locallibrary plans the edits itself, confirmed
@@ -297,12 +297,12 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   by (and an analyzer's keys and BPMs are written to the tracks from there), plugins' settings are a
   form in the palette, and what plugins log goes to its messages (in `:`). `tracks --filter`, `tracks
   --sort` and the sidecar's `tracks.query` take analyzers' fields (`sound.bpm:>120`, `-sound.bpm`).
-  Importers read another program's file (`library import FILE [LIBRARY] --format FORMAT`): locallibrary
+  Importers read another program's file (`library import FILE [EXPORT] --format FORMAT`): locallibrary
   finds its tracks on the drive as it finds a tracklist's, says how many it couldn't, and adds what
   they lack (a key and a BPM where a track has none, cues in slots it has none in, My Tags) as one
   edit, confirmed and undone as any is, and keeps the plays the file logged as sessions (the
   player's drive menu has it, the sidecar `plugins.import.plan/apply`). An exporter may write out
-  a set or a mix instead of a drive's library, or any of them with one format (its `source` a
+  a set or a mix instead of a drive's export, or any of them with one format (its `source` a
   list): `sets export --format` and `mix export --format FORMAT -o PATH` take those formats, the
   player offers a set's while the set is open, and the sidecar's `plugins.export.plan` takes `set`
   and `mix`.
@@ -406,14 +406,14 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   beat grids and waveforms a track brings go into analysis files made for it, read back first.
   The player has "build from …" in the palette and a drive's menu, the sidecar
   `plugins.source.plan/apply`. Not yet tried on players.
-- **Plugins' destinations.** A plugin may keep a copy of the store (`store copy --to PLUGIN:DESTINATION`,
-  `store restore --from`, `drive verify --from`), every file it gives back checked against its
+- **Plugins' destinations.** A plugin may keep a copy of the vault (`vault copy --to PLUGIN:DESTINATION`,
+  `vault restore --from`, `drive verify --from`), every file it gives back checked against its
   hash, or publish a set with its recording (`sets publish SET --to`), after a dry run you confirm,
   the link it answers kept in the set. The plugin uploads the recording through locallibrary
   (`net/fetch`'s `body_blob`, perhaps a `body_range` of it, or a `multipart` form's file), which
   reads it as it sends it rather than all at once, shows how much has gone (phase `upload`) and
   lets it send nothing else but files in its request's scratch folder. The sidecar has both as
-  `plugins.store.*` and `plugins.publish.*`.
+  `plugins.vault.*` and `plugins.publish.*`.
 - **Where a set's recording plays.** A set destination may name the link it answers (plyr's
   `plyr.fm`, archive's `Internet Archive`, youtube's `YouTube`, mixcloud's `Mixcloud`) and give the
   Atmosphere record holding the recording (plyr's track, as a `com.atproto.repo.strongRef`). The
@@ -450,8 +450,8 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   scheme (SoundCloud's `OAuth`) or a query parameter (Mixcloud's `access_token`). It may name the
   port the browser comes back to, for a service registered with an exact redirect address
   (SoundCloud).
-- **The library is the unit.** Each drive holding a library is a clone of it, and its name doesn't
-  matter much: a library's name works where a drive does (but in commands about one particular
+- **The export is the unit.** Each drive holding an export is a clone of it, and its name doesn't
+  matter much: an export's name works where a drive does (but in commands about one particular
   drive) and means its lead clone, the newest of its drives plugged in (the primary when they're
   identical). A change to a library (playlist, track, My Tag, cue and artwork edits, `clean`,
   `convert`, `merge`, `smart apply`, `edits replay`, `doctor --fix-orphans`, `undo`...) is one plan,
@@ -459,39 +459,39 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   and SD"; `clones` in the plan's JSON); a drive that's newer, diverged or back from a set is left
   alone with a warning, and archive and retired drives aren't written. Recorded edits travel with
   the library on a sync, so `refresh` replays edits made on any of its drives. Reads (`tracks`,
-  `playlist ls`, `doctor`, `tags`...) given nothing show each library plugged in once, and reads of
+  `playlist ls`, `doctor`, `tags`...) given nothing show each export plugged in once, and reads of
   what each drive keeps (`drive info`, `drive space`, `settings show`, `plays lists`...) show every
   drive, under its name (with `--json`, a list), and one that can't be read doesn't stop the others.
-  `sync` with no drives syncs every library plugged in; it and `check`, `eject`, `pull` and `prep`
-  take a library's name for its drives, and `settings apply LIB` writes each of them. `status` and
-  `drive ls` show each library with its drives under it (`status` also those not plugged in, and
-  which are back from a set), then the drives of no library. `library export`, `mix`, `sets export` and `doctor
-  --fix-orphans` take the only mounted drive, or the lead clone of the one library plugged in; when
-  that can't be told, the error lists the mounted drives (name, mount path, role, library) and exits
+  `sync` with no drives syncs every export plugged in; it and `check`, `eject`, `pull` and `prep`
+  take an export's name for its drives, and `settings apply LIB` writes each of them. `status` and
+  `drive ls` show each export with its drives under it (`status` also those not plugged in, and
+  which are back from a set), then the drives of no export. `library export`, `mix`, `sets export` and `doctor
+  --fix-orphans` take the only mounted drive, or the lead clone of the one export plugged in; when
+  that can't be told, the error lists the mounted drives (name, mount path, role, export) and exits
   with status 2. A name that matches no mounted drive lists the ones that are, and says when it's a
   drive you own that isn't plugged in, and when it was last seen. A rule-based playlist limited to a
-  drive (`smart add --drive`, which takes a library's name too) is limited to its library, so every
-  clone gets it. Tab offers library names wherever one is taken.
+  drive (`smart add --drive`, which takes an export's name too) is limited to its export, so every
+  clone gets it. Tab offers export names wherever one is taken.
 - **After an export.** `refresh [DRIVE]` (with none, the drive rekordbox exported over recorded
   edits on) puts back what rekordbox's export replaced, in one plan with each step only when
   needed: demo samples out, recorded edits made again, rule-based playlists filled, the name and
   colour players show (which `drive player` now remembers on the drive) and My Settings; then it
-  saves the drive in the store and, with `--sync`, copies it onto its library's other mounted
+  saves the drive in the vault and, with `--sync`, copies it onto its export's other mounted
   drives. `--then 'PLUGIN.OPERATION KEY=VALUE...'` (repeatable) runs plugins' operations in the
   same plan, before the drive is saved (`operations` over RPC). `status` flags a drive rekordbox exported over recorded edits, and names it in its hint.
   Over RPC, `refresh.plan` and `refresh.apply`.
-- **The night before a set.** `prep [DRIVES...]` saves the drives in the store (history lists
-  first), copies the newest library onto the others (all at once, as `sync` does), checks them
+- **The night before a set.** `prep [DRIVES...]` saves the drives in the vault (history lists
+  first), copies the newest export onto the others (all at once, as `sync` does), checks them
   against your player models and ejects them when everything passed; a check with problems, or history lists it couldn't save,
   leaves them mounted (exit status 4). `check`, `eject` and `pull` with no drives take the mounted
-  drives of one library. Over RPC, `prep.plan` and `prep.apply`.
+  drives of one export. Over RPC, `prep.plan` and `prep.apply`.
 - **First run.** `setup [DRIVES...]` asks which drives are copies of your library and what to call
-  it (the library they're in, else "My library"; drives keep their volume names unless `--name`),
+  it (the export they're in, else "My export"; drives keep their volume names unless `--name`),
   chooses their roles (the first one named is the primary unless `--primary` says), starts your
-  library with a first pull (run again, it saves them in the library they're in and keeps their
+  library with a first pull (run again, it saves them in the export they're in and keeps their
   roles), imports My Settings from the primary drive, and (if you like) sets the name players show,
   your contact details and the player models you play on, each shown before it's applied. It asks in
-  a terminal, and takes flags with `--yes` elsewhere. Commands run before there's a store suggest
+  a terminal, and takes flags with `--yes` elsewhere. Commands run before there's a vault suggest
   it.
 - **Releases.** Prebuilt binaries for macOS (Apple silicon and Intel), Linux (x86_64) and
   Windows (x86_64), with shell and PowerShell installers and a Homebrew formula.
@@ -505,7 +505,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   report form, with the version, the system and how it was installed filled in either way.
 - **Shell completion and man pages.** `locallibrary completions SHELL` for bash, zsh, fish,
   elvish and PowerShell: the shell asks `locallibrary` on Tab, so mounted drives, their playlist
-  paths, My Tags and history lists, the store's libraries, sets and sessions, player models and
+  paths, My Tags and history lists, the vault's exports, sets and sessions, player models and
   `refresh --skip` steps complete too (`--static` for commands and flags only).
   `locallibrary man -o DIR` writes a man page for every command.
 - **Crates for other DJ tools.** Parts of the library that other tools can use without
@@ -569,12 +569,12 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   written, rather than a commit after each statement.
 - A scan that finds nothing new leaves `.locallibrary/index.json` alone, rather than rewriting
   and syncing it every time.
-- A set is a DJ set. The drives of one library that `sync` syncs together are a drive *group*:
+- A set is a DJ set. The drives of one export that `sync` syncs together are a drive *group*:
   `drive groups`, `watch --sync-group`, and over RPC `drive.groups` and `sync.group.plan/apply`.
 - A drive taken out to play sets has the role `set` (`drive role DRIVE set`), and a sync plan
   says `after_set`, `back_from_set` and `left_is_back_from_set`.
 - The commands are grouped by what they're for, and `locallibrary --help` lists them under headings
-  (Everyday, Drives, Library and store, Editing, Plays and players, Other) with common tasks. Drive
+  (Everyday, Drives, Library and vault, Editing, Plays and players, Other) with common tasks. Drive
   commands are under `drive` (`drive ls`, `info`, `adopt`, `disks`, `format`, `verify`, `fsck`,
   `space`, `tidy`, `recordings`, `firmware`, `restore`), snapshot history under `export`
   (`export log`, `push`, `prune`), history lists and play counts under `plays` (`plays lists`,
@@ -609,38 +609,38 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   count in GB like plans do, and show the time left.
 - `--json` has one shape for every command that writes: `{schema, plan, report, applied, outcome}`,
   changes made in one step (`pull`, `drive role`) included. Every top-level JSON object has
-  `"schema": 1`, `status --json` is always `{mounted, offline, duplicates, libraries}`, `smart apply
+  `"schema": 1`, `status --json` is always `{mounted, offline, duplicates, exports}`, `smart apply
   --json` prints one document for every drive, and errors are `{"error": {"kind", "reason",
   "fields", "actions", "message"}, "outcome"}` with the sidecar's kinds and detail. A `provision`
   that stops part way exits with status 5.
-- `export log --json` nests the libraries under `libraries`, and `profile export --json`
-  carries `schema`. Incomplete or mistyped command lines (`library WORD` included) exit with
+- `export log --json` nests the exports under `exports`, and `profile export --json`
+  carries `schema`. Incomplete or mistyped command lines (`export WORD` included) exit with
   status 2 and kind `usage`, and under `--json` a command line that
   doesn't parse prints a JSON error too.
 - `account client-metadata`, for locallibrary's developers, is left out of `--help`.
 - More commands ask first: `smart add/rm`, `drive role/forget/retire/rename`, `settings
-  set/unset`, `export rename` and `store label/unlabel` show a one-line plan (`--yes` skips it;
+  set/unset`, `export rename` and `vault label/unlabel` show a one-line plan (`--yes` skips it;
   under `--json` without it nothing changes), and `drive reidentify` shows a plan and needs
   evidence that the drive is a copy (or `--force`). `library export`, `playlist export`, `art export -o`, `plays
   export`, `profile export -o`, `mix --html`, `mix export` and `account client-metadata
   -o` refuse to replace a file without `--replace`, and the player asks first. `smart apply` and
   `settings apply` with no drives leave archive and retired drives out.
-- `undo` refuses to put a backup back over a drive that changed since its change (a rekordbox
+- `undo` refuses to put an undo copy back over a drive that changed since its change (a rekordbox
   export, a sync or push, history players recorded) unless `--force`, and its plan lists the
-  history lists it drops. Putting a backup back backs up what it replaces first (put that back to
-  redo), and `undo` run again steps back to the change before instead of putting the same backup
-  back. Backups are numbered in the order they're made on the drive and keep files' modification
-  times, and each drive keeps the newest 10 of each kind: backups holding removed tracks' audio
-  and backups undos took are counted apart (`undo --list` shows which hold audio).
+  history lists it drops. Putting an undo copy back keeps one of what it replaces first (put that back to
+  redo), and `undo` run again steps back to the change before instead of putting the same undo copy
+  back. Undo copies are numbered in the order they're made on the drive and keep files' modification
+  times, and each drive keeps the newest 10 of each kind: undo copies holding removed tracks' audio
+  and undo copies undos took are counted apart (`undo --list` shows which hold audio).
 - Files players and rekordbox keep for one drive (`PIONEER/LOG`, `CDJ`, `MPJ`, `TRASHBOX`,
   `RBFLTR.DAT`, `playlists3*.sync`) aren't copied, deleted or counted in the library's
   fingerprint. Without lineage, `sync` doesn't take the drive with more tracks as newer on that
   alone, and never the side with fewer tracks: say which
   way to copy. When it can't tell, the refusal says why, with reason `uncertain` (`diverged` is
-  for drives that both changed). A sync, push or pack that replaces a drive's library forgets the
+  for drives that both changed). A sync, push or pack that replaces a drive's export forgets the
   edits recorded for it, and its plan says so. An interrupted operation blocks edits on the drive,
   and `pull`, `merge`, a sync or a pack from it, until it's finished (sync or pack onto it again;
-  for a change in place that made no backup, the next change) or taken back (`undo`); `check` says
+  for a change in place that made no undo copy, the next change) or taken back (`undo`); `check` says
   which.
 - `edits.json` has a format version, and removing and moving tracks and deleting a playlist with
   its tracks are recorded as what they changed, so a replay keeps entries a later export added.
@@ -662,7 +662,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   {drive}}` and `plugins.op.apply`. A `delete_tracks` edit removes every row of a track's audio
   file, and may name a track only the drive's other database lists.
 - `playlist import` is the tracklist plugin's. The entries that could be several tracks are
-  asked about 64 at a time (all at once for most lists), so the list and the drive's library are
+  asked about 64 at a time (all at once for most lists), so the list and the drive's export are
   read once a round rather than once an entry (in a terminal; otherwise it stops, exit status 2,
   saying how to answer that round's): `--choose 3=812` answers for entry 3, numbered from 1 as
   the warnings number them, and `--choose 3=null` leaves it out. A track chosen that isn't on the
@@ -685,21 +685,21 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   plugin export, the drive has to be mounted: a copy of one in a folder isn't read. In the player
   it's "export for rekordbox…". Over RPC, use `plugins.export.plan {plugin: "interop", exporter:
   "rekordbox", ...}` and `plugins.export.apply`.
-- `store prune` applies the plan it showed, refusing if a pull, label or drive change came in
-  between (RPC `store.prune.plan` and `store.prune.apply`), and its dry
-  run reports exactly what it frees. `store gc` removes only snapshots of no library, files
-  nothing uses and caches no version reads any more, and refuses when it can't read a snapshot. `store copy` refuses, without
-  `--force`, a copy that was written to with `--store` since the last copy, and a change planned
-  with `--store` naming such a copy says so first.
+- `vault prune` applies the plan it showed, refusing if a pull, label or drive change came in
+  between (RPC `vault.prune.plan` and `vault.prune.apply`), and its dry
+  run reports exactly what it frees. `vault gc` removes only snapshots of no export, files
+  nothing uses and caches no version reads any more, and refuses when it can't read a snapshot. `vault copy` refuses, without
+  `--force`, a copy that was written to with `--vault` since the last copy, and a change planned
+  with `--vault` naming such a copy says so first.
 - `format <name>` takes only an adopted drive's name (or a path or disk identifier), never a
   volume label or a folder in the working directory (give `./NAME`), and the typed confirmation is
   that name or the disk identifier. `format` and
   `provision --format` refuse archive and retired drives without `--overwrite-archive`, look the
-  disk up again just before erasing, and under `sudo` ask for `--store` when the default store
+  disk up again just before erasing, and under `sudo` ask for `--vault` when the default vault
   isn't the invoking user's. `--check-capacity` wipes the partition table before testing. `eject`
-  refuses a disk that also holds the store or locallibrary, and names the other volumes it
+  refuses a disk that also holds the vault or locallibrary, and names the other volumes it
   unmounts.
-- `LOCALLIBRARY_VOLUMES` is a test switch: it also hides drives the store knows outside its
+- `LOCALLIBRARY_VOLUMES` is a test switch: it also hides drives the vault knows outside its
   folders, `drive disks` and `format` refuse while it's set, it lists each volume once without
   the boot volume, and every command warns when it's set. `LOCALLIBRARY_AUDIO=silent`, another,
   has the player play to no output at all, in real time, so a harness can play tracks unheard.
@@ -712,10 +712,10 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   it's embedded in the recording, and tracks the profile hides as "ID - ID"; the HTML report
   leaves out the same, and a page written with `mix --html` names the recording by its file name
   alone. Kept reports, pages and exports are named `<title>_<hash>`, and kept reports find their
-  drive by its identity. Without drives named, `profile` reads only the mounted drives the store
+  drive by its identity. Without drives named, `profile` reads only the mounted drives the vault
   knows. Library tracks over 20 minutes aren't fingerprinted for mix matching. Over RPC,
   `mix.index`, `mix.identify` and `mix.export` are immediate (writing) methods.
-- Each store folder has its own keychain item, and a `--session-file` keeps each account's secrets
+- Each vault folder has its own keychain item, and a `--session-file` keeps each account's secrets
   apart. Publishing asks only to create and update locallibrary's records
   (`repo:<nsid>?action=create&action=update`), and to delete sets and their recordings
   (`repo:computer.localnetwork.dj.set`, `repo:computer.localnetwork.dj.recording`), through the
@@ -739,8 +739,8 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   SET?", "Undo the last change on DEMO?").
 - ISRCs in `export.pdb` are read and written in rekordbox's form. Artist and album rows for
   non-ASCII (and very long) names put the name 4-byte aligned, where rekordbox puts it.
-- For the library's users: `api::format_plan`, `format_apply` and `list_disks` take the store's
-  folder, and refuse the disk holding it whether or not the store opens. `set_store_root` is only
+- For the library's users: `api::format_plan`, `format_apply` and `list_disks` take the vault's
+  folder, and refuse the disk holding it whether or not the vault opens. `set_vault_root` is only
   the default for finding drives.
 - For the library's users: the enums that grow are `#[non_exhaustive]`, so a new variant isn't a
   breaking change: `Error` and `error::Reason`, progress `Event` and `Phase`, the sidecar's
@@ -750,8 +750,8 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   arm.
 - `pack` keeps the target's own player name and colour instead of stamping the source's on it, a
   cut-off `sync` or `pack` puts them back when it's finished, and an undone `drive player` stays
-  undone through `refresh`. `pack` counts its backup in the space check and prints the snapshot it
-  saved and its backup id without `--json`.
+  undone through `refresh`. `pack` counts its undo copy in the space check and prints the snapshot it
+  saved and its undo copy id without `--json`.
 - Merging from an `export.pdb`-only drive into OneLibrary gives the merged tracks their cues.
 - Hot cues D-H are `djmdCue.Kind` 5-9 in rekordbox's `master.db` (4 is a memory loop), and
   OneLibrary's `cue.kind` is
@@ -763,7 +763,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
 - `status` and the player's replay offer don't take a player's writes for a rekordbox export
   on drives with both databases, and replaying field edits already in place changes nothing.
 - `export log` shows snapshots saved beside the latest (drives back from a set) as `beside`;
-  `store info` counts the copies `art embed` keeps; `watch --once` says when the store is in use
+  `vault info` counts the copies `art embed` keeps; `watch --once` says when the vault is in use
   and gives up after a minute; `watch --json` lines carry `schema`; `drive verify` and `drive
   recordings` default to the mounted drive.
 - The "untested on this platform" warning for disk commands is part of their plans, so the
@@ -773,8 +773,8 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   decides whether it starts paused. A refused sign-in says why. The Traktor export uses the Mac's
   real startup disk name, and stamps its entries with `SOURCE_DATE_EPOCH` when it's set (refusing
   a value that isn't seconds since 1970).
-- `drive groups` and the sidecar's `drive.groups` with no store list the mounted drives grouped
-  by the library each holds, unnamed and without roles.
+- `drive groups` and the sidecar's `drive.groups` with no vault list the mounted drives grouped
+  by the export each holds, unnamed and without roles.
 - `check`'s items (with `--json`, and over RPC) are findings, the shape plugins' checks report
   in: what was found fine is `info`, and an item may name the tracks, playlist
   and files it's about (`tracks`, `playlist`, `paths`).
@@ -798,8 +798,8 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   watcher of the TUI, the sidecar or `watch` looks at the drive at the same moment.
 - A plugin setting or param typed as a whole number (`3`) reads back as one, not as `3.0`.
 - A plugin's log keeps a backslash that follows a window title ended by BEL.
-- Two making the store at once (the sidecar's workers, or a CLI beside them) make one store:
-  neither is refused as "not empty", and both get the same store id.
+- Two making the vault at once (the sidecar's workers, or a CLI beside them) make one vault:
+  neither is refused as "not empty", and both get the same vault id.
 - `profile`'s cue statistics count hot cues D to H on tracks that weren't played in a set too.
 - Matching two tracks by their sound hears the last few seconds of a copy a few milliseconds
   late too, so a copy of a short track isn't missed as the same recording.
@@ -807,7 +807,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   synced from it in between, where `diff --summary` and `sync` called them diverged. A drive that
   changed on its own from either state has diverged from it, where `sync` would have copied that
   drive over the edit and `pull` saved it on top.
-- A store that can't be written (a read-only disk, or folders this user can't write to) is what
+- A vault that can't be written (a read-only disk, or folders this user can't write to) is what
   the error names. `pull` named a folder inside it, which depended on the file it was saving. An
   error making a temp file names its folder, without the random name it tried.
 - When two mounted drives go by one name (a drive and a copy of it), `setup`'s questions say
@@ -820,13 +820,13 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   say why in the list, which used to show only the system's default.
 - A plugin's response that isn't JSON fails the request it answers even when it ends on a
   backslash inside a string, where that request was left waiting.
-- A drive holding a state the library's latest snapshot went through, though no snapshot holds
+- A drive holding a state the export's latest snapshot went through, though no snapshot holds
   it (synced from the main drive before its next change was pulled), is behind the library.
   `pull` refused it as diverged and offered to force it, which would have rolled the library
   back; it's now refused as older, offering `export push`, which takes it (the
-  `older_than_store` error leaves out `fields.snapshot` when no snapshot holds the state).
+  `older_than_vault` error leaves out `fields.snapshot` when no snapshot holds the state).
   `status`, `drive ls --known` and the player say such a drive that isn't plugged in is
-  behind, where they said it had changes not in the store.
+  behind, where they said it had changes not in the vault.
 - When the track queued after the playing one is short enough to play out before the player next
   looks, the player goes on past it at once. It showed it as playing until then, and `n` pressed
   in that moment skipped the track after it.
@@ -861,7 +861,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   fields and `exportExt.pdb` table counts are checked. A playlist tree that repeats an id or loops
   reads each playlist once instead of crashing or hanging.
 - A path with `..` in it is judged by where it leads. A plugin's export onto a drive or into the
-  store by way of a folder not made yet (`~/new/../../../Volumes/USB/x.m3u`) was let through. A
+  vault by way of a folder not made yet (`~/new/../../../Volumes/USB/x.m3u`) was let through. A
   `..` after a symlink went back to the link's folder instead of out of its target, so a format
-  could miss a store reached that way, an offsite copy could go inside the store, and the player
+  could miss a vault reached that way, an offsite copy could go inside the vault, and the player
   could save its state on the drive.

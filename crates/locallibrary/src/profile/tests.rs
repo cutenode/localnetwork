@@ -55,7 +55,7 @@ fn deciles_spread_a_set() {
 }
 
 // -----------------------------------------------------------------------------------------
-// Properties: a report worked out from random libraries and sets, against a model of them
+// Properties: a report worked out from random exports and sets, against a model of them
 // -----------------------------------------------------------------------------------------
 
 use crate::model::{TrackColor, artist_credits};
@@ -199,7 +199,7 @@ fn gen_track(i: usize, g: &GenTrack) -> Track {
 fn builder(options: &ProfileOptions) -> Builder<'_> {
     Builder {
         options,
-        files: Files { drives: &[], store: None, cache: None, snapshots: Vec::new(), by_id: FxHashMap::default() },
+        files: Files { drives: &[], vault: None, cache: None, snapshots: Vec::new(), by_id: FxHashMap::default() },
         recs: Vec::new(),
         by_key: FxHashMap::default(),
         by_file: FxHashMap::default(),
@@ -221,7 +221,7 @@ struct Played {
 }
 
 /// The report `s` makes, through the builder as [`build`] drives it (without reading any
-/// drive or store), and the sets it should count.
+/// drive or vault), and the sets it should count.
 fn report_of(s: &Scenario, now: DateTime<Utc>) -> (ProfileReport, Vec<Played>) {
     let today = now.with_timezone(&Local).date_naive();
     let ago = |d: i64| today - chrono::Duration::days(d);
@@ -776,7 +776,7 @@ fn prop_the_document_publishes_what_the_preferences_allow(tc: TestCase) {
 }
 
 /// The tracks named `(artist, title, genre, year, mood)`, as a library's.
-fn library_of(tracks: &[(&str, &str, &str, u16, Option<Mood>)]) -> (Library, Vec<Option<Mood>>) {
+fn export_of(tracks: &[(&str, &str, &str, u16, Option<Mood>)]) -> (Library, Vec<Option<Mood>>) {
     let rows = tracks
         .iter()
         .enumerate()
@@ -802,7 +802,7 @@ fn library_of(tracks: &[(&str, &str, &str, u16, Option<Mood>)]) -> (Library, Vec
 fn genres_artists_era_and_energy_count_each_collection_track_once() {
     let o = ProfileOptions { min_set_tracks: 1, ..ProfileOptions::default() };
     let mut b = builder(&o);
-    let (lib, moods) = library_of(&[
+    let (lib, moods) = export_of(&[
         ("Bicep", "Glue", "Techno", 2017, Some(Mood::High)),
         ("Four Tet", "Two Thousand And Seventeen", "House", 1997, Some(Mood::Low)),
         ("Floorplan", "Never Grow Old", "House", 2014, None),
@@ -859,7 +859,7 @@ fn genres_artists_era_and_energy_count_each_collection_track_once() {
 fn a_collaboration_counts_for_each_act_credited_alone() {
     let o = ProfileOptions::default();
     let mut b = builder(&o);
-    let (lib, _) = library_of(&[
+    let (lib, _) = export_of(&[
         ("Ninajirachi", "Solo", "", 0, None),
         ("Porter Robinson", "Also Solo", "", 0, None),
         ("Ninajirachi & Porter Robinson", "Together", "", 0, None),

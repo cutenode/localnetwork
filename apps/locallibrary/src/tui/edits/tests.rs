@@ -60,7 +60,7 @@ fn menu_says_why_actions_are_unavailable() {
     assert_eq!(find(&items, Action::RatingMenu), None);
     assert_eq!(find(&items, Action::RemoveFromList).as_deref(), Some("the list shown isn't a playlist"));
     assert!(find(&items, Action::Rename).is_some());
-    assert_eq!(find(&items, Action::ClearCrate).as_deref(), Some("the queue is empty"));
+    assert_eq!(find(&items, Action::ClearQueue).as_deref(), Some("the queue is empty"));
     let t = Target {
         list: Some("Sets/Friday".into()),
         node: Some(("Sets/Friday".into(), false)),
@@ -75,10 +75,10 @@ fn menu_says_why_actions_are_unavailable() {
     assert!(items.iter().any(|i| i.label == "new playlist in Sets…"));
     let t = Target { stale: true, ..t };
     // What goes in the queue isn't the drive's.
-    let queued = |a: Action| matches!(a, Action::CrateAdd | Action::PlayNext);
+    let queued = |a: Action| matches!(a, Action::QueueAdd | Action::PlayNext);
     assert!(menu_items(&t).iter().filter(|i| !queued(i.action)).all(|i| i.unavailable.is_some()));
-    // rekordbox's collection is never written: everything but the crate (which isn't the
-    // collection's) and how a collaboration counts (the store's choice) says so.
+    // rekordbox's collection is never written: everything but the queue (which isn't the
+    // collection's) and how a collaboration counts (the vault's choice) says so.
     let t = Target { stale: false, collection: true, collab: Some(("A & B".into(), true)), ..t };
     let items = menu_items(&t);
     assert_eq!(find(&items, Action::Collab), None);
@@ -87,7 +87,7 @@ fn menu_says_why_actions_are_unavailable() {
     assert!(menu_items(&t).iter().any(|i| i.label == "count A & B for each artist"));
     let others = items
         .iter()
-        .filter(|i| !matches!(i.action, Action::CrateAdd | Action::PlayNext | Action::ClearCrate | Action::Collab));
+        .filter(|i| !matches!(i.action, Action::QueueAdd | Action::PlayNext | Action::ClearQueue | Action::Collab));
     assert!(
         others.clone().all(|i| i.unavailable.as_deref() == Some(COLLECTION_READ_ONLY)),
         "{:?}",
@@ -161,14 +161,14 @@ fn the_menu_and_its_pickers_answer_to_keys() {
     wait(&mut app, |a| a.job.is_none());
     press(&mut app, "e");
     key(&mut app, KeyCode::Enter);
-    assert!(app.job.is_none(), "adding to the crate plans nothing");
-    assert_eq!(app.crate_list.len(), 1);
+    assert!(app.job.is_none(), "adding to the queue plans nothing");
+    assert_eq!(app.queue_picks.len(), 1);
     press(&mut app, "ejj\nj\n");
     assert!(app.modal.is_none() && app.job.is_some(), "4 stars, planned");
     wait(&mut app, |a| a.job.is_none());
 }
 
-/// The prompts for a new folder, a rename and saving the crate: a name that won't do says
+/// The prompts for a new folder, a rename and saving the queue: a name that won't do says
 /// what would and stays; one that will is planned.
 #[test]
 fn prompts_say_what_a_name_needs() {
@@ -185,7 +185,7 @@ fn prompts_say_what_a_name_needs() {
     assert!(app.modal.is_none() && app.job.is_some());
     wait(&mut app, |a| a.job.is_none());
 
-    // Friday, in the tree: renamed (a name, not a path), deleted, and the crate saved beside it.
+    // Friday, in the tree: renamed (a name, not a path), deleted, and the queue saved beside it.
     let l = app.loaded.as_mut().unwrap();
     l.reveal(&NodeId::Playlist(2));
     let friday = l.tree_position(&NodeId::Playlist(2));
@@ -336,7 +336,7 @@ fn jobs_one_at_a_time_and_only_for_a_drive_that_is_there() {
     assert!(matches!(app.modal, Some(Modal::Menu(_))) && app.job.is_none());
     assert_eq!(last_message(&app), "the drive was unplugged");
 
-    let (mut no_drive, _store) = blank(View::Library);
+    let (mut no_drive, _vault) = blank(View::Library);
     press(&mut no_drive, "u");
     assert_eq!(last_message(&no_drive), "open a drive first");
     press(&mut no_drive, "e");
@@ -403,8 +403,8 @@ fn says_what_a_write_came_to() {
     let failed =
         serde_json::json!([{ "name": "A", "error": null }, { "name": "B", "error": { "message": "it's full" } }]);
     assert_eq!(applied("sync.group", failed), "sync: B: it's full");
-    let saved = serde_json::json!({ "up_to_date": true, "library": "Main", "snapshot": { "short_id": "3lzabcdefgh" } });
-    assert_eq!(applied("pull", saved), format!("{drive} was saved in the store already (Main, 3lzabcde)"));
+    let saved = serde_json::json!({ "up_to_date": true, "export": "Main", "snapshot": { "short_id": "3lzabcdefgh" } });
+    assert_eq!(applied("pull", saved), format!("{drive} was saved in the vault already (Main, 3lzabcde)"));
     let warned = serde_json::json!({ "warnings": ["a track was missing"] });
     assert_eq!(applied("smart.write", warned), format!("smart.write: done on {drive} · a track was missing"));
 
@@ -456,10 +456,10 @@ fn progress_is_told_and_cancelling_stops_only_before_writing() {
     assert_eq!(committed, [true, true]);
 }
 
-/// Packing the crate asks what to call the playlist it's saved as first; a name that won't
+/// Packing the queue asks what to call the playlist it's saved as first; a name that won't
 /// do says what would.
 #[test]
-fn packing_the_crate_needs_a_playlist_name() {
+fn packing_the_queue_needs_a_playlist_name() {
     let (mut app, _dir) = app_with(library());
     let other = tempfile::tempdir().unwrap();
     let root = app.loaded.as_ref().unwrap().root().to_path_buf();
@@ -535,11 +535,11 @@ fn prop_progress_is_told_and_a_cancel_stops_only_before_writing(tc: hegel::TestC
     }
 }
 
-/// What a write came to is said as such, whatever it was: what was saved in the store (or that
+/// What a write came to is said as such, whatever it was: what was saved in the vault (or that
 /// it was already), ejected or only unmounted, which drives synced or why they didn't, My Tags
-/// changed, a set packed, a backup put back, changes written (and that u undoes them), with the
+/// changed, a set packed, an undo copy put back, changes written (and that u undoes them), with the
 /// first warning; or that it was cancelled, the drive was busy or full, or what went wrong. What
-/// made a backup is what u takes back.
+/// made an undo copy is what u takes back.
 #[hegel::test(test_cases = 300)]
 fn prop_a_write_is_said_as_what_it_came_to(tc: hegel::TestCase) {
     // Every kind of write, each case.
@@ -555,23 +555,23 @@ fn said_as_what_it_came_to(tc: &hegel::TestCase, kind: u8) {
     let (mut app, _dir) = app_with(library());
     let root = app.loaded.as_ref().unwrap().root().to_path_buf();
     let drive = app.drive_label(&root);
-    let backup = tc.draw(gs::booleans());
+    let undo_copy = tc.draw(gs::booleans());
     let b = |report: &mut serde_json::Value| {
-        if backup {
-            report["backup"] = json!("3lzbackup");
+        if undo_copy {
+            report["undo_copy"] = json!("3lzbackup");
         }
     };
-    let undo = if backup { " · u undo" } else { "" };
+    let undo = if undo_copy { " · u undo" } else { "" };
     let n = tc.draw(gs::integers::<u64>().max_value(3));
     let s = |n: u64| if n == 1 { "" } else { "s" };
     let (result, want, backed) = match kind {
         0 => {
             let up = tc.draw(gs::booleans());
-            let report = json!({ "up_to_date": up, "library": "Main", "snapshot": { "short_id": "3lzabcdefgh" }, "imported_files": n, "imported_bytes": 2048 });
+            let report = json!({ "up_to_date": up, "export": "Main", "snapshot": { "short_id": "3lzabcdefgh" }, "imported_files": n, "imported_bytes": 2048 });
             let want = if up {
-                format!("{drive} was saved in the store already (Main, 3lzabcde)")
+                format!("{drive} was saved in the vault already (Main, 3lzabcde)")
             } else {
-                format!("saved {drive} in the store: snapshot 3lzabcde of Main ({n} new file{}, 2.0 KB)", s(n))
+                format!("saved {drive} in the vault: snapshot 3lzabcde of Main ({n} new file{}, 2.0 KB)", s(n))
             };
             (Ok(Applied { operation: "pull".into(), report }), want, false)
         }
@@ -605,7 +605,7 @@ fn said_as_what_it_came_to(tc: &hegel::TestCase, kind: u8) {
             (
                 Ok(Applied { operation: "tags".into(), report }),
                 format!("My Tags changed on {n} track{} on {drive}{undo}", s(n)),
-                backup,
+                undo_copy,
             )
         }
         4 => {
@@ -614,14 +614,14 @@ fn said_as_what_it_came_to(tc: &hegel::TestCase, kind: u8) {
             (
                 Ok(Applied { operation: "pack".into(), report }),
                 format!("packed onto {drive}: {n} file{} copied (1.5 MB){undo}", s(n)),
-                backup,
+                undo_copy,
             )
         }
         5 => {
             let report = json!({ "created": "2026-10-03T21:15:09Z", "reason": "edit" });
             (
                 Ok(Applied { operation: "undo".into(), report }),
-                format!("undone on {drive}: put back the backup (edit, 2026-10-03 21:15)"),
+                format!("undone on {drive}: put back the undo copy (edit, 2026-10-03 21:15)"),
                 true,
             )
         }
@@ -642,7 +642,7 @@ fn said_as_what_it_came_to(tc: &hegel::TestCase, kind: u8) {
                 format!("edit: done on {drive}")
             };
             let warning = if warned { " · a track was missing" } else { "" };
-            (Ok(Applied { operation: "edit".into(), report }), format!("{head}{undo}{warning}"), backup)
+            (Ok(Applied { operation: "edit".into(), report }), format!("{head}{undo}{warning}"), undo_copy)
         }
         7 => (Err(Error::Cancelled), "cancelled: nothing was written".to_string(), false),
         8 => (
@@ -669,7 +669,7 @@ fn said_as_what_it_came_to(tc: &hegel::TestCase, kind: u8) {
     app.handle_msg(Msg::Applied { job: 5, root: root.clone(), result: result.map(Box::new) });
     assert_eq!(last_message(&app), want);
     assert!(app.job.is_none(), "the write is done");
-    assert_eq!(app.last_backup.as_ref().map(|k| &k.root), backed.then_some(&root), "what u takes back");
+    assert_eq!(app.last_undo_copy.as_ref().map(|k| &k.root), backed.then_some(&root), "what u takes back");
     // Whatever happened, the drive is read again.
     assert!(app.loading.is_some() || !ok);
 }
@@ -780,12 +780,12 @@ fn prop_a_prompt_takes_only_what_it_asks_for(tc: hegel::TestCase) {
     let (purpose, asks) = match tc.draw(gs::integers::<u8>().max_value(7)) {
         0 => (PromptFor::NewPlaylist { with: tracks }, Asks::Path),
         1 => (PromptFor::NewFolder, Asks::Path),
-        2 => (PromptFor::SaveCrate { tracks }, Asks::Path),
+        2 => (PromptFor::SaveQueue { tracks }, Asks::Path),
         3 => (PromptFor::Rename { playlist: "Sets/Friday".into() }, Asks::Name),
         4 => (PromptFor::NewTag { tracks }, Asks::Tag),
         5 => (PromptFor::SmartRule { filter: "bpm:>120".into(), sort: None }, Asks::Rule),
         6 => (PromptFor::RestorePlaylist, Asks::Restore),
-        _ => (PromptFor::CrateForPack { tracks, target: root.clone() }, Asks::Path),
+        _ => (PromptFor::QueuePicksForPack { tracks, target: root.clone() }, Asks::Path),
     };
     let text: String = tc
         .draw(gs::sampled_from(
@@ -826,7 +826,7 @@ fn prop_a_prompt_takes_only_what_it_asks_for(tc: hegel::TestCase) {
 
 /// The actions menu's items that need a name open a prompt for it, starting from what there is:
 /// a new playlist or folder in the folder selected (or the shown playlist's), a rename from the
-/// name, the crate saved as `Crate` there, what to bring back from the playlist or folder selected;
+/// name, the queue saved as `Queue` there, what to bring back from the playlist or folder selected;
 /// replaying the drive's edits is planned; an item that can't be done says why and stays.
 #[hegel::test(test_cases = 200)]
 fn prop_the_menu_asks_for_names_from_where_it_is(tc: hegel::TestCase) {
@@ -870,7 +870,7 @@ fn prop_the_menu_asks_for_names_from_where_it_is(tc: hegel::TestCase) {
             assert_eq!(key, "z");
             assert!(q.contains("queue"), "{q}");
             press(&mut app, "y");
-            assert!(app.crate_list.is_empty() && last_message(&app) == "queue cleared");
+            assert!(app.queue_picks.is_empty() && last_message(&app) == "queue cleared");
             return;
         }
         _ => panic!("{key}: no prompt ({})", last_message(&app)),
@@ -886,7 +886,7 @@ fn prop_the_menu_asks_for_names_from_where_it_is(tc: hegel::TestCase) {
             t.node.as_ref().map(|(p, _)| p.clone()).unwrap_or_default(),
         ),
         _ => {
-            let n = t.crated.len();
+            let n = t.in_queue.len();
             (format!("Save the queue's {n} track{} as", if n == 1 { "" } else { "s" }), format!("{in_folder}Queue"))
         }
     };
@@ -1116,7 +1116,7 @@ fn prop_the_menu_and_the_background_go_where_they_should(tc: hegel::TestCase) {
                 assert!(app.toast.is_none() || last_message(&app) == "cancelled: nothing was written");
             }
             8 => {
-                let (mut none, _store) = blank(View::Library);
+                let (mut none, _vault) = blank(View::Library);
                 press(&mut none, "e");
                 assert_eq!(last_message(&none), "open a drive first");
                 none.toast = None;
@@ -1307,13 +1307,13 @@ fn ejecting_cant_be_cancelled() {
 #[test]
 fn the_menu_opens_on_the_selection() {
     let t = |selected| Target { root: "/Volumes/A".into(), tracks: paths(), selected, ..Default::default() };
-    assert_eq!(Menu::new(t(Selected::Tracks), None).items[0].action, Action::CrateAdd);
+    assert_eq!(Menu::new(t(Selected::Tracks), None).items[0].action, Action::QueueAdd);
     let list = Target { node: Some(("Sets/Friday".into(), false)), ..t(Selected::List) };
     let m = Menu::new(list, None);
     assert_eq!(m.items[0].action, Action::Rename);
     assert_eq!(m.state.selected(), Some(0));
-    let crated = Target { crated: paths(), crate_total: 2, ..t(Selected::Crate) };
-    assert_eq!(Menu::new(crated, None).items[0].action, Action::SaveCrate);
+    let in_queue = Target { in_queue: paths(), queue_total: 2, ..t(Selected::Queue) };
+    assert_eq!(Menu::new(in_queue, None).items[0].action, Action::SaveQueue);
 }
 
 /// Each thing that keeps the dialog, on a plan that otherwise skips it.

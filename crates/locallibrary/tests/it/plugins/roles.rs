@@ -62,7 +62,7 @@ impl Fixture {
             overwrite,
             min_confidence,
         };
-        self.plugins.plan_apply_fields(&req, &self.store, &Ctx::silent())
+        self.plugins.plan_apply_fields(&req, &self.vault, &Ctx::silent())
     }
 }
 
@@ -77,15 +77,15 @@ fn analysing_again_works_out_over_what_was_kept() {
     let f = Fixture::new(|dir| vec![spec(dir, &heard("echo"), &[])], Options::default());
     let tracks = f.hear(&[json!({ "tone": "8A" })]);
     let ids = [tracks[0].id];
-    f.plugins.analyze("echo", "heard", "USB", Some(&ids), &f.store, &Ctx::silent()).unwrap();
+    f.plugins.analyze("echo", "heard", "USB", Some(&ids), &f.vault, &Ctx::silent()).unwrap();
     let audio = paths::to_fs(&f.drive, &paths::key(&tracks[0].file_path));
     let heard = locallibrary::fields::Analyzer { plugin: "echo".into(), analyzer: "heard".into(), version: "1".into() };
-    let fields = locallibrary::fields::FieldStore::in_store(&f.store);
+    let fields = locallibrary::fields::FieldStore::in_vault(&f.vault);
     fields.put(&audio, &heard, &[("tone".into(), FieldValue::String("1A".into()))].into_iter().collect()).unwrap();
     let tone = || fields.get(&audio, std::slice::from_ref(&heard))["echo"]["heard"]["tone"].clone();
-    let kept = f.plugins.analyze("echo", "heard", "USB", Some(&ids), &f.store, &Ctx::silent()).unwrap();
+    let kept = f.plugins.analyze("echo", "heard", "USB", Some(&ids), &f.vault, &Ctx::silent()).unwrap();
     assert_eq!((kept.analyzed, kept.kept, tone()), (0, 1, FieldValue::String("1A".into())));
-    let again = f.plugins.analyze_again("echo", "heard", "USB", &ids, &f.store, &Ctx::silent()).unwrap();
+    let again = f.plugins.analyze_again("echo", "heard", "USB", &ids, &f.vault, &Ctx::silent()).unwrap();
     assert_eq!((again.analyzed, again.kept, tone()), (1, 0, FieldValue::String("8A".into())));
 }
 
@@ -103,11 +103,11 @@ fn an_analyzers_key_and_bpm_are_written_as_an_edit() {
     ];
     let tracks = f.hear(&answers);
     // Only the first is analysed yet.
-    f.plugins.analyze("echo", "heard", "USB", Some(&[tracks[0].id]), &f.store, &Ctx::silent()).unwrap();
+    f.plugins.analyze("echo", "heard", "USB", Some(&[tracks[0].id]), &f.vault, &Ctx::silent()).unwrap();
     let kept = f.apply_fields(&[Role::Key, Role::Bpm], false, None).unwrap();
     assert!(kept.noop, "both tracks have a key and a BPM: {:?}", kept.summary);
     assert_eq!(kept.warnings, ["1 track(s) aren't analysed by Heard yet"]);
-    f.plugins.analyze("echo", "heard", "USB", None, &f.store, &Ctx::silent()).unwrap();
+    f.plugins.analyze("echo", "heard", "USB", None, &f.vault, &Ctx::silent()).unwrap();
 
     let unsure = f.apply_fields(&[Role::Key, Role::Bpm], true, Some(0.5)).unwrap();
     assert_eq!(unsure.summary[0], "write key and bpm from Heard to 1 track(s)");
@@ -147,12 +147,12 @@ fn only_a_tracks_key_and_bpm_the_analyzer_has_are_written() {
         overwrite: false,
         min_confidence: None,
     };
-    let size = f.plugins.plan_apply_fields(&req, &f.store, &Ctx::silent()).unwrap_err();
+    let size = f.plugins.plan_apply_fields(&req, &f.vault, &Ctx::silent()).unwrap_err();
     assert_eq!(size.to_string(), "File size works out no key");
     let req = ApplyFields { analyzer: "heard".into(), ..req };
-    assert_eq!(f.plugins.plan_apply_fields(&req, &f.store, &Ctx::silent()).unwrap_err().code(), "not_found");
+    assert_eq!(f.plugins.plan_apply_fields(&req, &f.vault, &Ctx::silent()).unwrap_err().code(), "not_found");
     let req = ApplyFields { analyzer: "nope".into(), ..req };
-    assert_eq!(f.plugins.plan_apply_fields(&req, &f.store, &Ctx::silent()).unwrap_err().code(), "not_found");
+    assert_eq!(f.plugins.plan_apply_fields(&req, &f.vault, &Ctx::silent()).unwrap_err().code(), "not_found");
 }
 
 /// What `heard` kept for one track, as a test draws it: a value for each of its fields, or none.
@@ -213,7 +213,7 @@ fn prop_an_analyzers_values_are_planned_onto_the_tracks_as_the_rules_say(tc: heg
     let f = Fixture::new(|dir| vec![spec(dir, &heard("echo"), &[])], Options::default());
     let library = common::library(&f.drive);
     let analyzer = Analyzer { plugin: "echo".into(), analyzer: "heard".into(), version: "1".into() };
-    let store = FieldStore::in_store(&f.store);
+    let vault = FieldStore::in_vault(&f.vault);
     let mut drawn = Vec::new();
     for t in &library.tracks {
         let kept = kept(&tc, t);
@@ -223,7 +223,7 @@ fn prop_an_analyzers_values_are_planned_onto_the_tracks_as_the_rules_say(tc: heg
                 .chain([("sure", k.sure), ("steady", k.steady)].map(|(n, v)| (n, v.map(FieldValue::Number))))
                 .filter_map(|(name, v)| Some((name.to_string(), v?)))
                 .collect();
-            store.put(&paths::to_fs(&f.drive, &paths::key(&t.file_path)), &analyzer, &values).unwrap();
+            vault.put(&paths::to_fs(&f.drive, &paths::key(&t.file_path)), &analyzer, &values).unwrap();
         }
         drawn.push((t, kept));
     }
@@ -280,7 +280,7 @@ fn prop_an_analyzers_values_are_planned_onto_the_tracks_as_the_rules_say(tc: heg
         overwrite,
         min_confidence,
     };
-    let planned = f.plugins.plan_apply_fields(&req, &f.store, &Ctx::silent()).unwrap();
+    let planned = f.plugins.plan_apply_fields(&req, &f.vault, &Ctx::silent()).unwrap();
     let got: Vec<(Vec<String>, Option<String>, Option<f64>)> = planned
         .recorded
         .iter()
@@ -337,7 +337,7 @@ fn prop_writing_what_an_analyzer_doesnt_have_is_refused_case(tc: &hegel::TestCas
         3 => (ApplyFields { tracks: Some(vec![9999]), ..req }, "not_found".into()),
         _ => (ApplyFields { analyzer: "nope".into(), ..req }, "not_found".into()),
     };
-    let e = f.plugins.plan_apply_fields(&req, &f.store, &Ctx::silent()).unwrap_err();
+    let e = f.plugins.plan_apply_fields(&req, &f.vault, &Ctx::silent()).unwrap_err();
     assert_eq!(f.plugins.roles()[&RoleOrPart::Role(Role::Key)][0].name(), "echo.heard");
     assert_eq!(f.plugins.setting_list("echo").unwrap()[0].key, "greeting");
     // Nor does it say how to show what it doesn't have.
@@ -366,7 +366,7 @@ fn prop_values_an_analyzer_is_unsure_of_are_left_out_case(tc: &hegel::TestCase, 
     let faster = tc.draw(gs::integers::<u8>().min_value(1).max_value(9));
     let other = Camelot::parse(&t.key).unwrap().parallel().code();
     f.hear(&[json!({ "tone": other, "tempo": t.bpm + f64::from(faster), "sure": sure, "steady": steady })]);
-    f.plugins.analyze("echo", "heard", "USB", Some(&[t.id]), &f.store, &Ctx::silent()).unwrap();
+    f.plugins.analyze("echo", "heard", "USB", Some(&[t.id]), &f.vault, &Ctx::silent()).unwrap();
     let req = ApplyFields {
         plugin: "echo".into(),
         analyzer: "heard".into(),
@@ -376,7 +376,7 @@ fn prop_values_an_analyzer_is_unsure_of_are_left_out_case(tc: &hegel::TestCase, 
         overwrite: true,
         min_confidence: Some(0.5),
     };
-    let planned = f.plugins.plan_apply_fields(&req, &f.store, &Ctx::silent()).unwrap();
+    let planned = f.plugins.plan_apply_fields(&req, &f.vault, &Ctx::silent()).unwrap();
     let unsure = [sure, steady].iter().filter(|c| **c < 0.5).count();
     let warnings: Vec<String> = (unsure > 0)
         .then(|| format!("{unsure} value(s) left out: Heard is less sure of them than 0.5"))
@@ -420,7 +420,7 @@ fn prop_writing_an_analyzers_fields_to_a_drive_nothing_is_planned_for_fails_case
         overwrite: tc.draw(gs::booleans()),
         min_confidence: None,
     };
-    let e = f.plugins.plan_apply_fields(&req, &f.store, &Ctx::silent()).unwrap_err();
+    let e = f.plugins.plan_apply_fields(&req, &f.vault, &Ctx::silent()).unwrap_err();
     assert_eq!(e.code(), code, "{how:?}: {e}");
 }
 
@@ -438,7 +438,7 @@ fn prop_values_an_analyzer_says_no_confidence_for_are_left_out(tc: hegel::TestCa
     let t = common::library(&f.drive).tracks[0].clone();
     let other = Camelot::parse(&t.key).unwrap().parallel().code();
     f.hear(&[json!({ "tone": other, "tempo": t.bpm + 1.0 })]);
-    f.plugins.analyze("echo", "heard", "USB", Some(&[t.id]), &f.store, &Ctx::silent()).unwrap();
+    f.plugins.analyze("echo", "heard", "USB", Some(&[t.id]), &f.vault, &Ctx::silent()).unwrap();
     let min = tc.draw(gs::sampled_from(vec![0.1, 0.5, 0.9]));
     let req = ApplyFields {
         plugin: "echo".into(),
@@ -449,7 +449,7 @@ fn prop_values_an_analyzer_says_no_confidence_for_are_left_out(tc: hegel::TestCa
         overwrite: true,
         min_confidence: Some(min),
     };
-    let planned = f.plugins.plan_apply_fields(&req, &f.store, &Ctx::silent()).unwrap();
+    let planned = f.plugins.plan_apply_fields(&req, &f.vault, &Ctx::silent()).unwrap();
     assert!(planned.recorded.is_empty());
     assert_eq!(planned.warnings, [format!("2 value(s) left out: Heard is less sure of them than {min}")]);
 }

@@ -1,8 +1,8 @@
-//! Bringing back one playlist or folder as a stored snapshot or a drive backup has it.
+//! Bringing back one playlist or folder as a stored snapshot or a drive undo copy has it.
 //!
-//! `restore` with a backup puts a whole database back. This takes a single playlist (or a folder
+//! `restore` with an undo copy puts a whole database back. This takes a single playlist (or a folder
 //! and everything in it) from an earlier state and makes it again as an ordinary playlist edit,
-//! so it is planned, backed up, journaled and undone like any other. Entries are matched to the
+//! so it is planned, with an undo copy, journaled and undone like any other. Entries are matched to the
 //! drive's tracks by audio file; tracks the drive no longer has are left out and listed.
 
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -10,7 +10,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::resolve_drive;
-use crate::backup::{self, BackupInfo};
 use crate::convert;
 use crate::device::Device;
 use crate::doctor::Databases;
@@ -21,18 +20,19 @@ use crate::model::{Library, Playlist};
 use crate::op::{Operation, Planned, Touched};
 use crate::paths;
 use crate::progress::Ctx;
-use crate::store::{SnapshotInfo, Store};
+use crate::undo_copy::{self, UndoCopyInfo};
+use crate::vault::{SnapshotInfo, Vault};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct PlaylistRestoreRequest {
     pub drive: String,
     /// The playlist or folder: its path (`Folder/Name`), or its name when that's unique, as the
-    /// snapshot or backup has it.
+    /// snapshot or undo copy has it.
     pub playlist: String,
     /// Where to take it from: a change's id (as [`super::undo_list`] gives it: the drive as it was
     /// before that change), or a snapshot's id prefix or label [default: the newest snapshot of the
-    /// drive's library that has it].
+    /// drive's export that has it].
     #[serde(default)]
     pub from: Option<String>,
 }
@@ -41,8 +41,8 @@ pub struct PlaylistRestoreRequest {
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RestoreSource {
-    Snapshot { snapshot: Box<SnapshotInfo>, library: Option<String> },
-    Backup { backup: Box<BackupInfo> },
+    Snapshot { snapshot: Box<SnapshotInfo>, export: Option<String> },
+    UndoCopy { undo_copy: Box<UndoCopyInfo> },
 }
 
 /// An entry the source has whose track isn't on the drive any more.
@@ -77,12 +77,12 @@ pub struct PlaylistRestorePreview {
 
 /// What restoring a playlist or folder would do.
 pub fn playlist_restore_plan(
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     req: &PlaylistRestoreRequest,
     ctx: &Ctx<'_>,
 ) -> Result<Planned<PlaylistRestorePreview>> {
     let d = resolve_drive(&req.drive)?;
-    let (source, restoration) = prepare(store, req, &d)?;
+    let (source, restoration) = prepare(vault, req, &d)?;
     let plan = edit::plan(&d, &restoration.edits, &EditOptions::default(), ctx)?;
     let line = format!(
         "bring back {} ({} playlist(s), {} entries) from {}",
@@ -113,7 +113,7 @@ pub fn playlist_restore_plan(
         .noop(noop)
         .touches(Touched::library(&d, true))
         .reaching_clones(ctx)?
-        .guard(store)?
+        .guard(vault)?
         .guarded(|p| p.plan.recorded.clone(), ctx)
 }
 
@@ -121,53 +121,53 @@ impl Operation for PlaylistRestorePreview {
     type Request = ();
     type Report = EditReport;
 
-    fn apply(planned: &Planned<Self>, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<EditReport> {
+    fn apply(planned: &Planned<Self>, _: Option<&Vault>, ctx: &Ctx<'_>) -> Result<EditReport> {
         edit::apply(&planned.plan.plan, &mut planned.drive(0)?, ctx)
     }
 }
 
 /// Plan and restore a playlist or folder in one go, for callers that don't confirm.
 pub fn playlist_restore_apply(
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     req: &PlaylistRestoreRequest,
     ctx: &Ctx<'_>,
 ) -> Result<EditReport> {
-    playlist_restore_plan(store, req, ctx)?.apply(store, ctx)
+    playlist_restore_plan(vault, req, ctx)?.apply(vault, ctx)
 }
 /// The source library holding the playlist, and the edits that bring it back.
-fn prepare(store: Option<&Store>, req: &PlaylistRestoreRequest, d: &Device) -> Result<(RestoreSource, Restoration)> {
+fn prepare(vault: Option<&Vault>, req: &PlaylistRestoreRequest, d: &Device) -> Result<(RestoreSource, Restoration)> {
     let spec = req.playlist.trim();
     if spec.trim_matches('/').is_empty() {
         return Err(Error::invalid("give the playlist or folder to restore"));
     }
     // A change's id is the drive's own, so it's looked for first; anything else is a snapshot's.
     let change = match &req.from {
-        Some(id) => backup::list(d)?.into_iter().find(|b| &b.id == id),
+        Some(id) => undo_copy::list(d)?.into_iter().find(|b| &b.id == id),
         None => None,
     };
     let (source, library) = match (&req.from, change) {
         (_, Some(info)) => {
-            let library = convert::combined(&Databases::read(&Device::open(backup::dir(d, &info.id))?)?)?;
-            (RestoreSource::Backup { backup: Box::new(info) }, library)
+            let library = convert::combined(&Databases::read(&Device::open(undo_copy::dir(d, &info.id))?)?)?;
+            (RestoreSource::UndoCopy { undo_copy: Box::new(info) }, library)
         }
         (Some(prefix), None) => {
-            let store = store.ok_or_else(|| {
-                Error::NotFound(format!("change {prefix} on {} (and there's no store for a snapshot)", d.name()))
-                    .action(backups(d))
+            let vault = vault.ok_or_else(|| {
+                Error::NotFound(format!("change {prefix} on {} (and there's no vault for a snapshot)", d.name()))
+                    .action(undo_copies(d))
             })?;
             let prefix = prefix.strip_prefix("snapshot:").unwrap_or(prefix);
-            let snap = store.load_snapshot(&store.resolve_snapshot(prefix)?)?;
-            let library = convert::combined(&Databases::from_snapshot(store, &snap)?)?;
-            let name = store.library_by_id(snap.library_id)?.map(|l| l.name);
-            (RestoreSource::Snapshot { snapshot: Box::new(store.snapshot_info(&snap)?), library: name }, library)
+            let snap = vault.load_snapshot(&vault.resolve_snapshot(prefix)?)?;
+            let library = convert::combined(&Databases::from_snapshot(vault, &snap)?)?;
+            let name = vault.export_by_id(snap.export_id)?.map(|l| l.name);
+            (RestoreSource::Snapshot { snapshot: Box::new(vault.snapshot_info(&snap)?), export: name }, library)
         }
         (None, None) => {
-            let store = store.ok_or_else(|| {
-                Error::invalid("there's no store to restore from; give a backup instead")
-                    .because(Reason::NoStore)
-                    .action(backups(d))
+            let vault = vault.ok_or_else(|| {
+                Error::invalid("there's no vault to restore from; give an undo copy instead")
+                    .because(Reason::NoVault)
+                    .action(undo_copies(d))
             })?;
-            newest_with(store, d, spec)?
+            newest_with(vault, d, spec)?
         }
     };
     // What either database had: a CDJ-3000X makes playlists and adds entries in OneLibrary alone.
@@ -181,23 +181,23 @@ fn prepare(store: Option<&Store>, req: &PlaylistRestoreRequest, d: &Device) -> R
 fn describe(source: &RestoreSource) -> String {
     match source {
         RestoreSource::Snapshot { snapshot, .. } => format!("snapshot {}", snapshot.short_id),
-        RestoreSource::Backup { backup } => format!("backup {}", backup.id),
+        RestoreSource::UndoCopy { undo_copy } => format!("undo copy {}", undo_copy.id),
     }
 }
 
-/// The newest snapshot of the drive's library that has the playlist.
-fn newest_with(store: &Store, d: &Device, spec: &str) -> Result<(RestoreSource, Library)> {
-    let id = d.state().and_then(|s| s.library_id).ok_or_else(|| {
+/// The newest snapshot of the drive's export that has the playlist.
+fn newest_with(vault: &Vault, d: &Device, spec: &str) -> Result<(RestoreSource, Library)> {
+    let id = d.state().and_then(|s| s.export_id).ok_or_else(|| {
         Error::invalid(format!(
-            "{} isn't linked to a library in the store (pull it first), so say which snapshot or backup to restore from",
+            "{} isn't linked to an export in the vault (pull it first), so say which snapshot or undo copy to restore from",
             d.name()
         ))
     })?;
-    let lib = store.library_by_id(id)?.ok_or_else(|| Error::NotFound(format!("library {id} in the store")))?;
+    let lib = vault.export_by_id(id)?.ok_or_else(|| Error::NotFound(format!("export {id} in the vault")))?;
     // Snapshots of one state share their database files: read each set once.
     let mut read: FxHashSet<Vec<Option<Hash>>> = FxHashSet::default();
-    for info in store.history(&lib, None)? {
-        let snap = store.load_snapshot(&info.id)?;
+    for info in vault.history(&lib, None)? {
+        let snap = vault.load_snapshot(&info.id)?;
         let databases: Vec<Option<Hash>> = [paths::EXPORT_PDB, paths::LIBRARY_PLUS_DB, paths::LIBRARY_PLUS_WAL]
             .iter()
             .map(|k| snap.files.iter().find(|f| f.path == *k).and_then(|f| f.hash))
@@ -205,16 +205,13 @@ fn newest_with(store: &Store, d: &Device, spec: &str) -> Result<(RestoreSource, 
         if !read.insert(databases) {
             continue;
         }
-        let library = convert::combined(&Databases::from_snapshot(store, &snap)?)?;
+        let library = convert::combined(&Databases::from_snapshot(vault, &snap)?)?;
         if library.find_playlist(spec).is_some() {
-            return Ok((
-                RestoreSource::Snapshot { snapshot: Box::new(info), library: Some(lib.name.clone()) },
-                library,
-            ));
+            return Ok((RestoreSource::Snapshot { snapshot: Box::new(info), export: Some(lib.name.clone()) }, library));
         }
     }
-    Err(Error::NotFound(format!("playlist {spec:?} in any snapshot of {:?}; a backup may have it", lib.name))
-        .action(backups(d)))
+    Err(Error::NotFound(format!("playlist {spec:?} in any snapshot of {:?}; an undo copy may have it", lib.name))
+        .action(undo_copies(d)))
 }
 
 /// The edits that restore a playlist or folder, and what they leave out.
@@ -370,7 +367,7 @@ impl Layout<'_> {
 }
 
 /// Listing the drive's kept changes, as an action.
-fn backups(d: &Device) -> Action {
+fn undo_copies(d: &Device) -> Action {
     let drive = d.root().display().to_string();
     Action::call("undo.list", serde_json::json!({ "drive": drive }), format!("Show what {} can go back to", d.name()))
 }

@@ -173,7 +173,7 @@ fn plugin_check_says_whether_a_plugin_would_run() {
     // Each capability with what it lets the plugin do and the reason its manifest gives.
     let first = json!({
         "capability": "library:read",
-        "means": "read your libraries' tracks and playlists",
+        "means": "read your exports' tracks and playlists",
         "reason": "It reads a drive's tracks for its commands.",
         "agreed_apart": false,
     });
@@ -201,7 +201,7 @@ fn plugin_check_says_whether_a_plugin_would_run() {
 }
 
 /// `plugin check` tries the program whatever Local Network's flags say: a plugin naming a `flag`
-/// that's off, as every flag is with no store to ask with, still passes.
+/// that's off, as every flag is with no vault to ask with, still passes.
 #[test]
 fn plugin_check_runs_a_plugin_whatever_its_flags_say() {
     let env = Env::new();

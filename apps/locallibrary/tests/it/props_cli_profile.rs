@@ -97,7 +97,7 @@ fn prop_the_printed_report_says_what_the_json_does(tc: TestCase) {
         last = tracks;
     }
     if tc.draw(gs::weighted_booleans(0.7)) {
-        fx.ok(&["pull", path(&club), "--library", "Club", "--new-library"]);
+        fx.ok(&["pull", path(&club), "--export", "Club", "--new-export"]);
         // Sets declared from some sessions: the report is then of sets, not sessions.
         let sessions = fx.json(&["plays", "lists", "Club"]);
         for s in sessions["sessions"].as_array().unwrap() {
@@ -752,7 +752,7 @@ fn prop_profile_sets_lists_the_sets_its_json_has(tc: TestCase) {
         play(&club, &format!("HISTORY {i:03}"), &tracks);
     }
     if tc.draw(gs::booleans()) {
-        fx.ok(&["pull", path(&club), "--library", "Club", "--new-library"]);
+        fx.ok(&["pull", path(&club), "--export", "Club", "--new-export"]);
         if tc.draw(gs::booleans()) {
             let sessions = fx.json(&["plays", "lists", "Club"]);
             let id = sessions["sessions"][0]["id"].as_str().unwrap()[..8].to_string();

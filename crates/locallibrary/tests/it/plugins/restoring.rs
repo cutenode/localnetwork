@@ -1,5 +1,5 @@
 //! Restoring access: signing out of an account, or its session ending, takes every plugin's access
-//! to it, which the store remembers until signing in again restores it (as the sign-in says, else
+//! to it, which the vault remembers until signing in again restores it (as the sign-in says, else
 //! as Automatically Restore Access does, and the plugin it's for always), the user restores all of
 //! it or what they choose, or resets it.
 
@@ -64,10 +64,10 @@ fn booked(accesses: &[Access]) -> Book {
     book
 }
 
-/// What the store should have, as [`prop_access_is_remembered_and_restored_as_the_model_says`]
+/// What the vault should have, as [`prop_access_is_remembered_and_restored_as_the_model_says`]
 /// models it: the accounts signed in, the accesses live and remembered, and Automatically Restore
 /// Access for each account and for all. An id the model doesn't know yet (an access given anew)
-/// is empty till the store says it.
+/// is empty till the vault says it.
 #[derive(Debug, Default)]
 struct Model {
     signed_in: [bool; 2],
@@ -142,7 +142,7 @@ impl Model {
         }
     }
 
-    /// Learns the id the store gave the access `key` given anew, and says whether `got` is it.
+    /// Learns the id the vault gave the access `key` given anew, and says whether `got` is it.
     fn learn(&mut self, key: (usize, usize), got: &Access) -> bool {
         let had = self.live.get_mut(&key).unwrap();
         if had.id.is_empty() {
@@ -255,10 +255,10 @@ fn prop_signing_in_again_restores_as_it_says_else_as_set(tc: TestCase) {
         for restoring in [None, Some(Restoring::Restore), Some(Restoring::Reset)] {
             let losing = tc.draw(gs::sampled_from(vec![Step::SignOut(0), Step::SessionEnds(0)]));
             let plugin = tc.draw(gs::sampled_from(vec![None, Some(0), Some(1)]));
-            // A store with no accounts again: a mock service and plugins each time run out of
+            // A vault with no accounts again: a mock service and plugins each time run out of
             // files to open.
             for file in ["accounts.json", "secrets/accounts.json"] {
-                drop(std::fs::remove_file(m.f.store.root().join(file)));
+                drop(std::fs::remove_file(m.f.vault.root().join(file)));
             }
             let mut model = Model::default();
             let given = (0..2).map(|p| Step::SignIn { account: 0, plugin: Some(p), restoring: None, write: p == 1 });
@@ -273,9 +273,9 @@ fn prop_signing_in_again_restores_as_it_says_else_as_set(tc: TestCase) {
 }
 
 impl Model {
-    /// Takes step `n`, `step`, on `m`'s store and as the model, which the store then agrees with.
+    /// Takes step `n`, `step`, on `m`'s vault and as the model, which the vault then agrees with.
     fn take(&mut self, m: &Mock, step: Step, n: usize) {
-        let (plugins, store) = (&m.f.plugins, &m.f.store);
+        let (plugins, vault) = (&m.f.plugins, &m.f.vault);
         let model = self;
         let said = format!("step {n} {step:?}");
         match step {
@@ -306,7 +306,7 @@ impl Model {
                 assert_eq!(booked(&done.remembered), remembered, "{said}: still remembered");
             }
             Step::SignOut(a) => {
-                let out = plugins.sign_out_account(WITH, SUBJECTS[a], store);
+                let out = plugins.sign_out_account(WITH, SUBJECTS[a], vault);
                 match model.signed_in[a] {
                     true => drop(out.unwrap()),
                     false => assert_eq!(out.unwrap_err().code(), "not_found", "{said}"),
@@ -328,7 +328,7 @@ impl Model {
                         .map(|(p, write)| Chosen { plugin: PLUGINS[*p].into(), scopes: scopes(*write) })
                         .collect()
                 });
-                let done = plugins.restore_access(&account(SUBJECTS[a]), named.as_deref(), store);
+                let done = plugins.restore_access(&account(SUBJECTS[a]), named.as_deref(), vault);
                 let resetting = chosen.as_ref().is_some_and(Vec::is_empty);
                 if !resetting && !model.signed_in[a] {
                     let e = done.unwrap_err();
@@ -340,7 +340,7 @@ impl Model {
             }
             Step::Give { plugin: p, account: a, write } => {
                 let scopes: Vec<String> = if write { vec!["write".into()] } else { Vec::new() };
-                let given = plugins.give_access(PLUGINS[p], &account(SUBJECTS[a]), &scopes, store);
+                let given = plugins.give_access(PLUGINS[p], &account(SUBJECTS[a]), &scopes, vault);
                 match model.signed_in[a] {
                     true => {
                         model.give((p, a), write);
@@ -353,7 +353,7 @@ impl Model {
                 }
             }
             Step::SetDefault(p, a) => {
-                let made = plugins.set_default_access(PLUGINS[p], &account(SUBJECTS[a]), store);
+                let made = plugins.set_default_access(PLUGINS[p], &account(SUBJECTS[a]), vault);
                 match model.signed_in[a] {
                     true => {
                         if !model.live.contains_key(&(p, a)) {
@@ -369,7 +369,7 @@ impl Model {
                 }
             }
             Step::TakeAway(p, a) => {
-                let taken = plugins.take_away_access(PLUGINS[p], &account(SUBJECTS[a]), store);
+                let taken = plugins.take_away_access(PLUGINS[p], &account(SUBJECTS[a]), vault);
                 match model.live.shift_remove(&(p, a)) {
                     Some(had) => {
                         assert_eq!(booked(&[taken.unwrap()]).get(&(p, a)), Some(&had), "{said}");
@@ -383,7 +383,7 @@ impl Model {
                 }
             }
             Step::Automatically(of, on) => {
-                let setting = plugins.restore_automatically(of.map(|a| account(SUBJECTS[a])).as_ref(), on, store);
+                let setting = plugins.restore_automatically(of.map(|a| account(SUBJECTS[a])).as_ref(), on, vault);
                 assert_eq!(setting.unwrap().on, on, "{said}");
                 match of {
                     Some(a) => model.auto[a] = Some(on),
@@ -391,7 +391,7 @@ impl Model {
                 }
             }
         }
-        let listing = plugins.accounts_and_accesses(store).unwrap();
+        let listing = plugins.accounts_and_accesses(vault).unwrap();
         assert_eq!(booked(&listing.accesses), model.live, "{said}: live");
         assert_eq!(booked(&listing.remembered), model.remembered, "{said}: remembered");
         let mut listed: Vec<(&str, bool)> =
@@ -413,7 +413,7 @@ impl Model {
     }
 }
 
-/// For a store from before signing out took access away, whose accesses to an account it no
+/// For a vault from before signing out took access away, whose accesses to an account it no
 /// longer keeps are still among its live ones (that account echo's default or not): they're read
 /// as remembered, as they were, the other access kept and no default moved to it; the account
 /// lists signed out, giving it to echo says to sign in to it first, and signing in to it again
@@ -422,25 +422,25 @@ impl Model {
 fn prop_an_old_stores_access_to_an_account_signed_out_reads_as_remembered(tc: TestCase) {
     let gone = tc.draw(gs::integers::<usize>().max_value(1));
     let m = two_plugins();
-    let (plugins, store) = (&m.f.plugins, &m.f.store);
+    let (plugins, vault) = (&m.f.plugins, &m.f.vault);
     for subject in SUBJECTS {
         m.sign_in(who(json!(subject), None), None, &[]).0.unwrap();
     }
-    let before = plugins.accesses(store, Some("echo"), None).unwrap();
+    let before = plugins.accesses(vault, Some("echo"), None).unwrap();
     m.edit("accounts.json", |book| {
         book["accounts"].as_array_mut().unwrap().retain(|k| k["subject"] != SUBJECTS[gone]);
     });
     let (was, left): (Vec<Access>, Vec<Access>) = before.into_iter().partition(|a| a.account.subject == SUBJECTS[gone]);
-    let listing = plugins.accounts_and_accesses(store).unwrap();
+    let listing = plugins.accounts_and_accesses(vault).unwrap();
     assert_eq!((&listing.accesses, &listing.remembered), (&left, &was));
     let listed: Vec<(&str, bool)> = listing.accounts.iter().map(|k| (k.subject.as_str(), k.signed_in)).collect();
     assert_eq!(listed, [(SUBJECTS[1 - gone], true), (SUBJECTS[gone], false)]);
-    let e = plugins.give_access("echo", &account(SUBJECTS[gone]), &[], store).unwrap_err();
+    let e = plugins.give_access("echo", &account(SUBJECTS[gone]), &[], vault).unwrap_err();
     assert_eq!(e.to_string(), format!("the mock account {} is signed out: sign in to it first", SUBJECTS[gone]));
 
     let done = m.sign_in(who(json!(SUBJECTS[gone]), None), None, &[]).0.unwrap();
     assert_eq!((done.restored.as_slice(), done.remembered.as_slice()), (was.as_slice(), &[][..]));
-    assert_eq!(plugins.accesses(store, Some("echo"), None).unwrap(), [left, was].concat());
+    assert_eq!(plugins.accesses(vault, Some("echo"), None).unwrap(), [left, was].concat());
 }
 
 /// How [`prop_an_id_taken_since_is_restored_anew`] restores echo's access.
@@ -463,7 +463,7 @@ fn prop_an_id_taken_since_is_restored_anew(tc: TestCase) {
     let losing = tc.draw(gs::sampled_from(Losing::BOTH.to_vec()));
     let how = tc.draw(gs::sampled_from(vec![Restored::SigningIn, Restored::ForEcho, Restored::Afterwards]));
     let m = two_plugins();
-    let (plugins, store) = (&m.f.plugins, &m.f.store);
+    let (plugins, vault) = (&m.f.plugins, &m.f.vault);
     let was = m.sign_in(who(json!("a"), None), None, &[]).0.unwrap().access.unwrap().id;
     m.lose("a", losing);
     m.sign_in_for(Some("other"), who(json!("b"), None), None, &[]).0.unwrap();
@@ -476,9 +476,9 @@ fn prop_an_id_taken_since_is_restored_anew(tc: TestCase) {
     };
     m.sign_in_restoring(plugin, who(json!("a"), None), None, &[], restoring).0.unwrap();
     if let Restored::Afterwards = how {
-        assert_eq!(plugins.restore_access(&account("a"), None, store).unwrap().len(), 1, "{how:?}");
+        assert_eq!(plugins.restore_access(&account("a"), None, vault).unwrap().len(), 1, "{how:?}");
     }
-    let ids = |plugin: &str| plugins.accesses(store, Some(plugin), None).unwrap().into_iter().map(|a| a.id);
+    let ids = |plugin: &str| plugins.accesses(vault, Some(plugin), None).unwrap().into_iter().map(|a| a.id);
     let [now] = ids("echo").collect::<Vec<_>>().try_into().unwrap();
     assert_eq!(ids("other").collect::<Vec<_>>(), std::slice::from_ref(&was), "{how:?}");
     assert!(now != was && now.len() == 8 && now.chars().all(|c| c.is_ascii_hexdigit()), "{how:?}: {now}");
@@ -495,24 +495,24 @@ fn prop_only_an_account_signed_in_is_restored_but_one_signed_out_is_reset(tc: Te
     let losing = tc.draw(gs::sampled_from(Losing::BOTH.to_vec()));
     let chosen = tc.draw(gs::sampled_from(vec![None, Some(vec![Chosen { plugin: "echo".into(), scopes: vec![] }])]));
     let m = two_plugins();
-    let (plugins, store) = (&m.f.plugins, &m.f.store);
+    let (plugins, vault) = (&m.f.plugins, &m.f.vault);
     m.sign_in(who(json!("a"), Some("a@mock.example")), None, &[]).0.unwrap();
     m.lose("a", losing);
-    let remembered = || plugins.accounts_and_accesses(store).unwrap().remembered;
+    let remembered = || plugins.accounts_and_accesses(vault).unwrap().remembered;
     let was = remembered();
 
-    let e = plugins.restore_access(&account("a"), chosen.as_deref(), store).unwrap_err();
+    let e = plugins.restore_access(&account("a"), chosen.as_deref(), vault).unwrap_err();
     assert_eq!((e.code(), e.reason()), ("account", Some(Reason::NotSignedIn)), "{e}");
     assert_eq!(e.to_string(), "the mock account a@mock.example is signed out: sign in to it first");
     assert_eq!((remembered(), was.len()), (was, 1), "not remembered as it was");
 
-    assert_eq!(plugins.restore_access(&account("a"), Some(&[]), store).unwrap(), []);
-    let listing = plugins.accounts_and_accesses(store).unwrap();
+    assert_eq!(plugins.restore_access(&account("a"), Some(&[]), vault).unwrap(), []);
+    let listing = plugins.accounts_and_accesses(vault).unwrap();
     assert!(listing.remembered.is_empty() && listing.accounts.is_empty(), "{listing:?}");
     for e in [
-        plugins.restore_access(&account("a"), chosen.as_deref(), store).unwrap_err(),
-        plugins.give_access("echo", &account("a"), &[], store).unwrap_err(),
-        plugins.restore_access(&account("nobody"), None, store).unwrap_err(),
+        plugins.restore_access(&account("a"), chosen.as_deref(), vault).unwrap_err(),
+        plugins.give_access("echo", &account("a"), &[], vault).unwrap_err(),
+        plugins.restore_access(&account("nobody"), None, vault).unwrap_err(),
     ] {
         assert_eq!(e.code(), "not_found", "{e}");
     }
@@ -546,22 +546,22 @@ fn prop_restoring_joins_drops_and_gives_what_is_chosen(tc: TestCase) {
     let losing = tc.draw(gs::sampled_from(Losing::BOTH.to_vec()));
     let waiting = tc.draw(gs::sampled_from(vec![GivenSince, Uninstalled, Unasked, Declined, NotDefault]));
     let m = two_plugins();
-    let (plugins, store) = (&m.f.plugins, &m.f.store);
+    let (plugins, vault) = (&m.f.plugins, &m.f.vault);
     m.sign_in(who(json!("a"), None), None, &["write"]).0.unwrap();
     m.lose("a", losing);
     m.sign_in_for(Some("other"), who(json!("a"), None), None, &[]).0.unwrap();
-    let remembered = || plugins.accounts_and_accesses(store).unwrap().remembered;
+    let remembered = || plugins.accounts_and_accesses(vault).unwrap().remembered;
     let [was] = remembered().try_into().unwrap();
     assert_eq!((was.scopes.as_slice(), was.default), (&["read".to_string(), "write".into()][..], true), "{waiting:?}");
-    let restore = |chosen: Option<&[Chosen]>| plugins.restore_access(&account("a"), chosen, store);
-    let echo = || plugins.accesses(store, Some("echo"), None).unwrap();
+    let restore = |chosen: Option<&[Chosen]>| plugins.restore_access(&account("a"), chosen, vault);
+    let echo = || plugins.accesses(vault, Some("echo"), None).unwrap();
     let chose = |scopes: &[&str]| {
         vec![Chosen { plugin: "echo".into(), scopes: scopes.iter().map(|s| s.to_string()).collect() }]
     };
 
     match waiting {
         GivenSince => {
-            let given = plugins.give_access("echo", &account("a"), &[], store).unwrap();
+            let given = plugins.give_access("echo", &account("a"), &[], vault).unwrap();
             assert_eq!(given.scopes, ["read"]);
             let [back] = restore(None).unwrap().try_into().unwrap();
             assert_eq!((back.id.as_str(), back.scopes.as_slice()), (given.id.as_str(), was.scopes.as_slice()));

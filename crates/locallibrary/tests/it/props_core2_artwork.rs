@@ -1,5 +1,5 @@
 //! Artwork the other properties leave out: embedded art taken back when some of the files were
-//! changed or deleted since (those are skipped and the backup kept for them), art set on a drive
+//! changed or deleted since (those are skipped and the undo copy kept for them), art set on a drive
 //! exported for OneLibrary players only, batches that name no track or one the drive lacks, and
 //! art found automatically for tracks whose audio can't be reached or no longer holds it.
 
@@ -16,16 +16,16 @@ use hegel::generators as gs;
 use locallibrary::artwork::{self, Artwork};
 use locallibrary::device::Device;
 use locallibrary::progress::{CancelToken, Ctx, Event, Progress};
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 use locallibrary::{Error, paths};
 use rekordbox_pdb::NewTrack;
 
 /// Taking embedded art back puts back exactly the files untouched since, skips the rest (said
-/// as gone or changed), and keeps the backup while any were skipped.
+/// as gone or changed), and keeps the undo copy while any were skipped.
 #[hegel::test(test_cases = 8)]
 fn prop_art_is_taken_back_only_from_files_untouched_since(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut files = Vec::new();
     for i in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(4)) {
         let p = dir.path().join(format!("{i}.mp3"));
@@ -33,9 +33,9 @@ fn prop_art_is_taken_back_only_from_files_untouched_since(tc: TestCase) {
         files.push(p);
     }
     let art = Artwork::from_bytes(&media::png(24, 24, 3)).unwrap();
-    let r = artwork::embed_with_backup(&store, &files, &art, &dir.path().join("cover.png"), &Ctx::silent()).unwrap();
+    let r = artwork::embed_with_undo_copy(&vault, &files, &art, &dir.path().join("cover.png"), &Ctx::silent()).unwrap();
     assert_eq!(r.embedded, files);
-    let backup = r.backup.unwrap();
+    let undo_copy = r.undo_copy.unwrap();
     let (mut gone, mut changed, mut kept) = (BTreeSet::new(), BTreeSet::new(), Vec::new());
     for f in &files {
         match tc.draw(gs::integers::<u8>().max_value(2)) {
@@ -50,7 +50,7 @@ fn prop_art_is_taken_back_only_from_files_untouched_since(tc: TestCase) {
             }
         }
     }
-    let r = artwork::restore_embedded(&store, Some(&backup)).unwrap();
+    let r = artwork::restore_embedded(&vault, Some(&undo_copy)).unwrap();
     assert_eq!(r.restored, kept);
     for f in &kept {
         assert_eq!(fs::read(f).unwrap(), media::mp3(), "{}", f.display());
@@ -60,8 +60,8 @@ fn prop_art_is_taken_back_only_from_files_untouched_since(tc: TestCase) {
     };
     assert_eq!(skipped("gone"), gone);
     assert_eq!(skipped("changed"), changed);
-    let backups: Vec<String> = artwork::embed_backups(&store).unwrap().into_iter().map(|b| b.id).collect();
-    assert_eq!(backups.contains(&backup), !r.skipped.is_empty());
+    let undo_copies: Vec<String> = artwork::embed_undo_copies(&vault).unwrap().into_iter().map(|b| b.id).collect();
+    assert_eq!(undo_copies.contains(&undo_copy), !r.skipped.is_empty());
 }
 
 /// Art set on a drive with only OneLibrary shows on exactly the tracks chosen; a batch naming no
@@ -124,7 +124,7 @@ fn prop_automatic_art_skips_audio_out_of_reach_or_emptied_since(tc: TestCase) {
     }
     let before = common::drive_files(&root);
     let r = artwork::apply_auto(&mut d, &plan, &Ctx::silent()).unwrap();
-    assert_eq!((r.tracks_updated, r.backup), (0, None));
+    assert_eq!((r.tracks_updated, r.undo_copy), (0, None));
     assert!(common::changed_files(&before, &common::drive_files(&root)).is_empty());
 }
 
@@ -149,7 +149,7 @@ impl Progress for StopAfter {
 #[hegel::test(test_cases = 6)]
 fn prop_art_embedded_until_cancelled_is_taken_back_exactly(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let n = tc.draw(gs::integers::<usize>().min_value(1).max_value(4));
     let files: Vec<PathBuf> = (0..n).map(|i| dir.path().join(format!("{i}.mp3"))).collect();
     for f in &files {
@@ -164,7 +164,7 @@ fn prop_art_embedded_until_cancelled_is_taken_back_exactly(tc: TestCase) {
     let stop = StopAfter { seen: AtomicUsize::new(0), at: done, cancel: cancel.clone() };
     let art = Artwork::from_bytes(&media::png(24, 24, 1)).unwrap();
     let image = dir.path().join("cover.png");
-    let r = artwork::embed_with_backup(&store, &files, &art, &image, &Ctx::new(&stop, cancel));
+    let r = artwork::embed_with_undo_copy(&vault, &files, &art, &image, &Ctx::new(&stop, cancel));
     match done == n {
         true => assert_eq!(r.unwrap().embedded, files),
         false => assert!(matches!(r, Err(Error::Cancelled)), "{r:?}"),
@@ -172,26 +172,26 @@ fn prop_art_embedded_until_cancelled_is_taken_back_exactly(tc: TestCase) {
     for (i, f) in files.iter().enumerate() {
         assert_eq!(artwork::read_embedded(f).unwrap().is_some(), i < done, "{i} of {done}");
     }
-    let backups = artwork::embed_backups(&store).unwrap();
-    assert_eq!(backups.len(), usize::from(done > 0));
-    if let Some(b) = backups.first() {
-        let r = artwork::restore_embedded(&store, Some(&b.id)).unwrap();
+    let undo_copies = artwork::embed_undo_copies(&vault).unwrap();
+    assert_eq!(undo_copies.len(), usize::from(done > 0));
+    if let Some(b) = undo_copies.first() {
+        let r = artwork::restore_embedded(&vault, Some(&b.id)).unwrap();
         assert_eq!(r.restored, files[..done].to_vec());
         assert!(files.iter().all(|f| fs::read(f).unwrap() == media::mp3()));
     }
 }
 
 /// Embeds kept by an earlier version (no content hashes) are taken back by size and mtime alone;
-/// a file missing when art goes in is reported and left out; folders without a backup are passed
-/// over; a backup whose copy of an untouched file went can't be taken back and stays; and one
+/// a file missing when art goes in is reported and left out; folders without an undo copy are passed
+/// over; an undo copy whose copy of an untouched file went can't be taken back and stays; and one
 /// that doesn't read fails listing and taking back alike.
 #[hegel::test(test_cases = 6)]
 fn prop_embeds_are_taken_back_by_size_and_mtime_without_hashes(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let backups = store.root().join("embed-backups");
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let undo_copies = vault.root().join("embed-undo-copies");
     if tc.draw(gs::booleans()) {
-        fs::create_dir_all(backups.join("stray")).unwrap();
+        fs::create_dir_all(undo_copies.join("stray")).unwrap();
     }
     let n = tc.draw(gs::integers::<usize>().min_value(1).max_value(3));
     let files: Vec<PathBuf> = (0..n).map(|i| dir.path().join(format!("{i}.mp3"))).collect();
@@ -202,21 +202,21 @@ fn prop_embeds_are_taken_back_by_size_and_mtime_without_hashes(tc: TestCase) {
     let mut given = files.clone();
     given.insert(tc.draw(gs::integers::<usize>().max_value(n)), missing.clone());
     let art = Artwork::from_bytes(&media::png(24, 24, 9)).unwrap();
-    let r = artwork::embed_with_backup(&store, &given, &art, &dir.path().join("cover.png"), &Ctx::silent()).unwrap();
+    let r = artwork::embed_with_undo_copy(&vault, &given, &art, &dir.path().join("cover.png"), &Ctx::silent()).unwrap();
     assert_eq!(r.embedded, files);
     assert_eq!(r.failed.iter().map(|f| f.path.clone()).collect::<Vec<_>>(), [missing.display().to_string()]);
-    let id = r.backup.unwrap();
-    assert_eq!(artwork::embed_backups(&store).unwrap().iter().map(|b| &b.id).collect::<Vec<_>>(), [&id]);
-    assert!(matches!(artwork::restore_embedded(&store, Some("nope")), Err(Error::NotFound(_))));
+    let id = r.undo_copy.unwrap();
+    assert_eq!(artwork::embed_undo_copies(&vault).unwrap().iter().map(|b| &b.id).collect::<Vec<_>>(), [&id]);
+    assert!(matches!(artwork::restore_embedded(&vault, Some("nope")), Err(Error::NotFound(_))));
 
     // As an earlier version wrote it.
-    let json = backups.join(&id).join("backup.json");
-    let mut backup: serde_json::Value = serde_json::from_slice(&fs::read(&json).unwrap()).unwrap();
-    for f in backup["files"].as_array_mut().unwrap() {
+    let json = undo_copies.join(&id).join("undo-copy.json");
+    let mut undo_copy: serde_json::Value = serde_json::from_slice(&fs::read(&json).unwrap()).unwrap();
+    for f in undo_copy["files"].as_array_mut().unwrap() {
         f.as_object_mut().unwrap().remove("hash");
     }
-    fs::write(&json, serde_json::to_vec(&backup).unwrap()).unwrap();
-    assert!(artwork::embed_backups(&store).unwrap()[0].files.iter().all(|f| f.hash.is_none()));
+    fs::write(&json, serde_json::to_vec(&undo_copy).unwrap()).unwrap();
+    assert!(artwork::embed_undo_copies(&vault).unwrap()[0].files.iter().all(|f| f.hash.is_none()));
 
     let grown = tc.draw(gs::integers::<usize>().max_value(n));
     if let Some(f) = files.get(grown) {
@@ -226,12 +226,12 @@ fn prop_embeds_are_taken_back_by_size_and_mtime_without_hashes(tc: TestCase) {
     }
     let lose_copy = tc.draw(gs::booleans());
     if lose_copy {
-        fs::remove_dir_all(backups.join(&id)).unwrap();
-        fs::create_dir_all(backups.join(&id)).unwrap();
-        fs::write(&json, serde_json::to_vec(&backup).unwrap()).unwrap();
+        fs::remove_dir_all(undo_copies.join(&id)).unwrap();
+        fs::create_dir_all(undo_copies.join(&id)).unwrap();
+        fs::write(&json, serde_json::to_vec(&undo_copy).unwrap()).unwrap();
     }
     let by_id = tc.draw(gs::booleans());
-    let r = artwork::restore_embedded(&store, by_id.then_some(id.as_str()));
+    let r = artwork::restore_embedded(&vault, by_id.then_some(id.as_str()));
     let untouched: Vec<PathBuf> =
         files.iter().enumerate().filter(|(i, _)| *i != grown).map(|(_, f)| f.clone()).collect();
     if lose_copy && !untouched.is_empty() {
@@ -245,18 +245,18 @@ fn prop_embeds_are_taken_back_by_size_and_mtime_without_hashes(tc: TestCase) {
         assert_eq!(json.is_file(), grown < n);
     }
 
-    fs::create_dir_all(backups.join("unreadable")).unwrap();
-    fs::write(backups.join("unreadable/backup.json"), b"{ not json").unwrap();
-    assert!(artwork::embed_backups(&store).is_err());
-    assert!(artwork::restore_embedded(&store, None).is_err());
+    fs::create_dir_all(undo_copies.join("unreadable")).unwrap();
+    fs::write(undo_copies.join("unreadable/undo-copy.json"), b"{ not json").unwrap();
+    assert!(artwork::embed_undo_copies(&vault).is_err());
+    assert!(artwork::restore_embedded(&vault, None).is_err());
 }
 
 /// However many embeds are made, the newest five are kept to take back, newest first, and the
-/// older ones' copies are gone from the store.
+/// older ones' copies are gone from the vault.
 #[hegel::test(test_cases = 4)]
 fn prop_only_the_newest_five_embeds_are_kept(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let file = dir.path().join("a.mp3");
     fs::write(&file, media::mp3()).unwrap();
     let art = Artwork::from_bytes(&media::png(16, 16, 2)).unwrap();
@@ -264,11 +264,11 @@ fn prop_only_the_newest_five_embeds_are_kept(tc: TestCase) {
     let made: Vec<String> = (0..tc.draw(gs::integers::<usize>().min_value(1).max_value(7)))
         .map(|_| {
             let files = [file.clone()];
-            artwork::embed_with_backup(&store, &files, &art, &image, &Ctx::silent()).unwrap().backup.unwrap()
+            artwork::embed_with_undo_copy(&vault, &files, &art, &image, &Ctx::silent()).unwrap().undo_copy.unwrap()
         })
         .collect();
-    let kept: Vec<String> = artwork::embed_backups(&store).unwrap().into_iter().map(|b| b.id).collect();
+    let kept: Vec<String> = artwork::embed_undo_copies(&vault).unwrap().into_iter().map(|b| b.id).collect();
     assert_eq!(kept, made.iter().rev().take(5).cloned().collect::<Vec<_>>());
-    let folders = fs::read_dir(store.root().join("embed-backups")).unwrap().count();
+    let folders = fs::read_dir(vault.root().join("embed-undo-copies")).unwrap().count();
     assert_eq!(folders, kept.len());
 }

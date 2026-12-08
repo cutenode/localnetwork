@@ -123,8 +123,8 @@ fn prop_a_tracks_artwork_file_is_the_size_players_show(tc: TestCase) {
     assert_eq!(why.len(), 3);
     // Applied, the one file here takes the art, and the ones skipped come back as failures, why
     // included, after the art went in.
-    let store = locallibrary::Store::open_or_init(dir.path().join("store")).unwrap();
-    let embedded = plan.apply(Some(&store), &Ctx::silent()).unwrap();
+    let vault = locallibrary::Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let embedded = plan.apply(Some(&vault), &Ctx::silent()).unwrap();
     assert_eq!(embedded.embedded, std::slice::from_ref(&here));
     let failed: Vec<(String, String)> = embedded.failed.iter().map(|f| (f.path.clone(), f.error.clone())).collect();
     let skipped: Vec<(String, String)> = plan.skipped.iter().map(|s| (s.path.clone(), s.reason.clone())).collect();

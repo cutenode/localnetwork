@@ -52,7 +52,7 @@ export const locallibrary: Tool = {
 			capture: {
 				picture: drives,
 				phone: drivesPhone,
-				alt: "locallibrary's Drives view: the DEMO and DJ drives, and for DJ its tracks, free space, My Settings files and a store that's up to date"
+				alt: "locallibrary's Drives view: the DEMO and DJ drives, and for DJ its tracks, free space, My Settings files and a vault that's up to date"
 			}
 		},
 		{

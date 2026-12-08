@@ -15,7 +15,7 @@ use super::deck::BandMode;
 use super::keys::{KeyPalette, Notation};
 use locallibrary::keybinds::{Key, Named};
 
-/// Where a binding applies. The keys of the most specific scope win: a key bound in the crate
+/// Where a binding applies. The keys of the most specific scope win: a key bound in the queue
 /// panel means that there, and what it means elsewhere everywhere else.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
@@ -33,8 +33,8 @@ pub enum Scope {
     Tracks,
     /// The selected track's details panel.
     Details,
-    /// The crate panel.
-    Crate,
+    /// The queue panel.
+    QueuePanel,
     /// The digit row plays hot cues (player mode, or with the pads on), not the views.
     Pads,
     /// Player mode.
@@ -371,11 +371,11 @@ pub enum Act {
     /// Give the tracks a My Tag, or take one off.
     Tag,
     Details,
-    CratePanel,
+    QueuePanel,
     Mark,
     MarkAll,
     /// Add to the end of the queue (`a`).
-    CrateAdd,
+    QueueAdd,
     /// Put at the front of the queue's picks, to play next.
     QueueNext,
     /// Fill the queue from matches when it runs out, on or off.
@@ -384,10 +384,10 @@ pub enum Act {
     /// `e` in a pane with no menu of its own: what enter does there, then the pane's keys.
     PaneActions,
     Remove,
-    /// Move the selected crate track up (-1) or down.
-    CrateMove(i8),
-    CrateSave,
-    CrateClear,
+    /// Move the selected queue track up (-1) or down.
+    QueueMove(i8),
+    QueueSave,
+    QueueClear,
     /// Take back the last change made to the drive.
     Undo,
     /// Write the cue edits waiting for rekordbox's collection, after showing them.
@@ -449,7 +449,7 @@ pub enum Act {
     PluginSettings(&'static str),
     /// Sign in to an account of a type in the browser (the type, the account plugin's id).
     AccountSignIn(&'static str, &'static str),
-    /// Sign out of an account the store keeps, by its mark (see `tui::plugins::accounts::mark`).
+    /// Sign out of an account the vault keeps, by its mark (see `tui::plugins::accounts::mark`).
     AccountSignOut(u64),
     /// Choose the accounts a plugin uses (the plugin's id).
     PluginAccess(&'static str),
@@ -477,7 +477,7 @@ pub enum Act {
     HelpHint(bool),
     /// Open a folder holding an export, by a path typed.
     OpenFolder,
-    /// The Drives view, on the store's snapshots.
+    /// The Drives view, on the vault's snapshots.
     Snapshots,
     /// The localnetwork view, signing in.
     SignIn,
@@ -521,7 +521,7 @@ pub enum Group {
     Moving,
     Player,
     Browsing,
-    Crate,
+    Queue,
     Changing,
     Prepare,
     Drives,
@@ -542,7 +542,7 @@ impl Group {
             Group::Moving => "Moving about",
             Group::Player => "The player",
             Group::Browsing => "Browsing",
-            Group::Crate => "Marks and the queue",
+            Group::Queue => "Marks and the queue",
             Group::Changing => "Changing the drive",
             Group::Prepare => "Prepare",
             Group::Drives => "Drives",
@@ -631,7 +631,7 @@ use Scope as S;
 /// Sign in/out in the Profile view (in `e` there, or `:`): signing in to the Atmosphere account and out.
 #[cfg(feature = "account")]
 #[rustfmt::skip]
-const ACCOUNT_KEY: Binding = key(S::Profile, &[], "", A::ProfileAccount, "sign in to your Atmosphere account (or out)", "sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps; alpha); signed in, sign out (asks first)", G::Profile)
+const ACCOUNT_KEY: Binding = key(S::Profile, &[], "", A::ProfileAccount, "sign in to your Atmosphere account (or out)", "sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps); signed in, sign out (asks first)", G::Profile)
     .label("sign in/out").words("log in, logout, bluesky");
 
 /// Built without the account (the `account` feature), it only says so.
@@ -662,9 +662,9 @@ pub static KEYMAP: &[Binding] = &[
     tip(S::Tracks, "", A::Search, 8),
     tip(S::Tracks, "", A::Actions, 8),
     tip(S::Tracks, "", A::Mark, 7),
-    tip(S::Tracks, "", A::CrateAdd, 7),
+    tip(S::Tracks, "", A::QueueAdd, 7),
     tip(S::Tracks, "", A::Details, 5),
-    tip(S::Tracks, "", A::CratePanel, 4),
+    tip(S::Tracks, "", A::QueuePanel, 4),
     tip(S::Tracks, "", A::QueueNext, 3),
     tip(S::Tracks, "", A::Focus(false), 3),
     tip(S::Tracks, "", A::DeckLayout, 2),
@@ -676,24 +676,24 @@ pub static KEYMAP: &[Binding] = &[
     tip(S::Tree, "", A::Focus(false), 3),
     tip(S::Details, "", A::Activate, 9).label("play"),
     tip(S::Details, "", A::Actions, 8),
-    tip(S::Details, "", A::CrateAdd, 7),
+    tip(S::Details, "", A::QueueAdd, 7),
     tip(S::Details, "", A::Escape, 6),
     tip(S::Details, "", A::Focus(false), 3),
-    tip(S::Crate, "", A::Activate, 9).label("play"),
-    tip(S::Crate, "", A::QueueNext, 7),
-    tip(S::Crate, "shift ↑↓", A::CrateMove(-1), 6),
-    tip(S::Crate, "", A::Remove, 6),
-    tip(S::Crate, "", A::Escape, 5),
-    tip(S::Crate, "", A::Focus(false), 3),
+    tip(S::QueuePanel, "", A::Activate, 9).label("play"),
+    tip(S::QueuePanel, "", A::QueueNext, 7),
+    tip(S::QueuePanel, "shift ↑↓", A::QueueMove(-1), 6),
+    tip(S::QueuePanel, "", A::Remove, 6),
+    tip(S::QueuePanel, "", A::Escape, 5),
+    tip(S::QueuePanel, "", A::Focus(false), 3),
     tip(S::DriveList, "", A::Activate, 9).label("browse"),
     tip(S::DriveList, "", A::Search, 6),
     tip(S::DriveList, "", A::Focus(false), 3),
     // The queue's own keys, while it has focus.
-    key(S::Crate, &[K::Shift(C::Up)], "shift ↑↓", A::CrateMove(-1), "move up in the queue", "move a track up / down the queue", G::Crate).label("move"),
-    key(S::Crate, &[K::Shift(C::Down)], "", A::CrateMove(1), "move down in the queue", "", G::Crate),
-    key(S::Crate, &[K::Code(C::Delete), K::Code(C::Backspace)], "del", A::Remove, "", "in the queue: take the track out", G::Crate).label("remove"),
-    key(S::Crate, &[], "", A::CrateSave, "save the queue to the drive as a playlist", "write the queue to the drive as a playlist (played tracks too)", G::Crate).label("save to drive").words("save the queue, queue to a playlist"),
-    key(S::Crate, &[], "", A::CrateClear, "clear the queue", "clear the queue (the drive isn't touched; the list it plays on with stays)", G::Crate).label("clear").words("empty the queue"),
+    key(S::QueuePanel, &[K::Shift(C::Up)], "shift ↑↓", A::QueueMove(-1), "move up in the queue", "move a track up / down the queue", G::Queue).label("move"),
+    key(S::QueuePanel, &[K::Shift(C::Down)], "", A::QueueMove(1), "move down in the queue", "", G::Queue),
+    key(S::QueuePanel, &[K::Code(C::Delete), K::Code(C::Backspace)], "del", A::Remove, "", "in the queue: take the track out", G::Queue).label("remove"),
+    key(S::QueuePanel, &[], "", A::QueueSave, "save the queue to the drive as a playlist", "write the queue to the drive as a playlist (played tracks too)", G::Queue).label("save to drive").words("save the queue, queue to a playlist"),
+    key(S::QueuePanel, &[], "", A::QueueClear, "clear the queue", "clear the queue (the drive isn't touched; the list it plays on with stays)", G::Queue).label("clear").words("empty the queue"),
     key(S::Library, &[K::Ch('/')], "/", A::Search, "search or filter the tracks", "search title, artist, album, genre, label, key, comment and path as you type", G::Browsing).label("search"),
     note(S::Library, "", "or filter: bpm:120-128 key:8A~ rating:>=4 -genre:house tag:Deep", G::Browsing),
     note(S::Library, "", "in the box: ↑↓ and pgup pgdn move the list, enter keeps it, esc clears it, ctrl-u empties it, ctrl-w deletes a word, tab searches the whole drive or the list shown", G::Browsing),
@@ -708,12 +708,12 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Library, &[], "", A::TagsColumn, "show or hide the My Tags column", "show / hide the My Tags column", G::Browsing),
     note(S::Library, "", "green keys mix with the playing track, or the selected one (⇄ its key)", G::Browsing),
     key(S::Library, &[K::Ch('i')], "i", A::Details, "show or hide the track's details", "the selected track: details, playlists, what mixes into it (esc closes it)", G::Browsing).label("info").words("info"),
-    key(S::Library, &[K::Ch('m'), K::Code(C::Insert)], "m  insert", A::Mark, "mark or unmark the track", "mark / unmark the selected track (in the sidebar: a playlist or folder, to pack)", G::Crate).label("mark"),
-    key(S::Library, &[], "", A::MarkAll, "mark everything shown, or clear the marks", "mark everything shown / clear the marks", G::Crate).words("select all, mark all"),
-    key(S::Library, &[K::Ch('a')], "a", A::CrateAdd, "add to the queue", "add the marked (or selected) tracks to the end of the queue", G::Crate).label("add to queue").words("tag list, crate"),
-    key(S::Library, &[K::Ch('t')], "t", A::CratePanel, "show or hide the queue", "show / hide the queue (esc closes it)", G::Crate).label("queue").words("tag list, crate"),
-    note(S::Library, "enter", "in the queue: play that track now (the others stay to play); open or close the played ones", G::Crate),
-    note(S::Library, "", "The drive is backed up before a change is written. A change that u takes back is made at once and says so; any other shows what it will do and asks first.", G::Changing),
+    key(S::Library, &[K::Ch('m'), K::Code(C::Insert)], "m  insert", A::Mark, "mark or unmark the track", "mark / unmark the selected track (in the sidebar: a playlist or folder, to pack)", G::Queue).label("mark"),
+    key(S::Library, &[], "", A::MarkAll, "mark everything shown, or clear the marks", "mark everything shown / clear the marks", G::Queue).words("select all, mark all"),
+    key(S::Library, &[K::Ch('a')], "a", A::QueueAdd, "add to the queue", "add the marked (or selected) tracks to the end of the queue", G::Queue).label("add to queue").words("tag list, queue"),
+    key(S::Library, &[K::Ch('t')], "t", A::QueuePanel, "show or hide the queue", "show / hide the queue (esc closes it)", G::Queue).label("queue").words("tag list, queue"),
+    note(S::Library, "enter", "in the queue: play that track now (the others stay to play); open or close the played ones", G::Queue),
+    note(S::Library, "", "The drive keeps an undo copy before a change is written. A change that u takes back is made at once and says so; any other shows what it will do and asks first.", G::Changing),
     key(S::Library, &[K::Ch('e')], "e", A::Actions, "actions for the selection", "actions for the marked or selected tracks, the playlist shown and the queue, the likeliest first (enter runs it): rating, colour, add to a playlist, remove, new / rename / delete a playlist or folder, sort a playlist on the drive, plugins' operations", G::Changing).label("actions"),
     note(S::Library, "right-click", "the same, for what's under the pointer", G::Changing),
     key(S::Library, &[], "", A::Tag, "give the tracks a My Tag, or take one off", "give the marked (or selected) tracks a My Tag, or take one off (asks first)", G::Changing).label("My Tag").words("my tag, tag the tracks"),
@@ -730,14 +730,14 @@ pub static KEYMAP: &[Binding] = &[
     // -----------------------------------------------------------------------------------------
     // The Drives view
     // -----------------------------------------------------------------------------------------
-    note(S::Drives, "enter", "open the drive in the library (a library: its newest clone)", G::Drives),
-    key(S::Drives, &[K::Ch('e')], "e", A::DriveActions, "actions for the drive", "what can be done to the selected drive: save a snapshot, check, sync, pack, bring back a playlist, replay edits, undo, eject, plugins' commands; to a library's clones: sync, check, eject (each shows its plan and asks first)", G::Drives).label("actions"),
+    note(S::Drives, "enter", "open the drive in the library (an export: its newest clone)", G::Drives),
+    key(S::Drives, &[K::Ch('e')], "e", A::DriveActions, "actions for the drive", "what can be done to the selected drive: save a snapshot, check, sync, pack, bring back a playlist, replay edits, undo, eject, plugins' commands; to an export's clones: sync, check, eject (each shows its plan and asks first)", G::Drives).label("actions"),
     tip(S::Drives, "", A::Activate, 9).label("browse"),
     tip(S::Drives, "", A::DriveActions, 8),
     tip(S::Drives, "", A::Undo, 6),
     tip(S::Drives, "", A::Refresh, 4),
     tip(S::Drives, "", A::Focus(false), 3),
-    note(S::Snapshots, "", "every library in the store, its snapshots newest first (locallibrary pull adds one)", G::Snapshots),
+    note(S::Snapshots, "", "every export in the vault, its snapshots newest first (locallibrary pull adds one)", G::Snapshots),
     note(S::Snapshots, "enter", "bring back a playlist from the selected snapshot onto the drive open in the library", G::Snapshots),
     key(S::Snapshots, &[K::Ch('e')], "e", A::PaneActions, "", "actions for the selected snapshot", G::Snapshots),
     tip(S::Snapshots, "", A::Activate, 9).label("bring back"),
@@ -756,7 +756,7 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Profile, &[], "", A::ProfileInclude, "put the section in the document, or take it out", "put the section in the document, or take it out", G::Profile).label("in document"),
     note(S::Profile, "tab  enter", "move between sections and their lists (esc goes back)", G::Profile),
     key(S::Profile, &[], "", A::ProfileDocument, "show the profile document", "show the document a public profile would get", G::Profile).label("document"),
-    key(S::Profile, &[], "", A::ProfileWrite, "write the profile document to the store folder", "write the document as JSON in the store folder", G::Profile).label("save document"),
+    key(S::Profile, &[], "", A::ProfileWrite, "write the profile document to the vault folder", "write the document as JSON in the vault folder", G::Profile).label("save document"),
     ACCOUNT_KEY,
     // In the actions menu (`e`) and the palette.
     key(S::Profile, &[], "hide artist", A::ProfileHideArtist, "never name the artist", "never name an artist under Artists (still counted)", G::Commands),
@@ -871,19 +871,19 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Global, &[], "", A::SetHotCue, "set a hot cue here", "a hot cue where the playhead is, on the first empty pad", G::Commands)
         .words("hot cue, pad, mark"),
     key(S::Global, &[], "check", A::Check, "check the drive for problems", CHECK, G::Commands).label("check"),
-    key(S::Global, &[], "set prep", A::SetPrep, "check all the library's drives", "check the drive and the other mounted drives of its library together, for a set", G::Commands),
-    key(S::Global, &[], "sync", A::SyncGroup, "sync the library's drives", SYNC, G::Commands).label("sync"),
+    key(S::Global, &[], "set prep", A::SetPrep, "check all the export's drives", "check the drive and the other mounted drives of its export together, for a set", G::Commands),
+    key(S::Global, &[], "sync", A::SyncGroup, "sync the export's drives", SYNC, G::Commands).label("sync"),
     key(S::Global, &[], "pack", A::Pack, "pack playlists for a set…", PACK, G::Commands).label("pack"),
-    key(S::Global, &[], "restore", A::RestorePlaylist, "bring back a playlist from a snapshot…", "a playlist or folder as a snapshot in the store had it, onto the drive", G::Commands),
+    key(S::Global, &[], "restore", A::RestorePlaylist, "bring back a playlist from a snapshot…", "a playlist or folder as a snapshot in the vault had it, onto the drive", G::Commands),
     key(S::Global, &[], "fill", A::Fill, "fill the queue from matches, on or off", "when the queue runs out, play on with the best match for the last track that hasn't played (off until turned on)", G::Commands),
     key(S::Global, &[], "replay", A::Replay, "replay edits rekordbox overwrote", "make the drive's recorded edits again after rekordbox exported over them", G::Commands),
     key(S::Global, &[K::Ch('u')], "u", A::Undo, "undo the last change", "undo: take back the last change made, on the drive it was made to (before any, the open or selected drive's last), after showing what that puts back", G::Changing).label("undo"),
-    key(S::Global, &[], "smart", A::SmartList, "smart playlists: the rules", "the rule-based playlists kept in the store", G::Commands),
+    key(S::Global, &[], "smart", A::SmartList, "smart playlists: the rules", "the rule-based playlists kept in the vault", G::Commands),
     key(S::Global, &[], "smart apply", A::SmartApply, "fill the smart playlists on the drive", "fill the rule-based playlists on the drive from its own library (shows what changes first)", G::Commands),
     key(S::Global, &[], "smart new", A::SmartNew, "smart playlist from the search", "a rule-based playlist from the search box's filter and the list's sort", G::Commands),
     key(S::Global, &[], "export", A::ExportList, "export the list shown (M3U8, CSV, text)", "write the playlist, set, session or all tracks shown to a file on this computer", G::Commands),
     key(S::Global, &[], "eject", A::Eject, "eject the drive", EJECT, G::Commands).label("eject"),
-    key(S::Global, &[], "", A::Snapshots, "browse snapshots", "the snapshots in the store, in the Drives view", G::Commands),
+    key(S::Global, &[], "", A::Snapshots, "browse snapshots", "the snapshots in the vault, in the Drives view", G::Commands),
     key(S::Global, &[], "", A::SignIn, "sign in", "sign in to your Atmosphere account, in the localnetwork view", G::Commands),
     // The command line's jobs, run on the drive: reports in a panel, changes planned and confirmed.
     key(S::Global, &[], "doctor", A::Run(Cli::Doctor), "health report: duplicates, missing and orphaned files", "duplicates, missing and orphaned files, tracks in no playlist, files too big for FAT32 (results in a panel)", G::Commands)
@@ -909,15 +909,15 @@ pub static KEYMAP: &[Binding] = &[
         .words("file system, repair, corrupt, disk utility, chkdsk"),
     key(S::Global, &[], "drive firmware", A::Copy("drive firmware DRIVE <file.UPD>"), "put a player firmware update on the drive (in a terminal)", "the command that copies a player's firmware update onto the drive", G::Commands)
         .words("update, firmware update, UPD, CDJ update"),
-    key(S::Global, &[], "provision", A::Copy("provision <new drive> --like DRIVE"), "make a new drive a copy of the library (in a terminal)", "the command that turns a blank drive into another copy of the drive's library", G::Commands)
+    key(S::Global, &[], "provision", A::Copy("provision <new drive> --like DRIVE"), "make a new drive a copy of the export (in a terminal)", "the command that turns a blank drive into another copy of the drive's export", G::Commands)
         .words("new drive, blank drive, clone, set up a drive, another copy"),
-    key(S::Global, &[], "store gc", A::Copy("store gc --dry-run"), "delete what nothing in the store uses (in a terminal)", "the command that frees the store's files no snapshot uses (--dry-run shows them)", G::Commands)
-        .words("store size, free space, garbage, tidy the store"),
-    key(S::Global, &[], "store verify", A::Copy("store verify"), "re-read every file in the store (in a terminal)", "the command that hashes every stored file again", G::Commands)
-        .words("integrity, corrupt, check the store"),
-    key(S::Global, &[], "store prune", A::Copy("store prune --dry-run"), "remove old snapshots (in a terminal)", "the command that removes old snapshots, keeping each library's latest and labelled ones (--dry-run shows them)", G::Commands)
-        .words("old snapshots, store size, free space"),
-    key(S::Global, &[], "store copy", A::Copy("store copy <folder>"), "copy the store to another folder (in a terminal)", "the command that copies the store to a NAS, another disk or a cloud-synced folder", G::Commands)
+    key(S::Global, &[], "vault gc", A::Copy("vault gc --dry-run"), "delete what nothing in the vault uses (in a terminal)", "the command that frees the vault's files no snapshot uses (--dry-run shows them)", G::Commands)
+        .words("vault size, free space, garbage, tidy the vault"),
+    key(S::Global, &[], "vault verify", A::Copy("vault verify"), "re-read every file in the vault (in a terminal)", "the command that hashes every stored file again", G::Commands)
+        .words("integrity, corrupt, check the vault"),
+    key(S::Global, &[], "vault prune", A::Copy("vault prune --dry-run"), "remove old snapshots (in a terminal)", "the command that removes old snapshots, keeping each export's latest and labelled ones (--dry-run shows them)", G::Commands)
+        .words("old snapshots, vault size, free space"),
+    key(S::Global, &[], "vault copy", A::Copy("vault copy <folder>"), "copy the vault to another folder (in a terminal)", "the command that copies the vault to a NAS, another disk or a cloud-synced folder", G::Commands)
         .words("backup, back up, NAS, cloud, offsite, mirror"),
     key(S::Global, &[], "bug", A::Copy("bug"), "report a bug (in a terminal)", "the command that reports a bug, with this version and system filled in", G::Commands)
         .words("problem, issue, crash, feedback"),
@@ -1030,9 +1030,9 @@ pub static KEYMAP: &[Binding] = &[
 ];
 
 /// What the drive's jobs do, in the help under each of their homes.
-const PULL: &str = "save the drive in the store, a snapshot of its library (shows what that adds first)";
+const PULL: &str = "save the drive in the vault, a snapshot of its export (shows what that adds first)";
 const CHECK: &str = "check the drive against the player models remembered for it (results in a panel)";
-const SYNC: &str = "copy the newest drive of the library over the others plugged in (when none is newest, says why)";
+const SYNC: &str = "copy the newest drive of the export over the others plugged in (when none is newest, says why)";
 const PACK: &str = "the marked playlists, the playlist shown or the queue, from the open drive onto another";
 const EJECT: &str = "unmount the drive and power it off (playing from it stops first)";
 
@@ -1086,7 +1086,7 @@ pub fn scopes_of(s: &Situation) -> Vec<Scope> {
             Focus::Tracks if s.empty => Scope::Steps,
             Focus::Tracks => Scope::Tracks,
             Focus::Details => Scope::Details,
-            Focus::Crate => Scope::Crate,
+            Focus::Queue => Scope::QueuePanel,
         });
     }
     if s.pads {
@@ -1396,10 +1396,10 @@ pub fn help_rows(app: &App, query: &str) -> Vec<HelpRow> {
         .filter_map(|(i, r)| r.b.filter(|b| in_help(b) && wanted(r.scope)).map(|b| (i, b)))
         .map(|(i, binding)| HelpRow { title: help_title(e.by_name(i), binding.group), binding, keys: e.written(i) })
         .collect();
-    // The keys first, those found by name after; the crate's own under its heading, after marking
+    // The keys first, those found by name after; the queue's own under its heading, after marking
     // and adding to it.
     let order = |r: &HelpRow| {
-        (r.title == BY_NAME_TITLE, rank(r.binding.scope), r.binding.group as u8, r.binding.scope == Scope::Crate)
+        (r.title == BY_NAME_TITLE, rank(r.binding.scope), r.binding.group as u8, r.binding.scope == Scope::QueuePanel)
     };
     rows.sort_by_key(order);
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
@@ -1422,7 +1422,7 @@ fn in_help(b: &Binding) -> bool {
 /// Whether a hint runs what it does when clicked: what needs the key pressed (a digit) can't.
 pub fn clicks(act: Act) -> bool {
     // A pair (`shift ↑↓`, `n p`) would only do its first half.
-    !matches!(act, Act::None | Act::HotCue | Act::CrateMove(_) | Act::MixTrack(_))
+    !matches!(act, Act::None | Act::HotCue | Act::QueueMove(_) | Act::MixTrack(_))
 }
 
 /// Whether enter can run a help row: what needs the key itself, moves what the help covers, or is
@@ -1447,7 +1447,9 @@ pub fn runs(b: &Binding) -> bool {
 
 fn view_scopes(view: View) -> &'static [Scope] {
     match view {
-        View::Library => &[Scope::Library, Scope::Tree, Scope::Tracks, Scope::Details, Scope::Crate, Scope::DriveList],
+        View::Library => {
+            &[Scope::Library, Scope::Tree, Scope::Tracks, Scope::Details, Scope::QueuePanel, Scope::DriveList]
+        }
         View::Prepare => &[Scope::Prepare],
         View::Drives => &[Scope::Drives, Scope::Snapshots, Scope::History],
         View::Profile => &[Scope::Profile],
@@ -1459,10 +1461,10 @@ fn view_scopes(view: View) -> &'static [Scope] {
 #[cfg(test)]
 pub fn help(view: View) -> (Vec<HelpSection>, Vec<HelpSection>) {
     let own = view_scopes(view);
-    // The keys first, those found by name after; the crate's own under its heading, after marking
+    // The keys first, those found by name after; the queue's own under its heading, after marking
     // and adding to it.
     let mut rows: Vec<&'static Binding> = KEYMAP.iter().filter(|b| own.contains(&b.scope) && in_help(b)).collect();
-    rows.sort_by_key(|b| (by_name(b), b.group as u8, b.scope == Scope::Crate));
+    rows.sort_by_key(|b| (by_name(b), b.group as u8, b.scope == Scope::QueuePanel));
     let everywhere =
         |b: &&Binding| (b.scope.dialog() || matches!(b.scope, Scope::Global | Scope::Pads | Scope::Deck)) && in_help(b);
     let global = KEYMAP.iter().filter(everywhere);

@@ -1,4 +1,4 @@
-# Area: Signing in with an Atmosphere account (alpha) and publishing to it as AT Protocol records:
+# Area: Signing in with an Atmosphere account and publishing to it as AT Protocol records:
 # sets declared from play histories or recordings, My Settings and a DJ profile. Plugins upload a
 # set's recording to Mixcloud, SoundCloud, YouTube, plyr.fm or the Internet Archive. For DJs who
 # share their sets and settings ([account](apps/locallibrary/docs/account.md),

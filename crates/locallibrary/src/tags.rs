@@ -7,8 +7,8 @@
 //! `exportLibrary.db` (`myTag`, `myTag_content`). Row ids differ between the two, so categories
 //! and tags are matched by name and tracks by file path. Reading reports where the two disagree.
 //! An edit changes both, keeps the ids of a category or tag the same in both where it can, and
-//! reads both back before either is written. The databases are backed up first (see
-//! [`crate::backup`]), so `locallibrary undo` takes an edit back.
+//! reads both back before either is written. The databases are kept in an undo copy first (see
+//! [`crate::undo_copy`]), so `locallibrary undo` takes an edit back.
 //!
 //! A drive's snapshot in the vault is read the same way (`by_track_in_snapshot`), so the
 //! personal space keeps each track's tags with its prep.
@@ -40,7 +40,7 @@ use crate::onelibrary::open_plus;
 use crate::paths;
 use crate::pdb;
 use crate::progress::{Ctx, Phase};
-use crate::store::{Snapshot, Store};
+use crate::vault::{Snapshot, Vault};
 use crate::{Error, Result};
 
 /// rekordbox's My Tag has four categories (columns), which can be renamed but not added to...
@@ -225,7 +225,7 @@ pub struct TagReport {
     /// The databases written.
     pub databases: Vec<Source>,
     pub tracks_changed: usize,
-    pub backup: Option<String>,
+    pub undo_copy: Option<String>,
     pub fingerprint: Option<Hash>,
 }
 
@@ -507,9 +507,9 @@ fn open(device: &Device) -> Result<Opened> {
     opened(pdb_library, ext, plus, warnings)
 }
 
-/// [`open`] for a library's snapshot in the vault: its databases as the drive held them then.
-fn open_snapshot(store: &Store, snapshot: &Snapshot) -> Result<Opened> {
-    let object = |key: &str| crate::compare::snapshot_object(store, snapshot, key);
+/// [`open`] for an export's snapshot in the vault: its databases as the drive held them then.
+fn open_snapshot(vault: &Vault, snapshot: &Snapshot) -> Result<Opened> {
+    let object = |key: &str| crate::compare::snapshot_object(vault, snapshot, key);
     let pdb_library = match object(paths::EXPORT_PDB)? {
         Some((path, bytes)) => Some(pdb::into_library(pdb::parse_database(bytes, &path)?)),
         None => None,
@@ -633,7 +633,7 @@ fn merged(dbs: &[Db]) -> Vec<MergedCategory> {
 }
 
 /// Where two databases' My Tags disagree. Tracks only one database lists aren't counted (that's
-/// a difference between the libraries, which `info` reports).
+/// a difference between the exports, which `info` reports).
 fn differences(dbs: &[Db]) -> Vec<String> {
     let [a, b] = dbs else { return Vec::new() };
     let (an, bn) = (a.file(), b.file());
@@ -821,10 +821,10 @@ pub fn by_track(device: &Device) -> Result<TagsByTrack> {
     tags_by_track(&open(device)?)
 }
 
-/// [`by_track`] for a library's snapshot in the vault, by the ids of its main library
+/// [`by_track`] for an export's snapshot in the vault, by the ids of its main library
 /// (`Databases::from_snapshot`'s primary).
-pub fn by_track_in_snapshot(store: &Store, snapshot: &Snapshot) -> Result<TagsByTrack> {
-    tags_by_track(&open_snapshot(store, snapshot)?)
+pub fn by_track_in_snapshot(vault: &Vault, snapshot: &Snapshot) -> Result<TagsByTrack> {
+    tags_by_track(&open_snapshot(vault, snapshot)?)
 }
 
 fn tags_by_track(opened: &Opened) -> Result<TagsByTrack> {
@@ -1323,7 +1323,7 @@ pub fn apply(plan: &TagPlan, device: &mut Device, ctx: &Ctx<'_>) -> Result<TagRe
     apply_locked(plan, device, Some((&edit, &changes)), ctx)
 }
 
-/// Make an edit of a plan's, under the backup the plan made (see [`crate::edit::apply`]).
+/// Make an edit of a plan's, under the undo copy the plan made (see [`crate::edit::apply`]).
 /// Replaying (not `strict`), one that no longer applies is skipped with a warning; an error is a
 /// failure while writing.
 pub(crate) fn replay(device: &mut Device, change: &TagChange, strict: bool, ctx: &Ctx<'_>) -> Result<Replayed> {
@@ -1346,7 +1346,7 @@ pub(crate) fn replay(device: &mut Device, change: &TagChange, strict: bool, ctx:
 }
 
 /// [`apply`] with the drive locked already. With `journal` (the edit as recorded, and what it
-/// did), the drive is backed up first and the edit recorded; a replay has backed it up already.
+/// did), an undo copy is kept first and the edit recorded; a replay has kept one already.
 fn apply_locked(
     plan: &TagPlan,
     device: &mut Device,
@@ -1369,7 +1369,7 @@ fn apply_locked(
     ctx.check()?;
 
     // 1. Both databases edited and read back before anything on the drive changes (a failure
-    // here leaves no backup and no interrupted operation).
+    // here leaves no undo copy and no interrupted operation).
     ctx.phase_start(Phase::Write, work.len() as u64, 0);
     let failed = "edited database failed verification; drive left unchanged";
     let mut edited = NewDatabases::default();
@@ -1395,18 +1395,18 @@ fn apply_locked(
     }
     ctx.phase_end(Phase::Write);
 
-    // 2. Back up, swap the databases in, record the new state (and the edit).
+    // 2. Keep an undo copy, swap the databases in, record the new state (and the edit).
     let description = format!("My Tags: {} {}", plan.action, plan.tag);
     let mut opts = Options::new(LineageOp::Edit, description);
     if journal.is_some() {
-        opts = opts.backup("before editing My Tags");
+        opts = opts.undo_copy("before editing My Tags");
     }
     opts.journal = journal;
     let done = commit::commit(device, Changes { databases: edited, ..Default::default() }, opts, ctx)?;
     Ok(TagReport {
         databases: plan.databases.clone(),
         tracks_changed: plan.tracks.len(),
-        backup: done.backup,
+        undo_copy: done.undo_copy,
         fingerprint: done.fingerprint,
     })
 }

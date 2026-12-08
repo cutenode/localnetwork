@@ -261,9 +261,10 @@ Somewhere the player browses tracks from: your rekordbox collection, a drive, or
 in that order.
 _Avoid_: location, device, drive list
 
-**Crate**:
-A working list of tracks: the CDJ's tag list, not My Tags.
-_Avoid_: tag list, cart, queue
+**Queue**:
+What plays next: the tracks you picked while browsing, in their order, then the list you
+started playing from. A CDJ calls it the tag list; it isn't My Tags.
+_Avoid_: crate, tag list, cart
 
 **Deck**:
 The player that plays one loaded track.

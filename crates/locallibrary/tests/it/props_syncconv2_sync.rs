@@ -1,7 +1,7 @@
 //! Syncs, pulls and pushes around what the target holds beyond its library: a file of the DJ's
 //! where the source keeps audio outside `Contents/` (taken as it is when it's the same, copied
 //! again when a cut-off run left it, never overwritten otherwise), files that turn up or turn into
-//! folders while a sync runs, a snapshot too big for the drive, a drive whose state no store
+//! folders while a sync runs, a snapshot too big for the drive, a drive whose state no vault
 //! saved, and pulls that land a drive in the library it names, beside the head, or as a backup.
 
 use crate::common;
@@ -17,8 +17,8 @@ use locallibrary::error::Reason;
 use locallibrary::fleet::{self, Hardware, Role};
 use locallibrary::paths;
 use locallibrary::progress::{CancelToken, Ctx, Event, Phase};
-use locallibrary::store::Store;
 use locallibrary::sync::{self, CopyReason, PullOptions, PushOptions, SyncOptions};
+use locallibrary::vault::Vault;
 use locallibrary::{Error, Library};
 use rekordbox_pdb::{NewTrack, PdbEditor};
 
@@ -140,7 +140,7 @@ fn prop_a_file_outside_the_library_is_copied_kept_or_refused_as_it_is(tc: TestCa
 /// What turns up on the target while a sync runs stops it, leaving the DJ's file alone: a file at
 /// the path the source keeps audio outside `Contents/` (written once the first file is copied:
 /// nothing is written there, and the old library stays), or a stale file that became a folder
-/// before it's deleted (the new library is in by then; the folder stays, and the sync says which).
+/// before it's deleted (the new export is in by then; the folder stays, and the sync says which).
 #[hegel::test(test_cases = 3)]
 fn prop_a_sync_stops_at_what_turns_up_on_the_target_while_it_runs(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
@@ -208,19 +208,19 @@ fn prop_a_sync_stops_at_what_turns_up_on_the_target_while_it_runs(tc: TestCase) 
 #[hegel::test(test_cases = 3)]
 fn prop_a_push_too_big_for_the_drive_is_refused_before_anything_is_written(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut a = Device::open_export(common::bigger_drive(dir.path(), "A")).unwrap();
-    let pulled = sync::pull(&store, &mut a, &PullOptions::default(), &Ctx::silent()).unwrap();
-    let mut snap = store.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
+    let pulled = sync::pull(&vault, &mut a, &PullOptions::default(), &Ctx::silent()).unwrap();
+    let mut snap = vault.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
     let audio: Vec<usize> = (0..snap.files.len()).filter(|i| snap.files[*i].class == paths::FileClass::Audio).collect();
     let big = tc.draw(gs::sampled_from(audio));
     snap.files[big].size = 1 << 50;
     let root = common::blank(dir.path(), "B");
     let mut b = Device::open(&root).unwrap();
     let opts = PushOptions { force: tc.draw(gs::booleans()), ..Default::default() };
-    let plan = sync::plan_push(&store, &snap, &b, &opts, &Ctx::silent()).unwrap();
+    let plan = sync::plan_push(&vault, &snap, &b, &opts, &Ctx::silent()).unwrap();
     assert!(!plan.fits && plan.warnings.iter().any(|w| w.starts_with("needs ")), "{:?}", plan.warnings);
-    let err = sync::push(&store, &snap, &mut b, &opts, &Ctx::silent()).unwrap_err();
+    let err = sync::push(&vault, &snap, &mut b, &opts, &Ctx::silent()).unwrap_err();
     match err.inner() {
         Error::NoSpace { needed, available, .. } => {
             assert_eq!(*needed, plan.bytes_needed());
@@ -231,17 +231,17 @@ fn prop_a_push_too_big_for_the_drive_is_refused_before_anything_is_written(tc: T
     assert!(!b.has_export() && common::drive_files(&root).is_empty(), "nothing written");
 }
 
-/// A drive holding a library no store saved isn't overwritten by a push unless forced, whichever
-/// store's snapshot it would get; forced, it plans.
+/// A drive holding an export no vault saved isn't overwritten by a push unless forced, whichever
+/// vault's snapshot it would get; forced, it plans.
 #[hegel::test(test_cases = 3)]
-fn prop_a_drive_whose_library_no_store_saved_is_overwritten_only_when_forced(tc: TestCase) {
+fn prop_a_drive_whose_library_no_vault_saved_is_overwritten_only_when_forced(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let (store, other) = (
-        Store::open_or_init(dir.path().join("store")).unwrap(),
-        Store::open_or_init(dir.path().join("other")).unwrap(),
+    let (vault, other) = (
+        Vault::open_or_init(dir.path().join("vault")).unwrap(),
+        Vault::open_or_init(dir.path().join("other")).unwrap(),
     );
     let mut snaps = Vec::new();
-    for (n, s) in [&store, &other].into_iter().enumerate() {
+    for (n, s) in [&vault, &other].into_iter().enumerate() {
         let root = common::demo_drive(dir.path(), &format!("Saved {n}"));
         let mut d = Device::open_export(&root).unwrap();
         let pulled = sync::pull(s, &mut d, &PullOptions::default(), &Ctx::silent()).unwrap();
@@ -254,23 +254,23 @@ fn prop_a_drive_whose_library_no_store_saved_is_overwritten_only_when_forced(tc:
     }
     let d = Device::open_export(&root).unwrap();
     for snap in &snaps {
-        let err = sync::plan_push(&store, snap, &d, &PushOptions::default(), &Ctx::silent()).unwrap_err();
+        let err = sync::plan_push(&vault, snap, &d, &PushOptions::default(), &Ctx::silent()).unwrap_err();
         assert_eq!(err.reason(), Some(Reason::NotSaved), "{err}");
         let forced = PushOptions { force: true, ..Default::default() };
-        let plan = sync::plan_push(&store, snap, &d, &forced, &Ctx::silent()).unwrap();
+        let plan = sync::plan_push(&vault, snap, &d, &forced, &Ctx::silent()).unwrap();
         assert!(!plan.copies.is_empty(), "the demo library is copied over");
     }
 }
 
-/// Pulls land a drive where it says: into a store that lacks its library, a new library named
+/// Pulls land a drive where it says: into a vault that lacks its library, a new export named
 /// after it; beside the head, up to date while unchanged, a snapshot beside it otherwise, and the
 /// head stays; into a library that has a primary already, the drive (a primary elsewhere) is its
 /// backup. The registry keeps the disk the drive recorded.
 #[hegel::test(test_cases = 3)]
 fn prop_pulls_land_a_drive_in_the_library_it_says(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let pull = |s: &Store, root: &Path, opts: &PullOptions| {
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let pull = |s: &Vault, root: &Path, opts: &PullOptions| {
         sync::pull(s, &mut Device::open_export(root).unwrap(), opts, &Ctx::silent()).unwrap()
     };
     let one = common::bigger_drive(dir.path(), "One");
@@ -284,9 +284,9 @@ fn prop_pulls_land_a_drive_in_the_library_it_says(tc: TestCase) {
     d.adopt(None).unwrap();
     d.state_mut().unwrap().hardware = hardware.clone();
     d.save_state().unwrap();
-    let first = pull(&store, &one, &PullOptions::default());
+    let first = pull(&vault, &one, &PullOptions::default());
     let id = Device::open(&one).unwrap().id().unwrap();
-    assert_eq!(store.drives().unwrap()[&id].hardware, hardware);
+    assert_eq!(vault.drives().unwrap()[&id].hardware, hardware);
 
     // Beside the head.
     let saved = first.snapshot.clone().unwrap();
@@ -295,28 +295,28 @@ fn prop_pulls_land_a_drive_in_the_library_it_says(tc: TestCase) {
         common::export_new_track(&one, "Later", "Beside");
     }
     let mut d = Device::open_export(&one).unwrap();
-    let beside = sync::pull_beside(&store, &mut d, &PullOptions::default(), saved.id, &Ctx::silent()).unwrap();
+    let beside = sync::pull_beside(&vault, &mut d, &PullOptions::default(), saved.id, &Ctx::silent()).unwrap();
     assert_eq!(beside.up_to_date, !changed, "{beside:?}");
     assert_eq!(beside.snapshot.as_ref().map(|s| s.id == saved.id), Some(!changed));
-    assert_eq!(store.find_library(&first.library).unwrap().unwrap().head, Some(saved.id), "the head stays");
+    assert_eq!(vault.find_export(&first.export).unwrap().unwrap().head, Some(saved.id), "the head stays");
 
-    // Another store lacks the drive's library: it starts one.
-    let other = Store::open_or_init(dir.path().join("other")).unwrap();
+    // Another vault lacks the drive's export: it starts one.
+    let other = Vault::open_or_init(dir.path().join("other")).unwrap();
     let there = pull(&other, &one, &PullOptions::default());
     assert!(!there.up_to_date);
-    assert_eq!(other.libraries().unwrap().iter().map(|l| l.name.clone()).collect::<Vec<_>>(), [there.library]);
+    assert_eq!(other.exports().unwrap().iter().map(|l| l.name.clone()).collect::<Vec<_>>(), [there.export]);
 
-    // A primary pulled into a library that has one becomes its backup.
+    // A primary pulled into an export that has one becomes its backup.
     let two = common::demo_drive(dir.path(), "Two");
-    let second = pull(&store, &two, &PullOptions::default());
+    let second = pull(&vault, &two, &PullOptions::default());
     let two_id = Device::open(&two).unwrap().id().unwrap();
     for drive in [id, two_id] {
-        fleet::set_role(&store, drive, Some(Role::Primary)).unwrap();
+        fleet::set_role(&vault, drive, Some(Role::Primary)).unwrap();
     }
-    pull(&store, &one, &PullOptions { library: Some(second.library.clone()), force: true, ..Default::default() });
-    let drives = store.drives().unwrap();
+    pull(&vault, &one, &PullOptions { export: Some(second.export.clone()), force: true, ..Default::default() });
+    let drives = vault.drives().unwrap();
     assert_eq!((drives[&id].role, drives[&two_id].role), (Some(Role::Backup), Some(Role::Primary)));
-    assert_eq!(drives[&id].library_id, drives[&two_id].library_id);
+    assert_eq!(drives[&id].export_id, drives[&two_id].export_id);
 }
 
 /// Watches a sync to several drives: what each target's copy reports, and the target whose
@@ -341,7 +341,7 @@ impl locallibrary::progress::Progress for Watch {
 
 /// A sync to several drives names and scopes what each target's copy reports to that drive, and
 /// one that fails (its thread panics) says why without stopping the others, which end up holding
-/// the source's library.
+/// the source's export.
 #[hegel::test(test_cases = 3)]
 fn prop_a_sync_to_several_drives_goes_on_past_one_that_fails(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();

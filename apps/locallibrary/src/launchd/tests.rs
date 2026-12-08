@@ -40,7 +40,7 @@ fn a_job_runs_the_command_in_the_terminal_at_interactive_priority() {
 fn a_job_s_environment_is_what_it_needs() {
     let vars = [
         ("HOME", "/Users/dj"),
-        ("LOCALLIBRARY_STORE", "/store"),
+        ("LOCALLIBRARY_VAULT", "/vault"),
         ("LOCALLIBRARY_LAUNCHD_JOB", "stale"),
         ("GITHUB_TOKEN", "secret"),
         ("PAGER", "less"),
@@ -54,7 +54,7 @@ fn a_job_s_environment_is_what_it_needs() {
         [
             ("HOME", "/Users/dj"),
             ("LOCALLIBRARY_LAUNCHD_JOB", "1"),
-            ("LOCALLIBRARY_STORE", "/store"),
+            ("LOCALLIBRARY_VAULT", "/vault"),
             ("PAGER", ""),
             ("TERM", "xterm-256color"),
         ]

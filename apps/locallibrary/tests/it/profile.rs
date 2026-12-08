@@ -28,7 +28,7 @@ impl Env {
     }
 
     fn run(&self, args: &[&str]) -> std::process::Output {
-        crate::locallibrary(&self.dir.path().join("store"), &[]).args(args).output().unwrap()
+        crate::locallibrary(&self.dir.path().join("vault"), &[]).args(args).output().unwrap()
     }
 
     fn json(&self, args: &[&str]) -> Value {
@@ -138,8 +138,8 @@ fn choices_shape_the_document() {
     assert!(p.get("sections").is_none() && p["hidden"].as_array().unwrap().is_empty());
 }
 
-/// With no drives named, the profile reads the mounted drives the store knows (those pulled):
-/// a stick someone else plugged in doesn't count as the DJ's sets. A store that knows none
+/// With no drives named, the profile reads the mounted drives the vault knows (those pulled):
+/// a stick someone else plugged in doesn't count as the DJ's sets. A vault that knows none
 /// reads every mounted drive.
 #[test]
 fn the_profile_reads_the_djs_own_drives() {
@@ -148,7 +148,7 @@ fn the_profile_reads_the_djs_own_drives() {
     std::fs::create_dir_all(&partner).unwrap();
     std::fs::copy(env.drive.join(PDB), partner.join("export.pdb")).unwrap();
     let run = |args: &[&str]| {
-        let out = crate::locallibrary(&env.dir.path().join("store"), &[env.dir.path()])
+        let out = crate::locallibrary(&env.dir.path().join("vault"), &[env.dir.path()])
             .arg("--json")
             .args(args)
             .output()
@@ -193,7 +193,7 @@ fn sessions_stand_in_until_sets_are_declared() {
     let id = report["sets"]["list"][0]["id"].as_str().unwrap();
     assert!(out.contains(&format!("{} Main", &id[..8])), "{out}");
 
-    let store = locallibrary::Store::open_or_init(env.dir.path().join("store")).unwrap();
+    let vault = locallibrary::Vault::open_or_init(env.dir.path().join("vault")).unwrap();
     let lib = locallibrary::pdb::read_library(&env.drive.join(PDB)).unwrap();
     let entries = |ids: &[u32]| -> Vec<SetEntry> {
         ids.iter()
@@ -220,7 +220,7 @@ fn sessions_stand_in_until_sets_are_declared() {
     let mut book = SetBook::default();
     book.sets.push(set("Friday", "2026-09-12", entries(&[1, 2, 3, 4, 5, 6])));
     book.sets.push(set("Warm-up", "2026-10-03", entries(&[9, 10, 1, 2, 12, 7])));
-    book.save(&store).unwrap();
+    book.save(&vault).unwrap();
     let out = text(&["profile", env.drive(), "--sets", "-s", "sets"]);
     assert!(out.contains("12 plays in 2 sets"), "{out}");
     assert!(out.contains("● Sets  in the document"), "{out}");

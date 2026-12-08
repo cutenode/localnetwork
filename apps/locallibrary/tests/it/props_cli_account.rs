@@ -74,7 +74,7 @@ fn prop_the_account_says_what_its_session_allows(tc: TestCase) {
     if hosted {
         info["client"] = json!({ "kind": "hosted", "client_id": "https://dj.example.com/c.json" });
     }
-    sign_in(&fx.store, &pds.url, &scopes, info);
+    sign_in(&fx.vault, &pds.url, &scopes, info);
 
     let v = fx.json(&["account", "status"]);
     let a = &v["account"];
@@ -127,7 +127,7 @@ fn prop_the_account_says_what_its_session_allows(tc: TestCase) {
     let json = tc.draw(gs::booleans());
     // Its secrets can't be removed (a folder where the file is): signing out says so.
     let stuck = tc.draw(gs::weighted_booleans(0.3));
-    let secrets = fx.store.join("atmosphere-session.json");
+    let secrets = fx.vault.join("atmosphere-session.json");
     if stuck {
         std::fs::remove_file(&secrets).unwrap();
         std::fs::create_dir(&secrets).unwrap();
@@ -327,8 +327,8 @@ fn prop_publishing_writes_the_record_the_plan_shows(tc: TestCase) {
     let fx = Env::from_template().with_directory(&pds.url);
     let session = tc.draw(gs::integers::<u8>().max_value(2));
     match session {
-        0 => sign_in(&fx.store, &pds.url, &PUBLISHING, json!({})),
-        1 => sign_in(&fx.store, &pds.url, &["atproto"], json!({})),
+        0 => sign_in(&fx.vault, &pds.url, &PUBLISHING, json!({})),
+        1 => sign_in(&fx.vault, &pds.url, &["atproto"], json!({})),
         _ => {}
     }
     fx.ok(&[
@@ -575,7 +575,7 @@ fn published_sections() -> Vec<(&'static str, &'static str, Value)> {
 fn prop_a_profile_plan_says_what_it_no_longer_publishes(tc: TestCase) {
     let pds = crate::support::account::publishing_server();
     let fx = Env::from_template().with_directory(&pds.url);
-    sign_in(&fx.store, &pds.url, &PUBLISHING, json!({}));
+    sign_in(&fx.vault, &pds.url, &PUBLISHING, json!({}));
     let all = published_sections();
     let names: Vec<&str> = all.iter().map(|(f, _, _)| *f).collect();
     let before: Vec<&str> = tc.draw(gs::subsequences(names.clone()));
@@ -636,10 +636,10 @@ const LOCAL_CLIENT: &str = "https://localhost/c.json";
 #[hegel::test(test_cases = 6)]
 fn prop_login_asks_for_the_account_and_tries_the_one_typed(tc: TestCase) {
     let fx = Env::from_template();
-    std::fs::create_dir_all(&fx.store).unwrap();
+    std::fs::create_dir_all(&fx.vault).unwrap();
     let remembered = tc.draw(gs::booleans());
     if remembered {
-        std::fs::write(fx.store.join("atmosphere.json"), r#"{ "last_handle": "dj.example.com" }"#).unwrap();
+        std::fs::write(fx.vault.join("atmosphere.json"), r#"{ "last_handle": "dj.example.com" }"#).unwrap();
     }
     let typed = match remembered {
         true => tc.draw(gs::sampled_from(&["http://127.0.0.1:9", "@not a handle", "  spaced out  "][..])),
@@ -681,7 +681,7 @@ fn prop_publishing_from_a_session_that_may_not_asks_to_sign_in_again(tc: TestCas
     if !handle {
         info["handle"] = Value::Null;
     }
-    sign_in(&fx.store, &pds.url, &["atproto"], info);
+    sign_in(&fx.vault, &pds.url, &["atproto"], info);
     // Something to publish of My Settings.
     fx.ok(&["--yes", "settings", "set", "quantize=on"]);
     let before = fx.json(&["account", "status"]);
@@ -786,7 +786,7 @@ fn prop_a_bug_report_is_posted_from_the_account_or_given_to_github(tc: TestCase)
     let reporting: &[&str] = &["atproto", REPORTING];
     let scopes: Option<&[&str]> = tc.draw(gs::sampled_from(vec![None, Some(reporting), Some(&PUBLISHING as &[&str])]));
     if let Some(scopes) = scopes {
-        sign_in(&fx.store, &pds.url, scopes, json!({}));
+        sign_in(&fx.vault, &pds.url, scopes, json!({}));
     }
     // Owned, as an explicit test case's values have to be.
     let spaces = vec![None, Some(good.clone()), Some(good), Some(gone.clone()), Some("bugs please".to_string())];
@@ -884,7 +884,7 @@ fn prop_asked_in_a_terminal_bug_takes_what_was_typed(tc: TestCase) {
     let reports = tc.draw(gs::booleans());
     let scopes: &[&str] = if reports { &["atproto", REPORTING] } else { &PUBLISHING };
     let client = json!({ "client": { "kind": "hosted", "client_id": LOCAL_CLIENT } });
-    sign_in(&fx.store, &pds.url, scopes, client);
+    sign_in(&fx.vault, &pds.url, scopes, client);
     let title = tc.draw(gs::sampled_from(vec!["", "  The map is grey  "]));
     let lines: Vec<&str> =
         tc.draw(gs::vecs(gs::sampled_from(vec!["I added a venue", "and it stayed grey"])).max_size(2));
@@ -938,7 +938,7 @@ fn prop_a_bug_report_allowed_to_post_holds_what_was_given(tc: TestCase) {
     let pds = MockPds::start();
     let space = space_on(&pds);
     let fx = Env::new().with_directory(&pds.url);
-    sign_in(&fx.store, &pds.url, &["atproto", REPORTING], json!({}));
+    sign_in(&fx.vault, &pds.url, &["atproto", REPORTING], json!({}));
     let title = format!("Sync{}stops", tc.draw(gs::text().alphabet("ab XY%&?é").max_size(20)));
     let message = tc.draw(gs::optional(gs::text().alphabet("ab \n&%é").min_size(1).max_size(30)));
     let message = message.map(|m| format!("It said{m}."));
@@ -985,7 +985,7 @@ fn prop_the_flags_shown_are_the_catalogs_as_the_website_answers(tc: TestCase) {
     let pds = MockPds::start();
     pds.set_account(DID, "dj.example.com");
     let fx = Env::ascii().with_directory(&pds.url);
-    locallibrary::Store::open_or_init(&fx.store).unwrap();
+    locallibrary::Vault::open_or_init(&fx.vault).unwrap();
     let mut known = flag_catalog();
     known.push("notInTheCatalog".into());
     let listed: Vec<(String, bool, u32)> = known
@@ -1001,8 +1001,8 @@ fn prop_the_flags_shown_are_the_catalogs_as_the_website_answers(tc: TestCase) {
     let who = tc.draw(gs::integers::<u8>().max_value(2));
     match who {
         0 => {}
-        1 => sign_in(&fx.store, &pds.url, &["atproto"], json!({})),
-        _ => sign_in(&fx.store, &pds.url, &["atproto", FLAGS_SCOPE], json!({})),
+        1 => sign_in(&fx.vault, &pds.url, &["atproto"], json!({})),
+        _ => sign_in(&fx.vault, &pds.url, &["atproto", FLAGS_SCOPE], json!({})),
     }
     let on_for = |(key, everyone, percentage): &(String, bool, u32)| {
         let in_rollout = who > 0 && locallibrary::flags::bucket(key, DID) < *percentage;

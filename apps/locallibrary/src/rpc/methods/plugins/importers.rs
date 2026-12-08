@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::plugins::host;
 use crate::rpc::RpcError;
-use crate::rpc::methods::{Call, PlanStore, Registry};
+use crate::rpc::methods::{Call, PlanVault, Registry};
 
 #[derive(Deserialize, JsonSchema)]
 struct PlanPluginImport {
@@ -20,7 +20,7 @@ struct PlanPluginImport {
     importer: String,
     /// The file to read (absolute), on this computer.
     file: PathBuf,
-    /// The library or drive whose tracks it's about.
+    /// The export or drive whose tracks it's about.
     drive: String,
     /// As the importer's `options` schema says (`plugins.describe`).
     #[serde(default)]
@@ -29,15 +29,15 @@ struct PlanPluginImport {
 
 pub(super) fn register(r: &mut Registry) {
     r.plan("plugins.import.plan", import_plan).long();
-    r.apply("plugins.import.apply", PlanStore::Optional, |c, req: PlanPluginImport| -> Result<PluginImported, _> {
-        Ok(import_plan(c, req)?.apply(c.store_opt().as_ref(), c.ctx)?)
+    r.apply("plugins.import.apply", PlanVault::Optional, |c, req: PlanPluginImport| -> Result<PluginImported, _> {
+        Ok(import_plan(c, req)?.apply(c.vault_opt().as_ref(), c.ctx)?)
     })
     .long();
 }
 
-/// The sessions it reads are kept in the store, made for them if there's none yet.
+/// The sessions it reads are kept in the vault, made for them if there's none yet.
 fn import_plan(c: &Call<'_>, req: PlanPluginImport) -> Result<Planned<PluginImport>, RpcError> {
-    let store = c.store_opt();
+    let vault = c.vault_opt();
     let plugins = host()?;
-    Ok(plugins.import_plan(&req.plugin, &req.importer, &req.file, &req.drive, req.options, store.as_ref(), c.ctx)?)
+    Ok(plugins.import_plan(&req.plugin, &req.importer, &req.file, &req.drive, req.options, vault.as_ref(), c.ctx)?)
 }

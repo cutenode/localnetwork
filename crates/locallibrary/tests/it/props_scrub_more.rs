@@ -19,15 +19,15 @@ use locallibrary::paths::{self, FileClass};
 use locallibrary::player;
 use locallibrary::progress::Ctx;
 use locallibrary::scrub::{self, FileProblem, ReferenceKind, RepairSource, ScrubOptions};
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions, SyncOptions};
+use locallibrary::vault::Vault;
 
 #[hegel::test(test_cases = 5)]
-fn prop_a_scrub_after_the_drive_changed_checks_what_the_store_knows(tc: TestCase) {
+fn prop_a_scrub_after_the_drive_changed_checks_what_the_vault_knows(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let (root, _) = drawn::drive(&tc, dir.path(), "Main");
-    // On OneLibrary too, at times: its database is then rewritten holding the same library.
+    // On OneLibrary too, at times: its database is then rewritten holding the same export.
     let on_onelibrary = tc.draw(gs::booleans());
     if on_onelibrary {
         common::add_onelibrary(&root);
@@ -35,7 +35,7 @@ fn prop_a_scrub_after_the_drive_changed_checks_what_the_store_knows(tc: TestCase
     common::age(&root);
     let mut main = Device::open_export(&root).unwrap();
     main.adopt(Some("Main")).unwrap();
-    let first = sync::pull(&store, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap().snapshot.unwrap();
+    let first = sync::pull(&vault, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap().snapshot.unwrap();
     let audio: Vec<String> = common::library_files(&root)
         .into_iter()
         .map(|(k, _)| k)
@@ -72,7 +72,7 @@ fn prop_a_scrub_after_the_drive_changed_checks_what_the_store_knows(tc: TestCase
     let named = tc.draw(gs::booleans());
     let opts = ScrubOptions { snapshot: named.then_some(first.id) };
     let main = Device::open_export(&root).unwrap();
-    let r = scrub::scrub(&main, Some(&store), &[], &opts, &Ctx::silent()).unwrap();
+    let r = scrub::scrub(&main, Some(&vault), &[], &opts, &Ctx::silent()).unwrap();
     if let Some(l) = &locked {
         fs::set_permissions(paths::to_fs(&root, l), fs::Permissions::from_mode(0o644)).unwrap();
     }
@@ -102,22 +102,22 @@ fn prop_a_scrub_after_the_drive_changed_checks_what_the_store_knows(tc: TestCase
     // The new export's files are in no snapshot: taken as they are, not as damage.
     assert!(r.unverified > 0, "{r:#?}");
     assert_eq!(r.verified + r.unverified + r.damaged.len() + r.unreadable.len(), r.files, "{r:#?}");
-    let again = scrub::scrub(&main, Some(&store), &[], &opts, &Ctx::silent()).unwrap();
+    let again = scrub::scrub(&main, Some(&vault), &[], &opts, &Ctx::silent()).unwrap();
     assert_eq!(paths_of(&again.damaged), paths_of(&r.damaged), "the damage isn't taken for the new normal");
 }
 
-/// However often `exportLibrary.db` is rewritten holding the same library (a name, a colour, a
+/// However often `exportLibrary.db` is rewritten holding the same export (a name, a colour, a
 /// checkpoint), a scrub takes it as the state saved, and finds exactly the audio that rotted.
 #[hegel::test(test_cases = 5)]
 fn prop_rewrites_of_the_same_library_are_not_damage(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let (root, _) = drawn::drive(&tc, dir.path(), "Main");
     common::add_onelibrary(&root);
     common::age(&root);
     let mut main = Device::open_export(&root).unwrap();
     main.adopt(Some("Main")).unwrap();
-    let saved = sync::pull(&store, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap().snapshot.unwrap();
+    let saved = sync::pull(&vault, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap().snapshot.unwrap();
     for _ in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(3)) {
         if tc.draw(gs::booleans()) {
             let name = tc.draw(gs::sampled_from(vec!["MAIN A".to_string(), "BOOTH".to_string()]));
@@ -138,7 +138,7 @@ fn prop_rewrites_of_the_same_library_are_not_damage(tc: TestCase) {
         common::rot(&paths::to_fs(&root, key));
     }
 
-    let r = scrub::scrub(&main, Some(&store), &[], &ScrubOptions::default(), &Ctx::silent()).unwrap();
+    let r = scrub::scrub(&main, Some(&vault), &[], &ScrubOptions::default(), &Ctx::silent()).unwrap();
     assert_eq!(r.snapshot, Some(saved.id));
     let damaged: Vec<&str> = r.damaged.iter().map(|p| p.path.as_str()).collect();
     assert_eq!(damaged, rotted.iter().map(String::as_str).collect::<Vec<_>>());
@@ -211,7 +211,7 @@ fn prop_repairs_that_cant_be_made_are_skipped_or_said(tc: TestCase) {
 }
 
 /// What stops a scrub or a repair before it writes: a cancel as it starts reading or once it
-/// reads the first file, a snapshot named that the store doesn't have, a sibling drive whose
+/// reads the first file, a snapshot named that the vault doesn't have, a sibling drive whose
 /// folders can't be listed, and another write holding the drive. The drive is left as it was.
 #[hegel::test(test_cases = 3)]
 #[hegel::explicit_test_case(case = 0u8)]
@@ -234,12 +234,12 @@ fn prop_a_scrub_or_repair_that_cant_go_ahead_stops_before_writing(tc: TestCase) 
     }
 
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let root = common::bigger_drive(dir.path(), "Main");
     common::age(&root);
     let mut main = Device::open_export(&root).unwrap();
     main.adopt(Some("Main")).unwrap();
-    sync::pull(&store, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
+    sync::pull(&vault, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
     let mut mirror = Device::open(common::blank(dir.path(), "Mirror")).unwrap();
     sync::sync_drive_to_drive(&mut main, &mut mirror, &SyncOptions::default(), &Ctx::silent()).unwrap();
     let audio = common::library_files(&root)
@@ -249,7 +249,7 @@ fn prop_a_scrub_or_repair_that_cant_go_ahead_stops_before_writing(tc: TestCase) 
         .unwrap();
     common::rot(&paths::to_fs(&root, &audio));
     let main = Device::open_export(&root).unwrap();
-    let found = scrub::scrub(&main, Some(&store), &[], &ScrubOptions::default(), &Ctx::silent()).unwrap();
+    let found = scrub::scrub(&main, Some(&vault), &[], &ScrubOptions::default(), &Ctx::silent()).unwrap();
     assert_eq!(found.damaged.len(), 1, "{found:#?}");
     let before = common::drive_files(&root);
 
@@ -262,11 +262,11 @@ fn prop_a_scrub_or_repair_that_cant_go_ahead_stops_before_writing(tc: TestCase) 
             };
             let cancel = CancelAt(CancelToken::new(), at);
             let ctx = Ctx::new(&cancel, cancel.0.clone());
-            (scrub::scrub(&main, Some(&store), &[], &ScrubOptions::default(), &ctx).map(|_| ()), None)
+            (scrub::scrub(&main, Some(&vault), &[], &ScrubOptions::default(), &ctx).map(|_| ()), None)
         }
         2 => {
             let opts = ScrubOptions { snapshot: Some(locallibrary::hash::Hash::of(b"no such snapshot")) };
-            (scrub::scrub(&main, Some(&store), &[], &opts, &Ctx::silent()).map(|_| ()), None)
+            (scrub::scrub(&main, Some(&vault), &[], &opts, &Ctx::silent()).map(|_| ()), None)
         }
         3 => {
             let contents = mirror.root().join("Contents");
@@ -281,7 +281,7 @@ fn prop_a_scrub_or_repair_that_cant_go_ahead_stops_before_writing(tc: TestCase) 
         _ => {
             let mut d = Device::open_export(&root).unwrap();
             let _other_write = Device::open(&root).unwrap().lock().unwrap();
-            (Ok(()), Some(scrub::repair(&mut d, Some(&store), &[], &found.damaged, &Ctx::silent()).map(|_| ())))
+            (Ok(()), Some(scrub::repair(&mut d, Some(&vault), &[], &found.damaged, &Ctx::silent()).map(|_| ())))
         }
     };
     match case {
@@ -332,7 +332,7 @@ fn prop_a_repair_from_a_copy_it_cant_read_says_why(tc: TestCase) {
 /// A OneLibrary drive (named since, at times) that lost a library file after its pull matches no
 /// snapshot, but the one it last held still says what belongs: the file is missing by that
 /// snapshot, and audio that rotted is damaged by the hash cached for it or, with the cache
-/// forgotten, by that snapshot. Repairing it all from the store makes the drive the snapshot's
+/// forgotten, by that snapshot. Repairing it all from the vault makes the drive the snapshot's
 /// again, clean, its name kept.
 #[hegel::test(test_cases = 5)]
 fn prop_a_drive_that_lost_a_file_is_checked_against_the_snapshot_it_held(tc: TestCase) {
@@ -340,9 +340,9 @@ fn prop_a_drive_that_lost_a_file_is_checked_against_the_snapshot_it_held(tc: Tes
     let root = common::demo_drive(dir.path(), "Main");
     common::add_onelibrary(&root);
     common::age(&root);
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut main = Device::open(&root).unwrap();
-    let saved = sync::pull(&store, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap().snapshot.unwrap();
+    let saved = sync::pull(&vault, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap().snapshot.unwrap();
     let name = tc.draw(gs::optional(gs::sampled_from(vec!["OTHER", "BOOTH"])));
     if let Some(name) = name {
         player::set(&mut main, Some(name), None).unwrap();
@@ -366,7 +366,7 @@ fn prop_a_drive_that_lost_a_file_is_checked_against_the_snapshot_it_held(tc: Tes
     }
 
     let main = Device::open(&root).unwrap();
-    let r = scrub::scrub(&main, Some(&store), &[], &ScrubOptions::default(), &Ctx::silent()).unwrap();
+    let r = scrub::scrub(&main, Some(&vault), &[], &ScrubOptions::default(), &Ctx::silent()).unwrap();
     assert_eq!(r.snapshot, None, "{r:#?}");
     let missing: Vec<(String, Option<ReferenceKind>)> =
         r.missing.iter().map(|m| (m.path.to_lowercase(), m.reference)).collect();
@@ -376,13 +376,13 @@ fn prop_a_drive_that_lost_a_file_is_checked_against_the_snapshot_it_held(tc: Tes
         r.damaged.iter().map(|p| (p.path.to_lowercase(), p.reference)).collect();
     let want: Vec<(String, Option<ReferenceKind>)> = rotted.iter().map(|k| (k.to_lowercase(), Some(by))).collect();
     assert_eq!(damaged, want, "{r:#?}");
-    assert!(r.problems().all(|p| p.repair == Some(RepairSource::Store)), "{r:#?}");
+    assert!(r.problems().all(|p| p.repair == Some(RepairSource::Vault)), "{r:#?}");
 
     let problems: Vec<FileProblem> = r.problems().cloned().collect();
     let mut main = main;
-    let done = scrub::repair(&mut main, Some(&store), &[], &problems, &Ctx::silent()).unwrap();
+    let done = scrub::repair(&mut main, Some(&vault), &[], &problems, &Ctx::silent()).unwrap();
     assert_eq!(done.repaired.len(), problems.len(), "{done:?}");
-    let again = scrub::scrub(&main, Some(&store), &[], &ScrubOptions::default(), &Ctx::silent()).unwrap();
+    let again = scrub::scrub(&main, Some(&vault), &[], &ScrubOptions::default(), &Ctx::silent()).unwrap();
     assert!(again.is_clean(), "{again:#?}");
     assert_eq!(again.snapshot, Some(saved.id));
     let kept = player::read(&main).onelibrary.and_then(|o| o.name);
@@ -391,13 +391,13 @@ fn prop_a_drive_that_lost_a_file_is_checked_against_the_snapshot_it_held(tc: Tes
     }
 }
 
-/// A named OneLibrary drive, pulled, whose `exportLibrary.db` rotted after a scrub with no store
-/// cached its hash: that scrub finds the database damaged, a repair rewrites it from the store's
+/// A named OneLibrary drive, pulled, whose `exportLibrary.db` rotted after a scrub with no vault
+/// cached its hash: that scrub finds the database damaged, a repair rewrites it from the vault's
 /// copy with the drive's name, and it's clean again.
 #[hegel::test(test_cases = 4)]
-fn prop_a_onelibrary_repaired_from_the_store_keeps_its_name(tc: TestCase) {
+fn prop_a_onelibrary_repaired_from_the_vault_keeps_its_name(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let root = common::demo_drive(dir.path(), "Main");
     common::add_onelibrary(&root);
     let mut main = Device::open(&root).unwrap();
@@ -406,7 +406,7 @@ fn prop_a_onelibrary_repaired_from_the_store_keeps_its_name(tc: TestCase) {
     player::set(&mut main, Some(name), None).unwrap();
     common::age(&root);
     let mut main = Device::open(&root).unwrap();
-    sync::pull(&store, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
+    sync::pull(&vault, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
     let main = Device::open(&root).unwrap();
     assert!(scrub::scrub(&main, None, &[], &ScrubOptions::default(), &Ctx::silent()).unwrap().is_clean());
     common::rot(&paths::to_fs(&root, paths::LIBRARY_PLUS_DB));
@@ -415,12 +415,12 @@ fn prop_a_onelibrary_repaired_from_the_store_keeps_its_name(tc: TestCase) {
     let damaged: Vec<&str> = r.damaged.iter().map(|p| p.path.as_str()).collect();
     assert_eq!(damaged, [paths::LIBRARY_PLUS_DB], "{r:#?}");
     let problems: Vec<FileProblem> =
-        r.problems().map(|p| FileProblem { repair: Some(RepairSource::Store), ..p.clone() }).collect();
+        r.problems().map(|p| FileProblem { repair: Some(RepairSource::Vault), ..p.clone() }).collect();
     let mut main = main;
-    let done = scrub::repair(&mut main, Some(&store), &[], &problems, &Ctx::silent()).unwrap();
+    let done = scrub::repair(&mut main, Some(&vault), &[], &problems, &Ctx::silent()).unwrap();
     assert!(done.failed.is_empty() && done.repaired.len() == 1, "{done:?}");
     let main = Device::open(&root).unwrap();
     assert_eq!(player::read(&main).onelibrary.and_then(|o| o.name).as_deref(), Some(name));
-    let again = scrub::scrub(&main, Some(&store), &[], &ScrubOptions::default(), &Ctx::silent()).unwrap();
+    let again = scrub::scrub(&main, Some(&vault), &[], &ScrubOptions::default(), &Ctx::silent()).unwrap();
     assert!(again.is_clean(), "{again:#?}");
 }

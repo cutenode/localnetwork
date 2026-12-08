@@ -1,7 +1,7 @@
 //! Which library tracks a mix plays, and when.
 //!
 //! Give it a recording of a DJ set (an audio file, or the Audacity project it was edited in) and
-//! a drive's library. Every track on the drive up to 20 minutes long is fingerprinted (once; see
+//! a drive's export. Every track on the drive up to 20 minutes long is fingerprinted (once; see
 //! [`index`]: longer ones are recorded sets), the mix is fingerprinted as it decodes, and
 //! [`matcher`] finds where each track sits in the mix, at what speed, with or without key lock,
 //! and which part of the track was used. The recording itself is left out when the drive holds
@@ -10,7 +10,7 @@
 //!
 //! Decoding is loclib-audio's ([`audio`] re-exports it), reading Audacity projects loclib-aup's,
 //! and fingerprinting, the index and the matcher are loclib-mixid's ([`fingerprint`], [`matcher`]
-//! and part of [`index`]); this module brings the drive, the store's fingerprint cache and the
+//! and part of [`index`]); this module brings the drive, the vault's fingerprint cache and the
 //! report.
 //!
 //! ```text
@@ -370,7 +370,7 @@ impl Default for Options {
     }
 }
 
-/// A drive's library, fingerprinted and indexed, ready to identify mixes against.
+/// A drive's export, fingerprinted and indexed, ready to identify mixes against.
 pub struct Identifier {
     pub drive: String,
     pub drive_id: Option<Uuid>,
@@ -400,7 +400,7 @@ impl Identifier {
         Self::with_library(device, Arc::new(device.library()?), cache, prefs, ctx)
     }
 
-    /// [`Identifier::new`], with the drive's library already read.
+    /// [`Identifier::new`], with the drive's export already read.
     pub fn with_library(
         device: &Device,
         library: Arc<Library>,

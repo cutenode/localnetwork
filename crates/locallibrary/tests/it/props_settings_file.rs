@@ -1,5 +1,5 @@
-//! Everything set in a store to and from one file (`settings export`, `settings import FILE`):
-//! an export fits the checked-in schema, importing it into an empty store gives the same file back,
+//! Everything set in a vault to and from one file (`settings export`, `settings import FILE`):
+//! an export fits the checked-in schema, importing it into an empty vault gives the same file back,
 //! importing adds without touching what's set (unless replacing), plugins that aren't here keep
 //! their settings, of what the player remembers only its preferences ever go out, and the player's
 //! keys go action by action. `keybinds.schema.json` is the file's schema, made from [`Keybinds`].
@@ -18,12 +18,12 @@ use locallibrary::profile::{Precision, ProfilePrefs, Section};
 use locallibrary::query::{SortField, SortKey};
 use locallibrary::settings::transfer::{Action, PlayerPrefs, SettingsExport};
 use locallibrary::settings::{DriveOverrides, SCHEMA, SettingsProfile};
-use locallibrary::store::Store;
-use locallibrary::store::prefs::StorePrefs;
+use locallibrary::vault::Vault;
+use locallibrary::vault::prefs::VaultPrefs;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
-/// What's set in a store, written as the app writes each of its files.
+/// What's set in a vault, written as the app writes each of its files.
 #[derive(Debug, Default)]
 struct Contents {
     my_settings: SettingsProfile,
@@ -32,29 +32,29 @@ struct Contents {
     /// What the player remembers (`tui.json`), its preferences and where it was.
     player: Option<Map<String, Value>>,
     mix: Option<MixPrefs>,
-    store: Option<StorePrefs>,
+    vault: Option<VaultPrefs>,
     host: Map<String, Value>,
     plugins: Map<String, Value>,
     keybinds: Option<Keybinds>,
 }
 
 impl Contents {
-    fn write(&self, store: &Store) {
-        store.save_settings_profile(&self.my_settings).unwrap();
-        store.save_player_models(&self.players).unwrap();
+    fn write(&self, vault: &Vault) {
+        vault.save_settings_profile(&self.my_settings).unwrap();
+        vault.save_player_models(&self.players).unwrap();
         if let Some(prefs) = &self.prefs {
-            prefs.save(store).unwrap();
+            prefs.save(vault).unwrap();
         }
         if let Some(player) = &self.player {
-            fs::write(store.root().join("tui.json"), serde_json::to_vec(player).unwrap()).unwrap();
+            fs::write(vault.root().join("tui.json"), serde_json::to_vec(player).unwrap()).unwrap();
         }
         if let Some(mix) = &self.mix {
-            mix.save(store).unwrap();
+            mix.save(vault).unwrap();
         }
-        if let Some(prefs) = &self.store {
-            prefs.save(store).unwrap();
+        if let Some(prefs) = &self.vault {
+            prefs.save(vault).unwrap();
         }
-        let plugins = store.root().join("plugins");
+        let plugins = vault.root().join("plugins");
         fs::create_dir_all(&plugins).unwrap();
         if !self.host.is_empty() {
             fs::write(plugins.join("settings.json"), serde_json::to_vec(&self.host).unwrap()).unwrap();
@@ -64,7 +64,7 @@ impl Contents {
             fs::write(plugins.join(id).join("settings.json"), serde_json::to_vec(settings).unwrap()).unwrap();
         }
         if let Some(binds) = &self.keybinds {
-            keybinds::save(store.root(), binds).unwrap();
+            keybinds::save(vault.root(), binds).unwrap();
         }
     }
 }
@@ -97,7 +97,7 @@ fn my_settings_values(tc: &TestCase, max: usize) -> IndexMap<String, String> {
     out
 }
 
-/// Something set in each part of a store, or nothing, from a few keys and drive ids so two drawn
+/// Something set in each part of a vault, or nothing, from a few keys and drive ids so two drawn
 /// stores share some of them.
 #[hegel::test_helper]
 fn contents(tc: &TestCase) -> Contents {
@@ -114,7 +114,7 @@ fn contents(tc: &TestCase) -> Contents {
     }
     c.players.default = names(tc);
     for id in tc.draw(gs::vecs(gs::sampled_from(&ids[..])).max_size(2)) {
-        c.players.libraries.insert(id, names(tc));
+        c.players.exports.insert(id, names(tc));
     }
     if tc.draw(gs::booleans()) {
         let sections = tc.draw(gs::optional(gs::vecs(gs::sampled_from(&Section::ALL[..])).max_size(3)));
@@ -177,7 +177,7 @@ fn contents(tc: &TestCase) -> Contents {
         c.mix = Some(MixPrefs { index_limit_mib: tc.draw(gs::optional(limit)) });
     }
     if tc.draw(gs::booleans()) {
-        c.store = Some(StorePrefs { copy_on_write: tc.draw(gs::booleans()) });
+        c.vault = Some(VaultPrefs { copy_on_write: tc.draw(gs::booleans()) });
     }
     for key in tc.draw(gs::vecs(gs::sampled_from(vec!["checks.sound.bpm.on", "providers.auto_pick"])).max_size(2)) {
         c.host.insert(key.into(), scalar(tc));
@@ -220,19 +220,19 @@ static SESSION: std::sync::LazyLock<Vec<(&str, Value)>> = std::sync::LazyLock::n
     ]
 });
 
-fn store_in(dir: &Path, name: &str) -> Store {
-    Store::open_or_init(dir.join(name)).unwrap()
+fn vault_in(dir: &Path, name: &str) -> Vault {
+    Vault::open_or_init(dir.join(name)).unwrap()
 }
 
-/// `store`'s export, written to a file as `settings export` writes it.
-fn exported(store: &Store, dir: &Path) -> PathBuf {
+/// `vault`'s export, written to a file as `settings export` writes it.
+fn exported(vault: &Vault, dir: &Path) -> PathBuf {
     let path = dir.join(format!("{}.json", Uuid::new_v4()));
-    fs::write(&path, serde_json::to_vec_pretty(&api::settings_export(store).unwrap()).unwrap()).unwrap();
+    fs::write(&path, serde_json::to_vec_pretty(&api::settings_export(vault).unwrap()).unwrap()).unwrap();
     path
 }
 
-fn import(store: &Store, file: &Path, replace: bool) -> SettingsExport {
-    api::settings_import_file(store, &ImportSettingsFile { file: file.to_path_buf(), replace }).unwrap()
+fn import(vault: &Vault, file: &Path, replace: bool) -> SettingsExport {
+    api::settings_import_file(vault, &ImportSettingsFile { file: file.to_path_buf(), replace }).unwrap()
 }
 
 fn json_of(doc: &SettingsExport) -> Value {
@@ -256,27 +256,27 @@ fn holds(before: &Value, after: &Value, at: &str) {
 #[hegel::test(test_cases = 60)]
 fn prop_an_export_fits_its_schema(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_in(dir.path(), "store");
+    let vault = vault_in(dir.path(), "vault");
     let c = contents(&tc);
-    c.write(&store);
+    c.write(&vault);
     let schema = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/locallibrary/docs/settings-export.schema.json");
     let schema: Value = serde_json::from_slice(&fs::read(schema).unwrap()).unwrap();
     let validator = jsonschema::validator_for(&schema).unwrap();
-    let export = json_of(&api::settings_export(&store).unwrap());
+    let export = json_of(&api::settings_export(&vault).unwrap());
     for (key, _) in SESSION.iter() {
         assert!(export["player"].get(key).is_none(), "{key} went out: {export}");
     }
     assert_eq!(export["mix"], serde_json::to_value(c.mix.unwrap_or_default()).unwrap(), "{export}");
-    assert_eq!(export["store"], serde_json::to_value(c.store.unwrap_or_default()).unwrap(), "{export}");
+    assert_eq!(export["vault"], serde_json::to_value(c.vault.unwrap_or_default()).unwrap(), "{export}");
     let errors: Vec<String> = validator.iter_errors(&export).map(|e| format!("{}: {e}", e.instance_path())).collect();
     assert!(errors.is_empty(), "{errors:?}\n{export:#}");
 }
 
-/// Exported, imported into an empty store and exported from there: the same file.
+/// Exported, imported into an empty vault and exported from there: the same file.
 #[hegel::test(test_cases = 60)]
-fn prop_an_export_comes_back_from_an_empty_store(tc: TestCase) {
+fn prop_an_export_comes_back_from_an_empty_vault(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let (here, there) = (store_in(dir.path(), "here"), store_in(dir.path(), "there"));
+    let (here, there) = (vault_in(dir.path(), "here"), vault_in(dir.path(), "there"));
     contents(&tc).write(&here);
     let file = exported(&here, dir.path());
     let replace = tc.draw(gs::booleans());
@@ -287,11 +287,11 @@ fn prop_an_export_comes_back_from_an_empty_store(tc: TestCase) {
 
 /// Importing adds the file's values without changing any set here; replacing makes each of the
 /// file's values the file's, and still keeps what the file doesn't have. A plan applied without
-/// the store is refused, importing nothing.
+/// the vault is refused, importing nothing.
 #[hegel::test(test_cases = 100)]
 fn prop_importing_adds_and_replacing_overwrites(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let (from, into) = (store_in(dir.path(), "from"), store_in(dir.path(), "into"));
+    let (from, into) = (vault_in(dir.path(), "from"), vault_in(dir.path(), "into"));
     contents(&tc).write(&from);
     contents(&tc).write(&into);
     let file = exported(&from, dir.path());
@@ -300,8 +300,8 @@ fn prop_importing_adds_and_replacing_overwrites(tc: TestCase) {
     let replace = tc.draw(gs::booleans());
     let plan = api::settings_import_file_plan(&into, &ImportSettingsFile { file: file.clone(), replace }).unwrap();
     let err = plan.apply(None, &locallibrary::progress::Ctx::silent()).unwrap_err();
-    assert!(err.to_string().contains("importing settings needs the store"), "{err}");
-    assert_eq!(json_of(&api::settings_export(&into).unwrap()), ours, "nothing imported without the store");
+    assert!(err.to_string().contains("importing settings needs the vault"), "{err}");
+    assert_eq!(json_of(&api::settings_export(&into).unwrap()), ours, "nothing imported without the vault");
     let after = json_of(&import(&into, &file, replace));
     let refused = if replace { Action::Keep } else { Action::Replace };
     assert!(plan.plan.changes.iter().all(|c| c.action != refused), "{:?}", plan.plan.changes);
@@ -309,7 +309,7 @@ fn prop_importing_adds_and_replacing_overwrites(tc: TestCase) {
         holds(&ours, &after, "");
         return;
     }
-    // Every value the file has is the file's (a list too); what only this store had stays.
+    // Every value the file has is the file's (a list too); what only this vault had stays.
     fn replaced(theirs: &Value, after: &Value, ours: Option<&Value>, at: &str) {
         match (theirs, after) {
             (Value::Object(t), Value::Object(a)) => {
@@ -334,8 +334,8 @@ fn prop_importing_adds_and_replacing_overwrites(tc: TestCase) {
 #[test]
 fn plugins_not_here_keep_their_settings_and_a_difference_is_listed() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_in(dir.path(), "store");
-    store
+    let vault = vault_in(dir.path(), "vault");
+    vault
         .save_settings_profile(&SettingsProfile {
             base: [("quantize".into(), "on".into())].into(),
             ..Default::default()
@@ -356,12 +356,12 @@ fn plugins_not_here_keep_their_settings_and_a_difference_is_listed() {
             }
         }
     });
-    let kept_file = store.root().join("plugins/not-installed/settings.json");
+    let kept_file = vault.root().join("plugins/not-installed/settings.json");
     fs::create_dir_all(kept_file.parent().unwrap()).unwrap();
     fs::write(&kept_file, json!({ "keys.analyze": "b", "schedules.hourly": true }).to_string()).unwrap();
     fs::write(&file, doc.to_string()).unwrap();
     let req = ImportSettingsFile { file: file.clone(), replace: false };
-    let plan = api::settings_import_file_plan(&store, &req).unwrap();
+    let plan = api::settings_import_file_plan(&vault, &req).unwrap();
     let kept: Vec<_> = plan.plan.changes.iter().filter(|c| c.action == Action::Keep).collect();
     assert_eq!(kept.len(), 1, "{:?}", plan.plan.changes);
     assert_eq!(
@@ -370,15 +370,15 @@ fn plugins_not_here_keep_their_settings_and_a_difference_is_listed() {
     );
     assert!(!plan.noop && !plan.destructive && plan.warnings.len() == 1, "{:?}", plan.warnings);
 
-    let after = api::settings_import_file(&store, &req).unwrap();
+    let after = api::settings_import_file(&vault, &req).unwrap();
     assert_eq!(after.my_settings["base"], json!({ "jog_mode": "cdj", "quantize": "on" }));
     assert_eq!(after.plugins["not-installed"], json!({ "loud": true }));
     let kept = serde_json::from_slice::<Value>(&fs::read(&kept_file).unwrap()).unwrap();
     assert_eq!(kept, json!({ "keys.analyze": "b", "schedules.hourly": true, "loud": true }), "this computer's stay");
 
-    let again = api::settings_import_file_plan(&store, &req).unwrap();
+    let again = api::settings_import_file_plan(&vault, &req).unwrap();
     assert!(again.noop, "{:?}", again.plan.changes);
-    let after = api::settings_import_file(&store, &ImportSettingsFile { file, replace: true }).unwrap();
+    let after = api::settings_import_file(&vault, &ImportSettingsFile { file, replace: true }).unwrap();
     assert_eq!(after.my_settings["base"]["quantize"], "off");
 }
 
@@ -387,7 +387,7 @@ fn plugins_not_here_keep_their_settings_and_a_difference_is_listed() {
 #[test]
 fn a_file_that_cant_be_imported_is_refused() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_in(dir.path(), "store");
+    let vault = vault_in(dir.path(), "vault");
     let file = dir.path().join("settings.json");
     for (doc, says) in [
         (json!({ "version": 2 }), "newer"),
@@ -397,45 +397,45 @@ fn a_file_that_cant_be_imported_is_refused() {
         (json!({ "my_settings": {} }), "version"),
     ] {
         fs::write(&file, doc.to_string()).unwrap();
-        let err = api::settings_import_file_plan(&store, &ImportSettingsFile { file: file.clone(), replace: false })
+        let err = api::settings_import_file_plan(&vault, &ImportSettingsFile { file: file.clone(), replace: false })
             .unwrap_err()
             .to_string();
         assert!(err.contains(says), "{doc}: {err}");
     }
-    assert!(!store.root().join("plugins").exists() && !store.root().join("settings.json").exists());
+    assert!(!vault.root().join("plugins").exists() && !vault.root().join("settings.json").exists());
 }
 
 /// A plan is refused once what it would write changed, and imports nothing.
 #[test]
-fn a_plan_is_stale_once_the_store_changes() {
+fn a_plan_is_stale_once_the_vault_changes() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_in(dir.path(), "store");
+    let vault = vault_in(dir.path(), "vault");
     let file = dir.path().join("settings.json");
     fs::write(&file, json!({ "version": 1, "my_settings": { "base": { "quantize": "off" } } }).to_string()).unwrap();
-    let plan = api::settings_import_file_plan(&store, &ImportSettingsFile { file, replace: false }).unwrap();
-    store
+    let plan = api::settings_import_file_plan(&vault, &ImportSettingsFile { file, replace: false }).unwrap();
+    vault
         .save_settings_profile(&SettingsProfile { base: [("sync".into(), "on".into())].into(), ..Default::default() })
         .unwrap();
-    let err = plan.apply(Some(&store), &locallibrary::progress::Ctx::silent()).unwrap_err();
+    let err = plan.apply(Some(&vault), &locallibrary::progress::Ctx::silent()).unwrap_err();
     assert!(matches!(err, locallibrary::Error::StalePlan(_)), "{err}");
-    assert!(!store.settings_profile().unwrap().base.contains_key("quantize"));
+    assert!(!vault.settings_profile().unwrap().base.contains_key("quantize"));
 }
 
-/// Importing into a store with a section it can't read right now is refused, and the file stays as
+/// Importing into a vault with a section it can't read right now is refused, and the file stays as
 /// it was: read as empty, importing would write just the file's values over it.
 #[cfg(unix)]
 #[hegel::test(test_cases = 5)]
 fn prop_importing_over_a_file_that_cant_be_read_leaves_it_alone(tc: TestCase) {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
-    let store = store_in(dir.path(), "store");
+    let vault = vault_in(dir.path(), "vault");
     let doc = dir.path().join("settings.json");
     let value = tc.draw(gs::integers::<u8>());
     let set = json!({ "version": 1, "player": { "ratings": true }, "plugin_host": { "new": value } });
     fs::write(&doc, set.to_string()).unwrap();
-    let plugins = store.root().join("plugins");
+    let plugins = vault.root().join("plugins");
     fs::create_dir_all(&plugins).unwrap();
-    let (player, host) = (store.root().join("tui.json"), plugins.join("settings.json"));
+    let (player, host) = (vault.root().join("tui.json"), plugins.join("settings.json"));
     fs::write(&player, json!({ "root": "/Volumes/USB" }).to_string()).unwrap();
     fs::write(&host, json!({ "kept": 2 }).to_string()).unwrap();
     for file in [&player, &host] {
@@ -446,25 +446,25 @@ fn prop_importing_over_a_file_that_cant_be_read_leaves_it_alone(tc: TestCase) {
         if fs::read(file).is_ok() {
             return mode(0o644);
         }
-        let imported = api::settings_import_file(&store, &ImportSettingsFile { file: doc.clone(), replace: false });
+        let imported = api::settings_import_file(&vault, &ImportSettingsFile { file: doc.clone(), replace: false });
         mode(0o644);
         assert!(matches!(imported, Err(locallibrary::Error::Io { path, .. }) if path == *file));
         assert_eq!(fs::read(file).unwrap(), before, "{}", file.display());
     }
 }
 
-/// Importing into a store whose plugins can't be listed right now is refused: their settings read
+/// Importing into a vault whose plugins can't be listed right now is refused: their settings read
 /// as none, importing would write just the file's values over a plugin's.
 #[cfg(unix)]
 #[hegel::test(test_cases = 5)]
 fn prop_importing_when_the_plugins_cant_be_listed_leaves_theirs_alone(tc: TestCase) {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
-    let store = store_in(dir.path(), "store");
+    let vault = vault_in(dir.path(), "vault");
     let doc = dir.path().join("settings.json");
     let value = tc.draw(gs::integers::<u8>());
     fs::write(&doc, json!({ "version": 1, "plugins": { "echo": { "new": value } } }).to_string()).unwrap();
-    let plugins = store.root().join("plugins");
+    let plugins = vault.root().join("plugins");
     let kept = plugins.join("echo/settings.json");
     fs::create_dir_all(kept.parent().unwrap()).unwrap();
     fs::write(&kept, json!({ "kept": 2 }).to_string()).unwrap();
@@ -475,8 +475,8 @@ fn prop_importing_when_the_plugins_cant_be_listed_leaves_theirs_alone(tc: TestCa
     if fs::read_dir(&plugins).is_ok() {
         return mode(0o755);
     }
-    let imported = api::settings_import_file(&store, &ImportSettingsFile { file: doc.clone(), replace: false });
-    let exported = api::settings_export(&store);
+    let imported = api::settings_import_file(&vault, &ImportSettingsFile { file: doc.clone(), replace: false });
+    let exported = api::settings_export(&vault);
     mode(0o755);
     assert!(matches!(imported, Err(locallibrary::Error::Io { path, .. }) if path == plugins));
     assert!(matches!(exported, Err(locallibrary::Error::Io { path, .. }) if path == plugins));
@@ -484,12 +484,12 @@ fn prop_importing_when_the_plugins_cant_be_listed_leaves_theirs_alone(tc: TestCa
 }
 
 /// Importing the player's preferences keeps where it was: the queue and the drive stay, and a
-/// player that kept its state beside the store (there was none yet) finds it in the store.
+/// player that kept its state beside the vault (there was none yet) finds it in the vault.
 #[test]
 fn importing_the_players_preferences_keeps_where_it_was() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_in(dir.path(), "store");
-    let beside = dir.path().join("store-player");
+    let vault = vault_in(dir.path(), "vault");
+    let beside = dir.path().join("vault-player");
     fs::create_dir_all(&beside).unwrap();
     let kept = json!({ "root": "/Volumes/USB", "theme": "themes.day", "queue": { "root": "/Volumes/USB", "drive": "USB", "tracks": ["/a.mp3"], "pos": 0, "at_ms": 5 } });
     fs::write(beside.join("tui.json"), kept.to_string()).unwrap();
@@ -497,19 +497,19 @@ fn importing_the_players_preferences_keeps_where_it_was() {
     let doc =
         json!({ "version": 1, "player": { "theme": "themes.night", "ratings": true, "queue": { "tracks": [] } } });
     fs::write(&file, doc.to_string()).unwrap();
-    let after = import(&store, &file, false);
+    let after = import(&vault, &file, false);
     assert_eq!(
         Value::Object(after.player),
         json!({ "theme": "themes.day", "ratings": true }),
         "the file's queue never comes in"
     );
-    let state: Value = serde_json::from_slice(&fs::read(store.root().join("tui.json")).unwrap()).unwrap();
+    let state: Value = serde_json::from_slice(&fs::read(vault.root().join("tui.json")).unwrap()).unwrap();
     assert_eq!(state["queue"], kept["queue"]);
     assert_eq!(
         (&state["root"], &state["theme"], &state["ratings"]),
         (&json!("/Volumes/USB"), &json!("themes.day"), &json!(true))
     );
-    let after = import(&store, &file, true);
+    let after = import(&vault, &file, true);
     assert_eq!(after.player["theme"], "themes.night");
 }
 
@@ -520,7 +520,7 @@ fn importing_the_players_preferences_keeps_where_it_was() {
 #[hegel::test(test_cases = 10)]
 fn prop_a_file_with_a_section_it_cant_read_is_refused(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_in(dir.path(), "store");
+    let vault = vault_in(dir.path(), "vault");
     let drive = Uuid::from_u128(1).to_string();
     let drive = drive.as_str();
     let replace = tc.draw(gs::booleans());
@@ -543,7 +543,7 @@ fn prop_a_file_with_a_section_it_cant_read_is_refused(tc: TestCase) {
             6 => (json!({ "version": 1, "profile": { "precision": [] } }), "profile".into()),
             7 => (json!({ "version": 1, "player": { "theme": 5 } }), "player".into()),
             8 => (json!({ "version": 1, "mix": { "index_limit_mib": "lots" } }), "mix".into()),
-            9 => (json!({ "version": 1, "store": { "copy_on_write": "yes" } }), "store".into()),
+            9 => (json!({ "version": 1, "vault": { "copy_on_write": "yes" } }), "vault".into()),
             10 => (json!({ "version": 1, "keybinds": { "keys": { "playback.next": "]" } } }), "keybinds".into()),
             _ => {
                 let id = tc.draw(gs::sampled_from(vec!["../up", "a b", ""]));
@@ -553,50 +553,50 @@ fn prop_a_file_with_a_section_it_cant_read_is_refused(tc: TestCase) {
         let file = dir.path().join("settings.json");
         fs::write(&file, doc.to_string()).unwrap();
         let req = ImportSettingsFile { file: file.clone(), replace };
-        let err = api::settings_import_file_plan(&store, &req).unwrap_err().to_string();
+        let err = api::settings_import_file_plan(&vault, &req).unwrap_err().to_string();
         assert!(err.contains(&says) && err.contains(&file.display().to_string()), "{doc}: {err}");
         let err = locallibrary::settings::transfer::read(&file).unwrap_err();
         assert_eq!(err.code(), "parse", "{err}");
     }
     assert_eq!(
-        fs::read_dir(store.root()).unwrap().count(),
-        fs::read_dir(store_in(dir.path(), "fresh").root()).unwrap().count()
+        fs::read_dir(vault.root()).unwrap().count(),
+        fs::read_dir(vault_in(dir.path(), "fresh").root()).unwrap().count()
     );
 }
 
-/// A file the store keeps settings in that can't be read stops an export, and an import, which
+/// A file the vault keeps settings in that can't be read stops an export, and an import, which
 /// compares the file with what's set here: nothing's made of what was set.
 #[hegel::test(test_cases = 20)]
-fn prop_a_store_file_that_cant_be_read_stops_export_and_import(tc: TestCase) {
+fn prop_a_vault_file_that_cant_be_read_stops_export_and_import(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_in(dir.path(), "store");
+    let vault = vault_in(dir.path(), "vault");
     let damaged = tc.draw(gs::sampled_from(vec![
         "settings.json",
         "players.json",
         locallibrary::profile::PREFS_FILE,
         locallibrary::mix::prefs::PREFS_FILE,
-        locallibrary::store::prefs::PREFS_FILE,
+        locallibrary::vault::prefs::PREFS_FILE,
         "plugins/sound/settings.json",
         "keybinds.json",
     ]));
-    let path = store.root().join(damaged);
+    let path = vault.root().join(damaged);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, tc.draw(gs::sampled_from(vec![&b"not json"[..], b"{", b"[1, 2"]))).unwrap();
-    assert!(api::settings_export(&store).is_err());
+    assert!(api::settings_export(&vault).is_err());
     let file = dir.path().join("import.json");
     fs::write(&file, json!({ "version": 1, "mix": { "index_limit_mib": 64 } }).to_string()).unwrap();
     let doc = locallibrary::settings::transfer::read(&file).unwrap();
-    assert!(locallibrary::settings::transfer::merge(&store, &doc, tc.draw(gs::booleans())).is_err());
-    assert!(api::settings_import_file_plan(&store, &ImportSettingsFile { file, replace: false }).is_err());
+    assert!(locallibrary::settings::transfer::merge(&vault, &doc, tc.draw(gs::booleans())).is_err());
+    assert!(api::settings_import_file_plan(&vault, &ImportSettingsFile { file, replace: false }).is_err());
 }
 
-/// An import whose file can't be written where the store keeps it fails, saying so, and the
+/// An import whose file can't be written where the vault keeps it fails, saying so, and the
 /// other sections' files are as they were.
 #[hegel::test(test_cases = 10)]
 fn prop_an_import_that_cant_be_written_fails(tc: TestCase) {
     use locallibrary::settings::transfer;
     let dir = tempfile::tempdir().unwrap();
-    let store = store_in(dir.path(), "store");
+    let vault = vault_in(dir.path(), "vault");
     let (section, kept_in) = tc.draw(gs::sampled_from(vec![
         (json!({ "my_settings": { "base": { "quantize": "off" } } }), "settings.json"),
         (json!({ "players": { "default": ["CDJ-3000"] } }), "players.json"),
@@ -607,11 +607,11 @@ fn prop_an_import_that_cant_be_written_fails(tc: TestCase) {
     doc["version"] = json!(1);
     let file = dir.path().join("import.json");
     fs::write(&file, doc.to_string()).unwrap();
-    let merged = transfer::merge(&store, &transfer::read(&file).unwrap(), tc.draw(gs::booleans())).unwrap();
+    let merged = transfer::merge(&vault, &transfer::read(&file).unwrap(), tc.draw(gs::booleans())).unwrap();
     assert!(!merged.changes.is_empty());
-    fs::create_dir_all(store.root().join(kept_in).join("in the way")).unwrap();
-    assert!(merged.write(&store).is_err());
-    assert!(store.root().join(kept_in).is_dir());
+    fs::create_dir_all(vault.root().join(kept_in).join("in the way")).unwrap();
+    assert!(merged.write(&vault).is_err());
+    assert!(vault.root().join(kept_in).is_dir());
 }
 
 /// The player's keys go out as `keybinds.json` keeps them, but for when they last changed here.
@@ -621,7 +621,7 @@ fn prop_an_import_that_cant_be_written_fails(tc: TestCase) {
 #[test]
 fn settings_export_carries_the_keybinds() {
     let dir = tempfile::tempdir().unwrap();
-    let (from, into) = (store_in(dir.path(), "from"), store_in(dir.path(), "into"));
+    let (from, into) = (vault_in(dir.path(), "from"), vault_in(dir.path(), "into"));
     let binds = |pairs: &[(&str, &[&str])], from: Option<&str>| {
         let mut out = Keybinds { from: from.map(String::from), ..Default::default() };
         out.updated_at = Some("2026-11-01T00:00:00.000Z".into());
@@ -701,19 +701,19 @@ fn the_keybinds_schema_is_the_file() {
     let mut binds = Keybinds { from: Some("did:plc:abc".into()), ..Default::default() };
     binds.keys.insert("deck.hot-cue".into(), vec!["&".into(), "é".into()]);
     binds.keys.insert("player.jobs".into(), vec![]);
-    let store = store_in(dir.path(), "store");
-    keybinds::save(store.root(), &binds).unwrap();
-    let written: Value = serde_json::from_slice(&fs::read(store.root().join("keybinds.json")).unwrap()).unwrap();
+    let vault = vault_in(dir.path(), "vault");
+    keybinds::save(vault.root(), &binds).unwrap();
+    let written: Value = serde_json::from_slice(&fs::read(vault.root().join("keybinds.json")).unwrap()).unwrap();
     assert!(validator.is_valid(&written), "{written}");
     assert!(!validator.is_valid(&json!({ "keys": { "player.jobs": "j" } })));
 }
 
-/// With no store, `settings export` (and the sidecar's) prints [`SettingsExport::default`]: the
-/// file an empty store exports, no keys set in it.
+/// With no vault, `settings export` (and the sidecar's) prints [`SettingsExport::default`]: the
+/// file an empty vault exports, no keys set in it.
 #[test]
 fn the_empty_export_is_an_empty_stores() {
     let dir = tempfile::tempdir().unwrap();
     let empty = json_of(&SettingsExport::default());
     assert_eq!(empty["keybinds"], json!({}), "{empty}");
-    assert_eq!(empty, json_of(&api::settings_export(&store_in(dir.path(), "store")).unwrap()));
+    assert_eq!(empty, json_of(&api::settings_export(&vault_in(dir.path(), "vault")).unwrap()));
 }

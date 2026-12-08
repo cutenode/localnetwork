@@ -2,7 +2,7 @@
 //! header they make, at a mock service on this computer that says who a pair of keys is for at its
 //! `/whoami`: the keys the user enters, checked, kept once per subject and filled in only in that
 //! header; a service refusing them passed on to the plugin, the account still signed in; and no
-//! key anywhere but the store's secrets.
+//! key anywhere but the vault's secrets.
 
 use std::collections::VecDeque;
 
@@ -76,7 +76,7 @@ pub(super) fn entered(access: &str, secret: &str) -> IndexMap<String, String> {
 impl Keyed {
     /// Starts signing in to a mock account for the echo plugin.
     fn begin(&self) -> AccountSignIn {
-        self.f.plugins.begin_account_sign_in("mock", WITH, Some("echo"), None, &[], None, &self.f.store).unwrap()
+        self.f.plugins.begin_account_sign_in("mock", WITH, Some("echo"), None, &[], None, &self.f.vault).unwrap()
     }
 
     /// Signs in to a mock account for the echo plugin with `keys`, named `name`.
@@ -85,7 +85,7 @@ impl Keyed {
     }
 
     fn listed(&self) -> Vec<locallibrary::plugin::Account> {
-        self.f.plugins.store_accounts(&self.f.store).unwrap()
+        self.f.plugins.vault_accounts(&self.f.vault).unwrap()
     }
 
     /// The echo plugin's request to `path` at the service naming `named` in its `Authorization`
@@ -94,15 +94,15 @@ impl Keyed {
         self.f.fetch(json!({ "url": format!("{}{path}", self.server.url), "headers": { "Authorization": named } }))
     }
 
-    /// Whether any of `keys` is out in the plugins' logs, the store but its secrets, or `answers`.
+    /// Whether any of `keys` is out in the plugins' logs, the vault but its secrets, or `answers`.
     fn leaked(&self, answers: &[&Value], keys: &[&str]) -> bool {
         let seen = self.f.seen(answers);
         keys.iter().any(|k| seen.contains(k))
     }
 
-    /// Everything in the store's secrets.
+    /// Everything in the vault's secrets.
     fn secrets(&self) -> String {
-        let files = walkdir::WalkDir::new(self.f.store.root().join("secrets")).into_iter().flatten();
+        let files = walkdir::WalkDir::new(self.f.vault.root().join("secrets")).into_iter().flatten();
         let files = files.filter(|e| e.file_type().is_file()).map(|e| std::fs::read(e.path()).unwrap());
         files.map(|b| String::from_utf8_lossy(&b).into_owned()).collect()
     }
@@ -124,7 +124,7 @@ enum Named {
 /// `Authorization` header reaches the server with the value its type gives there, the keys nowhere
 /// else in the request; one naming it anywhere else (another header, a query parameter, the body)
 /// is refused, saying it goes only in the `Authorization` header, before anything is sent; and no
-/// key gets into the plugins' logs or the store but its secrets.
+/// key gets into the plugins' logs or the vault but its secrets.
 #[hegel::test(test_cases = 16)]
 #[hegel::explicit_test_case(steps = vec![Named::Query("accesskey"), Named::Authorization, Named::Query("other")])]
 fn prop_keys_land_only_in_the_authorization_header(tc: TestCase) {
@@ -184,11 +184,11 @@ enum Step {
 
 /// For any order of signing in as one person or another with either of their pairs of keys, the
 /// service saying who they're for or the user naming the account, out, and requests through the
-/// plugin's access to each: the store keeps exactly the accounts signed in since they were last
+/// plugin's access to each: the vault keeps exactly the accounts signed in since they were last
 /// signed out, once each by subject, in the order they were first signed in then, never refreshed
 /// or expiring; a request gets the keys last entered for its account, and fails as `access` once
 /// it's signed out, which takes echo's access with it till signing in again for echo gives it
-/// back, as it was; signing out revokes nothing; the store's secrets hold the keys last entered for
+/// back, as it was; signing out revokes nothing; the vault's secrets hold the keys last entered for
 /// each account kept and no others; and no key gets into `accounts.json`, an error, a listing or a
 /// log.
 #[hegel::test(test_cases = 8)]
@@ -228,7 +228,7 @@ fn prop_a_keys_account_is_kept_once_per_subject_with_the_keys_last_entered(tc: T
                 kept.insert(person, n);
             }
             Step::SignOut(p) => {
-                let out = k.f.plugins.sign_out_account(WITH, PEOPLE[p], &k.f.store);
+                let out = k.f.plugins.sign_out_account(WITH, PEOPLE[p], &k.f.vault);
                 match kept.shift_remove(PEOPLE[p]) {
                     Some(_) => {
                         let out = out.unwrap();
@@ -311,7 +311,7 @@ fn prop_a_service_refusing_keys_leaves_the_account_signed_in(tc: TestCase) {
         assert!(k.listed()[0].signed_in, "signed out for {status}");
     }
     assert_eq!(k.fetch("/r/x", "{account:mock}")["result"]["body"], format!("/r/x LOW {}:{}", keys.0, keys.1));
-    let token = locallibrary::testing::account_token(&k.f.plugins, &k.f.store, WITH, "me").unwrap_err();
+    let token = locallibrary::testing::account_token(&k.f.plugins, &k.f.vault, WITH, "me").unwrap_err();
     assert_eq!(token.to_string(), "the Mock account me is signed in with keys, not a token");
     assert!(k.listed()[0].signed_in);
 }
@@ -385,7 +385,7 @@ fn prop_keys_missing_or_undeclared_or_short_keep_nothing(tc: TestCase) {
     assert!(k.listed().is_empty() && k.server.got().is_empty(), "something was kept or sent");
 
     let browser: Mock = mock_for(3600, "/userinfo", json!({}), &asking(&["read"], &[]));
-    let start = browser.f.plugins.begin_account_sign_in("mock", WITH, None, None, &[], None, &browser.f.store).unwrap();
+    let start = browser.f.plugins.begin_account_sign_in("mock", WITH, None, None, &[], None, &browser.f.vault).unwrap();
     assert!(!start.named, "the user names an account the browser signs in to");
     let e = browser.f.plugins.finish_account_sign_in_with_keys(&start.id, &entered(access, secret), Some("me"));
     assert_eq!(e.unwrap_err().to_string(), format!("sign-in {:?} finishes in the browser", start.id));
@@ -446,16 +446,16 @@ enum Lost {
 /// For either pair of keys an account was signed in to with, keys the keychain lost sign it out
 /// for a request through it, and keys that can't be read, a secrets file that isn't JSON or a
 /// type its account plugin doesn't provide fail the request saying so; nothing is sent, the
-/// account stays, and no key gets out. A store that can't hold its accounts' keys signs nobody in.
+/// account stays, and no key gets out. A vault that can't hold its accounts' keys signs nobody in.
 #[hegel::test(test_cases = 2)]
 fn prop_keys_lost_or_unreadable_say_so_and_the_account_stays(tc: TestCase) {
     let (access, secret) = tc.draw(gs::sampled_from(PAIRS.to_vec()));
     let k = keyed(false);
     k.sign_in(&entered(access, secret), Some("me")).unwrap();
-    let root = k.f.store.root();
+    let root = k.f.vault.root();
     let snapshot = Snapshot::of(root);
     // The accounts kept, by subject, read before the damage is undone and without the secrets.
-    let kept = || k.f.plugins.kept_accounts(&k.f.store).unwrap().into_iter().map(|a| a.subject).collect::<Vec<_>>();
+    let kept = || k.f.plugins.kept_accounts(&k.f.vault).unwrap().into_iter().map(|a| a.subject).collect::<Vec<_>>();
     let mut answers = Vec::new();
     for lost in [Lost::Gone, Lost::Unreadable, Lost::Damaged, Lost::Retyped] {
         let (secrets, book) = (root.join("secrets/accounts.json"), root.join("accounts.json"));
@@ -508,7 +508,7 @@ fn prop_whoami_sending_the_keys_elsewhere_signs_nobody_in(tc: TestCase) {
     let whoami = format!("{}/who", away.url);
     let m: Mock =
         mock_with(3600, |server| keys_account_plugin(server, Some(&whoami)), &asking(&["read"], &[]), options());
-    let start = m.f.plugins.begin_account_sign_in("mock", WITH, Some("echo"), None, &[], None, &m.f.store).unwrap();
+    let start = m.f.plugins.begin_account_sign_in("mock", WITH, Some("echo"), None, &[], None, &m.f.vault).unwrap();
     let e = m.f.plugins.finish_account_sign_in_with_keys(&start.id, &entered(access, secret), None).unwrap_err();
     assert_eq!(
         e.to_string(),

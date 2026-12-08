@@ -103,12 +103,12 @@ fn lists_only_external_and_removable_disks() {
         Disk { id: "disk9".into(), virtual_disk: true, ..sample_disk() },
         Disk { id: "disk5".into(), read_only: true, ..sample_disk() },
     ];
-    let views = views(disks, &[PathBuf::from("/Volumes/DNA/store")]);
+    let views = views(disks, &[PathBuf::from("/Volumes/DNA/vault")]);
     let ids: Vec<&str> = views.iter().map(|v| v.disk.id.as_str()).collect();
     assert_eq!(ids, ["disk4", "disk5"]);
     assert_eq!(views[0].identity, views[0].disk.identity());
     assert_eq!(views[0].compatibility.verdict, Verdict::AllPlayers);
-    assert_eq!(views[0].problem.as_deref(), Some("it holds /Volumes/DNA/store"));
+    assert_eq!(views[0].problem.as_deref(), Some("it holds /Volumes/DNA/vault"));
     assert_eq!(views[1].problem.as_deref(), Some("it's write-protected"));
 }
 
@@ -231,7 +231,7 @@ fn prop_disks_are_refused_for_exactly_their_problems(tc: TestCase) {
     let disks: Vec<Disk> = (0..tc.draw(gs::integers::<usize>().max_value(3))).map(|_| any_disk(&tc)).collect();
     let protected: Vec<PathBuf> = tc
         .draw(
-            gs::vecs(gs::sampled_from(vec!["/locallibrary-nowhere/a/store", "/locallibrary-nowhere/b", "/Users/x"]))
+            gs::vecs(gs::sampled_from(vec!["/locallibrary-nowhere/a/vault", "/locallibrary-nowhere/b", "/Users/x"]))
                 .max_size(2),
         )
         .into_iter()
@@ -327,7 +327,7 @@ fn prop_plans_follow_the_disk_and_the_options(tc: TestCase) {
         assert_eq!(p.label, fs.label(l));
     }
     assert_eq!(p.erases.len(), disk.volumes.len());
-    assert!(p.erases.iter().all(|e| e.drive_name.is_none() && e.tracks.is_none() && e.in_store.is_none()));
+    assert!(p.erases.iter().all(|e| e.drive_name.is_none() && e.tracks.is_none() && e.in_vault.is_none()));
     let unmounted =
         disk.volumes.iter().filter(|v| v.mount.is_none() && v.size > 0 && v.label.as_deref() != Some("EFI"));
     let warned = p.warnings.iter().filter(|w| w.contains("isn't mounted")).count();

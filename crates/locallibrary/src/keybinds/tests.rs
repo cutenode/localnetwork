@@ -3,7 +3,7 @@ use hegel::generators as gs;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::store::{PLAYER_FILE, Store, player_fallback};
+use crate::vault::{PLAYER_FILE, Vault, player_fallback};
 
 #[hegel::test_helper]
 fn key(tc: &TestCase) -> Key {
@@ -69,13 +69,13 @@ fn the_fixed_keys_are_refused_with_why() {
     assert_eq!(Key::parse("PageDown").map(|k| k.to_string()), Ok("pagedown".into()));
 }
 
-/// Before there's a store the file is kept beside its folder; once there is one, in it, and the one
+/// Before there's a vault the file is kept beside its folder; once there is one, in it, and the one
 /// kept beside it is still read until then. A missing file is no keys; one that isn't the file is
 /// an error, and isn't saved over by loading.
 #[test]
 fn the_file_lives_where_the_players_does() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     assert_eq!(load(&root).unwrap(), Keybinds::default());
 
     let mut binds = Keybinds { from: Some("did:plc:abc".into()), ..Default::default() };
@@ -85,7 +85,7 @@ fn the_file_lives_where_the_players_does() {
     save(&root, &binds).unwrap();
     let beside = player_fallback(&root).unwrap().join(KEYBINDS_FILE);
     let text = std::fs::read_to_string(&beside).unwrap();
-    assert!(!root.exists(), "the player doesn't make the store's folder");
+    assert!(!root.exists(), "the player doesn't make the vault's folder");
     // Sorted by action, as written.
     let order = ["deck.hot-cue", "playback.next", "player.jobs"];
     let at = |id: &str| text.find(&format!("\"{id}\"")).unwrap();
@@ -93,8 +93,8 @@ fn the_file_lives_where_the_players_does() {
     assert!(!text.contains("updatedAt"), "{text}");
     assert_eq!(load(&root).unwrap(), binds);
 
-    Store::open_or_init(&root).unwrap();
-    assert_eq!(load(&root).unwrap(), binds, "read from beside the store until it's written in it");
+    Vault::open_or_init(&root).unwrap();
+    assert_eq!(load(&root).unwrap(), binds, "read from beside the vault until it's written in it");
     binds.keys.shift_remove("player.jobs");
     save(&root, &binds).unwrap();
     assert!(root.join(KEYBINDS_FILE).is_file());
@@ -111,25 +111,25 @@ fn the_file_lives_where_the_players_does() {
     assert!(save(nowhere, &binds).unwrap_err().to_string().contains("nowhere beside / to keep keys"));
 }
 
-/// A store can still be made in a folder that holds only what locallibrary keeps beside one, the
+/// A vault can still be made in a folder that holds only what locallibrary keeps beside one, the
 /// keys among them.
 #[test]
-fn the_store_can_be_made_beside_keybinds_json() {
+fn the_vault_can_be_made_beside_keybinds_json() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join(KEYBINDS_FILE), "{}").unwrap();
     std::fs::write(root.join(PLAYER_FILE), "{}").unwrap();
-    Store::open_or_init(&root).unwrap();
+    Vault::open_or_init(&root).unwrap();
     let other = dir.path().join("other");
     std::fs::create_dir_all(&other).unwrap();
     std::fs::write(other.join(KEYBINDS_FILE), "{}").unwrap();
     std::fs::write(other.join("notes.txt"), "").unwrap();
-    assert!(Store::open_or_init(&other).is_err(), "anything else, and it isn't made");
+    assert!(Vault::open_or_init(&other).is_err(), "anything else, and it isn't made");
 }
 
-fn plugin_settings(store: &Store, id: &str, settings: Value) {
-    let dir = store.root().join("plugins").join(id);
+fn plugin_settings(vault: &Vault, id: &str, settings: Value) {
+    let dir = vault.root().join("plugins").join(id);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("settings.json"), settings.to_string()).unwrap();
 }
@@ -145,24 +145,24 @@ fn read(path: &Path) -> Value {
 #[test]
 fn plugin_keys_move_to_the_keybinds_file_once() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    assert_eq!(migrate::plugin_keys(&store).unwrap(), Vec::<String>::new());
-    assert!(!store.root().join(KEYBINDS_FILE).exists(), "nothing to move, nothing written");
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    assert_eq!(migrate::plugin_keys(&vault).unwrap(), Vec::<String>::new());
+    assert!(!vault.root().join(KEYBINDS_FILE).exists(), "nothing to move, nothing written");
 
     let mut binds = Keybinds::default();
     binds.keys.insert("plugin.sound.tag".into(), vec!["f9".into()]);
     binds.keys.insert("library.search".into(), vec!["F".into()]);
-    save(store.root(), &binds).unwrap();
+    save(vault.root(), &binds).unwrap();
     plugin_settings(
-        &store,
+        &vault,
         "sound",
         json!({ "greeting": "hi", "keys.analyze": " F5 ", "keys.tag": "f2", "keys.blank": " ", "services.watch": true }),
     );
-    plugin_settings(&store, "lyrics", json!({ "keys.fetch": "Ctrl+J", "keys.show": "alt-x", "keys.count": 5 }));
-    plugin_settings(&store, "zines", json!({ "keys.open": "F", "keys.next": "]", "keys.again": "ctrl-j" }));
-    plugin_settings(&store, "quiet", json!({ "colour": "red" }));
+    plugin_settings(&vault, "lyrics", json!({ "keys.fetch": "Ctrl+J", "keys.show": "alt-x", "keys.count": 5 }));
+    plugin_settings(&vault, "zines", json!({ "keys.open": "F", "keys.next": "]", "keys.again": "ctrl-j" }));
+    plugin_settings(&vault, "quiet", json!({ "colour": "red" }));
 
-    let dropped = migrate::plugin_keys(&store).unwrap();
+    let dropped = migrate::plugin_keys(&vault).unwrap();
     assert_eq!(
         dropped,
         [
@@ -173,21 +173,21 @@ fn plugin_keys_move_to_the_keybinds_file_once() {
             "plugin.zines.again: ctrl-j is another action's",
         ]
     );
-    let moved = load(store.root()).unwrap();
+    let moved = load(vault.root()).unwrap();
     let keys = |id: &str| moved.keys.get(id).cloned();
     assert_eq!(keys("plugin.lyrics.fetch"), Some(vec!["ctrl-j".to_string()]));
     assert_eq!(keys("plugin.sound.analyze"), Some(vec!["f5".to_string()]));
     assert_eq!(keys("plugin.zines.next"), Some(vec!["]".to_string()]));
     assert_eq!(keys("plugin.sound.tag"), Some(vec!["f9".to_string()]), "the file's stays");
     assert_eq!((keys("plugin.sound.blank"), keys("plugin.lyrics.show")), (None, None));
-    let plugin = |id: &str| read(&store.root().join("plugins").join(id).join("settings.json"));
+    let plugin = |id: &str| read(&vault.root().join("plugins").join(id).join("settings.json"));
     assert_eq!(plugin("sound"), json!({ "greeting": "hi", "services.watch": true }));
     assert_eq!(plugin("lyrics"), json!({}));
     assert_eq!(plugin("quiet"), json!({ "colour": "red" }));
 
-    std::fs::write(store.root().join(KEYBINDS_FILE), "{ not json").unwrap();
-    assert_eq!(migrate::plugin_keys(&store).unwrap(), Vec::<String>::new());
-    assert_eq!(std::fs::read_to_string(store.root().join(KEYBINDS_FILE)).unwrap(), "{ not json");
+    std::fs::write(vault.root().join(KEYBINDS_FILE), "{ not json").unwrap();
+    assert_eq!(migrate::plugin_keys(&vault).unwrap(), Vec::<String>::new());
+    assert_eq!(std::fs::read_to_string(vault.root().join(KEYBINDS_FILE)).unwrap(), "{ not json");
 }
 
 /// Whatever plugins kept as `keys.<name>` and whatever `keybinds.json` has: afterwards no plugin keeps one, their
@@ -196,7 +196,7 @@ fn plugin_keys_move_to_the_keybinds_file_once() {
 #[hegel::test(test_cases = 50)]
 fn prop_plugin_keys_move_once_and_none_is_doubled(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut binds = Keybinds::default();
     // As the player keeps it: no key is two actions'.
     for n in 0..tc.draw(gs::integers::<usize>().max_value(3)) {
@@ -205,7 +205,7 @@ fn prop_plugin_keys_move_once_and_none_is_doubled(tc: TestCase) {
             binds.keys.insert(format!("plugin.p0.k{n}"), vec![k]);
         }
     }
-    save(store.root(), &binds).unwrap();
+    save(vault.root(), &binds).unwrap();
     let names = ["k0", "k1", "k2", "k3"];
     let mut settings = Vec::new();
     for id in ["p0", "p1", "p2"].into_iter().take(tc.draw(gs::integers::<usize>().min_value(1).max_value(3))) {
@@ -220,12 +220,12 @@ fn prop_plugin_keys_move_once_and_none_is_doubled(tc: TestCase) {
             };
             kept.insert(format!("keys.{name}"), value);
         }
-        plugin_settings(&store, id, Value::Object(kept.clone()));
+        plugin_settings(&vault, id, Value::Object(kept.clone()));
         settings.push((id, kept));
     }
 
-    let dropped = migrate::plugin_keys(&store).unwrap();
-    let moved = load(store.root()).unwrap();
+    let dropped = migrate::plugin_keys(&vault).unwrap();
+    let moved = load(vault.root()).unwrap();
     // A key no action can have (`ctrl-c`) stays in the file as written, and is no action's.
     let mut keys: Vec<Key> = moved.keys.values().flatten().filter_map(|k| Key::parse(k).ok()).collect();
     let all = keys.len();
@@ -234,7 +234,7 @@ fn prop_plugin_keys_move_once_and_none_is_doubled(tc: TestCase) {
     assert_eq!(keys.len(), all, "no key is two actions': {:?}", moved.keys);
     let mut said = 0;
     for (id, kept) in &settings {
-        let left = read(&store.root().join("plugins").join(id).join("settings.json"));
+        let left = read(&vault.root().join("plugins").join(id).join("settings.json"));
         assert_eq!(left, json!({ "colour": "red" }), "{id} keeps only its other settings");
         for (setting, value) in kept.iter().filter(|(k, _)| k.starts_with("keys.")) {
             let action = format!("plugin.{id}.{}", &setting["keys.".len()..]);
@@ -249,19 +249,19 @@ fn prop_plugin_keys_move_once_and_none_is_doubled(tc: TestCase) {
         }
     }
     assert_eq!(said, dropped.len(), "each line is one setting's: {dropped:?}");
-    assert_eq!(migrate::plugin_keys(&store).unwrap(), Vec::<String>::new());
-    assert_eq!(load(store.root()).unwrap().keys, moved.keys, "a second run moves nothing");
+    assert_eq!(migrate::plugin_keys(&vault).unwrap(), Vec::<String>::new());
+    assert_eq!(load(vault.root()).unwrap().keys, moved.keys, "a second run moves nothing");
 }
 
 /// A file that can't be read stops the move before anything's written: the plugins keep their keys.
 #[test]
 fn plugin_keys_stay_when_the_file_cant_be_read() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    plugin_settings(&store, "sound", json!({ "keys.analyze": "a" }));
-    std::fs::write(store.root().join(KEYBINDS_FILE), "{ not json").unwrap();
-    assert!(migrate::plugin_keys(&store).is_err());
-    assert_eq!(read(&store.root().join("plugins/sound/settings.json")), json!({ "keys.analyze": "a" }));
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    plugin_settings(&vault, "sound", json!({ "keys.analyze": "a" }));
+    std::fs::write(vault.root().join(KEYBINDS_FILE), "{ not json").unwrap();
+    assert!(migrate::plugin_keys(&vault).is_err());
+    assert_eq!(read(&vault.root().join("plugins/sound/settings.json")), json!({ "keys.analyze": "a" }));
 }
 
 #[cfg(feature = "account")]

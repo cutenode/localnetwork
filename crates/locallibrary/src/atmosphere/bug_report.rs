@@ -63,7 +63,7 @@ impl Space {
 }
 
 /// The space bug reports go to: [`SPACE_ENV`]'s, else [`SPACE`]; `None` while the kill switch
-/// [`flags::keys::PAUSE_LOCALLIBRARY_BUG_REPORTS`] is on for the store at `root` (userinput.app is
+/// [`flags::keys::PAUSE_LOCALLIBRARY_BUG_REPORTS`] is on for the vault at `root` (userinput.app is
 /// down, or the report's record has to change), so reports go to GitHub. An error when the one
 /// named isn't a space's at:// URI.
 pub fn space(root: &Path) -> Result<Option<Space>> {

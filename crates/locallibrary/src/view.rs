@@ -1,20 +1,20 @@
-//! Views of snapshots (`store browse`): a folder of links into the store, laid out as the
+//! Views of snapshots (`vault browse`): a folder of links into the vault, laid out as the
 //! snapshot's drive tree, so a past version of a drive can be opened, played or dragged into
 //! another app with nothing copied.
 //!
-//! Files are hard links where the view is on the store's volume and symlinks elsewhere. An app
+//! Files are hard links where the view is on the vault's volume and symlinks elsewhere. An app
 //! treats a hard link by its own name, extension and all, where macOS follows a symlink to the
 //! stored file, whose name is a hash, and opens it as text. A hard link also survives its snapshot
 //! being pruned, holding the file's space until the view goes, where a symlink breaks.
 //!
 //! A write through either would land in a stored file, whose name is the hash of what it held. So
 //! every object a view links is read-only before the link is made (new objects already are, and
-//! older ones are changed here and nowhere else, so a store isn't walked to make one view). The
+//! older ones are changed here and nowhere else, so a vault isn't walked to make one view). The
 //! view's folders are read-only too: an app that saves through a temp file and a rename fails
 //! there, instead of leaving an edit that goes when the view does.
 //!
 //! Open views are listed in `views.json`, so one a crash left is still found and can be removed.
-//! That file stays on this computer: copies of the store don't take it.
+//! That file stays on this computer: copies of the vault don't take it.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -28,7 +28,7 @@ use crate::error::{IoContext, Reason};
 use crate::fsutil;
 use crate::hash::Hash;
 use crate::paths;
-use crate::store::{Snapshot, Store};
+use crate::vault::{Snapshot, Vault};
 use crate::{Error, Result};
 
 /// An open view, as `views.json` lists it.
@@ -49,7 +49,7 @@ pub struct Opened {
     pub bytes: u64,
     /// Files linked by symlink, which break if their snapshot is pruned.
     pub symlinks: usize,
-    /// Files the store has lost: shown anyway, as broken symlinks.
+    /// Files the vault has lost: shown anyway, as broken symlinks.
     pub missing: Vec<String>,
     /// Files left out: a path that would leave the view, one differing from another only in case
     /// (they're one file on a drive), or one with no hash.
@@ -62,7 +62,7 @@ pub struct OpenView {
     #[serde(flatten)]
     pub view: View,
     pub symlinks: usize,
-    /// Symlinks whose stored file is gone: nothing the store keeps uses it any more.
+    /// Symlinks whose stored file is gone: nothing the vault keeps uses it any more.
     pub broken: usize,
 }
 
@@ -75,14 +75,14 @@ pub struct Closed {
 }
 
 /// Make a view of `id` in `to` (a new or empty folder) or a temporary folder.
-pub fn open(store: &Store, id: &Hash, to: Option<&Path>) -> Result<Opened> {
+pub fn open(vault: &Vault, id: &Hash, to: Option<&Path>) -> Result<Opened> {
     available()?;
-    let snapshot = store.load_snapshot(id)?;
+    let snapshot = vault.load_snapshot(id)?;
     let view = View { path: folder_for(id, to)?, snapshot: *id, created: Utc::now() };
     let path = view.path.clone();
-    let opened = update(store, |views| views.push(view.clone())).and_then(|()| fill(store, &snapshot, view));
+    let opened = update(vault, |views| views.push(view.clone())).and_then(|()| fill(vault, &snapshot, view));
     if opened.is_err() {
-        let _ = remove(store, path);
+        let _ = remove(vault, path);
     }
     opened
 }
@@ -96,7 +96,7 @@ fn available() -> Result<()> {
     }
     #[cfg(not(unix))]
     {
-        Err(Error::invalid("`store browse` isn't available on Windows, where links take administrator rights"))
+        Err(Error::invalid("`vault browse` isn't available on Windows, where links take administrator rights"))
     }
 }
 
@@ -117,7 +117,7 @@ fn folder_for(id: &Hash, to: Option<&Path>) -> Result<PathBuf> {
 }
 
 /// Link `snapshot`'s files under the view's folder, then make its folders read-only.
-fn fill(store: &Store, snapshot: &Snapshot, view: View) -> Result<Opened> {
+fn fill(vault: &Vault, snapshot: &Snapshot, view: View) -> Result<Opened> {
     let mut opened = Opened { view, files: 0, bytes: 0, symlinks: 0, missing: Vec::new(), skipped: Vec::new() };
     let mut taken = FxHashSet::default();
     for f in &snapshot.files {
@@ -126,14 +126,14 @@ fn fill(store: &Store, snapshot: &Snapshot, view: View) -> Result<Opened> {
             opened.skipped.push(f.path.clone());
             continue;
         };
-        let object = fsutil::absolute(&store.object_path(&h));
+        let object = fsutil::absolute(&vault.object_path(&h));
         match fsutil::seal(&object) {
             Ok(true) => {}
             Ok(false) => {
                 return Err(Error::invalid(format!(
-                    "the store at {} is on a disk that can't keep files read-only, so a write through a view would \
+                    "the vault at {} is on a disk that can't keep files read-only, so a write through a view would \
                      reach it",
-                    store.root().display()
+                    vault.root().display()
                 )));
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => opened.missing.push(f.path.clone()),
@@ -154,7 +154,7 @@ fn fill(store: &Store, snapshot: &Snapshot, view: View) -> Result<Opened> {
 }
 
 /// A hard link at `at` to `target`, or a symlink where there can't be one: another volume, a disk
-/// without them, or a `target` the store has lost.
+/// without them, or a `target` the vault has lost.
 fn link(target: &Path, at: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
@@ -187,8 +187,8 @@ fn symlinks(dir: &Path) -> impl Iterator<Item = walkdir::DirEntry> {
 }
 
 /// The open views, without those whose folder has gone (a restart clears temporary folders).
-pub fn list(store: &Store) -> Result<Vec<OpenView>> {
-    let open = recorded(store)?.into_iter().filter(|v| v.path.exists()).map(|view| {
+pub fn list(vault: &Vault) -> Result<Vec<OpenView>> {
+    let open = recorded(vault)?.into_iter().filter(|v| v.path.exists()).map(|view| {
         let links: Vec<walkdir::DirEntry> = symlinks(&view.path).collect();
         let broken = links.iter().filter(|e| !e.path().exists()).count();
         OpenView { view, symlinks: links.len(), broken }
@@ -196,25 +196,25 @@ pub fn list(store: &Store) -> Result<Vec<OpenView>> {
     Ok(open.collect())
 }
 
-/// Whether there's still a view at `path`: another `store unbrowse` may have closed it, whatever it
+/// Whether there's still a view at `path`: another `vault unbrowse` may have closed it, whatever it
 /// left there.
-pub fn is_open(store: &Store, path: &Path) -> Result<bool> {
-    Ok(path.exists() && recorded(store)?.iter().any(|v| v.path == path))
+pub fn is_open(vault: &Vault, path: &Path) -> Result<bool> {
+    Ok(path.exists() && recorded(vault)?.iter().any(|v| v.path == path))
 }
 
 /// Remove the view at `path`. Anything else is refused: this deletes.
-pub fn close(store: &Store, path: &Path) -> Result<Closed> {
+pub fn close(vault: &Vault, path: &Path) -> Result<Closed> {
     let path = fsutil::absolute(path);
-    if !is_open(store, &path)? {
+    if !is_open(vault, &path)? {
         return Err(Error::NotFound(format!("a view at {}", path.display())));
     }
-    remove(store, path)
+    remove(vault, path)
 }
 
 /// Delete the view at `path` and its entry.
-fn remove(store: &Store, path: PathBuf) -> Result<Closed> {
+fn remove(vault: &Vault, path: PathBuf) -> Result<Closed> {
     let left = remove_links(&path)?;
-    update(store, |views| views.retain(|v| v.path != path))?;
+    update(vault, |views| views.retain(|v| v.path != path))?;
     Ok(Closed { path, left })
 }
 
@@ -245,8 +245,8 @@ fn remove_links(dir: &Path) -> Result<usize> {
 
 /// What to warn of before the snapshots in `removed` go: of a view showing one, symlinks to files
 /// nothing else uses break, and hard links keep those files' space from being freed.
-pub(crate) fn breaking(store: &Store, removed: &FxHashSet<Hash>) -> Result<Vec<String>> {
-    let open = list(store)?.into_iter().filter(|v| removed.contains(&v.view.snapshot));
+pub(crate) fn breaking(vault: &Vault, removed: &FxHashSet<Hash>) -> Result<Vec<String>> {
+    let open = list(vault)?.into_iter().filter(|v| removed.contains(&v.view.snapshot));
     let warning = |v: OpenView| {
         let outcome = match v.symlinks {
             0 => "the space its files take stays in use until the view is removed",
@@ -257,20 +257,20 @@ pub(crate) fn breaking(store: &Store, removed: &FxHashSet<Hash>) -> Result<Vec<S
     Ok(open.map(warning).collect())
 }
 
-fn views_file(store: &Store) -> PathBuf {
-    store.root().join("views.json")
+fn views_file(vault: &Vault) -> PathBuf {
+    vault.root().join("views.json")
 }
 
-fn recorded(store: &Store) -> Result<Vec<View>> {
-    Ok(fsutil::read_json_opt(&views_file(store))?.unwrap_or_default())
+fn recorded(vault: &Vault) -> Result<Vec<View>> {
+    Ok(fsutil::read_json_opt(&views_file(vault))?.unwrap_or_default())
 }
 
-/// Change the list of views under a lock of its own (views live longer than the store's lock
+/// Change the list of views under a lock of its own (views live longer than the vault's lock
 /// should be held), dropping those whose folder has gone.
-fn update(store: &Store, change: impl FnOnce(&mut Vec<View>)) -> Result<()> {
-    let _lock = fsutil::FileLock::wait(&store.root().join("views.lock"))?;
-    let mut views = recorded(store)?;
+fn update(vault: &Vault, change: impl FnOnce(&mut Vec<View>)) -> Result<()> {
+    let _lock = fsutil::FileLock::wait(&vault.root().join("views.lock"))?;
+    let mut views = recorded(vault)?;
     views.retain(|v| v.path.exists());
     change(&mut views);
-    fsutil::write_json_atomic(&views_file(store), &views)
+    fsutil::write_json_atomic(&views_file(vault), &views)
 }

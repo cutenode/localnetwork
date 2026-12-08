@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::fields::Role;
 use locallibrary::plugin::ApplyFields;
 use locallibrary::query::{FieldName, SortField};
@@ -69,7 +69,7 @@ impl App {
     }
 
     /// Run a plugin's analyzer on the tracks of the drive at `root` (only `tracks`, by id, when it
-    /// says) in the background (esc stops it), keeping what it works out in the store; then its
+    /// says) in the background (esc stops it), keeping what it works out in the vault; then its
     /// columns, filters and sorts read it.
     pub(in crate::tui) fn analyze(
         &mut self,
@@ -86,11 +86,11 @@ impl App {
             return;
         };
         let title = named(&declared.title);
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         self.task("Analyzing".into(), move |ctx| {
-            let store = Store::open_or_init(&store_root)?;
+            let vault = Vault::open_or_init(&vault_root)?;
             let done =
-                plugins.analyze(plugin, analyzer, &root.display().to_string(), tracks.as_deref(), &store, ctx)?;
+                plugins.analyze(plugin, analyzer, &root.display().to_string(), tracks.as_deref(), &vault, ctx)?;
             Ok(Box::new(move |app: &mut App| {
                 let tracks = crate::output::plural(done.analyzed, "track");
                 let mut said = format!("{title}: {tracks} analyzed, {} already", done.kept);
@@ -152,7 +152,7 @@ impl App {
         given: Value,
     ) {
         let Ok(plugins) = crate::plugins::host() else { return };
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         let drive = root.display().to_string();
         self.plan(root, move |ctx| {
             let fields: Vec<Role> = serde_json::from_value(given["fields"].clone()).unwrap_or_default();
@@ -165,7 +165,7 @@ impl App {
                 overwrite: given["overwrite"] == true,
                 min_confidence: given["min_confidence"].as_f64(),
             };
-            Ok(Box::new(plugins.plan_apply_fields(&req, &Store::open_or_init(&store_root)?, ctx)?))
+            Ok(Box::new(plugins.plan_apply_fields(&req, &Vault::open_or_init(&vault_root)?, ctx)?))
         });
     }
 }

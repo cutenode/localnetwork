@@ -1,4 +1,4 @@
-//! `store browse`, `store views` and `store unbrowse` as commands: a view opens where it says, is
+//! `vault browse`, `vault views` and `vault unbrowse` as commands: a view opens where it says, is
 //! listed until it's gone, and removes itself on Ctrl-C, and a run killed outright is still found.
 
 use std::io::{BufRead, BufReader, ErrorKind};
@@ -31,16 +31,16 @@ fn tree(dir: &Path) -> Vec<(String, u64)> {
     found
 }
 
-/// The store's manifest of `snapshot`.
+/// The vault's manifest of `snapshot`.
 fn manifest(env: &Env, snapshot: &str) -> PathBuf {
-    std::fs::read_dir(env.store.join("snapshots"))
+    std::fs::read_dir(env.vault.join("snapshots"))
         .unwrap()
         .map(|e| e.unwrap().path())
         .find(|p| p.file_name().unwrap().to_str().unwrap().starts_with(snapshot))
         .unwrap()
 }
 
-/// What the store's manifest of `snapshot` lists, as [`tree`] does.
+/// What the vault's manifest of `snapshot` lists, as [`tree`] does.
 fn listed(env: &Env, snapshot: &str) -> Vec<(String, u64)> {
     let manifest: Value = serde_json::from_slice(&std::fs::read(manifest(env, snapshot)).unwrap()).unwrap();
     let files = manifest["files"].as_array().unwrap().iter();
@@ -50,12 +50,12 @@ fn listed(env: &Env, snapshot: &str) -> Vec<(String, u64)> {
     files
 }
 
-/// `store browse` with a terminal's output gone to a pipe, until its first line of `--json`.
+/// `vault browse` with a terminal's output gone to a pipe, until its first line of `--json`.
 fn browsing(env: &Env, args: &[&str]) -> (Running, BufReader<ChildStdout>, PathBuf) {
     let temp = env.outside("temp");
     std::fs::create_dir_all(&temp).unwrap();
     let mut command = env.command();
-    command.args(["--json", "store", "browse"]).args(args).env("TMPDIR", &temp).stdout(Stdio::piped());
+    command.args(["--json", "vault", "browse"]).args(args).env("TMPDIR", &temp).stdout(Stdio::piped());
     let mut child = command.spawn().unwrap();
     let mut out = BufReader::new(child.stdout.take().unwrap());
     let mut first = String::new();
@@ -69,8 +69,8 @@ fn signal(child: &Running, signal: i32) {
     assert_eq!(unsafe { libc::kill(i32::try_from(child.id()).unwrap(), signal) }, 0);
 }
 
-/// `--keep` leaves a view that says where it is and how it goes. It's the snapshot's tree, `store
-/// views` and `store info` say it's there, and `store unbrowse` removes it, by name or with the
+/// `--keep` leaves a view that says where it is and how it goes. It's the snapshot's tree, `vault
+/// views` and `vault info` say it's there, and `vault unbrowse` removes it, by name or with the
 /// rest. A file in the view can't be written.
 #[hegel::test(test_cases = 5)]
 fn prop_a_kept_view_is_said_listed_and_removed(tc: TestCase) {
@@ -78,7 +78,7 @@ fn prop_a_kept_view_is_said_listed_and_removed(tc: TestCase) {
     let id = snapshot(&env);
     let to = env.outside("view");
     let chosen: bool = tc.draw(gs::booleans());
-    let mut args = vec!["store", "browse", &id, "--keep"];
+    let mut args = vec!["vault", "browse", &id, "--keep"];
     if chosen {
         args.extend(["--to", path(&to)]);
     }
@@ -86,35 +86,35 @@ fn prop_a_kept_view_is_said_listed_and_removed(tc: TestCase) {
     assert!(out.contains(&format!("view of snapshot {id}")) && out.contains("nothing copied"), "{out}");
     let at = PathBuf::from(line(&out, "/").trim());
     assert_eq!(at == to, chosen, "{out}");
-    let run = env.run(&["store", "browse", &id, "--keep", "--to", path(&env.outside("second"))]);
+    let run = env.run(&["vault", "browse", &id, "--keep", "--to", path(&env.outside("second"))]);
     assert_eq!(run.code, 0, "{}", run.err);
-    assert!(run.out.contains("Remove it with `locallibrary store unbrowse`."), "{}", run.out);
+    assert!(run.out.contains("Remove it with `locallibrary vault unbrowse`."), "{}", run.out);
     assert!(run.out.contains("pruning this snapshot leaves its space in use"), "{}", run.out);
     assert!(run.out.contains(&format!("a view of snapshot {id} is open at {}", at.display())), "{}", run.out);
     assert_eq!(tree(&at), listed(&env, &id));
 
-    let views = env.ok(&["store", "views"]);
+    let views = env.ok(&["vault", "views"]);
     assert!(views.contains(path(&at)) && views.contains(&format!("snapshot {id}, opened ")), "{views}");
-    let views: Value = serde_json::from_str(&env.ok(&["--json", "store", "views"])).unwrap();
+    let views: Value = serde_json::from_str(&env.ok(&["--json", "vault", "views"])).unwrap();
     assert_eq!(views.as_array().unwrap().len(), 2);
-    assert!(env.ok(&["store", "info"]).contains("is open at"));
+    assert!(env.ok(&["vault", "info"]).contains("is open at"));
 
     let by_name: bool = tc.draw(gs::booleans());
     if by_name {
-        let out = env.ok(&["store", "unbrowse", path(&at)]);
+        let out = env.ok(&["vault", "unbrowse", path(&at)]);
         assert!(out.contains(&format!("removed the view at {}", at.display())), "{out}");
         assert!(!at.exists());
     }
-    assert!(env.ok(&["store", "unbrowse"]).contains("removed the view at"));
+    assert!(env.ok(&["vault", "unbrowse"]).contains("removed the view at"));
     assert!(!at.exists() && !env.outside("second").exists());
-    assert!(env.ok(&["store", "views"]).contains("No views open."));
-    assert!(env.ok(&["store", "unbrowse"]).contains("No views open."));
-    let err = env.fails(1, &["store", "unbrowse", path(&at)]);
+    assert!(env.ok(&["vault", "views"]).contains("No views open."));
+    assert!(env.ok(&["vault", "unbrowse"]).contains("No views open."));
+    let err = env.fails(1, &["vault", "unbrowse", path(&at)]);
     assert!(err.contains(&format!("a view at {}", at.display())), "{err}");
-    assert!(!env.ok(&["store", "info"]).contains("is open at"));
+    assert!(!env.ok(&["vault", "info"]).contains("is open at"));
 }
 
-/// Without `--keep` the view is there until Ctrl-C, SIGTERM, a closed terminal, or a `store
+/// Without `--keep` the view is there until Ctrl-C, SIGTERM, a closed terminal, or a `vault
 /// unbrowse` elsewhere, and goes with it, also when that leaves a file someone put there. It's made
 /// in the temporary folder unless told otherwise.
 #[hegel::test(test_cases = 3)]
@@ -132,7 +132,7 @@ fn prop_a_view_goes_when_the_command_stops(tc: TestCase) {
             std::fs::write(&theirs, "mine").unwrap();
         }
         match how {
-            0 => _ = env.ok(&["store", "unbrowse", path(&at)]),
+            0 => _ = env.ok(&["vault", "unbrowse", path(&at)]),
             how => signal(&child, how),
         }
         let mut rest = String::new();
@@ -142,7 +142,7 @@ fn prop_a_view_goes_when_the_command_stops(tc: TestCase) {
         assert_eq!(at.exists(), left, "{}", at.display());
         let closed: Value = serde_json::from_str(&rest).unwrap();
         assert_eq!(closed["report"]["path"], path(&at), "{rest}");
-        assert!(env.ok(&["store", "views"]).contains("No views open."));
+        assert!(env.ok(&["vault", "views"]).contains("No views open."));
     }
 }
 
@@ -157,18 +157,18 @@ fn prop_a_view_left_by_a_killed_run_is_still_found(_tc: TestCase) {
     signal(&child, libc::SIGKILL);
     child.wait().unwrap();
     assert!(at.exists());
-    let info = env.ok(&["store", "info"]);
+    let info = env.ok(&["vault", "info"]);
     assert!(info.contains(&format!("is open at {}", at.display())), "{info}");
 
     env.ok(&["--yes", "playlist", "new", "A", "Later"]);
     env.ok(&["pull", "A"]);
-    let plan = env.ok(&["store", "prune", "--keep-last", "1", "--dry-run"]);
+    let plan = env.ok(&["vault", "prune", "--keep-last", "1", "--dry-run"]);
     let said = format!("the view at {} shows a snapshot this removes: the space its files take", at.display());
     assert!(plan.contains(&said), "{plan}");
-    env.ok(&["--yes", "store", "prune", "--keep-last", "1"]);
+    env.ok(&["--yes", "vault", "prune", "--keep-last", "1"]);
     assert_eq!(tree(&at), listed_when_opened, "a hard link keeps its file");
-    assert!(!env.ok(&["store", "views"]).contains("broken link(s)"));
-    assert!(env.ok(&["store", "unbrowse"]).contains("removed the view at"));
+    assert!(!env.ok(&["vault", "views"]).contains("broken link(s)"));
+    assert!(env.ok(&["vault", "unbrowse"]).contains("removed the view at"));
     assert!(!at.exists());
 }
 
@@ -188,7 +188,7 @@ fn prop_a_view_says_where_it_is_and_what_it_left_out(_tc: TestCase) {
     let temp = env.outside("temp");
     std::fs::create_dir_all(&temp).unwrap();
     let mut command = env.command();
-    command.args(["store", "browse", &id]).env("TMPDIR", &temp).stdout(Stdio::piped());
+    command.args(["vault", "browse", &id]).env("TMPDIR", &temp).stdout(Stdio::piped());
     let mut child = Running(command.spawn().unwrap());
     let mut out = BufReader::new(child.stdout.take().unwrap());
     let mut said = String::new();
@@ -207,44 +207,44 @@ fn prop_a_view_says_where_it_is_and_what_it_left_out(_tc: TestCase) {
     assert_eq!(std::fs::read_dir(&temp).unwrap().count(), 0, "nothing is left in the temporary folder");
 }
 
-/// A file the store has lost is said and shows as a broken symlink. A symlink leads to the store by
-/// its full path, whatever path the store was named by, so it works from anywhere once the file is
+/// A file the vault has lost is said and shows as a broken symlink. A symlink leads to the vault by
+/// its full path, whatever path the vault was named by, so it works from anywhere once the file is
 /// back, and the view warns that it breaks when pruned.
 #[hegel::test(test_cases = 2)]
-fn prop_a_lost_file_is_a_symlink_that_leads_to_the_store(_tc: TestCase) {
+fn prop_a_lost_file_is_a_symlink_that_leads_to_the_vault(_tc: TestCase) {
     let env = Env::from_template();
     let id = snapshot(&env);
-    let shard = std::fs::read_dir(env.store.join("objects")).unwrap().flatten().find(|e| e.path().is_dir()).unwrap();
+    let shard = std::fs::read_dir(env.vault.join("objects")).unwrap().flatten().find(|e| e.path().is_dir()).unwrap();
     let object = std::fs::read_dir(shard.path()).unwrap().flatten().next().unwrap().path();
     let bytes = std::fs::read(&object).unwrap();
     std::fs::remove_file(&object).unwrap();
 
     let to = env.outside("view");
     let mut command = env.command();
-    command.current_dir(env.store.parent().unwrap()).env("LOCALLIBRARY_STORE", "store");
-    let run = command.args(["store", "browse", &id, "--keep", "--to", path(&to)]).output().unwrap();
+    command.current_dir(env.vault.parent().unwrap()).env("LOCALLIBRARY_VAULT", "vault");
+    let run = command.args(["vault", "browse", &id, "--keep", "--to", path(&to)]).output().unwrap();
     assert!(run.status.success());
     let out = String::from_utf8(run.stdout).unwrap();
-    assert!(out.contains("isn't in the store, so its link is broken"), "{out}");
+    assert!(out.contains("isn't in the vault, so its link is broken"), "{out}");
     assert!(out.contains("they break if this snapshot is pruned"), "{out}");
-    let views = env.ok(&["store", "views"]);
-    assert!(views.contains("broken link(s): the store no longer has their files"), "{views}");
+    let views = env.ok(&["vault", "views"]);
+    assert!(views.contains("broken link(s): the vault no longer has their files"), "{views}");
 
     std::fs::write(&object, bytes).unwrap();
     assert_eq!(tree(&to), listed(&env, &id));
-    env.ok(&["store", "unbrowse"]);
+    env.ok(&["vault", "unbrowse"]);
 }
 
 /// Hard links are real files, so a view reads like a drive, but no write gets in: not a command
-/// pointed at it, nor a write to one of its files. The store's files stay as they were.
+/// pointed at it, nor a write to one of its files. The vault's files stay as they were.
 #[hegel::test(test_cases = 2)]
 fn prop_nothing_writes_into_a_view(tc: TestCase) {
     let env = Env::from_template();
     let id = snapshot(&env);
     let view = env.outside("view");
-    env.ok(&["store", "browse", &id, "--keep", "--to", path(&view)]);
+    env.ok(&["vault", "browse", &id, "--keep", "--to", path(&view)]);
     let stored = || {
-        let objects = walkdir::WalkDir::new(env.store.join("objects")).sort_by_file_name();
+        let objects = walkdir::WalkDir::new(env.vault.join("objects")).sort_by_file_name();
         let files = objects.into_iter().map(Result::unwrap).filter(|e| e.file_type().is_file());
         files.map(|e| std::fs::read(e.path()).unwrap()).collect::<Vec<_>>()
     };
@@ -261,18 +261,18 @@ fn prop_nothing_writes_into_a_view(tc: TestCase) {
     let file = view.join(&listed(&env, &id)[0].0);
     assert_eq!(std::fs::write(&file, b"edited").unwrap_err().kind(), ErrorKind::PermissionDenied);
     assert_eq!(stored(), before);
-    env.ok(&["store", "unbrowse"]);
+    env.ok(&["vault", "unbrowse"]);
 }
 
 /// What a view can't be made of says so, and a chosen folder with something in it is refused.
 #[hegel::test(test_cases = 3)]
 fn prop_a_view_that_cant_be_made_says_why(_tc: TestCase) {
     let env = Env::from_template();
-    let err = env.fails(1, &["store", "browse", "feedface"]);
+    let err = env.fails(1, &["vault", "browse", "feedface"]);
     assert!(err.contains("snapshot feedface"), "{err}");
     let taken = env.outside("taken");
     std::fs::create_dir(&taken).unwrap();
     std::fs::write(taken.join("mine.txt"), "mine").unwrap();
-    let err = env.run(&["store", "browse", &snapshot(&env), "--keep", "--to", path(&taken)]).err;
+    let err = env.run(&["vault", "browse", &snapshot(&env), "--keep", "--to", path(&taken)]).err;
     assert!(err.contains("isn't empty; choose another folder"), "{err}");
 }

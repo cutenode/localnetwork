@@ -5,7 +5,7 @@
 use std::io::BufRead;
 
 use anyhow::Result;
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::plugin::{Access, AccountId, AccountSignedIn, Chosen, Plugins};
 use loclib_plugin::{Choice, ChoiceItem};
 use serde_json::{Value, json};
@@ -17,7 +17,7 @@ use crate::plugin_cmd::choose::{answer, interactive};
 /// After signing in to `done`'s account: the access restored said, and in a terminal, what's
 /// still remembered asked about and done as the user says (see [`ask`]); elsewhere, how to
 /// restore it.
-pub(super) fn after_sign_in(plugins: &Plugins, done: &AccountSignedIn, store: &Store, out: Output) -> Result<()> {
+pub(super) fn after_sign_in(plugins: &Plugins, done: &AccountSignedIn, vault: &Vault, out: Output) -> Result<()> {
     if out.json {
         return Ok(());
     }
@@ -42,7 +42,7 @@ pub(super) fn after_sign_in(plugins: &Plugins, done: &AccountSignedIn, store: &S
     }
     let chosen = ask(plugins, &done.remembered, &mut std::io::stdin().lock())?;
     let account = AccountId { plugin: a.plugin.clone(), subject: a.subject.clone() };
-    let back = plugins.restore_access(&account, chosen.as_deref(), store)?;
+    let back = plugins.restore_access(&account, chosen.as_deref(), vault)?;
     match back.is_empty() {
         true => ok("Reset: no plugin has access to it"),
         false => restored(plugins, &back),

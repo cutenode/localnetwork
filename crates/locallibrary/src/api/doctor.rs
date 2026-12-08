@@ -11,7 +11,7 @@ use crate::edit::{self, EditOptions, EditPlan};
 use crate::op::{Operation, Planned, Probe, Touched, bytes};
 use crate::progress::Ctx;
 use crate::sound::TempoFinding;
-use crate::store::Store;
+use crate::vault::Vault;
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct DoctorRequest {
@@ -38,7 +38,7 @@ pub fn doctor_tempo_plan(drive: &str, findings: &[TempoFinding], ctx: &Ctx<'_>) 
 }
 
 /// The edits moving each track's analysis files on `drive` to rekordbox's folder for its audio
-/// file (see [`doctor::analysis_fixes`]): an edit plan, backed up and journaled when applied, so
+/// file (see [`doctor::analysis_fixes`]): an edit plan that keeps an undo copy and is journaled when applied, so
 /// `undo` takes it back.
 pub fn doctor_analysis_plan(drive: &str, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
     let d = resolve_drive(drive)?;
@@ -69,12 +69,12 @@ impl Operation for OrphanPlan {
     type Request = ();
     type Report = OrphanCleanReport;
 
-    fn apply(planned: &Planned<Self>, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<OrphanCleanReport> {
+    fn apply(planned: &Planned<Self>, _: Option<&Vault>, ctx: &Ctx<'_>) -> Result<OrphanCleanReport> {
         doctor::apply_orphans(&planned.plan, &mut planned.drive(0)?, ctx)
     }
 }
 
-/// Delete a drive's orphaned files (backed up first; `undo` takes it back), planned and applied
+/// Delete a drive's orphaned files (kept in an undo copy first; `undo` takes it back), planned and applied
 /// in one go.
 pub fn doctor_orphans_apply(req: &DriveRef, ctx: &Ctx<'_>) -> Result<OrphanCleanReport> {
     doctor_orphans_plan(req, ctx)?.apply(None, ctx)

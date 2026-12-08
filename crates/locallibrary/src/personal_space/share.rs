@@ -14,7 +14,7 @@ use crate::atmosphere::{self, lexicon};
 use crate::profile::ProfilePrefs;
 use crate::publish;
 use crate::sets::SetBook;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Result, flags};
 
 /// A set shared, or no longer shared.
@@ -29,19 +29,19 @@ pub struct Shared {
 }
 
 /// The account to write as, once the release flag says spaces may be used.
-fn account(store: &Store) -> Result<atmosphere::AccountInfo> {
-    flags::require(store.root(), flags::keys::ATMOSPHERE_PERSONAL_SPACE, "sharing sets with your managers")?;
-    atmosphere::status(store.root())?.ok_or_else(atmosphere::not_signed_in)
+fn account(vault: &Vault) -> Result<atmosphere::AccountInfo> {
+    flags::require(vault.root(), flags::keys::ATMOSPHERE_PERSONAL_SPACE, "sharing sets with your managers")?;
+    atmosphere::status(vault.root())?.ok_or_else(atmosphere::not_signed_in)
 }
 
 /// Shares the set `query` (as `sets` commands name one) with the managers of `project` (its
 /// `at://` URI) in its backstage.
-pub fn share(store: &Store, query: &str, project: &str) -> Result<Shared> {
+pub fn share(vault: &Vault, query: &str, project: &str) -> Result<Shared> {
     let backstage = backstage(project)?;
-    let info = account(store)?;
-    let book = SetBook::load(store)?;
+    let info = account(vault)?;
+    let book = SetBook::load(vault)?;
     let set = book.find(query)?;
-    let unnamed = set.unnamed(&[], &ProfilePrefs::load(store)?)?;
+    let unnamed = set.unnamed(&[], &ProfilePrefs::load(vault)?)?;
     let now = Utc::now();
     let record = publish::set_record(set, &unnamed.positions, None, now);
     lexicon::validate(lexicon::SET, &record)?;
@@ -49,16 +49,16 @@ pub fn share(store: &Store, query: &str, project: &str) -> Result<Shared> {
     if let Some(notes) = set.notes.as_deref().filter(|n| !n.trim().is_empty()) {
         draft["notes"] = notes.into();
     }
-    put_in(store.root(), &info.did, &backstage, lexicon::SET_DRAFT, &set.id, &draft)?;
+    put_in(vault.root(), &info.did, &backstage, lexicon::SET_DRAFT, &set.id, &draft)?;
     Ok(Shared { set: set.id.clone(), backstage, removed: false })
 }
 
 /// Takes the set `query` back out of `project`'s backstage.
-pub fn unshare(store: &Store, query: &str, project: &str) -> Result<Shared> {
+pub fn unshare(vault: &Vault, query: &str, project: &str) -> Result<Shared> {
     let backstage = backstage(project)?;
-    let info = account(store)?;
-    let book = SetBook::load(store)?;
+    let info = account(vault)?;
+    let book = SetBook::load(vault)?;
     let set = book.find(query)?;
-    delete_in(store.root(), &info.did, &backstage, lexicon::SET_DRAFT, &set.id)?;
+    delete_in(vault.root(), &info.did, &backstage, lexicon::SET_DRAFT, &set.id)?;
     Ok(Shared { set: set.id.clone(), backstage, removed: true })
 }

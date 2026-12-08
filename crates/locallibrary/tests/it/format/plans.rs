@@ -12,8 +12,8 @@ use locallibrary::error::Reason;
 use locallibrary::fleet::{self, Role};
 use locallibrary::format::{self, Disk, Filesystem, FormatOptions, FormatPlan, FsKind, Scheme, Verdict, Volume};
 use locallibrary::progress::{CancelToken, Ctx, NoProgress};
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions};
+use locallibrary::vault::Vault;
 use locallibrary::{Error, Result};
 
 /// A 64 GB USB stick whose one FAT32 volume is mounted at `mount`. No disk answers to its
@@ -46,27 +46,27 @@ fn stick(mount: Option<&Path>) -> Disk {
     }
 }
 
-fn plan(disk: Disk, opts: &FormatOptions, store: Option<&Store>) -> Result<FormatPlan> {
-    format::plan(disk, opts, store, &[], &Ctx::silent())
+fn plan(disk: Disk, opts: &FormatOptions, vault: Option<&Vault>) -> Result<FormatPlan> {
+    format::plan(disk, opts, vault, &[], &Ctx::silent())
 }
 
-/// A store holding the demo drive `Main` (adopted, and pulled).
-fn pulled(dir: &Path) -> (Store, Device) {
-    let store = Store::open_or_init(dir.join("store")).unwrap();
+/// A vault holding the demo drive `Main` (adopted, and pulled).
+fn pulled(dir: &Path) -> (Vault, Device) {
+    let vault = Vault::open_or_init(dir.join("vault")).unwrap();
     let mut main = Device::open(common::demo_drive(dir, "Main")).unwrap();
     main.adopt(Some("Main")).unwrap();
-    let opts = PullOptions { library: None, message: Some("before formatting".into()), force: false };
-    sync::pull(&store, &mut main, &opts, &Ctx::silent()).unwrap();
-    (store, main)
+    let opts = PullOptions { export: None, message: Some("before formatting".into()), force: false };
+    sync::pull(&vault, &mut main, &opts, &Ctx::silent()).unwrap();
+    (vault, main)
 }
 
 #[test]
-fn a_library_that_isnt_in_a_store_is_lost() {
+fn a_library_that_isnt_in_a_vault_is_lost() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::demo_drive(dir.path(), "Main");
     let p = plan(stick(Some(&root)), &FormatOptions::default(), None).unwrap();
     let erased = &p.erases[0];
-    assert_eq!((erased.tracks, erased.in_store, erased.drive_name.as_deref()), (Some(2), None, None));
+    assert_eq!((erased.tracks, erased.in_vault, erased.drive_name.as_deref()), (Some(2), None, None));
     assert!(
         p.warnings.iter().any(|w| w.ends_with("holds a rekordbox library (2 tracks). Everything on it will be lost.")),
         "{:?}",
@@ -83,46 +83,46 @@ fn a_library_that_isnt_in_a_store_is_lost() {
 #[test]
 fn a_pulled_library_is_safe_and_the_drive_keeps_its_name() {
     let dir = tempfile::tempdir().unwrap();
-    let (store, main) = pulled(dir.path());
-    fleet::set_role(&store, main.id().unwrap(), Some(Role::Backup)).unwrap();
-    let p = plan(stick(Some(main.root())), &FormatOptions::default(), Some(&store)).unwrap();
+    let (vault, main) = pulled(dir.path());
+    fleet::set_role(&vault, main.id().unwrap(), Some(Role::Backup)).unwrap();
+    let p = plan(stick(Some(main.root())), &FormatOptions::default(), Some(&vault)).unwrap();
     let erased = &p.erases[0];
     assert_eq!(
-        (erased.in_store, erased.drive_name.as_deref(), erased.role),
+        (erased.in_vault, erased.drive_name.as_deref(), erased.role),
         (Some(true), Some("Main"), Some(Role::Backup))
     );
     assert!(!p.warnings.iter().any(|w| w.contains("rekordbox library")), "{:?}", p.warnings);
     assert_eq!((p.keeps_name.as_deref(), p.confirmation(), p.label.as_str()), (Some("Main"), "Main", "MAIN"));
 
-    // A track exported since the pull isn't in the store.
+    // A track exported since the pull isn't in the vault.
     common::export_new_track(main.root(), "Artist", "Unsaved");
-    let p = plan(stick(Some(main.root())), &FormatOptions::default(), Some(&store)).unwrap();
-    assert_eq!(p.erases[0].in_store, Some(false));
+    let p = plan(stick(Some(main.root())), &FormatOptions::default(), Some(&vault)).unwrap();
+    assert_eq!(p.erases[0].in_vault, Some(false));
     assert!(
-        p.warnings.iter().any(|w| w.ends_with("(3 tracks) that isn't in the store. Pull it first to keep a copy.")),
+        p.warnings.iter().any(|w| w.ends_with("(3 tracks) that isn't in the vault. Pull it first to keep a copy.")),
         "{:?}",
         p.warnings
     );
     let named = FormatOptions { label: Some("Club drive".into()), ..Default::default() };
-    assert_eq!(plan(stick(Some(main.root())), &named, Some(&store)).unwrap().label, "CLUB DRIVE");
+    assert_eq!(plan(stick(Some(main.root())), &named, Some(&vault)).unwrap().label, "CLUB DRIVE");
 }
 
 #[test]
 fn archive_and_retired_drives_are_kept_as_they_are() {
     let dir = tempfile::tempdir().unwrap();
-    let (store, main) = pulled(dir.path());
+    let (vault, main) = pulled(dir.path());
     let id = main.id().unwrap();
-    fleet::set_role(&store, id, Some(Role::Archive)).unwrap();
-    let refused = plan(stick(Some(main.root())), &FormatOptions::default(), Some(&store)).unwrap_err();
+    fleet::set_role(&vault, id, Some(Role::Archive)).unwrap();
+    let refused = plan(stick(Some(main.root())), &FormatOptions::default(), Some(&vault)).unwrap_err();
     assert_eq!(refused.reason(), Some(Reason::Archive), "{refused}");
     locallibrary::op::allow_archive_writes(true);
-    let allowed = plan(stick(Some(main.root())), &FormatOptions::default(), Some(&store));
+    let allowed = plan(stick(Some(main.root())), &FormatOptions::default(), Some(&vault));
     locallibrary::op::allow_archive_writes(false);
     assert_eq!(allowed.unwrap().erases[0].role, Some(Role::Archive));
 
-    fleet::set_role(&store, id, None).unwrap();
-    fleet::retire(&store, id, false).unwrap();
-    let refused = plan(stick(Some(main.root())), &FormatOptions::default(), Some(&store)).unwrap_err();
+    fleet::set_role(&vault, id, None).unwrap();
+    fleet::retire(&vault, id, false).unwrap();
+    let refused = plan(stick(Some(main.root())), &FormatOptions::default(), Some(&vault)).unwrap_err();
     assert_eq!(refused.reason(), Some(Reason::Retired), "{refused}");
 }
 
@@ -170,11 +170,11 @@ fn hfs_and_the_capacity_check_where_they_are_available() {
 #[test]
 fn applying_stops_before_the_disk_is_touched() {
     let dir = tempfile::tempdir().unwrap();
-    let (store, main) = pulled(dir.path());
+    let (vault, main) = pulled(dir.path());
     let disk = stick(Some(main.root()));
     let identity = disk.identity();
     let opts = FormatOptions::default();
-    let apply = |ctx: &Ctx<'_>| format::apply(disk.clone(), &identity, &opts, Some(&store), &[], ctx);
+    let apply = |ctx: &Ctx<'_>| format::apply(disk.clone(), &identity, &opts, Some(&vault), &[], ctx);
 
     let syncing = main.lock().unwrap();
     assert!(matches!(apply(&Ctx::silent()), Err(Error::Locked(_))));

@@ -1,6 +1,6 @@
 //! Restoring access: signing out of an account, or its session ending, removes every plugin's
-//! access to it (see [`Book::remember`]), and the store remembers each on this computer (in
-//! `accounts.json`, which no copy of the store has) until it's restored, chosen from or reset once
+//! access to it (see [`Book::remember`]), and the vault remembers each on this computer (in
+//! `accounts.json`, which no copy of the vault has) until it's restored, chosen from or reset once
 //! the account is signed in again. Automatically Restore Access, for one account or all, restores
 //! it as the account is signed in, without asking.
 
@@ -12,7 +12,7 @@ use super::kept::{self, Book};
 use super::shared::not_kept;
 use crate::error::Reason;
 use crate::plugin::Plugins;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// What signing in to an account does with the access plugins had to it before it was signed
@@ -44,16 +44,16 @@ pub struct AutoRestore {
     pub on: bool,
 }
 
-/// Every Automatically Restore Access setting `store` keeps.
+/// Every Automatically Restore Access setting `vault` keeps.
 #[cfg(feature = "account")]
-pub(crate) fn auto_restore(store: &Store) -> Result<Vec<AutoRestore>> {
-    Ok(kept::read(store)?.restore_automatically)
+pub(crate) fn auto_restore(vault: &Vault) -> Result<Vec<AutoRestore>> {
+    Ok(kept::read(vault)?.restore_automatically)
 }
 
 /// Keeps `settings` as every Automatically Restore Access setting, in place of those before.
 #[cfg(feature = "account")]
-pub(crate) fn set_auto_restore(store: &Store, settings: Vec<AutoRestore>) -> Result<()> {
-    kept::update(store, |book| {
+pub(crate) fn set_auto_restore(vault: &Vault, settings: Vec<AutoRestore>) -> Result<()> {
+    kept::update(vault, |book| {
         book.restore_automatically = settings;
         Ok(())
     })
@@ -144,8 +144,8 @@ impl Plugins {
     /// `chosen`, those it names, with the scopes it names, the rest forgotten (none chosen: all
     /// forgotten). One whose plugin isn't installed is forgotten. Only an account signed in gets
     /// any back; one signed out may only be reset. What's restored, as it is now.
-    pub fn restore_access(&self, account: &AccountId, chosen: Option<&[Chosen]>, store: &Store) -> Result<Vec<Access>> {
-        kept::update(store, |book| {
+    pub fn restore_access(&self, account: &AccountId, chosen: Option<&[Chosen]>, vault: &Vault) -> Result<Vec<Access>> {
+        kept::update(vault, |book| {
             let resetting = chosen.is_some_and(<[Chosen]>::is_empty);
             if !resetting && book.account(&account.plugin, &account.subject).is_none() {
                 return Err(book.unkept(account));
@@ -166,8 +166,8 @@ impl Plugins {
 
     /// Turns Automatically Restore Access on or off for `account`, or with none for every account
     /// without a setting of its own.
-    pub fn restore_automatically(&self, account: Option<&AccountId>, on: bool, store: &Store) -> Result<AutoRestore> {
-        kept::update(store, |book| {
+    pub fn restore_automatically(&self, account: Option<&AccountId>, on: bool, vault: &Vault) -> Result<AutoRestore> {
+        kept::update(vault, |book| {
             let setting = AutoRestore { account: account.cloned(), on };
             book.restore_automatically.retain(|s| s.account.as_ref() != account);
             book.restore_automatically.push(setting.clone());

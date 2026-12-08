@@ -1,11 +1,11 @@
 //! Audio on this computer that a drive's audio is a copy of. A track on a drive usually came from
 //! rekordbox's collection, so a pull often imports a file this computer already holds: when the
-//! collection's file is on the store's volume and has the same content, the store's object is
+//! collection's file is on the vault's volume and has the same content, the vault's object is
 //! cloned from it (see [`crate::fsutil::copy_into`]) and takes no space of its own.
 //!
 //! An object cloned this way shares its blocks with the collection's file until either is written,
-//! so the store stops being a second physical copy of that track: a failing disk loses both. A
-//! store copy elsewhere (`store copy`) is the backup.
+//! so the vault stops being a second physical copy of that track: a failing disk loses both. A
+//! vault copy elsewhere (`vault copy`) is the backup.
 
 use std::path::{Path, PathBuf};
 
@@ -14,8 +14,8 @@ use rustc_hash::FxHashMap;
 use crate::audio_cache::{Cache, Kind};
 use crate::hash::{self, Hash};
 use crate::progress::{Ctx, NoProgress, Phase};
-use crate::store::Store;
 use crate::tree::FileEntry;
+use crate::vault::Vault;
 use crate::{Result, fsutil};
 use loclib_rekordbox_db::masterdb::{self, CloudFolders};
 
@@ -49,29 +49,29 @@ pub(crate) struct Twins {
 impl Twins {
     /// The audio of rekordbox's collection on this computer. None when it has no collection, or
     /// one that can't be read: a pull doesn't need it.
-    pub(crate) fn of_collection(store: &Store) -> Twins {
+    pub(crate) fn of_collection(vault: &Vault) -> Twins {
         // A test's pulls stay away from this computer's collection unless it names one, as
         // `default_path` has every test do.
         let collection = masterdb::default_path()
             .filter(|p| p.is_file())
             .and_then(|p| masterdb::open(&p, &masterdb::resolve_key(None)).ok());
-        let Some(collection) = collection else { return Twins::among(store, Vec::new()) };
+        let Some(collection) = collection else { return Twins::among(vault, Vec::new()) };
         let cloud = CloudFolders::this_computer();
         let files = collection.library.tracks.iter().filter_map(|t| collection.audio_file(t, &cloud)).collect();
-        Twins::among(store, files)
+        Twins::among(vault, files)
     }
 
-    /// Those of `files` an object can be cloned from: on the store's volume, and on this computer
+    /// Those of `files` an object can be cloned from: on the vault's volume, and on this computer
     /// (reading an online-only file would download it, to save none of the space that takes).
-    fn among(store: &Store, files: Vec<PathBuf>) -> Twins {
+    fn among(vault: &Vault, files: Vec<PathBuf>) -> Twins {
         let mut by_size: FxHashMap<u64, Vec<PathBuf>> = FxHashMap::default();
         for file in files {
             let Ok(meta) = std::fs::metadata(&file) else { continue };
-            if meta.is_file() && !fsutil::is_online_only(&meta) && fsutil::same_volume(&file, store.root()) {
+            if meta.is_file() && !fsutil::is_online_only(&meta) && fsutil::same_volume(&file, vault.root()) {
                 by_size.entry(meta.len()).or_default().push(file);
             }
         }
-        Twins { by_size, contents: Cache::in_store(store) }
+        Twins { by_size, contents: Cache::in_vault(vault) }
     }
 
     /// The file holding what the drive's file at `path` (`entry`) does, with that hash, which

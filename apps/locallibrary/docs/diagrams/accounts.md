@@ -76,7 +76,7 @@ sequenceDiagram
     L->>L: The rest in atmosphere.json
 ```
 
-Source: [`crates/locallibrary/src/atmosphere/mod.rs`](../../../../crates/locallibrary/src/atmosphere/mod.rs), [`crates/locallibrary/src/atmosphere/publishing.rs`](../../../../crates/locallibrary/src/atmosphere/publishing.rs), [`crates/locallibrary/src/atmosphere/store.rs`](../../../../crates/locallibrary/src/atmosphere/store.rs), [`crates/locallibrary/src/callback.rs`](../../../../crates/locallibrary/src/callback.rs), [`src/account_cmd/atmosphere.rs`](../../src/account_cmd/atmosphere.rs)
+Source: [`crates/locallibrary/src/atmosphere/mod.rs`](../../../../crates/locallibrary/src/atmosphere/mod.rs), [`crates/locallibrary/src/atmosphere/publishing.rs`](../../../../crates/locallibrary/src/atmosphere/publishing.rs), [`crates/locallibrary/src/atmosphere/session_store.rs`](../../../../crates/locallibrary/src/atmosphere/session_store.rs), [`crates/locallibrary/src/callback.rs`](../../../../crates/locallibrary/src/callback.rs), [`src/account_cmd/atmosphere.rs`](../../src/account_cmd/atmosphere.rs)
 
 ## What the DJ account is allowed
 
@@ -126,7 +126,7 @@ stateDiagram-v2
     Expired --> Out: the same
 ```
 
-Source: [`crates/locallibrary/src/atmosphere/mod.rs`](../../../../crates/locallibrary/src/atmosphere/mod.rs), [`crates/locallibrary/src/atmosphere/store.rs`](../../../../crates/locallibrary/src/atmosphere/store.rs), [`src/account_cmd/atmosphere.rs`](../../src/account_cmd/atmosphere.rs)
+Source: [`crates/locallibrary/src/atmosphere/mod.rs`](../../../../crates/locallibrary/src/atmosphere/mod.rs), [`crates/locallibrary/src/atmosphere/session_store.rs`](../../../../crates/locallibrary/src/atmosphere/session_store.rs), [`src/account_cmd/atmosphere.rs`](../../src/account_cmd/atmosphere.rs)
 
 ## Signing in through the token exchange
 
@@ -238,7 +238,7 @@ Source: [`crates/locallibrary/src/plugin/accounts/ensure.rs`](../../../../crates
 
 ## When a destination starts
 
-What's checked before `store copy --to`, `store restore`, `drive verify --from` or `sets publish --to` sends anything. It's the command line's, and a no here isn't remembered.
+What's checked before `vault copy --to`, `vault restore`, `drive verify --from` or `sets publish --to` sends anything. It's the command line's, and a no here isn't remembered.
 
 ```mermaid
 flowchart TD
@@ -250,7 +250,7 @@ flowchart TD
     unready -->|"no, with --yes or no terminal"| refused
 ```
 
-Source: [`src/account_cmd/access.rs`](../../src/account_cmd/access.rs), [`crates/locallibrary/src/plugin/accounts/ready.rs`](../../../../crates/locallibrary/src/plugin/accounts/ready.rs), [`src/sets_cmd.rs`](../../src/sets_cmd.rs), [`src/store_cmd.rs`](../../src/store_cmd.rs), [`src/drive_cmd.rs`](../../src/drive_cmd.rs)
+Source: [`src/account_cmd/access.rs`](../../src/account_cmd/access.rs), [`crates/locallibrary/src/plugin/accounts/ready.rs`](../../../../crates/locallibrary/src/plugin/accounts/ready.rs), [`src/sets_cmd.rs`](../../src/sets_cmd.rs), [`src/vault_cmd.rs`](../../src/vault_cmd.rs), [`src/drive_cmd.rs`](../../src/drive_cmd.rs)
 
 ## Managing access
 

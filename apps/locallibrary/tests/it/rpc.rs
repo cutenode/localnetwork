@@ -8,7 +8,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use assert_cmd::cargo::CommandCargoExt;
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::device::dunce_canonicalize;
 use locallibrary::fields::{Analyzer, FieldStore, FieldValue, Fields};
 use serde_json::{Value, json};
@@ -36,7 +36,7 @@ impl Sidecar {
     fn start_with(args: &[&str]) -> Sidecar {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir(dir.path().join("volumes")).unwrap();
-        let mut child = crate::locallibrary(&dir.path().join("store"), &[&dir.path().join("volumes")])
+        let mut child = crate::locallibrary(&dir.path().join("vault"), &[&dir.path().join("volumes")])
             .arg("rpc")
             .args(args)
             .current_dir(dir.path())
@@ -279,7 +279,7 @@ fn initialize_says_whether_the_account_is_there() {
     let has = |list: &Value, x: &str| list.as_array().unwrap().contains(&json!(x));
     let built_with = cfg!(feature = "account");
     assert_eq!(has(&v["capabilities"], "account"), built_with, "{v}");
-    for m in ["store.serve", "store.fetch"] {
+    for m in ["vault.serve", "vault.fetch"] {
         assert_eq!(has(&v["methods"], m), cfg!(feature = "peers"), "{m}");
     }
     assert_eq!(has(&v["capabilities"], "peers"), cfg!(feature = "peers"), "{v}");
@@ -303,7 +303,7 @@ fn paths_to_write_to_are_absolute_and_fsck_says_it_can_destroy() {
     for (id, method, params) in [
         (1, "library.export", json!({ "drive": "A", "output": "list.m3u8" })),
         (2, "recordings.collect.plan", json!({ "drive": "A", "to": "recordings" })),
-        (3, "store.copy", json!({ "path": "copy" })),
+        (3, "vault.copy", json!({ "path": "copy" })),
     ] {
         let v = s.call(id, method, params);
         assert_eq!(kind(&v), "invalid_params", "{v}");
@@ -315,18 +315,18 @@ fn paths_to_write_to_are_absolute_and_fsck_says_it_can_destroy() {
     assert!(s.exit().success());
 }
 
-/// An apply by id refused because the store won't open keeps its plan, as every refusal before
+/// An apply by id refused because the vault won't open keeps its plan, as every refusal before
 /// anything is written does.
 #[test]
-fn a_plan_stays_when_the_store_wont_open() {
+fn a_plan_stays_when_the_vault_wont_open() {
     let mut s = Sidecar::start();
-    // A store to plan against (planning makes none).
+    // A vault to plan against (planning makes none).
     let made = s.call(0, "players.set.apply", json!({ "models": ["CDJ-2000NXS2"] }));
     assert!(made["error"].is_null(), "{made}");
     let plan = s.call(1, "players.set.plan", json!({ "models": ["CDJ-3000"] }));
     let id = plan["result"]["plan_id"].clone();
     assert!(id.is_string(), "{plan}");
-    let (meta, away) = (s.root().join("store/store.json"), s.root().join("store.json"));
+    let (meta, away) = (s.root().join("vault/vault.json"), s.root().join("vault.json"));
     std::fs::rename(&meta, &away).unwrap();
     let v = s.call(2, "players.set.apply", json!({ "plan_id": id }));
     assert!(!v["error"].is_null(), "{v}");
@@ -395,10 +395,10 @@ fn describe_says_what_each_method_takes_and_returns() {
     assert_eq!(kind(&unknown), "invalid_params", "{unknown}");
 
     let made = s.call(9, "players.set.apply", json!({ "models": ["CDJ-3000"] }));
-    assert!(made["error"].is_null(), "a store to collect in: {made}");
-    let stats = s.call(7, "store.gc.plan", json!({}))["result"].clone();
-    assert_eq!(stats["operation"], "store.gc");
-    let gc = s.call(8, "store.gc.apply", json!({ "plan_id": stats["plan_id"] }));
+    assert!(made["error"].is_null(), "a vault to collect in: {made}");
+    let stats = s.call(7, "vault.gc.plan", json!({}))["result"].clone();
+    assert_eq!(stats["operation"], "vault.gc");
+    let gc = s.call(8, "vault.gc.apply", json!({ "plan_id": stats["plan_id"] }));
     assert!(gc["error"].is_null(), "{gc}");
     assert!(s.exit().success());
 }
@@ -544,20 +544,20 @@ fn progress_says_which_drive_and_step() {
         steps,
         [
             &json!({ "index": 1, "total": 3, "id": "name" }),
-            &json!({ "index": 2, "total": 3, "id": "library" }),
+            &json!({ "index": 2, "total": 3, "id": "export" }),
             &json!({ "index": 3, "total": 3, "id": "verify" }),
         ]
     );
     let first = events.iter().position(|e| e["event"] == "step").unwrap();
     assert!(events[first..].iter().all(|e| e["step"].is_object()), "{events:#?}");
-    for id in ["library", "verify"] {
+    for id in ["export", "verify"] {
         assert!(events.iter().any(|e| e["event"] != "step" && e["step"]["id"] == id), "no events in {id}");
     }
     assert!(s.exit().success());
 }
 
 #[test]
-fn events_say_what_drives_the_store_and_requests_do() {
+fn events_say_what_drives_the_vault_and_requests_do() {
     let mut s = Sidecar::start();
     let root = s.root().to_path_buf();
     let volumes = root.join("volumes");
@@ -581,16 +581,16 @@ fn events_say_what_drives_the_store_and_requests_do() {
     let finished = s.event("job.finished", json!({ "id": 4 }));
     assert_eq!((&finished["ok"], &finished["kind"]), (&json!(false), &json!("not_found")));
 
-    // Pulled: the drive is given an identity, and the store a library and a snapshot.
-    let v = s.call(5, "pull.apply", json!({ "drive": a, "library": "Main", "new_library": true }));
+    // Pulled: the drive is given an identity, and the vault a library and a snapshot.
+    let v = s.call(5, "pull.apply", json!({ "drive": a, "export": "Main", "new_export": true }));
     assert!(v["result"]["snapshot"].is_object(), "{v}");
     let changed = s.event("drive.changed", json!({ "root": a }));
     assert!(changed["id"].is_string() && changed["changed"].as_array().unwrap().contains(&json!("state")), "{changed}");
-    let mut store_parts = Vec::new();
-    while !["libraries", "snapshots"].iter().all(|p| store_parts.contains(&json!(p))) {
-        let e = s.event("store.changed", json!({}));
-        assert_eq!(e["root"], json!(root.join("store")));
-        store_parts.extend(e["changed"].as_array().unwrap().iter().cloned());
+    let mut vault_parts = Vec::new();
+    while !["exports", "snapshots"].iter().all(|p| vault_parts.contains(&json!(p))) {
+        let e = s.event("vault.changed", json!({}));
+        assert_eq!(e["root"], json!(root.join("vault")));
+        vault_parts.extend(e["changed"].as_array().unwrap().iter().cloned());
     }
 
     // Its database rewritten, then the drive unplugged.
@@ -619,30 +619,30 @@ fn events_say_what_drives_the_store_and_requests_do() {
     assert!(s.exit().success());
 }
 
-/// `store.serve` gives its code in a `serve` notification and serves until it's cancelled, then
-/// says how much went; another computer's `store.fetch` copies the snapshots its store lacks, as
-/// `store serve` and `store fetch` do.
+/// `vault.serve` gives its code in a `serve` notification and serves until it's cancelled, then
+/// says how much went; another computer's `vault.fetch` copies the snapshots its vault lacks, as
+/// `vault serve` and `vault fetch` do.
 #[cfg(feature = "peers")]
 #[test]
-fn a_store_is_served_and_fetched_through_the_sidecar() {
+fn a_vault_is_served_and_fetched_through_the_sidecar() {
     let mut laptop = Sidecar::start();
     let main = demo_drive(laptop.root(), "Main");
-    let pulled = laptop.call(1, "pull.apply", json!({ "drive": main, "library": "Main", "new_library": true }));
+    let pulled = laptop.call(1, "pull.apply", json!({ "drive": main, "export": "Main", "new_export": true }));
     assert!(pulled["result"]["snapshot"].is_object(), "{pulled}");
-    laptop.send(2, "store.serve", json!({ "local_only": true }));
+    laptop.send(2, "vault.serve", json!({ "local_only": true }));
     let ready = laptop.served(2);
     assert_eq!(ready["event"], "ready", "{ready}");
     let code = ready["code"].clone();
 
     let mut studio = Sidecar::start();
-    let dry = studio.call(1, "store.fetch", json!({ "code": code, "local_only": true, "dry_run": true }));
+    let dry = studio.call(1, "vault.fetch", json!({ "code": code, "local_only": true, "dry_run": true }));
     assert_eq!((&dry["result"]["snapshots"], &dry["result"]["dry_run"]), (&json!(1), &json!(true)), "{dry}");
-    assert!(studio.call(2, "library.list", json!({}))["result"].as_array().unwrap().is_empty());
-    let fetched = studio.call(3, "store.fetch", json!({ "code": code, "local_only": true }));
-    let library = &fetched["result"]["libraries"][0];
+    assert!(studio.call(2, "export.list", json!({}))["result"].as_array().unwrap().is_empty());
+    let fetched = studio.call(3, "vault.fetch", json!({ "code": code, "local_only": true }));
+    let library = &fetched["result"]["exports"][0];
     assert_eq!((&library["name"], &library["outcome"]), (&json!("Main"), &json!("added")), "{fetched}");
-    assert_eq!(studio.call(4, "library.list", json!({}))["result"][0]["name"], "Main");
-    let wrong = studio.call(5, "store.fetch", json!({ "code": "not-a-code" }));
+    assert_eq!(studio.call(4, "export.list", json!({}))["result"][0]["name"], "Main");
+    let wrong = studio.call(5, "vault.fetch", json!({ "code": "not-a-code" }));
     assert_eq!(kind(&wrong), "invalid", "{wrong}");
 
     // Each fetch connected, and was done once it had what it came for.
@@ -654,7 +654,7 @@ fn a_store_is_served_and_fetched_through_the_sidecar() {
     assert_eq!(report["result"]["peers"], 2, "{report}");
     assert!(report["result"]["files"].as_u64().unwrap() > 0, "{report}");
     // Serving stops when the front end goes away, where the sidecar would wait for it forever.
-    laptop.send(4, "store.serve", json!({ "local_only": true }));
+    laptop.send(4, "vault.serve", json!({ "local_only": true }));
     assert_eq!(laptop.served(4)["event"], "ready");
     assert!(laptop.exit().success());
     assert!(studio.exit().success());
@@ -665,7 +665,7 @@ fn watching_pulls_drives_as_they_are_plugged_in() {
     let mut s = Sidecar::start();
     let root = s.root().to_path_buf();
     let main = demo_drive(&root, "Main");
-    let v = s.call(1, "pull.apply", json!({ "drive": main, "library": "Main", "new_library": true }));
+    let v = s.call(1, "pull.apply", json!({ "drive": main, "export": "Main", "new_export": true }));
     assert!(v["result"]["snapshot"].is_object(), "{v}");
     // A player records a history list.
     let pdb = Path::new(&main).join("PIONEER/rekordbox/export.pdb");
@@ -745,7 +745,7 @@ fn reads_keep_the_library_until_it_changes_and_come_in_pieces() {
     std::fs::create_dir_all(Path::new(&a).join("Contents/New")).unwrap();
     std::fs::write(Path::new(&a).join("Contents/New/new.mp3"), "new audio").unwrap();
     assert_eq!(total(&mut s, 2), 3);
-    let page = s.call(3, "drive.library", json!({ "drive": a, "offset": 2, "limit": 5 }))["result"].clone();
+    let page = s.call(3, "drive.contents", json!({ "drive": a, "offset": 2, "limit": 5 }))["result"].clone();
     assert_eq!(page["page"], json!({ "offset": 2, "count": 1, "total": 3 }), "{page}");
     assert_eq!(page["library"]["tracks"][0]["id"], new);
 
@@ -772,7 +772,7 @@ fn reads_keep_the_library_until_it_changes_and_come_in_pieces() {
 }
 
 /// Several tracks' analyses come in one request, without scrolling waveforms, up to a cap; the
-/// fields analyzer plugins kept are read without making a store when there's none, and only
+/// fields analyzer plugins kept are read without making a vault when there's none, and only
 /// those of plugins locallibrary has.
 #[test]
 fn analyses_of_several_tracks_and_plugin_fields() {
@@ -789,13 +789,13 @@ fn analyses_of_several_tracks_and_plugin_fields() {
     let scrolling = s.call(8, "tracks.analysis", json!({ "drive": a, "ids": [1], "waveform": "detail" }));
     assert_eq!(kind(&scrolling), "invalid", "{scrolling}");
 
-    let store = root.join("store");
+    let vault = root.join("vault");
     let nothing = json!({ "tracks": [], "missing": [] });
     assert_eq!(s.call(4, "track.fields", json!({ "drive": a }))["result"], nothing);
-    assert!(!store.exists(), "a read made the store");
+    assert!(!vault.exists(), "a read made the vault");
     let file = s.call(5, "tracks.get", json!({ "drive": a, "ids": [1] }))["result"]["tracks"][0]["file_path"].clone();
     let audio = a.join(file.as_str().unwrap().trim_start_matches('/'));
-    let fields = FieldStore::in_store(&Store::open_or_init(&store).unwrap());
+    let fields = FieldStore::in_vault(&Vault::open_or_init(&vault).unwrap());
     let bpm: Fields = [("bpm".to_string(), FieldValue::Number(128.0))].into_iter().collect();
     let tempo = Analyzer { plugin: "analysis".into(), version: "0.1.0".into(), analyzer: "tempo".into() };
     fields.put(&audio, &tempo, &bpm).unwrap();
@@ -820,10 +820,10 @@ fn errors_say_why_and_what_would_resolve_them() {
     assert!(data(&v)["fields"]["path"].as_str().is_some_and(|p| p.starts_with("edits[0]")), "{v}");
     assert!(v["error"]["message"].as_str().unwrap().contains("edits[0]"), "{v}");
 
-    // An edit no backup can undo is only for plugins allowed to ask for it, planned or applied.
-    let unbacked = json!({ "op": "delete_unbacked", "tracks": { "ids": [1] } });
+    // An edit no undo copy can undo is only for plugins allowed to ask for it, planned or applied.
+    let without_undo_copy = json!({ "op": "delete_without_undo_copy", "tracks": { "ids": [1] } });
     for method in ["edit.plan", "edit.apply"] {
-        let v = s.call(1, method, json!({ "drive": a, "edits": [unbacked] }));
+        let v = s.call(1, method, json!({ "drive": a, "edits": [without_undo_copy] }));
         let message = v["error"]["message"].as_str().unwrap_or_default();
         assert!(
             message.contains("only for plugins with the library:delete-without-undo-copy capability"),
@@ -831,20 +831,20 @@ fn errors_say_why_and_what_would_resolve_them() {
         );
     }
 
-    // A library the store doesn't have: start it, by sending the same request with one more
+    // A library the vault doesn't have: start it, by sending the same request with one more
     // parameter.
-    let v = s.call(2, "pull.apply", json!({ "drive": a, "library": "Main" }));
+    let v = s.call(2, "pull.apply", json!({ "drive": a, "export": "Main" }));
     let d = data(&v);
     assert_eq!(
-        (&d["kind"], &d["reason"], &d["fields"]["library"]),
-        (&json!("not_found"), &json!("unknown_library"), &json!("Main"))
+        (&d["kind"], &d["reason"], &d["fields"]["export"]),
+        (&json!("not_found"), &json!("unknown_export"), &json!("Main"))
     );
     let start = &d["actions"][0];
     assert_eq!(start["method"], "pull.apply");
-    assert_eq!(start["params"], json!({ "drive": a, "library": "Main", "new_library": true }));
+    assert_eq!(start["params"], json!({ "drive": a, "export": "Main", "new_export": true }));
     assert!(start["label"].as_str().is_some_and(|l| !l.is_empty()));
     assert!(s.call(3, "pull.apply", start["params"].clone())["error"].is_null());
-    assert!(s.call(4, "pull.apply", json!({ "drive": b, "library": "Main" }))["error"].is_null());
+    assert!(s.call(4, "pull.apply", json!({ "drive": b, "export": "Main" }))["error"].is_null());
 
     // A retired drive: bring it back, or write to it anyway.
     assert!(s.call(5, "drive.retire", json!({ "drive": b }))["error"].is_null());
@@ -863,8 +863,8 @@ fn errors_say_why_and_what_would_resolve_them() {
     assert!(s.exit().success());
 }
 
-/// The mix methods that keep fingerprints, reports or exports in the store say they write: a
-/// front end treats reads as free to call, and they never make a store.
+/// The mix methods that keep fingerprints, reports or exports in the vault say they write: a
+/// front end treats reads as free to call, and they never make a vault.
 #[test]
 fn mix_methods_that_keep_files_say_they_write() {
     let mut s = Sidecar::start();
@@ -875,11 +875,11 @@ fn mix_methods_that_keep_files_say_they_write() {
     assert!(s.exit().success());
 }
 
-/// Regression: methods that only look something up in the store made an empty one first, then
+/// Regression: methods that only look something up in the vault made an empty one first, then
 /// failed or found nothing to do. With none, they say so (or plan with nothing remembered) and
 /// leave none behind.
 #[test]
-fn lookups_with_no_store_leave_none_behind() {
+fn lookups_with_no_vault_leave_none_behind() {
     let mut s = Sidecar::start();
     let a = demo_drive(&s.root().join("volumes"), "A");
     let a = a.to_str().unwrap();
@@ -896,11 +896,11 @@ fn lookups_with_no_store_leave_none_behind() {
         ("sets.playlist.plan", json!({ "set": "Nope", "drive": a })),
         ("smart.remove", json!({ "path": "Nope" })),
         ("smart.write.plan", json!({ "drive": a })),
-        ("store.gc.plan", json!({})),
-        ("store.prune.plan", json!({ "keep_last": 1 })),
-        ("store.copy", json!({ "path": copy, "dry_run": true })),
+        ("vault.gc.plan", json!({})),
+        ("vault.prune.plan", json!({ "keep_last": 1 })),
+        ("vault.copy", json!({ "path": copy, "dry_run": true })),
         ("snapshot.label", json!({ "label": "Friday", "snapshot": "abc" })),
-        ("library.rename", json!({ "library": "Nope", "name": "New" })),
+        ("export.rename", json!({ "export": "Nope", "name": "New" })),
         ("push.plan", json!({ "drive": a })),
         ("art.unembed.plan", json!({})),
         ("players.set.plan", json!({ "models": ["CDJ-3000"] })),
@@ -909,7 +909,7 @@ fn lookups_with_no_store_leave_none_behind() {
     for (id, (method, params)) in (1..).zip(calls) {
         let v = s.call(id, method, params);
         assert_ne!(kind(&v), "invalid_params", "{method}: {v}");
-        assert!(!s.root().join("store").exists(), "{method} made a store: {v}");
+        assert!(!s.root().join("vault").exists(), "{method} made a vault: {v}");
     }
     // With nothing remembered, the players plan says what it would remember.
     let v = s.call(99, "players.set.plan", json!({ "models": ["CDJ-3000"] }));
@@ -937,7 +937,7 @@ fn mix_export_keeps_a_file_at_its_output() {
 }
 
 #[test]
-fn mix_reports_kept_in_the_store_are_listed_read_and_rendered() {
+fn mix_reports_kept_in_the_vault_are_listed_read_and_rendered() {
     let mut s = Sidecar::start();
     let root = s.root().to_path_buf();
     assert_eq!(s.call(1, "mix.reports.list", json!({}))["result"], json!([]));
@@ -959,7 +959,7 @@ fn mix_reports_kept_in_the_store_are_listed_read_and_rendered() {
         "waveform": { "columns_per_sec": 4.0, "peak": [], "low": [], "mid": [], "high": [] },
         "tempo_range": 0.16, "analysed_at": "2026-10-05T21:00:00Z", "elapsed_secs": 9.5,
     });
-    let reports = root.join("store/reports");
+    let reports = root.join("vault/reports");
     std::fs::create_dir_all(&reports).unwrap();
     std::fs::write(reports.join("live-at-the-warehouse.json"), report.to_string()).unwrap();
 
@@ -999,7 +999,7 @@ fn an_apply_refused_before_writing_keeps_its_plan() {
     let mut s = Sidecar::start();
     let root = s.root().to_path_buf();
     let a = demo_drive(&root, "A");
-    assert!(s.call(1, "pull.apply", json!({ "drive": a, "library": "Main", "new_library": true }))["error"].is_null());
+    assert!(s.call(1, "pull.apply", json!({ "drive": a, "export": "Main", "new_export": true }))["error"].is_null());
     let edit = json!({ "drive": a, "edits": [{ "op": "create_playlist", "path": "Friday" }] });
     let id = s.call(2, "edit.plan", edit)["result"]["plan_id"].clone();
     assert!(s.call(3, "drive.role", json!({ "drive": a, "role": "archive" }))["error"].is_null());
@@ -1041,7 +1041,7 @@ fn a_plan_is_applied_by_its_id_once_and_not_once_stale() {
     s.call(6, "edit.apply", edit("Sunday"));
     let refused = s.call(7, "edit.apply", json!({ "plan_id": stale }));
     assert_eq!(kind(&refused), "stale_plan", "{refused}");
-    let playlists = s.call(8, "drive.library", json!({ "drive": a }))["result"]["library"]["playlists"].clone();
+    let playlists = s.call(8, "drive.contents", json!({ "drive": a }))["result"]["library"]["playlists"].clone();
     let names: Vec<&str> = playlists.as_array().unwrap().iter().filter_map(|p| p["name"].as_str()).collect();
     assert!(names.contains(&"Sunday") && !names.contains(&"Saturday"), "{names:?}");
 
@@ -1119,8 +1119,8 @@ fn old_method_names_are_not_found() {
         "settings.import",
         "smart.apply",
         "smart.apply.plan",
-        "store.gc",
-        "store.prune",
+        "vault.gc",
+        "vault.prune",
         "art.set",
         "art.embed",
         "art.unembed",

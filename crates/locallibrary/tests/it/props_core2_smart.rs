@@ -44,7 +44,7 @@ fn prop_a_path_matching_several_rules_only_ignoring_case_removes_none(tc: TestCa
     }
 }
 
-/// Paths a collection export's rules and the store's are drawn from: the last two are one path.
+/// Paths a collection export's rules and the vault's are drawn from: the last two are one path.
 const EXPORTED: &[&str] = &["Peak", "Warm up", "Smart/Closing", " Smart / Closing "];
 
 /// The path as rules are told apart by it: names trimmed, empty ones left out.
@@ -52,7 +52,7 @@ fn trimmed(path: &str) -> String {
     path.split('/').map(str::trim).filter(|n| !n.is_empty()).collect::<Vec<_>>().join("/")
 }
 
-/// Whatever rules the store holds, and whatever a collection export brings for one drive: the
+/// Whatever rules the vault holds, and whatever a collection export brings for one drive: the
 /// export's earlier rules for paths now gone are taken away when limited to that drive alone,
 /// each new rule is added or put in place of that drive's own, a path another rule holds is left
 /// to it and returned, and a rule whose filter can't be read is refused.

@@ -191,10 +191,10 @@ fn browses_by_category() {
     assert_eq!(titles(&app), ["Tell You No Lie", "Never Grow Old"], "in the order they were played");
 }
 
-/// Sets in the store at `store_root`: Friday (track 3, one typed in by hand, track 2), an
+/// Sets in the vault at `vault_root`: Friday (track 3, one typed in by hand, track 2), an
 /// older one at Corsica Studios (track 1), and one with nothing on the drive.
-fn save_sets(store_root: &Path, lib: &Library) {
-    let store = Store::open_or_init(store_root).unwrap();
+fn save_sets(vault_root: &Path, lib: &Library) {
+    let vault = Vault::open_or_init(vault_root).unwrap();
     let entry = |i: usize| SetEntry::from_track(&lib.tracks[i], EntryOrigin::Session, None);
     let friday = vec![entry(2), SetEntry::added("Unknown - ID"), entry(1)];
     let sets = vec![
@@ -202,24 +202,24 @@ fn save_sets(store_root: &Path, lib: &Library) {
         set("3m2friday2222", "2026-10-03", Some("Friday at the Warehouse"), Some("Warehouse"), friday),
         set("3lxradio22222", "2026-08-01", Some("Radio"), None, vec![SetEntry::added("Unknown - ID")]),
     ];
-    SetBook { sets, ..Default::default() }.save(&store).unwrap();
+    SetBook { sets, ..Default::default() }.save(&vault).unwrap();
 }
 
-/// Browse › Sets: the store's sets, each with its tracks on the drive in the order played and
+/// Browse › Sets: the vault's sets, each with its tracks on the drive in the order played and
 /// a count of the rest; played and marked (to save as a playlist) like any list. Without a
-/// store there's nothing to browse.
+/// vault there's nothing to browse.
 #[test]
-fn browses_the_sets_in_the_store() {
+fn browses_the_sets_in_the_vault() {
     let lib = library();
     let (mut app, _dir) = app_with(lib.clone());
     read_sets(&mut app);
     select_tree(&mut app, NodeId::Browse);
     let l = app.loaded.as_ref().unwrap();
-    assert!(l.tree_position(&NodeId::Category(Category::Sets)).is_none(), "no store, no Sets");
+    assert!(l.tree_position(&NodeId::Category(Category::Sets)).is_none(), "no vault, no Sets");
     assert!(app.toast.is_none(), "and nothing to say about it");
 
     // The sets come in above History: the sidebar's cursor stays on it.
-    save_sets(&app.store_root.clone(), &lib);
+    save_sets(&app.vault_root.clone(), &lib);
     let history = l.tree_position(&NodeId::Category(Category::History));
     app.playlist_state.select(history);
     app.read_sets();
@@ -260,35 +260,35 @@ fn browses_the_sets_in_the_store() {
 }
 
 #[test]
-fn marks_and_the_crate() {
+fn marks_and_the_queue() {
     let (mut app, _dir) = app_with(library());
     press(&mut app, "mm");
     assert_eq!(app.marks.len(), 2);
     assert_eq!(app.track_state.selected(), Some(2), "marking moves down");
     assert_eq!(app.targets(), [0, 1]);
     press(&mut app, "a");
-    assert_eq!(app.crate_list.len(), 2);
+    assert_eq!(app.queue_picks.len(), 2);
     press(&mut app, "a");
-    assert_eq!(app.crate_list.len(), 2, "no repeats");
+    assert_eq!(app.queue_picks.len(), 2, "no repeats");
     app.perform(Act::MarkAll, None);
     assert!(app.marks.is_empty());
     assert_eq!(app.targets(), [2], "the selected track when nothing is marked");
     press(&mut app, "a");
     press(&mut app, "t");
-    assert!(app.show_crate);
+    assert!(app.show_queue);
     key(&mut app, KeyCode::Tab);
-    assert_eq!(app.focus, Focus::Crate);
-    app.crate_state.select(Some(2));
+    assert_eq!(app.focus, Focus::Queue);
+    app.queue_state.select(Some(2));
     app.on_key(KeyEvent::new(KeyCode::Up, KeyModifiers::SHIFT));
-    let ids = |app: &App| app.crate_list.items.iter().map(|t| t.track.id).collect::<Vec<_>>();
+    let ids = |app: &App| app.queue_picks.items.iter().map(|t| t.track.id).collect::<Vec<_>>();
     assert_eq!(ids(&app), [1, 3, 2]);
-    assert_eq!(app.crate_state.selected(), Some(1));
+    assert_eq!(app.queue_state.selected(), Some(1));
     press(&mut app, "\u{7f}");
     assert_eq!(ids(&app), [1, 2]);
-    app.perform(Act::CrateClear, None);
+    app.perform(Act::QueueClear, None);
     assert!(matches!(app.modal, Some(Modal::Ask(..))));
     press(&mut app, "y");
-    assert!(app.crate_list.is_empty());
+    assert!(app.queue_picks.is_empty());
 }
 
 #[test]
@@ -506,7 +506,7 @@ fn tag_filters_read_the_drives_my_tags() {
     let edit = locallibrary::tags::Edit::Add { tag: "Genre/Techno".into(), tracks: vec![tagged.id] };
     let plan = locallibrary::tags::plan(&device, &edit).unwrap();
     locallibrary::tags::apply(&plan, &mut device, &Ctx::silent()).unwrap();
-    let mut app = App::blank(root.join("store"), None);
+    let mut app = App::blank(root.join("vault"), None);
     app.install(root.clone(), Loaded::prepare(Device::open_export(&root).unwrap(), lib));
     press(&mut app, "/tag:techno");
     assert!(app.visible.is_empty(), "nothing until My Tags are read");
@@ -534,7 +534,7 @@ fn edits_a_real_drive_and_keeps_the_view() {
     let (_dir, root) = demo_drive();
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
-    let mut app = App::blank(root.join("store"), None);
+    let mut app = App::blank(root.join("vault"), None);
     app.install(root.clone(), Loaded::prepare(device, lib));
     let track =
         |app: &App| app.selected_track().map(|i| app.loaded.as_ref().unwrap().library.tracks[i].clone()).unwrap();
@@ -601,14 +601,14 @@ fn edits_a_real_drive_and_keeps_the_view() {
     drop(lock);
 }
 
-/// `u` plans putting the last backup back, shows it, and takes the change back on `y`; the
+/// `u` plans putting the last undo copy back, shows it, and takes the change back on `y`; the
 /// message after a change says so.
 #[test]
 fn u_undoes_the_last_change() {
     let (_dir, root) = demo_drive();
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
-    let mut app = App::blank(root.join("store"), None);
+    let mut app = App::blank(root.join("vault"), None);
     app.install(root.clone(), Loaded::prepare(device, lib));
     app.track_state.select(Some(1));
     let rating = |app: &App| app.selected_track().map(|i| app.loaded.as_ref().unwrap().library.tracks[i].rating);
@@ -622,11 +622,11 @@ fn u_undoes_the_last_change() {
     wait(&mut app, |a| a.job.is_none());
     let Some(Modal::Confirm(c)) = &mut app.modal else { panic!("no confirmation: {:?}", app.toast) };
     let u = c.undo().expect("an undo plan");
-    assert!(u.backup.reason.contains("edit"), "{}", u.backup.reason);
+    assert!(u.undo_copy.reason.contains("edit"), "{}", u.undo_copy.reason);
     assert_eq!(u.diff.changed_tracks.len(), 1);
     c.shown -= Duration::from_secs(1);
     let screen = super::super::ui::screen(&mut app, 100, 30);
-    assert!(screen.contains("put back the backup (before") && screen.contains("1 track as they were"), "{screen}");
+    assert!(screen.contains("put back the undo copy (before") && screen.contains("1 track as they were"), "{screen}");
     let generation = app.loaded.as_ref().unwrap().generation;
     press(&mut app, "y");
     let said = written(&mut app);
@@ -645,14 +645,14 @@ fn u_undoes_the_last_change() {
     }
 }
 
-/// From the Drives view: pull a drive into the store (then nothing more to pull), check it,
+/// From the Drives view: pull a drive into the vault (then nothing more to pull), check it,
 /// and refuse to eject a folder (it's no volume).
 #[test]
 fn the_drives_view_pulls_checks_and_ejects() {
     let (dir, root) = demo_drive();
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     app.install(root.clone(), Loaded::prepare(device, lib));
     app.drives = vec![Device::open(&root).unwrap().info()];
     app.drive_state.select(Some(0));
@@ -667,21 +667,21 @@ fn the_drives_view_pulls_checks_and_ejects() {
     press(&mut app, "\n");
     let (op, summary) = confirming(&mut app);
     assert_eq!(op, "pull");
-    assert!(summary.contains("starting the library"), "{summary}");
-    assert!(!dir.path().join("store").exists(), "planning made no store");
+    assert!(summary.contains("starting the export"), "{summary}");
+    assert!(!dir.path().join("vault").exists(), "planning made no vault");
     let said = say_yes(&mut app);
-    assert!(said.starts_with("saved DEMO in the store"), "{said}");
-    let store = Store::open(dir.path().join("store")).unwrap();
-    assert_eq!(store.libraries().unwrap().len(), 1);
+    assert!(said.starts_with("saved DEMO in the vault"), "{said}");
+    let vault = Vault::open(dir.path().join("vault")).unwrap();
+    assert_eq!(vault.exports().unwrap().len(), 1);
     // The status the Drives view reads (made here: tests read no other drives).
-    let library = store.libraries().unwrap()[0].name.clone();
+    let library = vault.exports().unwrap()[0].name.clone();
     app.status = Some(Ok(vec![fleet(Device::open(&root).unwrap().info(), Some(&library))]));
 
     // Saved: nothing more to pull.
     app.perform(Act::Pull, None);
     wait(&mut app, |a| a.job.is_none());
     assert!(app.modal.is_none());
-    assert!(last_message(&app).contains("saved in the store already"), "{}", last_message(&app));
+    assert!(last_message(&app).contains("saved in the vault already"), "{}", last_message(&app));
 
     // A check: its results in a panel.
     app.perform(Act::Check, None);
@@ -700,14 +700,14 @@ fn the_drives_view_pulls_checks_and_ejects() {
     assert!(last_message(&app).contains("nothing to eject"), "{}", last_message(&app));
 }
 
-/// Packing the crate for a set: saved as a playlist on the drive first, then packed onto
+/// Packing the queue for a set: saved as a playlist on the drive first, then packed onto
 /// another drive, picked from the list.
 #[test]
-fn packs_the_crate_onto_another_drive() {
+fn packs_the_queue_onto_another_drive() {
     let (dir, root) = demo_drive();
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     app.install(root.clone(), Loaded::prepare(device, lib));
     let target = dir.path().join("SET");
     std::fs::create_dir_all(&target).unwrap();
@@ -715,11 +715,11 @@ fn packs_the_crate_onto_another_drive() {
     app.drives = vec![Device::open(&root).unwrap().info(), Device::open(&target).unwrap().info()];
     app.perform(Act::MarkAll, None);
     press(&mut app, "a");
-    assert_eq!(app.crate_list.len(), 2);
+    assert_eq!(app.queue_picks.len(), 2);
 
     app.perform(Act::Pack, None);
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no choice") };
-    let at = p.items.iter().position(|i| i.label.starts_with("the queue's 2 tracks")).expect("the crate");
+    let at = p.items.iter().position(|i| i.label.starts_with("the queue's 2 tracks")).expect("the queue");
     let Some(Modal::Pick(p)) = &mut app.modal else { panic!() };
     p.state.select(Some(at));
     press(&mut app, "\n");
@@ -748,8 +748,8 @@ fn packs_the_crate_onto_another_drive() {
 #[test]
 fn brings_back_a_playlist_from_a_snapshot() {
     let (dir, root) = demo_drive();
-    let store_root = dir.path().join("store");
-    // A playlist, saved in the store, then deleted from the drive.
+    let vault_root = dir.path().join("vault");
+    // A playlist, saved in the vault, then deleted from the drive.
     let edit = |edits| {
         let req = api::EditRequest { drive: root.display().to_string(), edits, options: Default::default() };
         api::edit_apply(&req, &Ctx::silent()).unwrap();
@@ -757,15 +757,15 @@ fn brings_back_a_playlist_from_a_snapshot() {
     let lib = Device::open_export(&root).unwrap().library().unwrap();
     let paths: Vec<String> = lib.tracks.iter().map(|t| t.file_path.clone()).collect();
     edit(super::super::edits::create("Warmup", false, &paths));
-    let store = Store::open_or_init(&store_root).unwrap();
+    let vault = Vault::open_or_init(&vault_root).unwrap();
     let pull = api::PullRequest { drive: root.display().to_string(), ..Default::default() };
-    api::pull(&store, &pull, &Ctx::silent()).unwrap();
+    api::pull(&vault, &pull, &Ctx::silent()).unwrap();
     edit(vec![super::super::edits::delete("Warmup")]);
 
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
     assert!(lib.find_playlist("Warmup").is_none());
-    let mut app = App::blank(store_root, None);
+    let mut app = App::blank(vault_root, None);
     app.install(root.clone(), Loaded::prepare(device, lib));
     app.drives = vec![Device::open(&root).unwrap().info()];
     app.perform(Act::RestorePlaylist, None);
@@ -793,7 +793,7 @@ fn offers_to_replay_edits_rekordbox_exported_over() {
     let exported = std::fs::read(&pdb).unwrap();
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
-    let mut app = App::blank(root.join("store"), None);
+    let mut app = App::blank(root.join("vault"), None);
     app.install(root.clone(), Loaded::prepare(device, lib));
     let generation = |app: &App| app.loaded.as_ref().unwrap().generation;
     let g = generation(&app);
@@ -859,7 +859,7 @@ fn gives_tracks_a_my_tag_and_shows_them() {
     let (_dir, root) = demo_drive();
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
-    let mut app = App::blank(root.join("store"), None);
+    let mut app = App::blank(root.join("vault"), None);
     app.install(root.clone(), Loaded::prepare(device, lib));
     app.track_state.select(Some(0));
     app.perform(Act::TagsColumn, None);
@@ -891,14 +891,14 @@ fn gives_tracks_a_my_tag_and_shows_them() {
     assert_eq!(app.loaded.as_ref().unwrap().playlist_name(), "My Tags › Genre › Deep");
 }
 
-/// A rule-based playlist from the search box's filter: saved in the store, then filled on
+/// A rule-based playlist from the search box's filter: saved in the vault, then filled on
 /// the drive once confirmed; the rules are listed in a panel.
 #[test]
 fn makes_a_smart_playlist_from_the_search() {
     let (dir, root) = demo_drive();
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     app.install(root.clone(), Loaded::prepare(device, lib));
     app.perform(Act::SmartNew, None);
     assert!(app.modal.is_none() && last_message(&app).starts_with("search first"));
@@ -933,7 +933,7 @@ fn exports_the_list_shown() {
     let (dir, root) = demo_drive();
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     app.install(root.clone(), Loaded::prepare(device, lib));
     let out = dir.path().join("out");
     let type_path = |app: &mut App, path: &Path| {
@@ -974,8 +974,8 @@ fn exports_the_list_shown() {
 fn a_set_shown_stays_shown_while_the_sets_are_read() {
     let lib = library();
     let dir = tempfile::tempdir().unwrap();
-    save_sets(&dir.path().join("store"), &lib);
-    let mut app = App::blank(dir.path().join("store"), None);
+    save_sets(&dir.path().join("vault"), &lib);
+    let mut app = App::blank(dir.path().join("vault"), None);
     let device = Device::open(dir.path()).unwrap();
     let root = device.root().to_path_buf();
     let friday = SavedNode::Group { category: Category::Sets, key: "3m2friday2222".into() };
@@ -1001,13 +1001,13 @@ fn exports_a_set() {
     let (dir, root) = demo_drive();
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let entry = |i: usize| SetEntry::from_track(&lib.tracks[i], EntryOrigin::Session, None);
     let elsewhere = SetEntry { file: Some("/Contents/elsewhere.mp3".into()), ..entry(0) };
     let tracks = vec![entry(1), elsewhere, entry(0)];
     let friday = set("3m2friday2222", "2026-10-03", Some("Friday at the Warehouse"), None, tracks);
-    SetBook { sets: vec![friday], ..Default::default() }.save(&store).unwrap();
-    let mut app = App::blank(store.root().to_path_buf(), None);
+    SetBook { sets: vec![friday], ..Default::default() }.save(&vault).unwrap();
+    let mut app = App::blank(vault.root().to_path_buf(), None);
     app.install(root.clone(), Loaded::prepare(device, lib.clone()));
     read_sets(&mut app);
     select_tree(&mut app, NodeId::Browse);
@@ -1053,7 +1053,7 @@ fn leaving_a_view_puts_its_errors_away() {
 fn errors_stay_until_esc_and_every_message_is_kept() {
     let (mut app, _dir) = app_with(library());
     app.toast("can't read it", Level::Error);
-    app.toast("added 1 to the crate", Level::Info);
+    app.toast("added 1 to the queue", Level::Info);
     assert_eq!(app.held.as_deref(), Some("can't read it"), "the error stays above the newer message");
     // Info messages go after a while; errors don't.
     app.toast.as_mut().unwrap().2 -= Duration::from_secs(10);
@@ -1091,14 +1091,14 @@ fn errors_stay_until_esc_and_every_message_is_kept() {
 }
 
 #[test]
-fn remembers_the_crate_queue_view_and_modes() {
+fn remembers_the_queue_view_and_modes() {
     let dir = tempfile::tempdir().unwrap();
-    let store = dir.path().join("store");
+    let vault = dir.path().join("vault");
     std::fs::create_dir(dir.path().join("drive")).unwrap();
     let mut app = App::with_library(&dir.path().join("drive"), library());
     let root = app.loaded.as_ref().unwrap().root().to_path_buf();
-    // The app's store is inside the test drive (not saved there), so save beside another.
-    app.store_root = store.clone();
+    // The app's vault is inside the test drive (not saved there), so save beside another.
+    app.vault_root = vault.clone();
     press(&mut app, "ma");
     app.shuffle = true;
     app.repeat = Repeat::All;
@@ -1116,18 +1116,18 @@ fn remembers_the_crate_queue_view_and_modes() {
     app.resume = Some(Duration::from_secs(95));
     app.save_state();
 
-    let saved = state::load(&store).unwrap();
+    let saved = state::load(&vault).unwrap();
     assert_eq!(saved.view.as_deref(), Some("Recordings"));
     assert!(saved.shuffle && saved.repeat.as_deref() == Some("all"));
-    assert_eq!(saved.crate_list.len(), 1);
+    assert_eq!(saved.queue_picks.len(), 1);
     let q = saved.queue.as_ref().unwrap();
     assert_eq!((q.pos, q.at_ms), (1, 90_000), "where it was, to the last 15 seconds");
     assert_eq!(q.tracks[0], lib.tracks[2].file_path, "in the order it plays");
 
-    // The next run: the crate straight away, the queue once its drive is read.
-    let mut next = App::blank(store, None);
+    // The next run: the queue's picks straight away, the list it plays on with once its drive is read.
+    let mut next = App::blank(vault, None);
     next.apply_saved(&saved, true);
-    assert_eq!(next.crate_list.len(), 1);
+    assert_eq!(next.queue_picks.len(), 1);
     assert!(next.shuffle && next.repeat == Repeat::All);
     assert!(next.queue.is_empty());
     let device = Device::open(&root).unwrap();
@@ -1173,8 +1173,8 @@ fn mixes_lists_a_folder_of_sets_and_remembers_it() {
     };
     let shown = |app: &App| app.mix.sources.iter().map(|s| format!("{} · {}", s.name, s.place)).collect::<Vec<_>>();
 
-    let store = dir.path().join("store");
-    let mut app = App::blank(store.clone(), None);
+    let vault = dir.path().join("vault");
+    let mut app = App::blank(vault.clone(), None);
     app.view = View::Mixes;
     app.perform(Act::MixOpen, None);
     press(&mut app, &format!("{}\n", sets.display()));
@@ -1192,8 +1192,8 @@ fn mixes_lists_a_folder_of_sets_and_remembers_it() {
     app.save_state();
 
     std::fs::write(sets.join("tachycardia/encore.flac"), "x").unwrap();
-    let mut next = App::blank(store.clone(), None);
-    next.apply_saved(&state::load(&store).unwrap(), false);
+    let mut next = App::blank(vault.clone(), None);
+    next.apply_saved(&state::load(&vault).unwrap(), false);
     next.view = View::Mixes;
     // Drawing the view lists the folders.
     super::super::ui::screen(&mut next, 100, 30);
@@ -1267,7 +1267,7 @@ fn a_big_library_stays_quick() {
     // Reading and indexing the drive happen in the background: they only have to finish.
     let loaded = Loaded::prepare(Device::open(dir.path()).unwrap(), big_library(50_000));
     let root = loaded.root().to_path_buf();
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     let check = |what: &str, t: Instant| {
         let took = t.elapsed();
         assert!(took < Duration::from_secs(1), "{what} took {took:?}");
@@ -1383,7 +1383,7 @@ fn plays_a_file_opened_in_the_background() {
     std::fs::write(&path, super::super::audio::tests::wav_of(8000, &ramp)).unwrap();
     let (mut audio, mut out) = Audio::offline(8000);
     audio.set_volume(1.0);
-    let mut app = App::blank(dir.path().join("store"), Some(audio));
+    let mut app = App::blank(dir.path().join("vault"), Some(audio));
     let mut track = track(1, "DJ", "Set");
     track.duration_secs = 2;
     app.play_file(&path, track, Duration::from_millis(500));
@@ -1451,16 +1451,16 @@ fn ejecting_lets_go_of_the_drive() {
 }
 
 /// The queue played on to a track on another drive (LOC-995, as the queue property found it): letting go of
-/// the library's drive leaves that track playing, and going to it leaves the library's search alone, since
+/// the export's drive leaves that track playing, and going to it leaves the library's search alone, since
 /// only the drive open in the library has a list to show it in.
 #[test]
 fn another_drives_track_in_the_queue_outlasts_this_drive() {
     let (_dir, mut app, _out) = playing_wavs(&[8000, 8000]);
     let root = app.loaded.as_ref().unwrap().root().to_path_buf();
-    app.crate_list.clear();
-    app.crate_list.add(Path::new("/Volumes/OTHER"), "OTHER", [track(7, "DJ", "Elsewhere")]);
-    (app.show_crate, app.focus, app.deck_layout) = (true, Focus::Crate, false);
-    app.crate_state.select(Some(0));
+    app.queue_picks.clear();
+    app.queue_picks.add(Path::new("/Volumes/OTHER"), "OTHER", [track(7, "DJ", "Elsewhere")]);
+    (app.show_queue, app.focus, app.deck_layout) = (true, Focus::Queue, false);
+    app.queue_state.select(Some(0));
     press(&mut app, "\n");
     let playing = |app: &App| app.now.as_ref().map(|n| (n.track.title.clone(), n.root.clone()));
     assert_eq!(playing(&app), Some(("Elsewhere".into(), PathBuf::from("/Volumes/OTHER"))));
@@ -1508,7 +1508,7 @@ fn full_screen_queues_a_match_to_play_next() {
     assert_eq!(last_message(&app), "next: DJ - Track 2");
     press(&mut app, "k\n");
     // Into the queue, the last picked to play next first; the list stays as it was.
-    let up: Vec<&str> = app.crate_list.up_next().map(|t| t.track.title.as_str()).collect();
+    let up: Vec<&str> = app.queue_picks.up_next().map(|t| t.track.title.as_str()).collect();
     assert_eq!(up, ["Track 3", "Track 2"]);
     assert_eq!(app.queue.len(), 3);
     // a puts the pick at the end.
@@ -1930,7 +1930,7 @@ fn a_plan_waits_for_the_dialog_open() {
     let (_dir, root) = demo_drive();
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
-    let mut app = App::blank(root.join("store"), None);
+    let mut app = App::blank(root.join("vault"), None);
     app.install(root.clone(), Loaded::prepare(device, lib));
     app.track_state.select(Some(1));
     press(&mut app, "e4");
@@ -1967,7 +1967,7 @@ fn the_drive_menu_acts_on_its_own_drive() {
     std::fs::create_dir_all(&other).unwrap();
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     app.install(root.clone(), Loaded::prepare(device, lib));
     let (a, b) = (Device::open(&root).unwrap().info(), Device::open(&other).unwrap().info());
     app.drives = vec![a, b.clone()];
@@ -1979,7 +1979,7 @@ fn the_drive_menu_acts_on_its_own_drive() {
     let Some(Modal::Confirm(c)) = &app.modal else { panic!() };
     assert_eq!((op.as_str(), c.root.as_path()), ("pull", root.as_path()));
     let s = super::super::ui::screen(&mut app, 100, 30);
-    assert!(s.contains("Save DEMO in the store?") && s.contains("y save") && s.contains("DEMO: save it"), "{s}");
+    assert!(s.contains("Save DEMO in the vault?") && s.contains("y save") && s.contains("DEMO: save it"), "{s}");
     press(&mut app, "\u{1b}");
 
     app.drive_state.select(Some(0));
@@ -1999,7 +1999,7 @@ fn the_drive_menu_and_u_know_their_drive_by_identity() {
     let (_moved_dir, moved) = demo_drive();
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     app.install(root.clone(), Loaded::prepare(device, lib));
     let ours = DeviceInfo { id: Some(uuid::Uuid::new_v4()), ..Device::open(&root).unwrap().info() };
     let stranger = DeviceInfo { id: Some(uuid::Uuid::new_v4()), ..ours.clone() };
@@ -2021,11 +2021,11 @@ fn the_drive_menu_and_u_know_their_drive_by_identity() {
     assert_eq!((op.as_str(), c.root.as_path()), ("pull", moved.as_path()));
     press(&mut app, "\u{1b}");
 
-    app.last_backup = Some(app.drive_at(moved.clone()));
+    app.last_undo_copy = Some(app.drive_at(moved.clone()));
     app.handle_msg(Msg::Drives(vec![ours]));
-    assert_eq!(app.last_backup.as_ref().map(|k| k.root.as_path()), Some(root.as_path()), "followed");
+    assert_eq!(app.last_undo_copy.as_ref().map(|k| k.root.as_path()), Some(root.as_path()), "followed");
     app.handle_msg(Msg::Drives(vec![stranger]));
-    assert_eq!(app.last_backup, None, "not the stranger");
+    assert_eq!(app.last_undo_copy, None, "not the stranger");
 }
 
 /// The Drives view says which drive `u` undoes on: the one changed last this run, else the
@@ -2036,7 +2036,7 @@ fn u_says_which_drive_it_undoes_on() {
     let (dir, root) = demo_drive();
     let other = dir.path().join("OTHER");
     std::fs::create_dir_all(&other).unwrap();
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     let named = |root: &Path, name: &str| DeviceInfo { name: Some(name.into()), ..Device::open(root).unwrap().info() };
     app.drives = vec![named(&root, "Main"), named(&other, "Set")];
     press(&mut app, "3");
@@ -2052,14 +2052,14 @@ fn u_says_which_drive_it_undoes_on() {
     assert!(s.contains("undo the last change to Main"), "{s}");
     assert_eq!(undo_key(&mut app), "u");
 
-    app.last_backup = Some(app.drive_at(app.drives[1].root.clone()));
+    app.last_undo_copy = Some(app.drive_at(app.drives[1].root.clone()));
     let s = super::super::ui::screen(&mut app, 140, 40);
     assert!(s.contains("undo the last change to Set"), "{s}");
     assert_eq!(undo_key(&mut app), "", "u undoes on Set");
 }
 
 /// After packing onto another drive from the library, `u` undoes the pack, on that drive
-/// (not the one open, where the crate was saved as a playlist first). Once that drive has
+/// (not the one open, where the queue was saved as a playlist first). Once that drive has
 /// gone, `u` undoes on the open one again.
 #[test]
 fn u_after_packing_undoes_on_the_drive_packed_onto() {
@@ -2067,14 +2067,14 @@ fn u_after_packing_undoes_on_the_drive_packed_onto() {
     let (_set_dir, target) = demo_drive();
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     app.install(root.clone(), Loaded::prepare(device, lib));
     app.drives = vec![Device::open(&root).unwrap().info(), Device::open(&target).unwrap().info()];
     app.perform(Act::MarkAll, None);
     press(&mut app, "a");
     app.perform(Act::Pack, None);
     let Some(Modal::Pick(p)) = &mut app.modal else { panic!("no choice") };
-    let at = p.items.iter().position(|i| i.label.starts_with("the queue's")).expect("the crate");
+    let at = p.items.iter().position(|i| i.label.starts_with("the queue's")).expect("the queue");
     p.state.select(Some(at));
     press(&mut app, "\n\n");
     press(&mut app, "\n");
@@ -2245,7 +2245,7 @@ fn right_click_opens_the_menu_and_its_items_are_clicked() {
     assert_eq!(m.target.tracks, ["/Contents/2.mp3"]);
     point(&mut app, LEFT, "add to the queue");
     assert!(app.modal.is_none());
-    assert_eq!(app.crate_list.items.iter().map(|t| t.track.title.as_str()).collect::<Vec<_>>(), ["Never Grow Old"]);
+    assert_eq!(app.queue_picks.items.iter().map(|t| t.track.title.as_str()).collect::<Vec<_>>(), ["Never Grow Old"]);
 
     press(&mut app, "e");
     mouse(&mut app, MouseEventKind::Down(MouseButton::Right), (0, 0));
@@ -2334,7 +2334,7 @@ fn the_search_box_moves_keeps_and_clears() {
     assert!(app.visible.is_empty() && app.track_state.selected().is_none());
 
     // With no drive open there's nothing to search.
-    let (mut no_drive, _store) = blank(View::Library);
+    let (mut no_drive, _vault) = blank(View::Library);
     press(&mut no_drive, "/x");
     assert!(no_drive.visible.is_empty());
 }
@@ -2370,22 +2370,22 @@ fn picking_a_playlist_with_the_mouse_stays_in_the_tree() {
 }
 
 /// With no drive open last time here, the drive list arriving opens the first library, read
-/// from its lead clone; a library's row selected goes once none of its drives is listed.
+/// from its lead clone; an export's row selected goes once none of its drives is listed.
 #[test]
 fn the_first_library_opens_when_listed() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let home = store.create_library("Home").unwrap().id;
-    let mut app = App::blank(dir.path().join("store"), None);
-    let drive = |name: &str, library_id| {
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let home = vault.create_export("Home").unwrap().id;
+    let mut app = App::blank(dir.path().join("vault"), None);
+    let drive = |name: &str, export_id| {
         let root = dir.path().join(name);
         std::fs::create_dir_all(&root).unwrap();
-        DeviceInfo { has_export: true, library_id, ..Device::open(&root).unwrap().info() }
+        DeviceInfo { has_export: true, export_id, ..Device::open(&root).unwrap().info() }
     };
     let loose = drive("A", None);
     app.handle_msg(Msg::Drives(vec![loose.clone(), drive("MAIN", Some(home))]));
     assert_eq!(app.loading.as_deref(), Some("Reading Home…"));
-    app.drive_header = Some(DriveRow::Library(home));
+    app.drive_header = Some(DriveRow::Export(home));
     wait(&mut app, |a| a.loading.is_none());
     app.handle_msg(Msg::Drives(vec![loose]));
     assert_eq!(app.drive_header, None);
@@ -2397,7 +2397,7 @@ fn the_first_library_opens_when_listed() {
 fn drives_are_picked_with_the_mouse_and_opened() {
     let (_dir, root) = demo_drive();
     let empty = tempfile::tempdir().unwrap();
-    let mut app = App::blank(root.join("store"), None);
+    let mut app = App::blank(root.join("vault"), None);
     let named = |r: &Path, name: &str| DeviceInfo { name: Some(name.into()), ..Device::open(r).unwrap().info() };
     app.drives = vec![named(&root, "Main"), named(empty.path(), "Blank")];
     press(&mut app, "3");
@@ -2655,19 +2655,19 @@ fn c_jumps_from_cue_to_cue() {
 /// Enter in the queue plays the entry selected now, the others staying to play, wherever their
 /// drive; enter in the details panel plays the matches.
 #[test]
-fn plays_the_crate_and_the_matches() {
+fn plays_the_queue_and_the_matches() {
     let (mut app, _dir) = app_with(library());
     let other = track(9, "Elsewhere", "Not Here");
-    app.crate_list.add(Path::new("/Volumes/OTHER"), "OTHER", [other]);
+    app.queue_picks.add(Path::new("/Volumes/OTHER"), "OTHER", [other]);
     press(&mut app, "jja");
     press(&mut app, "kka");
     press(&mut app, "t");
-    app.focus = Focus::Crate;
-    app.crate_state.select(Some(2));
+    app.focus = Focus::Queue;
+    app.queue_state.select(Some(2));
     press(&mut app, "\n");
     assert_eq!(app.now.as_ref().map(|n| n.track.title.as_str()), Some("Around the World"));
     assert!(app.queue.is_empty() && app.playing_queue(), "a pick, not a list");
-    let up: Vec<&str> = app.crate_list.up_next().map(|t| t.track.title.as_str()).collect();
+    let up: Vec<&str> = app.queue_picks.up_next().map(|t| t.track.title.as_str()).collect();
     assert_eq!(up, ["Not Here", "Tell You No Lie"]);
     // The screen: the played pick folded away (the deck says what's playing), the picks with the
     // next marked and numbered in line.
@@ -2675,12 +2675,12 @@ fn plays_the_crate_and_the_matches() {
     assert!(s.contains("1 played") && s.contains(" 1 Not Here next") && s.contains(" 2 Tell You No Lie"), "{s}");
     assert!(!s.contains("now Around the World"), "{s}");
     // The selection went on to the pick after the one played; enter on the played row opens it.
-    assert_eq!(app.crate_pick().map(|i| app.crate_list.items[i].track.title.as_str()), Some("Tell You No Lie"));
-    app.crate_state.select(Some(0));
+    assert_eq!(app.queue_pick().map(|i| app.queue_picks.items[i].track.title.as_str()), Some("Tell You No Lie"));
+    app.queue_state.select(Some(0));
     press(&mut app, "\n");
-    assert!(app.crate_open);
+    assert!(app.queue_open);
     super::super::ui::screen(&mut app, 160, 40);
-    let queue = app.areas.crate_rows;
+    let queue = app.areas.queue_rows;
     let opened = super::super::ui::screen(&mut app, 160, 40);
     let row = opened.lines().nth(queue.y as usize + 1).unwrap_or_default();
     assert!(row.contains("Around the World") && opened.contains("▾ 1 played"), "{opened}");
@@ -2713,58 +2713,58 @@ fn plays_the_crate_and_the_matches() {
 fn the_queue_folds_its_played_picks() {
     let (mut app, _dir) = app_with(library());
     press(&mut app, "ajajajat");
-    app.focus = Focus::Crate;
-    let ids = |app: &App| app.crate_list.items.iter().map(|t| t.track.id).collect::<Vec<_>>();
+    app.focus = Focus::Queue;
+    let ids = |app: &App| app.queue_picks.items.iter().map(|t| t.track.id).collect::<Vec<_>>();
     let all = ids(&app);
     assert_eq!(all.len(), 4);
-    app.crate_list.items[1].played = true;
+    app.queue_picks.items[1].played = true;
     // Folded: the played row, then the three still to play.
-    assert_eq!(app.crate_rows().len(), 4);
-    app.crate_state.select(Some(1));
-    assert_eq!(app.crate_pick(), Some(0));
+    assert_eq!(app.queue_rows().len(), 4);
+    app.queue_state.select(Some(1));
+    assert_eq!(app.queue_pick(), Some(0));
     // Down past the played pick folded away: one press, one pick shown.
     app.on_key(KeyEvent::new(KeyCode::Down, KeyModifiers::SHIFT));
     assert_eq!(ids(&app), [all[1], all[2], all[0], all[3]]);
-    assert_eq!(app.crate_pick(), Some(2), "the selection moved with it");
+    assert_eq!(app.queue_pick(), Some(2), "the selection moved with it");
     app.on_key(KeyEvent::new(KeyCode::Up, KeyModifiers::SHIFT));
     assert_eq!(ids(&app), [all[1], all[0], all[2], all[3]]);
-    assert_eq!(app.crate_pick(), Some(1));
+    assert_eq!(app.queue_pick(), Some(1));
     // Taken out, the selection goes on to the next pick shown.
     press(&mut app, "\u{7f}");
     assert_eq!(ids(&app), [all[1], all[2], all[3]]);
-    assert_eq!(app.crate_pick(), Some(1));
+    assert_eq!(app.queue_pick(), Some(1));
     // Del on the played row takes nothing out; enter opens it, keeping the pick selected.
-    app.crate_state.select(Some(0));
+    app.queue_state.select(Some(0));
     press(&mut app, "\u{7f}");
-    assert_eq!(app.crate_list.len(), 3);
+    assert_eq!(app.queue_picks.len(), 3);
     press(&mut app, "\n");
-    assert!(app.crate_open);
-    assert_eq!(app.crate_rows().len(), 4);
+    assert!(app.queue_open);
+    assert_eq!(app.queue_rows().len(), 4);
     assert!(app.now.is_none(), "enter on the played row plays nothing");
     // Open, enter on a pick plays it, and it joins the played ones where it is.
-    app.crate_state.select(Some(2));
+    app.queue_state.select(Some(2));
     press(&mut app, "\n");
     assert_eq!(app.now.as_ref().map(|n| n.track.id), Some(all[2]));
-    assert_eq!(app.crate_rows().len(), 4);
+    assert_eq!(app.queue_rows().len(), 4);
     // A click on the played row closes it, and another opens it.
-    app.crate_state.select(Some(0));
+    app.queue_state.select(Some(0));
     let s = super::super::ui::screen(&mut app, 120, 30);
     assert!(s.contains("▾ 2 played"), "{s}");
-    let row = spot_in(&mut app, "2 played", |a| a.areas.crate_panel);
+    let row = spot_in(&mut app, "2 played", |a| a.areas.queue_panel);
     mouse(&mut app, LEFT, row);
-    assert!(!app.crate_open);
+    assert!(!app.queue_open);
     mouse(&mut app, LEFT, row);
-    assert!(app.crate_open);
+    assert!(app.queue_open);
 }
 
 /// The queue's selected pick, by its file.
-fn crate_picked(app: &App) -> Option<String> {
-    app.crate_pick().map(|i| app.crate_list.items[i].track.file_path.clone())
+fn picked_in_queue(app: &App) -> Option<String> {
+    app.queue_pick().map(|i| app.queue_picks.items[i].track.file_path.clone())
 }
 
 /// The queue's picks, by their files.
-fn crate_files(app: &App) -> Vec<String> {
-    app.crate_list.items.iter().map(|t| t.track.file_path.clone()).collect()
+fn queue_pick_files(app: &App) -> Vec<String> {
+    app.queue_picks.items.iter().map(|t| t.track.file_path.clone()).collect()
 }
 
 /// A pick selected as it plays gives the selection to the pick after it, and back takes it to
@@ -2774,19 +2774,19 @@ fn the_queue_selection_follows_plays_and_back() {
     let (mut app, _dir) = app_with(library());
     press(&mut app, "ajajaj\n");
     assert!(!app.queue.is_empty(), "playing the list");
-    app.focus = Focus::Crate;
-    let picks = crate_files(&app);
+    app.focus = Focus::Queue;
+    let picks = queue_pick_files(&app);
     // Nothing played yet: the played row comes in above the picks as the second one plays.
-    app.crate_state.select(Some(1));
+    app.queue_state.select(Some(1));
     press(&mut app, "\n");
-    assert_eq!(app.crate_rows().len(), 3);
-    assert_eq!(crate_picked(&app), Some(picks[2].clone()), "on to the pick after it");
+    assert_eq!(app.queue_rows().len(), 3);
+    assert_eq!(picked_in_queue(&app), Some(picks[2].clone()), "on to the pick after it");
     // Back: the pick plays next again and the played row goes, the selection kept on its pick.
-    app.crate_state.select(Some(1));
-    assert_eq!(crate_picked(&app), Some(picks[0].clone()));
+    app.queue_state.select(Some(1));
+    assert_eq!(picked_in_queue(&app), Some(picks[0].clone()));
     app.previous();
-    assert!(app.crate_list.playing.is_none() && app.crate_rows().len() == 3);
-    assert_eq!(crate_picked(&app), Some(picks[0].clone()));
+    assert!(app.queue_picks.playing.is_none() && app.queue_rows().len() == 3);
+    assert_eq!(picked_in_queue(&app), Some(picks[0].clone()));
 }
 
 /// The selection stays on its pick as a played one is queued again and as the drive is read again
@@ -2795,30 +2795,30 @@ fn the_queue_selection_follows_plays_and_back() {
 fn the_queue_selection_stays_as_picks_come_and_go() {
     let (mut app, dir) = app_with(library());
     press(&mut app, "ajaja");
-    app.focus = Focus::Crate;
-    let picks = crate_files(&app);
-    app.crate_state.select(Some(0));
+    app.focus = Focus::Queue;
+    let picks = queue_pick_files(&app);
+    app.queue_state.select(Some(0));
     press(&mut app, "\n");
     // Rows: the played one, then the second and third picks. The third stays selected as the
     // first is queued again from the track list.
-    app.crate_state.select(Some(2));
+    app.queue_state.select(Some(2));
     app.focus = Focus::Tracks;
     app.track_state.select(Some(0));
     press(&mut app, "a");
-    assert_eq!(crate_files(&app), [picks[1].clone(), picks[2].clone(), picks[0].clone()]);
-    assert_eq!(crate_picked(&app), Some(picks[2].clone()));
+    assert_eq!(queue_pick_files(&app), [picks[1].clone(), picks[2].clone(), picks[0].clone()]);
+    assert_eq!(picked_in_queue(&app), Some(picks[2].clone()));
     // The second plays, then the drive comes back without it: the third stays selected.
-    app.focus = Focus::Crate;
-    app.crate_state.select(Some(0));
+    app.focus = Focus::Queue;
+    app.queue_state.select(Some(0));
     press(&mut app, "\n");
-    app.crate_state.select(Some(1));
-    assert_eq!((app.crate_rows().len(), crate_picked(&app)), (3, Some(picks[2].clone())));
+    app.queue_state.select(Some(1));
+    assert_eq!((app.queue_rows().len(), picked_in_queue(&app)), (3, Some(picks[2].clone())));
     let mut lib = library();
     lib.tracks.retain(|t| t.file_path != picks[1]);
     let root = app.loaded.as_ref().unwrap().root().to_path_buf();
     app.install(root, Loaded::prepare(Device::open(dir.path()).unwrap(), lib));
-    assert_eq!(crate_files(&app), [picks[2].clone(), picks[0].clone()]);
-    assert_eq!(crate_picked(&app), Some(picks[2].clone()));
+    assert_eq!(queue_pick_files(&app), [picks[2].clone(), picks[0].clone()]);
+    assert_eq!(picked_in_queue(&app), Some(picks[2].clone()));
 }
 
 /// The next run selects the first pick still to play, past the played ones' row, so enter plays
@@ -2826,35 +2826,35 @@ fn the_queue_selection_stays_as_picks_come_and_go() {
 #[test]
 fn the_queue_starts_on_what_is_up_next() {
     let dir = tempfile::tempdir().unwrap();
-    let store = dir.path().join("store");
+    let vault = dir.path().join("vault");
     std::fs::create_dir(dir.path().join("drive")).unwrap();
     let mut app = App::with_library(&dir.path().join("drive"), library());
-    app.store_root = store.clone();
+    app.vault_root = vault.clone();
     press(&mut app, "ajajat");
-    app.focus = Focus::Crate;
-    let picks = crate_files(&app);
-    app.crate_state.select(Some(0));
+    app.focus = Focus::Queue;
+    let picks = queue_pick_files(&app);
+    app.queue_state.select(Some(0));
     press(&mut app, "\n");
     app.save_state();
-    let saved = state::load(&store).unwrap();
-    let mut next = App::blank(store.clone(), None);
+    let saved = state::load(&vault).unwrap();
+    let mut next = App::blank(vault.clone(), None);
     next.apply_saved(&saved, true);
-    assert_eq!(next.crate_rows().len(), 3);
-    assert_eq!(crate_picked(&next), Some(picks[1].clone()));
+    assert_eq!(next.queue_rows().len(), 3);
+    assert_eq!(picked_in_queue(&next), Some(picks[1].clone()));
     // Played through: the played row, and enter opens it.
-    let mut done = App::blank(store, None);
+    let mut done = App::blank(vault, None);
     let mut saved = saved;
-    saved.crate_list.iter_mut().for_each(|t| t.played = true);
+    saved.queue_picks.iter_mut().for_each(|t| t.played = true);
     done.apply_saved(&saved, true);
-    assert_eq!((done.crate_state.selected(), crate_picked(&done)), (Some(0), None));
+    assert_eq!((done.queue_state.selected(), picked_in_queue(&done)), (Some(0), None));
     // Queued to an empty selection, and the panel shown with none, it's the first up next too.
-    app.crate_state.select(None);
+    app.queue_state.select(None);
     app.focus = Focus::Tracks;
     press(&mut app, "ka");
-    assert_eq!(crate_picked(&app), Some(picks[1].clone()));
-    app.crate_state.select(None);
+    assert_eq!(picked_in_queue(&app), Some(picks[1].clone()));
+    app.queue_state.select(None);
     press(&mut app, "tt");
-    assert_eq!(crate_picked(&app), Some(picks[1].clone()));
+    assert_eq!(picked_in_queue(&app), Some(picks[1].clone()));
 }
 
 /// The snapshots read again keep the one selected while it's there, the last when the list
@@ -2862,12 +2862,12 @@ fn the_queue_starts_on_what_is_up_next() {
 #[test]
 fn the_snapshot_selected_is_one_there_is() {
     use locallibrary::hash::Hash;
-    use locallibrary::store::{LibraryRecord, SnapshotInfo};
+    use locallibrary::vault::{ExportRecord, SnapshotInfo};
     let at = chrono::Utc::now();
     let snapshot = |i: usize| SnapshotInfo {
         id: Hash::of(&[i as u8]),
         short_id: format!("snap{i:02}"),
-        library_id: uuid::Uuid::nil(),
+        export_id: uuid::Uuid::nil(),
         parents: Vec::new(),
         created: at,
         message: None,
@@ -2879,7 +2879,7 @@ fn the_snapshot_selected_is_one_there_is() {
         labels: Vec::new(),
         beside: false,
     };
-    let record = LibraryRecord { id: uuid::Uuid::nil(), name: "Demo".into(), head: None, created: at, updated: at };
+    let record = ExportRecord { id: uuid::Uuid::nil(), name: "Demo".into(), head: None, created: at, updated: at };
     let history = |n: usize| Msg::History(Ok(vec![(record.clone(), (0..n).map(snapshot).collect())]));
     let (mut app, _dir) = app_with(library());
     press(&mut app, "3\t\t");
@@ -2893,7 +2893,7 @@ fn the_snapshot_selected_is_one_there_is() {
     assert!(super::super::ui::screen(&mut app, 120, 30).contains("snap01"));
     app.handle_msg(history(0));
     assert_eq!(app.history_state.selected(), None);
-    assert!(super::super::ui::screen(&mut app, 120, 30).contains("The store has no snapshots yet."));
+    assert!(super::super::ui::screen(&mut app, 120, 30).contains("The vault has no snapshots yet."));
     app.handle_msg(history(3));
     assert_eq!(app.history_state.selected(), Some(0));
 }
@@ -2907,7 +2907,7 @@ fn background_results_are_shown_or_said() {
     app.handle_msg(Msg::Status(Ok(Default::default())));
     assert!(matches!(app.status, Some(Ok(ref v)) if v.is_empty()) && !app.status_loading);
     app.history_state.select(None);
-    app.handle_msg(Msg::History(Err("no store yet".into())));
+    app.handle_msg(Msg::History(Err("no vault yet".into())));
     assert!(matches!(app.history, Some(Err(_))));
     assert_eq!(app.history_state.selected(), None, "no snapshot to select");
     app.handle_msg(Msg::Note("a report was written".into(), Level::Info));
@@ -2945,7 +2945,7 @@ fn background_results_are_shown_or_said() {
 #[test]
 fn the_drive_open_last_time_opens_when_listed() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     let drive = |name: &str| {
         let root = dir.path().join(name);
         std::fs::create_dir_all(&root).unwrap();
@@ -2984,8 +2984,8 @@ fn an_unplugged_drive_is_read_again_when_it_comes_back() {
     assert!(app.loading.is_some());
 }
 
-/// `f5` reads again what the view shows: the drive in the library; the store's snapshots,
-/// which without a store say how to make one.
+/// `f5` reads again what the view shows: the drive in the library; the vault's snapshots,
+/// which without a vault say how to make one.
 #[test]
 fn r_reads_the_view_again() {
     let (mut app, _dir) = app_with(library());
@@ -2993,8 +2993,8 @@ fn r_reads_the_view_again() {
     assert!(app.loading.is_some());
     press(&mut app, "3\t\t");
     wait(&mut app, |a| a.history.is_some());
-    let Some(Err(e)) = &app.history else { panic!("snapshots without a store") };
-    assert!(e.starts_with("no store yet"), "{e}");
+    let Some(Err(e)) = &app.history else { panic!("snapshots without a vault") };
+    assert!(e.starts_with("no vault yet"), "{e}");
     app.history = None;
     key(&mut app, KeyCode::F(5));
     wait(&mut app, |a| a.history.is_some());
@@ -3005,22 +3005,22 @@ fn r_reads_the_view_again() {
     assert!(app.status.is_none() && !app.status_loading);
 }
 
-/// The store's snapshots in the Drives view: moved through with the keys and the mouse.
+/// The vault's snapshots in the Drives view: moved through with the keys and the mouse.
 #[test]
-fn the_snapshots_view_lists_the_store() {
+fn the_snapshots_view_lists_the_vault() {
     let (dir, root) = demo_drive();
-    let store_root = dir.path().join("store");
-    let store = Store::open_or_init(&store_root).unwrap();
-    let pull = |store: &Store| {
+    let vault_root = dir.path().join("vault");
+    let vault = Vault::open_or_init(&vault_root).unwrap();
+    let pull = |vault: &Vault| {
         let req = api::PullRequest { drive: root.display().to_string(), ..Default::default() };
-        api::pull(store, &req, &Ctx::silent()).unwrap();
+        api::pull(vault, &req, &Ctx::silent()).unwrap();
     };
-    pull(&store);
+    pull(&vault);
     let edit = super::super::edits::create("Warmup", false, &[]);
     let req = api::EditRequest { drive: root.display().to_string(), edits: edit, options: Default::default() };
     api::edit_apply(&req, &Ctx::silent()).unwrap();
-    pull(&store);
-    let mut app = App::blank(store_root, None);
+    pull(&vault);
+    let mut app = App::blank(vault_root, None);
     press(&mut app, "3\t\t\n");
     assert_eq!(last_message(&app), "open the drive to bring a playlist back to in the library first");
     let device = Device::open_export(&root).unwrap();
@@ -3083,22 +3083,22 @@ fn paging_and_moving_between_panes() {
             app.focus
         })
         .collect();
-    assert_eq!(panes, [Focus::Playlists, Focus::Drives, Focus::Details, Focus::Crate, Focus::Tracks]);
+    assert_eq!(panes, [Focus::Playlists, Focus::Drives, Focus::Details, Focus::Queue, Focus::Tracks]);
     app.focus = Focus::Playlists;
     let rows = app.loaded.as_ref().unwrap().tree.len();
     key(&mut app, KeyCode::PageDown);
     assert_eq!(app.playlist_state.selected(), Some(10.min(rows - 1)), "ten down, as far as the sidebar goes");
-    // The crate's panel hidden while it has the focus: the focus goes back to the tracks.
-    app.focus = Focus::Crate;
+    // The queue's panel hidden while it has the focus: the focus goes back to the tracks.
+    app.focus = Focus::Queue;
     press(&mut app, "t");
     assert_eq!(app.focus, Focus::Tracks);
 }
 
 /// `del` in the tree deletes the playlist selected there (planned first); on a list that
-/// isn't a playlist it says what to select. In the crate, saving it says when there's nothing
+/// isn't a playlist it says what to select. In the queue, saving it says when there's nothing
 /// from this drive to save.
 #[test]
-fn del_in_the_tree_and_saving_an_empty_crate() {
+fn del_in_the_tree_and_saving_an_empty_queue() {
     let (mut app, _dir) = app_with(library());
     app.focus = Focus::Playlists;
     press(&mut app, "\u{7f}");
@@ -3112,8 +3112,8 @@ fn del_in_the_tree_and_saving_an_empty_crate() {
     wait(&mut app, |a| a.job.is_none());
 
     press(&mut app, "t");
-    app.focus = Focus::Crate;
-    app.perform(Act::CrateSave, None);
+    app.focus = Focus::Queue;
+    app.perform(Act::QueueSave, None);
     assert_eq!(last_message(&app), "the queue has nothing from this drive");
 }
 
@@ -3211,8 +3211,8 @@ fn single_play_takes_back_the_track_queued() {
 #[test]
 fn remembers_the_players_settings_and_saves_them_as_they_change() {
     let dir = tempfile::tempdir().unwrap();
-    let store = dir.path().join("store");
-    let mut app = App::blank(store.clone(), None);
+    let vault = dir.path().join("vault");
+    let mut app = App::blank(vault.clone(), None);
     for act in [Act::Visualiser, Act::Visualiser, Act::Ratings, Act::TagsColumn] {
         app.perform(act, None);
     }
@@ -3226,16 +3226,16 @@ fn remembers_the_players_settings_and_saves_them_as_they_change() {
     // Not saved until it's been a couple of seconds since the last look.
     app.last_save_check = just_now();
     app.tick();
-    assert_eq!(state::load(&store), Some(Saved::default()));
+    assert_eq!(state::load(&vault), Some(Saved::default()));
     app.last_save_check = Instant::now() - Duration::from_secs(3);
     app.tick();
-    let saved = state::load(&store).unwrap();
+    let saved = state::load(&vault).unwrap();
     assert_eq!(saved.vis.as_deref(), Some("scope"));
 
-    let mut next = App::blank(store, None);
+    let mut next = App::blank(vault, None);
     next.apply_saved(&saved, false);
     let shown =
-        |a: &App| (a.vis, a.show_ratings, a.show_tags_column, a.show_details, a.show_crate, a.search_all, a.volume);
+        |a: &App| (a.vis, a.show_ratings, a.show_tags_column, a.show_details, a.show_queue, a.search_all, a.volume);
     assert_eq!(shown(&next), (Vis::Scope, true, true, true, true, true, 0.35));
     let deck = |a: &App| (a.deck.quantize, a.deck.single, a.deck.auto_cue, a.deck.output.clone());
     assert_eq!(deck(&next), (false, true, true, Some("Phones".into())));
@@ -3255,9 +3255,9 @@ fn remembers_the_players_settings_and_saves_them_as_they_change() {
 #[hegel::test(test_cases = 10)]
 fn prop_a_state_file_unread_at_startup_is_never_saved_over(tc: hegel::TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = dir.path().join("store");
-    locallibrary::Store::open_or_init(&store).unwrap();
-    let file = store.join("tui.json");
+    let vault = dir.path().join("vault");
+    locallibrary::Vault::open_or_init(&vault).unwrap();
+    let file = vault.join("tui.json");
     let unparsable = !cfg!(unix) || tc.draw(hegel::generators::booleans());
     let held = if unparsable { br#"{"volume": "loud"}"#.to_vec() } else { br#"{"volume": 0.7}"#.to_vec() };
     std::fs::write(&file, &held).unwrap();
@@ -3274,7 +3274,7 @@ fn prop_a_state_file_unread_at_startup_is_never_saved_over(tc: hegel::TestCase) 
             return mode(0o644);
         }
     }
-    let mut app = started(store, None);
+    let mut app = started(vault, None);
     #[cfg(unix)]
     mode(0o644);
     app.volume = 0.35;
@@ -3309,11 +3309,11 @@ fn the_last_runs_queue_waits_for_its_drive() {
     assert!(app.queue.is_empty(), "not over a track playing");
 }
 
-/// Marks and the crate: `m` does nothing where there's nothing to mark, marks and unmarks a
-/// playlist in the tree; adding what's partly in the crate says how much was new; del with
-/// nothing selected in an empty crate does nothing.
+/// Marks and the queue: `m` does nothing where there's nothing to mark, marks and unmarks a
+/// playlist in the tree; adding what's partly in the queue says how much was new; del with
+/// nothing selected in an empty queue does nothing.
 #[test]
-fn marking_and_the_crate_at_their_edges() {
+fn marking_and_the_queue_at_their_edges() {
     let (mut app, _dir) = app_with(library());
     app.focus = Focus::Details;
     press(&mut app, "m");
@@ -3339,14 +3339,14 @@ fn marking_and_the_crate_at_their_edges() {
     assert_eq!(last_message(&app), "queued 1 track (1 already up next)");
     press(&mut app, "a");
     assert_eq!(last_message(&app), "already up next");
-    // In the crate: keys move through it; one taken out leaves the one after it selected.
+    // In the queue: keys move through it; one taken out leaves the one after it selected.
     press(&mut app, "t");
-    app.focus = Focus::Crate;
-    app.crate_state.select(Some(0));
+    app.focus = Focus::Queue;
+    app.queue_state.select(Some(0));
     press(&mut app, "j");
-    assert_eq!(app.crate_state.selected(), Some(1));
+    assert_eq!(app.queue_state.selected(), Some(1));
     press(&mut app, "\u{7f}\u{7f}\u{7f}");
-    assert!(app.crate_list.is_empty() && app.crate_state.selected().is_none());
+    assert!(app.queue_picks.is_empty() && app.queue_state.selected().is_none());
 
     // With nothing playing, shuffle only says it's on.
     app.perform(Act::Shuffle, None);
@@ -3362,17 +3362,17 @@ fn marking_and_the_crate_at_their_edges() {
     assert!(app.queue.is_empty(), "no match to play");
 }
 
-/// A click in the crate selects its row there; a click on a pane's border selects nothing;
+/// A click in the queue selects its row there; a click on a pane's border selects nothing;
 /// a click while a prompt is open leaves it open; a click below a menu's last item leaves
 /// the menu open.
 #[test]
-fn clicks_in_the_crate_on_borders_and_on_dialogs() {
+fn clicks_in_the_queue_on_borders_and_on_dialogs() {
     let (mut app, _dir) = app_with(library());
     press(&mut app, "ajajat");
-    app.crate_state.select(Some(0));
-    let row = spot_in(&mut app, "Tell You No Lie", |a| a.areas.crate_panel);
+    app.queue_state.select(Some(0));
+    let row = spot_in(&mut app, "Tell You No Lie", |a| a.areas.queue_panel);
     mouse(&mut app, LEFT, row);
-    assert_eq!((app.focus, app.crate_state.selected()), (Focus::Crate, Some(2)));
+    assert_eq!((app.focus, app.queue_state.selected()), (Focus::Queue, Some(2)));
     let tracks = app.areas.tracks;
     let selected = app.track_state.selected();
     mouse(&mut app, LEFT, (tracks.x + 5, tracks.y));
@@ -3546,7 +3546,7 @@ fn the_mixes_view_moves_through_its_recordings() {
 }
 
 /// What the player remembers (the list shown, the view, the sort, the panels and columns,
-/// playback's modes and volume, the crate, the queue), however it was set, reads back as it
+/// playback's modes and volume, the queue's picks, the list it plays on with), however it was set, reads back as it
 /// was saved and is what the next run starts with.
 #[hegel::test(test_cases = 50)]
 fn prop_what_is_remembered_is_what_the_next_run_starts_with(tc: hegel::TestCase) {
@@ -3554,9 +3554,9 @@ fn prop_what_is_remembered_is_what_the_next_run_starts_with(tc: hegel::TestCase)
     const KEYS: &[&str] =
         &["b", "B", "i", "t", "*", "#", "s", "r", "v", "Z", "S", "A", "+", "-", "a", "j", "\n", "2", "3", "1"];
     let (mut app, _dir) = app_with(library());
-    // A store off the drive: nothing is saved inside the drive that was open.
+    // A vault off the drive: nothing is saved inside the drive that was open.
     let home = tempfile::tempdir().unwrap();
-    app.store_root = home.path().join("store");
+    app.vault_root = home.path().join("vault");
     for _ in 0..tc.draw(gs::integers::<usize>().max_value(20)) {
         press(&mut app, tc.draw(gs::sampled_from(KEYS)));
     }
@@ -3564,10 +3564,10 @@ fn prop_what_is_remembered_is_what_the_next_run_starts_with(tc: hegel::TestCase)
     let shown = ["sound.bpm", "sound.key"].map(locallibrary::query::FieldName::new);
     app.field_columns = shown[..tc.draw(gs::integers::<usize>().max_value(shown.len()))].to_vec();
     let saved = app.saved_state();
-    state::save(&app.store_root, &saved);
-    let read = state::load(&app.store_root).unwrap();
+    state::save(&app.vault_root, &saved);
+    let read = state::load(&app.vault_root).unwrap();
     assert_eq!(read, saved);
-    let mut next = App::blank(app.store_root.clone(), None);
+    let mut next = App::blank(app.vault_root.clone(), None);
     next.apply_saved(&read, true);
     if let Some(v) = read.view.as_deref().and_then(View::from_title) {
         next.view = v;
@@ -3735,12 +3735,12 @@ fn a_plugins_analysis_fills_in_what_the_drive_lacks() {
         "blobs": { "w.bands": [10, 20, 30, 40, 50, 60] },
     });
     std::fs::write(device.path(&paths::key(&t.file_path)), heard.to_string()).unwrap();
-    let store_root = dir.path().join("store");
-    let store = Store::open_or_init(&store_root).unwrap();
+    let vault_root = dir.path().join("vault");
+    let vault = Vault::open_or_init(&vault_root).unwrap();
     let plugins = crate::plugins::host().unwrap();
-    plugins.analyze("echo", "heard", &root.display().to_string(), None, &store, &Ctx::silent()).unwrap();
+    plugins.analyze("echo", "heard", &root.display().to_string(), None, &vault, &Ctx::silent()).unwrap();
 
-    let info = track_info(&root, &t, None, None, &store_root);
+    let info = track_info(&root, &t, None, None, &vault_root);
     let said = "grid and waveform from echo.heard, not on the drive";
     assert_eq!(info.from_plugins.as_deref(), Some(said));
     assert_eq!(info.analysis.beats, grid);
@@ -3748,7 +3748,7 @@ fn a_plugins_analysis_fills_in_what_the_drive_lacks() {
     assert_eq!((detail.style, detail.columns.len()), (anlz::WaveformStyle::ThreeBand, 2));
     // Another track, which rekordbox analysed, is all the drive's.
     let other = device.library().unwrap().tracks[1].clone();
-    assert_eq!(track_info(&root, &other, None, None, &store_root).from_plugins, None);
+    assert_eq!(track_info(&root, &other, None, None, &vault_root).from_plugins, None);
 
     let (mut app, _played) = playing(info.analysis);
     app.now.as_mut().unwrap().from_plugins = info.from_plugins;
@@ -3779,7 +3779,7 @@ fn the_mixes_into_panel_shows_each_match_with_its_own_key() {
     assert!(playing.len() > 12, "the export's keys: {keys:?}");
     let mut shown = FxHashSet::default();
     for (id, track) in (100..).zip(playing) {
-        let info = track_info(dir.path(), &track, Some(lib.clone()), None, &dir.path().join("store"));
+        let info = track_info(dir.path(), &track, Some(lib.clone()), None, &dir.path().join("vault"));
         app.now = Some(NowPlaying {
             id,
             key: Camelot::parse(&track.key),
@@ -3800,7 +3800,7 @@ fn the_mixes_into_panel_shows_each_match_with_its_own_key() {
         app.handle_msg(Msg::TrackInfo(id, Box::new(info)));
         app.deck_layout = true;
         let s = super::super::ui::screen(&mut app, 200, 60);
-        let m = app.now.as_ref().unwrap().matches.as_ref().expect("the drive's library is open");
+        let m = app.now.as_ref().unwrap().matches.as_ref().expect("the drive's export is open");
         for x in m.items.iter().take(8) {
             let t = m.track(x);
             let key = Camelot::parse(&t.key).expect("matched on its key");
@@ -3828,7 +3828,7 @@ fn the_mixes_into_panel_shows_more_than_the_playing_key() {
     let (mut app, _dir) = playing_in(lib, TrackAnalysis::default());
     let l = app.loaded.as_ref().unwrap();
     let (root, lib) = (l.root().to_path_buf(), l.library.clone());
-    let info = track_info(&root, &lib.tracks[0], Some(lib.clone()), None, &root.join("store"));
+    let info = track_info(&root, &lib.tracks[0], Some(lib.clone()), None, &root.join("vault"));
     app.handle_msg(Msg::TrackInfo(1, Box::new(info)));
     app.deck_layout = true;
     let s = super::super::ui::screen(&mut app, 120, 40);
@@ -3839,12 +3839,12 @@ fn the_mixes_into_panel_shows_more_than_the_playing_key() {
 
 /// The player as `tui::run` makes it, with nothing to hear and the drives in [`plugins_once`] the
 /// only ones mounted.
-fn started(store: PathBuf, drive: Option<String>) -> App {
+fn started(vault: PathBuf, drive: Option<String>) -> App {
     plugins_once();
     static SILENT: std::sync::Once = std::sync::Once::new();
     // SAFETY: as in `echo_plugin`.
     SILENT.call_once(|| unsafe { std::env::set_var("LOCALLIBRARY_AUDIO", "silent") });
-    App::new(store, drive)
+    App::new(vault, drive)
 }
 
 /// Whatever is plugged into the machine running the tests, a test's app looks for no drive there.
@@ -3866,8 +3866,8 @@ fn prop_the_view_saved_comes_back(tc: hegel::TestCase) {
         .collect::<Vec<_>>();
     let saved = tc.draw(gs::sampled_from(titles));
     let dir = tempfile::tempdir().unwrap();
-    let store = dir.path().join("store");
-    state::save(&store, &Saved { view: Some(saved.to_string()), ..Default::default() });
+    let vault = dir.path().join("vault");
+    state::save(&vault, &Saved { view: Some(saved.to_string()), ..Default::default() });
     let want = match saved {
         "History" | "Snapshots" => View::Drives,
         "Mixes" => View::Mixes,
@@ -3875,16 +3875,16 @@ fn prop_the_view_saved_comes_back(tc: hegel::TestCase) {
         "Nowhere" => View::Library,
         title => View::ALL.into_iter().find(|v| v.title() == title).unwrap(),
     };
-    assert_eq!(started(store, None).view, want);
+    assert_eq!(started(vault, None).view, want);
 }
 
 /// A folder named on the command line opens as the player starts. It isn't a mounted volume, so
 /// the drive list keeps it, for as long as it's there to list.
 #[test]
 fn a_folder_given_opens_at_the_start_and_is_listed() {
-    let store = tempfile::tempdir().unwrap();
+    let vault = tempfile::tempdir().unwrap();
     let (_dir, root) = demo_drive();
-    let mut app = started(store.path().join("store"), Some(root.display().to_string()));
+    let mut app = started(vault.path().join("vault"), Some(root.display().to_string()));
     wait(&mut app, |a| a.loaded.is_some());
     let opened = app.loaded.as_ref().unwrap().root().to_path_buf();
     assert_eq!(app.extra_roots, std::slice::from_ref(&opened));
@@ -3900,10 +3900,10 @@ fn a_folder_given_opens_at_the_start_and_is_listed() {
 /// finds it anyway.
 #[test]
 fn a_mounted_drive_given_opens_at_the_start() {
-    let store = tempfile::tempdir().unwrap();
+    let vault = tempfile::tempdir().unwrap();
     let drive = plugged();
     let name = drive.0.file_name().unwrap().to_string_lossy().into_owned();
-    let mut app = started(store.path().join("store"), Some(name));
+    let mut app = started(vault.path().join("vault"), Some(name));
     wait(&mut app, |a| a.loaded.is_some());
     assert!(app.extra_roots.is_empty(), "{:?}", app.extra_roots);
 }
@@ -3913,27 +3913,27 @@ fn a_mounted_drive_given_opens_at_the_start() {
 fn prop_a_drive_no_one_has_is_said_at_the_start(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let name = tc.draw(gs::text().alphabet("qxzj").min_size(4).max_size(12));
-    let store = tempfile::tempdir().unwrap();
-    let app = started(store.path().join("store"), Some(name.clone()));
+    let vault = tempfile::tempdir().unwrap();
+    let app = started(vault.path().join("vault"), Some(name.clone()));
     let (said, level, _) = app.toast.as_ref().expect("said");
     assert!(said.contains(&name) && *level == Level::Error, "{said}");
     assert!(app.loading.is_none() && app.extra_roots.is_empty());
 }
 
-/// The Drives view reads how the drives stand against the store: with no store yet, it says how
+/// The Drives view reads how the drives stand against the vault: with no vault yet, it says how
 /// to get one.
 #[test]
 fn the_drives_view_reads_the_status_of_whats_mounted() {
     let drive = plugged();
     let dir = tempfile::tempdir().unwrap();
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     app.offline = false;
     app.set_view(View::Drives);
     wait(&mut app, |a| a.status.is_some());
     let said = app.status.as_ref().unwrap().as_ref().err();
-    assert_eq!(said.map(String::as_str), Some("no store yet: saving a snapshot of a drive (e) makes one"));
+    assert_eq!(said.map(String::as_str), Some("no vault yet: saving a snapshot of a drive (e) makes one"));
 
-    Store::open_or_init(&app.store_root).unwrap();
+    Vault::open_or_init(&app.vault_root).unwrap();
     app.status = None;
     app.set_view(View::Drives);
     wait(&mut app, |a| a.status.is_some());
@@ -3949,7 +3949,7 @@ fn edits_on_a_drive_with_no_export_are_not_offered_again() {
     let (_dir, root) = demo_drive();
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
-    let mut app = App::blank(root.join("store"), None);
+    let mut app = App::blank(root.join("vault"), None);
     app.install(root.clone(), Loaded::prepare(device, lib.clone()));
     app.track_state.select(Some(1));
     press(&mut app, "e4");
@@ -3976,7 +3976,7 @@ fn a_drive_plugged_in_is_listed_and_told_to_plugins() {
     let logged = logs.clone();
     crate::plugins::log_to(Some(Arc::new(move |_, line| logged.lock().unwrap().push(line.into()))));
 
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     app.offline = false;
     let watched = locallibrary::watch::VolumeWatcher::in_folders(vec![dir.path().to_path_buf()]);
     app.watcher = Arc::new(Mutex::new(Some(watched)));
@@ -4114,31 +4114,31 @@ fn fetching_asks_about_the_track_selected() {
     assert_eq!(last_message(&app), "no track selected");
 }
 
-/// Showing a crate with tracks in it and none picked picks the first.
+/// Showing a queue with tracks in it and none picked picks the first.
 #[test]
-fn showing_the_crate_picks_its_first_track() {
+fn showing_the_queue_picks_its_first_track() {
     let (mut app, _dir) = app_with(library());
     let l = app.loaded.as_ref().unwrap();
     let (root, paths) = (l.root().to_path_buf(), [l.library.tracks[0].file_path.clone()]);
-    app.add_to_crate(&root, &paths);
-    app.crate_state.select(None);
+    app.add_to_queue(&root, &paths);
+    app.queue_state.select(None);
     press(&mut app, "t");
-    assert_eq!((app.show_crate, app.crate_state.selected()), (true, Some(0)));
+    assert_eq!((app.show_queue, app.queue_state.selected()), (true, Some(0)));
 }
 
-/// A selection past the crate's end takes nothing out of it.
+/// A selection past the queue's end takes nothing out of it.
 #[hegel::test(test_cases = 50)]
-fn prop_a_selection_past_the_crates_end_removes_nothing(tc: hegel::TestCase) {
+fn prop_a_selection_past_the_queues_end_removes_nothing(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let (mut app, _dir) = app_with(library());
     let l = app.loaded.as_ref().unwrap();
     let (root, paths) = (l.root().to_path_buf(), [l.library.tracks[0].file_path.clone()]);
-    app.add_to_crate(&root, &paths);
+    app.add_to_queue(&root, &paths);
     let past = tc.draw(gs::integers::<usize>().min_value(1).max_value(9));
-    (app.show_crate, app.focus) = (true, Focus::Crate);
-    app.crate_state.select(Some(past));
+    (app.show_queue, app.focus) = (true, Focus::Queue);
+    app.queue_state.select(Some(past));
     app.perform(Act::Remove, None);
-    assert_eq!((app.crate_list.len(), app.crate_state.selected()), (1, Some(past)));
+    assert_eq!((app.queue_picks.len(), app.queue_state.selected()), (1, Some(past)));
 }
 
 /// A list the library doesn't have (any more) shows no tracks.
@@ -4186,7 +4186,7 @@ fn prop_a_match_from_a_newer_read_queues_the_same_track(tc: hegel::TestCase) {
     press(&mut app, "\n");
     let queued: Vec<u32> = app.queue.order.iter().map(|&i| app.queue.track(i).id).collect();
     assert_eq!(queued, [1, 2, 3]);
-    assert_eq!(app.crate_list.up_next().map(|t| t.track.id).collect::<Vec<_>>(), [id]);
+    assert_eq!(app.queue_picks.up_next().map(|t| t.track.id).collect::<Vec<_>>(), [id]);
     assert_eq!(app.next_up(true).and_then(|n| Some(app.track_of(&n)?.0.id)), Some(id), "plays next");
 }
 
@@ -4302,9 +4302,9 @@ fn q_plays_next_at_once() {
     let (mut app, _dir) = app_with(library());
     app.track_state.select(Some(1));
     press(&mut app, "q");
-    assert!(!app.crate_list.is_empty(), "q queued the track");
+    assert!(!app.queue_picks.is_empty(), "q queued the track");
     press(&mut app, "t");
-    assert!(app.show_crate, "the key after q is its own");
+    assert!(app.show_queue, "the key after q is its own");
     press(&mut app, "Q");
     assert!(!app.quit, "Q isn't quitting: no key is a capital");
     press(&mut app, "\u{1b}\u{1b}\u{1b}");
@@ -4323,11 +4323,11 @@ fn previous_from_a_pick_steps_back_through_the_picks() {
     assert_eq!(title(&app), "Tell You No Lie");
     press(&mut app, "p");
     assert_eq!(title(&app), "Never Grow Old");
-    let up: Vec<&str> = app.crate_list.up_next().map(|t| t.track.title.as_str()).collect();
+    let up: Vec<&str> = app.queue_picks.up_next().map(|t| t.track.title.as_str()).collect();
     assert_eq!(up, ["Tell You No Lie"]);
     press(&mut app, "p");
     assert_eq!(title(&app), "Around the World", "back to the list's track");
-    assert!(app.crate_list.playing.is_none());
+    assert!(app.queue_picks.playing.is_none());
 }
 
 /// Back on the only pick played, with no list playing to go back to, starts that pick again: it
@@ -4337,16 +4337,16 @@ fn previous_from_the_first_pick_with_no_list_starts_it_again() {
     let (mut app, _dir) = app_with(library());
     let l = app.loaded.as_ref().unwrap();
     let (root, paths) = (l.root().to_path_buf(), [l.library.tracks[1].file_path.clone()]);
-    app.add_to_crate(&root, &paths);
-    app.focus = Focus::Crate;
-    app.crate_state.select(Some(0));
+    app.add_to_queue(&root, &paths);
+    app.focus = Focus::Queue;
+    app.queue_state.select(Some(0));
     press(&mut app, "\n");
     let id = app.now.as_ref().map(|n| n.id);
-    assert!(app.queue.is_empty() && app.crate_list.is_playing(0), "a pick, not a list");
+    assert!(app.queue.is_empty() && app.queue_picks.is_playing(0), "a pick, not a list");
     press(&mut app, "p");
     assert_eq!(app.now.as_ref().map(|n| n.id), id, "the same track, not opened again");
-    assert!(app.crate_list.is_playing(0), "still the pick playing");
-    assert_eq!(app.crate_list.up_next().count(), 0, "still played, not up next again");
+    assert!(app.queue_picks.is_playing(0), "still the pick playing");
+    assert_eq!(app.queue_picks.up_next().count(), 0, "still played, not up next again");
     assert_eq!(app.pending_seek, Some(Duration::ZERO), "from its start");
 }
 
@@ -4371,14 +4371,14 @@ fn fill_plays_on_with_the_best_match() {
     app.perform(Act::Fill, None);
     assert!(app.fill && last_message(&app).starts_with("fill on"));
     app.advance(true);
-    let t = app.crate_list.items.last().expect("filled");
+    let t = app.queue_picks.items.last().expect("filled");
     assert!(t.filled && t.played && t.track.title == "Tell You No Lie");
     assert_eq!(app.now.as_ref().map(|n| n.track.title.as_str()), Some("Tell You No Lie"));
     assert!(super::super::ui::screen(&mut app, 160, 40).contains("fill"));
     // Off, nothing's added: it stops.
     app.perform(Act::Fill, None);
     app.advance(true);
-    assert!(app.now.is_none() && app.crate_list.len() == 1);
+    assert!(app.now.is_none() && app.queue_picks.len() == 1);
     // Kept between runs.
     app.fill = true;
     assert!(app.saved_state().fill);
@@ -4389,8 +4389,8 @@ fn fill_plays_on_with_the_best_match() {
 #[test]
 fn the_picks_and_whats_played_come_back_next_run() {
     let (mut app, _dir) = app_with(library());
-    let store = tempfile::tempdir().unwrap();
-    app.store_root = store.path().join("store");
+    let vault = tempfile::tempdir().unwrap();
+    app.vault_root = vault.path().join("vault");
     press(&mut app, "\n");
     press(&mut app, "jajaja");
     press(&mut app, "n");
@@ -4398,19 +4398,19 @@ fn the_picks_and_whats_played_come_back_next_run() {
     app.stop();
     app.resume = Some(Duration::from_secs(40));
     app.save_state();
-    let mut next = App::blank(app.store_root.clone(), None);
-    next.apply_saved(&state::load(&app.store_root).expect("the saved state"), true);
-    let picks = |a: &App| a.crate_list.items.iter().map(|t| (t.track.title.clone(), t.played)).collect::<Vec<_>>();
+    let mut next = App::blank(app.vault_root.clone(), None);
+    next.apply_saved(&state::load(&app.vault_root).expect("the saved state"), true);
+    let picks = |a: &App| a.queue_picks.items.iter().map(|t| (t.track.title.clone(), t.played)).collect::<Vec<_>>();
     assert_eq!(picks(&next), picks(&app));
     assert_eq!(picks(&next)[0], ("Never Grow Old".to_string(), true));
     let (t, at) = next.resumable().expect("ready to carry on");
     assert_eq!((t.title.as_str(), at), ("Never Grow Old", Duration::from_secs(30)));
-    let saved = state::load(&app.store_root).expect("the saved state").queue.expect("the list");
+    let saved = state::load(&app.vault_root).expect("the saved state").queue.expect("the list");
     assert_eq!(saved.name, "All tracks");
 }
 
 /// The actions menu keeps a collaboration together as one artist, or counts it for each again:
-/// the choice is the store's, and Browse › Artist is grouped again at once.
+/// the choice is the vault's, and Browse › Artist is grouped again at once.
 #[test]
 fn a_collaboration_is_kept_together_or_split_from_the_menu() {
     use crate::tui::edits::Action;

@@ -223,7 +223,7 @@ fn signing_out_reports_back() {
     assert!(app.profile.account.busy());
     wait(&mut app, |a| !a.profile.account.busy());
     assert!(matches!(&app.toast, Some((m, Level::Info, _)) if m == "not signed in"), "{:?}", app.toast);
-    assert!(app.profile.account.info.is_none(), "read again from the store");
+    assert!(app.profile.account.info.is_none(), "read again from the vault");
 }
 
 /// Typing a handle (signing in, then letters, backspace, ctrl-u) shows what's typed in the bar, as
@@ -452,7 +452,7 @@ fn signing_in_looks_for_the_accounts_keys() {
     unsafe { std::env::set_var("LOCALLIBRARY_HAPPYVIEW_URL", "http://127.0.0.1:9") };
     let (mut app, _dir) = blank(View::Profile);
     starting(&mut app);
-    // What signing in leaves in the store.
+    // What signing in leaves in the vault.
     let account = serde_json::json!({
         "account": {
             "info": signed_in("2099-01-01T00:00:00Z"),
@@ -461,8 +461,8 @@ fn signing_in_looks_for_the_accounts_keys() {
             "session": {}
         }
     });
-    std::fs::create_dir_all(&app.store_root).unwrap();
-    std::fs::write(app.store_root.join("atmosphere.json"), account.to_string()).unwrap();
+    std::fs::create_dir_all(&app.vault_root).unwrap();
+    std::fs::write(app.vault_root.join("atmosphere.json"), account.to_string()).unwrap();
     on_event(&mut app, AccountEvent::Done { message: "signed in".into(), error: false });
     assert!(app.profile.account.signed_in());
     let read = |a: &App| a.log.iter().any(|(m, ..)| m.starts_with("your published keys couldn't be read: "));

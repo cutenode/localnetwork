@@ -19,26 +19,26 @@ use locallibrary::fields::{Analyzer, FieldStore, FieldValue, Fields, Role};
 use locallibrary::mix::{MixInfo, MixReport, Play, report};
 use locallibrary::progress::Ctx;
 use locallibrary::sets::{EntryOrigin, MusicBrainzIds, SETS_FILE, Set};
-use locallibrary::{Device, Store, Track, paths};
+use locallibrary::{Device, Track, Vault, paths};
 use uuid::Uuid;
 
-/// A store, and a drive in the only folder drives are looked for in.
+/// A vault, and a drive in the only folder drives are looked for in.
 struct Setup {
     _dir: tempfile::TempDir,
-    store: Store,
+    vault: Vault,
     drive: PathBuf,
     tracks: Vec<Track>,
 }
 
 fn setup() -> Setup {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    locallibrary::testing::store_root_on_this_thread(Some(store.root().to_path_buf()));
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    locallibrary::testing::vault_root_on_this_thread(Some(vault.root().to_path_buf()));
     let volumes = dir.path().join("volumes");
     let drive = common::bigger_drive(&volumes, "Main");
     locallibrary::testing::volumes_on_this_thread(Some(vec![volumes]));
     let tracks = Device::open(&drive).unwrap().library().unwrap().tracks;
-    Setup { _dir: dir, store, drive, tracks }
+    Setup { _dir: dir, vault, drive, tracks }
 }
 
 /// A report of a recording that plays `tracks` from these seconds, at this confidence.
@@ -98,11 +98,11 @@ fn fields(title: &str, date: &str) -> SetFields {
 }
 
 fn new(s: &Setup, req: NewSet) -> Set {
-    api::set_new(&s.store, &req, &Ctx::silent()).unwrap().set
+    api::set_new(&s.vault, &req, &Ctx::silent()).unwrap().set
 }
 
 fn edit(s: &Setup, req: EditSet) -> locallibrary::Result<api::SetChange> {
-    api::set_edit(&s.store, &req, &Ctx::silent())
+    api::set_edit(&s.vault, &req, &Ctx::silent())
 }
 
 fn names(set: &Set) -> Vec<String> {
@@ -118,7 +118,7 @@ fn a_set_is_built_from_a_kept_report() {
     let s = setup();
     let t = &s.tracks;
     let r = report(&[(&t[2], 610.0, 0.9), (&t[0], 4.7, 0.9), (&t[1], 300.0, 0.3)], Some("2026-09-12T23:00:00"));
-    let id = report::save(&s.store, &r).unwrap();
+    let id = report::save(&s.vault, &r).unwrap();
     let req = NewSet {
         fields: SetFields {
             title: Some("Friday".into()),
@@ -129,7 +129,7 @@ fn a_set_is_built_from_a_kept_report() {
         report: Some(id.clone()),
         ..Default::default()
     };
-    let made = api::set_new(&s.store, &req, &Ctx::silent()).unwrap();
+    let made = api::set_new(&s.vault, &req, &Ctx::silent()).unwrap();
     let set = &made.set;
     assert_eq!(set.date, day("2026-09-12"), "the recording's own date");
     assert_eq!(set.id.len(), 13);
@@ -140,24 +140,24 @@ fn a_set_is_built_from_a_kept_report() {
     assert_eq!((rec.path.as_path(), rec.report.as_deref()), (Path::new("/mixes/Friday/set.wav"), Some(id.as_str())));
     assert_eq!(set.with[1].did.as_deref(), Some("did:plc:abc"));
     assert_eq!(made.notes, [format!("2. {}: a tentative match (30%), check it", t[1].display_name())]);
-    assert_eq!(api::sets_list(&s.store, &SetsQuery::default()).unwrap(), [made.set], "kept in the store");
+    assert_eq!(api::sets_list(&s.vault, &SetsQuery::default()).unwrap(), [made.set], "kept in the vault");
 
     // Typed in from nothing, it's dated today unless told.
-    let made = api::set_new(&s.store, &NewSet::default(), &Ctx::silent()).unwrap();
+    let made = api::set_new(&s.vault, &NewSet::default(), &Ctx::silent()).unwrap();
     let today = Local::now().date_naive();
     assert_eq!(
         (made.set.date, made.notes),
         (today, vec![format!("dated today ({today}): give the day it was played")])
     );
     let made =
-        api::set_new(&s.store, &NewSet { fields: fields("Radio", "2026-10-01"), ..Default::default() }, &Ctx::silent());
+        api::set_new(&s.vault, &NewSet { fields: fields("Radio", "2026-10-01"), ..Default::default() }, &Ctx::silent());
     assert!(made.unwrap().notes.is_empty());
 
     let both = NewSet { report: Some(id), recording: Some("/mixes/set.wav".into()), ..Default::default() };
-    assert!(api::set_new(&s.store, &both, &Ctx::silent()).is_err());
+    assert!(api::set_new(&s.vault, &both, &Ctx::silent()).is_err());
     let missing = NewSet { report: Some("nope".into()), ..Default::default() };
-    assert_eq!(api::set_new(&s.store, &missing, &Ctx::silent()).unwrap_err().code(), "not_found");
-    assert_eq!(api::sets_list(&s.store, &SetsQuery::default()).unwrap().len(), 3, "refused sets aren't kept");
+    assert_eq!(api::set_new(&s.vault, &missing, &Ctx::silent()).unwrap_err().code(), "not_found");
+    assert_eq!(api::sets_list(&s.vault, &SetsQuery::default()).unwrap().len(), 3, "refused sets aren't kept");
 }
 
 /// Tag `track`'s file on the drive at `root` with MusicBrainz IDs, as Picard would (its release's
@@ -185,7 +185,7 @@ fn tracks_keep_the_musicbrainz_ids_their_files_are_tagged_with() {
     let t = &s.tracks;
     let (recording, artist) = (Uuid::from_u128(1), Uuid::from_u128(2));
     tag_musicbrainz(&s.drive, &t[0], recording, &[artist]);
-    let id = report::save(&s.store, &report(&[(&t[0], 0.0, 0.9), (&t[1], 200.0, 0.9)], None)).unwrap();
+    let id = report::save(&s.vault, &report(&[(&t[0], 0.0, 0.9), (&t[1], 200.0, 0.9)], None)).unwrap();
     let set = new(&s, NewSet { fields: fields("Friday", "2026-10-03"), report: Some(id), ..Default::default() });
     let ids = |set: &Set| set.tracks.iter().map(|e| e.musicbrainz.clone()).collect::<Vec<_>>();
     let tagged = MusicBrainzIds { recording: Some(recording), release: Some(recording), artists: vec![artist] };
@@ -220,7 +220,7 @@ fn tracks_take_what_their_tags_lack_from_the_ids_an_analyzer_kept() {
         .into_iter()
         .collect();
         let audio = paths::to_fs(&s.drive, &paths::key(&track.file_path));
-        FieldStore::in_store(&s.store).put(&audio, &analyzer, &fields).unwrap();
+        FieldStore::in_vault(&s.vault).put(&audio, &analyzer, &fields).unwrap();
     };
     let ids = |n: usize, from: u128| (0..n as u128).map(|i| Uuid::from_u128(from + i)).collect::<Vec<_>>();
     let credits = |t: &Track| locallibrary::model::artist_credits(&t.artist).len();
@@ -231,7 +231,7 @@ fn tracks_take_what_their_tags_lack_from_the_ids_an_analyzer_kept() {
     kept(&t[2], "not a uuid".into(), ids(credits(&t[2]) + 1, 20), isrc(&t[2]).as_deref());
     kept(&t[3], Uuid::from_u128(4).to_string(), ids(credits(&t[3]), 40), Some("USRC17607840"));
     let plays = [(&t[0], 0.0, 0.9), (&t[1], 200.0, 0.9), (&t[2], 400.0, 0.9), (&t[3], 600.0, 0.9)];
-    let id = report::save(&s.store, &report(&plays, None)).unwrap();
+    let id = report::save(&s.vault, &report(&plays, None)).unwrap();
     let set = new(&s, NewSet { fields: fields("Friday", "2026-10-03"), report: Some(id), ..Default::default() });
     let got: Vec<MusicBrainzIds> = set.tracks.iter().map(|e| e.musicbrainz.clone()).collect();
     let one = Some(Uuid::from_u128(1));
@@ -287,8 +287,8 @@ fn a_set_is_edited_in_one_go_or_not_at_all() {
     assert_eq!(changed.tracks.iter().map(|e| e.unnamed).collect::<Vec<_>>(), [false, true, false]);
     assert_eq!((changed.title, changed.venue.as_deref()), (None, Some("Warehouse")));
 
-    // A refused edit leaves the store as it was.
-    let kept = std::fs::read(s.store.root().join(SETS_FILE)).unwrap();
+    // A refused edit leaves the vault as it was.
+    let kept = std::fs::read(s.vault.root().join(SETS_FILE)).unwrap();
     let refused = [
         EditSet { set: changed.id.clone(), drop: vec![4], ..Default::default() },
         EditSet {
@@ -307,10 +307,10 @@ fn a_set_is_edited_in_one_go_or_not_at_all() {
     for req in refused {
         assert!(edit(&s, req).is_err());
     }
-    assert_eq!(std::fs::read(s.store.root().join(SETS_FILE)).unwrap(), kept);
+    assert_eq!(std::fs::read(s.vault.root().join(SETS_FILE)).unwrap(), kept);
 
     // A recording rebuilds the tracklist and keeps the details; an unnamed track stays unnamed.
-    let id = report::save(&s.store, &report(&[(&t[0], 0.0, 0.9), (&t[2], 200.0, 0.9)], None)).unwrap();
+    let id = report::save(&s.vault, &report(&[(&t[0], 0.0, 0.9), (&t[2], 200.0, 0.9)], None)).unwrap();
     let changed = edit(&s, EditSet { set: changed.id.clone(), report: Some(id), ..Default::default() }).unwrap();
     assert_eq!(names(&changed.set), [t[0].display_name(), t[2].display_name()]);
     assert!(changed.set.tracks[0].unnamed);
@@ -328,7 +328,7 @@ fn a_set_is_edited_in_one_go_or_not_at_all() {
 #[test]
 fn sets_are_listed_found_and_deleted() {
     let s = setup();
-    assert!(api::sets_list(&s.store, &SetsQuery::default()).unwrap().is_empty(), "no sets.json is no sets");
+    assert!(api::sets_list(&s.vault, &SetsQuery::default()).unwrap().is_empty(), "no sets.json is no sets");
     let at = |title: &str, date: &str, venue: &str, kind: &str| {
         let f = SetFields { venue: Some(venue.into()), kind: Some(kind.into()), ..fields(title, date) };
         new(&s, NewSet { fields: f, ..Default::default() })
@@ -337,17 +337,17 @@ fn sets_are_listed_found_and_deleted() {
     at("Friday", "2026-10-03", "Warehouse Project", "club");
     at("Show", "2026-10-02", "NTS", "radio");
     let titles = |q: SetsQuery| -> Vec<String> {
-        api::sets_list(&s.store, &q).unwrap().into_iter().map(|s| s.title.unwrap()).collect()
+        api::sets_list(&s.vault, &q).unwrap().into_iter().map(|s| s.title.unwrap()).collect()
     };
     assert_eq!(titles(SetsQuery::default()), ["Friday", "Show", "Warm-up"], "newest first");
     assert_eq!(titles(SetsQuery { venue: Some("warehouse".into()), ..Default::default() }), ["Friday", "Warm-up"]);
     assert_eq!(titles(SetsQuery { kind: Some("Radio".into()), ..Default::default() }), ["Show"]);
     assert_eq!(titles(SetsQuery { since: Some("2026-10".into()), ..Default::default() }), ["Friday", "Show"]);
     assert_eq!(titles(SetsQuery { until: Some("2026-09".into()), ..Default::default() }), ["Warm-up"]);
-    assert!(api::sets_list(&s.store, &SetsQuery { since: Some("soon".into()), ..Default::default() }).is_err());
+    assert!(api::sets_list(&s.vault, &SetsQuery { since: Some("soon".into()), ..Default::default() }).is_err());
 
     let get = |set: Option<&str>, venue: Option<&str>| {
-        api::set_get(&s.store, &SetRef { set: set.map(String::from), venue: venue.map(String::from) })
+        api::set_get(&s.vault, &SetRef { set: set.map(String::from), venue: venue.map(String::from) })
     };
     assert_eq!(get(None, Some("WAREHOUSE")).unwrap().title.as_deref(), Some("Friday"), "the latest there");
     assert_eq!(get(None, Some("the warehouse")).unwrap().title.as_deref(), Some("Warm-up"));
@@ -355,7 +355,7 @@ fn sets_are_listed_found_and_deleted() {
     assert_eq!(get(None, Some("fabric")).unwrap_err().code(), "not_found");
     assert!(get(None, None).is_err());
 
-    let gone = api::set_delete(&s.store, &SetRef { set: Some("show".into()), venue: None }).unwrap();
+    let gone = api::set_delete(&s.vault, &SetRef { set: Some("show".into()), venue: None }).unwrap();
     assert_eq!(gone.title.as_deref(), Some("Show"));
     assert_eq!(titles(SetsQuery::default()), ["Friday", "Warm-up"]);
 }
@@ -364,7 +364,7 @@ fn sets_are_listed_found_and_deleted() {
 fn sets_are_written_out_and_files_kept() {
     let s = setup();
     let t = &s.tracks;
-    let id = report::save(&s.store, &report(&[(&t[0], 0.0, 0.9), (&t[1], 312.0, 0.9)], None)).unwrap();
+    let id = report::save(&s.vault, &report(&[(&t[0], 0.0, 0.9), (&t[1], 312.0, 0.9)], None)).unwrap();
     let set = new(&s, NewSet { fields: fields("Friday", "2026-10-03"), report: Some(id), ..Default::default() });
     edit(
         &s,
@@ -377,13 +377,13 @@ fn sets_are_written_out_and_files_kept() {
     .unwrap();
     let export = |format: SetFormat, output: Option<PathBuf>, replace: bool| {
         let req = SetExport { set: "friday".into(), format, drive: None, output, replace };
-        api::set_export(&s.store, &req)
+        api::set_export(&s.vault, &req)
     };
     let text = export(SetFormat::Text, None, false).unwrap();
     let expected = format!("01. {}\n02. {}\n03. Someone - Dubplate\n", t[0].display_name(), t[1].display_name());
     assert_eq!((text.text.as_deref(), text.tracks), (Some(expected.as_str()), 3));
 
-    let file = s.store.root().join("friday.txt");
+    let file = s.vault.root().join("friday.txt");
     let written = export(SetFormat::Text, Some(file.clone()), false).unwrap();
     assert_eq!((written.text, written.path.as_deref()), (None, Some(file.as_path())));
     assert_eq!(std::fs::read_to_string(&file).unwrap(), expected);
@@ -420,7 +420,7 @@ fn a_track_is_found_in_the_sets_it_was_played_in() {
     };
     insert(&a, &[&t[0].file_path, &t[1].file_path]);
     insert(&b, &["Someone - Dubplate", &t[1].file_path]);
-    let plays = |q: &str| api::track_plays(&s.store, &TrackPlaysQuery { track: q.into() });
+    let plays = |q: &str| api::track_plays(&s.vault, &TrackPlaysQuery { track: q.into() });
     let found: Vec<(String, usize)> =
         plays(&t[1].title).unwrap().into_iter().map(|a| (a.title.unwrap(), a.position)).collect();
     assert_eq!(found, [("B".to_string(), 2), ("A".to_string(), 2)]);
@@ -439,23 +439,23 @@ fn a_set_becomes_a_playlist_on_a_drive() {
     edit(&s, EditSet { set: set.id.clone(), insert, ..Default::default() }).unwrap();
     let req = SetPlaylist { set: set.id.clone(), drive: path(&s.drive), name: None };
     let before = common::Before::take(&s.drive);
-    let planned = api::set_playlist_plan(&s.store, &req, &Ctx::silent()).unwrap();
+    let planned = api::set_playlist_plan(&s.vault, &req, &Ctx::silent()).unwrap();
     assert_eq!(planned.warnings, ["3. Someone - Dubplate isn't on the drive: left out"]);
     before.untouched(&s.drive).unwrap();
-    planned.apply(Some(&s.store), &Ctx::silent()).unwrap();
+    planned.apply(Some(&s.vault), &Ctx::silent()).unwrap();
     let lib = Device::open(&s.drive).unwrap().library().unwrap();
     let p = lib.find_playlist("Sets/2026-10-03 Fri-day").expect("the playlist");
     assert_eq!(p.track_ids, [t[3].id, t[0].id], "in set order, each once");
     // Made again, there's nothing to add.
-    assert!(api::set_playlist_plan(&s.store, &req, &Ctx::silent()).unwrap().noop);
+    assert!(api::set_playlist_plan(&s.vault, &req, &Ctx::silent()).unwrap().noop);
 
     let named = SetPlaylist { name: Some("Gigs/Friday".into()), ..req };
-    api::set_playlist_apply(&s.store, &named, &Ctx::silent()).unwrap();
+    api::set_playlist_apply(&s.vault, &named, &Ctx::silent()).unwrap();
     assert!(Device::open(&s.drive).unwrap().library().unwrap().find_playlist("Gigs/Friday").is_some());
 
     let typed = new(&s, NewSet { fields: fields("Typed", "2026-10-04"), ..Default::default() });
     let one = vec![Insert { at: 1, track: "Someone - Dubplate".into() }];
     edit(&s, EditSet { set: typed.id.clone(), insert: one, ..Default::default() }).unwrap();
     let req = SetPlaylist { set: typed.id, drive: path(&s.drive), name: None };
-    assert_eq!(api::set_playlist_plan(&s.store, &req, &Ctx::silent()).unwrap_err().code(), "not_found");
+    assert_eq!(api::set_playlist_plan(&s.vault, &req, &Ctx::silent()).unwrap_err().code(), "not_found");
 }

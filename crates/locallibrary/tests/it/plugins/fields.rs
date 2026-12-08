@@ -18,7 +18,7 @@ fn sized(f: &Hosted, analyzed: bool) -> Vec<locallibrary::Track> {
             .unwrap();
     }
     if analyzed {
-        f.plugins.analyze("echo", "size", "USB", None, &f.store, &Ctx::silent()).unwrap();
+        f.plugins.analyze("echo", "size", "USB", None, &f.vault, &Ctx::silent()).unwrap();
     }
     tracks
 }
@@ -39,17 +39,17 @@ fn entries(f: &Hosted, path: &str) -> Vec<u32> {
 fn a_smart_rule_takes_a_plugins_field() {
     let f = Hosted::new(Fixture::echo());
     let tracks = sized(&f, true);
-    api::smart_set(&f.store, &rule("echo.bytes:>100", Some("echo.bytes"))).unwrap();
-    let e = api::smart_set(&f.store, &rule("echo.byte:>1000", None)).unwrap_err().to_string();
+    api::smart_set(&f.vault, &rule("echo.bytes:>100", Some("echo.bytes"))).unwrap();
+    let e = api::smart_set(&f.vault, &rule("echo.byte:>1000", None)).unwrap_err().to_string();
     assert!(e.contains("there's no field \"echo.byte\" (did you mean echo.bytes?)"), "{e}");
-    let e = api::smart_set(&f.store, &rule("echo.bytes:big", None)).unwrap_err().to_string();
+    let e = api::smart_set(&f.vault, &rule("echo.bytes:big", None)).unwrap_err().to_string();
     assert!(e.contains("it's a number"), "{e}");
-    let e = api::smart_set(&f.store, &rule("bpm:>1", Some("-echo.byte"))).unwrap_err().to_string();
+    let e = api::smart_set(&f.vault, &rule("bpm:>1", Some("-echo.byte"))).unwrap_err().to_string();
     assert!(e.contains("did you mean echo.bytes?"), "{e}");
 
-    let plan = api::smart_apply_plan(&f.store, &DriveRef { drive: "USB".into() }, &Ctx::silent()).unwrap();
+    let plan = api::smart_apply_plan(&f.vault, &DriveRef { drive: "USB".into() }, &Ctx::silent()).unwrap();
     assert!(plan.warnings.is_empty(), "{:?}", plan.warnings);
-    plan.apply(Some(&f.store), &Ctx::silent()).unwrap();
+    plan.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     assert_eq!(entries(&f, "Smart/Big"), [tracks[1].id, tracks[0].id]);
 }
 
@@ -59,17 +59,17 @@ fn a_smart_rule_takes_a_plugins_field() {
 fn a_smart_rule_on_a_field_says_when_it_cant_be_read() {
     let f = Hosted::new(Fixture::echo());
     sized(&f, false);
-    api::smart_set(&f.store, &rule("echo.bytes:>1000", None)).unwrap();
-    let plan = api::smart_apply_plan(&f.store, &DriveRef { drive: "USB".into() }, &Ctx::silent()).unwrap();
+    api::smart_set(&f.vault, &rule("echo.bytes:>1000", None)).unwrap();
+    let plan = api::smart_apply_plan(&f.vault, &DriveRef { drive: "USB".into() }, &Ctx::silent()).unwrap();
     assert_eq!(plan.warnings, ["no track here has a value for echo.bytes: analyze the tracks first"]);
 
     // A rule kept while a plugin was installed that isn't any more.
-    let mut rules = f.store.smart_playlists().unwrap();
+    let mut rules = f.vault.smart_playlists().unwrap();
     rules.playlists[0].filter = "other.bytes:>1000".into();
-    f.store.save_smart_playlists(&rules).unwrap();
-    let e = api::smart_apply_plan(&f.store, &DriveRef { drive: "USB".into() }, &Ctx::silent()).unwrap_err();
+    f.vault.save_smart_playlists(&rules).unwrap();
+    let e = api::smart_apply_plan(&f.vault, &DriveRef { drive: "USB".into() }, &Ctx::silent()).unwrap_err();
     assert!(e.to_string().contains("there's no field \"other.bytes\" (no plugin installed has it)"), "{e}");
-    let e = api::smart_set(&f.store, &rule("other.bytes:>1000", None)).unwrap_err();
+    let e = api::smart_set(&f.vault, &rule("other.bytes:>1000", None)).unwrap_err();
     assert!(e.to_string().contains("(no plugin installed has it)"), "{e}");
 }
 
@@ -80,7 +80,7 @@ fn edits_select_and_sort_by_a_plugins_field() {
     let tracks = sized(&f, true);
     let edit = |edits: Vec<Edit>| {
         let req = EditRequest { drive: "USB".into(), edits, options: EditOptions::default() };
-        api::edit_plan(&req, &Ctx::silent()).and_then(|p| p.apply(Some(&f.store), &Ctx::silent()))
+        api::edit_plan(&req, &Ctx::silent()).and_then(|p| p.apply(Some(&f.vault), &Ctx::silent()))
     };
     let add = |filter: &str| Edit::AddTracks {
         playlist: "Sized".into(),
@@ -113,11 +113,11 @@ fn prop_a_smart_rule_on_a_field_holds_what_was_analyzed(tc: hegel::TestCase) {
     let descending = tc.draw(gs::booleans());
     let filter = format!("echo.bytes:{}{size}", if bigger { ">" } else { "<" });
     let sort = if descending { "-echo.bytes" } else { "echo.bytes" };
-    api::smart_set(&f.store, &rule(&filter, Some(sort))).unwrap();
-    let plan = api::smart_apply_plan(&f.store, &DriveRef { drive: "USB".into() }, &Ctx::silent()).unwrap();
+    api::smart_set(&f.vault, &rule(&filter, Some(sort))).unwrap();
+    let plan = api::smart_apply_plan(&f.vault, &DriveRef { drive: "USB".into() }, &Ctx::silent()).unwrap();
     let unanalyzed = "no track here has a value for echo.bytes: analyze the tracks first";
     assert_eq!(plan.warnings.iter().any(|w| w == unanalyzed), !analyzed, "{:?}", plan.warnings);
-    plan.apply(Some(&f.store), &Ctx::silent()).unwrap();
+    plan.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     let mut want: Vec<(u32, u32)> = match analyzed {
         true => tracks
             .iter()

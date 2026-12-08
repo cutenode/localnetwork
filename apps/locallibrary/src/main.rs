@@ -20,12 +20,12 @@ mod drive_cmd;
 mod each_drive;
 mod edit_cmd;
 mod export_cmd;
+mod export_group_cmd;
 mod help;
 mod hints;
 mod jobs_cmd;
 #[cfg(target_os = "macos")]
 mod launchd;
-mod library_cmd;
 mod mix_cmd;
 mod pager;
 #[cfg(feature = "account")]
@@ -42,11 +42,11 @@ mod render;
 mod restore_cmd;
 mod rpc;
 mod sets_cmd;
-mod store_cmd;
 mod tags_cmd;
 #[cfg(feature = "tui")]
 mod tui;
 mod upgrade_cmd;
+mod vault_cmd;
 mod watch_cmd;
 mod whole_cmd;
 
@@ -60,7 +60,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use clap::{Args, FromArgMatches, Parser, Subcommand, ValueEnum};
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::api::{self, Direction, TrackSelector};
 use locallibrary::format::Filesystem;
 use locallibrary::merge::{MatchMode, MergeOptions, PlaylistMode};
@@ -69,17 +69,17 @@ use locallibrary::progress::{CancelToken, Ctx};
 use crate::output::{Outcome, Output};
 
 /// The help of a `<DRIVE>` argument of a command about one particular drive (its name, role,
-/// backups, file system...): a library's name isn't taken.
+/// undo copies, file system...): an export's name isn't taken.
 pub const DRIVE_HELP: &str = "The drive: its mount path, name or id prefix";
 
-/// The help of a `<DRIVE>` argument that takes a library: its name means its lead clone, and a
-/// change to it is copied onto the library's other drives plugged in.
-pub const LIBRARY_HELP: &str = "A library's name, or a drive's mount path, name or id prefix";
+/// The help of a `<DRIVE>` argument that takes an export: its name means its lead clone, and a
+/// change to it is copied onto the export's other drives plugged in.
+pub const EXPORT_OR_DRIVE_HELP: &str = "An export's name, or a drive's mount path, name or id prefix";
 
 /// The help of a `[DRIVE]` argument of a read that can be left out: the command then reads each
-/// mounted library once, from its lead clone, and each mounted rekordbox drive of no library.
-pub const DEFAULT_LIBRARY_HELP: &str = "A library's name, or a drive's mount path, name or id prefix \
-[default: each library plugged in, and each rekordbox drive of none]";
+/// mounted export once, from its lead clone, and each mounted rekordbox drive of no export.
+pub const DEFAULT_EXPORT_OR_DRIVE_HELP: &str = "An export's name, or a drive's mount path, name or id prefix \
+[default: each export plugged in, and each rekordbox drive of none]";
 
 /// The help of a `[DRIVE]` argument that can be left out, of a read of what each drive keeps for
 /// itself: the command then reads every mounted rekordbox drive.
@@ -89,11 +89,11 @@ rekordbox drive]";
 /// The help of a `[DRIVE]` argument that can be left out for one drive (see
 /// [`jobs_cmd::drive_or_default`]).
 pub const ONE_DRIVE_HELP: &str = "The drive: its mount path, name or id prefix [default: the only mounted \
-rekordbox drive, or the newest drive of the one library plugged in]";
+rekordbox drive, or the newest drive of the one export plugged in]";
 
-/// [`ONE_DRIVE_HELP`] for an argument that also takes a library's name (so completion offers them).
-pub const ONE_LIBRARY_HELP: &str = "A library's name, or a drive's mount path, name or id prefix [default: the \
-only mounted rekordbox drive, or the newest drive of the one library plugged in]";
+/// [`ONE_DRIVE_HELP`] for an argument that also takes an export's name (so completion offers them).
+pub const ONE_LIBRARY_HELP: &str = "An export's name, or a drive's mount path, name or id prefix [default: the \
+only mounted rekordbox drive, or the newest drive of the one export plugged in]";
 
 /// Where the global flags show in every command's help.
 const GLOBAL: &str = "Global options";
@@ -118,15 +118,15 @@ macro_rules! after_help {
         concat!(
             "Common tasks:
   locallibrary setup                      first run: start your library from your drives
-  locallibrary status                     your libraries and their drives at a glance
+  locallibrary status                     your exports and their drives at a glance
   locallibrary refresh                    after a rekordbox export: put back what it replaced
   locallibrary prep                       the night before a set: save, sync, check, eject
-  locallibrary sync                       bring each library's drives up to date from its newest
+  locallibrary sync                       bring each export's drives up to date from its newest
   locallibrary sync --from REKORDBOX SD   copy one drive onto another
-  locallibrary pull                       save the mounted drives in the store
-  locallibrary undo Home                  take back the last change to a library
+  locallibrary pull                       save the mounted drives in the vault
+  locallibrary undo Home                  take back the last change to an export
 
-Each drive holds a copy of a library. Most commands that take a drive take a library's name (Home) \
+Each drive holds a copy of an export. Most commands that take a drive take an export's name (Home) \
 too: its newest drive plugged in, and a change to it is copied onto the others. A drive is a mount \
 path (/Volumes/USB), a name (REKORDBOX) or an id prefix.",
             on_its_own!(),
@@ -143,7 +143,7 @@ const AFTER_LONG_HELP: &str = concat!(
 
 Exit status: 0 done (or nothing to do, or a dry run), 1 error (or a personal-space sync left in \
 conflict), 2 usage, 3 not applied (declined, or no \
-terminal to ask on and no --yes), 4 problems found (doctor, check, verify, fsck, store verify), 5 some of \
+terminal to ask on and no --yes), 4 problems found (doctor, check, verify, fsck, vault verify), 5 some of \
 several failed (drives, files), 130 cancelled (Ctrl-C). With --json, results that plan or check say which \
 as \"outcome\", and errors as {\"error\": {kind, message}, \"outcome\"}. Every command that writes prints \
 {schema, plan, report, applied, outcome}."
@@ -152,12 +152,12 @@ as \"outcome\", and errors as {\"error\": {kind, message}, \"outcome\"}. Every c
 #[derive(Parser)]
 // bin_name: usage says `locallibrary` like the hints and completions do, not argv[0]'s
 // `locallibrary.exe` on Windows.
-#[command(name = "locallibrary", bin_name = "locallibrary", version, about = "Store, sync, compare, merge and configure rekordbox USB libraries", long_about = None)]
+#[command(name = "locallibrary", bin_name = "locallibrary", version, about = "Snapshot, sync, compare, merge and configure rekordbox USB drives", long_about = None)]
 #[command(after_help = AFTER_HELP, after_long_help = AFTER_LONG_HELP)]
 pub struct Cli {
-    /// Store location [default: $LOCALLIBRARY_STORE or the platform data directory]
-    #[arg(long, global = true, env = "LOCALLIBRARY_STORE", value_name = "DIR", help_heading = GLOBAL)]
-    store: Option<PathBuf>,
+    /// Vault location [default: $LOCALLIBRARY_VAULT or the platform data directory]
+    #[arg(long, global = true, env = "LOCALLIBRARY_VAULT", value_name = "DIR", help_heading = GLOBAL)]
+    vault: Option<PathBuf>,
     /// Machine-readable JSON output (never prompts)
     #[arg(long, global = true, help_heading = GLOBAL)]
     json: bool,
@@ -196,11 +196,11 @@ pub struct Cli {
 #[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 enum Command {
-    /// Each library with its drives: where each stands against the library's latest snapshot,
+    /// Each export with its drives: where each stands against the export's latest snapshot,
     /// plus settings drift, roles and problems
     Status {
-        /// Also libraries with no drive plugged in, and drives of no library that aren't (`offline`
-        /// in --json's `{mounted, offline, duplicates, libraries}` lists every registered drive
+        /// Also exports with no drive plugged in, and drives of no export that aren't (`offline`
+        /// in --json's `{mounted, offline, duplicates, exports}` lists every registered drive
         /// that isn't)
         #[arg(long)]
         all: bool,
@@ -212,52 +212,52 @@ enum Command {
     /// another)
     #[command(after_help = SYNC_HELP, after_long_help = SYNC_LONG_HELP)]
     Sync {
-        /// Two or more drives, or a library for its mounted drives [default: every mounted library];
+        /// Two or more drives, or an export for its mounted drives [default: every mounted export];
         /// with --from, the drive to copy onto
         #[arg(value_name = "DRIVE")]
         drives: Vec<String>,
-        /// Copy this drive onto the drive given, overwriting its library, whichever is newer
-        #[arg(long, value_name = "DRIVE", conflicts_with_all = ["library", "allow_guess"])]
+        /// Copy this drive onto the drive given, overwriting its export, whichever is newer
+        #[arg(long, value_name = "DRIVE", conflicts_with_all = ["export", "allow_guess"])]
         from: Option<String>,
-        /// The library whose drive group to sync (with no drives given) [default: every mounted
-        /// library]
+        /// The export whose drive group to sync (with no drives given) [default: every mounted
+        /// export]
         #[arg(long, short)]
-        library: Option<String>,
+        export: Option<String>,
         #[command(flatten)]
         opts: SyncFlags,
         /// Accept a low-confidence verdict about which drive is newer
         #[arg(long)]
         allow_guess: bool,
     },
-    /// Snapshot a drive into the store (with a library, or no drive: every mounted drive of one
-    /// library)
-    #[command(after_long_help = "Examples:\n  locallibrary pull    # every mounted drive of the library\n  \
-locallibrary pull Home    # the library Home's mounted drives\n  \
+    /// Snapshot a drive into the vault (with an export, or no drive: every mounted drive of one
+    /// export)
+    #[command(after_long_help = "Examples:\n  locallibrary pull    # every mounted drive of the export\n  \
+locallibrary pull Home    # the export Home's mounted drives\n  \
 locallibrary pull REKORDBOX -m \"after Friday's export\" --label \"before NYE\"\n  \
-locallibrary pull /Volumes/NEW --library Home    # into an existing library")]
+locallibrary pull /Volumes/NEW --export Home    # into an existing export")]
     Pull {
-        /// The drive: its mount path, name or id prefix, or a library's name for its mounted drives
-        /// [default: the mounted drives of one library, the newest export first, then drives back
+        /// The drive: its mount path, name or id prefix, or an export's name for its mounted drives
+        /// [default: the mounted drives of one export, the newest export first, then drives back
         /// from a set beside it]
         drive: Option<String>,
-        /// Library to pull into [default: the drive's, else a new one named after the drive]
+        /// Export to pull into [default: the drive's, else a new one named after the drive]
         #[arg(long, short)]
-        library: Option<String>,
-        /// Start a new library if none has the --library name (otherwise you're asked, or it's refused)
-        #[arg(long, requires = "library")]
-        new_library: bool,
+        export: Option<String>,
+        /// Start a new export if none has the --export name (otherwise you're asked, or it's refused)
+        #[arg(long, requires = "export")]
+        new_export: bool,
         /// Note for this snapshot
         #[arg(long, short)]
         message: Option<String>,
         /// Name the snapshot, e.g. "before NYE": shown in `export log`, usable as its id, and kept by
-        /// `store prune`
+        /// `vault prune`
         #[arg(long)]
         label: Option<String>,
-        /// Record the drive's state even if it isn't a descendant of the library's latest snapshot
+        /// Record the drive's state even if it isn't a descendant of the export's latest snapshot
         #[arg(long)]
         force: bool,
     },
-    /// Before a set: same library on every drive, nothing missing, history saved, readable by the players
+    /// Before a set: same export on every drive, nothing missing, history saved, readable by the players
     Check(check_cmd::CheckArgs),
     /// rekordbox just exported to a drive: put back what the export replaced, then save it
     #[command(after_help = jobs_cmd::REFRESH_HELP)]
@@ -268,12 +268,12 @@ locallibrary pull /Volumes/NEW --library Home    # into an existing library")]
     /// First run: start your library from your drives, import My Settings, remember your players
     #[command(after_help = jobs_cmd::SETUP_HELP)]
     Setup(jobs_cmd::SetupArgs),
-    /// Take back the last change locallibrary made to a library or drive (again: the one before
+    /// Take back the last change locallibrary made to an export or drive (again: the one before
     /// it), or go back to before any change it kept
     #[command(after_help = UNDO_HELP, after_long_help = UNDO_LONG_HELP)]
     Undo {
-        /// A change's id from --list (back to before it, taking back the changes since), or a
-        /// library's name or a drive's mount path, name or id prefix (its last change) [default:
+        /// A change's id from --list (back to before it, taking back the changes since), or an
+        /// export's name or a drive's mount path, name or id prefix (its last change) [default:
         /// the only mounted drive with something to undo]
         #[arg(value_name = "ID|DRIVE")]
         drive: Option<String>,
@@ -285,7 +285,7 @@ locallibrary pull /Volumes/NEW --library Home    # into an existing library")]
         /// and art embedded on this computer
         #[arg(long)]
         list: bool,
-        /// Put it back even if the drive changed since, a backup made since is gone, or the backup
+        /// Put it back even if the drive changed since, an undo copy made since is gone, or the undo copy
         /// references audio that is no longer on the drive
         #[arg(long)]
         force: bool,
@@ -295,10 +295,10 @@ locallibrary pull /Volumes/NEW --library Home    # into an existing library")]
     },
     /// Health report: duplicates, missing and orphaned files, unfiled tracks, database drift, files too big for FAT32
     Doctor(doctor_cmd::DoctorArgs),
-    /// List, search, filter and sort a library's tracks
+    /// List, search, filter and sort an export's tracks
     #[command(after_help = FILTER_HELP, after_long_help = TRACKS_LONG_HELP)]
     Tracks(TracksArgs),
-    /// Show a library's playlist tree, or edit its playlists and folders: create, rename, move,
+    /// Show an export's playlist tree, or edit its playlists and folders: create, rename, move,
     /// delete, add and remove tracks, sort
     #[command(after_help = FILTER_HELP)]
     Playlist(edit_cmd::PlaylistArgs),
@@ -309,14 +309,14 @@ locallibrary pull /Volumes/NEW --library Home    # into an existing library")]
     /// Interactive player: browse drives and playlists, play tracks with their rekordbox waveforms
     #[cfg(feature = "tui")]
     Tui {
-        /// Library or drive to open [default: the first mounted rekordbox drive]
+        /// Export or drive to open [default: the first mounted rekordbox drive]
         drive: Option<String>,
     },
     #[command(flatten)]
     DriveManagement(drive_cmd::TopCommand),
-    /// The libraries in the store: list them, their snapshot history, write one to a drive, prune it
+    /// The exports in the vault: list them, their snapshot history, write one to a drive, prune it
     #[command(name = "export")]
-    Library(library_cmd::LibraryArgs),
+    ExportGroup(export_group_cmd::ExportGroupArgs),
     /// Your whole library written out (M3U8, CSV, other DJ software's formats) and another
     /// program's file read in
     #[command(name = "library")]
@@ -337,22 +337,22 @@ locallibrary pull /Volumes/NEW --library Home    # into an existing library")]
     Cues(cues_cmd::CuesArgs),
     /// Cover art on drives and in audio files
     Art(ArtArgs),
-    /// The edits made to a library, to make them again after rekordbox exports over them
+    /// The edits made to an export, to make them again after rekordbox exports over them
     Edits(edit_cmd::EditsArgs),
-    /// Rule-based playlists: kept in the store, written to drives as ordinary playlists
+    /// Rule-based playlists: kept in the vault, written to drives as ordinary playlists
     #[command(after_help = FILTER_HELP)]
     Smart(edit_cmd::SmartArgs),
     /// Player/mixer "My Settings": one profile for every drive, with per-drive overrides
     Settings(SettingsArgs),
-    /// Merge another library's tracks, analysis, artwork and playlists into a library
+    /// Merge another export's tracks, analysis, artwork and playlists into an export
     #[command(
         after_long_help = "Examples:\n  locallibrary merge \"Friend's USB\" Home --folder Sam --only \"Sets/Saturday\"\n  \
 locallibrary merge BACKUP REKORDBOX --playlists by-name --dry-run"
     )]
     Merge {
-        /// The library or drive to take tracks and playlists from
+        /// The export or drive to take tracks and playlists from
         source: String,
-        /// The library or drive to add them to
+        /// The export or drive to add them to
         target: String,
         /// How to bring playlists across
         #[arg(long, value_enum, default_value_t = PlaylistArg::Folder)]
@@ -373,14 +373,14 @@ locallibrary merge BACKUP REKORDBOX --playlists by-name --dry-run"
         #[arg(long)]
         dry_run: bool,
     },
-    /// Put only some playlists of a library (and the tracks they use) on another drive, e.g. for a set
+    /// Put only some playlists of an export (and the tracks they use) on another drive, e.g. for a set
     #[command(
         after_long_help = "Examples:\n  locallibrary pack Home /Volumes/TONIGHT --playlist \"Sets/2026/Friday\" --playlist Classics\n  \
 locallibrary pack Home /Volumes/TONIGHT    # later: the same playlists, copying only what changed\n  \
 locallibrary pack Home /Volumes/TONIGHT --playlist Friday --transcode --players CDJ-2000NXS  # AIFF copies of the FLACs"
     )]
     Pack {
-        /// The library or drive to take the playlists from
+        /// The export or drive to take the playlists from
         source: String,
         /// The drive to write them to
         target: String,
@@ -390,7 +390,7 @@ locallibrary pack Home /Volumes/TONIGHT --playlist Friday --transcode --players 
         /// Also bring the source's history lists
         #[arg(long)]
         history: bool,
-        /// Keep files on the target that the packed library doesn't use
+        /// Keep files on the target that the packed export doesn't use
         #[arg(long)]
         keep_extra: bool,
         /// Pack lossless tracks the players can't play (a 96 kHz FLAC on a CDJ-2000NXS) as copies they can
@@ -446,16 +446,16 @@ locallibrary pack Home /Volumes/TONIGHT --playlist Friday --transcode --players 
     PersonalSpace(personal_space_cmd::PersonalSpaceArgs),
     /// How well rekordbox's keys and tempos, and the analysis doctor runs, match annotated datasets
     Analysis(analysis_cmd::AnalysisArgs),
-    /// Run plugins' analyzers on a library's tracks: `track show` shows what they work out
+    /// Run plugins' analyzers on an export's tracks: `track show` shows what they work out
     Analyze(plugin_cmd::AnalyzeArgs),
     /// The plugins locallibrary has: what each may do, what it adds, and their settings
     Plugin(plugin_cmd::PluginArgs),
-    /// Inspect and maintain the store
-    Store {
+    /// Inspect and maintain the vault
+    Vault {
         #[command(subcommand)]
-        command: Option<StoreCommand>,
+        command: Option<VaultCommand>,
     },
-    /// Save drives into the store as they're plugged in (history lists rekordbox would delete), and keep their group in sync
+    /// Save drives into the vault as they're plugged in (history lists rekordbox would delete), and keep their group in sync
     Watch(watch_cmd::WatchArgs),
     /// Shell completion: the script to load in bash, zsh, fish, elvish or PowerShell
     Completions(completion::CompletionsArgs),
@@ -505,7 +505,7 @@ impl Command {
                 | Command::Playlist(_)
                 | Command::Track(_)
                 | Command::DriveManagement(_)
-                | Command::Library(_)
+                | Command::ExportGroup(_)
                 | Command::Whole(_)
                 | Command::Tags(_)
                 | Command::Cues(_)
@@ -532,37 +532,37 @@ impl Command {
     }
 }
 
-const SYNC_HELP: &str = "With no drives, syncs each mounted library's group, its newest drive onto the others (see `locallibrary \
+const SYNC_HELP: &str = "With no drives, syncs each mounted export's group, its newest drive onto the others (see `locallibrary \
 drive groups`); archive and retired drives are left out. A drive back from a set whose only changes are the \
-players' (history lists, cues) is saved in the store, then updated.";
+players' (history lists, cues) is saved in the vault, then updated.";
 
 const SYNC_LONG_HELP: &str =
-    "With no drives, syncs each mounted library's group, its newest drive onto the others (see `locallibrary \
+    "With no drives, syncs each mounted export's group, its newest drive onto the others (see `locallibrary \
 drive groups`); archive and retired drives are left out. A drive back from a set whose only changes are the \
-players' (history lists, cues) is saved in the store, then updated.
+players' (history lists, cues) is saved in the vault, then updated.
 
 A synced drive is a byte-for-byte copy, so sync never transcodes. For a drive in a form your players play, \
-`locallibrary pack LIBRARY DRIVE --playlist FOLDER --transcode` writes copies they play of the lossless tracks \
+`locallibrary pack EXPORT DRIVE --playlist FOLDER --transcode` writes copies they play of the lossless tracks \
 they can't (a --playlist for each top-level folder and playlist takes every playlist), and packing again keeps \
 them current.
 
 Examples:
-  locallibrary sync                       every mounted library: its newest drive onto the others
-  locallibrary sync Home                  the library Home's mounted drives
+  locallibrary sync                       every mounted export: its newest drive onto the others
+  locallibrary sync Home                  the export Home's mounted drives
   locallibrary sync REKORDBOX BACKUP SD   these drives, whichever is newest
   locallibrary sync --from REKORDBOX SD   REKORDBOX onto SD, whichever is newer";
 
-const UNDO_HELP: &str = "Backed up first, so they can be undone: playlist, track, My Tag and cue edits, \
-merge, clean, convert, artwork, settings, the player name, the contact file, orphan removal and pack. Not \
-backed up: repairs (`drive verify --repair`, `drive fsck --repair`), `drive tidy`'s deletions, firmware files \
+const UNDO_HELP: &str = "With an undo copy, so they can be undone: playlist, track, My Tag and cue edits, \
+merge, clean, convert, artwork, settings, the player name, the contact file, orphan removal and pack. Without an \
+undo copy: repairs (`drive verify --repair`, `drive fsck --repair`), `drive tidy`'s deletions, firmware files \
 and collected recordings. The plan shows the files and databases that change, how the playlists and tracks change, and \
 the recorded edits that come off the journal (so `edits replay` doesn't make them again). A drive that changed \
 since (a rekordbox export, a sync, history players recorded) is refused unless --force. `undo --list` lists \
 every change kept, art embedded in files on this computer included; `undo ID` goes back to before one.";
 
-const UNDO_LONG_HELP: &str = "Backed up first, so they can be undone: playlist, track, My Tag and cue edits, \
-merge, clean, convert, artwork, settings, the player name, the contact file, orphan removal and pack. Not \
-backed up: repairs (`drive verify --repair`, `drive fsck --repair`), `drive tidy`'s deletions, firmware files \
+const UNDO_LONG_HELP: &str = "With an undo copy, so they can be undone: playlist, track, My Tag and cue edits, \
+merge, clean, convert, artwork, settings, the player name, the contact file, orphan removal and pack. Without an \
+undo copy: repairs (`drive verify --repair`, `drive fsck --repair`), `drive tidy`'s deletions, firmware files \
 and collected recordings. The plan shows the files and databases that change, how the playlists and tracks change, and \
 the recorded edits that come off the journal (so `edits replay` doesn't make them again). A drive that changed \
 since (a rekordbox export, a sync, history players recorded) is refused unless --force. `undo --list` lists \
@@ -605,8 +605,8 @@ record stand in), each track's rekordbox analysis and tags, and My Settings. The
 naming tracks only when you include `signature`. Choose what it shows with include/exclude, pin, hide, alias,
 headline and precision.
 
-  locallibrary profile                      your mounted drives and the store
-  locallibrary profile Home --since 2026    one library, sets played this year
+  locallibrary profile                      your mounted drives and the vault
+  locallibrary profile Home --since 2026    one export, sets played this year
   locallibrary profile -s tempo,mixing      just those sections
   locallibrary profile include signature    name your most-played tracks
   locallibrary profile hide \"ID - ID\" --exact
@@ -621,7 +621,7 @@ out, it opens GitHub's bug report form instead.";
 /// `tracks`.
 #[derive(Args)]
 struct TracksArgs {
-    #[arg(help = DEFAULT_LIBRARY_HELP)]
+    #[arg(help = DEFAULT_EXPORT_OR_DRIVE_HELP)]
     drive: Option<String>,
     /// Words each track must have in its artist, title, album, genre, label, key, comment, remixer,
     /// mix name or path (free text, as in --filter)
@@ -670,10 +670,10 @@ pub struct SyncFlags {
 }
 
 #[derive(Subcommand)]
-enum StoreCommand {
-    /// Store location and size
+enum VaultCommand {
+    /// Vault location and size
     Info,
-    /// Delete snapshots of no library the store has, the files no snapshot uses, and caches no
+    /// Delete snapshots of no export the vault has, the files no snapshot uses, and caches no
     /// version of locallibrary reads any more
     Gc {
         /// Show what would be deleted without deleting anything
@@ -686,18 +686,18 @@ enum StoreCommand {
     /// again each run): show it, or set it
     IndexLimit {
         /// The limit in MiB (0 keeps none), or `default` (512)
-        #[arg(value_name = "MIB", value_parser = store_cmd::parse_index_limit)]
-        limit: Option<store_cmd::IndexLimit>,
+        #[arg(value_name = "MIB", value_parser = vault_cmd::parse_index_limit)]
+        limit: Option<vault_cmd::IndexLimit>,
     },
-    /// Whether `pull` makes a track rekordbox's collection holds on the store's volume a
+    /// Whether `pull` makes a track rekordbox's collection holds on the vault's volume a
     /// copy-on-write copy of the collection's file, taking no space but no longer a second copy
     /// (off unless turned on): show it, or set it
     CopyOnWrite {
         /// `on` or `off`
-        #[arg(value_name = "on|off", value_parser = store_cmd::parse_switch)]
+        #[arg(value_name = "on|off", value_parser = vault_cmd::parse_switch)]
         on: Option<bool>,
     },
-    /// Label a snapshot ("before NYE"): shown in `export log`, usable as its id, kept by `store prune`
+    /// Label a snapshot ("before NYE"): shown in `export log`, usable as its id, kept by `vault prune`
     Label {
         /// Snapshot id (prefix) or another label
         snapshot: String,
@@ -709,37 +709,37 @@ enum StoreCommand {
         /// The label
         label: String,
     },
-    /// Remove old snapshots, keeping each library's latest, labelled ones, drives' last states
+    /// Remove old snapshots, keeping each export's latest, labelled ones, drives' last states
     /// and history lists; then free the files nothing uses
-    Prune(library_cmd::PruneArgs),
-    /// Copy the store to another folder (a NAS, another disk, a cloud-synced folder) or a
-    /// plugin's destination, or bring a copy up to date: only what's new is copied, and `--store
+    Prune(export_group_cmd::PruneArgs),
+    /// Copy the vault to another folder (a NAS, another disk, a cloud-synced folder) or a
+    /// plugin's destination, or bring a copy up to date: only what's new is copied, and `--vault
     /// DIR` reads a folder's copy
     Copy {
-        /// The folder to copy the store to
+        /// The folder to copy the vault to
         #[arg(required_unless_present = "to")]
         dir: Option<PathBuf>,
         /// Copy it to a plugin's destination instead (`plugin info PLUGIN` lists them)
         #[arg(long, value_name = "PLUGIN:DESTINATION", conflicts_with_all = ["dir", "mirror", "verify"])]
         to: Option<String>,
-        /// Also remove from the copy what the store no longer has (pruned or collected snapshots,
-        /// and files nothing in the store uses)
+        /// Also remove from the copy what the vault no longer has (pruned or collected snapshots,
+        /// and files nothing in the vault uses)
         #[arg(long)]
         mirror: bool,
         /// Re-read the files the copy has already, copying again any that changed
         #[arg(long)]
         verify: bool,
-        /// Copy over a copy that was written to since it was last copied to (with --store), or that
-        /// has snapshots the store doesn't
+        /// Copy over a copy that was written to since it was last copied to (with --vault), or that
+        /// has snapshots the vault doesn't
         #[arg(long)]
         force: bool,
         /// Show what would be copied without copying
         #[arg(long)]
         dry_run: bool,
     },
-    /// Where the store has been copied, when, and whether each copy is up to date
+    /// Where the vault has been copied, when, and whether each copy is up to date
     Copies,
-    /// Open a past version of a drive as a folder of read-only links into the store, nothing
+    /// Open a past version of a drive as a folder of read-only links into the vault, nothing
     /// copied: it's there until Ctrl-C, then removed (macOS and Linux)
     Browse {
         /// Snapshot id (prefix) or label
@@ -747,31 +747,31 @@ enum StoreCommand {
         /// Make it in this new or empty folder [default: a temporary one]
         #[arg(long, value_name = "DIR")]
         to: Option<PathBuf>,
-        /// Leave it there until `store unbrowse` instead of waiting for Ctrl-C
+        /// Leave it there until `vault unbrowse` instead of waiting for Ctrl-C
         #[arg(long)]
         keep: bool,
     },
-    /// The folders `store browse` has open, and any broken links in them
+    /// The folders `vault browse` has open, and any broken links in them
     Views,
-    /// Remove a folder `store browse` left open [default: all of them]
+    /// Remove a folder `vault browse` left open [default: all of them]
     Unbrowse {
         /// The folder
         path: Option<PathBuf>,
     },
-    /// Bring back what a copy of the store at a plugin's destination has that this store lacks
-    /// (after losing a computer, say): nothing this store has is replaced
+    /// Bring back what a copy of the vault at a plugin's destination has that this vault lacks
+    /// (after losing a computer, say): nothing this vault has is replaced
     Restore {
         /// The plugin's destination the copy is at
         #[arg(long, value_name = "PLUGIN:DESTINATION")]
         from: String,
-        /// Library to bring back, by its name there (repeatable) [default: all of them]
-        #[arg(long = "library", value_name = "LIBRARY")]
-        libraries: Vec<String>,
+        /// Export to bring back, by its name there (repeatable) [default: all of them]
+        #[arg(long = "export", value_name = "EXPORT")]
+        exports: Vec<String>,
         /// Show what would be brought back without changing anything
         #[arg(long)]
         dry_run: bool,
     },
-    /// Let another computer fetch this store's snapshots: prints a code to give it, and serves
+    /// Let another computer fetch this vault's snapshots: prints a code to give it, and serves
     /// until Ctrl-C
     #[cfg(feature = "peers")]
     Serve {
@@ -780,15 +780,15 @@ enum StoreCommand {
         #[arg(long)]
         local: bool,
     },
-    /// Fetch the snapshots another computer's store has that this one lacks (run `store serve`
+    /// Fetch the snapshots another computer's vault has that this one lacks (run `vault serve`
     /// there for the code)
     #[cfg(feature = "peers")]
     Fetch {
-        /// The code `store serve` printed
+        /// The code `vault serve` printed
         code: String,
-        /// Library to fetch, by its name there (repeatable) [default: all of them]
-        #[arg(long = "library", value_name = "LIBRARY")]
-        libraries: Vec<String>,
+        /// Export to fetch, by its name there (repeatable) [default: all of them]
+        #[arg(long = "export", value_name = "EXPORT")]
+        exports: Vec<String>,
         /// Stay on the local network (no relays)
         #[arg(long)]
         local: bool,
@@ -841,7 +841,7 @@ enum SettingsCommand {
     },
     /// Write the profile to drives
     Apply {
-        /// Drives, or libraries for each of their mounted drives [default: every mounted rekordbox
+        /// Drives, or exports for each of their mounted drives [default: every mounted rekordbox
         /// drive but archive and retired ones]
         drives: Vec<String>,
         /// Also write settings files the profile doesn't touch (fills blank drives completely)
@@ -914,10 +914,10 @@ struct ArtArgs {
 enum ArtCommand {
     /// Tracks with no artwork
     Missing {
-        #[arg(help = DEFAULT_LIBRARY_HELP)]
+        #[arg(help = DEFAULT_EXPORT_OR_DRIVE_HELP)]
         drive: Option<String>,
     },
-    /// Set artwork for tracks in a library (image file, or an audio file with embedded art)
+    /// Set artwork for tracks in an export (image file, or an audio file with embedded art)
     #[command(after_help = FILTER_HELP, allow_missing_positional = true)]
     Set {
         #[arg(help = ONE_LIBRARY_HELP)]
@@ -932,7 +932,7 @@ enum ArtCommand {
     },
     /// Fill in missing artwork from embedded tags or cover.jpg/folder.jpg next to the audio
     Auto {
-        /// A library's name, or a drive's mount path, name or id prefix [default: each library
+        /// An export's name, or a drive's mount path, name or id prefix [default: each export
         /// plugged in, and each rekordbox drive of none, but archive and retired ones]
         drive: Option<String>,
         /// Show what would be set without changing anything
@@ -940,7 +940,7 @@ enum ArtCommand {
         dry_run: bool,
     },
     /// Embed artwork into audio files in your computer's collection (then "Reload Tag" in rekordbox)
-    #[command(after_help = "A copy of each file as it was is kept in the store first: `art unembed` (or `undo \
+    #[command(after_help = "A copy of each file as it was is kept in the vault first: `art unembed` (or `undo \
 ID`) puts them back (the last 5 embeds are kept).")]
     Embed {
         /// The image to embed
@@ -1246,7 +1246,7 @@ fn usage_error(e: clap::Error) -> ExitCode {
 }
 
 /// What kind of error, as the sidecar names them (`not_found`, `conflict`, `stale_plan`...): a
-/// library error's own kind (`usage` when it's which drive or library is meant), `io` for a file
+/// library error's own kind (`usage` when it's which drive or export is meant), `io` for a file
 /// this command read or wrote, else `invalid` (the command line asked for something that can't
 /// be done).
 fn error_kind(e: &anyhow::Error) -> &'static str {
@@ -1254,10 +1254,10 @@ fn error_kind(e: &anyhow::Error) -> &'static str {
         return "usage";
     }
     if let Some(e) = e.chain().find_map(|c| c.downcast_ref::<locallibrary::Error>()) {
-        // Which drive or library was meant is for the command line to say.
+        // Which drive or export was meant is for the command line to say.
         let choose = matches!(
             e.reason(),
-            Some(locallibrary::error::Reason::ChooseDrive | locallibrary::error::Reason::ChooseLibrary)
+            Some(locallibrary::error::Reason::ChooseDrive | locallibrary::error::Reason::ChooseExport)
         );
         return if choose { "usage" } else { e.code() };
     }
@@ -1280,16 +1280,16 @@ fn describe(e: &anyhow::Error) -> String {
     out
 }
 
-/// The store at `--store` (else the default), made if there's none yet.
-fn open_store(cli_store: &Option<PathBuf>) -> Result<Store> {
-    open_store_with(cli_store, Store::open_or_init)
+/// The vault at `--vault` (else the default), made if there's none yet.
+fn open_vault(cli_vault: &Option<PathBuf>) -> Result<Vault> {
+    open_vault_with(cli_vault, Vault::open_or_init)
 }
 
-/// The store at `--store` (else the default) as `open` opens it (`Store::open_or_init`, `open`
-/// or `open_existing`), naming the store when it won't open.
-fn open_store_with<T>(cli_store: &Option<PathBuf>, open: impl FnOnce(PathBuf) -> locallibrary::Result<T>) -> Result<T> {
-    let root = cli_store.clone().unwrap_or_else(Store::default_root);
-    open(root.clone()).with_context(|| format!("opening store at {}", root.display()))
+/// The vault at `--vault` (else the default) as `open` opens it (`Vault::open_or_init`, `open`
+/// or `open_existing`), naming the vault when it won't open.
+fn open_vault_with<T>(cli_vault: &Option<PathBuf>, open: impl FnOnce(PathBuf) -> locallibrary::Result<T>) -> Result<T> {
+    let root = cli_vault.clone().unwrap_or_else(Vault::default_root);
+    open(root.clone()).with_context(|| format!("opening vault at {}", root.display()))
 }
 
 fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> Result<ExitCode> {
@@ -1314,9 +1314,9 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
             c.cancel();
         });
     }
-    let store_root = cli.store.clone().unwrap_or_else(Store::default_root);
-    output::store_is_copy(locallibrary::offsite::written_copy_warning(&store_root));
-    api::set_store_root(store_root);
+    let vault_root = cli.vault.clone().unwrap_or_else(Vault::default_root);
+    output::vault_is_copy(locallibrary::offsite::written_copy_warning(&vault_root));
+    api::set_vault_root(vault_root);
     // The check before a set, doctor and edit plans run the plugins' checks, and refresh their
     // operations.
     locallibrary::plugin::set_hosted(|| plugins::host().ok());
@@ -1331,16 +1331,16 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
         plugins::ask_to(Some(Arc::new(account_cmd::asking::Terminal { out, drawing, asks_access })));
     }
     let ctx = Ctx::new(&progress, cancel);
-    let store = || open_store(&cli.store);
+    let vault = || open_vault(&cli.vault);
 
     if let Some(c) = contributed {
-        return plugin_cmd::run_contributed(c, &cli.store, out, &ctx);
+        return plugin_cmd::run_contributed(c, &cli.vault, out, &ctx);
     }
     let Some(command) = cli.command else {
         // Bare `locallibrary`: the player in a terminal, the usage everywhere else.
         #[cfg(feature = "tui")]
         if !out.json && std::io::stdout().is_terminal() && std::io::stdin().is_terminal() {
-            tui::run(cli.store.clone().unwrap_or_else(Store::default_root), None)?;
+            tui::run(cli.vault.clone().unwrap_or_else(Vault::default_root), None)?;
             return Ok(ExitCode::SUCCESS);
         }
         // Under `--json` it's a usage error like any other, said in JSON on stdout.
@@ -1351,19 +1351,19 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
         return Ok(ExitCode::from(2));
     };
     if !(matches!(command, Command::Setup(_) | Command::Bug(_)) || command.owns_output()) {
-        jobs_cmd::suggest_setup(&cli.store, out);
+        jobs_cmd::suggest_setup(&cli.vault, out);
     }
     match command {
         Command::Status { all, retired } => {
-            let store = diff_cmd::existing_store(&cli.store)?;
-            let st = api::fleet_status(store.as_ref(), &api::FleetRequest { all, retired }, &ctx)?;
+            let vault = diff_cmd::existing_vault(&cli.vault)?;
+            let st = api::fleet_status(vault.as_ref(), &api::FleetRequest { all, retired }, &ctx)?;
             out.emit(&st, drive_cmd::fleet_status);
         }
         Command::Tracks(a) => {
             // --search is free text in the filter.
             let filter: Vec<String> = a.search.as_deref().map(search_terms).into_iter().chain(a.filter).collect();
             let filter = (!filter.is_empty()).then(|| filter.join(" "));
-            let fields = plugins::installed(diff_cmd::existing_store(&cli.store)?);
+            let fields = plugins::installed(diff_cmd::existing_vault(&cli.vault)?);
             let reads = each_drive::read(a.drive, |drive| {
                 let (filter, playlist, sort) = (filter.clone(), a.playlist.clone(), a.sort.clone());
                 let req = api::TracksQuery { library: drive.into(), filter, playlist, sort, offset: 0, limit: a.limit };
@@ -1379,10 +1379,10 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
             }
             return Ok(reads.emit_headed(out, |p| render::tracks(p, &a.columns, a.format)).exit());
         }
-        Command::Playlist(a) => return edit_cmd::playlist(a, &cli.store, out, &ctx),
-        Command::Track(a) => return edit_cmd::track(a, &cli.store, out, &ctx),
-        Command::Smart(a) => return edit_cmd::smart(a, &cli.store, out, &ctx),
-        Command::Edits(a) => return edit_cmd::edits(a, &cli.store, out, &ctx),
+        Command::Playlist(a) => return edit_cmd::playlist(a, &cli.vault, out, &ctx),
+        Command::Track(a) => return edit_cmd::track(a, &cli.vault, out, &ctx),
+        Command::Smart(a) => return edit_cmd::smart(a, &cli.vault, out, &ctx),
+        Command::Edits(a) => return edit_cmd::edits(a, &cli.vault, out, &ctx),
         Command::Pack {
             source,
             target,
@@ -1402,40 +1402,40 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
             });
             let options =
                 locallibrary::pack::PackOptions { playlists, history, keep_extra, overwrite_archive: false, transcode };
-            return edit_cmd::pack(api::PackRequest { source, target, options }, dry_run, &cli.store, out, &ctx);
+            return edit_cmd::pack(api::PackRequest { source, target, options }, dry_run, &cli.vault, out, &ctx);
         }
-        Command::Sync { drives, from: Some(source), library: _, opts, allow_guess: _ } => {
+        Command::Sync { drives, from: Some(source), export: _, opts, allow_guess: _ } => {
             let [target] = <[String; 1]>::try_from(drives).map_err(|d| {
                 jobs_cmd::usage(format!("--from copies onto one drive: give the drive to copy onto (got {})", d.len()))
             })?;
-            return mirror(&cli.store, source, target, &opts, out, &ctx);
+            return mirror(&cli.vault, source, target, &opts, out, &ctx);
         }
-        Command::Sync { mut drives, from: None, library, opts, allow_guess } => {
-            // A library's name means its mounted drives.
-            let library = match drives.as_slice() {
-                [one] if matches!(api::library_clones(one), Ok(Some(_))) => {
-                    if library.is_some() {
-                        return Err(jobs_cmd::usage(format!("{one} is a library: give it or --library, not both")));
+        Command::Sync { mut drives, from: None, export, opts, allow_guess } => {
+            // An export's name means its mounted drives.
+            let export = match drives.as_slice() {
+                [one] if matches!(api::export_clones(one), Ok(Some(_))) => {
+                    if export.is_some() {
+                        return Err(jobs_cmd::usage(format!("{one} is an export: give it or --export, not both")));
                     }
                     drives.pop()
                 }
-                _ => library,
+                _ => export,
             };
             if drives.is_empty() {
-                return drive_cmd::sync_set(&cli.store, library, &opts, allow_guess, out, &ctx);
+                return drive_cmd::sync_set(&cli.vault, export, &opts, allow_guess, out, &ctx);
             }
             if drives.len() == 1 {
                 return Err(jobs_cmd::usage(format!(
-                    "give two or more drives, or none to sync every mounted library (a library's name syncs its drives; `sync --from {} DRIVE` copies it onto another)",
+                    "give two or more drives, or none to sync every mounted export (an export's name syncs its drives; `sync --from {} DRIVE` copies it onto another)",
                     drives[0]
                 )));
             }
             if drives.len() == 2 {
                 let (right, left) = (drives.pop().unwrap(), drives.pop().unwrap());
                 let req = sync_request(left, right, Direction::Auto, &opts, allow_guess);
-                return run_sync(&cli.store, req, opts.dry_run, opts.eject, out, &ctx);
+                return run_sync(&cli.vault, req, opts.dry_run, opts.eject, out, &ctx);
             }
-            return run_sync_many(&cli.store, drives, &opts, allow_guess, out, &ctx);
+            return run_sync_many(&cli.vault, drives, &opts, allow_guess, out, &ctx);
         }
         Command::Merge { source, target, playlists, folder, only, match_path_only, history, dry_run } => {
             let options = MergeOptions {
@@ -1469,7 +1469,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
                 ConvertArg::Onelibrary => locallibrary::convert::Target::OneLibrary,
                 ConvertArg::DeviceLibrary => locallibrary::convert::Target::DeviceLibrary,
             };
-            let drive = jobs_cmd::drive_or_default(drive, &cli.store, "convert")?;
+            let drive = jobs_cmd::drive_or_default(drive, &cli.vault, "convert")?;
             let req = api::ConvertRequest { drive, options: locallibrary::convert::ConvertOptions { to, replace } };
             let plan = api::convert_plan(&req, &ctx)?;
             if plan.noop {
@@ -1485,39 +1485,39 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
             let report = plan.apply(None, &ctx)?;
             return Ok(out.applied(&plan, &report, Outcome::Applied, || render::convert_report(&report, &req.drive)));
         }
-        Command::Tags(args) => return tags_cmd::run(args, &cli.store, out, &ctx),
-        Command::Pull { drive, library, new_library, message, label, force } => match drive {
-            Some(drive) if !matches!(api::library_clones(&drive), Ok(Some(_))) => {
-                let req = api::PullRequest { drive, library, new_library, message, label, force };
-                return store_cmd::pull(&store()?, req, out, &ctx);
+        Command::Tags(args) => return tags_cmd::run(args, &cli.vault, out, &ctx),
+        Command::Pull { drive, export, new_export, message, label, force } => match drive {
+            Some(drive) if !matches!(api::export_clones(&drive), Ok(Some(_))) => {
+                let req = api::PullRequest { drive, export, new_export, message, label, force };
+                return vault_cmd::pull(&vault()?, req, out, &ctx);
             }
-            // None, or a library's name: its mounted drives.
+            // None, or an export's name: its mounted drives.
             drive => {
-                if new_library || label.is_some() || force {
-                    return Err(jobs_cmd::usage("--new-library, --label and --force go with one drive: name it"));
+                if new_export || label.is_some() || force {
+                    return Err(jobs_cmd::usage("--new-export, --label and --force go with one drive: name it"));
                 }
-                if let (Some(name), Some(_)) = (&drive, &library) {
+                if let (Some(name), Some(_)) = (&drive, &export) {
                     return Err(jobs_cmd::usage(format!(
-                        "--library picks the library a drive is pulled into; {name} is already a library"
+                        "--export picks the export a drive is pulled into; {name} is already an export"
                     )));
                 }
-                return jobs_cmd::pull_group(&store()?, drive.or(library), message, out, &ctx);
+                return jobs_cmd::pull_group(&vault()?, drive.or(export), message, out, &ctx);
             }
         },
-        Command::Library(a) => return library_cmd::run(a, &cli.store, out, &ctx),
-        Command::Whole(a) => return whole_cmd::run(a, &cli.store, out, &ctx),
-        Command::Store { command } => {
-            // Reads about the store, and changes to what it holds already, never make one.
-            let existing = || diff_cmd::store_to_read(&cli.store);
-            match command.unwrap_or(StoreCommand::Info) {
-                StoreCommand::Info => {
-                    let store = existing()?;
-                    out.emit(&api::store_info(&store)?, render::store_info);
-                    store_cmd::views_open(&store)?;
+        Command::ExportGroup(a) => return export_group_cmd::run(a, &cli.vault, out, &ctx),
+        Command::Whole(a) => return whole_cmd::run(a, &cli.vault, out, &ctx),
+        Command::Vault { command } => {
+            // Reads about the vault, and changes to what it holds already, never make one.
+            let existing = || diff_cmd::vault_to_read(&cli.vault);
+            match command.unwrap_or(VaultCommand::Info) {
+                VaultCommand::Info => {
+                    let vault = existing()?;
+                    out.emit(&api::vault_info(&vault)?, render::vault_info);
+                    vault_cmd::views_open(&vault)?;
                 }
-                StoreCommand::Gc { dry_run } => {
-                    let store = existing()?;
-                    let plan = api::store_gc_plan(&store)?;
+                VaultCommand::Gc { dry_run } => {
+                    let vault = existing()?;
+                    let plan = api::vault_gc_plan(&vault)?;
                     if plan.noop {
                         return Ok(out.nothing(&plan, "nothing to collect"));
                     }
@@ -1527,7 +1527,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
                     if let Some(o) = out.decide(dry_run, "Delete them?") {
                         return Ok(out.not_applied(&plan, o));
                     }
-                    let r = plan.apply(Some(&store), &ctx)?;
+                    let r = plan.apply(Some(&vault), &ctx)?;
                     return Ok(out.applied(&plan, &r, Outcome::Applied, || {
                         output::ok(format!(
                             "freed {} ({} objects, {} snapshots)",
@@ -1537,43 +1537,43 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
                         ))
                     }));
                 }
-                StoreCommand::Label { snapshot, label } => {
+                VaultCommand::Label { snapshot, label } => {
                     let req = api::LabelRequest { label, snapshot: Some(snapshot), remove: false };
-                    return store_cmd::label(&existing()?, req, out);
+                    return vault_cmd::label(&existing()?, req, out);
                 }
-                StoreCommand::Unlabel { label } => {
-                    return store_cmd::label(
+                VaultCommand::Unlabel { label } => {
+                    return vault_cmd::label(
                         &existing()?,
                         api::LabelRequest { label, snapshot: None, remove: true },
                         out,
                     );
                 }
-                StoreCommand::Prune(a) => return store_cmd::prune(&existing()?, a.options(), out, &ctx),
-                StoreCommand::Copy { dir, to, mirror, verify, force, dry_run } => {
+                VaultCommand::Prune(a) => return vault_cmd::prune(&existing()?, a.options(), out, &ctx),
+                VaultCommand::Copy { dir, to, mirror, verify, force, dry_run } => {
                     let options = api::CopyOptions { mirror, verify, force, dry_run };
                     return match (to, dir) {
-                        (Some(to), _) => store_cmd::copy_to(&existing()?, &to, options, out, &ctx),
+                        (Some(to), _) => vault_cmd::copy_to(&existing()?, &to, options, out, &ctx),
                         (None, dir) => {
                             let path = dir.expect("clap requires DIR without --to");
-                            store_cmd::copy(&existing()?, api::StoreCopyRequest { path, options }, out, &ctx)
+                            vault_cmd::copy(&existing()?, api::VaultCopyRequest { path, options }, out, &ctx)
                         }
                     };
                 }
-                StoreCommand::Copies => return store_cmd::copies(&cli.store, out),
-                StoreCommand::Browse { snapshot, to, keep } => {
-                    return store_cmd::browse(&existing()?, &snapshot, to.as_deref(), keep, out, &ctx);
+                VaultCommand::Copies => return vault_cmd::copies(&cli.vault, out),
+                VaultCommand::Browse { snapshot, to, keep } => {
+                    return vault_cmd::browse(&existing()?, &snapshot, to.as_deref(), keep, out, &ctx);
                 }
-                StoreCommand::Views => return store_cmd::views(&cli.store, out),
-                StoreCommand::Unbrowse { path } => return store_cmd::unbrowse(&existing()?, path, out),
-                StoreCommand::IndexLimit { limit } => return store_cmd::index_limit(&cli.store, limit, out),
-                StoreCommand::CopyOnWrite { on } => return store_cmd::copy_on_write(&cli.store, on, out),
-                StoreCommand::Restore { from, libraries, dry_run } => {
-                    let options = locallibrary::offsite::RestoreOptions { libraries, dry_run };
-                    return store_cmd::restore(&store()?, &from, &options, out, &ctx);
+                VaultCommand::Views => return vault_cmd::views(&cli.vault, out),
+                VaultCommand::Unbrowse { path } => return vault_cmd::unbrowse(&existing()?, path, out),
+                VaultCommand::IndexLimit { limit } => return vault_cmd::index_limit(&cli.vault, limit, out),
+                VaultCommand::CopyOnWrite { on } => return vault_cmd::copy_on_write(&cli.vault, on, out),
+                VaultCommand::Restore { from, exports, dry_run } => {
+                    let options = locallibrary::offsite::RestoreOptions { exports, dry_run };
+                    return vault_cmd::restore(&vault()?, &from, &options, out, &ctx);
                 }
                 #[cfg(feature = "peers")]
-                StoreCommand::Serve { local } => {
-                    return store_cmd::serve(
+                VaultCommand::Serve { local } => {
+                    return vault_cmd::serve(
                         &existing()?,
                         &locallibrary::peers::ServeOptions { local_only: local },
                         out,
@@ -1581,11 +1581,11 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
                     );
                 }
                 #[cfg(feature = "peers")]
-                StoreCommand::Fetch { code, libraries, local, dry_run } => {
-                    let options = locallibrary::peers::FetchOptions { libraries, local_only: local, dry_run };
-                    return store_cmd::fetch(&store()?, &code, &options, out, &ctx);
+                VaultCommand::Fetch { code, exports, local, dry_run } => {
+                    let options = locallibrary::peers::FetchOptions { exports, local_only: local, dry_run };
+                    return vault_cmd::fetch(&vault()?, &code, &options, out, &ctx);
                 }
-                StoreCommand::Verify => {
+                VaultCommand::Verify => {
                     let r = existing()?.verify(&ctx)?;
                     let bad = !r.corrupt.is_empty() || !r.missing.is_empty() || !r.damaged_snapshots.is_empty();
                     let outcome = if bad { Outcome::Problems } else { Outcome::Applied };
@@ -1607,41 +1607,41 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
                 }
             }
         }
-        Command::Settings(a) => return settings(a, &cli.store, out, &ctx),
-        Command::Art(a) => return art(a, &cli.store, out, &ctx),
-        Command::Cues(args) => return cues_cmd::run(args, &cli.store, out, &ctx),
+        Command::Settings(a) => return settings(a, &cli.vault, out, &ctx),
+        Command::Art(a) => return art(a, &cli.vault, out, &ctx),
+        Command::Cues(args) => return cues_cmd::run(args, &cli.vault, out, &ctx),
         Command::Undo { drive, list: true, .. } => {
-            // One drive's list holds no art, so it needs no store.
-            let store = drive.is_none().then(|| restore_cmd::readable_store(&cli.store)).flatten();
-            let list = api::undo_list(store.as_ref(), &api::UndoListRequest { drive })?;
+            // One drive's list holds no art, so it needs no vault.
+            let vault = drive.is_none().then(|| restore_cmd::readable_vault(&cli.vault)).flatten();
+            let list = api::undo_list(vault.as_ref(), &api::UndoListRequest { drive })?;
             out.emit(&list, restore_cmd::undo_list);
         }
         Command::Undo { drive, on, list: false, force, dry_run } => {
-            return restore_cmd::undo_given(drive, on, force, dry_run, &cli.store, out, &ctx);
+            return restore_cmd::undo_given(drive, on, force, dry_run, &cli.vault, out, &ctx);
         }
-        Command::Doctor(args) => return doctor_cmd::run(args, &cli.store, out, &ctx),
-        Command::Plays(a) => return plays_cmd::run(a, &cli.store, out, &ctx),
-        Command::Sets(a) => return sets_cmd::run(a, &cli.store, out, &ctx),
-        Command::Login(args) => return account_cmd::run(args, &cli.store, out, &ctx),
-        Command::Profile(args) => return profile_cmd::run(args, &cli.store, out, &ctx),
-        Command::Diff(args) => return diff_cmd::run(args, &cli.store, out, &ctx),
-        Command::Collection(args) => return collection_cmd::run(args, &cli.store, out, &ctx),
-        Command::Check(args) => return check_cmd::run(args, &cli.store, out, &ctx),
-        Command::Players(args) => return players_cmd::run(args, &cli.store, out, &ctx),
+        Command::Doctor(args) => return doctor_cmd::run(args, &cli.vault, out, &ctx),
+        Command::Plays(a) => return plays_cmd::run(a, &cli.vault, out, &ctx),
+        Command::Sets(a) => return sets_cmd::run(a, &cli.vault, out, &ctx),
+        Command::Login(args) => return account_cmd::run(args, &cli.vault, out, &ctx),
+        Command::Profile(args) => return profile_cmd::run(args, &cli.vault, out, &ctx),
+        Command::Diff(args) => return diff_cmd::run(args, &cli.vault, out, &ctx),
+        Command::Collection(args) => return collection_cmd::run(args, &cli.vault, out, &ctx),
+        Command::Check(args) => return check_cmd::run(args, &cli.vault, out, &ctx),
+        Command::Players(args) => return players_cmd::run(args, &cli.vault, out, &ctx),
         #[cfg(feature = "account")]
-        Command::PersonalSpace(args) => return personal_space_cmd::run(args, &cli.store, out),
-        Command::Analysis(args) => return analysis_cmd::run(args, &cli.store, out, &ctx),
-        Command::Analyze(args) => return plugin_cmd::analyze(args, &cli.store, out, &ctx),
-        Command::Plugin(args) => return plugin_cmd::run(args, &cli.store, out),
-        Command::Mix(args) => return mix_cmd::run(args, &cli.store, out, &ctx),
+        Command::PersonalSpace(args) => return personal_space_cmd::run(args, &cli.vault, out),
+        Command::Analysis(args) => return analysis_cmd::run(args, &cli.vault, out, &ctx),
+        Command::Analyze(args) => return plugin_cmd::analyze(args, &cli.vault, out, &ctx),
+        Command::Plugin(args) => return plugin_cmd::run(args, &cli.vault, out),
+        Command::Mix(args) => return mix_cmd::run(args, &cli.vault, out, &ctx),
         #[cfg(feature = "tui")]
         Command::Tui { drive } => {
             if !std::io::stdout().is_terminal() {
                 bail!("the player needs a terminal");
             }
-            tui::run(cli.store.clone().unwrap_or_else(Store::default_root), drive)?;
+            tui::run(cli.vault.clone().unwrap_or_else(Vault::default_root), drive)?;
         }
-        Command::Bug(args) => return bug_cmd::run(args, &cli.store, out, &ctx),
+        Command::Bug(args) => return bug_cmd::run(args, &cli.vault, out, &ctx),
         Command::Completions(a) => return completion::completions(a, out),
         Command::Man(a) => return completion::man(a, out),
         Command::Rpc { emit_schema: Some(dir), .. } => {
@@ -1653,13 +1653,13 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
             });
         }
         Command::Rpc { workers, emit_schema: None } => {
-            rpc::serve(cli.store.clone().unwrap_or_else(Store::default_root), workers)?;
+            rpc::serve(cli.vault.clone().unwrap_or_else(Vault::default_root), workers)?;
         }
-        Command::Watch(args) => return watch_cmd::run(args, &cli.store, out, &ctx),
-        Command::Refresh(args) => return jobs_cmd::refresh(args, &cli.store, out, &ctx),
-        Command::Prep(args) => return jobs_cmd::prep(args, &cli.store, out, &ctx),
-        Command::Setup(args) => return jobs_cmd::setup(args, &cli.store, out, &ctx),
-        Command::DriveManagement(command) => return drive_cmd::run(command, &cli.store, out, &ctx),
+        Command::Watch(args) => return watch_cmd::run(args, &cli.vault, out, &ctx),
+        Command::Refresh(args) => return jobs_cmd::refresh(args, &cli.vault, out, &ctx),
+        Command::Prep(args) => return jobs_cmd::prep(args, &cli.vault, out, &ctx),
+        Command::Setup(args) => return jobs_cmd::setup(args, &cli.vault, out, &ctx),
+        Command::DriveManagement(command) => return drive_cmd::run(command, &cli.vault, out, &ctx),
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -1678,7 +1678,7 @@ fn search_terms(search: &str) -> String {
 
 /// `sync --from SOURCE TARGET`: one drive onto another, whichever is newer.
 fn mirror(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     source: String,
     target: String,
     opts: &SyncFlags,
@@ -1686,7 +1686,7 @@ fn mirror(
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
     let req = sync_request(source, target, Direction::LeftToRight, opts, false);
-    run_sync(store, req, opts.dry_run, opts.eject, out, ctx)
+    run_sync(vault, req, opts.dry_run, opts.eject, out, ctx)
 }
 
 fn sync_request(
@@ -1710,7 +1710,7 @@ fn sync_request(
 }
 
 fn run_sync(
-    store: &Option<PathBuf>,
+    vault: &Option<PathBuf>,
     req: api::SyncRequest,
     dry_run: bool,
     eject: bool,
@@ -1736,7 +1736,7 @@ fn run_sync(
             say!(
                 "  {}",
                 output::dim(format!(
-                    "first, {}'s state is saved in the store (its history lists and cues stay there), then {} is saved as the newest snapshot",
+                    "first, {}'s state is saved in the vault (its history lists and cues stay there), then {} is saved as the newest snapshot",
                     g.back_from_set.drive, g.newer.drive
                 ))
             );
@@ -1753,8 +1753,8 @@ fn run_sync(
     }
     // The confirmed plan: the same direction and files, or nothing.
     let source = preview.source.as_ref().unwrap().display().to_string();
-    let store_handle = open_store(store).ok();
-    let result = preview.apply(store_handle.as_ref(), ctx)?;
+    let vault_handle = open_vault(vault).ok();
+    let result = preview.apply(vault_handle.as_ref(), ctx)?;
     let code = out.applied(&preview, &result, Outcome::Applied, || {
         for s in &result.saved {
             output::ok(format!("saved snapshot {} ({})", s.short_id, s.message.as_deref().unwrap_or("")));
@@ -1767,13 +1767,13 @@ fn run_sync(
         }
     });
     if eject {
-        drive_cmd::eject_after(store, vec![source, target], out);
+        drive_cmd::eject_after(vault, vec![source, target], out);
     }
     Ok(code)
 }
 
 fn run_sync_many(
-    store_path: &Option<PathBuf>,
+    vault_path: &Option<PathBuf>,
     drives: Vec<String>,
     f: &SyncFlags,
     allow_low_confidence: bool,
@@ -1789,17 +1789,17 @@ fn run_sync_many(
         overwrite_archive: false,
     };
     let preview = api::sync_many_plan(&req, ctx)?;
-    many_targets(vec![preview], false, store_path, f, out, ctx)
+    many_targets(vec![preview], false, vault_path, f, out, ctx)
 }
 
-/// Show, confirm and apply plans that each copy one drive onto several (one for each library, for
-/// `sync` with no drives): one question for them all. `left_out`: a library couldn't be planned,
+/// Show, confirm and apply plans that each copy one drive onto several (one for each export, for
+/// `sync` with no drives): one question for them all. `left_out`: an export couldn't be planned,
 /// so it comes out partial. `--json` prints one plan and its results as they are, several as a
 /// list of plans and the list of every target's result.
 pub(crate) fn many_targets(
     previews: Vec<locallibrary::op::Planned<api::SyncManyPreview, api::SyncManyRequest>>,
     left_out: bool,
-    store_path: &Option<PathBuf>,
+    vault_path: &Option<PathBuf>,
     f: &SyncFlags,
     out: Output,
     ctx: &Ctx<'_>,
@@ -1829,10 +1829,10 @@ pub(crate) fn many_targets(
     if let Some(o) = out.decide(f.dry_run, &format!("Update {pending} drive(s)?")) {
         return Ok(out.not_applied(&shown, o));
     }
-    let store = open_store(store_path).ok();
+    let vault = open_vault(vault_path).ok();
     let mut results = Vec::new();
     for preview in &previews {
-        results.extend(preview.apply(store.as_ref(), ctx)?);
+        results.extend(preview.apply(vault.as_ref(), ctx)?);
     }
     let failed = left_out || results.iter().any(|r| r.error.is_some());
     let outcome = if failed { Outcome::Partial } else { Outcome::Applied };
@@ -1850,17 +1850,17 @@ pub(crate) fn many_targets(
     if f.eject {
         let mut all: Vec<String> = previews.iter().map(|p| p.source.display().to_string()).collect();
         all.extend(results.iter().filter(|r| r.error.is_none()).map(|r| r.target.display().to_string()));
-        drive_cmd::eject_after(store_path, all, out);
+        drive_cmd::eject_after(vault_path, all, out);
     }
     Ok(code)
 }
 
-/// Which drives a change to the store's settings profile is for, as its plan and result say.
+/// Which drives a change to the vault's settings profile is for, as its plan and result say.
 fn settings_scope(drive: Option<&str>) -> String {
     drive.map_or_else(|| "for all drives".into(), |d| format!("for {d}"))
 }
 
-fn settings(args: SettingsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+fn settings(args: SettingsArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let command = match (args.command, args.drive) {
         (Some(c), _) => c,
         (None, Some(drive)) => {
@@ -1872,7 +1872,7 @@ fn settings(args: SettingsArgs, store_path: &Option<PathBuf>, out: Output, ctx: 
     match command {
         SettingsCommand::Schema => out.emit_paged(&locallibrary::settings::SCHEMA, |_| render::settings_schema()),
         SettingsCommand::Base => {
-            let profile = diff_cmd::read_or_empty(store_path, Store::settings_profile)?;
+            let profile = diff_cmd::read_or_empty(vault_path, Vault::settings_profile)?;
             out.emit(&profile, render::profile);
         }
         SettingsCommand::Set { values, drive } => {
@@ -1885,12 +1885,12 @@ fn settings(args: SettingsArgs, store_path: &Option<PathBuf>, out: Output, ctx: 
                 map.insert(k.trim().to_string(), v.trim().to_string());
             }
             let scope = settings_scope(drive.as_deref());
-            let change = format!("set {} {scope} in the store's settings profile", set.join(", "));
+            let change = format!("set {} {scope} in the vault's settings profile", set.join(", "));
             let req = api::SetSettings { values: map, drive };
             return out.one_step(
                 &change,
                 "Set them?",
-                || Ok(api::settings_set(&open_store(store_path)?, &req)?),
+                || Ok(api::settings_set(&open_vault(vault_path)?, &req)?),
                 |_| {
                     for s in &set {
                         output::ok(format!("{s} {}", output::dim(&scope)));
@@ -1901,25 +1901,25 @@ fn settings(args: SettingsArgs, store_path: &Option<PathBuf>, out: Output, ctx: 
         }
         SettingsCommand::Unset { keys, drive } => {
             let scope = settings_scope(drive.as_deref());
-            let change = format!("unset {} {scope} in the store's settings profile", keys.join(", "));
+            let change = format!("unset {} {scope} in the vault's settings profile", keys.join(", "));
             let req = api::UnsetSettings { keys, drive };
             return out.one_step(
                 &change,
                 "Unset them?",
-                || Ok(api::settings_unset(&open_store(store_path)?, &req)?),
+                || Ok(api::settings_unset(&open_vault(vault_path)?, &req)?),
                 render::profile,
             );
         }
         SettingsCommand::Show { drive } => {
-            let store = diff_cmd::existing_store(store_path)?;
+            let vault = diff_cmd::existing_vault(vault_path)?;
             let reads = each_drive::read_each_drive(drive, |drive| {
-                api::settings_show(store.as_ref(), &api::DriveRef { drive })
+                api::settings_show(vault.as_ref(), &api::DriveRef { drive })
             })?;
             return Ok(reads.emit(out, render::drive_settings).exit());
         }
         SettingsCommand::Apply { drives, create_missing, dry_run } => {
-            let store = open_store(store_path)?;
-            let plan = api::settings_apply_plan(&store, &api::SettingsApplyRequest { drives, create_missing })?;
+            let vault = open_vault(vault_path)?;
+            let plan = api::settings_apply_plan(&vault, &api::SettingsApplyRequest { drives, create_missing })?;
             let mut planned: IndexMap<String, locallibrary::settings::ApplyReport> = plan
                 .targets
                 .iter()
@@ -1938,7 +1938,7 @@ fn settings(args: SettingsArgs, store_path: &Option<PathBuf>, out: Output, ctx: 
             if let Some(o) = out.decide(dry_run, "Write them?") {
                 return Ok(out.not_applied(&plan, o));
             }
-            let results = plan.apply(Some(&store), ctx)?;
+            let results = plan.apply(Some(&vault), ctx)?;
             let failed = results.iter().any(|r| r.error.is_some());
             let mut reports: IndexMap<String, locallibrary::settings::ApplyReport> =
                 results.iter().filter_map(|r| Some((r.drive.clone(), r.report.clone()?))).collect();
@@ -1954,17 +1954,17 @@ fn settings(args: SettingsArgs, store_path: &Option<PathBuf>, out: Output, ctx: 
         }
         #[cfg(feature = "account")]
         SettingsCommand::Publish { dry_run, browser } => {
-            return publish_cmd::settings_publish(store_path, dry_run, browser, out, ctx);
+            return publish_cmd::settings_publish(vault_path, dry_run, browser, out, ctx);
         }
         #[cfg(feature = "account")]
         SettingsCommand::Import { from_handle, from_account, replace, dry_run, .. }
             if from_account || from_handle.is_some() =>
         {
             let req = api::ImportPublishedSettings { from: from_handle, replace };
-            return publish_cmd::settings_import(store_path, &req, dry_run, out, ctx);
+            return publish_cmd::settings_import(vault_path, &req, dry_run, out, ctx);
         }
         SettingsCommand::Export { file, replace } => {
-            let doc = diff_cmd::read_or_empty(store_path, api::settings_export)?;
+            let doc = diff_cmd::read_or_empty(vault_path, api::settings_export)?;
             let mut text = serde_json::to_string_pretty(&doc)?;
             text.push('\n');
             let Some(path) = file else {
@@ -1979,9 +1979,9 @@ fn settings(args: SettingsArgs, store_path: &Option<PathBuf>, out: Output, ctx: 
         SettingsCommand::Import { drive: Some(file), replace, dry_run, .. }
             if std::path::Path::new(&file).is_file() =>
         {
-            let store = open_store(store_path)?;
+            let vault = open_vault(vault_path)?;
             let req = api::ImportSettingsFile { file: locallibrary::fsutil::absolute(file.as_ref()), replace };
-            let plan = api::settings_import_file_plan(&store, &req)?;
+            let plan = api::settings_import_file_plan(&vault, &req)?;
             if !out.json {
                 output::summary(&plan.summary, &plan.warnings);
                 render::settings_file_changes(&plan.plan.changes);
@@ -1992,7 +1992,7 @@ fn settings(args: SettingsArgs, store_path: &Option<PathBuf>, out: Output, ctx: 
             if let Some(o) = out.decide(dry_run, "Import them?") {
                 return Ok(out.not_applied(&plan, o));
             }
-            let after = plan.apply(Some(&store), ctx)?;
+            let after = plan.apply(Some(&vault), ctx)?;
             let n =
                 plan.plan.changes.iter().filter(|c| c.action != locallibrary::settings::transfer::Action::Keep).count();
             return Ok(out.applied(&plan, &after, Outcome::Applied, || {
@@ -2003,8 +2003,8 @@ fn settings(args: SettingsArgs, store_path: &Option<PathBuf>, out: Output, ctx: 
             bail!("--replace goes with a file `settings export` wrote, --from-handle or --from-account")
         }
         SettingsCommand::Import { drive, dry_run, .. } => {
-            let store = open_store(store_path)?;
-            let plan = api::settings_import_plan(&store, &api::ImportSettings { drive })?;
+            let vault = open_vault(vault_path)?;
+            let plan = api::settings_import_plan(&vault, &api::ImportSettings { drive })?;
             if plan.noop {
                 return Ok(out.nothing(&plan, "the profile has those values already"));
             }
@@ -2018,7 +2018,7 @@ fn settings(args: SettingsArgs, store_path: &Option<PathBuf>, out: Output, ctx: 
             if let Some(o) = out.decide(dry_run, "Import them?") {
                 return Ok(out.not_applied(&plan, o));
             }
-            let profile = plan.apply(Some(&store), ctx)?;
+            let profile = plan.apply(Some(&vault), ctx)?;
             let from = plan.from.clone();
             return Ok(out.applied(&plan, &profile, Outcome::Applied, || {
                 output::ok(format!("imported {} from {from}", output::plural(profile.base.len(), "setting")));
@@ -2028,7 +2028,7 @@ fn settings(args: SettingsArgs, store_path: &Option<PathBuf>, out: Output, ctx: 
     Ok(ExitCode::SUCCESS)
 }
 
-fn art(args: ArtArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+fn art(args: ArtArgs, vault_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let command = match (args.command, args.drive) {
         (Some(c), _) => c,
         (None, Some(drive)) => {
@@ -2050,14 +2050,14 @@ fn art(args: ArtArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) 
             return Ok(outcome.exit());
         }
         ArtCommand::Set { drive, image, select, dry_run } => {
-            let drive = jobs_cmd::drive_or_default(drive, store_path, "set artwork on")?;
+            let drive = jobs_cmd::drive_or_default(drive, vault_path, "set artwork on")?;
             let req = api::SetArtwork { drive, image, tracks: select.selector() };
             return edit_cmd::confirm_and_apply(&req.drive, api::artwork_set_plan(&req, ctx)?, dry_run, out, ctx);
         }
         ArtCommand::Auto { drive, dry_run } => {
             let drives = match drive {
                 Some(drive) => vec![drive],
-                None => each_drive::targets(diff_cmd::existing_store(store_path)?.as_ref())?,
+                None => each_drive::targets(diff_cmd::existing_vault(vault_path)?.as_ref())?,
             };
             let mut plans = Vec::new();
             for drive in drives {
@@ -2099,7 +2099,7 @@ fn art(args: ArtArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) 
             return Ok(out.applied(&plan, &r, Outcome::Applied, || done(&r)));
         }
         ArtCommand::Fetch(f) => {
-            return plugin_cmd::fetch(loclib_plugin::ProviderKind::Artwork, f, store_path, out, ctx);
+            return plugin_cmd::fetch(loclib_plugin::ProviderKind::Artwork, f, vault_path, out, ctx);
         }
         ArtCommand::Embed { image, files, dry_run } => {
             let plan = api::artwork_embed_plan(&api::EmbedArtwork { files, image })?;
@@ -2116,23 +2116,23 @@ fn art(args: ArtArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) 
             if let Some(o) = out.decide(dry_run, "Rewrite these files?") {
                 return Ok(out.not_applied(&plan, o));
             }
-            let r = plan.apply(Some(&open_store(store_path)?), ctx)?;
+            let r = plan.apply(Some(&open_vault(vault_path)?), ctx)?;
             let outcome = if r.failed.is_empty() { Outcome::Applied } else { Outcome::Partial };
             return Ok(out.applied(&plan, &r, outcome, || {
                 for f in &r.failed {
                     output::warn(format!("{}: {}", f.path, f.error));
                 }
                 output::ok(format!("embedded into {} file(s)", r.embedded.len()));
-                if let Some(b) = &r.backup {
+                if let Some(b) = &r.undo_copy {
                     crate::output::hint(format!("`locallibrary undo {b}` puts them back"));
                 }
             }));
         }
         ArtCommand::Unembed { from, dry_run } => {
-            return restore_cmd::unembed(api::UnembedRequest { backup: from }, store_path, dry_run, out, ctx);
+            return restore_cmd::unembed(api::UnembedRequest { undo_copy: from }, vault_path, dry_run, out, ctx);
         }
         ArtCommand::Export { drive, track, output: path, replace } => {
-            let d = api::resolve_drive(&jobs_cmd::drive_or_default(drive, store_path, "export artwork from")?)?;
+            let d = api::resolve_drive(&jobs_cmd::drive_or_default(drive, vault_path, "export artwork from")?)?;
             let lib = d.library()?;
             let bytes =
                 locallibrary::artwork::read_from_drive(&d, &lib, track)?.context("that track has no artwork")?;

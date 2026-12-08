@@ -25,13 +25,13 @@ pub struct ListedProvider {
 }
 
 impl Providers {
-    pub fn of(plugins: &Plugins, store: Option<&locallibrary::Store>) -> Providers {
+    pub fn of(plugins: &Plugins, vault: Option<&locallibrary::Vault>) -> Providers {
         let providers = plugins.providers(None).into_iter().map(|(plugin, p)| ListedProvider {
             plugin: plugin.into(),
             name: p.name.clone(),
             title: p.title.clone(),
             kind: p.kind,
         });
-        Providers { providers: providers.collect(), auto_pick: locallibrary::plugin::auto_pick(store) }
+        Providers { providers: providers.collect(), auto_pick: locallibrary::plugin::auto_pick(vault) }
     }
 }

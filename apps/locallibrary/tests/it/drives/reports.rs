@@ -273,7 +273,7 @@ fn doctor_deletes_orphans_only_once_shown_and_confirmed() {
     let out = env.ok(&["--yes", "doctor", path(&main), "--fix-orphans"]);
     assert!(out.contains("deleted 21 file(s), 63 B") && out.contains("undo with: locallibrary undo"), "{out}");
     assert!(!old.join("01.mp3").exists());
-    // The backup holds them, audio that may be the only copy.
+    // The undo copy holds them, audio that may be the only copy.
     assert!(
         line(&env.ok(&["undo", "--list", path(&main)]), "before removing orphaned files")
             .contains(" file(s), 21 audio")
@@ -330,14 +330,14 @@ fn check_says_whether_drives_are_ready_for_the_players() {
     let out = env.exits(4, &["check", "Main", "--audio", "--verbose"]);
     assert!(line(&out, "Demo Track 1  can't be opened").ends_with(&format!("/{TRACK_1}")), "{out}");
 
-    env.ok(&["--yes", "players", "set", "XDJ-AZ", "--library", "Main"]);
+    env.ok(&["--yes", "players", "set", "XDJ-AZ", "--export", "Main"]);
     let out = env.exits(4, &["check", "Main"]);
     assert!(out.starts_with("Main\n  players: XDJ-AZ (remembered for Main)"), "{out}");
 
-    // Remembered for a library the store no longer has a record of: said without its name.
-    std::fs::write(env.store.join("libraries.json"), "[]").unwrap();
+    // Remembered for a library the vault no longer has a record of: said without its name.
+    std::fs::write(env.vault.join("exports.json"), "[]").unwrap();
     let out = env.exits(4, &["check", "Main"]);
-    assert!(out.starts_with("Main\n  players: XDJ-AZ (remembered for its library)"), "{out}");
+    assert!(out.starts_with("Main\n  players: XDJ-AZ (remembered for its export)"), "{out}");
 }
 
 #[test]

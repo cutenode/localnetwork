@@ -44,11 +44,11 @@ pub(super) fn come_back_to(redirect_uri: &str, query: String) -> std::thread::Jo
 
 impl Fixture {
     /// Everything here that might hold a token: the plugins' logs, their answers so far, and every
-    /// file in the store but its secrets.
+    /// file in the vault but its secrets.
     pub(super) fn seen(&self, answers: &[&Value]) -> String {
         let logs: Vec<String> = self.logs.lock().unwrap().iter().map(|(_, l)| l.clone()).collect();
-        let files = walkdir::WalkDir::new(self.store.root()).into_iter().flatten().filter(|e| e.file_type().is_file());
-        let secrets = self.store.root().join("secrets");
+        let files = walkdir::WalkDir::new(self.vault.root()).into_iter().flatten().filter(|e| e.file_type().is_file());
+        let secrets = self.vault.root().join("secrets");
         let files = files.filter(|e| !e.path().starts_with(&secrets)).map(|e| std::fs::read(e.path()).unwrap());
         let files: Vec<String> = files.map(|b| String::from_utf8_lossy(&b).into_owned()).collect();
         let answers: Vec<String> = answers.iter().map(|a| a.to_string()).collect();
@@ -64,7 +64,7 @@ pub(super) fn has(form: &IndexMap<String, String>, key: &str, value: &str) -> bo
 impl Mock {
     /// Starts a sign-in to a mock account, for no plugin.
     fn begin(&self) -> AccountSignIn {
-        self.f.plugins.begin_account_sign_in("mock", WITH, None, None, &[], None, &self.f.store).unwrap()
+        self.f.plugins.begin_account_sign_in("mock", WITH, None, None, &[], None, &self.f.vault).unwrap()
     }
 
     /// The service will check the code challenge `start` sent the browser with, and say `who`
@@ -235,7 +235,7 @@ fn an_account_type_is_only_reached_at_a_public_https_address_outside_tests() {
     let manifest = |server: &str| account_plugin(server, &format!("{server}/userinfo"), json!({}));
     let outside = Options { secrets: Storage::File, ..Options::default() };
     let m = mock_with(3600, manifest, &asking(&["read"], &[]), outside);
-    let begin = |kind: &str| m.f.plugins.begin_account_sign_in(kind, WITH, None, None, &[], None, &m.f.store);
+    let begin = |kind: &str| m.f.plugins.begin_account_sign_in(kind, WITH, None, None, &[], None, &m.f.vault);
     let e = begin("mock").unwrap_err().to_string();
     assert!(e.starts_with("the Mock accounts plugin failed: its Mock account's sign-in page can't be opened: "), "{e}");
     assert!(e.ends_with("isn't an https address"), "{e}");
@@ -250,7 +250,7 @@ fn prop_a_sign_in_that_cant_be_read_is_signed_in_again_or_out(tc: TestCase) {
     let email = tc.draw(gs::sampled_from(vec![Some("a@mock.example"), None]));
     let m = mock_for(3600, "/userinfo", json!({}), &asking(&["read"], &[]));
     let garble = || {
-        let file = m.f.store.root().join("secrets/accounts.json");
+        let file = m.f.vault.root().join("secrets/accounts.json");
         std::fs::write(&file, format!("{{\"account:{WITH}:a\": \"not json\"}}")).unwrap();
     };
     let a = || who(json!("a"), email);
@@ -262,7 +262,7 @@ fn prop_a_sign_in_that_cant_be_read_is_signed_in_again_or_out(tc: TestCase) {
     m.sign_in(a(), Some("a"), &[]).0.unwrap();
     assert_eq!(m.fetch_as("GET", "/r/x", "{account:mock}", None)["result"]["body"], "/r/x Bearer at-2");
     garble();
-    let out = m.f.plugins.sign_out_account(WITH, "a", &m.f.store).unwrap();
+    let out = m.f.plugins.sign_out_account(WITH, "a", &m.f.vault).unwrap();
     assert_eq!((out.revoked, out.account.signed_in), (false, true));
     assert!(m.listed().is_empty());
 }
@@ -331,7 +331,7 @@ enum Signing {
 /// the account is kept exactly when a sign-in finished since it was last signed out, each failed
 /// one saying why and keeping what was there; signing out says whether the service was told
 /// (exactly when it can be), and is refused once it's signed out; and a sign-in is finished or
-/// cancelled once. No token gets into the plugins' logs, the answers or the store
+/// cancelled once. No token gets into the plugins' logs, the answers or the vault
 /// but its secrets.
 #[hegel::test(test_cases = 8)]
 fn prop_an_account_is_signed_in_exactly_when_its_last_sign_in_finished(tc: TestCase) {
@@ -415,7 +415,7 @@ fn prop_an_account_is_signed_in_exactly_when_its_last_sign_in_finished(tc: TestC
                 None
             }
             Signing::SignOut => {
-                let out = m.f.plugins.sign_out_account(WITH, "a", &m.f.store);
+                let out = m.f.plugins.sign_out_account(WITH, "a", &m.f.vault);
                 match signed_in {
                     true => {
                         let out = out.unwrap();
@@ -458,7 +458,7 @@ enum Named {
 /// nowhere else in the request (its address, its other headers, its body), and a token sent in the
 /// query is answered to the plugin as the placeholder that named it; one naming it anywhere else is
 /// refused, saying where it goes, before anything is sent; and no token gets into the plugins' logs
-/// or the store but its secrets.
+/// or the vault but its secrets.
 #[hegel::test(test_cases = 16)]
 fn prop_a_token_lands_exactly_where_its_account_type_says(tc: TestCase) {
     let token = tc.draw(gs::sampled_from(vec![
@@ -586,7 +586,7 @@ fn prop_a_secret_in_the_query_comes_back_as_its_placeholder(tc: TestCase) {
         Reply { status: 200, headers, body: json!({ "next": next, "key": key }).to_string().into_bytes() }
     });
     let f = super::net::fixture(&super::net::talking(100.0), &[], Options::default());
-    f.plugins.set_setting("echo", &f.store, "token", Some(json!(secret))).unwrap();
+    f.plugins.set_setting("echo", &f.vault, "token", Some(json!(secret))).unwrap();
 
     let first = f.fetch(json!({ "url": format!("{}/p?page=1&key={written}", paging.url) }));
     let next = first["result"]["headers"]["link"].as_str().unwrap_or_default().to_string();
@@ -616,7 +616,7 @@ fn prop_an_account_type_naming_a_port_is_come_back_to_there(tc: TestCase) {
     };
     let m = mock_among(3600, manifests, &asking(&["read"], &[]), options());
     let keyed =
-        m.f.plugins.begin_account_sign_in("keyed", "keyed-accounts", None, None, &[], None, &m.f.store).unwrap();
+        m.f.plugins.begin_account_sign_in("keyed", "keyed-accounts", None, None, &[], None, &m.f.vault).unwrap();
     let waiting = m.begin();
     let redirect_uri = format!("http://127.0.0.1:{port}/callback");
     assert_eq!((back(&waiting), opened_at(&waiting.url)["redirect_uri"].as_str()), (&*redirect_uri, &*redirect_uri));
@@ -626,7 +626,7 @@ fn prop_an_account_type_naming_a_port_is_come_back_to_there(tc: TestCase) {
     assert!(m.f.plugins.cancel_sign_in(&keyed.id), "the sign-in waiting for keys gave way");
 
     let _held = TcpListener::bind(("127.0.0.1", port)).unwrap();
-    let e = m.f.plugins.begin_account_sign_in("mock", WITH, None, None, &[], None, &m.f.store).unwrap_err().to_string();
+    let e = m.f.plugins.begin_account_sign_in("mock", WITH, None, None, &[], None, &m.f.vault).unwrap_err().to_string();
     assert!(e.starts_with(&format!("can't listen for the browser on 127.0.0.1:{port}: ")), "{e}");
 }
 
@@ -638,7 +638,7 @@ fn prop_an_account_type_naming_a_port_is_come_back_to_there(tc: TestCase) {
 fn prop_a_browser_coming_back_without_a_code_signs_nobody_in(tc: TestCase) {
     let plugin = tc.draw(gs::sampled_from(vec![None, Some("echo")]));
     let m = mock_for(3600, "/userinfo", json!({}), &asking(&["read"], &[]));
-    let begin = || m.f.plugins.begin_account_sign_in("mock", WITH, plugin, None, &[], None, &m.f.store).unwrap();
+    let begin = || m.f.plugins.begin_account_sign_in("mock", WITH, plugin, None, &[], None, &m.f.vault).unwrap();
     let finish = |start: &AccountSignIn, wait: u64| {
         let done = m.f.plugins.finish_account_sign_in(&start.id, Duration::from_secs(wait), &Ctx::silent());
         done.unwrap_err().to_string()
@@ -676,14 +676,14 @@ fn prop_a_pasted_address_signs_in_only_when_its_this_sign_ins(tc: TestCase) {
     let manifest = |server: &str| account_plugin(server, &format!("{server}/userinfo"), json!({}));
     let outside =
         mock_with(3600, manifest, &asking(&["read"], &[]), Options { secrets: Storage::File, ..Options::default() });
-    let e = outside.f.plugins.begin_account_sign_in("mock", WITH, None, None, &[], None, &outside.f.store).unwrap_err();
+    let e = outside.f.plugins.begin_account_sign_in("mock", WITH, None, None, &[], None, &outside.f.vault).unwrap_err();
     assert!(e.to_string().ends_with("isn't an https address"), "{e}");
 }
 
-/// What a scripted server answers next: the store damaged first as `.0` does, when it does.
+/// What a scripted server answers next: the vault damaged first as `.0` does, when it does.
 type Turn = (Option<Box<dyn FnOnce(&Path) + Send>>, Reply);
 
-/// A server answering its turns in order, damaging the store at `root` (once it's given) first
+/// A server answering its turns in order, damaging the vault at `root` (once it's given) first
 /// when one says; once they've run out, tokens `at-9` and `rt-9` lasting half a minute.
 pub(super) struct Scripted {
     pub(super) url: String,
@@ -709,15 +709,15 @@ impl Scripted {
         Scripted { url: server.url.clone(), root, turns, _server: server }
     }
 
-    /// It answers `reply`, damaging the store first as `damage` does.
+    /// It answers `reply`, damaging the vault first as `damage` does.
     pub(super) fn then(&self, damage: Option<Damage>, reply: Reply) {
         let damage = damage.map(|d| Box::new(move |root: &Path| d.to(root)) as Box<dyn FnOnce(&Path) + Send>);
         self.turns.lock().unwrap().push_back((damage, reply));
     }
 
-    /// It damages the store of `m` from now on.
+    /// It damages the vault of `m` from now on.
     fn damages(&self, m: &Mock) {
-        self.root.set(m.f.store.root().into()).unwrap();
+        self.root.set(m.f.vault.root().into()).unwrap();
     }
 }
 
@@ -793,16 +793,16 @@ fn prop_a_token_endpoint_failing_says_why_and_keeps_nothing(tc: TestCase) {
 }
 
 /// For an account type trading its tokens at a token endpoint or Local Network's token exchange,
-/// a store whose `accounts.json` can't be changed while an expiring token is refreshed fails the
+/// a vault whose `accounts.json` can't be changed while an expiring token is refreshed fails the
 /// refresh, whether the service refreshed it or won't any more, and keeps the account as it was.
 #[hegel::test(test_cases = 2)]
-fn prop_a_store_locked_while_refreshing_keeps_the_account_as_it_was(tc: TestCase) {
+fn prop_a_vault_locked_while_refreshing_keeps_the_account_as_it_was(tc: TestCase) {
     let exchanges = tc.draw(gs::booleans());
     let scripted = Scripted::new();
     let m = trading_at(&scripted.url, exchanges);
     m.sign_in(who(json!("a"), None), None, &[]).0.unwrap();
     scripted.damages(&m);
-    let snapshot = Snapshot::of(m.f.store.root());
+    let snapshot = Snapshot::of(m.f.vault.root());
     for refreshes in [true, false] {
         let reply = match refreshes {
             true => json_reply(200, json!({ "access_token": "at-10", "token_type": "bearer", "expires_in": 3600 })),
@@ -816,8 +816,8 @@ fn prop_a_store_locked_while_refreshing_keeps_the_account_as_it_was(tc: TestCase
     assert_eq!(m.listed().len(), 1);
 }
 
-/// How a server a plugin asks with an account's token damages the store as it answers, in
-/// [`prop_a_store_damaged_as_a_service_refuses_a_token_says_so`].
+/// How a server a plugin asks with an account's token damages the vault as it answers, in
+/// [`prop_a_vault_damaged_as_a_service_refuses_a_token_says_so`].
 #[derive(Debug, Clone, Copy)]
 enum Refusing {
     /// [`Damage`]'s, answering the token refreshed that it's no good.
@@ -835,12 +835,12 @@ enum Refusing {
 }
 
 /// For a plugin's request with an account's token, a server refusing it (once, then the token
-/// refreshed with `error="invalid_token"`, or saying it lacks a scope) as the store is damaged
+/// refreshed with `error="invalid_token"`, or saying it lacks a scope) as the vault is damaged
 /// fails as the service's failure where refreshing it, signing it out or forgetting what it was
 /// given can't be done; and the refusal is passed on, signing the account out, unless it's no
 /// longer kept or another host signed it in again since.
 #[hegel::test(test_cases = 2)]
-fn prop_a_store_damaged_as_a_service_refuses_a_token_says_so(tc: TestCase) {
+fn prop_a_vault_damaged_as_a_service_refuses_a_token_says_so(tc: TestCase) {
     let query = tc.draw(gs::sampled_from(vec![json!({}), json!({ "token": { "query": "access_token" } })]));
     let damaged = Damage::here().filter(|d| *d != Damage::Lock).map(Refusing::Damaged);
     let others =
@@ -852,7 +852,7 @@ fn prop_a_store_damaged_as_a_service_refuses_a_token_says_so(tc: TestCase) {
         there.damages(&m);
         let challenge = |said: &str| vec![("WWW-Authenticate", format!("Bearer realm=\"mock\", {said}"))];
         let invalid = Reply { status: 401, headers: challenge(r#"error="invalid_token""#), body: Vec::new() };
-        // The store's `file`, changed as `change` says.
+        // The vault's `file`, changed as `change` says.
         let edit = |file: &'static str, change: Box<dyn FnOnce(&mut Value) + Send>| -> Box<dyn FnOnce(&Path) + Send> {
             Box::new(move |root: &Path| edit_json(&root.join(file), change))
         };

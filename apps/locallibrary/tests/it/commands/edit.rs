@@ -211,7 +211,7 @@ fn an_edit_given_no_drive_takes_the_only_one_and_asks_between_two() {
 }
 
 #[test]
-fn smart_playlists_are_kept_in_the_store_and_written_to_drives() {
+fn smart_playlists_are_kept_in_the_vault_and_written_to_drives() {
     let env = Env::ascii();
     let club = env.club("Club");
     let d = path(&club);
@@ -220,7 +220,7 @@ fn smart_playlists_are_kept_in_the_store_and_written_to_drives() {
     let add = ["--yes", "smart", "add", "Smart/Peak", "--filter", "bpm:>=125", "--sort", "-bpm", "--limit", "5"];
     let out = env.ok(&[&add[..], &["--drive", d]].concat());
     assert!(out.contains(r#"add a rule for "Smart/Peak": "bpm:>=125""#), "{out}");
-    assert!(out.contains("Smart/Peak  bpm:>=125  sorted by -bpm, at most 5, some libraries only"), "{out}");
+    assert!(out.contains("Smart/Peak  bpm:>=125  sorted by -bpm, at most 5, some exports only"), "{out}");
     assert!(out.contains("Run `locallibrary smart apply`"), "{out}");
     let out = env.ok(&["--yes", "smart", "add", "Smart/Peak", "--filter", "bpm:>=126"]);
     assert!(out.contains(r#"replace the rule for "Smart/Peak" (bpm:>=125) with "bpm:>=126""#), "{out}");

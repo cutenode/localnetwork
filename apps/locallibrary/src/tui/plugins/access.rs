@@ -1,4 +1,4 @@
-//! A plugin's access to the accounts the store keeps, in the player: "access for PLUGIN…" in the
+//! A plugin's access to the accounts the vault keeps, in the player: "access for PLUGIN…" in the
 //! palette opens a form with a choice for each account type the plugin asks for, saying what it
 //! needs it for: the accounts of that type signed in, and signing in to another (through each
 //! account plugin providing the type, when several do). What's chosen becomes its default, in
@@ -8,7 +8,7 @@
 use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
 
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::plugin::{AccessQuestion, AccountId, AskAccess, Plugins};
 use loclib_plugin::Manifest;
 use serde_json::{Map, Value, json};
@@ -41,9 +41,9 @@ pub(super) fn items(m: &'static Manifest) -> Option<(Act, Item)> {
 }
 
 /// The choices for each account type `m` asks for, with the account each has as its default now.
-fn choices(plugins: &Plugins, m: &Manifest, store: Option<&Store>) -> (Vec<AccessChoice>, Map<String, Value>) {
-    let kept = store.and_then(|s| plugins.kept_accounts(s).ok()).unwrap_or_default();
-    let accesses = store.and_then(|s| plugins.accesses(s, Some(&m.id), None).ok()).unwrap_or_default();
+fn choices(plugins: &Plugins, m: &Manifest, vault: Option<&Vault>) -> (Vec<AccessChoice>, Map<String, Value>) {
+    let kept = vault.and_then(|s| plugins.kept_accounts(s).ok()).unwrap_or_default();
+    let accesses = vault.and_then(|s| plugins.accesses(s, Some(&m.id), None).ok()).unwrap_or_default();
     let mut filled = Map::new();
     let all: Vec<AccessChoice> = m
         .accounts
@@ -95,8 +95,8 @@ impl App {
     pub(in crate::tui) fn plugin_access(&mut self, plugin: &'static str) {
         let Ok(plugins) = crate::plugins::host() else { return };
         let Ok(m) = plugins.manifest(plugin) else { return };
-        let store = Store::open_existing(&self.store_root).ok().flatten();
-        let (all, filled) = choices(plugins, m, store.as_ref());
+        let vault = Vault::open_existing(&self.vault_root).ok().flatten();
+        let (all, filled) = choices(plugins, m, vault.as_ref());
         let properties: Map<String, Value> = all
             .iter()
             .zip(&m.accounts)
@@ -117,9 +117,9 @@ impl App {
     pub(in crate::tui) fn save_access(&mut self, plugin: &'static str, all: Vec<AccessChoice>, given: Value) {
         let Ok(plugins) = crate::plugins::host() else { return };
         let Ok(name) = plugins.manifest(plugin).map(|m| m.name.clone()) else { return };
-        let (store_root, tx) = (self.store_root.clone(), self.sender());
+        let (vault_root, tx) = (self.vault_root.clone(), self.sender());
         self.task_showing("Giving access".into(), move |ctx, show| {
-            let store = Store::open_or_init(&store_root)?;
+            let vault = Vault::open_or_init(&vault_root)?;
             let (mut used, mut declined) = (Vec::new(), Vec::new());
             for c in &all {
                 let chosen = given.get(&c.kind).and_then(Value::as_str);
@@ -128,13 +128,13 @@ impl App {
                     Pick::Account(id) => id.clone(),
                     Pick::SignIn(with) => {
                         let start =
-                            plugins.begin_account_sign_in(&c.kind, with, Some(plugin), None, &[], None, &store)?;
+                            plugins.begin_account_sign_in(&c.kind, with, Some(plugin), None, &[], None, &vault)?;
                         let done = finish_sign_in(plugins, &start, &tx, ctx, show)?;
                         declined.extend(titles(plugins, &c.kind, &done.declined));
                         AccountId { plugin: done.account.plugin, subject: done.account.subject }
                     }
                 };
-                let access = plugins.set_default_access(plugin, &account, &store)?;
+                let access = plugins.set_default_access(plugin, &account, &vault)?;
                 used.push(access.name);
             }
             let mut said = format!("{name} uses {}", used.join(", "));

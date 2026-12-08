@@ -39,7 +39,7 @@ impl Fixture {
 
     /// `plugin`'s checks and guards answer `answer`.
     fn find(&self, plugin: &str, answer: Value) {
-        self.plugins.set_setting(plugin, &self.store, "findings", Some(answer.to_string().into())).unwrap();
+        self.plugins.set_setting(plugin, &self.vault, "findings", Some(answer.to_string().into())).unwrap();
     }
 
     fn device(&self) -> Device {
@@ -48,7 +48,7 @@ impl Fixture {
 
     /// What the plugins' checks find on the drive.
     fn run_checks(&self) -> Vec<CheckItem> {
-        self.plugins.run_checks(&self.device(), Some(&self.store), &Ctx::silent()).unwrap()
+        self.plugins.run_checks(&self.device(), Some(&self.vault), &Ctx::silent()).unwrap()
     }
 
     /// Each item as `(check, level, message)`.
@@ -66,7 +66,7 @@ impl Fixture {
         let edits = vec![Edit::CreatePlaylist { path: name.into(), folder: false }];
         let req = EditRequest { drive: "USB".into(), edits, options };
         let mut planned = api::edit_plan(&req, &Ctx::silent()).unwrap();
-        self.plugins.guard(&mut planned, |p| p.recorded.clone(), Some(&self.store), &Ctx::silent()).unwrap();
+        self.plugins.guard(&mut planned, |p| p.recorded.clone(), Some(&self.vault), &Ctx::silent()).unwrap();
         planned
     }
 }
@@ -143,7 +143,7 @@ fn echos_check_finds_tracks_without_a_title() {
 fn a_check_that_fails_or_takes_too_long_is_a_warning() {
     let f = Fixture::checks(&["echo"]);
     // Long enough for the checks that answer, however busy the machine; those that don't get 0.2 s.
-    set_check_timeout(&f.store, Some(60.0)).unwrap();
+    set_check_timeout(&f.vault, Some(60.0)).unwrap();
     let warned = |answer: Value| {
         f.find("echo", answer);
         let found = f.found();
@@ -162,17 +162,17 @@ fn a_check_that_fails_or_takes_too_long_is_a_warning() {
     let said = warned(json!({ "findings": [{ "level": "info", "message": "m", "fix": fix }] }));
     assert_eq!(said, format!("{fails} its finding 0 is fixed by \"nope\", which isn't its operation"));
     // Asked to stop, it stops; one that doesn't is killed.
-    set_check_timeout(&f.store, Some(0.2)).unwrap();
+    set_check_timeout(&f.vault, Some(0.2)).unwrap();
     for answer in [json!({ "wait": true }), json!({ "stuck": true })] {
         assert_eq!(warned(answer), "took longer than 0.2s, so it was stopped");
     }
     assert!(f.logs.lock().unwrap().iter().any(|(id, line)| id == "echo" && line.starts_with("its check found: ")));
     let cancel = CancelToken::new();
     cancel.cancel();
-    let cancelled = f.plugins.run_checks(&f.device(), Some(&f.store), &Ctx::new(&NoProgress, cancel));
+    let cancelled = f.plugins.run_checks(&f.device(), Some(&f.vault), &Ctx::new(&NoProgress, cancel));
     assert!(matches!(cancelled, Err(Error::Cancelled)), "{cancelled:?}");
     // Cancelled while one waits, long before its time is up.
-    set_check_timeout(&f.store, Some(60.0)).unwrap();
+    set_check_timeout(&f.vault, Some(60.0)).unwrap();
     f.find("echo", json!({ "wait": true }));
     let (cancel, started) = (CancelToken::new(), Instant::now());
     let later = cancel.clone();
@@ -180,7 +180,7 @@ fn a_check_that_fails_or_takes_too_long_is_a_warning() {
         std::thread::sleep(Duration::from_millis(200));
         later.cancel();
     });
-    let cancelled = f.plugins.run_checks(&f.device(), Some(&f.store), &Ctx::new(&NoProgress, cancel));
+    let cancelled = f.plugins.run_checks(&f.device(), Some(&f.vault), &Ctx::new(&NoProgress, cancel));
     assert!(matches!(cancelled, Err(Error::Cancelled)), "{cancelled:?}");
     assert!(started.elapsed() < Duration::from_secs(30));
 }
@@ -202,13 +202,13 @@ fn what_a_check_finds_is_bounded() {
 #[test]
 fn checks_run_as_the_user_says() {
     let f = Fixture::checks(&["echo"]);
-    let settings = |check: &str| f.plugins.check_settings("echo", check, Some(&f.store)).unwrap();
+    let settings = |check: &str| f.plugins.check_settings("echo", check, Some(&f.vault)).unwrap();
     let on = CheckSettings { on: true, blocking: false };
     assert_eq!(settings("found"), on);
     assert_eq!(settings("edits"), CheckSettings { on: false, blocking: false }, "off to start with");
     f.find("echo", json!({ "findings": [{ "level": "info", "message": "here" }] }));
     let set = |check: &str, on, blocking, reset| {
-        f.plugins.set_check(&f.store, "echo", check, CheckChange { on, blocking, reset })
+        f.plugins.set_check(&f.vault, "echo", check, CheckChange { on, blocking, reset })
     };
     assert_eq!(set("found", Some(false), None, false).unwrap(), CheckSettings { on: false, blocking: false });
     assert!(f.found().iter().all(|(c, ..)| c != "echo.found"));
@@ -223,15 +223,15 @@ fn checks_run_as_the_user_says() {
     set("guard", None, Some(true), false).unwrap();
     assert_eq!(f.plugins.check_settings("echo", "nope", None).unwrap_err().code(), "not_found");
     assert_eq!(f.plugins.check_settings("nope", "found", None).unwrap_err().code(), "not_found");
-    assert_eq!(check_timeout(Some(&f.store)), TIMEOUT);
-    assert_eq!(set_check_timeout(&f.store, Some(2.5)).unwrap(), Duration::from_millis(2500));
-    assert_eq!(set_check_timeout(&f.store, None).unwrap(), TIMEOUT);
+    assert_eq!(check_timeout(Some(&f.vault)), TIMEOUT);
+    assert_eq!(set_check_timeout(&f.vault, Some(2.5)).unwrap(), Duration::from_millis(2500));
+    assert_eq!(set_check_timeout(&f.vault, None).unwrap(), TIMEOUT);
     for wrong in [-1.0, 0.0, 0.0001, 3601.0, 1e300, f64::NAN, f64::INFINITY] {
-        let e = set_check_timeout(&f.store, Some(wrong)).unwrap_err();
+        let e = set_check_timeout(&f.vault, Some(wrong)).unwrap_err();
         assert_eq!(e.to_string(), format!("a check has 0.001 to 3600 seconds to answer, not {wrong}"));
     }
     let checks: Vec<(&str, &str, bool)> =
-        f.plugins.checks(Some(&f.store)).into_iter().map(|(p, c, s)| (p, c.name.as_str(), s.blocking)).collect();
+        f.plugins.checks(Some(&f.vault)).into_iter().map(|(p, c, s)| (p, c.name.as_str(), s.blocking)).collect();
     let all =
         [("echo", "untitled", false), ("echo", "edits", false), ("echo", "found", false), ("echo", "guard", true)];
     assert_eq!(checks, all);
@@ -243,7 +243,7 @@ fn checks_run_as_the_user_says() {
 #[test]
 fn guards_warn_about_a_plan_and_block_it_once_told_to() {
     let f = Fixture::checks(&["echo"]);
-    f.plugins.set_check(&f.store, "echo", "edits", CheckChange { on: Some(true), ..CheckChange::default() }).unwrap();
+    f.plugins.set_check(&f.vault, "echo", "edits", CheckChange { on: Some(true), ..CheckChange::default() }).unwrap();
     f.find("echo", json!({ "findings": [{ "level": "warning", "message": "on a Friday" }] }));
     let planned = f.guarded("Warmup");
     let guarded = |p: &Planned<EditPlan>| -> Vec<String> {
@@ -252,7 +252,7 @@ fn guards_warn_about_a_plan_and_block_it_once_told_to() {
     assert_eq!(guarded(&planned), ["Count a plan's edits: edit makes 1 edit(s)", "Guard: on a Friday"]);
     assert_eq!(planned.blocked, None);
     f.plugins
-        .set_check(&f.store, "echo", "guard", CheckChange { blocking: Some(true), ..CheckChange::default() })
+        .set_check(&f.vault, "echo", "guard", CheckChange { blocking: Some(true), ..CheckChange::default() })
         .unwrap();
     let planned = f.guarded("Warmup");
     assert_eq!(planned.blocked.as_deref(), Some("echo.guard"));
@@ -278,7 +278,7 @@ fn guards_warn_about_a_plan_and_block_it_once_told_to() {
 #[test]
 fn a_guard_sees_the_edits_of_a_plan_kept_out_of_the_journal() {
     let f = Fixture::checks(&["echo"]);
-    let change = |check: &str, change| f.plugins.set_check(&f.store, "echo", check, change).unwrap();
+    let change = |check: &str, change| f.plugins.set_check(&f.vault, "echo", check, change).unwrap();
     change("edits", CheckChange { on: Some(true), ..CheckChange::default() });
     change("guard", CheckChange { blocking: Some(true), ..CheckChange::default() });
     let about_edits = json!({ "level": "problem", "message": "not before a set" });
@@ -366,7 +366,7 @@ fn prop_what_a_check_finds_is_what_it_answered(tc: TestCase) {
         // A check that waits never answers, so it times out however short its time; one that
         // answers gets long enough to on a busy machine, so its time running out isn't the warning.
         let timeout = if fails.as_ref() == Some(&waits) { 0.3 } else { 60.0 };
-        set_check_timeout(&f.store, Some(timeout)).unwrap();
+        set_check_timeout(&f.vault, Some(timeout)).unwrap();
         let answer =
             fails.clone().unwrap_or_else(|| json!({ "findings": drawn.iter().map(|(f, _)| f).collect::<Vec<_>>() }));
         f.find("echo", answer);
@@ -406,14 +406,14 @@ fn prop_what_a_check_finds_is_what_it_answered(tc: TestCase) {
 fn prop_a_plan_is_blocked_exactly_when_a_blocking_guard_finds_something(tc: TestCase) {
     let f = Fixture::checks(&["echo", "second"]);
     // Every guard answers: a time that runs out on a busy machine would be another warning.
-    set_check_timeout(&f.store, Some(60.0)).unwrap();
+    set_check_timeout(&f.vault, Some(60.0)).unwrap();
     let mut blocks = None;
     let mut said: Vec<String> = Vec::new();
     for plugin in ["echo", "second"] {
         let on = tc.draw(gs::booleans());
         let blocking = tc.draw(gs::booleans());
         let change = CheckChange { on: Some(on), blocking: Some(blocking), reset: false };
-        f.plugins.set_check(&f.store, plugin, "guard", change).unwrap();
+        f.plugins.set_check(&f.vault, plugin, "guard", change).unwrap();
         let levels: Vec<&str> = tc.draw(gs::vecs(gs::sampled_from(vec!["info", "warning", "problem"])).max_size(3));
         let fails = tc.draw(gs::weighted_booleans(0.2));
         let findings: Vec<Value> =
@@ -500,7 +500,7 @@ fn prop_a_check_is_what_it_found_or_a_warning_case(tc: &TestCase, answers: Answe
     let options = Options { grace: Duration::from_millis(300), ..Options::default() };
     let f = Fixture::new(|dir| vec![spec(dir, &checking("echo"), &["--partials"])], options);
     let timeout = if answers == Answers::Waits { 0.2 } else { 60.0 };
-    set_check_timeout(&f.store, Some(timeout)).unwrap();
+    set_check_timeout(&f.vault, Some(timeout)).unwrap();
     let answer = match answers {
         Answers::Many => {
             let n = tc.draw(gs::integers::<usize>().min_value(1001).max_value(1003));
@@ -533,7 +533,7 @@ fn prop_a_check_is_what_it_found_or_a_warning_case(tc: &TestCase, answers: Answe
         Answers::Gone => std::fs::rename(&f.drive, f.drive.with_file_name("Elsewhere")).unwrap(),
         _ => {}
     }
-    let ran = f.plugins.run_checks(&device, Some(&f.store), &Ctx::new(&NoProgress, cancel));
+    let ran = f.plugins.run_checks(&device, Some(&f.vault), &Ctx::new(&NoProgress, cancel));
     if matches!(answers, Answers::Cancelled | Answers::CancelledWaiting) {
         assert!(matches!(ran, Err(Error::Cancelled)), "{ran:?}");
         return;
@@ -573,7 +573,7 @@ fn prop_a_check_is_what_it_found_or_a_warning_case(tc: &TestCase, answers: Answe
     }
 }
 
-/// For any change to a check's settings where the store can't keep them (on Unix), or to how long
+/// For any change to a check's settings where the vault can't keep them (on Unix), or to how long
 /// checks have, it fails and they stay as they were; a check the plugin doesn't have has none, and
 /// one that isn't a guard can't keep a plan from being applied.
 #[hegel::test(test_cases = 10)]
@@ -586,28 +586,28 @@ fn prop_check_settings_that_cant_be_kept_stay_as_they_were(tc: TestCase) {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let settings = |check: &str| f.plugins.check_settings("echo", check, Some(&f.store));
+        let settings = |check: &str| f.plugins.check_settings("echo", check, Some(&f.vault));
         let on = tc.draw(gs::booleans());
         let reset = CheckChange { reset: true, ..CheckChange::default() };
         assert_eq!(
-            f.plugins.set_check(&f.store, "echo", "guard", reset).unwrap(),
+            f.plugins.set_check(&f.vault, "echo", "guard", reset).unwrap(),
             CheckSettings { on: true, blocking: false }
         );
-        f.plugins.set_check(&f.store, "echo", "guard", CheckChange { on: Some(on), ..CheckChange::default() }).unwrap();
-        set_check_timeout(&f.store, Some(30.0)).unwrap();
-        let before = (settings("guard").unwrap(), check_timeout(Some(&f.store)));
-        let plugins = f.store.root().join("plugins");
+        f.plugins.set_check(&f.vault, "echo", "guard", CheckChange { on: Some(on), ..CheckChange::default() }).unwrap();
+        set_check_timeout(&f.vault, Some(30.0)).unwrap();
+        let before = (settings("guard").unwrap(), check_timeout(Some(&f.vault)));
+        let plugins = f.vault.root().join("plugins");
         for change in [
             CheckChange { reset: true, ..CheckChange::default() },
             CheckChange { on: Some(!on), ..CheckChange::default() },
             CheckChange { blocking: Some(true), ..CheckChange::default() },
         ] {
             std::fs::set_permissions(&plugins, std::fs::Permissions::from_mode(0o500)).unwrap();
-            let set = f.plugins.set_check(&f.store, "echo", "guard", change);
-            let timed = set_check_timeout(&f.store, Some(10.0));
+            let set = f.plugins.set_check(&f.vault, "echo", "guard", change);
+            let timed = set_check_timeout(&f.vault, Some(10.0));
             std::fs::set_permissions(&plugins, std::fs::Permissions::from_mode(0o700)).unwrap();
             assert_eq!((set.unwrap_err().code(), timed.unwrap_err().code()), ("io", "io"));
-            assert_eq!((settings("guard").unwrap(), check_timeout(Some(&f.store))), before);
+            assert_eq!((settings("guard").unwrap(), check_timeout(Some(&f.vault))), before);
         }
     }
 }
@@ -647,7 +647,7 @@ fn prop_a_plan_is_guarded_once_for_what_guards_say_alike_case(tc: &TestCase, gua
         |dir| ["echo", "second"].iter().map(|id| spec(dir, &checking(id), &["--partials"])).collect(),
         options,
     );
-    set_check_timeout(&f.store, Some(60.0)).unwrap();
+    set_check_timeout(&f.vault, Some(60.0)).unwrap();
     let level = tc.draw(gs::sampled_from(vec!["info", "warning"]));
     for plugin in ["echo", "second"] {
         f.find(plugin, json!({ "findings": [{ "level": level, "message": "the same" }] }));
@@ -659,7 +659,7 @@ fn prop_a_plan_is_guarded_once_for_what_guards_say_alike_case(tc: &TestCase, gua
         f.find("echo", json!({ "wait": true }));
         let f = Hosted::new(f);
         f.plugins
-            .set_check(&f.store, "echo", "guard", CheckChange { on: Some(true), ..CheckChange::default() })
+            .set_check(&f.vault, "echo", "guard", CheckChange { on: Some(true), ..CheckChange::default() })
             .unwrap();
         let later = cancel.clone();
         std::thread::spawn(move || {
@@ -677,7 +677,7 @@ fn prop_a_plan_is_guarded_once_for_what_guards_say_alike_case(tc: &TestCase, gua
         _ => {}
     }
     let edits = |p: &EditPlan| if guarding == Guarding::NoEdits { Vec::new() } else { p.recorded.clone() };
-    let guarded = f.plugins.guard(&mut planned, edits, Some(&f.store), &Ctx::new(&NoProgress, cancel));
+    let guarded = f.plugins.guard(&mut planned, edits, Some(&f.vault), &Ctx::new(&NoProgress, cancel));
     if guarding == Guarding::Cancelled {
         assert!(matches!(guarded, Err(Error::Cancelled)), "{guarded:?}");
         return;

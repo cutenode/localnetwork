@@ -2,12 +2,12 @@
 //!
 //! - A smart playlist's rule, keyed by a hash of its path (rules are told apart by their path),
 //!   holding the rule as `smart.json` keeps it. Pulled ones go into `smart.json`. A rule limited to
-//!   some libraries names them by id, which another computer knows only if its vault came from
+//!   some exports names them by id, which another computer knows only if its vault came from
 //!   this one: elsewhere it applies to no drive until it's edited there.
 //! - A library's playlists (`export.<library id>`): each playlist's path through its folders and
-//!   its tracks in order, by track identity key, never a path, as the library's latest snapshot in
+//!   its tracks in order, by track identity key, never a path, as the export's latest snapshot in
 //!   the vault holds them: a copy, never written to a drive (putting them on one is a plan the DJ
-//!   would confirm; see [`super::libraries`]).
+//!   would confirm; see [`super::exports`]).
 //!
 //! The player's queue isn't here yet: it's kept with the player's state, which the TUI keys PR
 //! rewrites (LOC-737).
@@ -17,11 +17,11 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 
 use super::Saved;
-use super::libraries::{self, Keys};
+use super::exports::{self, Keys};
 use crate::atmosphere::lexicon;
 use crate::model::Library;
 use crate::smart::SmartPlaylist;
-use crate::store::{LibraryRecord, Snapshot, Store};
+use crate::vault::{ExportRecord, Snapshot, Vault};
 use crate::{Error, Result};
 
 /// A rule's record key: the first 32 hex digits of the BLAKE3 hash of its path, since a path can
@@ -43,29 +43,29 @@ pub(super) fn library_content(name: &str, lib: &Library, keys: &Keys) -> Value {
             json!({ "path": lib.playlist_path(p.id), "tracks": tracks })
         })
         .collect();
-    json!({ "library": name, "playlists": playlists })
+    json!({ "export": name, "playlists": playlists })
 }
 
 /// Each smart playlist rule, and each library's playlists, by record key (see the module's docs).
-pub(super) fn here(store: &Store, saved: &mut Saved) -> Result<IndexMap<String, Value>> {
+pub(super) fn here(vault: &Vault, saved: &mut Saved) -> Result<IndexMap<String, Value>> {
     let json = |rule: &SmartPlaylist| serde_json::to_value(rule).map_err(|e| Error::invalid(e.to_string()));
-    let mut out: IndexMap<String, Value> = store
+    let mut out: IndexMap<String, Value> = vault
         .smart_playlists()?
         .playlists
         .iter()
         .map(|rule| Ok((rkey(&rule.path), json(rule)?)))
         .collect::<Result<_>>()?;
-    let read = |_: &Store, library: &LibraryRecord, _: &Snapshot, lib: &Library, keys: &Keys| {
-        Ok(IndexMap::from([(libraries::prefix(library), library_content(&library.name, lib, keys))]))
+    let read = |_: &Vault, library: &ExportRecord, _: &Snapshot, lib: &Library, keys: &Keys| {
+        Ok(IndexMap::from([(exports::prefix(library), library_content(&library.name, lib, keys))]))
     };
-    out.extend(libraries::records(store, saved, lexicon::SPACE_PLAYLIST, read)?);
+    out.extend(exports::records(vault, saved, lexicon::SPACE_PLAYLIST, read)?);
     Ok(out)
 }
 
 /// What this version keeps of the record content `playlist` under `key`: a rule as this version
 /// reads it, refused when it can't, and a library's playlists as they are.
 pub(super) fn known(key: &str, playlist: &Value) -> Result<Value> {
-    if key.starts_with(libraries::PREFIX) {
+    if key.starts_with(exports::PREFIX) {
         return Ok(playlist.clone());
     }
     let rule: SmartPlaylist = serde_json::from_value(playlist.clone()).map_err(|e| Error::invalid(e.to_string()))?;
@@ -73,14 +73,14 @@ pub(super) fn known(key: &str, playlist: &Value) -> Result<Value> {
 }
 
 /// Keeps the rules in `changes` in `smart.json`, in place of the rule of the same path, and
-/// removes those that are `None`. Libraries' playlists stay as they are on the drives.
-pub(super) fn keep(store: &Store, changes: &IndexMap<String, Option<Value>>) -> Result<()> {
+/// removes those that are `None`. Exports' playlists stay as they are on the drives.
+pub(super) fn keep(vault: &Vault, changes: &IndexMap<String, Option<Value>>) -> Result<()> {
     let rules: Vec<(&String, &Option<Value>)> =
-        changes.iter().filter(|(k, _)| !k.starts_with(libraries::PREFIX)).collect();
+        changes.iter().filter(|(k, _)| !k.starts_with(exports::PREFIX)).collect();
     if rules.is_empty() {
         return Ok(());
     }
-    let mut smart = store.smart_playlists()?;
+    let mut smart = vault.smart_playlists()?;
     for (key, rule) in rules {
         let at = smart.playlists.iter().position(|p| rkey(&p.path) == *key);
         let rule: Option<SmartPlaylist> = rule
@@ -94,5 +94,5 @@ pub(super) fn keep(store: &Store, changes: &IndexMap<String, Option<Value>>) -> 
             (_, None) => smart.playlists.retain(|p| rkey(&p.path) != *key),
         }
     }
-    store.save_smart_playlists(&smart)
+    vault.save_smart_playlists(&smart)
 }

@@ -16,7 +16,7 @@ use hegel::generators as gs;
 use locallibrary::convert::{self, ConvertOptions, Target};
 use locallibrary::device::{Device, LibraryDrift};
 use locallibrary::progress::Ctx;
-use locallibrary::{Library, backup, paths, pdb};
+use locallibrary::{Library, paths, pdb, undo_copy};
 use rekordbox_pdb::PdbEditor;
 
 /// What a database holds, comparable across databases: track files, every playlist's entries
@@ -60,7 +60,7 @@ fn covers(big: &Held, small: &Held) -> Result<(), String> {
     }
 }
 
-fn libraries(root: &Path) -> (Option<Library>, Option<Library>) {
+fn exports(root: &Path) -> (Option<Library>, Option<Library>) {
     let pdb = root.join(paths::EXPORT_PDB).is_file().then(|| pdb::read_library(&root.join(paths::EXPORT_PDB)).unwrap());
     let plus = root.join(paths::LIBRARY_PLUS_DB).is_file().then(|| common::plus_library(root));
     (pdb, plus)
@@ -110,7 +110,7 @@ fn drifted_drive(tc: &TestCase, dir: &Path) -> std::path::PathBuf {
 fn prop_converting_keeps_both_sides_and_undoes_exactly(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = drifted_drive(&tc, dir.path());
-    let (pdb_before, plus_before) = libraries(&root);
+    let (pdb_before, plus_before) = exports(&root);
     let to = match (&pdb_before, &plus_before) {
         (Some(_), Some(_)) => tc.draw(gs::sampled_from(vec![Target::OneLibrary, Target::DeviceLibrary])),
         (Some(_), None) => Target::OneLibrary,
@@ -131,7 +131,7 @@ fn prop_converting_keeps_both_sides_and_undoes_exactly(tc: TestCase) {
     assert_eq!(report.tracks, plan.tracks);
     assert_eq!(report.history_playlists, plan.history_playlists);
 
-    let (pdb_after, plus_after) = libraries(&root);
+    let (pdb_after, plus_after) = exports(&root);
     let (source_after, made) = match to {
         Target::OneLibrary => (pdb_after.unwrap(), plus_after.unwrap()),
         Target::DeviceLibrary => (plus_after.unwrap(), pdb_after.unwrap()),
@@ -140,7 +140,7 @@ fn prop_converting_keeps_both_sides_and_undoes_exactly(tc: TestCase) {
     covers(&held(&made), &held(&source)).unwrap();
     match (&target, replace) {
         (Some(old), false) => covers(&held(&made), &held(old)).unwrap(),
-        // Rebuilt, it holds the source's library and nothing else.
+        // Rebuilt, it holds the source's export and nothing else.
         _ => {
             let drift = match to {
                 Target::OneLibrary => LibraryDrift::between(&source, &made),
@@ -168,7 +168,7 @@ fn prop_converting_keeps_both_sides_and_undoes_exactly(tc: TestCase) {
     assert!(again.adds && again.tracks == 0, "{again:?}");
 
     // Undone, every file is as it was; images it added stay, referenced by nothing.
-    backup::restore(&mut d, report.backup.as_deref(), false).unwrap();
+    undo_copy::restore(&mut d, report.undo_copy.as_deref(), false).unwrap();
     let back = common::drive_files(&root);
     for key in common::changed_files(&files, &back) {
         let added_image = !files.contains_key(&key) && paths::classify(&key) == Some(paths::FileClass::Artwork);
@@ -640,7 +640,7 @@ fn prop_the_whole_library_is_both_databases_put_together(tc: TestCase) {
     }
     fs::write(root.join(paths::LIBRARY_PLUS_DB), one.to_encrypted().unwrap()).unwrap();
 
-    let (pdb, plus) = libraries(&root);
+    let (pdb, plus) = exports(&root);
     let (pdb, plus) = (pdb.unwrap(), plus.unwrap());
     let whole = convert::combined_library(&Device::open_export(&root).unwrap()).unwrap();
     let (w, a, b) = (held(&whole), held(&pdb), held(&plus));
@@ -682,7 +682,7 @@ fn prop_tracks_only_onelibrary_has_get_ids_of_their_own(tc: TestCase) {
     one.connection().execute("UPDATE content SET content_id = ?1 WHERE content_id = ?2", (clash, moved)).unwrap();
     fs::write(root.join(paths::LIBRARY_PLUS_DB), one.to_encrypted().unwrap()).unwrap();
 
-    let pdb = libraries(&root).0.unwrap();
+    let pdb = exports(&root).0.unwrap();
     let d = Device::open_export(&root).unwrap();
     let whole = convert::combined_library(&d).unwrap();
     let ids: BTreeSet<u32> = whole.tracks.iter().map(|t| t.id).collect();

@@ -117,8 +117,8 @@ What the sidecar sends with no request id of its own.
 flowchart TD
     out["Notifications"] --> progress["progress: a request's id and an event<br/>phase_start, item, bytes, phase_end, warning, step"]
     out --> event["event: after events.subscribe. watch.* comes while<br/>watching, unless a subscription leaves it out"]
-    out --> serve["serve: store.serve's id and an event<br/>ready, with the code, connected, refused, done"]
-    event --> drive["drive.attached, detached, changed<br/>store.changed"]
+    out --> serve["serve: vault.serve's id and an event<br/>ready, with the code, connected, refused, done"]
+    event --> drive["drive.attached, detached, changed<br/>vault.changed"]
     event --> job["job.started, job.finished"]
     event --> collection["collection.changed, rekordbox.started,<br/>rekordbox.quit, while a plugin listens for them"]
     event --> watch["watch.up_to_date, pending, pulled,<br/>synced, waiting, skipped, failed"]
@@ -151,17 +151,17 @@ The `read` and `control` methods, by what they're about.
 flowchart TD
     hub["Reads and control"]
     hub --> control["The sidecar<br/>initialize, version, rpc.describe, $/cancel, jobs.list, events.subscribe, events.unsubscribe, watch.start, watch.stop, shutdown"]
-    hub --> fleet["Drives<br/>status, fleet.status, drives.list, drives.mounted, drives.known, disks.list, drive.info, drive.library, drive.log, drive.groups, drive.recognise, drive.space, drive.speed, drive.verify"]
+    hub --> fleet["Drives<br/>status, fleet.status, drives.list, drives.mounted, drives.known, disks.list, drive.info, drive.contents, drive.log, drive.groups, drive.recognise, drive.space, drive.speed, drive.verify"]
     hub --> tracks["Library<br/>tracks.get, tracks.query, tracks.analysis, track.analysis, track.fields, track.show, track.matches, playlists.tree, tags.list, cues.list, art.missing, art.get, art.path, compare, diff, check, doctor"]
-    hub --> store["Store<br/>store.info, store.history, store.verify, store.copies, store.serve, library.list, snapshot.library, undo.list, edits.list, smart.list"]
+    hub --> vault["Vault<br/>vault.info, vault.history, vault.verify, vault.copies, vault.serve, export.list, snapshot.contents, undo.list, edits.list, smart.list"]
     hub --> plays["Plays and sets<br/>plays.history, plays.archive, plays.stats, sessions.list, sets.list, sets.get, sets.played, sets.suggest, mix.reports.list, mix.reports.get, profile.build, profile.document, profile.prefs"]
     hub --> settings["Settings and players<br/>settings.schema, settings.profile, settings.show, settings.export, players.models, players.show, player.show, recordings.list"]
     hub --> other["Others<br/>collection.info, collection.library, collection.diff, analysis.bench, account.status, account.check, account.flags, account.client_metadata, accounts.list, accounts.access.list"]
-    hub --> plugins["Plugins<br/>plugins.list, plugins.describe, plugins.settings, plugins.run, plugins.panel, plugins.checks, plugins.provide, plugins.providers, plugins.roles, plugins.store.verify"]
+    hub --> plugins["Plugins<br/>plugins.list, plugins.describe, plugins.settings, plugins.run, plugins.panel, plugins.checks, plugins.provide, plugins.providers, plugins.roles, plugins.vault.verify"]
     control ~~~ plays
     fleet ~~~ settings
     tracks ~~~ other
-    store ~~~ plugins
+    vault ~~~ plugins
 ```
 
 Source: [`src/rpc/methods.rs`](../../src/rpc/methods.rs), [`src/rpc/methods/accounts.rs`](../../src/rpc/methods/accounts.rs), [`src/rpc/methods/plugins.rs`](../../src/rpc/methods/plugins.rs), [`docs/rpc/schema.json`](../rpc/schema.json)
@@ -173,10 +173,10 @@ Every change that comes as a `.plan` and `.apply` pair.
 ```mermaid
 flowchart TD
     hub["Plan and apply"]
-    hub --> copies["Whole libraries<br/>sync, sync.many, sync.group, pull, push, pack, merge, convert, collection.export, provision, format"]
+    hub --> copies["Whole exports<br/>sync, sync.many, sync.group, pull, push, pack, merge, convert, collection.export, provision, format"]
     hub --> edits["Editing<br/>edit, dedupe, relocate, upgrade, tags, cues, art.set, art.auto, art.embed, art.unembed, smart.write, edits.replay, edits.clear, history.delete, playlist.restore, sets.playlist"]
     hub --> drive["A drive<br/>drive.adopt, drive.adopt_as, drive.reidentify, drive.rename, drive.contact, drive.eject, undo, doctor.orphans, tidy, firmware, firmware.remove, recordings.collect, player.set"]
-    hub --> store["The store and settings<br/>store.gc, store.prune, settings.write, settings.import, settings.import_file, settings.import_published, players.set, players.clear"]
+    hub --> vault["The vault and settings<br/>vault.gc, vault.prune, settings.write, settings.import, settings.import_file, settings.import_published, players.set, players.clear"]
     hub --> jobs["Jobs<br/>refresh, prep"]
     hub --> publish["Publishing<br/>settings.publish, profile.publish, sets.publish, playlist.publish, playlist.unpublish"]
     hub --> plugin["Plugins<br/>plugins.op, plugins.command, plugins.export, plugins.import, plugins.source, plugins.publish, plugins.provide, plugins.apply_fields, plugins.apply_analysis"]
@@ -194,13 +194,13 @@ The `immediate` methods: small changes and long runs with no plan step.
 ```mermaid
 flowchart TD
     hub["At once"]
-    hub --> store["Store<br/>store.copy, store.fetch, snapshot.label, library.rename, smart.set, smart.remove, settings.set, settings.unset"]
+    hub --> vault["Vault<br/>vault.copy, vault.fetch, snapshot.label, export.rename, smart.set, smart.remove, settings.set, settings.unset"]
     hub --> sets["Sets and profile<br/>sets.new, sets.edit, sets.delete, sets.export, sets.lookup, sessions.dismiss, sessions.import, profile.prefs.set"]
     hub --> mix["Mixes and files<br/>mix.index, mix.identify, mix.export, mix.reports.html, library.export"]
     hub --> drive["Drives<br/>drive.role, drive.retire, drive.forget, drive.repair, drive.fsck, drive.speed.measure"]
     hub --> account["Accounts<br/>account.login.begin, finish, paste, cancel, account.logout, account.teal.set, teal.listened, accounts.sign_in.begin, finish, paste, cancel, accounts.sign_out, accounts.access.give, set_default, take_away, restore, accounts.restore_automatically"]
-    hub --> plugins["Plugins<br/>plugins.settings.set, plugins.analyze, plugins.checks.set, plugins.checks.timeout.set, plugins.providers.set, plugins.roles.set, plugins.store.copy, plugins.store.restore, plugins.store.repair"]
-    store ~~~ drive
+    hub --> plugins["Plugins<br/>plugins.settings.set, plugins.analyze, plugins.checks.set, plugins.checks.timeout.set, plugins.providers.set, plugins.roles.set, plugins.vault.copy, plugins.vault.restore, plugins.vault.repair"]
+    vault ~~~ drive
     sets ~~~ account
     mix ~~~ plugins
 ```
@@ -209,7 +209,7 @@ Source: [`src/rpc/methods.rs`](../../src/rpc/methods.rs), [`src/rpc/methods/acco
 
 ## Sidecar contract
 
-One list of methods is behind dispatch, `rpc.describe` and the files in `docs/rpc`. A release build with the `account` and `peers` features doesn't build the contract from it: it answers with `docs/rpc/schema.json`, built into the binary, which a test keeps equal to what the list makes. A build without the `account` feature lacks `account.*`, `teal.listened`, the `*.publish.*` and `playlist.unpublish.*` methods, `sets.lookup` and `settings.import_published.*`. One without `peers` lacks `store.serve` and `store.fetch`.
+One list of methods is behind dispatch, `rpc.describe` and the files in `docs/rpc`. A release build with the `account` and `peers` features doesn't build the contract from it: it answers with `docs/rpc/schema.json`, built into the binary, which a test keeps equal to what the list makes. A build without the `account` feature lacks `account.*`, `teal.listened`, the `*.publish.*` and `playlist.unpublish.*` methods, `sets.lookup` and `settings.import_published.*`. One without `peers` lacks `vault.serve` and `vault.fetch`.
 
 ```mermaid
 flowchart TD

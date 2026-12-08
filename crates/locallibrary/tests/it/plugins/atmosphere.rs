@@ -68,8 +68,8 @@ fn signed_in(scopes: &str, confirming: &Arc<Confirming>) -> (Fixture, MockPds) {
     let f = writer(confirming);
     let pds = MockPds::start();
     let session = session_json(DID, "s1", &pds.url, scopes, Some("refresh-1"), "2099-01-01T00:00:00.000Z");
-    sign_in_as(f.store.root(), session);
-    locallibrary::testing::flags_answered(f.store.root(), &[ATMOSPHERE_PUBLISHING]);
+    sign_in_as(f.vault.root(), session);
+    locallibrary::testing::flags_answered(f.vault.root(), &[ATMOSPHERE_PUBLISHING]);
     (f, pds)
 }
 
@@ -258,7 +258,7 @@ fn a_record_only_publishing_allows_waits_while_publishing_isnt_open() {
 fn nothing_is_written_or_uploaded_while_publishing_is_off() {
     let confirming = Arc::new(Confirming { answer: Mutex::new(Some(true)), ..Confirming::default() });
     let (f, pds) = signed_in("atproto repo:fm.plyr.track blob:audio/*", &confirming);
-    locallibrary::testing::flags_answered(f.store.root(), &[]);
+    locallibrary::testing::flags_answered(f.vault.root(), &[]);
     let wrote = put(&f, json!({ "collection": TRACK, "rkey": "self", "record": track("A") }));
     let uploaded = upload(&f, json!({ "set.mp3": [1, 2, 3] }), json!({ "path": "set.mp3", "mime": "audio/mpeg" }));
     for (_, e) in [wrote.unwrap_err(), uploaded.unwrap_err()] {
@@ -283,25 +283,25 @@ fn nothing_is_written_or_uploaded_while_publishing_is_off() {
 fn a_plugin_that_writes_records_plans_no_set_while_publishing_is_off() {
     let confirming = Arc::new(Confirming::default());
     let (f, _pds) = signed_in("atproto", &confirming);
-    super::destinations::set(&f.store, f.store.root());
-    locallibrary::testing::flags_answered(f.store.root(), &[]);
-    let e = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).err().unwrap();
+    super::destinations::set(&f.vault, f.vault.root());
+    locallibrary::testing::flags_answered(f.vault.root(), &[]);
+    let e = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.vault, &Ctx::silent()).err().unwrap();
     assert_eq!(
         (e.reason(), e.detail().fields.get("flag")),
         (Some(Reason::Unavailable), Some(&json!(ATMOSPHERE_PUBLISHING))),
         "{e}"
     );
-    locallibrary::testing::flags_answered(f.store.root(), &[ATMOSPHERE_PUBLISHING]);
-    let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).unwrap();
+    locallibrary::testing::flags_answered(f.vault.root(), &[ATMOSPHERE_PUBLISHING]);
+    let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.vault, &Ctx::silent()).unwrap();
     assert_eq!(plan.operation, "echo.publish.nowhere");
     let dry_runs = f.asked().iter().filter(|a| a.starts_with("set/publish ")).count();
     assert_eq!(dry_runs, 1, "only the plan made with publishing on asked the plugin");
 }
 
-/// Run without a store (as a front end with none does), a plugin has no Atmosphere session to
+/// Run without a vault (as a front end with none does), a plugin has no Atmosphere session to
 /// write with: its record fails as `account` (`not_signed_in`) before the user is asked.
 #[test]
-fn without_a_store_a_record_isnt_written() {
+fn without_a_vault_a_record_isnt_written() {
     let confirming = Arc::new(Confirming { answer: Mutex::new(Some(true)), ..Confirming::default() });
     let f = writer(&confirming);
     let call = json!({ "call": "atmosphere/put_record", "params": { "collection": TRACK, "record": track("A") } });
@@ -387,7 +387,7 @@ fn a_plugin_that_writes_records_uploads_a_file_it_may_send() {
     assert!(confirming.asked.lock().unwrap().is_empty(), "an upload isn't asked about");
     assert_eq!(pds.calls(UPLOAD).len(), 2, "told to use the server's nonce, sent again");
 
-    let outside = f.store.root().join("elsewhere.mp3");
+    let outside = f.vault.root().join("elsewhere.mp3");
     std::fs::write(&outside, &audio).unwrap();
     for path in [json!(outside), json!("gone.mp3")] {
         let (kind, e) = upload(&f, json!({}), json!({ "path": path, "mime": "audio/mpeg" })).unwrap_err();
@@ -412,7 +412,7 @@ fn a_plugin_that_writes_no_records_uploads_nothing() {
     let f = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&[]), &[])], Options::default());
     let session =
         session_json(DID, "s1", &pds.url, "atproto blob:audio/*", Some("refresh-1"), "2099-01-01T00:00:00.000Z");
-    sign_in_as(f.store.root(), session);
+    sign_in_as(f.vault.root(), session);
     let (kind, e) =
         upload(&f, json!({ "set.mp3": [1, 2, 3] }), json!({ "path": "set.mp3", "mime": "audio/mpeg" })).unwrap_err();
     assert_eq!(kind, "denied", "{e}");

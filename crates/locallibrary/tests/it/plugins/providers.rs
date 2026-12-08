@@ -40,7 +40,7 @@ impl Fixture {
 
     /// `plugin`'s providers answer `answer`.
     fn answer(&self, plugin: &str, answer: Value) {
-        self.plugins.set_setting(plugin, &self.store, "answer", Some(answer.to_string().into())).unwrap();
+        self.plugins.set_setting(plugin, &self.vault, "answer", Some(answer.to_string().into())).unwrap();
     }
 
     fn provide(&self, kind: ProviderKind, from: Option<&str>, replace: bool) -> Result<Provided> {
@@ -51,7 +51,7 @@ impl Fixture {
             from: from.map(String::from),
             replace,
         };
-        self.plugins.provide(&req, Some(&self.store), &Ctx::silent())
+        self.plugins.provide(&req, Some(&self.vault), &Ctx::silent())
     }
 }
 
@@ -81,7 +81,7 @@ fn titles(p: &Provided) -> Vec<(u32, Vec<String>, Option<usize>)> {
 #[test]
 fn every_provider_is_asked_and_the_best_found_first() {
     let f = Fixture::providers(&["echo", "second"]);
-    set_auto_pick(&f.store, Some(0.9)).unwrap();
+    set_auto_pick(&f.vault, Some(0.9)).unwrap();
     let ids: Vec<u32> = common::library(&f.drive).tracks.iter().map(|t| t.id).collect();
     f.answer("echo", json!({ "each": [tags(0.5, "maybe")], "candidates": [for_track(ids[0], tags(0.95, "sure"))] }));
     f.answer("second", json!({ "each": [tags(0.6, "likely"), tags(0.5, "maybe")], "warnings": ["one missing"] }));
@@ -133,7 +133,7 @@ fn tracks_lacking_what_a_kind_finds_are_asked_about() {
 #[test]
 fn tags_changing_nothing_are_not_offered() {
     let f = Fixture::providers(&["echo"]);
-    set_auto_pick(&f.store, Some(0.9)).unwrap();
+    set_auto_pick(&f.vault, Some(0.9)).unwrap();
     let tracks = common::library(&f.drive).tracks;
     assert!(tracks.iter().all(|t| !t.title.is_empty() && t.year == 0), "{tracks:?}");
     let year = json!({ "score": 0.95, "source": "S", "label": "2001", "metadata": { "year": 2001 } });
@@ -192,7 +192,7 @@ fn a_provider_failing_is_a_warning_and_cancelling_cancels() {
 #[test]
 fn found_cover_art_is_set_by_the_host() {
     let f = Fixture::providers(&["echo"]);
-    set_auto_pick(&f.store, Some(0.9)).unwrap();
+    set_auto_pick(&f.vault, Some(0.9)).unwrap();
     let cover = jpeg(64);
     let image = json!({ "score": 1, "source": "Covers", "label": "front", "artwork": { "blob": "a.jpg" } });
     f.answer("echo", json!({ "blobs": { "a.jpg": cover }, "each": [image] }));
@@ -315,17 +315,17 @@ fn a_tracks_question_is_its_candidates_and_none() {
 #[test]
 fn the_score_picked_for_the_user_is_a_setting_and_none_by_default() {
     let f = Fixture::providers(&["echo"]);
-    assert_eq!(auto_pick(Some(&f.store)), None);
+    assert_eq!(auto_pick(Some(&f.vault)), None);
     f.answer("echo", json!({ "each": [tags(1.0, "a")] }));
     let p = f.provide(ProviderKind::Metadata, Some("echo.found"), true).unwrap();
     assert!(!p.offers.is_empty() && p.offers.iter().all(|o| o.picked.is_none()), "picked by itself: {p:?}");
-    assert_eq!(set_auto_pick(&f.store, Some(0.4)).unwrap(), Some(0.4));
+    assert_eq!(set_auto_pick(&f.vault, Some(0.4)).unwrap(), Some(0.4));
     f.answer("echo", json!({ "each": [tags(0.45, "a"), tags(0.2, "b")] }));
     let p = f.provide(ProviderKind::Metadata, Some("echo.found"), true).unwrap();
     assert!(p.offers.iter().all(|o| o.picked == Some(0)));
-    assert_eq!(set_auto_pick(&f.store, None).unwrap(), None);
+    assert_eq!(set_auto_pick(&f.vault, None).unwrap(), None);
     for wrong in [-0.1, f64::NAN] {
-        assert!(set_auto_pick(&f.store, Some(wrong)).unwrap_err().to_string().starts_with("a score is 0 to 1"));
+        assert!(set_auto_pick(&f.vault, Some(wrong)).unwrap_err().to_string().starts_with("a score is 0 to 1"));
     }
     assert_eq!(auto_pick(None), None);
 }
@@ -349,7 +349,7 @@ fn drawn_candidate(tc: &TestCase) -> Value {
 fn prop_any_candidates_are_offered_best_first_and_planned_as_picked(tc: TestCase) {
     let f = Fixture::providers(&["echo", "second"]);
     let threshold = tc.draw(gs::integers::<u8>().max_value(100)) as f64 / 100.0;
-    set_auto_pick(&f.store, Some(threshold)).unwrap();
+    set_auto_pick(&f.vault, Some(threshold)).unwrap();
     let mut all = Vec::new();
     for plugin in ["echo", "second"] {
         let n = tc.draw(gs::integers::<usize>().max_value(3));
@@ -678,7 +678,7 @@ fn prop_providing_on_a_drive_it_cant_read_or_plan_for_fails_case(tc: &TestCase, 
         from: None,
         replace: true,
     };
-    let provided = f.plugins.provide(&req, Some(&f.store), &Ctx::silent());
+    let provided = f.plugins.provide(&req, Some(&f.vault), &Ctx::silent());
     match how {
         Unplannable::Unknown | Unplannable::Library => assert_eq!(provided.unwrap_err().code(), code),
         Unplannable::Journal | Unplannable::Archive => assert!(provided.is_ok(), "{provided:?}"),
@@ -790,7 +790,7 @@ fn prop_a_track_with_every_text_tag_lacks_only_a_year(tc: TestCase) {
     let ids: Vec<u32> = common::library(&f.drive).tracks.iter().map(|t| t.id).collect();
     let edits = vec![tagged(ids[0], 0), tagged(ids[1], year)];
     let req = EditRequest { drive: "USB".into(), edits, options: EditOptions::default() };
-    edit_plan(&req, &Ctx::silent()).unwrap().apply(Some(&f.store), &Ctx::silent()).unwrap();
+    edit_plan(&req, &Ctx::silent()).unwrap().apply(Some(&f.vault), &Ctx::silent()).unwrap();
     let found = json!({ "score": 1, "source": "S", "label": "L", "metadata": { "year": year } });
     f.answer("echo", json!({ "each": [found] }));
     let p = f.provide(ProviderKind::Metadata, None, false).unwrap();
@@ -841,7 +841,7 @@ fn prop_providers_are_asked_about_what_tracks_lack_case(tc: &TestCase, kind: Pro
     assert_eq!(p.asked, lacking);
     let first = TrackSelector { ids: vec![tracks[0].id], ..TrackSelector::default() };
     let req = Provide { kind, drive: "USB".into(), tracks: first, from: None, replace: true };
-    assert_eq!(f.plugins.provide(&req, Some(&f.store), &Ctx::silent()).unwrap().asked, 1);
+    assert_eq!(f.plugins.provide(&req, Some(&f.vault), &Ctx::silent()).unwrap().asked, 1);
     assert!(lacking > 0);
     assert_eq!(p.offers.len(), lacking);
     for o in &p.offers {
@@ -864,18 +864,18 @@ fn prop_providers_are_asked_about_what_tracks_lack_case(tc: &TestCase, kind: Pro
     }
     let unselectable = TrackSelector { filter: Some("((".into()), ..TrackSelector::default() };
     let req = Provide { kind, drive: "USB".into(), tracks: unselectable, from: None, replace: true };
-    assert!(f.plugins.provide(&req, Some(&f.store), &Ctx::silent()).is_err());
+    assert!(f.plugins.provide(&req, Some(&f.vault), &Ctx::silent()).is_err());
     let cancel = locallibrary::CancelToken::new();
     cancel.cancel();
     let req = Provide { tracks: TrackSelector::default(), ..req };
-    let cancelled = f.plugins.provide(&req, Some(&f.store), &Ctx::new(&locallibrary::progress::NoProgress, cancel));
+    let cancelled = f.plugins.provide(&req, Some(&f.vault), &Ctx::new(&locallibrary::progress::NoProgress, cancel));
     assert!(matches!(cancelled, Err(Error::Cancelled)), "{cancelled:?}");
     // Last: another fixture's drives are the thread's from then on.
     let e = Fixture::echo().provide(ProviderKind::Artwork, None, false).unwrap_err();
     assert_eq!(e.to_string(), "no plugin provides artwork");
 }
 
-/// The score picked for the user, and a plugin's settings, can't be kept where the store can't
+/// The score picked for the user, and a plugin's settings, can't be kept where the vault can't
 /// be written (on Unix): the score stays as it was.
 #[cfg(unix)]
 #[hegel::test(test_cases = 5)]
@@ -883,19 +883,19 @@ fn prop_the_score_picked_cant_be_set_where_it_cant_be_kept(tc: TestCase) {
     use std::os::unix::fs::PermissionsExt;
     let f = Fixture::providers(&["echo"]);
     let before = tc.draw(gs::sampled_from(vec![0.3, 0.6]));
-    set_auto_pick(&f.store, Some(before)).unwrap();
+    set_auto_pick(&f.vault, Some(before)).unwrap();
     let wrong = tc.draw(gs::sampled_from(vec![-0.1, f64::NAN, f64::NEG_INFINITY]));
-    assert!(set_auto_pick(&f.store, Some(wrong)).unwrap_err().to_string().starts_with("a score is 0 to 1"));
+    assert!(set_auto_pick(&f.vault, Some(wrong)).unwrap_err().to_string().starts_with("a score is 0 to 1"));
     f.answer("echo", json!({}));
-    let (plugins, own) = (f.store.root().join("plugins"), f.store.root().join("plugins/echo"));
+    let (plugins, own) = (f.vault.root().join("plugins"), f.vault.root().join("plugins/echo"));
     for dir in [&plugins, &own] {
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o500)).unwrap();
     }
-    let set = set_auto_pick(&f.store, Some(0.9));
-    let answered = f.plugins.set_setting("echo", &f.store, "answer", Some(json!("{}")));
+    let set = set_auto_pick(&f.vault, Some(0.9));
+    let answered = f.plugins.set_setting("echo", &f.vault, "answer", Some(json!("{}")));
     for dir in [&plugins, &own] {
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).unwrap();
     }
     assert_eq!((set.unwrap_err().code(), answered.unwrap_err().code()), ("io", "io"));
-    assert_eq!(auto_pick(Some(&f.store)), Some(before));
+    assert_eq!(auto_pick(Some(&f.vault)), Some(before));
 }

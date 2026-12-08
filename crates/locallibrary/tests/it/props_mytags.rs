@@ -342,7 +342,7 @@ fn prop_edits_that_change_nothing_leave_the_file_as_it_was(tc: TestCase) {
 // Replaying `tags` edits
 // ---------------------------------------------------------------------------------------------
 
-/// rekordcrate's demo export with a third track, and OneLibrary holding the same library and My
+/// rekordcrate's demo export with a third track, and OneLibrary holding the same export and My
 /// Tags (rekordbox's four default categories), as rekordbox exports both.
 fn tagged_drive(dir: &Path) -> PathBuf {
     let root = common::demo_drive(dir, "Main");

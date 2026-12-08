@@ -30,15 +30,15 @@ pub(super) fn register(r: &mut Registry) {
     r.read("plugins.checks", |c, _: locallibrary::api::NoParams| Ok(Checks::of(host()?, c.existing()?.as_ref())))
         .quick();
     r.immediate("plugins.checks.set", |c, req: SetCheck| {
-        let store = c.store()?;
-        host()?.set_check(&store, &req.plugin, &req.check, req.change)?;
-        Ok(Checks::of(host()?, Some(&store)))
+        let vault = c.vault()?;
+        host()?.set_check(&vault, &req.plugin, &req.check, req.change)?;
+        Ok(Checks::of(host()?, Some(&vault)))
     })
     .keeps_cache();
     r.immediate("plugins.checks.timeout.set", |c, req: SetTimeout| {
-        let store = c.store()?;
-        set_check_timeout(&store, req.timeout)?;
-        Ok(Checks::of(host()?, Some(&store)))
+        let vault = c.vault()?;
+        set_check_timeout(&vault, req.timeout)?;
+        Ok(Checks::of(host()?, Some(&vault)))
     })
     .keeps_cache();
 }

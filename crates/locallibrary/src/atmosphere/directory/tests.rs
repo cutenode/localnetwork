@@ -236,7 +236,7 @@ fn the_directory_is_only_asked_when_it_can_be_and_hasnt_been() {
     // A session that may ask, with a website that isn't a URL, or an account's server nobody
     // answers at: the note says which.
     let other = tempfile::tempdir().unwrap();
-    crate::store::Store::open_or_init(other.path()).unwrap();
+    crate::vault::Vault::open_or_init(other.path()).unwrap();
     let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(other.path(), "did:plc:abc", "http://127.0.0.1:9", &scopes);
     let info = crate::atmosphere::status(other.path()).unwrap().unwrap();
@@ -282,7 +282,7 @@ fn prop_asking_the_directory_ends_as_the_servers_said(tc: hegel::TestCase) {
         ((token.0, String::new(), token.1.clone()), (website.0, String::new(), website.1.clone()));
 
     let dir = tempfile::tempdir().unwrap();
-    crate::store::Store::open_or_init(dir.path()).unwrap();
+    crate::vault::Vault::open_or_init(dir.path()).unwrap();
     let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(dir.path(), "did:plc:abc", url, &scopes);
     let info = crate::atmosphere::status(dir.path()).unwrap().unwrap();
@@ -319,7 +319,7 @@ fn prop_a_website_that_cant_be_asked_leaves_a_note(tc: hegel::TestCase) {
     let pds =
         PDS.get_or_init(|| crate::atmosphere::tests::serving(|_, _| (200, String::new(), json!({ "token": "a.b.c" }))));
     let dir = tempfile::tempdir().unwrap();
-    crate::store::Store::open_or_init(dir.path()).unwrap();
+    crate::vault::Vault::open_or_init(dir.path()).unwrap();
     let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(dir.path(), "did:plc:abc", pds, &scopes);
     let info = crate::atmosphere::status(dir.path()).unwrap().unwrap();
@@ -355,7 +355,7 @@ fn prop_a_server_that_answers_nothing_or_too_little_leaves_a_note(tc: hegel::Tes
     let (website, _) = server(vec![cut_short.into_bytes()]);
     at(&website);
     let dir = tempfile::tempdir().unwrap();
-    crate::store::Store::open_or_init(dir.path()).unwrap();
+    crate::vault::Vault::open_or_init(dir.path()).unwrap();
     let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(dir.path(), "did:plc:abc", if pds_answers { pds } else { &dead }, &scopes);
     let info = crate::atmosphere::status(dir.path()).unwrap().unwrap();

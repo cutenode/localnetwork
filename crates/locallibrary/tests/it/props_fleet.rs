@@ -13,8 +13,8 @@ use locallibrary::device::Device;
 use locallibrary::error::Reason;
 use locallibrary::fleet::{self, Check, Role};
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions};
+use locallibrary::vault::Vault;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Default)]
@@ -55,7 +55,7 @@ pub(crate) fn demote<'a>(roles: impl Iterator<Item = &'a mut Option<Role>>, role
 #[hegel::test(test_cases = 15)]
 fn prop_the_registry_matches_the_model(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut devices: Vec<Device> = Vec::new();
     let mut model: IndexMap<Uuid, Drive> = IndexMap::new();
     for i in 0..3 {
@@ -69,7 +69,7 @@ fn prop_the_registry_matches_the_model(tc: TestCase) {
     // Most drives start registered, so roles and names meet.
     for (i, id) in ids.iter().enumerate() {
         if tc.draw(gs::weighted_booleans(0.8)) {
-            sync::register_drive(&store, &devices[i], None).unwrap();
+            sync::register_drive(&vault, &devices[i], None).unwrap();
             model[id].registered = true;
         }
     }
@@ -79,12 +79,12 @@ fn prop_the_registry_matches_the_model(tc: TestCase) {
         let id = ids[i];
         match tc.draw(gs::integers::<u8>().max_value(7)) {
             0 => {
-                sync::register_drive(&store, &devices[i], None).unwrap();
+                sync::register_drive(&vault, &devices[i], None).unwrap();
                 model[&id].registered = true;
             }
             1 => {
                 let name = tc.draw(gs::sampled_from(NAMES));
-                let r = fleet::rename(Some(&store), &mut devices[i], name, false).unwrap();
+                let r = fleet::rename(Some(&vault), &mut devices[i], name, false).unwrap();
                 assert_eq!((r.id, r.old_name.as_str()), (id, model[&id].name.as_str()));
                 model[&id].name = name.into();
                 model[&id].registered = true;
@@ -100,7 +100,7 @@ fn prop_the_registry_matches_the_model(tc: TestCase) {
                     None,
                 ];
                 let role = tc.draw(gs::sampled_from(roles));
-                let r = fleet::set_role(&store, id, role);
+                let r = fleet::set_role(&vault, id, role);
                 match model[&id].registered {
                     false => assert!(r.is_err()),
                     true => {
@@ -112,7 +112,7 @@ fn prop_the_registry_matches_the_model(tc: TestCase) {
             }
             3 => {
                 let undo = tc.draw(gs::booleans());
-                let r = fleet::retire(&store, id, undo);
+                let r = fleet::retire(&vault, id, undo);
                 assert_eq!(r.is_ok(), model[&id].registered);
                 if model[&id].registered {
                     model[&id].retired = !undo;
@@ -120,8 +120,8 @@ fn prop_the_registry_matches_the_model(tc: TestCase) {
             }
             4 => {
                 let bytes = tc.draw(gs::integers::<u64>().max_value(1 << 20));
-                fleet::record_write(&store, &devices[i], bytes).unwrap();
-                fleet::record_eject(&store, id).unwrap();
+                fleet::record_write(&vault, &devices[i], bytes).unwrap();
+                fleet::record_eject(&vault, id).unwrap();
                 if model[&id].registered {
                     model[&id].writes += 1;
                     model[&id].bytes += bytes;
@@ -131,10 +131,10 @@ fn prop_the_registry_matches_the_model(tc: TestCase) {
             5 => {
                 let n = tc.draw(gs::integers::<usize>().max_value(60));
                 for k in 0..n {
-                    fleet::record_problem(&store, id, "damaged_files", format!("problem {k}")).unwrap();
+                    fleet::record_problem(&vault, id, "damaged_files", format!("problem {k}")).unwrap();
                 }
                 let ok = tc.draw(gs::booleans());
-                fleet::record_check(&store, id, Check::Scrub, ok, "scrubbed").unwrap();
+                fleet::record_check(&vault, id, Check::Scrub, ok, "scrubbed").unwrap();
                 if model[&id].registered {
                     model[&id].problems = (model[&id].problems + n).min(50);
                     model[&id].scrubbed = Some(ok);
@@ -151,7 +151,7 @@ fn prop_the_registry_matches_the_model(tc: TestCase) {
                     })
                     .map(|(o, _)| *o)
                     .collect();
-                let r = fleet::forget(&store, &spec);
+                let r = fleet::forget(&vault, &spec);
                 match answering.as_slice() {
                     [one] => {
                         assert_eq!(r.unwrap().id, *one);
@@ -163,12 +163,12 @@ fn prop_the_registry_matches_the_model(tc: TestCase) {
             _ => {
                 let force = tc.draw(gs::booleans());
                 let kept = model[&id].registered && kept(model[&id].retired, model[&id].role).is_some();
-                assert_eq!(fleet::check_target(Some(&store), &devices[i], force).is_err(), kept && !force);
+                assert_eq!(fleet::check_target(Some(&vault), &devices[i], force).is_err(), kept && !force);
             }
         }
 
         // The registry says what the model does.
-        let drives = store.drives().unwrap();
+        let drives = vault.drives().unwrap();
         let registered: Vec<Uuid> = model.iter().filter(|(_, m)| m.registered).map(|(id, _)| *id).collect();
         let mut held: Vec<Uuid> = drives.keys().copied().collect();
         let mut want = registered.clone();
@@ -184,13 +184,13 @@ fn prop_the_registry_matches_the_model(tc: TestCase) {
         }
         let primaries = drives.values().filter(|r| r.role == Some(Role::Primary)).count();
         assert!(primaries <= 1, "one primary per library");
-        let primary = fleet::primary_of(&store, None).unwrap().map(|r| r.id);
+        let primary = fleet::primary_of(&vault, None).unwrap().map(|r| r.id);
         let want_primary = model.iter().find(|(_, m)| m.registered && m.role == Some(Role::Primary) && !m.retired);
         assert_eq!(primary, want_primary.map(|(id, _)| *id));
 
         // Listings: retired drives only when asked, mounted ones first, by name.
         for include_retired in [false, true] {
-            let known = fleet::known(&store, &devices, include_retired).unwrap();
+            let known = fleet::known(&vault, &devices, include_retired).unwrap();
             let mut listed: Vec<Uuid> = known.iter().map(|k| k.id).collect();
             let mut want: Vec<Uuid> =
                 registered.iter().copied().filter(|id| include_retired || !model[id].retired).collect();
@@ -210,10 +210,10 @@ fn prop_the_registry_matches_the_model(tc: TestCase) {
 #[hegel::test(test_cases = 5)]
 fn prop_copies_are_told_apart_and_lost_identities_found(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut main = Device::open(common::demo_drive(dir.path(), "Main")).unwrap();
     main.adopt(Some(tc.draw(gs::sampled_from(&["Main", "Ünï USB"][..])))).unwrap();
-    sync::pull(&store, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
+    sync::pull(&vault, &mut main, &PullOptions::default(), &Ctx::silent()).unwrap();
     let copies = tc.draw(gs::integers::<usize>().min_value(1).max_value(2));
     let mut mounted = vec![Device::open(main.root()).unwrap()];
     for n in 0..copies {
@@ -230,9 +230,9 @@ fn prop_copies_are_told_apart_and_lost_identities_found(tc: TestCase) {
     let named = tc.draw(gs::optional(gs::sampled_from(vec!["Spare", "Set"])));
     let mut ids = vec![main.id().unwrap()];
     for d in mounted.iter_mut().skip(1) {
-        let id = fleet::reidentify(Some(&store), d, named).unwrap().id.unwrap();
+        let id = fleet::reidentify(Some(&vault), d, named).unwrap().id.unwrap();
         assert!(!ids.contains(&id), "a new identity");
-        assert_eq!(d.state().unwrap().library_id, main.state().unwrap().library_id, "the library link stays");
+        assert_eq!(d.state().unwrap().export_id, main.state().unwrap().export_id, "the library link stays");
         if named.is_none() {
             assert_eq!(d.name(), format!("{} (copy)", main.name()));
         }
@@ -245,15 +245,15 @@ fn prop_copies_are_told_apart_and_lost_identities_found(tc: TestCase) {
     // Main loses its identity file: what it holds says which drive it is.
     std::fs::remove_dir_all(main.state_dir()).unwrap();
     let mut lost = Device::open(main.root()).unwrap();
-    let found = fleet::recognise(&store, &lost, &Ctx::silent()).unwrap();
+    let found = fleet::recognise(&vault, &lost, &Ctx::silent()).unwrap();
     assert!(found.snapshot.is_some());
     assert_eq!(found.best().map(|r| r.id), Some(ids[0]));
     let others: Vec<Device> = mounted[1..].iter().map(|d| Device::open(d.root()).unwrap()).collect();
-    let info = fleet::adopt_as(&store, &mut lost, &ids[0].to_string(), &others, &Ctx::silent()).unwrap();
+    let info = fleet::adopt_as(&vault, &mut lost, &ids[0].to_string(), &others, &Ctx::silent()).unwrap();
     assert_eq!(info.id, Some(ids[0]));
     // Its identity is in use while it's mounted: no other drive may take it.
     let taken = fleet::adopt_as(
-        &store,
+        &vault,
         &mut Device::open(others[0].root()).unwrap(),
         &ids[0].to_string(),
         &[lost],

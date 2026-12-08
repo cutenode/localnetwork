@@ -68,7 +68,7 @@ impl<'de> Deserialize<'de> for OpAnswer {
 }
 
 /// An operation's plan: edits for the host to plan as one `edit.plan` (one confirmation, one
-/// backup, applied together), confirm and apply itself. A plugin never writes to a drive.
+/// undo copy, applied together), confirm and apply itself. A plugin never writes to a drive.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct OpPlan {
     /// One line on what it would do, for the confirmation.

@@ -1,0 +1,34 @@
+//! `export`: the exports in the vault, their history, and writing a snapshot onto a drive.
+
+use crate::support::{Env, line, path};
+
+#[test]
+fn libraries_are_listed_renamed_and_their_history_shown() {
+    let env = Env::new();
+    assert!(env.ok(&["export"]).contains("The vault has no exports yet."));
+    env.pulled("Main");
+    let out = env.ok(&["export"]);
+    assert!(line(&out, "Main  ").contains("1 snapshot(s), latest "), "{out}");
+    assert!(line(&out, "drives:").ends_with("drives: Main"), "{out}");
+    // An export's name shows its history.
+    assert_eq!(env.ok(&["export", "Main"]), env.ok(&["export", "log", "Main"]));
+
+    let out = env.ok(&["--yes", "export", "rename", "Main", "Club"]);
+    assert!(out.contains("rename the export \"Main\" to \"Club\"") && out.contains("Main is now Club"), "{out}");
+    assert!(env.ok(&["export", "ls"]).starts_with("Club  "));
+}
+
+#[test]
+fn push_writes_a_snapshot_onto_a_drive_once_shown() {
+    let env = Env::new();
+    env.pulled("Main");
+    let spare = env.blank("Spare");
+    let out = env.ok(&["export", "push", path(&spare), "--export", "Main", "--dry-run"]);
+    assert!(line(&out, "Snapshot ").contains("(2 tracks, "), "{out}");
+    assert!(!spare.join("PIONEER").exists());
+    let out = env.ok(&["--yes", "export", "push", path(&spare), "--export", "Main", "--eject"]);
+    assert!(out.contains("copied") && line(&out, "couldn't eject").contains("nothing to eject"), "{out}");
+    assert!(spare.join("PIONEER/rekordbox/export.pdb").is_file());
+    let out = env.ok(&["export", "push", path(&spare), "--export", "Main"]);
+    assert!(out.contains("drive already matches snapshot"), "{out}");
+}

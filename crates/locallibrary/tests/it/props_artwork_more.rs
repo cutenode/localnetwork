@@ -12,7 +12,7 @@ use hegel::generators as gs;
 use locallibrary::artwork::{self, Artwork};
 use locallibrary::device::Device;
 use locallibrary::progress::{CancelToken, Ctx, NoProgress};
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 use locallibrary::{Error, paths};
 use lofty::config::WriteOptions;
 use lofty::picture::{MimeType, Picture, PictureType};
@@ -43,8 +43,8 @@ fn prop_medium_copies_and_pngs(tc: TestCase) {
 #[hegel::test(test_cases = 6)]
 fn prop_art_comes_from_what_audio_embeds_and_what_decodes(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    assert!(artwork::restore_embedded(&store, None).is_err_and(|e| e.to_string().contains("no embedded art")));
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    assert!(artwork::restore_embedded(&vault, None).is_err_and(|e| e.to_string().contains("no embedded art")));
 
     // An audio file read as an image: the art it embeds, if any.
     let audio = dir.path().join("song.wav");

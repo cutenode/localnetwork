@@ -43,15 +43,15 @@ pub struct FetchArgs {
 pub fn fetch(
     kind: ProviderKind,
     f: FetchArgs,
-    store_path: &Option<PathBuf>,
+    vault_path: &Option<PathBuf>,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
     let plugins = plugins::host()?;
-    let drive = crate::jobs_cmd::drive_or_default(f.drive, store_path, "fetch")?;
-    let store = crate::diff_cmd::existing_store(store_path)?;
+    let drive = crate::jobs_cmd::drive_or_default(f.drive, vault_path, "fetch")?;
+    let vault = crate::diff_cmd::existing_vault(vault_path)?;
     let req = Provide { kind, drive: drive.clone(), tracks: f.select.selector(), from: f.from, replace: f.replace };
-    let provided = plugins.provide(&req, store.as_ref(), ctx)?;
+    let provided = plugins.provide(&req, vault.as_ref(), ctx)?;
     let mut given = choose::given(&f.choose)?;
     // Before asking anything.
     if let Some(track) = given.keys().find(|t| !provided.offers.iter().any(|o| o.track.to_string() == **t)) {

@@ -4,9 +4,9 @@ use super::*;
 
 #[test]
 fn actions_become_commands_and_flags() {
-    let e = locallibrary::Error::NotFound("library \"Club\" in the store".into())
-        .action(Action::call("pull.apply", json!({ "drive": "/Volumes/My DNA" }), "Pull DNA into the store"))
-        .action(Action::retry(json!({ "force": true, "library": null }), "Force it"))
+    let e = locallibrary::Error::NotFound("export \"Club\" in the vault".into())
+        .action(Action::call("pull.apply", json!({ "drive": "/Volumes/My DNA" }), "Pull DNA into the vault"))
+        .action(Action::retry(json!({ "force": true, "export": null }), "Force it"))
         .action(Action::call(
             "sync.plan",
             json!({ "left": "/Volumes/A", "right": "/Volumes/B", "direction": "right_to_left" }),
@@ -16,8 +16,8 @@ fn actions_become_commands_and_flags() {
     assert_eq!(
         hints(&e),
         [
-            "Pull DNA into the store: locallibrary pull \"/Volumes/My DNA\"",
-            "Force it: add --force --library <LIBRARY>",
+            "Pull DNA into the vault: locallibrary pull \"/Volumes/My DNA\"",
+            "Force it: add --force --export <EXPORT>",
             "Copy B over A: locallibrary sync --from /Volumes/B /Volumes/A",
             "Something new",
         ]
@@ -94,7 +94,7 @@ fn shell_words(line: &str) -> Vec<String> {
     words
 }
 
-/// Drives, libraries and labels as people name them: with spaces, quotes, backslashes and
+/// Drives, exports and labels as people name them: with spaces, quotes, backslashes and
 /// what a shell would expand.
 const VALUES: &[&str] = &[
     "A",
@@ -136,7 +136,7 @@ fn prop_hints_are_command_lines_that_parse(tc: hegel::TestCase) {
         "accounts.access.give",
         "settings.schema",
         "settings.import.plan",
-        "library.list",
+        "export.list",
     ];
     // An action a front end can't call is no help: each names a method the sidecar answers.
     for m in methods {
@@ -192,7 +192,7 @@ fn prop_hints_are_command_lines_that_parse(tc: hegel::TestCase) {
         "accounts.sign_in.begin" if again => &["with", "for"],
         "accounts.sign_in.begin" => &["type", "with", "for"],
         "accounts.access.set_default" | "accounts.access.give" => &["plugin"],
-        "undo.list" | "account.login.begin" | "settings.schema" | "settings.import.plan" | "library.list" => &[],
+        "undo.list" | "account.login.begin" | "settings.schema" | "settings.import.plan" | "export.list" => &[],
         _ => &["drive"],
     };
     let comes_back = |v: &str| assert!(words.iter().any(|w| w == v), "{v:?} doesn't come back from {cmd}: {words:?}");
@@ -214,7 +214,7 @@ fn prop_hints_are_command_lines_that_parse(tc: hegel::TestCase) {
 
     // The request that failed, again with more parameters.
     let mut extra = Map::new();
-    for key in ["force", "dry_run", "library", "folder_name", "allow_low_confidence", "limit", "session_file"] {
+    for key in ["force", "dry_run", "export", "folder_name", "allow_low_confidence", "limit", "session_file"] {
         if tc.draw(gs::booleans()) {
             let v = match tc.draw(gs::integers::<u8>().max_value(3)) {
                 0 => Value::Bool(true),
@@ -261,7 +261,7 @@ fn prop_hints_are_command_lines_that_parse(tc: hegel::TestCase) {
 #[hegel::test(test_cases = 200)]
 fn prop_retries_add_a_flag_for_each_parameter(tc: hegel::TestCase) {
     use hegel::generators as gs;
-    let keys = ["force", "library", "folder_name", "allow_low_confidence", "limit", "drive", "dry_run"];
+    let keys = ["force", "export", "folder_name", "allow_low_confidence", "limit", "drive", "dry_run"];
     let mut params = Map::new();
     for key in keys {
         let value = match tc.draw(gs::integers::<u8>().max_value(5)) {

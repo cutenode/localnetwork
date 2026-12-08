@@ -23,7 +23,7 @@ use locallibrary::model::TrackColor;
 use locallibrary::model::TrackFields;
 use locallibrary::progress::Ctx;
 use locallibrary::query::TrackSelector;
-use locallibrary::{Library, Playlist, Track, backup, harmony, paths, pdb, query};
+use locallibrary::{Library, Playlist, Track, harmony, paths, pdb, query, undo_copy};
 
 // ---------------------------------------------------------------------------------------------
 // The drive and what can be seen of it
@@ -781,7 +781,7 @@ struct Drive {
     model: Model,
     /// Device paths of the tracks the drive started with (deleted ones stay, to be refused).
     pool: Vec<String>,
-    /// What undo goes back to: the model and files before the last edit that made a backup.
+    /// What undo goes back to: the model and files before the last edit that made an undo copy.
     undo: Option<(Model, Files)>,
 }
 
@@ -815,7 +815,7 @@ impl Drive {
         Drive { _dir: dir, root, plus, model, pool, undo: None }
     }
 
-    /// Plan and apply `edits`, holding the library to the model.
+    /// Plan and apply `edits`, holding the export to the model.
     fn attempt(&mut self, tc: &TestCase, edits: &[Edit]) -> Attempt {
         let expected = self.model.after(edits);
         tc.note(&format!(
@@ -847,7 +847,7 @@ impl Drive {
                 tc.event("batch applied");
                 // Undo takes back the last change that changed something: one that left every file
                 // as it was is passed by.
-                if report.backup.is_some() && !changed_files(&before.files, &drive_files(&self.root)).is_empty() {
+                if report.undo_copy.is_some() && !changed_files(&before.files, &drive_files(&self.root)).is_empty() {
                     self.undo = Some((self.model.clone(), before.files));
                 }
                 self.model = after;
@@ -890,9 +890,9 @@ impl Drive {
     fn undo(&mut self) -> bool {
         let Some((model, files)) = self.undo.take() else { return false };
         let mut d = Device::open_export(&self.root).unwrap();
-        backup::restore(&mut d, None, false).unwrap();
+        undo_copy::restore(&mut d, None, false).unwrap();
         let changed = changed_files(&files, &drive_files(&self.root));
-        assert!(changed.is_empty(), "restoring the backup left these files different: {changed:?}");
+        assert!(changed.is_empty(), "restoring the undo copy left these files different: {changed:?}");
         self.model = model;
         self.check();
         true
@@ -1251,7 +1251,7 @@ impl EditMachine {
         }
     }
 
-    /// Restoring the last backup gives back the drive's files byte for byte.
+    /// Restoring the last undo copy gives back the drive's files byte for byte.
     #[rule]
     fn undo(&mut self, tc: TestCase) {
         if self.drive.undo() {
@@ -1291,7 +1291,7 @@ fn oversized(edits: &[Edit]) -> bool {
 }
 
 /// Edits with names and details around what one export.pdb row holds: an apply that fails anyway
-/// (it used to, on the ones too long, before plan refused them) changes no file, leaves no backup
+/// (it used to, on the ones too long, before plan refused them) changes no file, leaves no undo copy
 /// behind and doesn't mark the drive as interrupted; everything else is applied as the model says.
 #[hegel::test(test_cases = 15)]
 fn prop_a_failed_apply_leaves_the_drive_untouched(tc: TestCase) {
@@ -1568,7 +1568,7 @@ fn prop_names_that_differ_only_in_case_name_different_playlists(tc: TestCase) {
 }
 
 /// Regression: an apply that fails after planning left the drive marked as interrupted and a
-/// backup behind. Here export.pdb has no playlist table: it reads as having no playlists, and its
+/// undo copy behind. Here export.pdb has no playlist table: it reads as having no playlists, and its
 /// editor can't add one.
 #[test]
 fn an_apply_failing_after_planning_leaves_the_drive_alone() {
@@ -1634,7 +1634,7 @@ fn plan_refuses_names_and_details_one_character_too_long_for_export_pdb() {
 }
 
 /// Regression: a whitespace-only composer, original artist or album was kept as given in the
-/// edit's model while both databases store no name, so apply failed verification.
+/// edit's model while both databases vault no name, so apply failed verification.
 #[test]
 fn whitespace_only_names_clear_composer_original_artist_and_album() {
     let dir = tempfile::tempdir().unwrap();
@@ -2075,9 +2075,9 @@ fn prop_tempos_and_album_artists_read_back_from_every_database(tc: TestCase) {
         return;
     }
     edit::apply(&planned.unwrap(), &mut d, &Ctx::silent()).unwrap();
-    let mut libraries = vec![d.library().unwrap()];
+    let mut exports = vec![d.library().unwrap()];
     if plus {
-        libraries.push(common::plus_library(&root));
+        exports.push(common::plus_library(&root));
     }
     let want_album = album.clone().unwrap_or_else(|| was.album.clone());
     let want_artist = match &album_artist {
@@ -2086,7 +2086,7 @@ fn prop_tempos_and_album_artists_read_back_from_every_database(tc: TestCase) {
         Some(a) => a.clone(),
         None => was.album_artist.clone(),
     };
-    for lib in libraries {
+    for lib in exports {
         let t = lib.tracks.iter().find(|t| t.file_path == was.file_path).unwrap();
         assert_eq!(t.bpm, bpm.map_or(was.bpm, |b| (b * 100.0).round() / 100.0));
         assert_eq!((t.album.as_str(), t.album_artist.as_str()), (want_album.as_str(), want_artist.as_str()));

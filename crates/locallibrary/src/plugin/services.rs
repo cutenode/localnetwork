@@ -17,7 +17,7 @@ use super::process::Slot;
 use super::{Plugins, SERVICES};
 use crate::lock;
 use crate::progress::{CancelToken, Ctx, NoProgress};
-use crate::store::Store;
+use crate::vault::Vault;
 
 /// A service that ran this long before it stopped was working: its failures are counted afresh.
 const HEALTHY: Duration = Duration::from_secs(60);
@@ -39,23 +39,23 @@ impl Running {
 }
 
 impl Plugins {
-    /// Starts each service the user turned on (in `store`) that isn't running, and stops each
+    /// Starts each service the user turned on (in `vault`) that isn't running, and stops each
     /// running one they turned off. For a host that stays open: never the command line's
     /// commands.
-    pub fn run_services(&self, store: Option<&Store>) {
+    pub fn run_services(&self, vault: Option<&Vault>) {
         let mut stopping = Vec::new();
         for slot in self.plugins.values() {
             let mut running = lock(&slot.services);
             for service in &slot.manifest.contributes.services {
-                let on = store.is_some_and(|s| slot.enabled(s, &service.name));
+                let on = vault.is_some_and(|s| slot.enabled(s, &service.name));
                 let alive = running.get(&service.name).is_some_and(|r| !r.thread.is_finished());
                 match (on, alive) {
                     (true, true) => {}
                     (true, false) => {
                         let cancel = CancelToken::new();
-                        let (weak, name, store, stop) =
-                            (Arc::downgrade(slot), service.name.clone(), store.cloned(), cancel.clone());
-                        let thread = std::thread::spawn(move || supervise(&weak, &name, store.as_ref(), &stop));
+                        let (weak, name, vault, stop) =
+                            (Arc::downgrade(slot), service.name.clone(), vault.cloned(), cancel.clone());
+                        let thread = std::thread::spawn(move || supervise(&weak, &name, vault.as_ref(), &stop));
                         running.insert(service.name.clone(), Running { cancel, thread });
                     }
                     (false, _) => stopping.extend(running.shift_remove(&service.name)),
@@ -76,8 +76,8 @@ impl Plugins {
 
 impl Slot {
     /// Whether the user turned the service on: its setting `services.<name>`.
-    fn enabled(&self, store: &Store, service: &str) -> bool {
-        let saved = self.saved(store).unwrap_or_default();
+    fn enabled(&self, vault: &Vault, service: &str) -> bool {
+        let saved = self.saved(vault).unwrap_or_default();
         saved.get(&format!("{SERVICES}{service}")).and_then(Value::as_bool) == Some(true)
     }
 
@@ -92,15 +92,15 @@ impl Slot {
 /// Runs the plugin's service until `cancel`, starting it again (after a while, longer each time)
 /// whenever it stops or fails, up to [`super::Options::restarts`] times in a row: the failure
 /// after that leaves it off, and the user is told.
-fn supervise(slot: &Weak<Slot>, service: &str, store: Option<&Store>, cancel: &CancelToken) {
+fn supervise(slot: &Weak<Slot>, service: &str, vault: Option<&Vault>, cancel: &CancelToken) {
     let mut failed: u32 = 0;
     loop {
         let Some(s) = slot.upgrade() else { return };
         let started = Instant::now();
         let ctx = Ctx::new(&NoProgress, cancel.clone());
-        let ran = s.context(Context::default(), store).and_then(|(context, ..)| {
+        let ran = s.context(Context::default(), vault).and_then(|(context, ..)| {
             let start = StartService { service: service.into(), context };
-            s.call::<Value>(method::SERVICE_START, &start, store, &ctx)
+            s.call::<Value>(method::SERVICE_START, &start, vault, &ctx)
         });
         if cancel.is_cancelled() {
             return;

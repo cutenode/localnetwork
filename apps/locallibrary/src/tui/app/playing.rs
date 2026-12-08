@@ -175,9 +175,9 @@ impl NowPlaying {
     }
 }
 
-/// The list `enter` was pressed in, which plays on after the picks in the crate ("next from"):
-/// tracks of one library, by index, so queueing a list of thousands copies none of them.
-/// Shuffle and repeat are its own; the crate's picks play in their order.
+/// The list `enter` was pressed in, which plays on after the picks in the queue ("next from"):
+/// tracks of one export, by index, so queueing a list of thousands copies none of them.
+/// Shuffle and repeat are its own; the queue's picks play in their order.
 #[derive(Default)]
 pub struct Queue {
     pub library: Arc<Library>,
@@ -208,11 +208,11 @@ impl Queue {
     }
 }
 
-/// What plays after the playing track: the first pick in the crate still to play, else the list's
+/// What plays after the playing track: the first pick in the queue still to play, else the list's
 /// next.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Next {
-    /// The crate's entry for this file on the drive at this root.
+    /// The queue's entry for this file on the drive at this root.
     Pick(PathBuf, String),
     /// The list's track at `pos` in its play order, which is `item` of its tracks.
     From { pos: usize, item: usize },

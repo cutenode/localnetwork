@@ -68,13 +68,13 @@ library.my-tag Tag
 library.open-folder OpenFolder
 library.forget-played ResetPlayed
 library.remove Remove
-queue.add CrateAdd
-queue.show CratePanel
+queue.add QueueAdd
+queue.show QueuePanel
 queue.play-next QueueNext
-queue.move-up CrateMove(-1)
-queue.move-down CrateMove(1)
-queue.save CrateSave
-queue.clear CrateClear
+queue.move-up QueueMove(-1)
+queue.move-down QueueMove(1)
+queue.save QueueSave
+queue.clear QueueClear
 queue.fill Fill
 pane.actions PaneActions
 drive.actions DriveActions
@@ -90,7 +90,7 @@ drive.eject Eject
 drive.smart-playlists SmartList
 drive.smart-apply SmartApply
 drive.smart-new SmartNew
-drive.export-list ExportList
+drive.list-export ExportList
 drive.snapshots Snapshots
 drive.doctor Run(Doctor)
 drive.duplicates-by-sound Run(BySound)
@@ -104,10 +104,10 @@ terminal.drive-format Copy("drive format DRIVE")
 terminal.drive-fsck Copy("drive fsck DRIVE")
 terminal.drive-firmware Copy("drive firmware DRIVE <file.UPD>")
 terminal.provision Copy("provision <new drive> --like DRIVE")
-terminal.vault-gc Copy("store gc --dry-run")
-terminal.vault-verify Copy("store verify")
-terminal.vault-prune Copy("store prune --dry-run")
-terminal.vault-copy Copy("store copy <folder>")
+terminal.vault-gc Copy("vault gc --dry-run")
+terminal.vault-verify Copy("vault verify")
+terminal.vault-prune Copy("vault prune --dry-run")
+terminal.vault-copy Copy("vault copy <folder>")
 terminal.bug Copy("bug")
 localnetwork.in-document ProfileInclude
 localnetwork.hide-artist ProfileHideArtist
@@ -124,7 +124,7 @@ recordings.zoom MixZoom
 recordings.forget MixForget
 recordings.show-in-library MixGoTo
 recordings.save-report MixReport
-recordings.export-set MixExport
+recordings.set-export MixExport
 dialog.yes Answer(true)
 dialog.no Answer(false)
 dialog.next-choice Change(1)

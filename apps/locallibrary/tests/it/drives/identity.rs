@@ -8,7 +8,7 @@ use crate::support::{Env, PDB, copy_dir, fixtures, line, path};
 
 /// A backup synced from Main, then left behind by any number of pulls of Main made while it was
 /// unplugged: the registry says it's up to date, or how many snapshots behind it is and which one
-/// it holds. A blank name for a drive is refused. With the store gone, `drive groups` still puts
+/// it holds. A blank name for a drive is refused. With the vault gone, `drive groups` still puts
 /// both drives under their library, unnamed.
 #[hegel::test(test_cases = 4)]
 fn prop_a_drive_left_behind_says_by_how_much(tc: TestCase) {
@@ -35,13 +35,13 @@ fn prop_a_drive_left_behind_says_by_how_much(tc: TestCase) {
     let r = env.run(&["drive", "rename", "Main", blank]);
     assert!(r.code == 1 && r.err.contains("the name is empty"), "{blank:?}: {}", r.err);
 
-    std::fs::rename(&env.store, env.outside("store kept")).unwrap();
+    std::fs::rename(&env.vault, env.outside("vault kept")).unwrap();
     let out = env.ok(&["drive", "groups"]);
-    assert!(out.starts_with("an unnamed library ("), "{out}");
+    assert!(out.starts_with("an unnamed export ("), "{out}");
     for d in [&main, &backup] {
         assert!(line(&out, path(d)).ends_with(path(d)), "{out}");
     }
-    assert!(!env.store.exists(), "nothing makes a store");
+    assert!(!env.vault.exists(), "nothing makes a vault");
 }
 
 #[test]
@@ -83,7 +83,7 @@ fn a_drive_is_named_given_a_role_retired_and_forgotten() {
     );
     assert!(env.ok(&["--yes", "drive", "role", "Club", "backup"]).contains("Club is a backup drive"));
     assert!(env.fails(1, &["drive", "role", "Club", "dj"]).contains("unknown role \"dj\""));
-    assert!(line(&env.ok(&["drive", "ls", "--known"]), "Club [backup]").contains("not linked to a library"));
+    assert!(line(&env.ok(&["drive", "ls", "--known"]), "Club [backup]").contains("not linked to an export"));
     assert!(line(&env.ok(&["drive", "log", "Club"]), "role").ends_with("role        backup"));
     assert!(env.ok(&["--yes", "drive", "role", "Club", "none"]).contains("Club has no role"));
 
@@ -125,7 +125,7 @@ fn a_copied_drive_is_found_out_and_given_an_identity_of_its_own() {
 fn a_drive_that_lost_its_identity_is_recognised_and_given_it_back() {
     let env = Env::new();
     let main = env.pulled("Main");
-    // Erased elsewhere and given the same library again: no identity, the same content.
+    // Erased elsewhere and given the same export again: no identity, the same content.
     let erased = env.volumes.join("USB");
     copy_dir(&main, &erased);
     std::fs::remove_dir_all(erased.join(".locallibrary")).unwrap();
@@ -142,10 +142,10 @@ fn a_drive_that_lost_its_identity_is_recognised_and_given_it_back() {
     let out = env.ok(&["--yes", "drive", "adopt", path(&erased), "--as", "Main"]);
     assert!(out.contains(&format!("{} is Main again (", erased.display())), "{out}");
 
-    // A drive the store has never seen anything like.
+    // A drive the vault has never seen anything like.
     let other = env.blank("Other");
     let out = env.ok(&["drive", "recognise", path(&other)]);
-    assert!(out.contains(&format!("{} doesn't match any drive or snapshot the store knows", other.display())), "{out}");
+    assert!(out.contains(&format!("{} doesn't match any drive or snapshot the vault knows", other.display())), "{out}");
 }
 
 #[test]
@@ -159,7 +159,7 @@ fn the_registry_says_how_far_behind_each_drive_is() {
     env.ok(&["--yes", "sync", "Main", path(&backup)]);
     env.ok(&["--yes", "drive", "adopt", path(&backup), "--name", "Backup"]);
     let out = env.ok(&["drive", "ls", "--known"]);
-    assert!(line(&out, "Backup  Main").ends_with("had changes not in the store"), "{out}");
+    assert!(line(&out, "Backup  Main").ends_with("had changes not in the vault"), "{out}");
     env.ok(&["pull", "Main"]);
     assert!(line(&env.ok(&["drive", "ls", "--known"]), "Backup  Main").ends_with("up to date"));
     // Made with Backup unplugged, or the edit would reach it too.
@@ -216,11 +216,11 @@ fn times_print_in_the_local_time_zone() {
 fn drives_of_one_library_make_a_group_that_syncs_together() {
     let env = Env::new();
     let main = env.drive("Main");
-    assert!(env.ok(&["drive", "groups"]).contains("No mounted drives are linked to a library."));
+    assert!(env.ok(&["drive", "groups"]).contains("No mounted drives are linked to an export."));
     env.ok(&["--yes", "drive", "adopt", path(&main), "--name", "Main"]);
     env.ok(&["pull", "Main"]);
     // One drive of the library mounted: nothing to sync it with.
-    assert!(env.fails(1, &["sync"]).contains("two or more mounted drives of one library"));
+    assert!(env.fails(1, &["sync"]).contains("two or more mounted drives of one export"));
 
     let backup = env.blank("Backup");
     let out = env.ok(&["--yes", "sync", "Main", path(&backup)]);
@@ -240,24 +240,24 @@ fn drives_of_one_library_make_a_group_that_syncs_together() {
     let out = env.ok(&["status"]);
     assert!(line(&out, "  Archive  ").contains("archive"), "{out}");
 
-    // With no store, the mounted drives are still grouped by the library each holds: unnamed,
-    // and with no roles (the store keeps those), the archive among them. Nothing makes a store.
-    let store = env.store.clone();
-    let kept = env.outside("store kept");
-    std::fs::rename(&store, &kept).unwrap();
+    // With no vault, the mounted drives are still grouped by the export each holds: unnamed,
+    // and with no roles (the vault keeps those), the archive among them. Nothing makes a vault.
+    let vault = env.vault.clone();
+    let kept = env.outside("vault kept");
+    std::fs::rename(&vault, &kept).unwrap();
     let out = env.ok(&["drive", "groups"]);
-    assert!(out.starts_with("an unnamed library ("), "{out}");
+    assert!(out.starts_with("an unnamed export ("), "{out}");
     for d in [&main, &backup, &archive] {
         assert!(line(&out, path(d)).ends_with(path(d)), "{out}");
     }
     let v = env.json(&["drive", "groups"]);
     assert_eq!(
-        (v[0]["library"].clone(), v[0]["members"].as_array().map(Vec::len)),
+        (v[0]["export"].clone(), v[0]["members"].as_array().map(Vec::len)),
         (serde_json::Value::Null, Some(3)),
         "{v}"
     );
-    assert!(!store.exists(), "a read makes no store");
-    std::fs::rename(&kept, &store).unwrap();
+    assert!(!vault.exists(), "a read makes no vault");
+    std::fs::rename(&kept, &vault).unwrap();
 
     // The group syncs from its newest drive, leaving the archive out; ejecting a folder fails
     // without failing the sync. (Backup is unplugged for the edit, which would reach it too.)

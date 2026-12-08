@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::PluginContext;
 use crate::plugins::host;
 use crate::rpc::RpcError;
-use crate::rpc::methods::{Call, PlanStore, Registry};
+use crate::rpc::methods::{Call, PlanVault, Registry};
 
 #[derive(Deserialize, JsonSchema)]
 struct RunPluginCommand {
@@ -24,17 +24,17 @@ struct RunPluginCommand {
 
 pub(super) fn register(r: &mut Registry) {
     r.read("plugins.run", |c, req: RunPluginCommand| -> Result<CommandOutput, _> {
-        let store = c.existing()?;
+        let vault = c.existing()?;
         let context = req.context.into();
         // Its rows sent in parts are in the view it answers.
-        Ok(host()?.run_command(&req.plugin, &req.command, req.params, context, store.as_ref(), c.ctx, &|_| {})?)
+        Ok(host()?.run_command(&req.plugin, &req.command, req.params, context, vault.as_ref(), c.ctx, &|_| {})?)
     })
     .long();
-    // What it writes, the plugin writes: the store only holds its folder for what it keeps.
+    // What it writes, the plugin writes: the vault only holds its folder for what it keeps.
     r.plan("plugins.command.plan", command_plan).long().destructive();
-    r.apply("plugins.command.apply", PlanStore::Existing, |c, req: RunPluginCommand| {
-        let store = c.existing()?;
-        Ok(command_plan(c, req)?.plan()?.apply(store.as_ref(), c.ctx)?)
+    r.apply("plugins.command.apply", PlanVault::Existing, |c, req: RunPluginCommand| {
+        let vault = c.existing()?;
+        Ok(command_plan(c, req)?.plan()?.apply(vault.as_ref(), c.ctx)?)
     })
     .long()
     .destructive();
@@ -42,6 +42,6 @@ pub(super) fn register(r: &mut Registry) {
 
 /// The command's plan, or the question it asks first.
 fn command_plan(c: &Call<'_>, req: RunPluginCommand) -> Result<CommandPlanned, RpcError> {
-    let store = c.existing()?;
-    Ok(host()?.plan_command(&req.plugin, &req.command, req.params, req.context.into(), store.as_ref(), c.ctx)?)
+    let vault = c.existing()?;
+    Ok(host()?.plan_command(&req.plugin, &req.command, req.params, req.context.into(), vault.as_ref(), c.ctx)?)
 }

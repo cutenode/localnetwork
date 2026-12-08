@@ -25,7 +25,7 @@ fn every_plan_has_its_apply_and_every_name_one_method() {
     assert!(r.get("$/test.wait").is_some() && !r.names().contains(&"$/test.wait"));
 }
 
-/// Methods run as a worker runs them, with a store and drives in a temporary folder. Drive
+/// Methods run as a worker runs them, with a vault and drives in a temporary folder. Drive
 /// lookups on this thread see only those drives, never the machine's.
 struct Sidecar {
     dir: tempfile::TempDir,
@@ -36,12 +36,12 @@ impl Sidecar {
     fn new() -> Sidecar {
         let dir = tempfile::tempdir().unwrap();
         locallibrary::testing::volumes_on_this_thread(Some(vec![dir.path().to_path_buf()]));
-        locallibrary::testing::store_root_on_this_thread(Some(dir.path().join("store")));
+        locallibrary::testing::vault_root_on_this_thread(Some(dir.path().join("vault")));
         Sidecar { dir, plans: Plans::default() }
     }
 
-    fn store(&self) -> std::path::PathBuf {
-        self.dir.path().join("store")
+    fn vault(&self) -> std::path::PathBuf {
+        self.dir.path().join("vault")
     }
 
     /// The demo export as the drive `name`, with placeholder audio and a history list a player
@@ -74,7 +74,7 @@ impl Sidecar {
     }
 
     fn call(&self, method: &str, params: Value) -> Result<Value, RpcError> {
-        let (root, ctx) = (self.store(), Ctx::silent());
+        let (root, ctx) = (self.vault(), Ctx::silent());
         let call = Call {
             root: &root,
             plans: &self.plans,
@@ -90,7 +90,7 @@ impl Sidecar {
     }
 }
 
-/// A drive's library, read from its database rather than the sidecar's cache.
+/// A drive's export, read from its database rather than the sidecar's cache.
 fn library(drive: &str) -> locallibrary::Library {
     locallibrary::pdb::read_library(&Path::new(drive).join("PIONEER/rekordbox/export.pdb")).unwrap()
 }
@@ -99,20 +99,20 @@ fn playlists(drive: &str) -> Vec<String> {
     library(drive).playlists.into_iter().map(|p| p.name).collect()
 }
 
-/// Reads with no store make none: they answer as if it were empty (mounted drives are still
-/// there), or that there's no store when they're about the store itself.
+/// Reads with no vault make none: they answer as if it were empty (mounted drives are still
+/// there), or that there's no vault when they're about the vault itself.
 #[test]
-fn reads_without_a_store_make_none() {
+fn reads_without_a_vault_make_none() {
     let s = Sidecar::new();
     let a = s.demo("A");
     let empty = [
         ("profile.prefs", json!({}), None),
         ("sets.played", json!({ "track": "Demo Track 1" }), Some(json!([]))),
-        ("store.copies", json!({}), Some(json!([]))),
-        ("library.list", json!({}), Some(json!([]))),
+        ("vault.copies", json!({}), Some(json!([]))),
+        ("export.list", json!({}), Some(json!([]))),
         ("smart.list", json!({}), Some(json!({ "playlists": [] }))),
         ("settings.profile", json!({}), Some(json!({ "base": {}, "drives": {} }))),
-        ("players.show", json!({}), Some(json!({ "default": [], "libraries": [] }))),
+        ("players.show", json!({}), Some(json!({ "default": [], "exports": [] }))),
         ("drives.known", json!({}), Some(json!([]))),
         ("drive.groups", json!({}), Some(json!([]))),
         ("settings.show", json!({ "drive": a }), None),
@@ -125,23 +125,23 @@ fn reads_without_a_store_make_none() {
         if let Some(want) = want {
             assert_eq!(got, want, "{method}");
         }
-        assert!(!s.store().exists(), "{method} made a store");
+        assert!(!s.vault().exists(), "{method} made a vault");
     }
     let status = s.ok("status", json!({}));
-    assert_eq!((&status[0]["drive"]["volume_name"], &status[0]["library"]), (&json!("A"), &Value::Null), "{status}");
+    assert_eq!((&status[0]["drive"]["volume_name"], &status[0]["export"]), (&json!("A"), &Value::Null), "{status}");
     let fleet = s.ok("fleet.status", json!({ "all": true }));
     assert_eq!(fleet["mounted"].as_array().map(Vec::len), Some(1), "{fleet}");
-    assert!(!s.store().exists(), "status made a store");
+    assert!(!s.vault().exists(), "status made a vault");
 
-    let about_the_store = [
-        ("store.info", json!({})),
-        ("store.history", json!({ "library": "Main" })),
-        ("store.verify", json!({})),
+    let about_the_vault = [
+        ("vault.info", json!({})),
+        ("vault.history", json!({ "export": "Main" })),
+        ("vault.verify", json!({})),
         ("drive.log", json!({ "drive": a })),
     ];
-    for (method, params) in about_the_store {
+    for (method, params) in about_the_vault {
         assert_eq!(s.call(method, params).err().map(|e| e.kind), Some("not_found"), "{method}");
-        assert!(!s.store().exists(), "{method} made a store");
+        assert!(!s.vault().exists(), "{method} made a vault");
     }
 }
 
@@ -156,15 +156,15 @@ fn the_test_method_is_not_there_outside_the_tests() {
 #[test]
 fn an_apply_given_a_request_plans_and_applies_it() {
     let s = Sidecar::new();
-    // Collecting and taking back art change what a store holds: there has to be one.
-    Store::open_or_init(s.store()).unwrap();
-    assert_eq!(s.ok("store.gc.apply", json!({ "dry_run": true }))["freed_bytes"], 0);
+    // Collecting and taking back art change what a vault holds: there has to be one.
+    Vault::open_or_init(s.vault()).unwrap();
+    assert_eq!(s.ok("vault.gc.apply", json!({ "dry_run": true }))["freed_bytes"], 0);
     let unembed = s.call("art.unembed.apply", json!({})).err().map(|e| (e.kind, e.message));
     assert_eq!(unembed, Some(("not_found", "not found: no embedded art to take back".into())));
 }
 
 /// Deleting history lists by a plan's id or by request comes to the same, with or without a
-/// store.
+/// vault.
 #[test]
 fn history_lists_are_deleted_by_plan_or_by_request() {
     let s = Sidecar::new();
@@ -176,17 +176,17 @@ fn history_lists_are_deleted_by_plan_or_by_request() {
     assert!(library(&a).history.is_empty() && library(&b).history.is_empty());
 }
 
-/// Refused because the store is busy, a plan stays, to be applied once it isn't.
+/// Refused because the vault is busy, a plan stays, to be applied once it isn't.
 #[test]
-fn a_plan_refused_while_the_store_is_locked_stays() {
+fn a_plan_refused_while_the_vault_is_locked_stays() {
     let s = Sidecar::new();
-    Store::open_or_init(s.store()).unwrap();
-    let id = s.ok("store.gc.plan", json!({}))["plan_id"].clone();
-    let lock = Store::open(s.store()).unwrap().lock().unwrap();
-    let busy = s.call("store.gc.apply", json!({ "plan_id": id }));
+    Vault::open_or_init(s.vault()).unwrap();
+    let id = s.ok("vault.gc.plan", json!({}))["plan_id"].clone();
+    let lock = Vault::open(s.vault()).unwrap().lock().unwrap();
+    let busy = s.call("vault.gc.apply", json!({ "plan_id": id }));
     assert_eq!(busy.err().map(|e| e.kind), Some("locked"));
     drop(lock);
-    assert!(s.ok("store.gc.apply", json!({ "plan_id": id }))["freed_bytes"].is_number());
+    assert!(s.ok("vault.gc.apply", json!({ "plan_id": id }))["freed_bytes"].is_number());
 }
 
 /// A change `undo.list` gives is taken back by its id alone: the plan finds the drive holding it,
@@ -201,41 +201,41 @@ fn a_change_is_undone_by_its_id() {
     assert_eq!(playlists(&a), ["Friday", "Saturday"]);
     let changes = s.ok("undo.list", json!({ "drive": a }))["changes"].clone();
     let (newer, older) = (changes[0]["id"].clone(), changes[1]["id"].clone());
-    let plan = s.ok("undo.plan", json!({ "backup": older }));
+    let plan = s.ok("undo.plan", json!({ "undo_copy": older }));
     assert_eq!(plan["operation"], "undo", "{plan}");
-    assert_eq!(plan["backup"]["id"], older, "{plan}");
+    assert_eq!(plan["undo_copy"]["id"], older, "{plan}");
     assert_eq!(plan["later"][0]["id"], newer, "{plan}");
     s.ok("undo.apply", json!({ "plan_id": plan["plan_id"] }));
     assert!(playlists(&a).is_empty());
 }
 
-/// A store that can't be read is in no drive's way: what can be undone is listed without its art,
+/// A vault that can't be read is in no drive's way: what can be undone is listed without its art,
 /// saying why, and one drive's list doesn't open it.
 #[test]
-fn undo_list_goes_without_a_store_it_cant_read() {
+fn undo_list_goes_without_a_vault_it_cant_read() {
     let s = Sidecar::new();
     let a = s.demo("A");
     s.ok("edit.apply", json!({ "drive": a, "edits": [{ "op": "create_playlist", "path": "Friday" }] }));
-    Store::open_or_init(s.store()).unwrap();
-    std::fs::write(s.store().join("store.json"), "{ not json").unwrap();
+    Vault::open_or_init(s.vault()).unwrap();
+    std::fs::write(s.vault().join("vault.json"), "{ not json").unwrap();
 
     let one = s.ok("undo.list", json!({ "drive": a }));
     assert_eq!((one["changes"].as_array().map(Vec::len), &one["warnings"]), (Some(1), &Value::Null), "{one}");
     let all = s.ok("undo.list", json!({}));
     assert_eq!(all["changes"][0]["id"], one["changes"][0]["id"], "{all}");
     let said = all["warnings"][0].as_str().unwrap();
-    assert!(said.starts_with("the store can't be read, so art embedded on this computer is left out: "), "{all}");
+    assert!(said.starts_with("the vault can't be read, so art embedded on this computer is left out: "), "{all}");
 }
 
-/// A playlist deleted from a drive comes back from the store's snapshot of it, and the drive's
+/// A playlist deleted from a drive comes back from the vault's snapshot of it, and the drive's
 /// My Tags are listed.
 #[test]
-fn a_playlist_comes_back_from_the_store() {
+fn a_playlist_comes_back_from_the_vault() {
     let s = Sidecar::new();
     let a = s.demo("A");
     let friday = json!({ "op": "add_tracks", "playlist": "Friday", "tracks": { "ids": [1] } });
     s.ok("edit.apply", json!({ "drive": a, "edits": [{ "op": "create_playlist", "path": "Friday" }, friday] }));
-    s.ok("pull.apply", json!({ "drive": a, "library": "Main", "new_library": true }));
+    s.ok("pull.apply", json!({ "drive": a, "export": "Main", "new_export": true }));
     s.ok("edit.apply", json!({ "drive": a, "edits": [{ "op": "delete_playlist", "playlist": "Friday" }] }));
     assert!(playlists(&a).is_empty());
     s.ok("playlist.restore.apply", json!({ "drive": a, "playlist": "Friday" }));
@@ -333,26 +333,26 @@ fn prop_a_tag_edit_from_its_request_does_what_its_plan_does(tc: TestCase) {
     }
 }
 
-/// A plan refused because the store is busy, however often it's tried, stays: once the store is
-/// free it applies by its id, once. A request applied straight away while the store is busy is
+/// A plan refused because the vault is busy, however often it's tried, stays: once the vault is
+/// free it applies by its id, once. A request applied straight away while the vault is busy is
 /// refused the same way.
 #[hegel::test(test_cases = 10)]
-fn prop_a_plan_refused_while_the_store_is_busy_applies_once_it_is_free(tc: TestCase) {
+fn prop_a_plan_refused_while_the_vault_is_busy_applies_once_it_is_free(tc: TestCase) {
     let s = Sidecar::new();
-    Store::open_or_init(s.store()).unwrap();
-    let id = s.ok("store.gc.plan", json!({}))["plan_id"].clone();
-    let lock = Store::open(s.store()).unwrap().lock().unwrap();
+    Vault::open_or_init(s.vault()).unwrap();
+    let id = s.ok("vault.gc.plan", json!({}))["plan_id"].clone();
+    let lock = Vault::open(s.vault()).unwrap().lock().unwrap();
     for _ in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(4)) {
         let params = match tc.draw(gs::booleans()) {
             true => json!({ "plan_id": id }),
             false => json!({ "dry_run": tc.draw(gs::booleans()) }),
         };
-        let busy = s.call("store.gc.apply", params.clone());
+        let busy = s.call("vault.gc.apply", params.clone());
         assert_eq!(busy.err().map(|e| e.kind), Some("locked"), "{params}");
     }
     drop(lock);
-    assert!(s.ok("store.gc.apply", json!({ "plan_id": id }))["freed_bytes"].is_number());
-    let again = s.call("store.gc.apply", json!({ "plan_id": id }));
+    assert!(s.ok("vault.gc.apply", json!({ "plan_id": id }))["freed_bytes"].is_number());
+    let again = s.call("vault.gc.apply", json!({ "plan_id": id }));
     assert_eq!(again.err().map(|e| e.kind), Some("stale_plan"));
 }
 
@@ -436,7 +436,7 @@ fn prop_a_drive_provisioned_like_another_holds_its_library(tc: TestCase) {
 }
 
 /// Prep without ejecting, by a plan or straight from the request, runs the steps a plan says will
-/// run, in that order, and leaves the drive saved in the store.
+/// run, in that order, and leaves the drive saved in the vault.
 #[hegel::test(test_cases = 4)]
 fn prop_prep_runs_the_steps_its_plan_says(tc: TestCase) {
     let s = Sidecar::new();
@@ -448,8 +448,8 @@ fn prop_prep_runs_the_steps_its_plan_says(tc: TestCase) {
     let report = plan_or_request(&tc, &s, "prep", params).unwrap();
     let ran: Vec<&Value> = report["steps"].as_array().unwrap().iter().map(|st| &st["step"]).collect();
     assert_eq!(ran, runs, "{report}");
-    let libraries = s.ok("library.list", json!({}));
-    assert_eq!(libraries.as_array().map(Vec::len), Some(1), "{libraries}");
+    let exports = s.ok("export.list", json!({}));
+    assert_eq!(exports.as_array().map(Vec::len), Some(1), "{exports}");
 }
 
 /// `secs` of 16-bit mono WAV at 22.05 kHz: a short click on every beat at `bpm`.
@@ -554,12 +554,12 @@ fn a_cover_that_isnt_an_image_is_refused() {
 
 /// Library files on a drive damaged in place (the same size and modification time, other
 /// bytes, as a failing flash drive leaves them) are what verifying the drive finds damaged, and
-/// repairing what it found puts each back as the store has it: the drive verifies clean again.
+/// repairing what it found puts each back as the vault has it: the drive verifies clean again.
 #[hegel::test(test_cases = 6)]
 fn prop_repairing_what_verify_found_puts_the_library_back(tc: TestCase) {
     let s = Sidecar::new();
     let a = s.demo("A");
-    let pulled = s.ok("pull.apply", json!({ "drive": a, "library": "Main", "new_library": true }));
+    let pulled = s.ok("pull.apply", json!({ "drive": a, "export": "Main", "new_export": true }));
     // A damaged database no longer matches the snapshot of the drive, so name it.
     let check = json!({ "drive": a, "snapshot": pulled["snapshot"]["id"] });
     // Its databases and analysis files (the players' settings files aren't the library's).
@@ -590,16 +590,16 @@ fn prop_repairing_what_verify_found_puts_the_library_back(tc: TestCase) {
     }
 }
 
-/// Drive A with a playlist, Friday, pulled into the store, then changes and reads of every
+/// Drive A with a playlist, Friday, pulled into the vault, then changes and reads of every
 /// kind in any order, each change applied by a plan or straight from the request:
 ///
-/// - pruned to the newest snapshot, the store loses as many as its plan said it would;
+/// - pruned to the newest snapshot, the vault loses as many as its plan said it would;
 /// - the drive's journal of edits replayed onto it a second time changes nothing more;
 /// - a hot cue set on a track is listed on it;
-/// - Friday deleted comes back from the store;
+/// - Friday deleted comes back from the vault;
 /// - doctor, on any of its sections, reports on the drive;
 /// - a blank drive provisioned like A, and A's tracks relocated, are planned;
-/// - a drive without backups has none to restore, and a playlist that isn't there can't be
+/// - a drive without undo copies has none to restore, and a playlist that isn't there can't be
 ///   exported;
 /// - B merged into A, A synced with its clones, upgraded for its players, given the settings it
 ///   exported and a set that isn't there, each applied straight from the request, is refused or
@@ -610,8 +610,8 @@ fn prop_changes_of_every_kind_do_what_they_say(tc: TestCase) {
     let (a, b) = (s.demo("A"), s.demo("B"));
     let friday = json!({ "op": "add_tracks", "playlist": "Friday", "tracks": { "ids": [1] } });
     s.ok("edit.apply", json!({ "drive": a, "edits": [{ "op": "create_playlist", "path": "Friday" }, friday] }));
-    s.ok("pull.apply", json!({ "drive": a, "library": "Main", "new_library": true }));
-    let snapshots = || s.ok("store.history", json!({ "library": "Main" })).as_array().unwrap().len();
+    s.ok("pull.apply", json!({ "drive": a, "export": "Main", "new_export": true }));
+    let snapshots = || s.ok("vault.history", json!({ "export": "Main" })).as_array().unwrap().len();
     let kinds = vec![
         "prune",
         "replay",
@@ -620,7 +620,7 @@ fn prop_changes_of_every_kind_do_what_they_say(tc: TestCase) {
         "doctor",
         "provision",
         "relocate",
-        "no backups",
+        "no undo copies",
         "no playlist",
         "alike",
     ];
@@ -630,11 +630,11 @@ fn prop_changes_of_every_kind_do_what_they_say(tc: TestCase) {
                 for i in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(2)) {
                     let edit = json!({ "op": "create_playlist", "path": format!("Pulled {n}.{i}") });
                     s.ok("edit.apply", json!({ "drive": a, "edits": [edit] }));
-                    s.ok("pull.apply", json!({ "drive": a, "library": "Main" }));
+                    s.ok("pull.apply", json!({ "drive": a, "export": "Main" }));
                 }
                 let before = snapshots();
-                let planned = s.ok("store.prune.plan", json!({ "keep_last": 1 }))["removed_snapshots"].clone();
-                let report = plan_or_request(&tc, &s, "store.prune", json!({ "keep_last": 1 })).unwrap();
+                let planned = s.ok("vault.prune.plan", json!({ "keep_last": 1 }))["removed_snapshots"].clone();
+                let report = plan_or_request(&tc, &s, "vault.prune", json!({ "keep_last": 1 })).unwrap();
                 let removed = report["removed_snapshots"].as_u64().unwrap() as usize;
                 assert!(removed < before, "{report}");
                 assert_eq!(report["removed_snapshots"], planned, "{report}");
@@ -677,7 +677,7 @@ fn prop_changes_of_every_kind_do_what_they_say(tc: TestCase) {
                 let plan = s.ok("relocate.plan", json!({ "drive": a }));
                 assert_eq!(plan["operation"], "relocate", "{plan}");
             }
-            "no backups" => {
+            "no undo copies" => {
                 let e = s.call("undo.plan", json!({ "drive": b })).err().map(|e| e.kind);
                 assert_eq!(e, Some("not_found"));
             }
@@ -708,4 +708,32 @@ fn prop_changes_of_every_kind_do_what_they_say(tc: TestCase) {
             }
         }
     }
+}
+
+/// Choosing the analyzer a role is read from goes through the sidecar: one nothing offers is
+/// refused and leaves the choice as it was, one that's offered is kept, and `none` reads it from no
+/// analyzer.
+#[test]
+fn a_role_is_set_to_an_offered_analyzer_and_no_other() {
+    use locallibrary::fields::roles::{RoleField, RoleOrPart};
+    use locallibrary::fields::{Analyzer, Role};
+    let s = Sidecar::new();
+    let analyzer = Analyzer { plugin: "heard".into(), analyzer: "it".into(), version: "1".into() };
+    let key = vec![RoleField { analyzer, field: "key".into() }];
+    locallibrary::testing::roles_on_this_thread(Some([(RoleOrPart::Role(Role::Key), key)].into_iter().collect()));
+    let e = s.call("plugins.roles.set", json!({ "role": "key", "analyzer": "nope.none" })).unwrap_err();
+    assert_eq!(e.kind, "invalid", "{}", e.message);
+    assert_eq!(s.ok("plugins.roles", json!({}))[0]["set"], false);
+    s.ok("plugins.roles.set", json!({ "role": "key", "analyzer": "heard.it" }));
+    let roles = s.ok("plugins.roles", json!({}));
+    let key = &roles[0];
+    assert_eq!(
+        (&key["role"], &key["chosen"], &key["set"]),
+        (&json!("key"), &json!("heard.it"), &json!(true)),
+        "{roles}"
+    );
+    s.ok("plugins.roles.set", json!({ "role": "key", "none": true }));
+    let roles = s.ok("plugins.roles", json!({}));
+    locallibrary::testing::roles_on_this_thread(None);
+    assert_eq!(roles[0]["off"], true, "{roles}");
 }

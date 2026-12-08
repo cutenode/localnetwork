@@ -5,16 +5,16 @@
 ```bash
 locallibrary check --players CDJ-3000X,CDJ-2000NXS2  # your library's drives plugged in
 locallibrary players set CDJ-3000X,CDJ-2000NXS2       # remember them: `check` uses them from now on
-locallibrary players set OPUS-QUAD --library Home     # ...or for one library's drives
+locallibrary players set OPUS-QUAD --export Home     # ...or for one export's drives
 locallibrary check SD --verbose                       # list the tracks a player won't load
 locallibrary check Home --audio                       # also decode every file's end (slow; finds cut-short copies)
 locallibrary players models [CDJ-3000]                # what each model reads, and where that comes from
 ```
 
-One checklist over every drive you're taking: they hold the same library, `export.pdb` and
+One checklist over every drive you're taking: they hold the same export, `export.pdb` and
 OneLibrary agree, no track's audio, analysis or artwork is missing, no audio file is cut short,
 nothing is too big for a FAT32 drive in the set, no operation was interrupted, and their history
-lists are in the store.
+lists are in the vault.
 
 `players set` and `players clear` show what they'd change and ask first (`--dry-run` stops there).
 For each player model (`--players`, or else the models `players set` remembered for the drive's
@@ -49,9 +49,9 @@ recorded (a copy interrupted part way), or doesn't decode at the end is a proble
 header gives another length is a warning (replaced since the export?). It reads a little of every
 file, so it takes a while on a big drive.
 
-Once `doctor --analyze` has measured a library's tracks (see [Doctor](drives.md#doctor)), `check`
+Once `doctor --analyze` has measured an export's tracks (see [Doctor](drives.md#doctor)), `check`
 warns about tracks whose true peak is over 0 dBTP, that have clipped runs, or whose loudness is more
-than 6 LU from the library's median, from what the store already holds: it decodes nothing for
+than 6 LU from the library's median, from what the vault already holds: it decodes nothing for
 this, and says nothing about levels it never measured. `--verbose` lists the tracks with their
 loudness and peak.
 
@@ -68,17 +68,17 @@ locallibrary prep --no-eject --dry-run
 
 `prep` gets the drives you're taking ready in one plan:
 
-1. save them in the store, history lists first: the drive with the newest export goes on top of
-   the library's latest snapshot, then any drive back from a set beside it (as `watch --pull`
+1. save them in the vault, history lists first: the drive with the newest export goes on top of
+   the export's latest snapshot, then any drive back from a set beside it (as `watch --pull`
    does), so no history list a player recorded is lost to the sync;
-2. copy the newest library onto the others, as `sync` does (a drive back from a set included);
+2. copy the newest export onto the others, as `sync` does (a drive back from a set included);
 3. check them against your player models (the ones `players set` remembered, or `--players`,
    which takes only models `players models` lists), with the checklist above (`--audio`: and
    decode every file's end);
 4. eject them, once the check passed (`--no-eject` keeps them mounted).
 
 If the check finds problems, it stops before ejecting, lists them, and exits with status 4. A
-drive whose history lists aren't in the store (one step 1 couldn't save) counts as a problem. As
+drive whose history lists aren't in the vault (one step 1 couldn't save) counts as a problem. As
 with `refresh`, a step that fails stops the rest (exit status 5 when some were done). With no
 drives, `pull` also saves each mounted drive of the library the way step 1 does.
 
@@ -87,19 +87,19 @@ drives, `pull` also saves each mounted drive of the library the way step 1 does.
 Players start a history list every time a drive goes in, and log any track that plays for about a
 minute, practice and track checks too (the commands call each history a session). rekordbox imports
 and deletes them on its next sync, but every `locallibrary pull` keeps the drive's databases:
-`locallibrary plays lists Home --all` lists every history the store ever saw (once, however many
+`locallibrary plays lists Home --all` lists every history the vault ever saw (once, however many
 drives or snapshots held it), each with its id, how many tracks and how long, when it was recorded
 and the set made from it. An id, or its first 4 or more characters, names a history wherever a
 list's name does: `locallibrary plays export SD "HISTORY 012" -o set.txt` (or `plays export SD
-1a2b3c4d -o set.txt`, adding `--all` for a history only the store has) writes one as `01. Artist -
+1a2b3c4d -o set.txt`, adding `--all` for a history only the vault has) writes one as `01. Artist -
 Title` (or CSV, M3U8, or with `--format` a format a plugin adds for a library).
 `locallibrary plays import friday.csv` keeps a log from Beat Link Trigger's Playlist Writer as a
 history, with the time each track played. `locallibrary plays lists SD
---delete` clears the lists from the drive, like a player's ALL DELETE, but only those the store has
+--delete` clears the lists from the drive, like a player's ALL DELETE, but only those the vault has
 kept. `locallibrary plays stats Home --since 3f9a2c` (or `--since 2026-09`) shows the most and
 never played tracks and what was played since a snapshot. `locallibrary playlist export` writes playlists
 and folders the same way, and `locallibrary diff REKORDBOX BACKUP --playlist Sets/Friday` shows
-which entries were added, removed or moved between two drives, libraries or snapshots.
+which entries were added, removed or moved between two drives, exports or snapshots.
 
 ## Sets
 
@@ -123,14 +123,14 @@ locallibrary sets publish Friday --dry-run    # see Publishing
 
 `sets suggest` lists the histories in no set that look like sets and says why: how many tracks, a
 drive you take to sets (`drive role <drive> set`), a recording that has its tracks, several drives.
-Histories one pull saved, whose windows overlap, or that are still only on drives of one library go
+Histories one pull saved, whose windows overlap, or that are still only on drives of one export go
 together as one night when their windows span 36 hours or less; wider windows (a drive's first pull,
 or a week between pulls) can't tell nights apart, so each history of 3 tracks or more is suggested
 on its own. It prints the `sets new` command for each; `--dismiss ID` says a history wasn't one.
 `sets new` takes histories in play order, a recording (identified as `mix` identifies one), both, or
 neither (then `sets edit --insert` adds tracks). A recording's tracklist wins: it has start times,
 catches tracks played for less than a minute and leaves out what was only previewed in headphones,
-and the logged tracks it doesn't hear are pointed out. Sets are kept in the store's `sets.json` with
+and the logged tracks it doesn't hear are pointed out. Sets are kept in the vault's `sets.json` with
 a copy of each track's details, so they read without the drive: with the MusicBrainz IDs its file
 is tagged with (as MusicBrainz Picard tags them), read from a mounted drive when the set is made or
 edited.
@@ -205,15 +205,15 @@ each block is how clearly the track is heard, so fades and EQ swaps show), the t
 set, the keys as played on the Camelot wheel, and every track with its rekordbox waveform, hot
 cues and phrases, the stretch that was played highlighted. A player plays the recording in sync:
 the timeline and tracklist follow along, and a little crossfader shows which track is louder
-during a blend. The page `--open` keeps in the store plays the recording where it is; a page
+during a blend. The page `--open` keeps in the vault plays the recording where it is; a page
 written with `--html` names it by its file alone, so it plays once the recording is next to it.
 
 It works like Shazam for one library. Each track is fingerprinted once (peaks in its spectrum,
-hashed in pairs) and cached in the store (made then, if there's none yet), so a few thousand
+hashed in pairs) and cached in the vault (made then, if there's none yet), so a few thousand
 tracks take a couple of minutes the first time and a second after that (`locallibrary mix --drive
 Home` on its own just does this). The drive's index of those prints is kept beside them too, up
 to 512 MiB a drive (about 3,000 tracks); a bigger one is built again each run, which takes a few
-seconds. `locallibrary store index-limit 256` changes the limit (in MiB; `0` keeps none,
+seconds. `locallibrary vault index-limit 256` changes the limit (in MiB; `0` keeps none,
 `default` goes back to 512), and `settings export` takes it with your other settings. A file that
 doesn't decode is reported and remembered, so it isn't tried again until it changes. Tracks over
 20 minutes (recorded sets, not tracks) are left
@@ -229,7 +229,7 @@ a track from fingerprints: heavy effects, very long filtered intros, and speeds 
 searched. A transition shorter than about 20 s often shows a small gap, since a track under heavy
 filtering isn't heard until it's nearly at full volume, so a transition is called a blend only once
 both tracks are heard together for 8 seconds (the report, the TUI, the website and a published
-set's `technique` all agree on that). Matching only looks at one drive's library at a time.
+set's `technique` all agree on that). Matching only looks at one drive's export at a time.
 
 `locallibrary mix export RECORDING... -o PATH` writes the same report as data
 (`<title>_<hash>.mix.json` inside `PATH` when it's a folder or there are several recordings; the hash is of the recording's path, so two
@@ -249,7 +249,7 @@ the TUI only). Tracks your profile hides (`profile hide`) are `ID - ID`.
 ## DJ profile
 
 ```bash
-locallibrary profile                          # rekordbox's collection, your mounted drives and the store
+locallibrary profile                          # rekordbox's collection, your mounted drives and the vault
 locallibrary profile Home --since 2026        # one library; sets played this year
 locallibrary profile -s tempo,mixing --sets   # just those sections, and every set
 locallibrary profile export -o profile.json   # what a public profile would show
@@ -257,21 +257,21 @@ locallibrary profile export -o profile.json   # what a public profile would show
 
 `profile` works out how you play from what locallibrary already reads: the sets you declared
 (`locallibrary sets`), each track's analysis (BPM, key, phrase mood, cues) and tags, and My
-Settings. A set's tracks are found by file in every library it reads (the drives, the store's
+Settings. A set's tracks are found by file in every export it reads (the drives, the vault's
 snapshots and every history list `pull` archived), so their analysis counts; a track none of them
 has still counts, from what the set kept. Until you declare a set, the histories players record
 stand in: those with 5 tracks or more (`--min-tracks`). Practice lands in those too, so the report
 calls them history lists and the public document never counts them. Genres, Artists, Era and Energy
 always describe your library instead, each track once however often you played it: rekordbox's
 own collection on this computer (`master.db`), as rekordbox shows it now, with its analysis from
-rekordbox's folder. Drives and the store's snapshots are copies of it from when they were exported,
+rekordbox's folder. Drives and the vault's snapshots are copies of it from when they were exported,
 so with rekordbox here their tracks only find what the sets and histories played; without it, every
 track in them is the library. `--no-collection` leaves rekordbox's collection out, and naming a
 drive or a library (`-l`) reads only that. With nothing played to count, the
 other sections describe the library too, and the same recording on several drives or in several
 files counts once.
-Without drives named, it reads the mounted drives the store knows (ones you've pulled or synced), so
-a stick someone else plugged in doesn't count as yours; a store that knows none reads every mounted
+Without drives named, it reads the mounted drives the vault knows (ones you've pulled or synced), so
+a stick someone else plugged in doesn't count as yours; a vault that knows none reads every mounted
 drive. Transitions are tracks played one after the other: not two either side of a track since
 deleted, nor one track logged twice.
 
@@ -299,7 +299,7 @@ history lists on drives it read), so the sections about plays stay on this compu
 `profile include` refuses them. Counts are rounded down to round numbers, shares (of genres and
 artists) to 5% (shares of one whole still add up to it), and there are no paths, drive or
 history-list names, ratings or exact dates. Artists and Library stay out until you include them.
-Your choices are kept in the store (`profile.json`); a section saved there that can't be published
+Your choices are kept in the vault (`profile.json`); a section saved there that can't be published
 any more is ignored:
 
 ```bash

@@ -68,7 +68,7 @@ impl App {
     }
 
     /// Play `items` of `library` (all on the drive at `root`) from `start`, as the list the queue
-    /// plays on with after the crate's picks ("next from"). The picks stay.
+    /// plays on with after the queue's picks ("next from"). The picks stay.
     pub(super) fn play_tracks(&mut self, library: Arc<Library>, items: Vec<usize>, root: PathBuf, start: usize) {
         if start >= items.len() {
             return;
@@ -81,7 +81,7 @@ impl App {
         let drive = self.drive_label(&root);
         let order = (0..items.len()).collect();
         self.queue = Queue { order, library, items, root, drive, pos: start, name: String::new() };
-        self.crate_list.playing = None;
+        self.queue_picks.playing = None;
         self.failed_in_row = 0;
         if self.shuffle {
             self.shuffle_order(start);
@@ -129,8 +129,8 @@ impl App {
             return None;
         }
         match self.focus {
-            Focus::Crate => {
-                let t = self.crate_list.items.get(self.crate_pick()?)?;
+            Focus::Queue => {
+                let t = self.queue_picks.items.get(self.queue_pick()?)?;
                 Some((t.root.clone(), vec![t.track.clone()]))
             }
             Focus::Details => {
@@ -159,12 +159,12 @@ impl App {
     pub(in crate::tui) fn queue_tracks(&mut self, root: &Path, tracks: Vec<Track>, next: bool) {
         let (n, drive) = (tracks.len(), self.drive_label(root));
         let name = tracks.first().filter(|_| n == 1).map(Track::display_name);
-        let added = self.keep_crate_pick(|list| match next {
+        let added = self.keep_queue_pick(|list| match next {
             true => list.play_next(root, &drive, tracks),
             false => list.add(root, &drive, tracks),
         });
         self.queue_changed();
-        let up = self.crate_list.up_next().count();
+        let up = self.queue_picks.up_next().count();
         let tracks = |a| crate::output::plural(a, "track");
         let msg = match (next, name, added, n - added) {
             (true, Some(name), ..) => format!("next: {name}"),
@@ -175,14 +175,14 @@ impl App {
             (false, None, a, d) => format!("queued {} ({d} already up next)", tracks(a)),
         };
         self.toast(msg, Level::Info);
-        if self.crate_state.selected().is_none() {
-            self.select_crate_start();
+        if self.queue_state.selected().is_none() {
+            self.select_queue_start();
         }
     }
 
     /// Enter in the queue: play the selected entry now. The picks before it stay to play.
     pub(super) fn play_pick(&mut self) {
-        let Some(t) = self.crate_pick().and_then(|i| self.crate_list.items.get(i)) else { return };
+        let Some(t) = self.queue_pick().and_then(|i| self.queue_picks.items.get(i)) else { return };
         let next = Next::Pick(t.root.clone(), t.track.file_path.clone());
         if self.loaded.as_ref().is_some_and(|l| l.stale && l.root() == t.root) {
             self.toast("the drive was unplugged", Level::Error);
@@ -196,7 +196,7 @@ impl App {
     /// What plays after the playing track: the first pick still to play, else the list's next (see
     /// `next_pos`).
     pub(in crate::tui) fn next_up(&self, auto: bool) -> Option<Next> {
-        if let Some(t) = self.crate_list.up_next().next() {
+        if let Some(t) = self.queue_picks.up_next().next() {
             return Some(Next::Pick(t.root.clone(), t.track.file_path.clone()));
         }
         let pos = self.next_pos(auto)?;
@@ -207,7 +207,7 @@ impl App {
     pub(in crate::tui) fn track_of(&self, next: &Next) -> Option<(&Track, &Path)> {
         match next {
             Next::Pick(root, path) => {
-                let t = &self.crate_list.items[self.crate_list.position(root, path)?];
+                let t = &self.queue_picks.items[self.queue_picks.position(root, path)?];
                 Some((&t.track, &t.root))
             }
             Next::From { item, .. } => Some((self.queue.track(*item), &self.queue.root)),
@@ -217,7 +217,7 @@ impl App {
     /// The queue's track to play now, and the drive it's on: the pick playing, else the list's at
     /// its place.
     pub(in crate::tui) fn current(&self) -> Option<(&Track, &Path)> {
-        if let Some(p) = &self.crate_list.playing {
+        if let Some(p) = &self.queue_picks.playing {
             return Some((&p.track, &p.root));
         }
         let &i = self.queue.order.get(self.queue.pos)?;
@@ -228,19 +228,19 @@ impl App {
     fn go_to(&mut self, next: &Next) {
         match next {
             Next::Pick(root, path) => {
-                if let Some(i) = self.crate_list.position(root, path) {
-                    let selected = self.crate_pick();
-                    self.crate_list.items[i].played = true;
-                    self.crate_list.playing = Some(self.crate_list.items[i].clone());
+                if let Some(i) = self.queue_picks.position(root, path) {
+                    let selected = self.queue_pick();
+                    self.queue_picks.items[i].played = true;
+                    self.queue_picks.playing = Some(self.queue_picks.items[i].clone());
                     // Played, it folds away: the selection goes on to the pick after it.
                     if let Some(s) = selected {
-                        self.select_crate_near(s);
+                        self.select_queue_near(s);
                     }
                 }
             }
             Next::From { pos, .. } => {
                 self.queue.pos = *pos;
-                self.crate_list.playing = None;
+                self.queue_picks.playing = None;
             }
         }
     }
@@ -248,7 +248,7 @@ impl App {
     /// What's queued changed (a pick, shuffle, repeat): a track opened ahead that no longer plays
     /// next is let go of, and the one that does is opened in its place.
     pub(in crate::tui) fn queue_changed(&mut self) {
-        self.fit_crate_selection();
+        self.fit_queue_selection();
         let next = self.next_up(true);
         if self.upcoming.as_ref().is_some_and(|u| Some(&u.next) != next.as_ref()) {
             self.drop_upcoming();
@@ -267,13 +267,13 @@ impl App {
         let fresh = |t: &&Track| {
             t.file_path != now.track.file_path
                 && !self.played_tracks.contains(&t.file_path)
-                && !self.crate_list.contains(&m.root, &t.file_path)
+                && !self.queue_picks.contains(&m.root, &t.file_path)
         };
         let Some(t) = m.items.iter().map(|x| m.track(x)).find(fresh).cloned() else { return };
         let (root, drive) = (m.root.clone(), self.drive_label(&m.root));
         let name = t.display_name();
-        self.crate_list.add(&root, &drive, [t]);
-        if let Some(last) = self.crate_list.items.last_mut() {
+        self.queue_picks.add(&root, &drive, [t]);
+        if let Some(last) = self.queue_picks.items.last_mut() {
             last.filled = true;
         }
         self.toast(format!("filled from matches: {name}"), Level::Info);
@@ -418,8 +418,8 @@ impl App {
     /// `starts`: it's the one to play now (rather than the next, opened ahead).
     pub(super) fn open(&mut self, track: Track, root: PathBuf, starts: bool) -> NowPlaying {
         let id = self.next_id();
-        let (t, r, auto_cue, store_root) = (track.clone(), root.clone(), self.deck.auto_cue, self.store_root.clone());
-        // Matches and playlists need the drive's library, which is open unless the player
+        let (t, r, auto_cue, vault_root) = (track.clone(), root.clone(), self.deck.auto_cue, self.vault_root.clone());
+        // Matches and playlists need the drive's export, which is open unless the player
         // moved to another drive since the track was queued.
         let open = self.loaded.as_ref().filter(|l| l.root() == root);
         let library = open.map(|l| l.library.clone());
@@ -438,7 +438,7 @@ impl App {
                 Ok(file)
             });
             if o.send(Msg::Opened(id, file.map_err(|e| format!("{e:#}")))) {
-                o.send(Msg::TrackInfo(id, Box::new(track_info(&r, &t, library, cues, &store_root))));
+                o.send(Msg::TrackInfo(id, Box::new(track_info(&r, &t, library, cues, &vault_root))));
             }
         };
         self.opener.open(&self.tx, id, starts, Box::new(job));
@@ -629,7 +629,7 @@ impl App {
         let Some(now) = self.now.take() else { return };
         self.toast(format!("{}: {why}", now.track.display_name()), Level::Error);
         self.failed_in_row += 1;
-        if now.advancing && self.failed_in_row < self.queue.len() + self.crate_list.len() {
+        if now.advancing && self.failed_in_row < self.queue.len() + self.queue_picks.len() {
             self.advance(false);
         } else {
             self.failed_in_row = 0;
@@ -681,28 +681,28 @@ impl App {
         if self.position() > Duration::from_secs(3) {
             return self.seek_to(Duration::ZERO);
         }
-        if let Some(p) = self.crate_list.playing.take() {
-            let selected = self.crate_pick();
-            let at = self.crate_list.position(&p.root, &p.track.file_path);
+        if let Some(p) = self.queue_picks.playing.take() {
+            let selected = self.queue_pick();
+            let at = self.queue_picks.position(&p.root, &p.track.file_path);
             if let Some(i) = at {
-                self.crate_list.items[i].played = false;
+                self.queue_picks.items[i].played = false;
             }
-            let before = self.crate_list.items[..at.unwrap_or(0)].iter().rposition(|t| t.played);
+            let before = self.queue_picks.items[..at.unwrap_or(0)].iter().rposition(|t| t.played);
             if let Some(b) = before {
-                self.crate_list.playing = Some(self.crate_list.items[b].clone());
+                self.queue_picks.playing = Some(self.queue_picks.items[b].clone());
             }
             if before.is_some() || self.current().is_some() {
                 self.start_current();
             } else {
-                self.crate_list.playing = Some(p);
+                self.queue_picks.playing = Some(p);
                 if let Some(i) = at {
-                    self.crate_list.items[i].played = true;
+                    self.queue_picks.items[i].played = true;
                 }
                 self.seek_to(Duration::ZERO);
             }
             match selected {
-                Some(i) => self.select_crate_near(i),
-                None => self.fit_crate_selection(),
+                Some(i) => self.select_queue_near(i),
+                None => self.fit_queue_selection(),
             }
         } else if self.queue.pos == 0 {
             self.seek_to(Duration::ZERO);

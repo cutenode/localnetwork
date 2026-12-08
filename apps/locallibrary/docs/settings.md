@@ -13,7 +13,7 @@ locallibrary settings set quantize=off jog_mode=cdj crossfader_curve=constant-po
 locallibrary settings set --drive SD language=japanese
 locallibrary settings show SD                       # current values and drift from the profile
 locallibrary settings apply                         # every mounted drive but archive and retired ones
-locallibrary settings apply Home                    # each of the library's drives plugged in
+locallibrary settings apply Home                    # each of the export's drives plugged in
 locallibrary settings publish                       # put the profile on your Atmosphere account...
 locallibrary settings import --from-handle dj.example.com   # ...and bring it back on another computer, or start from someone else's
 locallibrary settings import --from-account         # the account this computer is signed in to
@@ -42,7 +42,7 @@ than rekordbox 6. Profiles don't manage them until their meaning is known.
 `settings export` writes everything set here to one JSON file: the settings profile (base and
 per-drive overrides), the players `check` uses, your profile's preferences, the player's
 preferences (theme, colours, icons, columns, sort, visualiser, shuffle, repeat, quantize, single play, auto cue, how keys and waveforms look, the end of track warning, cover art and whether it's in half blocks, the hint settings, the palette's recent commands),
-the largest fingerprint index `mix` keeps (`store index-limit`), whether `pull` makes copy-on-write copies of rekordbox's collection (`store copy-on-write`), each plugin's own settings
+the largest fingerprint index `mix` keeps (`vault index-limit`), whether `pull` makes copy-on-write copies of rekordbox's collection (`vault copy-on-write`), each plugin's own settings
 (not a folder, a file or a secret, which belong to this computer, nor which of its services and
 schedules are on, or the
 [capabilities you agreed to on their own](plugins.md#capabilities-you-agree-to-on-their-own)), and

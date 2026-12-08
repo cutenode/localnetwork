@@ -5,14 +5,14 @@ rekordbox ──Export──▶ USB A ──locallibrary sync──▶ USB B, US
                         │
                     locallibrary pull              locallibrary export push ──▶ any drive, any snapshot
                         ▼
-                 store (history, deduplicated)
+                 vault (history, deduplicated)
 ```
 
 ## The code
 
 ```text
 crates/loclib-progress/     progress events and cooperative cancellation, shared by every long-running operation
-crates/loclib-model/        the library model (tracks, playlists, the differences between libraries and
+crates/loclib-model/        the library model (tracks, playlists, the differences between exports and
                             between their playlists, entry by entry), Camelot keys, harmonic matches, mix
                             costs and the set planner, a track's decoded analysis, path keys
 crates/loclib-equipment/    what each player, all-in-one system and mixer reads (databases, file systems, audio
@@ -35,7 +35,7 @@ crates/loclib-sqlcipher/    SQLCipher 4 page encryption and SQLite WAL replay, i
 crates/loclib-rekordbox-db/ rekordbox's SQLite databases: OneLibrary (exportLibrary.db), its passphrase and the
                             keys derived from it, kept between runs, read, edited and re-encrypted through a
                             working copy; and the collection (master.db), decrypted from a copy and read, with
-                            its intelligent playlists' rules and (the `files` feature) what a backup of it reads
+                            its intelligent playlists' rules and (the `files` feature) what an undo copy of it reads
 crates/loclib-anlz/         rekordbox's analysis files (ANLZ0000.DAT, .EXT, .2EX): path rewriting, beat grid,
                             cues (read and write), waveforms, phrases, decoded into loclib-model's analysis
                             types; the writers keep every section they don't change byte for byte
@@ -85,12 +85,12 @@ plugins/coverart/           the coverart plugin: front covers and track details 
                             all, asked to), each album looked up on MusicBrainz and its cover fetched from
                             the Cover Art Archive, offered as candidates locallibrary plans the edits of
 plugins/demos/              the demos plugin: rekordbox's demo tracks on a drive, found by its check and
-                            removed by `clean` as one `delete_unbacked` edit
+                            removed by `clean` as one `delete_without_undo_copy` edit
 plugins/discogs/            the discogs plugin: front covers and track details for tracks lacking them (or all,
                             asked to), each album searched on Discogs with the user's Discogs account,
                             offered as candidates locallibrary plans the edits of
 plugins/interop/            the interop plugin: exporters for Traktor, Serato, Engine DJ and rekordbox XML,
-                            writing a drive's library with loclib-interop on this computer, and an importer
+                            writing a drive's export with loclib-interop on this computer, and an importer
                             and a library source reading Traktor's collection.nml back
 plugins/mixcloud/           the mixcloud plugin: the `show` set destination, a set's recording uploaded to
                             Mixcloud in one form, its tracklist the show's sections
@@ -118,30 +118,30 @@ crates/locallibrary/src/    the library, built on the crates above
   progress.rs  loclib-progress, re-exported, and the guard that keeps a front end quitting from cutting
                a database swap short
   hash.rs      BLAKE3 hashes for stored files, change detection and fingerprints
-  twins.rs     audio in rekordbox's collection that a pull can clone a store object from
+  twins.rs     audio in rekordbox's collection that a pull can clone a vault object from
   fsutil.rs    atomic writes, copies that keep modification times, free space
   device.rs    a drive: identity, lineage, scanning, fingerprint
   tree.rs      file scanning + persistent (size, mtime) -> hash cache
-  sync.rs      plan/apply mirroring; pull/push between drives and the store
+  sync.rs      plan/apply mirroring; pull/push between drives and the vault
   compare.rs   lineage + evidence -> which side is newer
   op.rs        planned operations: a plan with its id, summary and the state of what it touches,
                applied only as planned (`stale_plan` otherwise)
-  commit.rs    the one routine every in-place write goes through: lock, back up, stage, swap,
+  commit.rs    the one routine every in-place write goes through: lock, keep an undo copy, stage, swap,
                record; byte-identical when it fails before the swap
-  backup.rs    the backups on a drive, and putting one back (`undo`)
-  store.rs     content-addressed objects, snapshot DAG, libraries, labels, drive registry
-  retention.rs which snapshots `store prune` keeps
-  offsite.rs   copies of the store elsewhere (`store copy`)
-  peers/       fetching snapshots from another computer's store over iroh (`store serve`, `store fetch`; only
+  undo_copy.rs the undo copies on a drive, and putting one back (`undo`)
+  vault.rs     content-addressed objects, snapshot DAG, exports, labels, drive registry
+  retention.rs which snapshots `vault prune` keeps
+  offsite.rs   copies of the vault elsewhere (`vault copy`)
+  peers/       fetching snapshots from another computer's vault over iroh (`vault serve`, `vault fetch`; only
                with the `peers` feature)
   merge.rs     semantic merge via export.pdb and OneLibrary editing
   edit.rs      playlist and track edits in both databases, verified against a model; the edit journal
   query.rs     the track filter and sort language, track selectors
   smart.rs     rule-based playlists
-  pack.rs      drives for a set, cut down from another drive's library; pack/transcode.rs: copies of
+  pack.rs      drives for a set, cut down from another drive's export; pack/transcode.rs: copies of
                tracks the set's players can't play, and their record on the drive
   collection_export.rs  rekordbox's collection written to a drive or folder, as rekordbox's Export does
-  library_write.rs      writing a whole library to a drive: incremental copies, the database swap, removal
+  export_write.rs      writing a whole library to a drive: incremental copies, the database swap, removal
   import.rs    loclib-tracklist, re-exported
   tags.rs      My Tags in exportExt.pdb and OneLibrary
   cue_edit.rs  hot cues, memory cues and loops in analysis files and OneLibrary's cue table
@@ -150,11 +150,11 @@ crates/locallibrary/src/    the library, built on the crates above
   relocate.rs  finding missing tracks' audio on the drive and in folders, used only when one file fits
   upgrade.rs   pointing lossy tracks at lossless files of their recording, found by sound, cues and
                grid moved by the offset between them
-  plays.rs     history lists on drives and in the store, play statistics
+  plays.rs     history lists on drives and in the vault, play statistics
   sets/        the DJ's sets (sets.json): histories and their windows, suggestions, building a set from
                histories and recordings, editing, exports, Beat Link Trigger logs
   profile/     what sets, tags, analysis and My Settings say about a DJ; the public document and its preferences
-  audio_cache.rs  what's worked out from each audio file (fingerprints, analyses), cached in the store
+  audio_cache.rs  what's worked out from each audio file (fingerprints, analyses), cached in the vault
                by file name, size and modification time, and worked out in parallel when it isn't;
                other files' results (a snapshot's history lists, the profile's reads of analysis
                files) are cached by their contents
@@ -168,8 +168,8 @@ crates/locallibrary/src/    the library, built on the crates above
                section, how sure each key is for the set planner, the check's loudness item, and
                `analysis bench` (bench.rs, scored with loclib-analysis's benchmark, without its DSP)
   mix/         which library tracks a recorded set plays, through loclib-mixid and loclib-aup: the
-               drive's tracks, the store's fingerprints (index.rs), the report (the interactive page,
-               the mix's playable audio, the reports kept in the store: report.rs and report.html) and
+               drive's tracks, the vault's fingerprints (index.rs), the report (the interactive page,
+               the mix's playable audio, the reports kept in the vault: report.rs and report.html) and
                the export for Local Network (export.rs)
   atmosphere/  Atmosphere account sign-in around jacquard-oauth: browser callback, keychain storage, lock,
                the network's limits (with publish.rs and api/account.rs, api/publish.rs: only with the
@@ -191,7 +191,7 @@ crates/locallibrary/src/    the library, built on the crates above
   format/      drive formatting: which layouts players read, which disks may be erased, the plan, and
                running the fake-capacity probe (loclib-capacity) first; the disks and the work are
                loclib-format's
-  equipment.rs loclib-equipment's table, and the player models remembered in the store (players.json)
+  equipment.rs loclib-equipment's table, and the player models remembered in the vault (players.json)
   fleet.rs     every drive you own: registry views, roles, logbook, recognising and re-identifying drives
   scrub.rs     re-reading a drive against known-good copies, and repairing it
   fscheck.rs   the OS's file-system check of a drive, through loclib-disk
@@ -204,7 +204,7 @@ crates/locallibrary/src/    the library, built on the crates above
   eject.rs     unmounting and powering off drives, through loclib-disk
   watch/       noticing drives plugged in, unplugged and changed, by polling file metadata
   api.rs       service layer used by the CLI and RPC, with a file per area in api/ (api/drives.rs: drive management, api/undo.rs:
-               undo, api/autopull.rs: `watch`, api/cache.rs and api/reads.rs: parsed libraries
+               undo, api/autopull.rs: `watch`, api/cache.rs and api/reads.rs: parsed exports
                kept between requests, the library in pieces, api/sidecar.rs: the sidecar's own
                requests and notifications); every *_plan returns an op::Planned
   schema.rs    JSON Schema for the API's types (every request and result derives it), labelled tuples
@@ -223,7 +223,7 @@ apps/locallibrary/          `locallibrary` (clap), the JSON-RPC sidecar (rpc.rs;
 apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary.d.ts (`rpc --emit-schema`)
 ```
 
-- **Fingerprint.** A drive's library state is identified by hashing every library file's path and
+- **Fingerprint.** A drive's export state is identified by hashing every library file's path and
   size, plus the content of everything except audio (database, analysis, artwork). Two drives
   holding the same export get the same fingerprint regardless of timestamps, and fingerprinting
   never reads audio. OneLibrary counts by its decrypted content, not its bytes: a checkpoint
@@ -237,20 +237,20 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   other state the two share" means B is behind, and "both moved on from a shared state" means
   they diverged. (A drive edited back to what it was holds a state other drives' histories have
   from before; that doesn't put it behind them.)
-- **Libraries and clones.** The drives holding one library are its clones (the library a drive
-  holds is in its `.locallibrary/state.json` and the store's registry). A command given a
-  library's name works on its lead clone: the newest of its clones plugged in, as `sync` finds it
+- **Exports and clones.** The drives holding one export are its clones (the library a drive
+  holds is in its `.locallibrary/state.json` and the vault's registry). A command given an
+  export's name works on its lead clone: the newest of its clones plugged in, as `sync` finds it
   by lineage (the primary when they're identical, or when they can't be ordered). A change to a
   library is planned on the lead and, once applied, copied onto the other clones plugged in the
   way a group sync copies, refusing a clone that's no longer older; a clone that's newer, diverged
   or back from a set is left out of the plan with a warning. Reading a library reads it once,
   from the lead. A sync carries the drive's recorded edits along with its library, so `refresh` makes
   edits made on any clone again.
-- **Store.** Files are stored by BLAKE3 hash. Snapshots are manifests with parent links, so
+- **Vault.** Files are stored by BLAKE3 hash. Snapshots are manifests with parent links, so
   history is a DAG and storage is deduplicated across drives and time. On APFS, Btrfs and XFS, a
-  pull that brings in a track rekordbox's collection holds on the store's volume makes the object
+  pull that brings in a track rekordbox's collection holds on the vault's volume makes the object
   a copy-on-write copy of the collection's file, which takes no space until one of them is written.
-  Those tracks then have no second physical copy in the store: see [Backing up](store.md).
+  Those tracks then have no second physical copy in the vault: see [Backing up](vault.md).
 - **OneLibrary.** `exportLibrary.db` is SQLite encrypted with SQLCipher 4's defaults (AES-256-CBC
   pages with HMAC-SHA512, PBKDF2-HMAC-SHA512 key derivation) under one passphrase every rekordbox
   installation shares. It's decrypted (with its WAL replayed) into a temporary working copy,
@@ -264,14 +264,14 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   (OS clutter), `drive firmware` (an update file in the root), `drive contact` (`IF FOUND.txt`) and
   `drive recordings --delete`. Your other files on the drive are left alone, even where a library
   keeps audio outside `Contents/`: `sync` and `export push` refuse rather than overwrite a file
-  there that the target's own library doesn't use, and `merge` puts the track beside it. Sync
+  there that the target's own export doesn't use, and `merge` puts the track beside it. Sync
   ignores OS clutter (`._*`, `.DS_Store`, `.Spotlight-V100`...).
 - **Per-drive files stay put.** rekordbox's device identity (`PIONEER/DeviceLibBackup/`),
   `PIONEER/extracted/` (`gcred.dat`, written when rekordbox first sets a drive up, which looks
   like an account credential), what players keep for themselves (`PIONEER/LOG`, `CDJ`, `MPJ`,
   `TRASHBOX` and the track filter `PIONEER/rekordbox/RBFLTR.DAT`) and rekordbox's records of the
   playlists it syncs to the drive (`playlists3*.sync`) are never copied to another drive or into
-  the store, never deleted, and don't count as a change to the library.
+  the vault, never deleted, and don't count as a change to the export.
 - **Crash-safe ordering.** A file the drive already has is written to a temp file and renamed into
   place. On macOS and Linux, a new one, which no database names yet, is written under its own
   name, since a rename costs FAT and exFAT as much as making the file. The write notes those on
@@ -284,7 +284,7 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   reached the drive can't pass for a finished one. The database files are then staged and swapped in back to back, and stale files are deleted
   only after that. If a sync is interrupted (unplugged drive, Ctrl-C), the database on the drive
   still finds every file it references; a file the sync changed may already hold its new contents.
-  (With `--delete-first` the old databases go first, so the drive holds no library until the new
+  (With `--delete-first` the old databases go first, so the drive holds no export until the new
   ones are in.) A
   marker is left that `locallibrary drive info` reports, and re-running finishes the job:
   `diff --summary` and `sync` take the interrupted drive as the older one, and the next sync copies again
@@ -292,7 +292,7 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   works the same way. Until an interrupted operation is finished, nothing else changes the drive or
   reads a library from it (an edit, `pull`, `merge`, or a sync or pack from it): `drive info` and
   `check` say how to finish it (sync or pack onto it again, or `undo` an interrupted change in
-  place, whose backup it made). A change in place that made no backup (an update file, a repair)
+  place, whose undo copy it made). A change in place that made no undo copy (an update file, a repair)
   can't be taken back, so the next change finishes it. Once a change is on the drive, Ctrl-C no
   longer stops what records it.
 - **Untrusted databases.** Paths read from a drive's databases are validated: nothing that
@@ -312,15 +312,15 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
 - **One writer per drive.** Operations that modify a drive take a lock on it, so a GUI and a
   terminal (or two GUI actions) can't interleave writes.
 - **Plans before changes.** Every command that changes or deletes something (on a drive, in the
-  store, or files on this computer) shows exactly what it will copy, change and delete and asks
+  vault, or files on this computer) shows exactly what it will copy, change and delete and asks
   first (`--dry-run` stops at the plan; `--json` needs `--yes`). Some don't ask: `pull`, which only
-  adds a snapshot to the store; `eject`, which changes nothing on the drive; `profile`'s choices
+  adds a snapshot to the vault; `eject`, which changes nothing on the drive; `profile`'s choices
   (`include`, `pin`, `hide`...; `profile reset`, which forgets them all, asks), `account login`
   and `account logout`; `sets new`, `sets edit`, `sets suggest --dismiss` and `plays import`,
-  which only change the store's own records; `watch --pull` and `--sync-group`, which you opt
+  which only change the vault's own records; `watch --pull` and `--sync-group`, which you opt
   into; and `library export`, `playlist export`, `art export`, `plays export`, `sets export -o`, `profile export -o`,
   `mix export` and `mix --html`, which write new files on this computer, never replacing one that's
-  there without `--replace` (the player asks first; `mix --open` alone refreshes the store's own
+  there without `--replace` (the player asks first; `mix --open` alone refreshes the vault's own
   copy of a report). Then it makes the change it showed and
   no other: the plan remembers the state of every drive and file it touches, and if anything changed
   in between (rekordbox exported again, another command wrote to the drive, a sync would now copy
@@ -331,52 +331,52 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   result there, and says it did. A drive that had no `.locallibrary/` loses it again if you say no.
   A dry run never does any of this (see [Speed](drives.md#speed) and
   [the decision](adr/0004-a-plan-may-time-its-drive.md)).
-- **No silent overwrites.** `export push` refuses to overwrite a drive holding a library state the
-  store has never seen (pull it first, or `--force`), `sync` refuses when it can't tell which side
+- **No silent overwrites.** `export push` refuses to overwrite a drive holding an export state the
+  vault has never seen (pull it first, or `--force`), `sync` refuses when it can't tell which side
   is newer (without lineage, holding more tracks isn't enough on its own, and a side with fewer
-  tracks is never taken for the newer one), `undo` refuses to put a backup back over a drive that
+  tracks is never taken for the newer one), `undo` refuses to put an undo copy back over a drive that
   changed since its change (unless `--force`), and `pack` saves the history lists and cues players
-  left on a packed drive in the store before packing it again.
+  left on a packed drive in the vault before packing it again.
 - **Formatting is confirmed by typing the drive's name** (`--yes` doesn't skip it; a script
   passes `--erase NAME`), and the confirmed plan is pinned to that exact disk: if a different
   disk turns up under the same identifier, nothing happens.
 - **Undo** for every change made to a drive in place (playlist and track edits, My Tags, cues,
   merge, clean, convert, artwork, settings, the player name, the contact file, orphan removal) and
-  packs: `locallibrary undo` puts back the backup of the last change the drive still holds, and run
+  packs: `locallibrary undo` puts back the undo copy of the last change the drive still holds, and run
   again, the one before. `undo ID` goes back to before any: each file that change or a later one
-  touched (settings, cues, artwork, removed audio) comes from the backup nearest the change. It's
-  refused when a copy it needs is missing or damaged, and when a backup made since is gone (pruned
-  or unreadable). `--force` goes past a gone one: what the backups left hold goes back, what only it
-  held stays as it is, and the plan warns so. Backups include every file a
+  touched (settings, cues, artwork, removed audio) comes from the undo copy nearest the change. It's
+  refused when a copy it needs is missing or damaged, and when an undo copy made since is gone (pruned
+  or unreadable). `--force` goes past a gone one: what the undo copies left hold goes back, what only it
+  held stays as it is, and the plan warns so. Undo copies include every file a
   change overwrote or deleted (artwork images, analysis files, settings files, removed tracks'
   files), with their modification times; a `clean`'s hold only the databases, as rekordbox's next
   export puts the demo samples back, so undoing one brings those tracks back without their files
   and says so. Each notes what its change left, and putting it back is
   refused, unless `--force`, when the drive changed since: a rekordbox export, a sync or push, or
-  history players recorded would be lost too. Only the drive a change was made on is backed up:
-  copying it onto a library's other drives isn't, and an undo is copied onto them like any change.
+  history players recorded would be lost too. Only the drive a change was made on keeps an undo copy:
+  copying it onto an export's other drives doesn't, and an undo is copied onto them like any change.
   The plan shows the files and databases that change,
   how the playlists and tracks change, the history lists it drops, and the recorded edits that come
-  off the drive's journal (the one the backup was made for, and any made since), so `edits replay`
-  doesn't make them again; `undo --list` shows what can be undone. Putting a backup back goes
-  through the same write routine as every change, and backs up what it replaces first: putting that
-  backup back redoes the undo. Each drive keeps the newest 10 backups of each kind, counting those
+  off the drive's journal (the one the undo copy was made for, and any made since), so `edits replay`
+  doesn't make them again; `undo --list` shows what can be undone. Putting an undo copy back goes
+  through the same write routine as every change, and keeps an undo copy of what it replaces first: putting that
+  undo copy back redoes the undo. Each drive keeps the newest 10 undo copies of each kind, counting those
   holding removed tracks' audio (`undo --list` says which) and those undos took apart, so small
   edits don't prune the only copy of a deleted track. Art `art embed` put in files on this computer
   comes back out with `art unembed` (or `undo ID`, with the id `undo --list` gives it). Repairs (`drive verify --repair`,
-  `drive fsck --repair`), `drive tidy`'s deletions, firmware files and collected recordings aren't
-  backed up.
+  `drive fsck --repair`), `drive tidy`'s deletions, firmware files and collected recordings keep
+  no undo copy.
 - **One write routine.** Every change to a drive in place (but `drive tidy`'s deletions) locks it,
-  builds and checks the new databases and files in memory, backs it up (not repairs or update
+  builds and checks the new databases and files in memory, keeps an undo copy (not for repairs or update
   files), marks the drive as being written, copies new files
   next to where they go (flushed, then stamped), and swaps everything in back to back. A write
-  that fails or is cancelled before that swap leaves the drive byte-identical: its backup, temp
+  that fails or is cancelled before that swap leaves the drive byte-identical: its undo copy, temp
   files and marker go again.
 - **Verification.** Merged and edited databases are re-read before being written; edits must
   read back exactly as planned. Database files are
   re-hashed on every scan; other files use a (size, mtime) hash cache that ignores entries
   recorded within FAT's 2-second timestamp window. `--verify` compares audio by content, and
-  `locallibrary store verify` re-hashes the store, snapshots' manifests included.
+  `locallibrary vault verify` re-hashes the vault, snapshots' manifests included.
 - Built for FAT32/exFAT/HFS+ drives: matching ignores letter case and Unicode normalisation,
   mtime comparisons allow FAT's 2-second granularity, and a cached hash index keeps rescans fast.
 
@@ -397,7 +397,7 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   (crate-digger, rekordcrate, pyrekordbox) and as rekordbox writes them in the fixtures, but
   haven't been loaded on every player model. Players don't use `export.pdb`'s index pages as far
   as is known; locallibrary doesn't maintain them, like rekordbox-pdb before it.
-- A `pack` or a collection export doesn't note the files it writes under a name an older backup
+- A `pack` or a collection export doesn't note the files it writes under a name an older undo copy
   holds (a removed track's, say), so `undo ID` back past one of them takes such a file for
   something else's change and is refused there unless `--force`.
 - Deleted rows' space in `export.pdb` isn't reused (rekordbox doesn't compact pages either), so a
@@ -413,8 +413,8 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
 - The computer-side rekordbox database (`master.db`) is written only for cue edits (`cues ...
   collection`, `collection repair`, `collection undo`, the player), as [ADR
   0007](adr/0007-the-collection-is-written-only-over-a-fresh-backup.md) decides: only while
-  rekordbox and its agent are closed (edits made meanwhile wait in the store), over a fresh backup
-  kept in the store, never while Cloud Library Sync is on, and undone forward as a new change. A cue
+  rekordbox and its agent are closed (edits made meanwhile wait in the vault), over a fresh backup
+  kept in the vault, never while Cloud Library Sync is on, and undone forward as a new change. A cue
   the edit leaves as it is keeps its row. Everything else goes through device exports and rekordbox
   XML. The reader follows pyrekordbox's description of the tables and was checked against databases
   built to that description (with the `sqlcipher` CLI installed, the tests also have SQLCipher write

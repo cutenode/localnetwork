@@ -29,7 +29,7 @@ use crate::hash;
 use crate::model::{Library, LibraryDiff};
 use crate::paths::FileClass;
 use crate::progress::{Ctx, Phase};
-use crate::store::{Snapshot, SnapshotInfo, Store};
+use crate::vault::{Snapshot, SnapshotInfo, Vault};
 
 /// The library databases (their changes are judged through the library diff).
 const LIBRARY_DATABASES: [&str; 4] = [
@@ -110,8 +110,8 @@ fn is_tag_list(path: &str) -> bool {
 }
 
 /// Sort a drive's changes since `ancestor`.
-pub fn changes_since(store: &Store, device: &Device, ancestor: &Snapshot, ctx: &Ctx<'_>) -> Result<DriveChanges> {
-    let (then, now) = (Databases::from_snapshot(store, ancestor)?, Databases::read(device)?);
+pub fn changes_since(vault: &Vault, device: &Device, ancestor: &Snapshot, ctx: &Ctx<'_>) -> Result<DriveChanges> {
+    let (then, now) = (Databases::from_snapshot(vault, ancestor)?, Databases::read(device)?);
     let mut out = DriveChanges { drive: device.name(), ..database_changes(&then, &now) };
 
     // The files.
@@ -228,8 +228,8 @@ pub fn library_changes(then: &Library, now: &Library) -> DriveChanges {
     out
 }
 
-/// The last library state both drives held, as a stored snapshot.
-pub fn common_snapshot(store: &Store, a: &Device, b: &Device) -> Result<Option<Snapshot>> {
+/// The last export state both drives held, as a stored snapshot.
+pub fn common_snapshot(vault: &Vault, a: &Device, b: &Device) -> Result<Option<Snapshot>> {
     let (Some(sa), Some(sb)) = (a.state(), b.state()) else { return Ok(None) };
     let b_fps: FxHashSet<_> = sb.lineage.iter().map(|e| e.fingerprint).collect();
     let Some(common) = sa.lineage.iter().rev().find(|e| b_fps.contains(&e.fingerprint)) else { return Ok(None) };
@@ -237,16 +237,16 @@ pub fn common_snapshot(store: &Store, a: &Device, b: &Device) -> Result<Option<S
     let recorded =
         sa.lineage.iter().chain(&sb.lineage).filter(|e| e.fingerprint == common.fingerprint).find_map(|e| e.snapshot);
     if let Some(id) = recorded
-        && let Ok(s) = store.load_snapshot(&id)
+        && let Ok(s) = vault.load_snapshot(&id)
     {
         return Ok(Some(s));
     }
     // Otherwise look it up in the drives' library.
-    for lib_id in [sa.library_id, sb.library_id].into_iter().flatten() {
-        if let Some(lib) = store.library_by_id(lib_id)?
-            && let Some(info) = store.find_by_fingerprint(&lib, &common.fingerprint)?
+    for lib_id in [sa.export_id, sb.export_id].into_iter().flatten() {
+        if let Some(lib) = vault.export_by_id(lib_id)?
+            && let Some(info) = vault.find_by_fingerprint(&lib, &common.fingerprint)?
         {
-            return Ok(Some(store.load_snapshot(&info.id)?));
+            return Ok(Some(vault.load_snapshot(&info.id)?));
         }
     }
     Ok(None)
@@ -266,10 +266,10 @@ pub struct AfterSet {
 }
 
 /// When exactly one of two diverged drives changed only the way players do, say so.
-pub fn resolve(store: &Store, left: &Device, right: &Device, ctx: &Ctx<'_>) -> Result<Option<AfterSet>> {
-    let Some(common) = common_snapshot(store, left, right)? else { return Ok(None) };
-    let l = changes_since(store, left, &common, ctx)?;
-    let r = changes_since(store, right, &common, ctx)?;
+pub fn resolve(vault: &Vault, left: &Device, right: &Device, ctx: &Ctx<'_>) -> Result<Option<AfterSet>> {
+    let Some(common) = common_snapshot(vault, left, right)? else { return Ok(None) };
+    let l = changes_since(vault, left, &common, ctx)?;
+    let r = changes_since(vault, right, &common, ctx)?;
     let (left_is_back_from_set, back, newer) = match (l.player_only(), r.player_only()) {
         (true, false) if !r.is_empty() => (true, l, r),
         (false, true) if !l.is_empty() => (false, r, l),

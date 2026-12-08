@@ -1,4 +1,4 @@
-//! Playlist diffs between drives and snapshots, and what putting a backup back would change.
+//! Playlist diffs between drives and snapshots, and what putting an undo copy back would change.
 
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -6,14 +6,14 @@ use serde::Deserialize;
 use super::resolve_drive;
 use crate::device::Device;
 use crate::doctor::Databases;
-use crate::store::{Snapshot, Store};
+use crate::vault::{Snapshot, Vault};
 use crate::{Error, Result};
 use loclib_model::diff::{self, PlaylistDiff};
 
-/// A library to read: a drive, or a snapshot in the store.
+/// A library to read: a drive, or a snapshot in the vault.
 pub(super) enum Endpoint<'s> {
     Drive(Device),
-    Snapshot(&'s Store, Snapshot),
+    Snapshot(&'s Vault, Snapshot),
 }
 
 impl Endpoint<'_> {
@@ -28,33 +28,33 @@ impl Endpoint<'_> {
     pub(super) fn databases(&self) -> Result<Databases> {
         match self {
             Endpoint::Drive(d) => Databases::read(d),
-            Endpoint::Snapshot(store, s) => Databases::from_snapshot(store, s),
+            Endpoint::Snapshot(vault, s) => Databases::from_snapshot(vault, s),
         }
     }
 }
 
 /// A snapshot by id prefix, with or without `snapshot:` in front.
-pub(super) fn snapshot(store: &Store, spec: &str) -> Result<Snapshot> {
+pub(super) fn snapshot(vault: &Vault, spec: &str) -> Result<Snapshot> {
     let prefix = spec.strip_prefix("snapshot:").unwrap_or(spec);
-    store.load_snapshot(&store.resolve_snapshot(prefix)?)
+    vault.load_snapshot(&vault.resolve_snapshot(prefix)?)
 }
 
-/// `snapshot:<id prefix>`, a drive (path, name or id), or a library in the store: its lead clone
+/// `snapshot:<id prefix>`, a drive (path, name or id), or an export in the vault: its lead clone
 /// when one of its drives is plugged in (see [`resolve_drive`]), else its latest snapshot.
-pub(super) fn resolve_endpoint<'s>(store: Option<&'s Store>, spec: &str) -> Result<Endpoint<'s>> {
-    let need_store = || Error::invalid(format!("{spec:?} is in the store, but there is no store"));
+pub(super) fn resolve_endpoint<'s>(vault: Option<&'s Vault>, spec: &str) -> Result<Endpoint<'s>> {
+    let need_vault = || Error::invalid(format!("{spec:?} is in the vault, but there is no vault"));
     if spec.starts_with("snapshot:") {
-        let store = store.ok_or_else(need_store)?;
-        return Ok(Endpoint::Snapshot(store, snapshot(store, spec)?));
+        let vault = vault.ok_or_else(need_vault)?;
+        return Ok(Endpoint::Snapshot(vault, snapshot(vault, spec)?));
     }
     match resolve_drive(spec) {
         Ok(d) => Ok(Endpoint::Drive(d)),
         Err(e @ Error::NotFound(_)) => {
-            let Some((store, lib)) = store.and_then(|s| s.find_library(spec).ok().flatten().map(|l| (s, l))) else {
+            let Some((vault, lib)) = vault.and_then(|s| s.find_export(spec).ok().flatten().map(|l| (s, l))) else {
                 return Err(e);
             };
-            let head = lib.head.ok_or_else(|| Error::NotFound(format!("library {:?} has no snapshots", lib.name)))?;
-            Ok(Endpoint::Snapshot(store, store.load_snapshot(&head)?))
+            let head = lib.head.ok_or_else(|| Error::NotFound(format!("export {:?} has no snapshots", lib.name)))?;
+            Ok(Endpoint::Snapshot(vault, vault.load_snapshot(&head)?))
         }
         Err(e) => Err(e),
     }
@@ -62,7 +62,7 @@ pub(super) fn resolve_endpoint<'s>(store: Option<&'s Store>, spec: &str) -> Resu
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct DiffRequest {
-    /// A library (its newest drive plugged in, else its latest snapshot), a drive, or
+    /// An export (its newest drive plugged in, else its latest snapshot), a drive, or
     /// `snapshot:<id prefix>`.
     pub left: String,
     pub right: String,
@@ -72,9 +72,9 @@ pub struct DiffRequest {
 }
 
 /// How the playlists of `right` differ from `left`'s.
-pub fn diff(store: Option<&Store>, req: &DiffRequest) -> Result<PlaylistDiff> {
-    let left = resolve_endpoint(store, &req.left)?;
-    let right = resolve_endpoint(store, &req.right)?;
+pub fn diff(vault: Option<&Vault>, req: &DiffRequest) -> Result<PlaylistDiff> {
+    let left = resolve_endpoint(vault, &req.left)?;
+    let right = resolve_endpoint(vault, &req.right)?;
     let (l, r) = (left.databases()?, right.databases()?);
     let playlist = req.playlist.as_deref();
     // A playlist only OneLibrary has (a CDJ-3000X makes them there) is found there.
@@ -85,7 +85,7 @@ pub fn diff(store: Option<&Store>, req: &DiffRequest) -> Result<PlaylistDiff> {
     Ok(both_between(&l, &r, (&left.label(), &right.label()), playlist))
 }
 
-/// [`diff::between`] the libraries players see, with the differences of the OneLibrary databases
+/// [`diff::between`] the exports players see, with the differences of the OneLibrary databases
 /// beside them added where both sides have one (a CDJ-3000X writes only to OneLibrary).
 fn both_between(left: &Databases, right: &Databases, labels: (&str, &str), playlist: Option<&str>) -> PlaylistDiff {
     let mut out = diff::between(left.primary(), right.primary(), labels, playlist);
@@ -95,9 +95,9 @@ fn both_between(left: &Databases, right: &Databases, labels: (&str, &str), playl
     out
 }
 
-/// How `d` would differ with the backup `backed_up` put back (a database that can't be read
+/// How `d` would differ with the undo copy `backed_up` put back (a database that can't be read
 /// counts as empty).
-pub(super) fn to_backup(d: &Device, backed_up: &Device, label: &str) -> PlaylistDiff {
+pub(super) fn to_undo_copy(d: &Device, backed_up: &Device, label: &str) -> PlaylistDiff {
     match (Databases::read(d), Databases::read(backed_up)) {
         (Ok(now), Ok(then)) => both_between(&now, &then, (&d.name(), label), None),
         (now, then) => {

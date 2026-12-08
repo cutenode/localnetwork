@@ -125,17 +125,17 @@ pub fn read(device: &Device) -> PlayerIdentity {
     }
 }
 
-/// Write the name and colour into a drive's OneLibrary database. A backup is taken before the
+/// Write the name and colour into a drive's OneLibrary database. An undo copy is taken before the
 /// database is replaced (`locallibrary undo` takes it back).
 pub fn set(device: &mut Device, name: Option<&str>, colour: Option<i64>) -> Result<PlayerIdentity> {
     check(device, name, colour)?;
     let _lock = commit::lock(device, None)?;
     // Edited and read back in memory first: a database that can't take the change leaves no
-    // backup and nothing marked as interrupted.
+    // undo copy and nothing marked as interrupted.
     let want = DbIdentity { name: name.map(|n| n.trim().to_string()), colour };
     let bytes = with_identity(&device.library_plus()?, &want, true)?;
     let changes = Changes { databases: NewDatabases { plus: Some(bytes), ..Default::default() }, ..Default::default() };
-    let mut opts = Options::new(LineageOp::Edit, "set the player name and colour").backup("player name and colour");
+    let mut opts = Options::new(LineageOp::Edit, "set the player name and colour").undo_copy("player name and colour");
     // The name and colour aren't part of the library's content (its fingerprint leaves them out),
     // so the drive's lineage has nothing new to record.
     opts.lineage = false;
@@ -149,7 +149,7 @@ pub fn set(device: &mut Device, name: Option<&str>, colour: Option<i64>) -> Resu
     Ok(now)
 }
 
-/// After `undo` put a backup back on a drive that remembers a name and colour: when that changed
+/// After `undo` put an undo copy back on a drive that remembers a name and colour: when that changed
 /// the ones it shows (`shown`, read with [`db_identity`] before), as undoing [`set`] does, remember
 /// the ones it shows now instead, or `refresh` would set the undone ones again. A drive left with
 /// neither remembers nothing.
@@ -315,7 +315,7 @@ pub fn set_contact(device: &mut Device, contact: &str, playlist: bool, ctx: &Ctx
     {
         let _lock = commit::lock(device, None)?;
         let changes = Changes { files: vec![NewFile::bytes(CONTACT_FILE, text.into_bytes())], ..Default::default() };
-        let mut opts = Options::new(LineageOp::Edit, "write the contact").backup("before writing the contact");
+        let mut opts = Options::new(LineageOp::Edit, "write the contact").undo_copy("before writing the contact");
         opts.lineage = false;
         commit::commit(device, changes, opts, ctx)?;
     }

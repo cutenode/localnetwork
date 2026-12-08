@@ -1,4 +1,4 @@
-//! `plugins.store.*`: the store copied to a plugin's store destination, brought back from it, and
+//! `plugins.vault.*`: the vault copied to a plugin's vault destination, brought back from it, and
 //! drives verified and repaired with its good copies; `plugins.publish.*`: a set published at a
 //! plugin's set destination, planned with the plugin's dry run.
 
@@ -12,13 +12,13 @@ use serde::Deserialize;
 
 use crate::plugins::host;
 use crate::rpc::RpcError;
-use crate::rpc::methods::{Call, PlanStore, Registry};
+use crate::rpc::methods::{Call, PlanVault, Registry};
 
 #[derive(Deserialize, JsonSchema)]
 struct CopyTo {
-    /// `<plugin>:<destination>`: one of a plugin's store destinations.
+    /// `<plugin>:<destination>`: one of a plugin's vault destinations.
     destination: String,
-    /// Copy over a copy that has snapshots the store doesn't, or that's another store's.
+    /// Copy over a copy that has snapshots the vault doesn't, or that's another vault's.
     #[serde(default)]
     force: bool,
     /// Say what would be copied, and copy nothing.
@@ -35,7 +35,7 @@ struct RestoreFrom {
 
 #[derive(Deserialize, JsonSchema)]
 struct VerifyFrom {
-    /// Whose good copies the files the store and the drives lack are offered from.
+    /// Whose good copies the files the vault and the drives lack are offered from.
     destination: String,
     #[serde(flatten)]
     verify: VerifyRequest,
@@ -43,7 +43,7 @@ struct VerifyFrom {
 
 #[derive(Deserialize, JsonSchema)]
 struct RepairFrom {
-    /// Whose good copies are fetched into the store first.
+    /// Whose good copies are fetched into the vault first.
     destination: String,
     #[serde(flatten)]
     repair: RepairRequest,
@@ -62,44 +62,44 @@ struct PublishSetAt {
 }
 
 pub(super) fn register(r: &mut Registry) {
-    r.immediate("plugins.store.copy", |c, req: CopyTo| {
-        let store = c.store()?;
-        let dest = host()?.store_destination(&req.destination, Some(&store))?;
+    r.immediate("plugins.vault.copy", |c, req: CopyTo| {
+        let vault = c.vault()?;
+        let dest = host()?.vault_destination(&req.destination, Some(&vault))?;
         let options = CopyOptions { force: req.force, dry_run: req.dry_run, ..CopyOptions::default() };
-        Ok(offsite::copy_to(&store, &dest, &options, c.ctx)?)
+        Ok(offsite::copy_to(&vault, &dest, &options, c.ctx)?)
     })
     .long()
     .destructive();
-    r.immediate("plugins.store.restore", |c, req: RestoreFrom| {
-        let store = c.store()?;
-        let dest = host()?.store_destination(&req.destination, Some(&store))?;
-        Ok(offsite::restore(&store, &dest, &req.options, c.ctx)?)
+    r.immediate("plugins.vault.restore", |c, req: RestoreFrom| {
+        let vault = c.vault()?;
+        let dest = host()?.vault_destination(&req.destination, Some(&vault))?;
+        Ok(offsite::restore(&vault, &dest, &req.options, c.ctx)?)
     })
     .long();
-    r.read("plugins.store.verify", |c, req: VerifyFrom| {
-        let store = c.store()?;
-        let dest = host()?.store_destination(&req.destination, Some(&store))?;
-        let mut report = api::drive_verify(Some(&store), &req.verify, c.ctx)?;
+    r.read("plugins.vault.verify", |c, req: VerifyFrom| {
+        let vault = c.vault()?;
+        let dest = host()?.vault_destination(&req.destination, Some(&vault))?;
+        let mut report = api::drive_verify(Some(&vault), &req.verify, c.ctx)?;
         scrub::offer(&mut report, &dest, c.ctx)?;
         Ok(report)
     })
     .long();
-    r.immediate("plugins.store.repair", |c, req: RepairFrom| {
-        let store = c.store()?;
-        let dest = host()?.store_destination(&req.destination, Some(&store))?;
-        scrub::fetch(&store, &dest, &req.repair.problems, c.ctx)?;
-        Ok(api::drive_repair(Some(&store), &req.repair, c.ctx)?)
+    r.immediate("plugins.vault.repair", |c, req: RepairFrom| {
+        let vault = c.vault()?;
+        let dest = host()?.vault_destination(&req.destination, Some(&vault))?;
+        scrub::fetch(&vault, &dest, &req.repair.problems, c.ctx)?;
+        Ok(api::drive_repair(Some(&vault), &req.repair, c.ctx)?)
     })
     .long()
     .destructive();
     // Publishing reaches outside this computer: a front end always confirms it.
     r.plan("plugins.publish.plan", publish_plan).long();
-    r.apply("plugins.publish.apply", PlanStore::Required, |c, req: PublishSetAt| {
-        Ok(publish_plan(c, req)?.apply(Some(&c.store()?), c.ctx)?)
+    r.apply("plugins.publish.apply", PlanVault::Required, |c, req: PublishSetAt| {
+        Ok(publish_plan(c, req)?.apply(Some(&c.vault()?), c.ctx)?)
     })
     .long();
 }
 
 fn publish_plan(c: &Call<'_>, req: PublishSetAt) -> Result<Planned<SetPublish>, RpcError> {
-    Ok(host()?.publish_plan(&req.destination, &req.set, &req.hide, &c.store()?, c.ctx)?)
+    Ok(host()?.publish_plan(&req.destination, &req.set, &req.hide, &c.vault()?, c.ctx)?)
 }

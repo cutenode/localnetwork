@@ -1,9 +1,9 @@
 //! Plugins' schedules on this computer's own scheduler, so they run with nothing open: turning one
 //! on (its plugin's setting `schedules.<name>`) registers a launchd agent on macOS, a systemd user
 //! timer on Linux or a Task Scheduler task on Windows, each running the schedule's command once,
-//! `locallibrary --store STORE PLUGIN COMMAND`, every so many hours; turning it off takes it off
+//! `locallibrary --vault VAULT PLUGIN COMMAND`, every so many hours; turning it off takes it off
 //! again. What's registered is this computer's alone, wherever the setting is kept, and the
-//! store's own: two stores each turning one on register two.
+//! vault's own: two vaults each turning one on register two.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Context as _;
 use indexmap::IndexMap;
 use locallibrary::plugin::{Plugins, SCHEDULES};
-use locallibrary::{Error, Result, Store};
+use locallibrary::{Error, Result, Vault};
 use loclib_plugin::Schedule;
 use serde_json::Value;
 
@@ -25,11 +25,11 @@ use crate::autostart;
 pub fn set_setting(
     plugins: &Plugins,
     plugin: &str,
-    store: &Store,
+    vault: &Vault,
     key: &str,
     value: Option<Value>,
 ) -> Result<IndexMap<String, Value>> {
-    let Some(name) = key.strip_prefix(SCHEDULES) else { return plugins.set_setting(plugin, store, key, value) };
+    let Some(name) = key.strip_prefix(SCHEDULES) else { return plugins.set_setting(plugin, vault, key, value) };
     let turning_on = value == Some(Value::Bool(true));
     if turning_on && !crate::plugins::ships(plugin) {
         return Err(Error::Invalid(format!(
@@ -38,13 +38,13 @@ pub fn set_setting(
         )));
     }
     if turning_on {
-        plugins.held_back(plugin, store)?;
+        plugins.held_back(plugin, vault)?;
     }
     // Absolute, as a scheduled run starts in the scheduler's folder, not this one, and turning it off
     // from another folder names the same job.
-    let root = std::path::absolute(store.root()).map_err(|source| Error::Io { path: store.root().into(), source })?;
-    let before = plugins.settings(plugin, Some(store))?.get(key).cloned();
-    let settings = plugins.set_setting(plugin, store, key, value)?;
+    let root = std::path::absolute(vault.root()).map_err(|source| Error::Io { path: vault.root().into(), source })?;
+    let before = plugins.settings(plugin, Some(vault))?.get(key).cloned();
+    let settings = plugins.set_setting(plugin, vault, key, value)?;
     let manifest = plugins.manifest(plugin)?;
     let schedule = manifest.contributes.schedules.iter().find(|s| s.name == name);
     let schedule = schedule.ok_or_else(|| Error::NotFound(format!("the {plugin} plugin's schedule {name:?}")))?;
@@ -55,7 +55,7 @@ pub fn set_setting(
         false => job.unregister(&s),
     });
     let Err(e) = done else { return Ok(settings) };
-    plugins.set_setting(plugin, store, key, before)?;
+    plugins.set_setting(plugin, vault, key, before)?;
     let (doing, onto) = if on { ("putting", "on") } else { ("taking", "off") };
     Err(Error::External {
         command: format!("{doing} the {plugin} plugin's {name} schedule {onto} this computer's scheduler"),
@@ -149,8 +149,8 @@ impl Scheduler {
 
 /// One schedule as this computer's scheduler has it.
 struct Job {
-    /// What it's known by there: `locallibrary.schedule.PLUGIN.NAME.STORE`, as each scheduler
-    /// takes it, STORE a short hash of the store's folder.
+    /// What it's known by there: `locallibrary.schedule.PLUGIN.NAME.VAULT`, as each scheduler
+    /// takes it, VAULT a short hash of the vault's folder.
     id: String,
     every_hours: u32,
     title: String,
@@ -159,13 +159,13 @@ struct Job {
 }
 
 impl Job {
-    fn new(plugin: &str, schedule: &Schedule, store: &Path) -> Job {
-        let hash = blake3::hash(store.as_os_str().as_encoded_bytes()).to_hex();
+    fn new(plugin: &str, schedule: &Schedule, vault: &Path) -> Job {
+        let hash = blake3::hash(vault.as_os_str().as_encoded_bytes()).to_hex();
         Job {
             id: format!("locallibrary.schedule.{plugin}.{}.{}", schedule.name, &hash[..8]),
             every_hours: schedule.every_hours,
             title: schedule.title.clone(),
-            args: args(store, plugin, &schedule.command),
+            args: args(vault, plugin, &schedule.command),
         }
     }
 
@@ -238,10 +238,10 @@ impl Job {
     }
 }
 
-/// What a scheduled run runs after the executable: the schedule's command, once, in `store`
+/// What a scheduled run runs after the executable: the schedule's command, once, in `vault`
 /// (given, since a scheduled run has none of the terminal's environment).
-fn args(store: &Path, plugin: &str, command: &str) -> Vec<String> {
-    ["--store".to_string(), store.display().to_string(), plugin.into(), command.into()].into()
+fn args(vault: &Path, plugin: &str, command: &str) -> Vec<String> {
+    ["--vault".to_string(), vault.display().to_string(), plugin.into(), command.into()].into()
 }
 
 fn write(path: &Path, text: &str) -> anyhow::Result<()> {

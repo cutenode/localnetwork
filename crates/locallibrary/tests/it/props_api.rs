@@ -1,6 +1,6 @@
-//! Properties of the service layer (`api`): the store's libraries, snapshots, labels, history,
-//! pruning and garbage against a model; undo and putting backups back against the libraries
-//! each change replaced; restoring one playlist from a snapshot or a backup; finding drives by
+//! Properties of the service layer (`api`): the vault's exports, snapshots, labels, history,
+//! pruning and garbage against a model; undo and putting undo copies back against the exports
+//! each change replaced; restoring one playlist from a snapshot or an undo copy; finding drives by
 //! path, name and id; syncing, pulling and pushing going the way the drives' histories say; the
 //! settings profile, artwork set on drives and embedded in files; the reads and plans agreeing
 //! with the modules they wrap; and requests and responses agreeing with their JSON Schemas.
@@ -20,7 +20,7 @@ use base64::prelude::*;
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use hegel::TestCase;
 use hegel::generators as gs;
-use locallibrary::api::{self, Direction, LabelRequest, RenameLibrary};
+use locallibrary::api::{self, Direction, LabelRequest, RenameExport};
 use locallibrary::compare::{self, Relation, Side};
 use locallibrary::device::Device;
 use locallibrary::edit::{Edit, EditOptions};
@@ -31,9 +31,9 @@ use locallibrary::progress::Ctx;
 use locallibrary::query::TrackSelector;
 use locallibrary::retention::PruneOptions;
 use locallibrary::settings::{self, DriveSettings, SCHEMA, SettingValue};
-use locallibrary::store::{Snapshot, Store};
 use locallibrary::tree::FileEntry;
-use locallibrary::{Error, Hash, Library, artwork, backup, convert, merge};
+use locallibrary::vault::{Snapshot, Vault};
+use locallibrary::{Error, Hash, Library, artwork, convert, merge, undo_copy};
 use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 use serde::Serialize;
@@ -107,10 +107,10 @@ fn assert_described<T: Serialize + JsonSchema + 'static>(value: &T) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The store: libraries, snapshots, labels, history, prune and gc
+// The vault: exports, snapshots, labels, history, prune and gc
 // ---------------------------------------------------------------------------------------------
 
-/// The demo export's database, which snapshots in the store machine list (so pruning can read
+/// The demo export's database, which snapshots in the vault machine list (so pruning can read
 /// them for history lists).
 fn demo_pdb() -> Vec<u8> {
     fs::read(common::fixtures().join("rekordcrate/demo_tracks").join(paths::EXPORT_PDB)).unwrap()
@@ -128,22 +128,22 @@ struct ModelLibrary {
 
 /// What the model knows of a saved snapshot.
 struct ModelSnapshot {
-    library_id: Uuid,
+    export_id: Uuid,
     created: DateTime<Utc>,
     /// Saved beside the library's line (as a drive back from a set is).
     beside: bool,
-    /// The object only it lists, for one of no library: collected with it.
+    /// The object only it lists, for one of no export: collected with it.
     own_object: Option<Hash>,
 }
 
-struct StoreApiMachine {
+struct VaultApiMachine {
     dir: tempfile::TempDir,
-    store: Store,
+    vault: Vault,
     pdb: Vec<u8>,
-    /// The database's object is in the store (collecting garbage removes it when no snapshot
+    /// The database's object is in the vault (collecting garbage removes it when no snapshot
     /// that stays lists it).
     pdb_stored: bool,
-    libraries: Vec<ModelLibrary>,
+    exports: Vec<ModelLibrary>,
     snapshots: IndexMap<Hash, ModelSnapshot>,
     /// Gone by pruning: still walked through, and named as pruned when asked for.
     pruned: BTreeSet<Hash>,
@@ -151,27 +151,27 @@ struct StoreApiMachine {
     steps: u32,
 }
 
-impl StoreApiMachine {
-    fn new(pdb: &[u8]) -> StoreApiMachine {
+impl VaultApiMachine {
+    fn new(pdb: &[u8]) -> VaultApiMachine {
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::open_or_init(dir.path().join("store")).unwrap();
-        store.import_bytes(pdb).unwrap();
-        let mut m = StoreApiMachine {
+        let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+        vault.import_bytes(pdb).unwrap();
+        let mut m = VaultApiMachine {
             dir,
-            store,
+            vault,
             pdb: pdb.to_vec(),
             pdb_stored: true,
-            libraries: Vec::new(),
+            exports: Vec::new(),
             snapshots: IndexMap::new(),
             pruned: BTreeSet::new(),
             labels: Vec::new(),
             steps: 0,
         };
         // A library with a snapshot to start from, so labels and history have something to name.
-        let rec = m.store.create_library("Home").unwrap();
+        let rec = m.vault.create_export("Home").unwrap();
         let id = m.save(rec.id, None, None);
-        m.store.set_head(rec.id, id).unwrap();
-        m.libraries.push(ModelLibrary { id: rec.id, name: rec.name, line: vec![id] });
+        m.vault.set_head(rec.id, id).unwrap();
+        m.exports.push(ModelLibrary { id: rec.id, name: rec.name, line: vec![id] });
         m
     }
 
@@ -179,11 +179,11 @@ impl StoreApiMachine {
         (!items.is_empty()).then(|| tc.draw(gs::integers::<usize>().max_value(items.len() - 1)))
     }
 
-    /// Save a snapshot of `library_id` after `parent`, an hour after the last.
-    fn save(&mut self, library_id: Uuid, parent: Option<Hash>, own: Option<&[u8]>) -> Hash {
+    /// Save a snapshot of `export_id` after `parent`, an hour after the last.
+    fn save(&mut self, export_id: Uuid, parent: Option<Hash>, own: Option<&[u8]>) -> Hash {
         self.steps += 1;
         let created = Utc.timestamp_opt(1_750_000_000, 0).unwrap() + Duration::hours(i64::from(self.steps));
-        let pdb = self.store.import_bytes(&self.pdb).unwrap();
+        let pdb = self.vault.import_bytes(&self.pdb).unwrap();
         self.pdb_stored = true;
         let mut files = vec![FileEntry {
             path: paths::EXPORT_PDB.into(),
@@ -193,7 +193,7 @@ impl StoreApiMachine {
             hash: Some(pdb),
         }];
         let own_object = own.map(|bytes| {
-            let h = self.store.import_bytes(bytes).unwrap();
+            let h = self.vault.import_bytes(bytes).unwrap();
             files.push(FileEntry {
                 path: format!("Contents/{}.mp3", h.short()),
                 size: bytes.len() as u64,
@@ -205,7 +205,7 @@ impl StoreApiMachine {
         });
         let snap = Snapshot {
             id: Hash::of(b""),
-            library_id,
+            export_id,
             parents: parent.into_iter().collect(),
             created,
             message: Some(format!("step {}", self.steps)),
@@ -215,24 +215,24 @@ impl StoreApiMachine {
             lineage: Vec::new(),
             files,
         };
-        let id = self.store.save_snapshot(snap).unwrap().id;
-        self.snapshots.insert(id, ModelSnapshot { library_id, created, beside: false, own_object });
+        let id = self.vault.save_snapshot(snap).unwrap().id;
+        self.snapshots.insert(id, ModelSnapshot { export_id, created, beside: false, own_object });
         id
     }
 
-    fn library_of(&self, id: Uuid) -> Option<&ModelLibrary> {
-        self.libraries.iter().find(|l| l.id == id)
+    fn export_of(&self, id: Uuid) -> Option<&ModelLibrary> {
+        self.exports.iter().find(|l| l.id == id)
     }
 
     fn label_of(&self, name: &str) -> Option<&(String, Hash)> {
         self.labels.iter().find(|(l, _)| l.eq_ignore_ascii_case(name.trim()))
     }
 
-    /// Snapshots of no library, unlabelled: what collecting garbage deletes.
+    /// Snapshots of no export, unlabelled: what collecting garbage deletes.
     fn garbage(&self) -> Vec<Hash> {
         self.snapshots
             .iter()
-            .filter(|(id, s)| self.library_of(s.library_id).is_none() && !self.labels.iter().any(|(_, l)| l == *id))
+            .filter(|(id, s)| self.export_of(s.export_id).is_none() && !self.labels.iter().any(|(_, l)| l == *id))
             .map(|(id, _)| *id)
             .collect()
     }
@@ -270,16 +270,16 @@ impl StoreApiMachine {
 }
 
 #[hegel::state_machine]
-impl StoreApiMachine {
+impl VaultApiMachine {
     /// A library to commit to.
     #[rule]
-    fn create_library(&mut self, tc: TestCase) {
+    fn create_export(&mut self, tc: TestCase) {
         let name = tc.draw(gs::sampled_from(LIBRARY_NAMES)).to_string();
-        let taken = self.libraries.iter().any(|l| l.name.eq_ignore_ascii_case(&name));
-        match self.store.create_library(&name) {
+        let taken = self.exports.iter().any(|l| l.name.eq_ignore_ascii_case(&name));
+        match self.vault.create_export(&name) {
             Ok(rec) => {
                 assert!(!taken);
-                self.libraries.push(ModelLibrary { id: rec.id, name, line: Vec::new() });
+                self.exports.push(ModelLibrary { id: rec.id, name, line: Vec::new() });
             }
             Err(e) => assert!(taken && e.reason() == Some(Reason::Exists), "{e}"),
         }
@@ -288,23 +288,23 @@ impl StoreApiMachine {
     /// Each commit adds one snapshot to the library's line, and becomes its latest.
     #[rule(weight = 3)]
     fn commit(&mut self, tc: TestCase) {
-        let Some(i) = Self::pick(&tc, &self.libraries) else { return };
-        let (lib, head) = (self.libraries[i].id, self.libraries[i].line.last().copied());
+        let Some(i) = Self::pick(&tc, &self.exports) else { return };
+        let (lib, head) = (self.exports[i].id, self.exports[i].line.last().copied());
         let id = self.save(lib, head, None);
-        self.store.set_head(lib, id).unwrap();
-        self.libraries[i].line.push(id);
+        self.vault.set_head(lib, id).unwrap();
+        self.exports[i].line.push(id);
     }
 
     /// A snapshot saved beside a library's line, as a drive back from a set is.
     #[rule]
     fn save_beside(&mut self, tc: TestCase) {
-        let Some(i) = Self::pick(&tc, &self.libraries) else { return };
-        let Some(&head) = self.libraries[i].line.last() else { return };
-        let id = self.save(self.libraries[i].id, Some(head), None);
+        let Some(i) = Self::pick(&tc, &self.exports) else { return };
+        let Some(&head) = self.exports[i].line.last() else { return };
+        let id = self.save(self.exports[i].id, Some(head), None);
         self.snapshots[&id].beside = true;
     }
 
-    /// A snapshot of a library the store doesn't have (one removed by an older version), with a
+    /// A snapshot of a library the vault doesn't have (one removed by an older version), with a
     /// file of its own.
     #[rule]
     fn save_orphan(&mut self, tc: TestCase) {
@@ -325,7 +325,7 @@ impl StoreApiMachine {
         };
         let pruned_prefix = spec.as_deref().is_some_and(|s| self.pruned.iter().any(|p| p.to_hex().starts_with(s)));
         let res = api::snapshot_label(
-            &self.store,
+            &self.vault,
             &LabelRequest { label: label.clone(), snapshot: spec.clone(), remove: false },
         );
         match (spec.as_deref(), target) {
@@ -370,7 +370,7 @@ impl StoreApiMachine {
     fn unlabel(&mut self, tc: TestCase) {
         let label = tc.draw(gs::sampled_from(LABELS)).to_string();
         let req = LabelRequest { label: label.clone(), snapshot: None, remove: true };
-        match (api::snapshot_label(&self.store, &req), self.label_of(&label).cloned()) {
+        match (api::snapshot_label(&self.vault, &req), self.label_of(&label).cloned()) {
             (Ok(l), Some((name, id))) => {
                 assert_eq!((l.name.as_str(), l.snapshot), (name.as_str(), id));
                 self.labels.retain(|(n, _)| *n != name);
@@ -381,63 +381,63 @@ impl StoreApiMachine {
     }
 
     /// A library is renamed by its name in any case, or its id, to a name no other library
-    /// has (ignoring ASCII case); an unknown one is refused naming the libraries there are.
+    /// has (ignoring ASCII case); an unknown one is refused naming the exports there are.
     #[rule]
     fn rename(&mut self, tc: TestCase) {
-        let i = Self::pick(&tc, &self.libraries).filter(|_| tc.draw(gs::weighted_booleans(0.9)));
+        let i = Self::pick(&tc, &self.exports).filter(|_| tc.draw(gs::weighted_booleans(0.9)));
         let spec = match i {
-            Some(i) if tc.draw(gs::booleans()) => self.libraries[i].id.to_string(),
-            Some(i) => format!(" {} ", self.libraries[i].name.to_ascii_uppercase()),
+            Some(i) if tc.draw(gs::booleans()) => self.exports[i].id.to_string(),
+            Some(i) => format!(" {} ", self.exports[i].name.to_ascii_uppercase()),
             None => "Nowhere".into(),
         };
         let name = tc.draw(gs::sampled_from(&["Main", "MAIN", "Club", "ünï", "Backup", "  "][..])).to_string();
-        let res = api::library_rename(&self.store, &RenameLibrary { library: spec.clone(), name: name.clone() });
+        let res = api::export_rename(&self.vault, &RenameExport { export: spec.clone(), name: name.clone() });
         let Some(i) = i else {
             let e = res.unwrap_err();
             assert!(matches!(e, Error::NotFound(_)), "{e}");
-            let listed = match self.libraries.is_empty() {
-                true => "it has no libraries yet".to_string(),
-                false => format!("{:?}", self.libraries[0].name),
+            let listed = match self.exports.is_empty() {
+                true => "it has no exports yet".to_string(),
+                false => format!("{:?}", self.exports[0].name),
             };
             assert!(e.to_string().contains(&listed), "{e}");
             return;
         };
-        let id = self.libraries[i].id;
-        let taken = self.libraries.iter().any(|l| l.id != id && l.name.eq_ignore_ascii_case(name.trim()));
+        let id = self.exports[i].id;
+        let taken = self.exports.iter().any(|l| l.id != id && l.name.eq_ignore_ascii_case(name.trim()));
         match res {
             Ok(rec) => {
                 assert!(!taken && !name.trim().is_empty());
                 assert_eq!((rec.id, rec.name.as_str()), (id, name.trim()));
-                self.libraries[i].name = name.trim().to_string();
+                self.exports[i].name = name.trim().to_string();
             }
             Err(e) if name.trim().is_empty() => assert!(matches!(e, Error::Invalid(_)), "{e}"),
             Err(e) => assert!(taken && e.reason() == Some(Reason::Exists), "{e}"),
         }
     }
 
-    /// Pruning keeps each library's latest, its labelled snapshots and its last N, removes
+    /// Pruning keeps each export's latest, its labelled snapshots and its last N, removes
     /// exactly the rest of its snapshots (and with them what collecting garbage would), and
     /// is planned first: the plan names what goes, applying it removes that, and planning
     /// again finds nothing to remove.
     #[rule]
     fn prune(&mut self, tc: TestCase) {
         let keep_last = tc.draw(gs::integers::<usize>().max_value(3));
-        let only = Self::pick(&tc, &self.libraries).filter(|_| tc.draw(gs::booleans()));
+        let only = Self::pick(&tc, &self.exports).filter(|_| tc.draw(gs::booleans()));
         let opts = PruneOptions {
             keep_last: Some(keep_last),
-            library: only.map(|i| self.libraries[i].name.to_ascii_lowercase()),
+            export: only.map(|i| self.exports[i].name.to_ascii_lowercase()),
             ..Default::default()
         };
         let ctx = Ctx::silent();
-        let planned = api::store_prune_plan(&self.store, &opts, &ctx).unwrap();
+        let planned = api::vault_prune_plan(&self.vault, &opts, &ctx).unwrap();
         assert_described(&planned);
         let mut doomed = BTreeSet::new();
-        for (i, lib) in self.libraries.iter().enumerate() {
+        for (i, lib) in self.exports.iter().enumerate() {
             if only.is_some_and(|o| o != i) {
                 continue;
             }
             let mut theirs: Vec<(&Hash, &ModelSnapshot)> =
-                self.snapshots.iter().filter(|(_, s)| s.library_id == lib.id).collect();
+                self.snapshots.iter().filter(|(_, s)| s.export_id == lib.id).collect();
             theirs.sort_by(|a, b| b.1.created.cmp(&a.1.created).then(b.0.cmp(a.0)));
             for (n, (id, _)) in theirs.iter().enumerate() {
                 let kept = n < keep_last || lib.line.last() == Some(id) || self.labels.iter().any(|(_, l)| l == *id);
@@ -447,19 +447,19 @@ impl StoreApiMachine {
             }
         }
         let planned_ids: BTreeSet<Hash> =
-            planned.plan.libraries.iter().flat_map(|l| l.removed.iter().map(|s| s.id)).collect();
+            planned.plan.exports.iter().flat_map(|l| l.removed.iter().map(|s| s.id)).collect();
         assert_eq!(planned_ids, doomed, "the snapshots the plan removes");
         assert_eq!(planned.plan.removed_snapshots, doomed.len());
         assert_eq!((planned.noop, planned.destructive), (doomed.is_empty(), !doomed.is_empty()));
-        // A snapshot that stays lists the database whenever one is pruned (its library's latest).
+        // A snapshot that stays lists the database whenever one is pruned (its export's latest).
         let objects = self.garbage_objects();
         assert_eq!(planned.plan.removed_objects, if doomed.is_empty() { 0 } else { objects });
 
-        // Without the store it's refused, and changes nothing.
-        assert!(planned.apply(None, &ctx).is_err_and(|e| e.to_string().contains("needs the store")));
+        // Without the vault it's refused, and changes nothing.
+        assert!(planned.apply(None, &ctx).is_err_and(|e| e.to_string().contains("needs the vault")));
         let report = match tc.draw(gs::booleans()) {
-            true => planned.apply(Some(&self.store), &ctx).unwrap(),
-            false => api::store_prune(&self.store, &opts, &ctx).unwrap(),
+            true => planned.apply(Some(&self.vault), &ctx).unwrap(),
+            false => api::vault_prune(&self.vault, &opts, &ctx).unwrap(),
         };
         assert!(!report.dry_run);
         assert_eq!(report.removed_snapshots, doomed.len());
@@ -471,18 +471,18 @@ impl StoreApiMachine {
             self.snapshots.shift_remove(id);
             self.pruned.insert(*id);
         }
-        let again = api::store_prune_plan(&self.store, &opts, &ctx).unwrap();
+        let again = api::vault_prune_plan(&self.vault, &opts, &ctx).unwrap();
         assert!(again.noop && again.plan.removed_snapshots == 0, "pruned again: {:?}", again.summary);
         // A dry run says what would go and removes nothing.
-        let dry = api::store_prune(&self.store, &PruneOptions { dry_run: true, ..opts }, &ctx).unwrap();
+        let dry = api::vault_prune(&self.vault, &PruneOptions { dry_run: true, ..opts }, &ctx).unwrap();
         assert!(dry.dry_run && dry.removed_snapshots == 0);
     }
 
-    /// Collecting garbage removes the snapshots of no library that no label keeps, and the
+    /// Collecting garbage removes the snapshots of no export that no label keeps, and the
     /// files only they listed; the plan says so first, and after it there's nothing to collect.
     #[rule]
     fn gc(&mut self, tc: TestCase) {
-        let planned = api::store_gc_plan(&self.store).unwrap();
+        let planned = api::vault_gc_plan(&self.vault).unwrap();
         assert_described(&planned);
         let (garbage, objects) = (self.garbage(), self.garbage_objects());
         assert_eq!((planned.plan.removed_snapshots, planned.plan.removed_objects), (garbage.len(), objects));
@@ -491,22 +491,22 @@ impl StoreApiMachine {
             return;
         }
         assert!(planned.apply(None, &Ctx::silent()).is_err());
-        let report = planned.apply(Some(&self.store), &Ctx::silent()).unwrap();
+        let report = planned.apply(Some(&self.vault), &Ctx::silent()).unwrap();
         assert_eq!((report.removed_snapshots, report.removed_objects, report.dry_run), (garbage.len(), objects, false));
         self.collect();
-        assert!(api::store_gc_plan(&self.store).unwrap().noop);
+        assert!(api::vault_gc_plan(&self.vault).unwrap().noop);
     }
 
-    /// A copy of the store holds every snapshot it has, and is listed as there and up to date.
+    /// A copy of the vault holds every snapshot it has, and is listed as there and up to date.
     #[rule]
     fn copy(&mut self, _: TestCase) {
         let to = self.dir.path().join("copy");
-        // Mirrored, it holds what the store has now, whatever was pruned or collected since.
+        // Mirrored, it holds what the vault has now, whatever was pruned or collected since.
         let options = api::CopyOptions { mirror: true, ..Default::default() };
-        let req = api::StoreCopyRequest { path: to, options };
-        let report = api::store_copy(&self.store, &req, &Ctx::silent()).unwrap();
+        let req = api::VaultCopyRequest { path: to, options };
+        let report = api::vault_copy(&self.vault, &req, &Ctx::silent()).unwrap();
         assert_eq!(report.snapshots, self.snapshots.len());
-        let copies = api::store_copies(&self.store).unwrap();
+        let copies = api::vault_copies(&self.vault).unwrap();
         assert_described(&copies);
         assert_eq!(copies.len(), 1, "one copy, however often it's brought up to date");
         assert!(copies[0].available && copies[0].up_to_date == Some(true), "{:?}", copies[0]);
@@ -514,29 +514,29 @@ impl StoreApiMachine {
 
     /// Every library is listed by name, with the snapshots its line has and its latest; its
     /// history lists its snapshots, newest first, those beside the line marked, with their
-    /// labels; and the store's figures count what it holds.
+    /// labels; and the vault's figures count what it holds.
     #[invariant]
     fn matches_the_model(&mut self, tc: TestCase) {
-        let listed = api::libraries_list(&self.store).unwrap();
+        let listed = api::exports_list(&self.vault).unwrap();
         assert_described(&listed);
-        let mut want: Vec<&ModelLibrary> = self.libraries.iter().collect();
+        let mut want: Vec<&ModelLibrary> = self.exports.iter().collect();
         want.sort_by_key(|l| l.name.to_lowercase());
         let line = |l: &ModelLibrary| l.line.iter().filter(|id| !self.pruned.contains(*id)).count();
         let got: Vec<(Uuid, &str, usize, Option<Hash>)> =
             listed.iter().map(|l| (l.id, l.name.as_str(), l.snapshots, l.head.as_ref().map(|h| h.id))).collect();
         let expected: Vec<(Uuid, &str, usize, Option<Hash>)> =
             want.iter().map(|l| (l.id, l.name.as_str(), line(l), l.line.last().copied())).collect();
-        assert_eq!(got, expected, "libraries");
+        assert_eq!(got, expected, "exports");
 
-        if let Some(i) = Self::pick(&tc, &self.libraries) {
-            let lib = &self.libraries[i];
+        if let Some(i) = Self::pick(&tc, &self.exports) {
+            let lib = &self.exports[i];
             let limit = tc.draw(gs::sampled_from(&[None, Some(0), Some(1), Some(3)][..]));
-            let req = api::HistoryRequest { library: lib.name.to_ascii_uppercase(), limit };
-            let history = api::history(&self.store, &req).unwrap();
+            let req = api::HistoryRequest { export: lib.name.to_ascii_uppercase(), limit };
+            let history = api::history(&self.vault, &req).unwrap();
             {
                 assert_described(&history);
                 let mut theirs: Vec<(&Hash, &ModelSnapshot)> =
-                    self.snapshots.iter().filter(|(_, s)| s.library_id == lib.id).collect();
+                    self.snapshots.iter().filter(|(_, s)| s.export_id == lib.id).collect();
                 theirs.sort_by_key(|(_, s)| std::cmp::Reverse(s.created));
                 theirs.truncate(limit.unwrap_or(usize::MAX));
                 let labels = |id: &Hash| -> Vec<String> {
@@ -549,12 +549,12 @@ impl StoreApiMachine {
                 assert_eq!(got, want, "history of {}", lib.name);
             }
         }
-        let unknown = api::history(&self.store, &api::HistoryRequest { library: "Nowhere".into(), limit: None });
+        let unknown = api::history(&self.vault, &api::HistoryRequest { export: "Nowhere".into(), limit: None });
         assert!(matches!(unknown, Err(Error::NotFound(_))));
 
-        let info = api::store_info(&self.store).unwrap();
+        let info = api::vault_info(&self.vault).unwrap();
         assert_described(&info);
-        assert_eq!((info.stats.libraries, info.stats.snapshots), (self.libraries.len(), self.snapshots.len()));
+        assert_eq!((info.stats.exports, info.stats.snapshots), (self.exports.len(), self.snapshots.len()));
         let own = self.snapshots.values().filter(|s| s.own_object.is_some()).count();
         assert_eq!(info.stats.objects, usize::from(self.pdb_stored) + own, "the database, and each orphan's own file");
         assert!(info.copy_of.is_none());
@@ -562,8 +562,8 @@ impl StoreApiMachine {
 }
 
 #[hegel::test(test_cases = 8)]
-fn prop_the_store_s_libraries_snapshots_and_labels_match_the_model(tc: TestCase) {
-    hegel::stateful::machine(StoreApiMachine::new(&demo_pdb())).steps(15).run(tc);
+fn prop_the_vault_s_libraries_snapshots_and_labels_match_the_model(tc: TestCase) {
+    hegel::stateful::machine(VaultApiMachine::new(&demo_pdb())).steps(15).run(tc);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -596,7 +596,7 @@ struct Change {
     before: Library,
 }
 
-/// Undo through every way the api offers it, against the libraries each change replaced.
+/// Undo through every way the api offers it, against the exports each change replaced.
 struct UndoMachine {
     _dir: tempfile::TempDir,
     root: PathBuf,
@@ -605,7 +605,7 @@ struct UndoMachine {
     /// The latest change, which a forced undo puts back whatever was undone since.
     latest: Option<Change>,
     changes: usize,
-    /// A track's audio was deleted behind locallibrary's back: putting a backup back that
+    /// A track's audio was deleted behind locallibrary's back: putting an undo copy back that
     /// lists it needs forcing.
     lost: bool,
 }
@@ -631,7 +631,7 @@ impl Drop for UndoMachine {
 
 #[hegel::state_machine]
 impl UndoMachine {
-    /// An edit that changes something is backed up first.
+    /// An edit that changes something keeps an undo copy first.
     #[rule(weight = 2)]
     fn edit(&mut self, tc: TestCase) {
         let edits = vec![draw_edit(&tc, &self.root)];
@@ -649,12 +649,12 @@ impl UndoMachine {
 
     /// Undoing puts back the library the last change not yet undone replaced (forced, the
     /// latest change's, whatever was undone since); with nothing left to undo it's refused, and
-    /// with audio its backup lists gone it's refused unless forced. Each way of asking agrees.
+    /// with audio its undo copy lists gone it's refused unless forced. Each way of asking agrees.
     #[rule(weight = 2)]
     fn undo(&mut self, tc: TestCase) {
         let force = self.lost && tc.draw(gs::weighted_booleans(0.7));
         let named = tc.draw(gs::weighted_booleans(0.8));
-        let req = api::UndoRequest { drive: named.then(|| self.drive()), backup: None, force };
+        let req = api::UndoRequest { drive: named.then(|| self.drive()), undo_copy: None, force };
         let now = library(&self.root);
         let way = tc.draw(gs::integers::<u8>().max_value(2));
         let planned = api::undo_plan(&req);
@@ -666,7 +666,7 @@ impl UndoMachine {
         let Some(expected) = expected.cloned() else {
             let e = planned.unwrap_err();
             assert!(matches!(e, Error::NotFound(_)), "{e}");
-            let named = api::UndoRequest { drive: Some(self.drive()), backup: None, force };
+            let named = api::UndoRequest { drive: Some(self.drive()), undo_copy: None, force };
             let restored = api::undo_apply(&named, &Ctx::silent());
             assert!(matches!(restored, Err(Error::NotFound(_))), "{restored:?}");
             assert_eq!(library(&self.root), now, "a refused undo changes nothing");
@@ -687,16 +687,16 @@ impl UndoMachine {
             assert!(!plan.files.is_empty(), "the files it puts back");
             assert_eq!(plan.journal.len(), 1, "the change's edit comes off the journal");
         }
-        let id = plan.backup.id.clone();
+        let id = plan.undo_copy.id.clone();
         let put_back = match way {
             0 => plan.apply(None, &Ctx::silent()).unwrap(),
             1 => api::undo_apply(&req, &Ctx::silent()).unwrap(),
             _ => {
-                let named = api::UndoRequest { drive: Some(self.drive()), backup: None, force };
+                let named = api::UndoRequest { drive: Some(self.drive()), undo_copy: None, force };
                 api::undo_apply(&named, &Ctx::silent()).unwrap()
             }
         };
-        assert_eq!(put_back.id, id, "the backup the plan named");
+        assert_eq!(put_back.id, id, "the undo copy the plan named");
         assert_eq!(library(&self.root), expected, "undo put back the library before the change");
         match force {
             true => {
@@ -722,32 +722,32 @@ impl UndoMachine {
     }
 
     /// What can be undone is listed newest first, the one undo takes marked, and agrees with
-    /// the drive's backups; asked for none in particular, the drive with backups is the one
+    /// the drive's undo copies; asked for none in particular, the drive with undo copies is the one
     /// listed.
     #[invariant]
     fn the_listing_agrees(&mut self, _: TestCase) {
         let named = api::undo_list(None, &api::UndoListRequest { drive: Some(self.drive()) }).unwrap();
         assert_described(&named);
-        let backups: Vec<(&backup::BackupInfo, bool)> = named
+        let undo_copies: Vec<(&undo_copy::UndoCopyInfo, bool)> = named
             .changes
             .iter()
             .map(|c| match c {
-                api::KeptChange::Drive { backup, next, .. } => (&**backup, *next),
+                api::KeptChange::Drive { undo_copy, next, .. } => (&**undo_copy, *next),
                 api::KeptChange::Art(e) => panic!("a drive's changes only: {}", e.id),
             })
             .collect();
-        let ids: Vec<&str> = backups.iter().map(|(b, _)| b.id.as_str()).collect();
-        let listed = backup::list(&Device::open(&self.root).unwrap()).unwrap();
+        let ids: Vec<&str> = undo_copies.iter().map(|(b, _)| b.id.as_str()).collect();
+        let listed = undo_copy::list(&Device::open(&self.root).unwrap()).unwrap();
         assert_eq!(ids, listed.iter().map(|b| b.id.as_str()).collect::<Vec<_>>());
         let created: Vec<_> = listed.iter().map(|b| (b.seq, b.created)).collect();
         assert!(created.windows(2).all(|w| w[0] >= w[1]), "newest first: {created:?}");
-        let next: Vec<&str> = backups.iter().filter(|(_, next)| *next).map(|(b, _)| b.id.as_str()).collect();
+        let next: Vec<&str> = undo_copies.iter().filter(|(_, next)| *next).map(|(b, _)| b.id.as_str()).collect();
         assert!(next.len() <= 1, "{next:?}");
         if !self.stack.is_empty() {
             assert_eq!(next.len(), 1, "the one undo takes");
             if !self.lost {
                 let plan = api::undo_plan(&api::UndoRequest { drive: Some(self.drive()), ..Default::default() });
-                assert_eq!(plan.unwrap().backup.id, next[0]);
+                assert_eq!(plan.unwrap().undo_copy.id, next[0]);
             }
         }
         let all = api::undo_list(None, &api::UndoListRequest::default()).unwrap();
@@ -769,11 +769,11 @@ fn prop_undo_steps_back_through_the_changes_made(tc: TestCase) {
 }
 
 /// An undo naming no drive takes the only mounted drive with something to undo; with none it's
-/// not found, and with several it's refused, saying which. Audio the backup lists gone from the
-/// drive, or a database it has, needs forcing (the second is put back); a backup that isn't
+/// not found, and with several it's refused, saying which. Audio the undo copy lists gone from the
+/// drive, or a database it has, needs forcing (the second is put back); an undo copy that isn't
 /// there isn't found.
 #[hegel::test(test_cases = 2)]
-fn prop_an_undo_naming_no_drive_needs_one_with_backups(tc: TestCase) {
+fn prop_an_undo_naming_no_drive_needs_one_with_undo_copies(tc: TestCase) {
     let m = UndoMachine::new();
     let vols = m.root.parent().unwrap().to_path_buf();
     let none = api::undo_plan(&api::UndoRequest::default()).unwrap_err();
@@ -802,7 +802,7 @@ fn prop_an_undo_naming_no_drive_needs_one_with_backups(tc: TestCase) {
 
     let lib = library(&m.root);
     fs::remove_file(paths::to_fs(&m.root, &paths::key(&lib.tracks[0].file_path))).unwrap();
-    let named = api::UndoRequest { drive: Some(path(&m.root)), backup: None, force: false };
+    let named = api::UndoRequest { drive: Some(path(&m.root)), undo_copy: None, force: false };
     let e = api::undo_plan(&named).unwrap_err();
     assert_eq!(e.reason(), Some(Reason::MissingAudio), "{e}");
     assert_eq!(e.detail().fields["missing"].as_array().map(Vec::len), Some(1));
@@ -810,7 +810,7 @@ fn prop_an_undo_naming_no_drive_needs_one_with_backups(tc: TestCase) {
     assert_eq!(forced.missing_audio.len(), 1);
     assert!(forced.warnings.iter().any(|w| w.contains("have no audio")), "{:?}", forced.warnings);
 
-    // A database the backup has gone from the drive: the drive changed since, so only forced
+    // A database the undo copy has gone from the drive: the drive changed since, so only forced
     // is it put back.
     fs::remove_file(m.root.join(paths::EXPORT_EXT_PDB)).unwrap();
     let e = api::undo_plan(&named).unwrap_err();
@@ -826,7 +826,7 @@ fn prop_an_undo_naming_no_drive_needs_one_with_backups(tc: TestCase) {
     let said: BTreeSet<String> = serde_json::from_value(e.detail().fields["drives"].clone()).unwrap();
     assert_eq!(said, [path(&m.root), path(&other)].into());
     assert_eq!(e.detail().actions[0].method.as_deref(), Some("undo.list"));
-    let unknown = api::UndoRequest { backup: Some("nope".into()), ..named };
+    let unknown = api::UndoRequest { undo_copy: Some("nope".into()), ..named };
     assert!(matches!(api::undo_plan(&unknown), Err(Error::NotFound(_))));
 }
 
@@ -834,18 +834,18 @@ fn prop_an_undo_naming_no_drive_needs_one_with_backups(tc: TestCase) {
 // Sync, pull and push
 // ---------------------------------------------------------------------------------------------
 
-/// The drive's library state as compare tells states apart.
+/// The drive's export state as compare tells states apart.
 fn fingerprint(root: &Path) -> Option<Hash> {
     let d = Device::open(root).unwrap();
     d.has_export().then(|| Side::from_device(&d, &Ctx::silent()).unwrap().fingerprint).flatten()
 }
 
-/// Three drives (two holding the demo export, one blank) and a store, changed through the api
-/// and by rekordbox exporting to one of them; the model knows which library state each holds and
+/// Three drives (two holding the demo export, one blank) and a vault, changed through the api
+/// and by rekordbox exporting to one of them; the model knows which export state each holds and
 /// which states came from which, so it knows which of two drives is newer.
 struct SyncMachine {
     _dir: tempfile::TempDir,
-    store: Store,
+    vault: Vault,
     roots: Vec<PathBuf>,
     /// The state each drive holds (`None`: blank).
     held: Vec<Option<usize>>,
@@ -853,7 +853,7 @@ struct SyncMachine {
     /// compare, however they were reached.
     parents: Vec<Option<usize>>,
     fingerprints: Vec<Option<Hash>>,
-    /// The state of the store library's latest, and the fingerprints of the states saved.
+    /// The state of the vault export's latest, and the fingerprints of the states saved.
     head: Option<usize>,
     saved: BTreeSet<Hash>,
     labels: BTreeSet<String>,
@@ -863,8 +863,8 @@ struct SyncMachine {
 impl SyncMachine {
     fn new() -> SyncMachine {
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::open_or_init(dir.path().join("store")).unwrap();
-        let vols = common::isolate(dir.path(), Some(store.root()));
+        let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+        let vols = common::isolate(dir.path(), Some(vault.root()));
         // Backup starts synced from Main, so the two share their history (a copy made outside
         // locallibrary shares none, and which of two such copies is newer is only a guess); Spare
         // is blank.
@@ -874,7 +874,7 @@ impl SyncMachine {
         let first = fingerprint(&roots[0]);
         SyncMachine {
             _dir: dir,
-            store,
+            vault,
             roots,
             held: vec![Some(0), Some(0), None],
             parents: vec![None],
@@ -948,21 +948,21 @@ impl SyncMachine {
     /// Drive `to` now holds what `from` does.
     fn copied(&mut self, from: usize, to: usize) {
         self.held[to] = self.held[from];
-        assert_eq!(fingerprint(&self.roots[to]), fingerprint(&self.roots[from]), "the copy holds the same library");
+        assert_eq!(fingerprint(&self.roots[to]), fingerprint(&self.roots[from]), "the copy holds the same export");
     }
 }
 
 impl Drop for SyncMachine {
     fn drop(&mut self) {
         locallibrary::testing::volumes_on_this_thread(None);
-        locallibrary::testing::store_root_on_this_thread(None);
+        locallibrary::testing::vault_root_on_this_thread(None);
     }
 }
 
 #[hegel::state_machine]
 impl SyncMachine {
     /// An edit makes a new state of the library, after the one the drive held; it reaches the
-    /// library's other mounted clones, which then hold the same.
+    /// export's other mounted clones, which then hold the same.
     #[rule]
     fn edit(&mut self, tc: TestCase) {
         let Some(i) = self.with_export(&tc) else { return };
@@ -975,7 +975,7 @@ impl SyncMachine {
         if plan.noop {
             return;
         }
-        plan.apply(Some(&self.store), &Ctx::silent()).unwrap();
+        plan.apply(Some(&self.vault), &Ctx::silent()).unwrap();
         let new = self.changed(i);
         for c in plan.clones.iter().filter(|c| c.left_alone.is_none()) {
             let j = self.roots.iter().position(|r| *r == c.root).unwrap();
@@ -994,7 +994,7 @@ impl SyncMachine {
     }
 
     /// A sync copies the newer drive onto the other, the way compare says it should, and after
-    /// it they hold the same library: syncing them again has nothing to do. Drives neither of
+    /// it they hold the same export: syncing them again has nothing to do. Drives neither of
     /// which is newer are refused, offering to copy either way or merge; so is a drive synced
     /// with itself, and two blank ones.
     #[rule(weight = 2)]
@@ -1018,7 +1018,7 @@ impl SyncMachine {
                     let planned = planned.unwrap();
                     assert!(planned.noop && planned.plan.plan.is_none(), "{:?}", planned.summary);
                     assert_eq!(planned.comparison.relation, Relation::Identical);
-                    let done = planned.apply(Some(&self.store), &Ctx::silent()).unwrap();
+                    let done = planned.apply(Some(&self.vault), &Ctx::silent()).unwrap();
                     assert!(done.report.is_none() && done.source.is_none());
                     return;
                 }
@@ -1045,8 +1045,8 @@ impl SyncMachine {
             assert_eq!(compared.relation, planned.comparison.relation, "the sync's comparison is compare's");
         }
         let result = match tc.draw(gs::booleans()) {
-            true => planned.apply(Some(&self.store), &Ctx::silent()).unwrap(),
-            false => api::sync_apply(Some(&self.store), &req, &Ctx::silent()).unwrap(),
+            true => planned.apply(Some(&self.vault), &Ctx::silent()).unwrap(),
+            false => api::sync_apply(Some(&self.vault), &req, &Ctx::silent()).unwrap(),
         };
         assert_described(&result);
         assert_eq!(result.target.as_deref(), Some(self.roots[to].as_path()));
@@ -1071,7 +1071,7 @@ impl SyncMachine {
             let kept = api::SyncRequest { keep_player_changes: true, ..req.clone() };
             assert!(matches!(api::sync_plan(&kept, &Ctx::silent()), Err(Error::StalePlan(_))));
         }
-        api::sync_apply(Some(&self.store), &req, &Ctx::silent()).unwrap();
+        api::sync_apply(Some(&self.vault), &req, &Ctx::silent()).unwrap();
         self.copied(i, j);
     }
 
@@ -1100,8 +1100,8 @@ impl SyncMachine {
         let all_same = self.held.iter().all(|s| s.is_some_and(|s| self.order(s, state) == Some(Relation::Identical)));
         assert_eq!(planned.noop, all_same, "{:?}", planned.summary);
         let results = match tc.draw(gs::booleans()) {
-            true => planned.apply(Some(&self.store), &Ctx::silent()).unwrap(),
-            false => api::sync_many_apply(Some(&self.store), &req, &planned.plan, &Ctx::silent()).unwrap(),
+            true => planned.apply(Some(&self.vault), &Ctx::silent()).unwrap(),
+            false => api::sync_many_apply(Some(&self.vault), &req, &planned.plan, &Ctx::silent()).unwrap(),
         };
         assert_described(&results);
         assert!(results.iter().all(|r| r.error.is_none()), "{results:?}");
@@ -1111,7 +1111,7 @@ impl SyncMachine {
         }
     }
 
-    /// Pulling a drive saves its state as the library's latest when it's newer than the
+    /// Pulling a drive saves its state as the export's latest when it's newer than the
     /// latest (once: pulling it again is up to date), labelled when asked; an older state is
     /// refused offering a push that can be made (saved or not), and one that went its own way as
     /// diverged; so is a label blank or already taken, or a library not there yet.
@@ -1125,19 +1125,19 @@ impl SyncMachine {
             2 => Some(" ".to_string()),
             _ => None,
         };
-        let new_library = self.head.is_none() && tc.draw(gs::weighted_booleans(0.7));
+        let new_export = self.head.is_none() && tc.draw(gs::weighted_booleans(0.7));
         let req = api::PullRequest {
             drive: path(&self.roots[i]),
-            library: Some("Home".into()),
-            new_library,
+            export: Some("Home".into()),
+            new_export,
             label: label.clone(),
             ..Default::default()
         };
-        let res = api::pull(&self.store, &req, &Ctx::silent());
-        if self.head.is_none() && !new_library {
+        let res = api::pull(&self.vault, &req, &Ctx::silent());
+        if self.head.is_none() && !new_export {
             let e = res.unwrap_err();
-            assert_eq!(e.reason(), Some(Reason::UnknownLibrary), "{e}");
-            assert_eq!(e.detail().actions[0].params["new_library"], true);
+            assert_eq!(e.reason(), Some(Reason::UnknownExport), "{e}");
+            assert_eq!(e.detail().actions[0].params["new_export"], true);
             return;
         }
         if label.as_deref().is_some_and(|l| l.trim().is_empty()) {
@@ -1158,11 +1158,11 @@ impl SyncMachine {
                 self.labels.extend(label);
                 self.head = Some(state);
                 self.saved.extend(self.fingerprints[state]);
-                // The library's name now means its mounted clones, the drive pulled among them,
+                // The export's name now means its mounted clones, the drive pulled among them,
                 // and a request naming it goes to one of them.
-                let group = api::library_clones("HOME").unwrap().expect("a library, not a drive");
+                let group = api::export_clones("HOME").unwrap().expect("a library, not a drive");
                 assert!(group.drives.contains(&self.roots[i]), "{:?}", group.drives);
-                let (drives, left_out) = api::expand_libraries(&["home".to_string()]).unwrap();
+                let (drives, left_out) = api::expand_exports(&["home".to_string()]).unwrap();
                 assert_eq!((drives, left_out), (group.drives.iter().map(|d| path(d)).collect(), vec![]));
                 if let Ok(lead) = api::resolve_drive("Home") {
                     assert!(group.drives.iter().any(|d| d == lead.root()));
@@ -1176,40 +1176,40 @@ impl SyncMachine {
             // `RightNewer`: the latest went through this state.
             Some(Some(_)) => {
                 let e = res.unwrap_err();
-                assert_eq!(e.reason(), Some(Reason::OlderThanStore), "{e}");
+                assert_eq!(e.reason(), Some(Reason::OlderThanVault), "{e}");
                 let push = e.detail().actions.into_iter().find(|a| a.method.as_deref() == Some("push.plan"));
                 let req: api::PushRequest =
                     serde_json::from_value(Value::Object(push.expect("a push").params)).unwrap();
-                assert_described(&api::push_plan(&self.store, &req, &Ctx::silent()).unwrap());
+                assert_described(&api::push_plan(&self.vault, &req, &Ctx::silent()).unwrap());
             }
             // Neither went through the other's state.
             Some(None) => {
                 let e = res.unwrap_err();
-                assert_eq!(e.reason(), Some(Reason::DivergedFromStore), "{e}");
+                assert_eq!(e.reason(), Some(Reason::DivergedFromVault), "{e}");
             }
         }
-        let lib = self.store.find_library("Home").unwrap();
-        let history = api::history(&self.store, &api::HistoryRequest { library: "home".into(), limit: None }).unwrap();
+        let lib = self.vault.find_export("Home").unwrap();
+        let history = api::history(&self.vault, &api::HistoryRequest { export: "home".into(), limit: None }).unwrap();
         assert_eq!(history.first().map(|s| s.id), lib.and_then(|l| l.head));
     }
 
-    /// Pushing writes the library's latest onto a drive that's blank, holds a state the store
+    /// Pushing writes the export's latest onto a drive that's blank, holds a state the vault
     /// has or one the latest went through, after which it holds exactly that state; a drive with
-    /// changes the store doesn't have is refused.
+    /// changes the vault doesn't have is refused.
     #[rule(weight = 2)]
     fn push(&mut self, tc: TestCase) {
         let Some(head) = self.head else { return };
         let j = tc.draw(gs::integers::<usize>().max_value(self.roots.len() - 1));
         let req = api::PushRequest {
             drive: path(&self.roots[j]),
-            library: Some("Home".into()),
+            export: Some("Home".into()),
             snapshot: None,
             force: false,
             verify: false,
             keep_extra: false,
             delete_first: false,
         };
-        let planned = api::push_plan(&self.store, &req, &Ctx::silent());
+        let planned = api::push_plan(&self.vault, &req, &Ctx::silent());
         let saved = self.held[j]
             .is_none_or(|s| self.fingerprints[s].is_some_and(|f| self.saved.contains(&f)) || self.descends(head, s));
         if !saved {
@@ -1219,28 +1219,28 @@ impl SyncMachine {
         }
         let planned = planned.unwrap();
         assert_described(&planned);
-        let lib = self.store.find_library("Home").unwrap().unwrap();
+        let lib = self.vault.find_export("Home").unwrap().unwrap();
         assert_eq!(Some(planned.snapshot.id), lib.head);
         match tc.draw(gs::booleans()) {
-            true => planned.apply(Some(&self.store), &Ctx::silent()).map(|_| ()).unwrap(),
-            false => api::push_apply(&self.store, &req, &Ctx::silent()).map(|_| ()).unwrap(),
+            true => planned.apply(Some(&self.vault), &Ctx::silent()).map(|_| ()).unwrap(),
+            false => api::push_apply(&self.vault, &req, &Ctx::silent()).map(|_| ()).unwrap(),
         }
         self.held[j] = Some(head);
-        let snap = self.store.load_snapshot(&lib.head.unwrap()).unwrap();
+        let snap = self.vault.load_snapshot(&lib.head.unwrap()).unwrap();
         assert_eq!(fingerprint(&self.roots[j]), Some(snap.fingerprint));
     }
 
-    /// Each mounted drive linked to the library stands against its latest as the model says.
+    /// Each mounted drive linked to the export stands against its latest as the model says.
     #[invariant]
     fn status_agrees(&mut self, _: TestCase) {
-        let statuses = api::status(Some(&self.store), &Ctx::silent()).unwrap();
+        let statuses = api::status(Some(&self.vault), &Ctx::silent()).unwrap();
         assert_described(&statuses);
         for st in statuses {
             let i = self.roots.iter().position(|r| *r == st.drive.root).unwrap();
             let (Some(state), Some(head), Some(relation)) = (self.held[i], self.head, st.relation) else { continue };
-            assert_eq!(st.library.as_deref(), Some("Home"));
+            assert_eq!(st.export.as_deref(), Some("Home"));
             if let Some(want) = self.order(head, state) {
-                assert_eq!(relation, want, "{} against the library's latest", st.drive.root.display());
+                assert_eq!(relation, want, "{} against the export's latest", st.drive.root.display());
             }
         }
     }
@@ -1255,7 +1255,7 @@ fn prop_syncs_pulls_and_pushes_go_the_way_the_states_say(tc: TestCase) {
 /// edits by hand: drive `i` takes `edit`.
 fn edit_drive(m: &SyncMachine, i: usize, edit: Edit) {
     let req = api::EditRequest { drive: path(&m.roots[i]), edits: vec![edit], options: EditOptions::default() };
-    api::edit_plan(&req, &Ctx::silent()).unwrap().apply(Some(&m.store), &Ctx::silent()).unwrap();
+    api::edit_plan(&req, &Ctx::silent()).unwrap().apply(Some(&m.vault), &Ctx::silent()).unwrap();
 }
 
 /// Drive `i`'s first track rated `rating`.
@@ -1264,11 +1264,11 @@ fn rate(m: &SyncMachine, i: usize, rating: u8) {
     edit_drive(m, i, Edit::EditTracks { tracks, fields: TrackFields { rating: Some(rating), ..Default::default() } });
 }
 
-/// Drive `i` pulled into the library "Home" (made by it when `new_library`).
-fn pull_home(m: &SyncMachine, i: usize, new_library: bool) -> locallibrary::Result<locallibrary::sync::PullReport> {
+/// Drive `i` pulled into the export "Home" (made by it when `new_export`).
+fn pull_home(m: &SyncMachine, i: usize, new_export: bool) -> locallibrary::Result<locallibrary::sync::PullReport> {
     let req =
-        api::PullRequest { drive: path(&m.roots[i]), library: Some("Home".into()), new_library, ..Default::default() };
-    api::pull(&m.store, &req, &Ctx::silent())
+        api::PullRequest { drive: path(&m.roots[i]), export: Some("Home".into()), new_export, ..Default::default() };
+    api::pull(&m.vault, &req, &Ctx::silent())
 }
 
 /// The first example hegel found for `prop_syncs_pulls_and_pushes_go_the_way_the_states_say`: a track
@@ -1282,7 +1282,7 @@ fn a_drive_edited_back_to_an_earlier_state_moved_on_from_the_other() {
     let relation = || api::compare(&api::ComparePair { left: path(main), right: path(backup) }, &Ctx::silent());
     let was = library(main).tracks[0].rating;
     rate(&m, 0, was % 5 + 1);
-    api::sync_apply(Some(&m.store), &common::sync_pair(main, backup), &Ctx::silent()).unwrap();
+    api::sync_apply(Some(&m.vault), &common::sync_pair(main, backup), &Ctx::silent()).unwrap();
     rate(&m, 0, was);
     assert_eq!(fingerprint(main), m.fingerprints[0], "Main holds what it did before the sync");
     assert_eq!(relation().unwrap().relation, Relation::LeftNewer);
@@ -1293,7 +1293,7 @@ fn a_drive_edited_back_to_an_earlier_state_moved_on_from_the_other() {
     assert_eq!(relation().unwrap().relation, Relation::Diverged);
     pull_home(&m, 0, true).unwrap();
     let e = pull_home(&m, 1, false).unwrap_err();
-    assert_eq!(e.reason(), Some(Reason::DivergedFromStore), "{e}");
+    assert_eq!(e.reason(), Some(Reason::DivergedFromVault), "{e}");
 }
 
 /// The second: Spare, synced from Backup, gets a playlist; meanwhile Backup's track is rated,
@@ -1303,15 +1303,15 @@ fn a_drive_edited_back_to_an_earlier_state_moved_on_from_the_other() {
 fn a_drive_changed_before_another_went_and_came_back_isnt_pulled_on_top_of_it() {
     let m = SyncMachine::new();
     let (main, backup, spare) = (&m.roots[0], &m.roots[1], &m.roots[2]);
-    api::sync_apply(Some(&m.store), &common::sync_pair(backup, spare), &Ctx::silent()).unwrap();
+    api::sync_apply(Some(&m.vault), &common::sync_pair(backup, spare), &Ctx::silent()).unwrap();
     let was = library(main).tracks[0].rating;
     rate(&m, 1, was % 5 + 1);
-    api::sync_apply(Some(&m.store), &common::sync_pair(main, backup), &Ctx::silent()).unwrap();
+    api::sync_apply(Some(&m.vault), &common::sync_pair(main, backup), &Ctx::silent()).unwrap();
     rate(&m, 0, was);
     edit_drive(&m, 2, Edit::CreatePlaylist { path: "Friday".into(), folder: false });
     pull_home(&m, 0, true).unwrap();
     let e = pull_home(&m, 2, false).unwrap_err();
-    assert_eq!(e.reason(), Some(Reason::DivergedFromStore), "{e}");
+    assert_eq!(e.reason(), Some(Reason::DivergedFromVault), "{e}");
     let pair = api::ComparePair { left: path(main), right: path(spare) };
     assert_eq!(api::compare(&pair, &Ctx::silent()).unwrap().relation, Relation::Diverged);
 }
@@ -1336,25 +1336,25 @@ fn a_drive_that_made_the_change_another_made_is_behind_it_once_that_moved_on() {
 }
 
 /// The fourth: Main gets a playlist, is synced onto Backup, then rates a track and is pulled.
-/// Backup's state was never saved, but the library's latest went through it: Backup is behind,
+/// Backup's state was never saved, but the export's latest went through it: Backup is behind,
 /// so its pull is refused as older, and the push it offers brings it up to date.
 #[test]
 fn a_drive_the_library_latest_went_through_is_behind_it_unsaved() {
     let m = SyncMachine::new();
     let (main, backup) = (&m.roots[0], &m.roots[1]);
     edit_drive(&m, 0, Edit::CreatePlaylist { path: "Friday".into(), folder: false });
-    api::sync_apply(Some(&m.store), &common::sync_pair(main, backup), &Ctx::silent()).unwrap();
+    api::sync_apply(Some(&m.vault), &common::sync_pair(main, backup), &Ctx::silent()).unwrap();
     rate(&m, 0, library(main).tracks[0].rating % 5 + 1);
     pull_home(&m, 0, true).unwrap();
     let e = pull_home(&m, 1, false).unwrap_err();
-    assert_eq!(e.reason(), Some(Reason::OlderThanStore), "{e}");
+    assert_eq!(e.reason(), Some(Reason::OlderThanVault), "{e}");
     assert!(!e.to_string().contains("snapshot"), "names no snapshot: {e}");
     let detail = e.detail();
     assert!(!detail.fields.contains_key("snapshot"), "{:?}", detail.fields);
     let push = detail.actions.iter().find(|a| a.method.as_deref() == Some("push.plan")).expect("offers a push");
     let req: api::PushRequest = serde_json::from_value(Value::Object(push.params.clone())).unwrap();
-    api::push_apply(&m.store, &req, &Ctx::silent()).unwrap();
-    assert_eq!(fingerprint(backup), fingerprint(main), "Backup holds the library's latest");
+    api::push_apply(&m.vault, &req, &Ctx::silent()).unwrap();
+    assert_eq!(fingerprint(backup), fingerprint(main), "Backup holds the export's latest");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1378,7 +1378,7 @@ struct Mounted {
 fn prop_drives_are_found_by_path_name_and_id(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let vols = common::isolate(dir.path(), None);
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let pdb = demo_pdb();
     let volumes: Vec<&str> =
         tc.draw(gs::vecs(gs::sampled_from(&["USB", "Stick", "Gig", "CLUB"][..])).min_size(1).max_size(4).unique(true));
@@ -1459,9 +1459,9 @@ fn prop_drives_are_found_by_path_name_and_id(tc: TestCase) {
             continue;
         }
         let root = meant[0].root.clone();
-        assert!(api::library_clones(&word).unwrap().is_none(), "{word:?} names a drive, not a library");
+        assert!(api::export_clones(&word).unwrap().is_none(), "{word:?} names a drive, not a library");
         let twice = vec![word.clone(), word.clone()];
-        assert_eq!(api::expand_libraries(&twice).unwrap(), (twice.clone(), vec![]), "left for the command to refuse");
+        assert_eq!(api::expand_exports(&twice).unwrap(), (twice.clone(), vec![]), "left for the command to refuse");
         let info = api::drive_info(&api::DriveRef { drive: word.clone() }).unwrap();
         assert_described(&info);
         let d = Device::open(&root).unwrap();
@@ -1477,13 +1477,13 @@ fn prop_drives_are_found_by_path_name_and_id(tc: TestCase) {
         assert_eq!((plan.plan.id, plan.plan.name.as_str()), (d.id(), after.as_str()));
         assert_eq!(plan.noop, d.id().is_some() && after == d.name());
         let adopted = match tc.draw(gs::booleans()) {
-            true => plan.apply(Some(&store), &Ctx::silent()).unwrap(),
-            false => api::adopt_drive(Some(&store), &req).unwrap(),
+            true => plan.apply(Some(&vault), &Ctx::silent()).unwrap(),
+            false => api::adopt_drive(Some(&vault), &req).unwrap(),
         };
         let id = adopted.id.unwrap();
         assert!(d.id().is_none_or(|was| was == id), "adopting keeps an identity");
         assert_eq!(adopted.name.as_deref(), Some(after.as_str()));
-        assert_eq!(store.drives().unwrap()[&id].name, after, "registered in the store");
+        assert_eq!(vault.drives().unwrap()[&id].name, after, "registered in the vault");
         mounted.iter_mut().find(|o| o.root == root).unwrap().name = Some(after);
     }
     locallibrary::testing::volumes_on_this_thread(None);
@@ -1540,15 +1540,15 @@ fn with_playlists(dir: &Path) -> PathBuf {
 }
 
 /// Playlists brought back from a snapshot (named by a label, its id, or the newest that has
-/// it) or a backup get the entries they had whose tracks the drive still has, in order, the
+/// it) or an undo copy get the entries they had whose tracks the drive still has, in order, the
 /// rest listed as missing; with none left it's refused. Restoring again changes nothing.
-/// Restoring needs a playlist, one source at most, the store for a snapshot, and something
+/// Restoring needs a playlist, one source at most, the vault for a snapshot, and something
 /// to restore from; what isn't there isn't found.
 #[hegel::test(test_cases = 3)]
 fn prop_a_playlist_comes_back_with_the_entries_it_had(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = with_playlists(dir.path());
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let ctx = Ctx::silent();
     let source = library(&root);
     let files: Vec<String> = source.tracks.iter().map(|t| t.file_path.clone()).collect();
@@ -1557,38 +1557,38 @@ fn prop_a_playlist_comes_back_with_the_entries_it_had(tc: TestCase) {
         playlist: playlist.into(),
         from: from.map(String::from),
     };
-    let refused = |r: api::PlaylistRestoreRequest, store: Option<&Store>| {
-        api::playlist_restore_plan(store, &r, &ctx).map(|p| p.path.clone()).unwrap_err()
+    let refused = |r: api::PlaylistRestoreRequest, vault: Option<&Vault>| {
+        api::playlist_restore_plan(vault, &r, &ctx).map(|p| p.path.clone()).unwrap_err()
     };
-    let some_store = tc.draw(gs::booleans()).then_some(&store);
+    let some_vault = tc.draw(gs::booleans()).then_some(&vault);
     let blank = tc.draw(gs::sampled_from(&["", "  ", "/", "//"][..]));
-    assert!(matches!(refused(req(blank, None), some_store), Error::Invalid(_)));
-    // Neither a change on the drive, nor (with no store, or none such) a snapshot.
+    assert!(matches!(refused(req(blank, None), some_vault), Error::Invalid(_)));
+    // Neither a change on the drive, nor (with no vault, or none such) a snapshot.
     assert!(matches!(refused(req("Solo", Some("abcd")), None).inner(), Error::NotFound(_)));
-    assert_eq!(refused(req("Solo", None), None).reason(), Some(Reason::NoStore));
-    assert!(matches!(refused(req("Solo", Some("nope")), some_store).inner(), Error::NotFound(_)));
+    assert_eq!(refused(req("Solo", None), None).reason(), Some(Reason::NoVault));
+    assert!(matches!(refused(req("Solo", Some("nope")), some_vault).inner(), Error::NotFound(_)));
 
-    // Saved in the store, or not; then playlists deleted, and tracks with their audio.
+    // Saved in the vault, or not; then playlists deleted, and tracks with their audio.
     let pulled = tc.draw(gs::booleans()).then(|| {
         let req = api::PullRequest {
             drive: path(&root),
-            library: Some("Home".into()),
-            new_library: true,
+            export: Some("Home".into()),
+            new_export: true,
             label: Some("before".into()),
             ..Default::default()
         };
-        api::pull(&store, &req, &ctx).unwrap().snapshot.unwrap()
+        api::pull(&vault, &req, &ctx).unwrap().snapshot.unwrap()
     });
     match &pulled {
         None => {
-            let e = refused(req("Solo", None), Some(&store));
-            assert!(e.to_string().contains("isn't linked to a library"), "{e}");
+            let e = refused(req("Solo", None), Some(&vault));
+            assert!(e.to_string().contains("isn't linked to an export"), "{e}");
         }
         Some(_) => {
-            let e = refused(req("Nope", None), Some(&store));
+            let e = refused(req("Nope", None), Some(&vault));
             assert!(matches!(e.inner(), Error::NotFound(m) if m.contains("any snapshot")), "{e}");
             assert_eq!(e.detail().actions[0].method.as_deref(), Some("undo.list"));
-            assert!(matches!(refused(req("Nope", Some("BEFORE")), Some(&store)).inner(), Error::NotFound(_)));
+            assert!(matches!(refused(req("Nope", Some("BEFORE")), Some(&vault)).inner(), Error::NotFound(_)));
         }
     }
     let deleted = tc.draw(gs::sampled_from(&["Sets", "Sets/Friday", "Solo"][..])).to_string();
@@ -1600,7 +1600,7 @@ fn prop_a_playlist_comes_back_with_the_entries_it_had(tc: TestCase) {
     }
     api::edit_apply(&api::EditRequest { drive: path(&root), edits: gone, options: EditOptions::default() }, &ctx)
         .unwrap();
-    let backup = backup::list(&Device::open(&root).unwrap()).unwrap().remove(0);
+    let undo_copy = undo_copy::list(&Device::open(&root).unwrap()).unwrap().remove(0);
 
     let spec = tc.draw(gs::sampled_from(&["Sets/Friday", "Friday", "Sets", "Solo", "/Solo/"][..]));
     let label;
@@ -1611,7 +1611,7 @@ fn prop_a_playlist_comes_back_with_the_entries_it_had(tc: TestCase) {
             Some(label.as_str())
         }
         (Some(_), 2) => None,
-        _ => Some(backup.id.as_str()),
+        _ => Some(undo_copy.id.as_str()),
     };
     let req = req(spec, from);
     // The model: each playlist of it, with its entries the drive still has.
@@ -1630,7 +1630,7 @@ fn prop_a_playlist_comes_back_with_the_entries_it_had(tc: TestCase) {
     let kept: usize = want.iter().map(|(_, e)| e.len()).sum();
     let missing: usize = inside.iter().map(|p| entries(&source, p).unwrap().len()).sum::<usize>() - kept;
 
-    let planned = api::playlist_restore_plan(Some(&store), &req, &ctx);
+    let planned = api::playlist_restore_plan(Some(&vault), &req, &ctx);
     if kept == 0 && missing > 0 {
         let e = planned.unwrap_err();
         assert!(matches!(e, Error::NotFound(_)), "{e}");
@@ -1644,23 +1644,23 @@ fn prop_a_playlist_comes_back_with_the_entries_it_had(tc: TestCase) {
         (node.is_folder, inside.len(), kept, missing)
     );
     match (&planned.source, &pulled) {
-        (api::RestoreSource::Snapshot { snapshot, library }, Some(s)) => {
+        (api::RestoreSource::Snapshot { snapshot, export: library }, Some(s)) => {
             assert_eq!((snapshot.id, library.as_deref()), (s.id, Some("Home")));
             assert_eq!(snapshot.labels, ["before"]);
         }
-        (api::RestoreSource::Backup { backup: b }, _) => assert_eq!(b.id, backup.id),
+        (api::RestoreSource::UndoCopy { undo_copy: b }, _) => assert_eq!(b.id, undo_copy.id),
         (s, _) => panic!("restored from {s:?}"),
     }
     let report = match tc.draw(gs::booleans()) {
-        true => planned.apply(Some(&store), &ctx).unwrap(),
-        false => api::playlist_restore_apply(Some(&store), &req, &ctx).unwrap(),
+        true => planned.apply(Some(&vault), &ctx).unwrap(),
+        false => api::playlist_restore_apply(Some(&vault), &req, &ctx).unwrap(),
     };
-    assert!(report.backup.is_some() || planned.noop);
+    assert!(report.undo_copy.is_some() || planned.noop);
     let now = library(&root);
     for (p, files) in &want {
         assert_eq!(entries(&now, p).as_ref(), Some(files), "{p}");
     }
-    assert!(api::playlist_restore_plan(Some(&store), &req, &ctx).unwrap().noop, "restored again");
+    assert!(api::playlist_restore_plan(Some(&vault), &req, &ctx).unwrap().noop, "restored again");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1675,7 +1675,7 @@ fn prop_a_playlist_comes_back_with_the_entries_it_had(tc: TestCase) {
 fn prop_the_settings_profile_is_what_drives_are_checked_against(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let vols = common::isolate(dir.path(), None);
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let root = Device::open(common::demo_drive(&vols, "USB")).unwrap().root().to_path_buf();
     let drive = api::DriveRef { drive: path(&root) };
     let current = || settings::read_all(&DriveSettings(&root));
@@ -1688,17 +1688,17 @@ fn prop_the_settings_profile_is_what_drives_are_checked_against(tc: TestCase) {
         values.insert(def.key.to_string(), choice.id.to_string());
     }
     let req = api::SetSettings { values: values.clone(), drive: per_drive.then(|| path(&root)) };
-    let profile = api::settings_set(&store, &req).unwrap();
+    let profile = api::settings_set(&vault, &req).unwrap();
     let id = Device::open(&root).unwrap().id();
     assert_eq!(id.is_some(), per_drive, "a per-drive value adopts the drive");
     let effective = profile.effective(id);
     assert!(values.iter().all(|(k, v)| effective.get(k) == Some(v)), "{effective:?}");
     let bad = api::SetSettings { values: [("no such setting".to_string(), "on".to_string())].into(), drive: None };
-    let e = api::settings_set(&store, &bad).unwrap_err();
+    let e = api::settings_set(&vault, &bad).unwrap_err();
     assert_eq!((e.code(), e.reason()), ("invalid", Some(Reason::UnknownSetting)), "{e}");
-    assert_eq!(store.settings_profile().unwrap().effective(id), effective, "a refused set changes nothing");
+    assert_eq!(vault.settings_profile().unwrap().effective(id), effective, "a refused set changes nothing");
 
-    let shown = api::settings_show(Some(&store), &drive).unwrap();
+    let shown = api::settings_show(Some(&vault), &drive).unwrap();
     assert_described(&shown);
     let differs: BTreeSet<String> = values
         .iter()
@@ -1709,38 +1709,38 @@ fn prop_the_settings_profile_is_what_drives_are_checked_against(tc: TestCase) {
     assert!(shown.drift.iter().all(|d| d.overridden == per_drive));
 
     let dry =
-        api::settings_apply(&store, &api::ApplySettings { drive: path(&root), dry_run: true, create_missing: false });
+        api::settings_apply(&vault, &api::ApplySettings { drive: path(&root), dry_run: true, create_missing: false });
     let dry = dry.unwrap();
     assert!(dry.dry_run && dry.files_written.is_empty() == differs.is_empty());
-    assert_eq!(api::settings_show(Some(&store), &drive).unwrap().drift.len(), differs.len(), "a dry run wrote nothing");
+    assert_eq!(api::settings_show(Some(&vault), &drive).unwrap().drift.len(), differs.len(), "a dry run wrote nothing");
 
     let named = tc.draw(gs::booleans());
     let write =
         api::SettingsApplyRequest { drives: if named { vec![path(&root)] } else { vec![] }, create_missing: false };
-    let planned = api::settings_apply_plan(&store, &write).unwrap();
+    let planned = api::settings_apply_plan(&vault, &write).unwrap();
     assert_described(&planned);
     assert_eq!(planned.noop, differs.is_empty(), "{:?}", planned.summary);
-    assert!(planned.apply(None, &Ctx::silent()).is_err(), "the profile is the store's");
-    let results = planned.apply(Some(&store), &Ctx::silent()).unwrap();
+    assert!(planned.apply(None, &Ctx::silent()).is_err(), "the profile is the vault's");
+    let results = planned.apply(Some(&vault), &Ctx::silent()).unwrap();
     assert!(results.iter().all(|r| r.error.is_none()), "{results:?}");
     assert_eq!(results.len(), usize::from(!differs.is_empty()), "only drives with changes are written");
-    assert!(api::settings_show(Some(&store), &drive).unwrap().drift.is_empty(), "written, nothing drifts");
-    assert!(api::settings_apply_plan(&store, &write).unwrap().noop, "written again");
+    assert!(api::settings_show(Some(&vault), &drive).unwrap().drift.is_empty(), "written, nothing drifts");
+    assert!(api::settings_apply_plan(&vault, &write).unwrap().noop, "written again");
 
     // A value changed again, written in one go.
     let def = tc.draw(gs::sampled_from(SCHEMA.iter().collect::<Vec<_>>()));
     let choice = tc.draw(gs::sampled_from(def.choices)).id;
     let again = api::SetSettings { values: [(def.key.to_string(), choice.to_string())].into(), drive: None };
-    api::settings_set(&store, &again).unwrap();
+    api::settings_set(&vault, &again).unwrap();
     let apply = api::ApplySettings { drive: path(&root), dry_run: false, create_missing: false };
-    let report = api::settings_apply(&store, &apply).unwrap();
+    let report = api::settings_apply(&vault, &apply).unwrap();
     assert!(!report.dry_run);
-    assert!(api::settings_show(Some(&store), &drive).unwrap().drift.is_empty(), "written in one go");
+    assert!(api::settings_show(Some(&vault), &drive).unwrap().drift.is_empty(), "written in one go");
 
     // Taking values off leaves the drive's as they are.
     let keys: Vec<String> = values.keys().cloned().collect();
     let unset = api::UnsetSettings { keys: keys.clone(), drive: per_drive.then(|| path(&root)) };
-    let profile = api::settings_unset(&store, &unset).unwrap();
+    let profile = api::settings_unset(&vault, &unset).unwrap();
     // Taking a drive's own values off leaves what the base holds: the value set above for all.
     let effective = profile.effective(id);
     for k in &keys {
@@ -1752,7 +1752,7 @@ fn prop_the_settings_profile_is_what_drives_are_checked_against(tc: TestCase) {
 
     // Importing the drive's settings makes them the base.
     let import = api::ImportSettings { drive: Some(path(&root)) };
-    let planned = api::settings_import_plan(&store, &import).unwrap();
+    let planned = api::settings_import_plan(&vault, &import).unwrap();
     assert_described(&planned);
     let known: IndexMap<String, String> = current()
         .values
@@ -1762,24 +1762,24 @@ fn prop_the_settings_profile_is_what_drives_are_checked_against(tc: TestCase) {
             _ => None,
         })
         .collect();
-    let base = store.settings_profile().unwrap().base;
+    let base = vault.settings_profile().unwrap().base;
     let changing: BTreeSet<&String> = known.iter().filter(|(k, v)| base.get(*k) != Some(*v)).map(|(k, _)| k).collect();
     assert_eq!(planned.plan.changes.iter().map(|c| &c.key).collect::<BTreeSet<_>>(), changing);
-    let profile = planned.apply(Some(&store), &Ctx::silent()).unwrap();
+    let profile = planned.apply(Some(&vault), &Ctx::silent()).unwrap();
     assert!(known.iter().all(|(k, v)| profile.base.get(k) == Some(v)));
-    assert!(api::settings_import_plan(&store, &import).unwrap().noop, "imported again");
+    assert!(api::settings_import_plan(&vault, &import).unwrap().noop, "imported again");
 
-    // A drive that isn't mounted is found in the store's registry by name, for overrides (an
+    // A drive that isn't mounted is found in the vault's registry by name, for overrides (an
     // override for a mounted one adopted it and registered it).
     let here = api::SetSettings { values: values.clone(), drive: Some(path(&root)) };
-    api::settings_set(&store, &here).unwrap();
+    api::settings_set(&vault, &here).unwrap();
     let id = Device::open(&root).unwrap().id();
     fs::rename(&root, dir.path().join("away")).unwrap();
     let away = api::SetSettings { values: values.clone(), drive: Some("usb".into()) };
-    let profile = api::settings_set(&store, &away).unwrap();
+    let profile = api::settings_set(&vault, &away).unwrap();
     assert!(values.iter().all(|(k, v)| profile.drives[&id.unwrap()].values.get(k) == Some(v)));
     let unknown = api::SetSettings { values, drive: Some("Nowhere".into()) };
-    assert!(matches!(api::settings_set(&store, &unknown), Err(Error::NotFound(_))));
+    assert!(matches!(api::settings_set(&vault, &unknown), Err(Error::NotFound(_))));
     locallibrary::testing::volumes_on_this_thread(None);
 }
 
@@ -1806,7 +1806,7 @@ fn json_of<T: Serialize>(v: &T) -> Value {
 }
 
 /// A drive named by its path, adopted name in any case, or id's first characters, reads and
-/// plans through the api as the modules do for it directly: its library and backups, compare,
+/// plans through the api as the modules do for it directly: its library and undo copies, compare,
 /// convert, merge, missing and automatic artwork and its tracks' art. Applying a merge leaves
 /// nothing more to do; a conversion leaves the drive with the database it was for.
 #[hegel::test(test_cases = 2)]
@@ -1836,7 +1836,7 @@ fn prop_reads_and_plans_agree_with_the_modules(tc: TestCase) {
         .iter()
         .map(|c| c.id().to_string())
         .collect();
-    assert_eq!(listed, backup::list(&d).unwrap().into_iter().map(|b| b.id).collect::<Vec<_>>());
+    assert_eq!(listed, undo_copy::list(&d).unwrap().into_iter().map(|b| b.id).collect::<Vec<_>>());
     let other_dev = Device::open(&other).unwrap();
     let pair = api::ComparePair { left: spec.clone(), right: path(&other) };
     let compared = api::compare(&pair, &ctx).unwrap();
@@ -1910,7 +1910,7 @@ fn prop_reads_and_plans_agree_with_the_modules(tc: TestCase) {
 fn prop_art_set_on_a_drive_reads_back_and_embedded_art_comes_back_out(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let root = common::demo_drive(dir.path(), "USB");
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let ctx = Ctx::silent();
     let lib = library(&root);
     let ids: Vec<u32> = tc.draw(gs::subsequences(lib.tracks.iter().map(|t| t.id).collect::<Vec<_>>()));
@@ -1996,26 +1996,26 @@ fn prop_art_set_on_a_drive_reads_back_and_embedded_art_comes_back_out(tc: TestCa
     let planned: Vec<&PathBuf> = plan.files.iter().map(|f| &f.path).collect();
     assert_eq!(planned, original.keys().collect::<Vec<_>>());
     assert_eq!(plan.skipped.len(), files.len() - original.len());
-    assert_eq!(plan.backup_bytes, original.values().map(|b| b.len() as u64).sum::<u64>());
+    assert_eq!(plan.undo_copy_bytes, original.values().map(|b| b.len() as u64).sum::<u64>());
     assert_eq!(plan.noop, original.is_empty());
-    assert!(plan.apply(None, &ctx).is_err(), "the copies go in the store");
+    assert!(plan.apply(None, &ctx).is_err(), "the copies go in the vault");
     let report = match tc.draw(gs::booleans()) {
-        true => plan.apply(Some(&store), &ctx).unwrap(),
-        false => api::artwork_embed(&store, &req).unwrap(),
+        true => plan.apply(Some(&vault), &ctx).unwrap(),
+        false => api::artwork_embed(&vault, &req).unwrap(),
     };
     assert_eq!(report.embedded.iter().collect::<Vec<_>>(), original.keys().collect::<Vec<_>>());
-    let unknown = api::UnembedRequest { backup: Some("nope".into()) };
-    assert!(api::artwork_unembed_plan(&store, &unknown).is_err_and(|e| matches!(e, Error::NotFound(_))));
+    let unknown = api::UnembedRequest { undo_copy: Some("nope".into()) };
+    assert!(api::artwork_unembed_plan(&vault, &unknown).is_err_and(|e| matches!(e, Error::NotFound(_))));
     // One changes again after the art went in: it's left as it is.
     let changed = original.keys().next().cloned().filter(|_| tc.draw(gs::booleans()));
     if let Some(f) = &changed {
         fs::write(f, b"rewritten since").unwrap();
     }
-    let undo = api::UnembedRequest { backup: report.backup.clone() };
-    let plan = api::artwork_unembed_plan(&store, &undo).unwrap();
+    let undo = api::UnembedRequest { undo_copy: report.undo_copy.clone() };
+    let plan = api::artwork_unembed_plan(&vault, &undo).unwrap();
     assert_described(&plan);
     assert_eq!(plan.skipped.len(), usize::from(changed.is_some()));
-    let r = plan.apply(Some(&store), &ctx).unwrap();
+    let r = plan.apply(Some(&vault), &ctx).unwrap();
     for (f, bytes) in &original {
         match Some(f) == changed.as_ref() {
             true => assert_eq!(fs::read(f).unwrap(), b"rewritten since"),
@@ -2067,10 +2067,10 @@ fn prop_requests_are_taken_as_their_schemas_describe(tc: TestCase) {
         request_agrees::<api::UndoRequest>,
         request_agrees::<api::UndoListRequest>,
         request_agrees::<LabelRequest>,
-        request_agrees::<RenameLibrary>,
+        request_agrees::<RenameExport>,
         request_agrees::<api::PlaylistRestoreRequest>,
         request_agrees::<PruneOptions>,
-        request_agrees::<api::StoreCopyRequest>,
+        request_agrees::<api::VaultCopyRequest>,
         request_agrees::<api::MergeRequest>,
         request_agrees::<api::ConvertRequest>,
         request_agrees::<api::SetSettings>,
@@ -2106,22 +2106,22 @@ fn prop_a_drive_that_cant_take_the_settings_fails_alone(tc: TestCase) {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let vols = common::isolate(dir.path(), None);
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let roots: Vec<PathBuf> = ["USB", "Stick"]
         .iter()
         .map(|n| Device::open(common::demo_drive(&vols, n)).unwrap().root().to_path_buf())
         .collect();
     // The demo drive's settings aren't the profile's.
     let values = IndexMap::from([("quantize".to_string(), "off".to_string())]);
-    api::settings_set(&store, &api::SetSettings { values, drive: None }).unwrap();
+    api::settings_set(&vault, &api::SetSettings { values, drive: None }).unwrap();
     let req = api::SettingsApplyRequest { drives: roots.iter().map(|r| path(r)).collect(), create_missing: true };
-    let planned = api::settings_apply_plan(&store, &req).unwrap();
+    let planned = api::settings_apply_plan(&vault, &req).unwrap();
     assert!(!planned.noop, "{:?}", planned.summary);
     let locked = tc.draw(gs::sampled_from(roots.clone()));
     let pioneer = locked.join("PIONEER");
     let mode = |m: u32| fs::set_permissions(&pioneer, fs::Permissions::from_mode(m)).unwrap();
     mode(0o555);
-    let results = planned.apply(Some(&store), &Ctx::silent());
+    let results = planned.apply(Some(&vault), &Ctx::silent());
     mode(0o755);
     let results = results.unwrap();
     assert_eq!(results.len(), 2, "{results:?}");
@@ -2129,7 +2129,7 @@ fn prop_a_drive_that_cant_take_the_settings_fails_alone(tc: TestCase) {
         assert_eq!(r.error.is_some(), r.root == locked, "{r:?}");
         assert_eq!(r.report.is_some(), r.root != locked, "{r:?}");
     }
-    let drift = |root: &Path| api::settings_show(Some(&store), &api::DriveRef { drive: path(root) }).unwrap().drift;
+    let drift = |root: &Path| api::settings_show(Some(&vault), &api::DriveRef { drive: path(root) }).unwrap().drift;
     for root in &roots {
         assert_eq!(drift(root).is_empty(), *root != locked, "{}", root.display());
     }
@@ -2200,7 +2200,7 @@ fn prop_a_blank_drive_is_only_ever_the_target(tc: TestCase) {
 fn prop_a_drive_s_own_setting_holds_until_it_is_taken_off(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let vols = common::isolate(dir.path(), None);
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let root = Device::open(common::demo_drive(&vols, "USB")).unwrap().root().to_path_buf();
     let drive = Some(path(&root));
     let def = tc.draw(gs::sampled_from(SCHEMA.iter().collect::<Vec<_>>()));
@@ -2208,7 +2208,7 @@ fn prop_a_drive_s_own_setting_holds_until_it_is_taken_off(tc: TestCase) {
     let key = def.key.to_string();
     let set = |value: &str, drive: Option<String>| {
         let values = IndexMap::from([(key.clone(), value.to_string())]);
-        api::settings_set(&store, &api::SetSettings { values, drive }).unwrap()
+        api::settings_set(&vault, &api::SetSettings { values, drive }).unwrap()
     };
     set(base, None);
     let profile = set(own, drive.clone());
@@ -2216,18 +2216,18 @@ fn prop_a_drive_s_own_setting_holds_until_it_is_taken_off(tc: TestCase) {
     assert_eq!(profile.effective(id).get(&key).map(String::as_str), Some(own));
     assert_eq!(profile.effective(None).get(&key).map(String::as_str), Some(base), "the base, for other drives");
     let apply = api::ApplySettings { drive: path(&root), dry_run: false, create_missing: true };
-    api::settings_apply(&store, &apply).unwrap();
-    let drift = || api::settings_show(Some(&store), &api::DriveRef { drive: path(&root) }).unwrap().drift;
+    api::settings_apply(&vault, &apply).unwrap();
+    let drift = || api::settings_show(Some(&vault), &api::DriveRef { drive: path(&root) }).unwrap().drift;
     assert!(drift().is_empty(), "{:?}", drift());
 
-    let profile = api::settings_unset(&store, &api::UnsetSettings { keys: vec![key.clone()], drive }).unwrap();
+    let profile = api::settings_unset(&vault, &api::UnsetSettings { keys: vec![key.clone()], drive }).unwrap();
     assert_eq!(profile.effective(id).get(&key).map(String::as_str), Some(base));
     assert_eq!(
         drift().iter().map(|d| d.key.as_str()).collect::<Vec<_>>(),
         if own == base { vec![] } else { vec![def.key] }
     );
 
-    api::settings_import(&store, &api::ImportSettings { drive: Some(path(&root)) }).unwrap();
+    api::settings_import(&vault, &api::ImportSettings { drive: Some(path(&root)) }).unwrap();
     let write = api::SettingsApplyRequest { drives: vec![path(&root)], create_missing: false };
-    assert!(api::settings_apply_plan(&store, &write).unwrap().noop, "the base is the drive's now");
+    assert!(api::settings_apply_plan(&vault, &write).unwrap().noop, "the base is the drive's now");
 }

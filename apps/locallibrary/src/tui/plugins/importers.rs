@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use locallibrary::Store;
+use locallibrary::Vault;
 use loclib_plugin::Manifest;
 use serde_json::{Map, Value};
 
@@ -73,11 +73,11 @@ impl App {
         let mut options = given;
         let file = options.as_object_mut().and_then(|o| o.remove(READ_FROM));
         let file = PathBuf::from(file.as_ref().and_then(Value::as_str).unwrap_or_default());
-        let (store_root, drive) = (self.store_root.clone(), root.display().to_string());
+        let (vault_root, drive) = (self.vault_root.clone(), root.display().to_string());
         self.plan(root, move |ctx| {
-            // Sessions are kept in the store, made for them if there's none yet.
-            let store = Store::open_or_init(&store_root).ok();
-            Ok(Box::new(plugins.import_plan(plugin, format, &file, &drive, options, store.as_ref(), ctx)?))
+            // Sessions are kept in the vault, made for them if there's none yet.
+            let vault = Vault::open_or_init(&vault_root).ok();
+            Ok(Box::new(plugins.import_plan(plugin, format, &file, &drive, options, vault.as_ref(), ctx)?))
         });
     }
 }

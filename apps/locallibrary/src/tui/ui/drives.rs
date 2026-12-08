@@ -1,8 +1,8 @@
-//! The Drives view: the list, and beside it a drive or a library's clones, the store's snapshots,
+//! The Drives view: the list, and beside it a drive or an export's clones, the vault's snapshots,
 //! or what players recorded.
 
 use locallibrary::DeviceInfo;
-use locallibrary::api::{DriveStatus, FleetLibrary};
+use locallibrary::api::{DriveStatus, FleetExport};
 use locallibrary::compare::Relation;
 use locallibrary::fleet::{Role, Standing};
 use ratatui::Frame;
@@ -45,7 +45,7 @@ fn action_rows(rows: &[(Act, &str)]) -> Vec<Line<'static>> {
     rows.iter().filter_map(row).collect()
 }
 
-/// The store's standing before it's been read: the key that reads it, or its name in `:`.
+/// The vault's standing before it's been read: the key that reads it, or its name in `:`.
 fn unchecked() -> Line<'static> {
     let said = match keymap::key_name(&DRIVES, Act::Refresh) {
         Some(k) => format!("  press {k} to check"),
@@ -59,7 +59,7 @@ fn pane_field(k: &str, v: String) -> Line<'static> {
     Line::from(vec![Span::styled(format!("  {k:<12}"), dim()), Span::styled(v, text())])
 }
 
-/// Where a drive stands against the store: a mark and a few words, coloured, and (with `hints`)
+/// Where a drive stands against the vault: a mark and a few words, coloured, and (with `hints`)
 /// what to do about it.
 pub(super) fn standing(s: &DriveStatus, hints: bool) -> Vec<Span<'static>> {
     // The drive's actions menu has these; with no key for it, they're found by name in `:`.
@@ -68,10 +68,10 @@ pub(super) fn standing(s: &DriveStatus, hints: bool) -> Vec<Span<'static>> {
     let save = Some(then("save a snapshot"));
     let (icon, msg, hint, c) = match (s.relation, &s.error) {
         (_, Some(e)) => (icons::CROSS.get(), format!("error: {e}"), None, theme::current().critical),
-        (None, _) if s.library.is_none() => {
-            (icons::RING.get(), "not in the store".to_string(), save.clone(), theme::current().dim)
+        (None, _) if s.export.is_none() => {
+            (icons::RING.get(), "not in the vault".to_string(), save.clone(), theme::current().dim)
         }
-        (None, _) => (icons::RING.get(), "library has no snapshots".to_string(), None, theme::current().dim),
+        (None, _) => (icons::RING.get(), "export has no snapshots".to_string(), None, theme::current().dim),
         (Some(Relation::Identical), _) => (icons::CHECK.get(), "up to date".to_string(), None, theme::current().good),
         (Some(Relation::RightNewer), _) => match s.back_from_set {
             Some(0) => (icons::AHEAD.get(), "back from a set".to_string(), save.clone(), theme::current().warning),
@@ -82,17 +82,17 @@ pub(super) fn standing(s: &DriveStatus, hints: bool) -> Vec<Span<'static>> {
                 theme::current().warning,
             ),
             None => {
-                (icons::AHEAD.get(), "has changes not in the store".to_string(), save.clone(), theme::current().warning)
+                (icons::AHEAD.get(), "has changes not in the vault".to_string(), save.clone(), theme::current().warning)
             }
         },
         (Some(Relation::LeftNewer), _) => (
             icons::BEHIND.get(),
-            "behind the store".to_string(),
-            Some(format!("{}, or locallibrary library push", then("sync"))),
+            "behind the vault".to_string(),
+            Some(format!("{}, or locallibrary export push", then("sync"))),
             theme::current().warning,
         ),
         (Some(Relation::Diverged), _) => {
-            (icons::FORK.get(), "diverged from the store".to_string(), None, theme::current().critical)
+            (icons::FORK.get(), "diverged from the vault".to_string(), None, theme::current().critical)
         }
         (Some(other), _) => ("?", format!("{other:?}").to_lowercase(), None, theme::current().dim),
     };
@@ -137,8 +137,8 @@ pub(super) fn draw_drives(f: &mut Frame, app: &mut App, area: Rect) {
 /// The title of what's beside the list: its tabs, there for clicks.
 fn side_tabs(app: &mut App, area: Rect) -> Line<'static> {
     let name = match app.drive_header {
-        Some(DriveRow::Library(_)) => "Library",
-        Some(_) => "No library",
+        Some(DriveRow::Export(_)) => "Export",
+        Some(_) => "No export",
         None => "Drive",
     };
     let tabs = [(DrivePane::Info, name), (DrivePane::Snapshots, "Snapshots"), (DrivePane::History, "History")];
@@ -157,15 +157,15 @@ fn side_tabs(app: &mut App, area: Rect) -> Line<'static> {
     Line::from(spans)
 }
 
-/// The selected drive, or library.
+/// The selected drive, or export.
 fn draw_info(f: &mut Frame, app: &mut App, detail: Rect) {
     match app.drive_header {
-        Some(DriveRow::Library(id)) => return draw_library_clones(f, app, id, detail),
+        Some(DriveRow::Export(id)) => return draw_export_clones(f, app, id, detail),
         Some(_) => {
             let p = Paragraph::new(vec![
                 Line::raw(""),
-                Line::styled("These drives aren't in the store yet.", bold(theme::current().text)),
-                Line::styled("Select one, then e to save a snapshot: that starts its library.", dim()),
+                Line::styled("These drives aren't in the vault yet.", bold(theme::current().text)),
+                Line::styled("Select one, then e to save a snapshot: that starts its export.", dim()),
             ])
             .alignment(Alignment::Center)
             .wrap(Wrap { trim: true });
@@ -194,7 +194,7 @@ fn draw_info(f: &mut Frame, app: &mut App, detail: Rect) {
     lines.push(Line::raw(""));
 
     if let Some(s) = &d.summary {
-        lines.push(pane_heading("Library"));
+        lines.push(pane_heading("Export"));
         lines.push(pane_field("tracks", format!("{}  ·  {} artists", s.tracks, s.artists)));
         lines.push(pane_field("playlists", format!("{} in {} folders", s.playlists, s.folders)));
         lines.push(pane_field("duration", duration(s.total_duration_secs)));
@@ -243,21 +243,21 @@ fn draw_info(f: &mut Frame, app: &mut App, detail: Rect) {
     }
 
     let fleet = app.fleet_drive(&d.root);
-    lines.push(pane_heading("Store"));
+    lines.push(pane_heading("Vault"));
     match (&app.status, fleet) {
         (None, _) | (_, None) if app.status_loading => lines.push(Line::styled("  checking…", dim())),
         (Some(Err(e)), _) => lines.push(Line::styled(format!("  {e}"), dim())),
         (_, Some(fd)) => {
             let s = &fd.status;
             lines.push(Line::from([vec![Span::raw("  ")], standing(s, true)].concat()));
-            if let Some(lib) = &s.library {
+            if let Some(lib) = &s.export {
                 let group = app
                     .status
                     .as_ref()
                     .and_then(|r| r.as_ref().ok())
-                    .map_or(0, |list| list.iter().filter(|o| o.status.library.as_ref() == Some(lib)).count());
+                    .map_or(0, |list| list.iter().filter(|o| o.status.export.as_ref() == Some(lib)).count());
                 let plugged = if group > 1 { format!("  ·  {group} of its drives plugged in") } else { String::new() };
-                lines.push(pane_field("library", format!("{lib}{plugged}")));
+                lines.push(pane_field("export", format!("{lib}{plugged}")));
             }
             if let Some(h) = &s.head {
                 lines
@@ -371,29 +371,29 @@ fn draw_info(f: &mut Frame, app: &mut App, detail: Rect) {
     f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }).scroll((app.drive_scroll, 0)), detail);
 }
 
-/// The Drives view's list: each library (how many of its clones are plugged in, how they stand),
-/// its drives under it, then the drives of no library. Each row takes two lines.
+/// The Drives view's list: each export (how many of its clones are plugged in, how they stand),
+/// its drives under it, then the drives of no export. Each row takes two lines.
 fn draw_drive_rows(f: &mut Frame, app: &mut App, area: Rect) {
     let rows = app.drive_rows();
     let loaded_root = app.loaded.as_ref().map(|l| l.root().to_path_buf());
     let inner_w = area.width.saturating_sub(3);
-    // Drives are indented under the libraries, when there are any.
-    let indent = if rows.iter().any(|r| matches!(r, DriveRow::Library(_))) { "  " } else { "" };
+    // Drives are indented under the exports, when there are any.
+    let indent = if rows.iter().any(|r| matches!(r, DriveRow::Export(_))) { "  " } else { "" };
     let items: Vec<ListItem> = rows
         .iter()
         .map(|row| {
             let lines = match *row {
-                DriveRow::Library(id) => {
-                    let name = app.library_names.get(&id).cloned().unwrap_or_default();
-                    let plugged = app.drives.iter().filter(|d| app.library_id(d) == Some(id)).count();
-                    let fleet = app.fleet_libraries.iter().find(|l| l.id == id);
+                DriveRow::Export(id) => {
+                    let name = app.export_names.get(&id).cloned().unwrap_or_default();
+                    let plugged = app.drives.iter().filter(|d| app.export_id(d) == Some(id)).count();
+                    let fleet = app.fleet_exports.iter().find(|l| l.id == id);
                     let count = match fleet {
                         Some(l) => format!("{plugged} of {}", plugged + l.offline.len()),
                         None => plugged.to_string(),
                     };
                     let left = vec![Span::styled(name, bold(theme::current().text))];
                     let about = match fleet {
-                        Some(l) => library_state(l),
+                        Some(l) => export_state(l),
                         None if app.status_loading => vec![Span::styled("checking…", faint())],
                         None => Vec::new(),
                     };
@@ -404,8 +404,8 @@ fn draw_drive_rows(f: &mut Frame, app: &mut App, area: Rect) {
                 }
                 DriveRow::Unlinked => {
                     vec![
-                        Line::styled("No library", bold(theme::current().dim)),
-                        Line::styled("  not in the store yet", faint()),
+                        Line::styled("No export", bold(theme::current().dim)),
+                        Line::styled("  not in the vault yet", faint()),
                     ]
                 }
                 DriveRow::Drive(i) => {
@@ -429,9 +429,9 @@ fn draw_drive_rows(f: &mut Frame, app: &mut App, area: Rect) {
     f.render_stateful_widget(list, area, &mut app.drive_rows);
 }
 
-/// How a library's clones plugged in stand together: whether they hold the same, and whether
-/// the store has what they hold.
-fn library_state(l: &FleetLibrary) -> Vec<Span<'static>> {
+/// How an export's clones plugged in stand together: whether they hold the same, and whether
+/// the vault has what they hold.
+fn export_state(l: &FleetExport) -> Vec<Span<'static>> {
     let mut out = Vec::new();
     let mut say = |s: &'static str, c| {
         if !out.is_empty() {
@@ -452,12 +452,12 @@ fn library_state(l: &FleetLibrary) -> Vec<Span<'static>> {
     out
 }
 
-/// The Drives view's right pane for a library: its clones (those not plugged in too) and where
-/// each stands, the store's latest snapshot of it, and what can be done to all of them.
-fn draw_library_clones(f: &mut Frame, app: &App, id: Uuid, area: Rect) {
-    let name = app.library_names.get(&id).cloned().unwrap_or_default();
-    let fleet = app.fleet_libraries.iter().find(|l| l.id == id);
-    let here: Vec<&DeviceInfo> = app.drives.iter().filter(|d| app.library_id(d) == Some(id)).collect();
+/// The Drives view's right pane for an export: its clones (those not plugged in too) and where
+/// each stands, the vault's latest snapshot of it, and what can be done to all of them.
+fn draw_export_clones(f: &mut Frame, app: &App, id: Uuid, area: Rect) {
+    let name = app.export_names.get(&id).cloned().unwrap_or_default();
+    let fleet = app.fleet_exports.iter().find(|l| l.id == id);
+    let here: Vec<&DeviceInfo> = app.drives.iter().filter(|d| app.export_id(d) == Some(id)).collect();
     let away = fleet.map_or(&[][..], |l| l.offline.as_slice());
     let mut lines = vec![
         Line::styled(name, bold(theme::current().accent)),
@@ -504,23 +504,22 @@ fn draw_library_clones(f: &mut Frame, app: &App, id: Uuid, area: Rect) {
         let behind = match &k.standing {
             Standing::Behind { snapshots, .. } => format!(" · {} behind", plural(*snapshots, "snapshot")),
             Standing::UpToDate => " · up to date".into(),
-            Standing::Unsaved => " · had changes not in the store".into(),
+            Standing::Unsaved => " · had changes not in the vault".into(),
             Standing::Unknown => String::new(),
         };
         let state = vec![Span::styled(format!("not plugged in{behind}"), dim())];
         lines.push(clone(Span::styled(icons::RING.spaced(), faint()), k.name.clone(), k.role, state));
     }
     lines.push(Line::raw(""));
-    lines.push(pane_heading("Store"));
+    lines.push(pane_heading("Vault"));
     match (&app.status, fleet) {
         (_, Some(l)) => {
             if let Some(h) = &l.head {
                 lines
                     .push(pane_field("latest", format!("{}  {}", h.short_id, shown_time(h.created, "%Y-%m-%d %H:%M"))));
             }
-            lines.push(Line::from(
-                [vec![Span::styled(format!("  {:<12}", "clones"), dim())], library_state(l)].concat(),
-            ));
+            lines
+                .push(Line::from([vec![Span::styled(format!("  {:<12}", "clones"), dim())], export_state(l)].concat()));
         }
         (Some(Err(e)), _) => lines.push(Line::styled(format!("  {e}"), dim())),
         _ if app.status_loading => lines.push(Line::styled("  checking…", dim())),
@@ -560,7 +559,7 @@ fn draw_played(f: &mut Frame, app: &mut App, area: Rect) {
     f.render_stateful_widget(list, area, &mut app.played);
 }
 
-/// The store's snapshots, every library's.
+/// The vault's snapshots, every export's.
 fn draw_history(f: &mut Frame, app: &mut App, area: Rect) {
     let focused = app.drive_pane == DrivePane::Snapshots;
     let libs = match &app.history {
@@ -601,7 +600,7 @@ fn draw_history(f: &mut Frame, app: &mut App, area: Rect) {
     if rows.is_empty() {
         let p = Paragraph::new(vec![
             Line::raw(""),
-            Line::styled("The store has no snapshots yet.", bold(theme::current().text)),
+            Line::styled("The vault has no snapshots yet.", bold(theme::current().text)),
             Line::styled("locallibrary pull <drive> -m \"after Friday's export\"", fg(theme::current().info)),
         ])
         .alignment(Alignment::Center);
@@ -610,8 +609,8 @@ fn draw_history(f: &mut Frame, app: &mut App, area: Rect) {
     }
     // Under the header row.
     app.history_state.fit(area.height.saturating_sub(1) as usize, rows.len());
-    let header = ["Library", "", "Snapshot", "Created", "Tracks", "Size", "From", "Message"];
-    // Narrow, the library's name takes what the columns after the date leave.
+    let header = ["Export", "", "Snapshot", "Created", "Tracks", "Size", "From", "Message"];
+    // Narrow, the export's name takes what the columns after the date leave.
     let wide = area.width >= ALL_COLUMNS;
     let (columns, spacing) = if wide { (8, 2) } else { (4, 1) };
     let first = if wide { Constraint::Length(16) } else { Constraint::Fill(1) };

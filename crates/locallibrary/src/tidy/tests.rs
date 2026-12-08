@@ -15,7 +15,7 @@ fn finds_and_removes_clutter_only() {
     w("Contents/._a.mp3", &ad);
     w("Contents/._not-apple-double", b"real data");
     w(".DS_Store", b"x");
-    w(".Spotlight-V100/Store-V2/index", &[0; 100]);
+    w(".Spotlight-V100/Vault-V2/index", &[0; 100]);
     w(".Trashes/501/old.mp3", &[0; 1000]);
     w(".locallibrary/._state", &ad);
     w("System Volume Information/IndexerVolumeGuid", b"g");

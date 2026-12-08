@@ -20,7 +20,7 @@ impl Env {
 
     /// Its drives are the folders in `root`, and only those: never the machine's.
     fn locallibrary(&self) -> Command {
-        crate::locallibrary(&self.root.join("store"), &[&self.root])
+        crate::locallibrary(&self.root.join("vault"), &[&self.root])
     }
 
     fn json(&self, args: &[&str]) -> Value {
@@ -174,11 +174,11 @@ fn errors_are_reported_with_codes() {
     std::fs::copy(club_export(), other.join(PDB)).unwrap();
     let out = env.locallibrary().args(["--json", "--yes", "sync", path(&a), path(&other)]).output().unwrap();
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(v["error"]["kind"], "conflict", "different libraries must not be synced automatically");
+    assert_eq!(v["error"]["kind"], "conflict", "different exports must not be synced automatically");
 }
 
 #[test]
-fn store_settings_and_names() {
+fn vault_settings_and_names() {
     let env = Env::new();
     let a = demo_drive(&env.root, "A");
     // Every write asks first: JSON mode without --yes only shows the plan.
@@ -191,7 +191,7 @@ fn store_settings_and_names() {
     let v = env.json(&["pull", "Main", "-m", "first"]);
     assert_eq!(v["report"]["up_to_date"], false);
     let v = env.json(&["export", "log"]);
-    assert_eq!(v["libraries"]["Main"].as_array().unwrap().len(), 1);
+    assert_eq!(v["exports"]["Main"].as_array().unwrap().len(), 1);
     let v = env.json(&["status"]);
     let main = v["mounted"]
         .as_array()
@@ -200,7 +200,7 @@ fn store_settings_and_names() {
         .find(|s| s["drive"]["name"] == "Main")
         .expect("registered drive listed");
     assert_eq!(main["relation"], "identical");
-    assert_eq!(main["library"], "Main");
+    assert_eq!(main["export"], "Main");
 
     env.json(&["--yes", "settings", "set", "quantize=off", "jog_mode=cdj"]);
     let v = env.json(&["settings", "show", "Main"]);
@@ -245,7 +245,7 @@ fn rpc_round_trip() {
         let stdin = child.stdin.as_mut().unwrap();
         for (id, method, params) in [
             (1, "version", serde_json::json!({})),
-            (2, "drive.library", serde_json::json!({ "drive": path(&a) })),
+            (2, "drive.contents", serde_json::json!({ "drive": path(&a) })),
             (3, "settings.schema", serde_json::json!({})),
             (4, "no.such.method", serde_json::json!({})),
         ] {
@@ -287,13 +287,13 @@ fn watch_pulls_drives_with_new_history_and_leaves_the_rest_alone() {
     let env = Env::new();
     let volumes = env.root.join("volumes");
     let (main, old) = (demo_drive(&volumes, "Main"), demo_drive(&volumes, "Old"));
-    env.json(&["pull", path(&main), "--library", "Main", "--new-library"]);
-    env.json(&["pull", path(&old), "--library", "Main"]);
+    env.json(&["pull", path(&main), "--export", "Main", "--new-export"]);
+    env.json(&["pull", path(&old), "--export", "Main"]);
     env.json(&["--yes", "drive", "retire", path(&old)]);
     for root in [&main, &old] {
         add_history(root, "HISTORY 001");
     }
-    demo_drive(&volumes, "Friend"); // never pulled: not one of the store's libraries
+    demo_drive(&volumes, "Friend"); // never pulled: not one of the vault's exports
 
     let watch = |args: &[&str]| -> Vec<Value> {
         let out = env.locallibrary().env("LOCALLIBRARY_VOLUMES", &volumes).args(args).output().unwrap();
@@ -318,14 +318,14 @@ fn watch_pulls_drives_with_new_history_and_leaves_the_rest_alone() {
             .map(|(n, e)| (n.into(), e.into()))
     );
     let pulled = events.iter().find(|e| e["event"] == "watch.pulled").unwrap();
-    assert_eq!((&pulled["library"], &pulled["history_lists"][0]), (&"Main".into(), &"HISTORY 001".into()));
+    assert_eq!((&pulled["export"], &pulled["history_lists"][0]), (&"Main".into(), &"HISTORY 001".into()));
     assert!(events.iter().any(|e| e["name"] == "Old" && e["reason"] == "retired"), "{events:?}");
     assert_eq!(env.json(&["export", "ls"]).as_array().unwrap().len(), 1, "no library started for Friend");
 
     // Human output, and nothing left to do.
     let out = env.locallibrary().env("LOCALLIBRARY_VOLUMES", &volumes).args(["watch", "--once", "--pull"]).output();
     let text = String::from_utf8(out.unwrap().stdout).unwrap();
-    assert!(text.contains("Main: the store holds it (Main)"), "{text}");
+    assert!(text.contains("Main: the vault holds it (Main)"), "{text}");
     assert!(text.contains("Old: left alone: retired"), "{text}");
 }
 
@@ -404,9 +404,9 @@ fn demos_agreed() -> Env {
 }
 
 /// Each refresh after an export removes the demo sample, and however many there have been, no
-/// backup on the drive holds its audio.
+/// undo copy on the drive holds its audio.
 #[test]
-fn a_refresh_leaves_no_demo_audio_in_a_backup() {
+fn a_refresh_leaves_no_demo_audio_in_an_undo_copy() {
     let env = demos_agreed();
     let a = demo_drive(&env.root, "A");
     for _ in 0..2 {
@@ -415,10 +415,10 @@ fn a_refresh_leaves_no_demo_audio_in_a_backup() {
         assert_eq!(v["applied"], true, "{v}");
         assert!(!audio.exists());
     }
-    let backups = env.json(&["undo", "--list", path(&a)])["changes"].clone();
-    let backups = backups.as_array().unwrap();
-    assert!(backups.len() >= 2, "{backups:?}");
-    assert!(backups.iter().all(|b| b["audio"] == 0), "{backups:?}");
+    let undo_copies = env.json(&["undo", "--list", path(&a)])["changes"].clone();
+    let undo_copies = undo_copies.as_array().unwrap();
+    assert!(undo_copies.len() >= 2, "{undo_copies:?}");
+    assert!(undo_copies.iter().all(|b| b["audio"] == 0), "{undo_copies:?}");
     let wavs = crate::support::Env::files_in(&a).into_iter().filter(|(p, _)| p.extension().is_some_and(|e| e == "wav"));
     assert_eq!(wavs.count(), 0);
 }
@@ -437,7 +437,7 @@ fn clean_and_refresh_run_on_a_drive_too_full_to_copy_the_demo_samples() {
 
     let journal = a.join(".locallibrary/edits.json");
     let recorded = std::fs::read_to_string(&journal).unwrap();
-    std::fs::write(&journal, recorded.replace("delete_unbacked", "delete_tracks")).unwrap();
+    std::fs::write(&journal, recorded.replace("delete_without_undo_copy", "delete_tracks")).unwrap();
     let audio = export_demo_sample(&a, too_big_to_copy(&a));
     let v = json_with_writes_capped(&env, &["--yes", "refresh", path(&a), "--skip", "pull"]);
     assert_eq!(v["applied"], true, "{v}");
@@ -445,7 +445,7 @@ fn clean_and_refresh_run_on_a_drive_too_full_to_copy_the_demo_samples() {
 }
 
 /// `clean` says up front what undoing it can't do, `undo --list` says it of
-/// the backup, and `undo` says which tracks come back without their audio. It's still undone.
+/// the undo copy, and `undo` says which tracks come back without their audio. It's still undone.
 #[test]
 fn undoing_a_clean_says_what_it_cant_restore() {
     let env = demos_agreed();
@@ -524,7 +524,7 @@ fn disks_lists_external_disks_as_json() {
 
 /// `LOCALLIBRARY_VOLUMES` is a test switch, and says so: drives are looked for only in the folders
 /// it names, each volume once (a folder named twice, the boot volume's symlink to `/`), and never
-/// where the store last saw them outside those folders.
+/// where the vault last saw them outside those folders.
 #[test]
 fn the_volumes_switch_shows_only_its_folders() {
     let env = Env::new();
@@ -547,26 +547,26 @@ fn the_volumes_switch_shows_only_its_folders() {
     assert_eq!(run(&["--json", "drive", "info", "Probestick"]).0["error"]["kind"], "not_found");
 }
 
-/// Under sudo the default store is root's on most systems: a format asks for `--store` rather
+/// Under sudo the default vault is root's on most systems: a format asks for `--vault` rather
 /// than protect and read the wrong one, and `provision` never makes one root would own.
 #[cfg(unix)]
 #[test]
-fn under_sudo_a_format_asks_which_store() {
+fn under_sudo_a_format_asks_which_vault() {
     use std::os::unix::fs::MetadataExt;
     let env = Env::new();
     let uid = std::fs::metadata(&env.root).unwrap().uid();
     let sudo = |uid: u32, args: &[&str]| {
         let mut c = env.locallibrary();
-        c.env_remove("LOCALLIBRARY_STORE").env("HOME", &env.root).env("SUDO_UID", uid.to_string());
+        c.env_remove("LOCALLIBRARY_VAULT").env("HOME", &env.root).env("SUDO_UID", uid.to_string());
         let out = c.arg("--json").args(args).output().unwrap();
         serde_json::from_slice::<Value>(&out.stdout).unwrap()
     };
     let v = sudo(uid + 1, &["drive", "format", "disk99", "--dry-run"]);
-    assert!(v["error"]["message"].as_str().unwrap().contains("pass --store"), "{v}");
-    let missing = env.root.join("no store");
-    let v = sudo(uid, &["--store", path(&missing), "provision", "disk99", "--dry-run"]);
-    assert!(v["error"]["message"].as_str().unwrap().contains("opening store"), "{v}");
-    assert!(!missing.exists(), "no store made as root");
+    assert!(v["error"]["message"].as_str().unwrap().contains("pass --vault"), "{v}");
+    let missing = env.root.join("no vault");
+    let v = sudo(uid, &["--vault", path(&missing), "provision", "disk99", "--dry-run"]);
+    assert!(v["error"]["message"].as_str().unwrap().contains("opening vault"), "{v}");
+    assert!(!missing.exists(), "no vault made as root");
 }
 
 /// A group run without a subcommand answers as its default one does.
@@ -598,7 +598,7 @@ fn groups_answer_like_their_default_subcommand() {
     };
     same(&["drive", "info", "Main"], &["drive", "Main"]);
     let log = same(&["export", "log", "Main", "-n", "1"], &["export", "Main"]);
-    assert_eq!(log["libraries"]["Main"].as_array().unwrap().len(), 1, "{log}");
+    assert_eq!(log["exports"]["Main"].as_array().unwrap().len(), 1, "{log}");
     same(&["plays", "lists", "Main"], &["plays", "Main"]);
     same(&["playlist", "ls", "Main"], &["playlist", "Main"]);
     same(&["settings", "base"], &["settings"]);
@@ -785,7 +785,7 @@ fn json_shapes() {
 
     // Reads: an object always, with the schema.
     let v = env.json(&["status"]);
-    assert_eq!(keys(&v), ["duplicates", "libraries", "mounted", "offline", "schema"], "{v}");
+    assert_eq!(keys(&v), ["duplicates", "exports", "mounted", "offline", "schema"], "{v}");
 
     // Errors.
     let v = env.json(&["drive", "info", "/definitely/not/here"]);
@@ -849,7 +849,7 @@ fn one_step_changes_ask_first() {
         let out = env.locallibrary().arg("--json").args(args).output().unwrap();
         (out.status.code(), serde_json::from_slice::<Value>(&out.stdout).unwrap_or(Value::Null))
     };
-    env.json(&["pull", path(&a), "--library", "Main", "--new-library"]);
+    env.json(&["pull", path(&a), "--export", "Main", "--new-export"]);
     env.json(&["--yes", "smart", "add", "Smart/Slow", "--filter", "bpm:<100"]);
     for args in [
         &["smart", "add", "Smart/Fast", "--filter", "bpm:>=0"][..],
@@ -875,29 +875,29 @@ fn one_step_changes_ask_first() {
     assert_eq!((code, &v["report"]["name"]), (Some(0), &"A".into()), "{v}");
 }
 
-/// Reads with no store make none, and nor do plans that aren't applied: a read answers as if the
-/// store were empty (mounted drives are still there), or that there's no store when it's about
-/// the store itself. Writes still make one.
+/// Reads with no vault make none, and nor do plans that aren't applied: a read answers as if the
+/// vault were empty (mounted drives are still there), or that there's no vault when it's about
+/// the vault itself. Writes still make one.
 #[test]
-fn commands_that_only_read_make_no_store() {
+fn commands_that_only_read_make_no_vault() {
     let env = Env::new();
     let (a, b) = (demo_drive(&env.root, "A"), demo_drive(&env.root, "B"));
-    let store = env.root.join("store");
+    let vault = env.root.join("vault");
     env.json(&["--yes", "playlist", "new", path(&a), "Friday", "--track", "1"]);
-    let _ = std::fs::remove_dir_all(&store);
+    let _ = std::fs::remove_dir_all(&vault);
     let mut made = Vec::new();
     let mut run = |args: &[&str]| {
         let out = env.locallibrary().arg("--json").args(args).output().unwrap();
-        if store.exists() {
+        if vault.exists() {
             made.push(args.join(" "));
-            std::fs::remove_dir_all(&store).unwrap();
+            std::fs::remove_dir_all(&vault).unwrap();
         }
         (out.status.code(), serde_json::from_slice::<Value>(&out.stdout).unwrap_or(Value::Null))
     };
     let empty = Value::Array(Vec::new());
     for (args, want) in [
         (&["status"][..], None),
-        (&["store", "copies"], Some(&empty)),
+        (&["vault", "copies"], Some(&empty)),
         (&["settings", "show", path(&a)], None),
         (&["drive", "ls", "--known"], Some(&empty)),
         (&["drive", "groups"], Some(&empty)),
@@ -914,15 +914,15 @@ fn commands_that_only_read_make_no_store() {
         }
     }
     let (code, v) = run(&["status"]);
-    assert_eq!((code, &v["mounted"][0]["library"]), (Some(0), &Value::Null), "{v}");
+    assert_eq!((code, &v["mounted"][0]["export"]), (Some(0), &Value::Null), "{v}");
     let (code, v) = run(&["settings"]);
     assert_eq!((code, &v["base"]), (Some(0), &serde_json::json!({})), "{v}");
     let (code, v) = run(&["smart"]);
     assert_eq!((code, &v["playlists"]), (Some(0), &empty), "{v}");
     for args in [
-        &["store"][..],
-        &["store", "info"],
-        &["store", "verify"],
+        &["vault"][..],
+        &["vault", "info"],
+        &["vault", "verify"],
         &["export", "log"],
         &["drive", "log", path(&a)],
         &["sets", "show", "Friday"],
@@ -946,12 +946,12 @@ fn commands_that_only_read_make_no_store() {
     ] {
         run(args);
     }
-    assert!(made.is_empty(), "these made a store: {made:#?}");
+    assert!(made.is_empty(), "these made a vault: {made:#?}");
     env.json(&["--yes", "settings", "set", "quantize=off"]);
-    let meta = store.join("store.json");
-    assert!(meta.is_file(), "a write makes the store");
+    let meta = vault.join("vault.json");
+    assert!(meta.is_file(), "a write makes the vault");
 
-    // A store that's there but can't be read is an error, never taken for none.
+    // A vault that's there but can't be read is an error, never taken for none.
     let mut json: Value = serde_json::from_slice(&std::fs::read(&meta).unwrap()).unwrap();
     json["format"] = 999.into();
     std::fs::write(&meta, json.to_string()).unwrap();
@@ -975,7 +975,7 @@ fn reidentify_is_planned_and_needs_a_copy() {
         (out.status.code(), serde_json::from_slice::<Value>(&out.stdout).unwrap_or(Value::Null))
     };
     run(&["--yes", "drive", "adopt", path(&a), "--name", "Main"]);
-    run(&["pull", path(&a), "--library", "Main", "--new-library"]);
+    run(&["pull", path(&a), "--export", "Main", "--new-export"]);
     run(&["--yes", "drive", "role", path(&a), "backup"]);
     let (code, v) = run(&["--yes", "drive", "reidentify", path(&a)]);
     assert_eq!((code, &v["error"]["kind"]), (Some(1), &"conflict".into()), "not a copy: {v}");
@@ -1011,8 +1011,8 @@ fn unnamed_applies_leave_archive_drives_out() {
         let v = serde_json::from_slice::<Value>(&out.stdout).unwrap_or(Value::Null);
         (out.status.code(), v, String::from_utf8_lossy(&out.stderr).into_owned())
     };
-    run(&["pull", path(&a), "--library", "Main", "--new-library"]);
-    run(&["pull", path(&b), "--library", "Main"]);
+    run(&["pull", path(&a), "--export", "Main", "--new-export"]);
+    run(&["pull", path(&b), "--export", "Main"]);
     run(&["--yes", "drive", "role", path(&b), "archive"]);
     run(&["--yes", "smart", "add", "Smart/All", "--filter", "bpm:>=0"]);
     let (code, v, err) = run(&["smart", "apply", "--dry-run"]);
@@ -1085,15 +1085,15 @@ fn a_drive_name_is_never_taken_for_a_folder_here() {
     assert_eq!((code, root(&v)), (Some(0), here.join("Loose").canonicalize().ok()), "a folder no drive is named after");
 }
 
-/// Regression: `library log --json` keyed its object by library name, so a library named
+/// Regression: `export log --json` keyed its object by export name, so an export named
 /// `schema` was overwritten by the schema; `profile export` printed an object without it.
 #[test]
 fn every_json_object_keeps_its_schema() {
     let env = Env::new();
     let a = demo_drive(&env.root, "A");
-    env.json(&["pull", path(&a), "--library", "schema", "--new-library"]);
+    env.json(&["pull", path(&a), "--export", "schema", "--new-export"]);
     let v = env.json(&["export", "log", "schema"]);
-    assert_eq!((v["schema"].as_u64(), v["libraries"]["schema"].as_array().map(Vec::len)), (Some(1), Some(1)), "{v}");
+    assert_eq!((v["schema"].as_u64(), v["exports"]["schema"].as_array().map(Vec::len)), (Some(1), Some(1)), "{v}");
     let v = env.json(&["profile", "export", path(&a)]);
     assert_eq!(v["schema"], 1, "{v}");
 }
@@ -1140,21 +1140,21 @@ fn sigterm_stops_at_a_safe_point() {
     assert_eq!(status.code(), Some(0), "stopped by the signal itself: {status:?}");
 }
 
-/// Regression: `pack` said which snapshot it saved the stick's state in, and which backup `undo`
+/// Regression: `pack` said which snapshot it saved the stick's state in, and which undo copy `undo`
 /// puts back, only with `--json`.
 #[test]
 fn pack_says_what_it_saved_and_how_to_undo_it() {
     let env = Env::new();
     let (main, club) = (demo_drive(&env.root, "Main"), demo_drive(&env.root, "Club"));
     env.json(&["--yes", "playlist", "new", path(&main), "Friday", "--track", "1"]);
-    env.json(&["pull", path(&club), "--library", "Club", "--new-library"]);
+    env.json(&["pull", path(&club), "--export", "Club", "--new-export"]);
     add_history(&club, "HISTORY 001");
     let out =
         env.locallibrary().args(["--yes", "pack", path(&main), path(&club), "--playlist", "Friday"]).output().unwrap();
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert!(out.status.success(), "{text}");
     assert!(text.contains("saved snapshot "), "{text}");
-    assert!(text.contains("undo with: locallibrary undo") && text.contains("(backup "), "{text}");
+    assert!(text.contains("undo with: locallibrary undo") && text.contains("(undo copy "), "{text}");
 }
 
 /// `drive verify` and `drive recordings` take the one mounted drive when given none, as `export`

@@ -14,7 +14,7 @@
 //! * The browser round trip: [`begin_login`] returns the URL to open; [`finish_login`] waits for
 //!   the redirect on a 127.0.0.1 port, and [`finish_login_with_url`] takes the redirect address
 //!   pasted by hand when the browser runs on another computer.
-//! * Storage (see [`store`]): the DPoP key and refresh token in the OS keychain, or with
+//! * Storage (see [`session_store`]): the DPoP key and refresh token in the OS keychain, or with
 //!   [`Storage::File`] in a file only the user can read; the rest in `atmosphere.json`.
 //! * A lock, so the CLI and a running sidecar never spend the same single-use refresh token.
 //! * The network (`net`): servers found from a handle or DID are only reached at public https
@@ -43,7 +43,7 @@ mod net;
 pub mod personal_space;
 pub mod publishing;
 pub mod repo;
-pub mod store;
+pub mod session_store;
 pub mod teal;
 
 use rustc_hash::FxHashMap;
@@ -71,7 +71,7 @@ use serde::{Deserialize, Serialize};
 use crate::callback;
 pub use crate::callback::{CALLBACK_PATH, CallbackQuery, LONGEST_LOGIN_WAIT, span};
 use identity::{Resolver, resolver};
-use store::{AccountFile, LocalStore};
+use session_store::{AccountFile, LocalStore};
 
 use crate::error::{Action, Reason};
 use crate::export::one_line;
@@ -386,8 +386,8 @@ fn client_config(
     })
 }
 
-fn oauth(store: LocalStore, config: AtprotoClientMetadata<SmolStr>, public_only: bool) -> Result<Oauth> {
-    Ok(OAuthClient::new_from_resolver(store, resolver(public_only)?, ClientData { keyset: None, config }))
+fn oauth(sessions: LocalStore, config: AtprotoClientMetadata<SmolStr>, public_only: bool) -> Result<Oauth> {
+    Ok(OAuthClient::new_from_resolver(sessions, resolver(public_only)?, ClientData { keyset: None, config }))
 }
 
 /// The handle the account's server has for the session's account, checked by that server
@@ -490,9 +490,9 @@ pub fn begin_login(root: &Path, input: &str, options: &LoginOptions) -> Result<L
         ));
     }
     if options.storage == Storage::Keychain
-        && let Err(e) = store::keychain_usable()
+        && let Err(e) = session_store::keychain_usable()
     {
-        return Err(store::no_keychain(e));
+        return Err(session_store::no_keychain(e));
     }
     let requested: Vec<String> = if options.scopes.is_empty() {
         DEFAULT_SCOPES.iter().map(|s| s.to_string()).collect()
@@ -517,8 +517,8 @@ pub fn begin_login(root: &Path, input: &str, options: &LoginOptions) -> Result<L
     };
     let (listener, redirect_uri) = callback::bind(0)?;
     let config = client_config(&client, &redirect_uri, scopes(&requested)?)?;
-    let store = LocalStore::new(root, options.storage, client.clone(), redirect_uri.clone(), requested.clone());
-    let oauth = oauth(store, config, true)?;
+    let sessions = LocalStore::new(root, options.storage, client.clone(), redirect_uri.clone(), requested.clone());
+    let oauth = oauth(sessions, config, true)?;
     let url = block_on(oauth.start_auth(&input, AuthorizeOptions::default())).map_err(oauth_error)?;
     let (url, server) = sign_in_page(&url)?;
     let id = uuid::Uuid::new_v4().simple().to_string();
@@ -616,8 +616,8 @@ fn check_document(doc: &serde_json::Value, client_id: &str, requested: &[String]
 /// show the browser how it went.
 pub fn finish_login(id: &str, timeout: Duration, ctx: &Ctx<'_>) -> Result<AccountInfo> {
     let pending = take_pending(id)?;
-    let store = pending.oauth.registry.store.clone();
-    let request = callback::wait(&pending.listener, timeout, ctx, |state| store.expects(state))?;
+    let sessions = pending.oauth.registry.store.clone();
+    let request = callback::wait(&pending.listener, timeout, ctx, |state| sessions.expects(state))?;
     match complete(&pending, &request.query) {
         Ok(info) => {
             request.respond(true, &format!("Signed in with your Atmosphere account as {}.", info.name()));
@@ -652,7 +652,7 @@ fn complete(p: &Pending, q: &CallbackQuery) -> Result<AccountInfo> {
     }
     let code =
         q.code.as_deref().ok_or_else(|| Error::Account("the browser came back without a sign-in code".into()))?;
-    let _lock = store::lock(&p.root)?;
+    let _lock = session_store::lock(&p.root)?;
     let params = CallbackParams {
         code: code.to_smolstr(),
         state: q.state.as_deref().map(ToSmolStr::to_smolstr),
@@ -701,7 +701,7 @@ fn restore(root: &Path) -> Result<Session> {
     let file = AccountFile::load(root)?;
     let account = file.account.ok_or_else(not_signed_in)?;
     let config = client_config(&account.info.client, &account.redirect_uri, scopes(&account.requested_scopes)?)?;
-    let store = LocalStore::new(
+    let sessions = LocalStore::new(
         root,
         account.info.storage,
         account.info.client.clone(),
@@ -709,7 +709,7 @@ fn restore(root: &Path) -> Result<Session> {
         account.requested_scopes.clone(),
     );
     // The signed-in account's own servers, whatever their addresses.
-    let oauth = oauth(store, config, false)?;
+    let oauth = oauth(sessions, config, false)?;
     let did: Did = Did::new_owned(account.info.did.clone()).map_err(|e| Error::Account(format!("stored DID: {e}")))?;
     match block_on(oauth.restore(&did, &account.session_id)) {
         Ok(session) => Ok(session),
@@ -739,7 +739,7 @@ fn forget(root: &Path) -> Result<Option<String>> {
     let mut why = None;
     let all = account.iter().map(|a| (a.info.storage, a.info.did.clone())).chain(std::mem::take(&mut file.left_behind));
     for (storage, did) in all.collect::<Vec<_>>() {
-        if let Err(e) = store::delete_secrets(root, storage, &did) {
+        if let Err(e) = session_store::delete_secrets(root, storage, &did) {
             why = Some(e.to_string());
             file.leave_behind(storage, &did);
         }
@@ -755,7 +755,7 @@ pub fn check(root: &Path, ctx: &Ctx<'_>) -> Result<AccountInfo> {
     ctx.check()?;
     // Nothing to check: don't create the folder for a lock.
     status(root)?.ok_or_else(not_signed_in)?;
-    let _lock = store::lock(root)?;
+    let _lock = session_store::lock(root)?;
     let session = restore(root)?;
     let handle = server_handle(&session)?;
     let mut file = AccountFile::load(root)?;
@@ -787,7 +787,7 @@ pub fn logout(root: &Path) -> Result<LogoutReport> {
     if file.account.is_none() && file.left_behind.is_empty() {
         return Ok(LogoutReport { account: None, revoked: false, left_behind: None });
     }
-    let _lock = store::lock(root)?;
+    let _lock = session_store::lock(root)?;
     // Read first: a session that has ended is removed while it's restored.
     let account = status(root)?;
     let revoked = account.is_some()

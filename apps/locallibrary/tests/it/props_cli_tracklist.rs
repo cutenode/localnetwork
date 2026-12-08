@@ -1,5 +1,5 @@
 //! Properties of `playlist import`, the tracklist plugin's, on the twelve-track drive: what's found
-//! is what loclib-tracklist finds in the drive's library, with what's chosen (`--choose N=ID`) for
+//! is what loclib-tracklist finds in the drive's export, with what's chosen (`--choose N=ID`) for
 //! an entry that could be several, the playlist then holds it, and choices that name nothing are
 //! refused. These were the library's properties of its own import, before the plugin took it over.
 
@@ -27,7 +27,7 @@ fn refused(env: &Env, args: &[&str]) -> Value {
 
 /// A list drawn from the drive's tracks and two it doesn't have, each entry that could be several
 /// tracks answered with any of them or none (`--choose N=ID`, `N=null`): `playlist import` fills
-/// the playlist with the tracks loclib-tracklist finds in the drive's library and those chosen, in
+/// the playlist with the tracks loclib-tracklist finds in the drive's export and those chosen, in
 /// the list's order (after its entries, appending), or changes nothing when there are none. A
 /// choice for an entry the list doesn't have is refused.
 #[hegel::test(test_cases = 2)]
@@ -92,7 +92,7 @@ fn prop_imports_fill_the_playlist_with_what_is_found(tc: TestCase) {
     assert_eq!(choose(n + 1, lib.tracks[0].id), "invalid");
 }
 
-/// The twelve-track drive's playlist, and the rekordbox XML of its library: importing that
+/// The twelve-track drive's playlist, and the rekordbox XML of its export: importing that
 /// playlist from the XML (into a new playlist, or onto the end of one, or replacing it) finds each
 /// of its tracks, in order, or the track chosen for an entry (`--choose N=ID`, which wins over
 /// what was found), and the playlist then holds those after what it kept; a playlist the XML lacks

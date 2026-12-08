@@ -11,7 +11,7 @@ use crate::cue_edit::{self, AutoCues, CueEdit, CuePlan, CueRef, CueReport, SetCu
 use crate::device::Device;
 use crate::op::{Operation, Planned, Probe, Touched};
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 use loclib_rekordbox_db::masterdb::{self, write as mw};
 use rustc_hash::FxHashMap;
@@ -55,7 +55,7 @@ pub struct EditCues {
     pub drive: String,
     /// Edit rekordbox's collection on this computer instead of a drive (`{}` for rekordbox's own
     /// `master.db`). It's written only while rekordbox and its agent are closed, over a fresh
-    /// backup in the store; an edit made while either runs waits in the store until both have quit.
+    /// backup in the vault; an edit made while either runs waits in the vault until both have quit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collection: Option<super::CollectionRef>,
     /// The tracks to edit.
@@ -118,8 +118,8 @@ fn collection_plan_once(req: &EditCues, path: &std::path::Path, key: &str) -> Re
     let (path, key) = (path.to_path_buf(), key.to_string());
     let mut collection = masterdb::open(&path, &key)?;
     // Planned on the cues as they'll be once what's waiting is written (its held tracks aside).
-    let store = super::store_root().and_then(|r| Store::open_existing(r).ok().flatten());
-    let waiting = match &store {
+    let vault = super::vault_root().and_then(|r| Vault::open_existing(r).ok().flatten());
+    let waiting = match &vault {
         Some(s) => collection_write::staged(s, &path)?,
         None => Vec::new(),
     };
@@ -214,18 +214,18 @@ impl Operation for CuePlan {
     type Request = ();
     type Report = CueReport;
 
-    fn apply(planned: &Planned<Self>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<CueReport> {
+    fn apply(planned: &Planned<Self>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<CueReport> {
         let plan = &planned.plan;
         if let Some(edit) = &plan.collection {
             if plan.is_noop() {
                 return Ok(CueReport::default());
             }
-            let store = collection_write::store_for(store)?;
-            let write = collection_write::make_now(&store, &plan.root, &plan.collection_key, edit.clone(), ctx)?;
+            let vault = collection_write::vault_for(vault)?;
+            let write = collection_write::make_now(&vault, &plan.root, &plan.collection_key, edit.clone(), ctx)?;
             return Ok(CueReport {
                 // Every track written now, a waiting edit's too; none of this edit's held ones.
                 tracks_changed: write.tracks,
-                backup: write.backup.as_ref().map(|b| b.display().to_string()),
+                undo_copy: write.backup.as_ref().map(|b| b.display().to_string()),
                 collection: Some(write),
                 ..Default::default()
             });

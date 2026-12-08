@@ -6,7 +6,7 @@
 ### Security
 
 - Everything a plugin tells the host (its manifest, its answers and the files it answers in, a
-  store destination's records, its errors, its rows sent in parts, its progress and what it tells
+  vault destination's records, its errors, its rows sent in parts, its progress and what it tells
   the user) has control characters and escape sequences removed as the host takes it in, and a
   newline, carriage return or tab becomes a space (a text view's text, and a command's answer that's
   only text, keep their lines). Only check findings, notices and the plugin's

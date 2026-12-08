@@ -1,5 +1,5 @@
-//! Indexing a drive's library for mix identification: what can't be fingerprinted is reported,
-//! and a file that doesn't decode is remembered in the store's cache rather than decoded again.
+//! Indexing a drive's export for mix identification: what can't be fingerprinted is reported,
+//! and a file that doesn't decode is remembered in the vault's cache rather than decoded again.
 
 use crate::common::{self, Warnings};
 
@@ -8,7 +8,7 @@ use locallibrary::mix::Identifier;
 use locallibrary::mix::index::Cache;
 use locallibrary::mix::prefs::MixPrefs;
 use locallibrary::progress::Ctx;
-use locallibrary::{Store, paths};
+use locallibrary::{Vault, paths};
 
 #[test]
 fn a_drive_is_indexed_with_what_can_be_read() {
@@ -18,8 +18,8 @@ fn a_drive_is_indexed_with_what_can_be_read() {
     let library = device.library().unwrap();
     // Track 2's audio is gone; track 1's is the fixture's placeholder, which isn't audio.
     std::fs::remove_file(paths::to_fs(&root, &paths::key(&library.track(2).unwrap().file_path))).unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let cache = Cache::in_store(&store);
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let cache = Cache::in_vault(&vault);
     let warnings = Warnings::default();
 
     let id = Identifier::new(&device, &cache, &MixPrefs::default(), &warnings.ctx()).unwrap();
@@ -36,7 +36,7 @@ fn a_drive_is_indexed_with_what_can_be_read() {
     assert_eq!(cache.failure(&Cache::key(&audio).unwrap()), Some(r.failed[0].error.clone()));
     let again = Identifier::new(&device, &cache, &MixPrefs::default(), &Ctx::silent()).unwrap();
     assert_eq!(again.report.failed[0].error, r.failed[0].error);
-    assert!(cache.root().starts_with(store.root()));
+    assert!(cache.root().starts_with(vault.root()));
 }
 
 /// A cache that can't be written is a warning, not a failure: the drive is still indexed.

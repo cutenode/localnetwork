@@ -10,7 +10,7 @@ use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::sets::{Set, SetBook};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// A set's content, without its recording's place on this computer.
@@ -23,8 +23,8 @@ fn content(s: &Set) -> Result<Value> {
 }
 
 /// Each set's content, by id.
-pub(super) fn here(store: &Store) -> Result<IndexMap<String, Value>> {
-    let book = SetBook::load(store)?;
+pub(super) fn here(vault: &Vault) -> Result<IndexMap<String, Value>> {
+    let book = SetBook::load(vault)?;
     book.sets.iter().map(|s| Ok((s.id.clone(), content(s)?))).collect()
 }
 
@@ -34,11 +34,11 @@ pub(super) fn known(set: &Value) -> Result<Value> {
 }
 
 /// Keeps the sets in `changes` (by id) in `sets.json`, and removes those that are `None`.
-pub(super) fn keep(store: &Store, changes: &IndexMap<String, Option<Value>>) -> Result<()> {
+pub(super) fn keep(vault: &Vault, changes: &IndexMap<String, Option<Value>>) -> Result<()> {
     if changes.is_empty() {
         return Ok(());
     }
-    let mut book = SetBook::load(store)?;
+    let mut book = SetBook::load(vault)?;
     for (id, content) in changes {
         let at = book.sets.iter().position(|s| s.id == *id);
         let Some(content) = content else {
@@ -58,5 +58,5 @@ pub(super) fn keep(store: &Store, changes: &IndexMap<String, Option<Value>>) -> 
             None => book.sets.push(set),
         }
     }
-    book.save(store)
+    book.save(vault)
 }

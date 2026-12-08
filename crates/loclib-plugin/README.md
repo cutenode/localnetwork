@@ -7,7 +7,7 @@ settings; it never ships UI code, and it never writes to a drive.
 
 ## The protocol
 
-A plugin is a program locallibrary runs, in a folder of its own (`<store>/plugins/<id>/work/`).
+A plugin is a program locallibrary runs, in a folder of its own (`<vault>/plugins/<id>/work/`).
 They talk JSON-RPC 2.0 over the plugin's stdin and stdout, one JSON message per line (no newlines
 inside one, at most 16 MiB). Anything the plugin writes to stderr is its log. The protocol is
 versioned on its own, at `0.3.0` (`PROTOCOL_VERSION`), by this rule:
@@ -45,9 +45,9 @@ see [commands](#commands)).
    `context`: the drive (by id or name), for a command or an operation the playlist, tracks and set
    (by id) the user is on, the plugin's `settings` (never a secret one), `agreed` (the
    capabilities agreed to on their own that the user has agreed to, so a plugin can do without
-   one instead of failing), with a store `data_dir`
-   (the plugin's own folder for what it keeps between requests, `<store>/plugins/<id>/data/`,
-   absolute, made before the request and never removed; none without a store, where the folder it
+   one instead of failing), with a vault `data_dir`
+   (the plugin's own folder for what it keeps between requests, `<vault>/plugins/<id>/data/`,
+   absolute, made before the request and never removed; none without a vault, where the folder it
    runs in is a temporary one) and, with `blobs`, `scratch`: an absolute, empty folder for this
    request alone. A value too big for a message (an
    image) is a file the plugin leaves there, given as `{"blob": "cover.jpg"}` (its name in the
@@ -76,8 +76,8 @@ see [commands](#commands)).
    drives by id or name (never a path), no files but in the request's scratch folder, no
    servers or secrets, and pages of at most 500, and what it answers says
    nothing of where things are on the computer: no `root` (where a drive is mounted), nor where
-   the store's copies, a set's or a mix's recording or rekordbox's collection are, and any other path said
-   from its drive, `<store>` or `~`, as errors are. A plugin has a few calls under way at once (more fail with
+   the vault's copies, a set's or a mix's recording or rekordbox's collection are, and any other path said
+   from its drive, `<vault>` or `~`, as errors are. A plugin has a few calls under way at once (more fail with
    kind `busy`). The reads each capability allows, and the params a plugin may give each
    (`READS`); any other read or param is refused:
 
@@ -85,7 +85,7 @@ see [commands](#commands)).
 
    | Capability | Read | Params |
    | --- | --- | --- |
-   | `library:read` | `drive.library` | `drive` (a drive's id or name), `combined`, `offset`, `limit` (at most 500, 500 unless given) |
+   | `library:read` | `drive.contents` | `drive` (a drive's id or name), `combined`, `offset`, `limit` (at most 500, 500 unless given) |
    |  | `playlists.tree` | `drive` (a drive's id or name), `combined` |
    |  | `tracks.get` | `drive` (a drive's id or name), `combined`, `ids` (at most 1000) |
    |  | `tracks.query` | `drive` (a drive's id or name), `combined`, `filter`, `playlist`, `sort`, `offset`, `limit` (at most 500, 500 unless given) |
@@ -106,12 +106,12 @@ see [commands](#commands)).
    | `health:read` | `doctor` | `drive` (a drive's id or name), `hash_audio`, `by_sound`, `only`, `audio`, `analyze`, `sure_only` |
    |  | `check` | `drives` (drives' ids or names), `players`, `audio` |
    |  | `drive.verify` | `drive` (a drive's id or name), `snapshot` |
-   | `store:read` | `store.info` | none |
-   |  | `store.copies` | none |
-   |  | `library.list` | none |
+   | `vault:read` | `vault.info` | none |
+   |  | `vault.copies` | none |
+   |  | `export.list` | none |
    |  | `smart.list` | none |
-   |  | `store.history` | `library`, `limit` (at most 500, 500 unless given) |
-   |  | `snapshot.library` | `snapshot`, `offset`, `limit` (at most 500, 500 unless given) |
+   |  | `vault.history` | `export`, `limit` (at most 500, 500 unless given) |
+   |  | `snapshot.contents` | `snapshot`, `offset`, `limit` (at most 500, 500 unless given) |
    | `settings:read` | `settings.schema` | none |
    |  | `settings.profile` | none |
    |  | `players.models` | none |
@@ -138,7 +138,7 @@ see [commands](#commands)).
    up (`Host::collection`), its settings among them, which hold rekordbox's and Dropbox's sign-in
    tokens. The host answers these reads itself and never writes to rekordbox's
    folders. `collection.locations` and `collection.tracks` answer paths as they are, not said
-   from `~` or `<store>`: where the files are is what they're for. `master.db` is where
+   from `~` or `<vault>`: where the files are is what they're for. `master.db` is where
    `LOCALLIBRARY_MASTERDB` says, else where rekordbox's settings say it moved its library, else
    rekordbox's own folder; in a debug build of the host, only where `LOCALLIBRARY_MASTERDB` says, and
    the settings folder only where `LOCALLIBRARY_REKORDBOX_SETTINGS` says:
@@ -279,7 +279,7 @@ assert!(manifest.validate().is_ok());
 
 - `capabilities`: each a `capability` and the `reason` the plugin needs it, shown wherever someone
   decides whether to trust the plugin. The capabilities are `library:read`, `analysis:read`,
-  `artwork:read`, `drive:info`, `health:read`, `store:read`, `settings:read`, `plays:read`,
+  `artwork:read`, `drive:info`, `health:read`, `vault:read`, `settings:read`, `plays:read`,
   `sets:read`, `account:status`, `collection:read`, `collection:files` (rekordbox's own files,
   see above), `collection:sign-in` (a copy of rekordbox's database that keeps its sign-in tokens),
   `library:plan`, `library:delete`, `library:delete-without-undo-copy`, `tags:plan`, `cues:plan`,
@@ -608,9 +608,9 @@ command out.
 
 ### destinations
 
-A store destination keeps copies of locallibrary's store, which the host alone decides the
-content of: stored files by their BLAKE3 hash (in hex) and the store's records by name
-(`store.json`, `snapshots/<id>.json`, `snapshots.json`, `labels.json`, `libraries.json` last...).
+A vault destination keeps copies of locallibrary's vault, which the host alone decides the
+content of: stored files by their BLAKE3 hash (in hex) and the vault's records by name
+(`vault.json`, `snapshots/<id>.json`, `snapshots.json`, `labels.json`, `exports.json` last...).
 
 - `blobs/has {destination, hashes}` (a thousand at most) -> `{missing}`: those it doesn't have.
 - `blobs/put {destination, hash, path}` -> `{}`: keep the stored file at `path` (absolute; read
@@ -642,7 +642,7 @@ length)` is the tracklist as a YouTube description, its times left off where the
 YouTube's chapters (`youtube::chapters`), and `mixcloud::warnings(tracklist)` says which of
 Mixcloud's licensing rules the show breaks: `sets export` writes and warns the same.
 
-- `contributes.destinations`: `name`, `title` and `kind`, `store` or `set`. Each method is
+- `contributes.destinations`: `name`, `title` and `kind`, `vault` or `set`. Each method is
   only for a destination of its kind.
 
 ### events
@@ -655,7 +655,7 @@ the plugin listens for. `event` is one of a closed list (`EventName`), each need
 and `rekordbox.quit` (`events:collection`). `drive` is
 the drive's id or name; `payload` is what the host says of it (as the sidecar's `event`
 notification does), with no path saying where anything is on the computer: a drive's `root` is
-left out, and other paths are said from their drive, `<store>` or `~`. Nothing answers it, and the
+left out, and other paths are said from their drive, `<vault>` or `~`. Nothing answers it, and the
 host never waits for it: once too many wait to be sent to a plugin, it drops the oldest.
 
 A plugin with `events` (or `services`) may send the host `host/notify {message, operation?:
@@ -671,7 +671,7 @@ tracks the drive has, each once, refusing one with none. The actions:
 - `art.fetch` and `track.fetch` `{drive, tracks?, provider?}`: what its providers of that kind
   (`artwork` or `metadata`; only `provider` when it says) find for the tracks (every one unless it
   says, by id), offered and planned as any.
-- `export` `{format, drive?, set?, mix?, options?}`: its exporter `format`, of the drive's library,
+- `export` `{format, drive?, set?, mix?, options?}`: its exporter `format`, of the drive's export,
   a set or a mix as the exporter's `source` takes (with a drive at most for a set or a mix), its
   `options` fitting the exporter's. Where to is always the user's to pick.
 - `analyze` `{analyzer, drive, tracks?}`: its analyzer on the drive's tracks.
@@ -704,7 +704,7 @@ request carries is what it writes out.
 
 - `contributes.exporters`: `format` (one per exporter, whatever it writes out), `title`,
   `extension` (lowercase letters and digits, without the dot) or `"folder": true`, `options`, and
-  `source`: what it writes out, `drive` (a drive's library, unless it says), `set` or `mix`, or a
+  `source`: what it writes out, `drive` (a drive's export, unless it says), `set` or `mix`, or a
   list of them (`["drive", "set", "mix"]`) for an exporter that writes each out with the same
   options. The host refuses a request for a source it doesn't list; reading a set or a mix takes
   `sets:read`.
@@ -721,7 +721,7 @@ the drive as a tracklist's entries are found (by file, ISRC, then artist, title 
 how many it couldn't, and plans the edits itself, adding only what a track lacks: a key (in any
 notation rekordbox shows) and a BPM where it has none, cues in hot cue slots (or at places) it has
 none in (a cue it can't set, say a colour or a loop length it doesn't take, is left out with a
-warning), and the My Tags (`Category/Tag`) it lacks. It keeps the sessions in its store, as it keeps
+warning), and the My Tags (`Category/Tag`) it lacks. It keeps the sessions in its vault, as it keeps
 Beat Link Trigger's logs. An importer plans none, and needs no capability to.
 
 - `contributes.importers`: `format`, `title`, `extension` (the files it reads usually end in:
@@ -733,7 +733,7 @@ Beat Link Trigger's logs. An importer plans none, and needs no capability to.
 
 `op/plan {operation, params, context}` -> `{"summary", "warnings", "edits", "inputs"}`, where each
 edit is an `Edit` as the sidecar's `edit.plan` takes it (`{"op": "create_playlist", ...}`).
-locallibrary plans them as one `edit.plan` (one confirmation, one backup, applied together) and
+locallibrary plans them as one `edit.plan` (one confirmation, one undo copy, applied together) and
 applies them itself. `inputs` (optional) lists the files on the computer the plan was worked out
 from (absolute): it isn't applied once one changes. A `set_artwork` edit gives its image as a blob
 (`{"blob": "cover.jpg"}`), never by path or in base64.

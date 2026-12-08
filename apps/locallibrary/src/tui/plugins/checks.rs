@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::check::CheckReport;
 use locallibrary::plugin::{
     CheckChange, Cli, Fix, MAX_TIMEOUT, MIN_TIMEOUT, PluginFix, Plugins, TIMEOUT, check_timeout, set_check_timeout,
@@ -107,9 +107,9 @@ impl App {
     /// a check has to answer (`plugin checks`), in a form as they're set now.
     pub(in crate::tui) fn check_settings(&mut self) {
         let Ok(plugins) = crate::plugins::host() else { return };
-        let store = Store::open(&self.store_root).ok();
+        let vault = Vault::open(&self.vault_root).ok();
         let (mut properties, mut filled) = (Map::new(), Map::new());
-        for (plugin, c, settings) in plugins.checks(store.as_ref()) {
+        for (plugin, c, settings) in plugins.checks(vault.as_ref()) {
             let by = plugins.manifest(plugin).map_or(plugin, |m| m.name.as_str());
             let field = on_field(plugin, &c.name);
             properties
@@ -127,7 +127,7 @@ impl App {
             TIMEOUT_FIELD.into(),
             json!({ "type": "number", "minimum": MIN_TIMEOUT.as_secs_f64(), "maximum": MAX_TIMEOUT.as_secs(), "description": description }),
         );
-        filled.insert(TIMEOUT_FIELD.into(), check_timeout(store.as_ref()).as_secs_f64().into());
+        filled.insert(TIMEOUT_FIELD.into(), check_timeout(vault.as_ref()).as_secs_f64().into());
         let schema = json!({ "type": "object", "properties": properties });
         self.modal = Some(Modal::Form(Form::with("Check settings".into(), Some(schema), &filled, For::CheckSettings)));
     }
@@ -137,22 +137,22 @@ impl App {
     /// default.
     pub(in crate::tui) fn save_check_settings(&mut self, given: Value) {
         let Ok(plugins) = crate::plugins::host() else { return };
-        let store_root = self.store_root.clone();
+        let vault_root = self.vault_root.clone();
         self.task("Saving settings".into(), move |_| {
-            let store = Store::open_or_init(&store_root)?;
+            let vault = Vault::open_or_init(&vault_root)?;
             let mut changed = 0;
-            for (plugin, c, now) in plugins.checks(Some(&store)) {
+            for (plugin, c, now) in plugins.checks(Some(&vault)) {
                 let differs = |field: String, was: bool| given[field].as_bool().filter(|v| *v != was);
                 let on = differs(on_field(plugin, &c.name), now.on);
                 let blocking = differs(blocking_field(plugin, &c.name), now.blocking);
                 if on.is_some() || blocking.is_some() {
-                    plugins.set_check(&store, plugin, &c.name, CheckChange { on, blocking, reset: false })?;
+                    plugins.set_check(&vault, plugin, &c.name, CheckChange { on, blocking, reset: false })?;
                     changed += 1;
                 }
             }
             let timeout = given[TIMEOUT_FIELD].as_f64();
-            if timeout.unwrap_or(TIMEOUT.as_secs_f64()) != check_timeout(Some(&store)).as_secs_f64() {
-                set_check_timeout(&store, timeout)?;
+            if timeout.unwrap_or(TIMEOUT.as_secs_f64()) != check_timeout(Some(&vault)).as_secs_f64() {
+                set_check_timeout(&vault, timeout)?;
                 changed += 1;
             }
             let said = if changed == 0 { "nothing changed" } else { "check settings saved" };

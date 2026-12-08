@@ -1,4 +1,4 @@
-//! Playlists, folders, history lists and whole libraries as M3U8, CSV or text files.
+//! Playlists, folders, history lists and whole exports as M3U8, CSV or text files.
 
 use std::path::{Path, PathBuf};
 
@@ -10,7 +10,7 @@ use crate::export::{self, Format, Locator, PathStyle, Selection};
 use crate::model::Track;
 use crate::plays::{self, HistoryList};
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, fsutil};
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -23,7 +23,7 @@ pub struct ExportPlaylist {
     /// A history list (name or path) instead.
     #[serde(default)]
     pub history: Option<String>,
-    /// Also look for `history` among the lists archived in the store.
+    /// Also look for `history` among the lists archived in the vault.
     #[serde(default)]
     pub archived: bool,
     /// Default: from `output`'s extension, else M3U8.
@@ -56,7 +56,7 @@ pub struct ExportReport {
 }
 
 /// Write a playlist, folder, history list or the whole library of a drive to a file.
-pub fn export_playlist(store: Option<&Store>, req: &ExportPlaylist, ctx: &Ctx<'_>) -> Result<ExportReport> {
+pub fn export_playlist(vault: Option<&Vault>, req: &ExportPlaylist, ctx: &Ctx<'_>) -> Result<ExportReport> {
     let d = resolve_drive(&req.drive)?;
     let format = req.format.or_else(|| Format::from_path(&req.output)).unwrap_or_default();
     let library;
@@ -67,9 +67,9 @@ pub fn export_playlist(store: Option<&Store>, req: &ExportPlaylist, ctx: &Ctx<'_
             list = match plays::find_list(&on_drive, query) {
                 Some(l) => l.clone(),
                 None if req.archived => {
-                    let store = store.ok_or_else(|| Error::invalid("archived history lists need the store"))?;
-                    let library = d.state().and_then(|s| s.library_id);
-                    let archive = plays::archive(store, library, ctx)?;
+                    let vault = vault.ok_or_else(|| Error::invalid("archived history lists need the vault"))?;
+                    let library = d.state().and_then(|s| s.export_id);
+                    let archive = plays::archive(vault, library, ctx)?;
                     plays::find_list(archive.lists.iter().map(|a| &a.list), query)
                         .cloned()
                         .ok_or_else(|| Error::NotFound(format!("history list {query:?}")))?

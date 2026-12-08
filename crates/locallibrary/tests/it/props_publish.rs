@@ -36,7 +36,7 @@ use locallibrary::sets::{
     EntryOrigin, LINK_LIMIT, MusicBrainzIds, Partner, Recording, Set, SetBook, SetEntry, SetLink,
 };
 use locallibrary::settings::{self, Category, SCHEMA, SettingDef};
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 use loclib_plugin::StrongRef;
 use serde_json::{Map, Value, json};
 use unicode_segmentation::UnicodeSegmentation;
@@ -402,7 +402,7 @@ fn prop_a_profile_record_fits_its_lexicon_whatever_the_document_holds(tc: TestCa
     assert!(err.contains(want), "{err}");
 }
 
-/// ISRCs as libraries spell them, and what a set record should name (`None`: left out).
+/// ISRCs as exports spell them, and what a set record should name (`None`: left out).
 const ISRCS: [(&str, Option<&str>); 6] = [
     ("", None),
     ("GB-AHT-17-00123", Some("GBAHT1700123")),
@@ -411,7 +411,7 @@ const ISRCS: [(&str, Option<&str>); 6] = [
     ("123", None),
     ("GB-AHT-17-0012\u{3a9}", None),
 ];
-/// Keys as libraries spell them, and the Camelot key a set record should name.
+/// Keys as exports spell them, and the Camelot key a set record should name.
 const KEYS: [(&str, Option<&str>); 6] =
     [("", None), ("Am", Some("8A")), ("8A", Some("8A")), ("C", Some("8B")), ("12b", Some("12B")), ("H#", None)];
 
@@ -1094,7 +1094,7 @@ impl Model {
 fn prop_publishing_my_settings_converges_on_the_model(tc: TestCase) {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, &publishing());
     let mut model = Model { base: IndexMap::new(), server: None, nonce: "nonce-1".into() };
     // Some settings first (publishing none is refused, as another test checks), then every kind
@@ -1109,9 +1109,9 @@ fn prop_publishing_my_settings_converges_on_the_model(tc: TestCase) {
         let at_once = tc.draw(gs::booleans());
         match step(&tc, kind) {
             Step::Change(values) => {
-                let store = Store::open(&root).unwrap();
+                let vault = Vault::open(&root).unwrap();
                 let values: IndexMap<String, String> = values.clone().into_iter().collect();
-                api::settings_set(&store, &SetSettings { values: values.clone(), drive: None }).unwrap();
+                api::settings_set(&vault, &SetSettings { values: values.clone(), drive: None }).unwrap();
                 model.base.extend(values);
             }
             Step::Publish => model.publish(&root, &pds, None, at_once),
@@ -1179,13 +1179,13 @@ fn prop_publishing_my_settings_converges_on_the_model(tc: TestCase) {
 fn prop_importing_my_settings_adds_to_the_base_or_replaces_it(tc: TestCase) {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     assert_eq!(api::settings_publish_plan(&root).unwrap_err().reason(), Some(Reason::EmptyProfile));
-    // Without a store yet, the base is empty and importing makes one.
+    // Without a vault yet, the base is empty and importing makes one.
     let base = if tc.draw(gs::booleans()) { canonical_settings(&tc, 0, 5) } else { IndexMap::new() };
     if !base.is_empty() {
-        let store = Store::open_or_init(&root).unwrap();
-        api::settings_set(&store, &SetSettings { values: base.clone().into_iter().collect(), drive: None }).unwrap();
+        let vault = Vault::open_or_init(&root).unwrap();
+        api::settings_set(&vault, &SetSettings { values: base.clone().into_iter().collect(), drive: None }).unwrap();
     }
     if !base.is_empty() {
         // Signed out, publishing them can be looked at.
@@ -1259,7 +1259,7 @@ fn unnamed_note(positions: &[usize], why: &str) -> Option<String> {
     }
 }
 
-/// A set published from the store is the record `set_record` makes for it, with the tracks the
+/// A set published from the vault is the record `set_record` makes for it, with the tracks the
 /// set marks unnamed, the request hides and the profile hides left unidentified, and notes saying
 /// which and why; a track that isn't there can't be hidden. Signed in, it goes out under the
 /// set's id; publishing it again unchanged writes nothing, and once it's edited replaces exactly
@@ -1270,24 +1270,24 @@ fn unnamed_note(positions: &[usize], why: &str) -> Option<String> {
 fn prop_a_published_set_is_its_record_and_replaces_only_what_was_read(tc: TestCase) {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     let signed_in = tc.draw(gs::weighted_booleans(0.8));
     if signed_in {
         sign_in(&root, &pds.url, &publishing());
     }
     let (s, names, _) = set(&tc, false);
-    let store = Store::open_or_init(&root).unwrap();
-    let mut book = SetBook::load(&store).unwrap();
+    let vault = Vault::open_or_init(&root).unwrap();
+    let mut book = SetBook::load(&vault).unwrap();
     book.sets.push(s.clone());
-    book.save(&store).unwrap();
+    book.save(&vault).unwrap();
     let artists: Vec<String> = s.tracks.iter().map(|e| e.artist.trim().to_string()).filter(|a| !a.is_empty()).collect();
     let hide_artist: Vec<String> = if artists.is_empty() {
         Vec::new()
     } else {
         tc.draw(gs::vecs(gs::sampled_from(artists)).min_size(1).max_size(1))
     };
-    api::profile_prefs_update(&store, &PrefsUpdate { hide_artist, ..Default::default() }).unwrap();
-    let prefs = api::profile_prefs(&store).unwrap();
+    api::profile_prefs_update(&vault, &PrefsUpdate { hide_artist, ..Default::default() }).unwrap();
+    let prefs = api::profile_prefs(&vault).unwrap();
     let n = s.tracks.len();
     let bad = SetPublishRequest { set: s.id.clone(), hide: vec![tc.draw(gs::sampled_from(vec![0, n + 1]))] };
     let err = api::set_publish_plan(&root, &bad).unwrap_err();
@@ -1339,16 +1339,16 @@ fn prop_a_published_set_is_its_record_and_replaces_only_what_was_read(tc: TestCa
     let (first, cid) = pds.record(DID, SET, &key).unwrap();
     assert_eq!(first, plan.record);
     assert_eq!(pds.calls(PUT).last().unwrap().json()["swapRecord"], Value::Null);
-    assert_eq!(SetBook::load(&store).unwrap().sets[0].id, key, "the set's id is its key");
+    assert_eq!(SetBook::load(&vault).unwrap().sets[0].id, key, "the set's id is its key");
     let req = SetPublishRequest { set: "last".into(), ..req };
     let again = api::set_publish_plan(&root, &req).unwrap();
     assert!(again.noop && !again.changed && !again.destructive);
     assert!(!again.apply(None, &Ctx::silent()).unwrap().written);
 
-    let mut book = SetBook::load(&store).unwrap();
+    let mut book = SetBook::load(&vault).unwrap();
     book.sets[0].title = Some("An edited title".into());
     tc.assume(trimmed(&s.title).as_deref() != Some("An edited title"));
-    book.save(&store).unwrap();
+    book.save(&vault).unwrap();
     let edited = api::set_publish_plan(&root, &req).unwrap();
     assert!(edited.changed && edited.destructive);
     assert!(edited.apply(None, &Ctx::silent()).unwrap().written);
@@ -1358,19 +1358,19 @@ fn prop_a_published_set_is_its_record_and_replaces_only_what_was_read(tc: TestCa
 
     // Published, it's listed by its key; deleting the set takes its record off the account too.
     assert_eq!(api::set_published_uris(&root, &key).unwrap(), [repo::at_uri(DID, SET, &key)]);
-    api::set_delete(&store, &api::SetRef { set: Some(key.clone()), venue: None }).unwrap();
+    api::set_delete(&vault, &api::SetRef { set: Some(key.clone()), venue: None }).unwrap();
     assert!(pds.record(DID, SET, &key).is_none());
     assert!(api::set_published_uris(&root, &key).unwrap().is_empty());
 }
 
-/// The profile published from the store's sets is the record of the profile document built from
+/// The profile published from the vault's sets is the record of the profile document built from
 /// them, fits its Lexicon, goes out as the account's profile, and publishing it again unchanged
 /// writes nothing.
 #[hegel::test(test_cases = 2)]
 fn prop_the_published_profile_is_the_documents_record(tc: TestCase) {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds.url, &publishing());
     let drive = common::bigger_drive(dir.path(), "Main");
     for n in 0..tc.draw(gs::integers::<usize>().max_value(2)) {
@@ -1378,13 +1378,13 @@ fn prop_the_published_profile_is_the_documents_record(tc: TestCase) {
             tc.draw(gs::vecs(gs::integers::<u32>().min_value(1).max_value(12)).max_size(8)).into_iter().collect();
         common::add_history(&drive, &format!("HISTORY 00{}", n + 1), &tracks.into_iter().collect::<Vec<_>>());
     }
-    let store = Store::open(&root).unwrap();
+    let vault = Vault::open(&root).unwrap();
     let publishable: Vec<Section> = Section::ALL.into_iter().filter(|s| s.publishable()).collect();
     let sections = tc.draw(gs::vecs(gs::sampled_from(publishable)).max_size(6));
-    api::profile_prefs_update(&store, &PrefsUpdate { sections: Some(sections), ..Default::default() }).unwrap();
+    api::profile_prefs_update(&vault, &PrefsUpdate { sections: Some(sections), ..Default::default() }).unwrap();
     let req = ProfileRequest { drives: vec![drive.display().to_string()], ..Default::default() };
     let plan = api::profile_publish_plan(&root, &req, &Ctx::silent()).unwrap();
-    let doc = api::profile_document(Some(&store), &req, &Ctx::silent()).unwrap();
+    let doc = api::profile_document(Some(&vault), &req, &Ctx::silent()).unwrap();
     assert_eq!(timeless(plan.record.clone()), timeless(publish::profile_record(&doc)));
     lexicon::validate(PROFILE, &plan.record).unwrap();
     let published = plan.apply(None, &Ctx::silent()).unwrap();
@@ -1413,8 +1413,8 @@ enum Heard {
 #[hegel::test(test_cases = 30)]
 fn prop_a_lookup_asks_about_the_tracks_the_record_names(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
-    let store = Store::open_or_init(&root).unwrap();
+    let root = dir.path().join("vault");
+    let vault = Vault::open_or_init(&root).unwrap();
     locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);
     let volumes = common::isolate(dir.path(), Some(&root));
     let drive = common::bigger_drive(&volumes, "Main");
@@ -1422,7 +1422,7 @@ fn prop_a_lookup_asks_about_the_tracks_the_record_names(tc: TestCase) {
     let analyzer = Analyzer { plugin: "mb".into(), analyzer: "ids".into(), version: "1".into() };
     let field = |r: Role| (RoleOrPart::Role(r), vec![RoleField { analyzer: analyzer.clone(), field: r.name().into() }]);
     locallibrary::testing::roles_on_this_thread(Some(MusicBrainzIds::ROLES.map(field).into_iter().collect()));
-    let fields = FieldStore::in_store(&store);
+    let fields = FieldStore::in_vault(&vault);
     let audio = |i: usize| locallibrary::paths::to_fs(&drive, &locallibrary::paths::key(&library.tracks[i].file_path));
     // What the analyzer keeps: the recording, and the ISRC it was looked up by.
     let keep = |i: usize, recording: FieldValue, isrc: Option<String>| {
@@ -1464,7 +1464,7 @@ fn prop_a_lookup_asks_about_the_tracks_the_record_names(tc: TestCase) {
         tracks.push(e);
     }
     if let Some(e) = tracks.first().filter(|_| tc.draw(gs::weighted_booleans(0.3))) {
-        api::profile_prefs_update(&store, &PrefsUpdate { hide: vec![e.name().to_lowercase()], ..Default::default() })
+        api::profile_prefs_update(&vault, &PrefsUpdate { hide: vec![e.name().to_lowercase()], ..Default::default() })
             .unwrap();
     }
     let mut hide: Vec<usize> = (1..=n).filter(|_| tc.draw(gs::weighted_booleans(0.2))).collect();
@@ -1474,7 +1474,7 @@ fn prop_a_lookup_asks_about_the_tracks_the_record_names(tc: TestCase) {
     }
     let off = tc.draw(gs::weighted_booleans(0.1));
     if off {
-        locallibrary::fields::roles::turn_off(&store, Role::Recording).unwrap();
+        locallibrary::fields::roles::turn_off(&vault, Role::Recording).unwrap();
     }
     let set = Set {
         id: "3m2abcdefgh22".into(),
@@ -1484,7 +1484,7 @@ fn prop_a_lookup_asks_about_the_tracks_the_record_names(tc: TestCase) {
         updated_at: Utc::now(),
         ..Default::default()
     };
-    SetBook { sets: vec![set], ..Default::default() }.save(&store).unwrap();
+    SetBook { sets: vec![set], ..Default::default() }.save(&vault).unwrap();
     let req = SetPublishRequest { set: "last".into(), hide };
 
     let asked: std::cell::RefCell<Vec<(Vec<u32>, bool)>> = Default::default();
@@ -1553,7 +1553,7 @@ fn prop_a_lookup_asks_about_the_tracks_the_record_names(tc: TestCase) {
         0
     };
     assert_eq!(warnings.said().len(), drive_warnings, "{:?}", warnings.said());
-    let after = SetBook::load(&store).unwrap().sets.remove(0).tracks;
+    let after = SetBook::load(&vault).unwrap().sets.remove(0).tracks;
     for (i, (before, now)) in tracks.iter().zip(&after).enumerate() {
         let filled = before.file_key().filter(|k| wanted.contains(k)).and_then(|k| held.get(&k).copied());
         let musicbrainz = match filled.filter(|j| before.musicbrainz.is_empty() && found.contains(j)) {
@@ -1597,8 +1597,8 @@ enum Held {
 #[hegel::test(test_cases = 10)]
 fn prop_a_track_is_read_back_from_the_drive_it_was_analysed_on(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
-    let store = Store::open_or_init(&root).unwrap();
+    let root = dir.path().join("vault");
+    let vault = Vault::open_or_init(&root).unwrap();
     let volumes = common::isolate(dir.path(), Some(&root));
     // Drives are taken in the order of their paths: the unreadable one first.
     let readable = common::bigger_drive(&volumes, "B-Main");
@@ -1639,8 +1639,8 @@ fn prop_a_track_is_read_back_from_the_drive_it_was_analysed_on(tc: TestCase) {
         updated_at: Utc::now(),
         ..Default::default()
     };
-    SetBook { sets: vec![set], ..Default::default() }.save(&store).unwrap();
-    let fields = FieldStore::in_store(&store);
+    SetBook { sets: vec![set], ..Default::default() }.save(&vault).unwrap();
+    let fields = FieldStore::in_vault(&vault);
     let asked: std::cell::RefCell<Vec<(PathBuf, Vec<u32>)>> = Default::default();
     let analyze = |d: &locallibrary::Device, ids: &[u32], _again: bool| {
         asked.borrow_mut().push((d.root().to_path_buf(), ids.to_vec()));
@@ -1658,7 +1658,7 @@ fn prop_a_track_is_read_back_from_the_drive_it_was_analysed_on(tc: TestCase) {
     let cancelled = api::set_lookup(&root, &req, cancel, &Ctx::silent());
     let any = held.iter().any(|h| matches!(h, Held::Both | Held::Readable));
     assert_eq!(cancelled.is_err_and(|e| matches!(e, locallibrary::Error::Cancelled)), any);
-    assert_eq!(SetBook::load(&store).unwrap().sets[0].tracks, tracks);
+    assert_eq!(SetBook::load(&vault).unwrap().sets[0].tracks, tracks);
     let warnings = common::Warnings::default();
     let looked = api::set_lookup(&root, &req, analyze, &warnings.ctx()).unwrap();
 
@@ -1676,7 +1676,7 @@ fn prop_a_track_is_read_back_from_the_drive_it_was_analysed_on(tc: TestCase) {
     assert_eq!(looked, api::SetLookup { asked: found, found, failed: 0, unmounted });
     let said = warnings.said();
     assert!(said.len() == 1 && said[0].contains("couldn't read A-Broken's library"), "{said:?}");
-    let after = SetBook::load(&store).unwrap().sets.remove(0).tracks;
+    let after = SetBook::load(&vault).unwrap().sets.remove(0).tracks;
     for (i, e) in after.iter().enumerate() {
         let want = on_readable.contains(&i).then(|| Uuid::from_u128(i as u128 + 1));
         assert_eq!(e.musicbrainz.recording, want, "track {} ({:?})", i + 1, held[i]);
@@ -1690,8 +1690,8 @@ fn prop_a_track_is_read_back_from_the_drive_it_was_analysed_on(tc: TestCase) {
 #[hegel::test(test_cases = 8)]
 fn prop_a_set_too_big_for_a_record_says_so(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
-    let store = Store::open_or_init(&root).unwrap();
+    let root = dir.path().join("vault");
+    let vault = Vault::open_or_init(&root).unwrap();
     locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);
     let (s, _, _) = set(&tc, false);
     let limit = publish::SET_TRACK_LIMIT;
@@ -1715,9 +1715,9 @@ fn prop_a_set_too_big_for_a_record_says_so(tc: TestCase) {
             ..s.clone()
         })
         .collect();
-    let mut book = SetBook::load(&store).unwrap();
+    let mut book = SetBook::load(&vault).unwrap();
     book.sets.extend(sets.clone());
-    book.save(&store).unwrap();
+    book.save(&vault).unwrap();
     for (set, (n, len)) in sets.iter().zip(sizes) {
         let planned = api::set_publish_plan(&root, &SetPublishRequest { set: set.id.clone(), hide: Vec::new() });
         if n > limit {

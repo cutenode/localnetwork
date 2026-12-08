@@ -1,5 +1,5 @@
 //! The plugin served over pipes to a host that answers its reads as locallibrary does, its files
-//! compared with what loclib-interop writes for the same library, root and analysis (the core
+//! compared with what loclib-interop writes for the same export, root and analysis (the core
 //! exports' `Source`), as `locallibrary library export --format traktor|serato|engine|rekordbox`
 //! writes them.
 
@@ -20,7 +20,7 @@ use tempfile::TempDir;
 
 use super::*;
 
-/// The most tracks the host gives a plugin in a page of `drive.library`.
+/// The most tracks the host gives a plugin in a page of `drive.contents`.
 const PAGE: usize = 500;
 
 /// The id OneLibrary gave the track only it has, as the host's combined library numbers it.
@@ -28,7 +28,7 @@ const PLUS: u32 = ONELIBRARY_ONLY | 1;
 
 /// A drive `USB`: its folder, holding the audio (an MP3 Serato's tag can go into for each track,
 /// but a FLAC file for the third), the library exports read and each track's beat grid and cues;
-/// and the sets and mixes the store keeps, by id (none unless a test adds them).
+/// and the sets and mixes the vault keeps, by id (none unless a test adds them).
 struct Drive {
     dir: TempDir,
     root: PathBuf,
@@ -131,7 +131,7 @@ fn drive() -> Drive {
 }
 
 /// The reads [`read`] answers.
-const READS: [&str; 4] = ["drive.library", "tracks.analysis", "sets.get", "mix.reports.get"];
+const READS: [&str; 4] = ["drive.contents", "tracks.analysis", "sets.get", "mix.reports.get"];
 
 /// The plugin served by a fake host whose drive `USB` is `drive` and that answers its reads as
 /// locallibrary does.
@@ -160,7 +160,7 @@ fn start_cancelling(drive: &Drive, cancel_at: Option<&'static str>) -> Session {
 }
 
 /// A read as the host answers a plugin: the reads the manifest's capabilities allow, only with
-/// the params a plugin may give each, of the drive `USB`, `drive.library`'s tracks a page at a
+/// the params a plugin may give each, of the drive `USB`, `drive.contents`'s tracks a page at a
 /// time and at most 100 tracks' analysis at once; and the sets and mixes `kept`, by id.
 fn read(
     lib: &Library,
@@ -171,7 +171,7 @@ fn read(
 ) -> Result<Value, RpcError> {
     let manifest = Manifest::parse(MANIFEST).unwrap();
     let (capability, allowed): (Capability, &[&str]) = match method {
-        "drive.library" => (Capability::LibraryRead, &["drive", "combined", "offset", "limit"]),
+        "drive.contents" => (Capability::LibraryRead, &["drive", "combined", "offset", "limit"]),
         "tracks.analysis" => (Capability::AnalysisRead, &["drive", "combined", "ids", "waveform", "encoding"]),
         "sets.get" => (Capability::SetsRead, &["set", "venue"]),
         "mix.reports.get" => (Capability::SetsRead, &["id"]),
@@ -190,7 +190,7 @@ fn read(
         return Err(RpcError::failed("not_found", format!("not found: drive {}", params["drive"])));
     }
     match method {
-        "drive.library" => {
+        "drive.contents" => {
             let offset = params.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
             let limit = params.get("limit").and_then(Value::as_u64).map_or(PAGE, |n| (n as usize).min(PAGE));
             let tracks: Vec<Track> = lib.tracks.iter().skip(offset).take(limit).cloned().collect();
@@ -379,7 +379,7 @@ fn paths(e: &Exported) -> Vec<PathBuf> {
 fn the_manifest_is_valid_and_asks_for_what_the_exports_read() {
     let manifest = Manifest::parse(MANIFEST).unwrap();
     manifest.validate().unwrap();
-    // Each folder format writes out a drive's library, a set or a mix; rekordbox's file a drive's.
+    // Each folder format writes out a drive's export, a set or a mix; rekordbox's file a drive's.
     let all = [ExportFrom::Drive, ExportFrom::Set, ExportFrom::Mix];
     let formats: Vec<(&str, bool, &[ExportFrom])> =
         manifest.contributes.exporters.iter().map(|e| (e.format.as_str(), e.folder, e.sources())).collect();
@@ -424,7 +424,7 @@ fn a_traktor_collection_is_what_loclib_interop_writes() {
     assert_eq!((&done.notes, &done.warnings), (&notes(&export), &export.warnings));
     assert_eq!(files(&drive.root), before, "the drive is only read");
 
-    let library = session.calls("drive.library");
+    let library = session.calls("drive.contents");
     assert!(library.iter().all(|p| p["combined"] == true && p["drive"] == "USB"), "{library:?}");
     let analysis = session.calls("tracks.analysis");
     assert_eq!(analysis.len(), 2, "planned, then written");
@@ -587,7 +587,7 @@ fn a_big_library_is_read_in_pages() {
     let session = start(&drive);
     let output = drive.dir.path().join("out");
     session.export("traktor", &output, json!({}), false).unwrap();
-    let pages: Vec<Value> = session.calls("drive.library").iter().map(|p| p["offset"].clone()).collect();
+    let pages: Vec<Value> = session.calls("drive.contents").iter().map(|p| p["offset"].clone()).collect();
     assert_eq!(pages, [0, 500]);
     let sizes: Vec<usize> =
         session.calls("tracks.analysis").iter().map(|p| p["ids"].as_array().unwrap().len()).collect();
@@ -653,7 +653,7 @@ fn what_cant_be_exported_is_refused() {
 #[test]
 fn a_cancelled_export_writes_nothing() {
     let drive = drive();
-    let session = start_cancelling(&drive, Some("drive.library"));
+    let session = start_cancelling(&drive, Some("drive.contents"));
     let output = drive.dir.path().join("out");
     let e = session.export("traktor", &output, json!({}), false).unwrap_err();
     assert_eq!(e.kind(), Some("cancelled"));
@@ -791,7 +791,7 @@ fn export_cant_go(tc: &TestCase, case: u8) {
 /// of any tracks gone from the drive and (for Engine) an old library's WAL in the way: what
 /// can't be exported is refused, saying why, before anything is written; otherwise the dry run
 /// names exactly the files the export then writes (and writes nothing, removing nothing), and
-/// what it writes is what loclib-interop builds for the same library, root and analysis, with
+/// what it writes is what loclib-interop builds for the same export, root and analysis, with
 /// its counts and warnings, and one naming the tracks whose audio isn't where the files say.
 #[hegel::test(test_cases = 60)]
 fn prop_any_export_writes_what_its_dry_run_names(tc: TestCase) {
@@ -821,7 +821,7 @@ fn prop_any_export_writes_what_its_dry_run_names(tc: TestCase) {
         std::os::unix::fs::symlink(&outside, &audio).unwrap();
     }
     // The host cancels the first export once the plugin reads this.
-    let cancel_at = tc.draw(gs::sampled_from(vec![None, None, None, Some("drive.library"), Some("tracks.analysis")]));
+    let cancel_at = tc.draw(gs::sampled_from(vec![None, None, None, Some("drive.contents"), Some("tracks.analysis")]));
     // The whole library, or some of its playlists.
     let mut lists = match tc.draw(gs::booleans()) {
         true => Vec::new(),
@@ -913,7 +913,7 @@ fn prop_any_export_writes_what_its_dry_run_names(tc: TestCase) {
         _ if tags && root.is_some() => {
             refused("a location root doesn't go with writing tags: the crates list the tagged copies".into())
         }
-        _ if cancel == Some("drive.library") => Some(None),
+        _ if cancel == Some("drive.contents") => Some(None),
         _ if want.is_none() => refused("not found: playlist \"Sunday\"".into()),
         _ if cancel == Some("tracks.analysis") && analysed => Some(None),
         _ if linked && tags && has_linked => {

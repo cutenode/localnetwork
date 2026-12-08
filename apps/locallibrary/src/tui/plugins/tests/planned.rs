@@ -27,7 +27,7 @@ fn keep(m: &mut serde_json::Value) {
 fn a_planned_command_about_the_collection_is_confirmed_then_runs() {
     let dir = tempfile::tempdir().unwrap();
     echo_plugin_with(dir.path(), keep);
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     press(&mut app, ":");
     let (item, why) = entry(&app, "keep a copy");
     assert_eq!((item.detail.as_str(), why), ("Echo", None), "no drive needed");
@@ -62,7 +62,7 @@ fn suggests_command(message: &str, command: &str, params: serde_json::Value) -> 
 fn a_suggested_planned_command_asks_then_is_confirmed_and_runs() {
     let dir = tempfile::tempdir().unwrap();
     echo_plugin_with(dir.path(), keep);
-    let (mut app, _store) = blank(Screen::Library);
+    let (mut app, _vault) = blank(Screen::Library);
     let item = json!({ "label": "Monday", "value": "monday" });
     let question = json!({ "title": "Which backup?", "param": "backup", "items": [item] });
     let told = app.plugin_notices();

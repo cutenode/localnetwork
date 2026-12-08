@@ -1,6 +1,6 @@
-//! Properties of saving drives into the store as they're plugged in (`api::autopull`) and of the
+//! Properties of saving drives into the vault as they're plugged in (`api::autopull`) and of the
 //! terminal player's plans (`api::tui`): which drives are looked at follows a model of the
-//! events seen, and what looking at a drive does follows from how it differs from the store.
+//! events seen, and what looking at a drive does follows from how it differs from the vault.
 
 use crate::common::{self, path};
 
@@ -16,7 +16,7 @@ use locallibrary::api::{
 use locallibrary::compare::Relation;
 use locallibrary::device::{Device, dunce_canonicalize};
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 use locallibrary::watch::{DriveChange, MountedDrive, VolumeWatcher, WatchEvent};
 use locallibrary::{Error, fleet};
 
@@ -35,21 +35,21 @@ fn kind(a: &WatchAction) -> String {
 
 struct Due {
     _dir: tempfile::TempDir,
-    store_root: PathBuf,
+    vault_root: PathBuf,
     auto: AutoPull,
-    /// A drive never linked to a library, one adopted but in no library, and a blank folder.
+    /// A drive never linked to an export, one adopted but in no export, and a blank folder.
     drives: Vec<PathBuf>,
     /// The model: the drives due to be looked at.
     due: IndexSet<PathBuf>,
 }
 
 impl Due {
-    /// What looking at a drive says, without a store: the one never adopted isn't linked; the
-    /// adopted one finds no store; the blank one has nothing to look at.
+    /// What looking at a drive says, without a vault: the one never adopted isn't linked; the
+    /// adopted one finds no vault; the blank one has nothing to look at.
     fn expected(&self, root: &Path) -> Option<&'static str> {
         match self.drives.iter().position(|d| d == root) {
-            Some(0) => Some("not linked to a library in the store (pull it once to start one)"),
-            Some(1) => Some("there's no store yet (pull a drive once to start one)"),
+            Some(0) => Some("not linked to an export in the vault (pull it once to start one)"),
+            Some(1) => Some("there's no vault yet (pull a drive once to start one)"),
             _ => None,
         }
     }
@@ -104,7 +104,7 @@ impl Due {
         let on: Vec<PathBuf> = tc.draw(gs::vecs(gs::sampled_from(self.drives.clone())).max_size(3).unique(true));
         let mounted: Vec<MountedDrive> = on.iter().map(|r| mounted(r, true)).collect();
         let mut did = Vec::new();
-        self.auto.run(&self.store_root, &mounted, &Ctx::silent(), &mut |a| did.push(a.clone())).unwrap();
+        self.auto.run(&self.vault_root, &mounted, &Ctx::silent(), &mut |a| did.push(a.clone())).unwrap();
         let said: Vec<(PathBuf, String)> = did
             .iter()
             .map(|a| match a {
@@ -143,10 +143,10 @@ fn prop_drives_are_looked_at_as_the_model_says(tc: TestCase) {
     Device::open(&adopted).unwrap().adopt(None).unwrap();
     let blank = common::blank(dir.path(), "C");
     let drives = vec![never, adopted, blank];
-    let store_root = dir.path().join("no store");
+    let vault_root = dir.path().join("no vault");
     let settle = if tc.draw(gs::weighted_booleans(0.8)) { Duration::ZERO } else { Duration::from_secs(3600) };
     let auto = AutoPull::new(WatchOptions { settle, ..WatchOptions::default() });
-    let machine = Due { _dir: dir, store_root, auto, drives, due: IndexSet::new() };
+    let machine = Due { _dir: dir, vault_root, auto, drives, due: IndexSet::new() };
     hegel::stateful::machine(machine).steps(10).run(tc);
 }
 
@@ -155,22 +155,22 @@ fn about<'a>(did: &'a [WatchAction], root: &Path) -> Vec<&'a WatchAction> {
     did.iter().filter(|a| a.drive().root == root).collect()
 }
 
-/// A drive of a library in the store stays plugged in while, between looks, players record
-/// history lists on it and rekordbox exports to it; each look (pulling or not, the store held by
-/// another operation or not, syncing its group or not) says what a model of what the store lacks
+/// A drive of an export in the vault stays plugged in while, between looks, players record
+/// history lists on it and rekordbox exports to it; each look (pulling or not, the vault held by
+/// another operation or not, syncing its group or not) says what a model of what the vault lacks
 /// says: up to date when it holds nothing new, else pulled (or, with `pull` off, pending) with the
-/// history lists the store lacked, or waiting while the store is held (and failing at once with
+/// history lists the vault lacked, or waiting while the vault is held (and failing at once with
 /// no patience). Beside it, a drive never pulled is skipped, and a clone back from a set after a
-/// newer export is saved beside the library's newest snapshot, then up to date. An archive or
+/// newer export is saved beside the export's newest snapshot, then up to date. An archive or
 /// retired drive is left alone. The terminal player's pull plan agrees with each look.
 #[hegel::test(test_cases = 2)]
 fn prop_plugged_in_drives_are_saved_as_they_differ(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     common::isolate(dir.path(), None);
     let volumes = dir.path().join("volumes");
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let main = common::demo_drive(dir.path(), "Main");
-    api::pull(&store, &PullRequest { drive: path(&main), ..Default::default() }, &Ctx::silent()).unwrap();
+    api::pull(&vault, &PullRequest { drive: path(&main), ..Default::default() }, &Ctx::silent()).unwrap();
     let id = Device::open(&main).unwrap().id().unwrap();
     let ids: Vec<u32> = Device::open(&main).unwrap().library().unwrap().tracks.iter().map(|t| t.id).collect();
     let plug = |root: &Path| {
@@ -180,16 +180,16 @@ fn prop_plugged_in_drives_are_saved_as_they_differ(tc: TestCase) {
     };
     // A clone played at a set while Main got a new export, which was pulled.
     let backup = common::blank(dir.path(), "Backup");
-    api::sync_apply(Some(&store), &common::sync_pair(&main, &backup), &Ctx::silent()).unwrap();
+    api::sync_apply(Some(&vault), &common::sync_pair(&main, &backup), &Ctx::silent()).unwrap();
     common::add_history(&backup, "BACKUP 001", &ids[..1]);
     common::export_new_track(&main, "Artist", "Fresh");
-    api::pull(&store, &PullRequest { drive: path(&main), ..Default::default() }, &Ctx::silent()).unwrap();
+    api::pull(&vault, &PullRequest { drive: path(&main), ..Default::default() }, &Ctx::silent()).unwrap();
     let backup = plug(&backup);
     let friend = plug(&common::demo_drive(dir.path(), "Friend"));
     let main = plug(&main);
     let (mut unsaved, mut changed, mut backup_saved) = (Vec::<String>::new(), false, false);
     let mut lists = 0;
-    // Each look in turn without pulling, pulling while the store is held, and pulling.
+    // Each look in turn without pulling, pulling while the vault is held, and pulling.
     let first_mode = tc.draw(gs::integers::<usize>().max_value(2));
     for round in 0..3 {
         let mode = (first_mode + round) % 3;
@@ -209,15 +209,15 @@ fn prop_plugged_in_drives_are_saved_as_they_differ(tc: TestCase) {
             changed = true;
         }
         let plan =
-            api::pull_plan(store.root(), &PullRequest { drive: path(&main), ..Default::default() }, &Ctx::silent())
+            api::pull_plan(vault.root(), &PullRequest { drive: path(&main), ..Default::default() }, &Ctx::silent())
                 .unwrap();
         let relation = if changed { Relation::RightNewer } else { Relation::Identical };
-        assert_eq!((plan.plan.relation, plan.noop, plan.plan.new_library), (Some(relation), !changed, false));
+        assert_eq!((plan.plan.relation, plan.noop, plan.plan.new_export), (Some(relation), !changed, false));
 
         let (pull, held, sync_set) = (mode != 0, mode == 1, tc.draw(gs::booleans()));
         let impatient = held && tc.draw(gs::booleans());
-        let snapshots = store.snapshot_ids().unwrap().len();
-        let lock = held.then(|| store.lock().unwrap());
+        let snapshots = vault.snapshot_ids().unwrap().len();
+        let lock = held.then(|| vault.lock().unwrap());
         let mut w = Watching::new(
             VolumeWatcher::in_folders(vec![volumes.clone()]),
             WatchOptions { pull, sync_set, settle: Duration::ZERO },
@@ -233,15 +233,15 @@ fn prop_plugged_in_drives_are_saved_as_they_differ(tc: TestCase) {
             }
         };
         let looked = match (held, tc.draw(gs::integers::<u8>().max_value(2))) {
-            (false, 0) => w.until_idle(store.root(), &Ctx::silent(), &mut on),
-            (_, 1) => w.run(store.root(), &Ctx::silent(), &|| true, &mut on),
-            _ => w.once(store.root(), &Ctx::silent(), &mut on),
+            (false, 0) => w.until_idle(vault.root(), &Ctx::silent(), &mut on),
+            (_, 1) => w.run(vault.root(), &Ctx::silent(), &|| true, &mut on),
+            _ => w.once(vault.root(), &Ctx::silent(), &mut on),
         };
         drop(lock);
         let needs_lock = |c: bool| c && pull;
         let refused = impatient && (needs_lock(changed) || (!backup_saved && pull));
         match looked {
-            Ok(()) => assert!(!refused, "gave up on no store"),
+            Ok(()) => assert!(!refused, "gave up on no vault"),
             Err(e) => assert!(refused && matches!(e, Error::Locked(_)), "{e}"),
         }
         {
@@ -274,7 +274,7 @@ fn prop_plugged_in_drives_are_saved_as_they_differ(tc: TestCase) {
                     panic!("{mine:?}")
                 };
                 assert_eq!(history_lists, &unsaved);
-                assert_eq!(store.find_library("Main").unwrap().unwrap().head, Some(snapshot.id), "the newest snapshot");
+                assert_eq!(vault.find_export("Main").unwrap().unwrap().head, Some(snapshot.id), "the newest snapshot");
                 true
             }
         };
@@ -313,7 +313,7 @@ fn prop_plugged_in_drives_are_saved_as_they_differ(tc: TestCase) {
                 }
             }
         }
-        assert_eq!(store.snapshot_ids().unwrap().len(), snapshots + usize::from(pulled) + usize::from(beside));
+        assert_eq!(vault.snapshot_ids().unwrap().len(), snapshots + usize::from(pulled) + usize::from(beside));
         if pulled {
             (unsaved, changed) = (Vec::new(), false);
         }
@@ -321,8 +321,8 @@ fn prop_plugged_in_drives_are_saved_as_they_differ(tc: TestCase) {
     // Archive and retired drives are left alone.
     let role = tc.draw(gs::integers::<u8>().max_value(2));
     match role {
-        0 => drop(fleet::set_role(&store, id, Some(fleet::Role::Archive)).unwrap()),
-        1 => drop(fleet::retire(&store, id, false).unwrap()),
+        0 => drop(fleet::set_role(&vault, id, Some(fleet::Role::Archive)).unwrap()),
+        1 => drop(fleet::retire(&vault, id, false).unwrap()),
         _ => return,
     }
     let mut w = Watching::new(
@@ -330,7 +330,7 @@ fn prop_plugged_in_drives_are_saved_as_they_differ(tc: TestCase) {
         WatchOptions { pull: true, sync_set: false, settle: Duration::ZERO },
     );
     let mut did = Vec::new();
-    w.once(store.root(), &Ctx::silent(), &mut |x| {
+    w.once(vault.root(), &Ctx::silent(), &mut |x| {
         if let Watched::Did(a) = x {
             did.push(a.clone());
         }
@@ -340,62 +340,62 @@ fn prop_plugged_in_drives_are_saved_as_they_differ(tc: TestCase) {
     assert!(matches!(about(&did, &main)[..], [WatchAction::Skipped { reason, .. }] if reason == why), "{did:?}");
 }
 
-/// Pulling into a store that isn't there yet plans to start a library and makes no store; the
+/// Pulling into a vault that isn't there yet plans to start an export and makes no vault; the
 /// plan applied makes it, after which there's nothing to pull. A folder isn't ejected, a blank
 /// one isn't pulled, and My Tags by track are read as `tags` reads them.
 #[hegel::test(test_cases = 2)]
-fn prop_pull_plans_start_a_store_and_folders_are_not_ejected(tc: TestCase) {
+fn prop_pull_plans_start_a_vault_and_folders_are_not_ejected(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     common::isolate(dir.path(), None);
     let root = common::demo_drive(dir.path(), "USB");
-    let store_root = dir.path().join("store");
+    let vault_root = dir.path().join("vault");
     let library = tc.draw(gs::optional(gs::sampled_from(vec!["Main", "Club"]).map(String::from)));
-    let req = PullRequest { drive: path(&root), library: library.clone(), new_library: true, ..Default::default() };
-    let plan = api::pull_plan(&store_root, &req, &Ctx::silent()).unwrap();
-    assert!(!store_root.exists(), "planning made the store");
-    assert!(plan.plan.new_library && plan.plan.relation.is_none() && !plan.noop);
-    assert_eq!(plan.plan.library, library.clone().unwrap_or_else(|| "USB".into()));
-    assert!(plan.summary[0].contains("starting the library"), "{:?}", plan.summary);
+    let req = PullRequest { drive: path(&root), export: library.clone(), new_export: true, ..Default::default() };
+    let plan = api::pull_plan(&vault_root, &req, &Ctx::silent()).unwrap();
+    assert!(!vault_root.exists(), "planning made the vault");
+    assert!(plan.plan.new_export && plan.plan.relation.is_none() && !plan.noop);
+    assert_eq!(plan.plan.export, library.clone().unwrap_or_else(|| "USB".into()));
+    assert!(plan.summary[0].contains("starting the export"), "{:?}", plan.summary);
     let report = plan.apply(None, &Ctx::silent()).unwrap();
-    assert_eq!(report.library, library.unwrap_or_else(|| "USB".into()));
+    assert_eq!(report.export, library.unwrap_or_else(|| "USB".into()));
     let again =
-        api::pull_plan(&store_root, &PullRequest { drive: path(&root), ..Default::default() }, &Ctx::silent()).unwrap();
-    assert!(again.noop && again.plan.relation == Some(Relation::Identical) && !again.plan.new_library);
+        api::pull_plan(&vault_root, &PullRequest { drive: path(&root), ..Default::default() }, &Ctx::silent()).unwrap();
+    assert!(again.noop && again.plan.relation == Some(Relation::Identical) && !again.plan.new_export);
 
     // A clone made now falls behind when rekordbox exports a track that's saved (through the
-    // plan, with the store it names): the store is newer, and its plan warns a pull is refused.
-    let store = Store::open(&store_root).unwrap();
+    // plan, with the vault it names): the vault is newer, and its plan warns a pull is refused.
+    let vault = Vault::open(&vault_root).unwrap();
     let clone = common::blank(dir.path(), "Clone");
-    api::sync_apply(Some(&store), &common::sync_pair(&root, &clone), &Ctx::silent()).unwrap();
+    api::sync_apply(Some(&vault), &common::sync_pair(&root, &clone), &Ctx::silent()).unwrap();
     common::export_new_track(&root, "Artist", "Fresh");
     let plan =
-        api::pull_plan(&store_root, &PullRequest { drive: path(&root), ..Default::default() }, &Ctx::silent()).unwrap();
+        api::pull_plan(&vault_root, &PullRequest { drive: path(&root), ..Default::default() }, &Ctx::silent()).unwrap();
     assert_eq!(plan.plan.relation, Some(Relation::RightNewer));
-    assert!(!plan.apply(Some(&store), &Ctx::silent()).unwrap().up_to_date);
+    assert!(!plan.apply(Some(&vault), &Ctx::silent()).unwrap().up_to_date);
     let behind =
-        api::pull_plan(&store_root, &PullRequest { drive: path(&clone), ..Default::default() }, &Ctx::silent())
+        api::pull_plan(&vault_root, &PullRequest { drive: path(&clone), ..Default::default() }, &Ctx::silent())
             .unwrap();
     assert_eq!(behind.plan.relation, Some(Relation::LeftNewer));
     assert!(behind.warnings.iter().any(|w| w.contains("newer state")), "{:?}", behind.warnings);
-    // A library the store has no snapshot of yet: the first.
-    store.create_library("Empty").unwrap();
-    let empty = PullRequest { drive: path(&root), library: Some("Empty".into()), ..Default::default() };
-    let first = api::pull_plan(&store_root, &empty, &Ctx::silent()).unwrap();
-    assert!(!first.plan.new_library && first.plan.relation.is_none() && first.plan.library == "Empty");
+    // A library the vault has no snapshot of yet: the first.
+    vault.create_export("Empty").unwrap();
+    let empty = PullRequest { drive: path(&root), export: Some("Empty".into()), ..Default::default() };
+    let first = api::pull_plan(&vault_root, &empty, &Ctx::silent()).unwrap();
+    assert!(!first.plan.new_export && first.plan.relation.is_none() && first.plan.export == "Empty");
     assert!(first.summary[0].contains("first snapshot of Empty"), "{:?}", first.summary);
 
     let blank = common::blank(dir.path(), "BLANK");
-    let err = api::pull_plan(&store_root, &PullRequest { drive: path(&blank), ..Default::default() }, &Ctx::silent())
+    let err = api::pull_plan(&vault_root, &PullRequest { drive: path(&blank), ..Default::default() }, &Ctx::silent())
         .unwrap_err();
     assert!(matches!(err, Error::NotAnExport(_)), "{err}");
     let eject = EjectDrives { drives: vec![path(&root)] };
-    assert!(api::drive_eject_plan(Some(&store_root), &eject).unwrap_err().to_string().contains("nothing to eject"));
+    assert!(api::drive_eject_plan(Some(&vault_root), &eject).unwrap_err().to_string().contains("nothing to eject"));
     assert_eq!(api::drive_eject_plan(None, &EjectDrives { drives: Vec::new() }).unwrap_err().code(), "invalid");
     let by_track = api::tags_by_track(&DriveRef { drive: path(&root) }).unwrap();
     assert_eq!(by_track, locallibrary::tags::by_track(&Device::open(&root).unwrap()).unwrap());
 }
 
-/// How Main stands to the store it was saved in, when its pull is planned.
+/// How Main stands to the vault it was saved in, when its pull is planned.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Standing {
     /// As saved.
@@ -410,15 +410,15 @@ enum Standing {
     Unlinked,
 }
 
-/// A pull planned for Main as it stands to the store (as saved, changed since, older than a copy
+/// A pull planned for Main as it stands to the vault (as saved, changed since, older than a copy
 /// saved since, or diverged from it; or a drive never pulled), into its own library, a library
-/// named that the store hasn't got (refused unless starting it is asked for, as pulling refuses
+/// named that the vault hasn't got (refused unless starting it is asked for, as pulling refuses
 /// it), or the default: the plan says which library and whether it's new, how the drive and
-/// the library's latest snapshot compare, and warns of a pull that will be refused; applied, it
+/// the export's latest snapshot compare, and warns of a pull that will be refused; applied, it
 /// pulls as planned (nothing new for a drive saved already) or is refused as warned.
 #[hegel::test(test_cases = 10)]
-#[hegel::explicit_test_case(standing = Standing::Diverged, library = None::<&str>, new_library = false)]
-#[hegel::explicit_test_case(standing = Standing::Unlinked, library = None::<&str>, new_library = false)]
+#[hegel::explicit_test_case(standing = Standing::Diverged, library = None::<&str>, new_export = false)]
+#[hegel::explicit_test_case(standing = Standing::Unlinked, library = None::<&str>, new_export = false)]
 fn prop_a_pull_plan_says_what_pulling_does(tc: TestCase) {
     let standing = tc.draw(gs::sampled_from(vec![
         Standing::Unchanged,
@@ -428,16 +428,16 @@ fn prop_a_pull_plan_says_what_pulling_does(tc: TestCase) {
         Standing::Unlinked,
     ]));
     let library = tc.draw(gs::sampled_from(vec![None, Some("main"), Some("Nope")]));
-    let new_library = tc.draw(gs::booleans());
+    let new_export = tc.draw(gs::booleans());
     let dir = tempfile::tempdir().unwrap();
-    let (store, main) = crate::props_api_drives::saved_copy(dir.path());
+    let (vault, main) = crate::props_api_drives::saved_copy(dir.path());
     let ctx = Ctx::silent();
     if matches!(standing, Standing::Older | Standing::Diverged) {
         let copy = main.with_file_name("Copy");
         crate::props_api_drives::saved_demo().1.write(&copy);
-        crate::props_api_jobs::own_identity(&store, &mut Device::open(&copy).unwrap(), "Copy");
+        crate::props_api_jobs::own_identity(&vault, &mut Device::open(&copy).unwrap(), "Copy");
         common::export_new_track(&copy, "Artist", "At the club");
-        api::pull(&store, &PullRequest { drive: path(&copy), ..Default::default() }, &ctx).unwrap();
+        api::pull(&vault, &PullRequest { drive: path(&copy), ..Default::default() }, &ctx).unwrap();
     }
     if matches!(standing, Standing::Changed | Standing::Diverged) {
         common::export_new_track(&main, "Artist", "At home");
@@ -448,12 +448,12 @@ fn prop_a_pull_plan_says_what_pulling_does(tc: TestCase) {
     };
     // A drive never pulled into Main isn't compared with it: only its own library or a new one.
     let library = library.filter(|l| standing != Standing::Unlinked || *l != "main");
-    let req = PullRequest { drive: path(&drive), library: library.map(Into::into), new_library, ..Default::default() };
-    let plan = api::pull_plan(store.root(), &req, &ctx);
-    if library == Some("Nope") && !new_library {
-        let want = "library \"Nope\" in the store; pull with new_library to start it";
+    let req = PullRequest { drive: path(&drive), export: library.map(Into::into), new_export, ..Default::default() };
+    let plan = api::pull_plan(vault.root(), &req, &ctx);
+    if library == Some("Nope") && !new_export {
+        let want = "export \"Nope\" in the vault; pull with new_export to start it";
         assert!(matches!(&plan, Err(Error::NotFound(m)) if m == want), "{:?}", plan.map(|p| p.noop));
-        assert!(api::pull(&store, &req, &ctx).is_err(), "pulling refuses it too");
+        assert!(api::pull(&vault, &req, &ctx).is_err(), "pulling refuses it too");
         return;
     }
     let plan = plan.unwrap();
@@ -463,7 +463,7 @@ fn prop_a_pull_plan_says_what_pulling_does(tc: TestCase) {
         (_, Standing::Unlinked) => "Fresh",
         _ => "Main",
     };
-    assert_eq!((plan.plan.library.as_str(), plan.plan.new_library), (into, starts));
+    assert_eq!((plan.plan.export.as_str(), plan.plan.new_export), (into, starts));
     let relation = match standing {
         _ if starts => None,
         Standing::Unchanged => Some(Relation::Identical),
@@ -474,8 +474,8 @@ fn prop_a_pull_plan_says_what_pulling_does(tc: TestCase) {
     assert_eq!(plan.plan.relation, relation);
     assert_eq!(plan.noop, relation == Some(Relation::Identical));
     let summary = match relation {
-        None => format!("save {name} in the store, starting the library {into}"),
-        Some(Relation::Identical) => format!("{name} is saved in the store already ({into})"),
+        None => format!("save {name} in the vault, starting the export {into}"),
+        Some(Relation::Identical) => format!("{name} is saved in the vault already ({into})"),
         Some(Relation::RightNewer) => format!("save {name}'s new changes as a snapshot of {into}"),
         Some(_) => format!("save {name} as a snapshot of {into}"),
     };
@@ -484,15 +484,15 @@ fn prop_a_pull_plan_says_what_pulling_does(tc: TestCase) {
     assert_eq!(warned("holds a newer state"), relation == Some(Relation::LeftNewer), "{:?}", plan.warnings);
     assert_eq!(warned("both changed since"), relation == Some(Relation::Diverged), "{:?}", plan.warnings);
 
-    let pulled = plan.apply(Some(&store), &ctx);
+    let pulled = plan.apply(Some(&vault), &ctx);
     match relation {
         Some(Relation::LeftNewer | Relation::Diverged) => {
             assert!(matches!(&pulled, Err(e) if e.code() == "conflict"), "{:?}", pulled.map(|r| r.up_to_date))
         }
         _ => {
             let report = pulled.unwrap();
-            assert_eq!((report.library.as_str(), report.up_to_date), (into, relation == Some(Relation::Identical)));
-            let again = api::pull_plan(store.root(), &PullRequest { drive: path(&drive), ..Default::default() }, &ctx);
+            assert_eq!((report.export.as_str(), report.up_to_date), (into, relation == Some(Relation::Identical)));
+            let again = api::pull_plan(vault.root(), &PullRequest { drive: path(&drive), ..Default::default() }, &ctx);
             assert!(again.unwrap().noop, "saved now");
         }
     }

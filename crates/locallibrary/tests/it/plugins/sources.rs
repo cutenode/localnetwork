@@ -70,7 +70,7 @@ impl Fixture {
         chosen: &[&Path],
         options: Value,
     ) -> Result<Planned<CollectionExportPlan, CollectionExportOptions>> {
-        self.plugins.plan_source_export(&self.request(chosen, options), Some(&self.store), &Ctx::silent())
+        self.plugins.plan_source_export(&self.request(chosen, options), Some(&self.vault), &Ctx::silent())
     }
 }
 
@@ -150,7 +150,7 @@ fn a_source_builds_a_drive_from_the_audio_files_it_was_granted() {
     assert!(warned("My Tag(s)").contains("\"untagged\" isn't Category/Tag"), "{:?}", planned.warnings);
     assert!(warned("cue(s)").starts_with("2 cue(s) left out"), "{:?}", planned.warnings);
 
-    let report = planned.apply(Some(&f.store), &Ctx::silent()).unwrap();
+    let report = planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     assert_eq!((report.tracks, report.playlists, report.tagged_tracks), (2, 2, 1));
     let tracks = built(&f.stick());
     let [(a, at), (b, bt)] = &tracks[..] else { panic!("two tracks: {tracks:?}") };
@@ -176,7 +176,7 @@ fn a_source_builds_a_drive_from_the_audio_files_it_was_granted() {
     // Built again, nothing has changed: nothing is copied.
     let again = f.build(&[&music], options).unwrap();
     assert!(again.plan.copies.is_empty(), "{:?}", again.plan.copies);
-    assert!(!again.plan.replaces_library);
+    assert!(!again.plan.replaces_export);
 }
 
 /// Pages, in a message or in a blob, add up to the library; a source that never stops paging is
@@ -223,7 +223,7 @@ fn what_a_track_brings_that_cant_be_written_is_left_out() {
     assert!(warned("2 waveform(s) left out").contains("aren't more than 0"), "{:?}", planned.warnings);
     assert!(warned("cue(s) left out").contains("its loop doesn't end after it starts"), "{:?}", planned.warnings);
     assert!(warned("cue colour(s) left out").contains("unknown colour \"nope\""), "{:?}", planned.warnings);
-    planned.apply(Some(&f.store), &Ctx::silent()).unwrap();
+    planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     let tracks = built(&f.stick());
     let [(d, da), (e, ea)] = &tracks[..] else { panic!("two tracks: {tracks:?}") };
     assert_eq!((d.title.as_str(), d.key.as_str(), d.bpm, e.title.as_str()), ("D", "", 0.0, "E"));
@@ -252,7 +252,7 @@ fn grants_are_checked_and_files_copied_as_they_were_checked() {
     let mut changed = wav(1.0);
     *changed.last_mut().unwrap() = 1;
     std::fs::write(music.join("a.wav"), changed).unwrap();
-    let e = planned.apply(Some(&f.store), &Ctx::silent()).unwrap_err();
+    let e = planned.apply(Some(&f.vault), &Ctx::silent()).unwrap_err();
     assert!(matches!(e, Error::Corrupt { .. }), "{e}");
 }
 
@@ -319,7 +319,7 @@ fn prop_the_drive_holds_exactly_the_granted_audio_files_and_their_cues(tc: TestC
     let refused = drawn.iter().filter(|p| **p != Placed::Allowed).count();
     let said = planned.warnings.iter().any(|w| w.starts_with(&format!("{refused} track(s) left out")));
     assert_eq!(said, refused > 0, "{:?}", planned.warnings);
-    planned.apply(Some(&f.store), &Ctx::silent()).unwrap();
+    planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     let mut got: Vec<(String, Vec<(u8, u32)>)> = built(&f.stick())
         .into_iter()
         .map(|(t, a)| {
@@ -445,7 +445,7 @@ fn prop_every_track_left_out_is_counted_with_why(tc: TestCase) {
     let mut req = f.request(&[&music], json!({ "also": paths }));
     req.drive = drive.display().to_string();
     req.export.replace = true;
-    let planned = f.plugins.plan_source_export(&req, Some(&f.store), &Ctx::silent()).unwrap();
+    let planned = f.plugins.plan_source_export(&req, Some(&f.vault), &Ctx::silent()).unwrap();
     let left: Vec<String> = given.iter().filter_map(|(p, why)| why.map(|why| format!("{p}: {why}"))).collect();
     assert_eq!(planned.plan.tracks, given.len() - left.len(), "{:?}", planned.warnings);
     let said: Vec<&String> = planned.warnings.iter().filter(|w| w.contains("track(s) left out")).collect();
@@ -511,7 +511,7 @@ fn prop_pages_and_blobs_add_up_to_the_library(tc: TestCase) {
     let said = planned.warnings.iter().find(|w| w.contains("playlist entr(ies) left out"));
     assert_eq!(said.is_some(), gone > 0, "{:?}", planned.warnings);
     assert!(said.is_none_or(|w| w.starts_with(&format!("{gone} playlist entr(ies) left out, e.g. "))), "{said:?}");
-    planned.apply(Some(&f.store), &Ctx::silent()).unwrap();
+    planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     let library = locallibrary::Device::open(f.stick()).unwrap().library().unwrap();
     assert_eq!(library.tracks.len(), n);
     for (path, entries) in &lists {
@@ -652,7 +652,7 @@ fn prop_what_tracks_bring_is_written_or_counted_as_left_out(tc: TestCase) {
         let count = said.and_then(|w| w.split(' ').next()?.parse::<usize>().ok());
         assert_eq!(count, (left > 0).then_some(left), "{what}: {:?}", planned.warnings);
     }
-    planned.apply(Some(&f.store), &Ctx::silent()).unwrap();
+    planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     let mut wanted: Vec<&Brought> = brought.iter().collect();
     wanted.sort_by(|a, b| a.written.0.cmp(&b.written.0));
     let tracks = built(&f.stick());
@@ -712,7 +712,7 @@ fn prop_files_are_copied_only_as_they_were_checked(tc: TestCase) {
         0 => {
             let e = f
                 .plugins
-                .plan_source_export(&req, Some(&f.store), &Ctx::new(&watch, locallibrary::CancelToken::new()))
+                .plan_source_export(&req, Some(&f.vault), &Ctx::new(&watch, locallibrary::CancelToken::new()))
                 .unwrap_err();
             assert_eq!(e.code(), "invalid", "{e}");
             assert!(
@@ -726,14 +726,14 @@ fn prop_files_are_copied_only_as_they_were_checked(tc: TestCase) {
                 1 => common::rot(changed),
                 _ => grow(changed),
             }
-            let e = planned.apply(Some(&f.store), &Ctx::silent()).unwrap_err();
+            let e = planned.apply(Some(&f.vault), &Ctx::silent()).unwrap_err();
             let Error::Corrupt { path, .. } = &e else { panic!("{e}") };
             assert!(path.ends_with(&name), "{e}");
         }
         _ => {
             let planned = f.build(&[&music], Value::Null).unwrap();
             assert_eq!(planned.plan.copies.iter().filter(|c| c.path.ends_with(".wav")).count(), n);
-            planned.apply(Some(&f.store), &Ctx::silent()).unwrap();
+            planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
             let mut copied: Vec<Vec<u8>> = built(&f.stick())
                 .iter()
                 .map(|(t, _)| std::fs::read(paths::to_fs(&f.stick(), &paths::key(&t.file_path))).unwrap())
@@ -904,7 +904,7 @@ fn prop_a_source_is_read_as_it_answers_or_fails_saying_why_case(tc: &TestCase, c
         }
     };
     let ctx = Ctx::new(&cancels, cancel);
-    let planned = f.plugins.plan_source_export(&req, Some(&f.store), &ctx);
+    let planned = f.plugins.plan_source_export(&req, Some(&f.vault), &ctx);
     match case {
         0 => assert_eq!(planned.unwrap_err().code(), "not_found"),
         7 | 10 => assert!(matches!(planned, Err(Error::Cancelled)), "{:?}", planned.err()),

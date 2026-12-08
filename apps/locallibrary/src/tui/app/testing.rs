@@ -172,13 +172,13 @@ pub fn wave(n: usize) -> Waveform {
     Waveform { style: WaveformStyle::Rgb, columns_per_sec: Some(150.0), columns }
 }
 
-/// What the store and the drive's logbook know of the drive `drive`, as the Drives view reads it:
+/// What the vault and the drive's logbook know of the drive `drive`, as the Drives view reads it:
 /// in the library `library`, and nothing more.
 pub fn fleet(drive: DeviceInfo, library: Option<&str>) -> FleetDrive {
     FleetDrive {
         status: DriveStatus {
             drive,
-            library: library.map(Into::into),
+            export: library.map(Into::into),
             relation: None,
             head: None,
             back_from_set: None,
@@ -201,15 +201,15 @@ pub fn app_with(lib: Library) -> (App, TempDir) {
     (App::with_library(dir.path(), lib), dir)
 }
 
-/// An app showing the rekordbox export at `root` (its store inside it).
+/// An app showing the rekordbox export at `root` (its vault inside it).
 pub fn app_on(root: &Path) -> App {
     App::with_library(root, Device::open_export(root).unwrap().library().unwrap())
 }
 
-/// An app with no drive open, showing `view`, its store (not made yet) in a temporary folder.
+/// An app with no drive open, showing `view`, its vault (not made yet) in a temporary folder.
 pub fn blank(view: View) -> (App, TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     app.view = view;
     (app, dir)
 }
@@ -465,9 +465,9 @@ fn handle_only(app: &mut App, pending: impl Fn(&App) -> bool, wanted: impl Fn(&M
     }
 }
 
-/// Handle the app's background messages until the store's sets are read. Opening a drive starts
-/// a read of the sets in the store the app has then: a test that points the app at another store
-/// waits for that read first, or it can land after the other store's and leave no sets.
+/// Handle the app's background messages until the vault's sets are read. Opening a drive starts
+/// a read of the sets in the vault the app has then: a test that points the app at another vault
+/// waits for that read first, or it can land after the other vault's and leave no sets.
 pub fn read_sets(app: &mut App) {
     loop {
         let msg = app.rx.recv_timeout(Duration::from_secs(60)).expect("the sets read");
@@ -626,12 +626,12 @@ impl locallibrary::op::AnyPlanned for Plan {
     fn to_json(&self) -> serde_json::Value {
         serde_json::json!({})
     }
-    fn check(&self, _: Option<&locallibrary::Store>) -> locallibrary::Result<()> {
+    fn check(&self, _: Option<&locallibrary::Vault>) -> locallibrary::Result<()> {
         Ok(())
     }
     fn apply_json(
         &self,
-        _: Option<&locallibrary::Store>,
+        _: Option<&locallibrary::Vault>,
         _: &locallibrary::Ctx<'_>,
     ) -> locallibrary::Result<serde_json::Value> {
         Ok(serde_json::json!({}))

@@ -184,9 +184,9 @@ fn a_secret_setting_is_read_from_stdin_and_never_shown() {
     let (_, json, _) = run(&["--json", "plugin", "info", "echo"], "");
     let json: Value = serde_json::from_str(&json).unwrap();
     assert_eq!((&json["secrets"], json["settings"].get("token")), (&json!({ "token": true }), None));
-    let file = env.store.join("secrets/plugins/echo.json");
+    let file = env.vault.join("secrets/plugins/echo.json");
     let kept = std::fs::read_to_string(&file).unwrap();
-    assert!(kept.contains("hunter2") && !env.store.join("plugins/echo/settings.json").exists());
+    assert!(kept.contains("hunter2") && !env.vault.join("plugins/echo/settings.json").exists());
 
     // When whether it's set can't be known, it's said so, and the rest is shown.
     std::fs::write(&file, "not json").unwrap();
@@ -225,7 +225,7 @@ fn a_secret_setting_is_read_from_stdin_and_never_shown() {
 fn prop_a_secret_reads_back_as_last_set_and_is_never_shown(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let env = with_a_secret();
-    let file = env.store.join("secrets/plugins/echo.json");
+    let file = env.vault.join("secrets/plugins/echo.json");
     let (mut set, mut given) = (false, Vec::<String>::new());
     let steps = tc.draw(gs::integers::<usize>().min_value(2).max_value(6));
     for step in 0..steps {
@@ -357,7 +357,7 @@ fn plugins_are_listed_and_their_settings_kept() {
     let env = env();
     let list = env.ok(&["plugin"]);
     assert!(list.contains("echo  Echo 0.1.0"), "{list}");
-    assert!(list.contains("may read your libraries' tracks and playlists"), "{list}");
+    assert!(list.contains("may read your exports' tracks and playlists"), "{list}");
     let adds = "adds commands echo, titles, steps, ensure, wait; destinations folder, nowhere; operation playlist; analyzer size";
     assert!(list.contains(adds), "{list}");
     let listed = env.json(&["plugin", "list"]);
@@ -475,7 +475,7 @@ fn deleting_without_an_undo_copy_waits_for_the_users_agreement() {
         capabilities.push(json!({ "capability": "library:delete-without-undo-copy", "reason": "Tests." }));
     })]);
     env.demo("USB");
-    let edits = json!([{ "op": "delete_unbacked", "tracks": { "ids": [1] } }]);
+    let edits = json!([{ "op": "delete_without_undo_copy", "tracks": { "ids": [1] } }]);
     let params = json!({ "name": "Fresh", "edits": edits }).to_string();
     let refused = env.fails(1, &["playlist", "fresh", "USB", "--params", &params, "--dry-run"]);
     let why = "the echo plugin can't plan its edit 0: this needs the library:delete-without-undo-copy capability, \

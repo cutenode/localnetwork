@@ -81,7 +81,7 @@ fn settings_record(values: &IndexMap<&str, &str>, unknown: usize) -> Value {
 fn prop_a_settings_plan_marks_each_setting_against_the_published_one(tc: TestCase) {
     let pds = crate::support::account::publishing_server();
     let fx = Env::new().with_directory(&pds.url);
-    sign_in(&fx.store, &pds.url, &PUBLISHING, json!({}));
+    sign_in(&fx.vault, &pds.url, &PUBLISHING, json!({}));
     let mut local = draw_settings(&tc);
     if local.is_empty() {
         local.insert("quantize", "on");
@@ -191,7 +191,7 @@ fn prop_late_in_a_session_publishing_says_to_sign_in_again(tc: TestCase) {
     let fx = Env::from_template().with_directory(&pds.url);
     let hours = tc.draw(gs::integers::<i64>().min_value(1).max_value(47));
     let by = (chrono::Utc::now() + chrono::Duration::hours(hours)).to_rfc3339();
-    sign_in(&fx.store, &pds.url, &PUBLISHING, json!({ "sign_in_again_by": by }));
+    sign_in(&fx.vault, &pds.url, &PUBLISHING, json!({ "sign_in_again_by": by }));
     let value = tc.draw(gs::sampled_from(&["quantize=on", "quantize=off", "jog_mode=cdj"][..]));
     fx.ok(&["--yes", "settings", "set", value]);
     let (words, what, rkey): (&[&str], &str, &str) = tc.draw(gs::sampled_from(
@@ -229,7 +229,7 @@ fn prop_uploading_a_recording_publishes_the_set_pointing_at_it(tc: TestCase) {
     let pds = crate::support::account::publishing_server();
     pds.set_account(DID, "dj.example.com");
     let fx = Env::new().with_directory(&pds.url);
-    sign_in(&fx.store, &pds.url, &PUBLISHING, json!({}));
+    sign_in(&fx.vault, &pds.url, &PUBLISHING, json!({}));
     let recording = fx.outside("friday.wav");
     std::fs::write(&recording, loclib_testkit::audio::wav(8000, 16, 2.0)).unwrap();
     let n = tc.draw(gs::integers::<usize>().min_value(1).max_value(3));
@@ -247,7 +247,7 @@ fn prop_uploading_a_recording_publishes_the_set_pointing_at_it(tc: TestCase) {
         "id": id, "title": "Friday", "date": "2026-10-03", "recording": { "path": recording },
         "tracks": tracks, "created_at": at, "updated_at": at,
     });
-    std::fs::write(fx.store.join("sets.json"), json!({ "sets": [set] }).to_string()).unwrap();
+    std::fs::write(fx.vault.join("sets.json"), json!({ "sets": [set] }).to_string()).unwrap();
     let bin = fx.outside("bin");
     std::fs::create_dir_all(&bin).unwrap();
     // It keeps a copy of the chapters it's given (`-f ffmetadata -i FILE`), with the shell's
@@ -418,7 +418,7 @@ fn prop_a_set_published_at_a_destination_publishes_its_record_too(tc: TestCase) 
     let pds = crate::support::account::publishing_server();
     let mut fx = Env::new().with_directory(&pds.url);
     fx.plugins(&[&crate::support::echo_plugin()]);
-    sign_in(&fx.store, &pds.url, &PUBLISHING, json!({}));
+    sign_in(&fx.vault, &pds.url, &PUBLISHING, json!({}));
     let recording = fx.outside("friday.wav");
     let (id, at) = ("3m4n5o6p7q8r9", "2026-10-03T23:00:00Z");
     let mut set = json!({
@@ -430,7 +430,7 @@ fn prop_a_set_published_at_a_destination_publishes_its_record_too(tc: TestCase) 
     if title {
         set["title"] = json!("Friday");
     }
-    std::fs::write(fx.store.join("sets.json"), json!({ "sets": [set] }).to_string()).unwrap();
+    std::fs::write(fx.vault.join("sets.json"), json!({ "sets": [set] }).to_string()).unwrap();
     let listed = fx.ok(&["sets"]);
     let place = if title { "Friday · Warehouse" } else { "Warehouse" };
     assert!(listed.contains(&format!("  2026-10-03  {place} · 1 track\n")), "{listed}");

@@ -14,21 +14,21 @@ fn caches_keep_their_layout() {
     assert_eq!(Cache::<Prints>::key(&audio).as_deref(), Some(expected.as_str()));
     assert_eq!(Cache::<Prints>::key(&dir.path().join("gone.mp3")), None);
 
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let prints = Cache::<Prints>::in_store(&store).clone();
-    assert_eq!(prints.root(), store.root().join("cache/fingerprints"));
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let prints = Cache::<Prints>::in_vault(&vault).clone();
+    assert_eq!(prints.root(), vault.root().join("cache/fingerprints"));
     assert_eq!(prints.file("abcdef", "fp"), prints.root().join("ab/abcdef.fp"));
 }
 
-/// Without a store, the cache is in a temporary folder; with none to make (`TMPDIR` on a drive
+/// Without a vault, the cache is in a temporary folder; with none to make (`TMPDIR` on a drive
 /// that's gone), it fails naming that folder.
 #[cfg(unix)]
 #[test]
-fn without_a_store_or_a_temporary_folder_there_is_no_cache() {
+fn without_a_vault_or_a_temporary_folder_there_is_no_cache() {
     let gone = std::env::temp_dir().join("locallibrary-unplugged");
     // SAFETY: nextest runs each test in a process of its own, and nothing else runs yet.
     unsafe { std::env::set_var("TMPDIR", &gone) };
-    let e = Cache::<Prints>::of_default_store().map(drop).unwrap_err();
+    let e = Cache::<Prints>::of_default_vault().map(drop).unwrap_err();
     assert!(matches!(&e, Error::Io { path, .. } if *path == gone), "{e:?}");
 }
 
@@ -274,7 +274,7 @@ impl<const V: u32> Kind for Stamped<V> {
 }
 
 /// A new version of a kind reads none of what the old one kept, by either key (the audio file's,
-/// or the contents'), and works everything out again; `store gc` finds the old values as
+/// or the contents'), and works everything out again; `vault gc` finds the old values as
 /// nothing reads them, and nothing of the new one's.
 #[hegel::test(test_cases = 40)]
 fn prop_a_new_version_reads_nothing_an_old_one_kept(tc: TestCase) {

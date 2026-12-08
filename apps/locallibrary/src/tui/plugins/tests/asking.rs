@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use hegel::TestCase;
 use hegel::generators as gs;
-use locallibrary::Store;
+use locallibrary::Vault;
 use loclib_plugin::ProviderKind;
 use ratatui::crossterm::event::KeyCode;
 use serde_json::{Value, json};
@@ -53,8 +53,8 @@ fn opened() -> (PathBuf, App) {
 /// [`opened`], a candidate alone scoring 0.9 or more picked for the user (none is by default).
 fn picking() -> (PathBuf, App) {
     let (root, app) = opened();
-    let store = Store::open_or_init(&app.store_root).unwrap();
-    locallibrary::plugin::set_auto_pick(&store, Some(0.9)).unwrap();
+    let vault = Vault::open_or_init(&app.vault_root).unwrap();
+    locallibrary::plugin::set_auto_pick(&vault, Some(0.9)).unwrap();
     (root, app)
 }
 
@@ -154,9 +154,9 @@ fn an_operations_question_is_asked_then_it_is_planned() {
 
 /// The echo plugin's providers answer `answer`.
 fn answering(app: &App, answer: Value) {
-    let store = Store::open_or_init(&app.store_root).unwrap();
+    let vault = Vault::open_or_init(&app.vault_root).unwrap();
     let plugins = crate::plugins::host().unwrap();
-    plugins.set_setting("echo", &store, "answer", Some(answer.to_string().into())).unwrap();
+    plugins.set_setting("echo", &vault, "answer", Some(answer.to_string().into())).unwrap();
 }
 
 /// A candidate with these tags.
@@ -250,9 +250,9 @@ fn the_auto_pick_is_set_from_the_palette() {
     for needle in ["Provider settings", "auto pick", "(empty: none)", "enter save"] {
         assert!(s.contains(needle), "{needle:?} isn't in\n{s}");
     }
-    let auto_pick = |app: &App| locallibrary::plugin::auto_pick(Store::open(&app.store_root).ok().as_ref());
+    let auto_pick = |app: &App| locallibrary::plugin::auto_pick(Vault::open(&app.vault_root).ok().as_ref());
     let kept = |app: &App| {
-        let file = app.store_root.join("plugins/settings.json");
+        let file = app.vault_root.join("plugins/settings.json");
         serde_json::from_str::<Value>(&std::fs::read_to_string(file).unwrap()).unwrap()["providers.auto_pick"].clone()
     };
     press(&mut app, "0.5\n");
@@ -301,7 +301,7 @@ fn prop_any_auto_pick_typed_is_kept_or_refused(tc: TestCase) {
     let score: Option<f64> = typed.parse().ok();
     provider_settings(&mut app);
     press(&mut app, &format!("{typed}\n"));
-    let auto_pick = |app: &App| locallibrary::plugin::auto_pick(Store::open(&app.store_root).ok().as_ref());
+    let auto_pick = |app: &App| locallibrary::plugin::auto_pick(Vault::open(&app.vault_root).ok().as_ref());
     match score {
         Some(s) if s < 0.0 => {}
         Some(s) => {
@@ -318,7 +318,7 @@ fn prop_any_auto_pick_typed_is_kept_or_refused(tc: TestCase) {
     }
     let Some(Modal::Form(f)) = &app.modal else { panic!("{typed:?} saved: {}", last_message(&app)) };
     assert!(f.error.as_deref().is_some_and(|e| e.starts_with("auto pick")), "{typed:?}: {:?}", f.error);
-    assert!(app.job.is_none() && !app.store_root.join("plugins/settings.json").exists(), "{typed:?}");
+    assert!(app.job.is_none() && !app.vault_root.join("plugins/settings.json").exists(), "{typed:?}");
 }
 
 /// The values a case answers a question with, as the keys choosing them: one item, or (taking

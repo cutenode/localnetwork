@@ -1,4 +1,4 @@
-//! Reading a drive's library a piece at a time, for a GUI or a plugin: pages of tracks, the
+//! Reading a drive's export a piece at a time, for a GUI or a plugin: pages of tracks, the
 //! playlist tree, tracks by id, artwork as files or in batches, analysis with compact waveforms
 //! (for one track or several), and the fields analyzer plugins worked out. Each takes a
 //! [`LibraryCache`], so a long-running caller parses a library once rather than per request.
@@ -25,17 +25,17 @@ use crate::model::{Library, LibrarySummary, Playlist, Track};
 use crate::paths;
 use crate::profile::ProfilePrefs;
 use crate::progress::Ctx;
-use crate::store::Store;
 use crate::tags::MyTags;
+use crate::vault::Vault;
 use crate::{Error, Result, fsutil};
 
 // ---------------------------------------------------------------------------------------------
 // The library, in pieces
 // ---------------------------------------------------------------------------------------------
 
-/// `drive.library`, optionally paged: without `offset` or `limit` every track comes, as before.
+/// `drive.contents`, optionally paged: without `offset` or `limit` every track comes, as before.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
-pub struct LibraryRequest {
+pub struct DriveContentsRequest {
     #[serde(flatten)]
     pub library: LibraryRef,
     #[serde(default)]
@@ -63,8 +63,8 @@ pub struct Page {
     pub total: usize,
 }
 
-/// The drive's library ([`super::drive_library`]), its tracks paged when asked.
-pub fn drive_library_cached(cache: &LibraryCache, req: &LibraryRequest) -> Result<LibraryPage> {
+/// The drive's export ([`super::drive_library`]), its tracks paged when asked.
+pub fn drive_contents_cached(cache: &LibraryCache, req: &DriveContentsRequest) -> Result<LibraryPage> {
     let (_, _, lib) = cache.read(&req.library)?;
     Ok(library_page(&lib, req.offset, req.limit))
 }
@@ -529,10 +529,10 @@ pub struct PluginFields {
 
 /// What the analyzers `installed` (the plugin host's, see [`crate::plugin::Plugins::analyzers`])
 /// worked out for the drive's tracks ([`crate::fields`]): what other versions of them worked out
-/// is left out. Without a store, none.
+/// is left out. Without a vault, none.
 pub fn track_fields_of(
     cache: &LibraryCache,
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     req: &PluginFieldsRequest,
     installed: &[Analyzer],
 ) -> Result<PluginFields> {
@@ -544,7 +544,7 @@ pub fn track_fields_of(
     let analyzers: Vec<Analyzer> =
         installed.iter().filter(|a| req.plugin.as_ref().is_none_or(|p| *p == a.plugin)).cloned().collect();
     // Nothing kept: no audio file needs looking at.
-    let Some(fields) = store.map(FieldStore::in_store).filter(|_| !analyzers.is_empty()) else {
+    let Some(fields) = vault.map(FieldStore::in_vault).filter(|_| !analyzers.is_empty()) else {
         return Ok(PluginFields { tracks: Vec::new(), missing });
     };
     let tracks = tracks
@@ -565,14 +565,14 @@ pub fn track_fields_of(
 /// The drive's mix identifier, kept with its library in `cache`.
 fn identifier(
     cache: &LibraryCache,
-    store: &Store,
+    vault: &Vault,
     drive: Option<&str>,
     ctx: &Ctx<'_>,
 ) -> Result<(Device, std::sync::Arc<Identifier>)> {
     let device = super::mix_drive(drive)?;
     let cached = cache.get(&device)?;
-    let id = cached.identifier(store.root(), ctx, |library| {
-        Identifier::with_library(&device, library.into(), &Cache::in_store(store), &MixPrefs::load(store)?, ctx)
+    let id = cached.identifier(vault.root(), ctx, |library| {
+        Identifier::with_library(&device, library.into(), &Cache::in_vault(vault), &MixPrefs::load(vault)?, ctx)
     })?;
     Ok((device, id))
 }
@@ -581,12 +581,12 @@ fn identifier(
 /// it. The cover is checked first: a bad one is refused before the minutes identifying takes.
 fn identified(
     cache: &LibraryCache,
-    store: &Store,
+    vault: &Vault,
     req: &super::IdentifyMix,
     ctx: &Ctx<'_>,
 ) -> Result<(Device, std::sync::Arc<Identifier>, MixReport)> {
     let cover = req.cover.as_deref().map(mix::CoverSource::given).transpose()?;
-    let (device, id) = identifier(cache, store, req.drive.as_deref(), ctx)?;
+    let (device, id) = identifier(cache, vault, req.drive.as_deref(), ctx)?;
     let options = mix::Options { tempo_range: req.tempo_range.unwrap_or(mix::DEFAULT_TEMPO_RANGE) };
     let mut report = id.identify(&req.mix, &options, ctx)?;
     if cover.is_some() {
@@ -600,14 +600,14 @@ fn identified(
 /// with a warning.
 pub fn mix_identify_cached(
     cache: &LibraryCache,
-    store: &Store,
+    vault: &Vault,
     req: &IdentifyMixRequest,
     ctx: &Ctx<'_>,
 ) -> Result<IdentifiedMix> {
-    let (device, id, report) = identified(cache, store, &req.identify, ctx)?;
+    let (device, id, report) = identified(cache, vault, &req.identify, ctx)?;
     let mut saved = None;
     if req.save {
-        match report::save(store, &report) {
+        match report::save(vault, &report) {
             Ok(id) => saved = Some(id),
             Err(e) => ctx.warn(format!("the report wasn't kept: {e}")),
         }
@@ -619,14 +619,14 @@ pub fn mix_identify_cached(
 /// [`crate::mix::export`]), with the drive's identifier kept in `cache`.
 pub fn mix_export_cached(
     cache: &LibraryCache,
-    store: &Store,
+    vault: &Vault,
     req: &super::ExportMix,
     ctx: &Ctx<'_>,
 ) -> Result<MixExport> {
     // Refused before the long run, and checked again as it's written.
     fsutil::refuse_to_replace(req.output.as_deref().as_slice(), req.replace)?;
-    let (device, id, report) = identified(cache, store, &req.identify, ctx)?;
-    let doc = export::build(&report, Some(Drive::new(&device, &id.library)), &ProfilePrefs::load(store)?);
+    let (device, id, report) = identified(cache, vault, &req.identify, ctx)?;
+    let doc = export::build(&report, Some(Drive::new(&device, &id.library)), &ProfilePrefs::load(vault)?);
     if let Some(path) = &req.output {
         let json = serde_json::to_vec(&doc).map_err(|e| Error::invalid(e.to_string()))?;
         fsutil::write_output(path, &json, req.replace)?;

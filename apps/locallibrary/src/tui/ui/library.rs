@@ -16,10 +16,10 @@ use ratatui::widgets::{
 use crate::output::{bytes, clock};
 use crate::tui::app::{App, COLLECTION_NAME, Focus};
 use crate::tui::browse::{Category, NodeId, credits_in, sort_label, stars};
-use crate::tui::crate_list::Row as QueueRow;
 use crate::tui::icons;
 use crate::tui::keymap::{self, Act};
 use crate::tui::keys::{Camelot, Notation, Relation};
+use crate::tui::queue_picks::Row as QueueRow;
 use crate::tui::theme::{self, bold, dim, faint, fg, text};
 
 use super::*;
@@ -32,18 +32,18 @@ pub(super) fn accordion<T: PartialEq>(panes: &[T], open: T) -> Vec<Constraint> {
     panes.iter().map(|p| if *p == open { Constraint::Min(0) } else { Constraint::Length(1) }).collect()
 }
 
-/// The sidebar (drives and the Browse menu), the track list, and the details and crate panels when
+/// The sidebar (drives and the Browse menu), the track list, and the details and queue panels when
 /// they're open: beside the list on wide terminals, in place of the sidebar on narrow ones
 /// (the sidebar comes back while it has focus). With less room see [`Density`]: panes stacked in
 /// a column collapse, and at the last only one pane has the room.
 pub(super) fn draw_library(f: &mut Frame, app: &mut App, area: Rect) {
     let density = app.areas.density;
     let details = app.show_details && (density.shows_details() || app.focus == Focus::Details);
-    let side_on = details || app.show_crate;
+    let side_on = details || app.show_queue;
     let open = if app.picking.is_some() { Focus::Playlists } else { app.focus };
     if density == Density::Compact {
         let mut panes = vec![Focus::Drives, Focus::Playlists, Focus::Tracks];
-        panes.extend(app.show_crate.then_some(Focus::Crate));
+        panes.extend(app.show_queue.then_some(Focus::Queue));
         panes.extend(details.then_some(Focus::Details));
         let open = if panes.contains(&open) { open } else { Focus::Tracks };
         for (pane, r) in panes.iter().zip(Layout::vertical(accordion(&panes, open)).split(area).iter()) {
@@ -82,18 +82,18 @@ pub(super) fn draw_library(f: &mut Frame, app: &mut App, area: Rect) {
     }
     draw_pane(f, app, Focus::Tracks, tracks);
     if let Some(side) = side {
-        match (app.show_crate, details) {
+        match (app.show_queue, details) {
             (true, true) => {
                 let [c, d] = if density == Density::Full {
                     Layout::vertical([Constraint::Percentage(40), Constraint::Percentage(60)]).areas(side)
                 } else {
-                    let open = if open == Focus::Crate { open } else { Focus::Details };
-                    Layout::vertical(accordion(&[Focus::Crate, Focus::Details], open)).areas(side)
+                    let open = if open == Focus::Queue { open } else { Focus::Details };
+                    Layout::vertical(accordion(&[Focus::Queue, Focus::Details], open)).areas(side)
                 };
-                draw_pane(f, app, Focus::Crate, c);
+                draw_pane(f, app, Focus::Queue, c);
                 draw_pane(f, app, Focus::Details, d);
             }
-            (true, false) => draw_pane(f, app, Focus::Crate, side),
+            (true, false) => draw_pane(f, app, Focus::Queue, side),
             _ => draw_pane(f, app, Focus::Details, side),
         }
     }
@@ -118,9 +118,9 @@ fn draw_pane(f: &mut Frame, app: &mut App, pane: Focus, area: Rect) {
             app.areas.details = area;
             draw_track_details(f, app, area);
         }
-        Focus::Crate => {
-            app.areas.crate_panel = area;
-            draw_crate(f, app, area);
+        Focus::Queue => {
+            app.areas.queue_panel = area;
+            draw_queue(f, app, area);
         }
     }
 }
@@ -695,7 +695,7 @@ fn draw_tracks(f: &mut Frame, app: &mut App, area: Rect) {
     let rects = Layout::horizontal(widths.clone()).flex(Flex::Start).spacing(1).split(cells);
     app.areas.columns = cols.iter().zip(rects.iter().skip(3)).filter_map(|(c, r)| Some((c.field()?, *r))).collect();
 
-    // Build only the rows on screen: libraries run to tens of thousands of tracks, redrawn at 60 fps.
+    // Build only the rows on screen: exports run to tens of thousands of tracks, redrawn at 60 fps.
     let page = area.height.saturating_sub(3) as usize;
     let len = app.visible.len();
     let sel = app.track_state.selected();
@@ -970,12 +970,12 @@ fn draw_track_details(f: &mut Frame, app: &mut App, area: Rect) {
     }
 }
 
-/// The queue panel (the crate): a row for the picks played, folded until it's opened, then the
+/// The queue panel: a row for the picks played, folded until it's opened, then the
 /// picks still to play, numbered in the order they play (filled ones marked); then the list it
 /// plays on with, and as many of that list's next tracks as there's room for.
-fn draw_crate(f: &mut Frame, app: &mut App, area: Rect) {
-    let focused = app.focus == Focus::Crate;
-    let list = &app.crate_list;
+fn draw_queue(f: &mut Frame, app: &mut App, area: Rect) {
+    let focused = app.focus == Focus::Queue;
+    let list = &app.queue_picks;
     let up = list.up_next().count();
     let mut heading = pane_start(focused);
     heading.push(Span::styled("Queue", if focused { bold(theme::current().info) } else { bold(theme::current().dim) }));
@@ -990,7 +990,7 @@ fn draw_crate(f: &mut Frame, app: &mut App, area: Rect) {
     let b = block(Line::from(heading), focused);
     let inner = b.inner(area);
     f.render_widget(b, area);
-    let rows = app.crate_rows();
+    let rows = app.queue_rows();
     let filled = list.items.iter().any(|t| t.filled);
     let cols = QueueColumns::new(inner.width.saturating_sub(1), filled, list.up_next().count());
     // The picks take the room they need, leaving "next from" a line and a track when there's one.
@@ -1011,7 +1011,7 @@ fn draw_crate(f: &mut Frame, app: &mut App, area: Rect) {
         let scopes = keymap::scopes(app);
         let ways = [
             key_says(&scopes, Act::QueueNext, " plays the selected track next", dim()),
-            key_says(&scopes, Act::CrateAdd, " adds it to the end", dim()),
+            key_says(&scopes, Act::QueueAdd, " adds it to the end", dim()),
         ];
         let ways: Vec<Vec<Span>> = ways.into_iter().filter(|w| !w.is_empty()).collect();
         let mut said = vec![Span::styled("Nothing picked.", dim())];
@@ -1026,7 +1026,7 @@ fn draw_crate(f: &mut Frame, app: &mut App, area: Rect) {
         f.render_widget(p, picks_area);
         return;
     }
-    app.areas.crate_rows = picks_area;
+    app.areas.queue_rows = picks_area;
     let root = app.loaded.as_ref().map(|l| l.root().to_path_buf());
     let next = list.items.iter().position(|t| !t.played);
     // Each pick still to play by its place in line.
@@ -1042,7 +1042,7 @@ fn draw_crate(f: &mut Frame, app: &mut App, area: Rect) {
     let items: Vec<ListItem> = (rows.iter())
         .map(|&row| match row {
             QueueRow::Played(n) => {
-                let fold = if app.crate_open { icons::OPEN.get() } else { icons::CLOSED.get() };
+                let fold = if app.queue_open { icons::OPEN.get() } else { icons::CLOSED.get() };
                 ListItem::new(Line::styled(format!("{fold} {n} played"), faint()))
             }
             QueueRow::Pick(i) => {
@@ -1081,8 +1081,8 @@ fn draw_crate(f: &mut Frame, app: &mut App, area: Rect) {
     let list = List::new(items)
         .highlight_style(if focused { theme::selected() } else { theme::unfocused() })
         .highlight_symbol(Span::styled(icons::SELECTED.get(), fg(theme::current().accent)));
-    app.crate_state.fit(picks_area.height as usize, rows.len());
-    f.render_stateful_widget(list, picks_area, &mut app.crate_state);
+    app.queue_state.fit(picks_area.height as usize, rows.len());
+    f.render_stateful_widget(list, picks_area, &mut app.queue_state);
 }
 
 /// The queue panel's columns: a pick's place, title and artist, then its tempo and key flush right.

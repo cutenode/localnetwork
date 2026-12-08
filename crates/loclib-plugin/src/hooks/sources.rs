@@ -24,7 +24,7 @@ pub(crate) const FEATURE: Feature = Feature {
     contributed: |m| !m.contributes.sources.is_empty(),
 };
 
-/// `library/read`: a page of the source's library, the first or the one after `cursor`. The host
+/// `library/read`: a page of the source's export, the first or the one after `cursor`. The host
 /// asks for pages until one has no `next`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ReadLibrary {
@@ -66,7 +66,7 @@ pub struct LibraryPage {
     pub warnings: Vec<String>,
 }
 
-/// A track of a source's library: its audio file and what's known of it, each left out when
+/// A track of a source's export: its audio file and what's known of it, each left out when
 /// there's nothing. The host reads the file itself (its length, format and size).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SourceTrack {
@@ -153,7 +153,7 @@ pub struct SourceCue {
     pub color: Option<String>,
 }
 
-/// A playlist of a source's library.
+/// A playlist of a source's export.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SourcePlaylist {
     /// Its folders and name, `/` between them (`Sets/Friday`): the folders are made for it.

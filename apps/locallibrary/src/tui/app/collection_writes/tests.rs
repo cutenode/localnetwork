@@ -20,9 +20,9 @@ fn master_db(dir: &Path) -> PathBuf {
     db
 }
 
-/// `edits` waiting in the app's store to be written to `db`.
+/// `edits` waiting in the app's vault to be written to `db`.
 fn waiting(app: &App, db: &Path, edits: Vec<CollectionCueEdit>) {
-    let store = Store::open_or_init(&app.store_root).unwrap();
+    let vault = Vault::open_or_init(&app.vault_root).unwrap();
     let staged: Vec<Staged> = (edits.into_iter().enumerate())
         .map(|(i, edit)| Staged {
             id: format!("s{i}"),
@@ -32,8 +32,8 @@ fn waiting(app: &App, db: &Path, edits: Vec<CollectionCueEdit>) {
             edit,
         })
         .collect();
-    std::fs::create_dir_all(store.root().join("collection")).unwrap();
-    std::fs::write(store.root().join("collection/staged.json"), serde_json::to_vec(&staged).unwrap()).unwrap();
+    std::fs::create_dir_all(vault.root().join("collection")).unwrap();
+    std::fs::write(vault.root().join("collection/staged.json"), serde_json::to_vec(&staged).unwrap()).unwrap();
 }
 
 /// Every cue of [`TRACK`] deleted.
@@ -92,8 +92,8 @@ fn waiting_edits_show_and_a_look_never_writes_them() {
     }
     assert_eq!(app.collection_writes.waiting, 1);
     assert_eq!(std::fs::read(&db).unwrap(), before);
-    let store = Store::open_existing(&app.store_root).unwrap().unwrap();
-    assert_eq!(collection_write::staged(&store, &db).unwrap().len(), 1);
+    let vault = Vault::open_existing(&app.vault_root).unwrap().unwrap();
+    assert_eq!(collection_write::staged(&vault, &db).unwrap().len(), 1);
 }
 
 /// The status line counts what waits, says why, and what's held back.

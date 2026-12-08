@@ -1,6 +1,6 @@
 //! A second opinion on tempos, keys and levels: doctor lists stored values the analysis disagrees
 //! with, the check before a set warns about levels, and ordering a set trusts keys the analysis
-//! questions less, each from the values analyzers kept for the roles (put in the store
+//! questions less, each from the values analyzers kept for the roles (put in the vault
 //! beforehand, as `locallibrary analyze` would have). Nothing is analysed here.
 
 use crate::common::{self, add_track as add, heard};
@@ -15,7 +15,7 @@ use locallibrary::edit::Edit;
 use locallibrary::fields::{FieldValue, Role};
 use locallibrary::progress::{CancelToken, Ctx, Event, Phase, Progress};
 use locallibrary::sound::{KeyOutcome, LoudnessProblem, Plausible, TempoRelation};
-use locallibrary::{Store, testing};
+use locallibrary::{Vault, testing};
 use rekordbox_pdb::NewTrack;
 
 fn track(title: &str, n: u32, key: &str, bpm: f64) -> NewTrack {
@@ -48,11 +48,11 @@ fn steady(bpm: f32, key: &str, lufs: f64) -> Vec<(Role, FieldValue)> {
     analysis(bpm, key, lufs, -0.4, 0)
 }
 
-/// A store for this thread's drive lookups, which keeps the analyses.
-fn store(dir: &Path) -> Store {
-    let store = Store::open_or_init(dir.join("store")).unwrap();
-    testing::store_root_on_this_thread(Some(store.root().to_path_buf()));
-    store
+/// A vault for this thread's drive lookups, which keeps the analyses.
+fn vault(dir: &Path) -> Vault {
+    let vault = Vault::open_or_init(dir.join("vault")).unwrap();
+    testing::vault_root_on_this_thread(Some(vault.root().to_path_buf()));
+    vault
 }
 
 #[derive(Default)]
@@ -70,26 +70,26 @@ impl Progress for Decoded {
 fn doctor_questions_tempos_keys_and_levels() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "Main");
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let silence = vec![0u8; 64];
     // Three tracks the analysis agrees with set the library's usual tempo and level.
     for (n, title) in [(1, "Steady 1"), (2, "Steady 2"), (3, "Steady 3")] {
         add(&root, track(title, n, "8A", 128.0), &silence);
-        heard(&store, &root, &format!("/Contents/Analysed/{title}.wav"), &steady(128.0, "8A", -8.0));
+        heard(&vault, &root, &format!("/Contents/Analysed/{title}.wav"), &steady(128.0, "8A", -8.0));
     }
     let half = add(&root, track("Half", 4, "8A", 64.0), &silence);
-    heard(&store, &root, "/Contents/Analysed/Half.wav", &steady(128.0, "8A", -8.5));
+    heard(&vault, &root, "/Contents/Analysed/Half.wav", &steady(128.0, "8A", -8.5));
     let relative = add(&root, track("Relative", 5, "8A", 128.0), &silence);
-    heard(&store, &root, "/Contents/Analysed/Relative.wav", &steady(128.0, "8B", -7.5));
+    heard(&vault, &root, "/Contents/Analysed/Relative.wav", &steady(128.0, "8B", -7.5));
     let quiet = add(&root, track("Quiet", 6, "8A", 128.0), &silence);
-    heard(&store, &root, "/Contents/Analysed/Quiet.wav", &steady(128.0, "8A", -20.0));
+    heard(&vault, &root, "/Contents/Analysed/Quiet.wav", &steady(128.0, "8A", -20.0));
     let hot = add(&root, track("Hot", 7, "8A", 128.0), &silence);
-    heard(&store, &root, "/Contents/Analysed/Hot.wav", &analysis(128.0, "8A", -6.0, 1.5, 4));
+    heard(&vault, &root, "/Contents/Analysed/Hot.wav", &analysis(128.0, "8A", -6.0, 1.5, 4));
     // Silence: worked out, with no tempo, key, level or peak.
     let silent = add(&root, track("Silent", 8, "8A", 128.0), &silence);
     let nothing = [Role::Bpm, Role::Key, Role::Loudness, Role::TruePeak].map(|r| (r, FieldValue::Null));
     heard(
-        &store,
+        &vault,
         &root,
         "/Contents/Analysed/Silent.wav",
         &[&nothing[..], &[(Role::ClippedRuns, FieldValue::Integer(0))]].concat(),
@@ -122,13 +122,13 @@ fn doctor_questions_tempos_keys_and_levels() {
 
     // The check before a set warns about the levels, from what was kept.
     let report =
-        check::check(std::slice::from_ref(&d), Some(&store), &CheckOptions::default(), &Ctx::silent()).unwrap();
+        check::check(std::slice::from_ref(&d), Some(&vault), &CheckOptions::default(), &Ctx::silent()).unwrap();
     let item = report.items.iter().find(|i| i.check == "loudness").unwrap();
     assert_eq!(item.level, Level::Warning, "{item:?}");
     assert!(item.message.contains("Quiet") && item.message.contains("Hot"), "{}", item.message);
     let warned: Vec<u32> = report.loudness[0].tracks.iter().map(|f| f.track.id).collect();
     assert_eq!(warned, [quiet, hot]);
-    // Without a store there's nothing kept to go on, and no item.
+    // Without a vault there's nothing kept to go on, and no item.
     let report = check::check(std::slice::from_ref(&d), None, &CheckOptions::default(), &Ctx::silent()).unwrap();
     assert!(!report.items.iter().any(|i| i.check == "loudness"));
     // Without an analyzer for the roles, nothing is read: no analysis, and no item.
@@ -136,7 +136,7 @@ fn doctor_questions_tempos_keys_and_levels() {
     let a = doctor::run(&d, &opts, &Ctx::silent()).unwrap().analysis.unwrap();
     assert_eq!((a.analyzed, a.tempo.len()), (0, 0));
     let report =
-        check::check(std::slice::from_ref(&d), Some(&store), &CheckOptions::default(), &Ctx::silent()).unwrap();
+        check::check(std::slice::from_ref(&d), Some(&vault), &CheckOptions::default(), &Ctx::silent()).unwrap();
     assert!(!report.items.iter().any(|i| i.check == "loudness"));
 }
 
@@ -145,10 +145,10 @@ fn doctor_questions_tempos_keys_and_levels() {
 fn the_check_is_quiet_about_levels_never_measured() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "Main");
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let d = Device::open_export(&root).unwrap();
     let report =
-        check::check(std::slice::from_ref(&d), Some(&store), &CheckOptions::default(), &Ctx::silent()).unwrap();
+        check::check(std::slice::from_ref(&d), Some(&vault), &CheckOptions::default(), &Ctx::silent()).unwrap();
     assert!(!report.items.iter().any(|i| i.check == "loudness") && report.loudness.is_empty());
 }
 
@@ -158,7 +158,7 @@ fn the_check_is_quiet_about_levels_never_measured() {
 fn ordering_a_set_trusts_questioned_keys_less() {
     let dir = tempfile::tempdir().unwrap();
     let root = common::bigger_drive(dir.path(), "Main");
-    let store = store(dir.path());
+    let vault = vault(dir.path());
     let silence = vec![0u8; 64];
     let paths: Vec<String> =
         ["Start", "Far", "Parallel"].iter().map(|t| format!("/Contents/Analysed/{t}.wav")).collect();
@@ -179,7 +179,7 @@ fn ordering_a_set_trusts_questioned_keys_less() {
     assert_eq!(order("Ordered"), [start, far, parallel], "a tie keeps the playlist's order");
 
     // The analysis hears the third track in A minor, the parallel of its A major.
-    heard(&store, &root, &paths[2], &steady(124.0, "8A", -8.0));
+    heard(&vault, &root, &paths[2], &steady(124.0, "8A", -8.0));
     common::apply(&root, &[plan("Reordered")]);
     assert_eq!(order("Reordered"), [start, parallel, far]);
 }

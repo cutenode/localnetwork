@@ -8,7 +8,7 @@ fn write(written: usize) -> CollectionWrite {
         written,
         tracks: written,
         count: Some((7, 8)),
-        backup: Some(PathBuf::from("/store/collection/backups/master.db")),
+        backup: Some(PathBuf::from("/vault/collection/backups/master.db")),
         held: vec!["set hot cue A on 1 track(s) on x: changed in rekordbox since".into()],
         warnings: vec!["a track was gone".into()],
         ..Default::default()

@@ -1,12 +1,12 @@
 //! `doctor --analyze`, the check's loudness item, `analyze --apply`, `plugin roles` and
-//! `analysis bench`. Most tracks' tempos, keys and levels are put in the store beforehand, as the
+//! `analysis bench`. Most tracks' tempos, keys and levels are put in the vault beforehand, as the
 //! sound plugin's analyzer would have kept them, so nothing is decoded for them.
 
 use std::f64::consts::PI;
 
 use locallibrary::fields::{Analyzer, FieldStore, FieldValue, Fields};
 use locallibrary::harmony::Camelot;
-use locallibrary::{Device, Store, paths};
+use locallibrary::{Device, Vault, paths};
 use loclib_plugin::Manifest;
 use loclib_testkit::audio::wav_of;
 
@@ -53,7 +53,7 @@ fn analysis(bpm: f64, key: Camelot, lufs: f64, clipped_runs: i64) -> Fields {
 /// second clipped (or with `agreeing`, both heard as stored, at one level).
 fn analysed(env: &Env, agreeing: bool) -> std::path::PathBuf {
     let root = env.demo("A");
-    let store = FieldStore::in_store(&Store::open_or_init(&env.store).unwrap());
+    let vault = FieldStore::in_vault(&Vault::open_or_init(&env.vault).unwrap());
     let lib = Device::open(&root).unwrap().library().unwrap();
     for (i, t) in lib.tracks.iter().enumerate() {
         let key = Camelot::parse(&t.key).unwrap();
@@ -62,7 +62,7 @@ fn analysed(env: &Env, agreeing: bool) -> std::path::PathBuf {
             (false, 0) => analysis(t.bpm * 2.0, key.parallel(), -8.0, 0),
             (false, _) => analysis(t.bpm, key, -8.0, 4),
         };
-        store.put(&paths::to_fs(&root, &paths::key(&t.file_path)), &sound(), &heard).unwrap();
+        vault.put(&paths::to_fs(&root, &paths::key(&t.file_path)), &sound(), &heard).unwrap();
     }
     root
 }
@@ -93,7 +93,7 @@ fn doctor_lists_what_the_analysis_disagrees_with() {
 }
 
 /// `doctor --fix-tempo` plans doubling the beat grid and BPM of the track heard at twice its
-/// tempo (the library's other track is at that tempo, so it isn't favoured as stored), saying
+/// tempo (the export's other track is at that tempo, so it isn't favoured as stored), saying
 /// the extended grid isn't rescaled; `--dry-run` changes nothing, and `undo` takes the fix back.
 #[test]
 fn doctor_doubles_a_tempo_heard_at_double() {
@@ -103,10 +103,10 @@ fn doctor_doubles_a_tempo_heard_at_double() {
     let (t, other) = (&lib.tracks[0], &lib.tracks[1]);
     let double = (2.0 * t.bpm).to_string();
     env.ok(&["--yes", "track", "set", path(&root), "--track", &other.id.to_string(), "--bpm", &double]);
-    let store = FieldStore::in_store(&Store::open_or_init(&env.store).unwrap());
+    let vault = FieldStore::in_vault(&Vault::open_or_init(&env.vault).unwrap());
     for x in [t, other] {
         let heard = analysis(2.0 * t.bpm, Camelot::parse(&x.key).unwrap(), -8.0, 0);
-        store.put(&paths::to_fs(&root, &paths::key(&x.file_path)), &sound(), &heard).unwrap();
+        vault.put(&paths::to_fs(&root, &paths::key(&x.file_path)), &sound(), &heard).unwrap();
     }
     let bpm = || Device::open(&root).unwrap().library().unwrap().tracks[0].bpm;
 
@@ -133,7 +133,7 @@ fn clipped_wav(secs: f64) -> Vec<u8> {
 }
 
 /// Doctor's analysis runs the sound plugin first on the tracks it hasn't analysed (the demo's
-/// placeholder audio doesn't decode, and says why), once: then the store has what it heard.
+/// placeholder audio doesn't decode, and says why), once: then the vault has what it heard.
 #[test]
 fn doctor_analyses_with_the_sound_plugin_first() {
     let env = Env::new();
@@ -738,7 +738,7 @@ fn prop_plugin_roles_read_back_as_last_chosen(tc: hegel::TestCase) {
 }
 
 /// For the demo drive's first track heard at double or half its stored tempo, in its key or its
-/// parallel one, and the library's other track at the tempo heard or not: `doctor` lists the
+/// parallel one, and the export's other track at the tempo heard or not: `doctor` lists the
 /// tempo with how the two relate, and the key when it's parallel; it offers `--fix-tempo` unless
 /// the library's tempos favour the stored one, and `--fix-tempo` then sets the tempo heard (a dry
 /// run changing nothing), or else has nothing to change.
@@ -756,14 +756,14 @@ fn prop_doctor_fixes_a_tempo_only_where_the_library_favours_the_analysis(tc: heg
         let other_id = other.id.to_string();
         env.ok(&["--yes", "track", "set", path(&root), "--track", &other_id, "--bpm", &heard.to_string()]);
     }
-    let store = FieldStore::in_store(&Store::open_or_init(&env.store).unwrap());
+    let vault = FieldStore::in_vault(&Vault::open_or_init(&env.vault).unwrap());
     let key = Camelot::parse(&t.key).unwrap();
     let fields = [
         (t, heard, if parallel { key.parallel() } else { key }),
         (other, if agrees { heard } else { other.bpm }, Camelot::parse(&other.key).unwrap()),
     ];
     for (x, bpm, key) in fields {
-        store.put(&paths::to_fs(&root, &paths::key(&x.file_path)), &sound(), &analysis(bpm, key, -8.0, 0)).unwrap();
+        vault.put(&paths::to_fs(&root, &paths::key(&x.file_path)), &sound(), &analysis(bpm, key, -8.0, 0)).unwrap();
     }
     let bpm = || Device::open(&root).unwrap().library().unwrap().tracks[0].bpm;
     let only = if checks { "analysis,checks" } else { "analysis" };

@@ -6,7 +6,7 @@
 		"main": {
 			"type": "record",
 			"key": "any",
-			"description": "One per area, keyed by its name: driveOverrides (the My Settings that differ on a drive, by the drive's id), profile (what the profile hides, genre spellings and its other choices), plugins (each plugin's settings, by its id), accounts (Automatically Restore Access) or vault (snapshot labels and library names, which apply only where the same snapshot or library is in the vault).",
+			"description": "One per area, keyed by its name: driveOverrides (the My Settings that differ on a drive, by the drive's id), profile (what the profile hides, genre spellings and its other choices), plugins (each plugin's settings, by its id), accounts (Automatically Restore Access) or vault (snapshot labels and export names, which apply only where the same snapshot or export is in the vault).",
 			"record": {
 				"type": "object",
 				"required": ["values"],

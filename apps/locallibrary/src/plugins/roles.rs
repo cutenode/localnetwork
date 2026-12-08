@@ -14,14 +14,14 @@ use locallibrary::plugin::Analyzed;
 use locallibrary::progress::Ctx;
 #[cfg(feature = "account")]
 use locallibrary::{Device, sets::MusicBrainzIds};
-use locallibrary::{Error, Result, Store, api, sound};
+use locallibrary::{Error, Result, Vault, api, sound};
 
 use super::host;
 
-/// The analyzers chosen for `roles`, each once, with the settings in `store`.
-fn chosen(roles: &[Role], store: &Store) -> Vec<RoleField> {
+/// The analyzers chosen for `roles`, each once, with the settings in `vault`.
+fn chosen(roles: &[Role], vault: &Vault) -> Vec<RoleField> {
     let mut chosen: Vec<RoleField> = Vec::new();
-    for f in roles.iter().filter_map(|r| roles::chosen(Some(store), *r)) {
+    for f in roles.iter().filter_map(|r| roles::chosen(Some(vault), *r)) {
         if !chosen.iter().any(|c| c.analyzer == f.analyzer) {
             chosen.push(f);
         }
@@ -31,17 +31,17 @@ fn chosen(roles: &[Role], store: &Store) -> Vec<RoleField> {
 
 /// Runs the analyzer chosen for each of `roles` (each analyzer once) on the tracks of the drive
 /// `drive` names that it hasn't analysed (or with `again`, over what it kept), those with ids
-/// `tracks` or every one, keeping what it works out in `store`. Refused when no analyzer has any
+/// `tracks` or every one, keeping what it works out in `vault`. Refused when no analyzer has any
 /// of them.
 pub fn analyze(
     drive: &str,
     roles: &[Role],
     tracks: Option<&[u32]>,
     again: bool,
-    store: &Store,
+    vault: &Vault,
     ctx: &Ctx<'_>,
 ) -> Result<Analyzed> {
-    let chosen = chosen(roles, store);
+    let chosen = chosen(roles, vault);
     if chosen.is_empty() {
         let named: Vec<&str> = roles.iter().map(|r| r.name()).collect();
         return Err(Error::Invalid(format!(
@@ -54,8 +54,8 @@ pub fn analyze(
     for f in chosen {
         let (plugin, analyzer) = (&f.analyzer.plugin, &f.analyzer.analyzer);
         let a = match (again, tracks) {
-            (true, Some(tracks)) => plugins.analyze_again(plugin, analyzer, drive, tracks, store, ctx)?,
-            _ => plugins.analyze(plugin, analyzer, drive, tracks, store, ctx)?,
+            (true, Some(tracks)) => plugins.analyze_again(plugin, analyzer, drive, tracks, vault, ctx)?,
+            _ => plugins.analyze(plugin, analyzer, drive, tracks, vault, ctx)?,
         };
         done.analyzed += a.analyzed;
         done.kept += a.kept;
@@ -70,31 +70,31 @@ pub fn analyze(
 /// run on those tracks' drives.
 #[cfg(feature = "account")]
 pub fn set_lookup(root: &Path, req: &api::SetPublishRequest, ctx: &Ctx<'_>) -> Result<api::SetLookup> {
-    let store = Store::open(root)?;
+    let vault = Vault::open(root)?;
     let run = |d: &Device, ids: &[u32], again: bool| {
-        analyze(&d.root().display().to_string(), &MusicBrainzIds::ROLES, Some(ids), again, &store, ctx)
+        analyze(&d.root().display().to_string(), &MusicBrainzIds::ROLES, Some(ids), again, &vault, ctx)
     };
     api::set_lookup(root, req, run, ctx)
 }
 
 /// `analysis bench`, as the command line and the sidecar run it: the analyzers chosen for its
-/// roles in `store` measure the audio afresh, keeping nothing (see [`api::analysis_bench`]).
+/// roles in `vault` measure the audio afresh, keeping nothing (see [`api::analysis_bench`]).
 pub fn bench(
     req: &api::AnalysisBenchRequest,
-    store: &Store,
+    vault: &Vault,
     ctx: &Ctx<'_>,
 ) -> Result<locallibrary::sound::bench::BenchReport> {
     // First: the analyzers' roles are offered as the plugins load.
     let plugins = host()?;
-    api::analysis_bench(req, store, |a, audio| plugins.measure(&a.plugin, &a.analyzer, audio, store, ctx), ctx)
+    api::analysis_bench(req, vault, |a, audio| plugins.measure(&a.plugin, &a.analyzer, audio, vault, ctx), ctx)
 }
 
 /// `doctor`, as the command line and the sidecar run it: with its analysis, the analyzers for
-/// tempo, key and loudness run first (keeping what they work out in `store`), and the report says
+/// tempo, key and loudness run first (keeping what they work out in `vault`), and the report says
 /// what they did.
-pub fn doctor(req: &DoctorRequest, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<DoctorReport> {
-    let wanted = store.filter(|_| req.options.wants(Section::Analysis));
-    let ran = wanted.map(|store| analyze(&req.drive, &sound::ROLES, None, false, store, ctx)).transpose()?;
+pub fn doctor(req: &DoctorRequest, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<DoctorReport> {
+    let wanted = vault.filter(|_| req.options.wants(Section::Analysis));
+    let ran = wanted.map(|vault| analyze(&req.drive, &sound::ROLES, None, false, vault, ctx)).transpose()?;
     let mut report = api::doctor(req, ctx)?;
     if let (Some(a), Some(ran)) = (report.analysis.as_mut(), ran) {
         a.decoded = ran.analyzed;

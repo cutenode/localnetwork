@@ -15,7 +15,7 @@
 //! elsewhere is copied to the path the track has, which leaves the databases as rekordbox wrote
 //! them: rekordbox's next export to the drive writes the paths its collection has again, so the
 //! copy is where that export expects it, while a track pointed at a moved file has its old path
-//! again after it. Copies go only under `Contents/`. Everything is written through one backup, so
+//! again after it. Copies go only under `Contents/`. Everything is written through one undo copy, so
 //! `undo` takes it back, and none of it is recorded for `edits replay`: an export puts back what
 //! rekordbox knows.
 
@@ -87,7 +87,7 @@ pub struct RelocatePlan {
     pub not_found: Vec<TrackRef>,
     /// Audio copied onto the drive.
     pub copy_bytes: u64,
-    /// Space needed for that, the backup and the new databases.
+    /// Space needed for that, the undo copy and the new databases.
     pub needed_bytes: u64,
     pub free_space: Option<u64>,
     pub fits: bool,

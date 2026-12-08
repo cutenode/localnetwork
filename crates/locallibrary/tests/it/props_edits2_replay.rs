@@ -225,7 +225,7 @@ fn prop_a_recorded_pointing_is_replayed_where_it_still_applies(tc: TestCase) {
 
 /// A replay whose writes fail (as a crash or a full disk would, just before a swap) stops with
 /// the edits it made counted and undo offered, whether it was making a recorded cue edit, a
-/// pointing, or the playlist edits after them, and leaves the drive's library as it was. An edit
+/// pointing, or the playlist edits after them, and leaves the drive's export as it was. An edit
 /// made outside a replay fails the same way.
 #[hegel::test(test_cases = 6)]
 #[hegel::explicit_test_case(step = 0u8, playlist = false)]

@@ -339,9 +339,9 @@ fn prop_a_frame_is_the_same_kept_or_made_anew(tc: hegel::TestCase) {
             // Not as a key goes there: that starts reads whose spinner draws the time.
             2 => app.view = tc.draw(gs::sampled_from(View::ALL.to_vec())),
             3 => {
-                let panes = vec![Focus::Tracks, Focus::Playlists, Focus::Details, Focus::Crate];
+                let panes = vec![Focus::Tracks, Focus::Playlists, Focus::Details, Focus::Queue];
                 app.focus = tc.draw(gs::sampled_from(panes));
-                (app.show_details, app.show_crate) = (true, true);
+                (app.show_details, app.show_queue) = (true, true);
             }
             4 => {
                 app.drive_pane =

@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 use locallibrary::device::{Device, LineageOp};
 use locallibrary::error::Reason;
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions, PushOptions, Source, SyncOptions};
 use locallibrary::tree::FileEntry;
+use locallibrary::vault::Vault;
 use locallibrary::{Error, paths};
 
 fn blank(dir: &Path, name: &str) -> Device {
@@ -106,10 +106,10 @@ fn a_file_an_interrupted_sync_left_outside_contents_is_copied_again() {
 #[test]
 fn a_snapshot_with_unsafe_or_case_colliding_paths_leaves_them_out() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut a = Device::open(common::demo_drive(dir.path(), "A")).unwrap();
-    let pulled = sync::pull(&store, &mut a, &PullOptions::default(), &Ctx::silent()).unwrap();
-    let mut snap = store.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
+    let pulled = sync::pull(&vault, &mut a, &PullOptions::default(), &Ctx::silent()).unwrap();
+    let mut snap = vault.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
     let audio = snap.files.iter().find(|f| f.class == paths::FileClass::Audio).unwrap().clone();
     let upper = FileEntry { path: audio.path.to_uppercase().replacen("CONTENTS", "Contents", 1), ..audio.clone() };
     let unsafe_path = FileEntry { path: "Contents/../../escaped.mp3".into(), ..audio };
@@ -117,7 +117,7 @@ fn a_snapshot_with_unsafe_or_case_colliding_paths_leaves_them_out() {
 
     let b = blank(dir.path(), "B");
     let tree = b.scan(None, &Ctx::silent()).unwrap();
-    let source = Source::Snapshot { store: &store, snapshot: &snap };
+    let source = Source::Snapshot { vault: &vault, snapshot: &snap };
     let plan = sync::plan(&source, &b, &tree, &SyncOptions::default()).unwrap();
     let warnings = [
         format!("{} collides with another file differing only in case; skipped", upper.path),
@@ -133,52 +133,49 @@ fn a_snapshot_with_unsafe_or_case_colliding_paths_leaves_them_out() {
 #[test]
 fn a_push_has_to_know_which_library_to_write() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let d = Device::open(common::demo_drive(dir.path(), "A")).unwrap();
-    let resolve = |opts: &PushOptions| sync::resolve_push_snapshot(&store, &d, opts).unwrap_err();
+    let resolve = |opts: &PushOptions| sync::resolve_push_snapshot(&vault, &d, opts).unwrap_err();
 
     let err = resolve(&PushOptions::default());
-    assert_eq!(
-        err.to_string(),
-        Error::NotFound("the store has no libraries yet; pull a drive first".into()).to_string()
-    );
-    store.create_library("One").unwrap();
-    store.create_library("Two").unwrap();
+    assert_eq!(err.to_string(), Error::NotFound("the vault has no exports yet; pull a drive first".into()).to_string());
+    vault.create_export("One").unwrap();
+    vault.create_export("Two").unwrap();
     let err = resolve(&PushOptions::default());
-    assert_eq!(err.reason(), Some(Reason::ChooseLibrary), "{err}");
-    let err = resolve(&PushOptions { library: Some("Three".into()), ..Default::default() });
-    assert!(matches!(err, Error::NotFound(ref what) if what == "library \"Three\""), "{err}");
+    assert_eq!(err.reason(), Some(Reason::ChooseExport), "{err}");
+    let err = resolve(&PushOptions { export: Some("Three".into()), ..Default::default() });
+    assert!(matches!(err, Error::NotFound(ref what) if what == "export \"Three\""), "{err}");
 }
 
 #[test]
-fn pulling_a_drive_into_a_store_that_lacks_its_library_starts_one() {
+fn pulling_a_drive_into_a_vault_that_lacks_its_library_starts_one() {
     let dir = tempfile::tempdir().unwrap();
-    let first = Store::open_or_init(dir.path().join("first")).unwrap();
+    let first = Vault::open_or_init(dir.path().join("first")).unwrap();
     let mut d = Device::open(common::demo_drive(dir.path(), "Main")).unwrap();
     sync::pull(&first, &mut d, &PullOptions::default(), &Ctx::silent()).unwrap();
 
-    let other = Store::open_or_init(dir.path().join("other")).unwrap();
+    let other = Vault::open_or_init(dir.path().join("other")).unwrap();
     let r = sync::pull(&other, &mut d, &PullOptions::default(), &Ctx::silent()).unwrap();
     assert!(!r.up_to_date);
-    assert_eq!(r.library, "Main");
-    assert_eq!(other.libraries().unwrap().len(), 1);
+    assert_eq!(r.export, "Main");
+    assert_eq!(other.exports().unwrap().len(), 1);
 }
 
 #[test]
 fn a_drive_whose_state_is_saved_is_up_to_date_beside_the_head_and_for_a_push() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut d = Device::open(common::demo_drive(dir.path(), "Main")).unwrap();
-    let pulled = sync::pull(&store, &mut d, &PullOptions::default(), &Ctx::silent()).unwrap();
+    let pulled = sync::pull(&vault, &mut d, &PullOptions::default(), &Ctx::silent()).unwrap();
     let saved = pulled.snapshot.unwrap();
 
-    let beside = sync::pull_beside(&store, &mut d, &PullOptions::default(), saved.id, &Ctx::silent()).unwrap();
+    let beside = sync::pull_beside(&vault, &mut d, &PullOptions::default(), saved.id, &Ctx::silent()).unwrap();
     assert!(beside.up_to_date);
     assert_eq!(beside.snapshot.map(|s| s.id), Some(saved.id));
-    assert_eq!(store.libraries().unwrap()[0].head, Some(saved.id));
+    assert_eq!(vault.exports().unwrap()[0].head, Some(saved.id));
 
-    let snap = store.load_snapshot(&saved.id).unwrap();
-    let plan = sync::plan_push(&store, &snap, &d, &PushOptions::default(), &Ctx::silent()).unwrap();
+    let snap = vault.load_snapshot(&saved.id).unwrap();
+    let plan = sync::plan_push(&vault, &snap, &d, &PushOptions::default(), &Ctx::silent()).unwrap();
     assert!(plan.is_noop(), "{plan:?}");
 }
 

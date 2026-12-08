@@ -41,10 +41,10 @@ pub enum AfterSignIn {
 
 /// Publish `keybinds.json` as the signed-in account's keybinds record (written only when it
 /// changes what's published, and only over the version Local Network's directory has).
-pub fn keybinds_publish(store_root: &Path) -> Result<Published> {
-    let record = keybinds::load(store_root)?.to_record(Utc::now());
-    let plan = publish::plan(store_root, lexicon::KEYBINDS, "self", record)?;
-    publish::apply(store_root, &plan)
+pub fn keybinds_publish(vault_root: &Path) -> Result<Published> {
+    let record = keybinds::load(vault_root)?.to_record(Utc::now());
+    let plan = publish::plan(vault_root, lexicon::KEYBINDS, "self", record)?;
+    publish::apply(vault_root, &plan)
 }
 
 /// The keybinds record of the account at `did`, as Local Network's directory has it.
@@ -69,16 +69,16 @@ pub fn keybinds_fetch(handle_or_did: &str) -> Result<KeybindsFetched> {
 
 /// Right after signing in: have the directory read the account's earlier records, then compare
 /// the account's published keys with the ones set here (see [`AfterSignIn`]).
-pub fn keybinds_after_sign_in(store_root: &Path) -> Result<AfterSignIn> {
-    let info = atmosphere::status(store_root)?.ok_or_else(atmosphere::not_signed_in)?;
+pub fn keybinds_after_sign_in(vault_root: &Path) -> Result<AfterSignIn> {
+    let info = atmosphere::status(vault_root)?.ok_or_else(atmosphere::not_signed_in)?;
     // Without it the directory may not have keys published before it kept them; a publish then
     // can't land over them, since it names the version it replaces.
-    directory::request_index(store_root, &info)?;
-    let here = keybinds::load(store_root)?;
+    directory::request_index(vault_root, &info)?;
+    let here = keybinds::load(vault_root)?;
     let Some((fetched, theirs, skipped)) = published(&info.did)? else {
-        let published_here = !here.keys.is_empty() && publish::available(store_root).is_ok();
+        let published_here = !here.keys.is_empty() && publish::available(vault_root).is_ok();
         if published_here {
-            keybinds_publish(store_root)?;
+            keybinds_publish(vault_root)?;
         }
         return Ok(AfterSignIn::NonePublished { published_here });
     };
@@ -86,7 +86,7 @@ pub fn keybinds_after_sign_in(store_root: &Path) -> Result<AfterSignIn> {
         return Ok(AfterSignIn::Same);
     }
     if here.keys.is_empty() {
-        keybinds::save(store_root, &theirs)?;
+        keybinds::save(vault_root, &theirs)?;
         return Ok(AfterSignIn::Loaded(theirs));
     }
     let from = Resolved { did: info.did, handle: info.handle };

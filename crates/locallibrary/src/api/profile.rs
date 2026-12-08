@@ -1,5 +1,5 @@
 //! A DJ's profile, built from their sets (or, until they declare some, their sessions), rekordbox's
-//! collection on this computer, drives and the store, and the choices about what it shows.
+//! collection on this computer, drives and the vault, and the choices about what it shows.
 
 use chrono::{Datelike, NaiveDate};
 use schemars::JsonSchema;
@@ -13,23 +13,23 @@ use crate::profile::{
     self, PrefsUpdate, ProfileDocument, ProfileOptions, ProfilePrefs, ProfileReport, Section, Sources,
 };
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct ProfileRequest {
-    /// Drives to read. Default: the mounted rekordbox drives in the store's registry, so a drive
+    /// Drives to read. Default: the mounted rekordbox drives in the vault's registry, so a drive
     /// someone else plugged in doesn't count as the DJ's; every mounted rekordbox drive when the
     /// registry is empty.
     #[serde(default)]
     pub drives: Vec<String>,
-    /// Leave the store out (its sets, archived history lists and libraries).
+    /// Leave the vault out (its sets, archived history lists and exports).
     #[serde(default)]
-    pub no_store: bool,
-    /// Only these store libraries (names or ids). Default: the libraries the named drives are
-    /// linked to, or every library.
+    pub no_vault: bool,
+    /// Only these vault exports (names or ids). Default: the exports the named drives are
+    /// linked to, or every export.
     #[serde(default)]
-    pub libraries: Vec<String>,
+    pub exports: Vec<String>,
     /// Only sets played from this day: `2026`, `2026-09` or `2026-09-30`. Without declared sets,
     /// sessions first archived from it.
     #[serde(default)]
@@ -47,8 +47,8 @@ pub struct ProfileRequest {
     #[serde(default)]
     pub no_analysis: bool,
     /// Leave out rekordbox's collection on this computer (`master.db`). It's read only when no
-    /// drive or library is named: then it's the collection the profile describes, as rekordbox
-    /// shows it now, rather than the copies on drives and in the store.
+    /// drive or export is named: then it's the collection the profile describes, as rekordbox
+    /// shows it now, rather than the copies on drives and in the vault.
     #[serde(default)]
     pub no_collection: bool,
 }
@@ -117,7 +117,7 @@ fn options(req: &ProfileRequest, prefs: &ProfilePrefs) -> Result<ProfileOptions>
 
 /// The report alone, with `prefs`' genre spellings.
 pub fn profile_report(
-    store: Option<&Store>,
+    vault: Option<&Vault>,
     req: &ProfileRequest,
     prefs: &ProfilePrefs,
     ctx: &Ctx<'_>,
@@ -125,8 +125,8 @@ pub fn profile_report(
     let options = options(req, prefs)?;
     let drives: Vec<Device> = if req.drives.is_empty() {
         let mounted = known_drives(false).into_iter().filter(Device::has_export);
-        // The store's registry says which drives are the DJ's, even when its data is left out.
-        let theirs = match store {
+        // The vault's registry says which drives are the DJ's, even when its data is left out.
+        let theirs = match vault {
             Some(s) => s.drives()?,
             None => Default::default(),
         };
@@ -148,60 +148,60 @@ pub fn profile_report(
         }
         out
     };
-    let store = store.filter(|_| !req.no_store);
-    let libraries: Option<Vec<Uuid>> = match store {
+    let vault = vault.filter(|_| !req.no_vault);
+    let exports: Option<Vec<Uuid>> = match vault {
         None => None,
-        Some(s) if !req.libraries.is_empty() => Some(
-            req.libraries
+        Some(s) if !req.exports.is_empty() => Some(
+            req.exports
                 .iter()
                 .map(|name| {
-                    s.find_library(name)?.map(|l| l.id).ok_or_else(|| Error::NotFound(format!("library {name:?}")))
+                    s.find_export(name)?.map(|l| l.id).ok_or_else(|| Error::NotFound(format!("export {name:?}")))
                 })
                 .collect::<Result<_>>()?,
         ),
         Some(_) if !req.drives.is_empty() => {
-            let linked: Vec<Uuid> = drives.iter().filter_map(|d| d.state().and_then(|s| s.library_id)).collect();
+            let linked: Vec<Uuid> = drives.iter().filter_map(|d| d.state().and_then(|s| s.export_id)).collect();
             (!linked.is_empty()).then_some(linked)
         }
         Some(_) => None,
     };
-    let collection = match req.no_collection || !req.drives.is_empty() || !req.libraries.is_empty() {
+    let collection = match req.no_collection || !req.drives.is_empty() || !req.exports.is_empty() {
         true => None,
         false => loclib_rekordbox_db::masterdb::default_path().filter(|p| p.is_file()),
     };
-    if drives.is_empty() && store.is_none() && collection.is_none() {
+    if drives.is_empty() && vault.is_none() && collection.is_none() {
         return Err(Error::NotFound(
-            "no rekordbox drive is mounted and there's no store (pulling a drive starts one)".into(),
+            "no rekordbox drive is mounted and there's no vault (pulling a drive starts one)".into(),
         )
-        .because(Reason::NoStore));
+        .because(Reason::NoVault));
     }
-    profile::build(&Sources { drives, store, libraries, collection }, &options, ctx)
+    profile::build(&Sources { drives, vault, exports, collection }, &options, ctx)
 }
 
 /// The report, the DJ's preferences, and the document they allow.
-pub fn profile(store: Option<&Store>, req: &ProfileRequest, ctx: &Ctx<'_>) -> Result<ProfileView> {
-    let prefs = match store {
+pub fn profile(vault: Option<&Vault>, req: &ProfileRequest, ctx: &Ctx<'_>) -> Result<ProfileView> {
+    let prefs = match vault {
         Some(s) => ProfilePrefs::load(s)?,
         None => ProfilePrefs::default(),
     };
-    let report = profile_report(store, req, &prefs, ctx)?;
+    let report = profile_report(vault, req, &prefs, ctx)?;
     Ok(ProfileView::new(report, prefs))
 }
 
 /// Just the document: what a public profile would show.
-pub fn profile_document(store: Option<&Store>, req: &ProfileRequest, ctx: &Ctx<'_>) -> Result<ProfileDocument> {
-    Ok(profile(store, req, ctx)?.document)
+pub fn profile_document(vault: Option<&Vault>, req: &ProfileRequest, ctx: &Ctx<'_>) -> Result<ProfileDocument> {
+    Ok(profile(vault, req, ctx)?.document)
 }
 
-pub fn profile_prefs(store: &Store) -> Result<ProfilePrefs> {
-    ProfilePrefs::load(store)
+pub fn profile_prefs(vault: &Vault) -> Result<ProfilePrefs> {
+    ProfilePrefs::load(vault)
 }
 
 /// Change the preferences (nothing is saved when any change is invalid).
-pub fn profile_prefs_update(store: &Store, update: &PrefsUpdate) -> Result<ProfilePrefs> {
-    let mut prefs = ProfilePrefs::load(store)?;
+pub fn profile_prefs_update(vault: &Vault, update: &PrefsUpdate) -> Result<ProfilePrefs> {
+    let mut prefs = ProfilePrefs::load(vault)?;
     prefs.apply(update)?;
-    prefs.save(store)?;
+    prefs.save(vault)?;
     Ok(prefs)
 }
 

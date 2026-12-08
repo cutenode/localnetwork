@@ -26,7 +26,7 @@ off:
 - `tui`: the player (`locallibrary tui`, and `locallibrary` on its own in a terminal).
 - `playback`: the player's audio output, and with it ALSA on Linux. Without it the player
   browses, edits and shows waveforms, but has no output to play through.
-- `peers`: `store serve` and `store fetch`, copying snapshots between computers over the network
+- `peers`: `vault serve` and `vault fetch`, copying snapshots between computers over the network
   ([iroh](https://iroh.computer)'s QUIC connections, about 100 more crates).
 
 ```bash
@@ -43,7 +43,7 @@ The library (`crates/locallibrary` at the repository root) has the `account` and
 ### Shell completion and man pages
 
 Tab completes commands and flags, and also the drives mounted now, their playlist paths, My Tags and
-history lists, the libraries, sets and histories in the store (a library's name wherever one is
+history lists, the exports, sets and histories in the vault (an export's name wherever one is
 taken), player models and the steps `refresh --skip` leaves out: the shell asks `locallibrary`
 itself as you type. Load the script from your
 shell's startup file (rather than saving it once), so it always matches the `locallibrary` you have:

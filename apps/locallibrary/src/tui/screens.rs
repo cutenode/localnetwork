@@ -1,5 +1,5 @@
 //! Every view, the help and the dialogs drawn to a test screen at 80x24 and 160x45, from a
-//! fixture drive pulled into a store, and checked for the text that should be there: the header
+//! fixture drive pulled into a vault, and checked for the text that should be there: the header
 //! and footer, each pane's title and labels, and the fixture's own data. A view that stops
 //! drawing, or draws something else, fails here.
 
@@ -11,7 +11,7 @@ use locallibrary::compare::Relation;
 use locallibrary::edit::EditOptions;
 use locallibrary::fleet::{DriveLog, Role};
 use locallibrary::sets::{EntryOrigin, SetBook, SetEntry};
-use locallibrary::{Ctx, Device, Store};
+use locallibrary::{Ctx, Device, Vault};
 use ratatui::crossterm::event::KeyCode;
 
 use super::app::testing::{demo_drive, just_now, key, overlay, press, read_sets, set, wait};
@@ -24,7 +24,7 @@ use super::ui::screen;
 const SIZES: [(u16, u16); 2] = [(80, 24), (160, 45)];
 
 /// The fixture drive (rekordbox's demo export: two tracks, with placeholder audio)
-/// pulled into a store as the library "Demo", shown in the player with every view's data in.
+/// pulled into a vault as the library "Demo", shown in the player with every view's data in.
 pub(super) struct Fixture {
     pub(super) _dir: tempfile::TempDir,
     pub(super) root: PathBuf,
@@ -33,34 +33,34 @@ pub(super) struct Fixture {
 
 pub(super) fn fixture() -> Fixture {
     let (dir, root) = demo_drive();
-    // The store, with one snapshot of the drive.
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    // The vault, with one snapshot of the drive.
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let pull = PullRequest {
         drive: root.display().to_string(),
-        library: Some("Demo".into()),
+        export: Some("Demo".into()),
         message: Some("after Friday's export".into()),
-        new_library: true,
+        new_export: true,
         ..Default::default()
     };
-    api::pull(&store, &pull, &Ctx::silent()).unwrap();
+    api::pull(&vault, &pull, &Ctx::silent()).unwrap();
     shown(dir, root)
 }
 
-/// The fixture drive at `root` and its store (`store` in `dir`), shown in the player.
+/// The fixture drive at `root` and its vault (`vault` in `dir`), shown in the player.
 pub(super) fn shown(dir: tempfile::TempDir, root: PathBuf) -> Fixture {
     let lib = Device::open_export(&root).unwrap().library().unwrap();
-    let store_root = dir.path().join("store");
-    let store = Store::open(&store_root).unwrap();
-    let history: Vec<_> = (store.libraries().unwrap().into_iter())
+    let vault_root = dir.path().join("vault");
+    let vault = Vault::open(&vault_root).unwrap();
+    let history: Vec<_> = (vault.exports().unwrap().into_iter())
         .map(|l| {
-            let snaps = api::history(&store, &HistoryRequest { library: l.name.clone(), limit: None }).unwrap();
+            let snaps = api::history(&vault, &HistoryRequest { export: l.name.clone(), limit: None }).unwrap();
             (l, snaps)
         })
         .collect();
 
     let mut app = App::with_library(&root, lib);
     read_sets(&mut app);
-    app.store_root = store_root;
+    app.vault_root = vault_root;
     // The drive as the Drives view lists it: its space made up, as the machine's varies.
     let mut info = Device::open(&root).unwrap().info();
     (info.total_space, info.free_space) = (Some(16_000_000_000), Some(12_000_000_000));
@@ -68,7 +68,7 @@ pub(super) fn shown(dir: tempfile::TempDir, root: PathBuf) -> Fixture {
     app.status = Some(Ok(vec![FleetDrive {
         status: DriveStatus {
             drive: info.clone(),
-            library: Some("Demo".into()),
+            export: Some("Demo".into()),
             relation: Some(Relation::Identical),
             head: history[0].1.first().cloned(),
             back_from_set: None,
@@ -86,7 +86,7 @@ pub(super) fn shown(dir: tempfile::TempDir, root: PathBuf) -> Fixture {
     app.drive_state.select(Some(0));
     app.history = Some(Ok(history));
     app.history_state.select(Some(0));
-    let req = ProfileRequest { drives: vec![root.display().to_string()], no_store: true, ..Default::default() };
+    let req = ProfileRequest { drives: vec![root.display().to_string()], no_vault: true, ..Default::default() };
     app.profile.view = Some(Ok(api::profile(None, &req, &Ctx::silent()).unwrap()));
     app.mix = super::mix::tests::tab();
     Fixture { _dir: dir, root, app }
@@ -128,7 +128,7 @@ fn library() {
         &["Drives", "▸ Artist", "All tracks", "Title", "BPM", "Key", &first, "Nothing playing", "enter play"],
         &["Album", "Pick a track and press enter."],
     );
-    // With the details and the crate open, and focus in the sidebar.
+    // With the details and the queue open, and focus in the sidebar.
     key(&mut app, KeyCode::Char('a'));
     key(&mut app, KeyCode::Char('i'));
     key(&mut app, KeyCode::Char('t'));
@@ -146,7 +146,7 @@ fn sets() {
     let entry = |i: usize| SetEntry::from_track(&lib.tracks[i], EntryOrigin::Session, None);
     let tracks = vec![entry(1), SetEntry::added("Floorplan - Never Grow Old"), entry(0)];
     let friday = set("3m2friday2222", "2026-10-03", Some("Friday at the Warehouse"), None, tracks);
-    SetBook { sets: vec![friday], ..Default::default() }.save(&Store::open(&app.store_root).unwrap()).unwrap();
+    SetBook { sets: vec![friday], ..Default::default() }.save(&Vault::open(&app.vault_root).unwrap()).unwrap();
     app.read_sets();
     let open = |app: &mut App, id: NodeId| {
         wait(app, |a| a.loaded.as_ref().unwrap().tree_position(&id).is_some());
@@ -174,8 +174,8 @@ fn drives() {
     check(
         &mut app,
         "the drives",
-        &[&name, "LIBRARY", "tracks      2", "enter browse", "e actions"],
-        &["SPACE", "25% used", "STORE", "up to date", "Demo", "LOGBOOK", "primary", "3 times, 1.2 GB", "ACTIONS"],
+        &[&name, "EXPORT", "tracks      2", "enter browse", "e actions"],
+        &["SPACE", "25% used", "VAULT", "up to date", "Demo", "LOGBOOK", "primary", "3 times, 1.2 GB", "ACTIONS"],
     );
     // What can be done to it.
     key(&mut app, KeyCode::Char('e'));
@@ -253,11 +253,11 @@ fn help_and_messages() {
     // The library's own keys first, then those for everywhere.
     check(&mut app, "the help", &["Keys · Library", "BROWSING", "enter run it"], &["MARKS AND THE QUEUE"]);
     key(&mut app, KeyCode::Esc);
-    app.toast("added 2 to the crate", super::app::Level::Info);
+    app.toast("added 2 to the queue", super::app::Level::Info);
     // (Said just now, however long the screens below take to draw.)
     app.log.back_mut().unwrap().2 = just_now();
     app.perform(Act::Messages, None);
-    check(&mut app, "the messages", &["Messages", "added 2 to the crate", "just now"], &[]);
+    check(&mut app, "the messages", &["Messages", "added 2 to the queue", "just now"], &[]);
 }
 
 /// Run the app's background work until nothing's under way.
@@ -298,7 +298,7 @@ fn undo_replay_and_restore() {
     check(
         &mut app,
         "undoing",
-        &["Undo the last change on DEMO?", "put back the backup (before editing)", "1 track as they were", "y undo"],
+        &["Undo the last change on DEMO?", "put back the undo copy (before editing)", "1 track as they were", "y undo"],
         &["comes off the journal"],
     );
     key(&mut app, KeyCode::Char('n'));
@@ -399,17 +399,17 @@ fn plugins() {
 }
 
 /// What an analyzer plugin worked out, as a column of the track list sorted by it, and the
-/// search box filtering by it: from the plugins' manifests and the store.
+/// search box filtering by it: from the plugins' manifests and the vault.
 #[test]
 fn plugins_fields() {
     let Fixture { _dir, mut app, root } = fixture();
     super::app::testing::echo_plugin(_dir.path());
     let lib = app.loaded.as_ref().unwrap().library.clone();
     std::fs::write(root.join(lib.tracks[1].file_path.trim_start_matches('/')), "x".repeat(4000)).unwrap();
-    let store = Store::open(&app.store_root).unwrap();
+    let vault = Vault::open(&app.vault_root).unwrap();
     crate::plugins::host()
         .unwrap()
-        .analyze("echo", "size", &root.display().to_string(), None, &store, &Ctx::silent())
+        .analyze("echo", "size", &root.display().to_string(), None, &vault, &Ctx::silent())
         .unwrap();
     app.focus = Focus::Tracks;
     for c in ":show the echo.bytes column".chars() {
@@ -440,9 +440,9 @@ fn plugins_field_hints() {
     });
     let lib = app.loaded.as_ref().unwrap().library.clone();
     std::fs::write(root.join(lib.tracks[1].file_path.trim_start_matches('/')), "x".repeat(4000)).unwrap();
-    let store = Store::open(&app.store_root).unwrap();
+    let vault = Vault::open(&app.vault_root).unwrap();
     let plugins = crate::plugins::host().unwrap();
-    plugins.analyze("echo", "size", &root.display().to_string(), None, &store, &Ctx::silent()).unwrap();
+    plugins.analyze("echo", "size", &root.display().to_string(), None, &vault, &Ctx::silent()).unwrap();
     app.focus = Focus::Tracks;
     for c in ":show the echo.bytes column".chars() {
         key(&mut app, KeyCode::Char(c));
@@ -583,7 +583,7 @@ fn edit_menu_and_confirmation() {
     check(
         &mut app,
         "the confirmation",
-        &["Write to DEMO?", "export.pdb", "1 track changed", "y write", "n no", "backed up first"],
+        &["Write to DEMO?", "export.pdb", "1 track changed", "y write", "n no", "undo copy is kept first"],
         &[],
     );
     // A guard said something about it, and stops it.

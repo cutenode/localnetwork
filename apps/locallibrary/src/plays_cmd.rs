@@ -1,5 +1,5 @@
 //! `locallibrary plays ...`: the sessions players recorded (history lists, on the drive and
-//! archived in the store), play counts, writing a session out and importing one from Beat Link
+//! archived in the vault), play counts, writing a session out and importing one from Beat Link
 //! Trigger.
 
 use indexmap::IndexMap;
@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use anyhow::{Context, Result, bail};
 use clap::{Args, Subcommand};
 use console::style;
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::api;
 use locallibrary::export::{self, Format};
 use locallibrary::local_time;
@@ -39,7 +39,7 @@ pub struct PlaysArgs {
 
 #[derive(Subcommand)]
 enum PlaysCommand {
-    /// Sessions: the history lists players recorded on a drive (--all: also every one the store
+    /// Sessions: the history lists players recorded on a drive (--all: also every one the vault
     /// kept), or one session's tracks
     #[command(visible_alias = "history", after_long_help = LISTS_LONG_HELP)]
     Lists(ListsArgs),
@@ -54,11 +54,11 @@ enum PlaysCommand {
 
 const LISTS_LONG_HELP: &str = "Players start a history list every time a drive goes in and log any track
 that plays for about a minute, practice too: each is a session. A session's id is the same on
-every drive and in the store; its date is a window, as players have no clock.
+every drive and in the vault; its date is a window, as players have no clock.
 
 Examples:
   locallibrary plays lists SD                       the sessions on the drive
-  locallibrary plays lists SD --all                 and every one the store kept
+  locallibrary plays lists SD --all                 and every one the vault kept
   locallibrary plays lists SD \"HISTORY 012\"         one session's tracks (or give its id)
   locallibrary plays lists SD --delete --dry-run    what clearing the drive's lists would remove";
 
@@ -70,7 +70,7 @@ pub struct ListsArgs {
     /// A session (its id, or its history list's name or path): print its tracks (`plays export`
     /// writes them to a file)
     list: Option<String>,
-    /// Also every list archived in the store (rekordbox deletes lists from the drive when it
+    /// Also every list archived in the vault (rekordbox deletes lists from the drive when it
     /// imports them; `locallibrary pull` kept them)
     #[arg(long)]
     all: bool,
@@ -78,10 +78,10 @@ pub struct ListsArgs {
     #[arg(long, value_enum, requires = "list")]
     format: Option<FormatArg>,
     /// Delete the list (every list on the drive without one), like a player's ALL DELETE; only
-    /// lists the store has kept
+    /// lists the vault has kept
     #[arg(long, conflicts_with_all = ["format", "all"])]
     delete: bool,
-    /// With --delete: also lists the store hasn't kept
+    /// With --delete: also lists the vault hasn't kept
     #[arg(long, requires = "delete")]
     force: bool,
     /// With --delete: show the plan without changing anything
@@ -100,7 +100,7 @@ pub struct PlaysExportArgs {
     /// The file to write
     #[arg(long, short)]
     output: PathBuf,
-    /// Also look among the lists the store archived
+    /// Also look among the lists the vault archived
     #[arg(long)]
     all: bool,
     /// File format, or a format a plugin adds [default: from the file name, else text]. Traktor,
@@ -129,7 +129,7 @@ pub struct ImportArgs {
     /// The CSV file Beat Link Trigger's Playlist Writer wrote
     file: PathBuf,
     /// The drive whose library the tracks are looked up in [default: the only mounted rekordbox
-    /// drive, or the newest drive of the one library plugged in, else none]
+    /// drive, or the newest drive of the one export plugged in, else none]
     #[arg(long)]
     drive: Option<String>,
     /// The session's name [default: the file's]
@@ -139,9 +139,9 @@ pub struct ImportArgs {
 
 #[derive(Args)]
 pub struct StatsArgs {
-    /// A library (its newest drive plugged in, else its latest snapshot), a drive (its mount
+    /// An export (its newest drive plugged in, else its latest snapshot), a drive (its mount
     /// path, name or id prefix), or snapshot:<id prefix> [default: the only mounted rekordbox
-    /// drive, or the newest drive of the one library plugged in]
+    /// drive, or the newest drive of the one export plugged in]
     source: Option<String>,
     /// Also what was played since this snapshot (a label or id prefix) or this date (2026, 2026-09
     /// or 2026-09-30: since the newest snapshot from before it)
@@ -156,7 +156,7 @@ pub struct StatsArgs {
 }
 
 /// `plays ...`
-pub fn run(args: PlaysArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run(args: PlaysArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let command = match (args.command, args.drive) {
         (Some(c), _) => c,
         (None, drive) => PlaysCommand::Lists(ListsArgs {
@@ -173,12 +173,12 @@ pub fn run(args: PlaysArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
         }),
     };
     match command {
-        PlaysCommand::Lists(a) => lists(a, store, out, ctx),
-        PlaysCommand::Stats(a) => stats(a, store, out),
-        PlaysCommand::Export(a) => export(a, store, out, ctx),
+        PlaysCommand::Lists(a) => lists(a, vault, out, ctx),
+        PlaysCommand::Stats(a) => stats(a, vault, out),
+        PlaysCommand::Export(a) => export(a, vault, out, ctx),
         PlaysCommand::Import(a) => {
             let req = api::ImportSessionLog { file: a.file, drive: a.drive, name: a.name };
-            let log = api::sessions_import(&crate::open_store(store)?, &req)?;
+            let log = api::sessions_import(&crate::open_vault(vault)?, &req)?;
             Ok(out.done(&log, |l| {
                 let id = &l.id[..l.id.len().min(8)];
                 let when = |t: chrono::DateTime<chrono::Utc>| local_time(t, "%Y-%m-%d %H:%M");
@@ -193,8 +193,8 @@ pub fn run(args: PlaysArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
 }
 
 /// `plays lists`.
-pub fn lists(args: ListsArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let store = crate::diff_cmd::existing_store(store)?;
+pub fn lists(args: ListsArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+    let vault = crate::diff_cmd::existing_vault(vault)?;
     let drive = || args.drive.clone().context("name a drive (`locallibrary drive ls` lists them)");
     if args.delete {
         let drive = drive()?;
@@ -203,20 +203,20 @@ pub fn lists(args: ListsArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
             names: args.list.into_iter().collect(),
             force: args.force,
         };
-        let plan = api::delete_history_plan(store.as_ref(), &req, ctx)?;
+        let plan = api::delete_history_plan(vault.as_ref(), &req, ctx)?;
         return crate::edit_cmd::confirm_and_apply(&drive, plan, args.dry_run, out, ctx);
     }
-    if args.all && store.is_none() && !out.json {
-        warn("there's no store yet, so nothing is archived (locallibrary pull <drive> starts one)");
+    if args.all && vault.is_none() && !out.json {
+        warn("there's no vault yet, so nothing is archived (locallibrary pull <drive> starts one)");
     }
     let reads =
-        each_drive::read_each_drive(args.drive.clone(), |drive| histories(drive, args.all, store.as_ref(), ctx))?;
+        each_drive::read_each_drive(args.drive.clone(), |drive| histories(drive, args.all, vault.as_ref(), ctx))?;
     // A list comes after its drive on the command line, so it's looked for on that drive.
     if let (Reads::One(h), Some(query)) = (&reads, &args.list) {
         let list = plays::find_list(&h.drive.lists, query)
             .or_else(|| h.archive.as_ref().and_then(|a| plays::find_list(a.lists.iter().map(|a| &a.list), query)));
         let Some(list) = list else {
-            let hint = if args.all { "" } else { " (--all also looks in the store)" };
+            let hint = if args.all { "" } else { " (--all also looks in the vault)" };
             bail!("no session {query:?} on {}{hint}", h.drive.drive)
         };
         let format = args.format.map(Into::into).unwrap_or(Format::Txt);
@@ -224,17 +224,17 @@ pub fn lists(args: ListsArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
         return Ok(ExitCode::SUCCESS);
     }
     out.page();
-    let outcome = reads.emit(out, |h| list_sessions(h, store.is_some()));
+    let outcome = reads.emit(out, |h| list_sessions(h, vault.is_some()));
     Ok(outcome.exit())
 }
 
 /// `plays export`: a session's tracks written to a file.
-fn export(a: PlaysExportArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+fn export(a: PlaysExportArgs, vault: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let PlaysExportArgs { drive, list, output, all, format, paths, replace, dry_run, options } = a;
-    let drive = crate::jobs_cmd::drive_or_default(drive, store, "export a session from")?;
+    let drive = crate::jobs_cmd::drive_or_default(drive, vault, "export a session from")?;
     let format = match crate::export_cmd::chosen(format.as_deref(), &options, dry_run)? {
         Chosen::Own(f) => f.or_else(|| Format::from_path(&output)).unwrap_or(Format::Txt),
-        // A plugin reads the drive's history lists, not the store's.
+        // A plugin reads the drive's history lists, not the vault's.
         Chosen::Plugin(_) if all || paths != PathsArg::Relative => {
             bail!("--all and --paths are for locallibrary's own formats")
         }
@@ -244,9 +244,9 @@ fn export(a: PlaysExportArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
             let lists = plays::drive_history(&d)?.lists;
             let Some(list) = plays::find_list(&lists, &list) else { bail!("no session {list:?} on {}", d.name()) };
             let source = ExportSource { drive, history: vec![list.path.clone()], ..ExportSource::default() };
-            let store = crate::diff_cmd::existing_store(store)?;
+            let vault = crate::diff_cmd::existing_vault(vault)?;
             let written = Written { output: &output, options: &options, dry_run, replace };
-            return crate::export_cmd::plugin_export(&f, source, written, store.as_ref(), out, ctx);
+            return crate::export_cmd::plugin_export(&f, source, written, vault.as_ref(), out, ctx);
         }
     };
     let req = api::ExportPlaylist {
@@ -260,8 +260,8 @@ fn export(a: PlaysExportArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
         split: false,
         replace,
     };
-    let store = crate::diff_cmd::existing_store(store)?;
-    let report = api::export_playlist(store.as_ref(), &req, ctx)?;
+    let vault = crate::diff_cmd::existing_vault(vault)?;
+    let report = api::export_playlist(vault.as_ref(), &req, ctx)?;
     out.done(&report, |r| {
         for f in &r.files {
             ok(format!("wrote {} ({}, {} tracks)", f.path.display(), f.name, f.tracks));
@@ -270,27 +270,27 @@ fn export(a: PlaysExportArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
     Ok(ExitCode::SUCCESS)
 }
 
-/// A drive's history lists, and with `all` every one the store archived from its library; and the
+/// A drive's history lists, and with `all` every one the vault archived from its export; and the
 /// sessions they are.
 #[derive(Serialize)]
 struct Histories {
     drive: DriveHistory,
     archive: Option<HistoryArchive>,
     /// The drive's sessions, newest first, with the window each was recorded in and the sets made
-    /// from it (with `all`, also its library's that only the store has, and imported logs).
+    /// from it (with `all`, also its export's that only the vault has, and imported logs).
     sessions: Vec<Session>,
     /// The sets the sessions are in, by id, as they're named.
     #[serde(skip)]
     sets: IndexMap<String, String>,
 }
 
-fn histories(drive: String, all: bool, store: Option<&Store>, ctx: &Ctx<'_>) -> locallibrary::Result<Histories> {
+fn histories(drive: String, all: bool, vault: Option<&Vault>, ctx: &Ctx<'_>) -> locallibrary::Result<Histories> {
     let d = api::resolve_drive(&drive)?;
     let on_drive = plays::drive_history(&d)?;
-    // The store's lists date the drive's too, so they're read whenever there's a store.
-    let req = api::HistoryArchiveRequest { library: None, drive: Some(drive) };
-    let archive = store.map(|s| api::history_archive(s, &req, ctx)).transpose()?;
-    let book = store.map(SetBook::load).transpose()?.unwrap_or_default();
+    // The vault's lists date the drive's too, so they're read whenever there's a vault.
+    let req = api::HistoryArchiveRequest { export: None, drive: Some(drive) };
+    let archive = vault.map(|s| api::history_archive(s, &req, ctx)).transpose()?;
+    let book = vault.map(SetBook::load).transpose()?.unwrap_or_default();
     let mut sessions = gather_from(archive.as_ref(), std::slice::from_ref(&on_drive), &book).sessions;
     if !all {
         sessions.retain(|s| !s.drives.is_empty());
@@ -317,15 +317,15 @@ fn print_list(l: &HistoryList, format: Format) {
     }
 }
 
-/// A drive's sessions, then (with `--all`) the ones only the store has: each in a line, with
-/// whether the store has it (when there's a store) and the set it's in.
-fn list_sessions(h: &Histories, with_store: bool) {
+/// A drive's sessions, then (with `--all`) the ones only the vault has: each in a line, with
+/// whether the vault has it (when there's a vault) and the set it's in.
+fn list_sessions(h: &Histories, with_vault: bool) {
     let (on_drive, stored): (Vec<&Session>, Vec<&Session>) = h.sessions.iter().partition(|s| !s.drives.is_empty());
     let line = |s: &Session, with_drive: bool| {
-        let kept = match (with_store, s.drives.is_empty() || s.first_seen_on.is_some()) {
+        let kept = match (with_vault, s.drives.is_empty() || s.first_seen_on.is_some()) {
             (false, _) => None,
-            (true, true) => Some(style("in the store").green().to_string()),
-            (true, false) => Some(style("not in the store yet").yellow().to_string()),
+            (true, true) => Some(style("in the vault").green().to_string()),
+            (true, false) => Some(style("not in the vault yet").yellow().to_string()),
         };
         let decided = match s.sets.first() {
             Some(id) => Some(format!("in {}", h.sets.get(id).unwrap_or(id))),
@@ -344,7 +344,7 @@ fn list_sessions(h: &Histories, with_store: bool) {
         warn(w);
     }
     let Some(archive) = &h.archive else { return };
-    heading(&format!("Only in the store ({})", stored.len()));
+    heading(&format!("Only in the vault ({})", stored.len()));
     if stored.is_empty() {
         say!("  {}", dim("none"));
     }
@@ -354,12 +354,12 @@ fn list_sessions(h: &Histories, with_store: bool) {
     }
 }
 
-pub fn stats(args: StatsArgs, store: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
+pub fn stats(args: StatsArgs, vault: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
     crate::output::show_all(args.all);
-    let source = crate::jobs_cmd::drive_or_default(args.source, store, "show play stats for")?;
-    let store = crate::diff_cmd::existing_store(store)?;
+    let source = crate::jobs_cmd::drive_or_default(args.source, vault, "show play stats for")?;
+    let vault = crate::diff_cmd::existing_vault(vault)?;
     let req = api::PlayStatsRequest { source, since: args.since, limit: Some(args.limit) };
-    let s = api::play_stats(store.as_ref(), &req)?;
+    let s = api::play_stats(vault.as_ref(), &req)?;
     out.emit_paged(&s, render_stats);
     Ok(ExitCode::SUCCESS)
 }

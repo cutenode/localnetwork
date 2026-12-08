@@ -3,7 +3,7 @@
 use indexmap::IndexMap;
 
 use console::style;
-use locallibrary::api::{DriveSettingsView, ListedDrive, StoreInfo, TrackDetails, TracksPage};
+use locallibrary::api::{DriveSettingsView, ListedDrive, TrackDetails, TracksPage, VaultInfo};
 use locallibrary::compare::{Comparison, Favors, Relation, Suggestion};
 use locallibrary::convert::{ConvertPlan, ConvertReport, Target};
 use locallibrary::device::DeviceInfo;
@@ -12,28 +12,28 @@ use locallibrary::harmony::Camelot;
 use locallibrary::local_time;
 use locallibrary::merge::{MergePlan, MergeReport};
 use locallibrary::settings::{self, ApplyReport, SettingsProfile};
-use locallibrary::store::SnapshotInfo;
 use locallibrary::sync::{CopyReason, PullReport, SyncPlan, SyncReport};
+use locallibrary::vault::SnapshotInfo;
 use locallibrary::{Library, Track};
 
 use crate::each_drive::DriveRead;
 use crate::output::{self, bytes, dim, duration, heading, ok, warn};
 
-/// The drives, under the library each is a clone of, those of none last.
+/// The drives, under the export each is a clone of, those of none last.
 pub fn drives(list: &[ListedDrive]) {
     if list.is_empty() {
         say!("No rekordbox drives mounted. {}", dim("(--all lists every volume)"));
         return;
     }
     let mut groups: IndexMap<(bool, String), (&str, Vec<&DeviceInfo>)> = IndexMap::new();
-    for ListedDrive { drive: d, library } in list {
-        let library = library.as_deref();
-        let key = (library.is_none(), library.unwrap_or_default().to_lowercase());
-        groups.entry(key).or_insert((library.unwrap_or("No library"), Vec::new())).1.push(d);
+    for ListedDrive { drive: d, export } in list {
+        let export = export.as_deref();
+        let key = (export.is_none(), export.unwrap_or_default().to_lowercase());
+        groups.entry(key).or_insert((export.unwrap_or("No export"), Vec::new())).1.push(d);
     }
     groups.sort_unstable_keys();
-    for (library, drives) in groups.values() {
-        heading(library);
+    for (export, drives) in groups.values() {
+        heading(export);
         for d in drives {
             let name = d.name.clone().unwrap_or_else(|| d.volume_name.clone());
             let lib = match &d.summary {
@@ -58,22 +58,22 @@ fn interrupted(p: &locallibrary::device::PendingOp) -> String {
     format!("{}: {}", p.describe(), p.remedy())
 }
 
-/// Where a mounted drive stands against the store, in a few words.
+/// Where a mounted drive stands against the vault, in a few words.
 pub fn drive_state(s: &locallibrary::api::DriveStatus) -> String {
     match (s.relation, &s.error) {
         (_, Some(e)) => style(format!("error: {e}")).red().to_string(),
-        (None, _) if s.library.is_none() => dim("not in the store (locallibrary pull)").to_string(),
-        (None, _) => dim("library has no snapshots").to_string(),
+        (None, _) if s.export.is_none() => dim("not in the vault (locallibrary pull)").to_string(),
+        (None, _) => dim("export has no snapshots").to_string(),
         (Some(Relation::Identical), _) => style("up to date").green().to_string(),
         (Some(Relation::RightNewer), _) => match s.back_from_set {
             Some(0) => style("back from a set (pull saves its changes)").yellow().to_string(),
             Some(n) => style(format!("back from a set: {} (pull saves them)", output::plural(n, "new session")))
                 .yellow()
                 .to_string(),
-            None => style("has changes not in the store (locallibrary pull)").yellow().to_string(),
+            None => style("has changes not in the vault (locallibrary pull)").yellow().to_string(),
         },
-        (Some(Relation::LeftNewer), _) => style("behind the store (locallibrary export push)").yellow().to_string(),
-        (Some(Relation::Diverged), _) => style("diverged from the store").red().to_string(),
+        (Some(Relation::LeftNewer), _) => style("behind the vault (locallibrary export push)").yellow().to_string(),
+        (Some(Relation::Diverged), _) => style("diverged from the vault").red().to_string(),
         (Some(other), _) => format!("{other:?}").to_lowercase(),
     }
 }
@@ -90,7 +90,7 @@ pub fn info(d: &DeviceInfo) {
     }
     if let Some(s) = &d.summary {
         say!(
-            "  library     {} tracks, {} playlists in {} folders, {} artists, {}",
+            "  export      {} tracks, {} playlists in {} folders, {} artists, {}",
             s.tracks,
             s.playlists,
             s.folders,
@@ -102,7 +102,7 @@ pub fn info(d: &DeviceInfo) {
             say!("  artwork     {} track(s) without artwork", s.tracks_without_artwork);
         }
     } else if !d.has_export {
-        say!("  library     {}", dim("none"));
+        say!("  export      {}", dim("none"));
     }
     if let Some(at) = d.exported_at {
         say!("  exported    {}", local_time(at, "%Y-%m-%d %H:%M"));
@@ -151,7 +151,7 @@ fn drift_lines(drift: &locallibrary::device::LibraryDrift, drive: &str) {
         say!("  databases   export.pdb and OneLibrary agree");
         return;
     }
-    warn("export.pdb and OneLibrary differ, so players don't all show the same library:");
+    warn("export.pdb and OneLibrary differ, so players don't all show the same export:");
     let sample = |v: &[locallibrary::model::TrackRef]| {
         let names: Vec<&str> = v.iter().take(3).map(|t| t.name.as_str()).collect();
         let more = if v.len() > 3 { format!(", +{} more", v.len() - 3) } else { String::new() };
@@ -530,7 +530,7 @@ fn relation_line(c: &Comparison) -> String {
         Relation::LeftNewer => format!("{} is newer than {r}", style(l).bold()),
         Relation::RightNewer => format!("{} is newer than {l}", style(r).bold()),
         Relation::Diverged => format!("{l} and {r} have both changed since they were last in sync"),
-        Relation::Unrelated => format!("{l} and {r} hold different libraries ({:.0}% overlap)", c.overlap * 100.0),
+        Relation::Unrelated => format!("{l} and {r} hold different exports ({:.0}% overlap)", c.overlap * 100.0),
         Relation::Undetermined => format!("can't tell whether {l} or {r} is newer"),
     }
 }
@@ -672,7 +672,7 @@ pub fn merge_plan(p: &MergePlan) {
     let left: Vec<String> = p.source_onelibrary_only.iter().map(|t| format!("- {}", t.name)).collect();
     capped(&left, 15);
     match p.takes_in_source {
-        true => say!("  {}", dim(format!("afterwards, sync copies the merged library to {}", p.source))),
+        true => say!("  {}", dim(format!("afterwards, sync copies the merged export to {}", p.source))),
         false => {
             say!("  {}", dim(format!("{} keeps what this merge leaves out, so sync still asks which way", p.source)))
         }
@@ -721,9 +721,9 @@ pub fn merge_report(r: &MergeReport, target: &str) {
     if r.tagged_tracks > 0 {
         say!("  and My Tags on {} track(s)", r.tagged_tracks);
     }
-    if let Some(b) = &r.backup {
+    if let Some(b) = &r.undo_copy {
         crate::output::hint(format!(
-            "undo with: {} (backup {b})",
+            "undo with: {} (undo copy {b})",
             locallibrary::command_line::locallibrary(&["undo", target])
         ));
     }
@@ -763,9 +763,9 @@ pub fn convert_report(r: &ConvertReport, drive: &str) {
         "converted {} track(s), {} playlist(s), {} history playlist(s), {} artwork image(s)",
         r.tracks, r.playlists, r.history_playlists, r.artwork
     ));
-    if let Some(b) = &r.backup {
+    if let Some(b) = &r.undo_copy {
         crate::output::hint(format!(
-            "undo with: {} (backup {b})",
+            "undo with: {} (undo copy {b})",
             locallibrary::command_line::locallibrary(&["undo", drive])
         ));
     }
@@ -773,12 +773,12 @@ pub fn convert_report(r: &ConvertReport, drive: &str) {
 
 pub fn pull(r: &PullReport) {
     match (&r.snapshot, r.up_to_date) {
-        (Some(s), true) => ok(format!("{} is up to date (snapshot {}{})", r.library, s.short_id, labels(&s.labels))),
+        (Some(s), true) => ok(format!("{} is up to date (snapshot {}{})", r.export, s.short_id, labels(&s.labels))),
         (Some(s), false) => ok(format!(
-            "snapshot {}{} of {}: {} tracks; stored {} new files ({}{}), {} already in the store",
+            "snapshot {}{} of {}: {} tracks; stored {} new files ({}{}), {} already in the vault",
             s.short_id,
             labels(&s.labels),
-            r.library,
+            r.export,
             s.summary.tracks,
             r.imported_files,
             bytes(r.imported_bytes),
@@ -800,7 +800,7 @@ pub fn labels(labels: &[String]) -> String {
 
 pub fn log(all: &IndexMap<String, Vec<SnapshotInfo>>) {
     if all.is_empty() {
-        say!("The store is empty. Snapshot a drive with `locallibrary pull <drive>`.");
+        say!("The vault is empty. Snapshot a drive with `locallibrary pull <drive>`.");
     }
     for (lib, snaps) in all {
         heading(lib);
@@ -820,8 +820,8 @@ pub fn log(all: &IndexMap<String, Vec<SnapshotInfo>>) {
     }
 }
 
-pub fn store_info(s: &StoreInfo) {
-    heading("Store");
+pub fn vault_info(s: &VaultInfo) {
+    heading("Vault");
     say!("  location   {}", s.root.display());
     if let Some(c) = &s.copy_of {
         let when = |t: chrono::DateTime<chrono::Utc>| local_time(t, "%Y-%m-%d %H:%M").to_string();
@@ -839,14 +839,14 @@ pub fn store_info(s: &StoreInfo) {
         }
     }
     say!("  data       {} in {} files", bytes(s.stats.object_bytes), s.stats.objects);
-    if s.embed_backup_bytes > 0 {
-        say!("  embeds     {} kept for `art unembed`", bytes(s.embed_backup_bytes));
+    if s.embed_undo_copy_bytes > 0 {
+        say!("  embeds     {} kept for `art unembed`", bytes(s.embed_undo_copy_bytes));
     }
     say!("  snapshots  {}", s.stats.snapshots);
     say!("  drives     {} known", s.stats.drives);
-    for l in &s.libraries {
+    for l in &s.exports {
         say!(
-            "  library    {} {}",
+            "  export     {} {}",
             style(&l.name).bold(),
             dim(l.head.map(|h| format!("@ {}", h.short())).unwrap_or_else(|| "(empty)".into()))
         );
@@ -1042,10 +1042,10 @@ pub fn format_plan(p: &FormatPlan) {
             say!("           locallibrary drive {name:?}{}", style(format!("{role}{retired}")).yellow());
         }
         if let Some(n) = e.tracks {
-            let backed = match e.in_store {
-                Some(true) => style("in the store").green().to_string(),
-                Some(false) => style("not in the store").yellow().to_string(),
-                None => dim("store not checked").to_string(),
+            let backed = match e.in_vault {
+                Some(true) => style("in the vault").green().to_string(),
+                Some(false) => style("not in the vault").yellow().to_string(),
+                None => dim("vault not checked").to_string(),
             };
             say!("           rekordbox library, {n} tracks ({backed})");
         }

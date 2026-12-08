@@ -12,71 +12,71 @@ use locallibrary::error::Reason;
 use locallibrary::player::{self, CONTACT_FILE};
 use locallibrary::progress::Ctx;
 use locallibrary::space::{self, PLAYER_HEADROOM};
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions};
 use locallibrary::tidy::TidyOptions;
+use locallibrary::vault::Vault;
 use locallibrary::{fleet, paths};
 
 fn drive(root: &Path) -> DriveRef {
     DriveRef { drive: path(root) }
 }
 
-/// A demo drive, adopted and saved in a store named for this thread.
-fn saved_drive(dir: &Path) -> (Store, PathBuf) {
-    let store = Store::open_or_init(dir.join("store")).unwrap();
-    locallibrary::testing::store_root_on_this_thread(Some(store.root().to_path_buf()));
+/// A demo drive, adopted and saved in a vault named for this thread.
+fn saved_drive(dir: &Path) -> (Vault, PathBuf) {
+    let vault = Vault::open_or_init(dir.join("vault")).unwrap();
+    locallibrary::testing::vault_root_on_this_thread(Some(vault.root().to_path_buf()));
     locallibrary::testing::volumes_on_this_thread(Some(vec![dir.to_path_buf()]));
     let root = common::demo_drive(dir, "Main");
-    common::adopt(Some(&store), &root, "Main");
-    api::pull(&store, &api::PullRequest { drive: path(&root), ..Default::default() }, &Ctx::silent()).unwrap();
-    (store, root)
+    common::adopt(Some(&vault), &root, "Main");
+    api::pull(&vault, &api::PullRequest { drive: path(&root), ..Default::default() }, &Ctx::silent()).unwrap();
+    (vault, root)
 }
 
-/// A damaged file is found against the store and noted in the drive's logbook; repairing it
+/// A damaged file is found against the vault and noted in the drive's logbook; repairing it
 /// rewrites it from a good copy, and the next check is clean.
 #[test]
-fn damage_is_logged_and_repaired_from_the_store() {
+fn damage_is_logged_and_repaired_from_the_vault() {
     let dir = tempfile::tempdir().unwrap();
-    let (store, root) = saved_drive(dir.path());
+    let (vault, root) = saved_drive(dir.path());
     let audio = paths::key(&Device::open(&root).unwrap().library().unwrap().tracks[0].file_path);
     // A copy that's still intact, to check against; the drive itself among them is left out.
     let copy = dir.path().join("Copy");
     common::copy_dir(&root, &copy);
     rot(&paths::to_fs(&root, &audio));
     let against = vec![path(&root), path(&copy)];
-    let verify = |store: Option<&Store>, snapshot: Option<&str>| {
+    let verify = |vault: Option<&Vault>, snapshot: Option<&str>| {
         let req =
             api::VerifyRequest { drive: path(&root), snapshot: snapshot.map(Into::into), against: against.clone() };
-        api::drive_verify(store, &req, &Ctx::silent())
+        api::drive_verify(vault, &req, &Ctx::silent())
     };
 
     let err = verify(None, Some("abcd")).unwrap_err();
-    assert!(err.to_string().contains("needs the store"), "{err}");
-    assert!(verify(Some(&store), Some("ffffffff")).is_err(), "no such snapshot");
-    let report = verify(Some(&store), None).unwrap();
+    assert!(err.to_string().contains("needs the vault"), "{err}");
+    assert!(verify(Some(&vault), Some("ffffffff")).is_err(), "no such snapshot");
+    let report = verify(Some(&vault), None).unwrap();
     assert_eq!(report.damaged.iter().map(|p| p.path.as_str()).collect::<Vec<_>>(), [audio.as_str()]);
-    let log = api::drive_log(&store, &drive(&root)).unwrap().log;
+    let log = api::drive_log(&vault, &drive(&root)).unwrap().log;
     assert!(log.last_scrub.is_some_and(|c| !c.ok));
     assert_eq!(log.problems.iter().map(|p| p.kind.as_str()).collect::<Vec<_>>(), ["damaged_files"]);
 
     let req = api::RepairRequest { drive: path(&root), problems: report.damaged, against: Vec::new() };
-    let repaired = api::drive_repair(Some(&store), &req, &Ctx::silent()).unwrap();
+    let repaired = api::drive_repair(Some(&vault), &req, &Ctx::silent()).unwrap();
     assert_eq!(repaired.repaired, std::slice::from_ref(&audio));
     assert!(repaired.failed.is_empty());
-    assert_eq!(api::drive_log(&store, &drive(&root)).unwrap().log.writes, 1, "the repair is a write");
-    assert!(verify(Some(&store), None).unwrap().is_clean());
+    assert_eq!(api::drive_log(&vault, &drive(&root)).unwrap().log.writes, 1, "the repair is a write");
+    assert!(verify(Some(&vault), None).unwrap().is_clean());
 }
 
-/// With the store, a drive's space report says whether its library fits on the other drives of
+/// With the vault, a drive's space report says whether its library fits on the other drives of
 /// its library; without it, there's nothing to compare with.
 #[test]
 fn space_is_weighed_against_the_drives_of_the_library() {
     let dir = tempfile::tempdir().unwrap();
-    let (store, root) = saved_drive(dir.path());
+    let (vault, root) = saved_drive(dir.path());
     let backup = common::blank(dir.path(), "Backup");
-    api::sync_apply(Some(&store), &common::sync_pair(&root, &backup), &Ctx::silent()).unwrap();
+    api::sync_apply(Some(&vault), &common::sync_pair(&root, &backup), &Ctx::silent()).unwrap();
 
-    let with = api::drive_space(Some(&store), &drive(&root), &Ctx::silent()).unwrap();
+    let with = api::drive_space(Some(&vault), &drive(&root), &Ctx::silent()).unwrap();
     assert!(with.forecast.is_none(), "one snapshot is no trend");
     assert_eq!(with.fits.len(), 1, "{:?}", with.fits);
     assert!(with.fits[0].mounted);
@@ -180,43 +180,43 @@ fn player_name_and_contact_are_planned_then_written() {
 #[test]
 fn a_library_fits_on_the_drives_with_room_for_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut drives = Vec::new();
     for name in ["Main", "Big", "Small", "Retired"] {
         let mut d = Device::open(common::demo_drive(dir.path(), name)).unwrap();
         d.adopt(Some(name)).unwrap();
-        let opts = PullOptions { library: Some("Main".into()), message: None, force: false };
-        sync::pull(&store, &mut d, &opts, &Ctx::silent()).unwrap();
+        let opts = PullOptions { export: Some("Main".into()), message: None, force: false };
+        sync::pull(&vault, &mut d, &opts, &Ctx::silent()).unwrap();
         drives.push(d);
     }
     let gb = 1_000_000_000;
     for (d, capacity) in drives.iter().zip([64 * gb, 128 * gb, gb]) {
-        fleet::update(&store, d.id().unwrap(), |r| r.capacity = Some(capacity)).unwrap();
+        fleet::update(&vault, d.id().unwrap(), |r| r.capacity = Some(capacity)).unwrap();
     }
-    fleet::retire(&store, drives[3].id().unwrap(), false).unwrap();
+    fleet::retire(&vault, drives[3].id().unwrap(), false).unwrap();
 
     // 1 GB less the file system's 3% is too small for 1 GB of library and the players' headroom.
-    let fits = space::fits_on_set(&store, &drives[0], gb, &drives[..2]).unwrap();
+    let fits = space::fits_on_set(&vault, &drives[0], gb, &drives[..2]).unwrap();
     let shown: Vec<(&str, bool, bool)> = fits.iter().map(|f| (f.name.as_str(), f.fits, f.mounted)).collect();
     assert_eq!(shown, [("Big", true, true), ("Small", false, false)]);
     assert_eq!((fits[1].capacity, fits[1].needed), (gb / 100 * 97, gb + PLAYER_HEADROOM));
 
     // A drive outside any library has no group.
     let loose = Device::open(common::demo_drive(dir.path(), "Loose")).unwrap();
-    assert!(space::fits_on_set(&store, &loose, gb, &[]).unwrap().is_empty());
+    assert!(space::fits_on_set(&vault, &loose, gb, &[]).unwrap().is_empty());
 }
 
 /// A forecast needs a linked library and snapshots spread over a week or more.
 #[test]
 fn no_forecast_without_a_history_to_go_on() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut main = Device::open(common::demo_drive(dir.path(), "Main")).unwrap();
-    assert!(space::forecast(&store, &main, Some(1 << 30)).unwrap().is_none(), "not linked to a library");
+    assert!(space::forecast(&vault, &main, Some(1 << 30)).unwrap().is_none(), "not linked to an export");
     main.adopt(Some("Main")).unwrap();
-    let opts = PullOptions { library: None, message: None, force: false };
-    sync::pull(&store, &mut main, &opts, &Ctx::silent()).unwrap();
-    assert!(space::forecast(&store, &main, Some(1 << 30)).unwrap().is_none(), "one snapshot");
+    let opts = PullOptions { export: None, message: None, force: false };
+    sync::pull(&vault, &mut main, &opts, &Ctx::silent()).unwrap();
+    assert!(space::forecast(&vault, &main, Some(1 << 30)).unwrap().is_none(), "one snapshot");
 }
 
 /// The contact goes in a playlist players show first, its name made one players can show.

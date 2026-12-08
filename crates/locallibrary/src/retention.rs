@@ -1,6 +1,6 @@
-//! Which snapshots `store prune` keeps.
+//! Which snapshots `vault prune` keeps.
 //!
-//! Every pull adds a snapshot, so a store only grows. Pruning keeps, in each library:
+//! Every pull adds a snapshot, so a vault only grows. Pruning keeps, in each export:
 //!
 //! * its latest snapshot, and labelled ones;
 //! * the state each registered drive (retired ones aside) was last seen holding: `push` overwrites
@@ -9,14 +9,14 @@
 //!   apart from a new export by the last state it shared with the other drive
 //!   ([`crate::after_set`]);
 //! * the newest snapshot holding each history list (what players recorded at a set), so
-//!   `history --all` and the DJ profile keep every list the store has seen;
+//!   `history --all` and the DJ profile keep every list the vault has seen;
 //! * what the policy asks for: the newest N, and the newest of each of the last N days and weeks
 //!   that have snapshots (in local time);
 //!
 //! and removes the rest. [`plan`] says which go and why the others stay; [`apply`] removes
-//! exactly those. What's removed keeps its parents ([`Store::forget_snapshots`]), so history
-//! walks through it, and [`Store::gc`] then frees the files no snapshot left uses (it never
-//! removes a snapshot of a library, so it keeps every snapshot the plan keeps). Which of two
+//! exactly those. What's removed keeps its parents ([`Vault::forget_snapshots`]), so history
+//! walks through it, and [`Vault::gc`] then frees the files no snapshot left uses (it never
+//! removes a snapshot of an export, so it keeps every snapshot the plan keeps). Which of two
 //! drives is newer comes from the lineage each drive keeps, which pruning doesn't touch.
 
 use chrono::{Datelike, Local};
@@ -29,12 +29,12 @@ use crate::hash::Hash;
 use crate::paths;
 use crate::plays;
 use crate::progress::{Ctx, Event, Phase};
-use crate::store::{SnapshotInfo, Store};
+use crate::vault::{SnapshotInfo, Vault};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub struct PruneOptions {
-    /// Keep each library's newest N snapshots.
+    /// Keep each export's newest N snapshots.
     #[serde(default)]
     pub keep_last: Option<usize>,
     /// Keep the newest snapshot of each of the last N days that have one.
@@ -43,9 +43,9 @@ pub struct PruneOptions {
     /// Keep the newest snapshot of each of the last N weeks that have one.
     #[serde(default)]
     pub keep_weekly: Option<usize>,
-    /// Only this library (name or id) [default: every library].
+    /// Only this export (name or id) [default: every export].
     #[serde(default)]
-    pub library: Option<String>,
+    pub export: Option<String>,
     /// Say what would go, and remove nothing (for callers that plan and prune in one go).
     #[serde(default)]
     pub dry_run: bool,
@@ -55,7 +55,7 @@ pub struct PruneOptions {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum KeepReason {
-    /// The library's latest.
+    /// The export's latest.
     Latest,
     Label,
     /// A drive was last seen holding it.
@@ -82,8 +82,8 @@ pub struct KeptSnapshot {
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
-pub struct LibraryPrune {
-    pub library: String,
+pub struct ExportPrune {
+    pub export: String,
     /// Newest first.
     pub kept: Vec<KeptSnapshot>,
     /// Newest first.
@@ -92,7 +92,7 @@ pub struct LibraryPrune {
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct PruneReport {
-    pub libraries: Vec<LibraryPrune>,
+    pub exports: Vec<ExportPrune>,
     pub removed_snapshots: usize,
     /// Stored files removed: no snapshot left uses them. With `dry_run`, the ones that would
     /// be.
@@ -120,34 +120,34 @@ impl Candidate {
 
 /// Which snapshots the policy removes and why the rest stay, and the files that frees (as
 /// [`PruneReport`] with `dry_run`). Nothing is changed.
-pub fn plan(store: &Store, opts: &PruneOptions, ctx: &Ctx<'_>) -> Result<PruneReport> {
+pub fn plan(vault: &Vault, opts: &PruneOptions, ctx: &Ctx<'_>) -> Result<PruneReport> {
     if opts.keep_last.is_none() && opts.keep_daily.is_none() && opts.keep_weekly.is_none() {
         return Err(Error::invalid("say what to keep: the last N snapshots, or N days' or weeks'"));
     }
-    let libraries = match &opts.library {
-        Some(spec) => vec![
-            store.find_library(spec.trim())?.ok_or_else(|| Error::NotFound(format!("library {:?}", spec.trim())))?,
-        ],
-        None => store.libraries()?,
+    let exports = match &opts.export {
+        Some(spec) => {
+            vec![vault.find_export(spec.trim())?.ok_or_else(|| Error::NotFound(format!("export {:?}", spec.trim())))?]
+        }
+        None => vault.exports()?,
     };
-    let labels = store.labels_by_snapshot()?;
+    let labels = vault.labels_by_snapshot()?;
     let mut by_library: FxHashMap<uuid::Uuid, Vec<Candidate>> = FxHashMap::default();
-    for id in store.snapshot_ids()? {
-        let mut info = store.load_info(&id)?;
+    for id in vault.snapshot_ids()? {
+        let mut info = vault.load_info(&id)?;
         info.labels = labels.get(&id).cloned().unwrap_or_default();
-        let library = info.library_id;
+        let export = info.export_id;
         let c = Candidate { info, reasons: Vec::new(), drives: Vec::new(), history: Vec::new() };
-        by_library.entry(library).or_default().push(c);
+        by_library.entry(export).or_default().push(c);
     }
     let mut drive_states: FxHashMap<Hash, Vec<String>> = FxHashMap::default();
-    for d in store.drives()?.into_values().filter(|d| d.log.retired.is_none()) {
+    for d in vault.drives()?.into_values().filter(|d| d.log.retired.is_none()) {
         if let Some(fp) = d.last_fingerprint {
             drive_states.entry(fp).or_default().push(d.name);
         }
     }
 
     let mut report = PruneReport {
-        libraries: Vec::new(),
+        exports: Vec::new(),
         removed_snapshots: 0,
         removed_objects: 0,
         freed_bytes: 0,
@@ -155,15 +155,15 @@ pub fn plan(store: &Store, opts: &PruneOptions, ctx: &Ctx<'_>) -> Result<PruneRe
         warnings: Vec::new(),
     };
     let mut doomed = FxHashSet::default();
-    for lib in libraries {
+    for lib in exports {
         let mut snaps = by_library.remove(&lib.id).unwrap_or_default();
         snaps.sort_by(|a, b| b.info.created.cmp(&a.info.created).then(b.info.id.cmp(&a.info.id)));
         by_policy(&mut snaps, lib.head, &drive_states, opts);
-        protect_history(store, &mut snaps, ctx, &mut report.warnings)?;
+        protect_history(vault, &mut snaps, ctx, &mut report.warnings)?;
         let (kept, removed): (Vec<Candidate>, Vec<Candidate>) = snaps.into_iter().partition(|c| !c.reasons.is_empty());
         doomed.extend(removed.iter().map(|c| c.info.id));
-        report.libraries.push(LibraryPrune {
-            library: lib.name,
+        report.exports.push(ExportPrune {
+            export: lib.name,
             kept: kept
                 .into_iter()
                 .map(|c| KeptSnapshot { snapshot: c.info, reasons: c.reasons, drives: c.drives, history: c.history })
@@ -173,28 +173,28 @@ pub fn plan(store: &Store, opts: &PruneOptions, ctx: &Ctx<'_>) -> Result<PruneRe
     }
     report.removed_snapshots = doomed.len();
     if !doomed.is_empty() {
-        let garbage = store.garbage(&doomed)?;
+        let garbage = vault.garbage(&doomed)?;
         report.removed_objects = garbage.objects.len();
         report.freed_bytes = garbage.objects.iter().map(|(_, size)| size).sum();
-        report.warnings.extend(crate::view::breaking(store, &doomed)?);
+        report.warnings.extend(crate::view::breaking(vault, &doomed)?);
     }
     Ok(report)
 }
 
 /// Remove the snapshots `plan` lists as removed, then the files nothing uses any more.
-pub fn apply(store: &Store, plan: &PruneReport) -> Result<PruneReport> {
-    let _lock = store.lock()?;
-    let doomed: Vec<Hash> = plan.libraries.iter().flat_map(|l| l.removed.iter().map(|s| s.id)).collect();
+pub fn apply(vault: &Vault, plan: &PruneReport) -> Result<PruneReport> {
+    let _lock = vault.lock()?;
+    let doomed: Vec<Hash> = plan.exports.iter().flat_map(|l| l.removed.iter().map(|s| s.id)).collect();
     let mut report = PruneReport { dry_run: false, removed_objects: 0, freed_bytes: 0, ..plan.clone() };
     if !doomed.is_empty() {
-        store.forget_snapshots(&doomed)?;
-        let gc = store.gc(false)?;
+        vault.forget_snapshots(&doomed)?;
+        let gc = vault.gc(false)?;
         (report.removed_objects, report.freed_bytes) = (gc.removed_objects, gc.freed_bytes);
     }
     Ok(report)
 }
 
-/// Mark what stays by the library's head, labels, drives' states and the policy. `snaps` is
+/// Mark what stays by the export's head, labels, drives' states and the policy. `snaps` is
 /// newest first.
 fn by_policy(
     snaps: &mut [Candidate],
@@ -259,7 +259,7 @@ type ListId = (String, Vec<String>);
 type Lists = Option<Vec<(String, ListId)>>;
 
 /// Keep the newest snapshot holding each history list no kept snapshot holds.
-fn protect_history(store: &Store, snaps: &mut [Candidate], ctx: &Ctx<'_>, warnings: &mut Vec<String>) -> Result<()> {
+fn protect_history(vault: &Vault, snaps: &mut [Candidate], ctx: &Ctx<'_>, warnings: &mut Vec<String>) -> Result<()> {
     if snaps.iter().all(|c| !c.reasons.is_empty()) {
         return Ok(());
     }
@@ -268,7 +268,7 @@ fn protect_history(store: &Store, snaps: &mut [Candidate], ctx: &Ctx<'_>, warnin
     let mut lists = |info: &SnapshotInfo, warnings: &mut Vec<String>| -> Result<Lists> {
         ctx.check()?;
         ctx.emit(Event::Item { phase: Phase::Scan, path: info.short_id.clone(), bytes: 0 });
-        let snap = store.load_snapshot(&info.id)?;
+        let snap = vault.load_snapshot(&info.id)?;
         let key: Vec<Option<Hash>> = [paths::EXPORT_PDB, paths::LIBRARY_PLUS_DB, paths::LIBRARY_PLUS_WAL]
             .iter()
             .map(|k| snap.files.iter().find(|f| f.path == *k).and_then(|f| f.hash))
@@ -276,7 +276,7 @@ fn protect_history(store: &Store, snaps: &mut [Candidate], ctx: &Ctx<'_>, warnin
         if let Some(found) = cache.get(&key) {
             return Ok(found.clone());
         }
-        let found = match Databases::from_snapshot(store, &snap) {
+        let found = match Databases::from_snapshot(vault, &snap) {
             Ok(dbs) => Some(plays::histories(&dbs).iter().map(|l| (l.path.clone(), l.identity())).collect()),
             Err(e) => {
                 warnings.push(format!("snapshot {}: {e}; kept", info.short_id));

@@ -10,7 +10,7 @@ use std::path::Path;
 use locallibrary::device::{Device, LineageOp};
 use locallibrary::doctor::{self, DoctorOptions, DuplicateReason, Problem, Section};
 use locallibrary::progress::Ctx;
-use locallibrary::{Error, backup, paths};
+use locallibrary::{Error, paths, undo_copy};
 use rekordbox_pdb::{NewTrack, PdbEditor};
 
 const A1: &str = "/Contents/[a]pendics.shuffle/Framed And Defamed/01 A1 - It's In The Eyes.mp3";
@@ -152,7 +152,7 @@ fn doctor_reports_duplicates_missing_files_and_orphans() {
 }
 
 #[test]
-fn orphans_are_removed_after_a_backup_and_can_be_restored() {
+fn orphans_are_removed_after_an_undo_copy_and_can_be_restored() {
     let dir = tempfile::tempdir().unwrap();
     let root = sick_drive(dir.path());
     let mut d = Device::open_export(&root).unwrap();
@@ -174,8 +174,8 @@ fn orphans_are_removed_after_a_backup_and_can_be_restored() {
     assert!(doctor::plan_orphans(&d, &Ctx::silent()).unwrap().is_noop());
 
     let mut d = Device::open_export(&root).unwrap();
-    // Forced: track 3's audio was missing before (sick_drive) and isn't in the backup.
-    backup::restore(&mut d, report.backup.as_deref(), true).unwrap();
+    // Forced: track 3's audio was missing before (sick_drive) and isn't in the undo copy.
+    undo_copy::restore(&mut d, report.undo_copy.as_deref(), true).unwrap();
     assert_eq!(fs::read(root.join("Contents/Old/gone.mp3")).unwrap(), b"old audio");
     assert!(root.join("PIONEER/USBANLZ/P0FF/00000009/ANLZ0000.EXT").is_file());
 }

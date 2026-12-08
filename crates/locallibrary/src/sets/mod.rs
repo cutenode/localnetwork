@@ -8,7 +8,7 @@
 //!
 //! A [`Set`] is what the DJ declares: the day, the place, who they played with, and a tracklist
 //! built from sessions and/or a recording of the set (see [`crate::mix`]), then edited. Sets live
-//! in the store's `sets.json` ([`SetBook`]), with the sessions the DJ said weren't a set and the
+//! in the vault's `sets.json` ([`SetBook`]), with the sessions the DJ said weren't a set and the
 //! logs imported from other tools (Beat Link Trigger), which carry real play times.
 
 pub mod build;
@@ -37,10 +37,10 @@ use crate::fields::roles::{Role, RoleValues};
 use crate::local_time;
 use crate::model::{Track, artist_credits, collab_credits, isrc};
 use crate::profile::ProfilePrefs;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, fsutil};
 
-/// The store file holding the DJ's sets.
+/// The vault file holding the DJ's sets.
 pub const SETS_FILE: &str = "sets.json";
 
 /// A performance: what the DJ played, where and when.
@@ -254,7 +254,7 @@ pub struct Partner {
 #[schemars(rename = "SetRecording")]
 pub struct Recording {
     pub path: PathBuf,
-    /// The mix report kept in the store for it (`mix.reports.get`).
+    /// The mix report kept in the vault for it (`mix.reports.get`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<String>,
 }
@@ -400,7 +400,7 @@ impl MusicBrainzIds {
     }
 
     /// The IDs the tags of the audio file at `path` hold: none when it has none, or can't be read.
-    /// Anything that isn't a UUID is left out. A file whose name doesn't say its type (the store's
+    /// Anything that isn't a UUID is left out. A file whose name doesn't say its type (the vault's
     /// copy of one, named by its hash) is read as its first bytes say.
     pub fn read(path: &Path) -> MusicBrainzIds {
         let read = || {
@@ -506,7 +506,7 @@ impl SetEntry {
         crate::identity::track_key(recording.as_deref(), isrc.as_deref(), &artists, &self.title, Some(&self.mix_name))
     }
 
-    /// The file as [`crate::paths::file_key`] keys it, to match a library's tracks by.
+    /// The file as [`crate::paths::file_key`] keys it, to match an export's tracks by.
     pub fn file_key(&self) -> Option<String> {
         self.file.as_deref().map(crate::paths::file_key)
     }
@@ -616,7 +616,7 @@ pub struct TimedPlay {
     pub player: Option<String>,
 }
 
-/// The store's `sets.json`: the DJ's sets and what they said about sessions.
+/// The vault's `sets.json`: the DJ's sets and what they said about sessions.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct SetBook {
     /// Newest first.
@@ -630,14 +630,14 @@ pub struct SetBook {
 }
 
 impl SetBook {
-    pub fn load(store: &Store) -> Result<SetBook> {
-        Ok(fsutil::read_json_opt(&store.root().join(SETS_FILE))?.unwrap_or_default())
+    pub fn load(vault: &Vault) -> Result<SetBook> {
+        Ok(fsutil::read_json_opt(&vault.root().join(SETS_FILE))?.unwrap_or_default())
     }
 
     /// Write the book, its sets newest first.
-    pub fn save(&mut self, store: &Store) -> Result<()> {
+    pub fn save(&mut self, vault: &Vault) -> Result<()> {
         self.sets.sort_by(Set::newest_first);
-        fsutil::write_json_atomic(&store.root().join(SETS_FILE), self)
+        fsutil::write_json_atomic(&vault.root().join(SETS_FILE), self)
     }
 
     /// A set by `query`: `last` (the newest), an id prefix of 4 or more characters, a title

@@ -141,19 +141,19 @@ fn quiet() -> Context {
 }
 
 /// The report and export are written only with the drive the set was matched against, into
-/// a store (made then, if there's none).
+/// a vault (made then, if there's none).
 #[test]
 fn writing_needs_the_drive_it_was_matched_against() {
     let dir = tempfile::tempdir().unwrap();
-    let (drive, store) = (dir.path().join("drive"), dir.path().join("store"));
+    let (drive, vault) = (dir.path().join("drive"), dir.path().join("vault"));
     std::fs::create_dir_all(&drive).unwrap();
     let mut r = report();
     r.drive = "drive".into();
-    assert!(for_writing(&store, &r, &dir.path().join("gone")).is_err(), "unplugged");
-    assert!(for_writing(&store, &r, &drive).is_ok());
-    assert!(store.join("store.json").is_file());
+    assert!(for_writing(&vault, &r, &dir.path().join("gone")).is_err(), "unplugged");
+    assert!(for_writing(&vault, &r, &drive).is_ok());
+    assert!(vault.join("vault.json").is_file());
     r.drive_id = Some(uuid::Uuid::new_v4());
-    let err = for_writing(&store, &r, &drive).err().unwrap();
+    let err = for_writing(&vault, &r, &drive).err().unwrap();
     assert!(err.contains("isn't the one"), "{err}");
 }
 
@@ -281,8 +281,8 @@ fn typed_and_dropped_paths() {
 fn keys_move_zoom_and_type() {
     use super::super::app::View;
 
-    let store = tempfile::tempdir().unwrap();
-    let mut app = App::blank(store.path().to_path_buf(), None);
+    let vault = tempfile::tempdir().unwrap();
+    let mut app = App::blank(vault.path().to_path_buf(), None);
     app.mix = tab();
     app.mix.rows.select(Some(0));
     app.view = View::Mixes;
@@ -310,7 +310,7 @@ fn keys_move_zoom_and_type() {
     assert_eq!(app.mix.input, None);
     // A folder with no recordings in it says so.
     app.perform(Act::MixOpen, None);
-    press(&mut app, &store.path().display().to_string());
+    press(&mut app, &vault.path().display().to_string());
     key(&mut app, KeyCode::Enter);
     // The folder is listed in the background.
     wait(&mut app, |a| a.toast.is_some());
@@ -547,7 +547,7 @@ fn del_forgets_a_recording_from_this_computer_only() {
     assert!(app.toast.is_none());
 }
 
-/// A recording is identified against the open drive's library in the background; one whose
+/// A recording is identified against the open drive's export in the background; one whose
 /// tracks aren't in it opens with none found, and stays on the recordings.
 #[test]
 fn a_recording_is_identified_against_the_open_drive() {
@@ -696,7 +696,7 @@ fn the_mouse_picks_tracks_and_recordings() {
     assert!(at(&app) < 10.0, "{}", at(&app));
 }
 
-/// Exporting the set (`x` in the actions menu) saves it as data for Local Network into the store's
+/// Exporting the set (`x` in the actions menu) saves it as data for Local Network into the vault's
 /// reports folder, from the drive it was matched against; saving the report (`w` in the menu) won't
 /// write it without that drive.
 #[test]
@@ -740,7 +740,7 @@ fn the_set_is_exported_from_its_drive() {
     assert!(last_message(&app).starts_with("the set's tracks are read from its drive"), "{}", last_message(&app));
 }
 
-/// Saving the report (in `e`) with the set's drive plugged in builds its page into the store's
+/// Saving the report (in `e`) with the set's drive plugged in builds its page into the vault's
 /// reports folder, and says why when it can't be written there: here a file is in the folder's way.
 /// (Written, the page would open in the browser, which a test mustn't do.)
 #[test]
@@ -753,8 +753,8 @@ fn a_report_that_cant_be_written_says_why() {
         o.root = drive;
         o.report.drive = "drive".into();
     }
-    let store = Store::open_or_init(&app.store_root).unwrap();
-    std::fs::write(store.root().join("reports"), "not a folder").unwrap();
+    let vault = Vault::open_or_init(&app.vault_root).unwrap();
+    std::fs::write(vault.root().join("reports"), "not a folder").unwrap();
     app.perform(Act::MixReport, None);
     wait(&mut app, |a| a.toast.as_ref().is_some_and(|t| t.1 == Level::Error));
     assert!(last_message(&app).contains("reports"), "{}", last_message(&app));
@@ -1137,8 +1137,8 @@ fn prop_the_set_plays_through_its_tracks(tc: hegel::TestCase) {
 }
 
 /// Saving a set's data or its report needs a set open, and the drive it was matched against at
-/// its root: without that drive it says why; with it, the data is written into the store, unless
-/// the store can't be opened, its profile choices can't be read or the file can't be written,
+/// its root: without that drive it says why; with it, the data is written into the vault, unless
+/// the vault can't be opened, its profile choices can't be read or the file can't be written,
 /// which it says instead.
 #[hegel::test(test_cases = 60)]
 fn prop_a_sets_data_is_written_only_from_its_drive(tc: hegel::TestCase) {
@@ -1173,17 +1173,17 @@ fn prop_a_sets_data_is_written_only_from_its_drive(tc: hegel::TestCase) {
         }
     }
     let matched = drive.is_dir() && matches!(&app.mix.opened, Some(Ok(o)) if o.report.drive_id.is_none());
-    // What can be in the store's way: nothing, a file where the store goes, profile choices that
+    // What can be in the vault's way: nothing, a file where the vault goes, profile choices that
     // aren't JSON, a file where the reports folder goes.
-    let store = dir.path().join("store");
+    let vault = dir.path().join("vault");
     let in_way = tc.draw(gs::integers::<u8>().max_value(3));
     match in_way {
         0 => {}
-        1 => std::fs::write(&store, "not a store").unwrap(),
+        1 => std::fs::write(&vault, "not a vault").unwrap(),
         _ => {
-            Store::open_or_init(&store).unwrap();
+            Vault::open_or_init(&vault).unwrap();
             let (file, what) = if in_way == 2 { ("profile.json", "{ not json") } else { ("reports", "not a folder") };
-            std::fs::write(store.join(file), what).unwrap();
+            std::fs::write(vault.join(file), what).unwrap();
         }
     }
     if report && matched && in_way == 0 {
@@ -1200,7 +1200,7 @@ fn prop_a_sets_data_is_written_only_from_its_drive(tc: hegel::TestCase) {
         (true, _) if in_way > 0 => {
             assert_eq!(app.toast.as_ref().map(|t| t.1), Some(Level::Error), "{said}");
             let blamed = match in_way {
-                1 => store.display().to_string(),
+                1 => vault.display().to_string(),
                 2 => "profile.json".into(),
                 _ => "reports".into(),
             };
@@ -1539,7 +1539,7 @@ fn prop_the_drives_recordings_are_listed_and_answer_to_keys(tc: hegel::TestCase)
             }
             _ => {
                 // With no drive open, the view says one's needed.
-                let (mut none, _store) = blank(View::Mixes);
+                let (mut none, _vault) = blank(View::Mixes);
                 let s = screen(&mut none, 120, 30);
                 assert!(s.contains("No drive open.") && s.contains("Open a drive in the library first (1)"), "{s}");
             }

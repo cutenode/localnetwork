@@ -55,11 +55,11 @@ fn parses_rekordbox_playlist_sync() {
 /// What a run that didn't finish says, and what finishes it.
 #[test]
 fn an_unfinished_run_says_what_it_was_and_what_to_do() {
-    let pending = |op, description: &str, backup: Option<&str>| PendingOp {
+    let pending = |op, description: &str, undo_copy: Option<&str>| PendingOp {
         op,
         started: Utc::now(),
         description: description.into(),
-        backup: backup.map(String::from),
+        undo_copy: undo_copy.map(String::from),
         player: None,
     };
     let pack = pending(LineageOp::Pack, "pack from Main", None);
@@ -67,7 +67,7 @@ fn an_unfinished_run_says_what_it_was_and_what_to_do() {
     assert_eq!(pack.remedy(), "pack it again to finish it");
     let repair = pending(LineageOp::Repair, "", Some("20261005-213000"));
     assert!(repair.describe().starts_with("a `locallibrary drive verify --repair` didn't finish"));
-    assert_eq!(repair.remedy(), "`locallibrary undo` puts back the backup it made");
+    assert_eq!(repair.remedy(), "`locallibrary undo` puts back the undo copy it made");
     let edit = pending(LineageOp::Edit, "", None);
     assert!(edit.describe().starts_with("a locallibrary operation didn't finish"));
     assert_eq!(edit.remedy(), "run it again, or make any other change to the drive, to finish it");
@@ -201,7 +201,7 @@ fn prop_the_lineage_keeps_the_newest_states_once_in_a_row(tc: hegel::TestCase) {
 }
 
 /// An operation cut off leaves its mark: a copy of a whole library (sync, push, pack, export) or
-/// putting a backup back takes it over, and so does anything after a write that made no backup
+/// putting an undo copy back takes it over, and so does anything after a write that made no undo copy
 /// and copied nothing; anything else is refused, saying what was cut off and what finishes it.
 #[hegel::test(test_cases = 200)]
 fn prop_an_operation_cut_off_is_finished_before_anything_else(tc: hegel::TestCase) {
@@ -222,15 +222,15 @@ fn prop_an_operation_cut_off_is_finished_before_anything_else(tc: hegel::TestCas
     ];
     let first = tc.draw(gs::sampled_from(ops.clone()));
     let next = tc.draw(gs::sampled_from(ops));
-    let backup = tc.draw(gs::booleans()).then(|| "20261011T120000Z".to_string());
+    let undo_copy = tc.draw(gs::booleans()).then(|| "20261011T120000Z".to_string());
     let dir = tempfile::tempdir().unwrap();
     let mut d = Device::open(dir.path()).unwrap();
     // The root as Debug shows a path (on Windows its backslashes are escaped).
     let root = format!("{:?}", dunce_canonicalize(dir.path()));
     assert!(format!("{d:?}").contains(root.trim_matches('"')), "{d:?}");
-    d.begin(first, "the first", backup.clone()).unwrap();
+    d.begin(first, "the first", undo_copy.clone()).unwrap();
     let copies = |op| matches!(op, LineageOp::Sync | LineageOp::Push | LineageOp::Pack | LineageOp::Export);
-    let allowed = copies(next) || next == LineageOp::Restore || (backup.is_none() && !copies(first));
+    let allowed = copies(next) || next == LineageOp::Restore || (undo_copy.is_none() && !copies(first));
     match d.begin(next, "the next", None) {
         Ok(()) => {
             assert!(allowed, "{next:?} after {first:?}");
@@ -241,7 +241,7 @@ fn prop_an_operation_cut_off_is_finished_before_anything_else(tc: hegel::TestCas
             assert_eq!(e.reason(), Some(Reason::Interrupted));
             let text = e.to_string();
             assert!(text.contains("(the first) didn't finish"), "{text}");
-            let remedy = match (first, &backup) {
+            let remedy = match (first, &undo_copy) {
                 (LineageOp::Sync | LineageOp::Push, _) => "sync onto it again",
                 (LineageOp::Pack, _) => "pack it again",
                 (LineageOp::Export, _) => "export the collection to it again",
@@ -321,7 +321,7 @@ fn prop_a_formatted_drive_keeps_only_its_identity(tc: hegel::TestCase) {
     d.save_state().unwrap();
     assert!(!d.state_dir().exists(), "no identity, nothing saved");
     let mut old = DeviceState::new("Main");
-    old.library_id = Some(Uuid::new_v4());
+    old.export_id = Some(Uuid::new_v4());
     for i in 0..states {
         old.record(entry(i));
     }
@@ -330,14 +330,14 @@ fn prop_a_formatted_drive_keeps_only_its_identity(tc: hegel::TestCase) {
             op: LineageOp::Sync,
             started: Utc::now(),
             description: "sync".into(),
-            backup: None,
+            undo_copy: None,
             player: None,
         });
     }
     d.reset_identity(&old).unwrap();
     let again = Device::open(&root).unwrap();
     let s = again.state().unwrap();
-    assert_eq!((s.id, s.name.as_str(), s.library_id), (old.id, "Main", old.library_id));
+    assert_eq!((s.id, s.name.as_str(), s.export_id), (old.id, "Main", old.export_id));
     assert!(s.lineage.is_empty() && s.pending.is_none() && s.alias.is_none());
     assert!(again.finished().is_ok());
 

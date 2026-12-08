@@ -1,7 +1,7 @@
 //! Cue edits the cue property leaves out: the ones refused (a track rekordbox hasn't analysed, a
 //! hot cue past H, a time past the end, beats or loops without a grid or tempo, a cue that isn't
 //! there), cues carried onto copies of a recording that have none, and what an edit says it can't
-//! store (names without an .EXT, cues for a track OneLibrary doesn't list).
+//! vault (names without an .EXT, cues for a track OneLibrary doesn't list).
 
 use crate::common;
 

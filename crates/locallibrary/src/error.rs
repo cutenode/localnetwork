@@ -89,7 +89,7 @@ pub enum Error {
     #[error("{0}")]
     Account(String),
 
-    /// Reaching another computer's store over the network failed: it couldn't be reached, it
+    /// Reaching another computer's vault over the network failed: it couldn't be reached, it
     /// refused the share code, or it stopped serving part way.
     #[error("{0}")]
     Peer(String),
@@ -112,21 +112,21 @@ pub enum Reason {
     /// Both drives changed since they were last in sync: merge them, or choose a direction (the
     /// other side's changes are lost).
     Diverged,
-    /// The drives hold different libraries: merge them, or choose a direction to overwrite one.
+    /// The drives hold different exports: merge them, or choose a direction to overwrite one.
     Unrelated,
     /// A drive came back from a set with changes players made: sync it as a pair first, which
-    /// keeps them in the store.
+    /// keeps them in the vault.
     BackFromSet,
-    /// What would be overwritten (a library state, history lists) isn't saved in the store:
+    /// What would be overwritten (an export state, history lists) isn't saved in the vault:
     /// pull the drive first, or force it.
     NotSaved,
-    /// The drive holds an older state of the library than the store: one its latest went
+    /// The drive holds an older state of the library than the vault: one its latest went
     /// through, or an earlier snapshot's (`fields.snapshot`, when a snapshot holds it). Push to
     /// update it, or force the pull to record it as the newest.
-    OlderThanStore,
-    /// The drive's library has diverged from the store's: force the pull, pull into another
+    OlderThanVault,
+    /// The drive's export has diverged from the vault's: force the pull, pull into another
     /// library, or merge.
-    DivergedFromStore,
+    DivergedFromVault,
     /// The drive is retired (`fields.drive`): bring it back, or force the write.
     Retired,
     /// The drive is an archive drive, kept as it is: force the write.
@@ -136,29 +136,29 @@ pub enum Reason {
     Exists,
     /// Files of the drive's own are where the library would go (`fields.paths`): move them.
     InTheWay,
-    /// A backup lists audio that's no longer on the drive (`fields.missing`): force it.
+    /// An undo copy lists audio that's no longer on the drive (`fields.missing`): force it.
     MissingAudio,
-    /// The drive changed since the change a backup takes back (`fields.changed`), or the backup
+    /// The drive changed since the change an undo copy takes back (`fields.changed`), or the undo copy
     /// doesn't record what its change left, so that can't be told (`fields.changed` empty):
     /// putting it back would take that back too. Force it.
     ChangedSince,
-    /// Backups made since the one to go back to are gone, so what their changes touched can't be
+    /// Undo copies made since the one to go back to are gone, so what their changes touched can't be
     /// put back as it was: force it to put back what's kept.
-    BackupsGone,
+    UndoCopiesGone,
     /// The drive already has its own identity: re-identify it to replace it.
     HasIdentity,
     /// Another mounted drive holds that identity.
     IdentityInUse,
     /// An interrupted operation must be finished first.
     Interrupted,
-    /// The copy holds a different store.
-    DifferentStore,
-    /// The copy has snapshots this store doesn't, or changed since it was last copied to: force
+    /// The copy holds a different vault.
+    DifferentVault,
+    /// The copy has snapshots this vault doesn't, or changed since it was last copied to: force
     /// it to replace them.
     CopyAhead,
     /// The label is on another snapshot: take it off first.
     LabelTaken,
-    /// The snapshot is a library's latest or labelled, and stays.
+    /// The snapshot is an export's latest or labelled, and stays.
     SnapshotKept,
     /// The update file has problems (`fields.problems`): force it.
     FirmwareProblems,
@@ -175,14 +175,14 @@ pub enum Reason {
     Blocked,
 
     // `invalid` and `not_found`: something to give or choose.
-    /// Several libraries could be meant: name one (`fields.libraries`).
-    ChooseLibrary,
+    /// Several exports could be meant: name one (`fields.exports`).
+    ChooseExport,
     /// Several drives could be meant: name one (`fields.drives`).
     ChooseDrive,
-    /// No library has that name (`fields.library`): start one, or name another.
-    UnknownLibrary,
-    /// It needs the store, and there's none (or it isn't given).
-    NoStore,
+    /// No export has that name (`fields.export`): start one, or name another.
+    UnknownExport,
+    /// It needs the vault, and there's none (or it isn't given).
+    NoVault,
     /// A parameter it needs is missing (`fields.param`).
     MissingParam,
     /// The drive has no OneLibrary database (`exportLibrary.db`): convert to add one.

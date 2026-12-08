@@ -8,7 +8,7 @@
 //!
 //! Only a trusted parent process may spawn and drive the sidecar: it acts with the user's rights.
 //! Requests name files and folders it reads and writes (`output` for exports, `plugins.export.*`
-//! and `mix.export`, `to` for `recordings.collect.*`, `path` for `store.copy`, images and audio for
+//! and `mix.export`, `to` for `recordings.collect.*`, `path` for `vault.copy`, images and audio for
 //! `art.*`, `file` for `firmware.*`, a plugin's path params, `db` for `collection.*`, any folder as
 //! a drive) and what it asks servers for (`client_id` and `scopes` for `account.login.begin`, which
 //! the user still approves in the browser; no token is ever sent back over the pipe). Never expose
@@ -40,10 +40,10 @@
 //!   kind, paired plan or apply, and the schemas of their parameters and results.
 //! * `events.subscribe` (`{"kinds": [...]}`, default every kind) sends `event` notifications,
 //!   `{"method":"event","params":{"event":"drive.attached", ...}}`, for drives attached, detached
-//!   and changed and the store changing (polled cheaply, see [`locallibrary::watch`]), and for
+//!   and changed and the vault changing (polled cheaply, see [`locallibrary::watch`]), and for
 //!   requests starting and finishing (`job.started`, `job.finished`). `events.unsubscribe` stops
 //!   them.
-//! * `watch.start` pulls drives into the store as they're plugged in (`locallibrary watch`, see
+//! * `watch.start` pulls drives into the vault as they're plugged in (`locallibrary watch`, see
 //!   [`locallibrary::api::AutoPull`]) until `watch.stop`, sending a `watch.*` event for each
 //!   thing it does.
 //! * Plugins listening for them are told of these events while the sidecar runs (drives are
@@ -105,7 +105,7 @@ const CAPABILITIES: &[&str] = &[
 
 /// What `initialize` says the sidecar can do: [`CAPABILITIES`], `account` in a build with the
 /// Atmosphere account, which has the `account.*` and `*.publish.*` methods (`settings.import_published.*`
-/// too), and `peers` in one with `store.serve` and `store.fetch`. A sidecar built without them
+/// too), and `peers` in one with `vault.serve` and `vault.fetch`. A sidecar built without them
 /// answers those with `method_not_found`.
 fn capabilities() -> Vec<String> {
     let mut all: Vec<String> = CAPABILITIES.iter().map(|c| c.to_string()).collect();
@@ -133,7 +133,7 @@ pub const WORKERS: usize = 4;
 /// Sends the progress requests hold back once it has waited long enough (see [`RpcProgress`]).
 static PROGRESS: Flusher = Flusher::new();
 
-/// Parsed libraries kept between requests (see [`api::LibraryCache`]): the last few drives read.
+/// Parsed exports kept between requests (see [`api::LibraryCache`]): the last few drives read.
 static LIBRARIES: api::LibraryCache = api::LibraryCache::new(4);
 
 /// Plans `*.plan` made, until they're applied (once), expire or make room for newer ones. One
@@ -463,7 +463,7 @@ impl Jobs {
     }
 }
 
-/// How often drives and the store are polled for events, unless the subscriber asks otherwise.
+/// How often drives and the vault are polled for events, unless the subscriber asks otherwise.
 const EVENTS_EVERY: Duration = Duration::from_secs(1);
 
 /// `events.subscribe`: what the client asked for, and the watcher polling drives for it.
@@ -525,18 +525,18 @@ impl Events {
 
     /// Subscribes (again, replacing the kinds), starting the watcher if it isn't running.
     /// Returns the kinds and the drives mounted now: events say what changes from there.
-    fn subscribe(self: &Arc<Self>, req: api::Subscribe, store_root: &Path, out: &Out) -> api::Subscribed {
+    fn subscribe(self: &Arc<Self>, req: api::Subscribe, vault_root: &Path, out: &Out) -> api::Subscribed {
         let mut s = self.lock();
         s.kinds = Some(req.kinds.clone());
         s.every = req.interval_ms.map_or(EVENTS_EVERY, |ms| Duration::from_millis(ms.max(100)));
-        let watcher = self.watcher(&mut s, store_root, out);
+        let watcher = self.watcher(&mut s, vault_root, out);
         let drives = watcher.lock().unwrap_or_else(PoisonError::into_inner).drives();
         api::Subscribed { kinds: req.kinds, drives }
     }
 
     /// Polls drives for the plugins listening for them as long as the sidecar runs, whoever
     /// subscribes, when any is.
-    fn poll_for_plugins(self: &Arc<Self>, store_root: &Path, out: &Out) {
+    fn poll_for_plugins(self: &Arc<Self>, vault_root: &Path, out: &Out) {
         let Ok(plugins) = crate::plugins::host() else { return };
         let drives = [EventName::DriveMounted, EventName::DriveUnmounted, EventName::DriveChanged];
         if !drives.into_iter().any(|e| plugins.listens(e)) {
@@ -545,22 +545,22 @@ impl Events {
         let mut s = self.lock();
         s.plugins = true;
         s.every = EVENTS_EVERY;
-        self.watcher(&mut s, store_root, out);
+        self.watcher(&mut s, vault_root, out);
     }
 
     /// The watcher, started polling if it isn't.
-    fn watcher(self: &Arc<Self>, s: &mut EventState, store_root: &Path, out: &Out) -> Arc<Mutex<VolumeWatcher>> {
+    fn watcher(self: &Arc<Self>, s: &mut EventState, vault_root: &Path, out: &Out) -> Arc<Mutex<VolumeWatcher>> {
         if let Some(w) = &s.watcher {
             return w.clone();
         }
-        let w = Arc::new(Mutex::new(crate::plugins::events::volume_watcher().with_store(store_root)));
+        let w = Arc::new(Mutex::new(crate::plugins::events::volume_watcher().with_vault(vault_root)));
         s.watcher = Some(w.clone());
         let (events, out, polled) = (self.clone(), out.clone(), w.clone());
         std::thread::spawn(move || events.poll(&polled, &out));
         w
     }
 
-    /// Polls drives and the store while anyone is subscribed, or plugins listen.
+    /// Polls drives and the vault while anyone is subscribed, or plugins listen.
     fn poll(&self, watcher: &Mutex<VolumeWatcher>, out: &Out) {
         loop {
             let every = self.lock().every;
@@ -601,7 +601,7 @@ struct Watch {
 }
 
 struct Server {
-    store_root: PathBuf,
+    vault_root: PathBuf,
     out: Out,
     jobs: Arc<Jobs>,
     events: Arc<Events>,
@@ -616,9 +616,9 @@ struct Server {
 
 /// Serves requests until input closes or `shutdown`; `workers` requests of each kind (quick
 /// reads, and everything else) run at once.
-pub fn serve(store_root: PathBuf, workers: usize) -> anyhow::Result<()> {
+pub fn serve(vault_root: PathBuf, workers: usize) -> anyhow::Result<()> {
     let server = Server {
-        store_root,
+        vault_root,
         out: Arc::new(Mutex::new(Box::new(std::io::stdout()))),
         jobs: Arc::default(),
         events: Arc::default(),
@@ -632,9 +632,9 @@ pub fn serve(store_root: PathBuf, workers: usize) -> anyhow::Result<()> {
     let (events, out) = (server.events.clone(), server.out.clone());
     let told = move |n| events.send(&out, api::Notice::Plugin(api::PluginEvent::Notice(n)));
     crate::plugins::events::notices_to(Some(Arc::new(told)));
-    server.events.poll_for_plugins(&server.store_root, &server.out);
+    server.events.poll_for_plugins(&server.vault_root, &server.out);
     if let Ok(plugins) = crate::plugins::host() {
-        plugins.run_services(locallibrary::Store::open(&server.store_root).ok().as_ref());
+        plugins.run_services(locallibrary::Vault::open(&server.vault_root).ok().as_ref());
     }
 
     let mut input = std::io::stdin().lock();
@@ -661,9 +661,9 @@ pub fn serve(store_root: PathBuf, workers: usize) -> anyhow::Result<()> {
     }
     // Input closed or shutdown: let running requests finish (a sync interrupted only because the
     // parent went away gains nothing), then exit. Use `$/cancel` to stop them early. Watching
-    // stops after what it's doing, and serving the store stops: neither would ever finish.
+    // stops after what it's doing, and serving the vault stops: neither would ever finish.
     server.stop_watch(false);
-    server.jobs.cancel_method("store.serve");
+    server.jobs.cancel_method("vault.serve");
     server.jobs.wait_idle();
     // A signal sets the exit status, even when input closed while it was being handled.
     if let Some(signal) = server.jobs.lock().signal {
@@ -790,7 +790,7 @@ impl Server {
             }),
             "jobs.list" => ok(self.jobs.list()),
             "events.subscribe" => params::<api::Subscribe>(args)
-                .and_then(|req| ok(self.events.subscribe(req, &self.store_root, &self.out))),
+                .and_then(|req| ok(self.events.subscribe(req, &self.vault_root, &self.out))),
             "events.unsubscribe" => ok(api::Unsubscribed { unsubscribed: self.events.unsubscribe() }),
             "watch.start" => params::<api::StartWatch>(args).and_then(|req| self.start_watch(req)),
             "watch.stop" => params::<api::StopWatch>(args)
@@ -835,13 +835,13 @@ impl Server {
         self.events.send(&self.out, api::Notice::Job(event));
         let stop = Arc::new(AtomicBool::new(false));
         *slot = Some(Watch { stop: stop.clone(), cancel: cancel.clone() });
-        let (jobs, out, events, store_root, watch) =
-            (self.jobs.clone(), self.out.clone(), self.events.clone(), self.store_root.clone(), self.watch.clone());
+        let (jobs, out, events, vault_root, watch) =
+            (self.jobs.clone(), self.out.clone(), self.events.clone(), self.vault_root.clone(), self.watch.clone());
         std::thread::spawn(move || {
             let ctx = Ctx::new(&locallibrary::progress::NoProgress, cancel);
             let stopped = || stop.load(Ordering::SeqCst) || jobs.is_stopping();
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                watching.run(&store_root, &ctx, &stopped, &mut |w| {
+                watching.run(&vault_root, &ctx, &stopped, &mut |w| {
                     if let api::Watched::Did(action) = w {
                         events.send_watch(&out, api::Notice::Watched(action.clone()));
                     }
@@ -889,8 +889,8 @@ impl Server {
         };
         let event = api::JobEvent::Started { id: id.clone(), method: method.clone(), started };
         self.events.send(&self.out, api::Notice::Job(event));
-        let (jobs, out, store_root, events, plans) =
-            (self.jobs.clone(), self.out.clone(), self.store_root.clone(), self.events.clone(), self.plans.clone());
+        let (jobs, out, vault_root, events, plans) =
+            (self.jobs.clone(), self.out.clone(), self.vault_root.clone(), self.events.clone(), self.plans.clone());
         let m = registry().get(&method).expect("only registered methods are spawned");
         let pool = if m.quick { &self.reads } else { &self.work };
         pool.run(Box::new(move || {
@@ -913,7 +913,7 @@ impl Server {
                     send(&out, &json!({ "jsonrpc": "2.0", "method": method, "params": params }));
                 };
                 let call = Call {
-                    root: &store_root,
+                    root: &vault_root,
                     plans: &plans,
                     ctx: &ctx,
                     #[cfg(feature = "peers")]
@@ -963,8 +963,8 @@ pub fn read(method: &str, params: Value, ctx: &Ctx<'_>) -> Result<Value, RpcErro
     static NONE: Plans = Plans::new();
     let m = registry().get(method).filter(|m| m.kind == Kind::Read && !m.hidden);
     let m = m.ok_or_else(|| RpcError::method_not_found(method))?;
-    // The store the host started the plugin in (see `Reads::read`), else the process's.
-    let root = api::store_root().unwrap_or_else(locallibrary::Store::default_root);
+    // The vault the host started the plugin in (see `Reads::read`), else the process's.
+    let root = api::vault_root().unwrap_or_else(locallibrary::Vault::default_root);
     let call = Call {
         root: &root,
         plans: &NONE,

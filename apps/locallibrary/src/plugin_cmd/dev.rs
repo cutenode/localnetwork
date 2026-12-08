@@ -42,7 +42,7 @@ struct Checked {
 
 /// Checks the plugin `manifest` describes, run as `program` (its arguments after it), as
 /// `--dev-plugin` would run it: its manifest by a third party's rules and beside the plugins
-/// locallibrary ships, then the program started without a store, given nothing (every callback
+/// locallibrary ships, then the program started without a vault, given nothing (every callback
 /// refused, see [`Options::isolated`]), to shake hands (an account plugin is its manifest alone,
 /// which nothing starts). Exits with 4 when it wouldn't run.
 pub fn check(manifest: &Path, program: Vec<OsString>, out: Output) -> Result<ExitCode> {

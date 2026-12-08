@@ -29,13 +29,13 @@ use crate::plugins;
   locallibrary doctor Home --fix-tempo --dry-run    which beat grids would be doubled or halved
   locallibrary doctor USB --fix-analysis    analysis where an XDJ-RX3 looks for it")]
 pub struct DoctorArgs {
-    #[arg(help = crate::DEFAULT_LIBRARY_HELP)]
+    #[arg(help = crate::DEFAULT_EXPORT_OR_DRIVE_HELP)]
     drive: Option<String>,
     /// Also find duplicates by audio content (reads the audio files whose size matches another's)
     #[arg(long)]
     hash_audio: bool,
     /// Also find the same recording in other files and encodings by its sound (decodes every
-    /// track the first time; the store keeps the fingerprints)
+    /// track the first time; the vault keeps the fingerprints)
     #[arg(long)]
     by_sound: bool,
     /// Also open every audio file and decode its end, to find files cut short by an interrupted
@@ -45,25 +45,25 @@ pub struct DoctorArgs {
     /// Also analyse every track's audio for its tempo, key and loudness (with the sound plugin, or
     /// the analyzer chosen for each), and list stored tempos and keys the analysis disagrees with
     /// and tracks too loud, clipped or far from the library's level (decodes every track the first
-    /// time; the store keeps the results)
+    /// time; the vault keeps the results)
     #[arg(long)]
     analyze: bool,
     /// Only these sections (repeatable, or comma-separated)
     #[arg(long, value_enum, value_delimiter = ',')]
     only: Vec<SectionArg>,
-    /// Delete audio, analysis and artwork files no track in either database uses (backed up first;
-    /// given no drive, on the only mounted one or the newest of the one library plugged in)
+    /// Delete audio, analysis and artwork files no track in either database uses (kept in an undo copy first;
+    /// given no drive, on the only mounted one or the newest of the one export plugged in)
     #[arg(long)]
     fix_orphans: bool,
     /// Double the beat grid and BPM of each track the analysis hears at twice its stored tempo,
-    /// and halve them where it hears half (runs the analysis first, as --analyze does; backed up
-    /// first, so `locallibrary undo` takes it back)
+    /// and halve them where it hears half (runs the analysis first, as --analyze does; keeps an
+    /// undo copy first, so `locallibrary undo` takes it back)
     #[arg(long, conflicts_with = "fix_orphans")]
     fix_tempo: bool,
     /// Move each track's analysis files to rekordbox's folder for its audio file, where players
     /// that read only export.pdb (an XDJ-RX3) look, and point both databases at them there. Only
-    /// the drive changes: no collection is needed, and history players wrote stays (backed up
-    /// first, so `locallibrary undo` takes it back)
+    /// the drive changes: no collection is needed, and history players wrote stays (keeps an
+    /// undo copy first, so `locallibrary undo` takes it back)
     #[arg(long, conflicts_with_all = ["fix_orphans", "fix_tempo"])]
     fix_analysis: bool,
     /// With --fix-orphans, --fix-tempo or --fix-analysis: show what would change, change nothing
@@ -115,18 +115,18 @@ impl From<SectionArg> for Section {
     }
 }
 
-pub fn run(args: DoctorArgs, store: &Option<std::path::PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+pub fn run(args: DoctorArgs, vault: &Option<std::path::PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     crate::output::show_all(args.all);
     if args.fix_orphans {
-        let drive = crate::jobs_cmd::drive_or_default(args.drive, store, "clean up")?;
+        let drive = crate::jobs_cmd::drive_or_default(args.drive, vault, "clean up")?;
         return fix_orphans(drive, args.dry_run, out, ctx);
     }
     if args.fix_tempo {
-        let drive = crate::jobs_cmd::drive_or_default(args.drive, store, "fix tempos on")?;
-        return fix_tempo(drive, store, args.dry_run, out, ctx);
+        let drive = crate::jobs_cmd::drive_or_default(args.drive, vault, "fix tempos on")?;
+        return fix_tempo(drive, vault, args.dry_run, out, ctx);
     }
     if args.fix_analysis {
-        let drive = crate::jobs_cmd::drive_or_default(args.drive, store, "move analysis on")?;
+        let drive = crate::jobs_cmd::drive_or_default(args.drive, vault, "move analysis on")?;
         let plan = api::doctor_analysis_plan(&drive, ctx)?;
         return crate::edit_cmd::confirm_and_apply(&drive, plan, args.dry_run, out, ctx);
     }
@@ -139,10 +139,10 @@ pub fn run(args: DoctorArgs, store: &Option<std::path::PathBuf>, out: Output, ct
         analyze: args.analyze,
         ..Default::default()
     };
-    // Its analysis keeps what the analyzers work out in the store.
-    let store = options.wants(Section::Analysis).then(|| crate::open_store(store)).transpose()?;
+    // Its analysis keeps what the analyzers work out in the vault.
+    let vault = options.wants(Section::Analysis).then(|| crate::open_vault(vault)).transpose()?;
     let reads = each_drive::read(args.drive, |drive| {
-        plugins::roles::doctor(&api::DoctorRequest { drive, options: options.clone() }, store.as_ref(), ctx)
+        plugins::roles::doctor(&api::DoctorRequest { drive, options: options.clone() }, vault.as_ref(), ctx)
     })?;
     out.page();
     let each = match &reads {
@@ -176,22 +176,22 @@ fn fix_orphans(drive: String, dry_run: bool, out: Output, ctx: &Ctx<'_>) -> Resu
     let report = plan.apply(None, ctx)?;
     Ok(out.applied(&plan, &report, Outcome::Applied, || {
         ok(format!("deleted {} file(s), {}", report.files_deleted, bytes(report.freed_bytes)));
-        if let Some(b) = &report.backup {
-            crate::output::hint(format!("undo with: {} (backup {b})", locallibrary(&["undo", &req.drive])));
+        if let Some(b) = &report.undo_copy {
+            crate::output::hint(format!("undo with: {} (undo copy {b})", locallibrary(&["undo", &req.drive])));
         }
     }))
 }
 
 fn fix_tempo(
     drive: String,
-    store: &Option<std::path::PathBuf>,
+    vault: &Option<std::path::PathBuf>,
     dry_run: bool,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
-    let store = crate::open_store(store)?;
+    let vault = crate::open_vault(vault)?;
     let options = DoctorOptions { only: vec![Section::Analysis], analyze: true, ..Default::default() };
-    let report = plugins::roles::doctor(&api::DoctorRequest { drive: drive.clone(), options }, Some(&store), ctx)?;
+    let report = plugins::roles::doctor(&api::DoctorRequest { drive: drive.clone(), options }, Some(&vault), ctx)?;
     let findings = report.analysis.map(|a| a.tempo).unwrap_or_default();
     crate::edit_cmd::confirm_and_apply(&drive, api::doctor_tempo_plan(&drive, &findings, ctx)?, dry_run, out, ctx)
 }
@@ -213,7 +213,7 @@ fn orphan_plan(p: &OrphanPlan) {
     if p.files.len() > 20 {
         say!("    {}", dim(format!("... and {} more", p.files.len() - 20)));
     }
-    crate::output::hint_at("  ", "they're backed up on the drive first; `locallibrary undo` brings them back");
+    crate::output::hint_at("  ", "the drive keeps an undo copy of them first; `locallibrary undo` brings them back");
     for w in &p.warnings {
         warn(w);
     }

@@ -12,16 +12,16 @@ fn website() -> Server {
     Server::new(|_, _| Reply { status: 500, headers: Vec::new(), body: Vec::new() })
 }
 
-/// The flags cache in `env`'s store (made if it isn't there): the website answered `age` ago,
+/// The flags cache in `env`'s vault (made if it isn't there): the website answered `age` ago,
 /// saying `on` for everyone and every other flag off.
 fn cached(env: &Env, age: TimeDelta, on: &[&str]) {
-    locallibrary::Store::open_or_init(&env.store).unwrap();
+    locallibrary::Vault::open_or_init(&env.vault).unwrap();
     let flags: Vec<Value> = on
         .iter()
         .map(|key| json!({ "key": key, "enabled": true, "signedOut": true, "everyone": true, "percentage": 0, "targeted": false }))
         .collect();
     let cache = json!({ "did": null, "fetched_at": Utc::now() - age, "last_attempt_at": null, "flags": flags });
-    std::fs::write(env.store.join("flags.json"), cache.to_string()).unwrap();
+    std::fs::write(env.vault.join("flags.json"), cache.to_string()).unwrap();
 }
 
 /// `plugin list` says which plugins their flags hold back as the cache last knew, however old
@@ -59,7 +59,7 @@ fn a_destination_held_back_by_its_flag_says_it_isnt_available_yet() {
         "id": "3m4n5o6p7q8r9", "title": "Friday", "date": "2026-10-03", "recording": { "path": recording },
         "tracks": [], "created_at": at, "updated_at": at,
     });
-    std::fs::write(env.store.join("sets.json"), json!({ "sets": [set] }).to_string()).unwrap();
+    std::fs::write(env.vault.join("sets.json"), json!({ "sets": [set] }).to_string()).unwrap();
     let r = env.run(&["--yes", "sets", "publish", "Friday", "--to", "youtube:video"]);
     assert_ne!(r.code, 0, "{}", r.out);
     assert!(r.err.contains("the youtube plugin isn't available yet (its flag youtubeDestination is off)"), "{}", r.err);
@@ -89,7 +89,7 @@ fn a_paused_plugin_makes_no_request() {
 fn rekordbox_backup_waits_on_its_flag() {
     let site = website();
     let env = Env::new().with_directory(&site.url);
-    locallibrary::Store::open_or_init(&env.store).unwrap();
+    locallibrary::Vault::open_or_init(&env.vault).unwrap();
     let r = env.run(&["--yes", "collection", "backup"]);
     assert_ne!(r.code, 0, "{}", r.out);
     let off = "the rekordbox-backup plugin isn't available yet (its flag rekordboxBackup is off)";

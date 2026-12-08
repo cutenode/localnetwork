@@ -15,7 +15,7 @@ use crate::op::{Operation, Planned, Probe, Touched};
 use crate::profile::{PREFS_FILE, ProfilePrefs};
 use crate::progress::Ctx;
 use crate::publish::{self, UnpublishPlan, Unpublished, lists};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
@@ -31,9 +31,9 @@ pub struct PlaylistPublishRequest {
 
 /// The playlist `req` names as a record: shared under the key kept for it (see [`lists::playlist_key`]), or as the DJ's Picks.
 /// Tracks the profile hides go out unidentified. Planned signed out, it can only be looked at.
-pub fn playlist_publish_plan(store_root: &Path, req: &PlaylistPublishRequest) -> Result<PlannedPublish> {
-    publish::available(store_root)?;
-    let prefs = Store::open(store_root).ok().map(|s| ProfilePrefs::load(&s)).transpose()?.unwrap_or_default();
+pub fn playlist_publish_plan(vault_root: &Path, req: &PlaylistPublishRequest) -> Result<PlannedPublish> {
+    publish::available(vault_root)?;
+    let prefs = Vault::open(vault_root).ok().map(|s| ProfilePrefs::load(&s)).transpose()?.unwrap_or_default();
     let (_, _, lib) = LibraryCache::none().read(&req.library)?;
     let list =
         lib.find_playlist(&req.playlist).ok_or_else(|| Error::NotFound(format!("playlist {:?}", req.playlist)))?;
@@ -46,23 +46,23 @@ pub fn playlist_publish_plan(store_root: &Path, req: &PlaylistPublishRequest) ->
     let now = Utc::now();
     let (plan, what) = match req.picks {
         true => (
-            publish::plan(store_root, lexicon::PICKS, "self", lists::picks_record(&tracks, &prefs, now)?)?,
+            publish::plan(vault_root, lexicon::PICKS, "self", lists::picks_record(&tracks, &prefs, now)?)?,
             "your Picks",
         ),
         false => {
             let record = lists::playlist_record(&list.name, &tracks, &prefs, now)?;
-            let key = lists::playlist_key(store_root, &lib.playlist_path(list.id))?;
-            (publish::plan(store_root, lexicon::PLAYLIST, &key, record)?, "this playlist")
+            let key = lists::playlist_key(vault_root, &lib.playlist_path(list.id))?;
+            (publish::plan(vault_root, lexicon::PLAYLIST, &key, record)?, "this playlist")
         }
     };
     // The record is built from the playlist and the profile's choices: either changing makes it stale.
-    let read_from = Touched::path(store_root, false, vec![Probe::Content(vec![PREFS_FILE.into()])]);
-    Ok(planned("playlist.publish", what, store_root, plan).touches(read_from))
+    let read_from = Touched::path(vault_root, false, vec![Probe::Content(vec![PREFS_FILE.into()])]);
+    Ok(planned("playlist.publish", what, vault_root, plan).touches(read_from))
 }
 
 /// Publish a playlist (planned and published in one go). Publishing it again replaces its record.
-pub fn playlist_publish_apply(store_root: &Path, req: &PlaylistPublishRequest) -> Result<Published> {
-    let plan = playlist_publish_plan(store_root, req)?;
+pub fn playlist_publish_apply(vault_root: &Path, req: &PlaylistPublishRequest) -> Result<Published> {
+    let plan = playlist_publish_plan(vault_root, req)?;
     publish::apply(plan.request(), &plan)
 }
 
@@ -80,24 +80,24 @@ pub struct PlaylistUnpublishRequest {
     pub picks: bool,
 }
 
-/// A published record ready to take down, as [`Planned::apply`] takes it (with the store whose
+/// A published record ready to take down, as [`Planned::apply`] takes it (with the vault whose
 /// account it's on).
 pub type PlannedUnpublish = Planned<UnpublishPlan, PathBuf>;
 
 impl Operation for UnpublishPlan {
-    /// The store's root.
+    /// The vault's root.
     type Request = PathBuf;
     type Report = Unpublished;
 
-    fn apply(planned: &PlannedUnpublish, _: Option<&Store>, _: &Ctx<'_>) -> Result<Unpublished> {
+    fn apply(planned: &PlannedUnpublish, _: Option<&Vault>, _: &Ctx<'_>) -> Result<Unpublished> {
         publish::unpublish(planned.request(), planned)
     }
 }
 
 /// The record key `req` names a shared playlist by: the one kept for the playlist's path in its
-/// library when it was shared from this store, or from the at:// URI it was published at, which
+/// library when it was shared from this vault, or from the at:// URI it was published at, which
 /// has to be on the `signed_in` account.
-fn shared_key(store_root: &Path, req: &PlaylistUnpublishRequest, signed_in: Option<&AccountInfo>) -> Result<String> {
+fn shared_key(vault_root: &Path, req: &PlaylistUnpublishRequest, signed_in: Option<&AccountInfo>) -> Result<String> {
     let playlist = req.playlist.as_deref().ok_or_else(|| Error::invalid("name a playlist, or `picks`"))?;
     if let Some(at) = playlist.strip_prefix("at://") {
         let (on, key) = match at.split('/').collect::<Vec<_>>()[..] {
@@ -119,7 +119,7 @@ fn shared_key(store_root: &Path, req: &PlaylistUnpublishRequest, signed_in: Opti
     let drive = req.drive.clone().ok_or_else(|| Error::invalid("name the drive or library the playlist is in"))?;
     let (_, _, lib) = LibraryCache::none().read(&drive.into())?;
     let list = lib.find_playlist(playlist).ok_or_else(|| Error::NotFound(format!("playlist {playlist:?}")))?;
-    lists::kept_key(store_root, &lib.playlist_path(list.id))?.ok_or_else(|| {
+    lists::kept_key(vault_root, &lib.playlist_path(list.id))?.ok_or_else(|| {
         Error::NotFound(format!(
             "a shared playlist at {playlist:?}: none was shared from this computer at that path, so take it down by \
              the at:// URI `playlist publish` printed"
@@ -131,14 +131,14 @@ fn shared_key(store_root: &Path, req: &PlaylistUnpublishRequest, signed_in: Opti
 /// published at, which still finds one renamed or deleted since) or the DJ's Picks: what's
 /// published there now, and whether the session may delete it. Planned signed out, it can only
 /// say nothing can be taken down. It works while publishing isn't available.
-pub fn playlist_unpublish_plan(store_root: &Path, req: &PlaylistUnpublishRequest) -> Result<PlannedUnpublish> {
+pub fn playlist_unpublish_plan(vault_root: &Path, req: &PlaylistUnpublishRequest) -> Result<PlannedUnpublish> {
     let named = req.drive.is_some() || req.playlist.is_some();
     let (plan, what) = match req.picks {
         true if named => return Err(Error::invalid("`picks` takes down your Picks: name no playlist with it")),
-        true => (publish::unpublish_plan(store_root, lexicon::PICKS, "self")?, "your Picks"),
+        true => (publish::unpublish_plan(vault_root, lexicon::PICKS, "self")?, "your Picks"),
         false => {
-            let key = shared_key(store_root, req, atmosphere::status(store_root)?.as_ref())?;
-            (publish::unpublish_plan(store_root, lexicon::PLAYLIST, &key)?, "this playlist")
+            let key = shared_key(vault_root, req, atmosphere::status(vault_root)?.as_ref())?;
+            (publish::unpublish_plan(vault_root, lexicon::PLAYLIST, &key)?, "this playlist")
         }
     };
     let mut warnings = Vec::new();
@@ -164,7 +164,7 @@ pub fn playlist_unpublish_plan(store_root: &Path, req: &PlaylistUnpublishRequest
         );
     }
     let signed_in = plan.account.is_some();
-    Ok(Planned::new("playlist.unpublish", plan, store_root.to_path_buf())
+    Ok(Planned::new("playlist.unpublish", plan, vault_root.to_path_buf())
         .summary(vec![line])
         .warnings(warnings)
         .noop(!signed_in)
@@ -172,7 +172,7 @@ pub fn playlist_unpublish_plan(store_root: &Path, req: &PlaylistUnpublishRequest
 }
 
 /// Take down a shared playlist or the Picks (planned and taken down in one go).
-pub fn playlist_unpublish_apply(store_root: &Path, req: &PlaylistUnpublishRequest) -> Result<Unpublished> {
-    let plan = playlist_unpublish_plan(store_root, req)?;
+pub fn playlist_unpublish_apply(vault_root: &Path, req: &PlaylistUnpublishRequest) -> Result<Unpublished> {
+    let plan = playlist_unpublish_plan(vault_root, req)?;
     publish::unpublish(plan.request(), &plan)
 }

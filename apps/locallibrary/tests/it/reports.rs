@@ -22,7 +22,7 @@ impl Env {
     }
 
     fn locallibrary(&self) -> Command {
-        crate::locallibrary(&self.root.join("store"), &[])
+        crate::locallibrary(&self.root.join("vault"), &[])
     }
 
     /// JSON output and whether the command succeeded.
@@ -70,7 +70,7 @@ fn doctor_reports_and_removes_orphans_only_with_yes() {
 
     // Undo: --dry-run shows what comes back, without restoring.
     let v = env.json(&["undo", path(&a), "--dry-run"]);
-    assert_eq!(v["plan"]["backup"]["reason"], "before removing orphaned files", "{v}");
+    assert_eq!(v["plan"]["undo_copy"]["reason"], "before removing orphaned files", "{v}");
     assert!(v["plan"]["diff"]["added_tracks"].as_array().unwrap().is_empty());
     let files = v["plan"]["files"].as_array().unwrap();
     assert!(files.iter().any(|f| f["path"] == "Contents/Old/forgotten.mp3" && f["change"] == "put back"), "{v}");
@@ -80,13 +80,13 @@ fn doctor_reports_and_removes_orphans_only_with_yes() {
     let v = env.json(&["--yes", "undo", path(&a)]);
     assert_eq!(v["applied"], true, "{v}");
     assert!(orphan.is_file());
-    // The undo backed up what it replaced first (putting that back redoes it); nothing is left
+    // The undo kept an undo copy of what it replaced first (putting that back redoes it); nothing is left
     // to undo.
     let v = env.json(&["undo", "--list", path(&a)]);
-    let backups = v["changes"].as_array().unwrap();
-    assert_eq!(backups.len(), 2, "{v}");
-    assert_eq!(backups[0]["undoes"], backups[1]["id"], "{v}");
-    assert!(backups.iter().all(|b| b["next"] == false), "{v}");
+    let undo_copies = v["changes"].as_array().unwrap();
+    assert_eq!(undo_copies.len(), 2, "{v}");
+    assert_eq!(undo_copies[0]["undoes"], undo_copies[1]["id"], "{v}");
+    assert!(undo_copies.iter().all(|b| b["next"] == false), "{v}");
 }
 
 #[test]
@@ -106,7 +106,7 @@ fn history_stats_export_and_diff() {
         "01. Loopmasters - Demo Track 1\n02. Loopmasters - Demo Track 2\n"
     );
 
-    // The store keeps the list once rekordbox has deleted it from the drive.
+    // The vault keeps the list once rekordbox has deleted it from the drive.
     env.json(&["pull", path(&a)]);
     let history: Vec<u32> = Database::from_file(a.join(PDB)).unwrap().history_playlists.iter().map(|h| h.id).collect();
     let mut ed = PdbEditor::from_file(a.join(PDB)).unwrap();
@@ -127,7 +127,7 @@ fn history_stats_export_and_diff() {
     let volumes = env.root.join("volumes");
     let mounted = dj_drive(&volumes, "Mounted");
     let stats = |args: &[&str]| {
-        let out = crate::locallibrary(&env.root.join("store"), &[&volumes]).arg("--json").args(args).output().unwrap();
+        let out = crate::locallibrary(&env.root.join("vault"), &[&volumes]).arg("--json").args(args).output().unwrap();
         serde_json::from_slice::<Value>(&out.stdout).unwrap()
     };
     assert_eq!(stats(&["plays", "stats"]), stats(&["plays", "stats", path(&mounted)]));
@@ -150,7 +150,7 @@ fn history_stats_export_and_diff() {
     let v = env.json(&["diff", path(&a), path(&b)]);
     assert_eq!(v["changed_playlists"][0]["path"], "Set");
     assert_eq!(v["changed_playlists"][0]["removed"][0]["position"], 1);
-    let snapshot = env.json(&["export", "log"])["libraries"]["A"][0]["short_id"].as_str().unwrap().to_string();
+    let snapshot = env.json(&["export", "log"])["exports"]["A"][0]["short_id"].as_str().unwrap().to_string();
     let v = env.json(&["diff", &format!("snapshot:{snapshot}"), path(&b), "--playlist", "Set"]);
     assert_eq!(v["changed_playlists"][0]["removed"].as_array().unwrap().len(), 1);
 }
@@ -174,7 +174,7 @@ fn check_exits_with_failure_on_problems() {
         .filter(|i| i["level"] == "problem")
         .map(|i| (i["drive"].as_str().unwrap(), i["check"].as_str().unwrap()))
         .collect();
-    assert_eq!(problems, [("A", "players"), ("B", "same_library"), ("B", "files"), ("B", "players")]);
+    assert_eq!(problems, [("A", "players"), ("B", "same_export"), ("B", "files"), ("B", "players")]);
 }
 
 #[test]
@@ -278,11 +278,11 @@ fn tone(secs: u32) -> Vec<u8> {
     wav
 }
 
-/// `mix` makes the store it keeps fingerprints in (so `status` works after it, where a cache
-/// written into a bare folder once stopped the store being made), and what it writes to share
+/// `mix` makes the vault it keeps fingerprints in (so `status` works after it, where a cache
+/// written into a bare folder once stopped the vault being made), and what it writes to share
 /// names no drive.
 #[test]
-fn mix_keeps_its_fingerprints_in_a_store_it_makes() {
+fn mix_keeps_its_fingerprints_in_a_vault_it_makes() {
     let env = Env::new();
     let a = dj_drive(&env.root, "A");
     let set = env.root.join("mixes/friday.wav");
@@ -292,8 +292,8 @@ fn mix_keeps_its_fingerprints_in_a_store_it_makes() {
     let (v, ok) = env.run(&["mix", "export", path(&set), "--drive", path(&a), "-o", &format!("{}/", out.display())]);
     assert!(ok, "{v}");
     assert_eq!(v[0]["library"]["failed"].as_array().unwrap().len(), 2, "the placeholders don't decode: {v}");
-    assert!(env.root.join("store/store.json").is_file());
-    assert!(env.run(&["status"]).1, "the store works after mix");
+    assert!(env.root.join("vault/vault.json").is_file());
+    assert!(env.run(&["status"]).1, "the vault works after mix");
 
     let written: Vec<PathBuf> = std::fs::read_dir(&out).unwrap().map(|e| e.unwrap().path()).collect();
     let name = written[0].file_name().unwrap().to_string_lossy().into_owned();
@@ -315,7 +315,7 @@ fn mix_keeps_its_fingerprints_in_a_store_it_makes() {
 }
 
 /// `mix.identify {save}` answers with the report even when it can't be kept, and says why:
-/// minutes of identifying aren't lost to a store it can't write.
+/// minutes of identifying aren't lost to a vault it can't write.
 #[test]
 fn an_identified_mix_that_cant_be_kept_still_comes_back() {
     use std::io::Write;
@@ -323,9 +323,9 @@ fn an_identified_mix_that_cant_be_kept_still_comes_back() {
     let a = dj_drive(&env.root, "A");
     let set = env.root.join("friday.wav");
     std::fs::write(&set, tone(5)).unwrap();
-    // A file where the store keeps its reports.
-    std::fs::create_dir_all(env.root.join("store")).unwrap();
-    std::fs::write(env.root.join("store/reports"), "").unwrap();
+    // A file where the vault keeps its reports.
+    std::fs::create_dir_all(env.root.join("vault")).unwrap();
+    std::fs::write(env.root.join("vault/reports"), "").unwrap();
     let mut child = env.locallibrary().arg("rpc").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let params = json!({ "mix": set, "drive": a, "save": true });
     let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "mix.identify", "params": params });

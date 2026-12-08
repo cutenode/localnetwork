@@ -12,7 +12,7 @@
 //! Every applied edit is recorded on the drive (see [`journal`]): rekordbox's next export to the
 //! drive replaces its databases, and `replay` puts the recorded edits back. A plan can mix in My
 //! Tag, cue and artwork edits ([`crate::tags`], [`crate::cue_edit`], [`crate::artwork`]), which it
-//! makes first, under the same backup and in the same journal entry (see [`plan`]).
+//! makes first, under the same undo copy and in the same journal entry (see [`plan`]).
 
 use indexmap::IndexMap;
 
@@ -25,7 +25,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::artwork::ImageSource;
-use crate::backup;
 use crate::commit::{Changes, NewDatabases, NewFile, Options};
 use crate::cue_edit::CueChange;
 use crate::device::{Device, LineageOp};
@@ -43,6 +42,7 @@ use crate::pdb;
 use crate::progress::{Ctx, Phase};
 use crate::query::{self, DriveContext, Filter, TrackSelector};
 use crate::tags::TagChange;
+use crate::undo_copy;
 use crate::{Error, Result};
 use loclib_rekordbox_db::onelibrary::Tree;
 
@@ -50,7 +50,7 @@ use loclib_rekordbox_db::onelibrary::Tree;
 // Edits
 // ---------------------------------------------------------------------------------------------
 
-/// One change to a drive's library. Playlists are given as paths (`Folder/Name`) or unique
+/// One change to a drive's export. Playlists are given as paths (`Folder/Name`) or unique
 /// names; positions in a playlist count from 1.
 // Edits are few (a plan's, the journal's): boxing `EditTracks`' fields would only make every
 // caller box them.
@@ -80,7 +80,7 @@ pub enum Edit {
     },
     /// Delete a playlist, or a folder with everything in it. Tracks stay in the library unless
     /// `with_tracks`: then tracks no playlist outside it (and no history list) uses go too, with
-    /// their files, as when removing a guest's crate after a back-to-back set.
+    /// their files, as when removing a guest's playlist after a back-to-back set.
     DeletePlaylist {
         playlist: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -172,11 +172,11 @@ pub enum Edit {
         #[serde(default)]
         keep_files: bool,
     },
-    /// Delete tracks as `delete_tracks` does, leaving their files out of the backup: for tracks
+    /// Delete tracks as `delete_tracks` does, leaving their files out of the undo copy: for tracks
     /// rekordbox's next export puts back, whose copies would only fill the drive. Undoing brings
     /// the tracks back without their files, until that export. Only a plugin with the
     /// `library:delete-without-undo-copy` capability can ask for it: `edit.plan` refuses it.
-    DeleteUnbacked {
+    DeleteWithoutUndoCopy {
         tracks: TrackSelector,
     },
     /// Replace one copy of a recording with another: playlist and history entries (and My Tags)
@@ -1802,7 +1802,7 @@ impl<'a> Resolver<'a> {
                     canonical,
                 )
             }
-            Edit::DeleteTracks { tracks, .. } | Edit::DeleteUnbacked { tracks } => {
+            Edit::DeleteTracks { tracks, .. } | Edit::DeleteWithoutUndoCopy { tracks } => {
                 let (elsewhere, here): (Vec<String>, Vec<String>) =
                     tracks.paths.iter().cloned().partition(|p| self.elsewhere.contains(&paths::file_key(p)));
                 // Replaying, the tracks already gone are gone.
@@ -1817,7 +1817,8 @@ impl<'a> Resolver<'a> {
                     ids.len() + elsewhere.len(),
                     match edit {
                         Edit::DeleteTracks { keep_files: true, .. } => " (their files stay on the drive)",
-                        Edit::DeleteUnbacked { .. } => " (rekordbox's next export brings their files back, undo can't)",
+                        Edit::DeleteWithoutUndoCopy { .. } =>
+                            " (rekordbox's next export brings their files back, undo can't)",
                         _ => "",
                     }
                 );
@@ -1826,7 +1827,7 @@ impl<'a> Resolver<'a> {
                     Edit::DeleteTracks { keep_files, .. } => {
                         Edit::DeleteTracks { tracks: deleted, keep_files: *keep_files }
                     }
-                    _ => Edit::DeleteUnbacked { tracks: deleted },
+                    _ => Edit::DeleteWithoutUndoCopy { tracks: deleted },
                 };
                 let elsewhere = elsewhere.iter().map(|p| paths::file_key(p)).collect();
                 (vec![Op::DeleteTracks { tracks: Self::keys(lib, &ids), elsewhere }], desc, canonical)
@@ -2133,9 +2134,9 @@ pub struct EditPlan {
     pub history_removed: usize,
     /// Files to delete (removed tracks' audio, analysis and artwork), as drive keys.
     pub files: Vec<String>,
-    /// Those of `files` the backup leaves out (see [`Edit::DeleteUnbacked`]).
+    /// Those of `files` the undo copy leaves out (see [`Edit::DeleteWithoutUndoCopy`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub unbacked: Vec<String>,
+    pub without_undo_copy: Vec<String>,
     pub bytes: u64,
     /// `export.pdb` and/or `exportLibrary.db`.
     pub databases: Vec<String>,
@@ -2228,7 +2229,7 @@ fn open_databases(device: &Device, warnings: &mut Vec<String>) -> Result<Databas
 }
 
 /// Work out what `edits` do to the drive (none: a plan that changes nothing). Its My Tag, cue,
-/// artwork and analysis edits are made first, in their order, after the plan's one backup, each
+/// artwork and analysis edits are made first, in their order, after the plan's one undo copy, each
 /// planned in full as it's made (a replace carrying cues onto its keeper); then the others. An
 /// analysis edit setting a beat grid brings the track's BPM with it (an `EditTracks` after it,
 /// recorded too, so a replay doesn't add another). Planning checks the tracks they name are on
@@ -2288,7 +2289,7 @@ impl Edit {
             | Edit::SetTracks { tracks, .. }
             | Edit::EditTracks { tracks, .. }
             | Edit::DeleteTracks { tracks, .. }
-            | Edit::DeleteUnbacked { tracks }
+            | Edit::DeleteWithoutUndoCopy { tracks }
             | Edit::SetArtwork { tracks, .. } => vec![tracks],
             Edit::RemoveTracks { tracks, .. } => tracks.iter().collect(),
             Edit::PlanSet { start, .. } => start.iter().collect(),
@@ -2384,8 +2385,8 @@ fn plan_with(
     let mut recorded = Vec::new();
     // Tracks deleted by an edit that keeps their files (the others' files go).
     let mut kept: FxHashSet<String> = FxHashSet::default();
-    // Tracks deleted by an edit leaving their files out of the backup.
-    let mut unbacked: FxHashSet<String> = FxHashSet::default();
+    // Tracks deleted by an edit leaving their files out of the undo copy.
+    let mut without_undo_copy: FxHashSet<String> = FxHashSet::default();
     let mut index = None;
     for edit in &rest {
         ctx.check()?;
@@ -2396,7 +2397,7 @@ fn plan_with(
                 warnings.extend(notes);
                 let noted = match edit {
                     Edit::DeleteTracks { keep_files: true, .. } => Some(&mut kept),
-                    Edit::DeleteUnbacked { .. } => Some(&mut unbacked),
+                    Edit::DeleteWithoutUndoCopy { .. } => Some(&mut without_undo_copy),
                     _ => None,
                 };
                 if let Some(noted) = noted {
@@ -2502,11 +2503,10 @@ fn plan_with(
     // Files the removed tracks leave unused.
     let mut files = IndexMap::new();
     if doomed.iter().any(|k| !kept.contains(k)) {
-        let libraries: Vec<&Library> =
-            dbs.pdb.iter().map(|(_, _, l)| l).chain(dbs.plus.iter().map(|(l, _)| l)).collect();
+        let exports: Vec<&Library> = dbs.pdb.iter().map(|(_, _, l)| l).chain(dbs.plus.iter().map(|(l, _)| l)).collect();
         let (removable, left) = crate::track_files::removable_files(
             device,
-            &libraries,
+            &exports,
             dbs.plus.as_ref().map(|(_, o)| o),
             &|t: &Track| {
                 let k = paths::file_key(&t.file_path);
@@ -2522,8 +2522,9 @@ fn plan_with(
             ));
         }
     }
-    // All or none: edits deleting other tracks too keep the backup whole, as before.
-    let unbacked: Vec<String> = match doomed.iter().all(|k| unbacked.contains(k) || kept.contains(k)) {
+    // All or none: edits deleting other tracks too keep the undo copy whole, as before.
+    let without_undo_copy: Vec<String> = match doomed.iter().all(|k| without_undo_copy.contains(k) || kept.contains(k))
+    {
         true => files.keys().cloned().collect(),
         false => Vec::new(),
     };
@@ -2550,18 +2551,18 @@ fn plan_with(
     let size = |key| std::fs::metadata(device.path(key)).map(|m| m.len()).unwrap_or(0);
     let db_bytes: u64 = paths::DATABASE_FILES.iter().map(|k| round(size(k))).sum();
     let bytes: u64 = files.values().sum();
-    // Backup of the databases and the deleted files it holds, plus each new database staged next
+    // Undo copy of the databases and the deleted files it holds, plus each new database staged next
     // to the old, and each image artwork edits stage, with the two sizes made from it in each
     // database (no bigger than it; a staged waveform, which no database holds, is counted as one
     // too).
     let staged = images.values().map(|b| round(b.len() as u64)).sum::<u64>() * (1 + 2 * databases.len() as u64);
-    let backed_up = files.keys().filter(|k| !unbacked.contains(*k)).map(String::as_str);
-    let needed_bytes = backup::needed_bytes(device, backed_up) + db_bytes + staged;
+    let backed_up = files.keys().filter(|k| !without_undo_copy.contains(*k)).map(String::as_str);
+    let needed_bytes = undo_copy::needed_bytes(device, backed_up) + db_bytes + staged;
     let free_space = fsutil::available_space(device.root());
     let fits = free_space.is_none_or(|f| needed_bytes <= f);
     if !fits {
         warnings.push(format!(
-            "the backup and new databases need about {needed_bytes} bytes but only {} are free on the drive",
+            "the undo copy and new databases need about {needed_bytes} bytes but only {} are free on the drive",
             free_space.unwrap_or(0)
         ));
     }
@@ -2578,7 +2579,7 @@ fn plan_with(
         tracks_removed,
         history_removed,
         files: files.keys().cloned().collect(),
-        unbacked,
+        without_undo_copy,
         bytes,
         databases,
         needed_bytes,
@@ -2780,7 +2781,7 @@ pub struct EditReport {
     pub databases: Vec<String>,
     pub files_deleted: usize,
     pub freed_bytes: u64,
-    pub backup: Option<String>,
+    pub undo_copy: Option<String>,
     pub fingerprint: Option<Hash>,
     pub warnings: Vec<String>,
 }
@@ -2825,7 +2826,7 @@ pub fn apply(plan: &EditPlan, device: &mut Device, ctx: &Ctx<'_>) -> Result<Edit
 }
 
 /// [`apply`], writing `files` (audio a relocation copies, say) along with the databases, under
-/// the same backup. A plan with My Tag, cue or artwork edits takes none.
+/// the same undo copy. A plan with My Tag, cue or artwork edits takes none.
 pub(crate) fn apply_with(
     plan: &EditPlan,
     device: &mut Device,
@@ -2867,14 +2868,14 @@ struct Steps {
     images: FxHashMap<Hash, Vec<u8>>,
 }
 
-/// A plan with steps (see [`Steps`]): one backup first (the databases, the analysis files cue
+/// A plan with steps (see [`Steps`]): one undo copy first (the databases, the analysis files cue
 /// edits may rewrite, the images artwork edits may replace and the files removed tracks leave),
 /// so `restore` undoes all of it, save the files the plan leaves out; then each step, planned as
-/// it's made; then the others, planned again. The backup notes what the plan left, all of it made
+/// it's made; then the others, planned again. The undo copy notes what the plan left, all of it made
 /// or not, as each step is made.
 fn replay(plan: &EditPlan, steps: &Steps, device: &mut Device, ctx: &Ctx<'_>) -> Result<EditReport> {
     let library = device.library()?;
-    let mut extra: Vec<String> = plan.files.iter().filter(|f| !plan.unbacked.contains(f)).cloned().collect();
+    let mut extra: Vec<String> = plan.files.iter().filter(|f| !plan.without_undo_copy.contains(f)).cloned().collect();
     for step in &steps.steps {
         // The analysis files the step rewrites (a cue edit's, and a pointed track's), and the
         // images an artwork edit replaces in place.
@@ -2894,34 +2895,34 @@ fn replay(plan: &EditPlan, steps: &Steps, device: &mut Device, ctx: &Ctx<'_>) ->
     extra.dedup();
     // A plan of new edits (a replace carrying cues) is an edit like any other to undo.
     let label = if steps.opts.no_journal { "before replaying edits" } else { "before editing" };
-    let backup = backup::create(device, label, &extra, &plan.unbacked, None)?;
+    let undo_copy = undo_copy::create(device, label, &extra, &plan.without_undo_copy, None)?;
     // Sealed as each step is made, from the start: a replay cut off part way can be undone
     // without forcing it, as what it left is known.
-    if let Err(e) = backup::seal(device, &backup.id, &[]) {
-        let _ = backup::discard(device, &backup.id);
+    if let Err(e) = undo_copy::seal(device, &undo_copy.id, &[]) {
+        let _ = undo_copy::discard(device, &undo_copy.id);
         return Err(e);
     }
     // Changes are counted as they're made: a recorded edit that no longer applies writes nothing.
-    let mut report = EditReport { backup: Some(backup.id.clone()), ..Default::default() };
+    let mut report = EditReport { undo_copy: Some(undo_copy.id.clone()), ..Default::default() };
     let swaps = device.swaps();
     let mut made = (Vec::new(), Vec::new());
-    let replayed = crate::commit::under_backup(&backup.id, || {
+    let replayed = crate::commit::under_undo_copy(&undo_copy.id, || {
         replay_steps(steps, &plan.changes, &extra, device, &mut report, &mut made, ctx)
     });
-    // What it made is recorded as one entry under the one backup, also when a later edit failed,
+    // What it made is recorded as one entry under the one undo copy, also when a later edit failed,
     // so a replay after rekordbox exports makes that again.
     let recorded = match steps.opts.no_journal || made.0.is_empty() {
         true => Ok(()),
-        false => journal::append(device, &made.0, &made.1, Some(&backup.id)),
+        false => journal::append(device, &made.0, &made.1, Some(&undo_copy.id)),
     };
-    // Having changed nothing, it leaves no backup (a backup it can't take away stays, said so).
+    // Having changed nothing, it leaves no undo copy (an undo copy it can't take away stays, said so).
     if replayed.is_err() && device.swaps() == swaps {
-        if let Err(e) = backup::discard(device, &backup.id) {
-            ctx.warn(format!("backup {} stays on the drive: {e}", backup.id));
+        if let Err(e) = undo_copy::discard(device, &undo_copy.id) {
+            ctx.warn(format!("undo copy {} stays on the drive: {e}", undo_copy.id));
         }
         return replayed.map(|_| report);
     }
-    let sealed = backup::seal(device, &backup.id, &[]).and_then(|_| backup::prune(device));
+    let sealed = undo_copy::seal(device, &undo_copy.id, &[]).and_then(|_| undo_copy::prune(device));
     replayed?;
     recorded?;
     sealed?;
@@ -2944,7 +2945,7 @@ fn replay_steps(
 ) -> Result<()> {
     let (name, drive) = (device.name(), device.root().display().to_string());
     let (what, undo) = if steps.opts.lenient { ("replay", "the replay") } else { ("plan", "the edits") };
-    // Undoing takes back what it wrote; having written nothing, it leaves no backup (see `replay`).
+    // Undoing takes back what it wrote; having written nothing, it leaves no undo copy (see `replay`).
     let stopped = |e: Error, done: usize, written: bool| {
         let stopped = format!("the {what} stopped after {done} of its edits: {e}");
         let undo = Action::call("undo.plan", serde_json::json!({ "drive": drive }), format!("Undo {undo} on {name}"));
@@ -2957,7 +2958,7 @@ fn replay_steps(
     };
     let (strict, start) = (!steps.opts.lenient, device.swaps());
     // Files the steps wrote, which the other edits may then delete (a new image of a track they
-    // delete), though the backup made before them has none of them.
+    // delete), though the undo copy made before them has none of them.
     let mut written = Vec::new();
     for (done, step) in steps.steps.iter().enumerate() {
         ctx.check()?;
@@ -2997,7 +2998,7 @@ fn replay_steps(
     let done = steps.steps.len();
     let mut again = crate::edit::plan(device, &steps.rest, &steps.opts, ctx)
         .map_err(|e| stopped(e, done, device.swaps() != start))?;
-    if again.files.iter().any(|f| !extra.contains(f) && !written.contains(f) && !again.unbacked.contains(f)) {
+    if again.files.iter().any(|f| !extra.contains(f) && !written.contains(f) && !again.without_undo_copy.contains(f)) {
         let changed = Error::conflict(Reason::Changed, "the drive changed while replaying");
         return Err(stopped(changed, done, device.swaps() != start));
     }
@@ -3037,11 +3038,11 @@ fn replay_set_path(device: &mut Device, step: &Edit, ctx: &Ctx<'_>) -> Result<Re
     Ok(Replayed { databases: r.databases, fingerprint: r.fingerprint, warnings: r.warnings })
 }
 
-/// [`apply_with`] with the drive locked already, backing it up first only with `backup`.
+/// [`apply_with`] with the drive locked already, keeping an undo copy first only with `undo_copy`.
 fn apply_locked(
     plan: &EditPlan,
     device: &mut Device,
-    backup: bool,
+    undo_copy: bool,
     mut files: Vec<NewFile<'_>>,
     ctx: &Ctx<'_>,
 ) -> Result<EditReport> {
@@ -3082,7 +3083,7 @@ fn apply_locked(
     }
 
     // 1. Databases, both edited and verified in memory before anything on the drive changes (an
-    // edit a database can't take fails here, leaving no backup and no interrupted operation).
+    // edit a database can't take fails here, leaving no undo copy and no interrupted operation).
     ctx.phase_start(Phase::Write, plan.databases.len() as u64, 0);
     let has_pdb = dbs.pdb.is_some();
     let mut ext_bytes = None;
@@ -3138,7 +3139,7 @@ fn apply_locked(
             Some(bytes)
         }
     };
-    // 2. Back up, swap the databases in, then delete the removed tracks' files (nothing references
+    // 2. Keep an undo copy, swap the databases in, then delete the removed tracks' files (nothing references
     // them any more), record the new state and the edits for replaying.
     ctx.phase_end(Phase::Write);
     // A place one track's analysis leaves can be the place another's moves to, in one plan: what
@@ -3160,10 +3161,10 @@ fn apply_locked(
     let moved_files = changes.deletes.len() - plan.files.len();
     let description = plan.changes.first().cloned().unwrap_or_else(|| "edit".into());
     let mut opts = Options::new(LineageOp::Edit, description);
-    if backup {
-        opts = opts.backup("before editing");
+    if undo_copy {
+        opts = opts.undo_copy("before editing");
     }
-    opts.unbacked = plan.unbacked.clone();
+    opts.without_undo_copy = plan.without_undo_copy.clone();
     opts.in_place = moved_to;
     opts.journal = plan.journal.then_some((&plan.recorded, &plan.changes));
     let done = crate::commit::commit(device, changes, opts, ctx)?;
@@ -3175,7 +3176,7 @@ fn apply_locked(
         databases: done.databases,
         files_deleted: done.deleted.saturating_sub(moved_files),
         freed_bytes: done.freed.saturating_sub(moved_bytes),
-        backup: done.backup,
+        undo_copy: done.undo_copy,
         fingerprint: done.fingerprint,
         warnings: dedup(warnings),
     })
@@ -3406,7 +3407,7 @@ pub mod journal {
     /// and its entries can hold edits older builds don't know (`set_entries`,
     /// `delete_history_lists`, `my_tag`, `cues`); 3 adds `set_artwork`, and track details 2 would
     /// drop (`album_artist`, `bpm`, `isrc`, `release_date`); 4 adds `set_analysis` and cue edits
-    /// setting several (`set_many`); 5 adds `delete_unbacked`; 6 adds cues placed from a style
+    /// setting several (`set_many`); 5 adds `delete_without_undo_copy`; 6 adds cues placed from a style
     /// (`auto`). Each is written only when an entry
     /// uses what it adds. A journal of a later version is refused rather than misread or
     /// overwritten.
@@ -3424,9 +3425,9 @@ pub mod journal {
         pub edits: Vec<Edit>,
         /// What the edits did, as described when they were applied.
         pub changes: Vec<String>,
-        /// The backup made before them, which `restore` undoes them with.
+        /// The undo copy made before them, which `restore` undoes them with.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub backup: Option<String>,
+        pub undo_copy: Option<String>,
     }
 
     pub fn list(device: &Device) -> Result<Vec<JournalEntry>> {
@@ -3458,14 +3459,14 @@ pub mod journal {
     }
 
     /// The version `entries` need: 6 once one places cues from a style (`cues auto`), 5 once one
-    /// leaves files out of a backup, 4 once one holds an
+    /// leaves files out of an undo copy, 4 once one holds an
     /// analysis edit or a cue edit setting several, 3 once one holds an artwork edit or a track
     /// detail 3 added, else 2, so a build that reads an older one keeps editing a drive whose
     /// edits use nothing newer.
     fn version(entries: &[JournalEntry]) -> u32 {
         let needs = |e: &Edit| match e {
             Edit::Cues { change: crate::cue_edit::CueChange::Auto(_), .. } => 6,
-            Edit::DeleteUnbacked { .. } => 5,
+            Edit::DeleteWithoutUndoCopy { .. } => 5,
             Edit::SetAnalysis { .. } | Edit::Cues { change: crate::cue_edit::CueChange::SetMany(_), .. } => 4,
             Edit::SetArtwork { .. } => 3,
             Edit::EditTracks { fields, .. }
@@ -3499,58 +3500,58 @@ pub mod journal {
         [(crate::staged::IMAGES, images.collect()), (crate::staged::WAVEFORMS, waveforms.collect())]
     }
 
-    /// Record edits just made, after `backup`.
-    pub(crate) fn append(device: &Device, edits: &[Edit], changes: &[String], backup: Option<&str>) -> Result<()> {
+    /// Record edits just made, after `undo_copy`.
+    pub(crate) fn append(device: &Device, edits: &[Edit], changes: &[String], undo_copy: Option<&str>) -> Result<()> {
         let mut entries = list(device)?;
-        let backup = backup.map(str::to_string);
-        entries.push(JournalEntry { at: Utc::now(), edits: edits.to_vec(), changes: changes.to_vec(), backup });
+        let undo_copy = undo_copy.map(str::to_string);
+        entries.push(JournalEntry { at: Utc::now(), edits: edits.to_vec(), changes: changes.to_vec(), undo_copy });
         write(device, &entries)
     }
 
-    /// Forget the edits restoring `backup` undid: the ones it was made for and every one recorded
+    /// Forget the edits restoring `undo_copy` undid: the ones it was made for and every one recorded
     /// since it was made, so a replay doesn't make them again. Returns how many entries went.
-    pub(crate) fn undone(device: &Device, backup: &crate::backup::BackupInfo) -> Result<usize> {
+    pub(crate) fn undone(device: &Device, undo_copy: &crate::undo_copy::UndoCopyInfo) -> Result<usize> {
         let order = order(device)?;
         let entries = list(device)?;
-        let (gone, kept): (Vec<_>, Vec<_>) = entries.into_iter().partition(|e| undoes(&order, backup, e));
+        let (gone, kept): (Vec<_>, Vec<_>) = entries.into_iter().partition(|e| undoes(&order, undo_copy, e));
         if !gone.is_empty() {
             write(device, &kept)?;
         }
         Ok(gone.len())
     }
 
-    /// The entries restoring `backup` would take off, oldest first: those the journal it carries
-    /// lacks (see [`crate::backup`]), or for a backup carrying none, those it undoes (see
+    /// The entries restoring `undo_copy` would take off, oldest first: those the journal it carries
+    /// lacks (see [`crate::undo_copy`]), or for an undo copy carrying none, those it undoes (see
     /// `undone`).
-    pub fn taken_off(device: &Device, backup: &crate::backup::BackupInfo) -> Result<Vec<JournalEntry>> {
+    pub fn taken_off(device: &Device, undo_copy: &crate::undo_copy::UndoCopyInfo) -> Result<Vec<JournalEntry>> {
         let entries = list(device)?;
-        if let Some(carried) = crate::backup::carried_journal(device, backup)? {
+        if let Some(carried) = crate::undo_copy::carried_journal(device, undo_copy)? {
             return Ok(entries.into_iter().filter(|e| !carried.iter().any(|c| c.at == e.at)).collect());
         }
         let order = order(device)?;
-        Ok(entries.into_iter().filter(|e| undoes(&order, backup, e)).collect())
+        Ok(entries.into_iter().filter(|e| undoes(&order, undo_copy, e)).collect())
     }
 
-    /// The entries restoring `backup` would put back, oldest first: those the journal it carries
-    /// has and the drive's lacks (an undo's backup holds the edits the undo took off).
-    pub fn put_back(device: &Device, backup: &crate::backup::BackupInfo) -> Result<Vec<JournalEntry>> {
+    /// The entries restoring `undo_copy` would put back, oldest first: those the journal it carries
+    /// has and the drive's lacks (an undo's undo copy holds the edits the undo took off).
+    pub fn put_back(device: &Device, undo_copy: &crate::undo_copy::UndoCopyInfo) -> Result<Vec<JournalEntry>> {
         let entries = list(device)?;
-        let carried = crate::backup::carried_journal(device, backup)?.unwrap_or_default();
+        let carried = crate::undo_copy::carried_journal(device, undo_copy)?.unwrap_or_default();
         Ok(carried.into_iter().filter(|c| !entries.iter().any(|e| e.at == c.at)).collect())
     }
 
-    /// Each of the drive's backups by id, and its place among them (0: the newest).
+    /// Each of the drive's undo copies by id, and its place among them (0: the newest).
     fn order(device: &Device) -> Result<FxHashMap<String, usize>> {
-        Ok(crate::backup::list(device)?.into_iter().enumerate().map(|(i, b)| (b.id, i)).collect())
+        Ok(crate::undo_copy::list(device)?.into_iter().enumerate().map(|(i, b)| (b.id, i)).collect())
     }
 
-    /// Whether restoring `backup` takes `e` back: `e`'s own backup is that one or a later one (in
-    /// the order the drive's backups were made, as computers' clocks differ), or, when it has none
-    /// left, `e` was recorded after `backup` was made.
-    fn undoes(order: &FxHashMap<String, usize>, backup: &crate::backup::BackupInfo, e: &JournalEntry) -> bool {
-        match (e.backup.as_ref().and_then(|id| order.get(id)), order.get(&backup.id)) {
+    /// Whether restoring `undo_copy` takes `e` back: `e`'s own undo copy is that one or a later one (in
+    /// the order the drive's undo copies were made, as computers' clocks differ), or, when it has none
+    /// left, `e` was recorded after `undo_copy` was made.
+    fn undoes(order: &FxHashMap<String, usize>, undo_copy: &crate::undo_copy::UndoCopyInfo, e: &JournalEntry) -> bool {
+        match (e.undo_copy.as_ref().and_then(|id| order.get(id)), order.get(&undo_copy.id)) {
             (Some(own), Some(restored)) => own <= restored,
-            _ => e.backup.as_deref() == Some(backup.id.as_str()) || e.at >= backup.created,
+            _ => e.undo_copy.as_deref() == Some(undo_copy.id.as_str()) || e.at >= undo_copy.created,
         }
     }
 

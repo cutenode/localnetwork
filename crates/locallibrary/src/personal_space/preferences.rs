@@ -14,8 +14,8 @@
 //!   neither goes nor is taken from a record that has it (`crate::plugin`'s `portable_of`). One
 //!   this computer can't tell about waits in [`Saved::waiting_plugins`].
 //! - `accounts`: Automatically Restore Access.
-//! - `vault`: snapshot labels (by name, each naming its snapshot) and library names (by the
-//!   library's id). These name the vault's own snapshots and libraries, which another computer has
+//! - `vault`: snapshot labels (by name, each naming its snapshot) and export names (by the
+//!   export's id). These name the vault's own snapshots and exports, which another computer has
 //!   only when its vault was copied from this one, so each applies where the same snapshot or
 //!   library is there and is skipped otherwise. A skipped one stays in the space: the copy of the
 //!   last sync stands in for it here.
@@ -36,7 +36,7 @@ use crate::hash::Hash;
 use crate::plugin::{self, AutoRestore, ByPlugin};
 use crate::profile::{PREFS_FILE, ProfilePrefs};
 use crate::settings::DriveOverrides;
-use crate::store::{SnapshotLabel, Store};
+use crate::vault::{SnapshotLabel, Vault};
 use crate::{Error, Result, fsutil};
 
 const DRIVE_OVERRIDES: &str = "driveOverrides";
@@ -60,33 +60,33 @@ fn typed<T: DeserializeOwned>(area: &str, value: &Value) -> Result<T> {
 
 /// Each area's settings, by name. An area with nothing set has no record. Overrides waiting for a
 /// drive this computer now knows go to it first.
-pub(super) fn here(store: &Store, saved: &mut Saved) -> Result<IndexMap<String, Value>> {
-    let found: Vec<Option<String>> = saved.waiting.keys().map(|id| drive_name(store, *id)).collect::<Result<_>>()?;
+pub(super) fn here(vault: &Vault, saved: &mut Saved) -> Result<IndexMap<String, Value>> {
+    let found: Vec<Option<String>> = saved.waiting.keys().map(|id| drive_name(vault, *id)).collect::<Result<_>>()?;
     if found.iter().any(Option::is_some) {
         let waiting: ByDrive = typed(DRIVE_OVERRIDES, &json(&saved.waiting)?)?;
-        let mut all = overrides(store)?;
+        let mut all = overrides(vault)?;
         all.extend(waiting);
-        keep_overrides(store, saved, all)?;
+        keep_overrides(vault, saved, all)?;
     }
     let mut out = IndexMap::new();
     // The overrides for drives known here, and those still waiting for a drive, as one object.
-    let mut by_drive: Map<String, Value> = typed(DRIVE_OVERRIDES, &json(&overrides(store)?)?)?;
+    let mut by_drive: Map<String, Value> = typed(DRIVE_OVERRIDES, &json(&overrides(vault)?)?)?;
     by_drive.extend(saved.waiting.iter().map(|(id, values)| (id.to_string(), values.clone())));
     if !by_drive.is_empty() {
         out.insert(DRIVE_OVERRIDES.into(), Value::Object(by_drive));
     }
-    if let Some(prefs) = fsutil::read_json_opt::<ProfilePrefs>(&store.root().join(PREFS_FILE))? {
+    if let Some(prefs) = fsutil::read_json_opt::<ProfilePrefs>(&vault.root().join(PREFS_FILE))? {
         out.insert(PROFILE.into(), json(&prefs)?);
     }
-    let plugins = plugins(store, saved)?;
+    let plugins = plugins(vault, saved)?;
     if !plugins.is_empty() {
         out.insert(PLUGINS.into(), json(&plugins)?);
     }
-    let restore = plugin::auto_restore(store)?;
+    let restore = plugin::auto_restore(vault)?;
     if !restore.is_empty() {
         out.insert(ACCOUNTS.into(), json(&restore)?);
     }
-    if let Some(vault) = vault(store, saved)? {
+    if let Some(vault) = vault_area(vault, saved)? {
         out.insert(VAULT.into(), vault);
     }
     // An area only a newer version knows: the copy of the last sync stands in for it, so it stays
@@ -117,7 +117,7 @@ pub(super) fn known(area: &str, values: &Value) -> Result<Value> {
         ACCOUNTS => json(&typed::<Vec<AutoRestore>>(area, &values_or_list(values))?),
         VAULT => {
             let (labels, names) = vault_in(values)?;
-            Ok(serde_json::json!({ "labels": json(&labels)?, "libraries": json(&names)? }))
+            Ok(serde_json::json!({ "labels": json(&labels)?, "exports": json(&names)? }))
         }
         _ => Ok(values.clone()),
     }
@@ -142,17 +142,17 @@ fn unknown(brought: &ByPlugin) -> ByPlugin {
 /// Each plugin's settings that follow the DJ. Those waiting for a plugin that now says what they
 /// are go to it first, unless it has its own. What this computer still can't tell about counts as
 /// the last sync's copy, so it stays in the space.
-fn plugins(store: &Store, saved: &mut Saved) -> Result<ByPlugin> {
+fn plugins(vault: &Vault, saved: &mut Saved) -> Result<ByPlugin> {
     for (id, waiting) in std::mem::take(&mut saved.waiting_plugins) {
         let mut settings = plugin::portable_of(&id, &waiting);
         if !settings.is_empty() {
-            settings.extend(plugin::portable_settings(store)?.shift_remove(&id).unwrap_or_default());
-            plugin::keep_portable(store, &id, &settings)?;
+            settings.extend(plugin::portable_settings(vault)?.shift_remove(&id).unwrap_or_default());
+            plugin::keep_portable(vault, &id, &settings)?;
         }
     }
     let last = saved.synced.get(lexicon::PREFERENCES).and_then(|areas| areas.get(PLUGINS));
     saved.waiting_plugins = unknown(&last.map(plugins_in).transpose()?.unwrap_or_default());
-    let mut out = plugin::portable_settings(store)?;
+    let mut out = plugin::portable_settings(vault)?;
     for (id, waiting) in &saved.waiting_plugins {
         out.entry(id.clone()).or_default().extend(waiting.clone());
     }
@@ -160,101 +160,100 @@ fn plugins(store: &Store, saved: &mut Saved) -> Result<ByPlugin> {
 }
 
 /// Whether the vault has the snapshot `id` names (a hash, as JSON).
-fn has_snapshot(store: &Store, id: &Value) -> bool {
-    serde_json::from_value::<Hash>(id.clone()).is_ok_and(|h| store.snapshot_path(&h).is_file())
+fn has_snapshot(vault: &Vault, id: &Value) -> bool {
+    serde_json::from_value::<Hash>(id.clone()).is_ok_and(|h| vault.snapshot_path(&h).is_file())
 }
 
-/// The `vault` area: this vault's labels and library names, and those the last sync had for
-/// snapshots and libraries it doesn't have. `None` when there are none.
-fn vault(store: &Store, saved: &Saved) -> Result<Option<Value>> {
+/// The `vault` area: this vault's labels and export names, and those the last sync had for
+/// snapshots and exports it doesn't have. `None` when there are none.
+fn vault_area(vault: &Vault, saved: &Saved) -> Result<Option<Value>> {
     let last = saved.synced.get(lexicon::PREFERENCES).and_then(|areas| areas.get(VAULT));
     let section = |name: &str| last.and_then(|v| v[name].as_object()).cloned().unwrap_or_default();
-    let ids: Vec<String> = store.libraries()?.iter().map(|l| l.id.to_string()).collect();
+    let ids: Vec<String> = vault.exports()?.iter().map(|l| l.id.to_string()).collect();
     let mut labels: Map<String, Value> =
-        section("labels").into_iter().filter(|(_, id)| !has_snapshot(store, id)).collect();
-    let mut libraries: Map<String, Value> =
-        section("libraries").into_iter().filter(|(id, _)| !ids.contains(id)).collect();
-    for label in store.labels()? {
+        section("labels").into_iter().filter(|(_, id)| !has_snapshot(vault, id)).collect();
+    let mut exports: Map<String, Value> = section("exports").into_iter().filter(|(id, _)| !ids.contains(id)).collect();
+    for label in vault.labels()? {
         labels.insert(label.name, json(&label.snapshot)?);
     }
-    for library in store.libraries()? {
-        libraries.insert(library.id.to_string(), library.name.into());
+    for library in vault.exports()? {
+        exports.insert(library.id.to_string(), library.name.into());
     }
-    if labels.is_empty() && libraries.is_empty() {
+    if labels.is_empty() && exports.is_empty() {
         return Ok(None);
     }
-    Ok(Some(serde_json::json!({ "labels": labels, "libraries": libraries })))
+    Ok(Some(serde_json::json!({ "labels": labels, "exports": exports })))
 }
 
-/// The `vault` area `values`: its labels, each naming its snapshot, and its library names.
+/// The `vault` area `values`: its labels, each naming its snapshot, and its export names.
 fn vault_in(values: &Value) -> Result<(IndexMap<String, Hash>, IndexMap<Uuid, String>)> {
     let section = |name: &str| values.get(name).cloned().unwrap_or_else(|| Value::Object(Map::new()));
-    Ok((typed(VAULT, &section("labels"))?, typed(VAULT, &section("libraries"))?))
+    Ok((typed(VAULT, &section("labels"))?, typed(VAULT, &section("exports"))?))
 }
 
 /// Gives the vault the labels in `values` for snapshots it has, in place of its own, and the
-/// names in it to libraries it has. The rest is for other vaults.
-fn keep_vault(store: &Store, values: &Value) -> Result<()> {
+/// names in it to exports it has. The rest is for other vaults.
+fn keep_vault(vault: &Vault, values: &Value) -> Result<()> {
     let (labels, names) = vault_in(values)?;
-    let before = store.labels()?;
+    let before = vault.labels()?;
     let mut kept: Vec<SnapshotLabel> = Vec::new();
     for (name, snapshot) in labels {
         let taken = kept.iter().any(|l| l.name.eq_ignore_ascii_case(&name));
-        if taken || !store.snapshot_path(&snapshot).is_file() {
+        if taken || !vault.snapshot_path(&snapshot).is_file() {
             continue;
         }
         let same = before.iter().find(|l| l.name == name && l.snapshot == snapshot);
         let created = same.map_or_else(chrono::Utc::now, |l| l.created);
         kept.push(SnapshotLabel { name, snapshot, created });
     }
-    store.save_labels(&kept)?;
-    let mut libraries = store.libraries()?;
-    for library in &mut libraries {
+    vault.save_labels(&kept)?;
+    let mut exports = vault.exports()?;
+    for library in &mut exports {
         if let Some(name) = names.get(&library.id) {
             library.name = name.clone();
         }
     }
-    store.save_libraries(&libraries)
+    vault.save_exports(&exports)
 }
 
 /// The name of the drive `id` as the vault knows it: in its registry, or (one it has forgotten)
 /// the name its overrides were set under. `None` for a drive it hasn't seen.
-fn drive_name(store: &Store, id: Uuid) -> Result<Option<String>> {
-    if let Some(drive) = store.drives()?.get(&id) {
+fn drive_name(vault: &Vault, id: Uuid) -> Result<Option<String>> {
+    if let Some(drive) = vault.drives()?.get(&id) {
         return Ok(Some(drive.name.clone()));
     }
-    Ok(store.settings_profile()?.drives.get(&id).map(|o| o.name.clone()))
+    Ok(vault.settings_profile()?.drives.get(&id).map(|o| o.name.clone()))
 }
 
 /// Every drive's overrides, by its id.
-fn overrides(store: &Store) -> Result<ByDrive> {
-    let drives = store.settings_profile()?.drives.into_iter().filter(|(_, o)| !o.values.is_empty());
+fn overrides(vault: &Vault) -> Result<ByDrive> {
+    let drives = vault.settings_profile()?.drives.into_iter().filter(|(_, o)| !o.values.is_empty());
     Ok(drives.map(|(id, o)| (id, o.values)).collect())
 }
 
 /// Keeps each area in `changes` in the vault (`None`: nothing set).
-pub(super) fn keep(store: &Store, saved: &mut Saved, changes: &IndexMap<String, Option<Value>>) -> Result<()> {
+pub(super) fn keep(vault: &Vault, saved: &mut Saved, changes: &IndexMap<String, Option<Value>>) -> Result<()> {
     let empty = Value::Object(Map::new());
     for (area, values) in changes {
         let values = values.as_ref().unwrap_or(&empty);
         match area.as_str() {
-            DRIVE_OVERRIDES => keep_overrides(store, saved, typed(area, values)?)?,
+            DRIVE_OVERRIDES => keep_overrides(vault, saved, typed(area, values)?)?,
             PROFILE if values == &empty => {
-                fsutil::remove_if_exists(&store.root().join(PREFS_FILE))?;
+                fsutil::remove_if_exists(&vault.root().join(PREFS_FILE))?;
             }
-            PROFILE => typed::<ProfilePrefs>(area, values)?.save(store)?,
+            PROFILE => typed::<ProfilePrefs>(area, values)?.save(vault)?,
             PLUGINS => {
                 let wanted = plugins_in(values)?;
                 saved.waiting_plugins = unknown(&wanted);
-                for id in plugin::portable_settings(store)?.keys().filter(|id| !wanted.contains_key(*id)) {
-                    plugin::keep_portable(store, id, &IndexMap::new())?;
+                for id in plugin::portable_settings(vault)?.keys().filter(|id| !wanted.contains_key(*id)) {
+                    plugin::keep_portable(vault, id, &IndexMap::new())?;
                 }
                 for (id, settings) in &wanted {
-                    plugin::keep_portable(store, id, settings)?;
+                    plugin::keep_portable(vault, id, settings)?;
                 }
             }
-            ACCOUNTS => plugin::set_auto_restore(store, typed(area, &values_or_list(values))?)?,
-            VAULT => keep_vault(store, values)?,
+            ACCOUNTS => plugin::set_auto_restore(vault, typed(area, &values_or_list(values))?)?,
+            VAULT => keep_vault(vault, values)?,
             // A newer version's area: left in the space as it is.
             _ => {}
         }
@@ -272,19 +271,19 @@ fn values_or_list(values: &Value) -> Value {
 
 /// Puts the overrides `by_drive` on the drives the vault knows, in place of every override before,
 /// and keeps the rest waiting for their drive.
-fn keep_overrides(store: &Store, saved: &mut Saved, by_drive: ByDrive) -> Result<()> {
+fn keep_overrides(vault: &Vault, saved: &mut Saved, by_drive: ByDrive) -> Result<()> {
     validate(&by_drive)?;
     let mut placed = Vec::new();
     saved.waiting.clear();
     for (id, values) in by_drive {
-        let Some(name) = drive_name(store, id)? else {
+        let Some(name) = drive_name(vault, id)? else {
             saved.waiting.insert(id, json(&values)?);
             continue;
         };
         placed.push((id, DriveOverrides { name, values }));
     }
-    let mut profile = store.settings_profile()?;
+    let mut profile = vault.settings_profile()?;
     profile.drives.retain(|_, o| o.values.is_empty());
     profile.drives.extend(placed);
-    store.save_settings_profile(&profile)
+    vault.save_settings_profile(&profile)
 }

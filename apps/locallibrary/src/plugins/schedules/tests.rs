@@ -10,22 +10,22 @@ fn strings(a: &[&str]) -> Vec<String> {
     a.iter().map(|s| s.to_string()).collect()
 }
 
-/// A scheduled run is the schedule's command, once, in the store it was turned on in, and each
-/// store's job is its own: named by a short hash of the store's folder.
+/// A scheduled run is the schedule's command, once, in the vault it was turned on in, and each
+/// vault's job is its own: named by a short hash of the vault's folder.
 #[test]
-fn a_run_is_the_command_in_its_store() {
+fn a_run_is_the_command_in_its_vault() {
     assert_eq!(
         args(Path::new("/Users/dj/Music/vault"), "rekordbox-backup", "scheduled"),
-        strings(&["--store", "/Users/dj/Music/vault", "rekordbox-backup", "scheduled"])
+        strings(&["--vault", "/Users/dj/Music/vault", "rekordbox-backup", "scheduled"])
     );
     let schedule =
         Schedule { name: "backup".into(), title: "Back up".into(), command: "scheduled".into(), every_hours: 1 };
-    let job = |store: &str| Job::new("rekordbox-backup", &schedule, Path::new(store));
+    let job = |vault: &str| Job::new("rekordbox-backup", &schedule, Path::new(vault));
     let (one, again, other) = (job("/v"), job("/v"), job("/w"));
     let hash = one.id.strip_prefix("locallibrary.schedule.rekordbox-backup.backup.").unwrap();
     assert!(hash.len() == 8 && hash.chars().all(|c| c.is_ascii_hexdigit()), "{}", one.id);
-    assert_eq!(one.id, again.id, "the same store's");
-    assert_ne!(one.id, other.id, "another store's");
+    assert_eq!(one.id, again.id, "the same vault's");
+    assert_ne!(one.id, other.id, "another vault's");
     assert_eq!(one.label(), format!("local.{}", one.id));
     assert_eq!(one.task(), format!("\\locallibrary\\schedule.rekordbox-backup.backup.{hash}"));
 }
@@ -40,8 +40,8 @@ fn turning_a_schedule_on_and_off_tells_each_scheduler() {
     let plugins = crate::plugins::host().unwrap();
     for os in ["macos", "linux", "windows"] {
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::open_or_init(dir.path().join("vault")).unwrap();
-        locallibrary::testing::flags_answered(store.root(), &[REKORDBOX_BACKUP]);
+        let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+        locallibrary::testing::flags_answered(vault.root(), &[REKORDBOX_BACKUP]);
         let home = dir.path().join("home");
         let exe = PathBuf::from("/bin/locallibrary");
         scheduler_on_this_thread(Some(Recorded {
@@ -52,15 +52,15 @@ fn turning_a_schedule_on_and_off_tells_each_scheduler() {
             user: "PC\\dj".into(),
             ..Recorded::default()
         }));
-        let set = |on: bool| set_setting(plugins, "rekordbox-backup", &store, "schedules.backup", Some(on.into()));
+        let set = |on: bool| set_setting(plugins, "rekordbox-backup", &vault, "schedules.backup", Some(on.into()));
         assert_eq!(set(true).unwrap()["schedules.backup"], true, "{os}");
         let schedule = &plugins.manifest("rekordbox-backup").unwrap().contributes.schedules[0];
-        let job = Job::new("rekordbox-backup", schedule, store.root());
+        let job = Job::new("rekordbox-backup", schedule, vault.root());
         let (id, label) = (job.id.clone(), job.label());
         let plist = home.join("Library/LaunchAgents").join(format!("{label}.plist"));
         let units = home.join(".config/systemd/user");
         let (service, timer) = (units.join(format!("{id}.service")), units.join(format!("{id}.timer")));
-        let run = format!("/bin/locallibrary --store {} rekordbox-backup scheduled", store.root().display());
+        let run = format!("/bin/locallibrary --vault {} rekordbox-backup scheduled", vault.root().display());
         let on: Vec<Vec<String>> = match os {
             "macos" => vec![
                 strings(&["launchctl", "bootout", &format!("gui/501/{label}")]),
@@ -121,9 +121,9 @@ fn turning_a_schedule_on_and_off_tells_each_scheduler() {
 fn a_schedule_of_a_plugin_locallibrary_doesnt_ship_isnt_turned_on() {
     let plugins = crate::plugins::host().unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
     scheduler_on_this_thread(Some(Recorded { os: "linux", home: dir.path().join("home"), ..Recorded::default() }));
-    let e = set_setting(plugins, "mine", &store, "schedules.nightly", Some(true.into())).unwrap_err();
+    let e = set_setting(plugins, "mine", &vault, "schedules.nightly", Some(true.into())).unwrap_err();
     assert_eq!(
         e.to_string(),
         "the mine plugin's schedules can't be turned on: a scheduled run has only the plugins locallibrary ships"
@@ -137,27 +137,27 @@ fn a_schedule_of_a_plugin_locallibrary_doesnt_ship_isnt_turned_on() {
 fn a_schedule_of_a_plugin_its_flag_leaves_out_isnt_turned_on() {
     let plugins = crate::plugins::host().unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path()).unwrap();
-    locallibrary::testing::flags_answered(store.root(), &[]);
+    let vault = Vault::open_or_init(dir.path()).unwrap();
+    locallibrary::testing::flags_answered(vault.root(), &[]);
     scheduler_on_this_thread(Some(Recorded { os: "linux", home: dir.path().join("home"), ..Recorded::default() }));
-    let e = set_setting(plugins, "rekordbox-backup", &store, "schedules.backup", Some(true.into())).unwrap_err();
+    let e = set_setting(plugins, "rekordbox-backup", &vault, "schedules.backup", Some(true.into())).unwrap_err();
     let off = "the rekordbox-backup plugin isn't available yet (its flag rekordboxBackup is off)";
     assert_eq!((e.to_string().as_str(), e.reason()), (off, Some(Reason::Unavailable)));
     assert_eq!(scheduler_on_this_thread(None).unwrap().commands, Vec::<Vec<String>>::new());
-    assert_eq!(plugins.settings("rekordbox-backup", Some(&store)).unwrap()["schedules.backup"], false);
+    assert_eq!(plugins.settings("rekordbox-backup", Some(&vault)).unwrap()["schedules.backup"], false);
 }
 
-/// rekordbox-backup's schedule turned on or off in a store in `dir`, its flag on, as a test's
+/// rekordbox-backup's schedule turned on or off in a vault in `dir`, its flag on, as a test's
 /// scheduler has it ([`scheduler_on_this_thread`]), and the job it's registered as.
-fn rekordbox_schedule(dir: &Path) -> (impl Fn(bool) -> Result<IndexMap<String, Value>>, Store, Job) {
+fn rekordbox_schedule(dir: &Path) -> (impl Fn(bool) -> Result<IndexMap<String, Value>>, Vault, Job) {
     let plugins = crate::plugins::host().unwrap();
-    let store = Store::open_or_init(dir.join("vault")).unwrap();
-    locallibrary::testing::flags_answered(store.root(), &[REKORDBOX_BACKUP]);
+    let vault = Vault::open_or_init(dir.join("vault")).unwrap();
+    locallibrary::testing::flags_answered(vault.root(), &[REKORDBOX_BACKUP]);
     let schedule = &plugins.manifest("rekordbox-backup").unwrap().contributes.schedules[0];
-    let job = Job::new("rekordbox-backup", schedule, store.root());
-    let turned = store.clone();
+    let job = Job::new("rekordbox-backup", schedule, vault.root());
+    let turned = vault.clone();
     let set = move |on: bool| set_setting(plugins, "rekordbox-backup", &turned, "schedules.backup", Some(on.into()));
-    (set, store, job)
+    (set, vault, job)
 }
 
 /// A scheduler that refuses to take a schedule leaves it off, saying what it was doing and what
@@ -167,8 +167,8 @@ fn rekordbox_schedule(dir: &Path) -> (impl Fn(bool) -> Result<IndexMap<String, V
 #[test]
 fn a_schedule_the_scheduler_refuses_stays_as_it_was() {
     let dir = tempfile::tempdir().unwrap();
-    let (set, store, job) = rekordbox_schedule(dir.path());
-    let setting = || crate::plugins::host().unwrap().settings("rekordbox-backup", Some(&store)).unwrap();
+    let (set, vault, job) = rekordbox_schedule(dir.path());
+    let setting = || crate::plugins::host().unwrap().settings("rekordbox-backup", Some(&vault)).unwrap();
     let home = dir.path().join("home");
     let linux = |refuses| Some(Recorded { os: "linux", home: home.clone(), refuses, ..Recorded::default() });
     scheduler_on_this_thread(linux(Some("enable")));
@@ -194,7 +194,7 @@ fn a_schedule_the_scheduler_refuses_stays_as_it_was() {
 #[test]
 fn a_schedule_the_scheduler_hasnt_got_is_off_already() {
     let dir = tempfile::tempdir().unwrap();
-    let (set, _store, job) = rekordbox_schedule(dir.path());
+    let (set, _vault, job) = rekordbox_schedule(dir.path());
     let home = dir.path().join("home");
     let asked = [
         ("windows", Some("/Query"), strings(&["schtasks", "/Query", "/TN", &job.task()])),
@@ -214,7 +214,7 @@ fn a_schedule_the_scheduler_hasnt_got_is_off_already() {
 #[test]
 fn a_schedule_runs_the_executable_upgrades_keep() {
     let dir = tempfile::tempdir().unwrap();
-    let (set, _store, job) = rekordbox_schedule(dir.path());
+    let (set, _vault, job) = rekordbox_schedule(dir.path());
     let home = dir.path().join("home");
     let exe =
         dir.path().join("homebrew").join("Cellar").join("locallibrary").join("0.1.0").join("bin").join("locallibrary");
@@ -239,7 +239,7 @@ fn a_schedule_runs_the_executable_upgrades_keep() {
 fn a_macos_schedule_runs_the_version_installed() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
-    let (set, store, job) = rekordbox_schedule(dir.path());
+    let (set, vault, job) = rekordbox_schedule(dir.path());
     let home = dir.path().join("home");
     let exe = dir.path().join("homebrew/Cellar/locallibrary/0.2.0/bin/locallibrary");
     let opt = dir.path().join("homebrew/opt/locallibrary/bin/locallibrary");
@@ -264,7 +264,7 @@ fn a_macos_schedule_runs_the_version_installed() {
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         String::from_utf8(out.stdout).unwrap()
     };
-    let scheduled = format!("--store {} rekordbox-backup scheduled\n", store.root().display());
+    let scheduled = format!("--vault {} rekordbox-backup scheduled\n", vault.root().display());
     assert_eq!(run(), format!("new {} {scheduled}", copy.display()), "the copy, made again");
     assert_eq!(std::fs::read(&copy).unwrap(), std::fs::read(&opt).unwrap());
     assert_eq!(std::fs::metadata(&copy).unwrap().permissions().mode() & 0o777, 0o700);
@@ -283,7 +283,7 @@ fn a_macos_schedule_runs_the_version_installed() {
 fn a_schedule_goes_on_this_computers_scheduler() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
-    let (set, _store, job) = rekordbox_schedule(dir.path());
+    let (set, _vault, job) = rekordbox_schedule(dir.path());
     let (home, bin, calls) = (dir.path().join("home"), dir.path().join("bin"), dir.path().join("calls"));
     std::fs::create_dir_all(&bin).unwrap();
     for tool in ["launchctl", "systemctl"] {
@@ -318,11 +318,11 @@ fn a_schedule_goes_on_this_computers_scheduler() {
 /// told; it isn't kept alive or run at log in, as the watch agent is.
 #[test]
 fn the_launchd_agent_runs_every_so_many_hours() {
-    let command = strings(&["/Users/r&b/bin/locallibrary", "--store", "/Volumes/<NAS>", "p", "c"]);
+    let command = strings(&["/Users/r&b/bin/locallibrary", "--vault", "/Volumes/<NAS>", "p", "c"]);
     let p = plist("local.locallibrary.schedule.p.s", &command, 6, Path::new("/Users/r&b/Library/Logs/s.log"));
     assert!(p.contains("<key>Label</key>\n  <string>local.locallibrary.schedule.p.s</string>"), "{p}");
     assert!(p.contains(
-        "    <string>/Users/r&amp;b/bin/locallibrary</string>\n    <string>--store</string>\n    \
+        "    <string>/Users/r&amp;b/bin/locallibrary</string>\n    <string>--vault</string>\n    \
          <string>/Volumes/&lt;NAS&gt;</string>\n    <string>p</string>\n    <string>c</string>\n  </array>"
     ));
     assert!(p.contains("<key>StartInterval</key>\n  <integer>21600</integer>"), "{p}");
@@ -333,10 +333,10 @@ fn the_launchd_agent_runs_every_so_many_hours() {
 /// The systemd timer starts a one-shot service every so many hours, each argument quoted.
 #[test]
 fn the_systemd_timer_starts_a_one_shot_service() {
-    let s = service("Back up 100%", &strings(&["/home/dj/bin/locallibrary", "--store", "/mnt/$HOME vault", "p", "c"]));
+    let s = service("Back up 100%", &strings(&["/home/dj/bin/locallibrary", "--vault", "/mnt/$HOME vault", "p", "c"]));
     assert!(s.contains("Description=locallibrary: Back up 100%%\n"), "{s}");
     assert!(s.contains("Type=oneshot\n"), "{s}");
-    assert!(s.contains(r#"ExecStart="/home/dj/bin/locallibrary" "--store" "/mnt/$$HOME vault" "p" "c""#), "{s}");
+    assert!(s.contains(r#"ExecStart="/home/dj/bin/locallibrary" "--vault" "/mnt/$$HOME vault" "p" "c""#), "{s}");
     let t = timer("Back up\nweekly", 3);
     assert!(t.contains("Description=locallibrary: Back up weekly\n"), "{t}");
     assert!(t.contains("OnStartupSec=3h\nOnUnitActiveSec=3h\n"), "{t}");
@@ -348,9 +348,9 @@ fn the_systemd_timer_starts_a_one_shot_service() {
 /// with a space is quoted.
 #[test]
 fn the_task_runs_hourly_or_daily() {
-    let command = strings(&["C:\\Program Files\\locallibrary\\locallibrary.exe", "--store", "C:\\v", "p", "c"]);
+    let command = strings(&["C:\\Program Files\\locallibrary\\locallibrary.exe", "--vault", "C:\\v", "p", "c"]);
     let hourly = schtasks_create("\\locallibrary\\schedule.p.s", &command, 6, "PC\\dj");
-    let run = "\"C:\\Program Files\\locallibrary\\locallibrary.exe\" --store C:\\v p c";
+    let run = "\"C:\\Program Files\\locallibrary\\locallibrary.exe\" --vault C:\\v p c";
     let task = "\\locallibrary\\schedule.p.s";
     assert_eq!(
         hourly,
@@ -424,14 +424,14 @@ fn a_windows_task_runs_out_of_sight() {
     assert!(xml.contains("<LogonType>S4U</LogonType>"), "{xml}");
 }
 
-/// A store given as a relative path (`--store ./vault`) is scheduled by its absolute one: a
+/// A vault given as a relative path (`--vault ./vault`) is scheduled by its absolute one: a
 /// scheduled run starts in the scheduler's folder, and turning it off from another folder takes
 /// off the same job.
 #[test]
-fn a_relative_store_is_scheduled_by_its_absolute_path() {
+fn a_relative_vault_is_scheduled_by_its_absolute_path() {
     let dir = tempfile::tempdir().unwrap();
     std::env::set_current_dir(dir.path()).unwrap();
-    let (set, _store, _) = rekordbox_schedule(Path::new("."));
+    let (set, _vault, _) = rekordbox_schedule(Path::new("."));
     let absolute = std::env::current_dir().unwrap().join("vault");
     let schedule = &crate::plugins::host().unwrap().manifest("rekordbox-backup").unwrap().contributes.schedules[0];
     let job = Job::new("rekordbox-backup", schedule, &absolute);
@@ -439,6 +439,6 @@ fn a_relative_store_is_scheduled_by_its_absolute_path() {
     scheduler_on_this_thread(Some(Recorded { os: "linux", home: home.clone(), ..Recorded::default() }));
     set(true).unwrap();
     let service = std::fs::read_to_string(home.join(format!(".config/systemd/user/{}.service", job.id))).unwrap();
-    let store = autostart::systemd_quoted(&absolute.display().to_string());
-    assert!(service.contains(&format!("\"--store\" {store} ")), "{service}");
+    let vault = autostart::systemd_quoted(&absolute.display().to_string());
+    assert!(service.contains(&format!("\"--vault\" {vault} ")), "{service}");
 }

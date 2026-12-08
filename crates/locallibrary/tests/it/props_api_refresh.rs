@@ -14,7 +14,7 @@ use locallibrary::api::{self, JobPlan, StepKind};
 use locallibrary::device::Device;
 use locallibrary::edit::Edit;
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 use locallibrary::{paths, player};
 
 fn reason(plan: &JobPlan, kind: StepKind) -> Option<&str> {
@@ -38,12 +38,12 @@ fn export_again(root: &Path, export: &Template, onelibrary: bool) {
     std::fs::File::options().write(true).open(root.join(paths::EXPORT_PDB)).unwrap().set_modified(later).unwrap();
 }
 
-/// Main, saved in the store after the DJ changed it (a playlist, the name players show, My
+/// Main, saved in the vault after the DJ changed it (a playlist, the name players show, My
 /// Settings written or only set, a rule-based playlist filled, each or not), then maybe exported over by
 /// rekordbox, maybe with no OneLibrary database, maybe with its recorded edits unreadable:
 /// refreshing it runs exactly the steps the model says, each other step saying why not (skipped,
 /// nothing to do, players show the name already, no OneLibrary database to show it in, edits that
-/// can't be read, no other drive of its library to copy onto), and saves the drive when the
+/// can't be read, no other drive of its export to copy onto), and saves the drive when the
 /// export moved it on or a step wrote to it. Applied, each step's change is back.
 ///
 /// The explicit cases are those each step's branches need: everything put back and saved, a
@@ -84,16 +84,16 @@ fn prop_a_refresh_puts_back_what_the_export_replaced(tc: TestCase) {
     let applied_by_plan = tc.draw(gs::booleans());
 
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let volumes = common::isolate(dir.path(), Some(store.root()));
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let volumes = common::isolate(dir.path(), Some(vault.root()));
     let ctx = Ctx::silent();
     let main = Device::open(common::demo_drive(&volumes, "Main")).unwrap().root().to_path_buf();
     common::add_onelibrary(&main);
     let export = Template::of(&main.join(paths::PIONEER_DIR));
-    common::adopt(Some(&store), &main, "Main");
+    common::adopt(Some(&vault), &main, "Main");
     let pull =
-        api::PullRequest { drive: path(&main), library: Some("Home".into()), new_library: true, ..Default::default() };
-    api::pull(&store, &pull, &ctx).unwrap();
+        api::PullRequest { drive: path(&main), export: Some("Home".into()), new_export: true, ..Default::default() };
+    api::pull(&vault, &pull, &ctx).unwrap();
 
     // What the DJ did since, saved.
     if edit {
@@ -104,11 +104,11 @@ fn prop_a_refresh_puts_back_what_the_export_replaced(tc: TestCase) {
     }
     let set_settings = || {
         let values = IndexMap::from([("quantize".to_string(), "off".to_string())]);
-        api::settings_set(&store, &api::SetSettings { values, drive: None }).unwrap();
+        api::settings_set(&vault, &api::SetSettings { values, drive: None }).unwrap();
     };
     if settings == 1 {
         set_settings();
-        api::settings_apply(&store, &api::ApplySettings { drive: path(&main), dry_run: false, create_missing: false })
+        api::settings_apply(&vault, &api::ApplySettings { drive: path(&main), dry_run: false, create_missing: false })
             .unwrap();
     }
     if smart {
@@ -119,13 +119,13 @@ fn prop_a_refresh_puts_back_what_the_export_replaced(tc: TestCase) {
             limit: None,
             drives: Vec::new(),
         };
-        api::smart_set(&store, &rule).unwrap();
-        api::smart_apply(&store, &api::DriveRef { drive: path(&main) }, &ctx).unwrap();
+        api::smart_set(&vault, &rule).unwrap();
+        api::smart_apply(&vault, &api::DriveRef { drive: path(&main) }, &ctx).unwrap();
     }
     if !onelibrary {
         std::fs::remove_file(main.join(paths::LIBRARY_PLUS_DB)).unwrap();
     }
-    api::pull(&store, &api::PullRequest { drive: path(&main), ..Default::default() }, &ctx).unwrap();
+    api::pull(&vault, &api::PullRequest { drive: path(&main), ..Default::default() }, &ctx).unwrap();
     if settings == 2 {
         set_settings();
     }
@@ -142,7 +142,7 @@ fn prop_a_refresh_puts_back_what_the_export_replaced(tc: TestCase) {
 
     let req = api::RefreshRequest { drive: Some(path(&main)), skip: skip.clone(), sync, ..Default::default() };
     let skipped = |k: StepKind| skip.contains(&k);
-    let plan = api::refresh_plan(&store, &req, &ctx).unwrap();
+    let plan = api::refresh_plan(&vault, &req, &ctx).unwrap();
     let mut want = Vec::new();
     let clean = if skipped(StepKind::Clean) { "skipped" } else { "the demos plugin isn't there" };
     assert_eq!(reason(&plan, StepKind::Clean), Some(clean));
@@ -204,13 +204,13 @@ fn prop_a_refresh_puts_back_what_the_export_replaced(tc: TestCase) {
             want.push(StepKind::Pull);
         }
         _ if writes => {
-            assert_eq!(pull.summary, ["save Main in the store after the steps above"]);
+            assert_eq!(pull.summary, ["save Main in the vault after the steps above"]);
             want.push(StepKind::Pull);
         }
-        _ => assert_eq!(pull.reason.as_deref(), Some("the store holds it already")),
+        _ => assert_eq!(pull.reason.as_deref(), Some("the vault holds it already")),
     }
     if sync {
-        let why = if skipped(StepKind::Sync) { "skipped" } else { "no other drive of its library is mounted" };
+        let why = if skipped(StepKind::Sync) { "skipped" } else { "no other drive of its export is mounted" };
         assert_eq!(reason(&plan, StepKind::Sync), Some(why));
     }
     let running: Vec<StepKind> = plan.running().map(|s| s.step).collect();
@@ -224,8 +224,8 @@ fn prop_a_refresh_puts_back_what_the_export_replaced(tc: TestCase) {
         }
     }
     let report = match applied_by_plan {
-        true => api::refresh_plan(&store, &req, &ctx).unwrap().apply(Some(&store), &ctx).unwrap(),
-        false => api::refresh_apply(&store, &req, &ctx).unwrap(),
+        true => api::refresh_plan(&vault, &req, &ctx).unwrap().apply(Some(&vault), &ctx).unwrap(),
+        false => api::refresh_apply(&vault, &req, &ctx).unwrap(),
     };
     assert!(report.stopped.is_none(), "{:?}", report.stopped);
     let lists = playlists(&main);
@@ -240,10 +240,10 @@ fn prop_a_refresh_puts_back_what_the_export_replaced(tc: TestCase) {
     }
     if want.contains(&StepKind::Pull) {
         // The same refresh again: what the steps that ran wrote is saved.
-        let again = api::refresh_plan(&store, &req, &ctx).unwrap();
+        let again = api::refresh_plan(&vault, &req, &ctx).unwrap();
         assert_eq!(
             again.steps.iter().find(|s| s.step == StepKind::Pull).unwrap().reason.as_deref(),
-            Some("the store holds it already")
+            Some("the vault holds it already")
         );
     }
 }

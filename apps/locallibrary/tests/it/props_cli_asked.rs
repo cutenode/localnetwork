@@ -1,7 +1,7 @@
 //! Property tests of the questions commands ask in a terminal: `setup` answered at random (a
-//! drive taken or left out, the library's name, which drive rekordbox exports to, the others'
+//! drive taken or left out, the export's name, which drive rekordbox exports to, the others'
 //! roles, each change said yes or no to, answers it won't take) sets up what was answered and
-//! nothing else, and `pull` into a library the store hasn't got starts it only when told to.
+//! nothing else, and `pull` into a library the vault hasn't got starts it only when told to.
 
 #![cfg(unix)]
 
@@ -79,8 +79,8 @@ fn default_of(question: &str) -> Option<&str> {
     Some(&question[start + 1..question[start..].find(']')? + start])
 }
 
-/// The library names `setup` may be told.
-const NAMES: &[&str] = &["", "Home", "My library", "Club"];
+/// The export names `setup` may be told.
+const NAMES: &[&str] = &["", "Home", "My export", "Club"];
 
 /// `setup` in a terminal, answered at random, does what was answered: the library it was told to
 /// start (or join) holds the drive said to be the one rekordbox exports to, as its primary, and
@@ -121,10 +121,10 @@ fn prop_setup_does_what_it_was_told(tc: TestCase) {
         false => fx.home(".config/systemd/user/locallibrary-watch.service"),
     };
     crate::props_cli_human::write(&agent, "");
-    // Now and then a computer with only A plugged in, or with no store yet.
+    // Now and then a computer with only A plugged in, or with no vault yet.
     match answers[0] % 3 {
         1 => std::fs::rename(fx.volumes.join("Club"), fx.home("club-drive")).unwrap(),
-        2 => std::fs::remove_dir_all(&fx.store).unwrap(),
+        2 => std::fs::remove_dir_all(&fx.vault).unwrap(),
         _ => {}
     }
     let mut next = answers.into_iter().skip(1);
@@ -157,7 +157,7 @@ fn prop_setup_does_what_it_was_told(tc: TestCase) {
             }
             asked += 1;
             a.into()
-        } else if q.starts_with("Name for your library") {
+        } else if q.starts_with("Name for your export") {
             let a = NAMES[pick(NAMES.len())];
             library = Some(if a.is_empty() { default_of(q).unwrap().to_string() } else { a.to_string() });
             a.into()
@@ -204,10 +204,10 @@ fn prop_setup_does_what_it_was_told(tc: TestCase) {
             a.into()
         } else if q.starts_with("Device Name for") {
             ["", "DJ DECK"][pick(2)].into()
-        } else if q.starts_with("Save drives into the store") {
+        } else if q.starts_with("Save drives into the vault") {
             "n".into()
         } else {
-            // The rest (marking the drives, a primary of another library, the playlist with the
+            // The rest (marking the drives, a primary of another export, the playlist with the
             // contact details, Device Names), yes or no.
             yes(pick(2)).into()
         };
@@ -221,8 +221,8 @@ fn prop_setup_does_what_it_was_told(tc: TestCase) {
         return;
     }
     let (Some(library), Some(true)) = (library, saved) else { return };
-    let libraries = fx.json(&["export", "ls"]);
-    let names: Vec<&str> = libraries.as_array().unwrap().iter().filter_map(|l| l["name"].as_str()).collect();
+    let exports = fx.json(&["export", "ls"]);
+    let names: Vec<&str> = exports.as_array().unwrap().iter().filter_map(|l| l["name"].as_str()).collect();
     assert!(names.contains(&library.as_str()), "no library {library:?}: {names:?}\n{said}");
     let drives = fx.json(&["drive", "ls", "--known", "--retired"]);
     let record = |name: &str| drives.as_array().unwrap().iter().find(|d| d["name"] == name);
@@ -270,8 +270,8 @@ fn prop_setup_does_what_it_was_told(tc: TestCase) {
     }
 }
 
-/// `pull` into a library the store hasn't got, in a terminal: asked, it starts the library only
-/// when told yes (and says no otherwise), and the store's libraries are what it said.
+/// `pull` into a library the vault hasn't got, in a terminal: asked, it starts the export only
+/// when told yes (and says no otherwise), and the vault's exports are what it said.
 #[hegel::test(test_cases = 3)]
 #[hegel::explicit_test_case(yes = true, name = "Fresh".to_string())]
 #[hegel::explicit_test_case(yes = false, name = "A".to_string())]
@@ -282,15 +282,15 @@ fn prop_pull_starts_a_library_only_when_told(tc: TestCase) {
     let before = fx.json(&["export", "ls"]);
     let known = before.as_array().unwrap().iter().any(|l| l["name"] == name.as_str());
     let mut asked = None;
-    let run = conversation(&fx, &["pull", path(&fx.volumes.join("Club")), "--library", &name], |q| {
+    let run = conversation(&fx, &["pull", path(&fx.volumes.join("Club")), "--export", &name], |q| {
         asked = Some(q.to_string());
         if yes { "y" } else { "n" }.into()
     });
     let said = format!("{name} {yes}\n{}\n{}", run.out, run.err);
-    // A library the store has is pulled into without asking.
+    // A library the vault has is pulled into without asking.
     assert_eq!(asked.is_some(), !known, "{said}");
     if let Some(q) = &asked {
-        assert!(q.contains(&format!("There's no library named {name:?} (the store has \"A\")")), "{said}");
+        assert!(q.contains(&format!("There's no export named {name:?} (the vault has \"A\")")), "{said}");
     }
     let started = fx.json(&["export", "ls"]).as_array().unwrap().iter().any(|l| l["name"] == name.as_str());
     assert_eq!(started, known || yes, "{said}");
@@ -395,31 +395,31 @@ fn prop_watch_stops_at_ctrl_c(tc: TestCase) {
             }
         }
         false => {
-            assert!(run.out.contains("Watching for drives") && run.out.contains("A: the store holds it (A)"), "{said}")
+            assert!(run.out.contains("Watching for drives") && run.out.contains("A: the vault holds it (A)"), "{said}")
         }
     }
 }
 
-/// A store served on this computer's own network (until Ctrl-C) and fetched into another: the
-/// fetch says the same with and without `--json`, a dry run copies nothing, and the other store
-/// then has the libraries the first has (up to date when fetched again). The server says who
+/// A vault served on this computer's own network (until Ctrl-C) and fetched into another: the
+/// fetch says the same with and without `--json`, a dry run copies nothing, and the other vault
+/// then has the exports the first has (up to date when fetched again). The server says who
 /// connected and what they took.
 #[cfg(feature = "peers")]
 #[hegel::test(test_cases = 2)]
 #[hegel::explicit_test_case(json = false, only = false)]
 #[hegel::explicit_test_case(json = true, only = true)]
-fn prop_a_served_store_is_fetched_whole(tc: TestCase) {
+fn prop_a_served_vault_is_fetched_whole(tc: TestCase) {
     let json = tc.draw(gs::booleans());
     let only = tc.draw(gs::booleans());
     let laptop = build(State::from_flags(&[false, true]));
-    // A store of its own (the template's is the laptop's, by id too).
+    // A vault of its own (the template's is the laptop's, by id too).
     let studio = Env::from_template();
-    std::fs::remove_dir_all(&studio.store).unwrap();
+    std::fs::remove_dir_all(&studio.vault).unwrap();
     let mut serving = laptop.command();
     if json {
         serving.arg("--json");
     }
-    serving.args(["store", "serve", "--local"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    serving.args(["vault", "serve", "--local"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = Running(serving.spawn().unwrap());
     let mut stdout = std::io::BufReader::new(child.stdout.take().unwrap());
     let mut first = String::new();
@@ -432,16 +432,16 @@ fn prop_a_served_store_is_fetched_whole(tc: TestCase) {
             let v: Value = serde_json::from_str(&line).unwrap();
             break v["code"].as_str().unwrap().to_string();
         }
-        if let Some(code) = line.trim().strip_prefix("locallibrary store fetch ") {
+        if let Some(code) = line.trim().strip_prefix("locallibrary vault fetch ") {
             break code.to_string();
         }
     };
     let universe = crate::props_cli_human::universe(&laptop);
-    let mut fetch = vec!["store", "fetch", &code, "--local"];
+    let mut fetch = vec!["vault", "fetch", &code, "--local"];
     if only {
-        fetch.extend(["--library", "clubland"]);
+        fetch.extend(["--export", "clubland"]);
     }
-    let spec = ["{snapshots} snapshot(s)", "{files} file(s)", "libraries.[].name"];
+    let spec = ["{snapshots} snapshot(s)", "{files} file(s)", "exports.[].name"];
     let dry: Vec<&str> = [&fetch[..], &["--dry-run"]].concat();
     crate::props_cli_human::agree(&studio, &dry, &spec, &universe);
     let names = |fx: &Env| -> Vec<Value> {
@@ -451,7 +451,7 @@ fn prop_a_served_store_is_fetched_whole(tc: TestCase) {
         v
     };
     assert_eq!(names(&studio), Vec::<Value>::new(), "a dry run copies nothing");
-    // Fetched for real into two copies of the studio's store, one as a person runs it and the
+    // Fetched for real into two copies of the studio's vault, one as a person runs it and the
     // other with `--json`.
     let other = crate::props_cli_human::twin(&studio);
     let by_person = studio.run(&fetch);
@@ -462,7 +462,7 @@ fn prop_a_served_store_is_fetched_whole(tc: TestCase) {
         .unwrap_or_else(|| panic!("not fetched: {}", by_person.err));
     assert_eq!(names(&studio), names(&other));
     let again = crate::props_cli_human::agree(&studio, &fetch, &spec, &universe).expect("fetched again");
-    assert!(again["libraries"].as_array().unwrap().iter().all(|l| l["outcome"] == "up_to_date"), "{again}");
+    assert!(again["exports"].as_array().unwrap().iter().all(|l| l["outcome"] == "up_to_date"), "{again}");
     let mut want: Vec<Value> = names(&laptop);
     if only {
         want.retain(|n| n == "Clubland");

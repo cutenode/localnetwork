@@ -1,5 +1,5 @@
 //! Plugins' destinations on the command line and in the sidecar, with the test plugin's (echo's):
-//! `folder`, a store destination keeping what it's given in a folder where it runs, and
+//! `folder`, a vault destination keeping what it's given in a folder where it runs, and
 //! `nowhere`, a set destination publishing nowhere and saying where.
 
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::support::{Env, Rpc, echo_plugin, path};
 
-/// A store with the library A (the drive A, pulled), and the echo plugin.
+/// A vault with the export A (the drive A, pulled), and the echo plugin.
 fn env() -> (Env, PathBuf) {
     let mut env = Env::new();
     env.plugins(&[&echo_plugin()]);
@@ -16,131 +16,131 @@ fn env() -> (Env, PathBuf) {
     (env, a)
 }
 
-/// Where echo's `folder` keeps the copy of the store at `store`.
-fn kept(store: &Path) -> PathBuf {
-    store.join("plugins/echo/work/destination")
+/// Where echo's `folder` keeps the copy of the vault at `vault`.
+fn kept(vault: &Path) -> PathBuf {
+    vault.join("plugins/echo/work/destination")
 }
 
-/// The stored files of the store at `store`, with their contents.
-fn objects(store: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    Env::files_in(&store.join("objects"))
+/// The stored files of the vault at `vault`, with their contents.
+fn objects(vault: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    Env::files_in(&vault.join("objects"))
 }
 
-/// The names of the stored files of the store at `store`, each whole (its content hashing to it).
-fn names(store: &Path) -> Vec<String> {
+/// The names of the stored files of the vault at `vault`, each whole (its content hashing to it).
+fn names(vault: &Path) -> Vec<String> {
     let whole = |(path, bytes): &(PathBuf, Vec<u8>)| {
-        let name = path.strip_prefix(store.join("objects")).unwrap().to_string_lossy().replace(['/', '\\'], "");
+        let name = path.strip_prefix(vault.join("objects")).unwrap().to_string_lossy().replace(['/', '\\'], "");
         (locallibrary::Hash::of(bytes).to_hex() == name).then_some(name)
     };
-    objects(store).iter().map(|o| whole(o).unwrap_or_default()).collect()
+    objects(vault).iter().map(|o| whole(o).unwrap_or_default()).collect()
 }
 
-/// The store is copied to a plugin's destination (planned with --dry-run first), and a store that
-/// lost everything brings it back from there: the same libraries, snapshots and stored files.
+/// The vault is copied to a plugin's destination (planned with --dry-run first), and a vault that
+/// lost everything brings it back from there: the same exports, snapshots and stored files.
 #[test]
-fn the_store_is_copied_to_a_plugins_destination_and_brought_back() {
+fn the_vault_is_copied_to_a_plugins_destination_and_brought_back() {
     let (env, _) = env();
-    let planned = env.json(&["store", "copy", "--to", "echo:folder", "--dry-run"]);
+    let planned = env.json(&["vault", "copy", "--to", "echo:folder", "--dry-run"]);
     let files = planned["plan"]["objects_copied"].as_u64().unwrap();
     assert!(files > 0, "{planned}");
-    assert!(!kept(&env.store).exists(), "a dry run copies nothing");
-    let out = env.ok(&["store", "copy", "--to", "echo:folder"]);
+    assert!(!kept(&env.vault).exists(), "a dry run copies nothing");
+    let out = env.ok(&["vault", "copy", "--to", "echo:folder"]);
     assert!(out.contains(&format!("copied {files} file(s)")) && out.contains("to echo:folder"), "{out}");
-    let again = env.json(&["store", "copy", "--to", "echo:folder"]);
+    let again = env.json(&["vault", "copy", "--to", "echo:folder"]);
     assert_eq!((&again["report"]["objects_copied"], &again["report"]["objects_present"]), (&json!(0), &json!(files)));
-    assert!(kept(&env.store).join("manifests/libraries.json").is_file());
+    assert!(kept(&env.vault).join("manifests/exports.json").is_file());
 
     let mut other = Env::new();
     other.plugins(&[&echo_plugin()]);
-    locallibrary::Store::open_or_init(&other.store).unwrap();
-    crate::support::copy_dir(&kept(&env.store), &kept(&other.store));
-    let dry = other.json(&["store", "restore", "--from", "echo:folder", "--dry-run"]);
+    locallibrary::Vault::open_or_init(&other.vault).unwrap();
+    crate::support::copy_dir(&kept(&env.vault), &kept(&other.vault));
+    let dry = other.json(&["vault", "restore", "--from", "echo:folder", "--dry-run"]);
     assert_eq!((&dry["dry_run"], &dry["files"]), (&json!(true), &json!(files)), "{dry}");
-    assert!(objects(&other.store).is_empty(), "a dry run brings nothing back");
-    let out = other.ok(&["store", "restore", "--from", "echo:folder"]);
+    assert!(objects(&other.vault).is_empty(), "a dry run brings nothing back");
+    let out = other.ok(&["vault", "restore", "--from", "echo:folder"]);
     assert!(out.contains("from echo:folder") && out.contains("A: new here"), "{out}");
-    assert_eq!(names(&other.store), names(&env.store));
-    assert!(names(&env.store).iter().all(|n| !n.is_empty()));
-    let libraries = |env: &Env| env.json(&["export", "list"]);
-    assert_eq!(libraries(&other)[0]["head"], libraries(&env)[0]["head"]);
-    let out = other.ok(&["store", "restore", "--from", "echo:folder"]);
+    assert_eq!(names(&other.vault), names(&env.vault));
+    assert!(names(&env.vault).iter().all(|n| !n.is_empty()));
+    let exports = |env: &Env| env.json(&["export", "list"]);
+    assert_eq!(exports(&other)[0]["head"], exports(&env)[0]["head"]);
+    let out = other.ok(&["vault", "restore", "--from", "echo:folder"]);
     assert!(out.contains("A: up to date"), "{out}");
 }
 
 /// What a restore did with each library, as printed: the copy's latest snapshot missing from it
-/// leaves the library as it was; a library whose name this store uses comes in under another; it
-/// then follows the copy's newer snapshot; and once this store's latest moved on its own too, it
-/// keeps this store's.
+/// leaves the library as it was; a library whose name this vault uses comes in under another; it
+/// then follows the copy's newer snapshot; and once this vault's latest moved on its own too, it
+/// keeps this vault's.
 #[test]
 fn a_restore_says_what_became_of_each_library() {
     let (env, _) = env();
-    env.ok(&["store", "copy", "--to", "echo:folder"]);
+    env.ok(&["vault", "copy", "--to", "echo:folder"]);
     let mut other = Env::new();
     other.plugins(&[&echo_plugin()]);
     // A library of its own named A.
     other.pulled("A");
     let copied = || {
-        let _ = std::fs::remove_dir_all(kept(&other.store));
-        crate::support::copy_dir(&kept(&env.store), &kept(&other.store));
+        let _ = std::fs::remove_dir_all(kept(&other.vault));
+        crate::support::copy_dir(&kept(&env.vault), &kept(&other.vault));
     };
-    let restore = || other.ok(&["store", "restore", "--from", "echo:folder"]);
+    let restore = || other.ok(&["vault", "restore", "--from", "echo:folder"]);
 
     copied();
-    std::fs::remove_dir_all(kept(&other.store).join("manifests/snapshots")).unwrap();
+    std::fs::remove_dir_all(kept(&other.vault).join("manifests/snapshots")).unwrap();
     let out = restore();
     assert!(out.contains("! A 2: the copy's latest snapshot couldn't be had, so it's left as it was"), "{out}");
 
     copied();
     let out = restore();
-    assert!(out.contains("A 2: new here (called \"A\" there, a name this store uses)"), "{out}");
+    assert!(out.contains("A 2: new here (called \"A\" there, a name this vault uses)"), "{out}");
 
     env.ok(&["--yes", "track", "set", "A", "--track", "1", "--rating", "2"]);
     env.ok(&["pull", "A"]);
-    env.ok(&["store", "copy", "--to", "echo:folder"]);
+    env.ok(&["vault", "copy", "--to", "echo:folder"]);
     copied();
     let out = restore();
     assert!(out.contains("A 2: now at the copy's latest snapshot"), "{out}");
 
-    // This store's A 2 moves to a snapshot the copy's doesn't descend from: its own A's.
-    let store = locallibrary::Store::open(&other.store).unwrap();
-    let own = store.find_library("A").unwrap().unwrap().head.unwrap();
-    store.set_head(store.find_library("A 2").unwrap().unwrap().id, own).unwrap();
+    // This vault's A 2 moves to a snapshot the copy's doesn't descend from: its own A's.
+    let vault = locallibrary::Vault::open(&other.vault).unwrap();
+    let own = vault.find_export("A").unwrap().unwrap().head.unwrap();
+    vault.set_head(vault.find_export("A 2").unwrap().unwrap().id, own).unwrap();
     let out = restore();
-    let diverged = "! A 2 changed here and in the copy: it keeps this store's latest; push the other's with";
+    let diverged = "! A 2 changed here and in the copy: it keeps this vault's latest; push the other's with";
     assert!(out.contains(diverged), "{out}");
-    assert_eq!(store.find_library("A 2").unwrap().unwrap().head, Some(own));
+    assert_eq!(vault.find_export("A 2").unwrap().unwrap().head, Some(own));
 }
 
 /// A destination of another kind, or none, is refused, and so is a folder and a destination at
 /// once, or what a destination can't do (mirror, verify).
 #[test]
-fn only_a_store_destination_takes_a_copy() {
+fn only_a_vault_destination_takes_a_copy() {
     let (env, _) = env();
-    let err = env.fails(1, &["store", "copy", "--to", "echo:nowhere"]);
-    assert!(err.contains("echo:nowhere (Nowhere, saying where) isn't a destination for a store"), "{err}");
-    let err = env.fails(1, &["store", "copy", "--to", "echo"]);
+    let err = env.fails(1, &["vault", "copy", "--to", "echo:nowhere"]);
+    assert!(err.contains("echo:nowhere (Nowhere, saying where) isn't a destination for a vault"), "{err}");
+    let err = env.fails(1, &["vault", "copy", "--to", "echo"]);
     assert!(err.contains("\"echo\" names no destination: <plugin>:<destination>"), "{err}");
-    let err = env.fails(1, &["store", "restore", "--from", "echo:folder"]);
-    assert!(err.contains("not found: a copy of a store at echo:folder"), "{err}");
+    let err = env.fails(1, &["vault", "restore", "--from", "echo:folder"]);
+    assert!(err.contains("not found: a copy of a vault at echo:folder"), "{err}");
     let dir = env.outside("copy");
     for args in [
-        &["store", "copy", path(&dir), "--to", "echo:folder"][..],
-        &["store", "copy", "--to", "echo:folder", "--mirror"][..],
-        &["store", "copy", "--to", "echo:folder", "--verify"][..],
-        &["store", "copy"][..],
+        &["vault", "copy", path(&dir), "--to", "echo:folder"][..],
+        &["vault", "copy", "--to", "echo:folder", "--mirror"][..],
+        &["vault", "copy", "--to", "echo:folder", "--verify"][..],
+        &["vault", "copy"][..],
     ] {
         env.fails(2, args);
     }
 }
 
-/// A damaged file whose good copy the store lost, but its copy at a destination has, is offered
-/// from there and rewritten, once it's fetched into the store.
+/// A damaged file whose good copy the vault lost, but its copy at a destination has, is offered
+/// from there and rewritten, once it's fetched into the vault.
 #[test]
-fn a_drive_is_repaired_from_a_plugins_copy_of_the_store() {
+fn a_drive_is_repaired_from_a_plugins_copy_of_the_vault() {
     let (env, a) = env();
-    env.ok(&["store", "copy", "--to", "echo:folder"]);
+    env.ok(&["vault", "copy", "--to", "echo:folder"]);
     let audio = Env::files_in(&a.join("Contents")).into_iter().next().unwrap();
-    let object = objects(&env.store).into_iter().find(|(_, bytes)| *bytes == audio.1).unwrap();
+    let object = objects(&env.vault).into_iter().find(|(_, bytes)| *bytes == audio.1).unwrap();
     std::fs::remove_file(&object.0).unwrap();
     let mut damaged = audio.1.clone();
     damaged[0] ^= 0xff;
@@ -152,10 +152,10 @@ fn a_drive_is_repaired_from_a_plugins_copy_of_the_store() {
     let out = env.ok(&["--yes", "drive", "verify", "A", "--from", "echo:folder", "--repair"]);
     assert!(out.contains("rewrote 1 file(s)"), "{out}");
     assert_eq!(std::fs::read(&audio.0).unwrap(), audio.1);
-    assert!(object.0.is_file(), "the good copy is in the store again");
+    assert!(object.0.is_file(), "the good copy is in the vault again");
 }
 
-/// A set of the store's with a recording on this computer, and a track for each of `unnamed`,
+/// A set of the vault's with a recording on this computer, and a track for each of `unnamed`,
 /// published without naming it when it says so.
 fn a_set(env: &Env, link: Option<&str>, unnamed: &[bool]) -> PathBuf {
     let recording = env.outside("friday.wav");
@@ -178,7 +178,7 @@ fn a_set(env: &Env, link: Option<&str>, unnamed: &[bool]) -> PathBuf {
     if let Some(link) = link {
         set["links"] = json!([{ "uri": link, "from": "echo:nowhere" }]);
     }
-    std::fs::write(env.store.join("sets.json"), json!({ "sets": [set] }).to_string()).unwrap();
+    std::fs::write(env.vault.join("sets.json"), json!({ "sets": [set] }).to_string()).unwrap();
     recording
 }
 
@@ -234,7 +234,7 @@ fn signed_in_a_set_published_at_a_destination_offers_its_record_too() {
     let out = env.ok(&[&publish[..], &["--dry-run"]].concat());
     assert!(!out.contains("publishing its record"), "signed out: {out}");
 
-    sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
+    sign_in(&env.vault, &pds.url, &PUBLISHING, json!({}));
     let track = json!({ "uri": format!("at://{DID}/fm.plyr.track/3m4n5o6p7q8r9"), "cid": "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm" });
     let answer = json!({ "url": "https://plyr.fm/track/1", "name": "plyr.fm", "record": track });
     env.ok(&["--yes", "plugin", "settings", "echo", "answer", &answer.to_string()]);
@@ -277,27 +277,27 @@ fn signed_in_a_set_published_at_a_destination_offers_its_record_too() {
     );
 }
 
-/// The sidecar copies the store to a destination and back, verifies and repairs a drive from it,
+/// The sidecar copies the vault to a destination and back, verifies and repairs a drive from it,
 /// and plans and applies publishing a set, its plan saying it replaces the link the set had.
 #[test]
 fn the_sidecar_copies_restores_repairs_and_publishes_through_destinations() {
     let (env, a) = env();
     let mut s = Rpc::start(env.command());
     let result = |r: Value| r.get("result").cloned().unwrap_or_else(|| panic!("{r}"));
-    let dry = result(s.call(1, "plugins.store.copy", json!({ "destination": "echo:folder", "dry_run": true })));
-    assert!(dry["objects_copied"].as_u64().unwrap() > 0 && !kept(&env.store).exists(), "{dry}");
-    let copied = result(s.call(2, "plugins.store.copy", json!({ "destination": "echo:folder" })));
+    let dry = result(s.call(1, "plugins.vault.copy", json!({ "destination": "echo:folder", "dry_run": true })));
+    assert!(dry["objects_copied"].as_u64().unwrap() > 0 && !kept(&env.vault).exists(), "{dry}");
+    let copied = result(s.call(2, "plugins.vault.copy", json!({ "destination": "echo:folder" })));
     assert_eq!(copied["complete"], true, "{copied}");
-    let restored = result(s.call(3, "plugins.store.restore", json!({ "destination": "echo:folder" })));
+    let restored = result(s.call(3, "plugins.vault.restore", json!({ "destination": "echo:folder" })));
     assert_eq!((&restored["files"], &restored["peer"]), (&json!(0), &json!("echo:folder")), "{restored}");
     let audio = Env::files_in(&a.join("Contents")).into_iter().next().unwrap();
-    let object = objects(&env.store).into_iter().find(|(_, bytes)| *bytes == audio.1).unwrap();
+    let object = objects(&env.vault).into_iter().find(|(_, bytes)| *bytes == audio.1).unwrap();
     std::fs::remove_file(&object.0).unwrap();
     let mut damaged = audio.1.clone();
     damaged[0] ^= 0xff;
     std::fs::write(&audio.0, &damaged).unwrap();
     let drive = path(&a).to_string();
-    let report = result(s.call(4, "plugins.store.verify", json!({ "destination": "echo:folder", "drive": drive })));
+    let report = result(s.call(4, "plugins.vault.verify", json!({ "destination": "echo:folder", "drive": drive })));
     let problems = report["damaged"].clone();
     assert_eq!(
         problems[0]["repair"],
@@ -306,7 +306,7 @@ fn the_sidecar_copies_restores_repairs_and_publishes_through_destinations() {
     );
     let repaired = result(s.call(
         5,
-        "plugins.store.repair",
+        "plugins.vault.repair",
         json!({ "destination": "echo:folder", "drive": drive, "problems": problems }),
     ));
     assert_eq!(repaired["repaired"].as_array().unwrap().len(), 1, "{repaired}");
@@ -359,16 +359,16 @@ enum Publishing {
 /// A step of [`prop_destinations_do_what_the_model_says_wherever_they_are_asked`].
 #[derive(Debug, Clone, Copy)]
 enum Step {
-    /// The store copied to `echo:folder`.
+    /// The vault copied to `echo:folder`.
     Copy { dry_run: bool, via: Via },
-    /// Brought back from it: on the command line into another store that has nothing (given
-    /// what `echo:folder` holds), in the sidecar into the store itself.
+    /// Brought back from it: on the command line into another vault that has nothing (given
+    /// what `echo:folder` holds), in the sidecar into the vault itself.
     Restore { dry_run: bool, via: Via },
     /// The set published at `echo:nowhere`.
     Publish { how: Publishing, via: Via },
     /// The drive verified with `echo:folder`'s good copies, and repaired from them or not; first,
     /// once there's a copy, a track's audio file damaged on the drive and its good copy lost from
-    /// the store, when `damage` says so.
+    /// the vault, when `damage` says so.
     Verify { damage: bool, repair: bool, via: Via },
     /// A command given a destination it can't use.
     Wrong { command: u8, spec: u8 },
@@ -376,10 +376,10 @@ enum Step {
 
 /// For any steps, on the command line and in the sidecar: a copy (planned or made) copies
 /// every stored file and the snapshot the first time and nothing after, and a dry run leaves
-/// nothing there; a restore needs a copy, brings back everything into a store that has nothing
-/// and nothing after (nothing at all into the store itself); publishing a set always shows its
+/// nothing there; a restore needs a copy, brings back everything into a vault that has nothing
+/// and nothing after (nothing at all into the vault itself); publishing a set always shows its
 /// summary and replaces its link only once confirmed, with the link the destination answers; a
-/// damaged file whose good copy the store lost is offered from the copy and rewritten when
+/// damaged file whose good copy the vault lost is offered from the copy and rewritten when
 /// repaired (each case ends doing so); and a destination that isn't one, or of the wrong kind, is
 /// refused naming it.
 #[hegel::test(test_cases = 12)]
@@ -388,14 +388,14 @@ fn prop_destinations_do_what_the_model_says_wherever_they_are_asked(tc: hegel::T
     let (env, a) = env();
     let mut other = Env::new();
     other.plugins(&[&echo_plugin()]);
-    locallibrary::Store::open_or_init(&other.store).unwrap();
-    let files = objects(&env.store).len();
+    locallibrary::Vault::open_or_init(&other.vault).unwrap();
+    let files = objects(&env.vault).len();
     let unnamed = tc.draw(gs::vecs(gs::booleans()).min_size(1).max_size(3));
     let mut linked = tc.draw(gs::booleans()).then(|| "https://old.example/friday".to_string());
     a_set(&env, linked.as_deref(), &unnamed);
     let tracks = unnamed.len();
     let audio = Env::files_in(&a.join("Contents")).into_iter().next().unwrap();
-    let object = objects(&env.store).into_iter().find(|(_, bytes)| *bytes == audio.1).unwrap().0;
+    let object = objects(&env.vault).into_iter().find(|(_, bytes)| *bytes == audio.1).unwrap().0;
     let drive = path(&a).to_string();
     let mut s = Rpc::start(env.command());
     let (mut copied, mut restored, mut damaged) = (false, false, false);
@@ -424,7 +424,7 @@ fn prop_destinations_do_what_the_model_says_wherever_they_are_asked(tc: hegel::T
             }
         })
         .collect();
-    // Then, whatever came before, a file the store lost offered from the copy, and rewritten.
+    // Then, whatever came before, a file the vault lost offered from the copy, and rewritten.
     steps.extend([
         Step::Copy { dry_run: false, via: Via::Sidecar },
         Step::Verify { damage: true, repair: false, via: Via::Cli { json: false } },
@@ -438,7 +438,7 @@ fn prop_destinations_do_what_the_model_says_wherever_they_are_asked(tc: hegel::T
                 let (todo, snapshots, present) = if copied { (0, 0, files) } else { (files, 1, 0) };
                 let r = match via {
                     Via::Cli { json } => {
-                        let mut args = vec!["store", "copy", "--to", "echo:folder"];
+                        let mut args = vec!["vault", "copy", "--to", "echo:folder"];
                         if dry_run {
                             args.push("--dry-run");
                         }
@@ -463,7 +463,7 @@ fn prop_destinations_do_what_the_model_says_wherever_they_are_asked(tc: hegel::T
                     }
                     Via::Sidecar => Some(result(s.call(
                         id,
-                        "plugins.store.copy",
+                        "plugins.vault.copy",
                         json!({ "destination": "echo:folder", "dry_run": dry_run }),
                     ))),
                 };
@@ -473,17 +473,17 @@ fn prop_destinations_do_what_the_model_says_wherever_they_are_asked(tc: hegel::T
                     assert_eq!(r["path"], "echo:folder");
                 }
                 copied |= !dry_run;
-                assert_eq!(kept(&env.store).join("manifests/libraries.json").is_file(), copied, "step {i}");
+                assert_eq!(kept(&env.vault).join("manifests/exports.json").is_file(), copied, "step {i}");
             }
             Step::Restore { dry_run, via } => {
                 if !copied {
-                    let said = "not found: a copy of a store at echo:folder";
+                    let said = "not found: a copy of a vault at echo:folder";
                     match via {
                         Via::Cli { .. } => {
-                            assert!(other.fails(1, &["store", "restore", "--from", "echo:folder"]).contains(said))
+                            assert!(other.fails(1, &["vault", "restore", "--from", "echo:folder"]).contains(said))
                         }
                         Via::Sidecar => {
-                            let r = s.call(id, "plugins.store.restore", json!({ "destination": "echo:folder" }));
+                            let r = s.call(id, "plugins.vault.restore", json!({ "destination": "echo:folder" }));
                             assert_eq!(r["error"]["message"], said, "step {i}");
                         }
                     }
@@ -497,8 +497,8 @@ fn prop_destinations_do_what_the_model_says_wherever_they_are_asked(tc: hegel::T
                 let outcome = if was { "up to date" } else { "new here" };
                 let r = match via {
                     Via::Cli { json } => {
-                        crate::support::copy_dir(&kept(&env.store), &kept(&into.store));
-                        let mut args = vec!["store", "restore", "--from", "echo:folder"];
+                        crate::support::copy_dir(&kept(&env.vault), &kept(&into.vault));
+                        let mut args = vec!["vault", "restore", "--from", "echo:folder"];
                         if dry_run {
                             args.push("--dry-run");
                         }
@@ -520,7 +520,7 @@ fn prop_destinations_do_what_the_model_says_wherever_they_are_asked(tc: hegel::T
                     }
                     Via::Sidecar => result(s.call(
                         id,
-                        "plugins.store.restore",
+                        "plugins.vault.restore",
                         json!({ "destination": "echo:folder", "dry_run": dry_run }),
                     )),
                 };
@@ -532,7 +532,7 @@ fn prop_destinations_do_what_the_model_says_wherever_they_are_asked(tc: hegel::T
                 );
                 if matches!(via, Via::Cli { .. }) {
                     restored |= !dry_run;
-                    assert_eq!(names(&other.store).len(), if restored { files } else { 0 }, "step {i}");
+                    assert_eq!(names(&other.vault).len(), if restored { files } else { 0 }, "step {i}");
                 }
             }
             Step::Publish { how, via } => {
@@ -631,7 +631,7 @@ fn prop_destinations_do_what_the_model_says_wherever_they_are_asked(tc: hegel::T
                     }
                     Via::Sidecar => {
                         let at = json!({ "destination": "echo:folder", "drive": drive });
-                        let report = result(s.call(id, "plugins.store.verify", at));
+                        let report = result(s.call(id, "plugins.vault.verify", at));
                         let problems = report["damaged"].clone();
                         let from = json!({ "from": "destination", "plugin": "echo", "destination": "folder" });
                         match damaged {
@@ -640,7 +640,7 @@ fn prop_destinations_do_what_the_model_says_wherever_they_are_asked(tc: hegel::T
                         }
                         if repair {
                             let req = json!({ "destination": "echo:folder", "drive": drive, "problems": problems });
-                            let repaired = result(s.call(id + 1, "plugins.store.repair", req));
+                            let repaired = result(s.call(id + 1, "plugins.vault.repair", req));
                             assert_eq!(
                                 repaired["repaired"].as_array().unwrap().len(),
                                 usize::from(damaged),
@@ -653,7 +653,7 @@ fn prop_destinations_do_what_the_model_says_wherever_they_are_asked(tc: hegel::T
                     damaged = false;
                 }
                 assert_eq!(std::fs::read(&audio.0).unwrap() == audio.1, !damaged, "step {i}");
-                assert_eq!(object.is_file(), !damaged, "step {i}: the good copy is in the store again");
+                assert_eq!(object.is_file(), !damaged, "step {i}: the good copy is in the vault again");
             }
             Step::Wrong { command, spec } => {
                 let (spec, said) = [
@@ -662,23 +662,23 @@ fn prop_destinations_do_what_the_model_says_wherever_they_are_asked(tc: hegel::T
                     ("nope:folder", "not found: plugin \"nope\""),
                 ][usize::from(spec)];
                 let args: Vec<&str> = match command {
-                    0 => vec!["store", "copy", "--to", spec],
-                    1 => vec!["store", "restore", "--from", spec],
+                    0 => vec!["vault", "copy", "--to", spec],
+                    1 => vec!["vault", "restore", "--from", spec],
                     2 => vec!["drive", "verify", "A", "--from", spec],
                     _ => vec!["--yes", "sets", "publish", "Friday", "--to", spec],
                 };
                 assert!(env.fails(1, &args).contains(said), "step {i}: {args:?}");
-                let (store, set) = match command {
+                let (vault, set) = match command {
                     3 => (
                         "echo:folder (A folder of its own) isn't a destination for a set",
                         vec!["--yes", "sets", "publish", "Friday", "--to", "echo:folder"],
                     ),
                     _ => (
-                        "echo:nowhere (Nowhere, saying where) isn't a destination for a store",
-                        vec!["store", "copy", "--to", "echo:nowhere"],
+                        "echo:nowhere (Nowhere, saying where) isn't a destination for a vault",
+                        vec!["vault", "copy", "--to", "echo:nowhere"],
                     ),
                 };
-                assert!(env.fails(1, &set).contains(store), "step {i}: {set:?}");
+                assert!(env.fails(1, &set).contains(vault), "step {i}: {set:?}");
             }
         }
     }

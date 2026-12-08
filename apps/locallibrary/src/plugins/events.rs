@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use locallibrary::api::{self, Notice};
 use locallibrary::plugin::{Event, Log, Notices};
 use locallibrary::watch::VolumeWatcher;
-use locallibrary::{Store, op};
+use locallibrary::{Vault, op};
 use loclib_plugin::EventName;
 
 /// Where what plugins tell the user goes, instead of their log, while a front end shows it.
@@ -33,9 +33,9 @@ pub(super) fn notices(log: Log) -> Notices {
 
 /// Has every plan applied from now on told to the plugins listening (`plan.applied`).
 pub(super) fn tell_applied() {
-    op::on_applied(|applied, store| {
+    op::on_applied(|applied, vault| {
         if let Some(plugins) = super::checked() {
-            plugins.deliver(&Event::applied(applied), store);
+            plugins.deliver(&Event::applied(applied), vault);
         }
     });
 }
@@ -53,7 +53,7 @@ pub fn volume_watcher() -> VolumeWatcher {
 }
 
 /// Tells the plugins listening of what `notice` says happened, if anything they hear of: in the
-/// store the command line names. Never waits for them, but loads them if nothing has yet (what
+/// vault the command line names. Never waits for them, but loads them if nothing has yet (what
 /// a front end notices first isn't lost): never call it on the player's frame path.
 pub fn deliver(notice: &Notice) {
     let events = Event::of(notice);
@@ -61,8 +61,8 @@ pub fn deliver(notice: &Notice) {
     if !events.iter().any(|e| plugins.listens(e.name)) {
         return;
     }
-    let store = api::store_root().and_then(|root| Store::open(root).ok());
+    let vault = api::vault_root().and_then(|root| Vault::open(root).ok());
     for event in &events {
-        plugins.deliver(event, store.as_ref());
+        plugins.deliver(event, vault.as_ref());
     }
 }

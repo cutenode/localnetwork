@@ -10,7 +10,7 @@ use serde::Deserialize;
 use crate::plugins::host;
 use crate::plugins::providers::Providers;
 use crate::rpc::RpcError;
-use crate::rpc::methods::{Call, PlanStore, Registry};
+use crate::rpc::methods::{Call, PlanVault, Registry};
 
 #[derive(Deserialize, JsonSchema)]
 struct SetAutoPick {
@@ -27,7 +27,7 @@ pub(super) fn register(r: &mut Registry) {
     .long();
     // Over what tracks have, with `replace`.
     r.plan("plugins.provide.plan", provide_plan).long().destructive();
-    r.apply("plugins.provide.apply", PlanStore::None, |c, req: PlanProvided| {
+    r.apply("plugins.provide.apply", PlanVault::None, |c, req: PlanProvided| {
         Ok(provide_plan(c, req)?.apply(None, c.ctx)?)
     })
     .long()
@@ -35,9 +35,9 @@ pub(super) fn register(r: &mut Registry) {
     r.read("plugins.providers", |c, _: locallibrary::api::NoParams| Ok(Providers::of(host()?, c.existing()?.as_ref())))
         .quick();
     r.immediate("plugins.providers.set", |c, req: SetAutoPick| {
-        let store = c.store()?;
-        set_auto_pick(&store, req.auto_pick)?;
-        Ok(Providers::of(host()?, Some(&store)))
+        let vault = c.vault()?;
+        set_auto_pick(&vault, req.auto_pick)?;
+        Ok(Providers::of(host()?, Some(&vault)))
     })
     .keeps_cache();
 }

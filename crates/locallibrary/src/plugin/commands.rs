@@ -23,7 +23,7 @@ use super::process::{Live, Slot};
 use super::{Cli, Plugins};
 use crate::op::{Operation, Planned, Probe, Touched};
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// What a command answers.
@@ -115,7 +115,7 @@ impl Plugins {
         command: &str,
         params: Value,
         context: Context,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
         shown: &dyn Fn(Partial),
     ) -> Result<CommandOutput> {
@@ -124,10 +124,10 @@ impl Plugins {
         if declared.plan {
             return Err(Error::invalid(format!("{command} is planned first: plan it, then apply the plan")));
         }
-        let (context, _, _given) = slot.context(placed(declared, context), store)?;
+        let (context, _, _given) = slot.context(placed(declared, context), vault)?;
         let params = super::fitting(declared.params.as_ref(), params, &context)?;
         let run = RunCommand { command: command.into(), params, dry_run: false, context };
-        slot.command(declared, &run, store, ctx, shown)
+        slot.command(declared, &run, vault, ctx, shown)
     }
 
     /// Plans one of a plugin's commands planned first (`"plan": true`), with `params` and `context`
@@ -143,7 +143,7 @@ impl Plugins {
         command: &str,
         params: Value,
         context: Context,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
     ) -> Result<CommandPlanned> {
         let slot = self.slot(plugin)?;
@@ -151,7 +151,7 @@ impl Plugins {
         if !declared.plan {
             return Err(Error::invalid(format!("{command} isn't planned first: run it")));
         }
-        let (context, device, _given) = slot.context(placed(declared, context), store)?;
+        let (context, device, _given) = slot.context(placed(declared, context), vault)?;
         let given = context.drive.clone().zip(device.map(|d| d.root().to_path_buf()));
         let params = super::fitting(declared.params.as_ref(), params, &context)?;
         let run = RunCommand { command: command.into(), params, dry_run: true, context };
@@ -168,7 +168,7 @@ impl Plugins {
                 }
             }
         };
-        slot.call_with(method::RUN_COMMAND, &run, store, ctx, &|_| {}, planned)
+        slot.call_with(method::RUN_COMMAND, &run, vault, ctx, &|_| {}, planned)
     }
 }
 
@@ -180,7 +180,7 @@ impl Slot {
         self: &Arc<Self>,
         declared: &Command,
         run: &RunCommand,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
         shown: &dyn Fn(Partial),
     ) -> Result<CommandOutput> {
@@ -202,7 +202,7 @@ impl Slot {
             }
             Ok(CommandOutput::View(view))
         };
-        self.call_with(method::RUN_COMMAND, run, store, ctx, &shown, read)
+        self.call_with(method::RUN_COMMAND, run, vault, ctx, &shown, read)
     }
 
     /// The plan of `run` (a dry run), as the plugin answered it: its files each absolute, the
@@ -244,11 +244,11 @@ impl Operation for PluginCommand {
     type Report = CommandOutput;
 
     /// Runs the command as its dry run was asked, on the drive it was on.
-    fn apply(planned: &Planned<Self>, store: Option<&Store>, ctx: &Ctx<'_>) -> Result<CommandOutput> {
+    fn apply(planned: &Planned<Self>, vault: Option<&Vault>, ctx: &Ctx<'_>) -> Result<CommandOutput> {
         let c = &planned.plan;
         let slot = c.slot.upgrade().ok_or_else(|| Error::stale(format!("the {} plugin", c.plugin), "stopped"))?;
         let declared = slot.declared("command", &c.command, &slot.manifest.contributes.commands, |x| &x.name)?;
         let _given = slot.give(c.given.clone());
-        slot.command(declared, &c.run, store, ctx, &|_| {})
+        slot.command(declared, &c.run, vault, ctx, &|_| {})
     }
 }

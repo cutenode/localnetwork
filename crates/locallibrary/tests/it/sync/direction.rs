@@ -11,7 +11,7 @@ use locallibrary::compare::Relation;
 use locallibrary::device::{Device, dunce_canonicalize};
 use locallibrary::error::Reason;
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 use locallibrary::{Error, Result};
 
 fn plan(req: &SyncRequest) -> Result<locallibrary::op::Planned<api::SyncPreview, SyncRequest>> {
@@ -88,7 +88,7 @@ fn a_guess_at_the_newer_drive_is_taken_only_when_asked() {
     assert_eq!(planned.source.as_deref(), Some(dunce_canonicalize(&copy).as_path()));
 }
 
-/// A blank drive is only ever a target, on either side; drives holding the same library already
+/// A blank drive is only ever a target, on either side; drives holding the same export already
 /// have nothing to sync, planned or applied.
 #[test]
 fn a_blank_drive_is_a_target_and_matching_drives_need_nothing() {
@@ -110,7 +110,7 @@ fn a_blank_drive_is_a_target_and_matching_drives_need_nothing() {
     assert_eq!(compared.relation, Relation::Identical);
 }
 
-/// Several drives at once need two different drives, one holding an export, all of one library.
+/// Several drives at once need two different drives, one holding an export, all of one export.
 #[test]
 fn several_drives_must_be_two_of_one_library() {
     let dir = drives_folder();
@@ -134,11 +134,11 @@ fn several_drives_must_be_two_of_one_library() {
 }
 
 /// Applying a plan for several drives copies onto each target that's still there; one that went
-/// away since is reported as failed, and the store registers the drives written.
+/// away since is reported as failed, and the vault registers the drives written.
 #[test]
 fn a_target_gone_since_planning_fails_alone() {
     let dir = drives_folder();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let main = common::demo_drive(dir.path(), "Main");
     Device::open(&main).unwrap().adopt(Some("Main")).unwrap();
     let (a, b) = (blank(dir.path(), "A"), blank(dir.path(), "B"));
@@ -148,10 +148,10 @@ fn a_target_gone_since_planning_fails_alone() {
     assert_eq!(planned.source_name, "Main");
     std::fs::remove_dir(&b).unwrap();
     // Applied as planned, without the plan's own check that every drive is still there.
-    let results = api::sync_many_apply(Some(&store), &req, &planned.plan, &Ctx::silent()).unwrap();
+    let results = api::sync_many_apply(Some(&vault), &req, &planned.plan, &Ctx::silent()).unwrap();
     let outcome: Vec<(String, bool)> = results.iter().map(|r| (r.name.clone(), r.error.is_none())).collect();
     assert_eq!(outcome, [("B".to_string(), false), ("A".to_string(), true)]);
     assert_eq!(results[0].error.as_ref().map(|e| e.kind), Some("not_found"));
-    let registered: Vec<String> = store.drives().unwrap().into_values().map(|d| d.name).collect();
+    let registered: Vec<String> = vault.drives().unwrap().into_values().map(|d| d.name).collect();
     assert!(registered.contains(&"Main".to_string()) && registered.len() == 2, "{registered:?}");
 }

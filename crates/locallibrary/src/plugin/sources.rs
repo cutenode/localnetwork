@@ -31,7 +31,7 @@ use crate::harmony::Camelot;
 use crate::model::{Library, Playlist, Track};
 use crate::op::Planned;
 use crate::progress::{Ctx, Phase};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, api, cue_edit, probe};
 use loclib_rekordbox_db::masterdb::{TagCategory, TagEntry};
 
@@ -111,13 +111,13 @@ impl Plugins {
     pub fn plan_source_export(
         &self,
         req: &SourceExport,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
     ) -> Result<Planned<CollectionExportPlan, CollectionExportOptions>> {
         let slot = self.slot(&req.plugin)?;
         let declared = slot.declared("library source", &req.source, &slot.manifest.contributes.sources, |s| &s.name)?;
         let roots = chosen(&req.folders)?;
-        let context = Context { settings: slot.settings(store), ..Context::default() };
+        let context = Context { settings: slot.settings(vault), ..Context::default() };
         let options = super::fitting_options("source", declared.options.as_ref(), req.options.clone(), &context)?;
         let source = format!("{}:{}", req.plugin, req.source);
         let mut read = ReadLibrary { source: req.source.clone(), options, roots: roots.clone(), cursor: None, context };
@@ -136,7 +136,7 @@ impl Plugins {
             loop {
                 ctx.check()?;
                 let (tracks, page) =
-                    slot.call_with(method::READ_LIBRARY, &read, store, ctx, &|_| {}, |page, scratch, _| {
+                    slot.call_with(method::READ_LIBRARY, &read, vault, ctx, &|_| {}, |page, scratch, _| {
                         slot.page(page, scratch)
                     })?;
                 items = counted(items, &tracks, MAX_ITEMS, &source)?;

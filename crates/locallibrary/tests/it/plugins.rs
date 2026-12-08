@@ -45,7 +45,7 @@ use locallibrary::api::RpcFailure;
 use locallibrary::api::{self, LibraryCache};
 use locallibrary::plugin::{Cli, CommandOutput, Launch, Options, PluginSpec, Plugins, Reads};
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
+use locallibrary::vault::Vault;
 use locallibrary::{Error, Result};
 use loclib_plugin::{Context, HelloReply, Incoming, Manifest, PROTOCOL_VERSION, Peer, RpcError, View, method};
 use serde_json::{Value, json};
@@ -94,16 +94,16 @@ fn echo_as(id: &str) -> Value {
 /// and the params as it passed them on).
 struct TestReads {
     volumes: PathBuf,
-    store: PathBuf,
+    vault: PathBuf,
     entered: Mutex<Sender<()>>,
     release: Mutex<Receiver<()>>,
 }
 
 impl TestReads {
-    /// Drive lookups on this (the callback's) thread see the test's drives and store.
+    /// Drive lookups on this (the callback's) thread see the test's drives and vault.
     fn isolate(&self) {
         locallibrary::testing::volumes_on_this_thread(Some(vec![self.volumes.clone()]));
-        locallibrary::testing::store_root_on_this_thread(Some(self.store.clone()));
+        locallibrary::testing::vault_root_on_this_thread(Some(self.vault.clone()));
     }
 }
 
@@ -138,8 +138,8 @@ impl Reads for TestReads {
                 Ok(json!({ "root": params["drive"], "name": "USB", "drives": [{ "root": "/x", "id": 1 }] }))
             }
             // Where things are on this computer, as these reads say it.
-            "store.copies" => Ok(json!([{ "path": "/nas/copy", "from": "/store", "name": "nas", "bytes": 1 }])),
-            "store.info" => {
+            "vault.copies" => Ok(json!([{ "path": "/nas/copy", "from": "/vault", "name": "nas", "bytes": 1 }])),
+            "vault.info" => {
                 Ok(json!({ "copy_of": { "path": "/a", "from": "/b", "name": "n" }, "x": { "path": "kept" } }))
             }
             "sets.get" => Ok(
@@ -177,7 +177,7 @@ thread_local! {
 /// A fixture whose plugins are the app's host on this thread, as a refresh and an edit plan find them.
 struct Hosted {
     _dir: tempfile::TempDir,
-    store: Store,
+    vault: Vault,
     drive: PathBuf,
     plugins: &'static Plugins,
 }
@@ -186,11 +186,11 @@ impl Hosted {
     /// `f`'s plugins, hosted. The host lives as long as the test process does (a plan holds it),
     /// its plugins stopped when the test ends.
     fn new(f: Fixture) -> Hosted {
-        let Fixture { _dir, store, drive, plugins, .. } = f;
+        let Fixture { _dir, vault, drive, plugins, .. } = f;
         let plugins: &'static Plugins = Box::leak(Box::new(plugins));
         locallibrary::plugin::set_hosted(|| HOSTED.with(Cell::get));
         HOSTED.with(|h| h.set(Some(plugins)));
-        Hosted { _dir, store, drive, plugins }
+        Hosted { _dir, vault, drive, plugins }
     }
 }
 
@@ -201,10 +201,10 @@ impl Drop for Hosted {
     }
 }
 
-/// A store, a fixture drive (`USB`, adopted) and the plugins `specs` makes.
+/// A vault, a fixture drive (`USB`, adopted) and the plugins `specs` makes.
 struct Fixture {
     _dir: tempfile::TempDir,
-    store: Store,
+    vault: Vault,
     drive: PathBuf,
     plugins: Plugins,
     /// What the plugins logged, with their ids.
@@ -218,22 +218,22 @@ struct Fixture {
 impl Fixture {
     fn new(specs: impl FnOnce(&Path) -> Vec<PluginSpec>, options: Options) -> Fixture {
         let dir = tempfile::tempdir().unwrap();
-        let store_root = dir.path().join("store");
-        let store = Store::open_or_init(&store_root).unwrap();
+        let vault_root = dir.path().join("vault");
+        let vault = Vault::open_or_init(&vault_root).unwrap();
         // Every flag off, as just said: an export's flag check asks no website.
-        locallibrary::testing::flags_answered(&store_root, &[]);
-        let volumes = common::isolate(dir.path(), Some(&store_root));
+        locallibrary::testing::flags_answered(&vault_root, &[]);
+        let volumes = common::isolate(dir.path(), Some(&vault_root));
         let drive = common::demo_drive(&volumes, "USB");
-        common::adopt(Some(&store), &drive, "USB");
+        common::adopt(Some(&vault), &drive, "USB");
         let ((entered_tx, entered), (release, release_rx)) = (mpsc::channel(), mpsc::channel());
         let reads =
-            TestReads { volumes, store: store_root, entered: Mutex::new(entered_tx), release: Mutex::new(release_rx) };
+            TestReads { volumes, vault: vault_root, entered: Mutex::new(entered_tx), release: Mutex::new(release_rx) };
         let logs = Arc::new(Mutex::new(Vec::new()));
         let logged = logs.clone();
         let log: locallibrary::plugin::Log =
             Arc::new(move |id, line| logged.lock().unwrap().push((id.into(), line.into())));
         let plugins = Plugins::new(specs(dir.path()), Arc::new(reads), Options { log, ..options }).unwrap();
-        Fixture { _dir: dir, store, drive, plugins, logs, entered: Mutex::new(entered), release }
+        Fixture { _dir: dir, vault, drive, plugins, logs, entered: Mutex::new(entered), release }
     }
 
     /// The echo plugin, as the test plugin.
@@ -261,7 +261,7 @@ impl Fixture {
 
     /// Runs the echo plugin's command `command`.
     fn command(&self, command: &str, params: Value, ctx: &Ctx<'_>) -> Result<CommandOutput> {
-        self.plugins.run_command("echo", command, params, self.context(), Some(&self.store), ctx, &|_| {})
+        self.plugins.run_command("echo", command, params, self.context(), Some(&self.vault), ctx, &|_| {})
     }
 
     /// What the echo command answers with `params`.
@@ -277,10 +277,10 @@ impl Fixture {
         }
     }
 
-    /// The folder the echo plugin runs in, started in `store` if it isn't running.
-    fn work_folder(&self, store: Option<&Store>) -> PathBuf {
+    /// The folder the echo plugin runs in, started in `vault` if it isn't running.
+    fn work_folder(&self, vault: Option<&Vault>) -> PathBuf {
         let params = json!({ "cwd": true });
-        let answer = self.plugins.run_command("echo", "echo", params, self.context(), store, &Ctx::silent(), &|_| {});
+        let answer = self.plugins.run_command("echo", "echo", params, self.context(), vault, &Ctx::silent(), &|_| {});
         let CommandOutput::Headless(Value::String(dir)) = answer.unwrap() else { panic!("a folder") };
         PathBuf::from(dir).canonicalize().unwrap()
     }
@@ -398,7 +398,7 @@ fn plugins_are_hosted_by_the_rules_for_whoever_made_them() {
     PluginSpec::built_in(&text(&set(manifests::echo(), "/name", json!(""))), launch_nothing()).unwrap();
 }
 
-/// A plugin naming a `flag` is left out while a fresh flags cache in the store says it's off,
+/// A plugin naming a `flag` is left out while a fresh flags cache in the vault says it's off,
 /// saying why, and runs once it says it's on; one naming a `kill_switch` the other way round. The
 /// flags are checked when a command first reaches the plugin.
 #[cfg(feature = "account")]
@@ -418,7 +418,7 @@ fn a_plugin_is_left_out_while_its_flags_say_so() {
         let flags = json!([{ "key": key, "enabled": true, "signedOut": on, "everyone": on, "percentage": 0, "targeted": false }]);
         let now = chrono::Utc::now();
         let cache = json!({ "did": null, "fetched_at": now, "last_attempt_at": null, "flags": flags });
-        std::fs::write(f.store.root().join("flags.json"), cache.to_string()).unwrap();
+        std::fs::write(f.vault.root().join("flags.json"), cache.to_string()).unwrap();
         match (f.echo_params(json!({ "n": 1 })), refused) {
             (Ok(answer), None) => assert_eq!(answer, json!({ "n": 1 }), "{which} {on}"),
             (Err(e), Some(why)) => {
@@ -459,7 +459,7 @@ fn a_plugins_error_keeps_its_kind_and_fields() {
     let fail = |kind: &str, fields: Value| {
         f.echo_params(json!({ "fail": kind, "message": "it went wrong", "fields": fields })).unwrap_err()
     };
-    let path = f.store.root().join("set.txt");
+    let path = f.vault.root().join("set.txt");
     for kind in ["invalid", "not_found", "conflict", "parse", "io"] {
         let e = fail(kind, json!({ "path": path }));
         assert_eq!(e.code(), kind, "{e}");
@@ -559,8 +559,8 @@ fn a_plugin_must_speak_the_protocol_and_be_what_its_manifest_says() {
     assert!(!f.plugins.is_running("otherwise"), "a plugin refused isn't kept running");
 }
 
-/// A plugin runs in its folder in the store (made for it, beside the host's files about it), or
-/// without a store in one in a new folder in the temporary folder, removed once it stops.
+/// A plugin runs in its folder in the vault (made for it, beside the host's files about it), or
+/// without a vault in one in a new folder in the temporary folder, removed once it stops.
 #[test]
 fn a_plugin_runs_in_a_folder_of_its_own() {
     let f = Fixture::echo();
@@ -573,9 +573,9 @@ fn a_plugin_runs_in_a_folder_of_its_own() {
     assert!(scratch.file_name().unwrap().to_string_lossy().starts_with("locallibrary-plugin-echo-"), "{scratch:?}");
     f.plugins.shutdown();
     assert!(!scratch.exists(), "{scratch:?} is left");
-    let own = f.store.root().join("plugins").join("echo").join("work");
-    assert_eq!(f.work_folder(Some(&f.store)), own.canonicalize().unwrap());
-    f.plugins.set_setting("echo", &f.store, "greeting", Some(json!("hi"))).unwrap();
+    let own = f.vault.root().join("plugins").join("echo").join("work");
+    assert_eq!(f.work_folder(Some(&f.vault)), own.canonicalize().unwrap());
+    f.plugins.set_setting("echo", &f.vault, "greeting", Some(json!("hi"))).unwrap();
     let beside = own.parent().unwrap().join("settings.json");
     assert!(beside.is_file() && !own.join("settings.json").exists(), "its settings are the host's, beside it");
 }
@@ -804,7 +804,7 @@ fn a_file_param_is_an_absolute_path() {
     let e = f.echo_params(json!({ "file": "list.txt" })).unwrap_err();
     assert_eq!((e.code(), e.detail().fields["path"].clone()), ("invalid", json!("/file")));
     assert!(e.to_string().ends_with("\"list.txt\" isn't an absolute path"), "{e}");
-    let absolute = f.store.root().join("list.txt");
+    let absolute = f.vault.root().join("list.txt");
     assert_eq!(f.echo_params(json!({ "file": absolute })).unwrap(), json!({ "file": absolute }));
 }
 

@@ -10,9 +10,9 @@ use locallibrary::compare::{self, Relation, Side};
 use locallibrary::device::Device;
 use locallibrary::merge::{self, MergeOptions};
 use locallibrary::progress::Ctx;
-use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions, PushOptions, SyncOptions};
-use locallibrary::{Error, anlz, backup, export, paths, pdb};
+use locallibrary::vault::Vault;
+use locallibrary::{Error, anlz, export, paths, pdb, undo_copy};
 use rekordbox_pdb::{Database, NewTrack, PdbEditor, TableType};
 
 fn add_raw_track(root: &std::path::Path, title: &str, file_path: &str) {
@@ -57,24 +57,24 @@ fn database_paths_cannot_reach_outside_managed_folders() {
 #[test]
 fn push_refuses_to_drop_an_unsnapshotted_merge() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut a = Device::open_export(common::demo_drive(dir.path(), "A")).unwrap();
-    sync::pull(&store, &mut a, &PullOptions::default(), &Ctx::silent()).unwrap();
+    sync::pull(&vault, &mut a, &PullOptions::default(), &Ctx::silent()).unwrap();
 
     let c = Device::open_export(common::bigger_drive(dir.path(), "C")).unwrap();
     let plan = merge::plan(&c, &a, &MergeOptions::default(), &Ctx::silent()).unwrap();
     merge::apply(&plan, &c, &mut a, &MergeOptions::default(), &Ctx::silent()).unwrap();
 
-    // Immediately (same second as the pull, so mtimes can't tell): the store's head is older.
-    let lib = store.libraries().unwrap().remove(0);
-    let head = store.load_snapshot(&lib.head.unwrap()).unwrap();
+    // Immediately (same second as the pull, so mtimes can't tell): the vault's head is older.
+    let lib = vault.exports().unwrap().remove(0);
+    let head = vault.load_snapshot(&lib.head.unwrap()).unwrap();
     let cmp = compare::compare(
-        &Side::from_snapshot(&store, &head, "store").unwrap(),
+        &Side::from_snapshot(&vault, &head, "vault").unwrap(),
         &Side::from_device(&a, &Ctx::silent()).unwrap(),
     );
     assert_eq!(cmp.relation, Relation::RightNewer);
 
-    let err = sync::push(&store, &head, &mut a, &PushOptions::default(), &Ctx::silent()).unwrap_err();
+    let err = sync::push(&vault, &head, &mut a, &PushOptions::default(), &Ctx::silent()).unwrap_err();
     assert!(matches!(err.inner(), Error::Conflict(_)), "{err}");
     assert_eq!(a.library().unwrap().tracks.len(), 14);
 }
@@ -130,7 +130,7 @@ fn a_check_makes_no_lock_and_waits_for_a_write() {
 }
 
 #[test]
-fn restore_refuses_a_backup_whose_files_are_gone() {
+fn restore_refuses_an_undo_copy_whose_files_are_gone() {
     let dir = tempfile::tempdir().unwrap();
     let src = Device::open_export(common::demo_drive(dir.path(), "Guest")).unwrap();
     let mut b = Device::open_export(common::bigger_drive(dir.path(), "B")).unwrap();
@@ -141,10 +141,10 @@ fn restore_refuses_a_backup_whose_files_are_gone() {
     let mut other = Device::open_export(common::demo_drive(dir.path(), "Other")).unwrap();
     sync::sync_drive_to_drive(&mut other, &mut b, &SyncOptions::default(), &Ctx::silent()).unwrap();
 
-    let err = backup::restore(&mut b, None, false).unwrap_err();
+    let err = undo_copy::restore(&mut b, None, false).unwrap_err();
     assert!(matches!(err.inner(), Error::Conflict(_)), "{err}");
     assert_eq!(b.library().unwrap().tracks.len(), 2);
-    backup::restore(&mut b, None, true).unwrap();
+    undo_copy::restore(&mut b, None, true).unwrap();
     assert_eq!(b.library().unwrap().tracks.len(), 12);
 }
 
@@ -201,14 +201,14 @@ fn a_playlist_tree_repeating_a_folder_id_is_walked_once() {
     let lib = d.library().unwrap();
     assert_eq!(lib.playlists.iter().map(|p| (p.id, p.name.as_str())).collect::<Vec<_>>(), [(folder, "F")]);
     // Every walk over the tree ends: the XML, the library other software's exports are made from
-    // (the interop plugin reads it, `drive.library` with `combined`), a folder's playlist files
+    // (the interop plugin reads it, `drive.contents` with `combined`), a folder's playlist files
     // and the sidecar's tree.
     let (xml, _) = common::rekordbox_xml(&d, &XmlOptions::default()).unwrap();
     assert_eq!(xml.matches("Name=\"F\"").count(), 1);
     let combined = LibraryRef { drive: root.display().to_string(), combined: true };
-    let read = api::drive_library_cached(
+    let read = api::drive_contents_cached(
         &LibraryCache::new(1),
-        &api::LibraryRequest { library: combined, offset: None, limit: None },
+        &api::DriveContentsRequest { library: combined, offset: None, limit: None },
     );
     assert_eq!(read.unwrap().library.playlists.iter().map(|p| p.id).collect::<Vec<_>>(), [folder]);
     assert!(export::select(&lib, Some("F"), true, "all").unwrap().is_empty());

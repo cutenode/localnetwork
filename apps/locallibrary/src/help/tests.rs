@@ -4,7 +4,7 @@ use super::*;
 fn every_visible_command_has_a_heading_and_old_names_are_gone() {
     let cmd = command();
     let help = cmd.clone().render_help().to_string();
-    for heading in ["Everyday:", "Drives:", "Library and store:", "Editing:", "Plays and players:", "Other:"] {
+    for heading in ["Everyday:", "Drives:", "Library and vault:", "Editing:", "Plays and players:", "Other:"] {
         assert!(help.contains(heading), "{heading} missing:\n{help}");
     }
     for c in cmd.get_subcommands().filter(|s| !s.is_hide_set()) {
@@ -258,7 +258,7 @@ fn every_export_and_import_is_a_nouns_and_listed_in_the_topic() {
                     assert_eq!(children, EXPORT_GROUP, "the export group holds only what a drive holds");
                     let own = sc.get_arguments().filter(|a| !a.is_global_set() && a.get_id() != "help");
                     let own: Vec<&str> = own.map(|a| a.get_id().as_str()).collect();
-                    assert_eq!(own, ["library"], "the export group takes nothing to write with");
+                    assert_eq!(own, ["export"], "the export group takes nothing to write with");
                 }
                 (true, true) => {
                     panic!("`{at}` is a verb at the top level: make it a noun's (`library {}`)", sc.get_name())
@@ -315,7 +315,7 @@ fn a_library_or_drive_can_be_left_out_where_clap_can_tell() {
         for sc in cmd.get_subcommands() {
             let at = format!("{path} {}", sc.get_name()).trim_start().to_string();
             // By what it takes, as completion tells (not by its help, which a command may word its own way).
-            let library = |a: &&clap::Arg| matches!(takes(a), Some(Takes::Drive | Takes::Library));
+            let library = |a: &&clap::Arg| matches!(takes(a), Some(Takes::Drive | Takes::Export));
             if sc.get_positionals().filter(library).any(|a| a.is_required_set()) {
                 required.push(at.clone());
             }
@@ -325,10 +325,10 @@ fn a_library_or_drive_can_be_left_out_where_clap_can_tell() {
     let mut required = Vec::new();
     walk(&command(), "", &mut required);
     required.sort();
-    assert_eq!(required, DRIVE_STILL_REQUIRED, "make the library or drive an Option resolved by drive_or_default");
+    assert_eq!(required, DRIVE_STILL_REQUIRED, "make the export or drive an Option resolved by drive_or_default");
 }
 
-/// commands.md writes an argument the command line can leave out in brackets, so a bare `<library>`
+/// commands.md writes an argument the command line can leave out in brackets, so a bare `<export>`
 /// or `<drive>` there is one the command needs.
 #[test]
 fn commands_md_brackets_every_library_the_command_line_can_leave_out() {
@@ -336,14 +336,14 @@ fn commands_md_brackets_every_library_the_command_line_can_leave_out() {
     let root = command();
     let mut checked = 0;
     for span in docs.split('`').skip(1).step_by(2) {
-        for placeholder in [" <library>", " <drive>"] {
+        for placeholder in [" <export>", " <drive>"] {
             for (at, _) in span.match_indices(placeholder) {
-                // `[<library> | <drive>]`: the other half of a bracketed choice, already optional.
+                // `[<export> | <drive>]`: the other half of a bracketed choice, already optional.
                 if span[..at].ends_with('|') {
                     continue;
                 }
                 let before = span[..at].trim_start_matches("locallibrary ");
-                // `collection [info|...|diff <library>]`: the command, then the last alternative.
+                // `collection [info|...|diff <export>]`: the command, then the last alternative.
                 let words = match before.rfind('|') {
                     Some(bar) => format!("{} {}", &before[..before.find('[').unwrap_or(0)], &before[bar + 1..]),
                     None => before.to_string(),
@@ -365,5 +365,5 @@ fn commands_md_brackets_every_library_the_command_line_can_leave_out() {
             }
         }
     }
-    assert!(checked > 0, "no bare <library> or <drive> was checked");
+    assert!(checked > 0, "no bare <export> or <drive> was checked");
 }

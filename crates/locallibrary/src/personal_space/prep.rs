@@ -1,8 +1,8 @@
 //! Each track's prep in the personal space, so it outlives a drive: its cues and loops, rating,
 //! colour, comment and My Tags, by the track's identity key, as the latest snapshot of its
-//! library in the vault holds them (see [`super::libraries`]: a copy, never written to a drive).
+//! export in the vault holds them (see [`super::exports`]: a copy, never written to a drive).
 //!
-//! Prep grows with the library, so a library's tracks are batched into records,
+//! Prep grows with the library, so an export's tracks are batched into records,
 //! `export.<library id>.<batch>`, each track in the batch its key's hash picks: one track's change
 //! rewrites one record. There are [`BATCHES`] of them, or twice as many as often as one would be
 //! bigger than [`RECORD_BYTES`], so each fits a request to the data server (`batched`). A track
@@ -13,14 +13,14 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
 use super::Saved;
-use super::libraries::{self, Keys};
+use super::exports::{self, Keys};
 use crate::anlz::track_cues;
 use crate::atmosphere::lexicon;
 use crate::atmosphere::personal_space::RECORD_BYTES;
 use crate::compare::snapshot_object;
 use crate::model::{Library, Track};
-use crate::store::{LibraryRecord, Snapshot, Store};
 use crate::tags::{self, TagsByTrack};
+use crate::vault::{ExportRecord, Snapshot, Vault};
 use crate::{Result, paths};
 
 /// How many records a library's prep is spread over at least.
@@ -45,7 +45,7 @@ fn sent_bytes(value: &Value) -> usize {
 /// `tracks`' prep (by key) as `library`'s records, by key (`prefix` and the batch): spread over
 /// [`BATCHES`], doubled until each record's text takes at most [`RECORD_BYTES`] in a request.
 pub(super) fn batched(prefix: &str, library: &str, tracks: IndexMap<String, Value>) -> IndexMap<String, Value> {
-    let record = |tracks| json!({ "library": library, "tracks": Value::Object(tracks) });
+    let record = |tracks| json!({ "export": library, "tracks": Value::Object(tracks) });
     // A track's share of a record: its key and prep, the colon between them and the comma after.
     let sizes: Vec<usize> = tracks.iter().map(|(k, prep)| sent_bytes(&json!(k)) + sent_bytes(prep) + 2).collect();
     // The text's own quotes, and the record with no tracks.
@@ -71,11 +71,11 @@ pub(super) fn batched(prefix: &str, library: &str, tracks: IndexMap<String, Valu
 
 /// `track`'s prep, `None` when it has none. Its cues come from its analysis files in `snapshot`,
 /// and its My Tags (`Category/Tag`) from `tags`.
-fn prep_of(store: &Store, snapshot: &Snapshot, tags: &TagsByTrack, track: &Track) -> Result<Option<Value>> {
+fn prep_of(vault: &Vault, snapshot: &Snapshot, tags: &TagsByTrack, track: &Track) -> Result<Option<Value>> {
     let mut out = Map::new();
     let stem = paths::key(&track.analyze_path);
     if let Some(stem) = stem.strip_suffix(".DAT") {
-        let read = |ext: &str| snapshot_object(store, snapshot, &format!("{stem}.{ext}"));
+        let read = |ext: &str| snapshot_object(vault, snapshot, &format!("{stem}.{ext}"));
         let (dat, ext) = (read("DAT")?, read("EXT")?);
         let cues = track_cues(dat.as_ref().map(|d| d.1.as_slice()), ext.as_ref().map(|e| e.1.as_slice()));
         if !cues.is_empty() {
@@ -98,26 +98,26 @@ fn prep_of(store: &Store, snapshot: &Snapshot, tags: &TagsByTrack, track: &Track
     Ok((!out.is_empty()).then_some(Value::Object(out)))
 }
 
-/// The prep records of one library's latest snapshot.
+/// The prep records of one export's latest snapshot.
 fn read(
-    store: &Store,
-    library: &LibraryRecord,
+    vault: &Vault,
+    library: &ExportRecord,
     snapshot: &Snapshot,
     lib: &Library,
     keys: &Keys,
 ) -> Result<IndexMap<String, Value>> {
-    let tags = tags::by_track_in_snapshot(store, snapshot)?;
+    let tags = tags::by_track_in_snapshot(vault, snapshot)?;
     let mut tracks = IndexMap::new();
     for track in &lib.tracks {
         let Some(k) = keys.get(&track.id) else { continue };
-        if let Some(prep) = prep_of(store, snapshot, &tags, track)? {
+        if let Some(prep) = prep_of(vault, snapshot, &tags, track)? {
             tracks.insert(k.clone(), prep);
         }
     }
-    Ok(batched(&libraries::prefix(library), &library.name, tracks))
+    Ok(batched(&exports::prefix(library), &library.name, tracks))
 }
 
 /// Every library's prep records, by key.
-pub(super) fn here(store: &Store, saved: &mut Saved) -> Result<IndexMap<String, Value>> {
-    libraries::records(store, saved, lexicon::PREP, read)
+pub(super) fn here(vault: &Vault, saved: &mut Saved) -> Result<IndexMap<String, Value>> {
+    exports::records(vault, saved, lexicon::PREP, read)
 }

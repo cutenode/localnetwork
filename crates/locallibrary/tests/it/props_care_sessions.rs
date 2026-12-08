@@ -68,19 +68,19 @@ fn prop_every_history_list_is_one_session_naming_its_drives(tc: TestCase) {
 #[hegel::test(test_cases = 3)]
 fn prop_a_list_on_drives_pulled_apart_was_recorded_after_the_earlier_pull(tc: TestCase) {
     use locallibrary::progress::Ctx;
-    use locallibrary::store::Store;
+    use locallibrary::vault::Vault;
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let mut drives = Vec::new();
     for name in ["A", "B"] {
         let root = common::demo_drive(dir.path(), name);
         let mut d = Device::open_export(&root).unwrap();
         d.adopt(Some(name)).unwrap();
-        locallibrary::sync::pull(&store, &mut d, &Default::default(), &Ctx::silent()).unwrap();
+        locallibrary::sync::pull(&vault, &mut d, &Default::default(), &Ctx::silent()).unwrap();
         common::add_history(&root, "HISTORY 009", &[1]);
         drives.push(Device::open_export(&root).unwrap());
     }
-    let archive = plays::archive(&store, None, &Ctx::silent()).unwrap();
+    let archive = plays::archive(&vault, None, &Ctx::silent()).unwrap();
     let pulls: Vec<_> = drives.iter().map(|d| archive.last_pulled(d).unwrap()).collect();
     let order = tc.draw(gs::sampled_from(vec![[0, 1, 0], [1, 0, 1], [0, 0, 1]]));
     let histories: Vec<plays::DriveHistory> = order.iter().map(|&i| plays::DriveHistory::read(&drives[i])).collect();

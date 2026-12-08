@@ -8,7 +8,7 @@ Plans, the write routine, syncs, undo, edits and jobs. The rest are listed in th
 - [Copying a whole library](#copying-a-whole-library)
 - [Which way a sync goes](#which-way-a-sync-goes)
 - [Back from a set](#back-from-a-set)
-- [Syncing a library's drives](#syncing-a-librarys-drives)
+- [Syncing an export's drives](#syncing-an-exports-drives)
 - [A change reaches the other clones](#a-change-reaches-the-other-clones)
 - [A write cut off part way](#a-write-cut-off-part-way)
 - [Undo and redo](#undo-and-redo)
@@ -93,23 +93,23 @@ flowchart LR
     subgraph before["Before the swap"]
         direction TB
         lock["Lock the drive,<br/>check its databases"] --> build["Build and read back<br/>in memory"]
-        build --> backup["Back up what changes, but for repairs,<br/>firmware, recordings, demo samples' files"]
-        backup --> marker["Mark it as being written"]
+        build --> undo_copy["Keep an undo copy of what changes, but for repairs,<br/>firmware, recordings, demo samples' files"]
+        undo_copy --> marker["Mark it as being written"]
         marker --> stage["Stage files and databases,<br/>flush, set times"]
     end
     subgraph after["The swap and after: no cancelling"]
         direction TB
         swap["Swap in files,<br/>then databases"] --> delete["Delete what nothing<br/>references"]
-        delete --> seal["Note in the backup<br/>what the write left"]
+        delete --> seal["Note in the undo copy<br/>what the write left"]
         seal --> lineage["Record the lineage, remove the ._ files<br/>macOS made, clear the marker"]
-        lineage --> journal["Add to the journal,<br/>prune old backups"]
+        lineage --> journal["Add to the journal,<br/>prune old undo copies"]
     end
     before -->|"all staged"| after
     before -->|"failed or cancelled"| rollback["Taken away:<br/>the drive is as it was"]
     after -->|"failed"| cutoff["The marker stays:<br/>a write cut off"]
 ```
 
-Source: [`crates/locallibrary/src/commit.rs`](../../../../crates/locallibrary/src/commit.rs), [`crates/locallibrary/src/backup.rs`](../../../../crates/locallibrary/src/backup.rs), [`crates/locallibrary/src/device.rs`](../../../../crates/locallibrary/src/device.rs)
+Source: [`crates/locallibrary/src/commit.rs`](../../../../crates/locallibrary/src/commit.rs), [`crates/locallibrary/src/undo_copy.rs`](../../../../crates/locallibrary/src/undo_copy.rs), [`crates/locallibrary/src/device.rs`](../../../../crates/locallibrary/src/device.rs)
 
 ## Copying a whole library
 
@@ -119,7 +119,7 @@ How `sync` and `export push` write a drive, so it stays playable if the copy sto
 flowchart LR
     subgraph before["Up to the swap"]
         direction TB
-        stored["push: refused at the plan<br/>if the store lacks a file"] --> fits["Check it fits"]
+        stored["push: refused at the plan<br/>if the vault lacks a file"] --> fits["Check it fits"]
         fits --> marker["Mark it as being written, keep its player name,<br/>remove what a cut-off write left"]
         marker --> early["--delete-first: take the databases off,<br/>delete stale files. No library until the swap"]
         early --> note["Note the new files<br/>in writing.json"]
@@ -137,11 +137,11 @@ flowchart LR
     before --> after
 ```
 
-Source: [`crates/locallibrary/src/sync.rs`](../../../../crates/locallibrary/src/sync.rs), [`crates/locallibrary/src/library_write.rs`](../../../../crates/locallibrary/src/library_write.rs), [`crates/locallibrary/src/fsutil.rs`](../../../../crates/locallibrary/src/fsutil.rs), [`crates/locallibrary/src/writing.rs`](../../../../crates/locallibrary/src/writing.rs), [`crates/locallibrary/src/device.rs`](../../../../crates/locallibrary/src/device.rs), [`crates/locallibrary/src/player.rs`](../../../../crates/locallibrary/src/player.rs)
+Source: [`crates/locallibrary/src/sync.rs`](../../../../crates/locallibrary/src/sync.rs), [`crates/locallibrary/src/export_write.rs`](../../../../crates/locallibrary/src/export_write.rs), [`crates/locallibrary/src/fsutil.rs`](../../../../crates/locallibrary/src/fsutil.rs), [`crates/locallibrary/src/writing.rs`](../../../../crates/locallibrary/src/writing.rs), [`crates/locallibrary/src/device.rs`](../../../../crates/locallibrary/src/device.rs), [`crates/locallibrary/src/player.rs`](../../../../crates/locallibrary/src/player.rs)
 
 ## Which way a sync goes
 
-How `sync A B`, with two drives named, decides what's copied onto what. A library or no drives goes through [Syncing a library's drives](#syncing-a-librarys-drives).
+How `sync A B`, with two drives named, decides what's copied onto what. A library or no drives goes through [Syncing an export's drives](#syncing-an-exports-drives).
 
 ```mermaid
 flowchart TD
@@ -171,7 +171,7 @@ What `sync A B`, `prep` and `refresh --sync` do when one drive came back from a 
 sequenceDiagram
     participant E as Exported drive
     participant S as Drive back from the set
-    participant T as Store
+    participant T as Vault
     S->>T: Pull it: history lists and cues are kept
     E->>S: Copy the library over it
     T->>T: Update both drives in the registry
@@ -180,16 +180,16 @@ sequenceDiagram
 
 Source: [`crates/locallibrary/src/api.rs`](../../../../crates/locallibrary/src/api.rs), [`crates/locallibrary/src/after_set.rs`](../../../../crates/locallibrary/src/after_set.rs), [`crates/locallibrary/src/sync.rs`](../../../../crates/locallibrary/src/sync.rs)
 
-## Syncing a library's drives
+## Syncing an export's drives
 
-What `sync` does with no drives, a library's name, or three or more drives: one source, written to several targets at once.
+What `sync` does with no drives, an export's name, or three or more drives: one source, written to several targets at once.
 
 ```mermaid
 flowchart TD
     start["sync or sync LIBRARY"] --> groups["Each mounted library with two drives<br/>or more, but archive and retired ones"]
     three["3 drives or more named: only those,<br/>an archive refused as it is applied"] --> newest{"Its newest drive?"}
     groups --> newest
-    newest -->|"can't tell, diverged,<br/>or back from a set"| out["Refused. With several<br/>libraries, left out, exit 5"]
+    newest -->|"can't tell, diverged,<br/>or back from a set"| out["Refused. With several<br/>exports, left out, exit 5"]
     newest -->|found| plans["A plan per target. One question: Update N drives?"]
     plans --> parallel["Source scanned once, targets written<br/>at once, up to one per core"]
     parallel --> each["A target that fails doesn't stop the others: exit 5"]
@@ -199,11 +199,11 @@ Source: [`src/main.rs`](../../src/main.rs), [`src/drive_cmd.rs`](../../src/drive
 
 ## A change reaches the other clones
 
-How a plan on a library's lead clone is copied onto its other drives plugged in.
+How a plan on an export's lead clone is copied onto its other drives plugged in.
 
 ```mermaid
 flowchart TD
-    lead["A library's name: its lead clone, the newest plugged<br/>in, the primary when identical or they can't be ordered"] --> plan["Plan the change on the lead"]
+    lead["An export's name: its lead clone, the newest plugged<br/>in, the primary when identical or they can't be ordered"] --> plan["Plan the change on the lead"]
     plan --> each{"Each other mounted clone"}
     each -->|"archive or retired,<br/>or no library on it"| out["Left out"]
     each -->|"newer, diverged, from a set,<br/>or which is newer can't be told"| alone["Left alone, a warning in the plan"]
@@ -228,8 +228,8 @@ stateDiagram-v2
     Writing --> Clean: it finishes, or an in-place write fails before its swap
     Writing --> CutOff: crash, pulled plug, a copy stopped or failed, an error from the swap on
     CutOff --> Writing: sync, push, pack or export takes over
-    CutOff --> Writing: undo puts its backup back
-    CutOff --> Writing: any write, if the cut-off write had no backup and wasn't a copy
+    CutOff --> Writing: undo puts its undo copy back
+    CutOff --> Writing: any write, if the cut-off write had no undo copy and wasn't a copy
     CutOff --> CutOff: other writes refused, and so is using it as a source, or pull without --force
     CutOff --> CutOff: drive tidy removes the files it never finished
 ```
@@ -238,20 +238,20 @@ Source: [`crates/locallibrary/src/device.rs`](../../../../crates/locallibrary/sr
 
 ## Undo and redo
 
-How `undo` picks a backup and puts it back.
+How `undo` picks an undo copy and puts it back.
 
 ```mermaid
 flowchart TD
-    pick["undo picks the last change's<br/>backup the drive still holds"] --> changed{"Drive changed since, or audio<br/>gone that no backup left out?"}
+    pick["undo picks the last change's<br/>undo copy the drive still holds"] --> changed{"Drive changed since, or audio<br/>gone that no undo copy left out?"}
     changed -->|"yes, no --force"| refused["Refused"]
     changed -->|"no, or --force"| plan["Plan: files, playlists, history lists<br/>dropped, journal entries taken off,<br/>tracks coming back without audio"]
-    plan --> redo["Once confirmed, back up what it<br/>replaces: putting that back is the redo"]
-    redo --> write["Put the backup back through<br/>the one write routine"]
-    write --> journal["Put the backup's journal back"]
-    journal --> clones["Copy onto the library's other clones"]
+    plan --> redo["Once confirmed, keep an undo copy of what it<br/>replaces: putting that back is the redo"]
+    redo --> write["Put the undo copy back through<br/>the one write routine"]
+    write --> journal["Put the undo copy's journal back"]
+    journal --> clones["Copy onto the export's other clones"]
 ```
 
-Source: [`crates/locallibrary/src/api/undo.rs`](../../../../crates/locallibrary/src/api/undo.rs), [`crates/locallibrary/src/backup.rs`](../../../../crates/locallibrary/src/backup.rs), [`src/restore_cmd.rs`](../../src/restore_cmd.rs)
+Source: [`crates/locallibrary/src/api/undo.rs`](../../../../crates/locallibrary/src/api/undo.rs), [`crates/locallibrary/src/undo_copy.rs`](../../../../crates/locallibrary/src/undo_copy.rs), [`src/restore_cmd.rs`](../../src/restore_cmd.rs)
 
 ## Bringing a playlist back
 
@@ -260,13 +260,13 @@ Source: [`crates/locallibrary/src/api/undo.rs`](../../../../crates/locallibrary/
 ```mermaid
 flowchart TD
     ask["A playlist or folder to bring back"] --> from{"From where?"}
-    from -->|"--from a change's id"| backup["The drive before that change"]
+    from -->|"--from a change's id"| undo_copy["The drive before that change"]
     from -->|"--from a snapshot"| snapshot["That snapshot"]
     from -->|"no --from"| newest["The newest snapshot of<br/>the library that has it"]
-    backup --> match["Entries matched to the drive's tracks by<br/>audio file. Those it lacks are left out and listed"]
+    undo_copy --> match["Entries matched to the drive's tracks by<br/>audio file. Those it lacks are left out and listed"]
     snapshot --> match
     newest --> match
-    match --> edit["An ordinary playlist edit: planned,<br/>backed up, journaled, undone like any"]
+    match --> edit["An ordinary playlist edit: planned,<br/>with an undo copy, journaled, undone like any"]
 ```
 
 Source: [`crates/locallibrary/src/api/restore.rs`](../../../../crates/locallibrary/src/api/restore.rs), [`src/restore_cmd.rs`](../../src/restore_cmd.rs), [`src/drive_cmd.rs`](../../src/drive_cmd.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs)
@@ -284,7 +284,7 @@ flowchart TD
     one --> model
     one --> sealed["integrity_check, encrypt and decrypt<br/>round trip, the drive's own salt"]
     sealed --> commit
-    model --> commit["The one write routine, under one backup"]
+    model --> commit["The one write routine, under one undo copy"]
     commit --> journal["One entry in the journal"]
 ```
 
@@ -306,7 +306,7 @@ flowchart TD
     refresh --> plan["Plan the recorded edits again.<br/>One that no longer applies is skipped"]
     replay --> plan
     offer --> plan
-    plan --> write["One backup, then each step made.<br/>Not recorded again"]
+    plan --> write["One undo copy, then each step made.<br/>Not recorded again"]
 ```
 
 Source: [`crates/locallibrary/src/edit.rs`](../../../../crates/locallibrary/src/edit.rs), [`crates/locallibrary/src/api/editing.rs`](../../../../crates/locallibrary/src/api/editing.rs), [`crates/locallibrary/src/api/jobs.rs`](../../../../crates/locallibrary/src/api/jobs.rs), [`src/tui/app/drives.rs`](../../src/tui/app/drives.rs)
@@ -322,8 +322,8 @@ flowchart TD
     smart --> player["player<br/>name and colour"]
     player --> settings["settings<br/>My Settings"]
     settings --> ops["operations<br/>those --then asks for"]
-    ops --> pull["pull<br/>save it in the store"]
-    pull --> sync["sync, with --sync<br/>the library's other drives"]
+    ops --> pull["pull<br/>save it in the vault"]
+    pull --> sync["sync, with --sync<br/>the export's other drives"]
 ```
 
 Source: [`crates/locallibrary/src/api/jobs.rs`](../../../../crates/locallibrary/src/api/jobs.rs), [`src/jobs_cmd.rs`](../../src/jobs_cmd.rs)
@@ -334,7 +334,7 @@ What `prep` runs the night before a set. One plan, one confirmation.
 
 ```mermaid
 flowchart TD
-    pull["pull<br/>save every drive, history lists first"] --> pick["Find the drive with the newest library"]
+    pull["pull<br/>save every drive, history lists first"] --> pick["Find the drive with the newest export"]
     pick --> sync["sync<br/>copy it onto the others"]
     pick -->|"none is newest:<br/>a warning, no copy"| check
     sync --> check["check<br/>against the players"]
@@ -411,20 +411,20 @@ The three commands that write a library from another one, and how they differ fr
 ```mermaid
 flowchart TD
     queue["The player's queue from rekordbox's collection,<br/>exported to a folder here"] --> merge
-    merge["merge: another library's tracks into this one"] --> present{"Target has the track?<br/>Same path and size, or artist, title, duration"}
+    merge["merge: another export's tracks into this one"] --> present{"Target has the track?<br/>Same path and size, or artist, title, duration"}
     present -->|yes| keep["Keep the target's. The plan<br/>lists those that differ"]
     present -->|no| add["Copy audio, analysis, artwork,<br/>add a row to each database"]
     add --> playlists["Playlists: one new folder,<br/>by name, or none"]
     keep --> playlists
     playlists --> whole{"Nothing of the<br/>source left out?"}
-    whole -->|"yes: the source's state goes in<br/>the target's lineage, MergedIn"| backup
-    whole -->|no| backup
+    whole -->|"yes: the source's state goes in<br/>the target's lineage, MergedIn"| undo_copy
+    whole -->|no| undo_copy
     pack["pack: some playlists onto another drive"] --> cut["Cut the databases down in memory"]
-    cut --> saved["Save what players left on it in the store"]
-    saved --> packed["If it holds a library, back up databases, analysis, artwork,<br/>not audio: undo needs --force if tracks were removed"]
+    cut --> saved["Save what players left on it in the vault"]
+    saved --> packed["If it holds a library, keep an undo copy of databases, analysis, artwork,<br/>not audio: undo needs --force if tracks were removed"]
     packed --> transcode["Copy what differs. With --transcode:<br/>lossless copies the players can play, each<br/>one's analysis in rekordbox's folder for it"]
     convert["convert: one database from the other"] --> rows["Add what it lacks,<br/>or rebuild with --replace"]
-    rows --> backup["The one write routine, backed up first"]
+    rows --> undo_copy["The one write routine, with an undo copy first"]
 ```
 
 Source: [`crates/locallibrary/src/merge.rs`](../../../../crates/locallibrary/src/merge.rs), [`crates/locallibrary/src/commit.rs`](../../../../crates/locallibrary/src/commit.rs), [`crates/locallibrary/src/pack.rs`](../../../../crates/locallibrary/src/pack.rs), [`crates/locallibrary/src/pack/transcode.rs`](../../../../crates/locallibrary/src/pack/transcode.rs), [`crates/locallibrary/src/convert.rs`](../../../../crates/locallibrary/src/convert.rs)
