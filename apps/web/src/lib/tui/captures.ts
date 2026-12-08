@@ -19,12 +19,18 @@ export type Capture = (typeof manifest.stories)[StoryId] & {
 // SAFETY: the keys of the imported JSON are the keys its type has.
 export const PALETTES = Object.keys(manifest.pages) as Palette[];
 
-const files = import.meta.glob<string>('./captures/**/*.{ansi,cast}', { query: '?raw', import: 'default' });
+// Every capture loads with this module, before any story's test starts, not when a story draws: a story's test then
+// never waits on the dev server, which in a full run can hold a request past the test's timeout.
+const files = import.meta.glob<string>('./captures/**/*.{ansi,cast}', {
+	query: '?raw',
+	import: 'default',
+	eager: true
+});
 
-/** Story `id` in `palette`, read when it's drawn. */
-export async function capture(id: StoryId, palette: Palette): Promise<Capture> {
+/** Story `id` in `palette`. */
+export function capture(id: StoryId, palette: Palette): Capture {
 	const story = manifest.stories[id];
-	const bytes = await files[`./captures/${id}.${palette}.${story.moves ? 'cast' : 'ansi'}`]();
+	const bytes = files[`./captures/${id}.${palette}.${story.moves ? 'cast' : 'ansi'}`];
 
 	return { ...story, page: manifest.pages[palette], bytes };
 }

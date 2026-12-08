@@ -23,9 +23,17 @@
 
   let { tool, onback }: PanelProps = $props();
 
+  /** Each ghost row's two lines: the title's width, then the caption's. */
+  const ROWS = [
+    ['72%', '40%'],
+    ['58%', '46%'],
+    ['66%', '34%'],
+    ['50%', '42%'],
+    ['62%', '38%'],
+  ];
 </script>
 
-<div class="flex min-h-[200px] flex-col" style:max-height="{frameHeight.max}px" aria-busy="true">
+<div class="flex min-h-[200px] flex-col" style:max-height={`${frameHeight.max}px`} aria-busy="true">
   <header class="flex h-13 shrink-0 items-center gap-2.5 border-b border-line px-3">
     <button type="button" class="icon-btn -ml-1" aria-label="back to all tools" title="all tools" onclick={onback}>
       <ArrowLeft class="size-4" />
@@ -50,14 +58,12 @@
   </header>
 
   <div class="flex min-h-0 flex-1 flex-col gap-2 px-3 py-3" aria-hidden="true">
-    {#each [0, 1, 2, 3, 4] as row (row)}
+    {#each ROWS as [title, caption], row (row)}
       <div class="ghost flex items-center gap-2.5 rounded-lg border border-line bg-card p-2">
         <span class="ghost-fill size-9 shrink-0 rounded-md"></span>
         <span class="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span class="ghost-fill h-2.5 rounded-full" style="width: {[72, 58, 66, 50, 62][row]}%"
-          ></span>
-          <span class="ghost-fill h-2 rounded-full" style="width: {[40, 46, 34, 42, 38][row]}%"
-          ></span>
+          <span class="ghost-fill h-2.5 rounded-full" style:width={title}></span>
+          <span class="ghost-fill h-2 rounded-full" style:width={caption}></span>
         </span>
       </div>
     {/each}
