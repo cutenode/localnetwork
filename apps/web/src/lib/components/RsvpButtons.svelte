@@ -9,12 +9,12 @@
 	type Refusal = { error: string; reauth: boolean };
 
 	/**
-	 * Going and Interested on an event, each with how many said so, the viewer's own answer pressed: filled, with its star
-	 * filled too. Pressing it again takes the answer back. Each is a button posting to the page's `?/rsvp`, so it works
-	 * without scripts; signed out (`loginHref`), each links to sign-in, which comes back here. Why an answer didn't go
-	 * through shows under them, and a session from before the app asked to write RSVPs gets "Sign in again" (`did`, back
-	 * to `next`). `children` go in the same row after them, so a message under them doesn't push the page's other actions
-	 * apart.
+	 * Going and Interested on an event, each with how many said so, the viewer's own answer pressed: filled, and an
+	 * answered Interested fills its star too. Pressing it again takes the answer back. Each is a button posting to the
+	 * page's `?/rsvp`, so it works without scripts; signed out (`loginHref`), each links to sign-in, which comes back
+	 * here. Why an answer didn't go through shows under them, and a session from before the app asked to write RSVPs
+	 * gets "Sign in again" (`did`, back to `next`). `children` go in the same row after them, so a message under them
+	 * doesn't push the page's other actions apart.
 	 */
 	let {
 		rsvp,
