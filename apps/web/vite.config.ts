@@ -281,6 +281,11 @@ export default defineConfig({
 		// its 4-core runners, and locally the suites ran no slower with it. Vitest sizes one pool for projects
 		// that run together, so the cap is set here for all of them rather than on the browser projects.
 		maxWorkers: 3,
+		// Test files in a new order each run, whichever projects run, so a file that leans on what an earlier one left
+		// behind fails on the pull request that adds it. Vitest orders files with this config's sequencer only, so the
+		// projects can't set it; the server project also shuffles the tests inside each file. The run prints its seed,
+		// and `--sequence.seed <seed>` replays that order.
+		sequence: { shuffle: { files: true } },
 		env: { LC_ALL: 'en_US.UTF-8', TZ: TEST_TIME_ZONE },
 		expect: { requireAssertions: true },
 		tags: [
@@ -325,6 +330,8 @@ export default defineConfig({
 				test: {
 					name: 'server',
 					environment: 'node',
+					// Its tests in a new order inside each file too, under the same seed as the file order above.
+					sequence: { shuffle: true },
 					include: ['src/**/*.{test,spec}.ts', 'scripts/**/*.{test,spec}.ts', '*.test.ts'],
 					globalSetup: ['./src/lib/server/testing/pglite.setup.ts'],
 					exclude: ['src/**/*.svelte.{test,spec}.ts']
@@ -332,8 +339,8 @@ export default defineConfig({
 			},
 			{
 				extends: './vite.config.ts',
-				// Pre-bundled up front so a test importing it doesn't trigger a mid-run reload.
-				optimizeDeps: { include: ['zod'] },
+				// Pre-bundled up front so a test importing them doesn't trigger a mid-run reload.
+				optimizeDeps: { include: ['zod', 'fast-check'] },
 				server: BROWSER_TEST_SERVER,
 				test: {
 					name: 'client',

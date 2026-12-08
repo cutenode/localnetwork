@@ -416,6 +416,9 @@ sqlite3 fuzz/seeds/onelibrary/plain.db '.filectrl reserve_bytes 80' \
 cat crates/locallibrary/tests/fixtures/onelibrary/wal.db{,-wal} > fuzz/seeds/onelibrary/with-wal.db
 ```
 
+`fuzz/seeds/onelibrary/non-utf8-column.db` is a crash the target found (LOC-1172), kept as it was
+found: a column named with bytes that aren't UTF-8, which panicked rusqlite.
+
 ## Exploring the TUI and the mix report
 
 [Bombadil](https://github.com/antithesishq/bombadil) drives the TUI in a terminal and the mix

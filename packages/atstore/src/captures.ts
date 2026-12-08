@@ -9,6 +9,12 @@ import type { Capture, Listing } from './types.ts';
 /** Where the website keeps each tool's captures, in a folder per tool. */
 export const SITE = join(ROOT, 'apps/web/src/lib/tools/captures');
 
+/**
+ * How a page's screenshot is taken: with any transition or animation it's partway through
+ * finished first, so an unchanged view comes out the same bytes every run whatever its timing.
+ */
+export const STILL = { type: 'png', animations: 'disabled' } as const;
+
 /** The screenshots called `names` (`player` is `player.png`), in that order. */
 export function pick(captures: Capture[], names: string[]): Buffer[] {
 	return names.map((name) => {

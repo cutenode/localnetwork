@@ -57,7 +57,7 @@ fn turning_a_schedule_on_and_off_tells_each_scheduler() {
         let schedule = &plugins.manifest("rekordbox-backup").unwrap().contributes.schedules[0];
         let job = Job::new("rekordbox-backup", schedule, vault.root());
         let (id, label) = (job.id.clone(), job.label());
-        let plist = home.join(format!("Library/LaunchAgents/{label}.plist"));
+        let plist = home.join("Library/LaunchAgents").join(format!("{label}.plist"));
         let units = home.join(".config/systemd/user");
         let (service, timer) = (units.join(format!("{id}.service")), units.join(format!("{id}.timer")));
         let run = format!("/bin/locallibrary --vault {} rekordbox-backup scheduled", vault.root().display());
@@ -216,8 +216,9 @@ fn a_schedule_runs_the_executable_upgrades_keep() {
     let dir = tempfile::tempdir().unwrap();
     let (set, _vault, job) = rekordbox_schedule(dir.path());
     let home = dir.path().join("home");
-    let exe = dir.path().join("homebrew/Cellar/locallibrary/0.1.0/bin/locallibrary");
-    let opt = dir.path().join("homebrew/opt/locallibrary/bin/locallibrary");
+    let exe =
+        dir.path().join("homebrew").join("Cellar").join("locallibrary").join("0.1.0").join("bin").join("locallibrary");
+    let opt = dir.path().join("homebrew").join("opt").join("locallibrary").join("bin").join("locallibrary");
     std::fs::create_dir_all(opt.parent().unwrap()).unwrap();
     std::fs::write(&opt, b"").unwrap();
     scheduler_on_this_thread(Some(Recorded { os: "linux", home: home.clone(), exe, ..Recorded::default() }));
