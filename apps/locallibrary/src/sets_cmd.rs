@@ -1,6 +1,6 @@
 //! `locallibrary sets ...`: the sets the DJ played, declared from the sessions players recorded
 //! and from recordings, then edited, written out, turned into playlists and published. `set` is
-//! another spelling of `sets` (it was the night-before job, `prep` now).
+//! another spelling of `sets`.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
