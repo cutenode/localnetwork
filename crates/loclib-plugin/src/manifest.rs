@@ -109,6 +109,8 @@ pub struct Contributions {
     /// What it finds for tracks, such as cover art or tags (`provide/candidates`), for the user to
     /// choose from.
     pub providers: Vec<hooks::providers::Provider>,
+    /// Its commands this computer's scheduler runs every few hours, once the user turns each on.
+    pub schedules: Vec<hooks::schedules::Schedule>,
     /// What it keeps running while a host is open (`service/start`), once the user turns it on.
     pub services: Vec<hooks::services::Service>,
     /// The libraries it reads from somewhere on this computer (`library/read`), which the host
@@ -885,6 +887,7 @@ impl Manifest {
         hooks::exporters::validate(self)?;
         hooks::importers::validate(self)?;
         hooks::providers::validate(self)?;
+        hooks::schedules::validate(self)?;
         hooks::services::validate(self)?;
         hooks::sources::validate(self)?;
         hooks::themes::validate(self)?;

@@ -12,7 +12,12 @@
 
 ### Added
 
-- A manifest may name a feature flag: `flag` leaves the plugin out while it's off, `kill_switch` while it's on. The YouTube, Mixcloud and SoundCloud destinations and their account plugins wait on `youtubeDestination`, `mixcloudDestination` and `soundcloudDestination`, rekordbox-backup on `rekordboxBackup`, and `pauseMusicbrainzLookups` pauses the MusicBrainz and cover art plugins. An account plugin left out signs nobody in. A running `watch`, sidecar or player asks again once the answer is an hour old, and `plugin check` runs a plugin whatever its flags say. `plugin list` says what the flags cache last knew, without asking.
+- A manifest may name a feature flag: `flag` leaves the plugin out while it's off, `kill_switch` while it's on. The YouTube, Mixcloud and SoundCloud destinations and their account plugins wait on `youtubeDestination`, `mixcloudDestination` and `soundcloudDestination`, rekordbox-backup on `rekordboxBackup`, and `pauseMusicbrainzLookups` pauses the MusicBrainz and cover art plugins. An account plugin left out signs nobody in, and a schedule of a plugin left out can't be turned on. A running `watch`, sidecar or player asks again once the answer is an hour old, and `plugin check` runs a plugin whatever its flags say. `plugin list` says what the flags cache last knew, without asking.
 - `exec:<program>` capabilities say which programs a plugin runs: youtube declares `exec:ffprobe` and `exec:ffmpeg`.
 - A plugin's `net/fetch` may send a file below a folder you chose in one of its `directory` settings, however big, as well as one in its scratch folder. A `directory` setting has no default, so that folder is always one you chose, and choosing it in the player, `plugin settings` and `plugin list` say the plugin may upload any file in it.
 - `events:collection` and the events `collection.changed`, `rekordbox.started` and `rekordbox.quit` in the protocol.
+- Schedules: a plugin's command run every 1 to 24 hours by this computer's own scheduler (launchd, a systemd user timer or Task Scheduler) once you turn it on with `schedules.<name>` among its settings, so it runs with nothing open. rekordbox-backup's `schedule` service is now its `backup` schedule, and `every_days` defaults to 7.
+
+### Fixed
+
+- `watch --install`'s agent runs the version installed after `brew upgrade`, as schedules do: it starts Homebrew's `opt/locallibrary` link, not the version's own folder the upgrade removes, and on macOS it makes the copy drive writes run from again when that's out of date.

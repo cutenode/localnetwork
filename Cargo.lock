@@ -4062,6 +4062,7 @@ dependencies = [
  "anyhow",
  "assert_cmd",
  "base64 0.22.1",
+ "blake3",
  "chrono",
  "clap",
  "clap_complete",

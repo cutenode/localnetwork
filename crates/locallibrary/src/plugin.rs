@@ -313,6 +313,10 @@ pub type Notices = Arc<dyn Fn(PluginNotice) + Send + Sync>;
 /// `services.<name>`.
 pub const SERVICES: &str = "services.";
 
+/// What the switch turning one of a plugin's schedules on (on this computer's scheduler) is named
+/// with, among its settings: `schedules.<name>`.
+pub const SCHEDULES: &str = "schedules.";
+
 /// What the switch agreeing to one of a plugin's capabilities agreed to on its own is named with,
 /// among its settings: `capabilities.<name>` (see [`loclib_plugin::Capability::agreed_apart`]).
 pub const AGREED: &str = "capabilities.";

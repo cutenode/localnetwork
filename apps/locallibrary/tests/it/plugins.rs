@@ -90,6 +90,18 @@ fn every_shipped_plugin_is_documented() {
     }
 }
 
+/// `plugin info` lists a plugin's schedules, how often each runs and whether it's on on this
+/// computer, and how to turn one on.
+#[test]
+fn plugin_info_lists_its_schedules() {
+    let env = Env::new();
+    let info = env.ok(&["plugin", "info", "rekordbox-backup"]);
+    let turn_on = "locallibrary plugin settings rekordbox-backup schedules.NAME true";
+    assert!(info.contains(&format!("Schedules, run on this computer ({turn_on}):\n")), "{info}");
+    let said = "Back up rekordbox's library every few days (without music), every hour: off";
+    assert!(info.contains(said), "{info}");
+}
+
 /// An account plugin is listed with the account type it adds, and `plugin info` has its scopes;
 /// nothing serves it, since locallibrary signs in from its manifest.
 #[test]

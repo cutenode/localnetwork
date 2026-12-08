@@ -32995,7 +32995,7 @@
           "items": {
             "type": "string"
           },
-          "description": "What it adds: its account types by type, its commands, destinations, operations, panels,\nanalyzers, checks, providers, services, library sources and themes by name, the events it\nlistens for, its export and import formats and its settings' keys."
+          "description": "What it adds: its account types by type, its commands, destinations, operations, panels,\nanalyzers, checks, providers, schedules, services, library sources and themes by name, the\nevents it listens for, its export and import formats and its settings' keys."
         },
         "commands": {
           "type": "array",
@@ -33052,6 +33052,12 @@
           }
         },
         "providers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "schedules": {
           "type": "array",
           "items": {
             "type": "string"
@@ -33124,6 +33130,7 @@
         "exporters",
         "importers",
         "providers",
+        "schedules",
         "services",
         "sources",
         "themes",
@@ -33326,6 +33333,7 @@
             "exporters": [],
             "importers": [],
             "providers": [],
+            "schedules": [],
             "services": [],
             "sources": [],
             "themes": [],
@@ -33525,6 +33533,14 @@
           "description": "What it finds for tracks, such as cover art or tags (`provide/candidates`), for the user to\nchoose from.",
           "default": []
         },
+        "schedules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Schedule"
+          },
+          "description": "Its commands this computer's scheduler runs every few hours, once the user turns each on.",
+          "default": []
+        },
         "services": {
           "type": "array",
           "items": {
@@ -33570,6 +33586,7 @@
         "exporters",
         "importers",
         "providers",
+        "schedules",
         "services",
         "sources",
         "themes",
@@ -34484,6 +34501,36 @@
         "kind"
       ],
       "description": "Asked with `provide/candidates` for what it has for tracks, of its kind: the host offers the\nuser every provider's, and makes the edits chosen itself. It's given the tracks' tags, which\ntakes `library:read`, and needs no capability to plan an edit."
+    },
+    "Schedule": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "What it's called among the plugin's schedules: its switch is the setting\n`schedules.<name>`."
+        },
+        "title": {
+          "type": "string",
+          "description": "What the user reads beside that switch."
+        },
+        "command": {
+          "type": "string",
+          "description": "One of its commands, about the collection alone (no drive is named), not planned first\n(nobody is there to confirm a plan) and requiring no params (none are given)."
+        },
+        "every_hours": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Hours between runs, 1 to 24."
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "command",
+        "every_hours"
+      ],
+      "description": "`contributes.schedules`: a command of the plugin's own, run every `every_hours`."
     },
     "Service": {
       "type": "object",

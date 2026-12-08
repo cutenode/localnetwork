@@ -61,12 +61,23 @@
 						}
 					}
 				}
+			},
+			{
+				"name": "scheduled",
+				"title": "Back up rekordbox's library if a scheduled backup is due (without music)",
+				"mode": "headless",
+				"where": [
+					"collection"
+				],
+				"long_running": true
 			}
 		],
-		"services": [
+		"schedules": [
 			{
-				"name": "schedule",
-				"title": "Back up rekordbox's library every few days (without music)"
+				"name": "backup",
+				"title": "Back up rekordbox's library every few days (without music)",
+				"command": "scheduled",
+				"every_hours": 1
 			}
 		],
 		"settings": [
@@ -83,9 +94,9 @@
 			},
 			{
 				"key": "every_days",
-				"title": "Scheduled backups: days between them (0: off)",
+				"title": "Scheduled backups: days between them",
 				"type": "number",
-				"default": 0
+				"default": 7
 			},
 			{
 				"key": "keep",

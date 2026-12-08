@@ -1,60 +1,34 @@
-//! The `schedule` service: while a host that stays open runs it (the player, the sidecar or the
-//! `watch` agent), a backup without music whenever the newest in the backup folder is
-//! `every_days` old, keeping the newest `keep` of those it made. It knows its own by the list it
-//! keeps in its data folder, so it never removes a backup rekordbox or the user made, nor one of
-//! its own that was replaced since (another size or time).
+//! The `scheduled` command, which the `backup` schedule runs every hour once the user turns it on
+//! (the computer's own scheduler runs it, so no host has to stay open): a backup without music
+//! when the newest in the backup folder is `every_days` old, keeping the newest `keep` of those it
+//! made. It knows its own by the list it keeps in its data folder, so it never removes a backup
+//! rekordbox or the user made, nor one of its own that was replaced since (another size or time).
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use loclib_plugin::{Host, HostNotify, RpcError, StartService};
-use loclib_progress::{Cancelled, Ctx};
+use loclib_plugin::{Host, RpcError, RunCommand};
+use loclib_progress::Ctx;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use crate::backup::{self, Made};
 use crate::{Settings, io, list};
 
-/// How often it looks at how old the newest backup is.
-const LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
-
-/// How long it waits at a time, between looks for a cancel.
-const NAP: Duration = Duration::from_millis(200);
-
 /// The list of its backups, in its data folder.
 const MADE: &str = "made.json";
 
-/// Runs until the host cancels it.
-pub(crate) fn run(req: StartService, host: &Host) -> Result<(), RpcError> {
-    let ctx = host.ctx();
+/// Answers where the backup it made went (`{"made": "/…/rekordbox_bak_20261101.zip"}`), or
+/// `{"made": null}` when none was due. A run that fails fails the command, which the scheduler's
+/// log keeps.
+pub(crate) fn command(req: &RunCommand, host: &Host) -> Result<Value, RpcError> {
     let settings = Settings::of(&req.context)?;
     let (scratch, data_dir) = (req.context.scratch.as_deref(), req.context.data_dir.as_deref());
-    let mut told: Option<String> = None;
-    loop {
-        if let Some(every) = settings.every() {
-            let message = match due(host, &settings, every, scratch, data_dir, &ctx) {
-                Ok(Some(made)) => Some(format!("Backed up rekordbox's library to {}", made.zip.display())),
-                Ok(None) => None,
-                Err(_) if ctx.check().is_err() => return Err(RpcError::cancelled()),
-                Err(e) => Some(format!("Couldn't back up rekordbox's library: {}", e.message)),
-            };
-            // A failure that lasts (the backup folder's drive unplugged) is told once.
-            if let Some(message) = message.filter(|m| told.as_ref() != Some(m)) {
-                host.notify(&HostNotify { message: message.clone(), operation: None, action: None });
-                told = Some(message);
-            }
-        }
-        wait(LOOK_EVERY, &ctx)?;
-    }
-}
-
-/// Waits `time`, or until cancelled.
-fn wait(time: Duration, ctx: &Ctx<'_>) -> Result<(), Cancelled> {
-    let until = SystemTime::now() + time;
-    while SystemTime::now() < until {
-        ctx.check()?;
-        std::thread::sleep(NAP);
-    }
-    Ok(())
+    let made = match settings.every() {
+        Some(every) => due(host, &settings, every, scratch, data_dir, &host.ctx())?,
+        None => None,
+    };
+    Ok(json!({ "made": made.map(|m| m.zip) }))
 }
 
 /// A backup, when the newest in the backup folder is `every` old (or there's none), recorded in

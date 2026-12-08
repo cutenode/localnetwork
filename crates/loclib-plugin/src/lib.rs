@@ -60,6 +60,7 @@ pub use hooks::panels::{Panel, RenderPanel};
 pub use hooks::providers::{
     Candidate, Candidates, ProvideCandidates, Provider, ProviderKind, TrackMetadata, TrackTags,
 };
+pub use hooks::schedules::Schedule;
 pub use hooks::services::{Service, StartService};
 pub use hooks::sources::{LibraryPage, LibrarySource, ReadLibrary, SourceCue, SourcePlaylist, SourceTrack};
 pub use hooks::themes::Theme;

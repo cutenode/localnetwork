@@ -6,13 +6,14 @@ use url::Url;
 
 use super::*;
 use crate::hooks::account_types::{AUTHORIZE_PARAMS, METHODS};
+use crate::hooks::schedules::MAX_HOURS;
 use crate::test_util::absolute;
 use crate::{
     AccountNeed, AccountType, Analyzer, Check, Command, Destination, DestinationKind, EventName, ExportFrom,
     ExportSources, Exporter, FieldDisplay, FieldFormat, FieldType, FieldValue, ImportKind, Importer, Key,
     LibrarySource, Listener, Mode, Operation, OptionalScopes, Panel, Provider, ProviderKind, Role, SUBJECT_PLACEHOLDER,
-    Scope, ScopeRequest, Service, SignIn, Theme, TokenPlace, When, Whoami, account_placeholder, code, is_nsid,
-    not_plain_https,
+    Schedule, Scope, ScopeRequest, Service, SignIn, Theme, TokenPlace, When, Whoami, account_placeholder, code,
+    is_nsid, not_plain_https,
 };
 
 const ECHO: &str = include_str!("../../examples/echo/locallibrary-plugin.json");
@@ -1420,6 +1421,76 @@ fn commands_and_operations_say_where_they_are_offered() {
     assert_eq!(problem(command), "contributes.commands[0].where: names no place: track, playlist, drive or collection");
 }
 
+/// A manifest with the command `keep` (about the collection alone, unless `command` says other
+/// keys) and a schedule of it running every `every_hours`.
+fn scheduling(command: Value, every_hours: Value) -> Value {
+    let keep = and(json!({ "name": "keep", "title": "Keep", "mode": "headless", "where": ["collection"] }), command);
+    let schedule = json!({ "name": "nightly", "title": "Nightly", "command": "keep", "every_hours": every_hours });
+    and(contributing("commands", keep), contributing("schedules", schedule))
+}
+
+/// A schedule runs one of the plugin's commands every 1 to 24 hours, one that can run with nobody
+/// there: about the collection alone, not planned first and requiring no params.
+#[test]
+fn a_schedule_runs_a_command_nobody_has_to_answer() {
+    let m = parsed(scheduling(json!({}), json!(6)));
+    assert_eq!(m.validate().map_err(|e| e.to_string()), Ok(()));
+    let s = &m.contributes.schedules[0];
+    assert_eq!((s.command.as_str(), s.every_hours, s.every()), ("keep", 6, "every 6 hours".to_string()));
+    let optional = json!({ "params": { "type": "object", "properties": { "to": { "type": "string" } } } });
+    assert_eq!(problem(scheduling(optional, json!(24))), "");
+    let at = "contributes.schedules[0]";
+    for (command, said) in [
+        (
+            // Added to its place, the collection: lists are merged.
+            json!({ "where": ["drive"] }),
+            "isn't about the collection alone (`\"where\": [\"collection\"]`): a schedule names no drive",
+        ),
+        (json!({ "plan": true }), "is planned first: nobody is there to confirm a schedule's plan"),
+        (
+            json!({ "params": { "type": "object", "properties": { "to": { "type": "string" } }, "required": ["to"] } }),
+            "requires params, which a schedule gives none",
+        ),
+    ] {
+        assert_eq!(
+            problem(scheduling(command.clone(), json!(1))),
+            format!("{at}.command: \"keep\" {said}"),
+            "{command}"
+        );
+    }
+    for hours in [0, 25] {
+        assert_eq!(problem(scheduling(json!({}), json!(hours))), format!("{at}.every_hours: is 1 to 24, not {hours}"));
+    }
+    let mut other = scheduling(json!({}), json!(1));
+    other["contributes"]["schedules"][0]["command"] = json!("gone");
+    assert_eq!(problem(other), format!("{at}.command: \"gone\" isn't one of its commands"));
+    let again = json!({ "name": "nightly", "title": "Again", "command": "keep", "every_hours": 2 });
+    let twice = and(scheduling(json!({}), json!(1)), contributing("schedules", again));
+    assert_eq!(problem(twice), "contributes.schedules[1].name: \"nightly\" is used twice");
+}
+
+/// How often a schedule runs, as people say it.
+#[test]
+fn a_schedule_says_how_often_it_runs() {
+    let every = |h: u32| parsed(scheduling(json!({}), json!(h))).contributes.schedules[0].every();
+    assert_eq!([every(1), every(6), every(24)], ["every hour", "every 6 hours", "every day"]);
+}
+
+/// For any hours between runs, only 1 to 24 is taken, and how often it runs is said apart for each.
+#[hegel::test(test_cases = 50)]
+fn prop_a_schedule_runs_every_1_to_24_hours(tc: TestCase) {
+    let hours: u32 = tc.draw(gs::integers::<u32>().max_value(200));
+    let said = problem(scheduling(json!({}), json!(hours)));
+    if !(1..=24).contains(&hours) {
+        assert_eq!(said, format!("contributes.schedules[0].every_hours: is 1 to 24, not {hours}"));
+        return;
+    }
+    assert_eq!(said, "", "{hours}");
+    let every = |h: u32| parsed(scheduling(json!({}), json!(h))).contributes.schedules[0].every();
+    let other = tc.draw(gs::integers::<u32>().min_value(1).max_value(24));
+    assert_eq!(every(hours) == every(other), hours == other, "{hours} and {other}");
+}
+
 /// A param filled in from what's selected (`x-from`) is of a type that holds it.
 #[test]
 fn a_param_from_the_selection_holds_it() {
@@ -1954,7 +2025,7 @@ fn manifest(tc: &TestCase) -> Manifest {
         places.insert(cli.clone()).then_some(cli)
     };
     let modes = vec![Mode::Headless, Mode::View];
-    let commands = drawn_names(tc, 3)
+    let mut commands: Vec<Command> = drawn_names(tc, 3)
         .into_iter()
         .map(|name| Command {
             name,
@@ -2117,6 +2188,25 @@ fn manifest(tc: &TestCase) -> Manifest {
         }
     }
     let services = drawn_names(tc, 3).into_iter().map(|name| Service { name, title: title(tc) }).collect();
+    // Now and then a schedule, of a command of its own one can run (named longer than any drawn
+    // name, so it's no other's).
+    let mut schedules = Vec::new();
+    if tc.draw(gs::booleans()) {
+        let (name, mode, long_running) = ("added-scheduled".to_string(), Mode::Headless, tc.draw(gs::booleans()));
+        let offered = vec![Where::Collection];
+        let (title_of, every_hours) = (title(tc), tc.draw(gs::integers::<u32>().min_value(1).max_value(MAX_HOURS)));
+        commands.push(Command {
+            name: name.clone(),
+            title: title_of,
+            mode,
+            offered,
+            plan: false,
+            long_running,
+            params: None,
+            cli: None,
+        });
+        schedules.push(Schedule { name: "added-schedule".into(), title: title(tc), command: name, every_hours });
+    }
     let hosts: Vec<String> =
         tc.draw(gs::vecs(gs::from_regex(r"(\*\.)?[A-Za-z0-9.-]{1,16}").fullmatch(true)).max_size(2).unique(true));
     let limited = tc.draw(gs::subsequences(hosts.clone()));
@@ -2176,6 +2266,7 @@ fn manifest(tc: &TestCase) -> Manifest {
             exporters,
             importers,
             providers,
+            schedules,
             services,
             sources,
             themes: themes.collect(),

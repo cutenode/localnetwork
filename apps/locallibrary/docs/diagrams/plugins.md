@@ -39,6 +39,7 @@ flowchart TD
     hub --> destinations["Destinations<br/>blobs/*, manifest/*, set/publish"]
     hub --> services["Services<br/>service/start"]
     hub --> events["Events<br/>event/notify"]
+    hub --> schedules["Schedules<br/>a command, run by this computer's scheduler"]
     hub --> manifest["From the manifest alone<br/>account types, themes, settings"]
     commands ~~~ checks
     operations ~~~ exporters
@@ -48,7 +49,8 @@ flowchart TD
     exporters ~~~ destinations
     importers ~~~ services
     providers ~~~ events
-    sources ~~~ manifest
+    sources ~~~ schedules
+    destinations ~~~ manifest
 ```
 
 Source: [`crates/loclib-plugin/src/manifest.rs`](../../../../crates/loclib-plugin/src/manifest.rs), [`crates/loclib-plugin/src/hooks.rs`](../../../../crates/loclib-plugin/src/hooks.rs), [`crates/locallibrary/src/plugin.rs`](../../../../crates/locallibrary/src/plugin.rs)
@@ -66,7 +68,7 @@ flowchart LR
     demos["demos"] --> demoadds["Check tracks, operation clean"]
     tracklist["tracklist"] --> trackadds["Operation import: playlist import<br/>Importer and source for rekordbox XML"]
     interop["interop"] --> interopadds["Exporters traktor, serato, engine, rekordbox<br/>Importer and source for Traktor"]
-    rekordboxbackup["rekordbox-backup"] --> rbadds["Commands collection backup, backups, verify<br/>Service schedule: a backup every few days"]
+    rekordboxbackup["rekordbox-backup"] --> rbadds["Commands collection backup, backups, verify<br/>Schedule backup: each hour, a backup<br/>once every_days have passed"]
 ```
 
 Source: [`plugins/sound/locallibrary-plugin.json`](../../../../plugins/sound/locallibrary-plugin.json), [`plugins/musicbrainz/locallibrary-plugin.json`](../../../../plugins/musicbrainz/locallibrary-plugin.json), [`plugins/coverart/locallibrary-plugin.json`](../../../../plugins/coverart/locallibrary-plugin.json), [`plugins/discogs/locallibrary-plugin.json`](../../../../plugins/discogs/locallibrary-plugin.json), [`plugins/demos/locallibrary-plugin.json`](../../../../plugins/demos/locallibrary-plugin.json), [`plugins/tracklist/locallibrary-plugin.json`](../../../../plugins/tracklist/locallibrary-plugin.json), [`plugins/interop/locallibrary-plugin.json`](../../../../plugins/interop/locallibrary-plugin.json), [`plugins/rekordbox-backup/locallibrary-plugin.json`](../../../../plugins/rekordbox-backup/locallibrary-plugin.json)
@@ -326,9 +328,11 @@ flowchart TD
     set["plugin settings ID KEY VALUE,<br/>or the player's form"] --> plain["A setting, given to each hook"]
     set --> secret["A secret, --secret"]
     set --> service["services.NAME: a switch"]
+    set --> schedule["schedules.NAME: a switch, also put on<br/>or taken off this computer's scheduler"]
     plain --> file[("plugins/ID/settings.json")]
     secret --> keychain["The keychain, or secrets/plugins/ID.json.<br/>Filled into net/fetch by the host, never shown"]
     service --> file
+    schedule --> file
     file -->|"keys.NAME, from an earlier version,<br/>moved once as the player starts"| keybinds[("keybinds.json,<br/>plugin.ID.NAME")]
 ```
 

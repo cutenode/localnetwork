@@ -83,7 +83,8 @@ pub(super) fn register(r: &mut Registry) {
     .quick();
     r.immediate("plugins.settings.set", |c, req: SetPluginSetting| {
         let store = c.store()?;
-        let settings = host()?.set_setting(&req.plugin, &store, &req.key, req.value.filter(|v| !v.is_null()))?;
+        let value = req.value.filter(|v| !v.is_null());
+        let settings = crate::plugins::schedules::set_setting(host()?, &req.plugin, &store, &req.key, value)?;
         // A service turned on starts now, one turned off stops.
         if req.key.starts_with(locallibrary::plugin::SERVICES) {
             host()?.run_services(Some(&store));
