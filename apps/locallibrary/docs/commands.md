@@ -208,7 +208,7 @@ its drives.
 | `locallibrary man [-o DIR]` | Man pages for every command (not in `--help`) |
 | `locallibrary rpc` | JSON-RPC server for GUIs (not in `--help`), see [Building a GUI](sidecar.md) |
 
-`set` is a spelling of `sets`: the night-before job it used to be is `prep`.
+`set` is a spelling of `sets`.
 
 ### Output
 
@@ -273,8 +273,7 @@ its lead clone's `root`; `doctor`'s reports without `outcome`); `error` is `{"ki
 a drive that couldn't be read, and `null` otherwise. An error is `{"schema": 1, "error": {"kind",
 "message"}, "outcome": "error"}` (`"cancelled"` after Ctrl-C), with the sidecar's error kinds
 (`not_found`, `conflict`, `stale_plan`...; `usage` for a command line that doesn't say enough, such
-as which drive, with exit status 2; `invalid` for one asking for something that can't be done);
-`code`, the old name of `kind`, is still there. The error also has the sidecar's `reason`, `fields`
+as which drive, with exit status 2; `invalid` for one asking for something that can't be done). The error also has the sidecar's `reason`, `fields`
 and `actions` (see [Building a GUI](sidecar.md)); without `--json`, the actions are printed as
 `hint:` lines with the command to type.
 

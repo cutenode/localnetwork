@@ -107,7 +107,8 @@ const HANDLERS = new Map(
 async function runTypeScript(handle: Handler, run: Run, { input, ctx }: Call): Promise<ScriptResult> {
 	try {
 		const returned = await inRun(run, () => handle(structuredClone(input), structuredClone(ctx)));
-		const value = z.json().parse(JSON.parse(JSON.stringify(returned ?? null)));
+		// SAFETY: what JSON.parse makes is JSON. What JSON.stringify can't write (a function, say) throws here instead.
+		const value = JSON.parse(JSON.stringify(returned ?? null)) as JsonValue;
 		const scalar = isText(value) || isNumber(value) || value === true || value === false;
 
 		return { kind: value === null ? 'none' : scalar ? 'other' : 'object', value };
@@ -269,8 +270,13 @@ export class FakeHappyView {
 	/** The URLs scripts asked for, in order. */
 	readonly requests: string[] = [];
 	private readonly db: Database;
-	/** The DIDs and collections its tables have, which most records reuse. */
-	private readonly named = new Set<string>();
+	/**
+	 * The ids its DIDs and collections have in their tables, which most records reuse. It numbers them itself, as the
+	 * only writer of its tables, so a write needs no lookup.
+	 */
+	private readonly ids = { did: new Map<string, number>(), collection: new Map<string, number>() };
+	/** The AT URIs of the records it has, so a write knows whether it's a create or an update without a query. */
+	private readonly stored = new Set<string>();
 	/** Its lexicons: the app's, ours and the other authorities' it reads, and any a test adds for its own scripts. */
 	private readonly checker: Lexicons;
 	/** The script variables scripts read as `ctx.env`, as the deploy sets them. A test can unset them. */
@@ -302,15 +308,7 @@ export class FakeHappyView {
 		// HappyView only indexes a collection a record script handles (happyview.toml turns the others off).
 		if (!handler) return;
 		const uri = `at://${did}/${collection}/${rkey}`;
-
-		const found = await this.db.query(
-			'SELECT 1 FROM happyview_records WHERE did = $1 AND collection = $2 AND rkey = $3',
-			[did, collection, rkey]
-		);
-
-		const exists = found.rows.length > 0;
-
-		const action = !record ? 'delete' : exists ? 'update' : 'create';
+		const action = !record ? 'delete' : this.stored.has(uri) ? 'update' : 'create';
 		let stored: JsonValue = record;
 
 		try {
@@ -328,11 +326,13 @@ export class FakeHappyView {
 		}
 
 		if (!record) {
-			await this.db.query(
-				`DELETE FROM happyview_records_v2 v USING happyview_dids d, happyview_collections c
-				WHERE v.did_id = d.id AND v.collection_id = c.id AND d.did = $1 AND c.nsid = $2 AND v.rkey = $3`,
-				[did, collection, rkey]
-			);
+			// A record it never stored has nothing to delete.
+			if (this.stored.delete(uri))
+				await this.db.query('DELETE FROM happyview_records_v2 WHERE did_id = $1 AND collection_id = $2 AND rkey = $3', [
+					this.ids.did.get(did),
+					this.ids.collection.get(collection),
+					rkey
+				]);
 
 			return;
 		}
@@ -350,10 +350,12 @@ export class FakeHappyView {
 
 	/**
 	 * Forgets its records, what scripts logged and how they failed, for a property's next run: emptying the tables costs
-	 * much less than making a new instance's.
+	 * much less than making a new instance's. A DELETE, since TRUNCATE takes PGlite about ten times as long on a table
+	 * this small.
 	 */
 	async reset(): Promise<void> {
 		await this.db.query('DELETE FROM happyview_records_v2', []);
+		this.stored.clear();
 		this.logs.length = 0;
 		this.failures.length = 0;
 	}
@@ -401,38 +403,51 @@ export class FakeHappyView {
 
 	/** Upserts records the way HappyView writes one it indexed: a new one gets its created_at, a changed one keeps it. */
 	private async store(records: { did: string; collection: string; rkey: string; cid: string; record: JsonValue }[]) {
-		const column = (read: (record: (typeof records)[number]) => string) => records.map(read);
-		const dids = column(({ did }) => did);
-		const collections = column(({ collection }) => collection);
-		const names = [...dids, ...collections];
+		const column = <T>(read: (record: (typeof records)[number]) => T) => records.map(read);
 
-		if (names.some((name) => !this.named.has(name))) {
+		// The names `ids` lacks, numbered after the ones it has: their ids, then the names.
+		const added = (ids: Map<string, number>, names: string[]) => {
+			const fresh = [...new Set(names)].filter((name) => !ids.has(name));
+
+			for (const name of fresh) ids.set(name, ids.size + 1);
+
+			return [fresh.map((name) => ids.get(name)), fresh];
+		};
+
+		const names = [
+			...added(
+				this.ids.did,
+				column(({ did }) => did)
+			),
+			...added(
+				this.ids.collection,
+				column(({ collection }) => collection)
+			)
+		];
+
+		if (names.some((list) => list.length > 0))
 			await this.db.query(
-				`WITH dids AS (INSERT INTO happyview_dids (did) SELECT DISTINCT unnest($1::text[]) ON CONFLICT DO NOTHING),
-				collections AS (INSERT INTO happyview_collections (nsid) SELECT DISTINCT unnest($2::text[]) ON CONFLICT DO NOTHING)
-				SELECT 1`,
-				[dids, collections]
+				`WITH dids AS (INSERT INTO happyview_dids (id, did) SELECT * FROM unnest($1::int[], $2::text[]))
+				INSERT INTO happyview_collections (id, nsid) SELECT * FROM unnest($3::int[], $4::text[])`,
+				names
 			);
 
-			for (const name of names) this.named.add(name);
-		}
-
+		// By ids: joining the names made each write take PGlite about twice as long.
 		await this.db.query(
 			`INSERT INTO happyview_records_v2 (did_id, collection_id, rkey, cid, body, indexed_at)
-			SELECT d.id, c.id, i.rkey, i.cid, i.body, now()
-			FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[]) AS i (did, collection, rkey, cid, body)
-			JOIN happyview_dids d ON d.did = i.did
-			JOIN happyview_collections c ON c.nsid = i.collection
+			SELECT *, now() FROM unnest($1::int[], $2::int[], $3::text[], $4::text[], $5::text[])
 			ON CONFLICT (did_id, collection_id, rkey) DO UPDATE
 			SET body = excluded.body, cid = excluded.cid, indexed_at = excluded.indexed_at`,
 			[
-				dids,
-				collections,
+				column(({ did }) => this.ids.did.get(did)),
+				column(({ collection }) => this.ids.collection.get(collection)),
 				column(({ rkey }) => rkey),
 				column(({ cid }) => cid),
 				column(({ record }) => JSON.stringify(record))
 			]
 		);
+
+		for (const { did, collection, rkey } of records) this.stored.add(`at://${did}/${collection}/${rkey}`);
 	}
 
 	/**

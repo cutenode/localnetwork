@@ -100,7 +100,7 @@ fn keeps_the_contract(args: &[String], r: &Run) -> Option<Value> {
     if [1, 2].contains(&r.code) {
         let e = &last["error"];
         assert!(e["kind"].is_string() && e["message"].as_str().is_some_and(|m| !m.is_empty()), "{}", said());
-        assert_eq!(e["kind"], e["code"], "{}", said());
+        assert!(e.get("code").is_none(), "{}", said());
     } else {
         assert!(last.get("error").is_none(), "{}", said());
     }
@@ -605,9 +605,12 @@ fn prop_store_and_drive_records_agree_with_a_model(tc: TestCase) {
 }
 
 /// The names `locallibrary WORDS --help` lists as its commands (none for a command without
-/// subcommands): lines of two spaces and a name, under a heading.
+/// subcommands): lines of two spaces and a name, under a heading, from a group's own `Commands:`
+/// list when it has one: `export`'s long help opens with every noun's export and import, which
+/// aren't its commands.
 fn commands_in_help(help: &str) -> Vec<String> {
-    let body = help.split("\nOptions:").next().unwrap_or(help);
+    let listed = help.split_once("\nCommands:\n").map_or(help, |(_, list)| list);
+    let body = listed.split("\nOptions:").next().unwrap_or(listed);
     body.lines()
         .filter_map(|l| l.strip_prefix("  "))
         .filter(|l| l.starts_with(|c: char| c.is_ascii_lowercase()))

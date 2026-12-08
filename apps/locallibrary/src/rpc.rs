@@ -85,7 +85,8 @@ use self::methods::{Call, Kind, registry};
 
 pub use self::contract::emit as emit_schema;
 
-/// Bumped when a change would break a client written for the previous one.
+/// Bumped when a change would break a client written for the previous one, from the first release
+/// on. Until then it stays 1, and the contract changes as it needs to.
 const PROTOCOL: u32 = 1;
 
 /// Features a client can check for in `initialize`'s result. Besides these, `account` when the
