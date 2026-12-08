@@ -1,7 +1,9 @@
 <script module lang="ts">
 	/**
 	 * Section colours, all borrowed from DJ data rather than the site's accent: waveform bands, a
-	 * phrase and a track colour. Each reads at 4.5:1 or better on bg in Dark; LOC-691 tracks Light.
+	 * phrase and a track colour. Each reads at 4.5:1 or better on bg, sunken and card in Dark and on
+	 * bg, card and well in Light (contrast.test.ts). Not for the Dark well or the Light sunken and
+	 * raised surfaces until those pass (LOC-1296).
 	 */
 	export const tones = {
 		low: 'text-band-low',
