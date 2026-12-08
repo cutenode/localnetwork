@@ -588,9 +588,6 @@ importers:
       '@tailwindcss/vite':
         specifier: ^4.3.0
         version: 4.3.3(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-      '@types/luaparse':
-        specifier: ^0.2.13
-        version: 0.2.13
       '@types/node':
         specifier: ^24.19.1
         version: 24.19.2
@@ -624,9 +621,6 @@ importers:
       libpg-query:
         specifier: ^18.2.4
         version: 18.2.4
-      luaparse:
-        specifier: ^0.3.1
-        version: 0.3.1
       marked:
         specifier: ^18.1.0
         version: 18.1.1
@@ -678,9 +672,6 @@ importers:
       vitest-browser-svelte:
         specifier: ^3.1.0
         version: 3.1.0(svelte@5.57.2(@typescript-eslint/types@8.72.1))(vitest@5.0.5)
-      wasmoon:
-        specifier: ^1.16.0
-        version: 1.16.0
       ws:
         specifier: ^8.23.1
         version: 8.23.1
@@ -4665,9 +4656,6 @@ packages:
   '@types/keyv@3.1.4':
     resolution: {integrity: sha512-BQ5aZNSCpj7D6K2ksrRCTmKRLEpnPvWDiLPfoGyhZ++8YtiK9d/3DBKPJgry359X/P1PfruyYwvnvwFjuEiEIg==}
 
-  '@types/luaparse@0.2.13':
-    resolution: {integrity: sha512-nWs2m9b/zrMcAA2Rs+wTxdIsBkSYMo0+6ko8mpeqS5dhchU3hQN9kZGcSw96n497Vc7kGpDLtSicjdpaUrRAkw==}
-
   '@types/mdx@2.0.14':
     resolution: {integrity: sha512-T48PeuJtvLosNTPVhfnIp3i/n3a4g4Bad7YCq5k64D4u7NwDrAotikQ+5+sjtUvBmxCMlbo3dVL+C2dP0rWHzg==}
 
@@ -7118,10 +7106,6 @@ packages:
     resolution: {integrity: sha512-jumlc0BIUrS3qJGgIkWZsyfAM7NCWiBcCDhnd+3NNM5KbBmLTgHVfWBcg6W+rLUsIpzpERPsvwUP7CckAQSOoA==}
     engines: {node: '>=12'}
 
-  luaparse@0.3.1:
-    resolution: {integrity: sha512-b21h2bFEbtGXmVqguHogbyrMAA0wOHyp9u/rx+w6Yc9pW1t9YjhGUsp87lYcp7pFRqSWN/PhFkrdIqKEUzRjjQ==}
-    hasBin: true
-
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
     hasBin: true
@@ -8783,10 +8767,6 @@ packages:
   walk-up-path@4.0.0:
     resolution: {integrity: sha512-3hu+tD8YzSLGuFYtPRb48vdhKMi0KQV5sn+uWr8+7dMEq/2G/dtLrdDinkLjqq5TIbIBjYJ4Ax/n3YiaW7QM8A==}
     engines: {node: 20 || >=22}
-
-  wasmoon@1.16.0:
-    resolution: {integrity: sha512-FlRLb15WwAOz1A9OQDbf6oOKKSiefi5VK0ZRF2wgH9xk3o5SnU11tNPaOnQuAh1Ucr66cwwvVXaeVRaFdRBt5g==}
-    hasBin: true
 
   wcwidth@1.0.1:
     resolution: {integrity: sha512-XHPEwS0q6TaxcvG85+8EYkbiCux2XtWG2mkc47Ng2A77BQu9+DqIOJldST4HgPkuea7dvKSj5VgX3P1d4rW8Tg==}
@@ -13299,8 +13279,6 @@ snapshots:
     dependencies:
       '@types/node': 24.19.2
 
-  '@types/luaparse@0.2.13': {}
-
   '@types/mdx@2.0.14': {}
 
   '@types/memcached@2.2.10':
@@ -15735,8 +15713,6 @@ snapshots:
 
   lru-cache@7.18.3: {}
 
-  luaparse@0.3.1: {}
-
   lz-string@1.5.0: {}
 
   magic-string@0.30.21:
@@ -17514,10 +17490,6 @@ snapshots:
       xml-name-validator: 5.0.0
 
   walk-up-path@4.0.0: {}
-
-  wasmoon@1.16.0:
-    dependencies:
-      '@types/emscripten': 1.39.10
 
   wcwidth@1.0.1:
     dependencies:

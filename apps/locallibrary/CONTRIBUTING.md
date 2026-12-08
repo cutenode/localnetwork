@@ -61,9 +61,11 @@ the msrv job in `locallibrary-ci.yml`.
 
 CI (`.github/workflows/locallibrary-ci.yml`, which `ci.yml` calls) runs the quick checks on
 pull requests and pushes to `main` that change the workspace (not when only Markdown changed), on
-Linux, and pull requests on Windows too (`other-os`). macOS runs in the merge queue, once for each
-group of pull requests about to merge, or on a pull request with the `all-os` label (add it, then
-re-run CI). The queue runs Windows again unless the pull request passed it on the same files:
+Linux. Windows and macOS (`other-os`) and `release-budgets` run in the merge queue, once for each
+group of pull requests about to merge, and `release-budgets` on a pull request that changes its action,
+`tools/budgets/` or `benchmarks/budgets/`. To run them on a pull request first, add the `queue-checks`
+label (Windows and `release-budgets`) or `all-os` (Windows and macOS), then re-run CI. The queue
+skips Windows when the pull request passed it on the same files:
 
 | Job | What it runs |
 | --- | --- |

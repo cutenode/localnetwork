@@ -24,7 +24,7 @@ flowchart TD
   Wait --> Page["/@[handle] shows it,<br/>sections decide the sidebar"]
   Edit -- "DJ section on" --> Ask["list request in the moderation space"]
   Ask --> Review["Staff review the profile as it is now"]
-  Review -- "approved" --> Listing["Root writes listing.profile,<br/>HappyView re-reads the profile"]
+  Review -- "approved" --> Listing["Root writes listing.profile,<br/>asks for a re-read of the profile"]
   Listing --> Find["searchPerformers shows them"]
   Find --> Out["/admin/listings/[did] can take them out"]
   Find --> Off["Turning the DJ section off hides<br/>them too, the listing stays"]
@@ -122,7 +122,7 @@ flowchart TD
   Dj --> Save
 ```
 
-Source: [`src/routes/djs/+page.server.ts`](../../src/routes/djs/+page.server.ts), [`src/routes/match/+page.server.ts`](../../src/routes/match/+page.server.ts), [`src/lib/server/services/performers.ts`](../../src/lib/server/services/performers.ts), [`src/routes/@[handle]/+page.svelte`](../../src/routes/@[handle]/+page.svelte), [`src/lib/server/geocode.ts`](../../src/lib/server/geocode.ts), [`lua/lib/directory.lua`](../../lua/lib/directory.lua)
+Source: [`src/routes/djs/+page.server.ts`](../../src/routes/djs/+page.server.ts), [`src/routes/match/+page.server.ts`](../../src/routes/match/+page.server.ts), [`src/lib/server/services/performers.ts`](../../src/lib/server/services/performers.ts), [`src/routes/@[handle]/+page.svelte`](../../src/routes/@[handle]/+page.svelte), [`src/lib/server/geocode.ts`](../../src/lib/server/geocode.ts), [`happyview/src/lib/directory.ts`](../../happyview/src/lib/directory.ts)
 
 ## Planner flow
 
