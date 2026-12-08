@@ -49,6 +49,8 @@
           - "apps/web/happyview/src/lexicons/computer/localnetwork/directory/getRsvpStatus.ts"
           - "apps/web/src/routes/shows/**"
           - "apps/web/src/routes/api/venues/**"
+          - "apps/web/src/lib/server/services/attributions.*"
+          - "lexicons/computer/localnetwork/attribution.json"
           - "apps/web/src/lib/shows.*"
           - "apps/web/src/lib/home-events.*"
           - "apps/web/src/lib/venues.*"

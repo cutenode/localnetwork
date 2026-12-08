@@ -2,6 +2,7 @@ import type { JsonObject } from '@atproto/lex-json';
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COLLECTION, SPACE_TYPE } from '#lib/nsid.ts';
 import { memberSpacePolicy } from '../atproto/repo-client';
+import { attributionsIn } from '../testing/attributions';
 import { FakeRootClient } from '../testing/fakes';
 import { createTestServices, ROOT } from '../testing/core';
 import { ForbiddenError, NotFoundError, UserError } from '../core';
@@ -631,6 +632,44 @@ describe('SharedSpaces', () => {
 			await expect(t.sharedSpaces.updatePage(await t.viewer(ADA), await party(), input)).rejects.toBeInstanceOf(
 				NotFoundError
 			);
+		});
+	});
+
+	describe('changes', () => {
+		const at = '2026-10-01T00:00:00.000Z';
+
+		const DEE = 'did:plc:dee';
+
+		/** Ada's invite to Dee, as the root writes it to the space. */
+		const invite = { subject: DEE, role: 'door', capabilities: ['guests.checkin'], invitedBy: ADA, createdAt: at };
+
+		it('warns about what a change wrote that no audit entry named anyone for', async () => {
+			const space = await party();
+			const warn = vi.spyOn(t.core.logger, 'warn');
+
+			await t.sharedSpaces.change(space, async (live) => {
+				await live.root.putSpaceRecord({ space, collection: COLLECTION.invite, rkey: DEE, record: invite });
+			});
+
+			expect(warn).toHaveBeenCalledWith('a shared space change wrote records no audit entry named anyone for', {
+				space,
+				records: [`${space}/${ROOT}/${COLLECTION.invite}/${DEE}`]
+			});
+		});
+
+		it('attributes nothing to an audit entry in a change that wrote nothing before it', async () => {
+			const space = await party();
+			const log = async () => (await attributionsIn(t.core, space)).length;
+			const before = await log();
+
+			await t.sharedSpaces.change(space, async () => {
+				await t.sharedSpaces.record(await t.viewer(ADA), 'member', 'people.update', space, 'Looked around', {});
+			});
+
+			expect(await audited('people.update')).toEqual([
+				{ actor: ADA, actorRole: 'member', subject: space, details: {} }
+			]);
+			expect(await log()).toBe(before);
 		});
 	});
 
