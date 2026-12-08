@@ -268,7 +268,7 @@ and `--stop` takes it out. It waits on `atmospherePersonalSpace` too.
 ## Where records are read
 
 Everything locallibrary reads from the network comes from Local Network's directory, the
-[HappyView](https://localnetwork.hpy.at) AppView the website uses, never from an
+[HappyView](https://happyview.localnetwork.computer) AppView the website uses, never from an
 account's data server or Bluesky's, except your [personal space](#personal-space), which only your
 data server has: what's published in a record's place before a publish, My
 Settings for `settings import --from-handle` and `--from-account`, the keys the player loads after
