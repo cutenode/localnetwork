@@ -26,7 +26,7 @@ fn merged(a: Value, b: Value) -> Value {
 fn manifest(id: &str, more: Value) -> Manifest {
     let head = json!({ "id": id, "name": "Test", "version": "0.1.0", "protocol": "^0.3" });
     let m = Manifest::parse(&merged(head, more).to_string()).unwrap();
-    m.validate(true).unwrap();
+    m.validate().unwrap();
     m
 }
 
@@ -88,7 +88,7 @@ fn the_manifests_locallibrary_ships_are_valid() {
         let at = |dir: std::path::PathBuf| dir.join("locallibrary-plugin.json");
         let file = [at(plugins.join(id)), at(plugins.join("accounts").join(id))].into_iter().find(|f| f.is_file());
         assert_eq!(*json, std::fs::read_to_string(file.unwrap()).unwrap(), "the {id} plugin's manifest");
-        m.validate(true).unwrap_or_else(|e| panic!("the {} plugin's manifest: {e}", m.id));
+        m.validate().unwrap_or_else(|e| panic!("the {} plugin's manifest: {e}", m.id));
         assert!(m.unknown().is_empty(), "the {id} plugin's manifest: {:?}", m.unknown());
     }
 }
@@ -705,7 +705,7 @@ fn prop_plugins_that_clash_are_left_out_saying_why(tc: hegel::TestCase) {
         .iter()
         .map(|p| {
             let m: Manifest = serde_json::from_value(p.manifest.clone()).unwrap();
-            m.validate(true).unwrap_or_else(|e| panic!("{e}: {}", p.manifest));
+            m.validate().unwrap_or_else(|e| panic!("{e}: {}", p.manifest));
             m
         })
         .collect();

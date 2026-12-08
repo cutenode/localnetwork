@@ -273,7 +273,7 @@ fn kind(e: &RpcError) -> (&str, &str) {
 #[test]
 fn the_manifest_is_a_built_in_artwork_and_metadata_provider() {
     let manifest = Manifest::parse(MANIFEST).unwrap();
-    manifest.validate(true).unwrap();
+    manifest.validate().unwrap();
     let capabilities: Vec<String> = manifest.capabilities.iter().map(ToString::to_string).collect();
     assert_eq!(
         capabilities,

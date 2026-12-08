@@ -37,9 +37,8 @@ Installing and updating plugins from a registry is planned (see
   collection=FILE`), see [From Traktor](other-software.md#from-traktor).
 - **demos**: `locallibrary clean LIBRARY` removes rekordbox's demo tracks and their files (see
   [Editing](editing.md#clean)), and its check lists them in `check` and `doctor`, with `clean` as
-  the fix. `refresh` runs it first. Its `delete_unbacked` edit leaves the files out of the backup,
-  which only plugins locallibrary ship can ask for (`library:delete-unbacked`), and `edit.plan`
-  refuses.
+  the fix. `refresh` runs it first. Its `delete_unbacked` edit (`library:delete-unbacked`) leaves
+  the files out of the backup, which `edit.plan` refuses.
 - **coverart**: finds front covers on MusicBrainz and the Cover Art Archive for `locallibrary art
   fetch`, and track details on MusicBrainz for `locallibrary track fetch` (see
   [Providers](#providers)).
@@ -232,9 +231,10 @@ An account plugin provides one account type (Google, say) and nothing else. It's
 alone, its `contributes.account_types`: how to sign in to the service, how to ask it who
 signed in, and the scopes a plugin may be given, each with the requests it covers. It has no
 code, so locallibrary never starts one: it runs every sign-in from the manifest and keeps the
-tokens itself (see [the decision](adr/0001-account-plugins-are-manifests.md)). Only the ones
-locallibrary ships, in `plugins/accounts/`, may use Local Network's token exchange:
-google-account, mixcloud-account and soundcloud-account do, and archive-account, discogs-account
+tokens itself (see [the decision](adr/0001-account-plugins-are-manifests.md)). An account
+plugin locallibrary ships may use Local Network's token exchange, which signs in only for the
+account types its server lists (one it doesn't ship can't, until plugins install from a reviewed
+registry): google-account, mixcloud-account and soundcloud-account do, and archive-account, discogs-account
 and plyr-account take keys you enter instead (see [the decision](adr/0002-keys-accounts.md)). `locallibrary plugin` lists the account type each adds, and `plugin
 info` its scopes.
 
@@ -719,11 +719,11 @@ run only: `locallibrary --dev-plugin locallibrary-plugin.json:target/debug/my-pl
 `--dev-plugin`, several plugins one after another as `PATH` lists folders. It works for every
 command, the player (`locallibrary --dev-plugin ... tui`) and the sidecar (`locallibrary
 --dev-plugin ... rpc`). Nothing is installed, though what you set for it (its settings, its access
-to your accounts) is kept under its id like any plugin's. It's held to the rules for a plugin
-locallibrary doesn't ship: no place of its own on the command line (`cli`), no
-`library:delete-unbacked`, no token exchange for its account types, and an id none of
-locallibrary's plugins has, so it can't take their settings or access. Every run warns that it's
-loaded, naming each capability with the manifest's `reason` for it, and one that breaks a rule or clashes with locallibrary's
+to your accounts) is kept under its id like any plugin's. It's held to the same rules as the plugins
+locallibrary ships (see [the decision](adr/0011-third-party-plugins-follow-the-same-rules.md)),
+with an id none of them has, so it can't take their settings or access, and command line places
+(`cli`) none of locallibrary's commands or other plugins take. Every run warns that it's loaded,
+naming each capability with the manifest's `reason` for it, and one that breaks a rule or clashes with locallibrary's
 commands or plugins fails the run, saying why.
 
 `locallibrary plugin check MANIFEST -- PROGRAM [ARGS...]` tries one first. It checks the manifest
@@ -732,7 +732,9 @@ an account): it must answer `hello` and `describe` exactly as its manifest says,
 features its contributions need. It lists
 each capability, account and `net` limit with its `reason`, the features it and locallibrary both
 have, or what's wrong, with exit status 4 (`--json`: `{id, version, capabilities, accounts, net,
-features, problems, outcome}`).
+features, problems, unknown_keys, outcome}`). A key the manifest has that locallibrary doesn't know
+(a newer locallibrary's, or a slip like `capability` for `capabilities`) is left out, so the plugin runs without it:
+`plugin check` warns of each, never failing for one.
 
 ## The manifest
 

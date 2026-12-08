@@ -267,7 +267,7 @@ fn load() -> Result<Loaded> {
         let manifest = std::fs::read_to_string(&file)
             .map_err(|e| Error::Invalid(format!("the test plugin {}: {e}", file.display())))?;
         let parsed = Manifest::parse(&manifest).map_err(|e| Error::Invalid(format!("a plugin's manifest: {e}")))?;
-        parsed.validate(true).map_err(|e| Error::Invalid(format!("the {} plugin's manifest: {e}", parsed.id)))?;
+        parsed.validate().map_err(|e| Error::Invalid(format!("the {} plugin's manifest: {e}", parsed.id)))?;
         found.push((parsed, Some(Serves::Test(manifest))));
     }
     let (mut specs, mut serves, mut left_out) = (Vec::new(), FxHashMap::default(), Vec::new());

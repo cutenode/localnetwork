@@ -240,7 +240,7 @@ fn an_account_plugin_is_never_started() {
         }"#,
     )
     .unwrap();
-    manifest.validate(false).unwrap();
+    manifest.validate().unwrap();
     let host = Arc::new(Host::new(Arc::new(NoReads), Options::default()));
     // A program that isn't there: starting it would fail otherwise.
     let launch = Launch { program: "no-such-program".into(), args: Vec::new(), env_remove: Vec::new() };

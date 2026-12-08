@@ -108,8 +108,7 @@ fn club() -> Library {
 #[test]
 fn the_manifest_is_a_built_in_one_that_reads_and_plans() {
     let manifest = Manifest::parse(MANIFEST).unwrap();
-    assert!(manifest.validate(true).is_ok());
-    assert!(manifest.validate(false).is_err(), "only a plugin locallibrary ships has a top-level CLI command");
+    assert!(manifest.validate().is_ok());
     let capabilities =
         [Capability::LibraryRead, Capability::LibraryPlan, Capability::LibraryDelete, Capability::FsRead];
     assert_eq!(manifest.capabilities, capabilities);

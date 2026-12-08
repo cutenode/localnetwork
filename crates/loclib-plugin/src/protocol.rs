@@ -13,8 +13,9 @@ use serde_json::Value;
 use crate::RpcError;
 
 /// The protocol's version, versioned apart from locallibrary's. A new kind of hook doesn't change
-/// it: it's an optional feature (see [`crate::FEATURES`]). What a side may leave out or ignore
-/// raises the patch version: before 1.0 the caret rule keeps those compatible.
+/// it: it's an optional feature (see [`crate::FEATURES`]). An addition, what an older side can
+/// leave out or ignore (a field, a method, a feature), raises the patch version. A breaking change
+/// raises the minor version before 1.0, and the major version after.
 pub const PROTOCOL_VERSION: &str = "0.3.0";
 
 /// The methods' names.
@@ -48,16 +49,41 @@ pub mod method {
     pub const CANCEL: &str = "$/cancel";
 }
 
-/// Whether the other side's protocol version is one this side speaks: semver's caret rule both
-/// ways, so the major version must match, and before 1.0 the minor version too.
+/// Whether a plugin's protocol version is one the host speaks (see [`PROTOCOL_VERSION`]): the
+/// major version must match, and any patch version will do. Before 1.0 the minor version must
+/// match too, since a 0.x minor may break things; from 1.0 a plugin built for an older minor is
+/// spoken, one for a newer minor isn't.
 pub fn check_protocol(theirs: &str) -> Result<(), RpcError> {
     let ours = Version::parse(PROTOCOL_VERSION).expect("PROTOCOL_VERSION is a version");
-    let compatible =
-        Version::parse(theirs).is_ok_and(|v| v.major == ours.major && (ours.major > 0 || v.minor == ours.minor));
+    check_against(theirs, &ours, Peer::Plugin)
+}
+
+/// Whether the host's protocol version, in its `hello`, is one a plugin speaks: the same rule as
+/// [`check_protocol`] from the plugin's end, so from 1.0 a host at a newer minor is spoken (it
+/// speaks this plugin's minor) and one at an older minor isn't (it would refuse this plugin).
+pub fn check_host_protocol(theirs: &str) -> Result<(), RpcError> {
+    let ours = Version::parse(PROTOCOL_VERSION).expect("PROTOCOL_VERSION is a version");
+    check_against(theirs, &ours, Peer::Host)
+}
+
+/// Which side the version being checked is from.
+#[derive(Clone, Copy)]
+enum Peer {
+    Plugin,
+    Host,
+}
+
+fn check_against(theirs: &str, ours: &Version, peer: Peer) -> Result<(), RpcError> {
+    let minor_spoken = |v: &Version| match (ours.major, peer) {
+        (0, _) => v.minor == ours.minor,
+        (_, Peer::Plugin) => v.minor <= ours.minor,
+        (_, Peer::Host) => v.minor >= ours.minor,
+    };
+    let compatible = Version::parse(theirs).is_ok_and(|v| v.major == ours.major && minor_spoken(&v));
     if compatible {
         return Ok(());
     }
-    Err(RpcError::failed("incompatible", format!("protocol {theirs:?} isn't compatible with {PROTOCOL_VERSION}")))
+    Err(RpcError::failed("incompatible", format!("protocol {theirs:?} isn't compatible with {ours}")))
 }
 
 /// `hello`: the host's first message.

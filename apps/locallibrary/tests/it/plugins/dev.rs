@@ -101,17 +101,6 @@ fn a_plugin_given_for_the_run_that_cant_run_fails_the_run() {
         assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
         (file, r.err)
     };
-    let placed = crate::manifests::edited(&echo_plugin(), |m| m["contributes"]["commands"][0]["cli"] = json!("say"));
-    let (_, err) = fails("placed.json", &placed);
-    let why =
-        "the echo plugin's manifest: contributes.commands[0].cli: only plugins locallibrary ships add CLI commands";
-    assert!(err.contains(why), "{err}");
-    let unbacked = crate::manifests::edited(&echo_plugin(), |m| {
-        let capabilities = m["capabilities"].as_array_mut().unwrap();
-        capabilities.push(json!({ "capability": "library:delete-unbacked", "reason": "Tests." }));
-    });
-    let (_, err) = fails("unbacked.json", &unbacked);
-    assert!(err.contains("capabilities[2]: only plugins locallibrary ships delete without a backup"), "{err}");
     let (file, err) = fails("locallibrary-plugin.toml", "id = \"echo\"\n");
     let json = file.with_file_name("locallibrary-plugin.json");
     assert!(err.contains("is JSON") && err.contains(&json.display().to_string()), "{err}");
@@ -176,11 +165,6 @@ fn plugin_check_says_whether_a_plugin_would_run() {
     let retitled = written(&env, "retitled.json", &echo_plugin().replace("Answer the params", "Say it back"));
     let otherwise = "the Echo plugin failed: it describes itself otherwise than the manifest locallibrary has for it";
     assert_eq!(problems(&manifest, &retitled), json!([otherwise]));
-    let placed = crate::manifests::edited(&echo_plugin(), |m| m["contributes"]["commands"][0]["cli"] = json!("say"));
-    let placed = written(&env, "placed.json", &placed);
-    let why =
-        "the echo plugin's manifest: contributes.commands[0].cli: only plugins locallibrary ships add CLI commands";
-    assert_eq!(problems(&placed, &placed), json!([why]));
     let blank = crate::manifests::edited(&echo_plugin(), |m| m["capabilities"][0]["reason"] = json!(" "));
     let blank = written(&env, "blank.json", &blank);
     assert_eq!(problems(&blank, &blank), json!(["the echo plugin's manifest: capabilities[0].reason: is empty"]));
@@ -217,4 +201,34 @@ fn plugin_check_says_why_it_asks_for_accounts_and_limits() {
     assert!(r.out.contains("asks for google accounts (youtube-upload)  It uploads."), "{}", r.out);
     assert!(r.out.contains("limits itself to 30 requests a minute to api.example.com  Example's rule."), "{}", r.out);
     assert!(r.out.contains("limits itself to 1 request an hour to www.googleapis.com  Google's rule."), "{}", r.out);
+}
+
+/// `plugin check` warns of the keys a manifest has that locallibrary doesn't know, in its text and
+/// its JSON: they're left out and the plugin still runs (a newer locallibrary's may be among
+/// them), but a typo shows.
+#[test]
+fn plugin_check_warns_of_keys_it_doesnt_know() {
+    let env = Env::new();
+    let typos = crate::manifests::edited(&echo_plugin(), |m| {
+        m["capability"] = json!([]);
+        m["contributes"]["commands"][0]["longrunning"] = json!(true);
+    });
+    let manifest = written(&env, "typos.json", &typos);
+    let program = program();
+    let mut args: Vec<&OsStr> =
+        vec!["plugin".as_ref(), "check".as_ref(), manifest.as_os_str(), "--".as_ref(), program.as_os_str()];
+    let r = run(&env, &manifest, &args);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(r.out.contains("the echo plugin 0.1.0 would run"), "{}", r.out);
+    for key in ["capability", "contributes.commands[0].longrunning"] {
+        assert!(r.out.contains(&format!("{key} isn't a key locallibrary knows, so it's left out")), "{}", r.out);
+    }
+    args.insert(0, "--json".as_ref());
+    let r = run(&env, &manifest, &args);
+    let checked: Value = serde_json::from_str(&r.out).unwrap();
+    assert_eq!((r.code, &checked["problems"], &checked["outcome"]), (0, &json!([]), &json!("applied")), "{checked}");
+    let mut unknown: Vec<&str> =
+        checked["unknown_keys"].as_array().unwrap().iter().map(|k| k.as_str().unwrap()).collect();
+    unknown.sort();
+    assert_eq!(unknown, ["capability", "contributes.commands[0].longrunning"], "{checked}");
 }

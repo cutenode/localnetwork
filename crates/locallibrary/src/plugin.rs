@@ -208,17 +208,27 @@ impl PluginSpec {
         PluginSpec { manifest, launch, built_in: true }
     }
 
-    /// A plugin locallibrary doesn't ship, from its parsed manifest, checked by a third party's
-    /// rules in every build.
+    /// A plugin locallibrary doesn't ship, from its parsed manifest, checked in every build.
     pub fn third_party(manifest: Manifest, launch: Launch) -> Result<PluginSpec> {
         check_third_party(&manifest)?;
         Ok(PluginSpec { manifest, launch, built_in: false })
     }
 }
 
-/// [`Manifest::validate`] for a plugin locallibrary doesn't ship (see [`PluginSpec::third_party`]).
+/// [`Manifest::validate`] for a plugin locallibrary doesn't ship (see [`PluginSpec::third_party`]),
+/// which may not name Local Network's token exchange: it signs people in as Local Network, so
+/// until plugins install from a reviewed registry (ADR 0008), only plugins locallibrary ships use
+/// it.
 fn check_third_party(m: &Manifest) -> Result<()> {
-    m.validate(false).map_err(|e| Error::invalid(format!("the {} plugin's manifest: {e}", m.id)))
+    m.validate().map_err(|e| Error::invalid(format!("the {} plugin's manifest: {e}", m.id)))?;
+    if m.contributes.account_types.iter().any(|x| x.token_exchange.is_some()) {
+        return Err(Error::invalid(format!(
+            "the {} plugin's manifest: contributes.account_types[0].token_exchange: only plugins locallibrary ships \
+             use Local Network's token exchange, until plugins install from a reviewed registry",
+            m.id
+        )));
+    }
+    Ok(())
 }
 
 /// How the host runs plugins.

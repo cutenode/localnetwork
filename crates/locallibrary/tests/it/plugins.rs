@@ -355,13 +355,21 @@ fn plugins_are_hosted_by_the_rules_for_whoever_made_them() {
         spec(dir.path(), &text(&m), &[])
     };
     assert_eq!(new(vec![cli("one"), cli("two")]), "the two plugin's command \"say\" is another plugin's too");
-    let placed =
-        "the one plugin's manifest: contributes.commands[0].cli: only plugins locallibrary ships add CLI commands";
-    assert_eq!(new(vec![PluginSpec { built_in: false, ..cli("one") }]), placed);
-    let e = PluginSpec::third_party(cli("one").manifest, launch_nothing()).unwrap_err();
-    assert_eq!(e.to_string(), placed);
+    // A plugin locallibrary doesn't ship has places on the command line as one it ships does.
+    assert_eq!(new(vec![PluginSpec { built_in: false, ..cli("one") }]), "");
+    PluginSpec::third_party(cli("one").manifest, launch_nothing()).unwrap();
     let hosted = PluginSpec::third_party(echo.manifest.clone(), launch_nothing()).unwrap();
     assert!(!hosted.built_in);
+    // Local Network's token exchange signs people in as Local Network: until plugins install from
+    // a reviewed registry, only an account plugin locallibrary ships may name it.
+    let google = include_str!("../../../../plugins/accounts/google-account/locallibrary-plugin.json");
+    let google = Manifest::parse(&google.replace("\"google-account\"", "\"my-google\"")).unwrap();
+    let e = PluginSpec::third_party(google, launch_nothing()).unwrap_err().to_string();
+    assert_eq!(
+        e,
+        "the my-google plugin's manifest: contributes.account_types[0].token_exchange: only plugins locallibrary \
+         ships use Local Network's token exchange, until plugins install from a reviewed registry"
+    );
     let hosted = Plugins::new(vec![cli("one")], Arc::new(NoReads), Options::default()).unwrap();
     let said =
         hosted.cli("say").map(|(id, c)| (id, matches!(c, locallibrary::plugin::Cli::Command(c) if c.name == "echo")));

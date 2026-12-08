@@ -70,13 +70,60 @@ fn an_op_plan_without_inputs_leaves_them_out() {
     assert_eq!(serde_json::from_value::<OpPlan>(sent).unwrap(), read);
 }
 
+/// Before 1.0, a plugin speaks this protocol at any patch of this minor: an older or newer minor
+/// may break things, so either is refused as `incompatible`, saying both versions.
 #[test]
-fn protocol_versions_are_compatible_by_semvers_caret() {
-    for (theirs, compatible) in
-        [("0.3.0", true), ("0.3.99", true), ("0.2.0", false), ("0.4.0", false), ("1.3.0", false)]
-    {
-        assert_eq!(check_protocol(theirs).is_ok(), compatible, "{theirs}");
+fn before_1_0_only_this_minor_is_spoken() {
+    let ours = Version::parse(PROTOCOL_VERSION).unwrap();
+    assert_eq!(ours.major, 0, "the protocol reached 1.0: this test is the rule before it");
+    let at = |major: u64, minor: u64, patch: u64| Version::new(major, minor, patch).to_string();
+    let older = ours.minor.checked_sub(1).map(|minor| (at(0, minor, 9), false));
+    let cases = [
+        (at(0, ours.minor, 0), true),
+        (at(0, ours.minor, ours.patch + 9), true),
+        (at(0, ours.minor + 1, 0), false),
+        (at(1, ours.minor, 0), false),
+        ("not a version".to_string(), false),
+    ];
+    for (theirs, spoken) in cases.into_iter().chain(older) {
+        assert_eq!(check_protocol(&theirs).is_ok(), spoken, "{theirs}");
     }
+    let e = check_protocol(&at(0, ours.minor + 1, 0)).unwrap_err();
+    assert_eq!(e.data.as_ref().map(|d| d.kind.as_str()), Some("incompatible"));
+    assert!(e.message.contains(&at(0, ours.minor + 1, 0)) && e.message.contains(PROTOCOL_VERSION), "{}", e.message);
+}
+
+/// From 1.0, a plugin built for an older minor is spoken (additions raise only the patch, and
+/// breaking changes the major), and one for a newer minor or another major isn't.
+#[test]
+fn from_1_0_an_older_minor_is_spoken_and_a_newer_one_isnt() {
+    let ours = Version::new(1, 4, 2);
+    for (theirs, spoken) in [("1.4.0", true), ("1.4.9", true), ("1.0.0", true), ("1.5.0", false), ("2.4.0", false)] {
+        assert_eq!(check_against(theirs, &ours, Peer::Plugin).is_ok(), spoken, "{theirs}");
+    }
+}
+
+/// From 1.0, a plugin takes a host at its own minor or a newer one, which speaks it, and refuses
+/// one at an older minor or another major, which would refuse it: both ends agree.
+#[test]
+fn from_1_0_a_plugin_speaks_a_host_at_a_newer_minor() {
+    let ours = Version::new(1, 2, 0);
+    for (theirs, spoken) in [("1.2.0", true), ("1.2.9", true), ("1.4.0", true), ("1.1.9", false), ("2.2.0", false)] {
+        assert_eq!(check_against(theirs, &ours, Peer::Host).is_ok(), spoken, "{theirs}");
+        let host = Version::parse(theirs).unwrap();
+        let host_speaks_us = check_against(&ours.to_string(), &host, Peer::Plugin).is_ok();
+        assert_eq!(host_speaks_us, spoken, "a host at {theirs} and a plugin at {ours} disagree");
+    }
+}
+
+/// Before 1.0, a plugin takes a host at its own minor only, as the host takes it.
+#[test]
+fn before_1_0_a_plugin_speaks_a_host_at_its_minor_only() {
+    let ours = Version::parse(PROTOCOL_VERSION).unwrap();
+    let at = |minor: u64| Version::new(0, minor, 7).to_string();
+    assert!(check_host_protocol(&at(ours.minor)).is_ok());
+    assert!(check_host_protocol(&at(ours.minor + 1)).is_err());
+    assert!(ours.minor.checked_sub(1).is_none_or(|older| check_host_protocol(&at(older)).is_err()));
 }
 
 /// A fetch of any URL is a plain `GET` of it, as one that names only its URL reads.

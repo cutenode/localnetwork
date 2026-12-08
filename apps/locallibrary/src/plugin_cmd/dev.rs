@@ -16,7 +16,7 @@ use loclib_plugin::{AccountNeed, NetLimit};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::output::{Outcome, Output, dim, ok};
+use crate::output::{Outcome, Output, dim, ok, warn};
 use crate::plugins;
 
 /// What `plugin check` found.
@@ -34,6 +34,10 @@ struct Checked {
     features: Vec<String>,
     /// What keeps it from running: none when it would.
     problems: Vec<String>,
+    /// The keys its manifest has that locallibrary doesn't know, where they are
+    /// (`contributes.commands[0].colour`): left out, never a problem, since a newer locallibrary's
+    /// may be among them, but a typo is too.
+    unknown_keys: Vec<String>,
 }
 
 /// Checks the plugin `manifest` describes, run as `program` (its arguments after it), as
@@ -57,6 +61,7 @@ pub fn check(manifest: &Path, program: Vec<OsString>, out: Output) -> Result<Exi
         net: m.net.clone(),
         features: Vec::new(),
         problems: Vec::new(),
+        unknown_keys: m.unknown().to_vec(),
     };
     let hosted = PluginSpec::third_party(m.clone(), launch)
         .and_then(|spec| Plugins::new(vec![spec], Arc::new(NoReads), options()));
@@ -83,6 +88,9 @@ fn render(c: &Checked) {
     }
     for problem in &c.problems {
         say!("{} {problem}", style("✗").red().bold());
+    }
+    for key in &c.unknown_keys {
+        warn(format!("{key} isn't a key locallibrary knows, so it's left out"));
     }
     for capability in &c.capabilities {
         say!("  {} {}  {}", dim("may"), capability.means, dim(&capability.reason));

@@ -378,7 +378,7 @@ fn paths(e: &Exported) -> Vec<PathBuf> {
 #[test]
 fn the_manifest_is_valid_and_asks_for_what_the_exports_read() {
     let manifest = Manifest::parse(MANIFEST).unwrap();
-    manifest.validate(true).unwrap();
+    manifest.validate().unwrap();
     // Each folder format writes out a drive's library, a set or a mix; rekordbox's file a drive's.
     let all = [ExportFrom::Drive, ExportFrom::Set, ExportFrom::Mix];
     let formats: Vec<(&str, bool, &[ExportFrom])> =

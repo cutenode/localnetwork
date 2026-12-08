@@ -9489,8 +9489,9 @@ export type AccountType = {
    */
   token_url?: string | null;
   /**
-   * Local Network's token exchange for its service, in `token_url`'s place: only in an
-   * account plugin locallibrary ships, since it signs people in as Local Network.
+   * Local Network's token exchange for its service, in `token_url`'s place. It signs people in as
+   * Local Network, so only plugins locallibrary ships may name it until plugins install from a
+   * reviewed registry, and its server signs in only the account types it lists.
    */
   token_exchange?: string | null;
   /**
@@ -9738,8 +9739,8 @@ export type Operation = {
   params?: unknown;
   /**
    * Its own place on the command line, rather than `locallibrary <plugin> <name>`: a
-   * top-level command (`import`), or one in a group of the host's (`playlist import`).
-   * Built-in plugins only.
+   * top-level command (`clean`), or one in a group of the host's (`playlist import`). One
+   * starting with `export` or `import` is refused: those are a noun's.
    */
   cli?: string | null;
 };
