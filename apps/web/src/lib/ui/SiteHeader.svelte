@@ -18,8 +18,9 @@
 	/**
 	 * The bar across the top of every page, the full width of the window: the logo and `links` on the
 	 * left, set in the page-title face, `actions` on the right (the last one drawn as a button), then
-	 * the account menu when someone is signed in. Below a laptop's width it all folds into one menu. `current` is the page's path; a link is current on its own page, the
-	 * pages under it, and its `also` paths.
+	 * the account menu when someone is signed in. Below a laptop's width it all folds into one menu.
+	 * `current` is the page's path; a link is current on its own page, the pages under it, and its
+	 * `also` paths.
 	 */
 	let { links, actions, account, current, open = $bindable(false) }: { links: Link[]; actions: Link[]; account?: Account; current?: string; open?: boolean } = $props();
 
