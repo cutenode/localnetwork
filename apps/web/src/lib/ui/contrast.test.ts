@@ -195,9 +195,11 @@ describe('the green palette', () => {
 		}
 	});
 
-	test('a band, a hot cue label and every status read as text at 4.5:1 or better on every surface', () => {
+	test('a band, an eyebrow tone, a hot cue label and every status read as text at 4.5:1 or better on every surface', () => {
 		const text = [
 			...bands,
+			...named('phrase', { chorus: colors.phrases.chorus }),
+			...named('track', { aqua: colors.trackColors.aqua }),
 			...named('cue-hot', { text: colors.cues.hot }),
 			...named('', colors.status.dark).map(([role, hex]) => [role.slice(1), green[role.slice(1)] ?? hex] as const)
 		];

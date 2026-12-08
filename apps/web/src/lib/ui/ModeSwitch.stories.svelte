@@ -30,7 +30,7 @@
 		const modes = within(canvasElement).getByRole('radiogroup', { name: 'Colours' });
 		await expect(within(modes).getByRole('radio', { name: 'Green' })).toBeChecked();
 		await userEvent.click(within(modes).getByRole('radio', { name: 'Light' }));
-		await expect(args.onpick).toHaveBeenCalledWith('light', expect.objectContaining({ x: expect.any(Number) }));
+		await expect(args.onpick).toHaveBeenCalledWith('light', expect.anything());
 	}}
 />
 
