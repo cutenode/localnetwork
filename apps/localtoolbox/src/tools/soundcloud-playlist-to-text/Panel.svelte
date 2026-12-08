@@ -72,6 +72,12 @@
 
   const dropped = $derived(listed.length - tracks.length);
 
+  const lines = $derived(
+    dropped > 0
+      ? `${count(tracks.length, 'line')} · ${count(dropped, 'duplicate')} removed`
+      : count(tracks.length, 'line')
+  );
+
   async function readTab() {
     const result = await readPage('EXTRACT_TRACKS');
 
@@ -157,11 +163,8 @@
         <div
           class="flex items-center justify-between border-b border-line px-3 py-1.5 font-mono text-caption text-fg-subtle"
         >
-          <span>
-            {tracks.length} line{tracks.length === 1 ? '' : 's'}
-            {#if dropped > 0}· {dropped} duplicate{dropped === 1 ? '' : 's'} removed{/if}
-          </span>
-          <span>.{chosen.ext}</span>
+          <span>{lines}</span>
+          <span>{`.${chosen.ext}`}</span>
         </div>
         <textarea
           readonly

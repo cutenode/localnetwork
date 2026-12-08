@@ -13,7 +13,7 @@ use hegel::generators as gs;
 use hegel::{Generator, TestCase};
 use locallibrary::api::{
     self, ClearEdits, CueOp, DeleteHistoryRequest, DriveRef, EditCues, EditRequest, ListCues, PullRequest,
-    RemoveSmartPlaylist, RestoreBackup, SetSmartPlaylist, TagAction, TagsEdit, TracksQuery, UndoRequest,
+    RemoveSmartPlaylist, SetSmartPlaylist, TagAction, TagsEdit, TracksQuery, UndoRequest,
 };
 use locallibrary::cue_edit::{self, CueEdit, CuePosition, CueRef, HotCue, SetCue};
 use locallibrary::device::Device;
@@ -165,8 +165,13 @@ fn prop_edits_agree_with_edit_and_undo_and_replay(tc: TestCase) {
 
     // Undo: the library before the last batch, with its entry off the journal.
     if libraries.len() > 1 {
-        // What restoring its backup would change: from the library now to the one before it.
-        let preview = api::restore_preview(&RestoreBackup { drive: spec.clone(), backup: None, force: false }).unwrap();
+        // What undoing would change: from the library now to the one before it.
+        let undo = |backup: Option<&str>, force| UndoRequest {
+            drive: Some(spec.clone()),
+            backup: backup.map(Into::into),
+            force,
+        };
+        let preview = api::undo_plan(&undo(None, false)).unwrap().plan;
         let label = format!("backup {}", preview.backup.id);
         let now = library(&a);
         let expected = diff::between(&now, &libraries[libraries.len() - 2], (&preview.diff.left, &label), None);
@@ -175,17 +180,14 @@ fn prop_edits_agree_with_edit_and_undo_and_replay(tc: TestCase) {
         let pdb = a.join(paths::EXPORT_PDB);
         let now_pdb = fs::read(&pdb).unwrap();
         fs::write(&pdb, b"not a database").unwrap();
-        let unreadable =
-            api::restore_preview(&RestoreBackup { drive: spec.clone(), backup: None, force: false }).unwrap();
+        let unreadable = api::undo_plan(&undo(Some(&preview.backup.id), true)).unwrap().plan;
         let empty = locallibrary::Library::default();
         let expected = diff::between(&empty, &libraries[libraries.len() - 2], (&preview.diff.left, &label), None);
         assert_eq!(serde_json::to_value(&unreadable.diff).unwrap(), serde_json::to_value(&expected).unwrap());
         fs::write(&pdb, now_pdb).unwrap();
-        let unknown = RestoreBackup { drive: spec.clone(), backup: Some("nothing".into()), force: false };
-        assert_eq!(api::restore_preview(&unknown).unwrap_err().code(), "not_found");
-        let undo = UndoRequest { drive: Some(spec.clone()), ..Default::default() };
-        assert_eq!(api::undo_plan(&undo).unwrap().plan.journal.len(), 1);
-        api::undo_apply(&undo, &Ctx::silent()).unwrap();
+        assert_eq!(api::undo_plan(&undo(Some("nothing"), false)).unwrap_err().code(), "not_found");
+        assert_eq!(preview.journal.len(), 1);
+        api::undo_apply(&undo(None, false), &Ctx::silent()).unwrap();
         libraries.pop();
         assert_eq!(library(&a), *libraries.last().unwrap());
         assert_eq!(api::edits_list(&r).unwrap().len(), libraries.len() - 1);

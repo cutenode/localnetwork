@@ -76,6 +76,16 @@ describe('start', () => {
 		);
 	});
 
+	it('fails with the output that arrives after the command exits', async () => {
+		// The command exits at once, and what it started writes to stderr only once Node has reaped the
+		// command (kill -0 stops finding it), so the line always lands after the command's exit event.
+		const script = 'sh=$$; (while kill -0 $sh 2>/dev/null; do sleep 0.01; done; echo >&2 "no port") & exit 1';
+
+		await expect(start('sh', ['-c', script], { ready: /Listening/ })).rejects.toThrow(
+			/exited with 1 before it was ready:\nno port$/
+		);
+	});
+
 	it('fails with only the last 20 lines of a long output', async () => {
 		const failure = start('sh', ['-c', 'for i in $(seq 1 25); do echo "line $i"; done; exit 1'], {
 			ready: /Listening/

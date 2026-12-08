@@ -24,7 +24,7 @@ fn collection_reports_what_it_cannot_read() {
     let out = without_rekordbox(&env).args(["--json", "collection"]).output().unwrap();
     assert!(!out.status.success());
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(v["error"]["code"], "not_found", "{v}");
+    assert_eq!(v["error"]["kind"], "not_found", "{v}");
 
     // Not a rekordbox database: refused, not misread.
     let junk = env.outside("master.db");
@@ -32,7 +32,7 @@ fn collection_reports_what_it_cannot_read() {
     let out = without_rekordbox(&env).args(["--json", "collection", "--db", path(&junk), "tracks"]).output().unwrap();
     assert!(!out.status.success());
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(v["error"]["code"], "invalid", "{v}");
+    assert_eq!(v["error"]["kind"], "invalid", "{v}");
     assert_eq!(std::fs::read(&junk).unwrap(), vec![0x5au8; 8192], "the database is only read");
 }
 
