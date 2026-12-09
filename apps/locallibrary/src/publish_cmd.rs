@@ -318,8 +318,6 @@ fn profile_lines(r: &Value) -> Vec<(&'static str, &'static str, String)> {
             lines.push((field, title, text));
         }
     };
-    line("headline", "Headline", r["headline"].as_str().map(String::from));
-    line("tags", "Traits", Some(names(&r["tags"], "name")));
     let s = &r["sets"];
     line(
         "sets",
@@ -329,38 +327,6 @@ fn profile_lines(r: &Value) -> Vec<(&'static str, &'static str, String)> {
             format!("{}{since}, {} tracks in a typical set", count(&s["total"]), s["medianTracks"])
         }),
     );
-    let t = &r["tempo"];
-    line("tempo", "Tempo", t.is_object().then(|| format!("{}-{} BPM, median {}", t["low"], t["high"], t["median"])));
-    let a = &r["arc"];
-    line(
-        "arc",
-        "Set shape",
-        a.is_object().then(|| {
-            format!(
-                "{} (builds {}%, steady {}%, winds down {}%)",
-                a["shape"].as_str().unwrap_or_default(),
-                a["builds"],
-                a["steady"],
-                a["windsDown"]
-            )
-        }),
-    );
-    let m = &r["mixing"];
-    let mixing: Vec<String> =
-        [("harmonic", "in key"), ("smoothTempo", "smooth tempo changes"), ("genreChanges", "change genre")]
-            .iter()
-            .filter_map(|(f, what)| percent(&m[f]).map(|p| format!("{p} {what}")))
-            .collect();
-    line("mixing", "Mixing", Some(mixing.join(", ")));
-    let k = &r["keys"];
-    line(
-        "keys",
-        "Keys",
-        k.is_object().then(|| {
-            let minor = percent(&k["minor"]).map(|p| format!("; {p} minor")).unwrap_or_default();
-            format!("{}{minor}", names(&k["top"], "key"))
-        }),
-    );
     let e = &r["energy"];
     line(
         "energy",
@@ -368,7 +334,6 @@ fn profile_lines(r: &Value) -> Vec<(&'static str, &'static str, String)> {
         e.is_object().then(|| format!("high {}%, mid {}%, low {}%", e["high"], e["mid"], e["low"])),
     );
     line("genres", "Genres", Some(shares(&r["genres"])));
-    line("labels", "Labels", Some(shares(&r["labels"])));
     line("artists", "Artists", Some(shares(&r["artists"])));
     let era = &r["era"];
     let era_text = [
@@ -376,39 +341,15 @@ fn profile_lines(r: &Value) -> Vec<(&'static str, &'static str, String)> {
         percent(&era["recent"]).map(|p| format!("{p} new releases")),
     ];
     line("era", "Era", Some(era_text.into_iter().flatten().collect::<Vec<_>>().join(", ")));
-    let signature: Vec<String> = r["signature"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|t| match t["artist"].as_str() {
-            Some(a) => format!("{a} - {}", t["title"].as_str().unwrap_or_default()),
-            None => t["title"].as_str().unwrap_or_default().to_string(),
-        })
-        .collect();
-    line("signature", "Signature tracks", Some(signature.join("; ")));
-    let p = &r["prep"];
+    let c = &r["library"];
     line(
-        "prep",
-        "Prep",
-        p.is_object()
-            .then(|| format!("hot cues {}%, memory cues {}%, loops {}%", p["hotCues"], p["memoryCues"], p["loops"])),
-    );
-    let c = &r["collection"];
-    line(
-        "collection",
-        "Collection",
+        "library",
+        "Library",
         c.is_object().then(|| format!("{} tracks, {} playlists", count(&c["tracks"]), count(&c["playlists"]))),
     );
-    let style: Vec<String> = r["style"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(f, v)| {
-            let (label, shown) = describe(&publish::snake(f), v.as_str().unwrap_or_default());
-            format!("{label} {shown}")
-        })
-        .collect();
-    line("style", "Player style", Some(style.join(", ")));
+    let players: Vec<&str> =
+        r["players"].as_array().into_iter().flatten().filter_map(|p| p["model"].as_str()).collect();
+    line("players", "Players", Some(players.join(", ")));
     lines
 }
 
