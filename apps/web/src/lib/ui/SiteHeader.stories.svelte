@@ -3,6 +3,7 @@
 	import { siteNav } from '#lib/nav.ts';
 	import { desktop, phone } from '#lib/testing/viewports.ts';
 	import type { Viewer } from '#lib/types.ts';
+	import ModeSwitch from './ModeSwitch.svelte';
 	import SiteHeader from './SiteHeader.svelte';
 
 	const viewer = (handle: string, isStaff: boolean): Viewer => ({ did: `did:plc:${handle}`, handle: `${handle}.test`, roles: isStaff ? ['moderator'] : [], isAdmin: false, isStaff, spacesCapable: true });
@@ -43,3 +44,11 @@
 <Story name="Phone, staff with requests waiting" args={staff} globals={phone} />
 
 <Story name="Phone, staff menu open" args={{ ...staff, open: true }} globals={phone} />
+
+<!-- With the lightMode flag on the layout passes the colour mode switch: in the bar from a small tablet up, in the menu on
+a phone. -->
+{#snippet modes()}<ModeSwitch scheme="dark" label="Colours" labels={{ auto: 'Match system', dark: 'Dark', light: 'Light', green: 'Green' }} onpick={() => undefined} />{/snippet}
+
+<Story name="Signed in, with colour modes" globals={desktop} asChild><SiteHeader {...member} current="/dashboard/bookings" {modes} /></Story>
+
+<Story name="Phone, menu open, with colour modes" globals={phone} asChild><SiteHeader {...member} open {modes} /></Story>
