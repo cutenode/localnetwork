@@ -190,14 +190,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/AdoptDrive"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/AdoptDrive"
       },
       "result": {
         "allOf": [
@@ -223,14 +216,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/AdoptDrive"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/AdoptDrive"
           }
         ]
       },
@@ -375,14 +361,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/RestoreBackup"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/RestoreBackup"
       },
       "result": {
         "allOf": [
@@ -408,14 +387,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/RestoreBackup"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/RestoreBackup"
           }
         ]
       },
@@ -443,14 +415,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/UndoRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/UndoRequest"
       },
       "result": {
         "allOf": [
@@ -476,14 +441,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/UndoRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/UndoRequest"
           }
         ]
       },
@@ -511,14 +469,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SyncRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SyncRequest"
       },
       "result": {
         "allOf": [
@@ -544,14 +495,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/SyncRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/SyncRequest"
           }
         ]
       },
@@ -567,14 +511,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SyncManyRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SyncManyRequest"
       },
       "result": {
         "allOf": [
@@ -600,14 +537,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/SyncManyRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/SyncManyRequest"
           }
         ]
       },
@@ -626,14 +556,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SyncSetRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SyncSetRequest"
       },
       "result": {
         "allOf": [
@@ -659,14 +582,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/SyncSetRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/SyncSetRequest"
           }
         ]
       },
@@ -685,14 +601,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/PullRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/PullRequest"
       },
       "result": {
         "allOf": [
@@ -718,14 +627,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/PullRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/PullRequest"
           }
         ]
       },
@@ -741,14 +643,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/PushRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/PushRequest"
       },
       "result": {
         "allOf": [
@@ -774,14 +669,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/PushRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/PushRequest"
           }
         ]
       },
@@ -797,14 +685,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/MergeRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/MergeRequest"
       },
       "result": {
         "allOf": [
@@ -830,14 +711,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/MergeRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/MergeRequest"
           }
         ]
       },
@@ -853,14 +727,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/ConvertRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/ConvertRequest"
       },
       "result": {
         "allOf": [
@@ -886,14 +753,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/ConvertRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/ConvertRequest"
           }
         ]
       },
@@ -936,14 +796,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/NoParams"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/WriteOptions"
       },
       "result": {
         "allOf": [
@@ -969,14 +822,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/GcRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/GcRequest"
           }
         ]
       },
@@ -1004,14 +850,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/PruneOptions"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/PruneOptions"
       },
       "result": {
         "allOf": [
@@ -1037,14 +876,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/PruneOptions"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/PruneOptions"
           }
         ]
       },
@@ -1058,14 +890,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/StoreCopyRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/StoreCopyRequest"
       },
       "result": {
         "$ref": "#/$defs/CopyReport"
@@ -1092,14 +917,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/LabelRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/LabelRequest"
       },
       "result": {
         "$ref": "#/$defs/SnapshotLabel"
@@ -1150,14 +968,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/FetchRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/FetchRequest"
       },
       "result": {
         "$ref": "#/$defs/FetchReport"
@@ -1169,14 +980,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/RenameLibrary"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/RenameLibrary"
       },
       "result": {
         "$ref": "#/$defs/LibraryRecord"
@@ -1190,14 +994,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/EditRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/EditRequest"
       },
       "result": {
         "allOf": [
@@ -1223,14 +1020,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/EditRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/EditRequest"
           }
         ]
       },
@@ -1261,13 +1051,20 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/DriveRef"
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "drive": {
+            "type": "string"
           },
-          {
-            "$ref": "#/$defs/WriteOptions"
+          "overwrite_archive": {
+            "type": "boolean",
+            "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+            "default": false
           }
+        },
+        "required": [
+          "drive"
         ]
       },
       "result": {
@@ -1294,13 +1091,20 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/DriveRef"
+            "type": "object",
+            "properties": {
+              "drive": {
+                "type": "string"
               },
-              {
-                "$ref": "#/$defs/WriteOptions"
+              "overwrite_archive": {
+                "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+                "type": "boolean",
+                "default": false
               }
+            },
+            "additionalProperties": false,
+            "required": [
+              "drive"
             ]
           }
         ]
@@ -1317,14 +1121,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/ClearEdits"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/ClearEdits"
       },
       "result": {
         "allOf": [
@@ -1350,14 +1147,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/ClearEdits"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/ClearEdits"
           }
         ]
       },
@@ -1383,14 +1173,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetSmartPlaylist"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SetSmartPlaylist"
       },
       "result": {
         "$ref": "#/$defs/SmartPlaylists"
@@ -1402,14 +1185,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/RemoveSmartPlaylist"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/RemoveSmartPlaylist"
       },
       "result": {
         "$ref": "#/$defs/SmartPlaylists"
@@ -1423,13 +1199,20 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/DriveRef"
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "drive": {
+            "type": "string"
           },
-          {
-            "$ref": "#/$defs/WriteOptions"
+          "overwrite_archive": {
+            "type": "boolean",
+            "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+            "default": false
           }
+        },
+        "required": [
+          "drive"
         ]
       },
       "result": {
@@ -1456,13 +1239,20 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/DriveRef"
+            "type": "object",
+            "properties": {
+              "drive": {
+                "type": "string"
               },
-              {
-                "$ref": "#/$defs/WriteOptions"
+              "overwrite_archive": {
+                "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+                "type": "boolean",
+                "default": false
               }
+            },
+            "additionalProperties": false,
+            "required": [
+              "drive"
             ]
           }
         ]
@@ -1479,14 +1269,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/DedupeRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/DedupeRequest"
       },
       "result": {
         "allOf": [
@@ -1512,14 +1295,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/DedupeRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/DedupeRequest"
           }
         ]
       },
@@ -1535,14 +1311,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/RelocateRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/RelocateRequest"
       },
       "result": {
         "allOf": [
@@ -1568,14 +1337,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/RelocateRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/RelocateRequest"
           }
         ]
       },
@@ -1591,14 +1353,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/UpgradeRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/UpgradeRequest"
       },
       "result": {
         "allOf": [
@@ -1624,14 +1379,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/UpgradeRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/UpgradeRequest"
           }
         ]
       },
@@ -1647,14 +1395,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/DeleteHistoryRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/DeleteHistoryRequest"
       },
       "result": {
         "allOf": [
@@ -1680,14 +1421,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/DeleteHistoryRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/DeleteHistoryRequest"
           }
         ]
       },
@@ -1703,14 +1437,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/PackRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/PackRequest"
       },
       "result": {
         "allOf": [
@@ -1736,14 +1463,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/PackRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/PackRequest"
           }
         ]
       },
@@ -1771,14 +1491,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/TagsEdit"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/TagsEdit"
       },
       "result": {
         "allOf": [
@@ -1804,14 +1517,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/TagsEdit"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/TagsEdit"
           }
         ]
       },
@@ -1842,14 +1548,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/EditCues"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/EditCues"
       },
       "result": {
         "allOf": [
@@ -1875,14 +1574,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/EditCues"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/EditCues"
           }
         ]
       },
@@ -1898,14 +1590,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/PlaylistRestoreRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/PlaylistRestoreRequest"
       },
       "result": {
         "allOf": [
@@ -1931,14 +1616,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/PlaylistRestoreRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/PlaylistRestoreRequest"
           }
         ]
       },
@@ -1979,14 +1657,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetSettings"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SetSettings"
       },
       "result": {
         "$ref": "#/$defs/SettingsProfile"
@@ -1998,14 +1669,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/UnsetSettings"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/UnsetSettings"
       },
       "result": {
         "$ref": "#/$defs/SettingsProfile"
@@ -2031,14 +1695,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SettingsApplyRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SettingsApplyRequest"
       },
       "result": {
         "allOf": [
@@ -2064,14 +1721,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/ApplySettings"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/ApplySettings"
           }
         ]
       },
@@ -2097,14 +1747,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/ImportSettings"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/ImportSettings"
       },
       "result": {
         "allOf": [
@@ -2130,14 +1773,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/ImportSettings"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/ImportSettings"
           }
         ]
       },
@@ -2165,14 +1801,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/ImportSettingsFile"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/ImportSettingsFile"
       },
       "result": {
         "allOf": [
@@ -2198,14 +1827,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/ImportSettingsFile"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/ImportSettingsFile"
           }
         ]
       },
@@ -2260,14 +1882,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetArtwork"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SetArtwork"
       },
       "result": {
         "allOf": [
@@ -2293,14 +1908,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/SetArtwork"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/SetArtwork"
           }
         ]
       },
@@ -2316,13 +1924,20 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/DriveRef"
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "drive": {
+            "type": "string"
           },
-          {
-            "$ref": "#/$defs/WriteOptions"
+          "overwrite_archive": {
+            "type": "boolean",
+            "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+            "default": false
           }
+        },
+        "required": [
+          "drive"
         ]
       },
       "result": {
@@ -2349,13 +1964,20 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/DriveRef"
+            "type": "object",
+            "properties": {
+              "drive": {
+                "type": "string"
               },
-              {
-                "$ref": "#/$defs/WriteOptions"
+              "overwrite_archive": {
+                "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+                "type": "boolean",
+                "default": false
               }
+            },
+            "additionalProperties": false,
+            "required": [
+              "drive"
             ]
           }
         ]
@@ -2372,14 +1994,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/EmbedArtwork"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/EmbedArtwork"
       },
       "result": {
         "allOf": [
@@ -2405,14 +2020,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/EmbedArtwork"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/EmbedArtwork"
           }
         ]
       },
@@ -2428,14 +2036,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/UnembedRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/UnembedRequest"
       },
       "result": {
         "allOf": [
@@ -2461,14 +2062,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/UnembedRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/UnembedRequest"
           }
         ]
       },
@@ -2482,14 +2076,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/ExportPlaylist"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/ExportPlaylist"
       },
       "result": {
         "$ref": "#/$defs/ExportReport"
@@ -2527,13 +2114,20 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/DriveRef"
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "drive": {
+            "type": "string"
           },
-          {
-            "$ref": "#/$defs/WriteOptions"
+          "overwrite_archive": {
+            "type": "boolean",
+            "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+            "default": false
           }
+        },
+        "required": [
+          "drive"
         ]
       },
       "result": {
@@ -2560,13 +2154,20 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/DriveRef"
+            "type": "object",
+            "properties": {
+              "drive": {
+                "type": "string"
               },
-              {
-                "$ref": "#/$defs/WriteOptions"
+              "overwrite_archive": {
+                "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+                "type": "boolean",
+                "default": false
               }
+            },
+            "additionalProperties": false,
+            "required": [
+              "drive"
             ]
           }
         ]
@@ -2670,14 +2271,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetPlayers"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SetPlayers"
       },
       "result": {
         "allOf": [
@@ -2703,14 +2297,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/SetPlayers"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/SetPlayers"
           }
         ]
       },
@@ -2726,14 +2313,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/ClearPlayers"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/ClearPlayers"
       },
       "result": {
         "allOf": [
@@ -2759,14 +2339,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/ClearPlayers"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/ClearPlayers"
           }
         ]
       },
@@ -2797,14 +2370,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/FormatRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/FormatRequest"
       },
       "result": {
         "allOf": [
@@ -2830,14 +2396,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/FormatApply"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/FormatApply"
           }
         ]
       },
@@ -2887,14 +2446,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/AccountLoginRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/AccountLoginRequest"
       },
       "result": {
         "$ref": "#/$defs/LoginStart"
@@ -2906,14 +2458,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/AccountLoginFinish"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/AccountLoginFinish"
       },
       "result": {
         "$ref": "#/$defs/AccountInfo"
@@ -2925,14 +2470,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/AccountLoginPaste"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/AccountLoginPaste"
       },
       "result": {
         "$ref": "#/$defs/AccountInfo"
@@ -2944,14 +2482,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/AccountLoginCancel"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/AccountLoginCancel"
       },
       "result": {
         "$ref": "#/$defs/Cancelled"
@@ -2963,14 +2494,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/NoParams"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/WriteOptions"
       },
       "result": {
         "$ref": "#/$defs/LogoutReport"
@@ -3028,14 +2552,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/PrefsUpdate"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/PrefsUpdate"
       },
       "result": {
         "$ref": "#/$defs/ProfilePrefs"
@@ -3049,14 +2566,82 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/ProfileRequest"
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "drives": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Drives to read. Default: the mounted rekordbox drives in the store's registry, so a drive\nsomeone else plugged in doesn't count as the DJ's; every mounted rekordbox drive when the\nregistry is empty.",
+            "default": []
           },
-          {
-            "$ref": "#/$defs/WriteOptions"
+          "no_store": {
+            "type": "boolean",
+            "description": "Leave the store out (its sets, archived history lists and libraries).",
+            "default": false
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Only these store libraries (names or ids). Default: the libraries the named drives are\nlinked to, or every library.",
+            "default": []
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only sets played from this day: `2026`, `2026-09` or `2026-09-30`. Without declared sets,\nsessions first archived from it.",
+            "default": null
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only sets played up to this day (same forms).",
+            "default": null
+          },
+          "min_set_tracks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint",
+            "minimum": 0,
+            "description": "Without declared sets: sessions with fewer tracks don't count (default 5).",
+            "default": null
+          },
+          "top": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint",
+            "minimum": 0,
+            "description": "Entries in ranked lists (default 10).",
+            "default": null
+          },
+          "no_analysis": {
+            "type": "boolean",
+            "description": "Skip analysis files: no phrase mood or cue statistics, but much faster.",
+            "default": false
+          },
+          "no_collection": {
+            "type": "boolean",
+            "description": "Leave out rekordbox's collection on this computer (`master.db`). It's read only when no\ndrive or library is named: then it's the collection the profile describes, as rekordbox\nshows it now, rather than the copies on drives and in the store.",
+            "default": false
+          },
+          "overwrite_archive": {
+            "type": "boolean",
+            "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+            "default": false
           }
-        ]
+        }
       },
       "result": {
         "allOf": [
@@ -3082,14 +2667,82 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/ProfileRequest"
+            "type": "object",
+            "properties": {
+              "drives": {
+                "description": "Drives to read. Default: the mounted rekordbox drives in the store's registry, so a drive\nsomeone else plugged in doesn't count as the DJ's; every mounted rekordbox drive when the\nregistry is empty.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
               },
-              {
-                "$ref": "#/$defs/WriteOptions"
+              "no_store": {
+                "description": "Leave the store out (its sets, archived history lists and libraries).",
+                "type": "boolean",
+                "default": false
+              },
+              "libraries": {
+                "description": "Only these store libraries (names or ids). Default: the libraries the named drives are\nlinked to, or every library.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "since": {
+                "description": "Only sets played from this day: `2026`, `2026-09` or `2026-09-30`. Without declared sets,\nsessions first archived from it.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null
+              },
+              "until": {
+                "description": "Only sets played up to this day (same forms).",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null
+              },
+              "min_set_tracks": {
+                "description": "Without declared sets: sessions with fewer tracks don't count (default 5).",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint",
+                "minimum": 0,
+                "default": null
+              },
+              "top": {
+                "description": "Entries in ranked lists (default 10).",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint",
+                "minimum": 0,
+                "default": null
+              },
+              "no_analysis": {
+                "description": "Skip analysis files: no phrase mood or cue statistics, but much faster.",
+                "type": "boolean",
+                "default": false
+              },
+              "no_collection": {
+                "description": "Leave out rekordbox's collection on this computer (`master.db`). It's read only when no\ndrive or library is named: then it's the collection the profile describes, as rekordbox\nshows it now, rather than the copies on drives and in the store.",
+                "type": "boolean",
+                "default": false
+              },
+              "overwrite_archive": {
+                "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+                "type": "boolean",
+                "default": false
               }
-            ]
+            },
+            "additionalProperties": false
           }
         ]
       },
@@ -3103,14 +2756,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetPublishRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SetPublishRequest"
       },
       "result": {
         "$ref": "#/$defs/SetLookup"
@@ -3124,14 +2770,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/PlaylistPublishRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/PlaylistPublishRequest"
       },
       "result": {
         "allOf": [
@@ -3157,14 +2796,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/PlaylistPublishRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/PlaylistPublishRequest"
           }
         ]
       },
@@ -3180,14 +2812,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetPublishRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SetPublishRequest"
       },
       "result": {
         "allOf": [
@@ -3213,14 +2838,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/SetPublishRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/SetPublishRequest"
           }
         ]
       },
@@ -3236,14 +2854,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/NoParams"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/WriteOptions"
       },
       "result": {
         "allOf": [
@@ -3269,14 +2880,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/NoParams"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/WriteOptions"
           }
         ]
       },
@@ -3292,14 +2896,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/ImportPublishedSettings"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/ImportPublishedSettings"
       },
       "result": {
         "allOf": [
@@ -3325,14 +2922,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/ImportPublishedSettings"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/ImportPublishedSettings"
           }
         ]
       },
@@ -3373,14 +2963,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/NewSet"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/NewSet"
       },
       "result": {
         "$ref": "#/$defs/SetChange"
@@ -3392,14 +2975,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/EditSet"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/EditSet"
       },
       "result": {
         "$ref": "#/$defs/SetChange"
@@ -3411,14 +2987,31 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetRef"
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "set": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The set: `last`, an id prefix of 4 or more, a title, or a day.",
+            "default": null
           },
-          {
-            "$ref": "#/$defs/WriteOptions"
+          "venue": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Without `set`: the latest set at the venue whose name contains this (ignoring case).",
+            "default": null
+          },
+          "overwrite_archive": {
+            "type": "boolean",
+            "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+            "default": false
           }
-        ]
+        }
       },
       "result": {
         "$ref": "#/$defs/Set"
@@ -3430,14 +3023,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetExport"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SetExport"
       },
       "result": {
         "$ref": "#/$defs/SetExportReport"
@@ -3466,14 +3052,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetPlaylist"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SetPlaylist"
       },
       "result": {
         "allOf": [
@@ -3499,14 +3078,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/SetPlaylist"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/SetPlaylist"
           }
         ]
       },
@@ -3544,14 +3116,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/DismissSessions"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/DismissSessions"
       },
       "result": {
         "type": "array",
@@ -3566,14 +3131,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/ImportSessionLog"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/ImportSessionLog"
       },
       "result": {
         "$ref": "#/$defs/ImportedSession"
@@ -3585,14 +3143,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/IndexMixLibrary"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/IndexMixLibrary"
       },
       "result": {
         "$ref": "#/$defs/IndexReport"
@@ -3604,14 +3155,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/IdentifyMixRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/IdentifyMixRequest"
       },
       "result": {
         "$ref": "#/$defs/IdentifiedMix"
@@ -3623,14 +3167,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/ExportMix"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/ExportMix"
       },
       "result": {
         "$ref": "#/$defs/MixExport"
@@ -3669,14 +3206,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/ReportHtml"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/ReportHtml"
       },
       "result": {
         "$ref": "#/$defs/ReportPage"
@@ -3717,14 +3247,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/RenameDrive"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/RenameDrive"
       },
       "result": {
         "allOf": [
@@ -3750,14 +3273,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/RenameDrive"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/RenameDrive"
           }
         ]
       },
@@ -3771,13 +3287,20 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/DriveRef"
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "drive": {
+            "type": "string"
           },
-          {
-            "$ref": "#/$defs/WriteOptions"
+          "overwrite_archive": {
+            "type": "boolean",
+            "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+            "default": false
           }
+        },
+        "required": [
+          "drive"
         ]
       },
       "result": {
@@ -3790,14 +3313,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetRole"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SetRole"
       },
       "result": {
         "$ref": "#/$defs/DriveRecord"
@@ -3809,14 +3325,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/RetireDrive"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/RetireDrive"
       },
       "result": {
         "$ref": "#/$defs/DriveRecord"
@@ -3852,13 +3361,20 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/DriveRef"
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "drive": {
+            "type": "string"
           },
-          {
-            "$ref": "#/$defs/WriteOptions"
+          "overwrite_archive": {
+            "type": "boolean",
+            "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+            "default": false
           }
+        },
+        "required": [
+          "drive"
         ]
       },
       "result": {
@@ -3885,14 +3401,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/AdoptAs"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/AdoptAs"
       },
       "result": {
         "allOf": [
@@ -3918,14 +3427,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/AdoptAs"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/AdoptAs"
           }
         ]
       },
@@ -3941,14 +3443,7 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/Reidentify"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/Reidentify"
       },
       "result": {
         "allOf": [
@@ -3974,14 +3469,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/Reidentify"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/Reidentify"
           }
         ]
       },
@@ -4012,14 +3500,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/EjectDrives"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/EjectDrives"
       },
       "result": {
         "allOf": [
@@ -4045,14 +3526,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/EjectDrives"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/EjectDrives"
           }
         ]
       },
@@ -4081,14 +3555,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/RepairRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/RepairRequest"
       },
       "result": {
         "$ref": "#/$defs/RepairReport"
@@ -4100,14 +3567,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/FsCheckRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/FsCheckRequest"
       },
       "result": {
         "$ref": "#/$defs/FsCheckReport"
@@ -4133,14 +3593,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetContact"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SetContact"
       },
       "result": {
         "allOf": [
@@ -4166,14 +3619,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/SetContact"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/SetContact"
           }
         ]
       },
@@ -4201,14 +3647,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetPlayerIdentity"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SetPlayerIdentity"
       },
       "result": {
         "allOf": [
@@ -4234,14 +3673,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/SetPlayerIdentity"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/SetPlayerIdentity"
           }
         ]
       },
@@ -4257,14 +3689,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/TidyRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/TidyRequest"
       },
       "result": {
         "allOf": [
@@ -4290,14 +3715,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/TidyRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/TidyRequest"
           }
         ]
       },
@@ -4328,14 +3746,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/CollectRecordings"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/CollectRecordings"
       },
       "result": {
         "allOf": [
@@ -4361,14 +3772,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/CollectRecordings"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/CollectRecordings"
           }
         ]
       },
@@ -4384,14 +3788,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/FirmwareRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/FirmwareRequest"
       },
       "result": {
         "allOf": [
@@ -4417,14 +3814,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/FirmwareRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/FirmwareRequest"
           }
         ]
       },
@@ -4440,13 +3830,20 @@
       "long_running": false,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/DriveRef"
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "drive": {
+            "type": "string"
           },
-          {
-            "$ref": "#/$defs/WriteOptions"
+          "overwrite_archive": {
+            "type": "boolean",
+            "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+            "default": false
           }
+        },
+        "required": [
+          "drive"
         ]
       },
       "result": {
@@ -4473,13 +3870,20 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/DriveRef"
+            "type": "object",
+            "properties": {
+              "drive": {
+                "type": "string"
               },
-              {
-                "$ref": "#/$defs/WriteOptions"
+              "overwrite_archive": {
+                "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+                "type": "boolean",
+                "default": false
               }
+            },
+            "additionalProperties": false,
+            "required": [
+              "drive"
             ]
           }
         ]
@@ -4499,14 +3903,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/ProvisionRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/ProvisionRequest"
       },
       "result": {
         "allOf": [
@@ -4532,14 +3929,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/ProvisionApply"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/ProvisionApply"
           }
         ]
       },
@@ -4555,14 +3945,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/RefreshRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/RefreshRequest"
       },
       "result": {
         "allOf": [
@@ -4588,14 +3971,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/RefreshRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/RefreshRequest"
           }
         ]
       },
@@ -4611,14 +3987,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetJobRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SetJobRequest"
       },
       "result": {
         "allOf": [
@@ -4644,14 +4013,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/SetJobRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/SetJobRequest"
           }
         ]
       },
@@ -4703,14 +4065,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/CollectionExportRequest"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/CollectionExportRequest"
       },
       "result": {
         "allOf": [
@@ -4736,14 +4091,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/CollectionExportRequest"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/CollectionExportRequest"
           }
         ]
       },
@@ -4769,14 +4117,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/BeginSignIn"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/BeginSignIn"
       },
       "result": {
         "$ref": "#/$defs/AccountSignIn"
@@ -4788,14 +4129,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/FinishSignIn"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/FinishSignIn"
       },
       "result": {
         "$ref": "#/$defs/AccountSignedIn"
@@ -4807,14 +4141,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/PasteSignIn"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/PasteSignIn"
       },
       "result": {
         "$ref": "#/$defs/AccountSignedIn"
@@ -4826,14 +4153,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/CancelSignIn"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/CancelSignIn"
       },
       "result": {
         "$ref": "#/$defs/Cancelled"
@@ -4845,14 +4165,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SignOut"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SignOut"
       },
       "result": {
         "$ref": "#/$defs/AccountSignedOut"
@@ -4879,14 +4192,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/GiveAccess"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/GiveAccess"
       },
       "result": {
         "$ref": "#/$defs/Access"
@@ -4898,14 +4204,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/AccessRef"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/AccessRef"
       },
       "result": {
         "$ref": "#/$defs/Access"
@@ -4917,14 +4216,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/AccessRef"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/AccessRef"
       },
       "result": {
         "$ref": "#/$defs/Access"
@@ -4936,14 +4228,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/RestoreAccess"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/RestoreAccess"
       },
       "result": {
         "type": "array",
@@ -4958,14 +4243,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/RestoreAutomatically"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/RestoreAutomatically"
       },
       "result": {
         "$ref": "#/$defs/AutoRestore"
@@ -5016,14 +4294,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetPluginSetting"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SetPluginSetting"
       },
       "result": {
         "$ref": "#/$defs/Settings"
@@ -5037,14 +4308,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/ApplyAnalysis"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/ApplyAnalysis"
       },
       "result": {
         "allOf": [
@@ -5070,14 +4334,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/ApplyAnalysis"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/ApplyAnalysis"
           }
         ]
       },
@@ -5105,13 +4362,31 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/RunPluginCommand"
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "plugin": {
+            "type": "string"
           },
-          {
-            "$ref": "#/$defs/WriteOptions"
+          "command": {
+            "type": "string"
+          },
+          "params": {
+            "description": "As the command's `params` schema says (`plugins.describe`).",
+            "default": null
+          },
+          "context": {
+            "$ref": "#/$defs/PluginContext"
+          },
+          "overwrite_archive": {
+            "type": "boolean",
+            "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+            "default": false
           }
+        },
+        "required": [
+          "plugin",
+          "command"
         ]
       },
       "result": {
@@ -5131,13 +4406,31 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/RunPluginCommand"
+            "type": "object",
+            "properties": {
+              "plugin": {
+                "type": "string"
               },
-              {
-                "$ref": "#/$defs/WriteOptions"
+              "command": {
+                "type": "string"
+              },
+              "params": {
+                "description": "As the command's `params` schema says (`plugins.describe`).",
+                "default": null
+              },
+              "context": {
+                "$ref": "#/$defs/PluginContext"
+              },
+              "overwrite_archive": {
+                "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+                "type": "boolean",
+                "default": false
               }
+            },
+            "additionalProperties": false,
+            "required": [
+              "plugin",
+              "command"
             ]
           }
         ]
@@ -5152,14 +4445,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/CopyTo"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/CopyTo"
       },
       "result": {
         "$ref": "#/$defs/CopyReport"
@@ -5171,14 +4457,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/RestoreFrom"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/RestoreFrom"
       },
       "result": {
         "$ref": "#/$defs/FetchReport"
@@ -5202,14 +4481,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/RepairFrom"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/RepairFrom"
       },
       "result": {
         "$ref": "#/$defs/RepairReport"
@@ -5223,14 +4495,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/PublishSetAt"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/PublishSetAt"
       },
       "result": {
         "allOf": [
@@ -5256,14 +4521,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/PublishSetAt"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/PublishSetAt"
           }
         ]
       },
@@ -5279,14 +4537,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/PlanPluginOp"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/PlanPluginOp"
       },
       "result": {
         "$ref": "#/$defs/OpPlanned"
@@ -5305,14 +4556,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/PlanPluginOp"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/PlanPluginOp"
           }
         ]
       },
@@ -5340,14 +4584,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/PlanPluginExport"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/PlanPluginExport"
       },
       "result": {
         "allOf": [
@@ -5373,14 +4610,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/PlanPluginExport"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/PlanPluginExport"
           }
         ]
       },
@@ -5396,14 +4626,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/PlanPluginImport"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/PlanPluginImport"
       },
       "result": {
         "allOf": [
@@ -5429,14 +4652,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/PlanPluginImport"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/PlanPluginImport"
           }
         ]
       },
@@ -5450,14 +4666,7 @@
       "long_running": true,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/AnalyzeWithPlugin"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/AnalyzeWithPlugin"
       },
       "result": {
         "$ref": "#/$defs/Analyzed"
@@ -5471,14 +4680,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/ApplyFields"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/ApplyFields"
       },
       "result": {
         "allOf": [
@@ -5504,14 +4706,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/ApplyFields"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/ApplyFields"
           }
         ]
       },
@@ -5537,14 +4732,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetCheck"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SetCheck"
       },
       "result": {
         "$ref": "#/$defs/Checks"
@@ -5556,14 +4744,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetTimeout"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SetTimeout"
       },
       "result": {
         "$ref": "#/$defs/Checks"
@@ -5589,14 +4770,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/PlanProvided"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/PlanProvided"
       },
       "result": {
         "allOf": [
@@ -5622,14 +4796,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/PlanProvided"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/PlanProvided"
           }
         ]
       },
@@ -5655,14 +4822,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SetAutoPick"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SetAutoPick"
       },
       "result": {
         "$ref": "#/$defs/Providers"
@@ -5689,14 +4849,7 @@
       "long_running": false,
       "destructive": false,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/ChooseRole"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/ChooseRole"
       },
       "result": {
         "type": "array",
@@ -5713,14 +4866,7 @@
       "long_running": true,
       "destructive": true,
       "params": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/SourceExport"
-          },
-          {
-            "$ref": "#/$defs/WriteOptions"
-          }
-        ]
+        "$ref": "#/$defs/SourceExport"
       },
       "result": {
         "allOf": [
@@ -5746,14 +4892,7 @@
             "$ref": "#/$defs/ApplyPlan"
           },
           {
-            "allOf": [
-              {
-                "$ref": "#/$defs/SourceExport"
-              },
-              {
-                "$ref": "#/$defs/WriteOptions"
-              }
-            ]
+            "$ref": "#/$defs/SourceExport"
           }
         ]
       },
@@ -5779,10 +4918,12 @@
   "$defs": {
     "NoParams": {
       "type": "object",
-      "description": "No parameters (any object is accepted)."
+      "additionalProperties": false,
+      "description": "No parameters: `{}`, or none."
     },
     "DescribeRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "method": {
           "type": [
@@ -5797,6 +4938,7 @@
     },
     "CancelRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "anyOf": [
@@ -5826,6 +4968,7 @@
     },
     "Subscribe": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "kinds": {
           "type": "array",
@@ -5850,6 +4993,7 @@
     },
     "StartWatch": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "pull": {
           "type": "boolean",
@@ -5886,6 +5030,7 @@
     },
     "StopWatch": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "cancel": {
           "type": "boolean",
@@ -5897,6 +5042,7 @@
     },
     "Shutdown": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "cancel": {
           "type": "boolean",
@@ -5908,6 +5054,7 @@
     },
     "ListDrives": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "all": {
           "type": "boolean",
@@ -5918,6 +5065,7 @@
     },
     "DriveRef": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -5929,6 +5077,7 @@
     },
     "AdoptDrive": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -5939,6 +5088,11 @@
             "null"
           ],
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -5947,6 +5101,7 @@
     },
     "WriteOptions": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "overwrite_archive": {
           "type": "boolean",
@@ -5954,13 +5109,19 @@
           "default": false
         }
       },
-      "description": "Accepted by every method that writes (with its other parameters)."
+      "description": "Accepted by every method that writes, with its other parameters (the contract lists it with\neach method's own)."
     },
     "ApplyPlan": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plan_id": {
           "type": "string"
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -5970,6 +5131,10 @@
     },
     "LibraryRequest": {
       "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "drive"
+      ],
       "properties": {
         "drive": {
           "type": "string"
@@ -5998,13 +5163,11 @@
           "default": null
         }
       },
-      "required": [
-        "drive"
-      ],
       "description": "`drive.library`, optionally paged: without `offset` or `limit` every track comes, as before."
     },
     "LibraryRef": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -6021,6 +5184,11 @@
     },
     "TracksGet": {
       "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "drive",
+        "ids"
+      ],
       "properties": {
         "drive": {
           "type": "string"
@@ -6038,14 +5206,14 @@
             "minimum": 0
           }
         }
-      },
-      "required": [
-        "drive",
-        "ids"
-      ]
+      }
     },
     "TracksQuery": {
       "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "drive"
+      ],
       "properties": {
         "drive": {
           "type": "string"
@@ -6094,13 +5262,15 @@
           "minimum": 0,
           "default": null
         }
-      },
-      "required": [
-        "drive"
-      ]
+      }
     },
     "AnalysisRequest": {
       "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "drive",
+        "track"
+      ],
       "properties": {
         "drive": {
           "type": "string"
@@ -6121,11 +5291,7 @@
         "encoding": {
           "$ref": "#/$defs/WaveformEncoding"
         }
-      },
-      "required": [
-        "drive",
-        "track"
-      ]
+      }
     },
     "WaveformChoice": {
       "oneOf": [
@@ -6166,6 +5332,11 @@
     },
     "TracksAnalysisRequest": {
       "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "drive",
+        "ids"
+      ],
       "properties": {
         "drive": {
           "type": "string"
@@ -6192,14 +5363,14 @@
           "$ref": "#/$defs/WaveformEncoding"
         }
       },
-      "required": [
-        "drive",
-        "ids"
-      ],
       "description": "[`AnalysisRequest`] for several tracks, without waveforms unless asked."
     },
     "PluginFieldsRequest": {
       "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "drive"
+      ],
       "properties": {
         "drive": {
           "type": "string"
@@ -6230,13 +5401,14 @@
           "description": "Only this plugin's fields.",
           "default": null
         }
-      },
-      "required": [
-        "drive"
-      ]
+      }
     },
     "TrackDetailsRequest": {
       "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "drive"
+      ],
       "properties": {
         "drive": {
           "type": "string"
@@ -6296,13 +5468,15 @@
           "description": "The tracks of a history list (what a player recorded), by name."
         }
       },
-      "required": [
-        "drive"
-      ],
       "description": "Which tracks an operation targets: the tracks that fit every field given, so a playlist and a\nfilter together pick the playlist's tracks the filter matches. At least one field must be set,\nand a blank query, filter, album, playlist or history list is refused rather than taken to\nmean every track."
     },
     "MatchesRequest": {
       "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "drive",
+        "track"
+      ],
       "properties": {
         "drive": {
           "type": "string"
@@ -6326,14 +5500,11 @@
           "minimum": 0,
           "default": null
         }
-      },
-      "required": [
-        "drive",
-        "track"
-      ]
+      }
     },
     "RestoreBackup": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -6349,6 +5520,11 @@
           "type": "boolean",
           "description": "Restore even if the backup references files that are gone.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -6357,6 +5533,7 @@
     },
     "UndoListRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": [
@@ -6370,6 +5547,7 @@
     },
     "UndoRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": [
@@ -6391,11 +5569,17 @@
           "type": "boolean",
           "description": "Put it back even if the drive changed since its change, or its database lists audio\nthat's no longer on the drive (the library was replaced since).",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       }
     },
     "ComparePair": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "left": {
           "type": "string"
@@ -6411,6 +5595,7 @@
     },
     "SyncRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "left": {
           "type": "string"
@@ -6476,6 +5661,7 @@
     },
     "SyncManyRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drives": {
           "type": "array",
@@ -6512,6 +5698,7 @@
     },
     "SyncSetRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "library": {
           "type": [
@@ -6536,12 +5723,18 @@
         "delete_first": {
           "type": "boolean",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "description": "Sync a drive group: every mounted member of a library's group (not archive or retired drives)\nfrom the newest of them, which should be the primary."
     },
     "PullRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -6577,6 +5770,11 @@
         "force": {
           "type": "boolean",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -6585,6 +5783,7 @@
     },
     "PushRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -6618,6 +5817,11 @@
         "delete_first": {
           "type": "boolean",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -6626,6 +5830,7 @@
     },
     "MergeRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "source": {
           "type": "string"
@@ -6660,6 +5865,11 @@
         "history": {
           "type": "boolean",
           "description": "Also bring the source's history playlists (what players recorded during a set) across,\nexcept ones the target already has.",
+          "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
           "default": false
         }
       },
@@ -6703,6 +5913,7 @@
     },
     "ConvertRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -6713,6 +5924,11 @@
         "replace": {
           "type": "boolean",
           "description": "Rebuild the target database if the drive already has one, dropping what only it has.\nOtherwise it keeps what it has and gains what it lacks.",
+          "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
           "default": false
         }
       },
@@ -6738,6 +5954,7 @@
     },
     "HistoryRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "library": {
           "type": "string"
@@ -6758,10 +5975,16 @@
     },
     "GcRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "dry_run": {
           "type": "boolean",
           "description": "Say what would go, without deleting it.",
+          "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
           "default": false
         }
       },
@@ -6769,6 +5992,7 @@
     },
     "PruneOptions": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "keep_last": {
           "type": [
@@ -6812,11 +6036,17 @@
           "type": "boolean",
           "description": "Say what would go, and remove nothing (for callers that plan and prune in one go).",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       }
     },
     "StoreCopyRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string",
@@ -6841,6 +6071,11 @@
           "type": "boolean",
           "description": "Say what would be copied, and copy nothing.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -6849,6 +6084,7 @@
     },
     "LabelRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "label": {
           "type": "string"
@@ -6865,6 +6101,11 @@
           "type": "boolean",
           "description": "Take the label off instead.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -6873,6 +6114,7 @@
     },
     "SnapshotLibraryRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "snapshot": {
           "type": "string",
@@ -6904,6 +6146,7 @@
     },
     "ServeOptions": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "local_only": {
           "type": "boolean",
@@ -6914,6 +6157,7 @@
     },
     "FetchRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "code": {
           "type": "string",
@@ -6936,6 +6180,11 @@
           "type": "boolean",
           "description": "Say what would be copied, and copy nothing.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -6945,6 +6194,7 @@
     },
     "RenameLibrary": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "library": {
           "type": "string",
@@ -6952,6 +6202,11 @@
         },
         "name": {
           "type": "string"
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -6961,6 +6216,7 @@
     },
     "EditRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -6979,6 +6235,11 @@
         "no_journal": {
           "type": "boolean",
           "description": "Don't record the edits in the drive's journal.",
+          "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
           "default": false
         }
       },
@@ -8534,6 +7795,7 @@
     },
     "ClearEdits": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -8546,6 +7808,11 @@
           "format": "date-time",
           "description": "Only entries recorded before this time.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -8554,6 +7821,7 @@
     },
     "SetSmartPlaylist": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string"
@@ -8584,6 +7852,11 @@
           },
           "description": "Only for these libraries, or the libraries of these drives (names, ids or mount paths);\nevery drive when empty.",
           "default": []
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -8593,9 +7866,15 @@
     },
     "RemoveSmartPlaylist": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string"
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -8604,6 +7883,7 @@
     },
     "DedupeRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -8622,6 +7902,11 @@
           "type": "boolean",
           "description": "Also replace tracks that only share artist, title and duration (they may be different\nedits of a recording).",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -8630,6 +7915,7 @@
     },
     "RelocateRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -8641,6 +7927,11 @@
           },
           "description": "Folders to look in besides the drive (on this computer or another drive), with\neverything below them.",
           "default": []
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -8649,6 +7940,7 @@
     },
     "UpgradeRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -8672,6 +7964,11 @@
           },
           "description": "The players the drive is for: a lossless file one of them can't play isn't used. None: the\nones remembered for the drive's library (none remembered: not checked).",
           "default": []
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -8681,6 +7978,7 @@
     },
     "DeleteHistoryRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -8697,6 +7995,11 @@
           "type": "boolean",
           "description": "Delete lists the store hasn't kept (`locallibrary pull` keeps them).",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -8705,6 +8008,7 @@
     },
     "PackRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "source": {
           "type": "string"
@@ -8798,17 +8102,24 @@
     },
     "TagsEdit": {
       "type": "object",
-      "properties": {
-        "drive": {
-          "type": "string"
-        }
-      },
       "required": [
         "drive"
       ],
+      "properties": {
+        "drive": {
+          "type": "string"
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
+        }
+      },
+      "unevaluatedProperties": false,
       "oneOf": [
         {
           "type": "object",
+          "description": "Give the selected tracks a tag (`Category/Tag`), creating it where it's missing.",
           "properties": {
             "action": {
               "type": "string",
@@ -8870,11 +8181,11 @@
           "required": [
             "action",
             "tag"
-          ],
-          "description": "Give the selected tracks a tag (`Category/Tag`), creating it where it's missing."
+          ]
         },
         {
           "type": "object",
+          "description": "Take a tag off the selected tracks.",
           "properties": {
             "action": {
               "type": "string",
@@ -8936,11 +8247,11 @@
           "required": [
             "action",
             "tag"
-          ],
-          "description": "Take a tag off the selected tracks."
+          ]
         },
         {
           "type": "object",
+          "description": "Rename a tag (`Category/Tag`) or a category (`Category`).",
           "properties": {
             "action": {
               "type": "string",
@@ -8957,11 +8268,11 @@
             "action",
             "tag",
             "to"
-          ],
-          "description": "Rename a tag (`Category/Tag`) or a category (`Category`)."
+          ]
         },
         {
           "type": "object",
+          "description": "Delete a tag, taking it off every track.",
           "properties": {
             "action": {
               "type": "string",
@@ -8974,14 +8285,17 @@
           "required": [
             "action",
             "tag"
-          ],
-          "description": "Delete a tag, taking it off every track."
+          ]
         }
       ],
       "description": "A My Tag edit: `{\"drive\": \"Home\", \"action\": \"add\", \"tag\": \"Genre/Deep House\", \"query\": \"...\"}`."
     },
     "ListCues": {
       "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "drive"
+      ],
       "properties": {
         "drive": {
           "type": "string"
@@ -9041,13 +8355,11 @@
           "description": "The tracks of a history list (what a player recorded), by name."
         }
       },
-      "required": [
-        "drive"
-      ],
       "description": "Which tracks an operation targets: the tracks that fit every field given, so a playlist and a\nfilter together pick the playlist's tracks the filter matches. At least one field must be set,\nand a blank query, filter, album, playlist or history list is refused rather than taken to\nmean every track."
     },
     "EditCues": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string",
@@ -9116,6 +8428,11 @@
         },
         "edit": {
           "$ref": "#/$defs/CueOp"
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "description": "Which tracks an operation targets: the tracks that fit every field given, so a playlist and a\nfilter together pick the playlist's tracks the filter matches. At least one field must be set,\nand a blank query, filter, album, playlist or history list is refused rather than taken to\nmean every track.",
@@ -9125,6 +8442,7 @@
     },
     "CollectionRef": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "db": {
           "type": [
@@ -9175,6 +8493,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -9191,6 +8510,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -9225,6 +8545,7 @@
     },
     "PlaylistRestoreRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -9248,6 +8569,11 @@
           ],
           "description": "Take it from one of the drive's backups instead (see [`super::list_backups`]).",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -9257,6 +8583,7 @@
     },
     "SetSettings": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "values": {
           "type": "object",
@@ -9272,6 +8599,11 @@
           ],
           "description": "Make these per-drive overrides instead of base values.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -9280,6 +8612,7 @@
     },
     "UnsetSettings": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "keys": {
           "type": "array",
@@ -9293,6 +8626,11 @@
             "null"
           ],
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -9301,6 +8639,7 @@
     },
     "SettingsApplyRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drives": {
           "type": "array",
@@ -9314,12 +8653,18 @@
           "type": "boolean",
           "description": "Write all four files even when the profile doesn't mention their settings.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "description": "Writing the settings profile to several drives."
     },
     "ApplySettings": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -9332,6 +8677,11 @@
           "type": "boolean",
           "description": "Write all four files even when the profile doesn't mention their settings.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -9340,6 +8690,7 @@
     },
     "ImportSettings": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": [
@@ -9348,11 +8699,17 @@
           ],
           "description": "Drive to import from; `None` imports rekordbox's own \"My Settings\" on this computer.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       }
     },
     "ImportSettingsFile": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "file": {
           "type": "string",
@@ -9361,6 +8718,11 @@
         "replace": {
           "type": "boolean",
           "description": "Where one of the file's values differs from the one here, take the file's (for a list of\nnames, the file's whole list). Default: keep the one here.",
+          "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
           "default": false
         }
       },
@@ -9372,6 +8734,11 @@
       "anyOf": [
         {
           "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "drive",
+            "track"
+          ],
           "properties": {
             "drive": {
               "type": "string"
@@ -9386,14 +8753,15 @@
               "format": "uint32",
               "minimum": 0
             }
-          },
-          "required": [
-            "drive",
-            "track"
-          ]
+          }
         },
         {
           "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "drive",
+            "tracks"
+          ],
           "properties": {
             "drive": {
               "type": "string"
@@ -9411,17 +8779,14 @@
                 "minimum": 0
               }
             }
-          },
-          "required": [
-            "drive",
-            "tracks"
-          ]
+          }
         }
       ],
       "description": "One track (`track`) or several (`tracks`)."
     },
     "SetArtwork": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -9478,6 +8843,11 @@
             "null"
           ],
           "description": "The tracks of a history list (what a player recorded), by name."
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -9488,6 +8858,7 @@
     },
     "EmbedArtwork": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "files": {
           "type": "array",
@@ -9497,6 +8868,11 @@
         },
         "image": {
           "type": "string"
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -9506,6 +8882,7 @@
     },
     "UnembedRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "backup": {
           "type": [
@@ -9514,11 +8891,17 @@
           ],
           "description": "Which embed to take back [default: the latest].",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       }
     },
     "ExportPlaylist": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -9573,6 +8956,11 @@
           "type": "boolean",
           "description": "Replace files already there (refused otherwise).",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -9610,6 +8998,7 @@
     },
     "DiffRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "left": {
           "type": "string",
@@ -9634,6 +9023,7 @@
     },
     "DoctorRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -9709,6 +9099,7 @@
     },
     "CheckRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drives": {
           "type": "array",
@@ -9737,6 +9128,7 @@
     },
     "AnalysisBenchRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": [
@@ -9774,6 +9166,7 @@
     },
     "HistoryArchiveRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "library": {
           "type": [
@@ -9795,6 +9188,7 @@
     },
     "PlayStatsRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "source": {
           "type": "string",
@@ -9825,6 +9219,7 @@
     },
     "SetPlayers": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "models": {
           "type": "array",
@@ -9840,6 +9235,11 @@
           ],
           "description": "The library (name or id) they're for; without one, every library without models of its own.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -9848,6 +9248,7 @@
     },
     "ClearPlayers": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "library": {
           "type": [
@@ -9856,11 +9257,17 @@
           ],
           "description": "The library (name or id) whose models to forget; without one, the default.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       }
     },
     "FormatRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string",
@@ -9900,6 +9307,11 @@
           "type": "boolean",
           "description": "Test the disk's real capacity first (see [`capacity`]), and stop if it is fake.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -9928,6 +9340,7 @@
     },
     "FormatApply": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -9970,6 +9383,11 @@
           "type": "boolean",
           "description": "Test the disk's real capacity first (see [`capacity`]), and stop if it is fake.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -9979,6 +9397,7 @@
     },
     "AccountFlagsRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "refresh": {
           "type": "boolean",
@@ -9989,6 +9408,7 @@
     },
     "AccountLoginRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "handle": {
           "type": [
@@ -10031,11 +9451,17 @@
           "type": "boolean",
           "description": "Also allow publishing: writing and deleting the My Settings, profile, set, recording, Picks,\nshared playlist and lock records in the account ([`atmosphere::PUBLISH_SCOPES`]), and\nuploading recordings ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       }
     },
     "AccountLoginFinish": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string"
@@ -10049,6 +9475,11 @@
           "minimum": 0,
           "description": "How long to wait for the browser (default 300).",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -10057,6 +9488,7 @@
     },
     "AccountLoginPaste": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string"
@@ -10064,6 +9496,11 @@
         "url": {
           "type": "string",
           "description": "The address the browser ended up on after approving."
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -10073,9 +9510,15 @@
     },
     "AccountLoginCancel": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string"
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -10084,6 +9527,7 @@
     },
     "ClientMetadataRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "client_id": {
           "type": "string",
@@ -10102,6 +9546,7 @@
     },
     "ProfileRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drives": {
           "type": "array",
@@ -10174,6 +9619,7 @@
     },
     "PrefsUpdate": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "reset": {
           "type": "boolean",
@@ -10308,6 +9754,11 @@
           ],
           "description": "The DJ's own headline (empty: back to the generated one).",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "description": "Changes to [`ProfilePrefs`], applied in field order after `reset`."
@@ -10350,6 +9801,7 @@
     },
     "SetPublishRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "set": {
           "type": "string",
@@ -10364,6 +9816,11 @@
           },
           "description": "Positions (from 1) of tracks to publish without naming them. Tracks the set marks unnamed\nand tracks the profile hides (`profile hide`) are never named either.",
           "default": []
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -10372,6 +9829,10 @@
     },
     "PlaylistPublishRequest": {
       "type": "object",
+      "required": [
+        "drive",
+        "playlist"
+      ],
       "properties": {
         "drive": {
           "type": "string"
@@ -10389,15 +9850,17 @@
           "type": "boolean",
           "description": "Publish its tracks as your Picks (replacing the ones published) instead of sharing it.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
-      },
-      "required": [
-        "drive",
-        "playlist"
-      ]
+      }
     },
     "ImportPublishedSettings": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "from": {
           "type": [
@@ -10411,11 +9874,17 @@
           "type": "boolean",
           "description": "Replace the settings profile's whole base with theirs, so settings they didn't publish\nbecome unset. Default: add theirs to the base, over the values it has for them.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       }
     },
     "SetsQuery": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "venue": {
           "type": [
@@ -10453,6 +9922,7 @@
     },
     "SetRef": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "set": {
           "type": [
@@ -10474,6 +9944,7 @@
     },
     "NewSet": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "title": {
           "type": [
@@ -10589,12 +10060,18 @@
           ],
           "description": "The drive whose library a recording is matched against (default: the only mounted\nrekordbox drive).",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "description": "A set's details. Left out, a field stays as it is; empty (`\"\"`), it's cleared."
     },
     "EditSet": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "set": {
           "type": "string",
@@ -10755,6 +10232,11 @@
           },
           "description": "Positions to name again.",
           "default": []
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -10764,6 +10246,7 @@
     },
     "Move": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "from": {
           "type": "integer",
@@ -10783,6 +10266,7 @@
     },
     "Insert": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "at": {
           "type": "integer",
@@ -10801,6 +10285,7 @@
     },
     "SetExport": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "set": {
           "type": "string"
@@ -10827,6 +10312,11 @@
         "replace": {
           "type": "boolean",
           "description": "Replace a file already at `output` (refused otherwise).",
+          "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
           "default": false
         }
       },
@@ -10882,6 +10372,7 @@
     },
     "TrackPlaysQuery": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "track": {
           "type": "string",
@@ -10894,6 +10385,7 @@
     },
     "SetPlaylist": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "set": {
           "type": "string"
@@ -10908,6 +10400,11 @@
           ],
           "description": "The playlist's path (default: `Sets/<date> <title or venue>`).",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -10917,6 +10414,7 @@
     },
     "SuggestSets": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": [
@@ -10930,6 +10428,7 @@
     },
     "SessionsRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": [
@@ -10948,6 +10447,7 @@
     },
     "DismissSessions": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "sessions": {
           "type": "array",
@@ -10960,6 +10460,11 @@
           "type": "boolean",
           "description": "Take the dismissal back.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -10968,6 +10473,7 @@
     },
     "ImportSessionLog": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "file": {
           "type": "string",
@@ -10988,6 +10494,11 @@
           ],
           "description": "Default: the file's name.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -10996,6 +10507,7 @@
     },
     "IndexMixLibrary": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": [
@@ -11004,11 +10516,17 @@
           ],
           "description": "Default: the only mounted rekordbox drive.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       }
     },
     "IdentifyMixRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "mix": {
           "type": "string",
@@ -11047,6 +10565,11 @@
           "type": "boolean",
           "description": "Keep the report in the store's reports folder (`saved` is its id; see\n[`mix_reports_list`]).",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -11056,6 +10579,7 @@
     },
     "ExportMix": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "mix": {
           "type": "string",
@@ -11097,6 +10621,11 @@
           "type": "boolean",
           "description": "Replace a file already at `output` (refused otherwise).",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -11105,6 +10634,7 @@
     },
     "ReportRef": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string",
@@ -11122,6 +10652,7 @@
     },
     "ReportHtml": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string",
@@ -11131,6 +10662,11 @@
           "type": "boolean",
           "description": "Also answer the page itself (otherwise just where it is).",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -11139,6 +10675,7 @@
     },
     "FleetRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "all": {
           "type": "boolean",
@@ -11154,6 +10691,7 @@
     },
     "RenameDrive": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -11165,6 +10703,11 @@
           "type": "boolean",
           "description": "Also change the volume label.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -11174,6 +10717,7 @@
     },
     "SetRole": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -11185,6 +10729,11 @@
           ],
           "description": "`primary`, `backup`, `set` or `archive`; `None` clears it.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -11193,12 +10742,18 @@
     },
     "RetireDrive": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
         },
         "undo": {
           "type": "boolean",
+          "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
           "default": false
         }
       },
@@ -11208,6 +10763,7 @@
     },
     "AdoptAs": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -11215,6 +10771,11 @@
         "known": {
           "type": "string",
           "description": "The registered drive whose identity it takes."
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -11224,6 +10785,7 @@
     },
     "Reidentify": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -11239,6 +10801,11 @@
           "type": "boolean",
           "description": "Give it a new identity though nothing shows it's a copy (no other drive mounted has its\nidentity, and it's on the disk recorded with it).",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -11247,6 +10814,7 @@
     },
     "EjectDrives": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drives": {
           "type": "array",
@@ -11254,6 +10822,11 @@
             "type": "string"
           },
           "description": "Drives, or a library's name for its mounted clones (but archive and retired ones)."
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -11262,6 +10835,7 @@
     },
     "VerifyRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -11289,6 +10863,7 @@
     },
     "RepairRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -11306,6 +10881,11 @@
             "type": "string"
           },
           "default": []
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -11315,6 +10895,7 @@
     },
     "FileProblem": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string"
@@ -11477,10 +11058,12 @@
           },
           "required": [
             "from"
-          ]
+          ],
+          "additionalProperties": false
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "from": {
               "type": "string",
@@ -11501,6 +11084,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "from": {
               "type": "string",
@@ -11525,12 +11109,18 @@
     },
     "FsCheckRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
         },
         "repair": {
           "type": "boolean",
+          "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
           "default": false
         }
       },
@@ -11540,6 +11130,7 @@
     },
     "SetContact": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -11551,6 +11142,11 @@
           "type": "boolean",
           "description": "Also add a top-level playlist named after it (shown first on the player).",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -11560,6 +11156,7 @@
     },
     "SetPlayerIdentity": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -11579,6 +11176,11 @@
           "format": "int64",
           "description": "rekordbox's background colour code, 0 (none) to 8.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -11587,6 +11189,7 @@
     },
     "TidyRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -11594,6 +11197,11 @@
         "empty_trash": {
           "type": "boolean",
           "description": "Also delete what's in `.Trashes` / `$RECYCLE.BIN` (for good).",
+          "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
           "default": false
         }
       },
@@ -11603,6 +11211,7 @@
     },
     "CollectRecordings": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -11626,6 +11235,11 @@
         "delete": {
           "type": "boolean",
           "description": "Delete each recording from the drive once its copy is verified.",
+          "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
           "default": false
         }
       },
@@ -11665,6 +11279,7 @@
     },
     "FirmwareRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": "string"
@@ -11681,6 +11296,11 @@
           "type": "boolean",
           "description": "Copy it even if a check fails.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -11690,6 +11310,7 @@
     },
     "ProvisionRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "target": {
           "type": "string",
@@ -11795,6 +11416,11 @@
         "eject": {
           "type": "boolean",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -11803,6 +11429,10 @@
     },
     "ProvisionApply": {
       "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target"
+      ],
       "properties": {
         "target": {
           "type": "string",
@@ -11916,15 +11546,18 @@
           ],
           "description": "The plan's `format.identity`, when formatting: the disk the user confirmed.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
-      "required": [
-        "target"
-      ],
       "description": "[`provision_apply`] with a request (rather than a plan id)."
     },
     "RefreshRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": [
@@ -11953,6 +11586,11 @@
             "$ref": "#/$defs/OperationStep"
           },
           "description": "Plugins' operations to run on the drive after the steps that put it right, in this order,\nbefore it's saved."
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "description": "After rekordbox exported to a drive: put back what the export replaced, then save it."
@@ -12014,6 +11652,7 @@
     },
     "OperationStep": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "operation": {
           "type": "string",
@@ -12031,6 +11670,7 @@
     },
     "SetJobRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drives": {
           "type": "array",
@@ -12065,12 +11705,19 @@
           "type": "boolean",
           "description": "Eject the drives once everything passed [default: yes].",
           "default": true
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "description": "Getting drives ready for a set."
     },
     "CollectionDiffRequest": {
       "type": "object",
+      "additionalProperties": false,
+      "description": "Which `master.db` to read, and how.",
       "properties": {
         "db": {
           "type": [
@@ -12100,13 +11747,14 @@
           "default": null
         }
       },
-      "description": "Which `master.db` to read, and how.",
       "required": [
         "drive"
       ]
     },
     "CollectionExportRequest": {
       "type": "object",
+      "additionalProperties": false,
+      "description": "Which `master.db` to read, and how.",
       "properties": {
         "db": {
           "type": [
@@ -12164,7 +11812,6 @@
           "default": null
         }
       },
-      "description": "Which `master.db` to read, and how.",
       "required": [
         "drive"
       ]
@@ -12194,6 +11841,7 @@
     },
     "BeginSignIn": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "type": {
           "type": "string",
@@ -12242,6 +11890,11 @@
           ],
           "description": "What signing in does with the access plugins had to the account before it was signed out:\n`restore` gives it all back, `reset` forgets it. Without, Automatically Restore Access\ndecides, else it stays off and the answer's `remembered` lists it, for\n`accounts.access.restore`.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12265,6 +11918,7 @@
     },
     "FinishSignIn": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string",
@@ -12298,6 +11952,11 @@
           ],
           "description": "With `keys`, when its `sign_in.begin` answered `named`: what the user calls the account.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12306,6 +11965,7 @@
     },
     "PasteSignIn": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string"
@@ -12313,6 +11973,11 @@
         "url": {
           "type": "string",
           "description": "The address the browser ended up on after approving."
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12322,9 +11987,15 @@
     },
     "CancelSignIn": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string"
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12333,9 +12004,15 @@
     },
     "SignOut": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "account": {
           "$ref": "#/$defs/AccountId"
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12360,6 +12037,7 @@
     },
     "ListAccesses": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": [
@@ -12373,6 +12051,7 @@
     },
     "GiveAccess": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": "string",
@@ -12388,6 +12067,11 @@
           },
           "description": "Scopes of the account's type it can do without to give it besides those it needs, by name.",
           "default": []
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12397,6 +12081,7 @@
     },
     "AccessRef": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": "string",
@@ -12404,6 +12089,11 @@
         },
         "account": {
           "$ref": "#/$defs/AccountId"
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12413,6 +12103,7 @@
     },
     "RestoreAccess": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "account": {
           "$ref": "#/$defs/AccountId"
@@ -12427,6 +12118,11 @@
           },
           "description": "The plugins to give their access back, with the scopes each gets: those left out are\nforgotten, and none resets it. Without, every plugin gets its access back as it was.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12435,6 +12131,7 @@
     },
     "Chosen": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": "string"
@@ -12455,6 +12152,7 @@
     },
     "RestoreAutomatically": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "account": {
           "anyOf": [
@@ -12470,6 +12168,11 @@
         },
         "on": {
           "type": "boolean"
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12478,6 +12181,7 @@
     },
     "PluginRef": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": "string",
@@ -12490,6 +12194,7 @@
     },
     "SetPluginSetting": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": "string"
@@ -12500,6 +12205,11 @@
         "value": {
           "description": "Of the setting's type (a secret's, text: kept in the system's keychain and never\nanswered; a service's switch, `services.<name>`, true or false); `null` (or left out)\nputs it back to its default, or forgets a secret.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12509,6 +12219,7 @@
     },
     "ApplyAnalysis": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": [
@@ -12554,6 +12265,11 @@
           "type": "boolean",
           "description": "Also over what a track's analysis files have: without it, only where they have none.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12584,6 +12300,7 @@
     },
     "RunPluginCommand": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": "string"
@@ -12606,6 +12323,7 @@
     },
     "PluginContext": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": [
@@ -12646,6 +12364,7 @@
     },
     "CopyTo": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "destination": {
           "type": "string",
@@ -12660,6 +12379,11 @@
           "type": "boolean",
           "description": "Say what would be copied, and copy nothing.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12668,6 +12392,7 @@
     },
     "RestoreFrom": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "destination": {
           "type": "string"
@@ -12684,6 +12409,11 @@
           "type": "boolean",
           "description": "Say what would be fetched, and fetch nothing.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12692,6 +12422,7 @@
     },
     "VerifyFrom": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "destination": {
           "type": "string",
@@ -12724,6 +12455,7 @@
     },
     "RepairFrom": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "destination": {
           "type": "string",
@@ -12745,6 +12477,11 @@
             "type": "string"
           },
           "default": []
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12755,6 +12492,7 @@
     },
     "PublishSetAt": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "destination": {
           "type": "string",
@@ -12773,6 +12511,11 @@
           },
           "description": "Positions (from 1) of tracks to publish without naming them. Tracks the set marks unnamed\nand tracks the profile hides (`profile hide`) are never named either.",
           "default": []
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12782,6 +12525,7 @@
     },
     "PlanPluginOp": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": "string"
@@ -12795,6 +12539,11 @@
         },
         "context": {
           "$ref": "#/$defs/PluginContext"
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12805,6 +12554,7 @@
     },
     "RenderPluginPanel": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": "string"
@@ -12833,6 +12583,7 @@
     },
     "PlanPluginExport": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": "string"
@@ -12885,6 +12636,11 @@
         "options": {
           "description": "As the exporter's `options` schema says (`plugins.describe`).",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12895,6 +12651,7 @@
     },
     "PlanPluginImport": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": "string"
@@ -12914,6 +12671,11 @@
         "options": {
           "description": "As the importer's `options` schema says (`plugins.describe`).",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12925,6 +12687,7 @@
     },
     "AnalyzeWithPlugin": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": "string"
@@ -12948,6 +12711,11 @@
           },
           "description": "Only these tracks, by id [default: every one].",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -12958,6 +12726,7 @@
     },
     "ApplyFields": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": "string"
@@ -13002,6 +12771,11 @@
           "format": "double",
           "description": "Leave out a value the analyzer is less sure of than this, 0 to 1 (its `key_confidence` or\n`bpm_confidence`), and one it doesn't say how sure it is of.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -13084,6 +12858,7 @@
     },
     "SetCheck": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": "string"
@@ -13112,6 +12887,11 @@
           "type": "boolean",
           "description": "Put both back to their defaults first.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -13122,6 +12902,7 @@
     },
     "SetTimeout": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "timeout": {
           "type": [
@@ -13131,11 +12912,17 @@
           "format": "double",
           "description": "How long a check has to answer, in seconds (0.001 to 3600), before it's\nstopped (a warning says so); `null` (or left out) puts it back to its default.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       }
     },
     "Provide": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "kind": {
           "$ref": "#/$defs/ProviderKind"
@@ -13186,6 +12973,7 @@
     },
     "PlanProvided": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "kind": {
           "$ref": "#/$defs/ProviderKind"
@@ -13213,6 +13001,11 @@
           "type": "boolean",
           "description": "Also over what the tracks have: otherwise a track with cover art keeps it, and a tag it\nhas is kept.",
           "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       },
       "required": [
@@ -13224,6 +13017,7 @@
     },
     "Pick": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "track": {
           "type": "integer",
@@ -13242,6 +13036,7 @@
     },
     "Found": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "provider": {
           "type": "string",
@@ -13347,6 +13142,7 @@
     },
     "SetAutoPick": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "auto_pick": {
           "type": [
@@ -13356,11 +13152,17 @@
           "format": "double",
           "description": "A candidate alone scoring this or more (0 to 1; more than 1: never) is picked for the user;\n`null` (or left out) puts it back to its default.",
           "default": null
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
         }
       }
     },
     "ChooseRole": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "role": {
           "$ref": "#/$defs/RoleOrPart",
@@ -13377,6 +13179,11 @@
         "none": {
           "type": "boolean",
           "description": "Read it from no analyzer instead (`recording`: `sets publish` looks up no MusicBrainz IDs).",
+          "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
           "default": false
         }
       },
@@ -13397,6 +13204,7 @@
     },
     "SourceExport": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": "string"
@@ -36792,6 +36600,7 @@
     },
     "FileProblemOutput": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string"
