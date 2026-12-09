@@ -1,6 +1,12 @@
 import { error, redirect } from '@sveltejs/kit';
-import { parseAvatar, parseDetails, parseProfile, profileToValues, withTracklists } from '#lib/server/forms/project.ts';
-import { formValues } from '#lib/project-form.ts';
+import {
+	parseAvatar,
+	parseDetails,
+	parseProfile,
+	profileToValues,
+	withTracklists
+} from '#lib/server/forms/sections.ts';
+import { formValues } from '#lib/form-values.ts';
 import { claimTerms } from '#lib/requests.ts';
 import { parseClaim } from '#lib/server/forms/claim.ts';
 import { act, optionalText, requireViewer, stringValues } from '#lib/server/http.ts';

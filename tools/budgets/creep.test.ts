@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -93,6 +93,7 @@ describe('report', () => {
 
 describe('the command', () => {
 	const start = process.cwd();
+	const path = process.env.PATH;
 	let dir: string;
 
 	const git = (...args: string[]) =>
@@ -100,7 +101,8 @@ describe('the command', () => {
 			encoding: 'utf8'
 		}).trim();
 
-	const merge = (pr: number, trailer?: string) => {
+	const merge = (pr: number, trailer?: string, body = '') => {
+		writeFileSync(join('bodies', String(pr)), body);
 		git('checkout', '-qb', `pr-${pr}`);
 		git('commit', '-q', '--allow-empty', '-m', `feat: ${pr}`, ...(trailer === undefined ? [] : ['--trailer', trailer]));
 		git('checkout', '-q', 'main');
@@ -119,11 +121,18 @@ describe('the command', () => {
 		process.chdir(dir);
 		mkdirSync('benchmarks/budgets', { recursive: true });
 		writeFileSync('benchmarks/budgets/size.json', JSON.stringify(size));
+		// In place of gh: `api repos/{owner}/{repo}/pulls/<n> ...` prints the body bodies/<n> holds.
+		mkdirSync('bodies');
+		mkdirSync('bin');
+		writeFileSync('bin/gh', `#!/usr/bin/env bash\ncat "${dir}/bodies/\${2##*/}"\n`);
+		chmodSync('bin/gh', 0o755);
+		process.env.PATH = `${join(dir, 'bin')}:${path}`;
 		git('init', '-qb', 'main');
 		git('commit', '-q', '--allow-empty', '-m', 'start');
 	});
 	afterEach(() => {
 		process.chdir(start);
+		process.env.PATH = path;
 		rmSync(dir, { recursive: true });
 	});
 
@@ -142,6 +151,20 @@ describe('the command', () => {
 			'size/binary: 60 bytes of growth no Budget-Raise declared, over 5 allowances (50)'
 		]);
 		expect(ok).toBe(false);
+	});
+	it("counts a raise in a merged pull request's body as declared, as the merge queue did", () => {
+		measure(0, git('rev-parse', 'HEAD'), 1000);
+		measure(
+			1,
+			merge(1, 'Budget-Raise: size/binary +200: a decoder', 'Budget-Raise: size/binary +60: its tables'),
+			1260
+		);
+		measure(2, merge(2, undefined, 'budget-raise: size/binary: no amount'), 1300);
+
+		const { lines, ok } = run(['creep', 'release', 'points']);
+
+		expect(lines.slice(2, 3)).toEqual(['| size/binary | 300 bytes | 260 | 40 | #1 +260, #2 +40 |']);
+		expect(ok).toBe(true);
 	});
 	it('passes with nothing measured, and leaves other jobs alone', () => {
 		expect(run(['creep', 'release', 'points']).ok).toBe(true);

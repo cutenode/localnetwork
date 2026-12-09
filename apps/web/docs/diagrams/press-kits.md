@@ -1,12 +1,11 @@
 # The website diagrams: Press kits
 
-Drafts, grants, views, moves and deletes. The rest are listed in the [README](../../README.md#diagrams).
+Drafts, grants, views and deletes. The rest are listed in the [README](../../README.md#diagrams).
 
 - [Press kit drafts and publishing](#press-kit-drafts-and-publishing)
 - [Press kit access rules](#press-kit-access-rules)
 - [Press kit grant lifecycle](#press-kit-grant-lifecycle)
 - [Press kit views and receipts](#press-kit-views-and-receipts)
-- [Press kit moves](#press-kit-moves)
 - [Deleting a press kit](#deleting-a-press-kit)
 
 ## Press kit drafts and publishing
@@ -49,7 +48,7 @@ flowchart TD
   Ask --> Audiences["Audiences: bookedWith, following,<br/>promoters, anyone"]
   Audiences -- "most open rule: none" --> Closed["Not taking requests"]
   Audiences -- "review" --> Pending["epk.request in the performer's<br/>request space, waits for a manager"]
-  Audiences -- "auto" --> Auto["epk.request, then a grant at once<br/>(a legacy press kit's waits for its move)"]
+  Audiences -- "auto" --> Auto["epk.request, then a grant at once"]
   Pending -- "manager approves" --> Grant["Root adds them to the press kit's space<br/>and writes epk.grant to the request space"]
   Pending -- "manager declines" --> Declined["Root writes epk.decision, declined,<br/>to the request space; they can't ask again"]
   Auto --> Grant
@@ -100,31 +99,13 @@ flowchart TD
 
 Source: [`src/routes/projects/[slug]/press-kits/[rkey]/+page.server.ts`](../../src/routes/projects/[slug]/press-kits/[rkey]/+page.server.ts), [`src/lib/server/services/epk-views.ts`](../../src/lib/server/services/epk-views.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts)
 
-## Press kit moves
-
-Two moves for press kits made under older rules. Both can stop part way and finish on the next try.
-
-```mermaid
-flowchart TD
-  Visit["Its maker opens the dashboard"] --> Legacy["Legacy press kit in their repo"]
-  Legacy --> Copy["Copy to the root under the same key:<br/>photos, private part, grants, open requests"]
-  Copy --> Public["Public record last, in the root's repo"]
-  Public --> Old["Maker's session deletes the old<br/>record and space"]
-  Boot["Startup"] --> Spaces["Press kit spaces under the root"]
-  Spaces --> Grants["Grants move to the request space"]
-  Grants --> Asks["Requests move there, as the root<br/>on the asker's behalf"]
-  Asks --> Close["The press kit's space stops<br/>taking public writes"]
-```
-
-Source: [`src/lib/server/services/epk-legacy.ts`](../../src/lib/server/services/epk-legacy.ts), [`src/lib/server/services/epk-space-move.ts`](../../src/lib/server/services/epk-space-move.ts), [`src/routes/dashboard/+layout.server.ts`](../../src/routes/dashboard/+layout.server.ts)
-
 ## Deleting a press kit
 
 Any of the performer's managers can delete a press kit the root holds. The space goes first, so a delete that fails part way can be run again.
 
 ```mermaid
 flowchart TD
-  Ask["Delete in the press kit's editor"] --> Check["A manager of the performer,<br/>and not a legacy press kit"]
+  Ask["Delete in the press kit's editor"] --> Check["A manager of the performer"]
   Check --> Space["Root deletes the press kit's space,<br/>which puts everyone out of it"]
   Space --> Records["Root deletes the requests it wrote<br/>for people, its decisions and grant records"]
   Records --> Public["Root deletes the epk record"]

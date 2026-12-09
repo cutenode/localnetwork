@@ -4,8 +4,8 @@
 	import { PROJECT_KINDS } from '#lib/taxonomy/options.ts';
 	import { FormDraft } from '#lib/form-draft.page-only.svelte.ts';
 	import { formFields } from '#lib/form-fields.svelte.ts';
-	import { formValues } from '#lib/project-form.ts';
-	import type { DjSetView, ProjectFormValues } from '#lib/types.ts';
+	import { formValues } from '#lib/form-values.ts';
+	import type { DjSetView, ProfileFormValues } from '#lib/types.ts';
 	import DraftNotice from './DraftNotice.svelte';
 	import BasicsFields from './form/BasicsFields.svelte';
 	import FormActions from './form/FormActions.svelte';
@@ -29,7 +29,7 @@
 	}: {
 		/** What the last send came back with. */
 		form?: ComponentProps<typeof FormActions>['form'];
-		values?: ProjectFormValues;
+		values?: ProfileFormValues;
 		action?: string;
 		submitLabel?: string;
 		showDetails?: boolean;
@@ -41,7 +41,7 @@
 		/** The managers' published sets (null when they can't be loaded), for a picker on each mix. No picker without. */
 		sets?: Promise<DjSetView[] | null>;
 		/** Extra fields, which bind to the values the form shows (a restored draft's, or `values`). */
-		children?: Snippet<[ProjectFormValues]>;
+		children?: Snippet<[ProfileFormValues]>;
 		footer?: Snippet;
 	} = $props();
 

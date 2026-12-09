@@ -45,12 +45,10 @@ import { VenueService } from './services/venues';
 import { VenueRules } from './services/venue-rules';
 import { EventService } from './services/events';
 import { PerformerService } from './services/performer-registry';
-import { ProjectMigration } from './services/project-migration';
 import { PerformerSearch } from './services/performers';
 import { ProfileService } from './services/profiles';
 import { RsvpService } from './services/rsvps';
 import { EpkService } from './services/epk';
-import { moveKitSpaces } from './services/epk-space-move';
 import { EpkViews } from './services/epk-views';
 import { FollowService } from './services/follows';
 import { HeldRecords } from './services/held-records';
@@ -312,7 +310,6 @@ export async function createApp(options: CreateAppOptions) {
 
 	const sharedSpaces = new SharedSpaces(core, listings, profiles);
 	const performerRegistry = new PerformerService(core, sharedSpaces, projects);
-	const projectMigration = new ProjectMigration(core, projects, epks, shows, follows, performerRegistry);
 
 	const limits = {
 		login: new RateLimiter(10, 10 / 60),
@@ -480,7 +477,6 @@ export async function createApp(options: CreateAppOptions) {
 		djListings,
 		performers,
 		performerRegistry,
-		projectMigration,
 		venues,
 		venueRules,
 		events,
@@ -619,7 +615,6 @@ export async function createApp(options: CreateAppOptions) {
 			await venues.reconcileBlocks();
 			// After the blocks, which decide which events are listed.
 			await reconcile('calendar-copies', () => events.reconcileCalendarCopies());
-			await reconcile('press-kit-spaces', () => moveKitSpaces(core, epks));
 		},
 
 		start() {

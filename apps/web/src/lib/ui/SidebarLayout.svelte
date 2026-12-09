@@ -59,7 +59,7 @@
 		return () => (live = false);
 	});
 
-	// The most specific current item, so a project's page under Projects doesn't read as the overview.
+	// The most specific current item, so a party's page under Yours doesn't read as the overview.
 	const here = $derived(
 		[...groups.flatMap((group) => (Array.isArray(group.items) ? group.items : [])), ...arrived, ...footer]
 			.filter(isCurrent)
@@ -122,7 +122,9 @@
 	{/if}
 {/snippet}
 
-<div class={['container-page grid grid-cols-[minmax(0,1fr)] gap-6 py-6 sm:py-10 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10']}>
+<!-- The page beside the sidebar gets the whole page column, as a page without one does, so its tables and side rails
+keep their desktop layout: the frame widens by the sidebar and its gap. -->
+<div class={['container-page grid grid-cols-[minmax(0,1fr)] gap-6 py-6 sm:py-10 lg:max-w-[calc(var(--container-page)+19.5rem)] lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10']}>
 	<nav aria-label={label} class={tabs ? 'hidden lg:sticky lg:top-6 lg:block lg:self-start' : 'max-lg:border-b max-lg:border-line max-lg:pb-3 lg:sticky lg:top-6 lg:self-start'}>
 		{#if tabs}
 			<div class="flex flex-col gap-5">{@render sections('side')}</div>

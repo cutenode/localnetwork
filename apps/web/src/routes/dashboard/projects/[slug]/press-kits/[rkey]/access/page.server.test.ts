@@ -63,7 +63,7 @@ it("lists the press kit's requests and the people let in", async () => {
 
 	const data = await open(CODJ, epk.rkey);
 
-	expect(data).toMatchObject({ epk: { rkey: epk.rkey }, legacyMaker: null });
+	expect(data).toMatchObject({ epk: { rkey: epk.rkey } });
 	expect(data.requests).toMatchObject([{ requester: { did: PROMOTER }, status: 'pending' }]);
 	expect(data.grants).toMatchObject([{ subject: { did: FRIEND }, via: 'invited' }]);
 });
@@ -175,12 +175,6 @@ it("takes someone's access away", async () => {
 
 	expect(result).toEqual({ success: 'Access removed.' });
 	expect(await access(epk, FRIEND)).toBe('canAsk');
-});
-
-it("won't change access to a press kit still in its maker's repo", async () => {
-	const legacy = await f.legacy(DJ);
-
-	expect(await submit('revoke', CODJ, legacy.rkey, { subject: FRIEND })).toMatchObject({ status: 400 });
 });
 
 it('lets someone in by their DID', async () => {

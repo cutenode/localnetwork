@@ -43,7 +43,6 @@ export async function indexPerformer(db: Db, space: string, value: JsonObject): 
 	const row = {
 		skey,
 		kind: isAct ? ('act' as const) : ('dj' as const),
-		slug: isAct ? subject.slug : null,
 		did: isAct ? null : subject.did,
 		record: JSON.stringify(record),
 		formerly: JSON.stringify(record.formerly ?? []),
@@ -61,7 +60,7 @@ export async function indexPerformer(db: Db, space: string, value: JsonObject): 
 }
 
 /**
- * What a listed act's listing shows: its name, slug and public sections. A DJ's own space is never listed as an act,
+ * What a listed act's listing shows: its name and public sections. A DJ's own space is never listed as an act,
  * since the DJ's profile is their page. The avatar is a blob the root uploaded when the page was saved, so the root's
  * public listing can hold it.
  */
@@ -73,10 +72,10 @@ export function performerListingSource(db: Db): ListingSource {
 			const subject = record?.subject;
 
 			if (subject?.$type !== ACT_TYPE) return null;
-			const { slug, form, basics, performer } = subject;
+			const { form, basics, performer } = subject;
 			const fields: JsonObject = JSON.parse(JSON.stringify({ form, basics, performer }));
 
-			return { name: basics.name, slug, fields, langs: record?.langs };
+			return { name: basics.name, fields, langs: record?.langs };
 		}
 	};
 }

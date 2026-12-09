@@ -488,7 +488,7 @@ jobs:
               - 'apps/web/fuzz/**'
               - 'apps/web/scripts/fuzz.ts'
               - 'apps/web/scripts/lib/{fuzz,lexicon-files}.ts'
-              - 'apps/web/src/lib/{capabilities,epk,format,locale,nsid,project-form,web-url}.ts'
+              - 'apps/web/src/lib/{capabilities,epk,format,form-values,locale,nsid,web-url}.ts'
               - 'apps/web/src/lib/paraglide/**'
               - 'apps/web/project.inlang/**'
               - 'apps/web/src/lib/mix/{report,schema}.ts'
@@ -496,7 +496,7 @@ jobs:
               - 'apps/web/src/lib/taxonomy/{genres,options}.ts'
               - 'apps/web/src/lib/server/{audio,core,http,images}.ts'
               - 'apps/web/src/lib/server/atproto/{lexicons,spaces}.ts'
-              - 'apps/web/src/lib/server/forms/{epk,project}.ts'
+              - 'apps/web/src/lib/server/forms/{epk,sections}.ts'
               - 'apps/web/src/lib/server/media/audio.ts'
               - 'lexicons/**'
               - 'packages/tokens/{colors,mix}.json'
@@ -509,9 +509,9 @@ jobs:
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
               - '.github/actions/fuzz-artifact/**'
-            # What the HappyView deploy sends (web-ci.yml's happyview-deploy job, on main): the project, our lexicons
-            # and the taxonomy its copy step writes into it (scripts/happyview-project.ts and the files it reads them
-            # through), the dashboard's record scripts and what bundles them, and what deploys and checks them
+            # What the HappyView deploy sends (happyview-deploy.yml, which web-ci.yml calls on main): the project, our
+            # lexicons and the taxonomy its copy step writes into it (scripts/happyview-project.ts and the files it reads
+            # them through), the dashboard's record scripts and what bundles them, and what deploys and checks them
             # (package.json's happyview:* scripts).
             web_deploy:
               - 'apps/web/happyview/**'
@@ -526,6 +526,7 @@ jobs:
               - 'apps/web/package.json'
               - '.github/actions/hpy/**'
               - '.github/workflows/web-ci.yml'
+              - '.github/workflows/happyview-deploy.yml'
               - '.github/actions/web-install/**'
             localtoolbox:
               - 'apps/localtoolbox/**'
@@ -1024,6 +1025,10 @@ jobs:
       fuzz: ${{ needs.changes.outputs.web_fuzz == 'true' }}
       deploy: ${{ needs.changes.outputs.web_deploy == 'true' }}
       group-base: ${{ needs.changes.outputs.group_base }}
+    # A called workflow gets only the secrets its caller names, its jobs' environments' too: without this the
+    # HappyView deploy saw the happyview environment's key empty (LOC-1351).
+    secrets:
+      HPY_HV_API_KEY: ${{ secrets.HPY_HV_API_KEY }}
 
   localtoolbox:
     needs: changes
