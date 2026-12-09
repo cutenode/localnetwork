@@ -238,10 +238,7 @@ describe('openPulls', () => {
 			}
 		});
 
-		expect((await openPulls(github, 'cutenode/localnetwork')).map(({ number }) => number)).toEqual([
-			open[0].number,
-			open[1].number
-		]);
+		expect((await openPulls(github)).map(({ number }) => number)).toEqual([open[0].number, open[1].number]);
 		expect(sent.map(({ variables, authorization }) => [variables, authorization])).toEqual([
 			[{ owner: 'cutenode', name: 'localnetwork', cursor: null }, 'bearer test'],
 			[{ owner: 'cutenode', name: 'localnetwork', cursor: 'next' }, 'bearer test']
@@ -260,7 +257,6 @@ describe('onEvent', () => {
 		await onEvent(payload, {
 			linear: fake.linear,
 			github: fake.github,
-			repository: 'cutenode/localnetwork',
 			labels,
 			log: (line) => lines.push(line)
 		});

@@ -3,6 +3,9 @@
 // rules (event.ts) read the people and labels here too.
 import type { Json } from './graphql.ts';
 
+/** The repository whose pull requests the event rules read, and its default branch. */
+export const REPOSITORY = { name: 'cutenode/localnetwork', defaultBranch: 'main' };
+
 /** The Localnetwork team (`LOC`). */
 export const TEAM = { id: '26c9ea6e-192d-4d76-95e1-e89e5ddb3a8f', key: 'LOC' };
 

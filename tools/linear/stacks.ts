@@ -1,7 +1,7 @@
 // The "Stacks open now" table, from the repository's open pull requests: every stack (pull requests
 // based on another open pull request's branch, with the one at its root), its layers in order, the
 // issues they name, the areas their labels and changed files touch, and how many are approved.
-import { LABELS, SHARED_LOOK } from './config.ts';
+import { LABELS, REPOSITORY, SHARED_LOOK } from './config.ts';
 import { namedIssues } from './issues.ts';
 import type { Label } from './labels.ts';
 
@@ -11,6 +11,7 @@ export const PULLS_QUERY = `query($owner: String!, $name: String!, $cursor: Stri
 			pageInfo { hasNextPage endCursor }
 			nodes {
 				number title url isDraft body baseRefName headRefName reviewDecision
+				headRepository { nameWithOwner }
 				author { login }
 				labels(first: 50) { nodes { name } }
 				files(first: 100) { nodes { path } }
@@ -28,6 +29,8 @@ export interface Pull {
 	body: string | null;
 	baseRefName: string;
 	headRefName: string;
+	/** Null when a fork's repository was deleted. */
+	headRepository: { nameWithOwner: string } | null;
 	reviewDecision: string | null;
 	author: { login: string } | null;
 	labels: { nodes: { name: string }[] };
@@ -42,26 +45,38 @@ export interface Pulls {
 export type Stack = Pull[];
 
 export const stacksOf = (pulls: Pull[]): Stack[] => {
-	const byHead = new Map(pulls.map((pull) => [pull.headRefName, pull]));
+	const branch = (repository: string | undefined, name: string) => `${repository}:${name}`;
 
-	const below = (pull: Pull) => byHead.get(pull.baseRefName);
+	// A base is always a branch of this repository, so only a pull request from one of its branches
+	// can be below another: a fork's branch of the same name isn't. Nothing is stacked on a pull
+	// request from the default branch, which every other one is based on.
+	const byHead = new Map(
+		pulls.flatMap((pull) =>
+			pull.headRefName === REPOSITORY.defaultBranch
+				? []
+				: [[branch(pull.headRepository?.nameWithOwner, pull.headRefName), pull] as const]
+		)
+	);
 
-	const depth = (pull: Pull): number => {
-		const parent = below(pull);
+	const below = (pull: Pull) => byHead.get(branch(REPOSITORY.name, pull.baseRefName));
 
-		return parent === undefined ? 0 : depth(parent) + 1;
+	/** The pull request, then each one below it down to its root, stopping where they loop. */
+	const chain = (pull: Pull): Pull[] => {
+		const layers = [pull];
+
+		for (let next = below(pull); next !== undefined && !layers.includes(next); next = below(next)) layers.push(next);
+
+		return layers;
 	};
 
-	const root = (pull: Pull): Pull => {
-		const parent = below(pull);
-
-		return parent === undefined ? pull : root(parent);
-	};
+	const depth = (pull: Pull) => chain(pull).length - 1;
 
 	const stacks = new Map<number, Pull[]>();
 
 	for (const pull of pulls) {
-		const base = root(pull);
+		const layers = chain(pull);
+
+		const base = layers[layers.length - 1];
 
 		stacks.set(base.number, [...(stacks.get(base.number) ?? []), pull]);
 	}
@@ -90,7 +105,10 @@ export const areasOf = (stack: Stack, labels: Label[]): string[] => {
 
 const link = (pull: Pull) => `[#${pull.number}](${pull.url})`;
 
-const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('\n', ' ');
+// A title is anyone's text, so every character Markdown reads as markup is escaped, and it stays on
+// one line. Only a root's title is shown, and a root is always a pull request from this repository,
+// since a fork's can't have another stacked on it.
+const cell = (text: string) => text.replaceAll(/[\\`*_[\]()!<>|#~]/g, '\\$&').replaceAll(/\s+/g, ' ');
 
 const issueLink = (id: string) => `[${id}](https://linear.app/localnetwork/issue/${id})`;
 

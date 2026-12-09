@@ -10,7 +10,7 @@
 // - Our open issue that an outside contributor's open issue is blocked by gets the
 //   `blocking contributor` label, and their issue a comment, once, saying ours goes first. The
 //   label comes off once it blocks nobody's.
-import { BOT, DOCUMENT, LABELS, OURS, TEAM } from './config.ts';
+import { BOT, DOCUMENT, LABELS, OURS, REPOSITORY, TEAM } from './config.ts';
 import { stacksOf as stacksSection, withStacks } from './document.ts';
 import { type Change, type Client, batch } from './graphql.ts';
 import { namedIssues } from './issues.ts';
@@ -89,7 +89,6 @@ export interface Payload {
 export interface Ports {
 	linear: Client;
 	github: Client;
-	repository: string;
 	labels: Label[];
 	log: (line: string) => void;
 }
@@ -201,8 +200,8 @@ export const assigneeChanges = (payload: Payload, snapshot: Snapshot, open: Pull
 };
 
 /** Every open pull request, a page of 100 at a time. */
-export const openPulls = async (github: Client, repository: string): Promise<Pull[]> => {
-	const [owner, name] = repository.split('/');
+export const openPulls = async (github: Client): Promise<Pull[]> => {
+	const [owner, name] = REPOSITORY.name.split('/');
 
 	const pulls: Pull[] = [];
 
@@ -222,7 +221,7 @@ export const openPulls = async (github: Client, repository: string): Promise<Pul
 
 /** Applies the rules for one event. */
 export const onEvent = async (payload: Payload, ports: Ports): Promise<void> => {
-	const open = await openPulls(ports.github, ports.repository);
+	const open = await openPulls(ports.github);
 
 	const pull = payload.pull_request;
 

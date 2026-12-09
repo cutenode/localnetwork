@@ -29,7 +29,7 @@ try {
 
 		const github = client(fetch, GITHUB, `bearer ${process.env.GITHUB_TOKEN ?? ''}`);
 
-		await onEvent(payload, { ...ports, github, repository: process.env.GITHUB_REPOSITORY ?? '' });
+		await onEvent(payload, { ...ports, github });
 	} else {
 		process.exitCode = (await (command === 'check' ? check : apply)(ports)) ? 0 : 1;
 	}
