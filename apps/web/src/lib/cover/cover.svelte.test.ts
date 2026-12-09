@@ -34,7 +34,7 @@ describe('drawCover', () => {
 		expect(pixels({ style, seed: 42 })).not.toEqual(pixels({ style, seed: 43 }));
 	});
 
-	it('takes its colours from the rekordbox names it is given', () => {
+	it('takes its colors from the rekordbox names it is given', () => {
 		expect(pixels({ style: 'dither', seed: 7, colors: ['pink', 'aqua'] })).not.toEqual(
 			pixels({ style: 'dither', seed: 7, colors: ['red', 'blue'] })
 		);
@@ -45,7 +45,7 @@ describe('drawCover', () => {
 });
 
 describe('defaultCover', () => {
-	it('is Dither, seeded the same from the same record key, with at most two colours', () => {
+	it('is Dither, seeded the same from the same record key, with at most two colors', () => {
 		expect(defaultCover('3lbq2w7a2xk2c')).toEqual({ style: 'dither', seed: seedFor('3lbq2w7a2xk2c') });
 		expect(defaultCover('3lbq2w7a2xk2c').seed).not.toBe(defaultCover('3lbq2w7a2xk2d').seed);
 		expect(defaultCover('x', ['pink', 'aqua', 'red']).colors).toEqual(['pink', 'aqua']);

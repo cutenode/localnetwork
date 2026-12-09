@@ -2,7 +2,7 @@ import colors from '../../../../../packages/tokens/colors.json' with { type: 'js
 
 /**
  * Generated covers, the Style lab's five (`web-directions-9.html`), for events and sets without art of their own
- * (LOC-1260). A cover is drawn from a style, a seed and up to two rekordbox colour names, and the same three always
+ * (LOC-1260). A cover is drawn from a style, a seed and up to two rekordbox color names, and the same three always
  * draw the same pixels. A cover is content, like a flyer: it has its own dark ground and its own light ink, so it
  * draws the same in Dark, Light and Green.
  */
@@ -21,13 +21,13 @@ type Draw = (g: CanvasRenderingContext2D, w: number, h: number, look: Look) => v
 
 type Look = { seed: number; c1: string; c2: string; c3: string; ptr: Pointer | null };
 
-/** rekordbox's eight track colours, in rekordbox's order. */
+/** rekordbox's eight track colors, in rekordbox's order. */
 const TRACK = Object.values(colors.trackColors);
 
 // SAFETY: the keys of colors.trackColors are exactly TrackColor, which is defined as those keys.
 const NAMES = Object.keys(colors.trackColors) as TrackColor[];
 
-// The pairs a seed picks from when no colours are given: two of the eight that sit well together.
+// The pairs a seed picks from when no colors are given: two of the eight that sit well together.
 const PAIRS = [
 	[0, 6],
 	[7, 5],
@@ -44,7 +44,7 @@ const PAIRS = [
 /** Each seed's ground: near black, tinted. */
 const GROUND = ['#14061f', '#1a0608', '#170c02', '#05140a', '#03121a', '#060a24', '#10061e'];
 
-/** The light ink for the parts of a cover drawn in a text colour (the waveform's core, the beat grid, quiet characters). */
+/** The light ink for the parts of a cover drawn in a text color (the waveform's core, the beat grid, quiet characters). */
 const INK = '#f5f7fb';
 
 /** The mark over each bar's first beat on the waveform's grid, as locallibrary draws it. */
@@ -75,7 +75,7 @@ export function defaultCover(rkey: string, trackColors?: TrackColor[]): CoverSpe
 	return cover;
 }
 
-/** The cover's three colours: the two it was given, or a pair its seed picks, and a third a few steps round from the first. */
+/** The cover's three colors: the two it was given, or a pair its seed picks, and a third a few steps around from the first. */
 function palette(seed: number, given: TrackColor[] = []): [string, string, string] {
 	const pair = PAIRS[seed % PAIRS.length];
 	const [first, second] = [given[0] ? NAMES.indexOf(given[0]) : pair[0], given[1] ? NAMES.indexOf(given[1]) : pair[1]];
@@ -120,7 +120,7 @@ const context = (c: HTMLCanvasElement) => {
 	return g;
 };
 
-/** Glow: two of the night's colours as soft light from opposite corners, a third faintly in another, and film grain. */
+/** Glow: two of the night's colors as soft light from opposite corners, a third faintly in another, and film grain. */
 function glow(g: CanvasRenderingContext2D, w: number, h: number, { seed, c1, c2, c3, ptr }: Look, grain = true) {
 	const r = rng(seed * 7 + 3);
 
@@ -142,13 +142,13 @@ function glow(g: CanvasRenderingContext2D, w: number, h: number, { seed, c1, c2,
 
 	g.globalCompositeOperation = 'screen';
 
-	for (const [colour, [cx, cy], strength, reach, depth] of lights) {
+	for (const [color, [cx, cy], strength, reach, depth] of lights) {
 		const x = drift(cx * w + (r() - 0.5) * w * 0.2, ptr?.x, w, depth, ptr);
 		const y = drift(cy * h + (r() - 0.5) * h * 0.2, ptr?.y, h, depth, ptr);
 		const light = g.createRadialGradient(x, y, 0, x, y, big * reach);
-		light.addColorStop(0, colour);
-		light.addColorStop(0.3, `${colour}99`);
-		light.addColorStop(1, `${colour}00`);
+		light.addColorStop(0, color);
+		light.addColorStop(0.3, `${color}99`);
+		light.addColorStop(1, `${color}00`);
 		g.globalAlpha = strength;
 		g.fillStyle = light;
 		g.fillRect(0, 0, w, h);
@@ -195,7 +195,7 @@ const BAYER8 = (() => {
 	return b.flat().map((v) => (v + 0.5) / 64);
 })();
 
-/** Dither: the night's two colours fading in from opposite corners in a crisp ordered dither, like 1-bit art in colour. */
+/** Dither: the night's two colors fading in from opposite corners in a crisp ordered dither, like 1-bit art in color. */
 function dither(g: CanvasRenderingContext2D, w: number, h: number, { seed, c1, c2, ptr }: Look) {
 	const p = w < 120 ? 2 : 4;
 	const cols = Math.ceil(w / p);
@@ -235,16 +235,16 @@ function dither(g: CanvasRenderingContext2D, w: number, h: number, { seed, c1, c
 			const t = BAYER8[(y % 8) * 8 + (x % 8)];
 			const w1 = Math.pow(fall(u, v, a), 2.2) * 0.9;
 			const w2 = Math.pow(fall(u, v, b), 2.2) * 0.8;
-			const colour = w1 >= w2 ? (w1 > t ? c1 : w2 > t ? c2 : null) : w2 > t ? c2 : w1 > t ? c1 : null;
+			const color = w1 >= w2 ? (w1 > t ? c1 : w2 > t ? c2 : null) : w2 > t ? c2 : w1 > t ? c1 : null;
 
-			if (!colour) continue;
-			g.fillStyle = colour;
+			if (!color) continue;
+			g.fillStyle = color;
 			g.fillRect(x * p, y * p, p, p);
 		}
 	}
 }
 
-/** Text: the glow drawn in characters, brightest as the densest, each in its own colour, like a terminal. */
+/** Text: the glow drawn in characters, brightest as the densest, each in its own color, like a terminal. */
 function text(g: CanvasRenderingContext2D, w: number, h: number, look: Look) {
 	const fs = w < 120 ? 7 : 12;
 	const cw = fs * 0.7;
@@ -328,13 +328,13 @@ function waveform(g: CanvasRenderingContext2D, w: number, h: number, { seed, ptr
 		const v = b[(i0 + j) >> 1];
 		const x = Math.round(j * bl - fx);
 
-		for (const [colour, a] of [
+		for (const [color, a] of [
 			[colors.bands.low, v[0]],
 			[colors.bands.mid, v[1]],
 			[INK, v[2] * 0.8]
 		] as const) {
 			const bh = height(a);
-			g.fillStyle = colour;
+			g.fillStyle = color;
 			g.fillRect(x, mid - bh, bl + 1, bh * 2);
 		}
 	}
@@ -352,7 +352,7 @@ function waveform(g: CanvasRenderingContext2D, w: number, h: number, { seed, ptr
 	g.fill();
 }
 
-/** Spectrum: an analyser's bars running through the night's colours as they rise, each with a peak; bars lift under the pointer. */
+/** Spectrum: an analyzer's bars running through the night's colors as they rise, each with a peak; bars lift under the pointer. */
 function spectrum(g: CanvasRenderingContext2D, w: number, h: number, { seed, c1, c2, c3, ptr }: Look) {
 	const tiny = w < 120;
 	const nb = tiny ? 7 : Math.max(12, Math.round(w / 26));

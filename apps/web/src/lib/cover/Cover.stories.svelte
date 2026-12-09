@@ -40,8 +40,8 @@
 	</div>
 </Story>
 
-<!-- The colours come from two of rekordbox's track colour names, here pink and aqua, then red and green. -->
-<Story name="With rekordbox colours" globals={desktop} asChild>
+<!-- The colors come from two of rekordbox's track color names, here pink and aqua, then red and green. -->
+<Story name="With rekordbox colors" globals={desktop} asChild>
 	<div class="grid gap-4 sm:grid-cols-2">
 		<Cover cover={{ style: 'dither', seed: 5, colors: ['pink', 'aqua'] }} class="rounded-sm" />
 		<Cover cover={{ style: 'spectrum', seed: 5, colors: ['red', 'green'] }} class="rounded-sm" />
