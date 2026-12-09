@@ -74,14 +74,14 @@ What each response lets a browser or a shared cache keep. Pages that show the sa
 ```mermaid
 flowchart LR
   Responses["Cache-Control"]
-  Responses -- "/charts, /artists, party, venue<br/>and event pages: 60 s" --> Brief["cacheBriefly: public with no session<br/>cookie, else private, Vary: Cookie;<br/>no-store for anyone who can edit it"]
+  Responses -- "/charts, /artists, party, venue,<br/>event and unclaimed DJ pages: 60 s" --> Brief["cacheBriefly: public with no session<br/>cookie, else private, Vary: Cookie;<br/>no-store for anyone who can edit it"]
   Responses -- "an active performer's<br/>mix page: 5 minutes" --> Brief
   Responses -- "/media, recordings, most /og cards" --> Year["public, a year, immutable,<br/>the one kind without Vary: Cookie"]
   Responses -- "/og artist cards, /og/site.png" --> Hour["public, an hour and a day"]
   Responses -- "public press kit photos" --> Day["public, a day, immutable"]
   Responses -- "private and draft photos, request avatars" --> Private["private, an hour"]
   Responses -- "/api/actors, /api/places" --> Api["private, 5 minutes"]
-  Responses -- "/api/venues" --> Venues["private, a minute"]
+  Responses -- "/api/venues,<br/>/api/unclaimed-djs" --> Venues["private, a minute"]
   Responses -- "player.json, chapters.json" --> Sets["public, 1 and 5 minutes"]
   Responses -- "client metadata, did.json" --> Docs["public, 10 and 5 minutes"]
   Responses -- "getFlags without a token" --> Flags["public, a minute,<br/>Vary: Authorization"]
@@ -118,10 +118,10 @@ Every token bucket the app sets. They're held in memory, so a restart resets the
 flowchart LR
   Limits["Rate limits"]
   Limits -- "write: 30 a minute" --> W1["POST, PUT, PATCH and DELETE,<br/>except /xrpc/, per address"]
-  Limits -- "write: 30 a minute" --> W2["Space joins, held record deletes,<br/>venue adds and unclaimed DJ adds,<br/>per account"]
+  Limits -- "write: 30 a minute" --> W2["Space joins, held record deletes,<br/>venue adds, unclaimed DJ adds and<br/>Keytrace checks, per account"]
   Limits -- "login: 10 a minute" --> L1["/login and /login/create,<br/>per address"]
   Limits -- "flags: 60, then 1 a second" --> F1["getFlags with a token,<br/>per address"]
-  Limits -- "search: 60, then 2 a second" --> S1["/api/actors, /api/places and<br/>/api/venues, per address"]
+  Limits -- "search: 60, then 2 a second" --> S1["/api/actors, /api/places,<br/>/api/venues and /api/unclaimed-djs,<br/>per address"]
   Limits -- "profileMisses: 30 in 10 minutes" --> M1["/@[handle] and its set pages<br/>naming no account, per address"]
   Limits -- "optIn: 5 in 10 minutes" --> O1["Turning email or DMs on,<br/>per account"]
   Limits -- "testSend: 3 an hour" --> T1["Test messages, per account"]
@@ -167,6 +167,7 @@ flowchart LR
   Party --> Event["/party/[key]/[event]/[name],<br/>drafts for the party's people and staff,<br/>private ones from their link's ?t=;<br/>/party/[key]/new for events.manage"]
   Event --> Rsvp["?/rsvp: Going or Interested,<br/>signed in, on a published public<br/>event until its night is over"]
   Public --> Venue["/venue/[key]/[[name]] (spacePages)"]
+  Public --> Unclaimed["/dj/[rkey]/[[name]] (spacePages):<br/>a lineup DJ with no profile yet, and<br/>Claim it, through sign-in; a claimed<br/>one goes to their profile"]
   Public --> Music["/charts, /artists,<br/>/artists/[id], /artists/name/[[name]]"]
   Public --> Tools["/tools, /tools/[tool],<br/>/tools/[tool]/docs/[page]"]
   Public --> Preview["/mixes/preview"]
@@ -175,7 +176,7 @@ flowchart LR
   Public --> Report["/report, which sends signed-out<br/>visitors to GitHub"]
 ```
 
-Source: [`src/routes/projects/[slug]/+page.server.ts`](../../src/routes/projects/[slug]/+page.server.ts), [`src/lib/server/project-page.ts`](../../src/lib/server/project-page.ts), [`src/routes/@[handle]/sets/[rkey]/+page.server.ts`](../../src/routes/@[handle]/sets/[rkey]/+page.server.ts), [`src/routes/report/+page.server.ts`](../../src/routes/report/+page.server.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/party-page.ts`](../../src/lib/server/party-page.ts), [`src/lib/server/event-page.ts`](../../src/lib/server/event-page.ts), [`src/routes/venue/[key]/[[name]]/+page.server.ts`](../../src/routes/venue/[key]/[[name]]/+page.server.ts)
+Source: [`src/routes/projects/[slug]/+page.server.ts`](../../src/routes/projects/[slug]/+page.server.ts), [`src/lib/server/project-page.ts`](../../src/lib/server/project-page.ts), [`src/routes/@[handle]/sets/[rkey]/+page.server.ts`](../../src/routes/@[handle]/sets/[rkey]/+page.server.ts), [`src/routes/report/+page.server.ts`](../../src/routes/report/+page.server.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/party-page.ts`](../../src/lib/server/party-page.ts), [`src/lib/server/event-page.ts`](../../src/lib/server/event-page.ts), [`src/routes/venue/[key]/[[name]]/+page.server.ts`](../../src/routes/venue/[key]/[[name]]/+page.server.ts), [`src/routes/dj/[rkey]/[[name]]/+page.server.ts`](../../src/routes/dj/[rkey]/[[name]]/+page.server.ts)
 
 ## Dashboard routes
 
@@ -192,7 +193,7 @@ flowchart LR
   Dash --> Book["/bookings, /bookings/new<br/>(sends once promoting is on),<br/>/bookings/[skey] for participants"]
   Dash --> Promoter["/promoter, in the sidebar<br/>once promoting is on"]
   Dash --> Plan["/planner, /planner/shows/[rkey]<br/>needs promoting on, and spaces"]
-  Dash --> Claim["/claim/[slug], /projects/new,<br/>/venues/[key]/claim, /settings<br/>and /events (peopleSpaces)"]
+  Dash --> Claim["/claim/[slug], /claim/dj/[rkey] (spacePages),<br/>/projects/new, /venues/[key]/claim,<br/>/settings and /events (peopleSpaces)"]
   Dash --> Access["/access/[slug]/[rkey]"]
   Dash --> Manage["/projects/[slug]<br/>the performer's managers"]
   Manage --> Mine["/profile, /shows/[rkey]"]
@@ -238,7 +239,7 @@ flowchart LR
   Ep --> Kit["Press kit photos, private ones<br/>for managers and people granted"]
   Ep --> Sets["/sets/[did]/[rkey]/<br/>player.json, chapters.json"]
   Ep --> Og["/og/*.png"]
-  Ep --> Api["/api/actors, /api/places,<br/>/api/venues (spacePages),<br/>/api/token-exchange/[service]"]
+  Ep --> Api["/api/actors, /api/places,<br/>/api/venues and /api/unclaimed-djs<br/>(spacePages), /api/token-exchange/[service]"]
   Ep --> Docs["/oauth-client-metadata.json<br/>/.well-known/did.json"]
   Ep --> Session["/oauth/callback,<br/>POST /logout"]
   Ep --> Xrpc["/xrpc: notifySpaceUpdate,<br/>confirmRegistration,<br/>directory.requestIndex,<br/>flags.getFlags"]

@@ -3,8 +3,8 @@
 
 	/**
 	 * A calendar-page date for event lists, a size smaller on a phone. `date` is the record's YYYY-MM-DD. A `tentative`
-	 * date isn't settled yet, so it's dashed and loses its colour. `compact` keeps the phone size on every screen, for a
-	 * list that shouldn't outweigh the one above it. Without a `tone` the weekday takes the weekday colour, the chorus pink in
+	 * date isn't settled yet, so it's dashed and loses its color. `compact` keeps the phone size on every screen, for a
+	 * list that shouldn't outweigh the one above it. Without a `tone` the weekday takes the weekday color, the chorus pink in
 	 * every mode but Green.
 	 */
 	let { date, tone, tentative = false, compact = false }: { date: string; tone?: Tone; tentative?: boolean; compact?: boolean } = $props();

@@ -22,7 +22,7 @@
 }
 
 /*
- * A link to a DJ, an artist or a track: the colour of the text around it, with a quiet underline that brightens on
+ * A link to a DJ, an artist or a track: the color of the text around it, with a quiet underline that brightens on
  * hover. `link` stays for links inside prose, which read as links first.
  */
 @utility entity-link {
@@ -67,7 +67,7 @@
 
 /*
  * Green, the Style lab's third mode (LOC-1373): its forest ground with a pink accent, on a page whose root has the
- * `green` class. A mid-dark ground, so it keeps Dark's data colours but for those that don't stand out on it: each of
+ * `green` class. A mid-dark ground, so it keeps Dark's data colors but for those that don't stand out on it: each of
  * those is lightened toward white just far enough to read, text at 4.5:1 and marks at 3:1, on every surface
  * (contrast.test.ts checks).
  */

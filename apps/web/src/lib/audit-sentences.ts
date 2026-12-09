@@ -74,6 +74,7 @@ const PHRASES: Record<
 	'event.approve': said,
 	'event.resetLink': said,
 	'performer.add': said,
+	'performer.claim': said,
 	'flag.update': said,
 	'flag.preview': said,
 	'flagGroup.create': said,

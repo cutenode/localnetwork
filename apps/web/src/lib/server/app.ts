@@ -23,6 +23,7 @@ import { recordScriptVersions } from './happyview/deployed';
 import { INDEX_WAIT_MS, IndexedRepo } from './happyview/indexed';
 import { MANAGER_COLLECTIONS, refreshForScript, refreshTargets } from './happyview/refresh';
 import { syncHappyView } from './happyview/sync';
+import { provenLinks } from './keytrace/proofs';
 import { createLogger, type Logger } from './logger';
 import { NotificationChannels } from './notifications/channels';
 import { confirmationSender, emailChannel, LogEmailSender, ResendEmailSender } from './notifications/email';
@@ -343,8 +344,16 @@ export async function createApp(options: CreateAppOptions) {
 	);
 
 	const rsvps = new RsvpService(core, happyView, config.publicUrl, INDEX_WAIT_MS, flags);
-	const unclaimedDjs = new UnclaimedDjs(core, sharedSpaces, indexedRepo, limits.write);
-	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces);
+
+	const unclaimedDjs = new UnclaimedDjs(
+		core,
+		sharedSpaces,
+		indexedRepo,
+		(did, links) => provenLinks({ repos: indexedRepo, identity }, did, links, { strict: true }),
+		limits.write
+	);
+
+	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces, unclaimedDjs);
 	const heldRecords = new HeldRecords(core, requests, projects, limits.write);
 
 	const bugReports = new BugReportService({

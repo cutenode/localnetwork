@@ -137,10 +137,6 @@ fn percent(x: f64) -> i64 {
     (x * 100.0).round().clamp(0.0, 100.0) as i64
 }
 
-fn bpm(x: f64) -> i64 {
-    x.round().max(0.0) as i64
-}
-
 /// A count as the shared `count` definition has it.
 fn count(c: Count) -> Value {
     match c {
@@ -156,8 +152,8 @@ fn put(m: &mut Map<String, Value>, key: &str, v: Option<impl Into<Value>>) {
     }
 }
 
-/// The most signature tracks a profile record names (its Lexicon's limit).
-pub const SIGNATURE_LIMIT: usize = 50;
+/// The most players a profile record lists (its Lexicon's limit).
+pub const PLAYERS_LIMIT: usize = 16;
 
 /// The profile record for a profile document (which already holds only what the DJ chose to
 /// show, rounded as they asked).
@@ -167,45 +163,12 @@ pub fn profile_record(doc: &ProfileDocument) -> Value {
     r.insert("generatedAt".into(), timestamp(doc.generated_at).into());
     r.insert("precision".into(), serde_json::to_value(doc.precision).unwrap_or_default());
     r.insert("basis".into(), serde_json::to_value(doc.basis).unwrap_or_default());
-    put(&mut r, "headline", doc.headline.clone());
-    if !doc.tags.is_empty() {
-        let tags: Vec<Value> = doc.tags.iter().map(|t| json!({ "name": t })).collect();
-        r.insert("tags".into(), tags.into());
-    }
     if let Some(s) = &doc.sets {
         let mut sets = Map::new();
         sets.insert("total".into(), count(s.count));
         put(&mut sets, "since", s.since);
         sets.insert("medianTracks".into(), s.median_tracks.into());
         r.insert("sets".into(), Value::Object(sets));
-    }
-    if let Some(t) = &doc.tempo {
-        r.insert("tempo".into(), json!({ "low": bpm(t.low), "high": bpm(t.high), "median": bpm(t.median) }));
-    }
-    if let Some(a) = &doc.arc {
-        r.insert(
-            "arc".into(),
-            json!({
-                "shape": serde_json::to_value(a.shape).unwrap_or_default(),
-                "builds": percent(a.builds),
-                "steady": percent(a.steady),
-                "windsDown": percent(a.winds_down),
-            }),
-        );
-    }
-    if let Some(m) = &doc.mixing {
-        let mut mixing = Map::new();
-        put(&mut mixing, "harmonic", m.harmonic.map(percent));
-        put(&mut mixing, "smoothTempo", m.smooth_tempo.map(percent));
-        put(&mut mixing, "genreChanges", m.genre_changes.map(percent));
-        r.insert("mixing".into(), Value::Object(mixing));
-    }
-    if let Some(k) = &doc.keys {
-        let mut keys = Map::new();
-        let top: Vec<Value> = k.top.iter().map(|key| json!({ "key": key })).collect();
-        keys.insert("top".into(), top.into());
-        put(&mut keys, "minor", k.minor.map(percent));
-        r.insert("keys".into(), Value::Object(keys));
     }
     if let Some(e) = &doc.energy {
         r.insert("energy".into(), json!({ "high": percent(e.high), "mid": percent(e.mid), "low": percent(e.low) }));
@@ -214,7 +177,6 @@ pub fn profile_record(doc: &ProfileDocument) -> Value {
         list.iter().map(|s| json!({ "name": s.name, "share": percent(s.share) })).collect()
     };
     put(&mut r, "genres", doc.genres.as_ref().map(shares));
-    put(&mut r, "labels", doc.labels.as_ref().map(shares));
     put(&mut r, "artists", doc.artists.as_ref().map(shares));
     if let Some(e) = &doc.era {
         let mut era = Map::new();
@@ -222,30 +184,12 @@ pub fn profile_record(doc: &ProfileDocument) -> Value {
         put(&mut era, "recent", e.recent.map(percent));
         r.insert("era".into(), Value::Object(era));
     }
-    if let Some(tracks) = &doc.signature {
-        let tracks: Vec<Value> = tracks
-            .iter()
-            .take(SIGNATURE_LIMIT)
-            .map(|t| {
-                let mut m = Map::new();
-                put(&mut m, "artist", Some(t.artist.clone()).filter(|a| !a.is_empty()));
-                m.insert("title".into(), t.title.clone().into());
-                Value::Object(m)
-            })
-            .collect();
-        r.insert("signature".into(), tracks.into());
+    if let Some(c) = &doc.library {
+        r.insert("library".into(), json!({ "tracks": count(c.tracks), "playlists": count(c.playlists) }));
     }
-    if let Some(p) = &doc.prep {
-        r.insert(
-            "prep".into(),
-            json!({ "hotCues": percent(p.hot_cues), "memoryCues": percent(p.memory_cues), "loops": percent(p.loops) }),
-        );
-    }
-    if let Some(c) = &doc.collection {
-        r.insert("collection".into(), json!({ "tracks": count(c.tracks), "playlists": count(c.playlists) }));
-    }
-    if let Some(style) = &doc.style {
-        r.insert("style".into(), json!(style));
+    if let Some(players) = &doc.players {
+        let players: Vec<Value> = players.iter().take(PLAYERS_LIMIT).map(|m| json!({ "model": m })).collect();
+        r.insert("players".into(), players.into());
     }
     Value::Object(r)
 }

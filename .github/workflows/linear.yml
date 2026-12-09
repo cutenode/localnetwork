@@ -1,0 +1,56 @@
+name: Linear
+
+# Keeps the LOC team in Linear in step with pull requests (tools/linear/event.ts): assigns the
+# issues a bot pull request names to the bot, and unassigns them when it closes unmerged, writes
+# the "Stacks open now" table in the pinned team document from the open pull requests, and moves
+# our issues that block an outside contributor's to the front. Nothing waits on it.
+#
+# It runs on pull_request, not pull_request_target, which GitHub blocks in public repositories
+# (LOC-1280) and which would hand the Linear key to runs a fork's pull request starts. A fork's
+# pull request gets no secrets on pull_request, so its runs are skipped; the next push to main or
+# pull request event writes the table again from every open pull request, the fork's included.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review, closed]
+  pull_request_review:
+    types: [submitted, dismissed]
+  push:
+    branches: [main]
+
+permissions: {}
+
+# One run at a time per pull request, none cancelled: an assignment a cancelled run would have made
+# is lost. Each run reads Linear afresh, so runs for different pull requests can overlap.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+# Explicitly bash, which turns pipefail on.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sync:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # To read the open pull requests, their labels and their changed files.
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No cache and no install: the tool needs only Node.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      # Without the secret it leaves a notice and changes nothing.
+      - name: Update Linear
+        env:
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/linear/cli.ts event

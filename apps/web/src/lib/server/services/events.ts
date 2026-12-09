@@ -682,11 +682,17 @@ export class EventService {
 		return locationZone((await this.profiles.get(creator))?.record.basics.location) ?? 'UTC';
 	}
 
-	/** Whether `uri` names a DJ's profile, or an act that's on the site. Projects don't go on lineups. */
+	/**
+	 * Whether `uri` names a DJ's profile, an unclaimed DJ the root keeps, or an act that's on the site. Projects don't go
+	 * on lineups.
+	 */
 	private async isPerformer(uri: string): Promise<boolean> {
 		const ref = parsePerformerUri(this.core.rootDid, uri);
 
 		if (ref?.kind === 'dj') return true;
+
+		if (ref?.kind === 'unclaimed')
+			return !!(await this.core.db.selectFrom('unclaimedDj').select('uri').where('uri', '=', uri).executeTakeFirst());
 
 		return ref?.kind === 'act' && (await this.performers.byRef(ref))?.kind === 'act';
 	}
