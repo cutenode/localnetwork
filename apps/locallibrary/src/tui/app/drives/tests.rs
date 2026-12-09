@@ -561,6 +561,9 @@ fn the_collection_is_analysed_from_the_palette() {
             + "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
                fields = { tone = \"string\", tempo = \"number\" }\nroles = { key = \"tone\", bpm = \"tempo\" }\n"
     });
+    // Loaded before the collection opens, so it reads what analyzers kept: until some job loads
+    // the plugins, no analyzer has a role.
+    crate::plugins::host().unwrap();
     let (mut app, dir) = blank(View::Library);
     app.collection_db = Some(master_db(dir.path()));
     app.handle_msg(Msg::Drives(Vec::new()));
