@@ -21,7 +21,7 @@ import type { ActorRole, AuditAction, AuditChange } from '../audit/log';
 import { type Core, ForbiddenError, NotFoundError, UserError } from '../core';
 import { nowIso, parseJson } from '../db';
 import { editedLangs, sectionsText, withLangs } from '../langs';
-import type { Upload } from '../forms/project';
+import type { Upload } from '../forms/sections';
 import { authorOf, recordAttribution } from './attributions';
 import type { ListingCause, ListingWriter } from './listings';
 import { ACT_TYPE, indexPerformer, PERFORMER_KEY, performerRecord } from './performer-index';

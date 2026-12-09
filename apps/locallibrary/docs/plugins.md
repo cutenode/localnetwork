@@ -359,7 +359,11 @@ drive on yours before you rely on it.
 
 `locallibrary analyze [LIBRARY] [--plugin ID] [--analyzer NAME]` runs them, which works out each
 track's values once (again only for a changed audio file, or a new version of the analyzer) and
-keeps them in the store. A value worked out with nothing to show (silence's key) shows as `-`,
+keeps them in the store. `locallibrary analyze collection` runs them on rekordbox's collection on
+this computer instead, from its tracks' audio files wherever they are; the player does the same
+with the collection open. What they work out is kept by audio file, so a drive holding the same
+file shows it too. Writing it into the collection isn't there yet. A value worked out with
+nothing to show (silence's key) shows as `-`,
 matches no filter and sorts last. `locallibrary track LIBRARY --track ID` shows them under the
 track's details, each as `ID.FIELD` (`sound.bpm`), and `locallibrary tracks` filters and sorts by
 them (`--filter "sound.bpm:>120" --sort -sound.bpm`), as the sidecar's `tracks.query`, smart

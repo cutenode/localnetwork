@@ -2,19 +2,19 @@
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { expect, userEvent, within } from 'storybook/test';
 	import { phone } from '#lib/testing/viewports.ts';
-	import type { ProjectLink } from '#lib/types.ts';
+	import type { ProfileLink } from '#lib/types.ts';
 	import LinkFields from './LinkFields.svelte';
 
 	const { Story } = defineMeta({ title: 'Patterns/Link fields', component: LinkFields, tags: ['autodocs'] });
 
-	const saved: ProjectLink[] = [
+	const saved: ProfileLink[] = [
 		{ kind: 'soundcloud', url: 'https://soundcloud.com/neon-tide' },
 		{ kind: 'instagram', url: 'https://instagram.com/neontide', label: 'Neon Tide on Instagram' },
 		{ kind: 'website', url: 'https://neontide.test' }
 	];
 
 	/** The 12 links the basics hold. */
-	const full: ProjectLink[] = Array.from({ length: 12 }, (_, index) => ({ kind: 'website', url: `https://neontide.test/${index + 1}` }));
+	const full: ProfileLink[] = Array.from({ length: 12 }, (_, index) => ({ kind: 'website', url: `https://neontide.test/${index + 1}` }));
 
 	/** With nothing saved, one empty row of the `blank` type. */
 	const oneBlank =

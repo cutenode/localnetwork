@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { draftKey, hasDraft } from '#lib/form-draft.page-only.svelte.ts';
 import { stubFormAction } from '#lib/testing/form-action.ts';
-import type { ProjectFormValues } from '#lib/types.ts';
+import type { ProfileFormValues } from '#lib/types.ts';
 import ProjectForm from './ProjectForm.svelte';
 
 const posted = (...names: string[]) => {
@@ -65,7 +65,7 @@ describe('ProjectForm', () => {
 	});
 
 	it("adds the page's own fields, given the values the form shows", async () => {
-		const children = createRawSnippet((fields: () => ProjectFormValues) => ({
+		const children = createRawSnippet((fields: () => ProfileFormValues) => ({
 			render: () => `<input type="hidden" name="claimFor" value="${fields().name}">`
 		}));
 

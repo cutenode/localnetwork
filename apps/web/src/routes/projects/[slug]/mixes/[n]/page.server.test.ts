@@ -58,7 +58,7 @@ afterEach(async () => {
 const app = () => ({
 	...f.t,
 	config: { publicUrl: 'https://localnetwork.test' },
-	sets: f.t.projects.sets,
+	sets: f.t.sets,
 	recordings: new RecordingService(
 		f.t.indexedRepo,
 		new PlyrClient(silentLogger, async () => new Response('{}', { status: 404 })),

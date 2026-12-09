@@ -12,7 +12,7 @@ Startup, scheduled jobs and HappyView. The rest are listed in the [README](../..
 
 ## Startup
 
-What happens when the process starts. A failed start leaves the setup page up, and the next request tries again. While the `pauseReconcilers` flag is on for every account (everyone, or 100%), bootstrap skips the reconcile steps that write to the root's repo, logging each one it skips. `reconcileBlocks` still runs: it only reads the root's blocks into the index. On a new or restored database the member steps run before `syncAll` has read the flag's record, so they read it as the database had it: off on a fresh one, as the backup had it after a restore.
+What happens when the process starts. A failed start leaves the setup page up, and the next request tries again. While the `pauseReconcilers` flag is on for every account (everyone, or 100%), bootstrap skips the reconcile steps that write to the root's repo, logging each one it skips. `reconcileBlocks` and the unclaimed DJs' reconcile still run: they only read the root's records into the index. On a new or restored database the member steps run before `syncAll` has read the flag's record, so they read it as the database had it: off on a fresh one, as the backup had it after a restore.
 
 ```mermaid
 flowchart TD
@@ -27,14 +27,15 @@ flowchart TD
   Members --> Sync["syncAll"]
   Sync --> Listings["listings.reconcile"]
   Listings --> Blocks["venues.reconcileBlocks"]
-  Blocks --> Copies["events.reconcileCalendarCopies"]
+  Blocks --> Unclaimed["unclaimedDjs.reconcile"]
+  Unclaimed --> Copies["events.reconcileCalendarCopies"]
 ```
 
 Source: [`src/hooks.server.ts`](../../src/hooks.server.ts), [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/bootstrap.ts`](../../src/lib/server/bootstrap.ts), [`src/lib/server/db/migrations.ts`](../../src/lib/server/db/migrations.ts)
 
 ## Scheduled jobs
 
-The jobs the app schedules, all in one process. A job still running skips its next turn. While the `pauseReconcilers` flag is on for every account (everyone, or 100%), the rounds that write to the root's repo (staff-spaces, manager-spaces, shared-spaces, listings and calendar-copies) skip their turn and log that they did. venue-blocks only reads the root's blocks into the index, so it keeps running: a block index left empty would show blocked promoters as confirmed.
+The jobs the app schedules, all in one process. A job still running skips its next turn. While the `pauseReconcilers` flag is on for every account (everyone, or 100%), the rounds that write to the root's repo (staff-spaces, manager-spaces, shared-spaces, listings and calendar-copies) skip their turn and log that they did. venue-blocks and unclaimed-djs only read the root's records into the index, so they keep running: a block index left empty would show blocked promoters as confirmed.
 
 ```mermaid
 flowchart LR
@@ -48,6 +49,7 @@ flowchart LR
   Hour --> H3["shared-spaces"]
   Hour --> H4["listings"]
   Hour --> H5["venue-blocks"]
+  Hour --> H10["unclaimed-djs"]
   Hour --> H9["calendar-copies"]
   Hour --> H6["epk-view-expiry"]
   Hour --> H7["inbox-retention"]
@@ -77,7 +79,7 @@ What makes the app ask HappyView to read repos again through `/admin/backfill`, 
 flowchart LR
   Backfill["/admin/backfill"]
   Backfill -- "new record script" --> R1["That collection, for the<br/>managers and root"]
-  Backfill -- "new record script" --> R2["Follows press kits read,<br/>root's verifications, DJ listings<br/>and listings, bug report space"]
+  Backfill -- "new record script" --> R2["Follows press kits read,<br/>root's verifications, DJ listings,<br/>listings and unclaimed DJs,<br/>bug report space"]
   Backfill -- "a performer gains a manager,<br/>once HappyView serves it" --> R3["Their records and follows"]
   Backfill -- "boot" --> R4["The root's performers,<br/>each manager's shows"]
   Backfill -- "the set picker opens" --> R5["Their sets, every<br/>10 minutes at most"]
@@ -122,7 +124,7 @@ What each record script keeps of what Jetstream, or on the hosted instance the s
 ```mermaid
 flowchart LR
   Jet["Jetstream or<br/>the Network store"]
-  Jet -- "the root's only" --> Root["project, listing, listing.profile,<br/>verification"]
+  Jet -- "the root's only" --> Root["project, listing, listing.profile,<br/>performer.unclaimed, verification"]
   Jet -- "the root's, as party events'<br/>public copies" --> Copies["calendar event"]
   Jet -- "every account's" --> All["profile, dj.set, dj.recording,<br/>dj.profile, locallibrary.settings,<br/>locallibrary.keybinds"]
   Jet -- "accounts that manage<br/>the root's performers" --> Managers["calendar event, and show when<br/>it names a performer they manage"]

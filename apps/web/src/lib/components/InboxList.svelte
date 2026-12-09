@@ -14,7 +14,7 @@
 <ol class={['card divide-y divide-line overflow-hidden', !loading && 'list-in']} aria-busy={loading > 0 || undefined}>
 	{#each { length: loading }, row (row)}
 		<li class="flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5 sm:py-3.5">
-			<span class="size-8 shrink-0 rounded-[9px] bg-well motion-safe:animate-pulse"></span>
+			<span class="size-8 shrink-0 rounded-sm bg-well motion-safe:animate-pulse"></span>
 			<span class="flex flex-1 flex-col gap-2"><span class="h-4 w-2/5 rounded-md bg-well motion-safe:animate-pulse"></span><span class="h-3 w-3/4 rounded-md bg-well motion-safe:animate-pulse"></span></span>
 			<span class="h-3 w-10 shrink-0 rounded-md bg-well motion-safe:animate-pulse"></span>
 		</li>
