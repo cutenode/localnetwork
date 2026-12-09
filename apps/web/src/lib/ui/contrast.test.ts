@@ -158,3 +158,54 @@ const over = (hex: string, alpha: number, surface: string) =>
 		)
 		.map((v) => v.toString(16).padStart(2, '0'))
 		.join('')}`;
+
+describe('the green palette', () => {
+	// Green's tokens as theme.css writes them, laid over Dark's data colours, which it keeps but for the ones it lightens.
+	const css = readFileSync(join(import.meta.dirname, 'theme.css'), 'utf8');
+
+	const block = css.slice(css.indexOf('@variant green {'));
+
+	const green = Object.fromEntries(
+		[...block.slice(0, block.indexOf('}')).matchAll(/--color-([a-z-]+): (#[0-9a-f]{6})/g)].map(([, name, hex]) => [
+			name,
+			hex
+		])
+	);
+
+	const ground = [green.bg, green.sunken, green.card, green.raised, green.well];
+
+	/** Each colour as Green draws it: its own value where it has one, Dark's otherwise. */
+	const named = (prefix: string, set: Record<string, string>) =>
+		Object.entries(set).map(([name, hex]) => [`${prefix}-${name}`, green[`${prefix}-${name}`] ?? hex] as const);
+
+	const bands = named('band', { low: colors.bands.low, mid: colors.bands.mid, high: colors.bands.high });
+
+	test('every text step and the accent read at 4.5:1 or better on every surface', () => {
+		for (const name of ['fg', 'fg-soft', 'muted', 'fg-subtle', 'accent']) {
+			for (const surface of ground)
+				expect(contrast(green[name], surface), `${name} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+		}
+
+		expect(contrast(green['acc-ink'], green.accent), 'acc-ink on accent').toBeGreaterThanOrEqual(4.5);
+	});
+
+	test('every band, phrase and cue mark stands out at 3:1 or better on every surface', () => {
+		for (const [role, hex] of [...bands, ...named('phrase', colors.phrases), ...named('cue', colors.cues)]) {
+			for (const surface of ground) expect(contrast(hex, surface), `${role} on ${surface}`).toBeGreaterThanOrEqual(3);
+		}
+	});
+
+	test('a band, an eyebrow tone, a hot cue label and every status read as text at 4.5:1 or better on every surface', () => {
+		const text = [
+			...bands,
+			...named('phrase', { chorus: colors.phrases.chorus }),
+			...named('track', { aqua: colors.trackColors.aqua }),
+			...named('cue-hot', { text: colors.cues.hot }),
+			...named('', colors.status.dark).map(([role, hex]) => [role.slice(1), green[role.slice(1)] ?? hex] as const)
+		];
+
+		for (const [role, hex] of text) {
+			for (const surface of ground) expect(contrast(hex, surface), `${role} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+		}
+	});
+});
