@@ -16,7 +16,7 @@
 <svelte:head><title>{name} · Find DJs · Staff</title></svelte:head>
 
 <div class="flex flex-col gap-6">
-	<SectionHeader level={1} title={name} lede={data.listing ? `Listed in Find DJs since ${formatDate(data.listing.createdAt)}.` : 'Not listed in Find DJs.'}>
+	<SectionHeader cursor={false} level={1} title={name} lede={data.listing ? `Listed in Find DJs since ${formatDate(data.listing.createdAt)}.` : 'Not listed in Find DJs.'}>
 		{#snippet actions()}
 			<a class="btn-secondary" href={profileHref(data.account)}><ExternalLink class="size-4" />Profile</a>
 			<a class="btn-secondary" href="/admin/audit?actor={encodeURIComponent(data.account.did)}"><ScrollText class="size-4" />Their actions</a>
