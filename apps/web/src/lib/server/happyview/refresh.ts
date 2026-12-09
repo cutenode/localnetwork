@@ -24,8 +24,8 @@ export type RefreshTarget = { collection: string; accounts: () => Promise<string
 
 /**
  * What the app has HappyView re-read for older records: each of MANAGER_COLLECTIONS from the root and every manager
- * (`managers`, asked once), the follows `followReaders` names, the root's verifications, DJ listings and listings, and
- * the bug report space from its owner when there is one.
+ * (`managers`, asked once), the follows `followReaders` names, the root's verifications, DJ listings, listings and
+ * unclaimed DJs, and the bug report space from its owner when there is one.
  */
 export function refreshTargets(
 	rootDid: string,
@@ -44,6 +44,7 @@ export function refreshTargets(
 		{ collection: VERIFICATION, accounts: root },
 		{ collection: COLLECTION.listingProfile, accounts: root },
 		{ collection: COLLECTION.listing, accounts: root },
+		{ collection: COLLECTION.performerUnclaimed, accounts: root },
 		...(spaceOwner ? [{ collection: USERINPUT.space, accounts: async () => [spaceOwner] }] : [])
 	];
 }

@@ -14,7 +14,7 @@
 	{#if loading}
 		{#each { length: 3 }, row (row)}
 			<li class="flex items-center gap-3 px-4 py-2.5 sm:gap-4 sm:px-5">
-				<span class="h-[4.375rem] w-12 shrink-0 rounded-lg bg-well motion-safe:animate-pulse"></span>
+				<span class="h-[4.375rem] w-12 shrink-0 rounded-sm bg-well motion-safe:animate-pulse"></span>
 				<span class="flex flex-1 flex-col gap-2"><span class="h-4 w-2/5 rounded-md bg-well motion-safe:animate-pulse"></span><span class="h-3 w-3/5 rounded-md bg-well motion-safe:animate-pulse"></span></span>
 			</li>
 		{/each}

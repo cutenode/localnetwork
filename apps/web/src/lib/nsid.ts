@@ -60,6 +60,8 @@ export const COLLECTION = {
 	attribution: `${NS}.attribution`,
 	/** A performer's private booking details, written by the root into its booking details space. */
 	performerDetails: `${NS}.performer.details`,
+	/** A DJ a lineup names who has no profile here yet, in the root's public repo. */
+	performerUnclaimed: `${NS}.performer.unclaimed`,
 	/** A real place events happen, written by the root at the key `self` in the venue's space. */
 	venue: `${NS}.venue`,
 	/** Someone a venue doesn't take events, relationships or inquiries from, written by the root into its own public repo. */
