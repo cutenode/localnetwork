@@ -10266,15 +10266,15 @@ export type PluginImported = {
   sessions: string[];
 };
 
-/** What analysing a drive's tracks did. */
+/** What analysing a drive's tracks (or the collection's) did. */
 export type Analyzed = {
   /** Tracks the analyzer worked out fields for, now kept. */
   analyzed: number;
   /** Tracks with fields kept already, for their audio file as it is. */
   kept: number;
   /**
-   * Tracks left out, each with a warning: their audio file isn't on the drive, or the plugin
-   * failed on them.
+   * Tracks left out, each with a warning: their audio file isn't on the drive (or this
+   * computer), or the plugin failed on them.
    */
   failed: number;
 };
