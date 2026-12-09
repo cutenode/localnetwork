@@ -1,6 +1,12 @@
 import { redirect } from '@sveltejs/kit';
-import { parseAvatar, parseDetails, parseProfile, profileToValues, withTracklists } from '#lib/server/forms/project.ts';
-import { formValues } from '#lib/project-form.ts';
+import {
+	parseAvatar,
+	parseDetails,
+	parseProfile,
+	profileToValues,
+	withTracklists
+} from '#lib/server/forms/sections.ts';
+import { formValues } from '#lib/form-values.ts';
 import { act, optionalText, requireViewer } from '#lib/server/http.ts';
 import { requireManager } from '#lib/server/manage.ts';
 import type { Actions, PageServerLoad } from './$types';

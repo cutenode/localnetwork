@@ -22,7 +22,6 @@ import {
 	type EpkRequestView,
 	type EpkView,
 	grantVia,
-	LEGACY_KIT,
 	MAX_EPKS_PER_PROJECT,
 	readRule,
 	ruleFor
@@ -50,7 +49,6 @@ import type { DirectoryRecord } from '../happyview/client';
 import type { IndexedRepo } from '../happyview/indexed';
 import { EpkDrafts } from './epk-drafts';
 import { cidOf, toJson } from './epk-fields';
-import { type LegacyMigration, LegacyEpks } from './epk-legacy';
 import { spaceWriter } from './own-repo';
 import type { ProjectService } from './projects';
 import { actorRole } from './requests';
@@ -109,16 +107,12 @@ function kitOfSpace(space: string): string {
  * see one, and the root's grant records, go into a space per project that only its managers read, so nobody asking or
  * let in sees anyone else's. Managers change a press kit through drafts ({@link EpkDrafts}), and any of them answers
  * requests and grants access, which the root writes as a decision record, and a grant record plus a place in the press
- * kit's space, so answers and access are on the protocol, not in this app's database. Press kits made before the root
- * held them stay in their maker's repo and space until that manager's next visit ({@link LegacyEpks}); until then
- * they're listed and read as before, but only their maker can move them. Every press kit is read through HappyView
- * (happyview/src/lexicons/computer/localnetwork/epk.index.ts), strictly where a write or an access decision depends on
- * it, so a HappyView that's down fails those instead of reading as no press kit.
+ * kit's space, so answers and access are on the protocol, not in this app's database. Every press kit is read through
+ * HappyView (happyview/src/lexicons/computer/localnetwork/epk.index.ts), strictly where a write or an access decision
+ * depends on it, so a HappyView that's down fails those instead of reading as no press kit.
  */
 export class EpkService {
 	readonly drafts: EpkDrafts;
-
-	private readonly legacy: LegacyEpks;
 
 	private readonly lists = new Map<string, { at: number; value: EpkView[] }>();
 
@@ -136,31 +130,19 @@ export class EpkService {
 		private readonly now: () => number = Date.now
 	) {
 		this.drafts = new EpkDrafts(core, this);
-		this.legacy = new LegacyEpks(core, this, projects);
 	}
 
-	/** The press kits of a project for its pages, newest first: the root's, then legacy ones not moved yet. */
+	/** The press kits of a project for its pages, newest first. */
 	async forProject(project: ProjectView): Promise<EpkView[]> {
 		return (await this.kits(project)).slice(0, MAX_EPKS_PER_PROJECT);
 	}
 
 	/**
-	 * Every press kit of a project. A legacy one has moved once the root holds a press kit of the same project under its
-	 * key, so the root's wins; one the root holds for another project doesn't count, and the legacy one stays listed.
-	 * `strict` for a write that counts them: read fresh, and fail when HappyView can't answer.
+	 * Every press kit of a project. `strict` for a write that counts them: read fresh, and fail when HappyView can't
+	 * answer.
 	 */
 	async kits(project: ProjectView, strict = false): Promise<EpkView[]> {
-		const [shared, ...legacy] = await Promise.all([
-			this.rootKits(strict),
-			...project.managers.map((did) => this.publishedBy(did, strict))
-		]);
-
-		const ours = shared.filter((epk) => epk.record.project === project.uri);
-		const moved = new Set(ours.map((epk) => epk.rkey));
-
-		return [...ours, ...legacy.flat().filter((epk) => epk.record.project === project.uri && !moved.has(epk.rkey))].sort(
-			newestFirst
-		);
+		return (await this.rootKits(strict)).filter((epk) => epk.record.project === project.uri).sort(newestFirst);
 	}
 
 	/**
@@ -169,36 +151,20 @@ export class EpkService {
 	 */
 	async get(project: ProjectView, rkey: string): Promise<PressKit | null> {
 		if (!TID.is(rkey)) return null;
-		const shared = await this.rootKit(rkey);
+		const epk = await this.rootKit(rkey);
 
-		if (shared?.record.project === project.uri) return { epk: shared, project };
-
-		const legacy = await Promise.all(project.managers.map((did) => this.legacyKit(did, rkey)));
-		const epk = legacy.find((view) => view?.record.project === project.uri);
-
-		return epk ? { epk, project } : null;
+		return epk?.record.project === project.uri ? { epk, project } : null;
 	}
 
-	/**
-	 * A press kit and its project from an old `/epk/<did>/<rkey>` link, which named the repo holding it: the root's
-	 * once it moved, else the maker's while the project still lists them as a manager. A root press kit of another
-	 * project under the same key isn't the maker's. Null for a hidden project.
-	 */
-	async locate(did: string, rkey: string): Promise<PressKit | null> {
+	/** A press kit the root holds and its project, by the press kit's key. Null for a hidden project. */
+	async locate(rkey: string): Promise<PressKit | null> {
 		if (!TID.is(rkey)) return null;
-
-		const [shared, legacy] = await Promise.all([
-			this.rootKit(rkey),
-			did === this.core.rootDid ? null : this.legacyKit(did, rkey)
-		]);
-
-		const epk = legacy && shared?.record.project !== legacy.record.project ? legacy : shared;
+		const epk = await this.rootKit(rkey);
 
 		if (!epk) return null;
 		const project = await this.projects.byUri(epk.record.project);
 
-		// Anyone can write a record that names a project; only its managers' legacy press kits count.
-		if (!project || project.status === 'hidden' || (epk.legacy && !project.managers.includes(epk.did))) return null;
+		if (!project || project.status === 'hidden') return null;
 
 		return { epk, project };
 	}
@@ -355,8 +321,7 @@ export class EpkService {
 	/**
 	 * Asks for access. The request goes into the project's request space, which only its managers read, from the asker's
 	 * own PDS (or the root's, on their behalf, when theirs can't write to spaces). When the rules approve it at once,
-	 * the root writes the grant straight away; for a legacy press kit, only its maker could, so the grant waits for the
-	 * press kit to move.
+	 * the root writes the grant straight away.
 	 */
 	async request(actor: Viewer, kit: PressKit, input: { message?: string }): Promise<EpkAccessState> {
 		const { epk } = kit;
@@ -404,11 +369,7 @@ export class EpkService {
 			{ actorClient: onBehalf ? null : client }
 		);
 
-		if (state.rule === 'auto' && epk.legacy)
-			this.core.logger.info('auto-approved a legacy press kit request; the grant waits for it to move', {
-				epk: epk.uri
-			});
-		else if (state.rule === 'auto') await this.grant(kit, { subject: actor.did, via: 'auto', request: ref.uri }, null);
+		if (state.rule === 'auto') await this.grant(kit, { subject: actor.did, via: 'auto', request: ref.uri }, null);
 
 		return this.accessState(kit, actor);
 	}
@@ -489,11 +450,6 @@ export class EpkService {
 		});
 	}
 
-	/** Moves `viewer`'s legacy press kits to the root. Safe to call on every visit: see {@link LegacyEpks.migrate}. */
-	migrateLegacy(viewer: Viewer): Promise<LegacyMigration> {
-		return this.legacy.migrate(viewer);
-	}
-
 	/** Who's waiting to hear about one of `project`'s press kits, oldest first. */
 	async waiting(project: ProjectView) {
 		const kits = new Map((await this.kits(project)).map((epk) => [epk.uri, epk]));
@@ -556,10 +512,7 @@ export class EpkService {
 		}));
 	}
 
-	/**
-	 * Indexes a request synced from a project's request space, or from a press kit's space, where requests went before,
-	 * written outside this app.
-	 */
+	/** Indexes a request synced from a project's request space, written outside this app. */
 	async indexRequest(input: { space: string; uri: string; repoDid: string; value: JsonObject }): Promise<void> {
 		const request = epkRequestSchema.safeParse(input.value);
 
@@ -586,24 +539,16 @@ export class EpkService {
 
 	/**
 	 * Indexes a grant synced from a project's request space, for the root press kit it names when that's one of the
-	 * project's, or from a press kit's space, where grants went before. Only the space's authority can grant.
+	 * project's. Only the root grants.
 	 */
 	async indexGrant(input: { space: string; uri: string; repoDid: string; value: JsonObject }): Promise<void> {
 		const grant = epkGrantSchema.safeParse(input.value);
-		const ref = parseSpaceUri(input.space);
 
-		if (ref?.authority !== input.repoDid || !grant.success) return;
+		if (input.repoDid !== this.core.rootDid || !grant.success) return;
 		const { subject, epk, via, request, createdAt } = grant.data;
-		let space = input.space;
+		const kit = epk ? await this.requestedKit(input.space, epk) : null;
 
-		if (ref.type === SPACE_TYPE.epkRequests) {
-			const kit = epk ? await this.requestedKit(input.space, epk) : null;
-
-			if (!kit || kit.epk.legacy) return;
-			space = kit.epk.space;
-		} else if (ref.type !== SPACE_TYPE.epk) return;
-
-		await this.saveGrant(space, subject, input.uri, via, request, createdAt);
+		if (kit) await this.saveGrant(kit.epk.space, subject, input.uri, via, request, createdAt);
 	}
 
 	/**
@@ -683,59 +628,6 @@ export class EpkService {
 			members: project.managers,
 			access: { read: true, write: false }
 		});
-	}
-
-	/**
-	 * Writes a request indexed somewhere else into the project's request space as the root, on its asker's behalf, for
-	 * `epk` (the press kit's URI now), and indexes it with the old one's status. Each asker picked their own request's
-	 * key, so two can share one; the root writes each under a key of its own, once: a move that stopped part way finds
-	 * the copy it made. Returns the copy's URI.
-	 */
-	async copyRequest(row: EpkRequestRow, project: ProjectView, epk: string): Promise<string> {
-		const space = await this.ensureRequestSpace(project);
-
-		const copied = await this.core.db
-			.selectFrom('epkRequest')
-			.select('uri')
-			.where('spaceUri', '=', space)
-			.where('epkUri', '=', epk)
-			.where('requesterDid', '=', row.requesterDid)
-			.where('createdAt', '=', row.createdAt)
-			.executeTakeFirst();
-
-		if (copied) return copied.uri;
-		const root = await this.core.root();
-
-		const record = toJson({
-			epk,
-			message: row.message ?? undefined,
-			onBehalfOf: row.requesterDid,
-			createdAt: row.createdAt
-		});
-
-		const ref = await root.createSpaceRecord({
-			space,
-			collection: COLLECTION.epkRequest,
-			record: validateRecord(COLLECTION.epkRequest, record)
-		});
-
-		await this.saveRequest({
-			uri: ref.uri,
-			space,
-			epk,
-			requester: row.requesterDid,
-			message: row.message,
-			rule: row.rule,
-			createdAt: row.createdAt
-		});
-		// The sync may have indexed the copy first, as a new request.
-		await this.core.db
-			.updateTable('epkRequest')
-			.set({ status: row.status, decidedAt: row.decidedAt })
-			.where('uri', '=', ref.uri)
-			.execute();
-
-		return ref.uri;
 	}
 
 	/**
@@ -819,9 +711,8 @@ export class EpkService {
 	 * re-read that lists them only counts as done once it had them all.
 	 */
 	async followReaders(): Promise<string[]> {
-		const managers = await this.projects.managers();
-		const kits = await Promise.all([this.rootKits(true), ...managers.map((did) => this.publishedBy(did, true))]);
-		const reading = new Set(kits.flat().flatMap((epk) => (readsFollows(epk.record) ? [epk.record.project] : [])));
+		const kits = await this.rootKits(true);
+		const reading = new Set(kits.flatMap((epk) => (readsFollows(epk.record) ? [epk.record.project] : [])));
 		const projects = await this.projects.byUris([...reading]);
 
 		return [...new Set([...projects.values()].flatMap((project) => project.managers))];
@@ -842,11 +733,6 @@ export class EpkService {
 	/** Drops the cached lists, after a write changed one. */
 	forget(did = this.core.rootDid): void {
 		this.lists.delete(did);
-	}
-
-	/** A manager's legacy press kits, from their own repo. `strict` as for {@link kits}. */
-	async publishedBy(did: string, strict = false): Promise<EpkView[]> {
-		return this.listed(did, strict);
 	}
 
 	private async grant(kit: PressKit, grant: Omit<GrantInput, 'createdAt'>, actor: Viewer | null): Promise<void> {
@@ -958,27 +844,21 @@ export class EpkService {
 	}
 
 	/**
-	 * The press kit a request in `space` asks for, or null when it can't ask for it there. In a press kit's space, that's
-	 * the press kit; in a project's request space, the press kit the request names, when it's one of that project's.
+	 * The press kit a record in `space`, a project's request space, is about, or null when it can't be about it there:
+	 * the root's press kit it names, when it's one of that project's.
 	 */
 	private async requestedKit(space: string, epk: string): Promise<PressKit | null> {
 		const ref = parseSpaceUri(space);
-
-		if (ref?.type === SPACE_TYPE.epk) {
-			const kit = await this.locate(ref.authority, ref.skey);
-
-			return kit?.epk.space === space ? kit : null;
-		}
-
 		const named = parsePublicRecordUri(epk);
 
 		if (
 			ref?.type !== SPACE_TYPE.epkRequests ||
 			ref.authority !== this.core.rootDid ||
-			named?.collection !== COLLECTION.epk
+			named?.did !== this.core.rootDid ||
+			named.collection !== COLLECTION.epk
 		)
 			return null;
-		const kit = await this.locate(named.did, named.rkey);
+		const kit = await this.locate(named.rkey);
 
 		return kit?.project.rkey === ref.skey ? kit : null;
 	}
@@ -1017,8 +897,6 @@ export class EpkService {
 
 	private async assertCanManage(actor: Viewer, kit: PressKit): Promise<void> {
 		await this.assertManager(actor, kit.project);
-
-		if (kit.epk.legacy) throw new UserError(LEGACY_KIT);
 	}
 
 	/** Every press kit the root holds, for every project. */
@@ -1042,12 +920,6 @@ export class EpkService {
 		return value;
 	}
 
-	private async legacyKit(did: string, rkey: string): Promise<EpkView | null> {
-		const found = await this.indexed.getRecord(did, COLLECTION.epk, rkey, { strict: true });
-
-		return found && this.view(did, found);
-	}
-
 	/** A press kit record in `did`'s repo as a view, or null when it doesn't validate. */
 	view(did: string, { uri, cid, value }: DirectoryRecord): EpkView | null {
 		const rkey = rkeyOf(uri);
@@ -1065,7 +937,6 @@ export class EpkService {
 			rkey,
 			cid,
 			space: epkSpace(did, rkey),
-			legacy: did !== this.core.rootDid,
 			record
 		};
 	}

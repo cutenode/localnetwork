@@ -101,10 +101,8 @@ const FIELDS = [
 						rkey: 'clubs',
 						cid: 'bafyepk',
 						space: 'at:space/did:plc:root/computer.localnetwork.space/clubs',
-						legacy: false,
 						record: { project: neonTide.uri, title: 'Clubs', access: DEFAULT_ACCESS, createdAt: '2026-01-01T00:00:00Z' }
 					},
-					legacyMaker: null,
 					requests: [],
 					grants: []
 				}

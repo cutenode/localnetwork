@@ -47,7 +47,7 @@ describe('EventService', () => {
 		});
 		await t.sharedSpaces.addPerson(admin, venue.space, { did: OWNER, role: 'owner' });
 		await t.sharedSpaces.addPerson(admin, venue.space, { did: BOOKER, role: 'booker' });
-		const actSpace = await t.sharedSpaces.createAct(host, { slug: 'crew', form: 'duo', basics: { name: 'Crew' } });
+		const actSpace = await t.sharedSpaces.createAct(host, { form: 'duo', basics: { name: 'Crew' } });
 		act = (await t.performerRegistry.byKey(actSpace.split('/').at(-1)!))!.uri;
 	});
 	afterEach(async () => {

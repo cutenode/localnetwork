@@ -269,8 +269,9 @@ describe('HeldRecords', () => {
 		const createdAt = new Date().toISOString();
 		const uri = (space: string, collection: string) => `${space}/${ROOT}/${collection}/3held`;
 		const inquiry = bookingSpace(ROOT, '3untitled');
-		// A backstage for a project that isn't in the directory.
+		// A backstage and a request space of a project that isn't in the directory.
 		const backstage = backstageSpace(ROOT, '3gone');
+		const requests = epkRequestSpace(ROOT, '3gone');
 
 		// An inquiry that names no project opens no thread, so there's no title.
 		await f.t.bookings.indexEvent({
@@ -280,12 +281,14 @@ describe('HeldRecords', () => {
 			collection: COLLECTION.bookingInquiry,
 			value: { onBehalfOf: NO_SPACES, createdAt }
 		});
-		// A press kit's own space, where requests went before, isn't a project's.
-		await f.t.epks.indexRequest({
-			space: epk.space,
-			uri: uri(epk.space, COLLECTION.epkRequest),
-			repoDid: ROOT,
-			value: { epk: epk.uri, onBehalfOf: NO_SPACES, createdAt }
+		await f.t.epks.saveRequest({
+			uri: uri(requests, COLLECTION.epkRequest),
+			space: requests,
+			epk: epk.uri,
+			requester: NO_SPACES,
+			message: null,
+			rule: 'review',
+			createdAt
 		});
 		await f.t.epks.drafts.index({
 			space: backstage,
