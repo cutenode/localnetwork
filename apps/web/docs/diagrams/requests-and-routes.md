@@ -32,7 +32,7 @@ flowchart TD
   Limit -- "over it" --> Slow["429"]
   Limit --> Session["ln_session to a viewer,<br/>skipped on /xrpc/"]
   Session --> Flags["Flags for the viewer, a signed-out<br/>visitor's on /xrpc/, and a staff preview<br/>from ln_flag_preview off it"]
-  Flags --> Scheme["Colour mode: ln_color_scheme's dark or light,<br/>else auto; dark for everyone while lightMode is off"]
+  Flags --> Scheme["Colour mode: ln_color_scheme's dark, light or green,<br/>else auto; dark for everyone while lightMode is off"]
   Scheme --> Guard["guardArea by route"]
   Guard -- "/dashboard or /admin,<br/>signed out" --> Login["303 to /login?next="]
   Guard -- "/admin, not staff" --> Refused["403"]

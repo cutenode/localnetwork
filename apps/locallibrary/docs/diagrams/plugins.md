@@ -263,11 +263,12 @@ Source: [`crates/locallibrary/src/plugin/sources.rs`](../../../../crates/localli
 
 ## Running an analyzer
 
-`track/analyze` over a drive's tracks, or for `analysis bench` over audio files too. Each audio file is handed to the plugin read only.
+`track/analyze` over a drive's tracks or rekordbox's collection's, or for `analysis bench` over audio files too. Each audio file is handed to the plugin read only.
 
 ```mermaid
 flowchart TD
     tracks["analyze: the drive's tracks"] --> each{"Each track"}
+    collection["analyze collection: the collection's tracks,<br/>audio where master.db says.<br/>No drive given, library reads refused"] --> each
     each -->|"its audio isn't there"| failed["A warning, counted as failed"]
     each -->|"fields kept for this file<br/>and analyzer version"| kept["Left as it is"]
     each -->|"otherwise"| ask["track/analyze, a few at a time"]

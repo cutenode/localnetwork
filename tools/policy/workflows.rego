@@ -17,9 +17,9 @@ outside_passed := {"report", "semver"}
 # YAML 1.1 reads the `on:` key as true, which is how conftest parses it.
 triggers(wf) := wf["true"]
 
-# Pull request workflows that aren't checks: pr-labels.yml only labels the pull request, and nothing
-# waits on it.
-ungated := {".github/workflows/pr-labels.yml"}
+# Pull request workflows that aren't checks: pr-labels.yml only labels the pull request, linear.yml
+# only updates Linear, and nothing waits on either.
+ungated := {".github/workflows/pr-labels.yml", ".github/workflows/linear.yml"}
 
 # Workflows that run on pull requests and have to report a "... passed" check.
 gated[path] := wf if {
@@ -365,7 +365,7 @@ readers := {
 	"plugins/": {"locallibrary"},
 	"vendor/": {"locallibrary"},
 	"fuzz/": {"locallibrary"},
-	"apps/web/": {"web"},
+	"apps/web/": {"web", "web_docs"},
 	"apps/localtoolbox/": {"localtoolbox"},
 	"packages/atstore/": {"atstore"},
 	"tools/": {"repo_checks", "repo_checks_md"},

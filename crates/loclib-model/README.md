@@ -19,6 +19,9 @@ reads and writes these from rekordbox USB exports, so the fields follow what rek
 - `harmony`: keys on the Camelot wheel in any notation rekordbox shows, their relative and
   parallel keys, which keys mix, mix costs (going easier on keys an analyzer isn't sure of),
   harmonic suggestions and set ordering (cancellable through a loclib-progress `Ctx`).
+- `identity`: `track_key`, the one key a track is known by across libraries, published records
+  and teal.fm plays (its recording's MusicBrainz ID, else its ISRC, else its artists and title
+  normalized as teal.fm does), and `bare_mbid`, a MusicBrainz ID read bare or as `mbid:<uuid>`.
 - `analysis`: `TrackAnalysis` and its parts, and rekordbox's hot cue palette.
 - `audio`: the audio format a file's extension names (`audio::Format`), which extensions DJ
   players list, and the code rekordbox's databases give each (`file_type_code`).

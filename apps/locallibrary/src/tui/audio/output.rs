@@ -28,7 +28,9 @@ impl Default for OutputClock {
 
 impl OutputClock {
     /// A buffer of `frames` at `rate` was handed over just now, its first frame to be heard
-    /// `delay` from now.
+    /// `delay` from now. Only the device's stream hands buffers over, so a build without
+    /// `playback` has it for tests alone.
+    #[cfg(any(feature = "playback", test))]
     pub fn handed(&self, frames: usize, rate: u32, delay: Duration) {
         let buffer = Duration::from_secs_f64(frames as f64 / f64::from(rate.max(1)));
         let ahead = u64::try_from((delay + buffer).as_nanos()).unwrap_or(u64::MAX);
