@@ -31,13 +31,13 @@ The player's five views and what crosses from one to another. `1` to `5` switch 
 ```mermaid
 flowchart TD
     library["Library<br/>sources (rekordbox's collection, drives),<br/>Browse (all tracks, playlists, categories),<br/>tracks, details, queue"]
-    prepare["Prepare<br/>the jobs that get a drive ready"]
+    prepare["Prepare<br/>a checklist that gets a drive ready, and fixes"]
     drives["Drives<br/>libraries, drives, snapshots, what players recorded"]
     recordings["Recordings<br/>recorded sets and their tracks"]
     publish["localnetwork<br/>the DJ profile's sections that can be published,<br/>Atmosphere account"]
     drives -->|"enter opens a drive, or a<br/>list players recorded"| library
     drives -.->|"enter on a snapshot: a playlist back<br/>onto the open drive, staying here"| library
-    prepare -.->|"enter: a job on the open<br/>drive, staying here"| library
+    prepare -.->|"enter: a step on the open<br/>drive, staying here"| library
     recordings -->|"show in library (in e) goes to a track"| library
     library -->|"go to the playing track (in :),<br/>playing a recording"| recordings
     library -->|"mark playlists to pack"| drives
@@ -72,23 +72,29 @@ Source: [`src/tui/first_run.rs`](../../src/tui/first_run.rs), [`src/tui/app/back
 
 ## Prepare view
 
-The jobs that get a drive ready for a set, one row each, on the drive open in the library. Each runs as the palette runs it.
+A checklist for the drive open in the library: Tonight's steps in the order they're run, then Fix's. Each row is a step of one table (`prepare::STEPS`), says where it stands, and runs as the palette runs it. The Drives view's `e` menu offers the same steps by the same letters.
 
 ```mermaid
 flowchart TD
-    rows["A row per job: check, set prep, sync, pack, pull,<br/>restore, replay, smart playlists, export, eject, refresh"]
-    rows --> off["One that can't run now is dimmed and says why:<br/>no drive open, or another job to wait for"]
-    rows -->|"enter, or the same in e"| run["The job"]
-    run -->|"check, set prep, the smart playlists' rules"| report["Report: the results"]
-    run -->|"pull, sync, replay,<br/>smart apply, eject"| plan["A plan, in the background"]
-    run -->|"pack, restore, smart new"| ask["Pick or Prompt: what, or where"]
+    steps["prepare::STEPS: act, label, letter, group"]
+    steps --> tonight["Tonight: drives, players, pack,<br/>save, sync, check, eject"]
+    steps --> fix["Fix: bring back a playlist,<br/>replay edits, fill the smart playlists, undo"]
+    steps -->|"the same letters"| menus["e here and in Drives"]
+    read["What the player has read: the drives' status,<br/>the latest snapshot, the last check this run"] --> state["Each row's state"]
+    tonight --> state
+    tonight --> off["One that can't run now is dimmed and says why:<br/>not here yet, no drive open, or another job to wait for"]
+    fix --> off
+    tonight -->|"enter, or its letter in e"| run["The step's job"]
+    fix -->|"enter, or its letter in e"| run
+    menus --> run
+    run -->|"check"| report["Report: the results, kept as the check's state"]
+    run -->|"save, sync, replay,<br/>smart apply, undo, eject"| plan["A plan, in the background"]
+    run -->|"pack, bring back"| ask["Pick or Prompt: what, or where"]
     ask --> plan
-    run -->|"export"| file["Prompt: a file on this computer"]
-    run -->|"refresh"| again["The drive read again"]
     plan --> confirm["Confirm: y applies, esc stops"]
 ```
 
-Source: [`src/tui/prepare.rs`](../../src/tui/prepare.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs), [`src/tui/palette.rs`](../../src/tui/palette.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs), [`src/tui/mytags.rs`](../../src/tui/mytags.rs), [`src/tui/edits.rs`](../../src/tui/edits.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs)
+Source: [`src/tui/prepare.rs`](../../src/tui/prepare.rs), [`src/tui/prepare/state.rs`](../../src/tui/prepare/state.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs), [`src/tui/palette.rs`](../../src/tui/palette.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs), [`src/tui/edits.rs`](../../src/tui/edits.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs)
 
 ## Panes and dialogs
 

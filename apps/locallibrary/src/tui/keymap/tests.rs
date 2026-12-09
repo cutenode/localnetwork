@@ -534,32 +534,33 @@ fn every_action_has_a_palette_name_or_is_deliberately_left_out() {
     }
 }
 
-/// The twelve jobs that lived only in the palette have a home in Prepare or Drives, and the ones
-/// with a key there show it there.
+/// The jobs that lived only in the palette have a home: Prepare's steps (the Drives view offers
+/// the same), or the palette for those that need the Library's search or list. A step runs by its
+/// letter in the actions menus and has no key of its own in either view.
 #[test]
 fn the_palette_only_jobs_have_homes() {
     use super::super::prepare;
-    let jobs = [
+    let steps = [
         Act::Pull,
-        Act::Check,
         Act::SetPrep,
         Act::SyncGroup,
         Act::Pack,
         Act::RestorePlaylist,
         Act::Replay,
-        Act::SmartList,
         Act::SmartApply,
-        Act::SmartNew,
-        Act::ExportList,
         Act::Eject,
     ];
-    for act in jobs {
+    for act in steps {
         assert!(prepare::holds(act), "{act:?}");
     }
+    for act in [Act::Check, Act::SmartList, Act::SmartNew, Act::ExportList] {
+        assert!(!prepare::holds(act) && typed_name(act).is_some(), "{act:?}");
+    }
     for (keyed, letter) in
-        [(Act::Check, 'c'), (Act::Pull, 's'), (Act::SyncGroup, 'g'), (Act::Pack, 'p'), (Act::Eject, 'd')]
+        [(Act::SetPrep, "c"), (Act::Pull, "s"), (Act::SyncGroup, "y"), (Act::Pack, "a"), (Act::Eject, "e")]
     {
-        assert_eq!(lookup(&[Scope::Actions], &press(KeyCode::Char(letter))).map(|b| b.act), Some(keyed));
+        assert_eq!(menu_letters(&[keyed]), [letter]);
+        assert_eq!(menu_act(&steps, &press(KeyCode::Char(letter.chars().next().unwrap()))), Some(keyed));
         for scope in [Scope::Prepare, Scope::Drives] {
             assert!(key_for(&[scope], keyed).is_none(), "{keyed:?} has a key of its own in {scope:?}");
         }

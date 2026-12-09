@@ -358,7 +358,7 @@ impl App {
         let skipped =
             [Act::Activate, Act::PaneActions, Act::MixForget, Act::MixPlay, Act::MixTrack(true), Act::MixTrack(false)];
         let own = mine().filter(|b| !b.name.is_empty() && !skipped.contains(&b.act)).map(|b| b.act);
-        let acts: Vec<Act> = if scope == Scope::Prepare { prepare::jobs().to_vec() } else { own.collect() };
+        let acts: Vec<Act> = if scope == Scope::Prepare { prepare::jobs().collect() } else { own.collect() };
         let letters = keymap::menu_letters(&acts);
         let named = acts.into_iter().zip(letters).map(|(act, letter)| {
             let name = match act {

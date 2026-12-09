@@ -337,20 +337,27 @@ needs.
   [rule](editing.md#rule-based-playlists) from the search box's filter and the list's sort (saved in
   the store, then shown filling its playlist on the open drive), "smart apply" fills every rule on
   the drive, and "smart" lists them.
-- **Prepare** (`2`): the jobs that get a drive ready for a set, each with what it does. `enter`
-  runs the one selected, on the drive open in the library, the same as in the palette: check it,
-  check every drive of its library together, sync, pack, save a snapshot, fill the rule-based
-  playlists, read it again.
+- **Prepare** (`2`): a checklist for the drive open in the library, each step with where it stands
+  and what it does. **Tonight** gets it ready for a set, in the order you'd run it: the drives it
+  acts on (that drive and its library's others plugged in), the players, pack (optional), save,
+  sync, check, eject. **Fix** puts a drive right: bring back a playlist, replay edits, fill the
+  rule-based playlists, undo. `enter` runs the step selected, as the palette does, and `e` lists
+  them by their letters, the same as the Drives view's `e`. Picking the drives and setting the
+  players can't be done here yet, and those rows say so. The state comes from what the player has
+  read: how the drive stands against the store and its latest snapshot, whether its library's
+  drives are identical, and the last check this run (eject says whether one passed). Under 100
+  columns what a step does goes under it. The rule-based playlists' rules, a rule-based playlist
+  from the search and exporting a list are in the palette (`:`), as the pane's frame says.
 - **Drives** (`3`): each library with its drives under it (how many are plugged in, whether they're
   identical and saved), then the drives of no library. On a library, `enter` opens its newest drive
-  in the library view, and `e` syncs (`g`), checks (`a`) or ejects (`d`) its drives plugged in; the
+  in the library view, and `e` syncs (`y`), checks (`c`) or ejects (`e`) its drives plugged in; the
   pane beside it lists its drives, those not plugged in too. On a drive: identity, library summary,
   space, store status, role, logbook (writes, clean ejects, the last verify and file-system check,
   problems), copies, My Settings files and interrupted operations, and the work: `e` lists what can
-  be done to the selected drive, each planned in the background (with progress in the status line;
+  be done to the selected drive, Prepare's steps by the same letters, each planned in the background (with progress in the status line;
   `esc` stops it) and confirmed like an edit. **Pull** saves it in the store. **Check** runs the
-  checklist of `locallibrary check` against the player models remembered for it, and **set prep**
-  checks it with the other mounted drives of its library, with the results in a panel. **Sync**
+  checklist of `locallibrary check` against the player models remembered for it, with the other
+  mounted drives of its library, and shows the results in a panel. **Sync**
   copies the newest drive of its group over the others plugged in, or says why none is newest.
   **Pack** puts the marked playlists (`m` in the sidebar), the playlist shown or the queue (saved as
   a playlist first) from the drive open in the library onto it, for a set. **Restore** brings back a
@@ -547,8 +554,9 @@ Prepare:
 
 | Keys | |
 | --- | --- |
-| `enter` | run the job selected, on the drive open in the library |
-| `e` | the same jobs, each with its letter |
+| `enter` | run the step selected, on the drive open in the library: Tonight's top to bottom gets it ready for a set, Fix puts it right |
+| `e` | the same steps, each with its letter |
+| `:` | smart playlists' rules, a smart playlist from the search and exporting a list are in the commands |
 
 ## Keys in Drives
 
@@ -557,7 +565,7 @@ Drives:
 | Keys | |
 | --- | --- |
 | `enter` | open the drive in the library (a library: its newest clone) |
-| `e` | what can be done to the selected drive: save a snapshot, check, sync, pack, bring back a playlist, replay edits, undo, eject, plugins' commands; to a library's clones: sync, check, eject (each shows its plan and asks first) |
+| `e` | what can be done to the selected drive, as Prepare lists it: pack, save a snapshot, sync, check, eject, bring back a playlist, replay edits, fill the smart playlists, undo, plugins' commands; to a library's clones: sync, check, eject (each shows its plan and asks first) |
 
 Snapshots:
 

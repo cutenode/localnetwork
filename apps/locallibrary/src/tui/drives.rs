@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
+use chrono::{DateTime, Utc};
 use locallibrary::api::{
     self, CheckRequest, CollectionExportRequest, CollectionRef, DriveRef, EjectDrives, FleetDrive, PullRequest,
 };
@@ -46,6 +47,15 @@ pub enum PackWhat {
     Queue(Vec<u32>),
     /// What the target was packed with last time.
     Again,
+}
+
+/// How the last check went: the drives it checked, what it found, and when.
+#[derive(Debug, Clone)]
+pub struct Checked {
+    pub drives: Vec<PathBuf>,
+    pub problems: usize,
+    pub warnings: usize,
+    pub at: DateTime<Utc>,
 }
 
 /// A panel of results (a check's), scrolled with the arrows and closed with any other key.
@@ -172,7 +182,7 @@ impl App {
     }
 
     /// The mounted drives of the library the drive at `root` belongs to (it first): its group.
-    fn group_of(&self, root: &Path) -> Vec<PathBuf> {
+    pub(super) fn group_of(&self, root: &Path) -> Vec<PathBuf> {
         let mut out = vec![root.to_path_buf()];
         if let (Some(lib), Some(Ok(list))) = (self.library_of(root), &self.status) {
             let others =
@@ -357,24 +367,16 @@ impl App {
         let name = self.drive_label(&root);
         let export = self.drives.iter().find(|d| d.root == root).is_none_or(|d| d.has_export);
         let no_export = (!export).then(|| "no rekordbox export on it".to_string());
-        let offered = [
-            (Act::Pull, &no_export),
-            (Act::Check, &no_export),
-            (Act::SetPrep, &no_export),
-            (Act::SyncGroup, &no_export),
-            (Act::Pack, &None),
-            (Act::RestorePlaylist, &no_export),
-            (Act::Replay, &no_export),
-            (Act::Undo, &None),
-            (Act::Eject, &None),
-        ];
-        let letters = keymap::menu_letters(&offered.map(|(a, _)| a));
+        // Prepare's steps, by the same letters. Packing onto it, undoing and ejecting need no export.
+        let offered: Vec<Act> = super::prepare::jobs().collect();
+        let letters = keymap::menu_letters(&offered);
         // `u` undoes on the drive changed last this run, which may be another.
         let undoes_here = self.undo_drive().as_ref() == Some(&root);
         let items: Vec<(Act, Item)> = (offered.into_iter().zip(letters))
-            .map(|((act, why), letter)| {
+            .map(|(act, letter)| {
                 let letter = if act == Act::Undo && !undoes_here { String::new() } else { letter };
-                (act, Item { unavailable: why.clone(), ..Item::new(keymap::name(act), letter) })
+                let why = no_export.clone().filter(|_| !matches!(act, Act::Pack | Act::Undo | Act::Eject));
+                (act, Item { unavailable: why, ..Item::new(keymap::name(act), letter) })
             })
             .collect();
         let (acts, items): (Vec<Act>, Vec<Item>) =
@@ -422,8 +424,10 @@ impl App {
             } else {
                 format!("Check · {}", report.drives.join(", "))
             };
+            let checked = Checked { drives, problems: report.problems, warnings: report.warnings, at: Utc::now() };
             Ok(Box::new(move |app: &mut App| {
                 app.fixes = fixes;
+                app.checked = Some(checked);
                 app.modal = Some(Modal::Report(Report { title, lines, scroll: 0 }));
             }))
         });

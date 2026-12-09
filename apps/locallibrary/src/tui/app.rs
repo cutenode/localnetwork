@@ -235,6 +235,8 @@ pub struct App {
     pub picking: Option<Pick>,
     /// The fixes the last check gave (plugins' and locallibrary's own), offered in the palette.
     pub fixes: Vec<super::plugins::checks::Fixing>,
+    /// How the last check went (Prepare's Check and Eject steps say).
+    pub checked: Option<super::drives::Checked>,
     /// The keys set in `keybinds.json`, as kept (see `tui::keybinds`).
     pub keybinds: locallibrary::keybinds::Keybinds,
     /// `keybinds.json` couldn't be read: the keys are as they came, and it's never saved over.
@@ -519,6 +521,7 @@ impl App {
             waiting: VecDeque::new(),
             picking: None,
             fixes: Vec::new(),
+            checked: None,
             keybinds: Default::default(),
             keybinds_unreadable: false,
             keys: None,

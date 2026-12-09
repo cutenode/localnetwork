@@ -61,7 +61,7 @@ fn pane_field(k: &str, v: String) -> Line<'static> {
 
 /// Where a drive stands against the store: a mark and a few words, coloured, and (with `hints`)
 /// what to do about it.
-pub(super) fn standing(s: &DriveStatus, hints: bool) -> Vec<Span<'static>> {
+pub(in crate::tui) fn standing(s: &DriveStatus, hints: bool) -> Vec<Span<'static>> {
     // The drive's actions menu has these; with no key for it, they're found by name in `:`.
     let menu = keymap::key_name(&DRIVES, Act::DriveActions);
     let then = |what: &str| menu.as_ref().map_or_else(|| format!("{what} in :"), |k| format!("{k}, then {what}"));

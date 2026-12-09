@@ -1,80 +1,210 @@
-//! The Prepare view: the jobs that get a drive ready for a set, each what the palette runs. Those
-//! with no key elsewhere live here (the actions menu, `e`, has each by its letter), and a row that
-//! can't run now says why.
+//! The Prepare view: a checklist for getting tonight's drives ready, run top to bottom, then the
+//! jobs that put a drive right. Each row is a step of [`STEPS`], says where it stands, and runs
+//! what the palette runs. The actions menus (`e`, here and in the Drives view) offer the same
+//! steps by the same letters, and a row that can't run now says why.
 
+use std::path::Path;
 use std::sync::LazyLock;
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::text::{Line, Span};
+use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{List, ListItem};
 use unicode_width::UnicodeWidthStr;
 
-use super::app::App;
+use super::app::{App, Level};
 use super::icons;
 use super::keymap::{self, Act, Scope};
-use super::theme::{self, dim, faint, fg, text};
-use super::ui::{Scrolled, block, clip, pane_title};
+use super::theme::{self, bold, dim, faint, fg, text};
+use super::ui::{block, clip, fit, pane_title, wrap_text};
 
-const JOBS: [Act; 13] = [
-    Act::Check,
-    Act::SetPrep,
-    Act::SyncGroup,
-    Act::Pack,
-    Act::Pull,
-    Act::RestorePlaylist,
-    Act::Replay,
-    Act::SmartList,
-    Act::SmartApply,
-    Act::SmartNew,
-    Act::ExportList,
-    Act::Eject,
-    Act::Refresh,
-];
+mod state;
 
-/// The gap between a job's name and what it does.
-const GAP: usize = 3;
-/// Room for a job's key.
-const KEY: usize = 3;
-
-/// A job's row as far as the keymap's names say it: its name padded to the widest, and what it
-/// does. Its key is looked up as it's drawn, since the keys can change while the player runs.
-struct Row {
-    act: Act,
-    name: String,
-    about: &'static str,
+/// Where a step sits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Group {
+    /// The checklist for a set, in the order it's run.
+    Tonight,
+    /// What puts a drive right, each on its own.
+    Fix,
 }
 
-/// The widest job name and each job's row, worked out once: looking them up in the keymap every
-/// frame was a third of what listing all thirteen jobs added to a frame.
-static ROWS: LazyLock<(usize, Vec<Row>)> = LazyLock::new(|| {
-    let name_w = JOBS.iter().map(|a| keymap::name(*a).width()).max().unwrap_or(0);
-    let rows = JOBS
-        .iter()
-        .map(|&act| Row { act, name: format!("{:<name_w$}", keymap::name(act)), about: keymap::about(act) })
-        .collect();
-    (name_w, rows)
+impl Group {
+    fn title(self) -> &'static str {
+        match self {
+            Group::Tonight => "Tonight:",
+            Group::Fix => "Fix:",
+        }
+    }
+}
+
+/// A step: what it runs, what the row calls it, its letter in the actions menus, its group, and
+/// where it stands now (nothing to say: no spans).
+pub struct Step {
+    /// `None` where the player can't do the step yet: the row says why instead.
+    pub act: Option<Act>,
+    pub label: &'static str,
+    pub letter: char,
+    pub group: Group,
+    state: fn(&App, &Path) -> Vec<Span<'static>>,
+    /// A step with no act: what it's for, and why it can't run here.
+    about: &'static str,
+    why: &'static str,
+}
+
+const fn step(act: Act, label: &'static str, letter: char, group: Group) -> Step {
+    Step { act: Some(act), label, letter, group, state: state::none, about: "", why: "" }
+}
+
+const fn later(label: &'static str, letter: char, about: &'static str, why: &'static str) -> Step {
+    Step { act: None, label, letter, group: Group::Tonight, state: state::none, about, why }
+}
+
+impl Step {
+    const fn shows(mut self, state: fn(&App, &Path) -> Vec<Span<'static>>) -> Step {
+        self.state = state;
+        self
+    }
+}
+
+/// The steps, in the order they're listed and run. A letter is the label's first where that's
+/// free, else the one the actions menus gave the job before (Pack's `p` is Players' now, so it
+/// takes its next free letter).
+pub const STEPS: [Step; 11] = [
+    later(
+        "drives",
+        'd',
+        "the open drive and its library's others plugged in, which the steps below act on",
+        "can't pick them here yet",
+    )
+    .shows(state::drives),
+    later(
+        "players",
+        'p',
+        "the player models the check is against: the ones remembered for the library",
+        "can't set them here yet",
+    ),
+    step(Act::Pack, "pack", 'a', Group::Tonight).shows(state::pack),
+    step(Act::Pull, "save", 's', Group::Tonight).shows(state::save),
+    step(Act::SyncGroup, "sync", 'y', Group::Tonight).shows(state::sync),
+    step(Act::SetPrep, "check", 'c', Group::Tonight).shows(state::check),
+    step(Act::Eject, "eject", 'e', Group::Tonight).shows(state::eject),
+    step(Act::RestorePlaylist, "bring back a playlist", 'b', Group::Fix),
+    step(Act::Replay, "replay edits rekordbox overwrote", 'r', Group::Fix),
+    step(Act::SmartApply, "fill the smart playlists", 'f', Group::Fix),
+    step(Act::Undo, "undo the last change", 'u', Group::Fix).shows(state::undo),
+];
+
+/// Under this many columns, what a step does goes on the lines under it.
+const WIDE: u16 = 100;
+/// Room for the groups' titles.
+const GROUP: usize = 9;
+/// Room for a step's key in the view.
+const KEY: usize = 3;
+/// The gap between columns.
+const GAP: usize = 2;
+
+/// What each step does, and the widest label of its group, worked out once: looking them up in
+/// the keymap every frame was a third of what listing the jobs added to a frame.
+static ABOUT: LazyLock<Vec<(&'static str, usize)>> = LazyLock::new(|| {
+    let widest = |g: Group| STEPS.iter().filter(|s| s.group == g).map(|s| s.label.width()).max().unwrap_or(0);
+    STEPS.iter().map(|s| (s.act.map_or(s.about, keymap::about), widest(s.group))).collect()
 });
 
 /// Whether this view is where `act` lives.
 pub fn holds(act: Act) -> bool {
-    JOBS.contains(&act)
+    jobs().any(|a| a == act)
 }
 
-/// The jobs, in the view's order.
-pub fn jobs() -> &'static [Act] {
-    &JOBS
+/// The steps' jobs, in the view's order.
+pub fn jobs() -> impl Iterator<Item = Act> {
+    STEPS.iter().filter_map(|s| s.act)
+}
+
+/// `act`'s letter in the actions menus, when it's a step.
+pub fn letter(act: Act) -> Option<char> {
+    STEPS.iter().find(|s| s.act == Some(act)).map(|s| s.letter)
 }
 
 pub fn len() -> usize {
-    JOBS.len()
+    STEPS.len()
 }
 
-/// Enter: run the job selected.
+/// Enter: run the step selected, or say why it can't run here.
 pub fn run(app: &mut App) {
-    if let Some(&act) = app.prepare.selected().and_then(|i| JOBS.get(i)) {
-        app.perform(act, None);
+    let Some(step) = app.prepare.selected().and_then(|i| STEPS.get(i)) else { return };
+    match step.act {
+        Some(act) => app.perform(act, None),
+        None => app.toast(format!("{}: {}", step.label, step.why), Level::Info),
     }
+}
+
+/// Each step's lines in a pane `width` columns wide: its name, key and state, and what it does
+/// beside them, or under them below [`WIDE`] columns.
+fn rows(app: &App, width: u16) -> Vec<Text<'static>> {
+    let room = width.saturating_sub(3) as usize;
+    let root = app.loaded.as_ref().map(|l| l.root().to_path_buf());
+    let states: Vec<Vec<Span<'static>>> =
+        STEPS.iter().map(|s| root.as_deref().map_or_else(Vec::new, |r| (s.state)(app, r))).collect();
+    let state_w = states.iter().map(|s| s.iter().map(Span::width).sum::<usize>()).max().unwrap_or(0);
+    STEPS
+        .iter()
+        .enumerate()
+        .zip(&*ABOUT)
+        .zip(states)
+        .map(|(((i, step), &(about, label_w)), state)| {
+            let first = i == 0 || STEPS[i - 1].group != step.group;
+            let group = if first { step.group.title() } else { "" };
+            let why = match step.act {
+                Some(act) => app.unavailable(act),
+                None => Some(step.why.to_string()),
+            };
+            let (style, help) = match &why {
+                Some(why) => (faint(), format!("{why} · {about}")),
+                None => (text(), about.to_string()),
+            };
+            let key = step.act.and_then(|a| keymap::key_name(&[Scope::Prepare, Scope::Global], a)).unwrap_or_default();
+            let mut line = vec![
+                Span::styled(format!("{group:<GROUP$}"), bold(theme::current().dim)),
+                Span::styled(format!("{:<label_w$}", step.label), style),
+                Span::raw(" ".repeat(GAP)),
+                Span::styled(format!("{key:<KEY$}"), theme::key()),
+            ];
+            let used = GROUP + label_w + GAP + KEY;
+            let help_style = if why.is_some() { faint() } else { dim() };
+            if width >= WIDE {
+                let shown: usize = state.iter().map(Span::width).sum();
+                line.extend(state);
+                // A screen reader skips the padding: the dot keeps the state apart from what follows.
+                if state_w > 0 {
+                    let between = if shown > 0 { " · " } else { "   " };
+                    line.push(Span::styled(format!("{}{between}", " ".repeat(state_w - shown)), faint()));
+                }
+                let rest = room.saturating_sub(used + state_w + if state_w > 0 { 3 } else { 0 });
+                line.push(Span::styled(clip(&help, rest), help_style));
+                return Text::from(Line::from(line));
+            }
+            line.extend(fit(state, room.saturating_sub(used)));
+            let mut lines = vec![Line::from(line)];
+            let indent = " ".repeat(GROUP);
+            let wrapped = wrap_text(&help, room.saturating_sub(GROUP + 1));
+            lines.extend(wrapped.into_iter().map(|l| Line::styled(format!("{indent}{l}"), help_style)));
+            Text::from(lines)
+        })
+        .collect()
+}
+
+/// The step drawn at `line` of the list (0 its first line inside the frame), as scrolled now.
+pub fn row_at(app: &App, line: usize) -> Option<usize> {
+    let rows = rows(app, app.areas.prepare.width);
+    let mut top = 0;
+    for (i, row) in rows.iter().enumerate().skip(app.prepare.offset()) {
+        top += row.height();
+        if line < top {
+            return Some(i);
+        }
+    }
+    None
 }
 
 pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
@@ -84,33 +214,16 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
         Some(d) => Span::styled(format!(" on {d} "), dim()),
         None => Span::styled(" no drive open ", faint()),
     };
-    let width = area.width.saturating_sub(3) as usize;
-    let (name_w, rows) = &*ROWS;
-    let room = width.saturating_sub(name_w + GAP + KEY);
-    let items: Vec<ListItem> = rows
-        .iter()
-        .map(|row| {
-            let key = keymap::key_name(&[Scope::Prepare, Scope::Global], row.act).unwrap_or_default();
-            let (name, about) = match app.unavailable(row.act) {
-                Some(why) => {
-                    let said = format!("{why} · {}", row.about);
-                    (Span::styled(row.name.as_str(), faint()), Span::styled(clip(&said, room), faint()))
-                }
-                None => (Span::styled(row.name.as_str(), text()), Span::styled(clip(row.about, room), dim())),
-            };
-            ListItem::new(Line::from(vec![
-                name,
-                Span::raw(" ".repeat(GAP)),
-                Span::styled(format!("{key:<KEY$}"), theme::key()),
-                about,
-            ]))
-        })
-        .collect();
+    // The jobs that need the Library's search or list are in the commands.
+    let more = keymap::key_name(&[Scope::Prepare, Scope::Global], Act::Palette).map(|k| format!(" more in {k} "));
+    let items: Vec<ListItem> = rows(app, area.width).into_iter().map(ListItem::new).collect();
+    let frame = block(pane_title("Prepare", true), true)
+        .title_top(Line::from(on).right_aligned())
+        .title_bottom(Line::styled(more.unwrap_or_default(), faint()).right_aligned());
     let list = List::new(items)
-        .block(block(pane_title("Prepare", true), true).title_top(Line::from(on).right_aligned()))
+        .block(frame)
         .highlight_style(theme::selected())
         .highlight_symbol(Span::styled(icons::SELECTED.get(), fg(theme::current().accent)));
-    app.prepare.fit(area.height.saturating_sub(2) as usize, JOBS.len());
     f.render_stateful_widget(list, area, &mut app.prepare);
 }
 

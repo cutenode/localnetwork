@@ -722,16 +722,19 @@ pub static KEYMAP: &[Binding] = &[
     // -----------------------------------------------------------------------------------------
     // The Prepare view
     // -----------------------------------------------------------------------------------------
-    note(S::Prepare, "enter", "run the job selected, on the drive open in the library", G::Prepare),
-    key(S::Prepare, &[K::Ch('e')], "e", A::PaneActions, "", "the same jobs, each with its letter", G::Prepare).label("actions"),
+    note(S::Prepare, "enter", "run the step selected, on the drive open in the library: Tonight's top to bottom gets it ready for a set, Fix puts it right", G::Prepare),
+    key(S::Prepare, &[K::Ch('e')], "e", A::PaneActions, "", "the same steps, each with its letter", G::Prepare).label("actions"),
+    note(S::Prepare, ":", "smart playlists' rules, a smart playlist from the search and exporting a list are in the commands", G::Prepare),
     tip(S::Prepare, "", A::Activate, 9).label("run"),
     tip(S::Prepare, "", A::PaneActions, 8),
+    tip(S::Prepare, "", A::Undo, 6),
     tip(S::Prepare, "", A::Refresh, 3),
+    tip(S::Prepare, "", A::Jobs, 2).label("jobs"),
     // -----------------------------------------------------------------------------------------
     // The Drives view
     // -----------------------------------------------------------------------------------------
     note(S::Drives, "enter", "open the drive in the library (a library: its newest clone)", G::Drives),
-    key(S::Drives, &[K::Ch('e')], "e", A::DriveActions, "actions for the drive", "what can be done to the selected drive: save a snapshot, check, sync, pack, bring back a playlist, replay edits, undo, eject, plugins' commands; to a library's clones: sync, check, eject (each shows its plan and asks first)", G::Drives).label("actions"),
+    key(S::Drives, &[K::Ch('e')], "e", A::DriveActions, "actions for the drive", "what can be done to the selected drive, as Prepare lists it: pack, save a snapshot, sync, check, eject, bring back a playlist, replay edits, fill the smart playlists, undo, plugins' commands; to a library's clones: sync, check, eject (each shows its plan and asks first)", G::Drives).label("actions"),
     tip(S::Drives, "", A::Activate, 9).label("browse"),
     tip(S::Drives, "", A::DriveActions, 8),
     tip(S::Drives, "", A::Undo, 6),
@@ -925,22 +928,13 @@ pub static KEYMAP: &[Binding] = &[
         .words("exit, close, leave"),
     // -----------------------------------------------------------------------------------------
     // The actions menu's letters (`e`): each runs its action when the menu offers it. A view's
-    // own key for an action is the same letter here.
+    // own key for an action is the same letter here. Prepare's and the Drives view's jobs take
+    // theirs from the Prepare view's steps (`prepare::STEPS`).
     // -----------------------------------------------------------------------------------------
     key(S::Actions, &[K::Ch('/')], "/", A::Search, "", "in the actions menu (e): each action's letter runs it, and / filters it by what's typed", G::Dialogs).label("filter").hint(3),
     key(S::Actions, &[K::Ch('e')], "", A::Escape, "", "", G::Dialogs),
     tip(S::Actions, "", A::Activate, 2).label("run"),
     tip(S::Actions, "esc", A::Escape, 1),
-    key(S::Actions, &[K::Ch('c')], "", A::Check, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('a')], "", A::SetPrep, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('g')], "", A::SyncGroup, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('p')], "", A::Pack, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('s')], "", A::Pull, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('b')], "", A::RestorePlaylist, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('y')], "", A::Replay, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('u')], "", A::Undo, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('d')], "", A::Eject, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('r')], "", A::Refresh, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('m')], "", A::ProfileInclude, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('i')], "", A::ProfileDocument, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('h')], "", A::ProfileHideArtist, "", "", G::Dialogs),
@@ -1179,8 +1173,12 @@ pub fn pad_of(key: &KeyEvent) -> Option<u8> {
     keys.iter().position(|k| k.matches(key)).and_then(|i| u8::try_from(i).ok())
 }
 
-/// `act`'s letter in an actions menu as it came: its row among the menu's letters.
+/// `act`'s letter in an actions menu as it came: its step's (Prepare's and the Drives view's jobs),
+/// else its row among the menu's letters.
 fn default_letter(act: Act) -> String {
+    if let Some(c) = super::prepare::letter(act) {
+        return c.to_string();
+    }
     let row = KEYMAP.iter().find(|b| b.scope == Scope::Actions && b.act == act && !b.keys.is_empty());
     row.map_or(String::new(), |b| b.keys[0].name())
 }

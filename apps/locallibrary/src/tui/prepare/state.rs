@@ -1,0 +1,105 @@
+//! Where each step stands, from what the player has read already: the drives' status (as the
+//! Drives view shows it), the store's latest snapshot, and the last check this run. Each says it
+//! in words with a mark, never by colour alone, and says nothing it doesn't know yet.
+
+use std::path::Path;
+
+use ratatui::text::Span;
+
+use super::super::app::App;
+use super::super::icons;
+use super::super::theme::{self, dim, faint, fg, text};
+use super::super::ui::{shown_time, standing};
+
+pub fn none(_: &App, _: &Path) -> Vec<Span<'static>> {
+    Vec::new()
+}
+
+/// While the drives' status is being read, that; with nothing read, nothing.
+fn unread(app: &App) -> Option<Vec<Span<'static>>> {
+    match &app.status {
+        Some(Ok(_)) => None,
+        _ if app.status_loading => Some(vec![Span::styled("reading…", dim())]),
+        _ => Some(Vec::new()),
+    }
+}
+
+/// The drives the steps act on: the open one and its library's others plugged in.
+pub fn drives(app: &App, root: &Path) -> Vec<Span<'static>> {
+    let names: Vec<String> = app.group_of(root).iter().map(|r| app.drive_label(r)).collect();
+    vec![Span::styled(names.join(", "), text())]
+}
+
+pub fn pack(_: &App, _: &Path) -> Vec<Span<'static>> {
+    vec![Span::styled("optional", faint())]
+}
+
+/// How the drive stands against the store, and when its latest snapshot was made.
+pub fn save(app: &App, root: &Path) -> Vec<Span<'static>> {
+    if let Some(unread) = unread(app) {
+        return unread;
+    }
+    let Some(fd) = app.fleet_drive(root) else { return Vec::new() };
+    let mut out = standing(&fd.status, false);
+    if let Some(h) = &fd.status.head {
+        out.push(Span::styled(format!(" · latest {}", shown_time(h.created, "%b %-d %H:%M")), faint()));
+    }
+    out
+}
+
+/// Whether the library's drives plugged in hold the same.
+pub fn sync(app: &App, root: &Path) -> Vec<Span<'static>> {
+    if let Some(unread) = unread(app) {
+        return unread;
+    }
+    if app.group_of(root).len() < 2 {
+        return vec![Span::styled(format!("only {} plugged in", app.drive_label(root)), faint())];
+    }
+    let id = app.drives.iter().find(|d| d.root == root).and_then(|d| app.library_id(d));
+    let library = app.fleet_libraries.iter().find(|l| Some(l.id) == id);
+    match library.and_then(|l| l.identical) {
+        Some(true) => marked(icons::CHECK.get(), "identical", theme::current().good),
+        Some(false) => marked(icons::WARNING.get(), "not identical", theme::current().warning),
+        None => Vec::new(),
+    }
+}
+
+/// How the last check of this drive went this run.
+pub fn check(app: &App, root: &Path) -> Vec<Span<'static>> {
+    let Some(c) = app.checked.as_ref().filter(|c| c.drives.iter().any(|d| d == root)) else {
+        return vec![Span::styled("not yet", faint())];
+    };
+    let n = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
+    let mut out = match c.problems {
+        0 => marked(icons::CHECK.get(), "passed", theme::current().good),
+        p => marked(icons::CROSS.get(), &n(p, "problem"), theme::current().critical),
+    };
+    if c.warnings > 0 {
+        out.push(Span::styled(" · ", faint()));
+        out.extend(marked(icons::WARNING.get(), &n(c.warnings, "warning"), theme::current().warning));
+    }
+    out.push(Span::styled(format!(" · at {}", shown_time(c.at, "%H:%M")), faint()));
+    out
+}
+
+/// Whether the drive is ready to go, as `locallibrary prep` ejects only after a check that passed.
+/// It still ejects either way, after asking.
+pub fn eject(app: &App, root: &Path) -> Vec<Span<'static>> {
+    let checked = app.checked.as_ref().filter(|c| c.drives.iter().any(|d| d == root));
+    let said = match checked {
+        None => "check it first",
+        Some(c) if c.problems > 0 => "the check found problems",
+        Some(_) => return vec![Span::styled("ready", text())],
+    };
+    vec![Span::styled(said, faint())]
+}
+
+/// The drive the last change this run was made to, which `u` takes back.
+pub fn undo(app: &App, _: &Path) -> Vec<Span<'static>> {
+    let Some(changed) = &app.last_backup else { return Vec::new() };
+    vec![Span::styled(format!("on {}", app.drive_label(&changed.root)), dim())]
+}
+
+fn marked(icon: &str, said: &str, c: [u8; 3]) -> Vec<Span<'static>> {
+    vec![Span::styled(format!("{icon} {said}"), fg(c))]
+}
