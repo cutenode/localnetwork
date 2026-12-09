@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use anyhow::{Result, bail};
 use clap::Args;
 use indexmap::IndexMap;
-use locallibrary::api::{self, LibraryCache, PluginFieldsRequest};
+use locallibrary::api::{self, CollectionRef, LibraryCache, PluginFieldsRequest};
 use locallibrary::fields::roles;
 use locallibrary::fields::{PluginsFields, Role};
 use locallibrary::plugin::{AnalysisPart, Analyzed, ApplyAnalysis, ApplyFields};
@@ -22,7 +22,7 @@ use crate::plugins::{self, params::cell};
 /// `analyze`.
 #[derive(Args)]
 pub struct AnalyzeArgs {
-    #[arg(help = crate::ONE_DRIVE_HELP)]
+    #[arg(help = DRIVE_HELP)]
     drive: Option<String>,
     /// Only this plugin's analyzers
     #[arg(long)]
@@ -53,6 +53,10 @@ pub struct AnalyzeArgs {
     #[arg(long, requires = "apply")]
     dry_run: bool,
 }
+
+/// The help of `analyze`'s drive argument.
+const DRIVE_HELP: &str = "The drive: its mount path, name or id prefix, or `collection` for rekordbox's collection on \
+this computer [default: the only mounted rekordbox drive, or the newest drive of the one library plugged in]";
 
 /// What `analyze` did.
 #[derive(Serialize)]
@@ -91,6 +95,10 @@ pub fn analyze(args: AnalyzeArgs, store_path: &Option<PathBuf>, out: Output, ctx
     let parts: Vec<AnalysisPart> =
         AnalysisPart::ALL.into_iter().filter(|p| parts.iter().any(|f| f.as_str() == p.name())).collect();
     let apply: Vec<Role> = roles.iter().map(|r| r.parse().map_err(usage)).collect::<Result<_>>()?;
+    let collection = args.drive.as_deref() == Some(crate::cues_cmd::COLLECTION);
+    if collection && !args.apply.is_empty() {
+        return Err(usage("--apply writes to a drive's tracks: rekordbox's collection is analysed, not written yet"));
+    }
     // A plugin that goes online for its analyzers (asking MusicBrainz about every track, say) runs
     // them only when it's named: `analyze` alone stays on this computer.
     let online: Vec<&str> = match (&args.plugin, &args.analyzer) {
@@ -127,7 +135,10 @@ pub fn analyze(args: AnalyzeArgs, store_path: &Option<PathBuf>, out: Output, ctx
             (None, None) => "no plugin locallibrary has analyses tracks".into(),
         }));
     }
-    let drive = crate::jobs_cmd::drive_or_default(args.drive, store_path, "analyze")?;
+    let drive = match collection {
+        true => crate::cues_cmd::COLLECTION.to_string(),
+        false => crate::jobs_cmd::drive_or_default(args.drive, store_path, "analyze")?,
+    };
     let store = crate::open_store(store_path)?;
     // A key and BPM come from the analyzer chosen for the first asked (else the first with it), a
     // grid, phrases and a waveform from the one chosen for the first asked, if one is.
@@ -149,7 +160,10 @@ pub fn analyze(args: AnalyzeArgs, store_path: &Option<PathBuf>, out: Output, ctx
     let tracks = (!args.tracks.is_empty()).then_some(args.tracks.as_slice());
     let mut analyzers = Vec::new();
     for (plugin, analyzer) in selected {
-        let analyzed = plugins.analyze(plugin, analyzer, &drive, tracks, &store, ctx)?;
+        let analyzed = match collection {
+            true => plugins.analyze_collection(plugin, analyzer, &CollectionRef::default(), tracks, &store, ctx)?,
+            false => plugins.analyze(plugin, analyzer, &drive, tracks, &store, ctx)?,
+        };
         analyzers.push(Ran { plugin: plugin.into(), analyzer: analyzer.into(), analyzed });
     }
     let count = |of: fn(&Analyzed) -> usize| analyzers.iter().map(|r| of(&r.analyzed)).sum::<usize>();
