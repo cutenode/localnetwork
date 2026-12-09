@@ -1,10 +1,12 @@
 <script lang="ts">
-	import { COLOR_SCHEMES, SCHEME_COLORS, type ColorScheme } from '#lib/color-scheme.ts';
+	import { Contrast, Leaf, Moon, Sun } from '@lucide/svelte';
+	import { COLOR_SCHEMES, type ColorScheme } from '#lib/color-scheme.ts';
 
 	/**
-	 * The header's colour mode switch: every mode as a swatch in a row, the page's own ringed, so one click picks one.
-	 * Each swatch is its mode's ground with its accent in the middle; "match system" is Dark and Light split on the
-	 * diagonal. `labels` names each mode and `label` the row. `onpick` gets the mode and the point to sweep it in from,
+	 * The header's colour mode switch: every mode as an icon in a pill (half a circle for "match system", a moon, a
+	 * sun, a leaf for Green), so one click picks one. A blob of the accent springs across to the page's own and
+	 * overshoots a little, and the icons tilt under the pointer; both hold still under reduced motion. `labels` names
+	 * each mode and `label` the row. `onpick` gets the mode and the point to sweep it in from,
 	 * the swatch's centre. A radio group: the arrow keys move between modes and pick as they go.
 	 */
 	let {
@@ -19,7 +21,11 @@
 		onpick: (scheme: ColorScheme, from: { x: number; y: number }) => void;
 	} = $props();
 
+	const icons = { auto: Contrast, dark: Moon, light: Sun, green: Leaf };
+
 	const swatches: HTMLButtonElement[] = $state([]);
+
+	const at = $derived(COLOR_SCHEMES.indexOf(scheme));
 
 	function pick(index: number) {
 		const next = COLOR_SCHEMES[index];
@@ -39,9 +45,15 @@
 	}
 </script>
 
-<div role="radiogroup" aria-label={label} class="flex w-fit items-center gap-0.5 rounded-full border border-line p-0.5">
+<div role="radiogroup" aria-label={label} class="relative flex w-fit items-center rounded-full bg-fg/8 p-0.75">
+	<span
+		aria-hidden="true"
+		class="absolute top-0.75 left-0.75 h-8 w-9 rounded-full bg-accent transition-[translate] duration-450 ease-[cubic-bezier(0.5,1.8,0.4,0.8)] motion-reduce:transition-none"
+		style:translate="{at * 100}% 0"
+	></span>
 	{#each COLOR_SCHEMES as mode, index (mode)}
 		{@const on = mode === scheme}
+		{@const Icon = icons[mode]}
 		<button
 			bind:this={swatches[index]}
 			type="button"
@@ -52,22 +64,9 @@
 			tabindex={on ? 0 : -1}
 			onclick={() => pick(index)}
 			onkeydown={(event) => onkeydown(event, index)}
-			class="group grid size-8 cursor-pointer place-items-center rounded-full"
+			class={['group relative grid h-8 w-9 cursor-pointer place-items-center rounded-full transition-colors', on ? 'text-acc-ink' : 'text-muted hover:text-fg']}
 		>
-			<span
-				aria-hidden="true"
-				class={[
-					'relative grid size-5 place-items-center overflow-hidden rounded-full transition-transform duration-200 group-hover:scale-125 motion-reduce:transition-none motion-reduce:group-hover:scale-100',
-					on ? 'ring-2 ring-fg ring-offset-2 ring-offset-bg' : 'ring-1 ring-line-strong'
-				]}
-			>
-				{#if mode === 'auto'}
-					<span class="absolute inset-0" style:background="linear-gradient(135deg, {SCHEME_COLORS.dark.ground} 50%, {SCHEME_COLORS.light.ground} 50%)"></span>
-				{:else}
-					<span class="absolute inset-0" style:background={SCHEME_COLORS[mode].ground}></span>
-					<span class="relative size-2 rounded-full" style:background={SCHEME_COLORS[mode].accent}></span>
-				{/if}
-			</span>
+			<Icon aria-hidden="true" class="size-4.5 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:-rotate-8 motion-reduce:transition-none motion-reduce:group-hover:transform-none" strokeWidth={2.25} />
 		</button>
 	{/each}
 </div>
