@@ -127,24 +127,28 @@ impl From<loclib_progress::Cancelled> for RpcError {
 /// A request's params as `T`; when they don't fit, `invalid_params` says where (`fields.path`,
 /// `track.audio_path`, or the key itself when it's one `T` doesn't have: `moves[1].bogus`).
 pub fn params<T: DeserializeOwned>(v: Value) -> Result<T, RpcError> {
-    serde_path_to_error::deserialize(v).map_err(|e| {
-        let path = e.path().to_string();
-        // Past a flattened struct, the path stops at the object around the key.
-        let at_key = |key: &str| matches!(e.path().iter().next_back(), Some(Segment::Map { key: last }) if last == key);
-        let path = match unknown_key(&e.inner().to_string()) {
-            Some(key) if at_key(key) => path,
-            Some(key) if path == "." => key.to_string(),
-            Some(key) => format!("{path}.{key}"),
-            None => path,
-        };
-        if path == "." {
-            return RpcError::invalid_params(e.inner());
-        }
-        let message = format!("{path}: {}", e.inner());
-        let fields = Map::from_iter([("path".to_string(), Value::from(path))]);
-        let data = ErrorData { kind: "invalid_params".into(), reason: None, fields };
-        RpcError { data: Some(Box::new(data)), ..RpcError::invalid_params(message) }
-    })
+    serde_path_to_error::deserialize(v).map_err(invalid_params_at)
+}
+
+/// `e`, params that didn't fit, as [`params`] answers it. Not a closure in `params`, which would be
+/// compiled in again for every `T`.
+fn invalid_params_at(e: serde_path_to_error::Error<serde_json::Error>) -> RpcError {
+    let path = e.path().to_string();
+    // Past a flattened struct, the path stops at the object around the key.
+    let at_key = |key: &str| matches!(e.path().iter().next_back(), Some(Segment::Map { key: last }) if last == key);
+    let path = match unknown_key(&e.inner().to_string()) {
+        Some(key) if at_key(key) => path,
+        Some(key) if path == "." => key.to_string(),
+        Some(key) => format!("{path}.{key}"),
+        None => path,
+    };
+    if path == "." {
+        return RpcError::invalid_params(e.inner());
+    }
+    let message = format!("{path}: {}", e.inner());
+    let fields = Map::from_iter([("path".to_string(), Value::from(path))]);
+    let data = ErrorData { kind: "invalid_params".into(), reason: None, fields };
+    RpcError { data: Some(Box::new(data)), ..RpcError::invalid_params(message) }
 }
 
 /// The key serde's "unknown field" error names, in its message.

@@ -75,14 +75,28 @@ const OVERWRITE_ARCHIVE: &str = "overwrite_archive";
 /// A writing method's request, `P`, read from its params. The server reads `overwrite_archive`
 /// itself before the method runs (see `rpc::Server::spawn`), so `P` is read without it, unless
 /// it has a field of that name too (`sync.apply`'s). Any other key `P` doesn't have is refused.
-fn written<P: DeserializeOwned>(mut v: Value) -> Result<P, RpcError> {
-    let Some(option) = v.as_object_mut().and_then(|o| o.remove(OVERWRITE_ARCHIVE)) else { return params(v) };
+/// `params` is called from one place, so each `P`'s reading is compiled in once, not twice.
+fn written<P: DeserializeOwned>(v: Value) -> Result<P, RpcError> {
+    let (mut v, mut without) = with_and_without_option(v);
+    loop {
+        match (params(v), without.take()) {
+            (Err(e), Some(next)) if refuses_option(&e) => v = next,
+            (read, _) => return read,
+        }
+    }
+}
+
+/// `v`, then `v` without `overwrite_archive` when it has one, for [`written`] to try in turn.
+fn with_and_without_option(mut v: Value) -> (Value, Option<Value>) {
+    let Some(option) = v.as_object_mut().and_then(|o| o.remove(OVERWRITE_ARCHIVE)) else { return (v, None) };
     let mut with = v.clone();
     with[OVERWRITE_ARCHIVE] = option;
-    match params(with) {
-        Err(e) if e.message.contains(&format!("unknown field `{OVERWRITE_ARCHIVE}`")) => params(v),
-        read => read,
-    }
+    (with, Some(v))
+}
+
+/// Whether `e` refuses `overwrite_archive` as a key the request doesn't have.
+fn refuses_option(e: &RpcError) -> bool {
+    e.message.contains(&format!("unknown field `{OVERWRITE_ARCHIVE}`"))
 }
 
 /// `request`, a writing method's, with [`api::WriteOptions`]' fields as well. A request refuses
