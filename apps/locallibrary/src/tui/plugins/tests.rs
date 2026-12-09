@@ -11,6 +11,7 @@ use super::super::app::testing::{
 };
 use super::super::palette::Picker;
 use super::super::ui::screen;
+use super::analyzers::EVERY_TRACK_ANALYZED;
 use super::exporters::WRITE_TO;
 use super::importers::READ_FROM;
 use super::*;
@@ -585,16 +586,17 @@ fn analyzers_run_from_the_palette_and_fill_their_columns() {
     wait(&mut app, |a| a.loaded.as_ref().unwrap().values().is_some());
     let s = screen(&mut app, 120, 30);
     assert!(s.contains("echo.bytes") && !s.contains("4000"), "not analysed yet:\n{s}");
-    press(&mut app, ":analyze all unanalyzed tracks: file\n");
+    press(&mut app, ":reanalyze all tracks: file\n");
     assert_eq!(app.job.as_ref().map(|j| j.label.starts_with("Analyzing")), Some(true));
     wait(&mut app, |a| a.job.is_none());
     assert_eq!(last_message(&app), "file size: 2 tracks analyzed, 0 already");
     wait(&mut app, |a| a.loaded.as_ref().unwrap().values().is_some_and(|v| v.tracks.len() == 2));
     let s = screen(&mut app, 120, 30);
     assert!(s.contains("4000") && s.contains("500"), "{s}");
+    // The demo drive's tracks have a key and a BPM: rekordbox analysed them.
     press(&mut app, ":analyze all unanalyzed tracks: file\n");
     wait(&mut app, |a| a.job.is_none());
-    assert_eq!(last_message(&app), "file size: 0 tracks analyzed, 2 already");
+    assert_eq!(last_message(&app), EVERY_TRACK_ANALYZED);
     press(&mut app, ":reanalyze all tracks: file\n");
     wait(&mut app, |a| a.job.is_none());
     assert_eq!(last_message(&app), "file size: 2 tracks analyzed, 0 already", "all of them, again");
@@ -602,6 +604,24 @@ fn analyzers_run_from_the_palette_and_fill_their_columns() {
     press(&mut app, ":hide the echo.bytes column\n");
     assert!(app.field_columns.is_empty() && !screen(&mut app, 120, 30).contains("echo.bytes"));
     assert_eq!(ids.len(), 2);
+}
+
+/// Analysing the unanalyzed tracks runs on those rekordbox hasn't: with no key or no BPM.
+#[test]
+fn the_unanalyzed_tracks_are_those_with_no_key_or_bpm() {
+    let (_dir, mut app) = sized();
+    let l = app.loaded.as_mut().unwrap();
+    let tracks = &mut std::sync::Arc::make_mut(&mut l.library).tracks;
+    tracks[1].bpm = 0.0;
+    let second = tracks[1].id;
+    press(&mut app, ":show the echo.bytes column\n");
+    press(&mut app, ":analyze all unanalyzed tracks: file\n");
+    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Analyzing the unanalyzed tracks"));
+    wait(&mut app, |a| a.job.is_none());
+    assert_eq!(last_message(&app), "file size: 1 track analyzed, 0 already");
+    wait(&mut app, |a| a.loaded.as_ref().unwrap().values().is_some_and(|v| !v.tracks.is_empty()));
+    let values = app.loaded.as_ref().unwrap().values().unwrap().clone();
+    assert_eq!(values.tracks.keys().copied().collect::<Vec<_>>(), [second]);
 }
 
 /// Analysing from the palette names the tracks it runs on and runs on those alone: the selected
@@ -660,7 +680,7 @@ fn the_search_box_filters_by_plugins_fields() {
     wait(&mut app, |a| !reading(a));
     assert!(app.visible.is_empty(), "nothing analysed: nothing matched");
     press(&mut app, "\u{1b}");
-    press(&mut app, ":analyze all unanalyzed tracks: file\n");
+    press(&mut app, ":reanalyze all tracks: file\n");
     wait(&mut app, |a| a.job.is_none());
     press(&mut app, "/echo.bytes:>1000");
     wait(&mut app, |a| !reading(a));
@@ -676,7 +696,7 @@ fn the_search_box_filters_by_plugins_fields() {
 #[test]
 fn plugins_columns_sort_by_their_values() {
     let (_dir, mut app) = sized();
-    press(&mut app, ":analyze all unanalyzed tracks: file\n");
+    press(&mut app, ":reanalyze all tracks: file\n");
     wait(&mut app, |a| a.job.is_none());
     let lib = app.loaded.as_ref().unwrap().library.clone();
     let (first, second) = (lib.tracks[0].id, lib.tracks[1].id);
@@ -1068,7 +1088,7 @@ fn an_analyzers_key_and_bpm_are_written_from_the_palette() {
         let answer = json!({ "tone": key, "tempo": t.bpm * 2.0 });
         std::fs::write(root.join(t.file_path.trim_start_matches('/')), answer.to_string()).unwrap();
     }
-    press(&mut app, ":analyze all unanalyzed tracks: heard\n");
+    press(&mut app, ":reanalyze all tracks: heard\n");
     wait(&mut app, |a| a.job.is_none());
     press(&mut app, ":write keys and BPMs to the tracks: heard\n");
     let s = screen(&mut app, 120, 30);
@@ -1383,7 +1403,8 @@ fn chosen(app: &mut App, act: Act, columns: &[FieldName], drive: Option<&Plugged
             // chosen before; all of them again, whatever was before.
             let fresh: &[&str] = match over {
                 Over::Picked => &["file size: 1 track analyzed, 0 already", "file size: 0 tracks analyzed, 1 already"],
-                Over::New => &["file size: 2 tracks analyzed, 0 already", "file size: 0 tracks analyzed, 2 already"],
+                // The demo drive's tracks have a key and a BPM.
+                Over::New => &[EVERY_TRACK_ANALYZED],
                 Over::All => &["file size: 2 tracks analyzed, 0 already"],
             };
             assert!(fresh.contains(&last_message(app)), "{}", last_message(app));
@@ -2228,7 +2249,7 @@ fn a_running_analysis_is_in_the_job_list() {
     plugins_once();
     let drive = plugged();
     let mut app = app_on(&drive.0);
-    app.analyze("echo", "size", Some(drive.0.clone()), None, false);
+    app.analyze("echo", "size", Some(drive.0.clone()), None, Over::Picked);
     press(&mut app, "&");
     let s = screen(&mut app, 120, 40);
     let status = s.lines().nth(38).unwrap_or_default().to_string();

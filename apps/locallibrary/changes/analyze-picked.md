@@ -3,7 +3,7 @@
 - **Analysing from the palette runs on the track you mean.** "analyze the playing track: …" in
   the player analyses what's playing; in the library it's the selected track, or the marked ones
   ("analyze 3 marked tracks: …"). Over the whole drive or collection, "analyze all unanalyzed tracks: …"
-  does the tracks not analysed yet and "reanalyze all tracks: …" does every one again, from the
+  does the tracks rekordbox hasn't analysed (no key or no BPM) and "reanalyze all tracks: …" does every one again, from the
   palette or a drive's `e` menu, the job saying which it's doing. Before, the palette always
   ran over every track, one at a time, which looked like it was picking songs at random.
 - **What an analyzer works out shows in the Key and BPM columns** of a track that has none

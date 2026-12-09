@@ -2284,7 +2284,7 @@ fn prop_an_analyzers_column_shows_sorts_filters_and_is_kept(tc: TestCase) {
     if column_first {
         press(&mut app, ":show the echo.bytes column\n");
     }
-    press(&mut app, ":analyze all unanalyzed tracks: file\n");
+    press(&mut app, ":reanalyze all tracks: file\n");
     wait(&mut app, |a| a.job.is_none());
     let analyzed = sizes.iter().flatten().count();
     let failed = sizes.len() - analyzed;

@@ -336,7 +336,7 @@ impl App {
             Act::Eject => self.eject(vec![root]),
             Act::Plugin(plugin, name) => self.plugin_act(plugin, name, Some(root), None),
             Act::Analyze(plugin, analyzer, over @ (Over::New | Over::All)) => {
-                self.analyze(plugin, analyzer, Some(root), None, over == Over::All)
+                self.analyze(plugin, analyzer, Some(root), None, over)
             }
             Act::ApplyFields(plugin, analyzer) => self.apply_fields(plugin, analyzer, Some(root)),
             Act::Export(plugin, format, from) => self.plugin_export(plugin, format, from, Some(root)),

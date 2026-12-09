@@ -213,7 +213,9 @@ impl App {
                 let question = format!("Analyze {} with {}?", scope(&a.tracks), named(&x.title));
                 let tracks = (!a.tracks.is_empty()).then_some(a.tracks);
                 let (plugin, analyzer) = (m.id.as_str(), x.name.as_str());
-                let yes = move |app: &mut App| app.analyze(plugin, analyzer, Some(root), tracks, false);
+                let yes = move |app: &mut App| {
+                    app.analyze(plugin, analyzer, Some(root), tracks, crate::tui::keymap::Over::Picked)
+                };
                 self.modal = Some(Modal::Ask(question, Box::new(yes)));
             }
             fetch => {
