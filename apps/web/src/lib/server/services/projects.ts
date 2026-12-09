@@ -170,7 +170,11 @@ export class ProjectService {
 		for (const { uri, cid, value } of records) {
 			const project = this.toView({ uri, cid, record: value });
 
-			if (project) await this.managerSpaces.sync(project.uri, project.managers);
+			if (project)
+				await this.managerSpaces.sync(
+					{ uri: project.uri, skey: project.rkey },
+					{ pressKits: project.managers, bookings: project.managers }
+				);
 		}
 	}
 
@@ -412,7 +416,7 @@ export class ProjectService {
 		);
 
 		if (existing && changes.some((change) => change.field === 'managers'))
-			await this.managerSpaces.sync(ref.uri, managers);
+			await this.managerSpaces.sync({ uri: ref.uri, skey: rkey }, { pressKits: managers, bookings: managers });
 
 		if (input.details !== undefined) {
 			const before = existing ? await this.details(existing.uri) : null;
