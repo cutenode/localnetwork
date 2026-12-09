@@ -112,7 +112,7 @@ fn a_plugin_given_for_the_run_that_cant_run_fails_the_run() {
     let file = written(&env, "plugin.toml", &echo_plugin());
     let r = run(&env, &file, &["--json".as_ref(), "--dev-plugin".as_ref(), file.as_os_str(), "status".as_ref()]);
     let error: Value = serde_json::from_str(&r.out).unwrap();
-    assert_eq!((r.code, &error["error"]["kind"]), (1, &json!("invalid")), "{error}");
+    assert_eq!((r.code, &error["error"]["kind"]), (2, &json!("usage")), "{error}");
     let separator = if cfg!(windows) { ';' } else { ':' };
     let why = format!("give each plugin's manifest and the program to run it with, as MANIFEST{separator}PROGRAM");
     assert!(error["error"]["message"].as_str().unwrap().ends_with(&why), "{error}");
