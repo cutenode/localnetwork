@@ -1,8 +1,9 @@
-import { createRawSnippet } from 'svelte';
+import { createRawSnippet, mount, unmount } from 'svelte';
 import { page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { Disc3, Globe, LayoutDashboard, NotebookPen } from '@lucide/svelte';
+import type { ColorScheme } from '#lib/color-scheme.ts';
 import { colors } from '#lib/mix/report.ts';
 import { sampleReport } from '#lib/mix/sample.ts';
 import Button from './Button.svelte';
@@ -10,6 +11,7 @@ import Card from './Card.svelte';
 import CodeBlock from './CodeBlock.svelte';
 import DateBlock from './DateBlock.svelte';
 import Eyebrow from './Eyebrow.svelte';
+import ModeSwitch from './ModeSwitch.svelte';
 import Monogram from './Monogram.svelte';
 import Section from './Section.svelte';
 import SectionHeader from './SectionHeader.svelte';
@@ -311,6 +313,45 @@ describe('SiteHeader', () => {
 			.toHaveAttribute('href', '/dashboard/account');
 		await expect.element(menu.getByRole('link', { name: 'Staff console 3' })).toHaveAttribute('href', '/admin');
 		await expect.element(menu.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+	});
+
+	it('ends the phone menu with the colour switch, named, after Sign out, and it still picks', async () => {
+		await page.viewport(390, 800);
+		const picked: ColorScheme[] = [];
+		const labels = { auto: 'Match system', dark: 'Dark', light: 'Light', green: 'Green' };
+
+		// The real switch, as the layout's snippet renders it, so a pick goes through the menu's own markup.
+		const modes = createRawSnippet(() => ({
+			render: () => '<div></div>',
+			setup: (target) => {
+				const modeSwitch = mount(ModeSwitch, {
+					target,
+					props: { scheme: 'dark', label: 'Colours', labels, onpick: (scheme: ColorScheme) => picked.push(scheme) }
+				});
+
+				return () => void unmount(modeSwitch);
+			}
+		}));
+
+		await render(SiteHeader, {
+			links,
+			actions: [{ href: '/dashboard', label: 'Dashboard' }],
+			account,
+			modes,
+			modesLabel: 'Colours',
+			open: true
+		});
+		const menu = page.getByRole('navigation', { name: 'Menu' });
+
+		await expect.element(menu.getByText('Colours', { exact: true })).toBeVisible();
+		menu.getByRole('button', { name: 'Sign out' }).element().focus();
+		await userEvent.tab();
+		await expect.element(menu.getByRole('radio', { name: 'Dark' })).toHaveFocus();
+		await menu.getByRole('radio', { name: 'Light' }).click();
+		expect(picked).toEqual(['light']);
+		await userEvent.keyboard('{Escape}');
+		await expect.element(menu).not.toBeInTheDocument();
+		await expect.element(page.getByRole('button', { name: 'Menu, 3 requests waiting' })).toHaveFocus();
 	});
 
 	it('marks a link current on its own pages and its other paths, and nothing else', async () => {
