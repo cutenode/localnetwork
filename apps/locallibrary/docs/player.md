@@ -297,8 +297,8 @@ needs.
   red until a pad is pressed (`del` again or esc deletes none). In `:`, "set a hot cue here"
   sets one on the first empty pad and "delete a hot cue" waits for its pad in any view. On
   rekordbox's collection a pad's hot cue is a cue edit of `master.db`, written at once with
-  rekordbox and its agent closed, else kept to write later (the toast says it's waiting); one
-  refused, with Cloud Library Sync on say, is taken back off the deck.
+  rekordbox and its agent closed, else kept to write later (the status line says it's waiting);
+  one refused, with Cloud Library Sync on say, is taken back off the deck.
 - **Beat jumps and quantize**: `,` and `.` jump a beat back or forward along the track's beat
   grid, and the palette jumps a bar or eight bars (a phrase); the arrows still seek by time.
   Quantize (in the palette, on until turned off, shown as `quantize` by the clock) keeps jumps on the
