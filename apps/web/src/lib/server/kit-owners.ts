@@ -7,7 +7,7 @@ import { djShown } from './shown-performer';
 const inquiryHref = (uri: string) => `/dashboard/bookings/new?performer=${encodeURIComponent(uri)}`;
 
 /**
- * The DJ a press kit page under `/@<handle>` is about: their profile's sections, their playing stats and sets, and an
+ * The DJ a press kit page under `/@<handle>` is about: their profile's sections, their library stats and sets, and an
  * inquiry when they take one and the viewer isn't them.
  */
 export async function djOwner(

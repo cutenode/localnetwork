@@ -170,7 +170,7 @@ test.describe('public pages', () => {
 	test('a profile shows how the DJ plays, and its press kit prints', async ({ page }) => {
 		await page.goto('/projects/neon-tide');
 		await expect(page.getByRole('heading', { name: 'How they play' })).toBeVisible();
-		await expect(page.getByText('126–134')).toBeVisible();
+		await expect(page.getByText('Half the library came out by then; 35% are from the last two years')).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Recent sets' })).toBeVisible();
 		await expectAccessible(page);
 

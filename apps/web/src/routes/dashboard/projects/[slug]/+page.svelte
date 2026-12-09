@@ -72,7 +72,7 @@
 		<Card as="section" class="flex flex-col gap-3">
 			<h2 class="text-emphasis">How you play</h2>
 			{@render summary(Promise.resolve(data.stats).then(statsSummary))}
-			<p class="text-small text-muted">Publish your playing stats and sets from <a class="link" href="/tools/locallibrary">locallibrary</a> and they appear on your page and in your press kits.</p>
+			<p class="text-small text-muted">Publish your library stats and sets from <a class="link" href="/tools/locallibrary">locallibrary</a> and they appear on your page and in your press kits.</p>
 		</Card>
 	</div>
 </div>

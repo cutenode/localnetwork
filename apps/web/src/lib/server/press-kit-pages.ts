@@ -102,7 +102,7 @@ export type KitOwner = {
 	/** What their cards and structured data read of them; null for a DJ without a profile. */
 	shown: ShownPerformer | null;
 	performer: KitPerformer;
-	/** The playing stats and sets of the DJ, streamed. */
+	/** The library stats and sets of the DJ, streamed. */
 	dj: DjActivity[] | Promise<DjActivity[]>;
 	/** Where an inquiry to them goes, when they take one from this viewer. */
 	inquiryHref: string | null;

@@ -20,11 +20,11 @@ export function colorScheme(lightMode: boolean, cookie: string | undefined): Col
 	return COLOR_SCHEMES.find((scheme) => scheme !== 'auto' && scheme === cookie) ?? 'auto';
 }
 
-/** Each mode's page ground and accent, for the browser's bar and the header switch's swatches. */
+/** Each mode's page ground, for the browser's bar. */
 export const SCHEME_COLORS = {
-	dark: { ground: '#07080d', accent: '#00e1ff' },
-	light: { ground: '#f4f4f1', accent: '#7c3aed' },
-	green: { ground: '#123d24', accent: '#ff9eca' }
+	dark: { ground: '#07080d' },
+	light: { ground: '#f4f4f1' },
+	green: { ground: '#123d24' }
 } as const;
 
 /** Switches this page and keeps the pick for the next one. `auto` forgets the pick rather than storing it. */

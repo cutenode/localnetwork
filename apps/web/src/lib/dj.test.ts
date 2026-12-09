@@ -7,16 +7,45 @@ describe('djProfileSchema', () => {
 	it('reads a full profile as locallibrary publishes it', () => {
 		const profile = djProfileSchema.parse(DEMO_DJ_PROFILE);
 
-		expect(profile.tempo).toEqual({ low: 126, high: 134, median: 130 });
-		expect(profile.keys?.top?.map((key) => key.key)).toEqual(['8A', '9A', '7A', '10A']);
-		expect(profile.signature?.[0]).toMatchObject({ title: 'Night Bus', bpmCentis: 12400, key: '8A' });
+		expect(profile.sets).toEqual({ total: { atLeast: 40 }, since: 2016, medianTracks: 22 });
+		expect(profile.genres?.map((genre) => genre.name)).toEqual(['techno', 'dub techno', 'hypnotic techno']);
+		expect(profile.era).toEqual({ medianYear: 2021, recent: 35 });
+	});
+
+	it('reads a record an older locallibrary wrote, leaving out the sections it no longer publishes', () => {
+		const older = {
+			...DEMO_DJ_PROFILE,
+			headline: 'Hypnotic techno',
+			tags: [{ name: 'Mixes in key' }],
+			tempo: { low: 126, high: 134, median: 130 },
+			keys: { top: [{ key: '8A' }] },
+			signature: [{ title: 'Night Bus', artist: 'Ferrule' }],
+			style: { quantize: 'off' }
+		};
+
+		const profile = djProfileSchema.parse(older);
+
+		expect(profile).toEqual(djProfileSchema.parse(DEMO_DJ_PROFILE));
+		expect(Object.keys(profile)).not.toContain('tempo');
+	});
+
+	it('reads library stats, and a profile that counts the library for want of sets', () => {
+		const profile = djProfileSchema.parse({ ...DEMO_DJ_PROFILE, basis: 'library' });
+
+		expect(profile.basis).toBe('library');
+		expect(profile.library).toEqual({ tracks: { atLeast: 3000 }, playlists: { count: 48 } });
+	});
+
+	it('reads a profile counted from history lists, and drops a basis it does not know', () => {
+		expect(djProfileSchema.parse({ ...DEMO_DJ_PROFILE, basis: 'history' }).basis).toBe('history');
+		expect(djProfileSchema.parse({ ...DEMO_DJ_PROFILE, basis: 'sessions' }).basis).toBeUndefined();
 	});
 
 	it('drops a malformed section and keeps the rest', () => {
-		const profile = djProfileSchema.parse({ ...DEMO_DJ_PROFILE, tempo: { low: 'fast' }, mixing: { harmonic: 140 } });
+		const profile = djProfileSchema.parse({ ...DEMO_DJ_PROFILE, energy: { high: 'most' }, era: { recent: 140 } });
 
-		expect(profile.tempo).toBeUndefined();
-		expect(profile.mixing).toBeUndefined();
+		expect(profile.energy).toBeUndefined();
+		expect(profile.era).toBeUndefined();
 		expect(profile.genres?.[0]).toEqual({ name: 'techno', share: 55 });
 	});
 
