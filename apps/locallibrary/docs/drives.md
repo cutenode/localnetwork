@@ -378,3 +378,5 @@ either direction, as MIREX has scored them since 2017; weighted scores published
 such as the 2015 GiantSteps paper's, counted only a fifth above, so don't compare them directly.
 The files in `--audio` are on no drive, so an analyzer gets each with no library to read: one that
 reads the library as it analyses fails on them, and the file is listed with the error.
+
+<!-- A docs-only change to check which CI jobs run (LOC-1385). Not for merging. -->
