@@ -12,7 +12,7 @@
 
 <div class="grid gap-y-6 lg:gap-y-12 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-x-14">
 	{#if lead}<div class="flex min-w-0 flex-col gap-12 lg:col-start-2 lg:row-start-1">{@render lead()}</div>{/if}
-	<div class={['min-w-0 lg:sticky lg:top-6 lg:col-start-1 lg:row-start-1 lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto', lead && 'lg:row-span-2']}>
+	<div class={['min-w-0 lg:sticky lg:top-22 lg:col-start-1 lg:row-start-1 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto', lead && 'lg:row-span-2']}>
 		<GuideList {tool} {guides} {current} />
 	</div>
 	<div class="flex min-w-0 flex-col gap-12 lg:col-start-2">{@render children()}</div>

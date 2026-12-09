@@ -109,7 +109,7 @@ How an admin verifies a manager's account from the root. Apps that trust the roo
 
 ```mermaid
 flowchart TD
-  Claim["An approved claim from the act's<br/>own account or a member"] -- "link" --> Verify["/admin/verifications"]
+  Claim["An approved claim from the act's<br/>own account or a member, or on an<br/>unclaimed DJ that says it's them"] -- "link" --> Verify["/admin/verifications"]
   Manager["A manager on /admin/projects/[slug]"] -- "link" --> Verify
   Verify --> Admin["requireAdmin: 403 for anyone else"]
   Admin --> Who["Manages a performer,<br/>or is verified already?"]
@@ -217,6 +217,7 @@ flowchart TD
   Meta -- "other pages" --> Card["/og/... PNG"]
   Meta -- "pauseOgCards on" --> Site["/og/site.png"]
   Card -- "an act's, mix's or press kit's,<br/>no manager active" --> Hidden["404, or 410 once<br/>every manager was deleted"]
+  Card -- "a DJ's or their mix's,<br/>the DJ's account not active" --> Hidden
   Card --> Cached{"Kept in memory?"}
   Cached -- "yes" --> Png["Served"]
   Cached -- "no" --> Draw["Drawn from a Svelte card, then kept,<br/>or 503 when too many are waiting"]

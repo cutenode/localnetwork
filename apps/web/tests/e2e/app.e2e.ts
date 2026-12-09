@@ -215,13 +215,7 @@ test.describe('public pages', () => {
 
 	test('the charts rank tracks several DJs played, and an artist page lists who played them', async ({ page }) => {
 		const tracks = page.getByRole('region', { name: 'Tracks' });
-
-		// The demo sets reach the directory in a backfill after the app first syncs it, so this waits for them.
-		await expect(async () => {
-			await page.goto('/charts');
-			await expect(tracks.getByRole('listitem').first()).toBeVisible({ timeout: 2_000 });
-		}).toPass({ timeout: 60_000 });
-
+		await page.goto('/charts');
 		await expect(tracks).toContainText('Signal Path');
 		// Played by two DJs, one short of charting.
 		await expect(tracks).not.toContainText('Static Bloom');
@@ -419,11 +413,8 @@ test.describe('public pages', () => {
 			mainEntity: { '@type': 'MusicGroup', name: 'Neon Tide' }
 		});
 
-		// The artist's name reaches the head, not a placeholder written before the plays were counted. The demo sets
-		// reach the directory in a backfill after the app first syncs it, so this waits for them.
-		await expect(async () => {
-			expect((await head('/artists/7d0b9c12-5e64-4f3a-8b21-c4e9a6f05d72')).property('og:title')).toBe('Mira Okonkwo');
-		}).toPass({ timeout: 60_000 });
+		// The artist's name reaches the head, not a placeholder written before the plays were counted.
+		expect((await head('/artists/7d0b9c12-5e64-4f3a-8b21-c4e9a6f05d72')).property('og:title')).toBe('Mira Okonkwo');
 
 		// The records behind a page, as at-tags, by DID so a handle change doesn't break them.
 		const record = new AtUri(performer.property('at:canonical') ?? '');

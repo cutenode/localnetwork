@@ -34,8 +34,8 @@
 		...edit
 	}: Omit<ComponentProps<typeof EditMode>, 'children' | 'name' | 'labels' | 'missing'> & {
 		event?: EventPageView | null;
-		/** The party it's under, with its page. */
-		party: { name: string; href: string };
+		/** The party it's under, with its page, and its space, which a DJ added to the lineup is written for. */
+		party: { name: string; href: string; space?: string };
 		/** A private event's whole link, token and all, for its people with events.manage. */
 		link?: string | null;
 		/** Its Going and Interested, while it takes answers. */
@@ -194,7 +194,7 @@
 					</section>
 					<section aria-labelledby="{id}-lineup" class="card flex flex-col gap-3 p-5">
 						<h2 id="{id}-lineup" class="section-title">Lineup</h2>
-						<LineupFields saved={event?.lineup} error={view.error('performer')} readonly={view.busy} />
+						<LineupFields saved={event?.lineup} error={view.error('performer')} readonly={view.busy} party={party.space ?? null} />
 					</section>
 					<section aria-labelledby="{id}-tickets" class="card flex flex-col gap-3 p-5">
 						<h2 id="{id}-tickets" class="section-title">Tickets</h2>
