@@ -21,8 +21,8 @@
 	 * left, set in the page-title face, `actions` on the right (the last one drawn as a button), then
 	 * the account menu when someone is signed in. Below a laptop's width it all folds into one menu.
 	 * `current` is the page's path; a link is current on its own page, the pages under it, and its
-	 * `also` paths. `modes`, the colour mode switch, sits before the
-	 * actions at every width.
+	 * `also` paths. `modes`, the colour mode switch, sits before the actions down to a small tablet's
+	 * width. On a phone it doesn't fit beside the logo, so it moves into the menu, after the actions.
 	 */
 	let {
 		links,
@@ -94,7 +94,7 @@
 {/snippet}
 
 <header class="border-b border-line bg-bg print:hidden">
-	<div class="flex min-h-16 items-center gap-x-4 px-4 sm:gap-x-8 sm:px-7">
+	<div class="flex min-h-16 items-center gap-x-8 px-4 sm:px-7">
 		<a href="/" class="flex shrink-0 items-center gap-2.5 title-face text-[1.0625rem] leading-none whitespace-nowrap text-fg no-underline">
 			<Mark />
 			Local Network
@@ -104,8 +104,8 @@
 		<nav aria-label="Main" class="hidden flex-auto gap-x-5 lg:flex">
 			{#each links as link (link.href)}<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class="menu-link title-face text-[1.0625rem] leading-none whitespace-nowrap transition-colors">{link.label}</a>{/each}
 		</nav>
-		<div class="ml-auto flex items-center gap-x-3 sm:gap-x-5">
-			{@render modes?.()}
+		<div class="ml-auto flex items-center gap-x-5">
+			{#if modes}<div class="max-sm:hidden">{@render modes()}</div>{/if}
 			{#each actions as link, index (link.href)}
 				<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class={['max-lg:hidden', index === actions.length - 1 ? 'btn-secondary btn-sm aria-[current=page]:border-fg-subtle' : 'menu-link text-small']}>{link.label}</a>
 			{/each}
@@ -155,6 +155,7 @@
 			<div class="mt-2 flex flex-col divide-y divide-line border-t border-line-strong pt-2">
 				{#each actions as link (link.href)}<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class={rowClass}>{link.label}</a>{/each}
 			</div>
+			{#if modes}<div class="mt-2 flex min-h-12 items-center border-t border-line-strong pt-2 sm:hidden">{@render modes()}</div>{/if}
 			{#if account}
 				<div class="mt-2 flex flex-col divide-y divide-line border-t border-line-strong pt-4">
 					<p class="truncate pb-3 text-small text-muted">{account.handle}</p>
