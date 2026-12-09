@@ -129,6 +129,14 @@ export class IndexedRepo {
 		return (await this.read(options, () => this.directory.query('listRecords', params))) ?? { records: [] };
 	}
 
+	/**
+	 * `did`'s Keytrace proofs as its own PDS has them now, not the index, its first 100. Fails when HappyView or that PDS
+	 * doesn't answer.
+	 */
+	async listProofs(did: string): Promise<DirectoryRecord[]> {
+		return (await this.directory.query('listProofs', { actor: did })).records;
+	}
+
 	/** One account's records of `collection`, a page of 100 at a time, up to `pages` pages. */
 	async listAll(
 		did: string,

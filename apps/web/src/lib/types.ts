@@ -455,6 +455,8 @@ export type RequestRecord = LexiconRead<
 	{
 		kind: RequestKind;
 		project?: string;
+		/** For a claim on an unclaimed DJ: their record in the root's repo. */
+		performer?: string;
 		/** For a claim on a venue: its space. */
 		space?: string;
 		baseRevision?: number;
@@ -486,6 +488,8 @@ export type RequestView = {
 	project: { slug: string; name: string } | null;
 	/** The venue a claim is for, when it's a venue's. */
 	venue: { key: string; name: string } | null;
+	/** The unclaimed DJ a claim is for, when it's one's, with their page and links to check. */
+	performer: { name: string; path: string; links: ProfileLink[]; claimedBy: string | null } | null;
 	record: RequestRecord;
 	createdAt: string;
 	updatedAt: string;

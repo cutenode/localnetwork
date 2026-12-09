@@ -60,7 +60,7 @@ describe('DjService', () => {
 
 		const [activity] = await service.activity([{ did: DJ, handle: 'neon.test' }]);
 
-		expect(activity.profile?.tempo?.median).toBe(130);
+		expect(activity.profile?.era?.medianYear).toBe(2021);
 		// The demo sets are listed newest first, and played some days before today.
 		expect(activity.sets.map((set) => set.date)).toEqual(DEMO_DJ_SETS.map((set) => set.date));
 		expect(activity.sets[0].tracks).toHaveLength(DEMO_DJ_SETS[0].tracks.length);

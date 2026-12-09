@@ -2,12 +2,20 @@ import { cidForLex } from '@atproto/lex-cbor';
 import { type JsonObject, jsonToLex } from '@atproto/lex-json';
 import { describe, expect, it } from 'vitest';
 import { USERINPUT } from '#lib/bug-report.ts';
-import { BSKY_FOLLOW, BSKY_PROFILE, CALENDAR_EVENT, CALENDAR_RSVP, COLLECTION, VERIFICATION } from '#lib/nsid.ts';
+import {
+	BSKY_FOLLOW,
+	BSKY_PROFILE,
+	CALENDAR_EVENT,
+	CALENDAR_RSVP,
+	COLLECTION,
+	KEYTRACE_CLAIM,
+	VERIFICATION
+} from '#lib/nsid.ts';
 import { FakeHappyView, type RecordEvent } from '../testing/happyview';
 import { type DirectoryRecord, HappyViewClient } from './client';
 
 // The record gates for the other apps' collections HappyView keeps for the site: Bluesky's verifications, profiles and
-// follows, and userinput.app's space.
+// follows, Keytrace's proofs, and userinput.app's space.
 
 const ROOT = 'did:plc:root';
 
@@ -119,6 +127,43 @@ describe('follow record script', () => {
 
 		await hv.ingest({ did: DJ, collection: BSKY_FOLLOW, rkey: '3kfollow', cid: '', record: null });
 		expect((await stored(hv, uris)).map((record) => record.uri)).toEqual([uris[1]]);
+	});
+});
+
+describe('Keytrace claim record script', () => {
+	const claim = { type: 'instagram', claimUri: 'https://instagram.com/mara', identity: { subject: 'mara' } };
+
+	it("keeps every account's proofs as written, with no script variable set, until they're deleted", async () => {
+		const hv = new FakeHappyView(ROOT);
+		delete hv.env.ROOT_DID;
+		const uri = await ingest(hv, 'did:plc:stranger', KEYTRACE_CLAIM, '3kclaim', claim);
+
+		expect(await values(hv, [uri])).toEqual([{ $type: KEYTRACE_CLAIM, ...claim }]);
+
+		await hv.ingest({ did: 'did:plc:stranger', collection: KEYTRACE_CLAIM, rkey: '3kclaim', cid: '', record: null });
+		expect(await stored(hv, [uri])).toEqual([]);
+	});
+
+	it("never stand in for the account's own PDS in listProofs, which has the proof gone or doesn't answer", async () => {
+		const hv = new FakeHappyView(ROOT);
+		const did = 'did:plc:abcdefghijklmnopqrstuvwx';
+		const uri = await ingest(hv, did, KEYTRACE_CLAIM, '3kclaim', claim);
+		const client = new HappyViewClient({ url: 'http://happyview.test', fetch: hv.fetch });
+
+		const service = [
+			{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.example.com' }
+		];
+
+		let status = 200;
+		hv.web = (url) =>
+			url.startsWith('https://plc.directory/')
+				? { status: 200, body: { id: did, service } }
+				: { status, body: { records: [] } };
+
+		expect(await stored(hv, [uri])).toHaveLength(1);
+		expect(await client.query('listProofs', { actor: did })).toEqual({ records: [] });
+		status = 503;
+		await expect(client.query('listProofs', { actor: did })).rejects.toThrow('could not list dev.keytrace.claim');
 	});
 });
 

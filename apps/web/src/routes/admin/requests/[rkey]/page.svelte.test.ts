@@ -27,6 +27,7 @@ const request: RequestView = {
 	projectUri: null,
 	project: null,
 	venue: null,
+	performer: null,
 	record: {
 		kind: 'list',
 		listing: { subject: `at://${DJ}/computer.localnetwork.profile/self`, cid: 'bafyasked' },
@@ -126,6 +127,58 @@ it('starts a decision with no outcome picked, and lists the managers a claim wou
 	await expect.element(submit).toBeDisabled();
 	await page.getByRole('radio', { name: 'Reject' }).click();
 	await expect.element(submit).toBeEnabled();
+});
+
+/** A claim on an unclaimed DJ, which names no project. */
+const djClaim = (overrides: Partial<RequestView> = {}) =>
+	projectRequest('claim', {
+		projectUri: null,
+		project: null,
+		record: {
+			kind: 'claim',
+			performer: 'at://did:plc:root/computer.localnetwork.performer.unclaimed/3kada22222222',
+			claim: { relationship: 'self', evidence: 'My SoundCloud bio says localnetwork @neon.test' },
+			createdAt: '2026-10-01T00:00:00Z'
+		},
+		...overrides
+	});
+
+it("shows staff the unclaimed DJ a claim is for, with the host's links to check, and says when someone else got it first", async () => {
+	await render(Page, {
+		params: { rkey: '3kclaim' },
+		data: {
+			...base,
+			project: null,
+			managers: [],
+			request: djClaim({
+				performer: {
+					name: 'DJ Ada',
+					path: '/dj/3kada22222222/dj-ada',
+					links: [{ kind: 'soundcloud', url: 'https://soundcloud.com/ada' }],
+					claimedBy: 'did:plc:bo'
+				}
+			})
+		},
+		form: null
+	});
+
+	await expect.element(page.getByRole('heading', { level: 1 })).toHaveTextContent('Claim: DJ Ada');
+	await expect.element(page.getByRole('link', { name: 'DJ Ada' })).toHaveAttribute('href', '/dj/3kada22222222/dj-ada');
+	await expect.element(page.getByRole('link', { name: 'https://soundcloud.com/ada' })).toBeInTheDocument();
+	await expect.element(page.getByText('Someone else claimed this DJ already.')).toBeInTheDocument();
+});
+
+it('offers to approve a claim on an unclaimed DJ, and says what the last decision did', async () => {
+	await render(Page, {
+		params: { rkey: '3kclaim' },
+		data: { ...base, project: null, managers: [], request: djClaim(), decided: 'Approved, and the DJ is theirs now' },
+		form: null
+	});
+
+	await expect.element(page.getByRole('radio', { name: 'Approve the claim' })).toBeInTheDocument();
+	await expect
+		.element(page.getByText('Approved, and the DJ is theirs now. This is the next oldest request waiting for review.'))
+		.toBeInTheDocument();
 });
 
 it('warns about a stale pending request and says what the last decision did', async () => {

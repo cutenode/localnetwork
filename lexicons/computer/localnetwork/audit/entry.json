@@ -74,6 +74,7 @@
 							"event.approve",
 							"event.resetLink",
 							"performer.add",
+							"performer.claim",
 							"record.delete",
 							"flag.update",
 							"flag.preview",

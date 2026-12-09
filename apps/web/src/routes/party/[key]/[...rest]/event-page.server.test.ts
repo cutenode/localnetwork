@@ -271,6 +271,50 @@ it('names its lineup by handle and act, with set times on the venue clock', asyn
 	]);
 });
 
+it('names an unclaimed DJ by name and page, saves one by its page link, and credits their profile once claimed', async () => {
+	// Arrange
+	const host = await t.viewer(HOST);
+	const { dj } = await t.unclaimedDjs.add(host, party, { name: 'DJ Ada', links: ['soundcloud.com/ada'] });
+	const rkey = await make({ publish: false });
+	const path = `/party/${key}/${rkey}/winter-opening`;
+	const page = `/dj/${dj.rkey}/dj-ada`;
+
+	// Act
+	await expect(
+		post('save', HOST, `${path}?edit`, form(rkey, { performer: page, setStart: '23:00' }))
+	).rejects.toMatchObject({
+		status: 303
+	});
+	const before = await opened(HOST, path);
+	await t.accounts.recordLogin({
+		did: DJ,
+		handle: 'dj.test',
+		pdsUrl: null,
+		grantedScope: '',
+		spacesCapable: false,
+		publicWrites: false
+	});
+	await t.unclaimedDjs.markClaimed(dj.rkey, DJ);
+	const after = await opened(HOST, path);
+
+	// Assert
+	expect(stored(rkey).value.lineup).toEqual([{ performer: dj.uri, startsAt: '2026-12-05T23:00:00+01:00' }]);
+	expect(before.event?.lineup).toEqual([{ name: 'DJ Ada', href: page, value: page, start: '23:00', end: undefined }]);
+	expect(after.event?.lineup).toEqual([
+		{ name: '@dj.test', href: '/@dj.test', value: 'dj.test', start: '23:00', end: undefined }
+	]);
+});
+
+it("hands the lineup editor the party's space, so hosts can add someone not on the site", async () => {
+	const rkey = await make();
+
+	expect((await opened(HOST, `/party/${key}/${rkey}/winter-opening?edit`)).party).toEqual({
+		name: 'Night Shift',
+		href: `/party/${key}/night-shift`,
+		space: party
+	});
+});
+
 it('saves the event over the version it opened on, publishes a draft, and goes back to its view', async () => {
 	const rkey = await make({ publish: false });
 	const path = `/party/${key}/${rkey}/winter-opening?edit`;
@@ -582,5 +626,28 @@ it("keeps an event never confirmed to its party's people, marked, and a past con
 
 	expect(await opened(STRANGER, `/party/${key}/${past}/winter-opening`)).toMatchObject({
 		event: { confirmed: true, neverConfirmed: false }
+	});
+});
+
+describe('an event another app wrote', () => {
+	it('shows no clock without a venue or time zone, and empties a row for an unclaimed DJ who is gone', async () => {
+		const rkey = await make();
+		const { record } = (await t.events.get(uriOf(rkey)))!;
+		const { venue: _venue, timeZone: _timeZone, ...bare } = record;
+		const gone = { performer: performerUri(ROOT, { kind: 'unclaimed', rkey: 'abcdefghijklm' }) };
+		await t.sharedSpaces.index({
+			space: party,
+			collection: COLLECTION.event,
+			rkey,
+			value: { ...bare, lineup: [gone] }
+		});
+
+		const { event } = await opened(HOST, `/party/${key}/${rkey}/winter-opening`);
+
+		expect(event).toMatchObject({
+			venue: null,
+			timeZone: null,
+			lineup: [{ name: 'Someone no longer here', href: null, value: '', start: undefined, end: undefined }]
+		});
 	});
 });
