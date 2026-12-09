@@ -499,7 +499,7 @@ fn disks_lists_external_disks_as_json() {
         let out =
             env.locallibrary().env_remove("LOCALLIBRARY_VOLUMES").args(["--json", "drive", "disks"]).output().unwrap();
         let v: Value = serde_json::from_slice(&out.stdout).unwrap();
-        assert!(v.is_array(), "{v}");
+        assert!(v["result"].is_array(), "{v}");
     }
 }
 
