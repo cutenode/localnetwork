@@ -7,7 +7,7 @@
 	 * sun, a leaf for Green), so one click picks one. A blob of the accent springs across to the page's own and
 	 * overshoots a little, and the icons tilt under the pointer; both hold still under reduced motion. `labels` names
 	 * each mode and `label` the row. `onpick` gets the mode and the point to sweep it in from,
-	 * the swatch's centre. A radio group: the arrow keys move between modes and pick as they go.
+	 * the button's centre. A radio group: the arrow keys move between modes and pick as they go.
 	 */
 	let {
 		scheme,
@@ -66,7 +66,7 @@
 			onkeydown={(event) => onkeydown(event, index)}
 			class={['group relative grid h-8 w-9 cursor-pointer place-items-center rounded-full transition-colors', on ? 'text-acc-ink' : 'text-muted hover:text-fg']}
 		>
-			<Icon aria-hidden="true" class="size-4.5 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:-rotate-8 motion-reduce:transition-none motion-reduce:group-hover:transform-none" strokeWidth={2.25} />
+			<Icon aria-hidden="true" class="size-4.5 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:-rotate-8 motion-reduce:transition-none motion-reduce:group-hover:translate-none motion-reduce:group-hover:rotate-none" strokeWidth={2.25} />
 		</button>
 	{/each}
 </div>
