@@ -3,6 +3,7 @@
 //! what the palette runs. The actions menus (`e`, here and in the Drives view) offer the same
 //! steps by the same letters, and a row that can't run now says why.
 
+use std::borrow::Cow;
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -103,12 +104,34 @@ const GROUP: usize = 9;
 const KEY: usize = 3;
 /// The gap between columns.
 const GAP: usize = 2;
+/// Spaces to pad with, borrowed rather than made each frame.
+const SPACES: &str = "                                                                                ";
 
-/// What each step does, and the widest label of its group, worked out once: looking them up in
-/// the keymap every frame was a third of what listing the jobs added to a frame.
-static ABOUT: LazyLock<Vec<(&'static str, usize)>> = LazyLock::new(|| {
+/// `n` spaces, as many as [`SPACES`] holds at most.
+fn pad(n: usize) -> &'static str {
+    &SPACES[..n.min(SPACES.len())]
+}
+
+/// A step's row as far as it never changes: its group's title (on the group's first row), its
+/// label padded to its group's widest, and what it does.
+struct Row {
+    group: String,
+    label: String,
+    about: &'static str,
+}
+
+/// Each step's row, worked out once: looking what a job does up in the keymap every frame was a
+/// third of what listing the jobs added to a frame.
+static ROWS: LazyLock<Vec<Row>> = LazyLock::new(|| {
     let widest = |g: Group| STEPS.iter().filter(|s| s.group == g).map(|s| s.label.width()).max().unwrap_or(0);
-    STEPS.iter().map(|s| (s.act.map_or(s.about, keymap::about), widest(s.group))).collect()
+    let row = |(i, s): (usize, &Step)| {
+        let first = i == 0 || STEPS[i - 1].group != s.group;
+        let group = if first { s.group.title() } else { "" };
+        let w = widest(s.group);
+        let about = s.act.map_or(s.about, keymap::about);
+        Row { group: format!("{group:<GROUP$}"), label: format!("{:<w$}", s.label), about }
+    };
+    STEPS.iter().enumerate().map(row).collect()
 });
 
 /// Whether this view is where `act` lives.
@@ -143,42 +166,39 @@ pub fn run(app: &mut App) {
 /// beside them, or under them below [`WIDE`] columns.
 fn rows(app: &App, width: u16) -> Vec<Text<'static>> {
     let room = width.saturating_sub(3) as usize;
-    let root = app.loaded.as_ref().map(|l| l.root().to_path_buf());
+    let root = app.loaded.as_ref().map(|l| l.root());
     let states: Vec<Vec<Span<'static>>> =
-        STEPS.iter().map(|s| root.as_deref().map_or_else(Vec::new, |r| (s.state)(app, r))).collect();
+        STEPS.iter().map(|s| root.map_or_else(Vec::new, |r| (s.state)(app, r))).collect();
     let state_w = states.iter().map(|s| s.iter().map(Span::width).sum::<usize>()).max().unwrap_or(0);
     STEPS
         .iter()
-        .enumerate()
-        .zip(&*ABOUT)
+        .zip(&*ROWS)
         .zip(states)
-        .map(|(((i, step), &(about, label_w)), state)| {
-            let first = i == 0 || STEPS[i - 1].group != step.group;
-            let group = if first { step.group.title() } else { "" };
+        .map(|((step, row), state)| {
             let why = match step.act {
                 Some(act) => app.unavailable(act),
                 None => Some(step.why.to_string()),
             };
             let (style, help) = match &why {
-                Some(why) => (faint(), format!("{why} · {about}")),
-                None => (text(), about.to_string()),
+                Some(why) => (faint(), Cow::Owned(format!("{why} · {}", row.about))),
+                None => (text(), Cow::Borrowed(row.about)),
             };
-            let key = step.act.and_then(|a| keymap::key_name(&[Scope::Prepare, Scope::Global], a)).unwrap_or_default();
+            let key = step.act.and_then(|a| keymap::key_name(&[Scope::Prepare, Scope::Global], a));
             let mut line = vec![
-                Span::styled(format!("{group:<GROUP$}"), bold(theme::current().dim)),
-                Span::styled(format!("{:<label_w$}", step.label), style),
-                Span::raw(" ".repeat(GAP)),
-                Span::styled(format!("{key:<KEY$}"), theme::key()),
+                Span::styled(row.group.as_str(), bold(theme::current().dim)),
+                Span::styled(row.label.as_str(), style),
+                Span::raw(pad(GAP)),
+                key.map_or(Span::raw(pad(KEY)), |k| Span::styled(format!("{k:<KEY$}"), theme::key())),
             ];
-            let used = GROUP + label_w + GAP + KEY;
+            let used = GROUP + row.label.width() + GAP + KEY;
             let help_style = if why.is_some() { faint() } else { dim() };
             if width >= WIDE {
                 let shown: usize = state.iter().map(Span::width).sum();
                 line.extend(state);
                 // A screen reader skips the padding: the dot keeps the state apart from what follows.
                 if state_w > 0 {
-                    let between = if shown > 0 { " · " } else { "   " };
-                    line.push(Span::styled(format!("{}{between}", " ".repeat(state_w - shown)), faint()));
+                    line.push(Span::raw(pad(state_w - shown)));
+                    line.push(Span::styled(if shown > 0 { " · " } else { pad(3) }, faint()));
                 }
                 let rest = room.saturating_sub(used + state_w + if state_w > 0 { 3 } else { 0 });
                 line.push(Span::styled(clip(&help, rest), help_style));
@@ -186,9 +206,10 @@ fn rows(app: &App, width: u16) -> Vec<Text<'static>> {
             }
             line.extend(fit(state, room.saturating_sub(used)));
             let mut lines = vec![Line::from(line)];
-            let indent = " ".repeat(GROUP);
             let wrapped = wrap_text(&help, room.saturating_sub(GROUP + 1));
-            lines.extend(wrapped.into_iter().map(|l| Line::styled(format!("{indent}{l}"), help_style)));
+            lines.extend(
+                wrapped.into_iter().map(|l| Line::from(vec![Span::raw(pad(GROUP)), Span::styled(l, help_style)])),
+            );
             Text::from(lines)
         })
         .collect()
