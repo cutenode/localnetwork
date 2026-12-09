@@ -43,6 +43,8 @@ extend-ignore-re = [
 [default.extend-words]
 # The OpenType width axis tag (font-variation-settings, Fontsource file names)
 wdth = "wdth"
+# Linear's GraphQL filter for "not in" (tools/linear)
+nin = "nin"
 
 [default.extend-identifiers]
 # Boolean AND as a verb (clauses ANDed together)
