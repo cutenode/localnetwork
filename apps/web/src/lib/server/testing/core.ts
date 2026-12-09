@@ -9,6 +9,7 @@ import { HappyViewClient } from '../happyview/client';
 import { IndexedRepo } from '../happyview/indexed';
 import { silentLogger } from '../logger';
 import { Notifier } from '../notifications/notifier';
+import type { PlyrClient } from '../plyr';
 import { RateLimiter } from '../rate-limit';
 import { AccountService } from '../services/accounts';
 import { BookingPerformers } from '../services/booking-performers';
@@ -23,6 +24,7 @@ import { partyListingSource } from '../services/party-index';
 import { PartyService } from '../services/parties';
 import { venueListingSource } from '../services/venue-index';
 import { VenueService } from '../services/venues';
+import { UnclaimedDjs } from '../services/unclaimed-djs';
 import { VenueRules } from '../services/venue-rules';
 import { EventService } from '../services/events';
 import { PerformerService } from '../services/performer-registry';
@@ -33,6 +35,7 @@ import { RsvpService } from '../services/rsvps';
 import { ProjectAdmin } from '../services/project-admin';
 import { ProjectService } from '../services/projects';
 import { RequestService } from '../services/requests';
+import { SetService } from '../services/sets';
 import { type ListingSource, ListingWriter } from '../services/listings';
 import { SharedSpaces } from '../services/shared-spaces';
 import { SpaceJoins } from '../services/space-joins';
@@ -62,6 +65,8 @@ export async function createTestServices(
 		listingSources?: Partial<Record<SpaceKind, ListingSource>>;
 		/** Flags forced on or off for every caller, as FLAG_OVERRIDES does. */
 		flagOverrides?: Record<string, boolean>;
+		/** The plyr.fm that saves ask about mixes' links; none is asked without it. */
+		plyr?: PlyrClient;
 	} = {}
 ) {
 	const db: Db = await openDatabase(':memory:');
@@ -140,7 +145,8 @@ export async function createTestServices(
 		}
 	};
 
-	const projects = new ProjectService(core, directory);
+	const sets = new SetService(core, directory);
+	const projects = new ProjectService(core, directory, undefined, sets);
 	const staff = new StaffService(core);
 	const flags = new FlagService(core, staff, options.flagOverrides);
 	const projectAdmin = new ProjectAdmin(core, projects);
@@ -157,7 +163,7 @@ export async function createTestServices(
 
 	const epkViews = new EpkViews(core, epks, 90);
 	const shows = new ShowService(core, projects, directory, indexedRepo, 0);
-	const profiles = new ProfileService(core, indexedRepo);
+	const profiles = new ProfileService(core, indexedRepo, sets, options.plyr);
 	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
 	const bookings = new BookingService(core, new BookingPerformers(core, projects, profiles, djListings), profiles);
@@ -197,6 +203,7 @@ export async function createTestServices(
 	);
 
 	const rsvps = new RsvpService(core, directory, PUBLIC_URL, 0);
+	const unclaimedDjs = new UnclaimedDjs(core, sharedSpaces, indexedRepo, new RateLimiter(30, 30 / 60));
 	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces);
 	const heldRecords = new HeldRecords(core, requests, projects, new RateLimiter(30, 30 / 60));
 
@@ -249,6 +256,7 @@ export async function createTestServices(
 		accountStatuses,
 		notifications,
 		projects,
+		sets,
 		requests,
 		staff,
 		flags,
@@ -275,6 +283,7 @@ export async function createTestServices(
 		venues,
 		venueRules,
 		events,
+		unclaimedDjs,
 		rsvps,
 		parties,
 		viewer,

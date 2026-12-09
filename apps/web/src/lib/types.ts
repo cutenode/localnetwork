@@ -285,12 +285,14 @@ export type VenueRecord = {
 };
 
 /**
- * A performer by what names it: a DJ by their profile, an act by its listing (whose key is its space's key), or a
- * project that hasn't become an act yet.
+ * A performer by what names it: a DJ by their profile, an act by its listing (whose key is its space's key), a DJ a
+ * lineup named before they had a profile, by the root's unclaimed record of them, or a project that hasn't become an act
+ * yet.
  */
 export type PerformerRef =
 	| { kind: 'dj'; did: string }
 	| { kind: 'act'; skey: string }
+	| { kind: 'unclaimed'; rkey: string }
 	| { kind: 'project'; rkey: string };
 
 /** A DJ Find DJs lists: their profile, handle, the genres they were found by, and how far they are from the place searched. */

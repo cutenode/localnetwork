@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { OptionalScopeUnsupported, type OptionalScope, type SignedInAccount } from '#lib/server/atproto/oauth.ts';
 import { createTestServices } from '#lib/server/testing/core.ts';
+import { FakeOAuth } from '#lib/server/testing/fake-oauth.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { Flags } from '#lib/types.ts';
 import type { PageServerData } from './$types';
@@ -9,29 +9,6 @@ import { actions, load } from './+page.server.ts';
 const DJ = 'did:plc:dj';
 
 const FIREFOX = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:144.0) Gecko/20100101 Firefox/144.0';
-
-/** A started authorization, as the stand-in PDS saw it. */
-type Started = { identifier: string; state: string; account?: SignedInAccount; optional?: OptionalScope };
-
-/** An authorization server that is `up`, refuses the optional scopes (`refusesBugReports`), or can't be reached. */
-class FakeOAuth {
-	readonly started: Started[] = [];
-
-	constructor(private readonly server: 'up' | 'refusesBugReports' | 'down' = 'up') {}
-
-	async authorize(
-		identifier: string,
-		state: string,
-		options: { account?: SignedInAccount; optional?: OptionalScope } = {}
-	): Promise<URL> {
-		if (this.server === 'down') throw new Error('fetch failed');
-
-		if (this.server === 'refusesBugReports' && options.optional) throw new OptionalScopeUnsupported(options.optional);
-		this.started.push({ identifier, state, ...options });
-
-		return new URL('https://pds.test/oauth/authorize?request_uri=urn:request:1');
-	}
-}
 
 /** userinput.app, through the accounts that approved posting to it. A post fails while it's `down`. */
 class FakeBugReports {
@@ -188,7 +165,7 @@ it("says so when the viewer's server won't let apps post bug reports, or can't b
 
 	expect(
 		await callRoute(actions.allow, {
-			app: app(undefined, new FakeOAuth('refusesBugReports')),
+			app: app(undefined, new FakeOAuth('refusesOptional')),
 			viewer,
 			flags: ROLLED_OUT,
 			url: '/report?/allow',

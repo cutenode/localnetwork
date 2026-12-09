@@ -72,3 +72,13 @@ export const djSetSchema = z.object({
 	/** When it was first published. */
 	createdAt: section(z.iso.datetime({ offset: true }))
 });
+
+/** A record as a set, keeping its URI, or null when it doesn't parse as one. */
+export function readSet(record: {
+	uri: string;
+	value: unknown;
+}): (z.output<typeof djSetSchema> & { uri: string }) | null {
+	const parsed = djSetSchema.safeParse(record.value);
+
+	return parsed.success ? { ...parsed.data, uri: record.uri } : null;
+}

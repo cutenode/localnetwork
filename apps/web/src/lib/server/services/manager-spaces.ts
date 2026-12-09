@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import { epkGrantSchema } from '#lib/epk-schema.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import { listAllSpaceRecords, type RootRepoClient } from '../atproto/repo-client';
-import { backstageSpace, epkRequestSpace, epkSpace, parsePublicRecordUri, rkeyOf } from '../atproto/spaces';
+import { backstageSpace, epkRequestSpace, epkSpace, rkeyOf } from '../atproto/spaces';
 import type { Core } from '../core';
 import type { IndexedRepo } from '../happyview/indexed';
 import { auditedProjects, openedProjects } from './bookings';
@@ -21,16 +21,30 @@ function isLiveBooking(status: string, showDate: string | null): boolean {
 
 type Grant = z.infer<typeof epkGrantSchema>;
 
-/** A space whose member list follows a project's managers. A manager who leaves the project leaves every space. */
-type ManagerSpace = Omit<MemberSync, 'wanted'> & {
-	/** Whether managers write to it, or only read it. */
+/**
+ * A space whose member list follows the people who act for a performer. Someone who stops acting for it leaves every
+ * space that followed them.
+ */
+type FollowingSpace = Omit<MemberSync, 'wanted'> & {
+	/** Whether they write to it, or only read it. */
 	write: boolean;
+	/** Who it follows: the performer's press kit managers, or the people who answer its bookings. */
+	follows: keyof FollowedPeople;
 };
 
 /**
- * Keeps the member lists of a project's spaces in step with its managers. Each sync compares the managers with a
- * space's live member list rather than with the last change, so running it again does nothing, and a sync that
- * failed part way is finished by the next one.
+ * The people a performer's spaces follow: who manages its press kits, and who answers its bookings (for a project,
+ * its managers both times).
+ */
+type FollowedPeople = { pressKits: string[]; bookings: string[] };
+
+/** A performer by the URI its press kits and threads name, and its space's key, which its press kit spaces share. */
+type FollowedPerformer = { uri: string; skey: string };
+
+/**
+ * Keeps the member lists of a performer's press kit spaces and booking threads in step with the people who act for it.
+ * Each sync compares them with a space's live member list rather than with the last change, so running it again does
+ * nothing, and a sync that failed part way is finished by the next one.
  */
 export class ManagerSpaces {
 	constructor(
@@ -39,12 +53,10 @@ export class ManagerSpaces {
 		private readonly indexed: IndexedRepo
 	) {}
 
-	async sync(projectUri: string, managers: string[]): Promise<void> {
-		for (const space of await this.spaces(projectUri)) await this.syncSpace(space, managers);
-	}
+	async sync(performer: FollowedPerformer, people: FollowedPeople): Promise<void> {
+		const spaces = [...(await this.bookingSpaces(performer.uri)), ...(await this.pressKitSpaces(performer))];
 
-	private async spaces(projectUri: string): Promise<ManagerSpace[]> {
-		return [...(await this.bookingSpaces(projectUri)), ...(await this.pressKitSpaces(projectUri))];
+		for (const space of spaces) await this.syncSpace(space, people[space.follows]);
 	}
 
 	/**
@@ -52,20 +64,18 @@ export class ManagerSpaces {
 	 * someone has asked or been let in, which only managers read, and the spaces of the press kits the root holds for it,
 	 * which managers read beside the people granted access, who stay.
 	 */
-	private async pressKitSpaces(projectUri: string): Promise<ManagerSpace[]> {
-		const project = parsePublicRecordUri(projectUri);
-
-		if (!project) return [];
+	private async pressKitSpaces({ uri: projectUri, skey }: FollowedPerformer): Promise<FollowingSpace[]> {
 		const root = await this.core.root();
-		const spaces: ManagerSpace[] = [];
-		const backstage = backstageSpace(root.did, project.rkey);
-		const requests = epkRequestSpace(root.did, project.rkey);
+		const spaces: FollowingSpace[] = [];
+		const backstage = backstageSpace(root.did, skey);
+		const requests = epkRequestSpace(root.did, skey);
 
-		if (await root.getSpace(backstage)) spaces.push({ uri: backstage, joinable: true, write: true, others: [] });
+		if (await root.getSpace(backstage))
+			spaces.push({ uri: backstage, joinable: true, write: true, others: [], follows: 'pressKits' });
 
 		const asked = await root.getSpace(requests);
 
-		if (asked) spaces.push({ uri: requests, joinable: true, write: false, others: [] });
+		if (asked) spaces.push({ uri: requests, joinable: true, write: false, others: [], follows: 'pressKits' });
 
 		let granted: Grant[] = [];
 
@@ -83,7 +93,7 @@ export class ManagerSpaces {
 			if (value.project !== projectUri) continue;
 			const space = epkSpace(root.did, rkeyOf(uri));
 			const others = granted.filter((grant) => grant.epk === uri).map((grant) => grant.subject);
-			spaces.push({ uri: space, joinable: true, write: false, others });
+			spaces.push({ uri: space, joinable: true, write: false, others, follows: 'pressKits' });
 		}
 
 		return spaces;
@@ -101,7 +111,7 @@ export class ManagerSpaces {
 	 * rewrite their inquiry to point anywhere, so a thread counts only when a record the root wrote ties it to the
 	 * project: its opening record, or for a thread opened before that named one, its audit entry.
 	 */
-	private async bookingSpaces(projectUri: string): Promise<ManagerSpace[]> {
+	private async bookingSpaces(projectUri: string): Promise<FollowingSpace[]> {
 		const { db } = this.core;
 
 		const named = await Promise.all([
@@ -155,6 +165,7 @@ export class ManagerSpaces {
 					joinable: isLiveBooking(thread.status, thread.showDate),
 					write: true,
 					others: [thread.promoterDid],
+					follows: 'bookings' as const,
 					ledger: {
 						recorded: () => this.recordedBookingManagers(space),
 						record: (managers: string[]) => this.recordBookingManagers(space, managers)
@@ -164,9 +175,9 @@ export class ManagerSpaces {
 		});
 	}
 
-	private async syncSpace(space: ManagerSpace, managers: string[]): Promise<void> {
+	private async syncSpace(space: FollowingSpace, people: string[]): Promise<void> {
 		const access = { read: true, write: space.write };
-		await reconcileMembers(this.core, { ...space, wanted: new Map(managers.map((did) => [did, access])) });
+		await reconcileMembers(this.core, { ...space, wanted: new Map(people.map((did) => [did, access])) });
 	}
 
 	private async recordedBookingManagers(space: string): Promise<string[]> {

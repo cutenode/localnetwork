@@ -26,7 +26,7 @@ afterEach(async () => {
 });
 
 /** The app as the profile pages read it, with the geocoder off. */
-const app = () => ({ ...t, rootDid: ROOT, geocoder: { enabled: false }, sets: t.projects.sets });
+const app = () => ({ ...t, rootDid: ROOT, geocoder: { enabled: false }, sets: t.sets });
 
 /** DJ's Bluesky profile, as their own repo holds it, with a picture when `avatar` is set. */
 async function blueskyProfile(
