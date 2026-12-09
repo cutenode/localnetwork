@@ -2,7 +2,7 @@
 // Don't edit: regenerate it.
 
 /** The protocol these types describe (`initialize` answers it). */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 /** No parameters (any object is accepted). */
 export type NoParams = { [key: string]: unknown };
@@ -10932,7 +10932,7 @@ export interface Methods {
   /** control method */
   shutdown: { params: Shutdown; result: null };
   /** read method; long running: sends `progress`, can be cancelled */
-  status: { params: NoParams; result: DriveStatus[] };
+  "drives.status": { params: NoParams; result: DriveStatus[] };
   /** read method */
   "drives.list": { params: ListDrives; result: ListedDrive[] };
   /** read method */

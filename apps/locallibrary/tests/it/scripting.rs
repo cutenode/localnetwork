@@ -125,7 +125,7 @@ fn version_names_the_commit_and_answers_json() {
         let v: Value = serde_json::from_str(&env.ok(&args)).unwrap();
         assert_eq!(
             (&v["schema"], &v["version"], &v["protocol"]),
-            (&json!(2), &json!(env!("CARGO_PKG_VERSION")), &json!(1)),
+            (&json!(2), &json!(env!("CARGO_PKG_VERSION")), &json!(2)),
             "{v}"
         );
         let commit = v["commit"].as_str().unwrap();

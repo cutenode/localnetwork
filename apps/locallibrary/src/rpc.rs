@@ -85,9 +85,9 @@ use self::methods::{Call, Kind, registry};
 
 pub use self::contract::emit as emit_schema;
 
-/// Bumped when a change would break a client written for the previous one, from the first release
-/// on. Until then it stays 1, and the contract changes as it needs to.
-pub(crate) const PROTOCOL: u32 = 1;
+/// Bumped when a change would break a client written for the previous one. 2 renamed `status` to
+/// `drives.status`: the CLI's `status` prints what `fleet.status` answers.
+pub(crate) const PROTOCOL: u32 = 2;
 
 /// Features a client can check for in `initialize`'s result. Besides these, `account` when the
 /// sidecar was built with the Atmosphere account (see [`capabilities`]).

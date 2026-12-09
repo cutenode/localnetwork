@@ -69,7 +69,7 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
 - Names are `noun.verb` (`drive.info`, `tracks.query`); a change is `<op>.plan` and
   `<op>.apply`. `drive.restore.plan` is the plan `drive.restore.apply` applies (an `undo`
   plan), as `drive.eject.plan` makes `eject` plans. A few
-  methods are a single verb, as the CLI's commands are: `status`, `compare`, `diff`, `check`, `doctor`, `export`;
+  methods are a single verb, as the CLI's commands are: `compare`, `diff`, `check`, `doctor`, `export`;
   `refresh` and `prep` are jobs of several steps.
 - Every `*.plan` answers with the plan's own fields plus `plan_id`, `operation` (the method's name
   without `.plan`, except `undo`, `eject` and `set` for `drive.restore.plan`, `drive.eject.plan` and
@@ -115,13 +115,13 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
 - Ids are strings or numbers. A request whose id a running request already has is refused with
   `-32600` (`kind: "invalid_request"`); an id is free again once its response has been sent.
   Notifications (no `id`) get no response, and `$/cancel` can't reach them.
-- `initialize` returns `{protocol: 1, version, capabilities, methods}`. `capabilities` lists
+- `initialize` returns `{protocol: 2, version, capabilities, methods}`. `capabilities` lists
   features a GUI can check for (`progress`, `progress.scope` for the `target`, `step` and
   `items` fields above, `cancel`, `jobs.list`, `shutdown.cancel`, `events`, `plan_id`,
   `describe` for `rpc.describe`, `error.detail` for `error.data`'s `reason`, `fields` and
   `actions`, `account` in a build with the Atmosphere account, and `peers` in one with
   `store.serve` and `store.fetch`); `methods` lists every name. `protocol`
-  changes only when a change would break existing clients. An unknown method gets `-32601`
+  changes only when a change would break existing clients (2 renamed `status` to `drives.status`). An unknown method gets `-32601`
   (`kind: "method_not_found"`).
 - `$/cancel {id}` stops a request at the next safe point. It then fails with `kind: "cancelled"`.
   `jobs.list` returns the running requests, oldest first, as `{id, method, started}` (`id` is
@@ -189,7 +189,8 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   `has_library_plus` (`exportLibrary.db`), plus `drift` (how the two differ, on a drive with
   both) and `rekordbox_sync` (rekordbox's automatic playlist sync to the drive). `drives.list`
   adds `library`, the store's name for the library `library_id` is.
-- `version` lists every method. They mirror the CLI: `status`, `drives.list`, `drive.info`,
+- `version` lists every method. Most mirror a command ([Commands and methods](#commands-and-methods) maps
+  each command to its methods): `drives.status` (each mounted drive's status; the CLI's `status` is `fleet.status`), `drives.list`, `drive.info`,
   `drive.adopt.plan/apply`, `drive.library`, `drive.backups`, `drive.restore.plan/apply` (`{drive,
   backup?, force?}`), `undo.list`, `undo.plan/apply` (`{drive?, backup?, force?}`; either apply
   takes the other's `plan_id`), `compare`, `sync.plan/apply`, `sync.many.plan/apply`,
@@ -365,7 +366,215 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
 
 Native bindings (napi-rs) can wrap the same `api` functions later without changing behaviour.
 
+## Commands and methods
+
+The methods each command uses. A command with `none` has no method: it only makes sense in a
+terminal, or no GUI has needed it yet. Commands a bundled plugin adds (`collection backup`,
+`playlist import`) run through the `plugins.*` methods. A test fails when a command is missing
+here or a method is misnamed.
+
+| Command | Methods |
+| --- | --- |
+| `account flags` | `account.flags` |
+| `account login` | `account.login.begin`, `account.login.finish`, `account.login.paste`, `account.login.cancel` |
+| `account logout` | `account.logout` |
+| `account status` | `account.status`, `account.check` |
+| `analysis bench` | `analysis.bench` |
+| `analyze` | `plugins.analyze`, `plugins.apply_fields.plan`, `plugins.apply_fields.apply`, `plugins.apply_analysis.plan`, `plugins.apply_analysis.apply` |
+| `art auto` | `art.auto.plan`, `art.auto.apply` |
+| `art embed` | `art.embed.plan`, `art.embed.apply` |
+| `art fetch` | `plugins.provide`, `plugins.provide.plan`, `plugins.provide.apply` |
+| `art get` | `art.get`, `art.path` |
+| `art missing` | `art.missing` |
+| `art set` | `art.set.plan`, `art.set.apply` |
+| `art unembed` | `art.unembed.plan`, `art.unembed.apply` |
+| `bug` | none |
+| `check` | `check` |
+| `clean` | `plugins.op.plan`, `plugins.op.apply` |
+| `collection apply` | none |
+| `collection backup` | `plugins.command.plan`, `plugins.command.apply` |
+| `collection backups` | `plugins.run` |
+| `collection diff` | `collection.diff` |
+| `collection drop` | none |
+| `collection export` | `collection.export.plan`, `collection.export.apply` |
+| `collection info` | `collection.info` |
+| `collection playlists` | `collection.library` |
+| `collection repair` | none |
+| `collection staged` | none |
+| `collection tracks` | `collection.library` |
+| `collection undo` | none |
+| `collection verify` | `plugins.run` |
+| `completions` | none |
+| `convert` | `convert.plan`, `convert.apply` |
+| `cues auto` | `cues.plan`, `cues.apply` |
+| `cues colour` | `cues.plan`, `cues.apply` |
+| `cues copy` | `cues.plan`, `cues.apply` |
+| `cues list` | `cues.list` |
+| `cues rename` | `cues.plan`, `cues.apply` |
+| `cues rm` | `cues.plan`, `cues.apply` |
+| `cues set` | `cues.plan`, `cues.apply` |
+| `demos clean` | `plugins.op.plan`, `plugins.op.apply` |
+| `diff` | `diff`, `compare` |
+| `doctor` | `doctor`, `doctor.orphans.plan`, `doctor.orphans.apply` |
+| `drive adopt` | `drive.adopt.plan`, `drive.adopt.apply`, `drive.adopt_as.plan`, `drive.adopt_as.apply` |
+| `drive backups` | `drive.backups` |
+| `drive contact` | `drive.contact.plan`, `drive.contact.apply` |
+| `drive disks` | `disks.list` |
+| `drive firmware` | `firmware.plan`, `firmware.apply`, `firmware.remove.plan`, `firmware.remove.apply` |
+| `drive forget` | `drive.forget` |
+| `drive format` | `format.plan`, `format.apply` |
+| `drive fsck` | `drive.fsck` |
+| `drive groups` | `drive.groups` |
+| `drive info` | `drive.info` |
+| `drive log` | `drive.log` |
+| `drive ls` | `drives.list`, `drives.known` |
+| `drive player` | `player.show`, `player.set.plan`, `player.set.apply` |
+| `drive recognise` | `drive.recognise` |
+| `drive recordings` | `recordings.list`, `recordings.collect.plan`, `recordings.collect.apply` |
+| `drive reidentify` | `drive.reidentify.plan`, `drive.reidentify.apply` |
+| `drive rename` | `drive.rename.plan`, `drive.rename.apply` |
+| `drive restore` | `drive.restore.plan`, `drive.restore.apply`, `playlist.restore.plan`, `playlist.restore.apply` |
+| `drive retire` | `drive.retire` |
+| `drive role` | `drive.role` |
+| `drive space` | `drive.space` |
+| `drive speed` | `drive.speed`, `drive.speed.measure` |
+| `drive tidy` | `tidy.plan`, `tidy.apply` |
+| `drive verify` | `drive.verify`, `drive.repair` |
+| `edits clear` | `edits.clear.plan`, `edits.clear.apply` |
+| `edits list` | `edits.list` |
+| `edits replay` | `edits.replay.plan`, `edits.replay.apply` |
+| `eject` | `drive.eject.plan`, `drive.eject.apply` |
+| `export` | `export`, `plugins.export.plan`, `plugins.export.apply` |
+| `import` | `plugins.import.plan`, `plugins.import.apply` |
+| `library log` | `store.history` |
+| `library ls` | `library.list` |
+| `library prune` | `store.prune.plan`, `store.prune.apply` |
+| `library push` | `push.plan`, `push.apply` |
+| `library rename` | `library.rename` |
+| `merge` | `merge.plan`, `merge.apply` |
+| `mix` | `mix.index`, `mix.identify`, `mix.export`, `mix.reports.html` |
+| `pack` | `pack.plan`, `pack.apply` |
+| `players clear` | `players.clear.plan`, `players.clear.apply` |
+| `players models` | `players.models` |
+| `players set` | `players.set.plan`, `players.set.apply` |
+| `players show` | `players.show` |
+| `playlist add` | `edit.plan`, `edit.apply` |
+| `playlist dedupe` | `edit.plan`, `edit.apply` |
+| `playlist delete` | `edit.plan`, `edit.apply` |
+| `playlist fill` | `edit.plan`, `edit.apply` |
+| `playlist import` | `plugins.op.plan`, `plugins.op.apply` |
+| `playlist ls` | `playlists.tree` |
+| `playlist move` | `edit.plan`, `edit.apply` |
+| `playlist new` | `edit.plan`, `edit.apply` |
+| `playlist order` | `edit.plan`, `edit.apply` |
+| `playlist remove` | `edit.plan`, `edit.apply` |
+| `playlist rename` | `edit.plan`, `edit.apply` |
+| `playlist reorder` | `edit.plan`, `edit.apply` |
+| `playlist sort` | `edit.plan`, `edit.apply` |
+| `playlist unfiled` | `edit.plan`, `edit.apply` |
+| `plays export` | `export` |
+| `plays import` | `sessions.import` |
+| `plays lists` | `plays.history`, `plays.archive`, `sessions.list`, `history.delete.plan`, `history.delete.apply`, `export` |
+| `plays stats` | `plays.stats` |
+| `plugin access` | `accounts.access.list`, `accounts.access.give`, `accounts.access.set_default`, `accounts.access.take_away` |
+| `plugin check` | none |
+| `plugin checks` | `plugins.checks`, `plugins.checks.set`, `plugins.checks.timeout.set` |
+| `plugin info` | `plugins.describe` |
+| `plugin list` | `plugins.list` |
+| `plugin providers` | `plugins.providers`, `plugins.providers.set` |
+| `plugin roles` | `plugins.roles`, `plugins.roles.set` |
+| `plugin settings` | `plugins.settings`, `plugins.settings.set` |
+| `prep` | `prep.plan`, `prep.apply` |
+| `profile alias` | `profile.prefs.set` |
+| `profile collab` | `profile.prefs.set` |
+| `profile default-sections` | `profile.prefs.set` |
+| `profile document` | `profile.document` |
+| `profile exclude` | `profile.prefs.set` |
+| `profile headline` | `profile.prefs.set` |
+| `profile hide` | `profile.prefs.set` |
+| `profile include` | `profile.prefs.set` |
+| `profile pin` | `profile.prefs.set` |
+| `profile precision` | `profile.prefs.set` |
+| `profile prefs` | `profile.prefs` |
+| `profile publish` | `profile.publish.plan`, `profile.publish.apply` |
+| `profile reset` | `profile.prefs.set` |
+| `profile sections` | `profile.prefs` |
+| `profile show` | `profile.build` |
+| `profile unhide` | `profile.prefs.set` |
+| `profile unpin` | `profile.prefs.set` |
+| `provision` | `provision.plan`, `provision.apply` |
+| `pull` | `pull.plan`, `pull.apply` |
+| `refresh` | `refresh.plan`, `refresh.apply` |
+| `rekordbox-backup backup` | `plugins.command.plan`, `plugins.command.apply` |
+| `rekordbox-backup backups` | `plugins.run` |
+| `rekordbox-backup verify` | `plugins.run` |
+| `sets delete` | `sets.delete` |
+| `sets edit` | `sets.edit` |
+| `sets export` | `sets.export`, `plugins.export.plan`, `plugins.export.apply` |
+| `sets list` | `sets.list` |
+| `sets new` | `sets.new` |
+| `sets played` | `sets.played` |
+| `sets playlist` | `sets.playlist.plan`, `sets.playlist.apply` |
+| `sets publish` | `sets.lookup`, `sets.publish.plan`, `sets.publish.apply` |
+| `sets show` | `sets.get` |
+| `sets suggest` | `sets.suggest`, `sessions.dismiss` |
+| `settings apply` | `settings.write.plan`, `settings.write.apply` |
+| `settings base` | `settings.profile` |
+| `settings export` | `settings.export` |
+| `settings import` | `settings.import.plan`, `settings.import.apply`, `settings.import_file.plan`, `settings.import_file.apply`, `settings.import_published.plan`, `settings.import_published.apply` |
+| `settings publish` | `settings.publish.plan`, `settings.publish.apply` |
+| `settings schema` | `settings.schema` |
+| `settings set` | `settings.set` |
+| `settings show` | `settings.show` |
+| `settings unset` | `settings.unset` |
+| `setup` | `drive.recognise`, `drive.adopt.plan`, `drive.adopt.apply`, `drive.adopt_as.plan`, `drive.adopt_as.apply`, `drive.role`, `settings.import.plan`, `settings.import.apply`, `pull.plan`, `pull.apply` |
+| `smart add` | `smart.set` |
+| `smart apply` | `smart.write.plan`, `smart.write.apply` |
+| `smart list` | `smart.list` |
+| `smart rm` | `smart.remove` |
+| `status` | `fleet.status` |
+| `store browse` | none |
+| `store copies` | `store.copies` |
+| `store copy` | `store.copy`, `plugins.store.copy` |
+| `store copy-on-write` | none |
+| `store fetch` | `store.fetch` |
+| `store gc` | `store.gc.plan`, `store.gc.apply` |
+| `store index-limit` | none |
+| `store info` | `store.info` |
+| `store label` | `snapshot.label` |
+| `store prune` | `store.prune.plan`, `store.prune.apply` |
+| `store restore` | `plugins.store.restore` |
+| `store serve` | `store.serve` |
+| `store unbrowse` | none |
+| `store unlabel` | `snapshot.label` |
+| `store verify` | `store.verify` |
+| `store views` | none |
+| `sync` | `sync.plan`, `sync.apply`, `sync.many.plan`, `sync.many.apply`, `sync.group.plan`, `sync.group.apply` |
+| `tags add` | `tags.plan`, `tags.apply` |
+| `tags delete` | `tags.plan`, `tags.apply` |
+| `tags list` | `tags.list` |
+| `tags rename` | `tags.plan`, `tags.apply` |
+| `tags untag` | `tags.plan`, `tags.apply` |
+| `track dedupe` | `dedupe.plan`, `dedupe.apply` |
+| `track fetch` | `plugins.provide`, `plugins.provide.plan`, `plugins.provide.apply` |
+| `track matches` | `track.matches` |
+| `track relocate` | `relocate.plan`, `relocate.apply` |
+| `track replace` | `edit.plan`, `edit.apply` |
+| `track rm` | `edit.plan`, `edit.apply` |
+| `track set` | `edit.plan`, `edit.apply` |
+| `track show` | `track.show` |
+| `track upgrade` | `upgrade.plan`, `upgrade.apply` |
+| `tracklist-import` | none |
+| `tracks` | `tracks.query` |
+| `tui` | none |
+| `undo` | `undo.list`, `undo.plan`, `undo.apply` |
+| `watch` | `watch.start`, `watch.stop` |
+| `xml` | `plugins.export.plan`, `plugins.export.apply` |
+
 ## Accounts
+
+`account.*` is the DJ's own Atmosphere account, which locallibrary signs in to and publishes with.
+`accounts.*` are the accounts that account plugins sign in to for other plugins to use.
 
 The accounts a store keeps are signed in to through account plugins, and plugins use them through
 the access they're given (see [plugins.md](plugins.md#accounts)). No answer holds a token.
