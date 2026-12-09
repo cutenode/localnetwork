@@ -1,15 +1,19 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { phone } from '#lib/testing/viewports.ts';
 	import RootLayout from '../+layout.svelte';
 	import Layout from './+layout.svelte';
 	import { promoterPage } from './promoter/fixtures.ts';
 	import Page from './promoter/+page.svelte';
+	import { page } from '$app/state';
 
 	/** The dashboard's sidebar by the sections a profile has on: a Promoter section only for someone promoting. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Dashboard sidebar',
-		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/dashboard/promoter') } } } }
+		parameters: { layout: 'fullscreen' },
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/dashboard/promoter');
+		}
 	});
 
 	const promoting = promoterPage();

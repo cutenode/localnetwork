@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import type { RequestView, Viewer } from '#lib/types.ts';
 	import ManageLink from './ManageLink.svelte';
 	import PreviewBanner from './PreviewBanner.svelte';

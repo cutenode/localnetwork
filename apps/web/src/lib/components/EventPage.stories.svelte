@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, within } from 'storybook/test';
 	import { capabilitiesFor } from '#lib/capabilities.ts';
 	import type { EventPageView } from '#lib/events.ts';

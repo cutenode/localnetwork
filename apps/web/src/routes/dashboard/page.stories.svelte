@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import type { LocallibraryStatus } from '#lib/dj.ts';
 	import type { NeedsRow, NightRow } from '#lib/home.ts';
 	import type { OnboardingData } from '#lib/onboarding/checklist.ts';
@@ -7,11 +7,14 @@
 	import { phone } from '#lib/testing/viewports.ts';
 	import type { ProjectView, Viewer } from '#lib/types.ts';
 	import Page from './+page.svelte';
+	import { page } from '$app/state';
 
 	/** Overview: what needs the viewer and their next night, whatever they take part in. Each section arrives on its own. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Overview',
-		parameters: { sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/dashboard') } } } }
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/dashboard');
+		}
 	});
 
 	const viewer = (spacesCapable = true): Viewer => ({ did: 'did:plc:neon', handle: 'neon.test', roles: [], isAdmin: false, isStaff: false, spacesCapable });

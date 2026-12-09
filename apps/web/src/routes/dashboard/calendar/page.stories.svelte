@@ -1,14 +1,17 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import type { NightRow } from '#lib/home.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import type { ProjectView, Viewer } from '#lib/types.ts';
 	import Page from './+page.svelte';
+	import { page } from '$app/state';
 
 	/** Calendar: every night the viewer is part of for a year, by month, with unsettled ones dashed. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Dashboard calendar',
-		parameters: { sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/dashboard/calendar') } } } }
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/dashboard/calendar');
+		}
 	});
 
 	const viewer: Viewer = { did: 'did:plc:neon', handle: 'neon.test', roles: [], isAdmin: false, isStaff: false, spacesCapable: true };

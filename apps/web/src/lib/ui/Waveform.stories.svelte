@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { sampleReport } from '#lib/mix/sample.ts';
 	import Waveform from './Waveform.svelte';
 
@@ -9,7 +9,8 @@
 		title: 'Primitives/Waveform',
 		component: Waveform,
 		tags: ['autodocs'],
-		argTypes: { align: { control: 'inline-radio', options: ['center', 'bottom'] }, playhead: { control: { type: 'range', min: 0, max: 1, step: 0.01 } } },
+		// The generated control for playhead is a plain number.
+		argTypes: { playhead: { control: { type: 'range', min: 0, max: 1, step: 0.01 } } },
 		args: { bands: sampleReport.waveform, label: 'Sunday Warm-up, 29 minutes', class: 'h-36' }
 	});
 </script>

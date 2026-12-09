@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import BookingDetails from '#lib/components/BookingDetails.svelte';
 	import type { EpkViewReceipt } from '#lib/epk.ts';
 	import { phone } from '#lib/testing/viewports.ts';

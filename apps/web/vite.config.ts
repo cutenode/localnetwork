@@ -12,6 +12,7 @@ import { resolve } from 'node:path';
 import { captures, FILES_URL } from './.storybook/captures.ts';
 import { stubPlayers } from './.storybook/stub-players.ts';
 import { PINNED, SCREENS_BROWSER, SCREENS_BROWSER_ARGS } from './.storybook/screens-browser.ts';
+import { SHARED } from './shared-chunk.ts';
 import { phone, tallPhone, VIEWPORTS, wide } from './src/lib/testing/viewports.ts';
 
 // Vitest's module cache leaves out a module that calls `import.meta.glob(`, whose output changes when a file the glob
@@ -100,6 +101,9 @@ const storybookProject = (
 			// Without Docker, and in the coverage run, this machine's Chromium, and no comparing
 			// (`.storybook/screens.setup.ts`).
 			provide: { screens: { compare: PINNED, element, captures: FILES_URL } },
+			// Storybook's plugin turns the browser API's file writes off unless this asks for them, and they save each
+			// screenshot and a failure's actual and diff images. The server listens on localhost only.
+			api: { allowWrite: true },
 			browser: {
 				enabled: true,
 				provider: !PINNED
@@ -188,11 +192,6 @@ const isShared = (id: string, ctx: Rolldown.ChunkingContext) => {
 		(ctx.getModuleInfo(id)?.importedIds.every((dep) => isSmall(dep, ctx)) ?? false)
 	);
 };
-
-// Every page loads the shared file, so it leaves out what only some pages load: a module named `*.page-only.*`
-// (FollowButton.page-only.svelte), the Tools pages' own components, and edit mode, which only people who can edit a
-// page use. A new page-only module needs only its name.
-export const SHARED = /[\\/]src[\\/]lib[\\/](?!components[\\/](?:tools|edit)[\\/]|.*\.page-only\.)/;
 
 export default defineConfig({
 	plugins: [

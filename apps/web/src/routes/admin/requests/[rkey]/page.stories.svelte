@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { ada, neon, neonTide, request } from '#lib/testing/requests.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import ReviewPage from './+page.svelte';

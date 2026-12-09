@@ -1,5 +1,6 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
+	import { invalidateAll } from '@storybook/sveltekit/navigation.mock';
 	import { expect, userEvent, within } from 'storybook/test';
 	import { submit } from '#lib/testing/submits.ts';
 	import { phone } from '#lib/testing/viewports.ts';
@@ -19,15 +20,10 @@
 	/** Bluesky chat taking its time. */
 	const checking = new Promise<DmAvailability>(() => {});
 
-	/** Asks Bluesky chat again: the page reloads its data, which Storybook's SvelteKit stand-in announces on the window. */
+	/** Asks Bluesky chat again: the page reloads its data. */
 	const tryAgain = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
-		let reloaded = false;
-		const onReload = () => (reloaded = true);
-
-		window.addEventListener('storybook:invalidateAll', onReload);
 		await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Try again' }));
-		window.removeEventListener('storybook:invalidateAll', onReload);
-		await expect(reloaded).toBe(true);
+		await expect(invalidateAll).toHaveBeenCalledOnce();
 	};
 </script>
 

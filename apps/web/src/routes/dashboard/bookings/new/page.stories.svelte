@@ -1,15 +1,18 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, within } from 'storybook/test';
 	import { inquiryDefaults } from '#lib/shows.ts';
 	import type { Viewer } from '#lib/types.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import Page from './+page.svelte';
+	import { page } from '$app/state';
 
 	/** The booking inquiry form, to an act's managers or to a DJ Find DJs lists, who answers for themself. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Booking inquiry',
-		parameters: { sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/dashboard/bookings/new?dj=did:plc:neon') } } } }
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/dashboard/bookings/new?dj=did:plc:neon');
+		}
 	});
 
 	const viewer: Viewer = { did: 'did:plc:pat', handle: 'pat.test', roles: [], isAdmin: false, isStaff: false, spacesCapable: true };

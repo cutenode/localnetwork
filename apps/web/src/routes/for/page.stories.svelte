@@ -1,16 +1,21 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
 	import { phone, tablet } from '#lib/testing/viewports.ts';
 	import Layout from '../+layout.svelte';
 	import ForLayout from './+layout.svelte';
 	import type { PageData } from './$types';
 	import Page from './+page.svelte';
+	import { page } from '$app/state';
 
 	/** The page that sends promoters and DJs each to their own landing page, in the real layout. */
 	const { Story } = defineMeta({
 		title: 'Patterns/For',
-		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/for'), route: { id: '/for' } } } } }
+		parameters: { layout: 'fullscreen' },
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/for');
+			page.route = { id: '/for' };
+		}
 	});
 
 	const live: PageData['stats'] = Promise.resolve({ djs: 12, cities: 10, unclaimed: 7 });

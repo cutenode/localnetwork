@@ -157,6 +157,16 @@ minimumReleaseAgeExclude:
   - '@atproto/ws-client@0.0.0-spaces-alpha-20261124235736'
   - '@atproto/xrpc-server@0.0.0-spaces-alpha-20261124235736'
   - '@atproto/xrpc@0.0.0-spaces-alpha-20261124235736'
+# Storybook 11.0.3 (LOC-1367), published 2026-12-07 12:12 UTC. Drop these after 2026-12-10 12:12 UTC,
+# once it's three days old.
+  - '@storybook/addon-a11y@11.0.3'
+  - '@storybook/addon-docs@11.0.3'
+  - '@storybook/addon-vitest@11.0.3'
+  - '@storybook/builder-vite@11.0.3'
+  - '@storybook/svelte@11.0.3'
+  - '@storybook/svelte-vite@11.0.3'
+  - '@storybook/sveltekit@11.0.3'
+  - storybook@11.0.3
 # Disable exotic subdeps in older pnpm versions.
 blockExoticSubdeps: true
 # Fail if trusted publishing or provenance is gone from a package that used to have it.

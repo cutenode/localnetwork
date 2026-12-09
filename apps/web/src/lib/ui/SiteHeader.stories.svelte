@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { siteNav } from '#lib/nav.ts';
 	import { desktop, phone } from '#lib/testing/viewports.ts';
 	import type { Viewer } from '#lib/types.ts';

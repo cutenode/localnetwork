@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { slimCapture } from '#lib/components/tools/sources.ts';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
 	import { phone } from '#lib/testing/viewports.ts';
@@ -10,11 +10,16 @@
 	import ForLayout from '../+layout.svelte';
 	import type { PageData } from './$types';
 	import Page from './+page.svelte';
+	import { page } from '$app/state';
 
 	/** The DJs' landing page in the real layout, fed the seed data and locallibrary's real captures. */
 	const { Story } = defineMeta({
 		title: 'Patterns/For DJs',
-		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/for/djs'), route: { id: '/for/djs' } } } } }
+		parameters: { layout: 'fullscreen' },
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/for/djs');
+			page.route = { id: '/for/djs' };
+		}
 	});
 
 	const example: ProjectView = {

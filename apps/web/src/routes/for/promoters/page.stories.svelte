@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import type { MatchResult } from '#lib/matching.ts';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
 	import type { ProjectView, Viewer } from '#lib/types.ts';
@@ -9,11 +9,16 @@
 	import ForLayout from '../+layout.svelte';
 	import type { PageData } from './$types';
 	import Page from './+page.svelte';
+	import { page } from '$app/state';
 
 	/** The promoters' landing page in the real layout, fed the seed data's projects as the directory would send them. */
 	const { Story } = defineMeta({
 		title: 'Patterns/For promoters',
-		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/for/promoters'), route: { id: '/for/promoters' } } } } }
+		parameters: { layout: 'fullscreen' },
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/for/promoters');
+			page.route = { id: '/for/promoters' };
+		}
 	});
 
 	const listings: ProjectView[] = DEMO_PROJECTS.slice(0, 3).map((profile, index) => ({
