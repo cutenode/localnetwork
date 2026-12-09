@@ -1168,7 +1168,7 @@ Someone who writes a plugin for one service. SoundCloud, Mixcloud, YouTube, Disc
 
 **Hit hardest by**
 
-- `plugin check`, which exits 4 on a manifest that breaks the rules, for a plugin of their own tried with `--dev-plugin` ([writing one](apps/locallibrary/docs/plugins.md#writing-one)). A built-in plugin's manifest is held by locallibrary's tests instead ([tests.rs](apps/locallibrary/src/plugins/tests.rs)).
+- `plugin try`, which exits 4 on a manifest that breaks the rules, for a plugin of their own tried with `--dev-plugin` ([writing one](apps/locallibrary/docs/plugins.md#writing-one)). A built-in plugin's manifest is held by locallibrary's tests instead ([tests.rs](apps/locallibrary/src/plugins/tests.rs)).
 - Tests through `FakeHost` ([loclib-plugin](crates/loclib-plugin/README.md)).
 - The area label each plugin names in its `Cargo.toml` for `pnpm policy` ([Gates](.github/CONTRIBUTING.md#gates)).
 - Registering it in the places [NEW_PROJECT](.github/NEW_PROJECT.md) lists.

@@ -112,7 +112,8 @@ fn echo_actions() -> Vec<HostAction> {
     let drive = "USB".to_string();
     let fetch = FetchAction { drive: drive.clone(), tracks: vec![1, 2], provider: Some("tags".into()) };
     let options = Map::from_iter([("loud".to_string(), json!(true))]);
-    let export = ExportAction { format: "m3u".into(), drive: Some(drive.clone()), options, ..ExportAction::default() };
+    let export =
+        ExportAction { format: "echo-m3u".into(), drive: Some(drive.clone()), options, ..ExportAction::default() };
     let analyze = AnalyzeAction { analyzer: "size".into(), drive, tracks: Vec::new() };
     vec![HostAction::TrackFetch(fetch), HostAction::Export(export), HostAction::Analyze(analyze)]
 }
@@ -171,8 +172,8 @@ fn a_suggestion_the_plugin_may_not_make_is_refused() {
             "\"export\", which it can't: no exporter \"xml\"",
         ),
         (
-            action("export", json!({ "format": "m3u", "set": "last" })),
-            "\"export\", which it can't: its exporter \"m3u\" doesn't write out a set",
+            action("export", json!({ "format": "echo-m3u", "set": "last" })),
+            "\"export\", which it can't: its exporter \"echo-m3u\" doesn't write out a set",
         ),
         (
             action("analyze", json!({ "analyzer": "tempo", "drive": "USB" })),
@@ -196,7 +197,7 @@ fn a_suggestion_the_plugin_may_not_make_is_refused() {
             "\"analyze\", which it can't: \"/Users/me/OldBackup\" isn't a drive's id or name",
         ),
         (
-            action("export", json!({ "format": "m3u", "drive": "~" })),
+            action("export", json!({ "format": "echo-m3u", "drive": "~" })),
             "\"export\", which it can't: \"~\" isn't a drive's id or name",
         ),
         (
@@ -234,8 +235,9 @@ fn a_suggested_export_takes_a_source_its_exporter_writes_out() {
     let set = ExportAction { format: "lists".into(), set: Some("last".into()), ..ExportAction::default() };
     assert_eq!(export("lists", json!({ "set": "last" })), Ok(Some(Suggestion::Action(HostAction::Export(set)))));
     assert!(matches!(export("lists", json!({ "drive": "USB" })), Ok(Some(_))));
-    let refused = "it suggests the action \"export\", which it can't: its exporter \"m3u\" doesn't write out a set";
-    assert_eq!(export("m3u", json!({ "set": "last" })), Err(refused.into()));
+    let refused =
+        "it suggests the action \"export\", which it can't: its exporter \"echo-m3u\" doesn't write out a set";
+    assert_eq!(export("echo-m3u", json!({ "set": "last" })), Err(refused.into()));
     let both = export("lists", json!({ "set": "last", "mix": "1" })).unwrap_err();
     assert!(both.ends_with("it names both a set and a mix"), "{both}");
 }
@@ -255,7 +257,7 @@ fn prop_only_actions_on_the_plugins_own_contributions_are_taken(tc: TestCase) {
         ),
         ("tracks", json!(tc.draw(gs::vecs(gs::integers::<u32>()).min_size(1).max_size(3)))),
         ("provider", json!(tc.draw(gs::sampled_from(vec!["tags", "covers"])))),
-        ("format", json!(tc.draw(gs::sampled_from(vec!["m3u", "xml"])))),
+        ("format", json!(tc.draw(gs::sampled_from(vec!["echo-m3u", "xml"])))),
         ("set", json!("last")),
         ("mix", json!("1")),
         ("analyzer", json!(tc.draw(gs::sampled_from(vec!["size", "tempo"])))),
@@ -290,7 +292,11 @@ fn prop_only_actions_on_the_plugins_own_contributions_are_taken(tc: TestCase) {
             has("drive") && only(&["drive", "tracks", "provider"]) && (!has("provider") || is("provider", "tags"))
         }
         "export" => {
-            is("format", "m3u") && has("drive") && !has("set") && !has("mix") && only(&["format", "drive", "options"])
+            is("format", "echo-m3u")
+                && has("drive")
+                && !has("set")
+                && !has("mix")
+                && only(&["format", "drive", "options"])
         }
         "analyze" => is("analyzer", "size") && has("drive") && only(&["analyzer", "drive", "tracks"]),
         // No artwork provider, the host's own, and no such action.
@@ -359,7 +365,7 @@ fn prop_an_action_names_its_drive_and_tracks(tc: TestCase) {
         (HostAction::TrackFetch(fetch), Some(drive.clone()), Some(tracks.clone())),
         (
             HostAction::Export(ExportAction {
-                format: "m3u".into(),
+                format: "echo-m3u".into(),
                 drive: export_drive.clone(),
                 ..Default::default()
             }),
@@ -428,7 +434,7 @@ fn prop_an_export_takes_options_its_exporter_takes_and_names_a_source(tc: TestCa
             assert!(refused.starts_with("it suggests the action \"export\", which it can't: options: "), "{refused}");
         }
     }
-    let format = tc.draw(gs::sampled_from(vec!["loud", "m3u"]));
+    let format = tc.draw(gs::sampled_from(vec!["loud", "echo-m3u"]));
     let nowhere = suggest(json!({ "format": format })).unwrap_err();
     assert_eq!(nowhere, "it suggests the action \"export\", which it can't: it names no drive, set or mix");
     let mix = suggest(json!({ "format": format, "mix": tc.draw(gs::text().max_size(4)) })).unwrap_err();
@@ -487,7 +493,7 @@ fn prop_actions_and_operations_are_taken_only_on_the_plugins_own(tc: TestCase) {
         ),
         (
             HostAction::Export(ExportAction {
-                format: "m3u".into(),
+                format: "echo-m3u".into(),
                 set: Some(set.clone()),
                 mix: Some(mix),
                 ..ExportAction::default()
@@ -495,8 +501,8 @@ fn prop_actions_and_operations_are_taken_only_on_the_plugins_own(tc: TestCase) {
             "it names both a set and a mix".into(),
         ),
         (
-            HostAction::Export(ExportAction { format: "m3u".into(), set: Some(set), ..ExportAction::default() }),
-            "its exporter \"m3u\" doesn't write out a set".into(),
+            HostAction::Export(ExportAction { format: "echo-m3u".into(), set: Some(set), ..ExportAction::default() }),
+            "its exporter \"echo-m3u\" doesn't write out a set".into(),
         ),
     ];
     for (action, why) in refused {

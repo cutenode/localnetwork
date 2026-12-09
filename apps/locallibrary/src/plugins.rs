@@ -169,21 +169,36 @@ fn dev_values() -> (Vec<OsString>, &'static str) {
     }
 }
 
-/// Each plugin given for this run: its manifest file and program.
-fn dev_given() -> Result<Vec<(PathBuf, PathBuf)>> {
+/// Each plugin given for this run: its manifest file and program. An account plugin is its
+/// manifest alone (ADR 0001), so a manifest followed by another (a `.toml` file) or by nothing has
+/// none.
+fn dev_given() -> Result<Vec<(PathBuf, Option<PathBuf>)>> {
     let (values, from) = dev_values();
     let mut given = Vec::new();
     for value in values {
         let paths: Vec<PathBuf> = std::env::split_paths(&value).collect();
-        if !paths.len().is_multiple_of(2) || paths.iter().any(|p| p.as_os_str().is_empty()) {
+        if paths.iter().any(|p| p.as_os_str().is_empty()) {
             return Err(Error::Invalid(format!(
                 "{from} {}: give each plugin's manifest and the program to run it with, as MANIFEST{SEPARATOR}PROGRAM",
                 value.to_string_lossy()
             )));
         }
-        given.extend(paths.chunks(2).map(|pair| (pair[0].clone(), pair[1].clone())));
+        let mut paths = paths.into_iter().peekable();
+        while let Some(manifest) = paths.next() {
+            given.push((manifest, paths.next_if(|p| p.extension() != Some("toml".as_ref()))));
+        }
     }
     Ok(given)
+}
+
+/// The program given for a plugin locallibrary doesn't ship, as it's started: a path with a folder
+/// in it (`./target/debug/my-plugin`) from the folder locallibrary runs in, since the plugin runs
+/// in its own work folder; a name alone (`python3`) as it is, looked up on `PATH`.
+pub fn dev_program(program: &Path) -> PathBuf {
+    match program.components().nth(1) {
+        Some(_) => std::path::absolute(program).unwrap_or_else(|_| program.into()),
+        None => program.into(),
+    }
 }
 
 /// The manifest in `file`, of a plugin locallibrary doesn't ship.
@@ -241,8 +256,21 @@ fn load() -> Result<Loaded> {
     let given = dev_given()?;
     let mut dev_specs = Vec::new();
     for (file, program) in &given {
-        let launch = Launch { program: program.clone(), args: Vec::new(), env_remove: env_remove.clone() };
-        dev_specs.push(PluginSpec::third_party(dev_manifest(file)?, launch)?);
+        let m = dev_manifest(file)?;
+        // An account plugin, which has no program, is never started.
+        let program = match program {
+            Some(program) => dev_program(program),
+            None if m.is_account_plugin() => PathBuf::new(),
+            None => {
+                return Err(Error::Invalid(format!(
+                    "the {} plugin in {} runs a program: give it after the manifest, as MANIFEST{SEPARATOR}PROGRAM",
+                    m.id,
+                    file.display()
+                )));
+            }
+        };
+        let launch = Launch { program, args: Vec::new(), env_remove: env_remove.clone() };
+        dev_specs.push(PluginSpec::third_party(m, launch)?);
     }
     let manifests = all.iter().map(|(s, _)| &s.manifest).chain(dev_specs.iter().map(|s| &s.manifest));
     let mut clashes = check(&manifests.collect::<Vec<_>>(), !dev_specs.is_empty());
