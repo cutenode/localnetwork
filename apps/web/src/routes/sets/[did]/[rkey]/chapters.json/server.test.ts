@@ -40,9 +40,9 @@ it("serves a set's timed tracks as Podcasting 2.0 chapters, in order", async () 
 			title: 'Closing at Halle Nord',
 			date: '2026-09-12',
 			tracks: [
-				{ title: 'Dawn Chorus', artist: 'Ostgut Ton', startSeconds: 420 },
-				{ title: 'Night Bus', artist: 'Ferrule', startSeconds: 0 },
-				{ title: 'Untimed', artist: 'Kiln' }
+				{ trackName: 'Dawn Chorus', artist: 'Ostgut Ton', startSeconds: 420 },
+				{ trackName: 'Night Bus', artist: 'Ferrule', startSeconds: 0 },
+				{ trackName: 'Untimed', artist: 'Kiln' }
 			],
 			createdAt: '2026-09-13T00:00:00Z'
 		}

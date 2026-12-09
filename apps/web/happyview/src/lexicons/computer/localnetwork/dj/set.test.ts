@@ -8,7 +8,7 @@ const createdAt = '2026-10-01T00:00:00.000Z';
 /** A valid set, with `fields` over the defaults. */
 const setRecord = (fields: JsonObject = {}): JsonObject => ({
 	date: '2026-01-01',
-	tracks: [{ title: 'One', artist: 'A' }, { unidentified: true }],
+	tracks: [{ trackName: 'One', artist: 'A' }, { unidentified: true }],
 	createdAt,
 	...fields
 });
@@ -62,7 +62,7 @@ describe('dj.set record script', () => {
 			venue: 'Tresor',
 			location,
 			trackCount: 2,
-			tracks: [{ title: 'One', artist: 'A' }, { unidentified: true }],
+			tracks: [{ trackName: 'One', artist: 'A' }, { unidentified: true }],
 			recording: { uri: 'at://did:plc:dj/fm.plyr.track/one', cid: 'bafyreie5737gdxlw' },
 			sources: [{ kind: 'history' }],
 			createdAt,
@@ -85,7 +85,14 @@ describe('dj.set record script', () => {
 	it('should keep the tracklist, people, links, recording, sources and address as written', async () => {
 		// Arrange
 		const tracks: Json[] = [
-			{ title: 'One', artist: 'A', recordingMbId: `mbid:${mbid(1)}`, bpmCentis: 12_800, key: '8A', startSeconds: 0 },
+			{
+				trackName: 'One',
+				artist: 'A',
+				recordingMbId: `mbid:${mbid(1)}`,
+				bpmCentis: 12_800,
+				key: '8A',
+				startSeconds: 0
+			},
 			{ unidentified: true, bpmCentis: 13_000, key: '9A', transitionIn: { technique: 'blend', harmony: 'adjacent' } }
 		];
 
@@ -114,11 +121,11 @@ describe('dj.set record script', () => {
 			venue: 'Tresor',
 			location: { ...address('Berlin'), locality: long(1001) },
 			tracks: [
-				{ title: long(3001), artist: 'A' },
-				{ title: 'Credit', artist: long(3001) },
-				{ title: 'Names', artists: [{ artistName: long(2561) }, { artistName: 'B' }] },
-				{ title: 'Pair', artists: [{ artistName: long(2000) }, { artistName: 'y'.repeat(2000) }] },
-				{ title: 'Kept', artist: 'C' }
+				{ trackName: long(3001), artist: 'A' },
+				{ trackName: 'Credit', artist: long(3001) },
+				{ trackName: 'Names', artists: [{ artistName: long(2561) }, { artistName: 'B' }] },
+				{ trackName: 'Pair', artists: [{ artistName: long(2000) }, { artistName: 'y'.repeat(2000) }] },
+				{ trackName: 'Kept', artist: 'C' }
 			]
 		});
 
@@ -174,12 +181,12 @@ describe('dj.set record script', () => {
 		// Act
 		const kept = await publishSet({
 			tracks: [
-				{ title: 'ID', artist: 'Ferrule' },
-				{ title: 'Night Bus', artist: 'ID - ID' },
-				{ title: 'Signal', artist: 'Unknown Artist' },
-				{ title: 'Hidden', artist: 'Ferrule', unidentified: true },
+				{ trackName: 'ID', artist: 'Ferrule' },
+				{ trackName: 'Night Bus', artist: 'ID - ID' },
+				{ trackName: 'Signal', artist: 'Unknown Artist' },
+				{ trackName: 'Hidden', artist: 'Ferrule', unidentified: true },
 				{
-					title: 'Compiled',
+					trackName: 'Compiled',
 					artist: 'Various Artists',
 					artists: [
 						{ artistName: 'Various Artists', artistMbId: '89ad4ac3-39f7-470e-963a-56509c546377' },
@@ -202,8 +209,8 @@ describe('dj.set record script', () => {
 		// Act
 		const kept = await publishSet({
 			tracks: [
-				{ title: 'Intro', artists: [{ artistName: 'Ferrule' }, { artistName: 'Guest' }] },
-				{ title: 'Intro', artists: [{ artistName: 'Two Rooms' }] }
+				{ trackName: 'Intro', artists: [{ artistName: 'Ferrule' }, { artistName: 'Guest' }] },
+				{ trackName: 'Intro', artists: [{ artistName: 'Two Rooms' }] }
 			]
 		});
 
@@ -217,12 +224,16 @@ describe('dj.set record script', () => {
 		// Act
 		const kept = await publishSet({
 			tracks: [
-				{ title: 'Grime', artist: 'Kano, Ghetts, and Skepta' },
-				{ title: 'Guest', artist: 'Status x Madeon (feat. Kano); kano' },
-				{ title: 'Named', artist: 'Chase & Status', artists: [{ artistName: 'Chase & Status', artistMbId: mbid(1) }] },
-				{ title: 'Night', artist: 'ID, Ferrule' },
-				{ title: 'Craft', artist: 'Aircraft feat.Two' },
-				{ title: 'Twice', artist: 'Kano & kano' }
+				{ trackName: 'Grime', artist: 'Kano, Ghetts, and Skepta' },
+				{ trackName: 'Guest', artist: 'Status x Madeon (feat. Kano); kano' },
+				{
+					trackName: 'Named',
+					artist: 'Chase & Status',
+					artists: [{ artistName: 'Chase & Status', artistMbId: mbid(1) }]
+				},
+				{ trackName: 'Night', artist: 'ID, Ferrule' },
+				{ trackName: 'Craft', artist: 'Aircraft feat.Two' },
+				{ trackName: 'Twice', artist: 'Kano & kano' }
 			]
 		});
 
@@ -268,10 +279,10 @@ describe('dj.set record script', () => {
 		// Act
 		const kept = await publishSet({
 			tracks: [
-				{ title: 'Together', artist: 'Ninajirachi & Porter Robinson' },
-				{ title: 'Together', artist: 'Porter Robinson x NINAJIRACHI' },
-				{ title: 'Together', artist: 'Porter Robinson feat. Ninajirachi' },
-				{ title: 'Together', artists: [{ artistName: 'Porter Robinson' }, { artistName: 'Ninajirachi' }] }
+				{ trackName: 'Together', artist: 'Ninajirachi & Porter Robinson' },
+				{ trackName: 'Together', artist: 'Porter Robinson x NINAJIRACHI' },
+				{ trackName: 'Together', artist: 'Porter Robinson feat. Ninajirachi' },
+				{ trackName: 'Together', artists: [{ artistName: 'Porter Robinson' }, { artistName: 'Ninajirachi' }] }
 			]
 		});
 
@@ -284,7 +295,7 @@ describe('dj.set record script', () => {
 	it('should split the longest credit lines across the longest set, within the limit', async () => {
 		// Arrange: a name, a featuring credit and a collaboration over and over, at the most bytes a credit holds.
 		const credit = `${'Ab feat. Cd & '.repeat(213)}Ab`;
-		const tracks = Array.from({ length: 500 }, (_, i) => ({ title: `Track ${i}`, artist: credit }));
+		const tracks = Array.from({ length: 500 }, (_, i) => ({ trackName: `Track ${i}`, artist: credit }));
 
 		// Act
 		const kept = await publishSet({ tracks });
@@ -292,9 +303,9 @@ describe('dj.set record script', () => {
 		// Assert
 		expect(kept).toMatchObject({
 			trackCount: 500,
-			namedTracks: tracks.map(({ title }) => ({
+			namedTracks: tracks.map(({ trackName }) => ({
 				artists: [{ artistName: 'Ab' }, { artistName: 'Cd & Ab' }],
-				key: `ab, cd\n${title.toLowerCase()}`
+				key: `ab, cd\n${trackName.toLowerCase()}`
 			}))
 		});
 	});
@@ -302,7 +313,7 @@ describe('dj.set record script', () => {
 	it("should stop at a credit line's 32nd name, so a line of short names across the longest set stays within the limit", async () => {
 		// Arrange: a mark every other byte, at the most bytes a credit holds.
 		const credit = `${'A,B,'.repeat(749)}A`;
-		const tracks = Array.from({ length: 500 }, (_, i) => ({ title: `Track ${i}`, artist: credit }));
+		const tracks = Array.from({ length: 500 }, (_, i) => ({ trackName: `Track ${i}`, artist: credit }));
 
 		// Act
 		const kept = await publishSet({ tracks });
@@ -310,12 +321,12 @@ describe('dj.set record script', () => {
 		// Assert
 		expect(kept).toMatchObject({
 			trackCount: 500,
-			namedTracks: tracks.map(({ title }) => ({
+			namedTracks: tracks.map(({ trackName }) => ({
 				artists: [
 					{ artistName: 'A', key: 'a' },
 					{ artistName: 'B', key: 'b' }
 				],
-				key: `a, b\n${title.toLowerCase()}`
+				key: `a, b\n${trackName.toLowerCase()}`
 			}))
 		});
 	});
@@ -324,8 +335,8 @@ describe('dj.set record script', () => {
 		// Act
 		const kept = await publishSet({
 			tracks: [
-				{ title: '  Night\t Bus ', artist: 'FERRULE ' },
-				{ title: 'Äther', artist: 'Ö' }
+				{ trackName: '  Night\t Bus ', artist: 'FERRULE ' },
+				{ trackName: 'Äther', artist: 'Ö' }
 			]
 		});
 
@@ -338,14 +349,14 @@ describe('dj.set record script', () => {
 		const kept = await publishSet({
 			tracks: [
 				{
-					title: 'Glow',
+					trackName: 'Glow',
 					artist: 'Two Rooms',
 					artists: [{ artistName: 'Two Rooms', artistMbId: `MBID:${mbid(9).toUpperCase()}` }],
 					recordingMbId: `mbid:${mbid(1)}`,
 					isrc: 'nla112600087',
 					startSeconds: 300
 				},
-				{ title: 'Late', artist: 'Two Rooms', recordingMbId: 'not an id', isrc: 'NLA1126', startSeconds: -1 }
+				{ trackName: 'Late', artist: 'Two Rooms', recordingMbId: 'not an id', isrc: 'NLA1126', startSeconds: -1 }
 			]
 		});
 
@@ -385,7 +396,7 @@ describe('dj.set record script', () => {
 	it('should credit the first eight artists of a track, so the longest set the lexicon allows stays under the limit', async () => {
 		// Arrange
 		const artists = Array.from({ length: 32 }, (_, i) => ({ artistName: `Artist ${i}`, artistMbId: mbid(i) }));
-		const tracks = Array.from({ length: 500 }, (_, i) => ({ title: `Track ${i}`, artists }));
+		const tracks = Array.from({ length: 500 }, (_, i) => ({ trackName: `Track ${i}`, artists }));
 		const credited = artists.slice(0, 8).map((artist) => ({ ...artist, key: artist.artistName.toLowerCase() }));
 
 		// Act
@@ -394,7 +405,7 @@ describe('dj.set record script', () => {
 		// Assert
 		expect(kept).toMatchObject({
 			trackCount: 500,
-			namedTracks: tracks.map(({ title }) => ({ title, artists: credited }))
+			namedTracks: tracks.map(({ trackName }) => ({ title: trackName, artists: credited }))
 		});
 	});
 
@@ -403,7 +414,7 @@ describe('dj.set record script', () => {
 		// title and credit at the most bytes, too.
 		const artists = Array.from({ length: 8 }, () => ({ artistName: `0${'A\u0301'.repeat(255)}` }));
 		const credit = 'A\u20d0\u20d0\u20d0'.repeat(300);
-		const tracks = Array.from({ length: 500 }, () => ({ title: credit, artist: credit, artists }));
+		const tracks = Array.from({ length: 500 }, () => ({ trackName: credit, artist: credit, artists }));
 		const key = `0${'a\u0301'.repeat(255)}`;
 
 		// Act
@@ -420,7 +431,7 @@ describe('dj.set record script', () => {
 		// Arrange: a run of whitespace every other grapheme in every artist, and the longest run a title or credit holds.
 		const artists = Array.from({ length: 8 }, () => ({ artistName: 'A '.repeat(128) }));
 		const credit = `A\t${' '.repeat(297)}B`;
-		const tracks = Array.from({ length: 500 }, () => ({ title: credit, artist: credit, artists }));
+		const tracks = Array.from({ length: 500 }, () => ({ trackName: credit, artist: credit, artists }));
 		const key = 'a '.repeat(127) + 'a';
 
 		// Act
@@ -450,8 +461,8 @@ describe('dj.set record script', () => {
 					event: 'at://did:plc:dj/community.lexicon.calendar.event/one',
 					sources: [{ kind: 'history' }],
 					tracks: [
-						{ title: 'One', artist: 'A', artists: [{ artistName: 'A', artistMbId: mbid(1) }], startSeconds: 0 },
-						{ title: 'Two', artists: [{ artistName: 'B' }], isrc: 'NLA112600087' }
+						{ trackName: 'One', artist: 'A', artists: [{ artistName: 'A', artistMbId: mbid(1) }], startSeconds: 0 },
+						{ trackName: 'Two', artists: [{ artistName: 'B' }], isrc: 'NLA112600087' }
 					]
 				}),
 			{ authors: ['did:plc:dj', 'did:plc:nobody'], rkeys: ['3kprop1', '3kprop2'] },

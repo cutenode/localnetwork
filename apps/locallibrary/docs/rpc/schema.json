@@ -10457,12 +10457,15 @@
           "description": "Who they played with: names, or `did:...` for an Atmosphere account. Replaces the list;\nempty clears it.",
           "default": null
         },
-        "link": {
+        "links": {
           "type": [
-            "string",
+            "array",
             "null"
           ],
-          "description": "Where people can listen to it (`https://...`).",
+          "items": {
+            "type": "string"
+          },
+          "description": "Where people can listen to it (`https://...`), at most 10. Replaces the list, the links\ndestinations published included (one given again keeps its name); empty clears it.",
           "default": null
         },
         "notes": {
@@ -10579,12 +10582,15 @@
           "description": "Who they played with: names, or `did:...` for an Atmosphere account. Replaces the list;\nempty clears it.",
           "default": null
         },
-        "link": {
+        "links": {
           "type": [
-            "string",
+            "array",
             "null"
           ],
-          "description": "Where people can listen to it (`https://...`).",
+          "items": {
+            "type": "string"
+          },
+          "description": "Where people can listen to it (`https://...`), at most 10. Replaces the list, the links\ndestinations published included (one given again keeps its name); empty clears it.",
           "default": null
         },
         "notes": {
@@ -27242,19 +27248,12 @@
           },
           "description": "Who they played with (back to back)."
         },
-        "link": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "Where people can listen to it (Mixcloud, SoundCloud, YouTube...)."
-        },
-        "link_name": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "What the link is, as the plugin that published the set there named it (`plyr.fm`)."
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SetLink"
+          },
+          "description": "Where people can listen to it (Mixcloud, SoundCloud, YouTube...), at most [`LINK_LIMIT`]:\none for each destination that published it, and the ones the DJ added."
         },
         "recording_record": {
           "anyOf": [
@@ -27336,6 +27335,33 @@
       ],
       "description": "Someone the DJ played with."
     },
+    "SetLink": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "`https://...`"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What it is, as the plugin that published the set there named it (`plyr.fm`)."
+        },
+        "from": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The destination that published the set there (`mixcloud:mix`): publishing there again\nreplaces this link. None for one the DJ added."
+        }
+      },
+      "required": [
+        "uri"
+      ],
+      "description": "Somewhere people can listen to a set."
+    },
     "StrongRef": {
       "type": "object",
       "properties": {
@@ -27381,6 +27407,10 @@
         },
         "artist": {
           "type": "string"
+        },
+        "mix_name": {
+          "type": "string",
+          "description": "What tells this version apart from others of the same title (`Extended Mix`), as the\nlibrary's mix name has it."
         },
         "album": {
           "type": "string"
@@ -34838,7 +34868,7 @@
             "string",
             "null"
           ],
-          "description": "The link the set has now, which publishing replaces."
+          "description": "The link this destination published the set at before, which publishing replaces."
         }
       },
       "required": [

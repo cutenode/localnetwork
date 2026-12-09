@@ -142,7 +142,7 @@ fn records_are_checked_strictly() {
     let ok = json!({
         "$type": SET,
         "date": "2026-10-03",
-        "tracks": [{ "title": "Glue", "artist": "Bicep", "bpmCentis": 12500, "key": "8A" }, { "unidentified": true }],
+        "tracks": [{ "trackName": "Glue", "artist": "Bicep", "bpmCentis": 12500, "key": "8A" }, { "unidentified": true }],
         "createdAt": "2026-10-04T09:30:00.000Z",
     });
     validate(SET, &ok).unwrap();
@@ -176,7 +176,7 @@ fn a_set_lists_objects_it_can_grow() {
             { "uri": "https://station.example/archive/2026-10-03" },
         ],
         "sources": [{ "kind": "history" }, { "kind": "mix" }],
-        "tracks": [{ "title": "Glue", "recordingMbId": "c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b", "key": "8A" }],
+        "tracks": [{ "trackName": "Glue", "recordingMbId": "mbid:c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b", "key": "8A" }],
         "createdAt": "2026-10-04T09:30:00.000Z",
     });
     validate(SET, &set).unwrap();
@@ -223,7 +223,7 @@ fn refs_to_other_documents_are_checked_there() {
     // document (the settings have no #camelotKey), and the profile's library, whose counts
     // are the shared document's.
     let track = json!({ "type": "ref", "ref": "computer.localnetwork.dj.defs#track" });
-    check(&[], SETTINGS, &track, &json!({ "title": "Glue", "key": "8A" }), "track", 0).unwrap();
+    check(&[], SETTINGS, &track, &json!({ "trackName": "Glue", "key": "8A" }), "track", 0).unwrap();
     assert!(check(&[], SETTINGS, &track, &json!({ "key": "8A9" }), "track", 0).is_ok(), "a key it doesn't know");
     assert!(
         check(&[], SETTINGS, &track, &json!({ "key": "10AB" }), "track", 0)
