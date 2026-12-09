@@ -786,3 +786,56 @@ fn prop_doctor_fixes_a_tempo_only_where_the_library_favours_the_analysis(tc: heg
     env.ok(&["--yes", "doctor", path(&root), "--fix-tempo"]);
     assert!((bpm() - heard).abs() < 0.02, "{} from {}: {said}", bpm(), t.bpm);
 }
+
+/// `analyze collection --apply key,bpm` plans writing what the analyzer heard to rekordbox's
+/// collection, in `master.db` over a backup: here in a home where no agent's log says Cloud
+/// Library Sync is off, so it's refused and `master.db` is left as it was. Its beat grids,
+/// phrases and waveforms aren't written yet.
+#[test]
+fn analyze_plans_keys_and_bpms_for_rekordboxs_collection() {
+    use loclib_rekordbox_db::masterdb::DEFAULT_KEY;
+    use loclib_rekordbox_db::test_util::writable;
+    let env = Env::new();
+    let audio = env.outside("Music/One More Time.mp3");
+    std::fs::create_dir_all(audio.parent().unwrap()).unwrap();
+    std::fs::write(&audio, "x".repeat(2000)).unwrap();
+    let f = writable();
+    f.exec(&format!(
+        "INSERT INTO djmdKey (ID, ScaleName, Seq) VALUES ('2', 'Cm', 2);
+         UPDATE djmdContent SET FolderPath = '{}' WHERE ID = '84935471';",
+        audio.display()
+    ));
+    let db = env.outside("rekordbox/master.db");
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    std::fs::write(&db, f.encrypted(DEFAULT_KEY)).unwrap();
+    let store = FieldStore::in_store(&Store::open_or_init(&env.store).unwrap());
+    store.put(&audio, &sound(), &analysis(124.5, Camelot::parse("Cm").unwrap(), -8.0, 0)).unwrap();
+    let before = std::fs::read(&db).unwrap();
+    std::fs::create_dir_all(env.outside("home")).unwrap();
+    let run = |args: &[&str]| {
+        let out = env
+            .command()
+            .env("HOME", env.outside("home"))
+            .env("LOCALLIBRARY_MASTERDB", &db)
+            .env_remove("LOCALLIBRARY_MASTERDB_KEY")
+            .args(args)
+            .output()
+            .unwrap();
+        (out.status.code(), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
+    };
+
+    let apply = ["analyze", "collection", "--plugin", "sound", "--apply", "key,bpm", "--overwrite"];
+    let (_, out, err) = run(&[&apply[..], &["--dry-run"]].concat());
+    assert!(out.contains("write key and bpm from Tempo, key, loudness and beat grid"), "{out}{err}");
+    assert!(out.contains("One More Time: key Cm, 124.50 BPM"), "{out}{err}");
+    let (_, out, err) = run(&[&["--json"], &apply[..], &["--dry-run"]].concat());
+    let planned: Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}{err}"));
+    assert_eq!(planned["plan"]["operation"], "collection.values", "{planned}");
+    let (_, out, err) = run(&[&["--yes"], &apply[..]].concat());
+    assert!(format!("{out}{err}").contains("Cloud Library Sync"), "{out}{err}");
+    assert_eq!(std::fs::read(&db).unwrap(), before, "refused: master.db is as it was");
+
+    let (code, _, err) = run(&["analyze", "collection", "--plugin", "sound", "--apply", "grid"]);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("aren't written yet"), "{err}");
+}

@@ -1,6 +1,6 @@
 //! Analyzers in the player: run from the palette (or a drive's menu) on a drive's tracks, their
 //! fields as columns to show, and writing an analyzer's key and BPM to the tracks (planned, then
-//! confirmed).
+//! confirmed): a drive's, or rekordbox's collection's in its `master.db`, over a backup.
 
 use std::path::PathBuf;
 
@@ -152,7 +152,8 @@ impl App {
     }
 
     /// Plan writing what the form has (`given`) from a plugin's analyzer to the tracks of the
-    /// drive at `root`, in the background: the plan comes back to confirm.
+    /// drive at `root`, in the background: the plan comes back to confirm. With rekordbox's
+    /// collection open at `root`, to its `master.db` (see `locallibrary::collection_write`).
     pub(in crate::tui) fn plan_apply_fields(
         &mut self,
         plugin: &'static str,
@@ -162,18 +163,24 @@ impl App {
     ) {
         let Ok(plugins) = crate::plugins::host() else { return };
         let store_root = self.store_root.clone();
-        let drive = root.display().to_string();
+        let fields: Vec<Role> = serde_json::from_value(given["fields"].clone()).unwrap_or_default();
+        let req = ApplyFields {
+            plugin: plugin.into(),
+            analyzer: analyzer.into(),
+            drive: root.display().to_string(),
+            fields,
+            tracks: None,
+            overwrite: given["overwrite"] == true,
+            min_confidence: given["min_confidence"].as_f64(),
+        };
+        if self.loaded.as_ref().is_some_and(|l| l.is_collection() && l.root() == root.as_path()) {
+            let collection = CollectionRef { db: self.collection_db.clone(), key: None };
+            return self.plan_collection(move |_| {
+                let store = Store::open_or_init(&store_root)?;
+                Ok(Box::new(plugins.plan_apply_fields_to_collection(&req, &collection, &store)?))
+            });
+        }
         self.plan(root, move |ctx| {
-            let fields: Vec<Role> = serde_json::from_value(given["fields"].clone()).unwrap_or_default();
-            let req = ApplyFields {
-                plugin: plugin.into(),
-                analyzer: analyzer.into(),
-                drive,
-                fields,
-                tracks: None,
-                overwrite: given["overwrite"] == true,
-                min_confidence: given["min_confidence"].as_f64(),
-            };
             Ok(Box::new(plugins.plan_apply_fields(&req, &Store::open_or_init(&store_root)?, ctx)?))
         });
     }

@@ -332,7 +332,7 @@ fn spelling(name: &str) -> u8 {
 /// The `djmdKey` row for the key `name` (in any notation [`Camelot::parse`] reads) of track
 /// `track`: of the rows spelling that key, the one spelled as the track's key is, else as most of
 /// the collection's tracks' keys are, else the first. Refused when no row spells it.
-fn key_id(e: &Edit<'_>, track: &str, name: &str) -> Result<String> {
+pub(crate) fn key_id(e: &Edit<'_>, track: &str, name: &str) -> Result<String> {
     let sql_err = |e: rusqlite::Error| Error::OneLibrary(e.to_string());
     let Some(key) = Camelot::parse(name) else {
         return Err(Error::Invalid(format!("{name:?} isn't a key (8A, Am, A minor...)")));

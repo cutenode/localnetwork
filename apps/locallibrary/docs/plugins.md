@@ -362,7 +362,11 @@ track's values once (again only for a changed audio file, or a new version of th
 keeps them in the store. `locallibrary analyze collection` runs them on rekordbox's collection on
 this computer instead, from its tracks' audio files wherever they are; the player does the same
 with the collection open. What they work out is kept by audio file, so a drive holding the same
-file shows it too. Writing it into the collection isn't there yet. A value worked out with
+file shows it too. `analyze collection --apply key,bpm` writes an analyzer's keys and BPMs into
+the collection's `master.db`, as a cue edit of it is written (see [Other software](other-software.md)):
+over a fresh backup, refused while rekordbox or its agent runs or Cloud Library Sync is on, and
+taken back by `collection undo`. Its beat grids, phrases and waveforms aren't written there yet. A
+value worked out with
 nothing to show (silence's key) shows as `-`,
 matches no filter and sorts last. `locallibrary track LIBRARY --track ID` shows them under the
 track's details, each as `ID.FIELD` (`sound.bpm`), and `locallibrary tracks` filters and sorts by

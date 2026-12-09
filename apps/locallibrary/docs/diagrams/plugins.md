@@ -229,7 +229,7 @@ Source: [`crates/locallibrary/src/plugin/net.rs`](../../../../crates/locallibrar
 
 ## How plugins change a library
 
-Plugins never write to a drive. What each kind of hook answers becomes a plan the host makes.
+Plugins never write to a drive or to rekordbox's collection. What each kind of hook answers becomes a plan the host makes.
 
 ```mermaid
 flowchart TD
@@ -243,6 +243,7 @@ flowchart TD
     guards --> confirm["Confirmed like any change"]
     guards -->|"a blocking guard found something"| blocked["Not applied"]
     confirm --> write["The one write routine:<br/>backed up, journaled"]
+    analyzer -->|"analyze collection --apply key,bpm"| collection["Confirmed, then written into rekordbox's master.db<br/>over a backup, with rekordbox closed"]
 ```
 
 Source: [`crates/locallibrary/src/plugin/operations.rs`](../../../../crates/locallibrary/src/plugin/operations.rs), [`crates/locallibrary/src/plugin/providers.rs`](../../../../crates/locallibrary/src/plugin/providers.rs), [`crates/locallibrary/src/plugin/imports.rs`](../../../../crates/locallibrary/src/plugin/imports.rs), [`crates/locallibrary/src/plugin/analyzers.rs`](../../../../crates/locallibrary/src/plugin/analyzers.rs), [`crates/locallibrary/src/plugin/apply.rs`](../../../../crates/locallibrary/src/plugin/apply.rs), [`crates/locallibrary/src/plugin/sources.rs`](../../../../crates/locallibrary/src/plugin/sources.rs), [`crates/locallibrary/src/plugin/exports.rs`](../../../../crates/locallibrary/src/plugin/exports.rs)

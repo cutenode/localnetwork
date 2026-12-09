@@ -162,7 +162,7 @@ fn says_what_a_collection_write_came_to() {
     let undone = serde_json::json!({ "dropped": false, "write": { "written": 1, "waiting": 0 } });
     assert_eq!(
         applied("collection.undo", undone).0,
-        "undone in rekordbox's collection: the cues as they were, written as a new change"
+        "undone in rekordbox's collection: as it was, written as a new change"
     );
     let wrote = serde_json::json!({ "collection": { "written": 1, "waiting": 0 } });
     assert_eq!(applied("cues", wrote).0, format!("wrote 1 cue edit to rekordbox's collection{UNDO_HINT}"));
@@ -239,9 +239,10 @@ fn prop_the_status_line_and_the_toast_say_what_a_write_came_to(tc: hegel::TestCa
     // A write or an undo: the toast.
     let write = serde_json::to_value(&w).unwrap();
     let dropped = tc.draw(gs::booleans());
-    let (operation, report) = match tc.draw(gs::integers::<u8>().max_value(2)) {
+    let (operation, report) = match tc.draw(gs::integers::<u8>().max_value(3)) {
         0 => ("cues", serde_json::json!({ "collection": write })),
         1 => ("collection.apply", write),
+        2 => ("collection.values", write),
         _ => ("collection.undo", serde_json::json!({ "dropped": dropped, "write": write })),
     };
     let result = Ok(Box::new(Applied { operation: operation.into(), report }));
@@ -251,5 +252,8 @@ fn prop_the_status_line_and_the_toast_say_what_a_write_came_to(tc: hegel::TestCa
     assert_eq!(said.contains("undo: track 0: left"), !w.warnings.is_empty(), "{said}");
     let more = w.warnings.len().saturating_sub(1);
     assert_eq!(said.contains(&format!("(and {more} more)")), more > 0, "{said}");
+    // Keys and BPMs written say on how many tracks.
+    let values = format!("wrote the keys and BPMs of {} to rekordbox's collection", plural(w.tracks, "track"));
+    assert_eq!(said.contains(&values), operation == "collection.values" && w.written > 0, "{said}");
     assert_eq!(app.collection_writes.waiting, w.waiting);
 }

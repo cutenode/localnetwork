@@ -9,6 +9,7 @@ use serde::Deserialize;
 
 use super::Plugins;
 use crate::api;
+use crate::collection_write::{self, ValuesTrack};
 use crate::edit::{self, Edit, EditOptions, EditPlan};
 use crate::fields::{Analyzer, FieldStore};
 use crate::harmony::Camelot;
@@ -19,6 +20,7 @@ use crate::progress::Ctx;
 use crate::query::TrackSelector;
 use crate::store::Store;
 use crate::{Error, Result, paths};
+use loclib_rekordbox_db::masterdb::{self, CloudFolders};
 
 /// What to write to a drive's tracks, from what one analyzer kept.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -71,6 +73,60 @@ impl Plugins {
     /// a BPM to hundredths. Values the analyzer is less sure of than `req.min_confidence`, and
     /// tracks it hasn't analysed yet, are left out with a warning.
     pub fn plan_apply_fields(&self, req: &ApplyFields, store: &Store, ctx: &Ctx<'_>) -> Result<Planned<EditPlan>> {
+        let device = api::resolve_drive(&req.drive)?;
+        let library = device.library()?;
+        let chosen = self.choose_fields(req, &device, &library, store)?;
+        let edits: Vec<Edit> = (chosen.tracks.iter())
+            .map(|(t, set)| Edit::EditTracks {
+                tracks: TrackSelector { ids: vec![t.id], ..TrackSelector::default() },
+                fields: set.clone(),
+            })
+            .collect();
+        let plan = edit::plan(&device, &edits, &EditOptions { lenient: false, no_journal: false }, ctx)?;
+        let mut planned = api::planned_edit("plugins.apply_fields", plan, Touched::library(&device, true), ctx)?;
+        planned.summary.insert(0, chosen.line(req, edits.len()));
+        planned.warnings.extend(chosen.warnings(req));
+        Ok(planned)
+    }
+
+    /// [`Plugins::plan_apply_fields`] on rekordbox's collection on this computer (`collection`,
+    /// `req.drive` unread): each track's key and tempo, as a [`crate::collection_write::values`]
+    /// plan, written once it's confirmed, while rekordbox and its agent are closed. A key is written
+    /// as one of the collection's keys spelling it.
+    pub fn plan_apply_fields_to_collection(
+        &self,
+        req: &ApplyFields,
+        collection: &api::CollectionRef,
+        store: &Store,
+    ) -> Result<Planned<collection_write::ValuesPlan>> {
+        let c = api::open_collection(collection)?;
+        let library = c.library_from_root(&CloudFolders::this_computer());
+        // Its audio files are full paths on this computer, which its root reads as they are.
+        let device = crate::Device::open(std::path::Path::new("/"))?;
+        let chosen = self.choose_fields(req, &device, &library, store)?;
+        let tracks: Vec<ValuesTrack> = (chosen.tracks.iter())
+            .map(|(t, set)| {
+                let id = c.content_ids.get(&t.id).cloned().unwrap_or_else(|| t.id.to_string());
+                ValuesTrack::new(id, t.display_name(), set.key.clone(), set.bpm)
+            })
+            .collect();
+        let db = api::collection_path(collection.db.as_deref())?;
+        let key = masterdb::resolve_key(collection.key.as_deref());
+        let what = format!("write {} from {}", chosen.what(req), chosen.title);
+        let mut planned = collection_write::values_plan(&db, &key, what, tracks)?;
+        planned.warnings.extend(chosen.warnings(req));
+        Ok(planned)
+    }
+
+    /// What of the key and BPM (`req.fields`) the analyzer `req` names worked out to write to the
+    /// tracks of `library` (of `device`) that `req` picks, as [`Plugins::plan_apply_fields`] says.
+    fn choose_fields<'l>(
+        &self,
+        req: &ApplyFields,
+        device: &crate::Device,
+        library: &'l crate::Library,
+        store: &Store,
+    ) -> Result<Chosen<'l>> {
         let slot = self.slot(&req.plugin)?;
         let declared = slot.declared("analyzer", &req.analyzer, &slot.manifest.contributes.analyzers, |a| &a.name)?;
         if req.fields.is_empty() {
@@ -82,23 +138,21 @@ impl Plugins {
         if let Some(role) = req.fields.iter().find(|r| !declared.roles.contains_key(*r)) {
             return Err(Error::invalid(format!("{} works out no {}", declared.title, role.name())));
         }
-        let device = api::resolve_drive(&req.drive)?;
-        let library = device.library()?;
         let selected: Vec<&Track> = match &req.tracks {
-            Some(ids) => super::tracks_named(&library, ids)?,
+            Some(ids) => super::tracks_named(library, ids)?,
             None => library.tracks.iter().collect(),
         };
         let analyzer =
             Analyzer { plugin: req.plugin.clone(), analyzer: req.analyzer.clone(), version: declared.version.clone() };
         let fields = FieldStore::in_store(store);
-        let (mut edits, mut unanalysed, mut unsure) = (Vec::new(), 0, 0);
+        let mut chosen = Chosen { title: declared.title.clone(), tracks: Vec::new(), unanalysed: 0, unsure: 0 };
         for t in selected {
             let kept = device
                 .checked_path(&paths::key(&t.file_path))
                 .ok()
                 .map(|audio| fields.get(&audio, std::slice::from_ref(&analyzer)));
             let Some(values) = kept.as_ref().and_then(|k| k.get(&req.plugin)?.get(&req.analyzer)) else {
-                unanalysed += 1;
+                chosen.unanalysed += 1;
                 continue;
             };
             let value = |role: Role| values.get(declared.roles.get(&role)?);
@@ -117,7 +171,7 @@ impl Plugins {
             let mut set = key_and_bpm(t, key, number(Role::Bpm).filter(|_| asked(Role::Bpm)), req.overwrite);
             for (role, written) in [(Role::Key, set.key.is_some()), (Role::Bpm, set.bpm.is_some())] {
                 if written && !sure(role) {
-                    unsure += 1;
+                    chosen.unsure += 1;
                     match role {
                         Role::Key => set.key = None,
                         _ => set.bpm = None,
@@ -125,24 +179,43 @@ impl Plugins {
                 }
             }
             if !set.is_empty() {
-                let tracks = TrackSelector { ids: vec![t.id], ..TrackSelector::default() };
-                edits.push(Edit::EditTracks { tracks, fields: set });
+                chosen.tracks.push((t, set));
             }
         }
-        let plan = edit::plan(&device, &edits, &EditOptions { lenient: false, no_journal: false }, ctx)?;
-        let mut planned = api::planned_edit("plugins.apply_fields", plan, Touched::library(&device, true), ctx)?;
-        let what: Vec<&str> = req.fields.iter().map(|r| r.name()).collect();
-        planned
-            .summary
-            .insert(0, format!("write {} from {} to {} track(s)", what.join(" and "), declared.title, edits.len()));
-        if unanalysed > 0 {
-            planned.warnings.push(format!("{unanalysed} track(s) aren't analysed by {} yet", declared.title));
+        Ok(chosen)
+    }
+}
+
+/// What [`Plugins::choose_fields`] chose: each track's key and BPM to write.
+struct Chosen<'l> {
+    /// The analyzer's title.
+    title: String,
+    tracks: Vec<(&'l Track, TrackFields)>,
+    /// Tracks it hasn't analysed.
+    unanalysed: usize,
+    /// Values it's less sure of than asked.
+    unsure: usize,
+}
+
+impl Chosen<'_> {
+    /// `key and bpm`.
+    fn what(&self, req: &ApplyFields) -> String {
+        req.fields.iter().map(|r| r.name()).collect::<Vec<_>>().join(" and ")
+    }
+
+    /// The plan's first line, for `n` tracks.
+    fn line(&self, req: &ApplyFields, n: usize) -> String {
+        format!("write {} from {} to {n} track(s)", self.what(req), self.title)
+    }
+
+    fn warnings(&self, req: &ApplyFields) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.unanalysed > 0 {
+            out.push(format!("{} track(s) aren't analysed by {} yet", self.unanalysed, self.title));
         }
-        if let Some(min) = req.min_confidence.filter(|_| unsure > 0) {
-            planned
-                .warnings
-                .push(format!("{unsure} value(s) left out: {} is less sure of them than {min}", declared.title));
+        if let Some(min) = req.min_confidence.filter(|_| self.unsure > 0) {
+            out.push(format!("{} value(s) left out: {} is less sure of them than {min}", self.unsure, self.title));
         }
-        Ok(planned)
+        out
     }
 }

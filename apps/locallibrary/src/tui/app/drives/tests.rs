@@ -550,8 +550,8 @@ fn the_queues_playlist_needs_a_name() {
 }
 
 /// With rekordbox's collection open, the palette's analyzer runs on the collection's tracks, from
-/// their audio files where they are, and its column reads what it worked out; writing to the
-/// collection isn't offered yet.
+/// their audio files where they are, and its column reads what it worked out; writing its keys and
+/// BPMs is planned on the collection's `master.db`, to confirm before anything's written.
 #[test]
 fn the_collection_is_analysed_from_the_palette() {
     // An analyzer with a key and a BPM, for the palette to offer writing them.
@@ -570,8 +570,7 @@ fn the_collection_is_analysed_from_the_palette() {
     let run = items.iter().find(|(a, _)| matches!(a, Act::Analyze("echo", "size"))).map(|(_, i)| i);
     assert_eq!(run.map(|i| i.unavailable.clone()), Some(None), "offered on the collection");
     let write = items.iter().find(|(a, _)| matches!(a, Act::ApplyFields("echo", "heard"))).map(|(_, i)| i);
-    let not_yet = Some("not on rekordbox's collection yet".to_string());
-    assert_eq!(write.map(|i| i.unavailable.clone()), Some(not_yet), "writing isn't offered on the collection");
+    assert_eq!(write.map(|i| i.unavailable.clone()), Some(None), "writing is offered on the collection");
     app.analyze("echo", "size", root, None);
     wait(&mut app, |a| a.job.is_none() && last_message(a).contains("analyzed"));
     let said = last_message(&app).to_string();
@@ -584,4 +583,32 @@ fn the_collection_is_analysed_from_the_palette() {
     let Fields::Read(values) = &l.fields else { unreachable!() };
     let here = l.library.tracks.iter().find(|t| t.title == "Here").unwrap().id;
     assert_eq!(values.get(here, "echo.bytes"), Some(&loclib_plugin::FieldValue::Integer(3)));
+
+    // What "heard" worked out for Here, written to the collection: planned, to confirm.
+    let db = app.collection_db.clone().unwrap();
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch(
+            "ALTER TABLE djmdContent ADD COLUMN KeyID TEXT;
+             CREATE TABLE djmdKey (ID TEXT PRIMARY KEY, ScaleName TEXT, Seq INTEGER);
+             INSERT INTO djmdKey VALUES ('1', 'Cm', 1);",
+        )
+        .unwrap();
+    let heard = locallibrary::fields::Analyzer { plugin: "echo".into(), analyzer: "heard".into(), version: "1".into() };
+    let fields =
+        [("tone", loclib_plugin::FieldValue::String("5A".into())), ("tempo", loclib_plugin::FieldValue::Number(124.5))];
+    let store =
+        locallibrary::fields::FieldStore::in_store(&locallibrary::Store::open_or_init(&app.store_root).unwrap());
+    store
+        .put(&dir.path().join("Music/Here.mp3"), &heard, &fields.into_iter().map(|(n, v)| (n.to_string(), v)).collect())
+        .unwrap();
+    let before = std::fs::read(&db).unwrap();
+    let root = app.action_drive().unwrap();
+    app.plan_apply_fields("echo", "heard", root, serde_json::json!({ "fields": ["key", "bpm"], "overwrite": true }));
+    let (operation, first) = confirming(&mut app);
+    assert_eq!(operation, "collection.values", "{first}");
+    let Some(Modal::Confirm(c)) = &app.modal else { unreachable!() };
+    let summary = c.plan.summary().join("\n");
+    assert!(summary.contains("rekordbox's collection") && summary.contains("Here: key Cm, 124.50 BPM"), "{summary}");
+    assert_eq!(std::fs::read(&db).unwrap(), before, "nothing's written before it's confirmed");
 }

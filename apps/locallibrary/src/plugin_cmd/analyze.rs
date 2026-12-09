@@ -8,8 +8,10 @@ use anyhow::{Result, bail};
 use clap::Args;
 use indexmap::IndexMap;
 use locallibrary::api::{self, CollectionRef, LibraryCache, PluginFieldsRequest};
+use locallibrary::collection_write::ValuesPlan;
 use locallibrary::fields::roles;
 use locallibrary::fields::{PluginsFields, Role};
+use locallibrary::op::Planned;
 use locallibrary::plugin::{AnalysisPart, Analyzed, ApplyAnalysis, ApplyFields};
 use locallibrary::progress::Ctx;
 use loclib_plugin::Capability;
@@ -35,7 +37,8 @@ pub struct AnalyzeArgs {
     tracks: Vec<u32>,
     /// Then write what the analyzer worked out to the tracks (`key` and `bpm`, or `grid`,
     /// `phrases` and `waveform` into their analysis files; comma-separated), planned and asked
-    /// about as any edit is: only where a track has none, unless --overwrite
+    /// about as any edit is: only where a track has none, unless --overwrite. On `collection`,
+    /// `key` and `bpm` only, into master.db over a backup, with rekordbox and its agent closed
     #[arg(
         long,
         value_name = "FIELDS",
@@ -82,7 +85,9 @@ struct Ran {
 /// status 5), every one failing an error. With `--apply`, only the analyzer for those fields runs
 /// (the one chosen for them, when several could), and what it worked out is then planned onto the
 /// tracks: a key and BPM into the databases, or a beat grid, phrases and a waveform into their
-/// analysis files (`plugins.apply_analysis`), one or the other in a run.
+/// analysis files (`plugins.apply_analysis`), one or the other in a run. On rekordbox's
+/// collection, a key and BPM into its `master.db` (`collection.values`): written there and then,
+/// or refused while rekordbox or its agent runs.
 pub fn analyze(args: AnalyzeArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let plugins = plugins::host()?;
     if let Some(p) = &args.plugin {
@@ -100,8 +105,11 @@ pub fn analyze(args: AnalyzeArgs, store_path: &Option<PathBuf>, out: Output, ctx
         AnalysisPart::ALL.into_iter().filter(|p| parts.iter().any(|f| f.as_str() == p.name())).collect();
     let apply: Vec<Role> = roles.iter().map(|r| r.parse().map_err(usage)).collect::<Result<_>>()?;
     let collection = args.drive.as_deref() == Some(crate::cues_cmd::COLLECTION);
-    if collection && !args.apply.is_empty() {
-        return Err(usage("--apply writes to a drive's tracks: rekordbox's collection is analysed, not written yet"));
+    if collection && !parts.is_empty() {
+        return Err(usage(
+            "rekordbox's collection takes a key and BPM from --apply for now: its beat grids, phrases and waveforms \
+             aren't written yet",
+        ));
     }
     // A plugin that goes online for its analyzers (asking MusicBrainz about every track, say) runs
     // them only when it's named: `analyze` alone stays on this computer.
@@ -197,6 +205,15 @@ pub fn analyze(args: AnalyzeArgs, store_path: &Option<PathBuf>, out: Output, ctx
             overwrite: args.overwrite,
             min_confidence: args.min_confidence,
         };
+        if collection {
+            return to_collection(
+                plugins.plan_apply_fields_to_collection(&req, &CollectionRef::default(), &store)?,
+                &store,
+                args.dry_run,
+                out,
+                ctx,
+            );
+        }
         plugins.plan_apply_fields(&req, &store, ctx)?
     } else {
         let (plugin, analyzer) = (Some(plugin), Some(analyzer));
@@ -207,6 +224,33 @@ pub fn analyze(args: AnalyzeArgs, store_path: &Option<PathBuf>, out: Output, ctx
         heading(&planned.summary[0]);
     }
     crate::edit_cmd::confirm_and_apply(&ran.source, planned, args.dry_run, out, ctx)
+}
+
+/// Show the plan writing keys and BPMs to rekordbox's collection, then write it once it's
+/// confirmed (unless `dry_run`): now, over a backup, or refused while rekordbox or its agent runs.
+fn to_collection(
+    planned: Planned<ValuesPlan>,
+    store: &locallibrary::Store,
+    dry_run: bool,
+    out: Output,
+    ctx: &Ctx<'_>,
+) -> Result<ExitCode> {
+    if !out.json {
+        heading(&planned.summary[0]);
+        for line in &planned.summary[1..] {
+            say!("  {line}");
+        }
+        for w in &planned.warnings {
+            warn(w);
+        }
+    }
+    if planned.noop {
+        return Ok(out.nothing(&planned, "nothing to write to rekordbox's collection"));
+    }
+    if let Some(o) = out.decide_on(&planned, dry_run, "Write these to rekordbox's collection?")? {
+        return Ok(out.not_applied(&planned, o));
+    }
+    crate::collection_cmd::apply(&planned, Some(store), &out, ctx, crate::collection_cmd::written)
 }
 
 /// What each analyzer did, a line each.

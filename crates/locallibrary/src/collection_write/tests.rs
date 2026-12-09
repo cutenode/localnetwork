@@ -1663,3 +1663,5 @@ fn prop_rows_and_lists_compare_by_every_column_in_any_order(tc: hegel::TestCase)
     let told = list_changes(&rows, Some(&list(&entries)));
     assert!(told.iter().any(|t| t.contains(said)), "{told:?} should say {said}");
 }
+
+mod values;

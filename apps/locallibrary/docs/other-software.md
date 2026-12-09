@@ -44,8 +44,13 @@ locallibrary collection undo         # take back the latest, as a new change
 locallibrary collection repair --create-missing --dry-run
 ```
 
-Cue edits are the one thing written to `master.db`. `collection` in place of a drive makes `cues
-set`, `rename`, `colour`, `rm`, `auto` and `copy` edit the collection's tracks (ids as `collection
+Cue edits, and an analyzer's keys and BPMs (`analyze collection --apply key,bpm`, or writing them
+from the player's palette with the collection open), are what's written to `master.db`. A key and
+BPM are written there and then, never kept to wait: while rekordbox or its agent runs they're
+refused, and a track whose key or BPM rekordbox changed since the plan is held back. A key the
+collection has no row for is left out, with a warning.
+
+`collection` in place of a drive makes `cues set`, `rename`, `colour`, `rm`, `auto` and `copy` edit the collection's tracks (ids as `collection
 tracks --json` gives them). An edit is written only once rekordbox and its agent (`rekordboxAgent`,
 which can outlive rekordbox) have both quit, and only over a fresh backup of `master.db` kept in
 the store (`collection/backups`, the latest 10 of each collection). It's laid out as rekordbox lays
