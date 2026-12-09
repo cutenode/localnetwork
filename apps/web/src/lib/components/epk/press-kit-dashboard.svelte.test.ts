@@ -45,7 +45,6 @@ const dashboard: EpkDashboard = {
 				rkey: '3kclubs',
 				cid: 'bafyclubs',
 				space: `at:space/${ROOT}/computer.localnetwork.space.epk/3kclubs`,
-				legacy: false,
 				record: {
 					project: `at://${ROOT}/computer.localnetwork.project/3p`,
 					title: 'Clubs',

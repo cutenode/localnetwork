@@ -20,13 +20,12 @@ const NOTICES = {
 
 export const load: PageServerLoad = async ({ locals, url, params }) => {
 	const editor = await loadEditor(locals, url, params);
-	const { epk, draft, legacyMaker, project } = editor;
-	const requests = epk && !legacyMaker ? await locals.app.epks.requests(epk) : [];
+	const { epk, draft, project } = editor;
+	const requests = epk ? await locals.app.epks.requests(epk) : [];
 	const notice = Object.entries(NOTICES).find(([key]) => url.searchParams.get('notice') === key)?.[1] ?? null;
 
 	return {
 		epk,
-		legacyMaker,
 		title: epk?.record.title ?? draft?.changes.title ?? 'New press kit',
 		draft: draft && { status: draft.status, updatedAt: draft.updatedAt },
 		others: editor.others.map((other) => ({ author: other.author, updatedAt: other.updatedAt })),

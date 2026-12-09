@@ -9,10 +9,10 @@
 	"footer_report_bug_github": "Report a bug on GitHub",
 	"footer_shortcuts_on": "Keyboard shortcuts: on",
 	"footer_shortcuts_off": "Keyboard shortcuts: off",
+	"footer_home": "Local Network",
 	"mode_switch": "Colours",
 	"mode_auto": "Match system",
 	"mode_dark": "Dark",
 	"mode_light": "Light",
-	"mode_green": "Green",
-	"footer_tagline": "Records on the AT Protocol · private data in spaces only their members can read"
+	"mode_green": "Green"
 }

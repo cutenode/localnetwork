@@ -45,9 +45,6 @@
 		{/if}
 	</div>
 
-	{#if data.legacyMaker}
-		<p class="notice">This press kit moves to the project the next time <Handle account={data.legacyMaker} /> opens the dashboard. Until then, only they can answer requests.</p>
-	{:else}
 	{#if form?.reauth && form.error && data.viewer}<SignInAgain did={data.viewer.did} next={page.url.pathname + page.url.search} error={form.error} />{:else}<FormMessage {form} />{/if}
 
 	<section aria-labelledby="waiting" class="flex flex-col gap-3">
@@ -108,8 +105,6 @@
 				{#each declined as request (request.uri)}<li><Handle account={request.requester} /> · {formatDate(request.decidedAt ?? request.createdAt)}</li>{/each}
 			</ul>
 		</section>
-	{/if}
-
 	{/if}
 
 	<p class="text-caption text-fg-subtle">Any of the project's managers can answer. Each person let in gets a grant record in this press kit's space and a place on its member list. Removing them deletes both.</p>

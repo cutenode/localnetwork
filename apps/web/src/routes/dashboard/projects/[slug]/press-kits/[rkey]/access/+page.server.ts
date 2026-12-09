@@ -5,7 +5,7 @@ import { act, text } from '#lib/server/http.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url, params }) => {
-	const { kit, legacyMaker } = await managedKit(locals, url, params);
+	const { kit } = await managedKit(locals, url, params);
 	const { epk } = kit;
 	const [requests, grants] = await Promise.all([locals.app.epks.requests(epk), locals.app.epks.grants(epk)]);
 	const askers = requests.map((request) => request.requester.did);
@@ -19,7 +19,6 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 
 	return {
 		epk,
-		legacyMaker,
 		requests: requests.map((request) => ({ ...request, about: about(request.requester.did) })),
 		grants
 	};
