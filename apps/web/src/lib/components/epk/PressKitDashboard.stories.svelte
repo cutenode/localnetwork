@@ -21,7 +21,6 @@
 		rkey,
 		cid: `bafy${rkey}`,
 		space: `at:space/${ROOT}/computer.localnetwork.space.epk/${rkey}`,
-		legacy: false,
 		record: {
 			project: `at://${ROOT}/computer.localnetwork.project/3p`,
 			title,
@@ -50,8 +49,7 @@
 	const full: EpkDashboard = {
 		kits: [
 			{ epk: kit('3kclubs', 'Clubs'), drafts: [draft('3kclubs', me, 'behind'), draft('3kclubs', co, 'current')] },
-			{ epk: kit('3kfest', 'Festivals'), drafts: [] },
-			{ epk: kit('3kold', 'Radio', { did: co.did, legacy: true, uri: `at://${co.did}/computer.localnetwork.epk/3kold` }), drafts: [] }
+			{ epk: kit('3kfest', 'Festivals'), drafts: [] }
 		],
 		drafts: [draft('3knew', me, 'new', 'Weddings'), draft('3kgone', co, 'deleted', 'Bars')]
 	};

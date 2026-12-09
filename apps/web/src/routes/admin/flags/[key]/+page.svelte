@@ -47,7 +47,7 @@
 <div class="flex flex-col gap-6">
 	<a href="/admin/flags" class="inline-flex items-center gap-1.5 text-small text-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Flags</a>
 	<div class="flex flex-col gap-3">
-		<SectionHeader level={1} title={flag.key} lede={flag.description} />
+		<SectionHeader cursor={false} level={1} title={flag.key} lede={flag.description} />
 		{#if flag.readyToRemove}
 			<p class="flex flex-wrap items-center gap-2 text-small text-muted"><span class="pill bg-warning/10 text-warning">Ready to remove</span><span>Delete <code class="font-mono break-all text-fg">flags/catalog/{flag.key}.json</code> and the code it gates.</span></p>
 		{/if}

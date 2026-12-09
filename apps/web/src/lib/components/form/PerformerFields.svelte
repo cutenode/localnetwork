@@ -3,7 +3,7 @@
 	import { djSetLabel } from '#lib/format.ts';
 	import { formFields } from '#lib/form-fields.svelte.ts';
 	import { FEE_TIERS, FORMATS, SET_TYPES } from '#lib/taxonomy/options.ts';
-	import type { DjSetView, FeeFormRow, ProjectFormValues, ProjectMix, StrongRef } from '#lib/types.ts';
+	import type { DjSetView, FeeFormRow, ProfileFormValues, Mix, StrongRef } from '#lib/types.ts';
 	import GenreInput from '../GenreInput.svelte';
 	import FormSection from './FormSection.svelte';
 	import RemoveRow from './RemoveRow.svelte';
@@ -13,9 +13,9 @@
 	 * mixes. A project shows the same fields. `sets` are the account's published sets for a picker on each mix (null
 	 * when they can't be loaded); without them there's no picker.
 	 */
-	let { values = {}, sets }: { values?: ProjectFormValues; sets?: Promise<DjSetView[] | null> } = $props();
+	let { values = {}, sets }: { values?: ProfileFormValues; sets?: Promise<DjSetView[] | null> } = $props();
 
-	const fields = $derived(formFields<ProjectFormValues>({ ...values, setTypes: values.setTypes ?? [], formats: values.formats ?? [] }));
+	const fields = $derived(formFields<ProfileFormValues>({ ...values, setTypes: values.setTypes ?? [], formats: values.formats ?? [] }));
 
 	// Mix rows have stable keys: each holds a file input, which must stay with its own mix.
 	let nextMixKey = 0;
@@ -39,7 +39,7 @@
 
 	let fees = $state<(FeeFormRow & { key: number })[]>(initialFees());
 
-	let mixes = $state<(ProjectMix & { key: number })[]>(initialMixes());
+	let mixes = $state<(Mix & { key: number })[]>(initialMixes());
 
 	type Picker = { state: 'loading' } | { state: 'ready'; sets: DjSetView[] } | { state: 'error' };
 
@@ -63,7 +63,7 @@
 		return () => (current = false);
 	});
 
-	/** A set's picker value: its URI and the CID of the version picked (read by setRef in forms/project.ts). */
+	/** A set's picker value: its URI and the CID of the version picked (read by setRef in forms/sections.ts). */
 	const setValue = (ref: StrongRef) => `${ref.uri} ${ref.cid}`;
 
 	/** The picker's choices for a mix linked to `linked`, which stays one even while sets load or can't. */
@@ -83,7 +83,7 @@
 		picker.state === 'loading' ? 'Loading sets…' : picker.state === 'error' ? "Couldn't load sets" : picker.sets.length === 0 ? 'No published sets yet' : null
 	);
 
-	function pickSet(mix: ProjectMix, value: string) {
+	function pickSet(mix: Mix, value: string) {
 		const [uri, cid] = value.split(' ');
 		mix.set = uri && cid ? { uri, cid } : undefined;
 	}

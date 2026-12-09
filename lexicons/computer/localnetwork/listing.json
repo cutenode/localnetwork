@@ -10,29 +10,52 @@
 				"type": "object",
 				"required": ["kind", "name", "people", "updatedAt"],
 				"properties": {
-					"kind": { "type": "string", "maxLength": 32, "knownValues": ["act", "party", "venue"] },
-					"name": { "type": "string", "minLength": 1, "maxLength": 640, "maxGraphemes": 64 },
-					"slug": { "type": "string", "minLength": 2, "maxLength": 64 },
+					"kind": {
+						"type": "string",
+						"maxLength": 32,
+						"knownValues": ["act", "party", "venue"]
+					},
 					"langs": {
 						"type": "array",
 						"description": "The languages of the text in fields, as the space's own record names them.",
 						"maxLength": 3,
-						"items": { "type": "string", "format": "language" }
+						"items": {
+							"type": "string",
+							"format": "language"
+						}
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 640,
+						"maxGraphemes": 64
 					},
 					"people": {
 						"type": "array",
 						"maxLength": 50,
 						"description": "The people credited with it who haven't chosen to hide.",
-						"items": { "type": "ref", "ref": "#person" }
+						"items": {
+							"type": "ref",
+							"ref": "#person"
+						}
 					},
 					"managers": {
 						"type": "array",
 						"maxLength": 50,
 						"description": "The DIDs of its managers who haven't chosen to hide.",
-						"items": { "type": "string", "format": "did" }
+						"items": {
+							"type": "string",
+							"format": "did"
+						}
 					},
-					"fields": { "type": "unknown", "description": "What the public page shows for its kind." },
-					"updatedAt": { "type": "string", "format": "datetime" }
+					"fields": {
+						"type": "unknown",
+						"description": "What the public page shows for its kind."
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "datetime"
+					}
 				}
 			}
 		},
@@ -40,8 +63,14 @@
 			"type": "object",
 			"required": ["did", "role"],
 			"properties": {
-				"did": { "type": "string", "format": "did" },
-				"role": { "type": "ref", "ref": "computer.localnetwork.people.defs#role" }
+				"did": {
+					"type": "string",
+					"format": "did"
+				},
+				"role": {
+					"type": "ref",
+					"ref": "computer.localnetwork.people.defs#role"
+				}
 			}
 		}
 	}

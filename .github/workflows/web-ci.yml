@@ -38,6 +38,10 @@ on:
         description: The commit a merge queue group's sizes are measured over, main's tip when its run started; empty otherwise.
         type: string
         required: true
+    secrets:
+      HPY_HV_API_KEY:
+        description: The HappyView deploy's key, which the happyview environment holds (see happyview-deploy.yml).
+        required: false
 
 permissions:
   contents: read
@@ -220,36 +224,15 @@ jobs:
           SCRIPT_INSTRUCTION_LIMIT: 750000
           SCRIPT_WALL_CLOCK_SECONDS: 10
 
-  # Production's HappyView on a push to main that changed what the deploy sends (ci.yml's web_deploy paths):
-  # scripts/happyview-deploy.ts uploads the dashboard's record scripts, has `hpy happyview deploy` send the project and
-  # install the plugins happyview.lock pins, then checks what HappyView serves, our lexicons' publishing, and that the
-  # queries read the root's data. It's part of main's checks, so the scripts are live before Railway ships the app that
-  # reads them. The key lives in the happyview environment, which only main can use, and only the deploy step gets it;
-  # its permissions are in the script's header.
+  # Production's HappyView on a push to main that changed what the deploy sends (ci.yml's web_deploy paths), in
+  # happyview-deploy.yml, which also runs on its own from main after the key changes:
+  # `gh workflow run happyview-deploy.yml -R cutenode/localnetwork --ref main`.
   happyview-deploy:
-    name: HappyView deploy
+    name: HappyView
     if: inputs.deploy
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: happyview
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - uses: ./.github/actions/web-install
-      - uses: ./.github/actions/hpy
-      # Writes the project's lexicons and taxonomy, and fails on a happyview.lock that doesn't match happyview.toml
-      # before anything reaches the instance (deploy takes no --locked).
-      - run: pnpm happyview:check
-      - run: pnpm happyview:deploy
-        env:
-          HPY_HV_URL: https://happyview.localnetwork.computer
-          HPY_HV_API_KEY: ${{ secrets.HPY_HV_API_KEY }}
+    uses: ./.github/workflows/happyview-deploy.yml
+    secrets:
+      HPY_HV_API_KEY: ${{ secrets.HPY_HV_API_KEY }}
 
   integration:
     name: Integration (real spaces PDS) + coverage

@@ -1,13 +1,13 @@
-import type { FeeFormRow, ProjectFormValues, ProjectLink, ProjectMix } from './types';
+import type { FeeFormRow, Mix, ProfileFormValues, ProfileLink } from './types';
 
-// The project form's fields, read back from its FormData. Shared by the server, which echoes a failed
+// The profile and page forms' fields, read back from their FormData. Shared by the server, which echoes a failed
 // submit back into the form, and the browser, which keeps an unsent form as a draft.
 
 /** Each value of a repeated field, as text: a file input reads as empty. */
 export const strings = (form: FormData, field: string) =>
 	form.getAll(field).map((value) => (value instanceof File ? '' : value));
 
-/** The project form's fee rows, trimmed. Each row posts one of each field. */
+/** The form's fee rows, trimmed. Each row posts one of each field. */
 export function feeRows(form: FormData): FeeFormRow[] {
 	const fields = ['feeLabel', 'feeTier', 'feeCurrency', 'feeMin', 'feeMax'].map((field) =>
 		strings(form, field).map((value) => value.trim())
@@ -26,7 +26,7 @@ export function feeRows(form: FormData): FeeFormRow[] {
 
 /** Raw submitted values (minus files), echoed back into the form on errors and kept in drafts. */
 export function formValues(form: FormData) {
-	const values: ProjectFormValues = {};
+	const values: ProfileFormValues = {};
 
 	for (const [key, value] of form.entries()) {
 		if (value instanceof File) continue;
@@ -61,7 +61,7 @@ export function formValues(form: FormData) {
 	const linkLabels = strings(form, 'linkLabel');
 	values.links = strings(form, 'linkUrl')
 		.map((url, index) => {
-			const link: ProjectLink = { kind: linkKinds[index] || 'other', url };
+			const link: ProfileLink = { kind: linkKinds[index] || 'other', url };
 
 			if (linkLabels[index]) link.label = linkLabels[index];
 
@@ -75,7 +75,7 @@ export function formValues(form: FormData) {
 	const mixSets = strings(form, 'mixSet');
 	values.mixes = strings(form, 'mixUrl')
 		.map((url, index) => {
-			const mix: ProjectMix = { title: mixTitles[index] ?? '', url };
+			const mix: Mix = { title: mixTitles[index] ?? '', url };
 			const [setUri, setCid] = (mixSets[index] ?? '').split(' ');
 
 			if (mixDurations[index]) mix.durationMinutes = Number(mixDurations[index]);

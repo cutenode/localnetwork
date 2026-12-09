@@ -49,12 +49,14 @@ export type Location = {
 	lngE6?: number;
 };
 
-export type ProjectLink = { kind: string; url: string; label?: string };
+/** A link on a profile (`computer.localnetwork.defs#link`). */
+export type ProfileLink = { kind: string; url: string; label?: string };
 
 /** A `com.atproto.repo.strongRef`: a record and the version of it that was meant. */
 export type StrongRef = { uri: string; cid: string };
 
-export type ProjectMix = {
+/** A mix on a performer's page (`computer.localnetwork.defs#mix`). */
+export type Mix = {
 	title: string;
 	url: string;
 	durationMinutes?: number;
@@ -120,6 +122,22 @@ export type Charts = { tracks: SupportedTrack[]; artists: SupportedArtist[]; pla
 /** One fee level (`#fee`): its tier counts for budget matching; amounts are whole currency units. */
 export type ProjectFee = { tier: string; label?: string; currency?: string; minAmount?: number; maxAmount?: number };
 
+/** The kinds of set a performer plays, how long, and who for, as their page and Find DJs show them. */
+type PerformerFields = {
+	tagline: string;
+	genres: string[];
+	travel: { radiusKm?: number; international?: boolean; notes?: string };
+	formats: string[];
+	setTypes: string[];
+	setLength: { minMinutes?: number; maxMinutes?: number };
+	activeSince: number;
+	capacity: { min?: number; max?: number };
+	fees: ProjectFee[];
+	mixes: Mix[];
+	highlights: string[];
+	lookingFor: string;
+};
+
 export type ProjectProfile = {
 	name: string;
 	kind: string;
@@ -137,8 +155,8 @@ export type ProjectProfile = {
 	fees?: ProjectFee[];
 	/** Deprecated: the one fee level of records written before `fees`. Read both through `feeLevels`. */
 	fee?: ProjectFee;
-	links?: ProjectLink[];
-	mixes?: ProjectMix[];
+	links?: ProfileLink[];
+	mixes?: Mix[];
 	highlights?: string[];
 	lookingFor?: string;
 	avatar?: BlobRefJson;
@@ -151,27 +169,11 @@ export type BasicsSection = {
 	bio?: string;
 	pronouns?: string;
 	location?: Location;
-	links?: ProjectLink[];
+	links?: ProfileLink[];
 };
 
-/** What promoters need to book a performer (`#performer`), with the project profile's field names, all optional. */
-export type PerformerSection = Partial<
-	Pick<
-		ProjectProfile,
-		| 'tagline'
-		| 'genres'
-		| 'formats'
-		| 'setTypes'
-		| 'setLength'
-		| 'capacity'
-		| 'fees'
-		| 'travel'
-		| 'mixes'
-		| 'highlights'
-		| 'lookingFor'
-		| 'activeSince'
-	>
->;
+/** What promoters need to book a performer (`#performer`), all optional. */
+export type PerformerSection = Partial<PerformerFields>;
 
 /** Where a promoter books (`#promoter`). */
 export type PromoterSection = { cities?: Location[] };
@@ -206,7 +208,7 @@ export type ProfileView = {
 export type ActForm = 'alias' | 'duo' | 'group' | 'collective';
 
 /** An act's public fields (`computer.localnetwork.performer#act`). */
-export type ActSubject = { slug: string; form: ActForm; basics: BasicsSection; performer: PerformerSection };
+export type ActSubject = { form: ActForm; basics: BasicsSection; performer: PerformerSection };
 
 /**
  * Who a performer's space is for (`computer.localnetwork.performer`): an act, or a DJ under their own name, whose
@@ -309,10 +311,10 @@ export type ProjectDetails = {
 export type FeeFormRow = Record<'label' | 'tier' | 'currency' | 'minAmount' | 'maxAmount', string>;
 
 /**
- * The project form's fields by input name, for filling the form back in: a saved profile from
- * `profileToValues`, or the submitted text from `formValues`, so number fields can be either.
+ * The profile and project forms' fields by input name, for filling the form back in: a saved profile from
+ * `profileFormValues` or `profileToValues`, or the submitted text from `formValues`, so number fields can be either.
  */
-export type ProjectFormValues = ProjectDetails & {
+export type ProfileFormValues = ProjectDetails & {
 	name?: string;
 	kind?: string;
 	tagline?: string;
@@ -337,8 +339,8 @@ export type ProjectFormValues = ProjectDetails & {
 	capacityMin?: number | string;
 	capacityMax?: number | string;
 	fees?: FeeFormRow[];
-	links?: ProjectLink[];
-	mixes?: ProjectMix[];
+	links?: ProfileLink[];
+	mixes?: Mix[];
 	highlights?: string;
 	lookingFor?: string;
 	/** A promoter's cities, one row each (the profile form's promoter section). */
@@ -350,8 +352,8 @@ export type ProjectFormValues = ProjectDetails & {
 		| number
 		| boolean
 		| string[]
-		| ProjectLink[]
-		| ProjectMix[]
+		| ProfileLink[]
+		| Mix[]
 		| FeeFormRow[]
 		| CityFormRow[]
 		| undefined;

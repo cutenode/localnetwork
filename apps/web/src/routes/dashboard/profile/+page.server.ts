@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { formValues } from '#lib/project-form.ts';
+import { formValues } from '#lib/form-values.ts';
 import { grantsProfile } from '#lib/server/atproto/oauth.ts';
 import { parseProfileForm, profileFormValues, sectionsOf } from '#lib/server/forms/profile.ts';
 import { act, limit, requireViewer, text } from '#lib/server/http.ts';

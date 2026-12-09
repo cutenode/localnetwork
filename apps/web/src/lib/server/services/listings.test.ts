@@ -23,7 +23,7 @@ describe('ListingWriter', () => {
 	let space: string;
 
 	beforeEach(async () => {
-		fields = { name: 'Night Shift', slug: 'night-shift', fields: { city: 'Berlin' } };
+		fields = { name: 'Night Shift', fields: { city: 'Berlin' } };
 		t = await createTestServices({
 			admins: [ADMIN],
 			listingSources: { party: { publicFields: async () => fields }, performer: { publicFields: async () => fields } },
@@ -98,7 +98,6 @@ describe('ListingWriter', () => {
 			$type: COLLECTION.listing,
 			kind: 'party',
 			name: 'Night Shift',
-			slug: 'night-shift',
 			fields: { city: 'Berlin' },
 			people: [{ did: ADA, role: 'host' }]
 		});
@@ -399,7 +398,7 @@ describe("an act's listing", () => {
 		const admin = await t.viewer(ADMIN);
 		const basics = { name: 'Crew', bio: 'Two of us' };
 		const performer = { genres: ['techno'] };
-		const space = await t.sharedSpaces.createAct(await t.viewer(ADA), { slug: 'crew', form: 'duo', basics, performer });
+		const space = await t.sharedSpaces.createAct(await t.viewer(ADA), { form: 'duo', basics, performer });
 		const swap = t.net.spaceRecords.get(`${space}|${ROOT}|${COLLECTION.performer}|self`)!.cid;
 		const avatar = { upload: { bytes: new Uint8Array([7]), mimeType: 'image/png' } };
 		await t.sharedSpaces.updatePage(await t.viewer(ADA), space, { form: 'duo', basics, performer, avatar, swap });
@@ -414,7 +413,6 @@ describe("an act's listing", () => {
 			$type: COLLECTION.listing,
 			kind: 'act',
 			name: 'Crew',
-			slug: 'crew',
 			fields: { form: 'duo', basics: { ...basics, avatar: blob }, performer },
 			langs: ['en'],
 			people: [{ did: ADA, role: 'member' }],

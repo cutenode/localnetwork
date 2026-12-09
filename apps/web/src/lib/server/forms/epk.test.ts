@@ -2,13 +2,13 @@ import { deflateSync } from 'node:zlib';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { EpkPhoto } from '#lib/epk.ts';
-import type { ProjectMix } from '#lib/types.ts';
+import type { Mix } from '#lib/types.ts';
 import { UserError } from '../core';
 import { epkFormValues, parseEpkForm, submittedValues } from './epk';
 
 const tracklist = { $type: 'blob' as const, ref: { $link: 'bafytracks' }, mimeType: 'application/json', size: 10 };
 
-const projectMixes: ProjectMix[] = [
+const projectMixes: Mix[] = [
 	{ title: 'Tidal Hours 004', url: 'https://soundcloud.com/neon/004', tracklist },
 	{ title: 'Late show', url: 'https://mixcloud.com/neon/late' },
 	{ title: 'Old one', url: 'https://soundcloud.com/neon/old' }

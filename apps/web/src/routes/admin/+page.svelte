@@ -59,7 +59,7 @@
 			<ul class="mt-2 divide-y divide-line">
 				{#each data.recent as entry (entry.id)}
 					<li class="py-3 text-small">
-						<a class="font-medium text-fg no-underline hover:underline" href="/admin/audit/{entry.id}">{entry.summary}</a>
+						<a class="block min-h-6 font-medium text-fg no-underline hover:underline" href="/admin/audit/{entry.id}">{entry.summary}</a>
 						<p class="text-label text-fg-subtle"><Handle account={entry.actor} /> · <span class="font-mono">{entry.action}</span> · {timeAgo(entry.createdAt)}</p>
 					</li>
 				{/each}
