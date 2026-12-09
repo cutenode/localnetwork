@@ -17,7 +17,8 @@ Found a bug? "Report a bug" in the website's footer, localtoolbox's settings, or
 Use the Node version in `.node-version` (24) and the pnpm in `package.json`'s `packageManager` (12.6.0). [fnm](https://github.com/Schniz/fnm) picks up `.node-version` (`fnm install && fnm use`). From the repository root:
 
 ```bash
-pnpm install    # every TypeScript app's dependencies, plus the lefthook git hooks
+pnpm run setup    # every app, from the install to running (tools/setup/apps/ has each app's steps)
+pnpm install      # only the TypeScript apps' dependencies, plus the lefthook git hooks
 ```
 
 The git hooks format and lint what you commit. Before a push they type-check and test each TypeScript app whose files the push changes (shared files like the lockfile and `.node-version` count for every app), and run clippy for Windows when Rust or Cargo files changed and the `x86_64-pc-windows-gnu` target and MinGW are installed. atstore's tests run in CI only. After a merge, they regenerate the files a test writes in full (the RPC contract, the player's screenshots, the schemas) where both sides changed them, and stage them for you to commit; a push waits until you have. A merge that stops on a conflict regenerates them when you commit it. A rebase, cherry-pick or `git stash pop` doesn't, and the push waits until you run `node tools/regen/cli.ts post-merge` and commit what it stages.

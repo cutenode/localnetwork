@@ -147,6 +147,7 @@ Then do the steps every app shares, below.
 6. `.github/ISSUE_TEMPLATE/<tool>-bug.yml` (labels `["bug", "<tool>"]`, `type: Bug`), and the tool in the description and "Which tool?" dropdown of `feature_request.yml`.
 7. A line in `.github/CODEOWNERS` if someone other than the default owner reviews it.
 8. Its row in the root `README.md`'s table and layout; its docs and its label in `.github/CONTRIBUTING.md`; and in `.github/SECURITY.md`, its supported version and where to find the version it's on.
+9. Its setup in `tools/setup/apps/<tool>.json`: the tools it needs, the steps from a fresh clone to running it, and what to run next (`tools/setup/setup.schema.json`). Add a `setup:<tool>` script to the root `package.json` that runs `node tools/setup/cli.ts <tool>`; `pnpm run setup` picks the file up on its own.
 
 ## A locallibrary plugin
 

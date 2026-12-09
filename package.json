@@ -5,6 +5,10 @@
 	"type": "module",
 	"scripts": {
 		"dev": "pnpm -r --parallel dev",
+		"setup": "node tools/setup/cli.ts",
+		"setup:web": "node tools/setup/cli.ts web",
+		"setup:locallibrary": "node tools/setup/cli.ts locallibrary",
+		"setup:localtoolbox": "node tools/setup/cli.ts localtoolbox",
 		"build": "pnpm -r build",
 		"check": "pnpm check:tools && pnpm -r check",
 		"lint": "pnpm lint:tools && pnpm -r lint",

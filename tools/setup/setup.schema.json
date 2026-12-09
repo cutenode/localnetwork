@@ -1,0 +1,49 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "setup.schema.json",
+	"title": "An app's setup",
+	"description": "What `pnpm run setup:<app>` does for the app in apps/<app>, named by this file's name (tools/setup/setup.ts): checks for each tool it needs, runs its steps from the repository root in order, then says what to run next. Every step must be safe to rerun.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["needs", "steps", "next"],
+	"properties": {
+		"$schema": { "type": "string" },
+		"needs": {
+			"description": "Tools beyond Node.js and pnpm (which pnpm itself checks) that a step, or running the app afterward, would fail late without.",
+			"type": "array",
+			"items": { "$ref": "#/$defs/need" }
+		},
+		"steps": {
+			"description": "Shell commands, run from the repository root. Setup stops at the first one that fails.",
+			"type": "array",
+			"minItems": 1,
+			"items": { "type": "string", "minLength": 1 }
+		},
+		"next": {
+			"description": "What to run once setup is done, to use the app.",
+			"type": "string",
+			"minLength": 1
+		}
+	},
+	"$defs": {
+		"need": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "probe", "install"],
+			"properties": {
+				"name": { "type": "string", "minLength": 1 },
+				"probe": {
+					"description": "A command, as its program and arguments, that succeeds once the tool is ready.",
+					"type": "array",
+					"minItems": 1,
+					"items": { "type": "string", "minLength": 1 }
+				},
+				"install": {
+					"description": "How to install or start it.",
+					"type": "string",
+					"minLength": 1
+				}
+			}
+		}
+	}
+}
