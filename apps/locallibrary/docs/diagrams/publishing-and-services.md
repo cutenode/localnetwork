@@ -56,6 +56,7 @@ flowchart LR
     upload["sets publish --upload"] --> recording["computer.localnetwork.dj.recording<br/>the audio as a blob"]
     upload --> setrec
     delete["sets delete"] --> gone["Deletes both from the account"]
+    unpublish["playlist unpublish"] --> takendown["Deletes a shared playlist,<br/>or with --picks, your Picks"]
     bug["bug"] --> discussion["app.userinput.discussion<br/>a bug report"]
     plugin["A command running a plugin<br/>with atmosphere:write:NSID"] --> pluginrec["NSID records, each one<br/>you confirm in a terminal"]
 ```

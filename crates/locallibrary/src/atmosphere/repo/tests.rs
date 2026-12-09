@@ -439,8 +439,9 @@ fn set() -> Value {
 }
 
 /// However the account's server answers creating or deleting a record, the write ends one way:
-/// done (a created record's place and version as the server said, a deletion with nothing to
-/// say), or an error that says how to go on, as for replacing one: signing in again (allowing
+/// done (a created record's place and version as the server said, whether a deletion had a record
+/// by whether the answer has a commit), or an error that says how to go on, as for replacing one:
+/// signing in again (allowing
 /// publishing when the server speaks of scopes or forbids without a word), what the server said
 /// or its status, or that the answer can't be read (none at all, or another method's error).
 #[hegel::test(test_cases = 60)]
@@ -449,6 +450,7 @@ fn set() -> Value {
 #[hegel::explicit_test_case(delete = true, status = 401u16, error = String::new(), message = String::new(), challenge = 0usize, with_record = false)]
 #[hegel::explicit_test_case(delete = false, status = 200u16, error = String::new(), message = String::new(), challenge = 0usize, with_record = true)]
 #[hegel::explicit_test_case(delete = true, status = 200u16, error = String::new(), message = String::new(), challenge = 0usize, with_record = false)]
+#[hegel::explicit_test_case(delete = true, status = 200u16, error = String::new(), message = String::new(), challenge = 0usize, with_record = true)]
 fn prop_creating_or_deleting_ends_as_the_server_answered(tc: hegel::TestCase) {
     static SERVER: OnceLock<Shared> = OnceLock::new();
     let (pds, next, got) = shared(&SERVER);
@@ -471,16 +473,26 @@ fn prop_creating_or_deleting_ends_as_the_server_answered(tc: hegel::TestCase) {
             body.insert(k.into(), v.as_str().into());
         }
     }
-    // A created record's answer, now and then.
+    // The answer for a record that was there, now and then: the one created, or the commit that
+    // deleted it.
     let with_record: bool = tc.draw(gs::booleans());
     let answers_with_record = status == 200 && with_record;
-    let body = if answers_with_record { written.clone() } else { Value::Object(body) };
+    let commit = json!({ "commit": { "cid": written["cid"], "rev": "3l3qo2vutsw2c" } });
+    let body = match answers_with_record {
+        true if delete => commit,
+        true => written.clone(),
+        false => Value::Object(body),
+    };
     *next.lock().unwrap() = (status, header.to_string(), body);
     let dir = tempfile::tempdir().unwrap();
     publishing_at(dir.path(), pds);
     let before = got.load(Ordering::SeqCst);
+    let mut deleted = None;
     let result = match delete {
-        true => delete_record(dir.path(), "did:plc:abc", lexicon::SET, "3l4qxyzabc2a2").map(|()| None),
+        true => delete_record(dir.path(), "did:plc:abc", lexicon::SET, "3l4qxyzabc2a2").map(|had_one| {
+            deleted = Some(had_one);
+            None
+        }),
         false => create_record(dir.path(), "did:plc:abc", lexicon::SET, &set()).map(Some),
     };
     assert!(got.load(Ordering::SeqCst) > before, "the server was asked");
@@ -494,7 +506,7 @@ fn prop_creating_or_deleting_ends_as_the_server_answered(tc: hegel::TestCase) {
     let scope = [&error, &message].iter().any(|s| s.to_ascii_lowercase().contains("scope"));
     let token = ["InvalidToken", "ExpiredToken"].contains(&error.as_str());
     let err = match (status, result) {
-        (200, Ok(None)) => return assert!(delete),
+        (200, Ok(None)) => return assert_eq!(deleted, Some(answers_with_record)),
         (200, Ok(Some(w))) => {
             assert!(!delete && answers_with_record);
             return assert_eq!((json!(w.uri), json!(w.cid)), (written["uri"].clone(), written["cid"].clone()));

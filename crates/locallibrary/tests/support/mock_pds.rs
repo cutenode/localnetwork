@@ -639,7 +639,10 @@ fn answer(req: &Request, state: &Mutex<State>, base: &str) -> Answer {
                 {
                     return (400, vec![], json!({ "error": "InvalidSwap", "message": "Record was at another CID" }));
                 }
-                s.records.shift_remove(&id);
+                // One that isn't there is answered as deleted, with no commit.
+                if s.records.shift_remove(&id).is_none() {
+                    return (200, vec![], json!({}));
+                }
                 if s.firehose {
                     index(&mut s, &id);
                 }
