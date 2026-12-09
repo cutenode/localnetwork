@@ -1349,7 +1349,6 @@ fn tracks_open_in_the_background() {
         root,
         analysis: TrackAnalysis::default(),
         waves: Default::default(),
-        from_plugins: None,
         art: None,
         duration: Duration::from_secs(300),
         phrases: Vec::new(),
@@ -3709,7 +3708,7 @@ fn prop_the_deck_plays_any_analysis(tc: hegel::TestCase) {
 }
 
 /// What a track's drive lacks of its analysis comes from what a plugin's analyzer kept, read with
-/// the rest in the background, and the deck says so under the track.
+/// the rest in the background, and drawn as the drive's would be.
 #[test]
 fn a_plugins_analysis_fills_in_what_the_drive_lacks() {
     let (dir, root) = demo_drive();
@@ -3739,20 +3738,19 @@ fn a_plugins_analysis_fills_in_what_the_drive_lacks() {
     plugins.analyze("echo", "heard", &root.display().to_string(), None, &store, &Ctx::silent()).unwrap();
 
     let info = track_info(&root, &t, None, None, &store_root);
-    let said = "grid and waveform from echo.heard, not on the drive";
-    assert_eq!(info.from_plugins.as_deref(), Some(said));
     assert_eq!(info.analysis.beats, grid);
     let detail = info.analysis.detail.as_ref().unwrap();
     assert_eq!((detail.style, detail.columns.len()), (anlz::WaveformStyle::ThreeBand, 2));
     // Another track, which rekordbox analysed, is all the drive's.
     let other = device.library().unwrap().tracks[1].clone();
-    assert_eq!(track_info(&root, &other, None, None, &store_root).from_plugins, None);
+    let drives = track_info(&root, &other, None, None, &store_root).analysis;
+    assert_eq!(drives.beats, Device::open(&root).map(|d| api::analysis_of(&d, &other)).unwrap().beats);
 
+    // The deck draws them as the drive's, saying nothing of where they're from.
     let (mut app, _played) = playing(info.analysis);
-    app.now.as_mut().unwrap().from_plugins = info.from_plugins;
     app.deck_layout = true;
     let s = crate::tui::ui::screen(&mut app, 160, 45);
-    assert!(s.contains(said), "{s}");
+    assert!(!s.contains("echo.heard") && !s.contains("not on the drive"), "{s}");
 }
 
 /// A track with no key takes the one the analyzer chosen for keys worked out, when it plays; one
@@ -3864,7 +3862,6 @@ fn the_mixes_into_panel_shows_each_match_with_its_own_key() {
             root: dir.path().to_path_buf(),
             analysis: TrackAnalysis::default(),
             waves: Default::default(),
-            from_plugins: None,
             art: None,
             duration: Duration::from_secs(300),
             phrases: Vec::new(),

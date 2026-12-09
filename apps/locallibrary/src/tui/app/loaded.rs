@@ -421,8 +421,6 @@ pub struct Details {
 pub struct TrackInfo {
     pub(in crate::tui) analysis: TrackAnalysis,
     pub(in crate::tui) waves: DriveWaves,
-    /// What of the analysis is a plugin's, not the drive's: a line to show.
-    pub(in crate::tui) from_plugins: Option<String>,
     /// The key an analyzer worked out, for a track with none.
     pub(in crate::tui) key: Option<Camelot>,
     pub(in crate::tui) art: Option<Art>,
@@ -446,10 +444,11 @@ pub(super) fn track_info(
     let analyzers = crate::plugins::host().map(|p| p.analyzers()).unwrap_or_default();
     let audio = device.as_ref().and_then(|d| d.checked_path(&paths::key(&track.file_path)).ok());
     let store = Store::open(store_root).ok().filter(|_| !analyzers.is_empty());
-    let from_plugins = audio.as_ref().zip(store.as_ref()).and_then(|(audio, store)| {
+    // What the drive lacks (a grid, a waveform), an analyzer's, drawn as the drive's would be.
+    if let Some((audio, store)) = audio.as_ref().zip(store.as_ref()) {
         let chosen = roles::parts_chosen(Some(store));
-        OverlayStore::in_store(store).first(audio, &analyzers, &chosen, true).fill(&mut analysis)
-    });
+        OverlayStore::in_store(store).first(audio, &analyzers, &chosen, true).fill(&mut analysis);
+    }
     let key = (Camelot::parse(&track.key).is_none())
         .then(|| {
             let (store, device) = (store.as_ref()?, device.as_ref()?);
@@ -467,7 +466,7 @@ pub(super) fn track_info(
         kinds.band_detail.as_ref().map_or(1.0, |(bands, _)| band_gain(bands)),
     );
     let waves = DriveWaves { kinds, bands: drive_bands(root), gains };
-    TrackInfo { analysis, waves, from_plugins, key, art, matches, playlists }
+    TrackInfo { analysis, waves, key, art, matches, playlists }
 }
 
 /// How the drive's My Settings colour waveforms. Only `DEVSETTING.DAT` says, and rekordbox writes

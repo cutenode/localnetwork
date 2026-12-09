@@ -9,3 +9,6 @@
 - **What an analyzer works out shows in the Key and BPM columns** of a track that has none
   (after a `~`, as in `~8A`, as it isn't on the drive), and as the playing track's key, as soon as it's
   analysed.
+- **The deck no longer names the analyzer** a track's grid and waveform came from
+  ("grid and waveform from sound.tempo-key-loudness, not on the drive"): they're drawn as the
+  drive's are.

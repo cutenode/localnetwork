@@ -697,7 +697,6 @@ fn the_palette_analyzes_the_tracks_picked() {
         root,
         analysis: Default::default(),
         waves: Default::default(),
-        from_plugins: None,
         art: None,
         duration: std::time::Duration::from_secs(300),
         phrases: Vec::new(),
