@@ -12,7 +12,7 @@
 </script>
 
 <div class="container-page flex flex-col gap-8 py-10 sm:gap-10 sm:py-14">
-	<SectionHeader level={1} title="What our DJs play" lede="The tracks the most DJs played.">
+	<SectionHeader level={1} title="What our DJs play">
 		{#snippet actions()}<Button variant="secondary" href="/artists">Look up an artist</Button>{/snippet}
 	</SectionHeader>
 
