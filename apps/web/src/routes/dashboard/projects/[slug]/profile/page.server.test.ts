@@ -18,7 +18,7 @@ afterEach(async () => {
 });
 
 /** The app with the geocoder off and the managers' sets. */
-const app = () => ({ ...f.t, geocoder: { enabled: false }, sets: f.t.projects.sets });
+const app = () => ({ ...f.t, geocoder: { enabled: false }, sets: f.t.sets });
 
 /** The project's profile form, filled in as it's published. */
 const form = { name: 'Neon Tide', kind: 'solo', genres: 'techno', city: 'Berlin', country: 'DE' };

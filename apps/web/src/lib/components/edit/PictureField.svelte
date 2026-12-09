@@ -2,9 +2,9 @@
 	import { Camera } from '@lucide/svelte';
 
 	/**
-	 * A page's picture in edit mode, in the box the picture takes: a dashed square with a camera, which picks a new one
-	 * (`avatar`) and shows it at once. A page that has one can also have it taken off (`removeAvatar`). The server checks
-	 * the file (parseAvatar).
+	 * A page's picture in edit mode, in the box the picture takes (Avatar's `2xl`): a dashed square with a camera, which
+	 * picks a new one (`avatar`) and shows it at once. A page that has one can also have it taken off (`removeAvatar`).
+	 * The server checks the file (parseAvatar).
 	 */
 	let { src = null, error, readonly = false }: { src?: string | null; error?: string; readonly?: boolean } = $props();
 
@@ -21,7 +21,7 @@
 </script>
 
 <div class="flex shrink-0 flex-col gap-2">
-	<label class="relative grid size-16 cursor-pointer place-items-center overflow-hidden rounded-xl border border-dashed border-line-strong text-muted hover:text-fg has-focus-visible:outline-2 has-focus-visible:outline-accent">
+	<label class="relative grid size-20 cursor-pointer place-items-center overflow-hidden rounded-md border sm:size-28 border-dashed border-line-strong text-muted hover:text-fg has-focus-visible:outline-2 has-focus-visible:outline-accent">
 		{#if shown}<img src={shown} alt="" class="absolute inset-0 size-full object-cover opacity-60" />{/if}
 		<Camera aria-hidden="true" class="relative size-5" />
 		<span class="sr-only">Picture</span>

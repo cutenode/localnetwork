@@ -61,7 +61,7 @@ const app = (misses = 30) => ({
 	config: { publicUrl: 'https://localnetwork.test' },
 	identity,
 	dj: new DjService(t.indexedRepo, silentLogger),
-	sets: t.projects.sets,
+	sets: t.sets,
 	limits: { profileMisses: new RateLimiter(misses, misses / 600) }
 });
 
