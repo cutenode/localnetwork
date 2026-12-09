@@ -69,7 +69,7 @@ describe('ProfileService', () => {
 			fetch: async () => new Response(null, { status: 503 })
 		});
 
-		const profiles = new ProfileService(t.core, new IndexedRepo(down, silentLogger, 0));
+		const profiles = new ProfileService(t.core, new IndexedRepo(down, silentLogger, 0), t.sets);
 
 		await expect(profiles.get(DJ)).rejects.toThrow(HappyViewError);
 	});

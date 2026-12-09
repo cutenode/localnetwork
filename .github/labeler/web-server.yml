@@ -37,6 +37,7 @@
           - "apps/web/src/lib/server/meta.*"
           - "apps/web/src/lib/server/meta-records.*"
           - "apps/web/src/lib/server/structured-data.*"
+          - "apps/web/src/lib/server/space-viewer.*"
           - "apps/web/src/lib/server/services/shared-spaces.*"
           - "apps/web/src/lib/server/services/shared-spaces-attributions.*"
           - "apps/web/src/lib/server/services/written-records.*"

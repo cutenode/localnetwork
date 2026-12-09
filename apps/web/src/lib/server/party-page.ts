@@ -3,6 +3,7 @@ import type { EventSummary } from '#lib/events.ts';
 import { eventPagePath } from '#lib/space-paths.ts';
 import { requireFlag } from './http';
 import type { PartyView } from './services/parties';
+import { spaceViewer } from './space-viewer';
 
 /** A party as its pages find it: the party, its people, what the viewer can do in it, and whether they're inside it. */
 export type FoundParty = Awaited<ReturnType<typeof findParty>>;
@@ -14,18 +15,15 @@ export type FoundParty = Awaited<ReturnType<typeof findParty>>;
  */
 export async function findParty(locals: App.Locals, key: string) {
 	requireFlag(locals, 'spacePages');
-	const { app, viewer } = locals;
-	const party = await app.parties.bySkey(key);
+	const party = await locals.app.parties.bySkey(key);
 
 	if (!party) error(404, 'Not found');
-	const people = await app.sharedSpaces.people(party.space, viewer);
-	const person = people.find((someone) => someone.did === viewer?.did);
-	const inside = !!person || !!viewer?.isStaff;
+	const { people, can, inside } = await spaceViewer(locals, 'party', party.space);
 
 	// A draft is only its people's and staff's to see.
 	if (!party.publishedAt && !inside) error(404, 'Not found');
 
-	return { party, people, can: person?.capabilities ?? [], inside };
+	return { party, people, can, inside };
 }
 
 /**

@@ -20,7 +20,7 @@ import { type JsonRecord, type RecordRef, xrpcErrorName } from '../atproto/repo-
 import { parsePublicRecordUri } from '../atproto/spaces';
 import { type Core, UserError } from '../core';
 import { nowIso, parseJson } from '../db';
-import type { BackfillFlags, Backfills } from '../happyview/backfills';
+import type { BackfillFlags } from '../happyview/backfills';
 import { type DirectoryProject, type DirectoryStats, type HappyViewClient, QUERY_BYTES } from '../happyview/client';
 import { awaitIndexed, INDEX_WAIT_MS, IndexedRepo, reindex } from '../happyview/indexed';
 import { MANAGER_COLLECTIONS } from '../happyview/refresh';
@@ -138,25 +138,22 @@ function projectView(rootDid: string, ref: RecordRef & { rkey: string }, record:
  * reads go to the directory queries it serves; private details stay in the industry space.
  */
 export class ProjectService {
-	/** The DJ sets mixes link, which `publish` checks. */
-	readonly sets: SetService;
 	/** The spaces whose members follow each project's managers, which `publish` updates. */
 	private readonly managerSpaces: ManagerSpaces;
 
 	/**
-	 * `backfills` is the app's, which other re-reads of the same accounts share (SetService makes one without it).
-	 * `plyr` finds the records of plyr.fm tracks that mixes link; without it, only recordings already published stay.
-	 * `flags` are the app's, for pauseBackfills.
+	 * `sets` checks the DJ sets mixes link when `publish` runs: the app's, which profiles share. `plyr` finds the
+	 * records of plyr.fm tracks that mixes link; without it, only recordings already published stay. `flags` are the
+	 * app's, for pauseBackfills.
 	 */
 	constructor(
 		private readonly core: Core,
 		private readonly directory: HappyViewClient,
 		private readonly indexWaitMs = INDEX_WAIT_MS,
-		backfills?: Backfills,
+		private readonly sets = new SetService(core, directory),
 		private readonly plyr?: PlyrClient,
 		private readonly flags?: BackfillFlags
 	) {
-		this.sets = new SetService(core, directory, backfills);
 		this.managerSpaces = new ManagerSpaces(core, new IndexedRepo(directory, core.logger, indexWaitMs, flags));
 	}
 
@@ -173,7 +170,11 @@ export class ProjectService {
 		for (const { uri, cid, value } of records) {
 			const project = this.toView({ uri, cid, record: value });
 
-			if (project) await this.managerSpaces.sync(project.uri, project.managers);
+			if (project)
+				await this.managerSpaces.sync(
+					{ uri: project.uri, skey: project.rkey },
+					{ pressKits: project.managers, bookings: project.managers }
+				);
 		}
 	}
 
@@ -368,7 +369,11 @@ export class ProjectService {
 		const rkey = existing?.rkey ?? TID.nextStr();
 		const managers = [...new Set(input.managers)].slice(0, 10);
 		await this.sets.assertLinkable(input.profile, existing?.profile, managers);
-		const profile = await withRecordings(input.profile, existing?.profile, managers, this.plyr);
+
+		const profile = {
+			...input.profile,
+			...(await withRecordings(input.profile, existing?.profile, managers, this.plyr))
+		};
 
 		const record: ProjectRecord = {
 			slug: existing?.slug ?? (await this.uniqueSlug(profile.name)),
@@ -411,7 +416,7 @@ export class ProjectService {
 		);
 
 		if (existing && changes.some((change) => change.field === 'managers'))
-			await this.managerSpaces.sync(ref.uri, managers);
+			await this.managerSpaces.sync({ uri: ref.uri, skey: rkey }, { pressKits: managers, bookings: managers });
 
 		if (input.details !== undefined) {
 			const before = existing ? await this.details(existing.uri) : null;
