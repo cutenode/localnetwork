@@ -110,12 +110,15 @@ const DATES: &[(&str, Option<Ymd>)] = &[
     ("3 Oct", None),
     ("2026-02-30", None),
 ];
-/// Who a set was played with, as given, and who that is (`None`: no one, a blank).
-const PARTNERS: &[(&str, Option<(&str, bool)>)] = &[
-    ("Someone", Some(("Someone", false))),
-    (" did:plc:abc ", Some(("did:plc:abc", true))),
+/// A partner's name and any DID.
+type Who = (&'static str, Option<&'static str>);
+/// Who a set was played with, as given, and who that is, their name and any DID (`None`: no one,
+/// a blank).
+const PARTNERS: &[(&str, Option<Who>)] = &[
+    ("Someone", Some(("Someone", None))),
+    (" Sam = did:plc:abc ", Some(("Sam", Some("did:plc:abc")))),
     (" ", None),
-    ("B2B", Some(("B2B", false))),
+    ("B2B", Some(("B2B", None))),
 ];
 
 /// Details for a set, and what each should do to it (`None`: left out).
@@ -170,7 +173,7 @@ fn details(tc: &TestCase) -> Details {
         with: with.map(|w| {
             w.iter()
                 .filter_map(|(_, p)| *p)
-                .map(|(name, did)| Partner { name: name.into(), did: did.then(|| name.into()) })
+                .map(|(name, did)| Partner { name: name.into(), did: did.map(String::from) })
                 .collect()
         }),
     }

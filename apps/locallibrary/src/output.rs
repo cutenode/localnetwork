@@ -12,6 +12,7 @@ use console::style;
 use indicatif::{ProgressBar, ProgressStyle};
 use locallibrary::api;
 use locallibrary::op::Planned;
+use locallibrary::printable::printable;
 use locallibrary::progress::{Event, Phase, Progress};
 use loclib_drive_speed::WriteEstimate;
 use serde::Serialize;
@@ -464,13 +465,13 @@ macro_rules! say {
     };
 }
 
-/// A plan's summary lines and warnings.
+/// A plan's summary lines and warnings, printable: they name what's on drives and in the store.
 pub fn summary(lines: &[String], warnings: &[String]) {
     for l in lines {
-        say!("{} {l}", style("•").cyan());
+        say!("{} {}", style("•").cyan(), printable(l));
     }
     for w in warnings {
-        warn(w);
+        warn(printable(w));
     }
 }
 
@@ -479,7 +480,7 @@ pub fn summary(lines: &[String], warnings: &[String]) {
 pub fn more_warnings<P, R>(plan: &Planned<P, R>, shown: &[String]) {
     let about_clones = |w: &String| plan.clones.iter().any(|c| c.left_alone.as_ref() == Some(w));
     for w in plan.warnings.iter().filter(|w| !shown.contains(w) && !about_clones(w)) {
-        warn(w);
+        warn(printable(w));
     }
 }
 
@@ -487,10 +488,10 @@ pub fn more_warnings<P, R>(plan: &Planned<P, R>, shown: &[String]) {
 /// left alone (see `Planned::reaching_clones`).
 pub fn clones<P, R>(plan: &Planned<P, R>) {
     if let Some(line) = plan.copied_onto() {
-        say!("  {line}");
+        say!("  {}", printable(&line));
     }
     for why in plan.clones.iter().filter_map(|c| c.left_alone.as_ref()) {
-        warn(why);
+        warn(printable(why));
     }
 }
 
@@ -556,10 +557,11 @@ pub fn fit(s: &str, width: usize) -> String {
     fit_with(s, width, if ASCII.load(Ordering::Relaxed) { "..." } else { "…" })
 }
 
-/// [`fit`], with `ellipsis` marking a cut.
+/// [`fit`], with `ellipsis` marking a cut, printable: a cell names what's on a drive or in
+/// the store.
 pub fn fit_with(s: &str, width: usize, ellipsis: &str) -> String {
     use unicode_width::UnicodeWidthStr;
-    let s = clip(s, width, ellipsis);
+    let s = clip(&printable(s), width, ellipsis);
     let pad = width.saturating_sub(s.width());
     format!("{s}{}", " ".repeat(pad))
 }

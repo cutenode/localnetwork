@@ -10453,7 +10453,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Who they played with: names, or `did:...` for an Atmosphere account. Replaces the list;\nempty clears it.",
+          "description": "Who they played with: names, or `NAME=did:...` for someone with an Atmosphere account, who\nconfirms the credit from it (a DID alone is refused). Replaces the list; empty clears it.",
           "default": null
         },
         "link": {
@@ -10575,7 +10575,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Who they played with: names, or `did:...` for an Atmosphere account. Replaces the list;\nempty clears it.",
+          "description": "Who they played with: names, or `NAME=did:...` for someone with an Atmosphere account, who\nconfirms the credit from it (a DID alone is refused). Replaces the list; empty clears it.",
           "default": null
         },
         "link": {

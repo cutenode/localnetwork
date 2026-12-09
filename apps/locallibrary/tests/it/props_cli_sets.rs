@@ -135,7 +135,7 @@ fn prop_sets_agree_with_a_model_and_print_what_their_json_says(tc: TestCase) {
                     ("--city", "London"),
                     ("--country", "gb"),
                     ("--with", "DJ Two"),
-                    ("--with", "did:plc:abc"),
+                    ("--with", "Sam=did:plc:abc"),
                     ("--event", "at://did:plc:abc/x.event/1"),
                     ("--link", "https://www.mixcloud.com/dj/friday/"),
                     ("--notes", "Warm crowd"),

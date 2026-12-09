@@ -43,9 +43,10 @@ use self::challenge::{Challenge, challenges, insufficient_scope};
 use super::accounts::keys::Credential;
 use super::accounts::token::Usable;
 use super::blobs;
-use super::process::{Live, Plugin, printable};
+use super::process::{Live, Plugin};
 use crate::export::one_line;
 use crate::net::{CHECK_EVERY, Requests, public, this_computer, unpooled, with_causes};
+use crate::printable::printable;
 use crate::progress::CancelToken;
 use crate::{lock, op};
 

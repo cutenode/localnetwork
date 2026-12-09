@@ -257,9 +257,7 @@ pub fn drive_rename_plan(req: &RenameDrive) -> Result<Planned<RenamePlan, Rename
     req.label.then(|| format::not_paused_here(None, RELABELLING)).transpose()?;
     let d = resolve_one_drive(&req.drive)?;
     let to = req.name.trim().to_string();
-    if to.is_empty() {
-        return Err(Error::invalid("the name is empty"));
-    }
+    fleet::check_name(crate::api::registry().as_ref(), d.id(), &to)?;
     let label = req.label.then(|| fleet::volume_label(&to));
     let mut summary = vec![format!("rename {} to {to:?}", d.name())];
     if let Some(l) = &label {
@@ -448,6 +446,9 @@ pub fn drive_reidentify_plan(store: Option<&Store>, req: &Reidentify) -> Result<
         )
         .with("drive", &drive)
         .action(Action::retry(serde_json::json!({ "force": true }), "Give it a new identity anyway")));
+    }
+    if let Some(name) = &req.name {
+        fleet::check_name(store, None, name)?;
     }
     let name = req.name.clone().unwrap_or_else(|| fleet::copy_name(&d));
     // Roles live on the registry's record of the identity, which stays with the original.
@@ -1003,9 +1004,7 @@ pub struct ContactPlan {
 /// What putting a contact on a drive would write, with what plugins' guards make of its playlist.
 pub fn drive_contact_plan(req: &SetContact, ctx: &Ctx<'_>) -> Result<Planned<ContactPlan, SetContact>> {
     let d = resolve_one_drive(&req.drive)?;
-    if req.contact.trim().is_empty() || req.contact.chars().any(char::is_control) {
-        return Err(Error::invalid("give an email address, phone number or name to contact"));
-    }
+    player::check_contact(&req.contact)?;
     let file = d.root().join(player::CONTACT_FILE);
     let replaces = file.is_file();
     let playlist = (req.playlist && d.has_export()).then(|| player::contact_playlist(&req.contact));
@@ -1140,6 +1139,9 @@ pub(super) fn plan_provision(
     };
     // Without a format (whose plan shows the disk), the steps say which drive they're for.
     let it = touched.as_ref().map_or("it".into(), |t| format!("the drive at {}", t.root.display()));
+    if let Some(name) = &req.name {
+        fleet::check_name(Some(store), None, name)?;
+    }
     // Without a name, it keeps its volume's, as every drive does.
     steps.push(match &req.name {
         Some(name) => format!("give {it} the name {name:?}"),

@@ -108,7 +108,7 @@ fn fields_are_set_cleared_and_checked() {
         date: Some("2026-10-02".into()),
         country: Some("gb".into()),
         city: Some(String::new()),
-        with: Some(vec!["Someone".into(), "did:plc:abc".into(), " ".into()]),
+        with: Some(vec!["Someone".into(), " Sam = did:plc:abc ".into(), " ".into()]),
         ..Default::default()
     };
     fields.apply(&mut set).unwrap();
@@ -119,7 +119,7 @@ fn fields_are_set_cleared_and_checked() {
         set.with,
         [
             Partner { name: "Someone".into(), did: None },
-            Partner { name: "did:plc:abc".into(), did: Some("did:plc:abc".into()) }
+            Partner { name: "Sam".into(), did: Some("did:plc:abc".into()) }
         ]
     );
     SetFields { with: Some(Vec::new()), ..Default::default() }.apply(&mut set).unwrap();
@@ -132,6 +132,7 @@ fn fields_are_set_cleared_and_checked() {
         SetFields { title: Some("Changed".into()), country: Some("GBR".into()), ..Default::default() },
         SetFields { event: Some("https://example.com/e".into()), ..Default::default() },
         SetFields { link: Some("mixcloud.com/x".into()), ..Default::default() },
+        SetFields { with: Some(vec!["Sam".into(), "did:plc:abc".into()]), ..Default::default() },
     ] {
         assert!(bad.apply(&mut set).is_err(), "{bad:?}");
     }
@@ -242,5 +243,49 @@ fn prop_edits_go_through_when_every_position_is_a_track(tc: TestCase) {
         (Ok(out), None) => assert_eq!(out.len(), len + c.insert.len(), "{inserts:?}"),
         (Err(e), Some((p, _))) => assert!(e.to_string().starts_with(&format!("can't insert at {p}: ")), "{e}"),
         (out, outside) => panic!("{inserts:?} on {len} tracks: {out:?}, outside {outside:?}"),
+    }
+}
+
+/// What `--with` says when it's refused: a DID that isn't one, and a DID given without the name
+/// it would otherwise be published as.
+#[test]
+fn a_partner_needs_a_name_and_a_well_formed_did() {
+    let refused = |with: &str| partner(with).unwrap_err().to_string();
+    assert_eq!(refused("did:"), "\"did:\" isn't a DID: give one like did:plc:... or did:web:...");
+    assert_eq!(
+        refused("Sam=did:plc:SAM TYPO"),
+        "\"did:plc:SAM TYPO\" isn't a DID: give one like did:plc:... or did:web:..."
+    );
+    assert_eq!(
+        refused("did:plc:abc"),
+        "give the name they play under too, so the DID isn't published as their name: Sam=did:plc:abc"
+    );
+    assert_eq!(refused("=did:plc:abc"), "give the name they play under before the DID: Sam=did:...");
+    assert_eq!(partner("A=B").unwrap(), Some(Partner { name: "A=B".into(), did: None }));
+    assert!(looks_like_handle("@sam") && looks_like_handle("sam.bsky.social"));
+    assert!(!looks_like_handle("Ben UFO") && !looks_like_handle("Sam"));
+}
+
+/// For any `--with`, what's kept never names someone by a DID, and any DID it keeps is well
+/// formed: a name and a DID joined by `=` are kept as that name and that DID, and a DID alone,
+/// well formed or not, is refused. Regression: `--with did:plc:...` published the DID as the
+/// partner's name, and `--with did:` was kept.
+#[hegel::test(test_cases = 300)]
+fn prop_a_partner_is_never_named_by_a_did(tc: TestCase) {
+    let name = tc.draw(gs::from_regex("[A-Za-z][A-Za-z .=]{0,8}").fullmatch(true));
+    let did =
+        tc.draw(gs::sampled_from(vec!["did:plc:abc234", "did:web:example.com", "did:", "did:plc:", "did:plc:a b"]));
+    let well_formed = validate_did(did).is_ok();
+    let with = tc.draw(gs::sampled_from(vec![format!("{name}={did}"), did.to_string(), name.clone()]));
+    match partner(&with) {
+        Ok(Some(p)) => {
+            assert!(!p.name.starts_with("did:"), "{with:?} named {p:?}");
+            assert!(p.did.as_deref().is_none_or(|d| validate_did(d).is_ok()), "{with:?} kept {p:?}");
+            if with == format!("{name}={did}") {
+                assert_eq!(p, Partner { name: name.trim().into(), did: Some(did.into()) }, "{with:?}");
+            }
+        }
+        Ok(None) => assert!(with.trim().is_empty()),
+        Err(_) => assert!(with.starts_with("did:") || (with.contains(did) && !well_formed), "{with:?} refused"),
     }
 }

@@ -350,7 +350,7 @@ fn prop_publishing_writes_the_record_the_plan_shows(tc: TestCase) {
         "--with",
         "DJ Two",
         "--with",
-        "did:plc:abc",
+        "Sam=did:plc:abc",
         "--link",
         "https://www.mixcloud.com/dj/friday/",
     ]);
