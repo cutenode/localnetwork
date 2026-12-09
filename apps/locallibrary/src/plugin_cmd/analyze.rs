@@ -55,13 +55,17 @@ pub struct AnalyzeArgs {
 }
 
 /// The help of `analyze`'s drive argument.
-const DRIVE_HELP: &str = "The drive: its mount path, name or id prefix, or `collection` for rekordbox's collection on \
-this computer [default: the only mounted rekordbox drive, or the newest drive of the one library plugged in]";
+const DRIVE_HELP: &str = concat!(
+    "The drive: its mount path, name or id prefix, ",
+    crate::cues_cmd::or_collection!(),
+    " [default: the only mounted rekordbox drive, or the newest drive of the one library plugged in]"
+);
 
 /// What `analyze` did.
 #[derive(Serialize)]
 struct Analyzing {
-    drive: String,
+    /// The drive analysed, by its root, or `collection` for rekordbox's collection.
+    source: String,
     analyzers: Vec<Ran>,
 }
 
@@ -171,7 +175,7 @@ pub fn analyze(args: AnalyzeArgs, store_path: &Option<PathBuf>, out: Output, ctx
     if failed > 0 && count(|a| a.analyzed + a.kept) == 0 {
         bail!("every track failed ({failed}): the warnings above say why");
     }
-    let ran = Analyzing { drive, analyzers };
+    let ran = Analyzing { source: drive, analyzers };
     if fields.is_empty() {
         let outcome = if failed > 0 { Outcome::Partial } else { Outcome::Applied };
         return Ok(out.done_with(&ran, outcome, said));
@@ -182,7 +186,7 @@ pub fn analyze(args: AnalyzeArgs, store_path: &Option<PathBuf>, out: Output, ctx
     // Narrowed to one above.
     let Ran { plugin, analyzer, .. } = &ran.analyzers[0];
     let (plugin, analyzer, drive, tracks) =
-        (plugin.clone(), analyzer.clone(), ran.drive.clone(), tracks.map(<[u32]>::to_vec));
+        (plugin.clone(), analyzer.clone(), ran.source.clone(), tracks.map(<[u32]>::to_vec));
     let planned = if parts.is_empty() {
         let req = ApplyFields {
             plugin,
@@ -202,7 +206,7 @@ pub fn analyze(args: AnalyzeArgs, store_path: &Option<PathBuf>, out: Output, ctx
     if !out.json {
         heading(&planned.summary[0]);
     }
-    crate::edit_cmd::confirm_and_apply(&ran.drive, planned, args.dry_run, out, ctx)
+    crate::edit_cmd::confirm_and_apply(&ran.source, planned, args.dry_run, out, ctx)
 }
 
 /// What each analyzer did, a line each.

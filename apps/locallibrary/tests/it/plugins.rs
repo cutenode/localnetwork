@@ -528,6 +528,11 @@ fn analyze_takes_rekordboxs_collection() {
     assert_eq!(code, Some(5), "{out}{err}");
     assert!(out.contains("size (echo): 1 track analyzed, 0 already, 2 failed"), "{out}{err}");
     assert!(err.contains("isn't on this computer"), "{err}");
+    // `--json` names it as the source, not a drive.
+    let (_, out, err) = run(&["--json", "analyze", "collection", "--analyzer", "size"]);
+    let said: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}{err}"));
+    assert_eq!(said["report"]["source"], "collection", "{said}");
+    assert!(said["report"].get("drive").is_none(), "{said}");
     let (code, _, err) = run(&["analyze", "collection", "--analyzer", "size", "--apply", "bpm"]);
     assert_eq!(code, Some(2), "{err}");
     assert!(err.contains("rekordbox's collection is analysed, not written yet"), "{err}");

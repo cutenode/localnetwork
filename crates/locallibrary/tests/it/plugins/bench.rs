@@ -152,6 +152,28 @@ fn files_on_no_drive_are_measured_with_no_library_read() {
     assert!(r.failed[0].0.ends_with("2.LOFI.wav") && r.failed[0].1.contains("on no drive"), "{:?}", r.failed);
 }
 
+/// A library read made while analysing rekordbox's collection is refused too, saying the audio file
+/// is in rekordbox's collection rather than on a drive.
+#[test]
+fn a_library_read_from_the_collection_says_so() {
+    use loclib_rekordbox_db::masterdb::DEFAULT_KEY;
+    let f = Fixture::heard_twice();
+    let dir = tempfile::tempdir().unwrap();
+    let audio = dir.path().join("4.mp3");
+    let read = json!(["tracks.get", { "drive": "USB", "ids": [1] }]);
+    std::fs::write(&audio, json!({ "tone": "8A", "read": read }).to_string()).unwrap();
+    let sample = loclib_rekordbox_db::test_util::sample();
+    sample.exec(&format!("UPDATE djmdContent SET FolderPath = '{}' WHERE ID = '4';", audio.display()));
+    let db = dir.path().join("master.db");
+    std::fs::write(&db, sample.encrypted(DEFAULT_KEY)).unwrap();
+    let c = locallibrary::api::CollectionRef { db: Some(db), key: Some(DEFAULT_KEY.into()) };
+    let analyzed = f.plugins.analyze_collection("echo", "heard", &c, Some(&[4]), &f.store, &Ctx::silent()).unwrap();
+    assert_eq!(analyzed.failed, 1);
+    let error = &analyzed.failures[0].error;
+    let said = "tracks.get reads a library, and the audio file the plugin was handed is in rekordbox's collection";
+    assert!(error.contains(said) && !error.contains("on no drive"), "{error}");
+}
+
 /// For any choice of analyzer for the key and bpm roles (either plugin's, the default, or none),
 /// the drive's tracks are scored by the one chosen for each, and by none for a role turned off.
 #[hegel::test(test_cases = 4)]

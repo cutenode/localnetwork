@@ -328,9 +328,21 @@ pub fn run(args: CuesArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     Ok(out.applied(&plan, &report, Outcome::Applied, || render_report(&report, &req.drive)))
 }
 
+/// How a command's help says its drive argument takes rekordbox's collection ([`COLLECTION`]), the
+/// same wherever it does.
+macro_rules! or_collection {
+    () => {
+        "or `collection` for rekordbox's collection on this computer"
+    };
+}
+pub(crate) use or_collection;
+
 /// The help of an edit's drive argument.
-const EDIT_HELP: &str = "A library's name, or a drive's mount path, name or id prefix; or `collection` for \
-rekordbox's collection on this computer (written once rekordbox and its agent have quit, over a backup)";
+const EDIT_HELP: &str = concat!(
+    "A library's name, or a drive's mount path, name or id prefix; ",
+    or_collection!(),
+    " (written once rekordbox and its agent have quit, over a backup)"
+);
 
 /// What the word naming rekordbox's collection on this computer is, where a drive is named.
 pub const COLLECTION: &str = "collection";
