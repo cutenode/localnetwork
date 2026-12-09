@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { cdp } from 'vitest/browser';
+import { afterEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import Cover from './Cover.svelte';
 import { COVER_STYLES, coverStill, defaultCover, drawCover, seedFor, type CoverSpec } from './render.ts';
@@ -104,5 +105,49 @@ describe('Cover', () => {
 		await frames(20);
 
 		expect(read(canvas)).not.toEqual(before);
+	});
+});
+
+describe('Cover in motion', () => {
+	const reducedMotion = (value: 'reduce' | 'no-preference') =>
+		cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+
+	afterEach(() => reducedMotion('no-preference'));
+
+	/** A spectrum cover, drawn, with what it looks like at rest and a way to point at it. */
+	async function spectrum() {
+		const { container } = await render(Cover, { cover: { style: 'spectrum', seed: 3 }, class: 'w-80' });
+		const canvas = container.querySelector('canvas')!;
+		await frames(2);
+		const box = canvas.getBoundingClientRect();
+
+		const point = () =>
+			canvas.dispatchEvent(
+				new PointerEvent('pointermove', { clientX: box.left + box.width * 0.2, clientY: box.top + 10, bubbles: true })
+			);
+
+		return { canvas, rest: read(canvas), point };
+	}
+
+	it('eases back to how it looks at rest once the pointer leaves', async () => {
+		const { canvas, rest, point } = await spectrum();
+		point();
+		await frames(20);
+		expect(read(canvas)).not.toEqual(rest);
+
+		canvas.dispatchEvent(new PointerEvent('pointerleave'));
+		// Each frame closes 12% of the gap, so it's within 1% of rest, and settles there, in under 40.
+		await frames(60);
+
+		expect(read(canvas)).toEqual(rest);
+	});
+
+	it('holds still under the pointer with reduced motion', async () => {
+		await reducedMotion('reduce');
+		const { canvas, rest, point } = await spectrum();
+		point();
+		await frames(20);
+
+		expect(read(canvas)).toEqual(rest);
 	});
 });
