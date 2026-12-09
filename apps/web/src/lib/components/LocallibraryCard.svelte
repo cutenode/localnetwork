@@ -38,7 +38,7 @@
 			{/if}
 		</dl>
 	{:else}
-		<p class="text-muted">Publish your playing stats and sets from locallibrary and they show on your page and in your press kits.</p>
+		<p class="text-muted">Publish your library stats and sets from locallibrary and they show on your page and in your press kits.</p>
 		<a class="btn-primary self-start" href="/tools/locallibrary">Get locallibrary</a>
 	{/if}
 	<p class="text-small"><a class="link" href="/mixes/preview">Preview a mix export</a></p>

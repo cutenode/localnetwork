@@ -29,12 +29,12 @@ describe('stats at a heading size', () => {
 	it('keep DjStats in the data face', async () => {
 		const profile = djProfileSchema.parse({
 			generatedAt: '2026-10-01T00:00:00Z',
-			tempo: { low: 120, high: 124, median: 122 }
+			era: { medianYear: 2014 }
 		});
 
 		await render(DjStats, { profile });
 
-		expect(face(page.getByText(/^120–124/).element())).toBe('JetBrains Mono Variable');
+		expect(face(page.getByText(/^2014$/).element())).toBe('JetBrains Mono Variable');
 	});
 
 	it("keep the mix report's stats in the data face", async () => {

@@ -198,7 +198,7 @@ async function main() {
 		});
 	}
 
-	// neon.test's own records, as locallibrary would publish them: playing stats and recent sets.
+	// neon.test's own records, as locallibrary would publish them: library stats and recent sets.
 	const neon = new AtpAgent({ service: pds.url });
 	await neon.login({ identifier: 'neon.test', password: 'neon-pass' });
 	await neon.com.atproto.repo.putRecord({

@@ -223,7 +223,7 @@ it('streams what a slow directory holds up, and keeps booking threads while it i
 	answer(new Response(null, { status: 503 }));
 });
 
-/** Publishes `did`'s playing stats, as locallibrary would. */
+/** Publishes `did`'s library stats, as locallibrary would. */
 const publishStats = (did: string, generatedAt: string) =>
 	f.t.net.client(did).putRecord({
 		collection: COLLECTION.djProfile,
