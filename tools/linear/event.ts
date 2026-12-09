@@ -199,6 +199,13 @@ export const assigneeChanges = (payload: Payload, snapshot: Snapshot, open: Pull
 		.map((issue) => assign(issue, BOT.id, `named by #${pull.number}, assign ${BOT.name}`));
 };
 
+/**
+ * The stacks table as Linear stores it compares equal to the one written: Linear drops the escapes
+ * Markdown doesn't need there, and puts a GitHub link's address in angle brackets.
+ */
+const comparable = (table: string): string =>
+	table.replaceAll(/\\(?=[\\`*_[\]()!<>|#~])/g, '').replaceAll(/\]\(<([^>]*)>\)/g, ']($1)');
+
 /** Every open pull request, a page of 100 at a time. */
 export const openPulls = async (github: Client): Promise<Pull[]> => {
 	const [owner, name] = REPOSITORY.name.split('/');
@@ -244,7 +251,7 @@ export const onEvent = async (payload: Payload, ports: Ports): Promise<void> => 
 
 	const table = stacksTable(open, ports.labels);
 
-	if (content !== undefined && stacksSection(content) !== table)
+	if (content !== undefined && comparable(stacksSection(content)) !== comparable(table))
 		changes.push({
 			why: `"${DOCUMENT.title}": write the stacks table again`,
 			field: 'documentUpdate',

@@ -36,16 +36,17 @@ export const MAGIC_WORDS = [
 
 const words = MAGIC_WORDS.map((word) => word.replace(' ', '\\s+')).join('|');
 
-const inBody = new RegExp(`(?:^|[^\\p{L}\\p{N}_])(?:${words})\\s+(loc-\\d+)`, 'giu');
+// The template's hints are HTML comments, and their example references would count, so a comment
+// (up to its end, or the end of the text) is matched first and named nothing.
+const inBody = new RegExp(`<!--[\\s\\S]*?(?:-->|$)|(?:^|[^\\p{L}\\p{N}_])(?:${words})\\s+(loc-\\d+)`, 'giu');
 
 const inBranch = /(?:^|[^a-z0-9])(loc-\d+)(?![0-9])/gi;
 
 /** The identifiers a pull request names, as `LOC-123`, each once, in the order they appear. */
 export const namedIssues = (body: string | null, branch: string): string[] => {
-	// The template's hints are HTML comments, and their example references would count.
-	const text = (body ?? '').replace(/<!--[\s\S]*?-->/g, '');
-
-	const found = [...text.matchAll(inBody), ...branch.matchAll(inBranch)].map((match) => match[1].toUpperCase());
+	const found = [...(body ?? '').matchAll(inBody), ...branch.matchAll(inBranch)].flatMap(([, id]) =>
+		id === undefined ? [] : [id.toUpperCase()]
+	);
 
 	return [...new Set(found)];
 };

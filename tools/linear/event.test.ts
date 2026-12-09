@@ -298,6 +298,22 @@ describe('onEvent', () => {
 		expect(mutations).toEqual([]);
 	});
 
+	it('changes nothing when Linear stored the table its own way', async () => {
+		const linear = snapshot();
+
+		// As Linear stored #951's first table: unneeded escapes dropped, GitHub links in angle brackets.
+		const stored = stacksTable(open, labels)
+			.replaceAll(/\\([()])/g, '$1')
+			.replaceAll(/\]\((https:\/\/github\.com[^)]*)\)/g, '](<$1>)');
+
+		linear.document = { content: withStacks(linear.document?.content ?? '', stored) };
+		linear.label.nodes = [{ id: 'label' }];
+
+		expect(stored).toContain('| feat(web): an unclaimed DJ');
+		expect(stored).toContain('[#884](<https://github.com/cutenode/localnetwork/pull/884>)');
+		expect((await run({}, linear)).mutations).toEqual([]);
+	});
+
 	it('leaves the table alone when the document is gone', async () => {
 		const linear = snapshot();
 

@@ -28,6 +28,10 @@ describe('namedIssues', () => {
 		expect(namedIssues(body, 'v10101a/green-mode')).toEqual([]);
 	});
 
+	it('reads what follows a comment, and nothing in one left open', () => {
+		expect(namedIssues('<!-- Fixes LOC-1 --> Fixes LOC-2 <!-- Fixes LOC-3', 'feature')).toEqual(['LOC-2']);
+	});
+
 	it('skips a branch where the identifier runs into more digits or letters', () => {
 		expect(namedIssues('', 'bnb/aloc-12-x')).toEqual([]);
 	});
