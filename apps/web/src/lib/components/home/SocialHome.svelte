@@ -58,7 +58,7 @@
 {#snippet ghosts(count: number, wide = false)}
 	<ul aria-busy="true" aria-label="Loading shows" class={['grid gap-3', !wide && 'sm:grid-cols-2']}>
 		{#each { length: count }, index (index)}
-			<li class="card flex min-h-40 gap-4 p-4 sm:p-5"><span class="h-18 w-12 shrink-0 animate-pulse rounded-lg bg-well sm:h-21 sm:w-16"></span><span class="flex flex-1 flex-col gap-2 pt-1"><span class="h-5 w-2/3 animate-pulse rounded-md bg-raised"></span><span class="h-4 w-1/2 animate-pulse rounded-md bg-raised"></span></span></li>
+			<li class="card flex min-h-40 gap-4 p-4 sm:p-5"><span class="h-18 w-12 shrink-0 animate-pulse rounded-sm bg-well sm:h-21 sm:w-16"></span><span class="flex flex-1 flex-col gap-2 pt-1"><span class="h-5 w-2/3 animate-pulse rounded-md bg-raised"></span><span class="h-4 w-1/2 animate-pulse rounded-md bg-raised"></span></span></li>
 		{/each}
 	</ul>
 {/snippet}
@@ -186,7 +186,7 @@
 {:else}
 	<div class="container-page grid grid-cols-[minmax(0,1fr)] gap-10 py-8 sm:py-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-14">
 		<section aria-labelledby="network-title" class="flex min-w-0 flex-col gap-5">
-			<h1 id="network-title" class="text-title">Your network</h1>
+			<h1 id="network-title" class="text-title title-cursor">Your network</h1>
 			{#await data.network}
 				{@render ghosts(3, true)}
 			{:then shows}

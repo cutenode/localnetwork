@@ -288,8 +288,11 @@ impl App {
         // A set's formats run on the set open: the palette names them anyway, saying so, and a
         // drive's menu doesn't.
         let (set, sets) = (self.open_set().is_some(), places.contains(&Where::Track));
+        // rekordbox's collection is analysed, not written yet.
+        let collection = self.loaded.as_ref().is_some_and(|l| l.is_collection() && Some(l.root()) == root);
+        let writing = why.or(collection.then_some("not on rekordbox's collection yet"));
         for m in plugins.manifests() {
-            items.extend(analyzers::items(m, why));
+            items.extend(analyzers::items(m, why, writing));
             items.extend(exporters::items(m, why, set, sets));
             items.extend(importers::items(m, why));
             items.extend(sources::items(m, why));

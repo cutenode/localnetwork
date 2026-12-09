@@ -1831,7 +1831,14 @@ fn prop_a_click_does_what_it_points_at(tc: TestCase) {
             }
             2 => {
                 let (r, offset, n) = (a.tracks, app.track_state.offset(), app.visible.len());
-                let k = tc.draw(gs::integers::<usize>().max_value(n.saturating_sub(1).min(r.height as usize - 4)));
+                if n == 0 {
+                    // Nothing shown (a search kept once its box closed, over a playlist with none of
+                    // it): a click where the first row would be selects nothing.
+                    mouse(&mut app, LEFT, (r.x + 3, r.y + 2));
+                    assert_eq!((app.focus, app.track_state.selected()), (Focus::Tracks, None));
+                    continue;
+                }
+                let k = tc.draw(gs::integers::<usize>().max_value((n - 1).min(r.height as usize - 4)));
                 let at = (r.x + 3, r.y + 2 + k as u16);
                 mouse(&mut app, LEFT, at);
                 assert_eq!((app.focus, app.track_state.selected()), (Focus::Tracks, Some(offset + k)));
