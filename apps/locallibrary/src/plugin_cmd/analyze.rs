@@ -67,7 +67,7 @@ const DRIVE_HELP: &str = concat!(
 /// What `analyze` did.
 #[derive(Serialize)]
 struct Analyzing {
-    /// The drive analysed, by its root, or `collection` for rekordbox's collection.
+    /// The drive analyzed, by its root, or `collection` for rekordbox's collection.
     source: String,
     analyzers: Vec<Ran>,
 }

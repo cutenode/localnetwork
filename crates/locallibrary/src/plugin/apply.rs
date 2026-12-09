@@ -145,14 +145,14 @@ impl Plugins {
         let analyzer =
             Analyzer { plugin: req.plugin.clone(), analyzer: req.analyzer.clone(), version: declared.version.clone() };
         let fields = FieldStore::in_store(store);
-        let mut chosen = Chosen { title: declared.title.clone(), tracks: Vec::new(), unanalysed: 0, unsure: 0 };
+        let mut chosen = Chosen { title: declared.title.clone(), tracks: Vec::new(), unanalyzed: 0, unsure: 0 };
         for t in selected {
             let kept = device
                 .checked_path(&paths::key(&t.file_path))
                 .ok()
                 .map(|audio| fields.get(&audio, std::slice::from_ref(&analyzer)));
             let Some(values) = kept.as_ref().and_then(|k| k.get(&req.plugin)?.get(&req.analyzer)) else {
-                chosen.unanalysed += 1;
+                chosen.unanalyzed += 1;
                 continue;
             };
             let value = |role: Role| values.get(declared.roles.get(&role)?);
@@ -191,8 +191,8 @@ struct Chosen<'l> {
     /// The analyzer's title.
     title: String,
     tracks: Vec<(&'l Track, TrackFields)>,
-    /// Tracks it hasn't analysed.
-    unanalysed: usize,
+    /// Tracks it hasn't analyzed.
+    unanalyzed: usize,
     /// Values it's less sure of than asked.
     unsure: usize,
 }
@@ -210,8 +210,8 @@ impl Chosen<'_> {
 
     fn warnings(&self, req: &ApplyFields) -> Vec<String> {
         let mut out = Vec::new();
-        if self.unanalysed > 0 {
-            out.push(format!("{} track(s) aren't analysed by {} yet", self.unanalysed, self.title));
+        if self.unanalyzed > 0 {
+            out.push(format!("{} track(s) aren't analysed by {} yet", self.unanalyzed, self.title));
         }
         if let Some(min) = req.min_confidence.filter(|_| self.unsure > 0) {
             out.push(format!("{} value(s) left out: {} is less sure of them than {min}", self.unsure, self.title));

@@ -7,7 +7,7 @@
 //! the plan is held back and said, never written over. [`super::undo_plan`] takes the latest write
 //! back as a new one, on each track still as the write left it.
 //!
-//! Key and tempo are columns of `djmdContent` alone, so a track rekordbox never analysed takes
+//! Key and tempo are columns of `djmdContent` alone, so a track rekordbox never analyzed takes
 //! them too: no analysis file is touched.
 
 use std::cell::RefCell;

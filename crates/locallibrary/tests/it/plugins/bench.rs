@@ -152,7 +152,7 @@ fn files_on_no_drive_are_measured_with_no_library_read() {
     assert!(r.failed[0].0.ends_with("2.LOFI.wav") && r.failed[0].1.contains("on no drive"), "{:?}", r.failed);
 }
 
-/// A library read made while analysing rekordbox's collection is refused too, saying the audio file
+/// A library read made while analyzing rekordbox's collection is refused too, saying the audio file
 /// is in rekordbox's collection rather than on a drive.
 #[test]
 fn a_library_read_from_the_collection_says_so() {
