@@ -5,7 +5,9 @@ import { render } from 'vitest-browser-svelte';
 import { LayoutDashboard } from '@lucide/svelte';
 import SectionHeader from './SectionHeader.svelte';
 import SidebarLayout from './SidebarLayout.svelte';
-// The cursor and the page column come from the site's stylesheet, so the tests draw with it.
+import SiteHeader from './SiteHeader.svelte';
+// The cursor, the page column and the header's scroll padding come from the site's stylesheet, so the tests draw
+// with it.
 import '../../routes/layout.css';
 
 const emulate = (features: { name: string; value: string }[], media = '') =>
@@ -61,5 +63,66 @@ describe('a page beside a sidebar', () => {
 			Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--container-page')) * 16;
 
 		expect(page.getByTestId('page').element().getBoundingClientRect().width).toBe(column);
+	});
+});
+
+describe('the site header', () => {
+	const links = ['Find DJs', 'Shows', 'Charts', 'Tools'].map((label) => ({ href: `/${label}`, label }));
+
+	const account = {
+		handle: '@ada.test',
+		name: 'ada',
+		links: [{ href: '/dashboard/account', label: 'Account' }],
+		signOut: '/logout'
+	};
+
+	// A page long enough to scroll, with a heading far down it to jump to.
+	const longPage = async () => {
+		const { container } = await render(SiteHeader, {
+			links,
+			actions: [{ href: '/dashboard', label: 'Dashboard' }],
+			account
+		});
+
+		const heading = document.createElement('h2');
+
+		heading.textContent = 'Far down';
+		heading.style.margin = '300vh 0';
+		container.append(heading);
+
+		const header = container.querySelector('header');
+
+		if (!header) throw new Error('SiteHeader drew no header');
+
+		return { header, heading };
+	};
+
+	afterEach(() => window.scrollTo(0, 0));
+
+	it('stays at the top of the window as the page scrolls', async () => {
+		const { header } = await longPage();
+
+		window.scrollTo(0, 2000);
+
+		expect(header.getBoundingClientRect().top).toBe(0);
+	});
+
+	it('leaves a jump to an anchor clear of itself', async () => {
+		const { header, heading } = await longPage();
+
+		heading.scrollIntoView();
+
+		expect(heading.getBoundingClientRect().top).toBeGreaterThanOrEqual(header.getBoundingClientRect().bottom);
+	});
+
+	it('keeps the phone menu inside a short window, scrolling the rest', async () => {
+		await page.viewport(390, 360);
+		await longPage();
+		window.scrollTo(0, 2000);
+		await page.getByRole('button', { name: 'Menu' }).click();
+		const menu = page.getByRole('navigation', { name: 'Menu' }).element();
+
+		expect(menu.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+		expect(menu.scrollHeight).toBeGreaterThan(menu.clientHeight);
 	});
 });
