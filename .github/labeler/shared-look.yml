@@ -1,0 +1,13 @@
+# Area: The site's shared look: the design tokens and the shared UI components every page is built
+# from. A change here redraws screenshots across the site, so every open web pull request with saved
+# screenshots has to redraw its own too. For contributors restyling the site and anyone with an
+# open web pull request ([theme.css](packages/tokens/theme.css),
+# [CONTRIBUTING](.github/CONTRIBUTING.md#picking-up-work-alongside-open-stacks)).
+#
+# Stories, tests and saved screenshots don't change how the site looks, so they're left out.
+"shared look":
+  - changed-files:
+      - all-globs-to-any-file:
+          - "{packages/tokens,apps/web/src/lib/ui}/**"
+          - "!**/*.{stories,test}.*"
+          - "!**/__screenshots__/**"
