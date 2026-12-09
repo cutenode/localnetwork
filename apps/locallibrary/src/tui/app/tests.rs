@@ -3813,6 +3813,28 @@ fn prop_an_analyzers_key_and_bpm_fill_only_what_a_track_lacks(tc: hegel::TestCas
     assert_eq!(roles.of(read.then_some(&values), &t), want);
 }
 
+/// An analyzer's key and BPM in the track list have a `~` before them, whole in their columns;
+/// a track's own have none.
+#[test]
+fn an_analyzers_key_and_bpm_are_marked_in_the_track_list() {
+    use loclib_plugin::FieldValue as V;
+    let mut lib = library();
+    let heard = &mut lib.tracks[2];
+    (heard.key, heard.bpm) = (String::new(), 0.0);
+    let fields = [("echo.tone".to_string(), V::String("11B".into())), ("echo.tempo".to_string(), V::Number(93.5))];
+    let tracks = [(heard.id, fields.into_iter().collect())].into_iter().collect();
+    let (mut app, _dir) = app_with(lib);
+    app.loaded.as_mut().unwrap().fields =
+        Fields::Read(std::sync::Arc::new(TrackValues { declared: Default::default(), tracks }));
+    app.analyzed_roles = AnalyzedRoles { key: Some("echo.tone".into()), bpm: Some("echo.tempo".into()) };
+    let s = crate::tui::ui::screen(&mut app, 160, 45);
+    let row = |title: &str| s.lines().find(|l| l.contains(title)).unwrap_or_else(|| panic!("no {title}:\n{s}"));
+    let heard = row("Tell You No Lie");
+    assert!(heard.contains(" ~11B ") && heard.contains(" ~93.5 "), "{heard}");
+    let own = row("Never Grow Old");
+    assert!(own.contains("128.0") && !own.contains('~'), "{own}");
+}
+
 /// Full screen, the "mixes into" panel shows each match in its own track's key, as the drive's
 /// library has it (LOC-13: every match was said to show 4A). On rekordcrate's 3,886-track
 /// export, playing tracks in each of the keys it has.

@@ -28,9 +28,9 @@ pub(in crate::tui) const EVERY_TRACK_ANALYZED: &str =
 const WRITTEN: [Role; 2] = [Role::Key, Role::Bpm];
 
 /// `m`'s analyzers as the palette and a drive's menu offer them: run on the tracks `picked` names
-/// (the palette's, with why there are none when there aren't), on the drive's tracks not analysed
-/// yet and on all of them again, unavailable for `why`;
-/// and write its keys and BPMs when it has those roles, unavailable for `writing`.
+/// (the palette's or a drive menu's, with why there are none when there aren't), on the drive's
+/// tracks not analyzed yet and on all of them again, unavailable for `why`; and write its keys and
+/// BPMs when it has those roles, unavailable for `writing`.
 pub(super) fn items(
     m: &'static Manifest,
     why: Option<&str>,

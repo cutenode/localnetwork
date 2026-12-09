@@ -7,7 +7,8 @@ use serde_json::json;
 
 use super::super::app::Msg;
 use super::super::app::testing::{
-    app_on, blank, confirming, demo_drive, echo_plugin, esc_and_yes, key, last_message, mounted, press, say_yes, wait,
+    app_on, blank, confirming, demo_drive, demo_drive_in, echo_plugin, esc_and_yes, key, last_message, mounted, press,
+    say_yes, wait,
 };
 use super::super::palette::Picker;
 use super::super::ui::screen;
@@ -86,6 +87,34 @@ fn plugins_commands_are_in_the_drive_menu() {
     assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Wait until cancelled"));
     esc_and_yes(&mut app);
     assert!(app.job.is_none());
+}
+
+/// A drive's menu analyzes the track picked, as the palette does, when it's on that drive; on
+/// another drive's menu it says why it can't.
+#[test]
+fn the_drive_menu_analyzes_the_picked_track_on_it() {
+    let (dir, root) = demo_drive();
+    echo_plugin(dir.path());
+    let other = demo_drive_in(dir.path(), "OTHER");
+    let mut app = app_on(&root);
+    let info =
+        |r: &Path| locallibrary::api::drive_info(&locallibrary::api::DriveRef { drive: r.display().to_string() });
+    app.drives = vec![info(&root).unwrap(), info(&other).unwrap()];
+    app.drive_state.select(Some(0));
+    app.view = Screen::Drives;
+    let label = "analyze the selected track: file size";
+    press(&mut app, "e/analyze the selected track: file");
+    assert_eq!(entry(&app, label).1, None);
+    let s = screen(&mut app, 120, 30);
+    assert!(s.contains(label), "{s}");
+    press(&mut app, "\n");
+    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Analyzing 1 track"));
+    wait(&mut app, |a| a.job.is_none());
+    assert_eq!(last_message(&app), "file size: 1 track analyzed, 0 already");
+
+    app.drive_state.select(Some(1));
+    press(&mut app, "e");
+    assert_eq!(entry(&app, label).1, Some("not on this drive"));
 }
 
 /// A command with params asks for them first: one that's needed, one too short and one that
