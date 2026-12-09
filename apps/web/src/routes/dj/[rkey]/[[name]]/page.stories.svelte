@@ -8,7 +8,8 @@
 	import type { PageData } from './$types';
 
 	/**
-	 * The page of a DJ a lineup names before they have a profile: their links and that they can't be booked yet. With links and with none, at 1280px and 390px, in the dark palette and the light one.
+	 * The page of a DJ a lineup names before they have a profile: their links, that they can't be booked yet, and the way
+	 * to claim it. With links and with none, at 1280px and 390px, in the dark palette and the light one.
 	 */
 	const { Story } = defineMeta({
 		title: 'Pages/Unclaimed DJ',
@@ -24,15 +25,16 @@
 		]
 	};
 
-	const base = { viewer: null, pendingRequests: 0, meta: PAGE_META, dj };
+	const base = { viewer: null, pendingRequests: 0, meta: PAGE_META, dj, claimHref: '/login?next=%2Fdashboard%2Fclaim%2Fdj%2F3kada22222222' };
 
 	const params = { rkey: '3kada22222222', name: 'dj-ada' };
 
-	/** No booking. */
+	/** No booking, and the claim through sign-in. */
 	const cantBook = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
 		const canvas = within(canvasElement);
 
 		await expect(canvas.getByRole('heading', { name: "Can't book yet" })).toBeInTheDocument();
+		await expect(canvas.getByRole('link', { name: 'Claim it' })).toHaveAttribute('href', base.claimHref);
 		await expect(canvas.queryByRole('link', { name: /book/i })).toBeNull();
 	};
 

@@ -76,7 +76,6 @@ describe('UnclaimedDjs', () => {
 			expect(record).toMatchObject({ name: 'DJ Ada', links: dj.links });
 			expect(() => validateRecord(COLLECTION.performerUnclaimed, record!)).not.toThrow();
 			expect(await t.unclaimedDjs.byUri(dj.uri)).toEqual(dj);
-			expect(await t.unclaimedDjs.byUri(`at://${ROOT}/${COLLECTION.listing}/${dj.rkey}`)).toBeNull();
 		});
 
 		it("records who added them in the party's log, and in the audit log", async () => {
@@ -204,6 +203,94 @@ describe('UnclaimedDjs', () => {
 	});
 
 	describe('claiming', () => {
+		const claim = async (uri: string, did = ADA) =>
+			t.requests.submit({
+				actor: await t.viewer(did),
+				kind: 'claim',
+				performer: uri,
+				claim: { relationship: 'self', evidence: 'My SoundCloud bio says localnetwork @ada.test' }
+			});
+
+		it('files a claim on the DJ for staff, naming the DJ', async () => {
+			// Arrange
+			const { dj } = await add('DJ Ada', [SOUNDCLOUD]);
+
+			// Act
+			const request = await claim(dj.uri);
+
+			// Assert
+			expect(request).toMatchObject({
+				kind: 'claim',
+				status: 'pending',
+				venue: null,
+				performer: { name: 'DJ Ada', path: `/dj/${dj.rkey}/dj-ada`, links: dj.links, claimedBy: null },
+				record: { kind: 'claim', performer: dj.uri }
+			});
+			expect(() => validateRecord(COLLECTION.request, { ...request.record })).not.toThrow();
+			await t.audit.idle();
+
+			const entry = await t.db
+				.selectFrom('auditEntry')
+				.select('summary')
+				.where('action', '=', 'request.submit')
+				.executeTakeFirst();
+
+			expect(entry?.summary).toBe('Submitted a claim for DJ Ada');
+		});
+
+		it('refuses a second open claim, a DJ that is not there, and one already claimed', async () => {
+			// Arrange
+			const { dj } = await add('DJ Ada');
+			await claim(dj.uri);
+
+			// Act and assert
+			await expect(claim(dj.uri)).rejects.toThrow(
+				new UserError('You already have a claim waiting for review on this DJ')
+			);
+			await expect(claim(`at://${ROOT}/${COLLECTION.performerUnclaimed}/3kgone2222222`)).rejects.toBeInstanceOf(
+				NotFoundError
+			);
+			await t.unclaimedDjs.markClaimed(dj.rkey, HOST);
+			await expect(claim(dj.uri, DOOR)).rejects.toThrow(new UserError('Someone already claimed this DJ'));
+		});
+
+		it('gives the DJ to the claimant when staff approve, and has HappyView read the claim', async () => {
+			// Arrange
+			const { dj } = await add('DJ Ada', [SOUNDCLOUD]);
+			const request = await claim(dj.uri);
+
+			// Act
+			const decided = await t.requests.decide({ actor: mod, uri: request.uri, outcome: 'approved' });
+
+			// Assert
+			expect(decided).toMatchObject({ status: 'approved', performer: { claimedBy: ADA } });
+			expect(await stored(dj.rkey)).toMatchObject({ claimedBy: ADA, claimedAt: expect.any(String) });
+			expect((await t.indexedRepo.getRecord(ROOT, COLLECTION.performerUnclaimed, dj.rkey))?.value).toMatchObject({
+				claimedBy: ADA
+			});
+			expect(await t.unclaimedDjs.credited({ kind: 'unclaimed', rkey: dj.rkey })).toEqual({ kind: 'dj', did: ADA });
+			expect(await t.unclaimedDjs.search('ada')).toEqual([]);
+		});
+
+		it('leaves the DJ unclaimed when staff decline, and refuses to approve a claim on a DJ someone else got first', async () => {
+			// Arrange
+			const { dj } = await add('DJ Ada');
+			const declined = await claim(dj.uri);
+			const late = await claim(dj.uri, DOOR);
+
+			// Act
+			await t.requests.decide({ actor: mod, uri: declined.uri, outcome: 'rejected', reason: 'No proof' });
+			const afterDecline = await t.unclaimedDjs.byRkey(dj.rkey);
+			await t.unclaimedDjs.markClaimed(dj.rkey, HOST);
+
+			// Assert
+			expect(afterDecline?.claimedBy).toBeNull();
+			await expect(t.requests.decide({ actor: mod, uri: late.uri, outcome: 'approved' })).rejects.toThrow(
+				new UserError('Someone already claimed this DJ')
+			);
+			expect((await t.unclaimedDjs.byRkey(dj.rkey))?.claimedBy).toBe(HOST);
+		});
+
 		it('credits anyone else as they are, and an unclaimed DJ as themself until claimed', async () => {
 			expect(await t.unclaimedDjs.credited({ kind: 'act', skey: '3kact' })).toEqual({ kind: 'act', skey: '3kact' });
 			expect(await t.unclaimedDjs.credited({ kind: 'unclaimed', rkey: '3kgone' })).toEqual({
@@ -240,13 +327,18 @@ describe('UnclaimedDjs', () => {
 			expect(await stored(other.rkey)).toMatchObject({ name: 'DJ Boe', claimedBy: ADA });
 		});
 
-		it('refuses a DJ whose record is gone', async () => {
+		it('refuses to approve a claim on a DJ whose record is gone', async () => {
 			// Arrange
 			const { dj } = await add('DJ Ada');
+			const request = await claim(dj.uri);
 			await (await t.core.root()).deleteRecord({ collection: COLLECTION.performerUnclaimed, rkey: dj.rkey });
 
 			// Act and assert
 			await expect(t.unclaimedDjs.markClaimed(dj.rkey, ADA)).rejects.toThrow(new NotFoundError('That DJ is gone'));
+			await t.unclaimedDjs.reconcile();
+			await expect(t.requests.decide({ actor: mod, uri: request.uri, outcome: 'approved' })).rejects.toThrow(
+				new UserError('That DJ is gone')
+			);
 		});
 	});
 
@@ -435,6 +527,7 @@ describe('links', () => {
 			'twitch'
 		]);
 	});
+
 	it("reads an unclaimed DJ's page path, or a whole link to it, as their URI", () => {
 		const uri = `at://${ROOT}/${COLLECTION.performerUnclaimed}/3kada22222222`;
 

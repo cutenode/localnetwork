@@ -41,3 +41,6 @@ export function eventPagePath(partyKey: string, rkey: string, name: string): str
 export function unclaimedDjPath(rkey: string, name: string): string {
 	return named(`/dj/${rkey}`, name);
 }
+
+/** Where someone claims an unclaimed DJ, in the dashboard, so signing in comes first. */
+export const unclaimedDjClaimPath = (rkey: string) => `/dashboard/claim/dj/${rkey}`;

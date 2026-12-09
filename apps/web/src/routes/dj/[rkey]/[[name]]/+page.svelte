@@ -49,5 +49,6 @@
 			<h2 id="booking" class="m-0 text-emphasis font-semibold">Can't book yet</h2>
 			<p class="m-0 text-small text-fg-soft">A host added {dj.name} to a lineup. They can take bookings here once they claim this page.</p>
 		</section>
+		<p class="m-0 text-small text-muted">Is this you? <a class="link" href={data.claimHref}>Claim it</a></p>
 	</aside>
 </div>

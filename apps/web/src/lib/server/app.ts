@@ -353,7 +353,7 @@ export async function createApp(options: CreateAppOptions) {
 		limits.write
 	);
 
-	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces);
+	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces, unclaimedDjs);
 	const heldRecords = new HeldRecords(core, requests, projects, limits.write);
 
 	const bugReports = new BugReportService({

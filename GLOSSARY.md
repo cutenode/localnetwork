@@ -103,7 +103,7 @@ A profile with the performer sections turned on.
 _Avoid_: project (when meaning the person)
 
 **Unclaimed DJ**:
-A DJ a lineup names who has no profile yet. A party's host adds them by name, with their links if they have them, and the next lineup that names the same person picks the same one, links and all. Their page says they can't be booked yet. They stay out of Find DJs.
+A DJ a lineup names who has no profile yet. A party's host adds them by name, with their links if they have them, and the next lineup that names the same person picks the same one, links and all. Their page says they can't be booked yet. Once the DJ claims it, by proving one of its links with Keytrace or through a claim staff check, their profile takes over every lineup that named it. They stay out of Find DJs.
 _Avoid_: placeholder DJ, guest DJ, ghost profile
 
 **Alias**:

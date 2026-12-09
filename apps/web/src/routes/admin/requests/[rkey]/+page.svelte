@@ -36,7 +36,9 @@
 			value: 'approved',
 			label:
 				request.kind === 'claim'
-					? `Approve and add as ${request.record.space ? 'owner' : 'manager'}`
+					? request.record.performer
+						? 'Approve the claim'
+						: `Approve and add as ${request.record.space ? 'owner' : 'manager'}`
 					: request.kind === 'list'
 						? 'Approve and list'
 						: 'Approve and publish'
@@ -120,6 +122,16 @@
 						<p class="text-muted">
 							Approving adds them to {request.venue.name}'s space as an owner, who can then add booking managers and other owners.
 						</p>
+					{/if}
+					{#if request.performer}
+						<p class="text-muted">
+							Approving gives them <a class="link" href={request.performer.path} target="_blank">{request.performer.name}</a>: every lineup naming this DJ credits their profile.
+						</p>
+						{#if request.performer.links.length}
+							<p class="m-0 text-muted">Links the host gave:</p>
+							<ul class="flex list-inside list-disc flex-col gap-1.5 text-fg-subtle">{#each request.performer.links as link (link.url)}<li><a class="link break-all" href={webHref(link.url)} rel="noopener noreferrer nofollow" target="_blank">{link.url}</a></li>{/each}</ul>
+						{/if}
+						{#if request.performer.claimedBy && request.status === 'pending'}<p class="m-0 text-warning">Someone else claimed this DJ already.</p>{/if}
 					{/if}
 					{#if data.project}
 						<p class="text-muted">

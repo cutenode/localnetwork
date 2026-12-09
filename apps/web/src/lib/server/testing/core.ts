@@ -221,7 +221,7 @@ export async function createTestServices(
 		new RateLimiter(30, 30 / 60)
 	);
 
-	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces);
+	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces, unclaimedDjs);
 	const heldRecords = new HeldRecords(core, requests, projects, new RateLimiter(30, 30 / 60));
 
 	await ensureRootSpaces(core);

@@ -37,15 +37,20 @@ afterEach(async () => {
 	await t.db.destroy();
 });
 
-it('shows a signed-out visitor the DJ and their links', async () => {
+it('shows a signed-out visitor the DJ and their links, and sends their claim through sign-in', async () => {
 	// Act
 	const data = await opened(`/dj/${dj.rkey}/dj-ada`);
 
 	// Assert
 	expect(data).toMatchObject({
 		dj: { name: 'DJ Ada', links: [{ kind: 'soundcloud', url: 'https://soundcloud.com/ada' }] },
+		claimHref: `/login?next=${encodeURIComponent(`/dashboard/claim/dj/${dj.rkey}`)}`,
 		meta: { title: 'DJ Ada', noindex: true }
 	});
+});
+
+it('gives a signed-in visitor the claim page itself', async () => {
+	expect((await opened(`/dj/${dj.rkey}/dj-ada`, { did: ADA })).claimHref).toBe(`/dashboard/claim/dj/${dj.rkey}`);
 });
 
 it('sends any other name, or none, on to the current one, keeping the query', async () => {
