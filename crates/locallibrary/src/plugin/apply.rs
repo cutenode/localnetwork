@@ -90,7 +90,7 @@ impl Plugins {
     }
 
     /// [`Plugins::plan_apply_fields`] on rekordbox's collection on this computer (`collection`,
-    /// `req.drive` unread): each track's key and tempo, as a [`crate::collection_write::values`]
+    /// `req.drive` unread): each track's key and tempo, as a [`crate::collection_write::ValuesPlan`]
     /// plan, written once it's confirmed, while rekordbox and its agent are closed. A key is written
     /// as one of the collection's keys spelling it.
     pub fn plan_apply_fields_to_collection(

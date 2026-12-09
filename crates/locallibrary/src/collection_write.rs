@@ -84,7 +84,7 @@ pub struct Written {
     /// alone (rekordbox changed them since).
     pub after: Vec<CuesBefore>,
     /// What each track's key and tempo (`KeyID`, `BPM`) were before it, for a write of those
-    /// ([`values`]).
+    /// ([`ValuesPlan`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub values_before: Vec<TrackBefore>,
     /// What they were right after it: an undo leaves a track whose values differ from these alone.
