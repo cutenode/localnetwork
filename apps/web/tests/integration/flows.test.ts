@@ -307,6 +307,59 @@ describe('Local Network on a real atproto spaces network', () => {
 		expect(projectTrail.find((entry) => entry.action === 'project.update')?.changes).toContain('genres');
 	});
 
+	it('handles claims on an unclaimed DJ, requested changes, and revisions', async () => {
+		const pat = await net.viewer('pat');
+		const lee = await net.viewer('lee');
+
+		// A party's host puts a DJ who isn't here yet on its lineup, and that DJ claims them.
+		const party = await net.app.parties.start(lee, {
+			basics: { name: 'Rooftop Nights' },
+			avatar: 'keep',
+			publish: true
+		});
+
+		const { dj } = await net.app.unclaimedDjs.add(lee, party, {
+			name: 'DJ Pat',
+			links: ['https://soundcloud.com/djpat']
+		});
+
+		const claim = await net.app.requests.submit({
+			actor: pat,
+			kind: 'claim',
+			performer: dj.uri,
+			claim: { relationship: 'self', evidence: "It's me; check the bio link", links: ['https://example.test/bio'] }
+		});
+
+		await expect(
+			net.app.requests.submit({
+				actor: pat,
+				kind: 'claim',
+				performer: dj.uri,
+				claim: { relationship: 'self', evidence: 'again' }
+			})
+		).rejects.toBeInstanceOf(UserError);
+		const ada = await net.viewer('ada');
+		await net.app.requests.decide({
+			actor: ada,
+			uri: claim.uri,
+			outcome: 'changesRequested',
+			reason: 'Add a link from their own account'
+		});
+		expect((await net.app.requests.get(claim.uri))?.status).toBe('changes_requested');
+		await net.app.requests.revise(pat, claim.uri, {
+			claim: { relationship: 'self', evidence: 'Link added on my SoundCloud' }
+		});
+		expect((await net.app.requests.get(claim.uri))?.status).toBe('pending');
+		await net.app.requests.decide({ actor: ada, uri: claim.uri, outcome: 'approved' });
+		expect((await net.app.unclaimedDjs.byUri(dj.uri))?.claimedBy).toBe(pat.did);
+
+		const trail = await net.app.audit.list({ subject: claim.uri });
+		expect(trail.map((entry) => entry.action)).toEqual(
+			expect.arrayContaining(['request.submit', 'request.update', 'request.approve'])
+		);
+		expect((await net.app.audit.list({ subject: party })).map((entry) => entry.action)).toContain('performer.add');
+	});
+
 	it("searches and matches through HappyView's index", async () => {
 		const near = { lat: 52.52, lng: 13.405 };
 		const found = await net.app.projects.search({ q: 'night owls', near, genres: ['electro'] });
@@ -389,7 +442,9 @@ describe('Local Network on a real atproto spaces network', () => {
 		await net.app.requests.decide({ actor: await net.viewer('ada'), uri: request.uri, outcome: 'approved' });
 		const tracklist = (await net.app.projects.bySlug('tape-deck'))?.profile.mixes?.[0]?.tracklist;
 		expect(tracklist).toBeDefined();
-		expect((await net.app.tracklists.published(tracklist!)).plays).toHaveLength(sampleReport.plays.length);
+		expect((await net.app.tracklists.published(tracklist!, net.app.core.rootDid)).plays).toHaveLength(
+			sampleReport.plays.length
+		);
 	});
 
 	it("links a DJ's published set to a mix, through HappyView, the form, and a moderator's approval", async () => {

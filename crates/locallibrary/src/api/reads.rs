@@ -35,6 +35,7 @@ use crate::{Error, Result, fsutil};
 
 /// `drive.library`, optionally paged: without `offset` or `limit` every track comes, as before.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct LibraryRequest {
     #[serde(flatten)]
     pub library: LibraryRef,
@@ -155,6 +156,7 @@ pub fn playlists_tree(cache: &LibraryCache, req: &LibraryRef) -> Result<Playlist
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TracksGet {
     #[serde(flatten)]
     pub library: LibraryRef,
@@ -208,7 +210,7 @@ pub fn tags_list_cached(cache: &LibraryCache, req: &DriveRef) -> Result<std::syn
 
 /// One track (`track`) or several (`tracks`).
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
-#[serde(untagged)]
+#[serde(untagged, deny_unknown_fields)]
 pub enum ArtworkRequest {
     One {
         #[serde(flatten)]
@@ -328,6 +330,7 @@ pub enum WaveformEncoding {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AnalysisRequest {
     #[serde(flatten)]
     pub library: LibraryRef,
@@ -343,6 +346,7 @@ pub use loclib_plugin::MAX_ANALYSES;
 
 /// [`AnalysisRequest`] for several tracks, without waveforms unless asked.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TracksAnalysisRequest {
     #[serde(flatten)]
     pub library: LibraryRef,
@@ -500,6 +504,7 @@ pub fn tracks_analysis(cache: &LibraryCache, req: &TracksAnalysisRequest) -> Res
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PluginFieldsRequest {
     #[serde(flatten)]
     pub library: LibraryRef,

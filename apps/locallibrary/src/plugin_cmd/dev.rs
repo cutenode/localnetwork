@@ -16,7 +16,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::jobs_cmd::usage;
-use crate::output::{Outcome, Output, dim, ok};
+use crate::output::{Outcome, Output, dim, ok, warn};
 use crate::plugins;
 
 /// What `plugin try` found.
@@ -29,19 +29,30 @@ struct Checked {
     features: Vec<String>,
     /// What keeps it from running: none when it would.
     problems: Vec<String>,
+    /// The manifest's keys this locallibrary doesn't know (`contributes.comands`): a newer one's,
+    /// or typos. It runs without them.
+    unknown: Vec<String>,
 }
 
 /// Checks the plugin `manifest` describes, run as `program` (its arguments after it), as
 /// `--dev-plugin` would run it: its manifest by a third party's rules and beside the plugins
 /// locallibrary ships, listing every rule it breaks, then the program started without a store,
 /// given nothing (every callback refused, see [`Options::isolated`]), to shake hands. An account
-/// plugin is its manifest alone, which needs no program and nothing starts. Exits with 4 when it
-/// wouldn't run, a manifest parse error (its syntax, or a capability there isn't) included.
+/// plugin is its manifest alone, which needs no program and nothing starts. Keys its manifest has
+/// that locallibrary doesn't know are warnings, since a newer locallibrary's may be among them.
+/// Exits with 4 when it wouldn't run, a manifest parse error (its syntax, or a capability there
+/// isn't) included.
 pub fn check(manifest: &Path, program: Vec<OsString>, out: Output) -> Result<ExitCode> {
     let m = match plugins::dev_manifest(manifest) {
         Ok(m) => m,
         Err(e @ Error::Parse { .. }) => {
-            let checked = Checked { id: None, version: None, features: Vec::new(), problems: vec![e.to_string()] };
+            let checked = Checked {
+                id: None,
+                version: None,
+                features: Vec::new(),
+                problems: vec![e.to_string()],
+                unknown: Vec::new(),
+            };
             return Ok(out.report(&checked, Outcome::Problems, render));
         }
         Err(e) => return Err(e.into()),
@@ -60,6 +71,7 @@ pub fn check(manifest: &Path, program: Vec<OsString>, out: Output) -> Result<Exi
         version: Some(m.version.clone()),
         features: Vec::new(),
         problems: third_party_problems(&m),
+        unknown: m.unknown().to_vec(),
     };
     checked.problems.extend(plugins::unfit_beside_shipped(&m));
     if checked.problems.is_empty() && !m.is_account_plugin() {
@@ -86,6 +98,9 @@ fn render(c: &Checked) {
     }
     for problem in &c.problems {
         say!("{} {problem}", style("✗").red().bold());
+    }
+    for key in &c.unknown {
+        warn(format!("{key} isn't a key this locallibrary knows (a newer one's, or a typo)"));
     }
     if !c.features.is_empty() {
         say!("  {} {}", dim("features"), c.features.join(", "));

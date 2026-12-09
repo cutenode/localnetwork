@@ -738,7 +738,10 @@ refusing anything it calls back for (a read, `net/fetch`, an account): it must a
 `describe` exactly as its manifest says, and have the features its contributions need. It lists
 the features it and locallibrary both have, or what's wrong, with exit status 4, a manifest parse
 error (its syntax, or a capability there isn't) included (`--json`: `{id, version, features,
-problems, outcome}`). `plugin check` is the same command.
+problems, unknown, outcome}`). A key or section in the manifest locallibrary doesn't know, such as
+a misspelt `[[contributes.comands]]`, is a warning (`unknown`) rather than a problem: the plugin
+runs without it, since a newer locallibrary's keys may be among them. `plugin check` is the same
+command.
 
 ## Safety
 

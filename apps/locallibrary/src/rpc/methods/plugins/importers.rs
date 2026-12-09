@@ -14,6 +14,7 @@ use crate::rpc::RpcError;
 use crate::rpc::methods::{Call, PlanStore, Registry};
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct PlanPluginImport {
     plugin: String,
     /// The importer's format.

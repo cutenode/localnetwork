@@ -324,3 +324,37 @@ fn plugin_try_says_what_a_program_did_wrong() {
     let listed = |name: &str| help.lines().any(|l| l.starts_with(&format!("  {name} ")));
     assert!(listed("try") && !listed("check") && !help.contains("alias: check"), "{help}");
 }
+
+/// `plugin check` warns of each key in a manifest that locallibrary doesn't know, a misspelt key
+/// or a whole misspelt section, and lists them under `unknown` with `--json`. They're dropped, and
+/// it still passes the plugin (exit 0): a newer locallibrary's keys may be among them.
+#[test]
+fn plugin_check_lists_keys_the_manifest_has_that_locallibrary_doesnt_know() {
+    let env = Env::new();
+    let title = "title = \"Answer the params\"";
+    let typos = echo_plugin().replacen(title, &format!("{title}\ntitel = \"Say it back\""), 1)
+        + "\n[[contributes.comands]]\nname = \"x\"\ntitle = \"X\"\n";
+    let manifest = written(&env, "typos.toml", &typos);
+    let program = program();
+    let args = ["plugin".as_ref(), "check".as_ref(), manifest.as_os_str(), "--".as_ref(), program.as_os_str()];
+    let r = run(&env, &manifest, &args);
+    assert_eq!(r.code, 0, "{}\n{}", r.out, r.err);
+    assert!(r.out.contains("the echo plugin 0.1.0 would run"), "{}", r.out);
+    for key in ["contributes.commands[0].titel", "contributes.comands"] {
+        let warning = format!("! {key} isn't a key this locallibrary knows (a newer one's, or a typo)");
+        assert!(r.out.contains(&warning), "{}", r.out);
+    }
+    let json: Vec<&OsStr> = [OsStr::new("--json")].into_iter().chain(args).collect();
+    let r = run(&env, &manifest, &json);
+    let checked: Value = serde_json::from_str(&r.out).unwrap();
+    assert_eq!((r.code, &checked["outcome"]), (0, &json!("applied")), "{checked}");
+    let mut unknown: Vec<&str> = checked["unknown"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    unknown.sort_unstable();
+    assert_eq!(unknown, ["contributes.comands", "contributes.commands[0].titel"], "{checked}");
+
+    let known = written(&env, "plugin.toml", &echo_plugin());
+    let args =
+        ["--json".as_ref(), "plugin".as_ref(), "check".as_ref(), known.as_os_str(), "--".as_ref(), program.as_os_str()];
+    let r = run(&env, &known, &args);
+    assert_eq!(serde_json::from_str::<Value>(&r.out).unwrap()["unknown"], json!([]), "{}", r.out);
+}

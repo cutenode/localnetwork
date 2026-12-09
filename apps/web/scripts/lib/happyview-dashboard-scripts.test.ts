@@ -14,7 +14,8 @@ describe('dashboardScripts', () => {
 			'record.index:app.bsky.graph.verification',
 			'record.index:app.userinput.space',
 			'record.index:community.lexicon.calendar.event',
-			'record.index:community.lexicon.calendar.rsvp'
+			'record.index:community.lexicon.calendar.rsvp',
+			'record.index:dev.keytrace.claim'
 		]);
 	});
 

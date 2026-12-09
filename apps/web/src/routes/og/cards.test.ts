@@ -9,14 +9,17 @@ import { COLLECTION } from '#lib/nsid.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { MAX_CARD_BYTES, renderCard } from '#lib/server/og/render.ts';
+import { cardPaths } from '#lib/server/og/paths.ts';
 import { cards } from '#lib/server/og/serve.ts';
 import type { SupportService } from '#lib/server/services/supports.ts';
 import type { TracklistService } from '#lib/server/services/tracklists.ts';
 import { ROOT } from '#lib/server/testing/core.ts';
 import { ADMIN, DJ, pressKitServices } from '#lib/server/testing/press-kits.ts';
 import { flagsOff } from '#lib/testing/flags.ts';
-import type { Flags, ProjectView, TrackPlays } from '#lib/types.ts';
+import type { Flags, Mix, ProfileView, ProjectView, TrackPlays } from '#lib/types.ts';
 import { GET as artistCard } from './artist/[mbid].png/+server.ts';
+import { GET as djCard } from './dj/[did]/[cid].png/+server.ts';
+import { GET as djMixCard } from './dj/[did]/mixes/[n]/[cid].png/+server.ts';
 import { GET as mixCard } from './mix/[slug]/[n]/[cid].png/+server.ts';
 import { GET as pressKitCard } from './press-kit/[slug]/[rkey]/[cid].png/+server.ts';
 import { GET as projectCard } from './project/[slug]/[cid].png/+server.ts';
@@ -36,34 +39,51 @@ const photo = (width: number, height: number) =>
 		.jpeg()
 		.toBuffer();
 
+const json = (report: MixReport) => ({
+	bytes: new TextEncoder().encode(JSON.stringify(report)),
+	mimeType: 'application/json'
+});
+
+/** Two mixes with a tracklist (the second's with a cover of its own, so its card shows that), and one without. */
+const MIXES: Mix[] = [
+	{ title: 'Late Room', url: 'https://mixes.test/late-room' },
+	{ title: 'Warehouse', url: 'https://mixes.test/warehouse' },
+	{ title: 'No tracklist', url: 'https://mixes.test/plain' }
+];
+
+/** Berlin, where the DJ is. */
+const BERLIN = { city: 'Berlin', country: 'DE' };
+
 describe('link-preview cards', () => {
 	let f: Awaited<ReturnType<typeof pressKitServices>>;
 	let project: ProjectView;
+	let profile: ProfileView;
 
 	beforeEach(async () => {
 		f = await pressKitServices();
 		const cover = `data:image/jpeg;base64,${(await photo(200, 200)).toString('base64')}`;
+		const tracklists = [json(sampleReport), json({ ...sampleReport, mix: { ...sampleReport.mix, cover } })];
+		const avatar = { bytes: await photo(400, 400), mimeType: 'image/jpeg' };
 
-		const json = (report: MixReport) => ({
-			bytes: new TextEncoder().encode(JSON.stringify(report)),
-			mimeType: 'application/json'
-		});
-
-		// The first mix's report has no cover, so its card shows the performer's picture; the second's has one.
+		// The project's, which the root's repo holds.
 		project = await f.t.projectAdmin.update({
 			actor: await f.t.viewer(ADMIN),
 			project: f.project,
-			profile: {
-				...f.project.profile,
-				mixes: [
-					{ title: 'Late Room', url: 'https://mixes.test/late-room' },
-					{ title: 'Warehouse', url: 'https://mixes.test/warehouse' },
-					{ title: 'No tracklist', url: 'https://mixes.test/plain' }
-				]
-			},
-			avatar: { bytes: await photo(400, 400), mimeType: 'image/jpeg' },
-			tracklists: [json(sampleReport), json({ ...sampleReport, mix: { ...sampleReport.mix, cover } })]
+			profile: { ...f.project.profile, mixes: MIXES },
+			avatar,
+			tracklists
 		});
+
+		// DJ's profile, with their picture and their mixes' tracklists, which their own repo holds.
+		await f.t.profiles.save(await f.t.viewer(DJ), {
+			basics: { name: 'Neon Tide', location: BERLIN },
+			performer: { genres: ['techno', 'electro'], mixes: MIXES },
+			takesInquiries: true,
+			avatar: { upload: avatar },
+			tracklists,
+			swap: null
+		});
+		profile = (await f.t.profiles.get(DJ))!;
 	});
 	afterEach(async () => {
 		await f.t.audit.idle();
@@ -122,6 +142,20 @@ describe('link-preview cards', () => {
 
 		await f.managersAre('deleted', 'deleted');
 		expect(await answers()).toEqual([410, 410, 410]);
+	});
+
+	it("is a 404 for a DJ or their mix once their account isn't active, and a 410 once it's deleted", async () => {
+		const answers = async () =>
+			[
+				await get(djCard, { did: DJ, cid: profile.cid }),
+				await get(djMixCard, { did: DJ, n: '1', cid: profile.cid })
+			].map((outcome) => outcome.status);
+
+		await f.managersAre('deactivated', 'active');
+		expect(await answers()).toEqual([404, 404]);
+
+		await f.managersAre('deleted', 'active');
+		expect(await answers()).toEqual([410, 410]);
 	});
 
 	describe("a performer's", () => {
@@ -197,6 +231,82 @@ describe('link-preview cards', () => {
 				body: { message: 'This tracklist could not be fetched right now.' }
 			});
 			await expect(get(mixCard, params, { tracklists })).rejects.toBe(failing);
+		});
+	});
+
+	describe("a DJ's", () => {
+		const params = (cid: string) => ({ did: DJ, cid });
+
+		it('is cached for good at the CID of their profile, and sends an old CID to the current card', async () => {
+			expect(await card(await get(djCard, params(profile.cid)))).toBe(IMMUTABLE);
+			expect(await get(djCard, params('bafyold'))).toMatchObject({
+				status: 302,
+				location: `/og/dj/${DJ}/${profile.cid}.png`
+			});
+		});
+
+		it.each([
+			['not a picture', 'not a picture'],
+			// sharp would read an SVG, whatever type it was stored as.
+			['an SVG stored as a PNG', '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>']
+		])('shows the monogram when the avatar is %s', async (_name, text) => {
+			await f.t.profiles.save(await f.t.viewer(DJ), {
+				basics: { name: 'Neon Tide', location: BERLIN },
+				performer: profile.record.performer,
+				avatar: { upload: { bytes: new TextEncoder().encode(text), mimeType: 'image/png' } },
+				swap: profile.cid
+			});
+
+			expect(await card(await get(djCard, params((await f.t.profiles.get(DJ))!.cid)))).toBe(IMMUTABLE);
+		});
+
+		it('is a 404 for a profile without the performer section, or none', async () => {
+			await f.t.profiles.save(await f.t.viewer(DJ), {
+				basics: { name: 'Neon Tide' },
+				avatar: 'keep',
+				swap: profile.cid
+			});
+
+			expect(await get(djCard, params((await f.t.profiles.get(DJ))!.cid))).toMatchObject({ status: 404 });
+			expect(await get(djCard, { did: 'did:plc:nobody', cid: profile.cid })).toMatchObject({ status: 404 });
+		});
+	});
+
+	describe("a DJ's mix's", () => {
+		it("is drawn from its tracklist, in the DJ's repo, and cached for good at the record's CID", async () => {
+			expect(await card(await get(djMixCard, { did: DJ, n: '1', cid: profile.cid }))).toBe(IMMUTABLE);
+			expect(await card(await get(djMixCard, { did: DJ, n: '2', cid: profile.cid }))).toBe(IMMUTABLE);
+			expect(await get(djMixCard, { did: DJ, n: '1', cid: 'bafyold' })).toMatchObject({
+				status: 302,
+				location: `/og/dj/${DJ}/mixes/1/${profile.cid}.png`
+			});
+		});
+
+		it("is a 404 for a mix that isn't there or has no tracklist", async () => {
+			for (const n of ['3', '4', '0', 'x']) {
+				expect(await get(djMixCard, { did: DJ, n, cid: profile.cid })).toMatchObject({ status: 404 });
+			}
+
+			expect(await get(djMixCard, { did: 'did:plc:nobody', n: '1', cid: profile.cid })).toMatchObject({ status: 404 });
+		});
+
+		it("answers with the tracklist's own error when it can't be fetched, and lets anything else through", async () => {
+			const params = { did: DJ, n: '1', cid: profile.cid };
+			const failing = new Error('out of memory');
+
+			const tracklists = {
+				published: async () => {
+					throw failing;
+				}
+			};
+
+			f.t.net.blobs.delete(profile.record.performer?.mixes?.[0]?.tracklist?.ref.$link ?? '');
+
+			expect(await get(djMixCard, params)).toMatchObject({
+				status: 502,
+				body: { message: 'This tracklist could not be fetched right now.' }
+			});
+			await expect(get(djMixCard, params, { tracklists })).rejects.toBe(failing);
 		});
 	});
 
@@ -368,6 +478,43 @@ describe('link-preview cards', () => {
 			await get(projectCard, params);
 
 			expect(await card(await get(projectCard, params, {}, paused))).toBe(IMMUTABLE);
+		});
+
+		/** DJ's profile with a `tagline` no other test gives it, so no card at its CID is kept from another test. */
+		const retaggedDj = async (tagline: string) => {
+			await f.t.profiles.save(await f.t.viewer(DJ), {
+				basics: profile.record.basics,
+				performer: { ...profile.record.performer, tagline },
+				takesInquiries: true,
+				avatar: 'keep',
+				swap: (await f.t.profiles.get(DJ))!.cid
+			});
+
+			return (await f.t.profiles.get(DJ))!;
+		};
+
+		it("sends a DJ's and their mix's card to the site's", async () => {
+			const current = await retaggedDj('Paused previews');
+			const ref = { kind: 'dj', did: DJ } as const;
+
+			expect(
+				answer(await get(djCard, { did: DJ, cid: current.cid }, {}, paused), cardPaths.performer(ref, current.cid))
+			).toEqual(SENT_TO_SITE_CARD);
+			expect(
+				answer(
+					await get(djMixCard, { did: DJ, n: '1', cid: current.cid }, {}, paused),
+					cardPaths.mix(ref, 1, current.cid)
+				)
+			).toEqual(SENT_TO_SITE_CARD);
+		});
+
+		it("still serves a DJ's card it kept before the pause", async () => {
+			const current = await retaggedDj('Kept previews');
+			const params = { did: DJ, cid: current.cid };
+
+			await get(djCard, params);
+
+			expect(await card(await get(djCard, params, {}, paused))).toBe(IMMUTABLE);
 		});
 
 		it("sends a press kit's card to the site's", async () => {
