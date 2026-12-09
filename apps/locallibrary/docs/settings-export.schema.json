@@ -71,7 +71,8 @@
 							"era",
 							"signature",
 							"prep",
-							"collection",
+							"library",
+							"players",
 							"style"
 						]
 					}
