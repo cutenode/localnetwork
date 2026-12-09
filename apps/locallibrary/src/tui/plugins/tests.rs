@@ -697,6 +697,7 @@ fn the_palette_analyzes_the_tracks_picked() {
         root,
         analysis: Default::default(),
         waves: Default::default(),
+        filled: Default::default(),
         art: None,
         duration: std::time::Duration::from_secs(300),
         phrases: Vec::new(),
@@ -742,13 +743,13 @@ fn the_search_box_filters_by_plugins_fields() {
 #[test]
 fn plugins_columns_sort_by_their_values() {
     let (_dir, mut app) = sized();
-    press(&mut app, ":reanalyze all tracks: file\n");
-    wait(&mut app, |a| a.job.is_none());
     let lib = app.loaded.as_ref().unwrap().library.clone();
     let (first, second) = (lib.tracks[0].id, lib.tracks[1].id);
-    // The first's file changes: it has no value now.
-    let root = app.loaded.as_ref().unwrap().root().to_path_buf();
-    std::fs::write(root.join(lib.tracks[0].file_path.trim_start_matches('/')), "y").unwrap();
+    // Only the second is analysed, so the first has no value. Changing its file after analysing
+    // both would race the read every analysis ends with.
+    app.track_state.select(app.visible.iter().position(|&i| i == 1));
+    press(&mut app, ":analyze the selected track: file\n");
+    wait(&mut app, |a| a.job.is_none());
     press(&mut app, ":show the echo.bytes column\n");
     wait(&mut app, |a| a.loaded.as_ref().unwrap().values().is_some());
     let header = super::super::app::testing::spot(&mut app, "echo.bytes");

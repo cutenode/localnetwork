@@ -98,6 +98,7 @@ fn mid_set() -> (App, MixerSource, TempDir, Fixture) {
         root,
         analysis: Default::default(),
         waves: Default::default(),
+        filled: Default::default(),
         art: None,
         duration: Duration::from_secs(u64::from(track.duration_secs)),
         phrases: Vec::new(),

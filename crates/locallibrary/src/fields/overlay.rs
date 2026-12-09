@@ -139,22 +139,36 @@ pub struct Shown {
     pub waveform_from: Option<Analyzer>,
 }
 
+/// What [`Shown::fill`] put in of the grid and waveforms, for the player to mark as an analyzer's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Filled {
+    pub grid: bool,
+    /// The overview's waveform.
+    pub preview: bool,
+    /// The zoomed view's.
+    pub detail: bool,
+}
+
 impl Shown {
     /// Fills in what a track's analysis from its drive (`a`) lacks: its grid, its phrases (only
-    /// on the grid they count), its waveforms.
-    pub fn fill(self, a: &mut TrackAnalysis) {
-        if let (Some(beats), true) = (self.overlay.beats, a.beats.is_empty()) {
+    /// on the grid they count), its waveforms. Says which of the grid and waveforms it put in.
+    pub fn fill(self, a: &mut TrackAnalysis) -> Filled {
+        let grid = a.beats.is_empty() && self.overlay.beats.is_some();
+        if let (Some(beats), true) = (self.overlay.beats, grid) {
             a.beats = beats;
         }
         let counts = self.phrases_grid.as_deref().is_none_or(|own| crate::plugin::same_grid(own, &a.beats));
         if let (Some(phrases), true) = (self.overlay.phrases, a.structure.is_none() && counts) {
             a.structure = Some(phrases);
         }
-        if let Some(bands) = self.overlay.waveform
-            && (a.preview.is_none() || a.detail.is_none())
-        {
-            a.preview = a.preview.take().or_else(|| Some(bands.pooled(1200).waveform(None)));
-            a.detail = a.detail.take().or_else(|| Some(bands.waveform(Some(DETAIL_RATE))));
+        let Some(bands) = self.overlay.waveform else { return Filled { grid, ..Filled::default() } };
+        let (preview, detail) = (a.preview.is_none(), a.detail.is_none());
+        if preview {
+            a.preview = Some(bands.pooled(1200).waveform(None));
         }
+        if detail {
+            a.detail = Some(bands.waveform(Some(DETAIL_RATE)));
+        }
+        Filled { grid, preview, detail }
     }
 }

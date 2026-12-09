@@ -499,6 +499,7 @@ impl App {
                     now.phrases = phrase_spans(&info.analysis, now.duration);
                     now.analysis = info.analysis;
                     now.waves = info.waves;
+                    now.filled = info.filled;
                     now.key = now.key.or(info.key);
                     now.art = info.art;
                     now.matches = info.matches;

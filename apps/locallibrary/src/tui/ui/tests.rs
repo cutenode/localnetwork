@@ -219,6 +219,7 @@ fn draws_every_pane_and_dialog_at_any_size() {
         root: l.root().to_path_buf(),
         analysis: Default::default(),
         waves: Default::default(),
+        filled: Default::default(),
         art: None,
         duration: std::time::Duration::from_secs(300),
         phrases: Vec::new(),
