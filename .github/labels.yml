@@ -144,6 +144,9 @@
 - name: design
   color: "d4c5f9"
   description: Visual design, design reviews and interface copy
+- name: shared look
+  color: "fef2c0"
+  description: Changes design tokens or shared UI, which redraws other open pull requests' screenshots
 
 - name: bug
   color: "d73a4a"
