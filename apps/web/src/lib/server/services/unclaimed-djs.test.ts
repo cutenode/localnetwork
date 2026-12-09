@@ -7,7 +7,7 @@ import { ForbiddenError, NotFoundError, UserError } from '../core';
 import { attributionsIn } from '../testing/attributions';
 import { createTestServices, ROOT } from '../testing/core';
 import { RateLimiter } from '../rate-limit';
-import { linkKey, parseLinks, UnclaimedDjs } from './unclaimed-djs';
+import { linkKey, parseLinks, UnclaimedDjs, unclaimedDjOptions, unclaimedDjUri } from './unclaimed-djs';
 
 const ADMIN = 'did:plc:admin';
 
@@ -204,6 +204,14 @@ describe('UnclaimedDjs', () => {
 	});
 
 	describe('claiming', () => {
+		it('credits anyone else as they are, and an unclaimed DJ as themself until claimed', async () => {
+			expect(await t.unclaimedDjs.credited({ kind: 'act', skey: '3kact' })).toEqual({ kind: 'act', skey: '3kact' });
+			expect(await t.unclaimedDjs.credited({ kind: 'unclaimed', rkey: '3kgone' })).toEqual({
+				kind: 'unclaimed',
+				rkey: '3kgone'
+			});
+		});
+
 		it('refuses a claim over a version the index lacks, keeping who claimed it there', async () => {
 			// Arrange
 			const { dj } = await add('DJ Ada');
@@ -254,6 +262,17 @@ describe('UnclaimedDjs', () => {
 				message: 'Too many requests. Try again in a minute.',
 				status: 429
 			});
+		});
+	});
+
+	describe('lineup options', () => {
+		it("names a claimed DJ by their DID while their handle isn't known", async () => {
+			const { dj } = await add('DJ Ada', [SOUNDCLOUD]);
+			const stranger = 'did:plc:stranger';
+
+			expect(await unclaimedDjOptions(t.accounts, [{ ...dj, claimedBy: stranger }])).toEqual([
+				{ uri: dj.uri, rkey: dj.rkey, name: 'DJ Ada', links: dj.links, path: `@${stranger}` }
+			]);
 		});
 	});
 
@@ -353,5 +372,13 @@ describe('links', () => {
 			'spotify',
 			'twitch'
 		]);
+	});
+	it("reads an unclaimed DJ's page path, or a whole link to it, as their URI", () => {
+		const uri = `at://${ROOT}/${COLLECTION.performerUnclaimed}/3kada22222222`;
+
+		expect(unclaimedDjUri(ROOT, '/dj/3kada22222222/dj-ada')).toBe(uri);
+		expect(unclaimedDjUri(ROOT, 'https://localnetwork.computer/dj/3kada22222222')).toBe(uri);
+		expect(unclaimedDjUri(ROOT, '@ada.test')).toBeNull();
+		expect(unclaimedDjUri(ROOT, '/dj/short')).toBeNull();
 	});
 });

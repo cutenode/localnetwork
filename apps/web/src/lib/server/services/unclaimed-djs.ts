@@ -1,8 +1,9 @@
 import { type Selectable, type SqlBool, sql } from 'kysely';
 import type { localnetwork } from '#lib/lexicons/computer.ts';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { LexiconRead, ProfileLink, Viewer } from '#lib/types.ts';
-import { MAX_DJ_LINKS } from '#lib/unclaimed-djs.ts';
+import { unclaimedDjPath } from '#lib/space-paths.ts';
+import type { LexiconRead, PerformerRef, ProfileLink, Viewer } from '#lib/types.ts';
+import { MAX_DJ_LINKS, type UnclaimedDjOption } from '#lib/unclaimed-djs.ts';
 import { isValidRecord, validateRecord } from '../atproto/lexicons';
 import { type RecordRef, type StoredRecord, xrpcErrorName } from '../atproto/repo-client';
 import { rkeyOf } from '../atproto/spaces';
@@ -11,8 +12,9 @@ import { nowIso } from '../db';
 import type { UnclaimedDjTable } from '../db/schema';
 import type { IndexedRepo } from '../happyview/indexed';
 import { limit } from '../http';
-import { parsePerformerUri } from '../performer-uri';
+import { parsePerformerUri, performerUri } from '../performer-uri';
 import type { RateLimiter } from '../rate-limit';
+import type { AccountService } from './accounts';
 import { authorOf, recordAttribution } from './attributions';
 import type { SharedSpaces } from './shared-spaces';
 import { nameKey } from './venue-index';
@@ -108,7 +110,8 @@ const likeLiteral = (text: string) => text.replace(/[\\%_]/g, (char) => `\\${cha
  * DJs a lineup names before they have a profile (performers decisions 8 to 10). Each is one public record in the
  * root's repo, so every lineup that names the same person points at one record and nobody types their links twice: the
  * lineup picker finds them by name or by any of their links, and adding someone whose link is already known gives back
- * the DJ that has it. Once the DJ proves who they are, the record names their account (markClaimed).
+ * the DJ that has it. Once the DJ proves who they are, the record names their account and every lineup naming it
+ * credits their profile.
  *
  * The site keeps its own index of the records (`unclaimed_dj`) for the picker's searches, written with each write and
  * checked against the root's repo at startup and every hour; HappyView keeps the root's records for the directory.
@@ -235,7 +238,19 @@ export class UnclaimedDjs {
 	}
 
 	/**
-	 * Gives the DJ to `did`. Callers check the proof. Has HappyView re-read the record so the directory has it too.
+	 * Who a lineup credits for `ref`: once an unclaimed DJ is claimed, the profile of the account that claimed it, so its
+	 * credits move to them without rewriting anyone's lineup. Any other performer is credited as it is.
+	 */
+	async credited(ref: PerformerRef): Promise<PerformerRef> {
+		if (ref.kind !== 'unclaimed') return ref;
+		const dj = await this.byRkey(ref.rkey);
+
+		return dj?.claimedBy ? { kind: 'dj', did: dj.claimedBy } : ref;
+	}
+
+	/**
+	 * Gives the DJ to `did`, whose profile takes over every lineup naming them. Callers check the proof. Has HappyView
+	 * re-read the record so the directory credits them too.
 	 */
 	async markClaimed(rkey: string, did: string): Promise<UnclaimedDjView> {
 		return this.sharedSpaces.locked('unclaimed-djs', async () => {
@@ -355,6 +370,36 @@ export class UnclaimedDjs {
 			.onConflict((oc) => oc.column('uri').doUpdateSet(row))
 			.execute();
 	}
+}
+
+/**
+ * The DJ as the lineup picker offers them: their page, or once claimed, the profile a lineup names in its place (by
+ * `handle`, or their DID while it isn't known).
+ */
+export function unclaimedDjOption(
+	{ uri, rkey, name, links, claimedBy }: UnclaimedDjView,
+	handle: string | null = null
+): UnclaimedDjOption {
+	const path = claimedBy ? `@${handle ?? claimedBy}` : unclaimedDjPath(rkey, name);
+
+	return { uri, rkey, name, links, path };
+}
+
+/** Each DJ as the lineup picker offers them, with the handles of those who claimed theirs. */
+export async function unclaimedDjOptions(
+	accounts: Pick<AccountService, 'views'>,
+	djs: UnclaimedDjView[]
+): Promise<UnclaimedDjOption[]> {
+	const handles = await accounts.views(djs.flatMap((dj) => (dj.claimedBy ? [dj.claimedBy] : [])));
+
+	return djs.map((dj) => unclaimedDjOption(dj, dj.claimedBy ? handles.get(dj.claimedBy).handle : null));
+}
+
+/** The performer URI an unclaimed DJ's page path (`/dj/<key>/...`, or a whole link to it) names, or null for another. */
+export function unclaimedDjUri(rootDid: string, input: string): string | null {
+	const rkey = /(?:^|\/)dj\/([a-z2-7]{13})(?:[/?#]|$)/.exec(input.trim())?.[1];
+
+	return rkey ? performerUri(rootDid, { kind: 'unclaimed', rkey }) : null;
 }
 
 function toView(row: Selectable<UnclaimedDjTable>): UnclaimedDjView {
