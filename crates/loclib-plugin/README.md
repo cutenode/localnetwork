@@ -799,7 +799,7 @@ To try one in locallibrary, give it the manifest and the program for one run: `l
 --dev-plugin locallibrary-plugin.toml:target/debug/my-plugin plugin list`, or
 `LOCALLIBRARY_DEV_PLUGINS` (`;` between the two on Windows). It holds the manifest to
 `Manifest::validate(false)` and refuses an id one of its own plugins has. `locallibrary plugin
-try locallibrary-plugin.toml target/debug/my-plugin` checks the same without running a command:
+try MANIFEST target/debug/my-plugin` checks the same without running a command:
 the manifest (`Manifest::problems(false)`, every rule it breaks), then `hello` and `describe`
 (which must answer the manifest exactly), and lists the features both sides have. Either way the plugin runs as you, unsandboxed.
 

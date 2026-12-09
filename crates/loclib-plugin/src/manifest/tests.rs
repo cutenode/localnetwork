@@ -113,15 +113,18 @@ fn only_built_in_plugins_give_operations_a_cli_place() {
 /// the first.
 #[test]
 fn every_rule_a_manifest_breaks_is_listed() {
-    let head = HEAD.replace("0.1.0", "one");
-    let command =
-        "[[contributes.commands]]\nname = \"import\"\ntitle = \"Import\"\nmode = \"headless\"\ncli = \"import\"\n";
-    let m = Manifest::parse(&format!("{head}capabilities = [\"library:delete-unbacked\"]\n{command}")).unwrap();
+    let mut m = Manifest::parse(ECHO).unwrap();
+    m.version = "one".into();
+    m.capabilities.push(Capability::LibraryDeleteUnbacked);
+    m.contributes.commands[0].cli = Some("say".into());
     let problems: Vec<String> = m.problems(false).iter().map(ToString::to_string).collect();
     assert_eq!(problems.len(), 3, "{problems:?}");
     assert!(problems[0].starts_with("version: "), "{problems:?}");
-    assert_eq!(problems[1], "capabilities[0]: only plugins locallibrary ships delete without a backup");
-    assert_eq!(problems[2], cli_refused("contributes.commands[0].cli", "demo", "import"));
+    let unbacked =
+        format!("capabilities[{}]: only plugins locallibrary ships delete without a backup", m.capabilities.len() - 1);
+    assert_eq!(problems[1], unbacked);
+    let name = &m.contributes.commands[0].name;
+    assert_eq!(problems[2], cli_refused("contributes.commands[0].cli", &m.id, name));
     assert_eq!(m.validate(false).unwrap_err().to_string(), problems[0]);
 }
 

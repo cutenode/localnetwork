@@ -1099,7 +1099,7 @@ fn main() -> ExitCode {
     // Piped into `head`, stop quietly rather than fail writing (the player and the sidecar
     // handle their own output).
     if contributed.is_some() || !cli.command.as_ref().is_none_or(Command::owns_output) {
-        pager::default_sigpipe();
+        pager::stop_on_closed_stdout();
     }
     locallibrary::op::allow_archive_writes(cli.overwrite_archive);
     locallibrary::onelibrary::keep_keys();

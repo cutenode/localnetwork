@@ -159,9 +159,9 @@ locallibrary in, or after -- with its arguments (which --dev-plugin can't give i
 plugin is its manifest alone, with no program.
 
 Examples:
-  locallibrary plugin try locallibrary-plugin.toml ./target/debug/my-plugin
-  locallibrary plugin try locallibrary-plugin.toml -- python3 \"$PWD/plugin.py\" --verbose
-  locallibrary plugin try my-account.toml
+  locallibrary plugin try MANIFEST ./target/debug/my-plugin
+  locallibrary plugin try MANIFEST -- python3 \"$PWD/plugin.py\" --verbose
+  locallibrary plugin try ACCOUNT-MANIFEST
 
 Writing one: https://github.com/cutenode/localnetwork/blob/main/apps/locallibrary/docs/plugins.md#writing-one"
     )]

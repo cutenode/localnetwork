@@ -736,8 +736,8 @@ takes it, or after `--` with its arguments (`plugin try MANIFEST -- python3 "$PW
 checks the manifest by those rules, listing every rule it breaks, then starts the program,
 refusing anything it calls back for (a read, `net/fetch`, an account): it must answer `hello` and
 `describe` exactly as its manifest says, and have the features its contributions need. It lists
-the features it and locallibrary both have, or what's wrong, with exit status 4, a manifest that
-isn't TOML or names a capability there isn't included (`--json`: `{id, version, features,
+the features it and locallibrary both have, or what's wrong, with exit status 4, a manifest parse
+error (its syntax, or a capability there isn't) included (`--json`: `{id, version, features,
 problems, outcome}`). `plugin check` is the same command.
 
 ## Safety

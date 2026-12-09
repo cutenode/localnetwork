@@ -41,6 +41,13 @@ fn run_in(env: &Env, served: &Path, dir: &Path, args: &[&OsStr]) -> Run {
     }
 }
 
+/// The manifest in `dir`, from the repository's root: its `locallibrary-plugin` file.
+fn manifest_in(dir: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(dir);
+    let found = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path());
+    found.into_iter().find(|p| p.file_stem().is_some_and(|s| s == "locallibrary-plugin")).expect("a manifest")
+}
+
 /// `args` run with the plugin `manifest` given for the run.
 fn run_given(env: &Env, manifest: &Path, args: &[&str]) -> Run {
     let given = given(manifest);
@@ -184,12 +191,12 @@ fn plugin_check_says_whether_a_plugin_would_run() {
 
 /// A program given by a relative path runs from the folder locallibrary was run in, though a
 /// plugin runs in its own work folder, given with --dev-plugin, or to `plugin try` the same way
-/// or after `--`. Regression: the docs' own `manifest.toml:target/debug/my-plugin` never started.
+/// or after `--`. Regression: the docs' own `MANIFEST:target/debug/my-plugin` never started.
 #[test]
 fn a_relative_program_is_found_from_where_locallibrary_runs() {
     let env = Env::new();
     env.demo("USB");
-    let manifest = written(&env, "plugin.toml", &echo_plugin());
+    let manifest = written(&env, "plugin", &echo_plugin());
     let program = program();
     let (dir, relative) = (program.parent().unwrap(), Path::new(".").join(program.file_name().unwrap()));
     let given = std::env::join_paths([manifest.as_path(), &relative]).unwrap();
@@ -221,8 +228,7 @@ fn a_relative_program_is_found_from_where_locallibrary_runs() {
 #[test]
 fn the_sdks_echo_example_would_run() {
     let env = Env::new();
-    let example =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/loclib-plugin/examples/echo/locallibrary-plugin.toml");
+    let example = manifest_in("crates/loclib-plugin/examples/echo");
     let program = program();
     let r = run(&env, &example, &["plugin".as_ref(), "try".as_ref(), example.as_os_str(), program.as_os_str()]);
     assert_eq!(r.code, 0, "{}{}", r.out, r.err);
@@ -234,22 +240,23 @@ fn the_sdks_echo_example_would_run() {
 #[test]
 fn an_account_plugin_needs_no_program() {
     let env = Env::new();
-    let account = include_str!("../../../../../plugins/accounts/archive-account/locallibrary-plugin.toml")
-        .replace("id = \"archive-account\"", "id = \"my-account\"")
-        .replace("type = \"archive\"", "type = \"mine\"");
-    let account = written(&env, "account.toml", &account);
+    let account = std::fs::read_to_string(manifest_in("plugins/accounts/archive-account")).unwrap();
+    let account = account.replace("\"archive-account\"", "\"my-account\"").replace("\"archive\"", "\"mine\"");
+    let account = written(&env, "account", &account);
     let r = env.run(&["plugin", "try", path(&account)]);
     assert_eq!(r.code, 0, "{}{}", r.out, r.err);
     assert!(r.out.contains("the my-account plugin 0.1.0 would run"), "{}", r.out);
-    let r = run(
-        &env,
-        &account,
-        &["--json".as_ref(), "--dev-plugin".as_ref(), account.as_os_str(), "plugin".as_ref(), "list".as_ref()],
-    );
-    assert_eq!(r.code, 0, "{}", r.err);
-    assert!(ids(&serde_json::from_str(&r.out).unwrap()).contains(&"my-account"), "{}", r.out);
+    // Alone, and followed by the next plugin's manifest and program.
+    let echo = written(&env, "plugin", &echo_plugin());
+    let both = std::env::join_paths([account.as_path(), &echo, &program()]).unwrap();
+    for (given, listed) in [(account.as_os_str(), &["my-account"][..]), (&both, &["my-account", "echo"])] {
+        let r =
+            run(&env, &echo, &["--json".as_ref(), "--dev-plugin".as_ref(), given, "plugin".as_ref(), "list".as_ref()]);
+        assert_eq!(r.code, 0, "{}", r.err);
+        let ids = ids(&serde_json::from_str(&r.out).unwrap()).into_iter().map(String::from).collect::<Vec<_>>();
+        assert!(listed.iter().all(|id| ids.iter().any(|i| i == id)), "{}", r.out);
+    }
 
-    let echo = written(&env, "plugin.toml", &echo_plugin());
     let err = env.fails(2, &["plugin", "try", path(&echo)]);
     let why = format!(
         "the echo plugin runs a program: give it after the manifest (locallibrary plugin try {} ./my-plugin)",
@@ -259,8 +266,8 @@ fn an_account_plugin_needs_no_program() {
 }
 
 /// `plugin try` lists every rule a manifest breaks in one run, then whether its id is one
-/// locallibrary's plugins have, with exit status 4; a manifest that isn't TOML, or names a
-/// capability there isn't, is a problem too (4), and one that can't be read an error (1).
+/// locallibrary's plugins have, with exit status 4; a manifest that can't be parsed (its syntax,
+/// or a capability there isn't) is a problem too (4), and one that can't be read an error (1).
 #[test]
 fn plugin_try_lists_every_problem() {
     let env = Env::new();
@@ -270,27 +277,26 @@ fn plugin_try_lists_every_problem() {
         assert_eq!((r.code, &checked["outcome"]), (4, &json!("problems")), "{checked}");
         checked
     };
+    // Its id, version and protocol, each the first of its value.
     let broken = echo_plugin()
-        .replace("id = \"echo\"", "id = \"soundcloud\"")
-        .replace("\"library:plan\"]", "\"library:plan\", \"library:delete-unbacked\"]")
-        .replacen("title = \"Answer the params\"", "title = \"Answer the params\"\ncli = \"say\"", 1);
-    let checked = tried(&written(&env, "broken.toml", &broken));
+        .replacen("\"echo\"", "\"soundcloud\"", 1)
+        .replacen("\"0.1.0\"", "\"one\"", 1)
+        .replacen("\"^0.2\"", "\"^9\"", 1);
+    let checked = tried(&written(&env, "broken", &broken));
     let problems: Vec<&str> = checked["problems"].as_array().unwrap().iter().map(|p| p.as_str().unwrap()).collect();
     assert_eq!(problems.len(), 3, "{problems:?}");
-    assert!(problems[0].ends_with("capabilities[2]: only plugins locallibrary ships delete without a backup"));
-    assert!(problems[1].contains("contributes.commands[0].cli: "), "{problems:?}");
+    assert!(problems[0].starts_with("the soundcloud plugin's manifest: version: "), "{problems:?}");
+    assert!(problems[1].starts_with("the soundcloud plugin's manifest: protocol: "), "{problems:?}");
     assert!(problems[2].starts_with("the soundcloud plugin is one locallibrary ships"), "{problems:?}");
 
-    for (name, manifest) in
-        [("syntax.toml", "id = \n"), ("typo.toml", &echo_plugin().replace("library:read", "library:nope"))]
-    {
+    for (name, manifest) in [("unparsable", "{"), ("typo", &echo_plugin().replace("library:read", "library:nope"))] {
         let file = written(&env, name, manifest);
         let checked = tried(&file);
         assert_eq!(checked["id"], Value::Null, "{checked}");
         let problem = checked["problems"][0].as_str().unwrap();
         assert!(problem.starts_with(&format!("could not parse {}", file.display())), "{problem}");
     }
-    let r = env.run(&["--json", "plugin", "try", path(&env.outside("missing.toml")), "--", "cat"]);
+    let r = env.run(&["--json", "plugin", "try", path(&env.outside("missing")), "--", "cat"]);
     assert_eq!(r.code, 1, "{}", r.out);
 }
 
@@ -300,7 +306,7 @@ fn plugin_try_lists_every_problem() {
 #[test]
 fn plugin_try_says_what_a_program_did_wrong() {
     let env = Env::new();
-    let manifest = written(&env, "plugin.toml", &echo_plugin());
+    let manifest = written(&env, "plugin", &echo_plugin());
     let tried = |program: &[&str]| {
         let args = [&["--json", "plugin", "check", path(&manifest), "--"][..], program].concat();
         let r = env.run(&args);

@@ -36,7 +36,7 @@ struct Checked {
 /// locallibrary ships, listing every rule it breaks, then the program started without a store,
 /// given nothing (every callback refused, see [`Options::isolated`]), to shake hands. An account
 /// plugin is its manifest alone, which needs no program and nothing starts. Exits with 4 when it
-/// wouldn't run, a manifest that isn't valid TOML or names an unknown capability included.
+/// wouldn't run, a manifest parse error (its syntax, or a capability there isn't) included.
 pub fn check(manifest: &Path, program: Vec<OsString>, out: Output) -> Result<ExitCode> {
     let m = match plugins::dev_manifest(manifest) {
         Ok(m) => m,
