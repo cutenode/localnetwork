@@ -50,6 +50,9 @@ const INK = '#f5f7fb';
 /** The mark over each bar's first beat on the waveform's grid, as locallibrary draws it. */
 const DOWNBEAT = '#f0509a';
 
+/** The Text style's face: the site's mono, as theme.css's `--font-mono` names it. */
+export const MONO = "'JetBrains Mono Variable', ui-monospace, monospace";
+
 /** A seeded generator: the same seed gives the same run of numbers, 0 to 1. */
 export function rng(seed: number) {
 	let s = (seed * 2654435761) % 4294967296;
@@ -257,7 +260,7 @@ function text(g: CanvasRenderingContext2D, w: number, h: number, look: Look) {
 	const ramp = '.,:;-=+*%#@';
 	const r = rng(look.seed * 5 + 1);
 
-	g.font = `500 ${fs}px 'JetBrains Mono', ui-monospace, monospace`;
+	g.font = `500 ${fs}px ${MONO}`;
 	g.textBaseline = 'top';
 
 	for (let y = 0; y < rows; y++) {

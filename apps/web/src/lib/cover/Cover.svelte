@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { drawCover, type CoverSpec, type Pointer } from './render.ts';
+	import { drawCover, MONO, type CoverSpec, type Pointer } from './render.ts';
 
 	/**
 	 * A generated cover (LOC-1260), drawn on a canvas at the size of its box: as a `header` it's 3:2 and as a `thumbnail` 1:1.
@@ -77,6 +77,9 @@
 		void cover.seed;
 		void cover.colors;
 		paint();
+
+		// The Text style's face can still be loading on the first paint, which then draws in a fallback; draw again once it's in.
+		if (cover.style === 'text') void document.fonts.load(`500 12px ${MONO}`).then(paint);
 	});
 
 	$effect(() => {
