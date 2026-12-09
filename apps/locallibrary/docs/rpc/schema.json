@@ -2977,6 +2977,51 @@
       }
     },
     {
+      "name": "account.teal.set",
+      "kind": "immediate",
+      "long_running": false,
+      "destructive": false,
+      "params": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/TealPlaysRequest"
+          },
+          {
+            "$ref": "#/$defs/WriteOptions"
+          }
+        ]
+      },
+      "result": {
+        "$ref": "#/$defs/TealPlays"
+      }
+    },
+    {
+      "name": "teal.listened",
+      "kind": "immediate",
+      "long_running": false,
+      "destructive": false,
+      "params": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/TealListen"
+          },
+          {
+            "$ref": "#/$defs/WriteOptions"
+          }
+        ]
+      },
+      "result": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Written"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    {
       "name": "account.client_metadata",
       "kind": "read",
       "long_running": false,
@@ -10137,6 +10182,180 @@
       "required": [
         "id"
       ]
+    },
+    "TealPlaysRequest": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "on"
+      ]
+    },
+    "TealListen": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/SetEntry",
+          "description": "The track, as a set keeps one."
+        },
+        "started": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When it started playing."
+        },
+        "listened_secs": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How long it played, in seconds."
+        }
+      },
+      "required": [
+        "track",
+        "started",
+        "listened_secs"
+      ]
+    },
+    "SetEntry": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "artist": {
+          "type": "string"
+        },
+        "mix_name": {
+          "type": "string",
+          "description": "What tells this version apart from others of the same title (`Extended Mix`), as the\nlibrary's mix name has it."
+        },
+        "album": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "genre": {
+          "type": "string"
+        },
+        "isrc": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string",
+          "description": "As the library has it (note name, Camelot or Open Key)."
+        },
+        "bpm": {
+          "type": "number",
+          "format": "double",
+          "description": "0 when unknown.",
+          "default": 0.0
+        },
+        "year": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 0
+        },
+        "duration_secs": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 0
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The audio file's path in the library (`/Contents/...`), to find the track again."
+        },
+        "start_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Seconds from the start of the set (from a recording or a timed log)."
+        },
+        "musicbrainz": {
+          "$ref": "#/$defs/MusicBrainzIds",
+          "description": "MusicBrainz IDs from the audio file's tags, else from what the analyzers chosen for their\nroles worked out for it, read from a mounted drive when the set is made, edited or published."
+        },
+        "unnamed": {
+          "type": "boolean",
+          "description": "Published without naming it: only its place in the set."
+        },
+        "origin": {
+          "$ref": "#/$defs/EntryOrigin"
+        },
+        "session": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The session that logged it."
+        }
+      },
+      "required": [
+        "title",
+        "artist",
+        "origin"
+      ],
+      "description": "One track of a set, kept as it was when it went in, so the set outlives library changes and\nreads without the drive."
+    },
+    "MusicBrainzIds": {
+      "type": "object",
+      "properties": {
+        "recording": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "artists": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "In the credit's order."
+        }
+      },
+      "description": "MusicBrainz IDs, as MusicBrainz Picard tags them: `MUSICBRAINZ_TRACKID` (ID3's `UFID`) is the\nrecording, `MUSICBRAINZ_ALBUMID` the release, `MUSICBRAINZ_ARTISTID` each credited artist. An\nanalyzer answers them as the roles `recording`, `release` and `artists`."
+    },
+    "EntryOrigin": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "session",
+          "description": "A session logged it."
+        },
+        {
+          "type": "string",
+          "const": "recording",
+          "description": "It was heard in the recording."
+        },
+        {
+          "type": "string",
+          "const": "added",
+          "description": "The DJ added it."
+        }
+      ],
+      "description": "Where a set's track came from."
     },
     "ClientMetadataRequest": {
       "type": "object",
@@ -25583,6 +25802,41 @@
         "left_behind"
       ]
     },
+    "TealPlays": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "missing_scope": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The scope the session lacks to write plays: sign in again asking for it\n([`atmosphere::teal::PLAY_SCOPE`]) before any is written."
+        }
+      },
+      "required": [
+        "on",
+        "missing_scope"
+      ]
+    },
+    "Written": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string"
+        },
+        "cid": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "uri",
+        "cid"
+      ],
+      "description": "A record written: where, and its content hash."
+    },
     "ProfileView": {
       "type": "object",
       "properties": {
@@ -27539,7 +27793,7 @@
         "tracks": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/SetEntry"
+            "$ref": "#/$defs/SetEntryOutput"
           },
           "description": "In play order."
         },
@@ -27644,146 +27898,34 @@
       ],
       "description": "A recording of a set."
     },
-    "SetEntry": {
+    "TranscodeOutput": {
       "type": "object",
       "properties": {
-        "title": {
-          "type": "string"
+        "players": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Player models (see `players models`); none: the ones remembered for the source's library.",
+          "default": []
         },
-        "artist": {
-          "type": "string"
+        "container": {
+          "$ref": "#/$defs/Container",
+          "description": "The container copies are written in: AIFF unless given.",
+          "default": "aiff"
         },
-        "mix_name": {
-          "type": "string",
-          "description": "What tells this version apart from others of the same title (`Extended Mix`), as the\nlibrary's mix name has it."
-        },
-        "album": {
-          "type": "string"
-        },
-        "label": {
-          "type": "string"
-        },
-        "genre": {
-          "type": "string"
-        },
-        "isrc": {
-          "type": "string"
-        },
-        "key": {
-          "type": "string",
-          "description": "As the library has it (note name, Camelot or Open Key)."
-        },
-        "bpm": {
-          "type": "number",
-          "format": "double",
-          "description": "0 when unknown.",
-          "default": 0.0
-        },
-        "year": {
-          "type": "integer",
-          "format": "uint16",
-          "minimum": 0,
-          "maximum": 65535,
-          "default": 0
-        },
-        "duration_secs": {
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0,
-          "default": 0
-        },
-        "file": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The audio file's path in the library (`/Contents/...`), to find the track again."
-        },
-        "start_seconds": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "uint32",
-          "minimum": 0,
-          "description": "Seconds from the start of the set (from a recording or a timed log)."
-        },
-        "musicbrainz": {
-          "$ref": "#/$defs/MusicBrainzIds",
-          "description": "MusicBrainz IDs from the audio file's tags, else from what the analyzers chosen for their\nroles worked out for it, read from a mounted drive when the set is made, edited or published."
-        },
-        "unnamed": {
+        "decode_lossy": {
           "type": "boolean",
-          "description": "Published without naming it: only its place in the set."
-        },
-        "origin": {
-          "$ref": "#/$defs/EntryOrigin"
-        },
-        "session": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The session that logged it."
+          "description": "Also decode lossy files the players can't play (an MP3 at 22.05 kHz) into lossless copies:\nbigger, but no further loss. Lossy files are never encoded lossy again.",
+          "default": false
         }
       },
       "required": [
-        "title",
-        "artist",
-        "bpm",
-        "year",
-        "duration_secs",
-        "origin"
+        "players",
+        "container",
+        "decode_lossy"
       ],
-      "description": "One track of a set, kept as it was when it went in, so the set outlives library changes and\nreads without the drive."
-    },
-    "MusicBrainzIds": {
-      "type": "object",
-      "properties": {
-        "recording": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "format": "uuid"
-        },
-        "release": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "format": "uuid"
-        },
-        "artists": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "description": "In the credit's order."
-        }
-      },
-      "description": "MusicBrainz IDs, as MusicBrainz Picard tags them: `MUSICBRAINZ_TRACKID` (ID3's `UFID`) is the\nrecording, `MUSICBRAINZ_ALBUMID` the release, `MUSICBRAINZ_ARTISTID` each credited artist. An\nanalyzer answers them as the roles `recording`, `release` and `artists`."
-    },
-    "EntryOrigin": {
-      "oneOf": [
-        {
-          "type": "string",
-          "const": "session",
-          "description": "A session logged it."
-        },
-        {
-          "type": "string",
-          "const": "recording",
-          "description": "It was heard in the recording."
-        },
-        {
-          "type": "string",
-          "const": "added",
-          "description": "The DJ added it."
-        }
-      ],
-      "description": "Where a set's track came from."
+      "description": "Which players a packed drive's copies are for, and how they're made."
     },
     "SetChange": {
       "type": "object",
@@ -28030,7 +28172,7 @@
         "tracks": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/SetEntry"
+            "$ref": "#/$defs/SetEntryOutput"
           },
           "description": "In play order; `start_seconds` is set for timed logs."
         },
@@ -28131,7 +28273,7 @@
       "type": "object",
       "properties": {
         "entry": {
-          "$ref": "#/$defs/SetEntry"
+          "$ref": "#/$defs/SetEntryOutput"
         },
         "started": {
           "type": "string",
@@ -30661,34 +30803,98 @@
         "playlists"
       ]
     },
-    "TranscodeOutput": {
+    "SetEntryOutput": {
       "type": "object",
       "properties": {
-        "players": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Player models (see `players models`); none: the ones remembered for the source's library.",
-          "default": []
+        "title": {
+          "type": "string"
         },
-        "container": {
-          "$ref": "#/$defs/Container",
-          "description": "The container copies are written in: AIFF unless given.",
-          "default": "aiff"
+        "artist": {
+          "type": "string"
         },
-        "decode_lossy": {
+        "mix_name": {
+          "type": "string",
+          "description": "What tells this version apart from others of the same title (`Extended Mix`), as the\nlibrary's mix name has it."
+        },
+        "album": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "genre": {
+          "type": "string"
+        },
+        "isrc": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string",
+          "description": "As the library has it (note name, Camelot or Open Key)."
+        },
+        "bpm": {
+          "type": "number",
+          "format": "double",
+          "description": "0 when unknown.",
+          "default": 0.0
+        },
+        "year": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 0
+        },
+        "duration_secs": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 0
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The audio file's path in the library (`/Contents/...`), to find the track again."
+        },
+        "start_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Seconds from the start of the set (from a recording or a timed log)."
+        },
+        "musicbrainz": {
+          "$ref": "#/$defs/MusicBrainzIds",
+          "description": "MusicBrainz IDs from the audio file's tags, else from what the analyzers chosen for their\nroles worked out for it, read from a mounted drive when the set is made, edited or published."
+        },
+        "unnamed": {
           "type": "boolean",
-          "description": "Also decode lossy files the players can't play (an MP3 at 22.05 kHz) into lossless copies:\nbigger, but no further loss. Lossy files are never encoded lossy again.",
-          "default": false
+          "description": "Published without naming it: only its place in the set."
+        },
+        "origin": {
+          "$ref": "#/$defs/EntryOrigin"
+        },
+        "session": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The session that logged it."
         }
       },
       "required": [
-        "players",
-        "container",
-        "decode_lossy"
+        "title",
+        "artist",
+        "bpm",
+        "year",
+        "duration_secs",
+        "origin"
       ],
-      "description": "Which players a packed drive's copies are for, and how they're made."
+      "description": "One track of a set, kept as it was when it went in, so the set outlives library changes and\nreads without the drive."
     },
     "RepairReport": {
       "type": "object",

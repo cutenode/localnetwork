@@ -1679,6 +1679,78 @@ export type AccountLoginCancel = {
   id: string;
 };
 
+export type TealPlaysRequest = {
+  on: boolean;
+};
+
+export type TealListen = {
+  /** The track, as a set keeps one. */
+  track: SetEntry;
+  /** When it started playing. */
+  started: string;
+  /** How long it played, in seconds. */
+  listened_secs: number;
+};
+
+/**
+ * One track of a set, kept as it was when it went in, so the set outlives library changes and
+ * reads without the drive.
+ */
+export type SetEntry = {
+  title: string;
+  artist: string;
+  /**
+   * What tells this version apart from others of the same title (`Extended Mix`), as the
+   * library's mix name has it.
+   */
+  mix_name?: string;
+  album?: string;
+  label?: string;
+  genre?: string;
+  isrc?: string;
+  /** As the library has it (note name, Camelot or Open Key). */
+  key?: string;
+  /** 0 when unknown. */
+  bpm?: number;
+  year?: number;
+  duration_secs?: number;
+  /** The audio file's path in the library (`/Contents/...`), to find the track again. */
+  file?: string | null;
+  /** Seconds from the start of the set (from a recording or a timed log). */
+  start_seconds?: number | null;
+  /**
+   * MusicBrainz IDs from the audio file's tags, else from what the analyzers chosen for their
+   * roles worked out for it, read from a mounted drive when the set is made, edited or published.
+   */
+  musicbrainz?: MusicBrainzIds;
+  /** Published without naming it: only its place in the set. */
+  unnamed?: boolean;
+  origin: EntryOrigin;
+  /** The session that logged it. */
+  session?: string | null;
+};
+
+/**
+ * MusicBrainz IDs, as MusicBrainz Picard tags them: `MUSICBRAINZ_TRACKID` (ID3's `UFID`) is the
+ * recording, `MUSICBRAINZ_ALBUMID` the release, `MUSICBRAINZ_ARTISTID` each credited artist. An
+ * analyzer answers them as the roles `recording`, `release` and `artists`.
+ */
+export type MusicBrainzIds = {
+  recording?: string | null;
+  release?: string | null;
+  /** In the credit's order. */
+  artists?: string[];
+};
+
+/** Where a set's track came from. */
+export type EntryOrigin =
+  /** A session logged it. */
+  | "session"
+  /** It was heard in the recording. */
+  | "recording"
+  /** The DJ added it. */
+  | "added";
+
 export type ClientMetadataRequest = {
   /**
    * Where the document will be hosted (an https:// URL; default: locallibrary's own,
@@ -6892,6 +6964,21 @@ export type LogoutReport = {
   left_behind: string | null;
 };
 
+export type TealPlays = {
+  on: boolean;
+  /**
+   * The scope the session lacks to write plays: sign in again asking for it
+   * ([`atmosphere::teal::PLAY_SCOPE`]) before any is written.
+   */
+  missing_scope: string | null;
+};
+
+/** A record written: where, and its content hash. */
+export type Written = {
+  uri: string;
+  cid: string;
+};
+
 export type ProfileView = {
   /** Everything worked out (stays on this computer). */
   report: ProfileReport;
@@ -7484,7 +7571,7 @@ export type Set = {
   /** The sessions it was built from, by id ([`Session::id`]). */
   sessions?: string[];
   /** In play order. */
-  tracks: SetEntry[];
+  tracks: SetEntryOutput[];
   created_at: string;
   updated_at: string;
 };
@@ -7524,64 +7611,18 @@ export type SetRecording = {
   report?: string | null;
 };
 
-/**
- * One track of a set, kept as it was when it went in, so the set outlives library changes and
- * reads without the drive.
- */
-export type SetEntry = {
-  title: string;
-  artist: string;
+/** Which players a packed drive's copies are for, and how they're made. */
+export type TranscodeOutput = {
+  /** Player models (see `players models`); none: the ones remembered for the source's library. */
+  players: string[];
+  /** The container copies are written in: AIFF unless given. */
+  container: Container;
   /**
-   * What tells this version apart from others of the same title (`Extended Mix`), as the
-   * library's mix name has it.
+   * Also decode lossy files the players can't play (an MP3 at 22.05 kHz) into lossless copies:
+   * bigger, but no further loss. Lossy files are never encoded lossy again.
    */
-  mix_name?: string;
-  album?: string;
-  label?: string;
-  genre?: string;
-  isrc?: string;
-  /** As the library has it (note name, Camelot or Open Key). */
-  key?: string;
-  /** 0 when unknown. */
-  bpm: number;
-  year: number;
-  duration_secs: number;
-  /** The audio file's path in the library (`/Contents/...`), to find the track again. */
-  file?: string | null;
-  /** Seconds from the start of the set (from a recording or a timed log). */
-  start_seconds?: number | null;
-  /**
-   * MusicBrainz IDs from the audio file's tags, else from what the analyzers chosen for their
-   * roles worked out for it, read from a mounted drive when the set is made, edited or published.
-   */
-  musicbrainz?: MusicBrainzIds;
-  /** Published without naming it: only its place in the set. */
-  unnamed?: boolean;
-  origin: EntryOrigin;
-  /** The session that logged it. */
-  session?: string | null;
+  decode_lossy: boolean;
 };
-
-/**
- * MusicBrainz IDs, as MusicBrainz Picard tags them: `MUSICBRAINZ_TRACKID` (ID3's `UFID`) is the
- * recording, `MUSICBRAINZ_ALBUMID` the release, `MUSICBRAINZ_ARTISTID` each credited artist. An
- * analyzer answers them as the roles `recording`, `release` and `artists`.
- */
-export type MusicBrainzIds = {
-  recording?: string | null;
-  release?: string | null;
-  /** In the credit's order. */
-  artists?: string[];
-};
-
-/** Where a set's track came from. */
-export type EntryOrigin =
-  /** A session logged it. */
-  | "session"
-  /** It was heard in the recording. */
-  | "recording"
-  /** The DJ added it. */
-  | "added";
 
 /**
  * A set as it was saved, and what's worth telling the DJ about it (tentative matches, tracks
@@ -7687,7 +7728,7 @@ export type Session = {
   first_seen_on?: string | null;
   window: Window;
   /** In play order; `start_seconds` is set for timed logs. */
-  tracks: SetEntry[];
+  tracks: SetEntryOutput[];
   /** Entries whose track isn't in the library any more. */
   missing: number;
   /** Sets built from it, by id. */
@@ -7717,7 +7758,7 @@ export type ImportedSession = {
 
 /** One play in an imported log. */
 export type TimedPlay = {
-  entry: SetEntry;
+  entry: SetEntryOutput;
   started: string;
   stopped?: string | null;
   /** The player it was played on (`3`), when the log says. */
@@ -8460,17 +8501,42 @@ export type ScrubReport = {
   playlists: string[];
 };
 
-/** Which players a packed drive's copies are for, and how they're made. */
-export type TranscodeOutput = {
-  /** Player models (see `players models`); none: the ones remembered for the source's library. */
-  players: string[];
-  /** The container copies are written in: AIFF unless given. */
-  container: Container;
+/**
+ * One track of a set, kept as it was when it went in, so the set outlives library changes and
+ * reads without the drive.
+ */
+export type SetEntryOutput = {
+  title: string;
+  artist: string;
   /**
-   * Also decode lossy files the players can't play (an MP3 at 22.05 kHz) into lossless copies:
-   * bigger, but no further loss. Lossy files are never encoded lossy again.
+   * What tells this version apart from others of the same title (`Extended Mix`), as the
+   * library's mix name has it.
    */
-  decode_lossy: boolean;
+  mix_name?: string;
+  album?: string;
+  label?: string;
+  genre?: string;
+  isrc?: string;
+  /** As the library has it (note name, Camelot or Open Key). */
+  key?: string;
+  /** 0 when unknown. */
+  bpm: number;
+  year: number;
+  duration_secs: number;
+  /** The audio file's path in the library (`/Contents/...`), to find the track again. */
+  file?: string | null;
+  /** Seconds from the start of the set (from a recording or a timed log). */
+  start_seconds?: number | null;
+  /**
+   * MusicBrainz IDs from the audio file's tags, else from what the analyzers chosen for their
+   * roles worked out for it, read from a mounted drive when the set is made, edited or published.
+   */
+  musicbrainz?: MusicBrainzIds;
+  /** Published without naming it: only its place in the set. */
+  unnamed?: boolean;
+  origin: EntryOrigin;
+  /** The session that logged it. */
+  session?: string | null;
 };
 
 export type RepairReport = {
@@ -11227,6 +11293,10 @@ export interface Methods {
   "account.login.cancel": { params: AccountLoginCancel & WriteOptions; result: Cancelled };
   /** immediate method */
   "account.logout": { params: NoParams & WriteOptions; result: LogoutReport };
+  /** immediate method */
+  "account.teal.set": { params: TealPlaysRequest & WriteOptions; result: TealPlays };
+  /** immediate method */
+  "teal.listened": { params: TealListen & WriteOptions; result: Written | null };
   /** read method */
   "account.client_metadata": { params: ClientMetadataRequest; result: unknown };
   /** read method; long running: sends `progress`, can be cancelled */

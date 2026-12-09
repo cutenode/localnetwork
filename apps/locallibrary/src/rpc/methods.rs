@@ -741,6 +741,8 @@ fn build() -> Registry {
             .quick()
             .keeps_cache();
         r.immediate("account.logout", |c, _: NoParams| Ok(api::account_logout(c.root)?)).keeps_cache();
+        r.immediate("account.teal.set", |c, req| Ok(api::teal_plays_set(c.root, &req)?)).keeps_cache();
+        r.immediate("teal.listened", |c, req| Ok(api::teal_listened(c.root, &req)?)).keeps_cache();
         r.read("account.client_metadata", |_, req| Ok(api::account_client_metadata(&req)?)).quick();
     }
     r.read("profile.build", |c, req| Ok(api::profile(c.existing()?.as_ref(), &req, c.ctx)?)).long();

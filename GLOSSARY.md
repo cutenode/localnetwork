@@ -119,7 +119,7 @@ Who a set or show was played as: a DJ, an act, or several of either for a b2b. A
 _Avoid_: played with, lineup entry
 
 **Section**:
-One piece of what a profile, act, party or venue shows, like performer details, booking details, or the cities a promoter books in. Any of them can add any section; opting in as a DJ or promoter adds the sections that suit it.
+One piece of what a profile, act, party or venue shows, like performer details, booking details, or the cities a promoter books in. Any of them can add any section; opting in as a DJ or promoter adds the sections that suit it. locallibrary publishes its own sections to a DJ's profile, like Genres or Era, and the DJ section shows them.
 _Avoid_: module, facet, field group
 
 **Capability**:
@@ -255,6 +255,10 @@ _Avoid_: DJ, act
 **Track**:
 A piece of music by one or more artists, as DJs' tracklists name it. Its page shows its artists, the sets that played it and the DJs who played it.
 _Avoid_: song, tune, recording (a recording is a set's audio)
+
+**Picks**:
+Tracks a DJ put on a public list one by one in locallibrary. Charts are counted from everyone's sets; Picks are one DJ's choice.
+_Avoid_: chart (the site's counted lists), favourites, top tracks
 
 ## Behind the site
 

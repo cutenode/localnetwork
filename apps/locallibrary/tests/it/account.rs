@@ -43,10 +43,11 @@ fn client_metadata_for_a_hosted_client() {
     assert_eq!(v["client_id"], id);
     assert_eq!(v["application_type"], "native");
     // Every document allows publishing locallibrary's records (and uploading recordings), publishing
-    // the player's keys, and filing bug reports, so sign-in can ask for them.
+    // the player's keys, filing bug reports and writing teal.fm plays, so sign-in can ask for them.
     let scope = "atproto blob:audio/* include:computer.localnetwork.locallibraryPublishing \
                  repo:app.example.thing repo:app.userinput.discussion?action=create \
                  repo:computer.localnetwork.locallibrary.keybinds?action=create&action=update \
+                 repo:fm.teal.feed.play?action=create&action=update \
                  rpc?aud=*&lxm=computer.localnetwork.directory.requestIndex&lxm=computer.localnetwork.flags.getFlags";
     assert_eq!(v["scope"], scope);
     let file = env.outside("meta.json");
