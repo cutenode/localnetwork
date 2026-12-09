@@ -13,6 +13,8 @@ cargo fmt --all --check
 cargo doc-strict                         # the docs, with rustdoc's warnings as errors
 ```
 
+The tests read the Lexicons other authorities publish from `lexicons/network/`, which `pnpm install`
+fills (`pnpm --filter localnetwork lexicons:install` again after `lexicons/network.json` changes).
 Run the tests with nextest, as CI does: `.config/nextest.toml` gives each test its timeout and
 the wall-clock budget tests the whole machine, which plain `cargo test` ignores. `pnpm verify:rust`
 runs all five and the rest of CI's lint job. CI expects them to pass, and the builds without the

@@ -530,6 +530,7 @@ fn same_content(collection: &str, published: &Value, record: &Value) -> bool {
 
 /// Plan publishing `record` as `collection/rkey` in the signed-in account's repository (reading
 /// what's there now from Local Network's directory). A record replacing one keeps its `createdAt`.
+/// Its notes say when a Lexicon from the network it's checked against isn't the one pinned.
 pub fn plan(root: &Path, collection: &str, rkey: &str, record: Value) -> Result<PublishPlan> {
     let account = atmosphere::status(root)?;
     let mut notes = Vec::new();
@@ -541,6 +542,8 @@ pub fn plan(root: &Path, collection: &str, rkey: &str, record: Value) -> Result<
         None => None,
     };
     let mut plan = plan_over(account, collection, rkey, record, current)?;
+    // Another authority's Lexicon changed since this version was tested: still published, but said.
+    notes.extend(lexicon::unpinned(collection)?);
     plan.notes = notes;
     Ok(plan)
 }
