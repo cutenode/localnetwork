@@ -3786,14 +3786,20 @@ fn an_analyzers_key_is_the_playing_tracks_where_it_has_none() {
 }
 
 /// Where a track has no key or no BPM, the analyzer's shows when it's one: a key that reads as
-/// one, a BPM above zero. What the track has of its own always shows instead.
+/// one, a BPM that's a number above zero. What the track has of its own always shows instead.
 #[hegel::test]
 fn prop_an_analyzers_key_and_bpm_fill_only_what_a_track_lacks(tc: hegel::TestCase) {
     use hegel::generators as gs;
     use loclib_plugin::FieldValue as V;
     let keys =
         [(V::String("11B".into()), Camelot::parse("11B")), (V::String("loud".into()), None), (V::Integer(3), None)];
-    let bpms = [(V::Number(93.5), Some(93.5)), (V::Integer(128), Some(128.0)), (V::Number(0.0), None), (V::Null, None)];
+    let bpms = [
+        (V::Number(93.5), Some(93.5)),
+        (V::Integer(128), Some(128.0)),
+        (V::Number(0.0), None),
+        (V::Null, None),
+        (V::String("fast".into()), None),
+    ];
     let (key, heard_key) = tc.draw(gs::sampled_from(keys.to_vec()));
     let (bpm, heard_bpm) = tc.draw(gs::sampled_from(bpms.to_vec()));
     let (own_key, own_bpm, read) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()), tc.draw(gs::booleans()));
