@@ -34,6 +34,7 @@ const RECORD_SCRIPTS = [
 	VERIFICATION,
 	COLLECTION.listingProfile,
 	COLLECTION.listing,
+	COLLECTION.performerUnclaimed,
 	'app.userinput.space'
 ].map((collection) => ({
 	id: `record.index:${collection}`,
@@ -710,12 +711,16 @@ describe('start', () => {
 				)
 			);
 			expect(deletes()).toBe(0);
-			// Only the venue-blocks round, which reads the root's blocks into the index and writes nothing there.
+			// Only the venue-blocks and unclaimed-djs rounds, which read the root's records into the index and write nothing
+			// there.
 			expect(
 				net.seen
 					.filter((call) => call.host === 'pds.test' && call.path !== '/xrpc/com.atproto.server.createSession')
 					.map((call) => [call.path.split('.').at(-1), call.url.searchParams.get('collection')])
-			).toEqual([['listRecords', COLLECTION.venueBlock]]);
+			).toEqual([
+				['listRecords', COLLECTION.performerUnclaimed],
+				['listRecords', COLLECTION.venueBlock]
+			]);
 			expect(notes().some((note) => note.message === 'reconciled venue blocks')).toBe(true);
 		});
 
