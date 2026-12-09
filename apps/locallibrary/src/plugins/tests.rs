@@ -648,7 +648,9 @@ fn prop_a_plugin_locallibrary_doesnt_ship_needs_an_id_of_its_own(tc: hegel::Test
             "the {id} plugin is one locallibrary ships: another can't take its id, or its settings and access to your accounts"
         )),
         (false, true) => None,
-        (false, false) if id == "plugin" => Some(format!("the {id} plugin's id is a locallibrary command already")),
+        (false, false) if matches!(id.as_str(), "plugin" | "status") => {
+            Some(format!("the {id} plugin's id is a locallibrary command already"))
+        }
         (false, false) => Some(format!(
             "the {id} plugin's id is the sidecar's {id}.* methods' too: its plans would be named like them"
         )),
