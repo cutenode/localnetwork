@@ -19,6 +19,7 @@ fn playing_on_drive(root: &std::path::Path, at_ms: u64) -> App {
         root: root.to_path_buf(),
         analysis: TrackAnalysis { beats: grid(100, 120.0, 400), ..Default::default() },
         waves: Default::default(),
+        filled: Default::default(),
         art: None,
         duration: Duration::from_secs(200),
         phrases: Vec::new(),

@@ -11,4 +11,4 @@
   analysed.
 - **The deck no longer names the analyzer** a track's grid and waveform came from
   ("grid and waveform from sound.tempo-key-loudness, not on the drive"): they're drawn as the
-  drive's are.
+  drive's are, with a dim `~` beside them as in the Key and BPM columns.

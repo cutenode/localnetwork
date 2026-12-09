@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use indexmap::IndexMap;
 use locallibrary::anlz::{self, Cue, TrackAnalysis};
 use locallibrary::api;
+use locallibrary::fields::overlay::Filled;
 use locallibrary::fields::{FieldValue, OverlayStore, Role, TrackValues, roles};
 use locallibrary::query::SortField;
 use locallibrary::sets::Set;
@@ -421,6 +422,8 @@ pub struct Details {
 pub struct TrackInfo {
     pub(in crate::tui) analysis: TrackAnalysis,
     pub(in crate::tui) waves: DriveWaves,
+    /// What of the grid and waveforms in `analysis` an analyzer put in.
+    pub(in crate::tui) filled: Filled,
     /// The key an analyzer worked out, for a track with none.
     pub(in crate::tui) key: Option<Camelot>,
     pub(in crate::tui) art: Option<Art>,
@@ -445,10 +448,10 @@ pub(super) fn track_info(
     let audio = device.as_ref().and_then(|d| d.checked_path(&paths::key(&track.file_path)).ok());
     let store = Store::open(store_root).ok().filter(|_| !analyzers.is_empty());
     // What the drive lacks (a grid, a waveform), an analyzer's, drawn as the drive's would be.
-    if let Some((audio, store)) = audio.as_ref().zip(store.as_ref()) {
+    let filled = audio.as_ref().zip(store.as_ref()).map_or_else(Filled::default, |(audio, store)| {
         let chosen = roles::parts_chosen(Some(store));
-        OverlayStore::in_store(store).first(audio, &analyzers, &chosen, true).fill(&mut analysis);
-    }
+        OverlayStore::in_store(store).first(audio, &analyzers, &chosen, true).fill(&mut analysis)
+    });
     let key = (Camelot::parse(&track.key).is_none())
         .then(|| {
             let (store, device) = (store.as_ref()?, device.as_ref()?);
@@ -466,7 +469,7 @@ pub(super) fn track_info(
         kinds.band_detail.as_ref().map_or(1.0, |(bands, _)| band_gain(bands)),
     );
     let waves = DriveWaves { kinds, bands: drive_bands(root), gains };
-    TrackInfo { analysis, waves, key, art, matches, playlists }
+    TrackInfo { analysis, waves, filled, key, art, matches, playlists }
 }
 
 /// How the drive's My Settings colour waveforms. Only `DEVSETTING.DAT` says, and rekordbox writes
