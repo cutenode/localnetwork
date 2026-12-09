@@ -126,11 +126,9 @@ pub enum Refusal {
     )]
     AgentRunning,
 
-    /// Cloud Library Sync is on, or might be: what made it look so.
-    #[error(
-        "Cloud Library Sync looks to be on ({0}). locallibrary doesn't write a synced collection yet: what a write \
-         has to change so it syncs, and isn't undone by the cloud's copy, hasn't been worked out"
-    )]
+    /// Cloud Library Sync is on, or nothing says it's off: said whole, with what made it look so
+    /// and, when it can't be told, what to do.
+    #[error("{0}")]
     CloudSync(String),
 
     /// A file beside `master.db` (its WAL, shared memory or journal) holds changes rekordbox hasn't
