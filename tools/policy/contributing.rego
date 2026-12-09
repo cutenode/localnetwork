@@ -29,6 +29,7 @@ unlisted := {
 	".github/workflows/locallibrary-ci.yml#budgets": "it measures on CI's runners against main's numbers (Gates)",
 	".github/workflows/locallibrary-ci.yml#release-budgets": "it measures on CI's runners against main's numbers (Gates)",
 	".github/workflows/web-ci.yml#fuzz": "it replays the corpus the weekly run keeps, which the website's README covers",
+	".github/workflows/web-ci.yml#docs": "the tests of what reads the docs, which pnpm test runs with the rest",
 	".github/workflows/dependency-review.yml#review": "GitHub's review of the dependencies a pull request adds",
 	".github/workflows/codeql.yml#analyze": "GitHub's code scanning",
 	"actions/upload-artifact": "it hands results to a later job",

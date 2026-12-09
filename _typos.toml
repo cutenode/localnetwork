@@ -25,6 +25,8 @@ extend-exclude = [
 extend-ignore-re = [
     # Misspellings tests feed in on purpose (fuzzy matching, did-you-mean, prefix search)
     '''\\?["'/](arround|histroy|shwo|Mian|Hom|puls|Porcelian|One More Tme|Noth|delet)\b''',
+    # Misspelt params and manifest keys the sidecar and `plugin check` are shown refusing or warning of
+    '''(\b|\\n|_)(comands|titel|archve)\b''',
     # A word cut by an escaped non-ASCII letter, like Caf\u{e9} for Café
     '''[A-Za-z]+(\\u\{[0-9A-Fa-f]+\}|\\u[0-9A-Fa-f]{4}|\\x[89A-Fa-f][0-9A-Fa-f]|%[C-Fc-f][0-9A-Fa-f])''',
     # Heading slugs drop the apostrophe (#saving-drives-as-theyre-plugged-in)
@@ -45,6 +47,8 @@ extend-ignore-re = [
 [default.extend-words]
 # The OpenType width axis tag (font-variation-settings, Fontsource file names)
 wdth = "wdth"
+# Linear's GraphQL filter for "not in" (tools/linear)
+nin = "nin"
 
 [default.extend-identifiers]
 # Boolean AND as a verb (clauses ANDed together)

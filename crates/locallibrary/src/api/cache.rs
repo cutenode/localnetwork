@@ -30,6 +30,7 @@ pub use crate::tags::TagsByTrack;
 // `CachedLibrary::view`). Not a doc comment: requests flatten it, and the schema would give its
 // description to theirs.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct LibraryRef {
     pub drive: String,
     /// The whole library, as exports have it: on a drive with both databases, with the tracks,

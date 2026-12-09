@@ -65,6 +65,7 @@ describe('needsYou', () => {
 			projectUri: null,
 			project: null,
 			venue: null,
+			performer: null,
 			record: {
 				kind: 'create',
 				profile: { ...f.project.profile, name: 'Third Act' },

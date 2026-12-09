@@ -732,7 +732,9 @@ by those rules, then starts the program, refusing anything it calls back for (a 
 an account): it must answer `hello` and `describe` exactly as its manifest says, and have the
 features its contributions need. It lists
 the features it and locallibrary both have, or what's wrong, with exit status 4 (`--json`: `{id,
-version, features, problems, outcome}`).
+version, features, problems, unknown, outcome}`). A key or section in the manifest locallibrary
+doesn't know, such as a misspelt `[[contributes.comands]]`, is a warning (`unknown`) rather than
+a problem: the plugin runs without it, since a newer locallibrary's keys may be among them.
 
 ## Safety
 

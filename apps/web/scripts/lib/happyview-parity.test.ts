@@ -116,8 +116,11 @@ describe('happyview parity', () => {
 		expect(await compare(cases, old, client(await indexed()))).toEqual([]);
 	});
 
-	it('asks every query the HappyView project serves', () => {
-		expect(new Set(cases.map(({ name }) => DIRECTORY[name]))).toEqual(new Set(queries));
+	it('asks every query the HappyView project serves from its records', () => {
+		const asked = cases.map(({ name }): string => DIRECTORY[name]);
+
+		// listProofs asks a PDS, so two instances have nothing of their own to differ by.
+		expect(new Set([...asked, DIRECTORY.listProofs])).toEqual(new Set(queries));
 	});
 
 	it('reports what a new instance lacks until it syncs the way the app does', async () => {
