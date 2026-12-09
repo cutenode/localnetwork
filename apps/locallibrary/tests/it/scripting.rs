@@ -133,3 +133,32 @@ fn version_names_the_commit_and_answers_json() {
         assert_eq!(plain, format!("locallibrary {} ({commit})\n", env!("CARGO_PKG_VERSION")));
     }
 }
+
+/// When no mounted drive can be read, the read fails with the first one's error, as reading it by
+/// name does, rather than printing a list of errors.
+#[test]
+fn a_read_none_can_answer_fails_with_its_error() {
+    let env = Env::from_template();
+    std::fs::remove_dir_all(env.volumes.join("A")).unwrap();
+    std::fs::write(env.volumes.join("Club/PIONEER/rekordbox/export.pdb"), b"not a database").unwrap();
+    let r = env.run(&["--json", "tracks"]);
+    let v: Value = serde_json::from_str(&r.out).unwrap();
+    assert_eq!((r.code, &v["error"]["kind"]), (1, &json!("parse")), "{v}");
+}
+
+/// A write to several drives that fails on one reports that drive's whole error.
+#[cfg(unix)]
+#[test]
+fn a_drive_a_write_fails_on_reports_its_whole_error() {
+    use std::os::unix::fs::PermissionsExt;
+    let env = Env::from_template();
+    env.ok(&["--yes", "smart", "add", "Smart/All", "--filter", "bpm:>=0"]);
+    let rekordbox = env.volumes.join("Club/PIONEER/rekordbox");
+    std::fs::set_permissions(&rekordbox, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let r = env.run(&["--json", "--yes", "smart", "apply", "A", "Club"]);
+    std::fs::set_permissions(&rekordbox, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let v: Value = serde_json::from_str(&r.out).unwrap_or_else(|e| panic!("{e}: {}\n{}", r.out, r.err));
+    assert_eq!(r.code, 5, "{v}");
+    let club = v["report"].as_array().unwrap().iter().find(|d| d["drive"] == "Club").unwrap();
+    assert_eq!(keys(&club["error"]), BTreeSet::from(["actions", "fields", "kind", "message", "reason"]), "{club}");
+}

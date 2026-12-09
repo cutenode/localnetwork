@@ -147,10 +147,11 @@ pub fn run(args: DoctorArgs, store: &Option<std::path::PathBuf>, out: Output, ct
     out.page();
     let each = match reads {
         Reads::One(report) => return Ok(out.report(&report, Outcome::checked(report.has_problems()), render)),
-        each => each.map(|report| Checked { outcome: Outcome::checked(report.has_problems()).name(), report }),
+        Reads::Each(each) => each,
     };
-    let problems = matches!(&each, Reads::Each(each) if each.iter().any(|r| r.result.as_ref().is_some_and(|c| c.report.has_problems())));
-    Ok(match each.emit(out, |c| render(&c.report)) {
+    let problems = each.iter().filter_map(|r| r.result.as_ref()).any(DoctorReport::has_problems);
+    let checked = Reads::Each(each.into_iter().map(|r| r.map(Checked::of)).collect());
+    Ok(match checked.emit(out, |c| render(&c.report)) {
         Outcome::Applied if problems => Outcome::Problems,
         outcome => outcome,
     }
@@ -163,6 +164,12 @@ struct Checked {
     #[serde(flatten)]
     report: DoctorReport,
     outcome: &'static str,
+}
+
+impl Checked {
+    fn of(report: DoctorReport) -> Checked {
+        Checked { outcome: Outcome::checked(report.has_problems()).name(), report }
+    }
 }
 
 fn fix_orphans(drive: String, dry_run: bool, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {

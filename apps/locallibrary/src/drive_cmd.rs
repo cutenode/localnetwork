@@ -974,7 +974,7 @@ fn fsck(a: FsckArgs, store_path: &Option<PathBuf>, out: Output) -> Result<ExitCo
     }
     let store = crate::diff_cmd::existing_store(store_path)?;
     let r = api::drive_fs_check(store.as_ref(), &api::FsCheckRequest { drive, repair })?;
-    let outcome = if repair && r.ok { Outcome::Applied } else { Outcome::checked(!r.ok) };
+    let outcome = if r.ok { Outcome::Applied } else { Outcome::Problems };
     // Checking is a report; repairing changes the drive.
     Ok(match repair {
         true => out.done_with(&r, outcome, render_fsck),

@@ -268,7 +268,7 @@ doesn't ask, such as `pull` or a new file `export` writes), and `report` what ap
 `smart apply`). `outcome` is `applied`, `nothing_to_do`, `dry_run`, `declined`, `not_confirmed`,
 `problems` or `partial`. A check (`doctor`, `check`, `drive verify` without `--repair`, `drive
 fsck`, `store verify`, `plugin check`) prints its report with `outcome` added, `nothing_to_do` when
-it found nothing; `drive verify --repair` prints the
+it found nothing (`drive fsck` still says `applied`); `drive verify --repair` prints the
 check as the plan and the repair as the report. Reads print what they read: an object (`status` is
 always `{mounted, offline, duplicates, libraries}`, `library log` is `{libraries: {<name>:
 [snapshots]}}`) or a list. The shape depends only on the command line: a read given a drive or

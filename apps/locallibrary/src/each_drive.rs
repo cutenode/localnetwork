@@ -91,18 +91,10 @@ fn read_from<T>(
     Ok(Reads::Each(reads))
 }
 
-impl<T> Reads<T> {
-    /// Each result made into `f`'s.
-    pub fn map<U>(self, f: impl Fn(T) -> U) -> Reads<U> {
-        match self {
-            Reads::One(v) => Reads::One(f(v)),
-            Reads::Each(reads) => Reads::Each(
-                reads
-                    .into_iter()
-                    .map(|r| DriveRead { drive: r.drive, root: r.root, result: r.result.map(&f), error: r.error })
-                    .collect(),
-            ),
-        }
+impl<T> DriveRead<T> {
+    /// Its result made into `f`'s.
+    pub fn map<U>(self, f: impl FnOnce(T) -> U) -> DriveRead<U> {
+        DriveRead { drive: self.drive, root: self.root, result: self.result.map(f), error: self.error }
     }
 }
 

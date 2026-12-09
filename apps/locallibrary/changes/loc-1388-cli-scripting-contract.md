@@ -5,8 +5,8 @@
   so plugging in a second drive no longer changes what a script reads. Every document has `schema`:
   a list comes as `{"schema": 2, "result": [...]}`. Each drive's error has the same `reason`,
   `fields` and `actions` as a top-level one, and each of `doctor`'s reports keeps its `outcome`.
-- **A clean check says `nothing_to_do`.** `doctor`, `check`, `drive verify`, `drive fsck`, `store
-  verify` and `plugin check` with nothing found no longer report `applied`.
+- **A clean check says `nothing_to_do`.** `doctor`, `check`, `drive verify`, `store verify` and
+  `plugin check` with nothing found no longer report `applied`.
 - **`--version` names the commit** a build came from (`locallibrary 0.1.0 (680570e7f)`), and with
   `--json` prints `{schema, version, commit, protocol}`.
 
