@@ -51,7 +51,7 @@ fn the_report_and_the_document() {
     let v = env.json(&["profile", env.drive()]);
     assert_eq!(v["report"]["sets"]["count"], 2);
     assert_eq!(v["report"]["sets"]["too_short"], 1);
-    assert_eq!(v["report"]["basis"], "sessions");
+    assert_eq!(v["report"]["basis"], "history");
     assert_eq!(v["document"]["version"], 2);
     assert!(v["document"].get("signature").is_none() && v["document"].get("tempo").is_none());
 
@@ -66,10 +66,16 @@ fn the_report_and_the_document() {
     assert!(!text.contains("Player style"), "{text}");
     assert!(env.fails(&["profile", "-s", "nope"]).contains("sections: summary"));
 
+    // The players section, naming the players remembered.
+    env.json(&["--yes", "players", "set", "CDJ-3000,XDJ-AZ"]);
+    let out = env.run(&["profile", env.drive(), "-s", "players"]);
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.contains("  CDJ-3000, XDJ-AZ\n"), "{text}");
+
     // The document alone, printed or written.
     let out = env.run(&["profile", "document", env.drive()]);
     let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(doc["basis"], "sessions");
+    assert_eq!(doc["basis"], "history");
     assert!(doc.get("sets").is_none(), "sessions are never counted in public");
     let file = env.dir.path().join("profile.json");
     let v = env.json(&["profile", "document", env.drive(), "-o", file.to_str().unwrap()]);
@@ -169,10 +175,10 @@ fn sessions_stand_in_until_sets_are_declared() {
         String::from_utf8(out.stdout).unwrap()
     };
     let out = text(&["profile", env.drive(), "--sets"]);
-    assert!(out.contains("no sets declared: 12 plays in 2 sessions"), "{out}");
-    assert!(out.contains("Techno and Electronic · 124–128 BPM · 2 sessions\n"), "{out}");
-    assert!(out.contains("○ Sessions  only on this computer"), "{out}");
-    assert!(out.contains("Session shape") && out.contains("2/2 sessions"), "{out}");
+    assert!(out.contains("no sets declared: 12 plays in 2 history lists"), "{out}");
+    assert!(out.contains("Techno and Electronic · 124–128 BPM · 2 history lists\n"), "{out}");
+    assert!(out.contains("○ History lists  only on this computer"), "{out}");
+    assert!(out.contains("History list shape") && out.contains("2/2 history lists"), "{out}");
     assert!(out.contains("sets new --from ID"), "{out}");
     for set_words in ["2 sets", "Set shape", "Sets  ", "in a set", "2/2 sets"] {
         assert!(!out.contains(set_words), "{set_words:?} in\n{out}");
@@ -216,7 +222,7 @@ fn sessions_stand_in_until_sets_are_declared() {
     assert!(out.contains("played 2026-09-12 to 2026-10-03"), "{out}");
     let warm_up = out.lines().find(|l| l.contains("Warm-up")).unwrap_or_else(|| panic!("{out}"));
     assert!(warm_up.starts_with("    2026-10-03") && warm_up.ends_with("Fabric, London"), "{warm_up}");
-    assert!(!out.contains("session"), "{out}");
+    assert!(!out.contains("session") && !out.contains("history list"), "{out}");
     // --min-tracks is for sessions only.
     let v = env.json(&["profile", env.drive(), "--min-tracks", "7"]);
     assert_eq!((&v["report"]["basis"], &v["report"]["sets"]["count"]), (&"plays".into(), &2.into()));

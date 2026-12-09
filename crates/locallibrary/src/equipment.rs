@@ -32,6 +32,17 @@ impl Remembered {
             None => (&self.default, false),
         }
     }
+
+    /// Every model remembered, the default's first, each once.
+    pub fn models(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for m in self.default.iter().chain(self.libraries.values().flatten()) {
+            if !out.contains(m) {
+                out.push(m.clone());
+            }
+        }
+        out
+    }
 }
 
 #[cfg(test)]

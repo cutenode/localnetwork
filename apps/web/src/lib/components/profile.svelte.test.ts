@@ -21,26 +21,41 @@ const profile: ProjectProfile = {
 describe('DjStats', () => {
 	it('shows only the sections a profile has', async () => {
 		await render(DjStats, {
+			profile: djProfileSchema.parse({ generatedAt: '2026-10-01T00:00:00Z', era: { medianYear: 2018 } })
+		});
+
+		await expect.element(page.getByText('Half the library came out by then', { exact: true })).toBeInTheDocument();
+		await expect.element(page.getByText('Sets on file')).not.toBeInTheDocument();
+		await expect.element(page.getByText('Energy')).not.toBeInTheDocument();
+		await expect.element(page.getByRole('region', { name: 'Genres in their library' })).not.toBeInTheDocument();
+	});
+
+	it('shows every section locallibrary publishes when they are there', async () => {
+		await render(DjStats, { profile: djProfileSchema.parse(DEMO_DJ_PROFILE) });
+
+		await expect.element(page.getByText('Sets on file')).toBeInTheDocument();
+		await expect.element(page.getByRole('region', { name: 'Energy' })).toBeInTheDocument();
+		await expect.element(page.getByRole('region', { name: 'Genres in their library' })).toBeInTheDocument();
+		await expect.element(page.getByRole('region', { name: 'Artists in their library' })).toBeInTheDocument();
+		await expect
+			.element(page.getByText('Half the library came out by then; 35% are from the last two years'))
+			.toBeInTheDocument();
+	});
+
+	it('shows nothing of the sections an older record still carries', async () => {
+		await render(DjStats, {
 			profile: djProfileSchema.parse({
 				generatedAt: '2026-10-01T00:00:00Z',
-				tempo: { low: 120, high: 124, median: 122 }
+				headline: 'Dub techno, slow and deep',
+				tempo: { low: 120, high: 124, median: 122 },
+				signature: [{ title: 'Night Bus' }]
 			})
 		});
 
-		await expect.element(page.getByText(/120–124 BPM/)).toBeInTheDocument();
-		await expect.element(page.getByText('Sets on file')).not.toBeInTheDocument();
-		await expect.element(page.getByText('How they mix')).not.toBeInTheDocument();
-		await expect.element(page.getByText('Energy')).not.toBeInTheDocument();
-		await expect.element(page.getByText('Signature tracks')).not.toBeInTheDocument();
-	});
-
-	it('shows the rest when they are there', async () => {
-		await render(DjStats, { profile: djProfileSchema.parse(DEMO_DJ_PROFILE) });
-
-		await expect.element(page.getByText('How they mix')).toBeInTheDocument();
-		await expect.element(page.getByText('Keys played most')).toBeInTheDocument();
-		await expect.element(page.getByText('Set shape')).toBeInTheDocument();
-		await expect.element(page.getByText('Signature tracks')).toBeInTheDocument();
+		await expect.element(page.getByText('Dub techno, slow and deep')).not.toBeInTheDocument();
+		await expect.element(page.getByText(/BPM/)).not.toBeInTheDocument();
+		await expect.element(page.getByText('Night Bus')).not.toBeInTheDocument();
+		await expect.element(page.getByText(/^From locallibrary, updated/)).toBeInTheDocument();
 	});
 
 	it('leaves out the parts of a section that are missing', async () => {
@@ -48,28 +63,14 @@ describe('DjStats', () => {
 			profile: djProfileSchema.parse({
 				generatedAt: '2026-10-01T00:00:00Z',
 				precision: 'exact',
-				headline: 'Dub techno, slow and deep',
 				sets: { since: 2019 },
-				era: { medianYear: 2018 },
-				keys: { top: [{ key: '8A' }] },
-				arc: {},
-				energy: { high: 20, mid: 50, low: 30 },
-				signature: [{ unidentified: true }, { artist: 'Ferrule' }]
+				energy: { high: 20, mid: 50, low: 30 }
 			})
 		});
 
-		await expect.element(page.getByText('Dub techno, slow and deep')).toBeInTheDocument();
 		await expect.element(page.getByText('–', { exact: true })).toBeInTheDocument();
 		await expect.element(page.getByText('since 2019')).toBeInTheDocument();
-		await expect.element(page.getByText('Half the plays came out by then', { exact: true })).toBeInTheDocument();
-		await expect.element(page.getByRole('region', { name: 'Keys' }).getByText('8A')).toBeInTheDocument();
-		await expect.element(page.getByText(/in minor keys/)).not.toBeInTheDocument();
-		await expect.element(page.getByText('How they mix')).not.toBeInTheDocument();
 		await expect.element(page.getByText('Mid 50%')).toBeInTheDocument();
-		await expect.element(page.getByText('Set shape')).not.toBeInTheDocument();
-		await expect.element(page.getByText('Unreleased')).toBeInTheDocument();
-		await expect.element(page.getByText('Untitled')).toBeInTheDocument();
-		await expect.element(page.getByText(/^From locallibrary, updated/)).toBeInTheDocument();
 	});
 
 	it('links the tool its numbers come from', async () => {
@@ -78,28 +79,6 @@ describe('DjStats', () => {
 		await expect
 			.element(page.getByRole('link', { name: 'locallibrary' }))
 			.toHaveAttribute('href', '/tools/locallibrary');
-	});
-
-	it('shows tags without a headline, and only the set shapes with a share', async () => {
-		await render(DjStats, {
-			profile: djProfileSchema.parse({
-				generatedAt: '2026-10-01T00:00:00Z',
-				tags: [{ name: 'Long blends' }],
-				mixing: { harmonic: 85 },
-				arc: { builds: 70 },
-				signature: [{ title: 'Night Bus' }]
-			})
-		});
-
-		await expect.element(page.getByText('Long blends')).toBeInTheDocument();
-		await expect.element(page.getByText('In key')).toBeInTheDocument();
-		await expect.element(page.getByText('Smooth tempo')).not.toBeInTheDocument();
-		await expect.element(page.getByText('Keys played most')).not.toBeInTheDocument();
-		await expect.element(page.getByRole('region', { name: 'Set shape' }).getByText('Build 70%')).toBeInTheDocument();
-		await expect.element(page.getByText(/Hold steady|Wind down/)).not.toBeInTheDocument();
-		await expect.element(page.getByText('Energy')).not.toBeInTheDocument();
-		await expect.element(page.getByText('BPM')).not.toBeInTheDocument();
-		await expect.element(page.getByRole('listitem').filter({ hasText: 'Night Bus' })).toHaveTextContent('Night Bus');
 	});
 });
 

@@ -105,7 +105,7 @@ export const NEON_TIDE: ProjectView = {
 	avatarUrl: null
 };
 
-/** neon.test's playing stats and published sets, from the demo network's seed. */
+/** neon.test's library stats and published sets, from the demo network's seed. */
 export const NEON_DJ = {
 	...NEON,
 	profile: djProfileSchema.parse(DEMO_DJ_PROFILE),
