@@ -144,6 +144,9 @@
 - name: design
   color: "d4c5f9"
   description: Visual design, design reviews and interface copy
+- name: shared look
+  color: "fef2c0"
+  description: Changes design tokens or shared UI, which redraws other open pull requests' screenshots
 
 - name: bug
   color: "d73a4a"
@@ -165,6 +168,12 @@
 - name: blocked
   color: "d93f0b"
   description: Waiting on something outside the repo, like an upstream release, hardware, an account or a key
+
+# Set by .github/workflows/linear.yml on our issue that an outside contributor's open issue is
+# blocked by, so it goes to the front of the queue.
+- name: blocking contributor
+  color: "e99695"
+  description: An outside contributor's issue is blocked by this one, so it goes first
 
 # Dependabot's. It adds github_actions to its own pull requests; the labeler adds ci instead.
 - name: dependencies

@@ -71,6 +71,8 @@ jobs:
       contents: read
       # The runs' artifacts.
       actions: read
+      # The merged pull requests' bodies, for their Budget-Raise lines.
+      pull-requests: read
     steps:
       # The week's first-parent history, and a little before it for the starting point.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

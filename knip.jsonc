@@ -57,6 +57,9 @@
 				"!src/lib/og/cards/CardPreview.svelte!",
 				// locallibrary's terminal widgets, which only their stories show.
 				"!src/lib/tui/**!",
+				// The track key's TypeScript copy (crates/loclib-model/src/identity.rs), for HappyView's indexes once
+				// they're TypeScript: only its tests read it until then.
+				"!src/lib/track-identity.ts!",
 				// Edit mode's story and test helpers.
 				"!src/lib/components/edit/EditBarFrame.svelte!",
 				"!src/lib/components/edit/EditPageHarness.svelte!"

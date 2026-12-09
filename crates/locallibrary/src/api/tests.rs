@@ -434,7 +434,8 @@ fn a_provision_plan_keeps_the_formats_warnings_in_the_formats_plan() {
 
 /// A format planned before `pauseExperimentalDiskCommands` came on is refused when it's
 /// confirmed on Linux and Windows, naming the flag, before the disk is looked for; with the pause
-/// off it goes on to look (the drive here is gone, so nothing is erased).
+/// off it goes on to look (the drive here is gone, so nothing is erased). A build without the
+/// account has every flag off, so there it always goes on to look.
 #[test]
 fn a_format_planned_before_the_pause_is_refused_when_applied() {
     use crate::flags::keys::PAUSE_EXPERIMENTAL_DISK_COMMANDS;
@@ -465,8 +466,9 @@ fn a_format_planned_before_the_pause_is_refused_when_applied() {
         crate::testing::os_on_this_thread(Some(os));
         let e = planned.apply(Some(&store), &Ctx::silent()).unwrap_err();
         crate::testing::os_on_this_thread(None);
-        assert_eq!(e.reason() == Some(Reason::Unavailable), paused, "{os}, paused {paused}: {e}");
-        if paused {
+        let refused = paused && cfg!(feature = "account");
+        assert_eq!(e.reason() == Some(Reason::Unavailable), refused, "{os}, paused {paused}: {e}");
+        if refused {
             assert_eq!(e.detail().fields["flag"], PAUSE_EXPERIMENTAL_DISK_COMMANDS, "{e}");
         }
     }

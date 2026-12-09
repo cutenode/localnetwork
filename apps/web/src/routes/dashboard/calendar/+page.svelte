@@ -34,7 +34,7 @@
 
 <div class="flex max-w-3xl flex-col gap-8 sm:gap-10">
 	<header class="flex flex-col gap-1">
-		<h1 class="text-heading">Calendar</h1>
+		<h1 class="text-heading title-cursor">Calendar</h1>
 		<p class="text-body text-muted">Every night you're part of, for the year ahead.</p>
 	</header>
 
