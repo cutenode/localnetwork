@@ -58,14 +58,14 @@
 
 <div class="flex max-w-3xl flex-col gap-8 sm:gap-10">
 	<header class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-		<h1 class="text-heading">Bookings</h1>
+		<h1 class="text-heading title-cursor">Bookings</h1>
 		{#if data.threads.length}<a class="btn-secondary btn-sm" href="/djs">New inquiry</a>{/if}
 	</header>
 
 	{#if data.threads.length === 0}
 		{#if managed.value === undefined || sections.value === undefined}
 			<EmptyState title="No bookings yet">
-				<div role="status" aria-label="Loading" class="flex flex-col items-center gap-3"><span class={['h-4 w-64 max-w-full', ghost]}></span><span class={['min-h-11 w-28', ghost]}></span></div>
+				<div role="status" aria-label="Loading" class="flex flex-col items-center gap-3"><span class={['h-4 w-64 max-w-full', ghost]}></span><span class="min-h-10 w-28 rounded-xs bg-well motion-safe:animate-pulse"></span></div>
 			</EmptyState>
 		{:else if managed.value?.[0]}
 			<EmptyState title="No bookings yet" body="When a promoter sends an inquiry, it starts here. A full page helps them find you.">

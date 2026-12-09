@@ -253,12 +253,16 @@ test.describe('public pages', () => {
 	});
 
 	test('each tool shows itself at work, a capture per hot cue, with its guides a step away', async ({ page }) => {
-		const loaded = (name: string | RegExp) =>
-			expect
-				.poll(() =>
-					page.getByRole('img', { name }).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)
-				)
+		const loaded = async (name: string | RegExp) => {
+			const capture = page.getByRole('img', { name });
+
+			// A capture below the fold loads lazily, and Firefox and WebKit start one only once it's near
+			// the viewport, so come to it the way a reader scrolling down the page would.
+			await capture.scrollIntoViewIfNeeded();
+			await expect
+				.poll(() => capture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
 				.toBeGreaterThan(0);
+		};
 
 		await page.goto('/tools');
 		await hydrated(page);

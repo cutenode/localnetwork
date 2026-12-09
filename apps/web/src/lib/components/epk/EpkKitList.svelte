@@ -50,7 +50,7 @@
 						<span class="flex h-[1lh] items-center text-caption"><span class="h-3 w-1/2 animate-pulse rounded-sm bg-raised"></span></span>
 					</div>
 					<div class="flex flex-wrap gap-2">
-						{#each ['w-20', 'w-24', 'w-18'] as width, button (button)}<span class="h-9 {width} animate-pulse rounded-md bg-raised"></span>{/each}
+						{#each ['w-20', 'w-24', 'w-18'] as width, button (button)}<span class="h-9 {width} animate-pulse rounded-xs bg-raised"></span>{/each}
 					</div>
 				</div>
 			{/each}

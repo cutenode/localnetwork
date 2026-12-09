@@ -17,7 +17,7 @@
 
 <div class="border-b border-line">
 	<div class="container-page flex flex-col gap-5 py-10 sm:flex-row sm:items-end sm:py-14">
-		<Avatar name={venue.name} size="xl" />
+		<Avatar name={venue.name} size="2xl" />
 		<div class="flex min-w-0 flex-1 flex-col gap-2">
 			<h1 class="text-title">{venue.name}</h1>
 			<p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted">
