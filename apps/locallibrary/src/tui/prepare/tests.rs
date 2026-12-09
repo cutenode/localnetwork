@@ -241,7 +241,7 @@ fn prop_each_line_belongs_to_its_step(tc: hegel::TestCase) {
 #[test]
 fn the_drives_menu_and_prepare_share_the_steps_and_letters() {
     let mut taken = Vec::new();
-    for step in &STEPS {
+    for step in STEPS.iter() {
         let first = step.label.chars().next().unwrap();
         assert!(!taken.contains(&step.letter), "{} takes {} twice", step.label, step.letter);
         assert!(step.letter == first || taken.contains(&first), "{}: {} is free", step.label, first);

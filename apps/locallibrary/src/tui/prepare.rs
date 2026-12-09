@@ -53,16 +53,16 @@ pub struct Step {
     why: &'static str,
 }
 
-const fn step(act: Act, label: &'static str, letter: char, group: Group) -> Step {
+fn step(act: Act, label: &'static str, letter: char, group: Group) -> Step {
     Step { act: Some(act), label, letter, group, state: state::none, about: "", why: "" }
 }
 
-const fn later(label: &'static str, letter: char, about: &'static str, why: &'static str) -> Step {
+fn later(label: &'static str, letter: char, about: &'static str, why: &'static str) -> Step {
     Step { act: None, label, letter, group: Group::Tonight, state: state::none, about, why }
 }
 
 impl Step {
-    const fn shows(mut self, state: fn(&App, &Path) -> Vec<Span<'static>>) -> Step {
+    fn shows(mut self, state: fn(&App, &Path) -> Vec<Span<'static>>) -> Step {
         self.state = state;
         self
     }
@@ -71,30 +71,32 @@ impl Step {
 /// The steps, in the order they're listed and run. A letter is the label's first where that's
 /// free, else the one the actions menus gave the job before (Pack's `p` is Players' now, so it
 /// takes its next free letter).
-pub const STEPS: [Step; 11] = [
-    later(
-        "drives",
-        'd',
-        "the open drive and its library's others plugged in, which the steps below act on",
-        "can't pick them here yet",
-    )
-    .shows(state::drives),
-    later(
-        "players",
-        'p',
-        "the player models the check is against: the ones remembered for the library",
-        "can't set them here yet",
-    ),
-    step(Act::Pack, "pack", 'a', Group::Tonight).shows(state::pack),
-    step(Act::Pull, "save", 's', Group::Tonight).shows(state::save),
-    step(Act::SyncGroup, "sync", 'y', Group::Tonight).shows(state::sync),
-    step(Act::SetPrep, "check", 'c', Group::Tonight).shows(state::check),
-    step(Act::Eject, "eject", 'e', Group::Tonight).shows(state::eject),
-    step(Act::RestorePlaylist, "bring back a playlist", 'b', Group::Fix),
-    step(Act::Replay, "replay edits rekordbox overwrote", 'r', Group::Fix),
-    step(Act::SmartApply, "fill the smart playlists", 'f', Group::Fix),
-    step(Act::Undo, "undo the last change", 'u', Group::Fix).shows(state::undo),
-];
+pub static STEPS: LazyLock<[Step; 11]> = LazyLock::new(|| {
+    [
+        later(
+            "drives",
+            'd',
+            "the open drive and its library's others plugged in, which the steps below act on",
+            "can't pick them here yet",
+        )
+        .shows(state::drives),
+        later(
+            "players",
+            'p',
+            "the player models the check is against: the ones remembered for the library",
+            "can't set them here yet",
+        ),
+        step(Act::Pack, "pack", 'a', Group::Tonight).shows(state::pack),
+        step(Act::Pull, "save", 's', Group::Tonight).shows(state::save),
+        step(Act::SyncGroup, "sync", 'y', Group::Tonight).shows(state::sync),
+        step(Act::SetPrep, "check", 'c', Group::Tonight).shows(state::check),
+        step(Act::Eject, "eject", 'e', Group::Tonight).shows(state::eject),
+        step(Act::RestorePlaylist, "bring back a playlist", 'b', Group::Fix),
+        step(Act::Replay, "replay edits rekordbox overwrote", 'r', Group::Fix),
+        step(Act::SmartApply, "fill the smart playlists", 'f', Group::Fix),
+        step(Act::Undo, "undo the last change", 'u', Group::Fix).shows(state::undo),
+    ]
+});
 
 /// Under this many columns, what a step does goes on the lines under it.
 const WIDE: u16 = 100;

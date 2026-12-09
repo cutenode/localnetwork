@@ -62,10 +62,11 @@ fn pane_field(k: &str, v: String) -> Line<'static> {
 /// Where a drive stands against the store: a mark and a few words, coloured, and (with `hints`)
 /// what to do about it.
 pub(in crate::tui) fn standing(s: &DriveStatus, hints: bool) -> Vec<Span<'static>> {
-    // The drive's actions menu has these; with no key for it, they're found by name in `:`.
-    let menu = keymap::key_name(&DRIVES, Act::DriveActions);
+    // The drive's actions menu has these; with no key for it, they're found by name in `:`. Without
+    // `hints` nothing is looked up: Prepare draws this every frame.
+    let menu = if hints { keymap::key_name(&DRIVES, Act::DriveActions) } else { None };
     let then = |what: &str| menu.as_ref().map_or_else(|| format!("{what} in :"), |k| format!("{k}, then {what}"));
-    let save = Some(then("save a snapshot"));
+    let save = hints.then(|| then("save a snapshot"));
     let (icon, msg, hint, c) = match (s.relation, &s.error) {
         (_, Some(e)) => (icons::CROSS.get(), format!("error: {e}"), None, theme::current().critical),
         (None, _) if s.library.is_none() => {
@@ -88,7 +89,7 @@ pub(in crate::tui) fn standing(s: &DriveStatus, hints: bool) -> Vec<Span<'static
         (Some(Relation::LeftNewer), _) => (
             icons::BEHIND.get(),
             "behind the store".to_string(),
-            Some(format!("{}, or locallibrary library push", then("sync"))),
+            hints.then(|| format!("{}, or locallibrary library push", then("sync"))),
             theme::current().warning,
         ),
         (Some(Relation::Diverged), _) => {
