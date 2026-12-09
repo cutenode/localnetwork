@@ -936,3 +936,80 @@ fn someone_elses_settings_the_directory_doesnt_have_arent_found() {
     );
     assert!(pds.calls(REQUEST_INDEX).is_empty() && pds.calls(PDS_GET).is_empty());
 }
+
+/// A plan for a set with no event, signed in, suggests the shows on its day (or the day before)
+/// as the directory has them: the DJ's own, however many they announced, and those another
+/// manager of their project announced for it, never one claiming a project its author doesn't
+/// manage. The DJ decides, and once linked, the set's record names the event.
+#[test]
+fn a_set_plan_suggests_the_shows_on_its_day_and_publishes_the_one_linked() {
+    const SHOW: &str = "computer.localnetwork.show";
+    const PROJECT: &str = "computer.localnetwork.project";
+    let (root_did, partner) = ("did:plc:root", "did:plc:partner");
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
+    let set = save_set(&root, "3m2abcdefgh22", &[]);
+    let store = Store::open(&root).unwrap();
+    let mut book = SetBook::load(&store).unwrap();
+    book.sets[0].event = None;
+    book.save(&store).unwrap();
+
+    let project = |rkey: &str| format!("at://{root_did}/{PROJECT}/{rkey}");
+    pds.put(root_did, PROJECT, "3m2ours", json!({ "managers": [DID, partner] }));
+    pds.put(root_did, PROJECT, "3m2mine", json!({ "managers": [DID] }));
+    pds.put(root_did, PROJECT, "3m2theirs", json!({ "managers": [partner] }));
+    let event = |n: &str| format!("at://did:plc:venue/community.lexicon.calendar.event/{n}");
+    let show = |name: &str, day: &str, n: &str, project: String| {
+        let starts = format!("{day}T22:00:00+01:00");
+        json!({ "name": name, "startsAt": starts, "event": { "uri": event(n) }, "project": project })
+    };
+    // The DJ's own show, older by key than 120 others they announced (more than a page).
+    pds.put(DID, SHOW, "3m2a", show("Warehouse Friday", "2026-10-03", "own", project("3m2mine")));
+    for i in 0..120 {
+        pds.put(
+            DID,
+            SHOW,
+            &format!("3m2z{i:03}"),
+            show("Elsewhere", "2026-01-01", &format!("old{i}"), project("3m2mine")),
+        );
+    }
+    // The other manager's show for their shared project, the night before: the set ran past midnight.
+    pds.put(partner, SHOW, "3m2p", show("Thursday All Night", "2026-10-02", "partner", project("3m2ours")));
+    // Theirs for a project the DJ isn't on, and one claiming the DJ's own project, aren't the DJ's.
+    pds.put(partner, SHOW, "3m2q", show("Not Ours", "2026-10-03", "theirs", project("3m2theirs")));
+    pds.put(partner, SHOW, "3m2r", show("Claimed", "2026-10-03", "claimed", project("3m2mine")));
+
+    let plan = api::set_publish_plan(&root, &publish_set("3m2abcdefgh22")).unwrap();
+    let linking = |n: &str| format!("`locallibrary sets edit {} --event {}` links it", set.short_id(), event(n));
+    let suggested: Vec<&String> = plan.notes.iter().filter(|n| n.starts_with("played at")).collect();
+    assert_eq!(
+        suggested,
+        [
+            &format!("played at Warehouse Friday on 2026-10-03? {}", linking("own")),
+            &format!("played at Thursday All Night on 2026-10-02? {}", linking("partner")),
+        ],
+        "{:?}",
+        plan.notes
+    );
+    // A list the directory can't answer leaves out only its own shows.
+    for (fails, left) in [(partner, "Warehouse Friday"), (DID, "Thursday All Night")] {
+        pds.set_list_fails(Some(fails));
+        let plan = api::set_publish_plan(&root, &publish_set("3m2abcdefgh22")).unwrap();
+        let suggested: Vec<&String> = plan.notes.iter().filter(|n| n.starts_with("played at")).collect();
+        assert!(suggested.len() == 1 && suggested[0].contains(left), "{fails}: {:?}", plan.notes);
+    }
+    pds.set_list_fails(None);
+
+    let link = api::EditSet {
+        set: set.id.clone(),
+        fields: api::SetFields { event: Some(event("partner")), ..Default::default() },
+        ..Default::default()
+    };
+    api::set_edit(&store, &link, &Ctx::silent()).unwrap();
+    let plan = api::set_publish_plan(&root, &publish_set("3m2abcdefgh22")).unwrap();
+    assert!(!plan.notes.iter().any(|n| n.starts_with("played at")), "linked: {:?}", plan.notes);
+    assert!(api::set_publish_apply(&root, &publish_set("3m2abcdefgh22")).unwrap().written);
+    assert_eq!(pds.record(DID, SET, &set.id).unwrap().0["event"], event("partner"));
+}

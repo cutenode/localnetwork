@@ -121,7 +121,10 @@ Uploading a recording also needs `atmosphereRecordingUploads`.
 
 A set keeps up to 10 links. Publishing it at a destination (`sets publish <set> --to`) replaces the
 link that destination gave before and keeps the others; an 11th is refused before anything is
-sent. `sets edit <set> --link URL` (repeatable) replaces the whole list.
+sent. `sets edit <set> --link URL` (repeatable) replaces the whole list. Signed in, `sets publish`
+also suggests the event a set was played at, from the shows on Local Network starting that day or
+the day before that you announced, or another manager of your project announced for it, past ones
+included. `sets edit <set> --event <at-uri>` links it.
 
 A set's notes, its recording (unless you upload it), the histories it came from and the files'
 paths stay on this computer. Tracks you marked unnamed (`sets edit <set> --unnamed 3`), tracks your profile hides
