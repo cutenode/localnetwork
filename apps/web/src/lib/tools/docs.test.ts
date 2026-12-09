@@ -110,17 +110,19 @@ describe('the registry', () => {
 	});
 
 	it('lists every tool where the docs name the tools', () => {
-		const read = (path: string) => readFileSync(new URL(`../../../../../${path}`, import.meta.url), 'utf8');
-		const readme = read('README.md');
-		const contributing = read('.github/CONTRIBUTING.md');
+		const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+		const readme = read('../../../../../README.md');
+		const contributing = read('../../../../../.github/CONTRIBUTING.md');
 
 		const supported =
-			read('.github/SECURITY.md')
+			read('../../../../../.github/SECURITY.md')
 				.split(/\n(?=## )/)
 				.find((section) => section.startsWith("## What's supported")) ?? '';
 
-		const webTools = read('apps/web/docs/features/tools/tools.md');
-		const toolsLabel = read('.github/labels.yml').match(/name: "web: tools"\n.*\n\s*description: (.*)/)?.[1] ?? '';
+		const webTools = read('../../../docs/features/tools/tools.md');
+
+		const toolsLabel =
+			read('../../../../../.github/labels.yml').match(/name: "web: tools"\n.*\n\s*description: (.*)/)?.[1] ?? '';
 
 		for (const { id } of tools) {
 			expect(readme, `README.md links apps/${id}`).toContain(`](apps/${id})`);

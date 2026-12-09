@@ -365,7 +365,7 @@ readers := {
 	"plugins/": {"locallibrary"},
 	"vendor/": {"locallibrary"},
 	"fuzz/": {"locallibrary"},
-	"apps/web/": {"web"},
+	"apps/web/": {"web", "web_docs"},
 	"apps/localtoolbox/": {"localtoolbox"},
 	"packages/atstore/": {"atstore"},
 	"tools/": {"repo_checks", "repo_checks_md"},
