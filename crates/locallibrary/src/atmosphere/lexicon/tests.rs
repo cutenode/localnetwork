@@ -130,6 +130,14 @@ fn the_settings_lexicon_lists_every_setting_with_its_choices() {
 }
 
 #[test]
+fn the_profile_lexicon_lists_every_basis_as_written() {
+    use crate::profile::Basis;
+    let basis = &document(PROFILE).unwrap()["defs"]["main"]["record"]["properties"]["basis"];
+    let written = [Basis::Plays, Basis::History, Basis::Library].map(|b| serde_json::to_value(b).unwrap());
+    assert_eq!(basis["knownValues"], json!(written));
+}
+
+#[test]
 fn records_are_checked_strictly() {
     let ok = json!({
         "$type": SET,
@@ -212,7 +220,7 @@ fn refs_to_other_documents_are_checked_there() {
     assert!(err(json!("London")).contains("location should be an object"));
 
     // From another document, the shared track, whose `#camelotKey` ref resolves in the shared
-    // document (the settings have no #camelotKey), and the profile's collection, whose counts
+    // document (the settings have no #camelotKey), and the profile's library, whose counts
     // are the shared document's.
     let track = json!({ "type": "ref", "ref": "computer.localnetwork.dj.defs#track" });
     check(&[], SETTINGS, &track, &json!({ "title": "Glue", "key": "8A" }), "track", 0).unwrap();
@@ -227,7 +235,7 @@ fn refs_to_other_documents_are_checked_there() {
     assert!(
         check(&[], PROFILE, &partner, &json!({}), "playedWith", 0).unwrap_err().contains("playedWith is missing name")
     );
-    let collection = json!({ "type": "ref", "ref": "computer.localnetwork.dj.profile#collection" });
+    let collection = json!({ "type": "ref", "ref": "computer.localnetwork.dj.profile#library" });
     let counts = json!({ "tracks": { "count": 3500 }, "playlists": { "atLeast": 5 } });
     check(&[], SET, &collection, &counts, "collection", 0).unwrap();
     let bad = json!({ "tracks": { "count": -1 }, "playlists": {} });

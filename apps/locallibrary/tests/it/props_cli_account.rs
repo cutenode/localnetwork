@@ -355,9 +355,9 @@ fn prop_publishing_writes_the_record_the_plan_shows(tc: TestCase) {
         "https://www.mixcloud.com/dj/friday/",
     ]);
     fx.ok(&["--yes", "sets", "edit", "Friday", "--insert", "1:Someone - Dubplate", "--drive", "A"]);
-    // The profile with the opt-in sections (artists, the collection's size), or without.
+    // The profile with the opt-in sections (artists, the library's size), or without.
     if tc.draw(gs::booleans()) {
-        fx.ok(&["--yes", "profile", "include", "collection,artists"]);
+        fx.ok(&["--yes", "profile", "include", "library,artists"]);
     }
     // Records published before, from another computer: each plan shows what it replaces.
     if tc.draw(gs::booleans()) {
@@ -554,29 +554,16 @@ fn prop_signing_in_without_an_account_to_sign_in_to_fails(tc: TestCase) {
 }
 
 /// Each section a profile record can have, with its title in a printed plan and a value for it
-/// as one published before (by an older version, or another computer) might hold.
+/// as one published before (by another computer) might hold.
 fn published_sections() -> Vec<(&'static str, &'static str, Value)> {
     vec![
-        ("headline", "Headline", json!("Old headline")),
-        ("tags", "Traits", json!([{ "name": "Warm-up" }])),
         ("sets", "Sets", json!({ "total": { "atLeast": 20 }, "since": 2019, "medianTracks": 14 })),
-        ("tempo", "Tempo", json!({ "low": 120, "high": 128, "median": 124 })),
-        ("arc", "Set shape", json!({ "shape": "builds", "builds": 50, "steady": 30, "windsDown": 20 })),
-        ("mixing", "Mixing", json!({ "harmonic": 40, "smoothTempo": 70 })),
-        ("keys", "Keys", json!({ "top": [{ "key": "8A" }], "minor": 60 })),
         ("energy", "Energy", json!({ "high": 30, "mid": 50, "low": 20 })),
         ("genres", "Genres", json!([{ "name": "Techno", "share": 50 }])),
-        ("labels", "Labels", json!([{ "name": "Old Label", "share": 10 }])),
         ("artists", "Artists", json!([{ "name": "Old Artist", "share": 5 }])),
         ("era", "Era", json!({ "medianYear": 2015, "recent": 20 })),
-        (
-            "signature",
-            "Signature tracks",
-            json!([{ "artist": "Old Artist", "title": "Anthem" }, { "title": "Untitled" }]),
-        ),
-        ("prep", "Prep", json!({ "hotCues": 80, "memoryCues": 50, "loops": 10 })),
-        ("collection", "Collection", json!({ "tracks": { "count": 100 }, "playlists": { "atLeast": 10 } })),
-        ("style", "Player style", json!({ "jogMode": "vinyl" })),
+        ("library", "Library", json!({ "tracks": { "count": 100 }, "playlists": { "atLeast": 10 } })),
+        ("players", "Players", json!([{ "model": "CDJ-2000NXS2" }])),
     ]
 }
 
@@ -592,15 +579,15 @@ fn prop_a_profile_plan_says_what_it_no_longer_publishes(tc: TestCase) {
     let all = published_sections();
     let names: Vec<&str> = all.iter().map(|(f, _, _)| *f).collect();
     let before: Vec<&str> = tc.draw(gs::subsequences(names.clone()));
-    let mut current = json!({ "$type": "computer.localnetwork.dj.profile", "precision": "exact" });
+    // An older locallibrary also published tempo: it's no longer read, so never shown.
+    let mut current =
+        json!({ "$type": "computer.localnetwork.dj.profile", "precision": "exact", "tempo": { "low": 120 } });
     for (field, _, value) in all.iter().filter(|(f, _, _)| before.contains(f)) {
         current[*field] = value.clone();
     }
     pds.put(DID, "computer.localnetwork.dj.profile", "self", current.clone());
-    // Sections turned on and off now, of those that can be published. A record published before
-    // can hold any (an older locallibrary published tempo, keys and the rest): those are no
-    // longer published.
-    let report_sections = ["sets", "energy", "genres", "artists", "era", "collection"];
+    // Sections turned on and off now, of those that can be published.
+    let report_sections = ["sets", "energy", "genres", "artists", "era", "library", "players"];
     let on: Vec<&str> = tc.draw(gs::subsequences(report_sections.to_vec()));
     if !on.is_empty() {
         fx.ok(&["--yes", "profile", "include", &on.join(",")]);
@@ -618,6 +605,7 @@ fn prop_a_profile_plan_says_what_it_no_longer_publishes(tc: TestCase) {
     assert_eq!(p["current"]["value"], current, "{said}");
     let record = &p["record"];
     let gone: Vec<&str> = out.lines().filter_map(|l| l.strip_suffix("no longer published")).map(|l| l.trim()).collect();
+    assert!(!out.contains("Tempo"), "{said}");
     for (field, title, _) in &all {
         let line = out.lines().find(|l| l.starts_with(&format!("  {title:<17} ")) && !l.ends_with("published"));
         match (before.contains(field), record[*field].is_null(), line) {
