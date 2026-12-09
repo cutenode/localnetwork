@@ -269,7 +269,10 @@ describe('SiteHeader', () => {
 	const account = {
 		handle: '@ada.test',
 		name: 'ada',
-		links: [{ href: '/admin', label: 'Staff console', badge: 3 }],
+		links: [
+			{ href: '/dashboard/account', label: 'Account' },
+			{ href: '/admin', label: 'Staff console', badge: 3 }
+		],
 		alert: '3 requests waiting',
 		signOut: '/logout'
 	};
@@ -303,7 +306,9 @@ describe('SiteHeader', () => {
 		const menu = page.getByRole('navigation', { name: 'Menu' });
 
 		await expect.element(menu.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard');
-		await expect.element(menu.getByText('@ada.test')).toBeInTheDocument();
+		await expect
+			.element(menu.getByRole('link', { name: 'Account @ada.test' }))
+			.toHaveAttribute('href', '/dashboard/account');
 		await expect.element(menu.getByRole('link', { name: 'Staff console 3' })).toHaveAttribute('href', '/admin');
 		await expect.element(menu.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
 	});
@@ -350,6 +355,8 @@ describe('SiteHeader', () => {
 			'/logout'
 		);
 
+		await userEvent.tab();
+		await expect.element(page.getByRole('link', { name: 'Account' })).toHaveFocus();
 		await userEvent.tab();
 		await expect.element(page.getByRole('link', { name: 'Staff console 3' })).toHaveFocus();
 		await userEvent.keyboard('{Escape}');

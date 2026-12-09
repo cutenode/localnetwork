@@ -51,4 +51,4 @@ a phone. -->
 
 <Story name="Signed in, with colour modes" globals={desktop} asChild><SiteHeader {...member} current="/dashboard/bookings" {modes} /></Story>
 
-<Story name="Phone, menu open, with colour modes" globals={phone} asChild><SiteHeader {...member} open {modes} /></Story>
+<Story name="Phone, menu open, with colour modes" globals={phone} asChild><SiteHeader {...member} open {modes} modesLabel="Colours" /></Story>
