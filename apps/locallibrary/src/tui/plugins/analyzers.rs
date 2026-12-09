@@ -39,8 +39,8 @@ pub(super) fn items(
             let unavailable = why.or(picked.err()).map(String::from);
             items.push((Act::Analyze(&m.id, &a.name, Over::Picked), Item { unavailable, ..Item::new(label, &m.name) }));
         }
-        for (over, which) in [(Over::New, "new"), (Over::All, "all")] {
-            let label = format!("analyze {which} tracks: {}", named(&a.title));
+        for (over, which) in [(Over::New, "analyze all unanalyzed"), (Over::All, "reanalyze all")] {
+            let label = format!("{which} tracks: {}", named(&a.title));
             let item = Item { unavailable: why.map(String::from), ..Item::new(label, &m.name) };
             items.push((Act::Analyze(&m.id, &a.name, over), item));
         }
@@ -107,6 +107,7 @@ impl App {
                 };
                 Ok((root, ids, what))
             }
+            None if self.loaded.is_none() => playing().ok_or("open a drive first"),
             None => playing().ok_or("select a track first"),
         }
     }
@@ -141,7 +142,12 @@ impl App {
         let title = named(&declared.title);
         let store_root = self.store_root.clone();
         let collection = self.loaded.as_ref().filter(|l| l.root() == root).and_then(|l| l.collection.clone());
-        self.task("Analyzing".into(), move |ctx| {
+        let label = match (&tracks, again) {
+            (Some(t), _) => format!("Analyzing {}", crate::output::plural(t.len(), "track")),
+            (None, false) => "Analyzing the unanalyzed tracks".to_string(),
+            (None, true) => "Analyzing all tracks".to_string(),
+        };
+        self.task(label, move |ctx| {
             let store = Store::open_or_init(&store_root)?;
             let tracks = tracks.as_deref();
             let drive = root.display().to_string();
@@ -170,9 +176,8 @@ impl App {
                     l.ranks.retain(|(f, _)| !matches!(f, SortField::Field(_)));
                 }
                 app.refresh_visible();
-                if !app.field_columns.is_empty() {
-                    app.read_fields();
-                }
+                app.read_fields();
+                app.read_playing_again();
             }))
         });
     }

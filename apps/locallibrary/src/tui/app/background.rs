@@ -500,6 +500,7 @@ impl App {
                     now.analysis = info.analysis;
                     now.waves = info.waves;
                     now.from_plugins = info.from_plugins;
+                    now.key = now.key.or(info.key);
                     now.art = info.art;
                     now.matches = info.matches;
                     now.playlists = info.playlists;

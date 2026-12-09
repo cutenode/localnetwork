@@ -564,6 +564,10 @@ fn the_collection_is_analysed_from_the_palette() {
     app.collection_db = Some(master_db(dir.path()));
     app.handle_msg(Msg::Drives(Vec::new()));
     wait(&mut app, showing_collection);
+    // With an analyzer that works out keys, what analyzers kept is read as the collection opens
+    // (for the Key and BPM columns). Analysing while that's under way can leave the plugin
+    // unanswered at its hello (see the board's quest on starting a plugin from two threads).
+    wait(&mut app, |a| a.loaded.as_ref().is_some_and(|l| matches!(l.fields, Fields::Read(_))));
 
     let root = app.action_drive();
     let items = app.plugin_items(root.as_deref(), &crate::tui::plugins::EVERYWHERE);

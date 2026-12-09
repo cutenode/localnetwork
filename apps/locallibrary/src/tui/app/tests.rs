@@ -4083,7 +4083,8 @@ fn prop_fields_from_another_read_are_dropped(tc: hegel::TestCase) {
     let other = generation + tc.draw(gs::integers::<u64>().min_value(1).max_value(9));
     let read = if tc.draw(gs::booleans()) { Ok(Box::default()) } else { Err("from another read".into()) };
     app.handle_msg(Msg::Fields(other, read));
-    assert!(matches!(app.loaded.as_ref().unwrap().fields, Fields::Unread));
+    // Unread, or being read as the drive opened (an analyzer installed works out keys).
+    assert!(matches!(app.loaded.as_ref().unwrap().fields, Fields::Unread | Fields::Reading));
 }
 
 /// What analyzers worked out that can't be read: a filter on a field says so, and matches

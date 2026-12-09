@@ -413,6 +413,18 @@ impl App {
         true
     }
 
+    /// Read the playing track's analysis, artwork and matches again in the background (after
+    /// analysing it, say), filling in when they arrive.
+    pub(in crate::tui) fn read_playing_again(&mut self) {
+        let Some(n) = &self.now else { return };
+        let (id, track, root, store_root) = (n.id, n.track.clone(), n.root.clone(), self.store_root.clone());
+        let open = self.loaded.as_ref().filter(|l| l.root() == root);
+        let library = open.map(|l| l.library.clone());
+        let cues = open.and_then(|l| Some(l.collection_cues.as_ref()?.get(&track.id).cloned().unwrap_or_default()));
+        let job = move || Msg::TrackInfo(id, Box::new(track_info(&root, &track, library, cues, &store_root)));
+        self.spawn(job);
+    }
+
     /// Open one of the queue's tracks, on the drive at `root`, in the background: its audio file
     /// (see `opened`), then its analysis, artwork and matches, which fill in as they arrive.
     /// `starts`: it's the one to play now (rather than the next, opened ahead).

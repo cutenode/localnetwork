@@ -742,7 +742,11 @@ fn draw_tracks(f: &mut Frame, app: &mut App, area: Rect) {
                 Span::raw(" ")
             };
             let title_style = if is_playing { bold(theme::current().accent) } else { text() };
-            let key = Camelot::parse(&tr.key);
+            // Where the track has no key or BPM, an analyzer's, slanted: not on the drive.
+            let (heard_key, heard_bpm) = app.analyzed_roles.of(values.as_deref(), tr);
+            let key = Camelot::parse(&tr.key).or(heard_key);
+            let bpm = heard_bpm.unwrap_or(tr.bpm);
+            let heard = |s: Style, by: bool| if by { s.add_modifier(Modifier::ITALIC) } else { s };
             let narrow = [Cell::from(indicator), Cell::from(color), Cell::from(problem)];
             // Sized once: pushed a column at a time, it would grow twice a row.
             let mut cells = Vec::with_capacity(narrow.len() + cols.len());
@@ -767,16 +771,16 @@ fn draw_tracks(f: &mut Frame, app: &mut App, area: Rect) {
                     Col::Added => Cell::from(Span::styled(tr.date_added.chars().take(10).collect::<String>(), dim())),
                     Col::Plays => number(tr.play_count.to_string(), dim()),
                     Col::Bpm => {
-                        let bpm = if tr.bpm > 0.0 { format!("{:>6.1}", tr.bpm) } else { String::new() };
-                        number(bpm, fg(theme::current().warning))
+                        let shown = if bpm > 0.0 { format!("{bpm:>6.1}") } else { String::new() };
+                        number(shown, heard(fg(theme::current().warning), heard_bpm.is_some()))
                     }
                     Col::BpmGap => {
-                        let gap = master.filter(|_| tr.bpm > 0.0 && !is_playing).map(|m| tr.bpm - m);
+                        let gap = master.filter(|_| bpm > 0.0 && !is_playing).map(|m| bpm - m);
                         gap.map_or_else(empty, |g| Cell::from(Span::styled(format!("{g:>+6.1}"), dim())))
                     }
                     Col::Key => {
                         let own = key.and_then(|k| key_palette.colour(k)).filter(|_| !theme::flat());
-                        let name = own.map_or(fg(theme::current().info), theme::chip);
+                        let name = heard(own.map_or(fg(theme::current().info), theme::chip), heard_key.is_some());
                         let shown = |style| Span::styled(written(key, tr, notation), style);
                         match mixes_with(&mix, tr, key) {
                             Some(r) => Cell::from(Line::from(vec![
