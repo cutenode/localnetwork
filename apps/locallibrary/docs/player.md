@@ -162,8 +162,9 @@ needs.
   [Plugins](plugins.md).
 - **Analyzers**: "analyze the playing track: …" in the palette runs a plugin's analyzer on the
   playing track in the background; in the library it's the marked tracks or the selected one
-  ("analyze 3 marked tracks: …"). "analyze every track: …" (in the palette or a drive's `e`
-  menu) runs it over the drive's tracks, those not analysed already. "show the
+  ("analyze 3 marked tracks: …"). "analyze new tracks: …" (in the palette or a drive's `e`
+  menu) runs it over the drive's tracks not analysed already, and "analyze all tracks: …" over
+  every one, again. "show the
   sound.bpm column" adds a column of what it worked out (remembered for the next run; `-` where
   it found nothing to show; shown as its analyzer says, in bytes or as a meter, say), sorted by a click on its header like any column, and the search box
   filters by it: `sound.bpm:>120`. Sorted by it, a playlist is sorted on the drive by it too

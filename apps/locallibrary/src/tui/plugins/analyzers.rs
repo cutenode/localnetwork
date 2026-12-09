@@ -23,7 +23,8 @@ use crate::tui::palette::Item;
 const WRITTEN: [Role; 2] = [Role::Key, Role::Bpm];
 
 /// `m`'s analyzers as the palette and a drive's menu offer them: run on the tracks `picked` names
-/// (the palette's, `Err` saying why there are none) and on every track, unavailable for `why`;
+/// (the palette's, `Err` saying why there are none), on the drive's tracks not analysed yet and
+/// on all of them again, unavailable for `why`;
 /// and write its keys and BPMs when it has those roles, unavailable for `writing`.
 pub(super) fn items(
     m: &'static Manifest,
@@ -38,9 +39,11 @@ pub(super) fn items(
             let unavailable = why.or(picked.err()).map(String::from);
             items.push((Act::Analyze(&m.id, &a.name, Over::Picked), Item { unavailable, ..Item::new(label, &m.name) }));
         }
-        let label = format!("analyze every track: {}", named(&a.title));
-        let item = Item { unavailable: why.map(String::from), ..Item::new(label, &m.name) };
-        items.push((Act::Analyze(&m.id, &a.name, Over::Every), item));
+        for (over, which) in [(Over::New, "new"), (Over::All, "all")] {
+            let label = format!("analyze {which} tracks: {}", named(&a.title));
+            let item = Item { unavailable: why.map(String::from), ..Item::new(label, &m.name) };
+            items.push((Act::Analyze(&m.id, &a.name, over), item));
+        }
         let written: Vec<&str> = (WRITTEN.iter().zip(["keys", "BPMs"]))
             .filter_map(|(r, what)| a.roles.contains_key(r).then_some(what))
             .collect();
@@ -111,21 +114,22 @@ impl App {
     /// Run a plugin's analyzer on the tracks picked (see [`Self::analyze_picks`]).
     pub(in crate::tui) fn analyze_picked(&mut self, plugin: &'static str, analyzer: &'static str) {
         match self.analyze_picks() {
-            Ok((root, tracks, _)) => self.analyze(plugin, analyzer, Some(root), Some(tracks)),
+            Ok((root, tracks, _)) => self.analyze(plugin, analyzer, Some(root), Some(tracks), false),
             Err(why) => self.toast(why, Level::Info),
         }
     }
 
     /// Run a plugin's analyzer on the tracks of the drive at `root` (only `tracks`, by id, when it
     /// says) in the background (esc stops it), keeping what it works out in the store; then its
-    /// columns, filters and sorts read it. With rekordbox's collection open at `root`, on the
-    /// collection's tracks.
+    /// columns, filters and sorts read it. Tracks it analysed already are left as they are, unless
+    /// `again`. With rekordbox's collection open at `root`, on the collection's tracks.
     pub(in crate::tui) fn analyze(
         &mut self,
         plugin: &'static str,
         analyzer: &'static str,
         root: Option<PathBuf>,
         tracks: Option<Vec<u32>>,
+        again: bool,
     ) {
         let Ok(plugins) = crate::plugins::host() else { return };
         let Some(root) = self.drive_open(root) else { return };
@@ -140,12 +144,17 @@ impl App {
         self.task("Analyzing".into(), move |ctx| {
             let store = Store::open_or_init(&store_root)?;
             let tracks = tracks.as_deref();
-            let done = match collection {
-                Some(db) => {
+            let drive = root.display().to_string();
+            let done = match (collection, again) {
+                (Some(db), again) => {
                     let c = CollectionRef { db: Some(db), key: None };
-                    plugins.analyze_collection(plugin, analyzer, &c, tracks, &store, ctx)?
+                    match again {
+                        true => plugins.analyze_collection_again(plugin, analyzer, &c, tracks, &store, ctx)?,
+                        false => plugins.analyze_collection(plugin, analyzer, &c, tracks, &store, ctx)?,
+                    }
                 }
-                None => plugins.analyze(plugin, analyzer, &root.display().to_string(), tracks, &store, ctx)?,
+                (None, true) => plugins.analyze_again(plugin, analyzer, &drive, tracks, &store, ctx)?,
+                (None, false) => plugins.analyze(plugin, analyzer, &drive, tracks, &store, ctx)?,
             };
             Ok(Box::new(move |app: &mut App| {
                 let tracks = crate::output::plural(done.analyzed, "track");

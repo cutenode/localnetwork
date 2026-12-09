@@ -76,7 +76,7 @@ fn plugins_commands_are_in_the_drive_menu() {
     assert!(p.title.starts_with("Drive · "), "{}", p.title);
     assert_eq!(p.items.last().map(|i| i.label.as_str()), Some("import audio files, a line each…"));
     assert!(p.items.iter().any(|i| i.label == "export for echo-m3u…"));
-    assert!(p.items.iter().any(|i| i.label == "analyze every track: file size"));
+    assert!(p.items.iter().any(|i| i.label == "analyze new tracks: file size"));
     assert!(p.items.iter().any(|i| i.label == "make a playlist…"));
     assert_eq!(entry(&app, "answer the params…").1, None);
     press(&mut app, "/wait until\n");
@@ -573,7 +573,7 @@ fn analyzers_run_from_the_palette_and_fill_their_columns() {
     let (mut app, _store) = blank(Screen::Library);
     echo_plugin(_dir.path());
     press(&mut app, ":");
-    assert_eq!(entry(&app, "analyze every track: file size").1, Some("open a drive first"));
+    assert_eq!(entry(&app, "analyze new tracks: file size").1, Some("open a drive first"));
     press(&mut app, "\u{1b}");
 
     let (_dir, mut app) = sized();
@@ -583,16 +583,19 @@ fn analyzers_run_from_the_palette_and_fill_their_columns() {
     wait(&mut app, |a| a.loaded.as_ref().unwrap().values().is_some());
     let s = screen(&mut app, 120, 30);
     assert!(s.contains("echo.bytes") && !s.contains("4000"), "not analysed yet:\n{s}");
-    press(&mut app, ":analyze every track: file\n");
+    press(&mut app, ":analyze new tracks: file\n");
     assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Analyzing"));
     wait(&mut app, |a| a.job.is_none());
     assert_eq!(last_message(&app), "file size: 2 tracks analyzed, 0 already");
     wait(&mut app, |a| a.loaded.as_ref().unwrap().values().is_some_and(|v| v.tracks.len() == 2));
     let s = screen(&mut app, 120, 30);
     assert!(s.contains("4000") && s.contains("500"), "{s}");
-    press(&mut app, ":analyze every track: file\n");
+    press(&mut app, ":analyze new tracks: file\n");
     wait(&mut app, |a| a.job.is_none());
     assert_eq!(last_message(&app), "file size: 0 tracks analyzed, 2 already");
+    press(&mut app, ":analyze all tracks: file\n");
+    wait(&mut app, |a| a.job.is_none());
+    assert_eq!(last_message(&app), "file size: 2 tracks analyzed, 0 already", "all of them, again");
     assert_eq!(app.saved_state().field_columns, ["echo.bytes"]);
     press(&mut app, ":hide the echo.bytes column\n");
     assert!(app.field_columns.is_empty() && !screen(&mut app, 120, 30).contains("echo.bytes"));
@@ -655,7 +658,7 @@ fn the_search_box_filters_by_plugins_fields() {
     wait(&mut app, |a| !reading(a));
     assert!(app.visible.is_empty(), "nothing analysed: nothing matched");
     press(&mut app, "\u{1b}");
-    press(&mut app, ":analyze every track: file\n");
+    press(&mut app, ":analyze new tracks: file\n");
     wait(&mut app, |a| a.job.is_none());
     press(&mut app, "/echo.bytes:>1000");
     wait(&mut app, |a| !reading(a));
@@ -671,7 +674,7 @@ fn the_search_box_filters_by_plugins_fields() {
 #[test]
 fn plugins_columns_sort_by_their_values() {
     let (_dir, mut app) = sized();
-    press(&mut app, ":analyze every track: file\n");
+    press(&mut app, ":analyze new tracks: file\n");
     wait(&mut app, |a| a.job.is_none());
     let lib = app.loaded.as_ref().unwrap().library.clone();
     let (first, second) = (lib.tracks[0].id, lib.tracks[1].id);
@@ -1034,7 +1037,7 @@ fn an_analyzers_key_and_bpm_are_written_from_the_palette() {
         let answer = json!({ "tone": key, "tempo": t.bpm * 2.0 });
         std::fs::write(root.join(t.file_path.trim_start_matches('/')), answer.to_string()).unwrap();
     }
-    press(&mut app, ":analyze every track: heard\n");
+    press(&mut app, ":analyze new tracks: heard\n");
     wait(&mut app, |a| a.job.is_none());
     press(&mut app, ":write keys and BPMs to the tracks: heard\n");
     let s = screen(&mut app, 120, 30);
@@ -2189,7 +2192,7 @@ fn a_running_analysis_is_in_the_job_list() {
     plugins_once();
     let drive = plugged();
     let mut app = app_on(&drive.0);
-    app.analyze("echo", "size", Some(drive.0.clone()), None);
+    app.analyze("echo", "size", Some(drive.0.clone()), None, false);
     press(&mut app, "&");
     let s = screen(&mut app, 120, 40);
     let status = s.lines().nth(38).unwrap_or_default().to_string();

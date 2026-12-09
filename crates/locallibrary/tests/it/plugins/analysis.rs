@@ -1027,7 +1027,7 @@ fn prop_an_analyzer_run_fails_a_track_or_the_run_saying_why_case(tc: &hegel::Tes
     let ran = match meets {
         Meets::Again => {
             f.plugins.analyze("echo", analyzer, drive, Some(&ids), &f.store, &Ctx::silent()).unwrap();
-            f.plugins.analyze_again("echo", analyzer, drive, &ids, &f.store, &Ctx::silent())
+            f.plugins.analyze_again("echo", analyzer, drive, Some(&ids), &f.store, &Ctx::silent())
         }
         _ => f.plugins.analyze("echo", analyzer, drive, Some(&ids), &f.store, &Ctx::silent()),
     };

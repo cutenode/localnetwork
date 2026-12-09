@@ -39,7 +39,7 @@ fn stands_for(act: Act) -> Option<&'static str> {
 
 /// Commands the palette has when a plugin offers them: its analyzers, importers and settings.
 const BY_PLUGINS: &[(&str, &str)] = &[
-    ("analyze", "each plugin's analyzers are in the palette: analyze every track: …"),
+    ("analyze", "each plugin's analyzers are in the palette: analyze new tracks: …"),
     ("import", "each plugin's importers are in the palette: import …"),
     ("plugin", "each plugin's settings and access are in the palette"),
 ];

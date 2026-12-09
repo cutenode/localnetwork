@@ -54,7 +54,7 @@ pub fn analyze(
     for f in chosen {
         let (plugin, analyzer) = (&f.analyzer.plugin, &f.analyzer.analyzer);
         let a = match (again, tracks) {
-            (true, Some(tracks)) => plugins.analyze_again(plugin, analyzer, drive, tracks, store, ctx)?,
+            (true, Some(tracks)) => plugins.analyze_again(plugin, analyzer, drive, Some(tracks), store, ctx)?,
             _ => plugins.analyze(plugin, analyzer, drive, tracks, store, ctx)?,
         };
         done.analyzed += a.analyzed;

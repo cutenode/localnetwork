@@ -572,7 +572,7 @@ fn the_collection_is_analysed_from_the_palette() {
     let write = items.iter().find(|(a, _)| matches!(a, Act::ApplyFields("echo", "heard"))).map(|(_, i)| i);
     let not_yet = Some("not on rekordbox's collection yet".to_string());
     assert_eq!(write.map(|i| i.unavailable.clone()), Some(not_yet), "writing isn't offered on the collection");
-    app.analyze("echo", "size", root, None);
+    app.analyze("echo", "size", root, None, false);
     wait(&mut app, |a| a.job.is_none() && last_message(a).contains("analyzed"));
     let said = last_message(&app).to_string();
     assert!(said.contains("1 track analyzed") && said.contains("1 failed"), "{said}");

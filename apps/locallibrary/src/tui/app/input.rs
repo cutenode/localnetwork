@@ -421,7 +421,9 @@ impl App {
             Act::ExportList => self.export_list(),
             Act::Plugin(plugin, name) => self.plugin_here(plugin, name),
             Act::Analyze(plugin, analyzer, Over::Picked) => self.analyze_picked(plugin, analyzer),
-            Act::Analyze(plugin, analyzer, Over::Every) => self.analyze(plugin, analyzer, self.action_drive(), None),
+            Act::Analyze(plugin, analyzer, over) => {
+                self.analyze(plugin, analyzer, self.action_drive(), None, over == Over::All)
+            }
             Act::ApplyFields(plugin, analyzer) => self.apply_fields(plugin, analyzer, self.action_drive()),
             Act::FieldColumn(name) => self.toggle_field_column(name),
             Act::PluginSettings(plugin) => self.plugin_settings(plugin),
