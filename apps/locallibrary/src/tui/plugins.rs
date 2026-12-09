@@ -291,9 +291,13 @@ impl App {
         // rekordbox's collection is analysed, not written yet.
         let collection = self.loaded.as_ref().is_some_and(|l| l.is_collection() && Some(l.root()) == root);
         let writing = why.or(collection.then_some("not on rekordbox's collection yet"));
-        // The palette's analyze the tracks picked too, named as they are.
+        // The palette's analyze the tracks picked too, named as they are: with none, the one the
+        // player or the library would take, saying why it can't.
         let picks = places.contains(&Where::Track).then(|| self.analyze_picks().map(|(_, _, what)| what));
-        let picked = picks.as_ref().map(|p| p.as_deref().map_err(|why| *why));
+        let picked = picks.as_ref().map(|p| match p {
+            Ok(what) => (what.as_str(), None),
+            Err(why) => (if self.deck_showing() { "the playing track" } else { "the selected track" }, Some(*why)),
+        });
         for m in plugins.manifests() {
             items.extend(analyzers::items(m, why, writing, picked));
             items.extend(exporters::items(m, why, set, sets));

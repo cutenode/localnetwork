@@ -28,20 +28,20 @@ pub(in crate::tui) const EVERY_TRACK_ANALYZED: &str =
 const WRITTEN: [Role; 2] = [Role::Key, Role::Bpm];
 
 /// `m`'s analyzers as the palette and a drive's menu offer them: run on the tracks `picked` names
-/// (the palette's, `Err` saying why there are none), on the drive's tracks not analysed yet and
-/// on all of them again, unavailable for `why`;
+/// (the palette's, with why there are none when there aren't), on the drive's tracks not analysed
+/// yet and on all of them again, unavailable for `why`;
 /// and write its keys and BPMs when it has those roles, unavailable for `writing`.
 pub(super) fn items(
     m: &'static Manifest,
     why: Option<&str>,
     writing: Option<&str>,
-    picked: Option<Result<&str, &str>>,
+    picked: Option<(&str, Option<&str>)>,
 ) -> Vec<(Act, Item)> {
     let mut items = Vec::new();
     for a in &m.contributes.analyzers {
-        if let Some(picked) = picked {
-            let label = format!("analyze {}: {}", picked.unwrap_or("the selected track"), named(&a.title));
-            let unavailable = why.or(picked.err()).map(String::from);
+        if let Some((what, none)) = picked {
+            let label = format!("analyze {what}: {}", named(&a.title));
+            let unavailable = why.or(none).map(String::from);
             items.push((Act::Analyze(&m.id, &a.name, Over::Picked), Item { unavailable, ..Item::new(label, &m.name) }));
         }
         for (over, which) in [(Over::New, "analyze all unanalyzed"), (Over::All, "reanalyze all")] {

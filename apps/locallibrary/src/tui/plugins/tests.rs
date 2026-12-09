@@ -641,6 +641,18 @@ fn the_palette_analyzes_the_tracks_picked() {
     assert!(entry(&app, "analyze 2 marked tracks: file size").1.is_none());
     press(&mut app, "\u{1b}");
     app.marks.clear();
+    press(&mut app, "m:");
+    assert!(entry(&app, "analyze the marked track: file size").1.is_none());
+    press(&mut app, "\u{1b}");
+    app.marks.clear();
+
+    // The player, with nothing playing, names the playing track and says why it can't.
+    app.deck_layout = true;
+    press(&mut app, ":");
+    assert_eq!(entry(&app, "analyze the playing track: file size").1, Some("play a track first"));
+    press(&mut app, "\u{1b}");
+    app.analyze_picked("echo", "size");
+    assert_eq!(last_message(&app), "play a track first");
 
     let l = app.loaded.as_ref().unwrap();
     let (track, root) = (l.library.tracks[1].clone(), l.root().to_path_buf());
