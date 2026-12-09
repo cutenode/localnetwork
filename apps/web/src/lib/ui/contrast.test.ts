@@ -208,4 +208,34 @@ describe('the green palette', () => {
 			for (const surface of ground) expect(contrast(hex, surface), `${role} on ${surface}`).toBeGreaterThanOrEqual(4.5);
 		}
 	});
+
+	test("a date's weekday reads at 4.5:1 or better on every surface, in a hue well away from the accent's", () => {
+		// Green points the weekday at one of its own colours (theme.css), so it doesn't read as a link.
+		const [, source = ''] = block.slice(0, block.indexOf('}')).match(/--color-weekday: var\(--color-([a-z-]+)\)/) ?? [];
+		const weekday = green[source];
+
+		for (const surface of ground)
+			expect(contrast(weekday, surface), `weekday on ${surface}`).toBeGreaterThanOrEqual(4.5);
+		expect(hueGap(weekday, green.accent)).toBeGreaterThanOrEqual(60);
+	});
 });
+
+/** How far apart two colours' hues sit on the colour wheel, in degrees. */
+function hueGap(a: string, b: string) {
+	const gap = Math.abs(hue(a) - hue(b));
+
+	return Math.min(gap, 360 - gap);
+}
+
+/** A #rrggbb colour's hue, in degrees. */
+function hue(hex: string) {
+	const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+	const max = Math.max(r, g, b);
+	const span = max - Math.min(r, g, b);
+
+	if (span === 0) return 0;
+
+	const sector = max === r ? (g - b) / span : max === g ? (b - r) / span + 2 : (r - g) / span + 4;
+
+	return (sector * 60 + 360) % 360;
+}

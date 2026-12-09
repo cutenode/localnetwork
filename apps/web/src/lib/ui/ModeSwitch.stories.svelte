@@ -46,7 +46,8 @@
 	play={async ({ canvasElement, args }) => {
 		within(canvasElement).getByRole('radio', { name: 'Dark' }).focus();
 		await userEvent.keyboard('{ArrowRight}');
-		await expect(args.onpick).toHaveBeenCalledWith('light', expect.anything());
+		// No point to sweep from: a keyboard pick switches without the sweep.
+		await expect(args.onpick).toHaveBeenCalledWith('light', undefined);
 		await expect(within(canvasElement).getByRole('radio', { name: 'Light' })).toHaveFocus();
 	}}
 />

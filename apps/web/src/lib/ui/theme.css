@@ -16,6 +16,8 @@
 	/* A lit hot cue pad: rekordbox's neon green with dark ink, the same in both modes, since a fill reads where a neon line or text on a light page wouldn't. */
 	--color-cue-hot-pad: #28e214;
 	--color-cue-hot-pad-ink: #0a0a0f;
+	/* A date's weekday (DateBlock): the chorus pink, but for Green, whose chorus sits beside its pink accent and reads as a link. */
+	--color-weekday: var(--color-phrase-chorus);
 	--font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
@@ -103,10 +105,11 @@
 		--color-phrase-unknown: #9999a6;
 		--color-cue-memory: #f07474;
 		--color-critical: #ffa4a4;
+		--color-weekday: var(--color-track-aqua);
 	}
 }
 
-/* The mode switch sweeps the new mode in over the old one (the root layout's pickScheme): the old page holds still
+/* The mode switch sweeps the new mode in over the old one (color-scheme.ts's sweepIn): the old page holds still
    under it, without the browser's own cross-fade. */
 ::view-transition-old(root),
 ::view-transition-new(root) {

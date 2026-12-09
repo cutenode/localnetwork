@@ -44,3 +44,25 @@ export function drawnLight(root: HTMLElement = document.documentElement) {
 		(root.classList.contains('auto') && matchMedia('(prefers-color-scheme: light)').matches)
 	);
 }
+
+/**
+ * Runs `apply`, which switches the page's mode, sweeping the new mode across the page in a circle from `from`, the
+ * picked swatch's centre. Without a point (a keyboard pick), without view transitions, or under reduced motion, it
+ * just switches.
+ */
+export async function sweepIn(apply: () => void, from?: { x: number; y: number }) {
+	if (!from || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
+
+	const radius = Math.hypot(Math.max(from.x, innerWidth - from.x), Math.max(from.y, innerHeight - from.y));
+
+	// A skipped transition still applies the mode; it only loses the sweep.
+	await document
+		.startViewTransition(apply)
+		.ready.then(() =>
+			document.documentElement.animate(
+				{ clipPath: [`circle(0px at ${from.x}px ${from.y}px)`, `circle(${radius}px at ${from.x}px ${from.y}px)`] },
+				{ duration: 550, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', pseudoElement: '::view-transition-new(root)' }
+			)
+		)
+		.catch(() => undefined);
+}

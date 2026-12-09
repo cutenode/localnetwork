@@ -13,7 +13,7 @@
 	import SiteHeader from '#lib/ui/SiteHeader.svelte';
 	import { hotkeys, hotkeyTarget, loadHotkeyPreference, setHotkeysEnabled } from '#lib/hotkeys.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { applyColorScheme, SCHEME_COLORS, type ColorScheme } from '#lib/color-scheme.ts';
+	import { applyColorScheme, SCHEME_COLORS, sweepIn, type ColorScheme } from '#lib/color-scheme.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
@@ -41,31 +41,12 @@
 
 	const schemeLabels = $derived({ auto: m.mode_auto(), dark: m.mode_dark(), light: m.mode_light(), green: m.mode_green() });
 
-	/**
-	 * Switches the page, sweeping the new mode across it in a circle from the switch. Without view transitions, or
-	 * under reduced motion, it just switches.
-	 */
-	async function pickScheme(next: ColorScheme, from: { x: number; y: number }) {
-		const apply = () => {
+	// Switches the page, swept in from the swatch on a pointer pick.
+	const pickScheme = (next: ColorScheme, from?: { x: number; y: number }) =>
+		sweepIn(() => {
 			picked = next;
 			applyColorScheme(next);
-		};
-
-		if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
-
-		const radius = Math.hypot(Math.max(from.x, innerWidth - from.x), Math.max(from.y, innerHeight - from.y));
-
-		// A skipped transition still applies the mode; it only loses the sweep.
-		await document
-			.startViewTransition(apply)
-			.ready.then(() =>
-				document.documentElement.animate(
-					{ clipPath: [`circle(0px at ${from.x}px ${from.y}px)`, `circle(${radius}px at ${from.x}px ${from.y}px)`] },
-					{ duration: 550, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', pseudoElement: '::view-transition-new(root)' }
-				)
-			)
-			.catch(() => undefined);
-	}
+		}, from);
 
 	afterNavigate(() => {
 		menuOpen = false;
