@@ -400,7 +400,7 @@ fn an_operations_analysis_edit_takes_analysis_plan() {
 }
 
 /// What a track's drive lacks is drawn from what analyzers kept, each part from the first with
-/// it, and said: a grid where it has none, phrases where it has none on the grid they count,
+/// it: a grid where it has none, phrases where it has none on the grid they count,
 /// waveforms where it has none. What the drive has stays.
 #[hegel::test(test_cases = 100)]
 fn prop_what_the_drive_lacks_is_drawn_from_the_overlay(tc: hegel::TestCase) {
@@ -432,7 +432,7 @@ fn prop_what_the_drive_lacks_is_drawn_from_the_overlay(tc: hegel::TestCase) {
         overlay: overlay.clone(),
     };
     let mut filled = drive.clone();
-    let said = shown.clone().fill(&mut filled);
+    shown.fill(&mut filled);
 
     let grid_in = drive.beats.is_empty() && overlay.beats.is_some();
     assert_eq!(filled.beats, if grid_in { own_grid.clone() } else { drive.beats.clone() });
@@ -448,21 +448,6 @@ fn prop_what_the_drive_lacks_is_drawn_from_the_overlay(tc: hegel::TestCase) {
         filled.detail.as_ref().map(|d| (d.columns.len(), d.columns_per_sec)),
         wave_in.then_some((300, Some(150.0)))
     );
-    let parts: Vec<&str> = [(grid_in, "grid"), (phrases_in, "phrases"), (wave_in, "waveform")]
-        .into_iter()
-        .filter_map(|(on, part)| on.then_some(part))
-        .collect();
-    let listed = match parts.as_slice() {
-        [] => String::new(),
-        [one] => one.to_string(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    };
-    match said {
-        None => assert!(parts.is_empty()),
-        Some(said) => {
-            assert!(said.starts_with(&format!("{listed} from echo.")) && said.ends_with(", not on the drive"), "{said}")
-        }
-    }
 }
 
 /// Any grid and waveform an analyzer answers are kept as given (the waveform put at 150 columns a
