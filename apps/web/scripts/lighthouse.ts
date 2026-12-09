@@ -118,11 +118,23 @@ async function sessionCookies() {
 	const accounts = [...new Set(selected.map((page) => page.account).filter((account) => account !== undefined))];
 	const browser = await chromium.launch();
 	const cookies: Partial<Record<Account, string>> = {};
+	// The production build's origin is https without this header (scripts/dev-network.ts).
+	const newContext = () => browser.newContext({ baseURL: origin, extraHTTPHeaders: { 'X-Forwarded-Proto': 'http' } });
 
 	try {
+		// On for every account as staff would turn it on, since the production build refuses FLAG_OVERRIDES. Off, the
+		// signed-in visit to /report goes on to GitHub's issue form, and that's what Lighthouse would measure.
+		const staff = await (await newContext()).newPage();
+		await signIn(staff, ACCOUNTS.admin.handle, ACCOUNTS.admin.password, '/admin/flags/userinputReports');
+		// The form binds its fields, so hydrating would undo a box checked before it.
+		await staff.locator('html[data-hydrated]').waitFor();
+		await staff.getByLabel('On for everyone').check();
+		await staff.getByRole('button', { name: 'Save' }).click();
+		await staff.getByText('Flag saved').waitFor();
+		await staff.context().close();
+
 		for (const account of accounts) {
-			// The production build's origin is https without this header (scripts/dev-network.ts).
-			const context = await browser.newContext({ baseURL: origin, extraHTTPHeaders: { 'X-Forwarded-Proto': 'http' } });
+			const context = await newContext();
 			await signIn(await context.newPage(), ACCOUNTS[account].handle, ACCOUNTS[account].password);
 			cookies[account] = (await context.cookies(origin)).map(({ name, value }) => `${name}=${value}`).join('; ');
 			await context.close();

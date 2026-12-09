@@ -1,9 +1,10 @@
 /**
  * The page's colour mode, written as a class on <html> by the server hook so the first paint is already right.
- * `auto` follows the system's light or dark setting (packages/tokens/theme.css's `light` variant), `dark` and `light`
- * are a visitor's pick, kept in a cookie. While the `lightMode` flag is off every page is `dark`.
+ * `auto` follows the system's light or dark setting (packages/tokens/theme.css's `light` variant), `dark`, `light` and
+ * `green` (src/lib/ui/theme.css) are a visitor's pick, kept in a cookie. While the `lightMode` flag is off every page
+ * is `dark`.
  */
-export const COLOR_SCHEMES = ['auto', 'dark', 'light'] as const;
+export const COLOR_SCHEMES = ['auto', 'dark', 'light', 'green'] as const;
 
 export type ColorScheme = (typeof COLOR_SCHEMES)[number];
 
@@ -12,17 +13,19 @@ export const COLOR_SCHEME_COOKIE = 'ln_color_scheme';
 /** A year: the pick lasts until the visitor changes it. */
 const MAX_AGE = 60 * 60 * 24 * 365;
 
-/** The scheme a page renders in, from the flag and the cookie. Anything but `dark` or `light` in the cookie is `auto`. */
+/** The scheme a page renders in, from the flag and the cookie. Anything but a picked mode in the cookie is `auto`. */
 export function colorScheme(lightMode: boolean, cookie: string | undefined): ColorScheme {
 	if (!lightMode) return 'dark';
 
-	return cookie === 'dark' || cookie === 'light' ? cookie : 'auto';
+	return COLOR_SCHEMES.find((scheme) => scheme !== 'auto' && scheme === cookie) ?? 'auto';
 }
 
-/** The one after `scheme`, for the footer's button: match the system, then dark, then light. */
-export function nextColorScheme(scheme: ColorScheme): ColorScheme {
-	return COLOR_SCHEMES[(COLOR_SCHEMES.indexOf(scheme) + 1) % COLOR_SCHEMES.length];
-}
+/** Each mode's page ground and accent, for the browser's bar and the header switch's swatches. */
+export const SCHEME_COLORS = {
+	dark: { ground: '#07080d', accent: '#00e1ff' },
+	light: { ground: '#f4f4f1', accent: '#7c3aed' },
+	green: { ground: '#123d24', accent: '#ff9eca' }
+} as const;
 
 /** Switches this page and keeps the pick for the next one. `auto` forgets the pick rather than storing it. */
 export function applyColorScheme(scheme: ColorScheme, root: HTMLElement = document.documentElement) {

@@ -86,6 +86,21 @@ describe('SectionHeader', () => {
 		await render(SectionHeader, { title: 'Mixes', align: 'split', lede: 'Every transition.' });
 		await expect.element(page.getByRole('heading', { level: 2, name: 'Mixes' })).toBeInTheDocument();
 	});
+
+	it('ends a page title in the block cursor', async () => {
+		await render(SectionHeader, { level: 1, title: 'Find DJs' });
+		await expect.element(page.getByRole('heading', { level: 1, name: 'Find DJs' })).toHaveClass('title-cursor');
+	});
+
+	it('leaves the cursor off a title that names one thing, a section heading and a hero', async () => {
+		await render(SectionHeader, { level: 1, title: 'Neon Tide', cursor: false });
+		await render(SectionHeader, { title: 'Mixes' });
+		await render(SectionHeader, { level: 1, size: 'display', title: 'Find your DJ.' });
+
+		for (const name of ['Neon Tide', 'Mixes', 'Find your DJ.']) {
+			await expect.element(page.getByRole('heading', { name })).not.toHaveClass('title-cursor');
+		}
+	});
 });
 
 describe('Eyebrow', () => {
