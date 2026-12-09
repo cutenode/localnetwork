@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use clap::{CommandFactory, ValueEnum};
 use indexmap::IndexMap;
 use locallibrary::api::RpcFailure;
+use locallibrary::error::Reason;
 use locallibrary::mix::report::ShownField;
 use locallibrary::plugin::{
     Access, AccessQuestion, AskAccess, Launch, Log, Options, PluginSpec, Plugins, Reads, RecordWrite,
@@ -145,6 +146,8 @@ pub fn dev() -> Vec<&'static Manifest> {
 /// then, since theirs would be missing from the command line.
 pub fn dev_loaded() -> Result<()> {
     if !dev_values().0.is_empty() {
+        // A value that can't be read is said with its reason, which the load's cached error loses.
+        dev_given()?;
         host()?;
     }
     Ok(())
@@ -179,7 +182,8 @@ fn dev_given() -> Result<Vec<(PathBuf, PathBuf)>> {
             return Err(Error::Invalid(format!(
                 "{from} {}: give each plugin's manifest and the program to run it with, as MANIFEST{SEPARATOR}PROGRAM",
                 value.to_string_lossy()
-            )));
+            ))
+            .because(Reason::Syntax));
         }
         given.extend(paths.chunks(2).map(|pair| (pair[0].clone(), pair[1].clone())));
     }

@@ -59,7 +59,7 @@ pub fn check(manifest: &Path, program: Vec<OsString>, out: Output) -> Result<Exi
             hosted.shutdown();
         }
     }
-    let outcome = if checked.problems.is_empty() { Outcome::Applied } else { Outcome::Problems };
+    let outcome = Outcome::checked(!checked.problems.is_empty());
     Ok(out.report(&checked, outcome, render))
 }
 

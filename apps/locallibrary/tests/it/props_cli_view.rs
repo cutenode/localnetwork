@@ -96,7 +96,7 @@ fn prop_a_kept_view_is_said_listed_and_removed(tc: TestCase) {
     let views = env.ok(&["store", "views"]);
     assert!(views.contains(path(&at)) && views.contains(&format!("snapshot {id}, opened ")), "{views}");
     let views: Value = serde_json::from_str(&env.ok(&["--json", "store", "views"])).unwrap();
-    assert_eq!(views.as_array().unwrap().len(), 2);
+    assert_eq!(views["result"].as_array().unwrap().len(), 2);
     assert!(env.ok(&["store", "info"]).contains("is open at"));
 
     let by_name: bool = tc.draw(gs::booleans());

@@ -8,8 +8,9 @@
 //! exactly that record, and only over what the plan read: if someone published in its place
 //! since, it fails with `stale_plan`. The `*_apply` functions plan again and write in one go. A
 //! plan needs no sign-in, so a record can be looked at before signing in. Everything published
-//! is public. Every plan and write is refused until a feature flag turns publishing on
-//! ([`publish::available`], and [`recording::available`] for uploads).
+//! is public. Every write is refused until a feature flag turns publishing on
+//! ([`publish::available`], and [`recording::available`] for uploads); until then a record's plan
+//! is a preview, which says so, and an upload's plan is refused too.
 
 use std::path::{Path, PathBuf};
 
@@ -47,8 +48,12 @@ use crate::{Error, Result, paths};
 /// publishes it).
 pub type PlannedPublish = Planned<PublishPlan, PathBuf>;
 
-/// Wrap a record's plan: `what` names it in the summary ("your My Settings").
-fn planned(operation: &'static str, what: &str, root: &Path, plan: PublishPlan) -> PlannedPublish {
+/// Wrap a record's plan: `what` names it in the summary ("your My Settings"). While publishing
+/// isn't available, a note says it's only a preview.
+fn planned(operation: &'static str, what: &str, root: &Path, mut plan: PublishPlan) -> PlannedPublish {
+    if publish::available(root).is_err() {
+        plan.notes.push("publishing isn't available yet, so this is only a preview".into());
+    }
     let mut lines = Vec::new();
     let mut warnings = Vec::new();
     match (&plan.account, &plan.uri) {
@@ -91,7 +96,6 @@ impl Operation for PublishPlan {
 
 /// The settings profile's base values, as they'd be published (per-drive overrides stay here).
 pub fn settings_publish_plan(store_root: &Path) -> Result<PlannedPublish> {
-    publish::available(store_root)?;
     let base = match Store::open(store_root) {
         Ok(store) => store.settings_profile()?.base,
         Err(_) => Default::default(),
@@ -224,7 +228,6 @@ pub fn settings_import_published_apply(store_root: &Path, req: &ImportPublishedS
 /// The profile document (built as [`super::profile_document`] builds it, so only the sections
 /// the DJ included) as it would be published.
 pub fn profile_publish_plan(store_root: &Path, req: &ProfileRequest, ctx: &Ctx<'_>) -> Result<PlannedPublish> {
-    publish::available(store_root)?;
     let store = Store::open(store_root).ok();
     let doc = super::profile_document(store.as_ref(), req, ctx)?;
     let plan = publish::plan(store_root, lexicon::PROFILE, "self", publish::profile_record(&doc))?;
@@ -266,9 +269,7 @@ fn to_publish<'b>(store: &Store, book: &'b SetBook, req: &SetPublishRequest) -> 
 /// (unidentified where the set, the request or the profile says not to name them), keyed by the
 /// set's id. Planned signed out, it can only be looked at.
 pub fn set_publish_plan(store_root: &Path, req: &SetPublishRequest) -> Result<PlannedPublish> {
-    // No store, no set: said before asking about the flag.
     let store = Store::open(store_root)?;
-    publish::available(store_root)?;
     let book = SetBook::load(&store)?;
     let (set, unnamed) = to_publish(&store, &book, req)?;
     let mut notes = unnamed.notes;

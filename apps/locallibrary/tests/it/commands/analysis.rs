@@ -177,7 +177,7 @@ fn plugin_roles_shows_and_chooses_where_each_role_is_read_from() {
     let out = env.ok(&["plugin", "roles"]);
     assert!(line(&out, "loudness").contains("sound.tempo-key-loudness  default"), "{out}");
     assert!(line(&out, "identity").contains("musicbrainz.ids  default"), "{out}");
-    let v = env.json(&["plugin", "roles", "key"]);
+    let v = env.json(&["plugin", "roles", "key"])["result"].clone();
     let sound = "sound.tempo-key-loudness";
     assert_eq!(v, json!([{ "role": "key", "chosen": sound, "set": false, "off": false, "offered": [sound] }]));
     let out = env.ok(&["--yes", "plugin", "roles", "key", sound]);
@@ -192,7 +192,7 @@ fn plugin_roles_shows_and_chooses_where_each_role_is_read_from() {
     // A role read from none, for good: `sets publish` looks up no MusicBrainz IDs.
     let out = env.ok(&["--yes", "plugin", "roles", "recording", "--none"]);
     assert!(line(&out, "recording  ").ends_with("none, as chosen"), "{out}");
-    let v = env.json(&["plugin", "roles", "recording"]);
+    let v = env.json(&["plugin", "roles", "recording"])["result"].clone();
     assert_eq!((&v[0]["chosen"], &v[0]["off"]), (&Value::Null, &json!(true)), "{v}");
     let out = env.ok(&["--yes", "plugin", "roles", "recording", "--reset"]);
     assert!(line(&out, "recording  ").contains("musicbrainz.ids  default"), "{out}");
@@ -205,7 +205,10 @@ fn plugin_roles_shows_and_chooses_where_each_role_is_read_from() {
     let out = env.ok(&["--yes", "plugin", "roles", "waveform", sound]);
     assert!(line(&out, "waveform  ").ends_with("chosen"), "{out}");
     let v = env.json(&["plugin", "roles", "waveform"]);
-    assert_eq!(v, json!([{ "role": "waveform", "chosen": sound, "set": true, "off": false, "offered": [sound] }]));
+    assert_eq!(
+        v["result"],
+        json!([{ "role": "waveform", "chosen": sound, "set": true, "off": false, "offered": [sound] }])
+    );
     let err = env.fails(1, &["--yes", "plugin", "roles", "phrases", sound]);
     assert!(err.contains("no analyzer works out phrases"), "{err}");
 }
@@ -615,7 +618,7 @@ fn prop_analyze_apply_writes_the_parts_asked_where_it_can(tc: hegel::TestCase) {
 /// from and whether that's chosen or the default (with the others that have it), or that it's
 /// read from none.
 fn roles_text(listed: &Value) -> String {
-    let all = listed.as_array().unwrap();
+    let all = listed["result"].as_array().unwrap();
     let name = |c: &Value| c["role"].as_str().unwrap().to_string();
     let width = all.iter().map(|c| name(c).len()).max().unwrap_or(0);
     let mut out = String::new();
@@ -668,7 +671,7 @@ fn prop_plugin_roles_read_back_as_last_chosen(tc: hegel::TestCase) {
     let all = env.json(&["plugin", "roles"]);
     if without_sound {
         // The sound plugin's roles go with it; other plugins' (musicbrainz's) stay.
-        for c in all.as_array().unwrap() {
+        for c in all["result"].as_array().unwrap() {
             let offered = c["offered"].as_array().unwrap();
             assert!(offered.iter().all(|o| !o.as_str().unwrap().starts_with("sound.")), "{all}");
             if ["key", "bpm", "loudness"].contains(&c["role"].as_str().unwrap()) {
@@ -677,7 +680,7 @@ fn prop_plugin_roles_read_back_as_last_chosen(tc: hegel::TestCase) {
         }
     }
     assert_eq!(env.ok(&["plugin", "roles"]), roles_text(&all));
-    let roles: Vec<(String, Vec<String>, Value)> = all
+    let roles: Vec<(String, Vec<String>, Value)> = all["result"]
         .as_array()
         .unwrap()
         .iter()
@@ -727,7 +730,7 @@ fn prop_plugin_roles_read_back_as_last_chosen(tc: hegel::TestCase) {
         let shown = env.json(&["plugin", "roles", role]);
         // Changed, it shows the role as it's read now.
         assert!(r.code != 0 || r.out.ends_with(&roles_text(&shown)), "{said}\n{shown}");
-        let c = &shown[0];
+        let c = &shown["result"][0];
         match &kept[i] {
             None => assert!(c["chosen"] == *default && c["set"] == false && c["off"] == false, "{said}\n{shown}"),
             Some(None) => assert!(c["chosen"].is_null() && c["off"] == true, "{said}\n{shown}"),

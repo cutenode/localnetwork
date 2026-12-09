@@ -190,7 +190,9 @@ pub fn plan_is_printed(p: &Value, out: &str, said: &str) {
 /// Every playlist and folder on `drive`, by path.
 fn playlist_paths(fx: &Env, drive: &str) -> BTreeSet<String> {
     let r = fx.run(&["--json", "playlist", "ls", drive]);
-    let Ok(Value::Array(list)) = serde_json::from_str::<Value>(&r.out) else { return BTreeSet::new() };
+    let Some(Value::Array(list)) = serde_json::from_str::<Value>(&r.out).ok().map(|mut v| v["result"].take()) else {
+        return BTreeSet::new();
+    };
     let by_id = |id: &Value| list.iter().find(|p| p["id"] == *id);
     list.iter()
         .map(|p| {
@@ -481,7 +483,7 @@ fn prop_edits_print_their_plan_and_do_what_it_says(tc: TestCase) {
                 for t in p["tracks"].as_array().unwrap() {
                     let id = t["track"]["id"].to_string();
                     let now = fx.json(&["cues", "list", d.name, "--track", &id]);
-                    assert_eq!(now[0]["cues"], t["after"], "track {id}\n{said}");
+                    assert_eq!(now["result"][0]["cues"], t["after"], "track {id}\n{said}");
                 }
             }
             if p["operation"] == "tags" {

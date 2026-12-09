@@ -328,7 +328,7 @@ fn a_plugin_serves_on_stdout_alone() {
 /// `plugin settings` shows, sets (asking first) and resets its settings.
 #[test]
 fn plugins_are_listed_and_their_settings_kept() {
-    let ids = |listed: &Value| listed.as_array().unwrap().iter().map(|p| p["id"].clone()).collect::<Vec<_>>();
+    let ids = |listed: &Value| listed["result"].as_array().unwrap().iter().map(|p| p["id"].clone()).collect::<Vec<_>>();
     assert_eq!(ids(&Env::new().json(&["plugin", "list"])), *SHIPPED);
     let env = env();
     let list = env.ok(&["plugin"]);
@@ -338,7 +338,7 @@ fn plugins_are_listed_and_their_settings_kept() {
     assert!(list.contains(adds), "{list}");
     let listed = env.json(&["plugin", "list"]);
     assert_eq!(ids(&listed), [&SHIPPED[..], &["echo"]].concat());
-    let echo = &listed[SHIPPED.len()];
+    let echo = &listed["result"][SHIPPED.len()];
     assert_eq!(echo["running"], json!(false));
     assert_eq!(echo["capabilities"][1]["capability"], "library:plan");
 
@@ -368,7 +368,7 @@ fn plugins_are_listed_and_their_settings_kept() {
     let none = json!({});
     assert_eq!(
         settings(&env),
-        json!({ "plugin": "echo", "settings": { "greeting": "hello" }, "secrets": none, "schema": 1 })
+        json!({ "plugin": "echo", "settings": { "greeting": "hello" }, "secrets": none, "schema": 2 })
     );
     assert!(env.ok(&["-y", "plugin", "settings", "echo", "greeting", "hi"]).contains("greeting is hi"));
     assert_eq!(settings(&env)["settings"]["greeting"], "hi");
@@ -388,7 +388,7 @@ fn commands_run_with_flags_from_their_schemas() {
     let said = env.json(&["say", "--name", "x", "--times", "2", "--loud", "--file", "list.txt"]);
     // Where the command ran.
     let file = std::env::current_dir().unwrap().join("list.txt");
-    assert_eq!(said, json!({ "name": "x", "times": 2, "loud": true, "file": path(&file), "schema": 1 }));
+    assert_eq!(said, json!({ "name": "x", "times": 2, "loud": true, "file": path(&file), "schema": 2 }));
     // A headless answer is printed without `--json` too.
     assert_eq!(env.ok(&["say", "--name", "x"]), "{\n  \"name\": \"x\"\n}\n");
     assert_eq!(env.json(&["echo", "echo", "--params", r#"{"times": 1}"#, "--times", "3"])["times"], 3);
@@ -491,15 +491,18 @@ fn analyzers_fill_in_track_details() {
     assert!(env.ok(&["analyze", "USB", "--analyzer", "size"]).contains("size (echo): 2 tracks analyzed, 0 already"));
     assert!(env.ok(&["analyze", "USB", "--plugin", "echo"]).contains("0 tracks analyzed, 2 already"));
     let shown = env.json(&["track", "USB", "--track", "1"]);
-    let audio = env.volumes.join("USB").join(shown[0]["track"]["file_path"].as_str().unwrap().trim_start_matches('/'));
+    let audio = env
+        .volumes
+        .join("USB")
+        .join(shown["result"][0]["track"]["file_path"].as_str().unwrap().trim_start_matches('/'));
     let bytes = std::fs::metadata(audio).unwrap().len();
-    assert_eq!(shown[0]["fields"], json!({ "echo": { "size": { "bytes": bytes } } }));
+    assert_eq!(shown["result"][0]["fields"], json!({ "echo": { "size": { "bytes": bytes } } }));
     assert!(env.ok(&["track", "USB", "--track", "1"]).contains(&format!("echo.bytes  {bytes}\n")));
     assert!(env.fails(2, &["analyze", "USB", "--analyzer", "tempo"]).contains("no plugin has an analyzer \"tempo\""));
     // Without the plugin, nothing it worked out is shown.
     let mut without = env;
     without.plugins(&[]);
-    assert!(without.json(&["track", "USB", "--track", "1"])[0].get("fields").is_none());
+    assert!(without.json(&["track", "USB", "--track", "1"])["result"][0].get("fields").is_none());
 }
 
 /// `analyze collection` runs the analyzers on rekordbox's collection on this computer, from its
@@ -561,10 +564,10 @@ fn tracks_are_filtered_and_sorted_by_what_analyzers_worked_out() {
     assert_eq!(ids(&env.json(&["tracks", "USB", "-f", "echo.bytes:>0"])), [second]);
     assert_eq!(ids(&env.json(&["tracks", "USB", "--sort", "-echo.bytes"])), [second, first]);
     assert_eq!(ids(&env.json(&["tracks", "USB", "--sort", "echo.bytes"])), [second, first]);
-    let err = env.fails(1, &["tracks", "USB", "-f", "echo.byte:1"]);
+    let err = env.fails(2, &["tracks", "USB", "-f", "echo.byte:1"]);
     assert!(err.contains("there's no field \"echo.byte\" (did you mean echo.bytes?)"), "{err}");
-    assert!(env.fails(1, &["tracks", "USB", "-f", "echo.bytes:many"]).contains("it's a number"));
-    assert!(env.fails(1, &["tracks", "USB", "--sort", "echo.byte"]).contains("did you mean echo.bytes?"));
+    assert!(env.fails(2, &["tracks", "USB", "-f", "echo.bytes:many"]).contains("it's a number"));
+    assert!(env.fails(2, &["tracks", "USB", "--sort", "echo.byte"]).contains("did you mean echo.bytes?"));
 
     // The sidecar's `tracks.query` the same.
     let mut s = Rpc::start(env.command());
@@ -592,7 +595,7 @@ fn the_sound_plugin_measures_tracks() {
     let columns = manifest.contributes.analyzers[0].fields.iter().filter(|(_, t)| !t.is_structured());
     let declared: Vec<&String> = columns.map(|(name, _)| name).collect();
     let shown = env.json(&["track", "USB", "--track", "1"]);
-    let fields = shown[0]["fields"]["sound"]["tempo-key-loudness"].as_object().unwrap();
+    let fields = shown["result"][0]["fields"]["sound"]["tempo-key-loudness"].as_object().unwrap();
     assert_eq!(fields.keys().collect::<Vec<_>>(), declared, "{fields:?}");
     let text = env.ok(&["track", "USB", "--track", "1"]);
     for name in declared {
@@ -724,7 +727,7 @@ fn a_plugin_that_clashes_is_left_out() {
     assert_eq!(env.ok(&["say", "--name", "x"]), "{\n  \"name\": \"x\"\n}\n");
     assert!(env.fails(2, &["events", "echo"]).contains("unrecognized subcommand 'events'"));
     let listed = env.json(&["plugin", "list"]);
-    let ids: Vec<&Value> = listed.as_array().unwrap().iter().map(|p| &p["id"]).collect();
+    let ids: Vec<&Value> = listed["result"].as_array().unwrap().iter().map(|p| &p["id"]).collect();
     assert_eq!(ids, [&SHIPPED[..], &["echo"]].concat());
     let listed = Rpc::start(env.command()).call(1, "plugins.list", Value::Null)["result"].clone();
     let left_out: Vec<(Value, Value)> =

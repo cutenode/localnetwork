@@ -650,8 +650,8 @@ fn changes_agree(flags: &[bool], order: Vec<usize>, changes: Changes) {
     }
     let names = |fx: &Env| -> Vec<Value> {
         let drives = fx.json(&["drive", "ls"]);
-        let mut out: Vec<Value> = drives.as_array().unwrap().iter().map(|d| d["name"].clone()).collect();
-        out.extend(fx.json(&["library", "ls"]).as_array().unwrap().iter().map(|l| l["name"].clone()));
+        let mut out: Vec<Value> = drives["result"].as_array().unwrap().iter().map(|d| d["name"].clone()).collect();
+        out.extend(fx.json(&["library", "ls"])["result"].as_array().unwrap().iter().map(|l| l["name"].clone()));
         out
     };
     let (in_h, in_j) = side_by_side(|| names(&h), || names(&j));

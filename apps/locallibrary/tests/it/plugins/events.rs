@@ -77,7 +77,7 @@ fn a_service_is_a_setting_turned_on() {
         "{adds}"
     );
     let listed = env.json(&["plugin", "list"]);
-    let echo = listed.as_array().unwrap().iter().find(|p| p["id"] == "echo").unwrap();
+    let echo = listed["result"].as_array().unwrap().iter().find(|p| p["id"] == "echo").unwrap();
     assert_eq!((&echo["events"], &echo["services"]), (&json!(["drive.mounted", "plan.applied"]), &json!(["beat"])));
     env.ok(&["--yes", "plugin", "settings", "echo", "services.beat", "--reset"]);
     assert_eq!(env.json(&["plugin", "settings", "echo"])["settings"]["services.beat"], false);
