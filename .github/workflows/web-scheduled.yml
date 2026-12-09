@@ -240,9 +240,15 @@ jobs:
         run: |
           runs=$(gh api "repos/$GH_REPO/actions/workflows/web-scheduled.yml/runs?branch=main&per_page=50" \
             --jq '.workflow_runs[] | select((.event == "schedule" or .event == "workflow_dispatch") and .head_repository.id == .repository.id) | .id')
+          # A run without the artifact is passed over. Any other failure stops here, so a download that failed can't
+          # quietly fall back to an older history and drop the weeks in between.
           for run in $runs; do
+            found=$(gh api "repos/$GH_REPO/actions/runs/$run/artifacts?name=lighthouse-history" \
+              --jq '[.artifacts[] | select(.expired | not)] | length')
+            [ "$found" -gt 0 ] || continue
             rm -rf "$UNPACK"
-            if gh run download "$run" --name lighthouse-history --dir "$UNPACK" 2>/dev/null; then break; fi
+            gh run download "$run" --name lighthouse-history --dir "$UNPACK"
+            break
           done
           if [ -f "$UNPACK/lighthouse-history.jsonl" ] && [ ! -L "$UNPACK/lighthouse-history.jsonl" ]; then
             cp "$UNPACK/lighthouse-history.jsonl" lighthouse-history.jsonl

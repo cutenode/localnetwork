@@ -6,7 +6,7 @@
 			"type": "permission-set",
 			"title": "Local Network",
 			"detail": "Keep your profile, submit and manage DJ projects, publish press kits and decide who sees them, edit your sets, announce shows, follow DJs, book DJs, keep a private planner, and record an audit trail of your actions.",
-			"description": "did:web:root.invalid stands for the root account: each network's root publishes this set with its own DID in its place, so the shared spaces it grants writes to are that network's only. The computer.localnetwork.epk repo writes and the press kit space under the user's own DID are for press kits made before the root account held them, which the owner's session moves to the root by deleting the old record and space.",
+			"description": "did:web:root.invalid stands for the root account: each network's root publishes this set with its own DID in its place, so the shared spaces it grants writes to are that network's only.",
 			"permissions": [
 				{
 					"type": "permission",
@@ -50,12 +50,6 @@
 				{
 					"type": "permission",
 					"resource": "repo",
-					"collection": ["computer.localnetwork.epk"],
-					"action": ["create", "update", "delete"]
-				},
-				{
-					"type": "permission",
-					"resource": "repo",
 					"collection": ["computer.localnetwork.show"],
 					"action": ["create", "update", "delete"]
 				},
@@ -64,14 +58,6 @@
 					"resource": "repo",
 					"collection": ["computer.localnetwork.follow"],
 					"action": ["create", "delete"]
-				},
-				{
-					"type": "permission",
-					"resource": "space",
-					"spaceType": "computer.localnetwork.space.epk",
-					"collection": ["computer.localnetwork.epk.content", "computer.localnetwork.epk.grant"],
-					"action": ["read", "create", "update", "delete"],
-					"manage": ["create", "update", "delete"]
 				},
 				{
 					"type": "permission",

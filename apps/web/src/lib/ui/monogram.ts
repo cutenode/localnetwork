@@ -4,5 +4,5 @@ import { onColour, type Swatch } from './contrast.ts';
 
 const palette = Object.values(colors.trackColors);
 
-/** A name's monogram colours: one of the track colours, chosen by the name so a project keeps it everywhere. */
+/** A name's monogram colours: one of the track colours, chosen by the name so a performer keeps it everywhere. */
 export const monogramSwatch = (name: string): Swatch => onColour(palette[hueFor(name) % palette.length]);

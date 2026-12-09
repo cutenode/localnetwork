@@ -82,7 +82,6 @@ it('lists the press kits its managers publish, and links a manager to manage the
 		rkey: '3k',
 		cid: 'bafyepk',
 		space: 'at:space/did:plc:root/computer.localnetwork.space.epk/3k',
-		legacy: false,
 		record: {
 			project: project.uri,
 			title: 'Festivals',

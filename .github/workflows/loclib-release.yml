@@ -36,6 +36,8 @@ concurrency:
 
 jobs:
   publish:
+    # Only from main, which the crates-io environment also requires.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: crates-io

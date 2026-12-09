@@ -53,11 +53,6 @@ export class PerformerService {
 		}
 	}
 
-	/** An act by its slug. */
-	async bySlug(slug: string): Promise<PerformerView | null> {
-		return this.first((query) => query.where('slug', '=', slug));
-	}
-
 	/** An act or a DJ by its space's key. */
 	async byKey(skey: string): Promise<PerformerView | null> {
 		return this.first((query) => query.where('skey', '=', skey));

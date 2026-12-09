@@ -464,7 +464,7 @@ flowchart TD
     hub --> collection["collection<br/>info, tracks, playlists, export, diff,<br/>and the rekordbox-backup plugin's backup, backups, verify"]
     hub --> export["export<br/>M3U8, CSV, text or a plugin's format"]
     hub --> xml["xml<br/>rekordbox XML"]
-    hub --> analyze["analyze<br/>run plugins' analyzers"]
+    hub --> analyze["analyze<br/>run plugins' analyzers,<br/>on a drive or the collection"]
     tracks ~~~ collection
     library ~~~ export
     store ~~~ xml
