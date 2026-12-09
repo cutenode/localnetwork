@@ -1913,8 +1913,11 @@ export type NewSet = {
    * empty clears it.
    */
   with?: string[] | null;
-  /** Where people can listen to it (`https://...`). */
-  link?: string | null;
+  /**
+   * Where people can listen to it (`https://...`), at most 10. Replaces the list, the links
+   * destinations published included (one given again keeps its name); empty clears it.
+   */
+  links?: string[] | null;
   /** Private notes, never published. */
   notes?: string | null;
   /** Sessions to build it from, in play order (ids, or any unique prefix of 4 or more). */
@@ -1962,8 +1965,11 @@ export type EditSet = {
    * empty clears it.
    */
   with?: string[] | null;
-  /** Where people can listen to it (`https://...`). */
-  link?: string | null;
+  /**
+   * Where people can listen to it (`https://...`), at most 10. Replaces the list, the links
+   * destinations published included (one given again keeps its name); empty clears it.
+   */
+  links?: string[] | null;
   /** Private notes, never published. */
   notes?: string | null;
   /** Positions to drop. */
@@ -7606,10 +7612,11 @@ export type Set = {
   event?: string | null;
   /** Who they played with (back to back). */
   with?: Partner[];
-  /** Where people can listen to it (Mixcloud, SoundCloud, YouTube...). */
-  link?: string | null;
-  /** What the link is, as the plugin that published the set there named it (`plyr.fm`). */
-  link_name?: string | null;
+  /**
+   * Where people can listen to it (Mixcloud, SoundCloud, YouTube...), at most [`LINK_LIMIT`]:
+   * one for each destination that published it, and the ones the DJ added.
+   */
+  links?: SetLink[];
   /**
    * The Atmosphere record its recording can be played from (a plyr.fm track), as the plugin
    * that published it there said.
@@ -7634,6 +7641,19 @@ export type Partner = {
   did?: string | null;
 };
 
+/** Somewhere people can listen to a set. */
+export type SetLink = {
+  /** `https://...` */
+  uri: string;
+  /** What it is, as the plugin that published the set there named it (`plyr.fm`). */
+  name?: string | null;
+  /**
+   * The destination that published the set there (`mixcloud:mix`): publishing there again
+   * replaces this link. None for one the DJ added.
+   */
+  from?: string | null;
+};
+
 /** An Atmosphere record and the version of it meant, as `com.atproto.repo.strongRef` has them. */
 export type StrongRef = {
   /** Its at:// URI. */
@@ -7656,6 +7676,11 @@ export type SetRecording = {
 export type SetEntry = {
   title: string;
   artist: string;
+  /**
+   * What tells this version apart from others of the same title (`Extended Mix`), as the
+   * library's mix name has it.
+   */
+  mix_name?: string;
   album?: string;
   label?: string;
   genre?: string;
@@ -10337,7 +10362,7 @@ export type SetPublish = {
   tracks: number;
   /** Where it would be, when the dry run said. */
   url?: string | null;
-  /** The link the set has now, which publishing replaces. */
+  /** The link this destination published the set at before, which publishing replaces. */
   replaces?: string | null;
 };
 

@@ -117,7 +117,11 @@ Uploading a recording also needs `atmosphereRecordingUploads`.
 | the player, signed in, after a key changes | `computer.localnetwork.locallibrary.keybinds`, key `self` | the keys you set in the player that differ from its own, by action id, and who you imported them from |
 | `profile publish` | `computer.localnetwork.dj.profile`, key `self` | the [profile document](sets.md#dj-profile), in whole numbers: counts rounded down, shares as percents |
 | `sets publish <set> --upload` | `computer.localnetwork.dj.recording`, keyed by the set's id, then the set's record | the recording on this computer, uploaded to your account (as AAC when it has to be, see [Sets](sets.md#sets)), and how long it plays |
-| `sets publish <set>` | `computer.localnetwork.dj.set`, keyed by the set's id | the day, title and kind (club, festival, radio, livestream, studio, or your own word), the venue with its city and country, the event it was part of, who you played with (`playedWith`), where to listen (`links`, each with its name) and the record its recording plays from (`recording`, such as a plyr.fm track), what the tracklist came from (`sources`: `history`, `mix`, `added`), and the tracks in order: artist, title, the artists one by one, release, ISRC, MusicBrainz IDs, BPM, Camelot key, start time, and how each came in |
+| `sets publish <set>` | `computer.localnetwork.dj.set`, keyed by the set's id | the day, title and kind (club, festival, radio, livestream, studio, or your own word), the venue with its city and country, the event it was part of, who you played with (`playedWith`), where to listen (`links`, each with its name) and the record its recording plays from (`recording`, such as a plyr.fm track), what the tracklist came from (`sources`: `history`, `mix`, `added`), and the tracks in order: artist, title, the artists one by one, the key the track is known by everywhere, release, ISRC, MusicBrainz IDs, BPM, Camelot key, start time, and how each came in |
+
+A set keeps up to 10 links. Publishing it at a destination (`sets publish <set> --to`) replaces the
+link that destination gave before and keeps the others; an 11th is refused before anything is
+sent. `sets edit <set> --link URL` (repeatable) replaces the whole list.
 
 A set's notes, its recording (unless you upload it), the histories it came from and the files'
 paths stay on this computer. Tracks you marked unnamed (`sets edit <set> --unnamed 3`), tracks your profile hides
@@ -128,10 +132,15 @@ only their place in the set and when it starts. The venue, city and country also
 says so before it asks; signed out, they stay. A session signed in before publishing could
 delete them is told to sign in again (`account login --publish`), and the set stays until then.
 
-A track's artists go out one by one when its credit names several (split at commas, semicolons
-and "feat."; a collaboration such as `A & B` is split into its acts when the set has an ID for
-each, as Picard tags them, and otherwise the directory tells), and its MusicBrainz IDs (bare UUIDs, as teal.fm writes them) when the set has them.
-rekordbox keeps none, so they're read from the files on the mounted drives when a set is made or
+A track's title goes out as `trackName`, its mix name (`Extended Mix`) as `trackDiscriminant` and
+its length in seconds as `duration`, named as in teal.fm's plays, and its artists one by one when
+its credit names several (split at commas, semicolons and "feat."; a collaboration such as `A & B`
+is split into its acts when the set has an ID for each, as Picard tags them, and otherwise the
+directory tells). `trackKey` is the key the track is known
+by in every set and in teal.fm plays, so a reader can group them: its recording's MusicBrainz ID,
+else its ISRC, else its artists, title and mix name, normalized. Its MusicBrainz IDs go out (as
+`mbid:<uuid>`, the way teal.fm writes them) when the set has them. rekordbox keeps no MusicBrainz
+IDs, so they're read from the files on the mounted drives when a set is made or
 edited (as MusicBrainz Picard tags files), or from the store's copy of a file no mounted drive
 holds (its tags only), else from what a plugin's analyzer worked out for the
 `recording`, `release` and `artists` [roles](plugins.md#roles): the musicbrainz plugin's unless

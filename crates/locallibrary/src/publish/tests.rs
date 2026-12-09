@@ -118,6 +118,7 @@ fn a_set_fits_the_set_lexicon_and_unidentified_tracks_say_nothing() {
     track.bpm = 129.98;
     track.key = "Am".into();
     track.album = "Isles".into();
+    track.mix_name = "Extended Mix".into();
     let mut named = SetEntry { start_seconds: Some(0), ..SetEntry::from_track(&track, EntryOrigin::Recording, None) };
     named.musicbrainz = MusicBrainzIds {
         recording: Some(RECORDING),
@@ -141,13 +142,16 @@ fn a_set_fits_the_set_lexicon_and_unidentified_tracks_say_nothing() {
     assert_eq!(
         record["tracks"][0],
         json!({
-            "title": "Glue",
+            "trackName": "Glue",
+            "trackKey": "mbid:c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b",
+            "trackDiscriminant": "Extended Mix",
+            "duration": 300,
             "artist": "Bicep",
-            "artists": [{ "artistName": "Bicep", "artistMbId": "e0ddb3c4-0a5c-44d5-9c38-04d9a2e4e8a0" }],
+            "artists": [{ "artistName": "Bicep", "artistMbId": "mbid:e0ddb3c4-0a5c-44d5-9c38-04d9a2e4e8a0" }],
             "releaseName": "Isles",
             "isrc": "GBAHT1700123",
-            "recordingMbId": "c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b",
-            "releaseMbId": "5f6f2c4e-1d7a-4b4e-8f5c-2a9b3c1d0e7f",
+            "recordingMbId": "mbid:c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b",
+            "releaseMbId": "mbid:5f6f2c4e-1d7a-4b4e-8f5c-2a9b3c1d0e7f",
             "bpmCentis": 12998,
             "key": "8A",
             "startSeconds": 0,
@@ -155,7 +159,7 @@ fn a_set_fits_the_set_lexicon_and_unidentified_tracks_say_nothing() {
     );
     assert_eq!(record["tracks"][1], json!({ "unidentified": true, "startSeconds": 312 }), "marked unnamed");
     assert_eq!(record["tracks"][2], json!({ "unidentified": true, "startSeconds": 0 }), "hidden");
-    assert_eq!(record["tracks"][3], json!({ "title": "ID" }));
+    assert_eq!(record["tracks"][3], json!({ "trackName": "ID" }));
     assert_eq!(
         (&record["date"], &record["sources"]),
         (&json!("2026-10-03"), &json!([{ "kind": "mix" }, { "kind": "added" }]))
@@ -165,7 +169,8 @@ fn a_set_fits_the_set_lexicon_and_unidentified_tracks_say_nothing() {
     assert!(record.get("playedWith").is_none() && record.get("links").is_none());
 
     set.country = Some("GB".into());
-    set.link = Some("https://www.mixcloud.com/dj/friday-warm-up/".into());
+    let uri = "https://www.mixcloud.com/dj/friday-warm-up/".to_string();
+    set.links = vec![crate::sets::SetLink { uri, name: None, from: None }];
     let record = set_record(&set, &BTreeSet::new(), None, now());
     lexicon::validate(lexicon::SET, &record).unwrap();
     assert_eq!(record["location"], json!({ "$type": lexicon::ADDRESS, "locality": "London", "country": "GB" }));
@@ -185,25 +190,28 @@ fn artists_and_releases_go_out_as_far_as_they_are_known() {
     };
     let artists = |artist: &str, ids: &[u128]| track(artist, ids).get("artists").cloned();
     assert_eq!(artists("Bicep", &[]), None, "the credit line says it all");
-    assert_eq!(artists("Bicep", &[1]), Some(json!([{ "artistName": "Bicep", "artistMbId": id(1).to_string() }])));
+    assert_eq!(
+        artists("Bicep", &[1]),
+        Some(json!([{ "artistName": "Bicep", "artistMbId": format!("mbid:{}", id(1)) }]))
+    );
     let names = json!([{ "artistName": "Chris Lake" }, { "artistName": "Amber Mark" }]);
     assert_eq!(artists("Chris Lake, Amber Mark", &[]), Some(names.clone()));
     assert_eq!(artists("Chris Lake, Amber Mark", &[1]), Some(names), "which artist has the one ID?");
     assert_eq!(
         artists("Chris Lake feat. Amber Mark", &[1, 2]),
         Some(json!([
-            { "artistName": "Chris Lake", "artistMbId": id(1).to_string() },
-            { "artistName": "Amber Mark", "artistMbId": id(2).to_string() },
+            { "artistName": "Chris Lake", "artistMbId": format!("mbid:{}", id(1)) },
+            { "artistName": "Amber Mark", "artistMbId": format!("mbid:{}", id(2)) },
         ]))
     );
     assert_eq!(artists("Ninajirachi & Porter Robinson", &[]), None, "a duo or two acts? the line says as much");
-    let duo = json!([{ "artistName": "Ninajirachi & Porter Robinson", "artistMbId": id(1).to_string() }]);
+    let duo = json!([{ "artistName": "Ninajirachi & Porter Robinson", "artistMbId": format!("mbid:{}", id(1)) }]);
     assert_eq!(artists("Ninajirachi & Porter Robinson", &[1]), Some(duo), "one ID: one act");
     assert_eq!(
         artists("Ninajirachi & Porter Robinson", &[1, 2]),
         Some(json!([
-            { "artistName": "Ninajirachi", "artistMbId": id(1).to_string() },
-            { "artistName": "Porter Robinson", "artistMbId": id(2).to_string() },
+            { "artistName": "Ninajirachi", "artistMbId": format!("mbid:{}", id(1)) },
+            { "artistName": "Porter Robinson", "artistMbId": format!("mbid:{}", id(2)) },
         ])),
         "an ID for each act: two acts"
     );
@@ -216,6 +224,14 @@ fn artists_and_releases_go_out_as_far_as_they_are_known() {
     assert_eq!(set_track(&e, false, None)["releaseName"], json!("a".repeat(256)));
     e.album.push('a');
     assert!(set_track(&e, false, None).get("releaseName").is_none());
+
+    e.mix_name = "b".repeat(128);
+    assert_eq!(set_track(&e, false, None)["trackDiscriminant"], json!("b".repeat(128)));
+    e.mix_name.push('b');
+    assert!(set_track(&e, false, None).get("trackDiscriminant").is_none(), "a cut one names another version");
+    // 65 characters, but 130 bytes: more than teal.fm's plays take.
+    e.mix_name = "é".repeat(65);
+    assert!(set_track(&e, false, None).get("trackDiscriminant").is_none(), "longer than a teal.fm play takes");
 }
 
 /// A set built from a recording says how each track came in where it still has two plays the
