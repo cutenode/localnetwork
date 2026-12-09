@@ -53,7 +53,10 @@
 		ptr = Math.abs(next - goal) < 0.01 && !target.on ? null : { x, y, k: next };
 		paint();
 
-		if (ptr) frame = requestAnimationFrame(step);
+		// Under a pointer that has stopped it settles too, and waits for the pointer to move again.
+		const settled = target.on && Math.abs(next - goal) < 0.001 && Math.abs(x - target.x) < 0.001 && Math.abs(y - target.y) < 0.001;
+
+		if (ptr && !settled) frame = requestAnimationFrame(step);
 	}
 
 	const moves = () => !still && !matchMedia('(prefers-reduced-motion: reduce)').matches;

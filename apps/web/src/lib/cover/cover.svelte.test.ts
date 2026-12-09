@@ -142,6 +142,21 @@ describe('Cover in motion', () => {
 		expect(read(canvas)).toEqual(rest);
 	});
 
+	it('stops drawing once it has settled under a pointer that stopped', async () => {
+		const { canvas, point } = await spectrum();
+		point();
+		// Each frame closes 12% of the gap to the pointer's lean, so it's within 0.1% of it in under 60.
+		await frames(90);
+		// A mark of the test's own, which the cover would paint over if it were still drawing.
+		const g = canvas.getContext('2d')!;
+		g.fillStyle = '#00ff00';
+		g.fillRect(0, 0, 4, 4);
+		const marked = read(canvas);
+		await frames(10);
+
+		expect(read(canvas)).toEqual(marked);
+	});
+
 	it('holds still under the pointer with reduced motion', async () => {
 		await reducedMotion('reduce');
 		const { canvas, rest, point } = await spectrum();
