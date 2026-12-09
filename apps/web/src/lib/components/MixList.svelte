@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ListMusic, Play, X } from '@lucide/svelte';
 	import { embedUrl, mixPlatform } from '#lib/mix/links.ts';
-	import type { DjSetView, ProjectMix } from '#lib/types.ts';
+	import type { DjSetView, Mix } from '#lib/types.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Card from '#lib/ui/Card.svelte';
 	import MixEmbed from './mix/MixEmbed.page-only.svelte';
@@ -16,7 +16,7 @@
 		mixes,
 		tracklistHref,
 		sets
-	}: { mixes: ProjectMix[]; tracklistHref?: (index: number) => string; sets?: Promise<Map<string, DjSetView> | null> } = $props();
+	}: { mixes: Mix[]; tracklistHref?: (index: number) => string; sets?: Promise<Map<string, DjSetView> | null> } = $props();
 
 	/** The open player, by position and link, since records written elsewhere can repeat a link. */
 	let open = $state<string | null>(null);

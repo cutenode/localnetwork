@@ -4,18 +4,18 @@ import { COLLECTION } from '#lib/nsid.ts';
 import { normalizeGenres } from '#lib/taxonomy/genres.ts';
 import { FEE_TIERS, FORMATS, isOneOf, LINK_KINDS, PROJECT_KINDS, SET_TYPES } from '#lib/taxonomy/options.ts';
 import { feeLevels } from '#lib/format.ts';
-import { feeRows, strings } from '#lib/project-form.ts';
+import { feeRows, strings } from '#lib/form-values.ts';
 import type {
 	BasicsSection,
 	BlobRefJson,
 	Location,
+	Mix,
 	PerformerSection,
+	ProfileFormValues,
+	ProfileLink,
 	PromoterSection,
 	ProjectDetails,
 	ProjectFee,
-	ProjectFormValues,
-	ProjectLink,
-	ProjectMix,
 	ProjectProfile,
 	StrongRef
 } from '#lib/types.ts';
@@ -58,7 +58,7 @@ function linkRows(form: FormData, field: string, label: string): Map<string, num
 
 /**
  * A mix's set picker value: the set's URI and the CID of the version picked, space-separated (see
- * ProjectForm.svelte), or nothing. Whether the set exists and whose it is gets checked when root publishes.
+ * PerformerFields.svelte), or nothing. Whether the set exists and whose it is gets checked when root publishes.
  */
 function setRef(value: string, row: number): StrongRef | undefined {
 	if (!value) return undefined;
@@ -118,10 +118,10 @@ export function parseBasics(form: FormData, unnamed: string): Omit<BasicsSection
 	const linkKinds = strings(form, 'linkKind');
 	const linkLabels = strings(form, 'linkLabel');
 
-	const links: ProjectLink[] = [...linkRows(form, 'linkUrl', 'A link')].map(([url, row]) => {
+	const links: ProfileLink[] = [...linkRows(form, 'linkUrl', 'A link')].map(([url, row]) => {
 		const linkKind = linkKinds[row] || 'other';
 		const label = limit('A link label', (linkLabels[row] ?? '').trim() || undefined, 64);
-		const link: ProjectLink = { kind: isOneOf(LINK_KINDS, linkKind) ? linkKind : 'other', url };
+		const link: ProfileLink = { kind: isOneOf(LINK_KINDS, linkKind) ? linkKind : 'other', url };
 
 		if (label) link.label = label;
 
@@ -146,11 +146,11 @@ export function parsePerformer(form: FormData): PerformerSection {
 	const mixYears = strings(form, 'mixYear');
 	const mixSets = strings(form, 'mixSet');
 
-	const mixes: ProjectMix[] = [...linkRows(form, 'mixUrl', 'A mix link')].map(([url, row]) => {
+	const mixes: Mix[] = [...linkRows(form, 'mixUrl', 'A mix link')].map(([url, row]) => {
 		const durationMinutes = wholeNumber((mixDurations[row] ?? '').trim(), 'mixDuration', 1, 1440);
 		const year = wholeNumber((mixYears[row] ?? '').trim(), 'mixYear', 1950, 2100);
 		const set = setRef((mixSets[row] ?? '').trim(), row);
-		const mix: ProjectMix = { title: limit('Mix title', (mixTitles[row] ?? '').trim() || 'Mix', 120)!, url };
+		const mix: Mix = { title: limit('Mix title', (mixTitles[row] ?? '').trim() || 'Mix', 120)!, url };
 
 		if (durationMinutes !== undefined) mix.durationMinutes = durationMinutes;
 
@@ -382,15 +382,15 @@ export async function parseBasicsPage(
 }
 
 /**
- * Mix tracklists from the project form, aligned with `profile.mixes`. A newly chosen file is
+ * Mix tracklists from a performer section's form, aligned with `profile.mixes`. A newly chosen file is
  * validated and re-serialized (so only fields this site knows are published) and returned as an
  * upload; otherwise the mix keeps the tracklist it had (`mixTracklistCid`), but only when one of
  * `previous` already holds that blob, so a form can't point a mix at someone else's file.
  */
-export async function withTracklists<T extends { mixes?: ProjectMix[] }>(
+export async function withTracklists<T extends { mixes?: Mix[] }>(
 	form: FormData,
 	profile: T,
-	previous: ({ mixes?: ProjectMix[] } | null | undefined)[] = []
+	previous: ({ mixes?: Mix[] } | null | undefined)[] = []
 ): Promise<{ profile: T; tracklists: (Upload | undefined)[] }> {
 	const rows = linkRows(form, 'mixUrl', 'A mix link');
 	const cids = strings(form, 'mixTracklistCid');
@@ -475,7 +475,7 @@ function locationValues(location: Location | undefined) {
 		country: location?.country,
 		latE6: location?.latE6,
 		lngE6: location?.lngE6
-	} satisfies ProjectFormValues;
+	} satisfies ProfileFormValues;
 }
 
 /** The basics as BasicsFields' values. */
@@ -486,7 +486,7 @@ export function basicsToValues(basics: Omit<BasicsSection, 'avatar'>) {
 		pronouns: basics.pronouns,
 		links: basics.links ?? [],
 		...locationValues(basics.location)
-	} satisfies ProjectFormValues;
+	} satisfies ProfileFormValues;
 }
 
 /** A performer section (or a project's profile, which has its fields) as PerformerFields' values. */
@@ -514,7 +514,7 @@ export function performerToValues(performer: PerformerSection & Pick<ProjectProf
 		mixes: performer.mixes ?? [],
 		highlights: (performer.highlights ?? []).join('\n'),
 		lookingFor: performer.lookingFor
-	} satisfies ProjectFormValues;
+	} satisfies ProfileFormValues;
 }
 
 /** A promoter section as PromoterFields' city rows. */
@@ -525,17 +525,17 @@ export function promoterToValues(promoter: PromoterSection) {
 			region: place.region ?? '',
 			country: place.country
 		}))
-	} satisfies ProjectFormValues;
+	} satisfies ProfileFormValues;
 }
 
 /** Turns a profile back into flat form values, for re-rendering forms. */
 export function profileToValues(profile: ProjectProfile | undefined, details?: ProjectDetails | null) {
-	if (!profile) return { ...details } satisfies ProjectFormValues;
+	if (!profile) return { ...details } satisfies ProfileFormValues;
 
 	return {
 		...basicsToValues(profile),
 		kind: profile.kind,
 		...performerToValues(profile),
 		...details
-	} satisfies ProjectFormValues;
+	} satisfies ProfileFormValues;
 }

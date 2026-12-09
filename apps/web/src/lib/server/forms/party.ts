@@ -1,7 +1,7 @@
 import type { FieldValues } from '#lib/components/edit/types.ts';
 import type { BasicsSection } from '#lib/types.ts';
 import type { PartyInput } from '../services/parties';
-import { parseBasicsPage } from './project';
+import { parseBasicsPage } from './sections';
 
 /** A party page's form as what saving it writes. Publish is the button that sent it. */
 export async function parsePartyForm(form: FormData): Promise<PartyInput> {
