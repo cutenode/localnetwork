@@ -303,10 +303,6 @@ fn a_pad_sets_a_hot_cue_on_the_collection() {
     assert!(!said.contains(crate::tui::edits::COLLECTION_READ_ONLY), "{said}");
     let store = Store::open_or_init(&app.store_root).unwrap();
     let waiting = collection_write::staged(&store, &db).unwrap().len();
-    let kept = |app: &App| {
-        let l = app.loaded.as_ref().unwrap();
-        l.collection_cues.as_ref().unwrap().get(&TRACK).is_some_and(|c| c.iter().any(|c| c.hot_cue == Some(7)))
-    };
     if said == format!("hot cue H: waiting for rekordbox and its agent to quit{UNDO_HINT}") {
         assert!(on_deck(&app) && kept(&app) && waiting == 1, "{said}");
         assert_eq!(std::fs::read(&db).unwrap(), before, "kept to write later");
@@ -327,6 +323,47 @@ fn a_pad_sets_a_hot_cue_on_the_collection() {
     assert_eq!(undo, collection_root());
     app.undo_on(undo);
     assert_eq!(confirming(&mut app).0, "collection.undo");
+}
+
+/// Whether the open collection's cues for [`TRACK`] have hot cue H.
+fn kept(app: &App) -> bool {
+    let l = app.loaded.as_ref().unwrap();
+    l.collection_cues.as_ref().unwrap().get(&TRACK).is_some_and(|c| c.iter().any(|c| c.hot_cue == Some(7)))
+}
+
+/// The pad's hot cue being written answered with `w`, as `cues set collection` reports it.
+fn written(app: &mut App, w: CollectionWrite) {
+    app.job = Some(job(true, false));
+    let report = serde_json::json!({ "collection": w });
+    app.on_applied(99, collection_root(), Ok(Box::new(Applied { operation: "cues".into(), report })));
+}
+
+/// A pad's hot cue kept to write later, while rekordbox or its agent runs: the status line says
+/// it waits, and the deck and the collection's cues keep it.
+#[test]
+fn a_pad_on_the_collection_waits_while_rekordbox_runs() {
+    let (mut app, _dir, _db) = opened_with(Vec::new());
+    playing(&mut app);
+    let why = "rekordbox is running";
+    press(&mut app, "8");
+    written(&mut app, CollectionWrite { waiting: 1, why: Some(why.into()), ..Default::default() });
+    assert_eq!(last_message(&app), format!("hot cue H: waiting for rekordbox and its agent to quit{UNDO_HINT}"));
+    assert_eq!((app.collection_writes.waiting, app.collection_writes.why.as_deref()), (1, Some(why)));
+    assert!(kept(&app));
+    assert_eq!(app.undo_drive(), Some(collection_root()));
+}
+
+/// A pad's hot cue written once another track plays leaves the collection's cues as they were:
+/// the deck playing now isn't that track's.
+#[test]
+fn a_pad_written_after_the_track_changed_keeps_no_cues() {
+    let (mut app, _dir, _db) = opened_with(Vec::new());
+    playing(&mut app);
+    press(&mut app, "8");
+    app.now.as_mut().unwrap().track.file_path = "/Contents/other.mp3".into();
+    written(&mut app, CollectionWrite { written: 1, tracks: 1, ..Default::default() });
+    assert_eq!(last_message(&app), format!("hot cue H{UNDO_HINT}"));
+    assert!(!kept(&app));
 }
 
 /// Whether [`TRACK`] has a cue at 1.1 s in the collection at `db`.
