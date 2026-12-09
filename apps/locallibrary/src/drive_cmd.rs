@@ -926,7 +926,7 @@ fn verify(a: VerifyArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
     }
     // Without --repair it's a check: the report and its outcome. With --repair, the check is the
     // plan and the repair its report.
-    let found = if report.is_clean() { Outcome::Applied } else { Outcome::Problems };
+    let found = Outcome::checked(!report.is_clean());
     if report.is_clean() || !repair {
         return Ok(out.report(&report, found, |_| {}));
     }
@@ -974,7 +974,7 @@ fn fsck(a: FsckArgs, store_path: &Option<PathBuf>, out: Output) -> Result<ExitCo
     }
     let store = crate::diff_cmd::existing_store(store_path)?;
     let r = api::drive_fs_check(store.as_ref(), &api::FsCheckRequest { drive, repair })?;
-    let outcome = if r.ok { Outcome::Applied } else { Outcome::Problems };
+    let outcome = if repair && r.ok { Outcome::Applied } else { Outcome::checked(!r.ok) };
     // Checking is a report; repairing changes the drive.
     Ok(match repair {
         true => out.done_with(&r, outcome, render_fsck),

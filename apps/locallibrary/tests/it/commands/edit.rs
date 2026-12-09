@@ -207,7 +207,7 @@ fn smart_playlists_are_kept_in_the_store_and_written_to_drives() {
     assert!(out.contains("Run `locallibrary smart apply`"), "{out}");
     let out = env.ok(&["--yes", "smart", "add", "Smart/Peak", "--filter", "bpm:>=126"]);
     assert!(out.contains(r#"replace the rule for "Smart/Peak" (bpm:>=125) with "bpm:>=126""#), "{out}");
-    let err = env.fails(1, &["smart", "add", "Bad", "--filter", "bpm:<<<"]);
+    let err = env.fails(2, &["smart", "add", "Bad", "--filter", "bpm:<<<"]);
     assert!(err.contains("not a tempo or range"), "{err}");
 
     let out = env.ok(&["--yes", "smart", "apply", d]);

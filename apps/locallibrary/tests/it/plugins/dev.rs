@@ -65,7 +65,12 @@ fn a_plugin_given_for_the_run_answers_its_commands() {
     assert!(r.err.contains(warning), "{}", r.err);
 
     let r = run_given(&env, &manifest, &["--json", "plugin", "list"]);
-    assert_eq!(ids(&serde_json::from_str(&r.out).unwrap()), [&SHIPPED[..], &["echo"]].concat(), "{}", r.err);
+    assert_eq!(
+        ids(&serde_json::from_str::<Value>(&r.out).unwrap()["result"]),
+        [&SHIPPED[..], &["echo"]].concat(),
+        "{}",
+        r.err
+    );
     let mut sidecar = env.command();
     sidecar.env("LOCALLIBRARY_DEV_PLUGINS", given(&manifest)).env("LOCALLIBRARY_TEST_SERVE", &manifest);
     let mut rpc = Rpc::start(sidecar);
@@ -139,7 +144,11 @@ fn plugin_check_says_whether_a_plugin_would_run() {
     assert!(r.out.contains("the echo plugin 0.1.0 would run"), "{}", r.out);
     let r = check(&manifest, &manifest, true);
     let checked: Value = serde_json::from_str(&r.out).unwrap();
-    assert_eq!((r.code, &checked["problems"], &checked["outcome"]), (0, &json!([]), &json!("applied")), "{checked}");
+    assert_eq!(
+        (r.code, &checked["problems"], &checked["outcome"]),
+        (0, &json!([]), &json!("nothing_to_do")),
+        "{checked}"
+    );
     assert!(checked["features"].as_array().unwrap().contains(&json!("commands")), "{checked}");
 
     let problems = |manifest: &Path, served: &Path| {

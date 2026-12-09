@@ -137,18 +137,22 @@ const AFTER_LONG_HELP: &str = concat!(
 Exit status: 0 done (or nothing to do, or a dry run), 1 error, 2 usage, 3 not applied (declined, or no \
 terminal to ask on and no --yes), 4 problems found (doctor, check, verify, fsck, store verify), 5 some of \
 several failed (drives, files), 130 cancelled (Ctrl-C). With --json, results that plan or check say which \
-as \"outcome\", and errors as {\"error\": {kind, message}, \"outcome\"}. Every command that writes prints \
-{schema, plan, report, applied, outcome}."
+as \"outcome\" (a clean check: nothing_to_do), and errors as {\"error\": {kind, reason, fields, actions, message}, \
+\"outcome\"}. Every document has \"schema\"; a list is under \"result\". A read given no drive prints \
+{drive, root, result, error} for each one mounted, even one. Every command that writes prints {schema, plan, \
+report, applied, outcome}."
 );
 
 #[derive(Parser)]
 // bin_name: usage says `locallibrary` like the hints and completions do, not argv[0]'s
 // `locallibrary.exe` on Windows.
-#[command(name = "locallibrary", bin_name = "locallibrary", version, about = "Store, sync, compare, merge and configure rekordbox USB libraries", long_about = None)]
+#[command(name = "locallibrary", bin_name = "locallibrary", version = VERSION, about = "Store, sync, compare, merge and configure rekordbox USB libraries", long_about = None)]
 #[command(after_help = AFTER_HELP, after_long_help = AFTER_LONG_HELP)]
 pub struct Cli {
     /// Store location [default: $LOCALLIBRARY_STORE or the platform data directory]
-    #[arg(long, global = true, env = "LOCALLIBRARY_STORE", value_name = "DIR", help_heading = GLOBAL)]
+    // $LOCALLIBRARY_STORE is read in main, not through clap's `env`, which puts `--store` in every
+    // usage line as if it were required.
+    #[arg(long, global = true, value_name = "DIR", help_heading = GLOBAL)]
     store: Option<PathBuf>,
     /// Machine-readable JSON output (never prompts)
     #[arg(long, global = true, help_heading = GLOBAL)]
@@ -1001,6 +1005,18 @@ impl SelectArgs {
             history: self.history.clone(),
         }
     }
+
+    /// [`SelectArgs::selector`] of a command that needs some tracks: none given is a usage error
+    /// naming the flags.
+    fn required(&self) -> anyhow::Result<TrackSelector> {
+        let s = self.selector();
+        if s.is_empty() {
+            return Err(jobs_cmd::usage(
+                "say which tracks: --track, --query, --filter, --playlist, --album, --path or --history",
+            ));
+        }
+        Ok(s)
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -1088,10 +1104,11 @@ fn main() -> ExitCode {
     // Dropping it takes as long as a tenth of building it, for nothing: the process is ending.
     std::mem::forget(cmd);
     let contributed = plugin_cmd::take(&mut matches);
-    let cli = match Cli::from_arg_matches(&matches) {
+    let mut cli = match Cli::from_arg_matches(&matches) {
         Ok(cli) => cli,
         Err(e) => return usage_error(e),
     };
+    cli.store = cli.store.or_else(|| std::env::var_os("LOCALLIBRARY_STORE").map(PathBuf::from));
     let out = Output { json: cli.json, quiet: cli.quiet, yes: cli.yes, pager: !cli.no_pager };
     output::configure(cli.json, cli.quiet, cli.ascii, cli.color);
     // Piped into `head`, stop quietly rather than fail writing (the player and the sidecar
@@ -1188,28 +1205,41 @@ fn answered_directly() -> bool {
     }
 }
 
+/// The version, with the commit it was built from when that's known (see build.rs).
+const VERSION: &str = env!("LOCALLIBRARY_VERSION");
+
 /// What `--version` prints, as clap words it.
 fn version_line() -> String {
-    format!("locallibrary {}\n", env!("CARGO_PKG_VERSION"))
+    format!("locallibrary {VERSION}\n")
+}
+
+/// What `--json --version` prints: the version, the commit (`null` when it isn't known), the
+/// shapes `--json` prints (`schema`) and the sidecar's `protocol`.
+fn version_json() -> serde_json::Value {
+    let commit = Some(env!("LOCALLIBRARY_COMMIT")).filter(|c| !c.is_empty());
+    output::with_schema(serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "commit": commit,
+        "protocol": rpc::PROTOCOL,
+    }))
 }
 
 /// An error under `--json`: `kind` as the sidecar's `error.data.kind`, with what the error is
 /// about and what would resolve it, as the sidecar's `error.data`.
 fn print_error(kind: &str, detail: locallibrary::error::Detail, message: &str) {
-    let error = serde_json::json!({
-        "kind": kind,
-        "reason": detail.reason,
-        "fields": detail.fields,
-        "actions": detail.actions,
-        "message": message,
-    });
+    let error = output::error_json(kind, detail, message);
     let outcome = if kind == "cancelled" { "cancelled" } else { "error" };
     output::print_json(serde_json::json!({ "error": error, "outcome": outcome }));
 }
 
 /// A command line that can't be read: clap's message and exit status 2, or under `--json` the
-/// error as every other one prints (kind `usage`). Help and `--version` go out as they are.
+/// error as every other one prints (kind `usage`). Help goes out as it is, and `--version` too
+/// but under `--json`.
 fn usage_error(e: clap::Error) -> ExitCode {
+    if e.kind() == clap::error::ErrorKind::DisplayVersion && json_asked() {
+        output::print_json(version_json());
+        return ExitCode::SUCCESS;
+    }
     if !e.use_stderr() || !json_asked() {
         e.exit();
     }
@@ -1218,7 +1248,8 @@ fn usage_error(e: clap::Error) -> ExitCode {
 }
 
 /// What kind of error, as the sidecar names them (`not_found`, `conflict`, `stale_plan`...): a
-/// library error's own kind (`usage` when it's which drive or library is meant), `io` for a file
+/// library error's own kind (`usage` when it's which drive or library is meant, or text that
+/// can't be read), `io` for a file
 /// this command read or wrote, else `invalid` (the command line asked for something that can't
 /// be done).
 fn error_kind(e: &anyhow::Error) -> &'static str {
@@ -1226,12 +1257,11 @@ fn error_kind(e: &anyhow::Error) -> &'static str {
         return "usage";
     }
     if let Some(e) = e.chain().find_map(|c| c.downcast_ref::<locallibrary::Error>()) {
-        // Which drive or library was meant is for the command line to say.
-        let choose = matches!(
-            e.reason(),
-            Some(locallibrary::error::Reason::ChooseDrive | locallibrary::error::Reason::ChooseLibrary)
-        );
-        return if choose { "usage" } else { e.code() };
+        // Which drive or library was meant, and text that can't be read (a filter, a sort order),
+        // are the command line's to fix.
+        use locallibrary::error::Reason;
+        let usage = matches!(e.reason(), Some(Reason::ChooseDrive | Reason::ChooseLibrary | Reason::Syntax));
+        return if usage { "usage" } else { e.code() };
     }
     if e.chain().any(|c| c.is::<std::io::Error>()) { "io" } else { "invalid" }
 }
@@ -1340,7 +1370,8 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
                 api::tracks_query_with(api::LibraryCache::none(), &req, Some(fields.source()))
             })?;
             out.page();
-            // Several drives' TSV or CSV is one listing, for the program reading it.
+            // Every mounted drive's TSV or CSV (even one's) is one listing with a drive column, for the
+            // program reading it.
             if let (each_drive::Reads::Each(each), render::TableFormat::Tsv | render::TableFormat::Csv, false) =
                 (&reads, a.format, out.json)
             {
@@ -1556,7 +1587,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
                 StoreCommand::Verify => {
                     let r = existing()?.verify(&ctx)?;
                     let bad = !r.corrupt.is_empty() || !r.missing.is_empty() || !r.damaged_snapshots.is_empty();
-                    let outcome = if bad { Outcome::Problems } else { Outcome::Applied };
+                    let outcome = Outcome::checked(bad);
                     return Ok(out.report(&r, outcome, |r| {
                         if !bad {
                             output::ok(format!("{} objects verified", r.checked));
@@ -2018,7 +2049,7 @@ fn art(args: ArtArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) 
             return Ok(outcome.exit());
         }
         ArtCommand::Set { drive, image, select, dry_run } => {
-            let req = api::SetArtwork { drive, image, tracks: select.selector() };
+            let req = api::SetArtwork { drive, image, tracks: select.required()? };
             return edit_cmd::confirm_and_apply(&req.drive, api::artwork_set_plan(&req, ctx)?, dry_run, out, ctx);
         }
         ArtCommand::Auto { drive, dry_run } => {

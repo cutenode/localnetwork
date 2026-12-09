@@ -332,7 +332,7 @@ fn staged_lists_what_waits_and_drop_takes_one_away() {
     );
     let (ok, out, err) = on_collection(&env, &db, &["--json", "collection", "staged"]);
     let listed: serde_json::Value = serde_json::from_str(&out).unwrap();
-    assert!(ok && listed.as_array().unwrap().len() == 2, "{out}{err}");
+    assert!(ok && listed["result"].as_array().unwrap().len() == 2, "{out}{err}");
 
     let (ok, out, err) = on_collection(&env, &db, &["collection", "drop", "s"]);
     assert!(!ok && err.contains("2 waiting cue edits start with s"), "{out}{err}");

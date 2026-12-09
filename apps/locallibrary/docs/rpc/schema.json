@@ -36830,6 +36830,11 @@
         },
         {
           "type": "string",
+          "const": "syntax",
+          "description": "Text it was given can't be read (a filter, a sort order, a plugin given as\nMANIFEST:PROGRAM): fix it and ask again."
+        },
+        {
+          "type": "string",
           "const": "no_one_library",
           "description": "The drive has no OneLibrary database (`exportLibrary.db`): convert to add one."
         },

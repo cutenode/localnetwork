@@ -42,7 +42,7 @@ pub fn run(args: CheckArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
     let options = CheckOptions { players: args.players, audio: args.audio };
     let req = api::CheckRequest { drives, options };
     let report = api::check(store.as_ref(), &req, ctx)?;
-    let outcome = if report.ok() { Outcome::Applied } else { Outcome::Problems };
+    let outcome = Outcome::checked(!report.ok());
     out.page();
     Ok(out.report(&report, outcome, |r| render(r, args.verbose)))
 }

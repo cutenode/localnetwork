@@ -70,6 +70,12 @@ impl Outcome {
         ExitCode::from(self.code())
     }
 
+    /// What a read-only check came to: `problems`, or `nothing_to_do` when it found none (nothing
+    /// was applied).
+    pub fn checked(problems: bool) -> Outcome {
+        if problems { Outcome::Problems } else { Outcome::NothingToDo }
+    }
+
     pub fn code(self) -> u8 {
         match self {
             Outcome::Applied | Outcome::NothingToDo | Outcome::DryRun => 0,
@@ -80,9 +86,9 @@ impl Outcome {
     }
 }
 
-/// The version of the shapes `--json` prints, in every JSON object it prints as `"schema"`.
+/// The version of the shapes `--json` prints, in every JSON document it prints as `"schema"`.
 /// Raised when a change would break a script written for the previous one.
-pub const SCHEMA: u32 = 1;
+pub const SCHEMA: u32 = 2;
 
 /// What every command that writes prints with `--json`: `{"schema", "plan", "report",
 /// "applied", "outcome"}`. `plan` is what was planned (`{"summary": [...]}` for a change made in
@@ -97,15 +103,37 @@ pub fn envelope(plan: &impl Serialize, report: &impl Serialize, applied: bool, o
     })
 }
 
-/// `v` with `"schema"` in it when it's an object (a list has none).
-pub fn with_schema(mut v: serde_json::Value) -> serde_json::Value {
-    if let Some(map) = v.as_object_mut() {
-        map.insert("schema".into(), SCHEMA.into());
+/// `v` with `"schema"` in it: an object gets it as a key, and anything else (a list) is put under
+/// `"result"` beside it, so every document says its version.
+pub fn with_schema(v: serde_json::Value) -> serde_json::Value {
+    match v {
+        serde_json::Value::Object(mut map) => {
+            map.insert("schema".into(), SCHEMA.into());
+            serde_json::Value::Object(map)
+        }
+        v => serde_json::json!({ "schema": SCHEMA, "result": v }),
     }
-    v
 }
 
-/// A JSON document on stdout, with `"schema"` in it when it's an object.
+/// An error as `--json` prints it, at the top level and for each drive of several: `kind` as the
+/// sidecar's `error.data.kind`, with its `reason`, `fields` and `actions` (see
+/// [`locallibrary::Error::detail`]).
+pub fn error_json(kind: &str, detail: locallibrary::error::Detail, message: &str) -> serde_json::Value {
+    serde_json::json!({
+        "kind": kind,
+        "reason": detail.reason,
+        "fields": detail.fields,
+        "actions": detail.actions,
+        "message": message,
+    })
+}
+
+/// [`error_json`] of a library error, under its own kind.
+pub fn library_error_json(e: &locallibrary::Error) -> serde_json::Value {
+    error_json(e.code(), e.detail(), &e.to_string())
+}
+
+/// A JSON document on stdout, with `"schema"` in it (see [`with_schema`]).
 pub fn print_json(v: serde_json::Value) {
     println!("{}", serde_json::to_string_pretty(&with_schema(v)).expect("serialisable"));
 }

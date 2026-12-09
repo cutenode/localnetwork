@@ -143,7 +143,7 @@ fn prop_a_recorded_mix_prints_the_tracklist_its_json_has(tc: TestCase) {
         args.extend(["--cover", path(&cover)]);
     }
     let v = fx.json(&args);
-    let reports = v.as_array().unwrap();
+    let reports = v["result"].as_array().unwrap();
     assert_eq!(reports.len(), 1 + usize::from(twice), "{v}");
     let report = &reports[0];
     let given = &report["mix"]["cover"];

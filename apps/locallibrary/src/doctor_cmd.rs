@@ -145,19 +145,24 @@ pub fn run(args: DoctorArgs, store: &Option<std::path::PathBuf>, out: Output, ct
         plugins::roles::doctor(&api::DoctorRequest { drive, options: options.clone() }, store.as_ref(), ctx)
     })?;
     out.page();
-    let each = match &reads {
-        Reads::One(report) => {
-            let outcome = if report.has_problems() { Outcome::Problems } else { Outcome::Applied };
-            return Ok(out.report(report, outcome, render));
-        }
-        Reads::Each(each) => each,
+    let each = match reads {
+        Reads::One(report) => return Ok(out.report(&report, Outcome::checked(report.has_problems()), render)),
+        each => each.map(|report| Checked { outcome: Outcome::checked(report.has_problems()).name(), report }),
     };
-    let problems = each.iter().filter_map(|r| r.result.as_ref()).any(DoctorReport::has_problems);
-    Ok(match reads.emit(out, render) {
+    let problems = matches!(&each, Reads::Each(each) if each.iter().any(|r| r.result.as_ref().is_some_and(|c| c.report.has_problems())));
+    Ok(match each.emit(out, |c| render(&c.report)) {
         Outcome::Applied if problems => Outcome::Problems,
         outcome => outcome,
     }
     .exit())
+}
+
+/// A drive's report with what its check came to, as `--json` prints each of several drives'.
+#[derive(serde::Serialize)]
+struct Checked {
+    #[serde(flatten)]
+    report: DoctorReport,
+    outcome: &'static str,
 }
 
 fn fix_orphans(drive: String, dry_run: bool, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
