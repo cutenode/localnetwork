@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use ratatui::crossterm::event::KeyCode;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::super::testing::*;
 use super::super::*;
@@ -10,31 +10,83 @@ use crate::tui::keymap;
 use crate::tui::mix::Pane;
 use crate::tui::ui::screen;
 
-/// One esc with nothing open never quits: the footer says a second does, and a second long after
-/// is a first again.
+/// esc never quits, however often it's pressed with nothing open: it says ctrl-c does.
 #[test]
-fn one_esc_at_the_top_never_quits() {
+fn esc_never_quits() {
     let (mut app, _dir) = app_with(library());
-    key(&mut app, KeyCode::Esc);
-    assert!(!app.quit && app.quit_waiting());
-    assert!(screen(&mut app, 100, 30).contains("esc again to quit"));
-    app.quit_armed = Some(Instant::now() - QUIT_AGAIN);
-    key(&mut app, KeyCode::Esc);
-    assert!(!app.quit, "too late for a second: a first again");
-    assert!(app.quit_waiting());
-    key(&mut app, KeyCode::Esc);
-    assert!(app.quit, "a second soon after quits");
+    for _ in 0..4 {
+        key(&mut app, KeyCode::Esc);
+    }
+    assert!(!app.quit && !app.quit_waiting());
+    assert_eq!(last_message(&app), "ctrl-c quits");
 }
 
-/// Only esc after esc quits: any other key between them starts over.
+/// One ctrl-c never quits: the footer says a second does, and a second long after is a first
+/// again. ctrl-q quits at once.
 #[test]
-fn a_key_between_two_escs_keeps_the_player() {
+fn ctrl_c_twice_quits() {
     let (mut app, _dir) = app_with(library());
-    press(&mut app, "\u{1b}j\u{1b}");
+    ctrl_c(&mut app);
+    assert!(!app.quit && app.quit_waiting());
+    assert!(screen(&mut app, 100, 30).contains("ctrl-c again to quit"));
+    app.quit_armed = Some(Instant::now() - QUIT_AGAIN);
+    ctrl_c(&mut app);
+    assert!(!app.quit, "too late for a second: a first again");
+    assert!(app.quit_waiting());
+    ctrl_c(&mut app);
+    assert!(app.quit, "a second soon after quits");
+
+    let (mut app, _dir) = app_with(library());
+    app.on_key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL));
+    assert!(app.quit, "ctrl-q quits at once");
+}
+
+/// Only ctrl-c after ctrl-c quits: any other key between them starts over.
+#[test]
+fn a_key_between_two_ctrl_cs_keeps_the_player() {
+    let (mut app, _dir) = app_with(library());
+    ctrl_c(&mut app);
+    press(&mut app, "j");
+    ctrl_c(&mut app);
     assert!(!app.quit && app.quit_waiting());
     assert!(!screen(&mut app, 100, 30).contains("Q quit"), "Q isn't quitting any more");
     press(&mut app, "Q");
     assert!(!app.quit);
+}
+
+/// ctrl-c twice with work under way asks first, and a third ctrl-c is the yes.
+#[test]
+fn ctrl_c_with_work_under_way_asks_and_a_third_quits() {
+    let (mut app, _dir) = app_with(library());
+    app.job = Some(job(false, false));
+    ctrl_c(&mut app);
+    ctrl_c(&mut app);
+    assert!(matches!(&app.modal, Some(Modal::Ask(q, _)) if q.ends_with("quit anyway?")), "{:?}", app.toast);
+    assert!(!app.quit);
+    ctrl_c(&mut app);
+    assert!(app.quit);
+}
+
+/// esc in the track list goes back a level in the sidebar (Browse › Playlists back to Browse),
+/// landing there, with no tab round the panes; at the top it goes nowhere and never quits.
+#[test]
+fn esc_in_the_track_list_goes_back_a_level() {
+    let (mut app, _dir) = app_with(library());
+    let level = |app: &App| app.loaded.as_ref().unwrap().level.clone();
+    app.focus = Focus::Playlists;
+    app.perform(Act::BrowseMenu, None);
+    assert_eq!(level(&app), NodeId::Browse);
+    let row = app.loaded.as_ref().unwrap().tree.iter().position(|n| n.name == "Playlists").unwrap();
+    app.playlist_state.select(Some(row));
+    press(&mut app, "\n");
+    assert_eq!(level(&app), NodeId::Playlists, "opened");
+    app.focus = Focus::Tracks;
+    key(&mut app, KeyCode::Esc);
+    assert_eq!((app.focus, level(&app)), (Focus::Playlists, NodeId::Browse), "back a level, in the sidebar");
+    app.focus = Focus::Tracks;
+    key(&mut app, KeyCode::Esc);
+    assert!(!app.quit && !app.quit_waiting(), "at the top, nowhere to go");
+    assert_eq!(app.focus, Focus::Tracks);
 }
 
 /// The dialogs a key opens, and those only `:` opens (by the action it runs).
@@ -64,9 +116,8 @@ fn esc_in_a_dialog_closes_it_without_arming_quitting() {
         assert!(overlay(&app), "{open} opens a dialog");
         key(&mut app, KeyCode::Esc);
         assert!(!overlay(&app), "esc closes {open}'s dialog");
-        assert!(!app.quit_waiting(), "closing {open}'s dialog didn't arm quitting");
         key(&mut app, KeyCode::Esc);
-        assert!(!app.quit && app.quit_waiting(), "{open}");
+        assert!(!app.quit && !app.quit_waiting(), "{open}");
     }
 }
 
@@ -229,37 +280,35 @@ fn a_click_outside_a_plan_writes_nothing() {
     assert_eq!(last_message(&app), "nothing written");
 }
 
-/// A click ends what a key would: a click between two escs means the second doesn't quit.
+/// A click ends what a key would: a click between two ctrl-cs means the second doesn't quit.
 #[test]
-fn a_click_ends_esc_s_wait() {
+fn a_click_ends_ctrl_c_s_wait() {
     let (mut app, _dir) = app_with(library());
     screen(&mut app, 100, 30);
-    key(&mut app, KeyCode::Esc);
+    ctrl_c(&mut app);
     mouse(&mut app, LEFT, (0, 0));
-    key(&mut app, KeyCode::Esc);
-    assert!(!app.quit, "a click came between the escs");
+    ctrl_c(&mut app);
+    assert!(!app.quit, "a click came between them");
 }
 
-/// Too small for a footer, the deck's line says what a second esc does.
+/// Too small for a footer, the deck's line says what a second ctrl-c does.
 #[test]
-fn with_only_the_deck_the_first_esc_still_says_so() {
+fn with_only_the_deck_the_first_ctrl_c_still_says_so() {
     let (mut app, _dir) = app_with(library());
     screen(&mut app, 50, 15);
-    key(&mut app, KeyCode::Esc);
+    ctrl_c(&mut app);
     let s = screen(&mut app, 50, 15);
-    assert!(s.contains("esc again to quit") && s.contains("Nothing playing"), "the deck strip stays:\n{s}");
+    assert!(s.contains("ctrl-c again to quit") && s.contains("Nothing playing"), "the deck strip stays:\n{s}");
     assert!(!app.quit);
 }
 
-/// Esc turns the pads off before it asks for a second to quit.
+/// Esc turns the pads off first.
 #[test]
 fn esc_leaves_the_pads_first() {
     let (mut app, _dir) = app_with(library());
     app.deck.pads = true;
     key(&mut app, KeyCode::Esc);
     assert!(!app.deck.pads && !app.quit_waiting());
-    key(&mut app, KeyCode::Esc);
-    assert!(app.quit_waiting());
 }
 
 /// Every dialog stays open on `q` and the other keys it doesn't use, and closes on esc without
@@ -346,10 +395,8 @@ fn esc_with_a_job_asks_before_stopping_it_and_never_quits() {
 fn quitting_asks_while_anything_is_under_way() {
     let (mut app, _dir) = app_with(library());
     app.status_loading = true;
-    app.on_key(ratatui::crossterm::event::KeyEvent::new(
-        KeyCode::Char('c'),
-        ratatui::crossterm::event::KeyModifiers::CONTROL,
-    ));
+    ctrl_c(&mut app);
+    ctrl_c(&mut app);
     let Some(Modal::Ask(q, _)) = &app.modal else { panic!("quit without asking") };
     assert!(q.ends_with("is under way: quit anyway?"), "{q}");
     assert!(!app.quit);
@@ -361,10 +408,8 @@ fn quitting_counts_what_is_under_way() {
     let (mut app, _dir) = app_with(library());
     app.job = Some(job(false, false));
     app.status_loading = true;
-    app.on_key(ratatui::crossterm::event::KeyEvent::new(
-        KeyCode::Char('c'),
-        ratatui::crossterm::event::KeyModifiers::CONTROL,
-    ));
+    ctrl_c(&mut app);
+    ctrl_c(&mut app);
     let Some(Modal::Ask(q, _)) = &app.modal else { panic!("quit without asking") };
     assert_eq!(q, "2 jobs are under way: quit anyway?");
     assert!(!app.quit);

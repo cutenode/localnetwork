@@ -85,6 +85,7 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         Act::Pads => s("deck.pads"),
         Act::HotCue => s("deck.hot-cue"),
         Act::DeleteCues => s("deck.delete-hot-cue"),
+        Act::DeleteHotCue => s("deck.delete-pad"),
         Act::SetHotCue => s("deck.set-hot-cue"),
         Act::BeatJump(-1) => s("deck.beat-back"),
         Act::BeatJump(1) => s("deck.beat-forward"),

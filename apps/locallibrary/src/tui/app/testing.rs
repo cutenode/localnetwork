@@ -352,6 +352,11 @@ pub fn key(app: &mut App, code: KeyCode) {
     app.on_key(KeyEvent::new(code, KeyModifiers::NONE));
 }
 
+/// ctrl-c, as a terminal in raw mode sends it.
+pub fn ctrl_c(app: &mut App) {
+    app.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+}
+
 pub const LEFT: MouseEventKind = MouseEventKind::Down(MouseButton::Left);
 
 pub fn mouse(app: &mut App, kind: MouseEventKind, (column, row): (u16, u16)) {

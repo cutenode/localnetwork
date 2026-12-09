@@ -268,7 +268,7 @@ fn the_footer_says_a_pad_deletes_until_del_again_or_esc() {
     let (mut app, _dir) = playing(TrackAnalysis { cues: vec![cue(Some(0), 0, None)], ..Default::default() });
     press(&mut app, "f");
     let (rows, _) = screen(&mut app);
-    assert!(rows.iter().any(|r| r.contains("del delete cue")), "{}", rows.join("\n"));
+    assert!(rows.iter().any(|r| r.contains("⇧1-8 delete cue")), "{}", rows.join("\n"));
     key(&mut app, KeyCode::Delete);
     let (rows, _) = screen(&mut app);
     assert!(rows.iter().any(|r| r.contains("DELETE CUE")), "{}", rows.join("\n"));
@@ -278,6 +278,18 @@ fn the_footer_says_a_pad_deletes_until_del_again_or_esc() {
     key(&mut app, KeyCode::Esc);
     assert!(!app.deck.deleting && app.deck_layout, "esc deletes none, and stays in player mode");
     assert_eq!(on_deck(&app).len(), 1);
+}
+
+/// Shift and a pad (`!` for A, as a US keyboard types it) deletes that pad's hot cue in one key,
+/// with nothing waiting for a pad; an empty pad's says so.
+#[test]
+fn shift_and_a_pad_deletes_its_hot_cue() {
+    let (mut app, _dir) = playing(TrackAnalysis { cues: vec![cue(Some(0), 0, None)], ..Default::default() });
+    press(&mut app, "f");
+    press(&mut app, "!");
+    assert!(on_deck(&app).is_empty() && !app.deck.deleting, "deleted at once");
+    press(&mut app, "@");
+    assert_eq!(last_message(&app), "no hot cue B");
 }
 
 #[test]

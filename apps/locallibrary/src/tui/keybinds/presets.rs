@@ -19,6 +19,8 @@ pub fn keys(preset: Preset) -> Keybinds {
             ("view.recordings", spelled(&["'"])),
             ("view.localnetwork", spelled(&["("])),
             ("deck.hot-cue", spelled(&["&", "é", "\"", "'", "(", "-", "è", "_"])),
+            // Shifted, the digit row types the digits.
+            ("deck.delete-pad", spelled(&["1", "2", "3", "4", "5", "6", "7", "8"])),
             ("player.jobs", Vec::new()),
         ]
         .into_iter()
