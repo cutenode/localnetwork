@@ -788,17 +788,24 @@ fn draw_tracks(f: &mut Frame, app: &mut App, area: Rect) {
                     Col::Key => {
                         let own = key.and_then(|k| key_palette.colour(k)).filter(|_| !theme::flat());
                         let name = own.map_or(fg(theme::current().info), theme::chip);
-                        let shown_key = format!("{}{}", heard(heard_key.is_some()), written(key, tr, notation));
-                        let shown = |style| Span::styled(shown_key.clone(), style);
+                        // The `~` only on an analyzer's key: a second string for every row's key would
+                        // show in the frame budgets.
+                        let mut shown_key = written(key, tr, notation);
+                        if heard_key.is_some() {
+                            shown_key.insert(0, '~');
+                        }
                         match mixes_with(&mix, tr, key) {
                             Some(r) => Cell::from(Line::from(vec![
                                 Span::styled(relation_mark(r), bold(key_relation_color(r))),
-                                shown(own.map_or(bold(theme::current().good), theme::chip).add_modifier(mix_style)),
+                                Span::styled(
+                                    shown_key,
+                                    own.map_or(bold(theme::current().good), theme::chip).add_modifier(mix_style),
+                                ),
                             ]))
                             .style(mix_bg),
                             // No mark's room left blank, by the column's own margin.
                             None if own.is_none() => Cell::from(Span::styled(format!(" {shown_key}"), name)),
-                            None => Cell::from(Line::from(vec![Span::raw(" "), shown(name)])),
+                            None => Cell::from(Line::from(vec![Span::raw(" "), Span::styled(shown_key, name)])),
                         }
                     }
                     Col::Time => number(clock(tr.duration_secs as f64), dim()),
