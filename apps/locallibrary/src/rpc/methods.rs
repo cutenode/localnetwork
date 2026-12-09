@@ -69,6 +69,46 @@ fn schema<T: JsonSchema>(_: &mut SchemaGenerator) -> Schema {
     unreachable!("a release build answers the contract kept in docs/rpc")
 }
 
+/// [`api::WriteOptions`]' one field, which every method that writes takes.
+const OVERWRITE_ARCHIVE: &str = "overwrite_archive";
+
+/// A writing method's request, `P`, read from its params. The server reads `overwrite_archive`
+/// itself before the method runs (see `rpc::Server::spawn`), so `P` is read without it, unless
+/// it has a field of that name too (`sync.apply`'s). Any other key `P` doesn't have is refused.
+fn written<P: DeserializeOwned>(mut v: Value) -> Result<P, RpcError> {
+    let Some(option) = v.as_object_mut().and_then(|o| o.remove(OVERWRITE_ARCHIVE)) else { return params(v) };
+    let mut with = v.clone();
+    with[OVERWRITE_ARCHIVE] = option;
+    match params(with) {
+        Err(e) if e.message.contains(&format!("unknown field `{OVERWRITE_ARCHIVE}`")) => params(v),
+        read => read,
+    }
+}
+
+/// `request`, a writing method's, with [`api::WriteOptions`]' fields as well. A request refuses
+/// keys it doesn't have, and a JSON Schema can't add properties to a closed one, so they go in
+/// one object: the request's definition itself when `unshared` says only writing methods take
+/// it, else a copy of it in place. A request with no fields of its own is the options alone.
+#[cfg(not(contract_from_docs))]
+fn with_write_options(g: &mut SchemaGenerator, request: Schema, unshared: &dyn Fn(&str) -> bool) -> Schema {
+    let options = g.subschema_for::<api::WriteOptions>();
+    let name = request.get("$ref").and_then(Value::as_str).and_then(|r| r.strip_prefix("#/$defs/"));
+    let Some(name) = name.map(String::from) else { return request };
+    let mut def = g.definitions()[&name].clone();
+    let Some(properties) = def.get_mut("properties").and_then(Value::as_object_mut).filter(|p| !p.is_empty()) else {
+        return options;
+    };
+    let fields = g.definitions()["WriteOptions"]["properties"].as_object().cloned().unwrap_or_default();
+    for (k, v) in fields {
+        properties.entry(k).or_insert(v);
+    }
+    if !unshared(&name) {
+        return Schema::try_from(def).expect("a definition is an object");
+    }
+    g.definitions_mut().insert(name, def);
+    request
+}
+
 /// What a request runs with.
 pub struct Call<'a> {
     pub root: &'a Path,
@@ -220,25 +260,31 @@ impl Method {
         matches!(self.kind, Kind::Read | Kind::Plan | Kind::Control) || self.keeps_cache
     }
 
-    /// Its parameters' schema. Methods that write also take [`api::WriteOptions`]; an apply
-    /// takes a plan's id instead of a request.
+    /// Its parameters' schema. Methods that write also take [`api::WriteOptions`] (see
+    /// [`with_write_options`]); an apply takes a plan's id instead of a request. `unshared`: whether
+    /// a definition is only ever a writing method's request.
     #[cfg(not(contract_from_docs))]
-    pub fn params_schema(&self, g: &mut SchemaGenerator) -> Schema {
+    pub fn params_schema(&self, g: &mut SchemaGenerator, unshared: &dyn Fn(&str) -> bool) -> Schema {
         let request = (self.params)(g);
         let request = match self.kind {
-            Kind::Plan | Kind::Apply | Kind::Immediate => {
-                let options = g.subschema_for::<api::WriteOptions>();
-                schemars::json_schema!({ "allOf": [request, options] })
-            }
-            Kind::Read | Kind::Control => request,
+            Kind::Plan | Kind::Apply | Kind::Immediate => with_write_options(g, request, unshared),
+            Kind::Read | Kind::Control => return request,
         };
         match self.kind {
             Kind::Apply => {
                 let by_id = g.subschema_for::<api::ApplyPlan>();
+                let by_id = with_write_options(g, by_id, unshared);
                 schemars::json_schema!({ "anyOf": [by_id, request] })
             }
             _ => request,
         }
+    }
+
+    /// The definition its params refer to (`TracksQuery`), when they're one.
+    #[cfg(not(contract_from_docs))]
+    pub fn params_name(&self, g: &mut SchemaGenerator) -> Option<String> {
+        let request = (self.params)(g);
+        request.get("$ref")?.as_str()?.strip_prefix("#/$defs/").map(String::from)
     }
 
     /// Its result's schema. An apply returns what applying its plan returns, or (with a
@@ -336,7 +382,7 @@ impl Registry {
         R: Serialize + JsonSchema,
         F: Fn(&Call<'_>, P) -> Result<R, RpcError> + Send + Sync + 'static,
     {
-        let run: Run = Box::new(move |c, v| ok(f(c, params(v)?)?));
+        let run: Run = Box::new(move |c, v| ok(f(c, written(v)?)?));
         self.add(Method::new(name, Kind::Immediate, schema::<P>, schema::<R>, Some(run)))
     }
 
@@ -347,7 +393,7 @@ impl Registry {
         Pl: PlanAnswer,
         F: Fn(&Call<'_>, P) -> Result<Pl, RpcError> + Send + Sync + 'static,
     {
-        let run: Run = Box::new(move |c, v| f(c, params(v)?)?.keep(c.plans, name));
+        let run: Run = Box::new(move |c, v| f(c, written(v)?)?.keep(c.plans, name));
         let m = self.add(Method::new(name, Kind::Plan, schema::<P>, schema::<Pl>, Some(run)));
         m.applies = Some(schema::<<Pl as PlanAnswer>::Report>);
         m.operation = name.strip_suffix(".plan");
@@ -364,12 +410,14 @@ impl Registry {
     {
         let operation = name.strip_suffix(".apply").unwrap_or(name);
         let run: Run = Box::new(move |c, v| {
-            let Some(id) = v.get("plan_id") else { return ok(f(c, params(v)?)?) };
-            let id = id.as_str().ok_or_else(|| invalid_params("plan_id is a string"))?;
+            if v.get("plan_id").is_none() {
+                return ok(f(c, written(v)?)?);
+            }
+            let api::ApplyPlan { plan_id: id } = written(v)?;
             let operation = registry().get(name).and_then(|m| m.operation).unwrap_or(operation);
             // The store first: a plan taken out is only put back by a refusal below.
             let store = c.plan_store(store)?;
-            let (made, plan) = c.plans.take(name, id, operation)?;
+            let (made, plan) = c.plans.take(name, &id, operation)?;
             // Refused before anything was written (a changed or archive drive, or one in use), the
             // plan stays, to be applied again (with `overwrite_archive`, say).
             if let Err(e) = plan.check(store.as_ref()) {
