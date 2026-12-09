@@ -74,8 +74,8 @@ needs.
   rekordbox keeps on this computer, read from `master.db` as [`collection`](other-software.md#rekordboxs-collection)
   reads it: its playlists, folders and history lists, with each track played from where it is on
   this computer and rekordbox's own waveforms, beat grids, cues, phrases and covers. It takes cue
-  edits only: they're written to `master.db` once rekordbox and its agent have both quit, over a
-  backup kept in the store. Made while either runs, they wait in the store and show on the deck at
+  edits only (the hot cue pads, or `cues ... collection`): they're written to `master.db` once
+  rekordbox and its agent have both quit, over a backup kept in the store. Made while either runs, they wait in the store and show on the deck at
   once; the status line says how many wait and whether rekordbox has quit. The player never writes
   them by itself: writing them, from the palette (`:`), shows every edit waiting first and writes
   them once that's confirmed. A track
@@ -295,8 +295,10 @@ needs.
   and OneLibrary in the background (pads pressed in quick succession are written in turn); `u`
   takes it back. In player mode `del` and then a pad deletes that hot cue: the hot cues turn
   red until a pad is pressed (`del` again or esc deletes none). In `:`, "set a hot cue here"
-  sets one on the first empty pad and "delete a hot cue" waits for its pad in any view. rekordbox's collection on this computer is read only, so its tracks' cues can't
-  be set here.
+  sets one on the first empty pad and "delete a hot cue" waits for its pad in any view. On
+  rekordbox's collection a pad's hot cue is a cue edit of `master.db`, written at once with
+  rekordbox and its agent closed, else kept to write later (the toast says it's waiting); one
+  refused, with Cloud Library Sync on say, is taken back off the deck.
 - **Beat jumps and quantize**: `,` and `.` jump a beat back or forward along the track's beat
   grid, and the palette jumps a bar or eight bars (a phrase); the arrows still seek by time.
   Quantize (in the palette, on until turned off, shown as `quantize` by the clock) keeps jumps on the
