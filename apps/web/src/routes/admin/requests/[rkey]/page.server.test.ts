@@ -4,8 +4,10 @@ import { COLLECTION } from '#lib/nsid.ts';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { IndexedRepo } from '#lib/server/happyview/indexed.ts';
 import { silentLogger } from '#lib/server/logger.ts';
+import { performerUri } from '#lib/server/performer-uri.ts';
+import { RequestService } from '#lib/server/services/requests.ts';
 import { VerificationService } from '#lib/server/services/verifications.ts';
-import { createTestServices } from '#lib/server/testing/core.ts';
+import { createTestServices, ROOT } from '#lib/server/testing/core.ts';
 import { callRoute, loadRoute, type RouteEventInit } from '#lib/testing/route-event.ts';
 import type { ProjectProfile, RequestView } from '#lib/types.ts';
 import type { PageServerData } from './$types';
@@ -272,6 +274,30 @@ it('says a DJ was listed once their request to be listed is approved', async () 
 		callRoute(actions.decide, await as(MOD, request, { form: { outcome: 'approved' } }))
 	).rejects.toMatchObject({ status: 303, location: '/admin/requests?decided=listed' });
 	expect(await t.djListings.get(DJ)).not.toBeNull();
+});
+
+it('says the DJ is theirs once a claim on an unclaimed DJ is approved', async () => {
+	const glow = async () => ({ name: 'Glow' });
+
+	const requests = new RequestService(t.core, t.projects, t.profiles, t.djListings, t.venues, t.sharedSpaces, {
+		check: glow,
+		approve: glow,
+		byUri: async () => null
+	});
+
+	const request = await requests.submit({
+		actor: await t.viewer(DJ),
+		kind: 'claim',
+		performer: performerUri(ROOT, { kind: 'unclaimed', rkey: '3kdj' }),
+		claim: { relationship: 'self', evidence: 'Same handle on the flyer' }
+	});
+
+	await expect(
+		callRoute(actions.decide, {
+			...(await as(MOD, request, { form: { outcome: 'approved' } })),
+			app: { ...t, requests }
+		})
+	).rejects.toMatchObject({ status: 303, location: '/admin/requests?decided=claimed' });
 });
 
 it('keeps the moderator on the request when the decision is refused', async () => {

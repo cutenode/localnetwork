@@ -2,7 +2,7 @@ import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { PHOTO_TYPES } from '../images';
 import { silentLogger } from '../logger';
-import { cardImage } from './cards';
+import { cardImage, performerCard } from './cards';
 
 const size = { width: 120, height: 63, accept: PHOTO_TYPES };
 
@@ -33,5 +33,23 @@ describe("a card's picture", () => {
 
 		expect(await cardImage(huge, size, silentLogger)).toBeNull();
 		expect(await cardImage(await picture(6000, 6000).png().toBuffer(), size, silentLogger)).not.toBeNull();
+	});
+});
+
+describe("a performer's card", () => {
+	it('names no city or genres for a performer who gave none', () => {
+		const bare = {
+			ref: { kind: 'dj' as const, did: 'did:plc:neon' },
+			uri: 'at://did:plc:neon/computer.localnetwork.profile/self',
+			cid: 'bafyprofile',
+			repo: 'did:plc:neon',
+			name: 'Neon',
+			kind: 'DJ',
+			basics: { name: 'Neon' },
+			performer: {},
+			avatarUrl: null
+		};
+
+		expect(performerCard(bare, null)).toEqual({ name: 'Neon', kind: 'DJ', city: '', genres: [], avatar: null });
 	});
 });

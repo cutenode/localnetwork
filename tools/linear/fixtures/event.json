@@ -1,0 +1,369 @@
+{
+	"document": {
+		"content": "For you, and for anything working on your behalf. Read it before you start something new. It's short.\n\nbnb usually has a few long stacks of pull requests open at once. This page says how to start your own work alongside them, how to tell us about it, and what we do when the two meet. The short version: build what you like, tell us early, and we'll adapt.\n\n## Build your own ideas\n\nGo ahead, no need to ask:\n\n* web UI, copy and components\n* tests, docs and tools\n\nAsk first, on an issue, before writing code:\n\n* lexicon changes (`lexicons/`)\n* data migrations\n* auth, sessions and anything security-related\n* anything that needs an ADR (`docs/adr/`)\n\n## Say what you're building\n\n1. Open a LOC issue, or an early draft pull request, that says the outcome and where in the code.\n2. Assign yourself and move the issue to In Progress.\n3. Put `Fixes LOC-n` or `Part of LOC-n` in the pull request's description. Linear then moves the issue to In Review and Done by itself.\n4. If it changes `packages/tokens/` or `apps/web/src/lib/ui/`, say so in the description and list the open pull requests it will redraw (see \"Changes to the shared look\"). Add the `shared look` label once it exists.\n\n## See what's ours\n\n* **In flight** view in Linear: everything In Progress or In Review, grouped by assignee. Ours are assigned to Tierney Cyren or accountsbotandbang.\n* Open pull requests in an area: `gh pr list -R cutenode/localnetwork --state open --label \"web: ui\"`. Any area label from `.github/labels.yml` works. They're set from the files each pull request changes, so the list is always current.\n* **Stacks open now**, below.\n\nOverlapping an open stack is fine. Carry on.\n\n## If something of ours blocks you\n\nAdd a \"blocked by\" relation from your issue to ours, or say so in your issue. We'll move it to the front.\n\n## How we adapt\n\n* We read your new issues and draft pull requests every time we plan what lands next.\n* When your work overlaps one of our stacks, we rebase or redraw ours.\n* You only wait when the overlap risks data loss or security, and we'll say why on your issue.\n* Questions on your issues get an answer within a day.\n\n## Changes to the shared look\n\nA change to `packages/tokens/theme.css` or `apps/web/src/lib/ui/` redraws screenshots across the site, so every open web pull request with saved screenshots has to redraw after it lands. Open one whenever you like and list the open pull requests it redraws. We redraw ours. The order is in the table below.\n\n## Stacks open now\n\nKept current by bnb's side whenever a stack opens, lands or changes order. Last updated Dec 9th.\n\n| What | Issue | Pull requests | Areas | State |\n| -- | -- | -- | -- | -- |\n| Green mode (yours) | [LOC-1373](https://linear.app/localnetwork/issue/LOC-1373/web-dark-light-and-green-modes-picked-from-a-switch-in-the-header) | [feat(web): add a Green mode and a swatch switch for colours in the header](https://linear.app/localnetwork/review/featweb-add-a-green-mode-and-a-swatch-switch-for-colours-in-the-header-38a38731e7ea) | web: ui | lands as soon as its fix passes CI |\n| Acts replace projects | [LOC-287](https://linear.app/localnetwork/issue/LOC-287/web-acts-replace-projects-plan-4) | [feat(web): an unclaimed DJ's page at /dj/rkey/name](https://linear.app/localnetwork/review/featweb-an-unclaimed-djs-page-at-djrkeyname-3b4dca0c58b9) to [feat(web): move production's projects to their DJs](https://linear.app/localnetwork/review/featweb-move-productions-projects-to-their-djs-057488f247e6) | most of web, incl. web: ui | in review, 0 of 16 approved; redraws once after [feat(web): add a Green mode and a swatch switch for colours in the header](https://linear.app/localnetwork/review/featweb-add-a-green-mode-and-a-swatch-switch-for-colours-in-the-header-38a38731e7ea) |\n| locallibrary v0.1.0 | [LOC-660](https://linear.app/localnetwork/issue/LOC-660/web-say-library-stats-not-collection-stats-on-dj-profiles) and others | [feat(locallibrary): players and library size on the profile, and drop the profile fields nothing published](https://linear.app/localnetwork/review/featlocallibrary-players-and-library-size-on-the-profile-and-drop-the-dbcebb98a277) to [feat(locallibrary): take down Picks and shared playlists, and delete what a set published from the data server](https://linear.app/localnetwork/review/featlocallibrary-take-down-picks-and-shared-playlists-and-delete-what-ac965672ae95) | locallibrary, web: server, web: ui | redrawing screenshots after [cutenode/localnetwork#942](https://linear.app/localnetwork/review/featweb-give-buttons-cards-fields-and-pictures-the-style-labs-square-fd566725d186), then lands |\n| locallibrary v0.1.0, the rest | several | [feat(locallibrary): resolve other authorities' lexicons at run time](https://linear.app/localnetwork/review/featlocallibrary-resolve-other-authorities-lexicons-at-run-time-28195a30d7bb) to [refactor(locallibrary): call the store the vault, what a drive holds an export, and what undo keeps an undo copy](https://linear.app/localnetwork/review/refactorlocallibrary-call-the-store-the-vault-what-a-drive-holds-an-1fa3c0b09dbb), [docs(locallibrary): say how to replace a built-in plugin, starting with atmosphere](https://linear.app/localnetwork/review/docslocallibrary-say-how-to-replace-a-built-in-plugin-starting-with-db088d58a139), [ci(release): give only the Windows build the OIDC token Azure trusts](https://linear.app/localnetwork/review/cirelease-give-only-the-windows-build-the-oidc-token-azure-trusts-3bddd5374998) | all of locallibrary, web: tools, ci | in review, after [feat(locallibrary): take down Picks and shared playlists, and delete what a set published from the data server](https://linear.app/localnetwork/review/featlocallibrary-take-down-picks-and-shared-playlists-and-delete-what-ac965672ae95) |\n| Storybook 11 | [LOC-1367](https://linear.app/localnetwork/issue/LOC-1367/web-upgrade-storybook-to-11-and-use-its-sveltekit-mocks-in-place-of) | [build(web): upgrade Storybook to 11.0.3](https://linear.app/localnetwork/review/buildweb-upgrade-storybook-to-1103-88d1271eef1a) | web: ui, redraws screenshots | held until [feat(web): add a Green mode and a swatch switch for colours in the header](https://linear.app/localnetwork/review/featweb-add-a-green-mode-and-a-swatch-switch-for-colours-in-the-header-38a38731e7ea) and the djs redraw land |\n| CLI review fixes | [LOC-1382](https://linear.app/localnetwork/issue/LOC-1382/locallibrary-check-names-and-partner-credits-before-theyre-printed), [LOC-1381](https://linear.app/localnetwork/issue/LOC-1381/locallibrary-a-test-that-keeps-the-clis-help-accurate-and-complete) | none yet | locallibrary: cli | [LOC-1382](https://linear.app/localnetwork/issue/LOC-1382/locallibrary-check-names-and-partner-credits-before-theyre-printed) starting; [LOC-1381](https://linear.app/localnetwork/issue/LOC-1381/locallibrary-a-test-that-keeps-the-clis-help-accurate-and-complete) waits for [LOC-1374](https://linear.app/localnetwork/issue/LOC-1374/locallibrary-analyze-and-apply-work-on-rekordboxs-collection-as-they) |\n\n## Questions\n\nAsk on your issue, or mention @bnb. A question never has to stop you: keep going on something else meanwhile."
+	},
+	"label": {
+		"nodes": []
+	},
+	"named": {
+		"nodes": [
+			{
+				"id": "07723786-e371-41d1-a7ea-a4deb398c9dd",
+				"identifier": "LOC-1386",
+				"state": {
+					"type": "backlog"
+				},
+				"assignee": {
+					"id": "e3a899a6-22c8-48f6-bedc-86bbdee9a92a"
+				}
+			},
+			{
+				"id": "47908636-a18d-4dac-80dc-2275d143408d",
+				"identifier": "LOC-1374",
+				"state": {
+					"type": "started"
+				},
+				"assignee": {
+					"id": "dadb3fab-ad54-4aeb-b374-94dbb2d23295"
+				}
+			}
+		]
+	},
+	"blocked": {
+		"nodes": [
+			{
+				"id": "64df0781-97ad-406a-951a-e0386ba5f12a",
+				"identifier": "LOC-1369",
+				"creator": {
+					"id": "dadb3fab-ad54-4aeb-b374-94dbb2d23295",
+					"app": false
+				},
+				"externalUserCreator": null,
+				"inverseRelations": {
+					"nodes": [
+						{
+							"type": "blocks",
+							"issue": {
+								"id": "9e343026-d890-4526-807c-df2df234d537",
+								"identifier": "LOC-1260",
+								"state": {
+									"type": "backlog"
+								},
+								"creator": {
+									"id": "dadb3fab-ad54-4aeb-b374-94dbb2d23295"
+								},
+								"assignee": null,
+								"labels": {
+									"nodes": [
+										{
+											"name": "design"
+										},
+										{
+											"name": "accessibility"
+										},
+										{
+											"name": "web: events"
+										},
+										{
+											"name": "enhancement"
+										},
+										{
+											"name": "web: ui"
+										},
+										{
+											"name": "web"
+										}
+									]
+								}
+							}
+						}
+					]
+				},
+				"comments": {
+					"nodes": []
+				}
+			},
+			{
+				"id": "3eacd553-bf8b-4625-86dd-c680d1608b86",
+				"identifier": "LOC-202",
+				"creator": null,
+				"externalUserCreator": null,
+				"inverseRelations": {
+					"nodes": [
+						{
+							"type": "related",
+							"issue": {
+								"id": "c178c17d-038f-4cd4-ac49-67513771356c",
+								"identifier": "LOC-1366",
+								"state": {
+									"type": "completed"
+								},
+								"creator": {
+									"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+								},
+								"assignee": {
+									"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+								},
+								"labels": {
+									"nodes": [
+										{
+											"name": "locallibrary"
+										},
+										{
+											"name": "locallibrary: player"
+										},
+										{
+											"name": "tests"
+										},
+										{
+											"name": "bug"
+										}
+									]
+								}
+							}
+						},
+						{
+							"type": "related",
+							"issue": {
+								"id": "f5bff7c3-9ada-4557-ac04-dbc8a6a43168",
+								"identifier": "LOC-1354",
+								"state": {
+									"type": "triage"
+								},
+								"creator": {
+									"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+								},
+								"assignee": null,
+								"labels": {
+									"nodes": [
+										{
+											"name": "locallibrary: release"
+										},
+										{
+											"name": "needs decision"
+										},
+										{
+											"name": "ci"
+										},
+										{
+											"name": "locallibrary"
+										}
+									]
+								}
+							}
+						},
+						{
+							"type": "related",
+							"issue": {
+								"id": "45785360-5e2c-46ff-aa7e-a5103db7fd2e",
+								"identifier": "LOC-1352",
+								"state": {
+									"type": "completed"
+								},
+								"creator": {
+									"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+								},
+								"assignee": {
+									"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+								},
+								"labels": {
+									"nodes": [
+										{
+											"name": "ci"
+										},
+										{
+											"name": "locallibrary"
+										},
+										{
+											"name": "tests"
+										},
+										{
+											"name": "bug"
+										}
+									]
+								}
+							}
+						},
+						{
+							"type": "related",
+							"issue": {
+								"id": "78813a47-b227-4ae9-918e-4381cea0fbf5",
+								"identifier": "LOC-1330",
+								"state": {
+									"type": "completed"
+								},
+								"creator": {
+									"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+								},
+								"assignee": {
+									"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+								},
+								"labels": {
+									"nodes": [
+										{
+											"name": "security"
+										},
+										{
+											"name": "locallibrary"
+										},
+										{
+											"name": "rust"
+										},
+										{
+											"name": "dependencies"
+										}
+									]
+								}
+							}
+						},
+						{
+							"type": "blocks",
+							"issue": {
+								"id": "3fc6e9f2-9269-453b-a379-34f917d59c76",
+								"identifier": "LOC-461",
+								"state": {
+									"type": "backlog"
+								},
+								"creator": {
+									"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+								},
+								"assignee": {
+									"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+								},
+								"labels": {
+									"nodes": [
+										{
+											"name": "locallibrary"
+										},
+										{
+											"name": "locallibrary: player"
+										},
+										{
+											"name": "tests"
+										},
+										{
+											"name": "bug"
+										}
+									]
+								}
+							}
+						},
+						{
+							"type": "related",
+							"issue": {
+								"id": "8e40868d-6f41-422a-85c0-080e3a1f86df",
+								"identifier": "LOC-255",
+								"state": {
+									"type": "completed"
+								},
+								"creator": {
+									"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+								},
+								"assignee": {
+									"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+								},
+								"labels": {
+									"nodes": [
+										{
+											"name": "locallibrary: core"
+										},
+										{
+											"name": "tests"
+										},
+										{
+											"name": "bug"
+										}
+									]
+								}
+							}
+						},
+						{
+							"type": "related",
+							"issue": {
+								"id": "909a56ef-4bef-4405-948d-8f73ae39c3de",
+								"identifier": "LOC-210",
+								"state": {
+									"type": "completed"
+								},
+								"creator": {
+									"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+								},
+								"assignee": {
+									"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+								},
+								"labels": {
+									"nodes": [
+										{
+											"name": "locallibrary"
+										},
+										{
+											"name": "tests"
+										},
+										{
+											"name": "bug"
+										}
+									]
+								}
+							}
+						}
+					]
+				},
+				"comments": {
+					"nodes": [
+						{
+							"body": "",
+							"user": null
+						},
+						{
+							"body": "",
+							"user": null
+						},
+						{
+							"body": "",
+							"user": null
+						},
+						{
+							"body": "",
+							"user": null
+						},
+						{
+							"body": "LOC-255",
+							"user": {
+								"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+							}
+						},
+						{
+							"body": "",
+							"user": {
+								"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+							}
+						},
+						{
+							"body": "",
+							"user": {
+								"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+							}
+						},
+						{
+							"body": "",
+							"user": {
+								"id": "319dac83-a232-4af3-8d50-f292b66feae7"
+							}
+						},
+						{
+							"body": "",
+							"user": null
+						},
+						{
+							"body": "",
+							"user": null
+						}
+					]
+				}
+			}
+		]
+	},
+	"labelled": {
+		"nodes": []
+	}
+}

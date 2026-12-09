@@ -23,7 +23,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	const tracklist = mix?.tracklist;
 
 	if (!mix || !tracklist) error(404, 'Not found');
-	const path = cardPaths.mix(project, n);
+	const path = cardPaths.projectMix(project, n);
 
 	if (params.cid !== project.cid) redirect(302, path);
 
@@ -31,7 +31,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 
 	try {
 		return await cards.respond(log, path, async () => {
-			const report = await app.tracklists.published(tracklist);
+			const report = await app.tracklists.published(tracklist, app.core.rootDid);
 			// A report's cover takes the same types as a press photo (mix/schema.ts).
 			const cover = report.mix.cover && dataUrlBytes(report.mix.cover);
 			const embedded = cover && (await cardImage(cover, { width: COVER, height: COVER, accept: PHOTO_TYPES }, log));

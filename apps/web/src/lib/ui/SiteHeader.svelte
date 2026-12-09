@@ -100,7 +100,9 @@
 	</form>
 {/snippet}
 
-<header class="border-b border-line bg-bg print:hidden">
+<!-- Stays at the top of the window as the page scrolls, above the page's own popovers (z-30) and under the edit bar
+(z-40). -->
+<header class="sticky top-0 z-35 border-b border-line bg-bg print:hidden">
 	<div class="flex min-h-16 items-center gap-x-8 px-4 sm:px-7">
 		<a href="/" class="flex shrink-0 items-center gap-2.5 title-face text-[1.0625rem] leading-none whitespace-nowrap text-fg no-underline">
 			<Mark />
@@ -155,7 +157,7 @@
 	</div>
 	{#if open}
 		{@const rowClass = 'flex min-h-12 w-full items-center gap-2 text-body font-medium text-fg no-underline'}
-		<nav id="{id}-menu" aria-label="Menu" class="flex flex-col border-t border-line px-4 pt-2 pb-4 sm:px-7 lg:hidden">
+		<nav id="{id}-menu" aria-label="Menu" class="flex max-h-[calc(100dvh-4rem)] flex-col overflow-y-auto overscroll-contain border-t border-line px-4 pt-2 pb-4 sm:px-7 lg:hidden">
 			<div class="flex flex-col divide-y divide-line">
 				{#each links as link (link.href)}<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class={rowClass}>{link.label}</a>{/each}
 			</div>
