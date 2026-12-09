@@ -667,7 +667,7 @@ impl Slot {
             )));
         }
         let described: Manifest = self.answered(p, method::DESCRIBE, &json!({}))?;
-        if described != *m {
+        if !m.is_described_by(&described) {
             return Err(self.misbehaved("it describes itself otherwise than the manifest locallibrary has for it"));
         }
         // Of those both sides have: a feature only the plugin names is one this host never calls.

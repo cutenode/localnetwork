@@ -15,7 +15,7 @@ use locallibrary::progress::Ctx;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::output::{Outcome, Output, dim, ok};
+use crate::output::{Outcome, Output, dim, ok, warn};
 use crate::plugins;
 
 /// What `plugin check` found.
@@ -27,13 +27,17 @@ struct Checked {
     features: Vec<String>,
     /// What keeps it from running: none when it would.
     problems: Vec<String>,
+    /// The manifest's keys this locallibrary doesn't know (`contributes.comands`): a newer one's,
+    /// or typos. It runs without them.
+    unknown: Vec<String>,
 }
 
 /// Checks the plugin `manifest` describes, run as `program` (its arguments after it), as
 /// `--dev-plugin` would run it: its manifest by a third party's rules and beside the plugins
 /// locallibrary ships, then the program started without a store, given nothing (every callback
 /// refused, see [`Options::isolated`]), to shake hands (an account plugin is its manifest alone,
-/// which nothing starts). Exits with 4 when it wouldn't run.
+/// which nothing starts). Keys its manifest has that locallibrary doesn't know are warnings, since a
+/// newer locallibrary's may be among them. Exits with 4 when it wouldn't run.
 pub fn check(manifest: &Path, program: Vec<OsString>, out: Output) -> Result<ExitCode> {
     let m = plugins::dev_manifest(manifest)?;
     let mut program = program.into_iter();
@@ -42,8 +46,13 @@ pub fn check(manifest: &Path, program: Vec<OsString>, out: Output) -> Result<Exi
         args: program.collect(),
         env_remove: plugins::ENV_REMOVE.map(OsString::from).to_vec(),
     };
-    let mut checked =
-        Checked { id: m.id.clone(), version: m.version.clone(), features: Vec::new(), problems: Vec::new() };
+    let mut checked = Checked {
+        id: m.id.clone(),
+        version: m.version.clone(),
+        features: Vec::new(),
+        problems: Vec::new(),
+        unknown: m.unknown().to_vec(),
+    };
     let hosted = PluginSpec::third_party(m.clone(), launch)
         .and_then(|spec| Plugins::new(vec![spec], Arc::new(NoReads), options()));
     match hosted {
@@ -69,6 +78,9 @@ fn render(c: &Checked) {
     }
     for problem in &c.problems {
         say!("{} {problem}", style("✗").red().bold());
+    }
+    for key in &c.unknown {
+        warn(format!("{key} isn't a key this locallibrary knows (a newer one's, or a typo)"));
     }
     if !c.features.is_empty() {
         say!("  {} {}", dim("features"), c.features.join(", "));

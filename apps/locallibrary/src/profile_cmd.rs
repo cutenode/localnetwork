@@ -147,7 +147,7 @@ enum ProfileCommand {
     },
     /// The sections that can be published: whether the document includes each, and what it reveals
     Sections,
-    /// Put sections in the document (e.g. `include artists collection`)
+    /// Put sections in the document (e.g. `include artists library`)
     Include {
         /// Sections (`profile sections` lists them), repeated or separated with commas
         #[arg(required = true, value_delimiter = ',', value_parser = parse_section)]
@@ -490,10 +490,10 @@ fn render(v: &ProfileView, view: &ViewArgs) {
     heading(&format!("DJ profile from {}", sources.join(", ")));
     let basis = match r.basis {
         Basis::Plays => format!("{} in {}", plural(r.sets.plays, "play"), plural(r.sets.count, "set")),
-        Basis::Sessions => {
-            format!("no sets declared: {} in {}", plural(r.sets.plays, "play"), plural(r.sets.count, "session"))
+        Basis::History => {
+            format!("no sets declared: {} in {}", plural(r.sets.plays, "play"), plural(r.sets.count, r.basis.unit()))
         }
-        Basis::Collection => "no sets found: describing the collection".to_string(),
+        Basis::Library => "no sets found: describing the library".to_string(),
     };
     let mut built = format!("{basis} · built {}", local_time(r.generated, "%Y-%m-%d %H:%M"));
     let from_cache = [(r.cached.databases, "snapshots' lists"), (r.cached.analysis, "analysis files")]
@@ -528,7 +528,8 @@ fn render(v: &ProfileView, view: &ViewArgs) {
     render_era(&c);
     render_signature(&c);
     render_prep(&c);
-    render_collection(&c);
+    render_library(&c);
+    render_players(&c);
     render_style(&c);
 
     for w in &r.warnings {
@@ -548,9 +549,9 @@ fn render_sets(c: &Page<'_>, list: bool) {
     }
     if s.count == 0 {
         let none = if r.options.since.is_some() || r.options.until.is_some() {
-            "no sets or sessions in these dates"
+            "no sets or history lists in these dates"
         } else {
-            "no sets declared, and no sessions with enough tracks (`--min-tracks` sets the bar)"
+            "no sets declared, and no history lists with enough tracks (`--min-tracks` sets the bar)"
         };
         say!("  {}", dim(none));
         return;
@@ -568,20 +569,20 @@ fn render_sets(c: &Page<'_>, list: bool) {
     if let (Some(a), Some(b)) = (s.oldest, s.newest) {
         let days = if a == b { format!("on {a}") } else { format!("{a} to {b}") };
         notes.push(match r.basis {
-            Basis::Sessions => format!("archived sessions first seen {days}"),
-            Basis::Plays | Basis::Collection => format!("played {days}"),
+            Basis::History => format!("archived history lists first seen {days}"),
+            Basis::Plays | Basis::Library => format!("played {days}"),
         });
     }
     if s.not_archived > 0 {
         notes.push(format!("{} only on a drive so far (`pull` archives them)", s.not_archived));
     }
     if s.too_short > 0 {
-        notes.push(format!("{} left out", plural(s.too_short, "shorter session")));
+        notes.push(format!("{} left out", plural(s.too_short, "shorter history list")));
     }
     if !notes.is_empty() {
         say!("  {}", dim(notes.join(" · ")));
     }
-    if r.basis == Basis::Sessions {
+    if r.basis == Basis::History {
         crate::output::hint_at("  ", "`locallibrary sets new --from ID` declares one of these as a set");
     }
     if list {
@@ -730,7 +731,7 @@ fn render_keys(c: &Page<'_>) {
 }
 
 fn render_energy(c: &Page<'_>) {
-    if !c.section(Section::Energy, "rekordbox's phrase-analysis mood, across your collection") {
+    if !c.section(Section::Energy, "rekordbox's phrase-analysis mood, across your library") {
         return;
     }
     let Some(e) = &c.report.energy else {
@@ -740,7 +741,7 @@ fn render_energy(c: &Page<'_>) {
     for (name, share) in [("high", e.high), ("mid", e.mid), ("low", e.low)] {
         say!("  {name:<5} {} {}", style(bar(share, 30)).magenta(), pct(share));
     }
-    say!("  {}", dim(format!("of {} tracks in your collection with phrase analysis", thousands(e.tracks))));
+    say!("  {}", dim(format!("of {} tracks in your library with phrase analysis", thousands(e.tracks))));
     if e.curve.iter().flatten().count() > 1 {
         say!(
             "  start {} end  {}",
@@ -771,16 +772,16 @@ fn render_ranked(c: &Page<'_>, s: Section, r: &RankedSection, with: &str) {
         );
     }
     let noun = match (s, c.report.basis) {
-        (Section::Genres | Section::Artists, _) => "tracks in your collection",
-        (_, Basis::Plays | Basis::Sessions) => "plays",
-        (_, Basis::Collection) => "tracks",
+        (Section::Genres | Section::Artists, _) => "tracks in your library",
+        (_, Basis::Plays | Basis::History) => "plays",
+        (_, Basis::Library) => "tracks",
     };
     say!("  {}", dim(format!("shares of {} {noun} {with} · {} different", thousands(r.known), thousands(r.distinct))));
 }
 
 fn render_era(c: &Page<'_>) {
     let e = &c.report.era;
-    if !c.section(Section::Era, "release years, across your collection") {
+    if !c.section(Section::Era, "release years, across your library") {
         return;
     }
     if e.tracks == 0 {
@@ -850,7 +851,7 @@ fn render_signature(c: &Page<'_>) {
 }
 
 fn render_prep(c: &Page<'_>) {
-    if !c.section(Section::Prep, "cues in the collection") {
+    if !c.section(Section::Prep, "cues in the library") {
         return;
     }
     let Some(p) = &c.report.prep else {
@@ -867,9 +868,9 @@ fn render_prep(c: &Page<'_>) {
     );
 }
 
-fn render_collection(c: &Page<'_>) {
-    let k = &c.report.collection;
-    if !c.section(Section::Collection, "") {
+fn render_library(c: &Page<'_>) {
+    let k = &c.report.library;
+    if !c.section(Section::Library, "") {
         return;
     }
     say!(
@@ -889,6 +890,16 @@ fn render_collection(c: &Page<'_>) {
                 thousands(k.duplicate_files)
             ),
         );
+    }
+}
+
+fn render_players(c: &Page<'_>) {
+    if !c.section(Section::Players, "") {
+        return;
+    }
+    match c.report.players.as_slice() {
+        [] => crate::output::hint_at("  ", "none yet: `locallibrary players set` remembers them"),
+        models => say!("  {}", models.join(", ")),
     }
 }
 

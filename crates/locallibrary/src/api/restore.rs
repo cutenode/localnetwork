@@ -25,6 +25,7 @@ use crate::store::{SnapshotInfo, Store};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PlaylistRestoreRequest {
     pub drive: String,
     /// The playlist or folder: its path (`Folder/Name`), or its name when that's unique, as the
