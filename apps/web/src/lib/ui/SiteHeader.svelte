@@ -150,7 +150,7 @@
 	</div>
 	{#if open}
 		{@const rowClass = 'flex min-h-12 w-full items-center gap-2 text-body font-medium text-fg no-underline'}
-		<nav id="{id}-menu" aria-label="Menu" class="flex max-h-[calc(100dvh-4rem)] flex-col overflow-y-auto overscroll-contain border-t border-line px-4 pt-2 pb-4 sm:px-7 lg:hidden">
+		<nav id="{id}-menu" data-site-menu aria-label="Menu" class="flex max-h-[calc(100dvh-4rem)] flex-col overflow-y-auto overscroll-contain border-t border-line px-4 pt-2 pb-4 sm:px-7 lg:hidden">
 			<div class="flex flex-col divide-y divide-line">
 				{#each links as link (link.href)}<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class={rowClass}>{link.label}</a>{/each}
 			</div>
