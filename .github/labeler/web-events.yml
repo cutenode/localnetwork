@@ -53,6 +53,7 @@
           - "apps/web/src/routes/api/unclaimed-djs/**"
           - "apps/web/src/lib/unclaimed-djs.*"
           - "apps/web/src/lib/server/services/unclaimed-djs.*"
+          - "apps/web/src/lib/server/keytrace/**"
           - "apps/web/src/lib/server/services/attributions.*"
           - "apps/web/src/lib/components/form/LineupFields*"
           - "apps/web/src/lib/components/form/UnclaimedDjPicker*"

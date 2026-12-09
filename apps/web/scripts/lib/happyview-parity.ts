@@ -62,9 +62,10 @@ async function projects(client: HappyViewClient) {
 }
 
 /**
- * The queries to compare: every computer.localnetwork.directory.* query, asked about the root and about the projects,
- * DJs, shows, sets, artists, records and the root's calendar events `old` knows (each page of the paged ones), and
- * each record collection in `collections` for every one of those accounts.
+ * The queries to compare: every computer.localnetwork.directory.* query but listProofs, which answers with a PDS's
+ * records rather than the instance's, asked about the root and about the projects, DJs, shows, sets, artists, records
+ * and the root's calendar events `old` knows (each page of the paged ones), and each record collection in
+ * `collections` for every one of those accounts.
  */
 export async function parityCases(old: HappyViewClient, rootDid: string, collections: string[]): Promise<ParityCase[]> {
 	const found = await projects(old);

@@ -16,10 +16,11 @@ ignores:
   # records on a PDS directly.
   - 'apps/web/tests/**'
   - 'apps/web/scripts/**'
-  # The tests of the HappyView project's PDS fallback (happyview/src/lib/pds.ts, for the records HappyView
-  # lacks), which check the URLs it asks a mocked happyview.http for.
+  # The tests of the HappyView project's PDS reads (happyview/src/lib/pds.ts, for the records HappyView lacks
+  # and Keytrace proofs), which check the URLs it asks a mocked happyview.http for.
   - 'apps/web/happyview/src/lib/pds.test.ts'
   - 'apps/web/happyview/src/lexicons/computer/localnetwork/directory/getRecords.test.ts'
+  - 'apps/web/happyview/src/lexicons/computer/localnetwork/directory/listProofs.test.ts'
   # The tests of which hosts that fallback may fetch from, which list PDS URLs it accepts and refuses.
   - 'apps/web/happyview/src/lib/fetchable.test.ts'
 rule:
