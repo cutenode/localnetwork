@@ -3755,6 +3755,64 @@ fn a_plugins_analysis_fills_in_what_the_drive_lacks() {
     assert!(s.contains(said), "{s}");
 }
 
+/// A track with no key takes the one the analyzer chosen for keys worked out, when it plays; one
+/// with a key of its own keeps it. Asked to work it out again, the analyzer does.
+#[test]
+fn an_analyzers_key_is_the_playing_tracks_where_it_has_none() {
+    use locallibrary::fields::Role;
+    let (dir, root) = demo_drive();
+    echo_plugin(dir.path());
+    let heard = "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
+                 fields = { tone = \"string\" }\nroles = { key = \"tone\" }\n";
+    let manifest = std::fs::read_to_string(dir.path().join("echo.toml")).unwrap();
+    std::fs::write(dir.path().join("echo.toml"), manifest + heard).unwrap();
+    let device = Device::open_export(&root).unwrap();
+    let own = device.library().unwrap().tracks[0].clone();
+    assert!(Camelot::parse(&own.key).is_some(), "rekordbox analysed it: {}", own.key);
+    let t = Track { key: String::new(), ..own.clone() };
+    std::fs::write(device.path(&paths::key(&t.file_path)), serde_json::json!({ "tone": "11B" }).to_string()).unwrap();
+    let store_root = dir.path().join("store");
+    let store = Store::open_or_init(&store_root).unwrap();
+    crate::plugins::host().unwrap();
+    locallibrary::fields::roles::choose(&store, Role::Key, Some("echo.heard")).unwrap();
+    assert_eq!(track_info(&root, &t, None, None, &store_root).key, None, "not analysed yet");
+
+    let (drive, ctx) = (root.display().to_string(), Ctx::silent());
+    let done = crate::plugins::roles::analyze(&drive, &[Role::Key], Some(&[t.id]), false, &store, &ctx).unwrap();
+    assert_eq!(done.analyzed, 1);
+    assert_eq!(track_info(&root, &t, None, None, &store_root).key, Camelot::parse("11B"));
+    assert_eq!(track_info(&root, &own, None, None, &store_root).key, None, "its own key stays");
+    let again = crate::plugins::roles::analyze(&drive, &[Role::Key], Some(&[t.id]), true, &store, &ctx).unwrap();
+    assert_eq!(again.analyzed, 1);
+}
+
+/// Where a track has no key or no BPM, the analyzer's shows when it's one: a key that reads as
+/// one, a BPM above zero. What the track has of its own always shows instead.
+#[hegel::test]
+fn prop_an_analyzers_key_and_bpm_fill_only_what_a_track_lacks(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    use loclib_plugin::FieldValue as V;
+    let keys =
+        [(V::String("11B".into()), Camelot::parse("11B")), (V::String("loud".into()), None), (V::Integer(3), None)];
+    let bpms = [(V::Number(93.5), Some(93.5)), (V::Integer(128), Some(128.0)), (V::Number(0.0), None), (V::Null, None)];
+    let (key, heard_key) = tc.draw(gs::sampled_from(keys.to_vec()));
+    let (bpm, heard_bpm) = tc.draw(gs::sampled_from(bpms.to_vec()));
+    let (own_key, own_bpm, read) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()), tc.draw(gs::booleans()));
+    let t = Track {
+        key: if own_key { "8A".into() } else { String::new() },
+        bpm: if own_bpm { 120.0 } else { 0.0 },
+        ..track(1, "DJ", "Song")
+    };
+    let fields = [("echo.tone".to_string(), key), ("echo.tempo".to_string(), bpm)].into_iter().collect();
+    let values = TrackValues { declared: Default::default(), tracks: [(t.id, fields)].into_iter().collect() };
+    let roles = AnalyzedRoles { key: Some("echo.tone".into()), bpm: Some("echo.tempo".into()) };
+    let want = match read {
+        true => (heard_key.filter(|_| !own_key), heard_bpm.filter(|_| !own_bpm)),
+        false => (None, None),
+    };
+    assert_eq!(roles.of(read.then_some(&values), &t), want);
+}
+
 /// Full screen, the "mixes into" panel shows each match in its own track's key, as the drive's
 /// library has it (LOC-13: every match was said to show 4A). On rekordcrate's 3,886-track
 /// export, playing tracks in each of the keys it has.

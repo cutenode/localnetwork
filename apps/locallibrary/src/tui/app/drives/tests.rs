@@ -589,4 +589,10 @@ fn the_collection_is_analysed_from_the_palette() {
     let Fields::Read(values) = &l.fields else { unreachable!() };
     let here = l.library.tracks.iter().find(|t| t.title == "Here").unwrap().id;
     assert_eq!(values.get(here, "echo.bytes"), Some(&loclib_plugin::FieldValue::Integer(3)));
+
+    // Reanalysing all of them works out again what it kept.
+    app.analyze("echo", "size", app.action_drive(), None, Over::All);
+    wait(&mut app, |a| a.job.is_none() && last_message(a).contains("analyzed"));
+    let said = last_message(&app).to_string();
+    assert!(said.contains("1 track analyzed, 0 already") && said.contains("1 failed"), "{said}");
 }

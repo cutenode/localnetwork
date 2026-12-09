@@ -453,11 +453,7 @@ pub(super) fn track_info(
     let key = (Camelot::parse(&track.key).is_none())
         .then(|| {
             let (store, device) = (store.as_ref()?, device.as_ref()?);
-            let mut values = roles::by_role(store, &[Role::Key], device, &[track]).remove(&track.id)?;
-            match values.swap_remove(&Role::Key)? {
-                FieldValue::String(s) => Camelot::parse(&s),
-                _ => None,
-            }
+            locallibrary::sound::heard_key(&roles::by_role(store, &[Role::Key], device, &[track]).remove(&track.id)?)
         })
         .flatten();
     let art = (device.as_ref().and_then(|d| artwork::file_on_drive(d, track)))

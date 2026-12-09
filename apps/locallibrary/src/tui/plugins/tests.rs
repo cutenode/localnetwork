@@ -622,6 +622,12 @@ fn the_unanalyzed_tracks_are_those_with_no_key_or_bpm() {
     wait(&mut app, |a| a.loaded.as_ref().unwrap().values().is_some_and(|v| !v.tracks.is_empty()));
     let values = app.loaded.as_ref().unwrap().values().unwrap().clone();
     assert_eq!(values.tracks.keys().copied().collect::<Vec<_>>(), [second]);
+
+    // On a drive that isn't open, its library is read for them.
+    let (_other, other) = demo_drive();
+    app.analyze("echo", "size", Some(other), None, Over::New);
+    wait(&mut app, |a| a.job.is_none());
+    assert_eq!(last_message(&app), EVERY_TRACK_ANALYZED);
 }
 
 /// Analysing from the palette names the tracks it runs on and runs on those alone: the selected
