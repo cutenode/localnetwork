@@ -152,6 +152,7 @@ use crate::{mock_pds, session};
 /// What a sign-in that allows publishing asks for.
 const PUBLISHING: [&str; 3] = ["atproto", "include:computer.localnetwork.locallibraryPublishing", "blob:audio/*"];
 const PICKS: &str = "computer.localnetwork.dj.picks";
+const PLAYLIST: &str = "computer.localnetwork.dj.playlist";
 const SETTINGS: &str = "computer.localnetwork.locallibrary.settings";
 
 /// Sign the DJ in at their data server, asking for `scopes` and granted them as a server grants them.
@@ -202,23 +203,35 @@ fn out(yes: bool) -> Output {
     Output { json: false, quiet: true, yes, pager: false }
 }
 
-/// Taking Picks down from a session that may not delete signs in again first: allowed, they come
-/// down; not allowed, it stops saying so, and they stay.
-#[test]
-fn unpublishing_signs_in_again_to_take_it_down() {
-    let picks = api::PlaylistUnpublishRequest { picks: true, ..Default::default() };
-    for (again, allowed) in [(allows as SignsInAgain, true), (doesnt_allow, false)] {
-        let (pds, dir) = signed_in_store(&["atproto"], json!({}), again);
-        pds.put(session::DID, PICKS, "self", json!({ "$type": PICKS }));
-        let store = Some(dir.path().to_path_buf());
-        let done = playlist_unpublish(&store, &picks, false, BROWSER, out(true), &Ctx::silent());
-        match allowed {
-            true => assert!(done.is_ok() && pds.record(session::DID, PICKS, "self").is_none(), "{done:?}"),
-            false => {
-                let err = done.unwrap_err().to_string();
-                assert!(err.ends_with("didn't allow taking it down (it wasn't granted when you signed in)"), "{err}");
-                assert!(pds.record(session::DID, PICKS, "self").is_some());
-            }
+/// From a session that may not delete, taking down the Picks or a playlist (by its at:// URI)
+/// signs in again first, whether or not anything's published there: allowed, nothing's left there;
+/// not allowed, it stops saying so, and what was there stays.
+#[hegel::test(test_cases = 20)]
+fn prop_unpublishing_signs_in_again_to_take_it_down(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let (picks, published, allowed) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()), tc.draw(gs::booleans()));
+    let (pds, dir) =
+        signed_in_store(&["atproto"], json!({}), if allowed { allows as SignsInAgain } else { doesnt_allow });
+    let (collection, key) = if picks { (PICKS, "self") } else { (PLAYLIST, "0123456789abcdef") };
+    if published {
+        pds.put(session::DID, collection, key, json!({ "$type": collection }));
+    }
+    let req = match picks {
+        true => api::PlaylistUnpublishRequest { picks: true, ..Default::default() },
+        false => {
+            let uri = format!("at://{}/{collection}/{key}", session::DID);
+            api::PlaylistUnpublishRequest { playlist: Some(uri), ..Default::default() }
+        }
+    };
+    let done = playlist_unpublish(&Some(dir.path().to_path_buf()), &req, false, BROWSER, out(true), &Ctx::silent());
+    let left = pds.record(session::DID, collection, key).is_some();
+    let said = format!("picks {picks}, published {published}, allowed {allowed}: {done:?}");
+    match allowed {
+        true => assert!(done.is_ok() && !left, "{said}"),
+        false => {
+            let err = done.as_ref().unwrap_err().to_string();
+            assert!(err.ends_with("didn't allow taking it down (it wasn't granted when you signed in)"), "{said}");
+            assert_eq!(left, published, "{said}");
         }
     }
 }

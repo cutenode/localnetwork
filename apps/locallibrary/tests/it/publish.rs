@@ -176,7 +176,8 @@ fn sets_publish_from_the_command_line() {
 /// goes up and sends nothing; without a terminal or --yes nothing goes; with --yes one answer
 /// covers both, so a WAV is encoded as AAC with its timed track as a chapter (not named with
 /// --hide), uploaded as audio/mp4 and published, and the set's record points at it (its envelope
-/// nested as `record`). Without ffmpeg, it says to install it.
+/// nested as `record`), and deleting the set names both records. Without ffmpeg, it says to
+/// install it.
 #[cfg(unix)]
 #[test]
 fn sets_publish_upload_from_the_command_line() {
@@ -270,6 +271,10 @@ fn sets_publish_upload_from_the_command_line() {
     assert_eq!(v["plan"]["encoding"], json!({ "kind": "aac", "kbps": 128, "bytes": 32000 }));
     assert_eq!(v["record"]["outcome"], "nothing_to_do");
     assert_eq!(v["record"]["plan"]["record"]["recording"], set_record["recording"]);
+    // Deleting the set names both records it takes off the account.
+    let set_uri = format!("at://{DID}/computer.localnetwork.dj.set/{id}");
+    let out = env.exits(3, &["sets", "delete", "Friday"]);
+    assert!(out.contains(&format!("and its records on your Atmosphere account ({set_uri}, {uri})")), "{out}");
 
     std::fs::remove_file(&args).unwrap();
     let (code, _, err) = run(&nothing, &["--yes"], &[], None);
