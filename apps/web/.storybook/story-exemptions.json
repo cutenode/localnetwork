@@ -14,7 +14,6 @@
 		"components/home/BookingHome.svelte": "routes/page.stories.svelte draws it through the real +page.svelte, in every story not named Social",
 		"components/home/EventCard.svelte": "routes/page.stories.svelte draws it through the real +page.svelte, in the Social stories with shows",
 		"components/home/SocialHome.svelte": "routes/page.stories.svelte draws it through the real +page.svelte, in the stories named Social",
-		"testing/WithSiteHeader.svelte": "a frame that puts the site header over the Sidebar layout and Tool guides stories, not a part of the site",
 		"tui/Cast.svelte": "the tui/*.stories.svelte stories that move draw it, through TuiStory",
 		"tui/Terminal.svelte": "every still in tui/*.stories.svelte draws it, through TuiStory"
 	}
