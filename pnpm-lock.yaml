@@ -612,6 +612,9 @@ importers:
       cloudflare:
         specifier: ^7.3.0
         version: 7.3.0
+      devalue:
+        specifier: ^5.9.4
+        version: 5.9.4
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
