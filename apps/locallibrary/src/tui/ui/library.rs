@@ -668,9 +668,14 @@ fn draw_tracks(f: &mut Frame, app: &mut App, area: Rect) {
     let eq = ["▁", "▃", "▅", "▇", "▅", "▃"];
     let paused = !app.is_playing();
 
-    // Narrow columns first: playing or marked, colour, problems.
+    // Narrow columns first: playing or marked, color, problems. An analyzer's key has a `~` before
+    // it, after the room for a mark: a column wider once its values are read.
+    let heard_keys = app.analyzed_roles.key.is_some() && values.is_some();
     let mut widths = vec![Constraint::Length(1), Constraint::Length(1), Constraint::Length(1)];
-    widths.extend(cols.iter().map(|c| c.width()));
+    widths.extend(cols.iter().map(|c| match c {
+        Col::Key if heard_keys => Constraint::Length(5),
+        c => c.width(),
+    }));
     let header: Vec<Cell> = ["", "", ""]
         .into_iter()
         .map(Cell::from)
@@ -742,7 +747,12 @@ fn draw_tracks(f: &mut Frame, app: &mut App, area: Rect) {
                 Span::raw(" ")
             };
             let title_style = if is_playing { bold(theme::current().accent) } else { text() };
-            let key = Camelot::parse(&tr.key);
+            // Where the track has no key or BPM, an analyzer's, with a `~` before it: not on the
+            // drive. A mark, as not every terminal shows italics.
+            let (heard_key, heard_bpm) = app.analyzed_roles.of(values.as_deref(), tr);
+            let key = Camelot::parse(&tr.key).or(heard_key);
+            let bpm = heard_bpm.unwrap_or(tr.bpm);
+            let heard = |by: bool| if by { "~" } else { "" };
             let narrow = [Cell::from(indicator), Cell::from(color), Cell::from(problem)];
             // Sized once: pushed a column at a time, it would grow twice a row.
             let mut cells = Vec::with_capacity(narrow.len() + cols.len());
@@ -767,17 +777,19 @@ fn draw_tracks(f: &mut Frame, app: &mut App, area: Rect) {
                     Col::Added => Cell::from(Span::styled(tr.date_added.chars().take(10).collect::<String>(), dim())),
                     Col::Plays => number(tr.play_count.to_string(), dim()),
                     Col::Bpm => {
-                        let bpm = if tr.bpm > 0.0 { format!("{:>6.1}", tr.bpm) } else { String::new() };
-                        number(bpm, fg(theme::current().warning))
+                        let shown =
+                            if bpm > 0.0 { format!("{}{bpm:.1}", heard(heard_bpm.is_some())) } else { String::new() };
+                        number(shown, fg(theme::current().warning))
                     }
                     Col::BpmGap => {
-                        let gap = master.filter(|_| tr.bpm > 0.0 && !is_playing).map(|m| tr.bpm - m);
+                        let gap = master.filter(|_| bpm > 0.0 && !is_playing).map(|m| bpm - m);
                         gap.map_or_else(empty, |g| Cell::from(Span::styled(format!("{g:>+6.1}"), dim())))
                     }
                     Col::Key => {
                         let own = key.and_then(|k| key_palette.colour(k)).filter(|_| !theme::flat());
                         let name = own.map_or(fg(theme::current().info), theme::chip);
-                        let shown = |style| Span::styled(written(key, tr, notation), style);
+                        let shown_key = format!("{}{}", heard(heard_key.is_some()), written(key, tr, notation));
+                        let shown = |style| Span::styled(shown_key.clone(), style);
                         match mixes_with(&mix, tr, key) {
                             Some(r) => Cell::from(Line::from(vec![
                                 Span::styled(relation_mark(r), bold(key_relation_color(r))),
@@ -785,9 +797,7 @@ fn draw_tracks(f: &mut Frame, app: &mut App, area: Rect) {
                             ]))
                             .style(mix_bg),
                             // No mark's room left blank, by the column's own margin.
-                            None if own.is_none() => {
-                                Cell::from(Span::styled(format!(" {}", written(key, tr, notation)), name))
-                            }
+                            None if own.is_none() => Cell::from(Span::styled(format!(" {shown_key}"), name)),
                             None => Cell::from(Line::from(vec![Span::raw(" "), shown(name)])),
                         }
                     }

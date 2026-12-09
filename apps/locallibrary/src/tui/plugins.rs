@@ -288,8 +288,18 @@ impl App {
         // A set's formats run on the set open: the palette names them anyway, saying so, and a
         // drive's menu doesn't.
         let (set, sets) = (self.open_set().is_some(), places.contains(&Where::Track));
+        // The palette's and a drive's menu analyze the tracks picked too, named as they are: with
+        // none, the one the player or the library would take, saying why it can't. A drive's menu
+        // runs it only on tracks on that drive.
+        let drive_menu = !places.contains(&Where::Track);
+        let picks = (!drive_menu || places.contains(&Where::Drive)).then(|| self.analyze_picks());
+        let picked = picks.as_ref().map(|p| match p {
+            Ok((at, _, what)) if drive_menu && root != Some(at.as_path()) => (what.as_str(), Some("not on this drive")),
+            Ok((_, _, what)) => (what.as_str(), None),
+            Err(why) => (if self.deck_showing() { "the playing track" } else { "the selected track" }, Some(*why)),
+        });
         for m in plugins.manifests() {
-            items.extend(analyzers::items(m, why, why));
+            items.extend(analyzers::items(m, why, why, picked));
             items.extend(exporters::items(m, why, set, sets));
             items.extend(importers::items(m, why));
             items.extend(sources::items(m, why));

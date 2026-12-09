@@ -23,8 +23,6 @@ pub struct NowPlaying {
     pub root: PathBuf,
     pub analysis: TrackAnalysis,
     pub waves: DriveWaves,
-    /// What of the analysis is a plugin's, not the drive's: a line to show.
-    pub from_plugins: Option<String>,
     pub art: Option<Art>,
     pub duration: Duration,
     pub key: Option<Camelot>,

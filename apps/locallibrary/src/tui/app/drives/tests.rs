@@ -5,6 +5,7 @@ use crate::tui::app::background::Msg;
 use crate::tui::app::testing::*;
 use crate::tui::edits::{COLLECTION_READ_ONLY, Modal};
 use crate::tui::keymap::Act;
+use crate::tui::keymap::Over;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::*;
@@ -564,14 +565,18 @@ fn the_collection_is_analysed_from_the_palette() {
     app.collection_db = Some(master_db(dir.path()));
     app.handle_msg(Msg::Drives(Vec::new()));
     wait(&mut app, showing_collection);
+    // With an analyzer that works out keys, what analyzers kept is read as the collection opens
+    // (for the Key and BPM columns). Analysing while that's under way can leave the plugin
+    // unanswered at its hello (see the board's quest on starting a plugin from two threads).
+    wait(&mut app, |a| a.loaded.as_ref().is_some_and(|l| matches!(l.fields, Fields::Read(_))));
 
     let root = app.action_drive();
     let items = app.plugin_items(root.as_deref(), &crate::tui::plugins::EVERYWHERE);
-    let run = items.iter().find(|(a, _)| matches!(a, Act::Analyze("echo", "size"))).map(|(_, i)| i);
+    let run = items.iter().find(|(a, _)| matches!(a, Act::Analyze("echo", "size", _))).map(|(_, i)| i);
     assert_eq!(run.map(|i| i.unavailable.clone()), Some(None), "offered on the collection");
     let write = items.iter().find(|(a, _)| matches!(a, Act::ApplyFields("echo", "heard"))).map(|(_, i)| i);
     assert_eq!(write.map(|i| i.unavailable.clone()), Some(None), "writing is offered on the collection");
-    app.analyze("echo", "size", root, None);
+    app.analyze("echo", "size", root, None, Over::Picked);
     wait(&mut app, |a| a.job.is_none() && last_message(a).contains("analyzed"));
     let said = last_message(&app).to_string();
     assert!(said.contains("1 track analyzed") && said.contains("1 failed"), "{said}");
@@ -583,6 +588,12 @@ fn the_collection_is_analysed_from_the_palette() {
     let Fields::Read(values) = &l.fields else { unreachable!() };
     let here = l.library.tracks.iter().find(|t| t.title == "Here").unwrap().id;
     assert_eq!(values.get(here, "echo.bytes"), Some(&loclib_plugin::FieldValue::Integer(3)));
+
+    // Reanalysing all of them works out again what it kept.
+    app.analyze("echo", "size", app.action_drive(), None, Over::All);
+    wait(&mut app, |a| a.job.is_none() && last_message(a).contains("analyzed"));
+    let said = last_message(&app).to_string();
+    assert!(said.contains("1 track analyzed, 0 already") && said.contains("1 failed"), "{said}");
 
     // What "heard" worked out for Here, written to the collection: planned, to confirm.
     let db = app.collection_db.clone().unwrap();

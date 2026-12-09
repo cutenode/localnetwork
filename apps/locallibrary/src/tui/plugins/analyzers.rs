@@ -3,6 +3,7 @@
 //! confirmed): a drive's, or rekordbox's collection's in its `master.db`, over a backup.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use locallibrary::Store;
 use locallibrary::api::CollectionRef;
@@ -16,20 +17,38 @@ use super::named;
 use crate::tui::app::{App, Fields, Level};
 use crate::tui::edits::Modal;
 use crate::tui::form::{For, Form};
-use crate::tui::keymap::Act;
+use crate::tui::keymap::{Act, Over};
 use crate::tui::palette::Item;
+
+/// What analysing the unanalyzed tracks says when there are none.
+pub(in crate::tui) const EVERY_TRACK_ANALYZED: &str =
+    "every track has a key and a BPM already: reanalyze all tracks to analyze them again";
 
 /// The roles an analyzer's values can be written to tracks as.
 const WRITTEN: [Role; 2] = [Role::Key, Role::Bpm];
 
-/// `m`'s analyzers as the palette and a drive's menu offer them: run, unavailable for `why`, and
-/// write its keys and BPMs when it has those roles, unavailable for `writing`.
-pub(super) fn items(m: &'static Manifest, why: Option<&str>, writing: Option<&str>) -> Vec<(Act, Item)> {
+/// `m`'s analyzers as the palette and a drive's menu offer them: run on the tracks `picked` names
+/// (the palette's or a drive menu's, with why there are none when there aren't), on the drive's
+/// tracks not analyzed yet and on all of them again, unavailable for `why`; and write its keys and
+/// BPMs when it has those roles, unavailable for `writing`.
+pub(super) fn items(
+    m: &'static Manifest,
+    why: Option<&str>,
+    writing: Option<&str>,
+    picked: Option<(&str, Option<&str>)>,
+) -> Vec<(Act, Item)> {
     let mut items = Vec::new();
     for a in &m.contributes.analyzers {
-        let label = format!("analyze the tracks: {}", named(&a.title));
-        let item = Item { unavailable: why.map(String::from), ..Item::new(label, &m.name) };
-        items.push((Act::Analyze(&m.id, &a.name), item));
+        if let Some((what, none)) = picked {
+            let label = format!("analyze {what}: {}", named(&a.title));
+            let unavailable = why.or(none).map(String::from);
+            items.push((Act::Analyze(&m.id, &a.name, Over::Picked), Item { unavailable, ..Item::new(label, &m.name) }));
+        }
+        for (over, which) in [(Over::New, "analyze all unanalyzed"), (Over::All, "reanalyze all")] {
+            let label = format!("{which} tracks: {}", named(&a.title));
+            let item = Item { unavailable: why.map(String::from), ..Item::new(label, &m.name) };
+            items.push((Act::Analyze(&m.id, &a.name, over), item));
+        }
         let written: Vec<&str> = (WRITTEN.iter().zip(["keys", "BPMs"]))
             .filter_map(|(r, what)| a.roles.contains_key(r).then_some(what))
             .collect();
@@ -69,16 +88,56 @@ impl App {
         }
     }
 
-    /// Run a plugin's analyzer on the tracks of the drive at `root` (only `tracks`, by id, when it
-    /// says) in the background (esc stops it), keeping what it works out in the store; then its
-    /// columns, filters and sorts read it. With rekordbox's collection open at `root`, on the
-    /// collection's tracks.
+    /// The tracks an analyzer runs on from the palette, the drive they're on, and how to name
+    /// them: the playing one in the player; in the library the marked ones or the selected one,
+    /// else the playing one. `Err` says why there are none.
+    pub(in crate::tui) fn analyze_picks(&self) -> Result<(PathBuf, Vec<u32>, String), &'static str> {
+        let playing = || {
+            let n = self.now.as_ref()?;
+            Some((n.root.clone(), vec![n.track.id], "the playing track".to_string()))
+        };
+        if self.deck_showing() {
+            return playing().ok_or("play a track first");
+        }
+        let picked = self.loaded.as_ref().map(|l| {
+            let ids: Vec<u32> = self.targets().into_iter().map(|i| l.library.tracks[i].id).collect();
+            (l.root().to_path_buf(), ids)
+        });
+        match picked.filter(|(_, ids)| !ids.is_empty()) {
+            Some((root, ids)) => {
+                let what = match (self.marks.is_empty(), ids.len()) {
+                    (true, _) => "the selected track".to_string(),
+                    (false, 1) => "the marked track".to_string(),
+                    (false, n) => format!("{n} marked tracks"),
+                };
+                Ok((root, ids, what))
+            }
+            None if self.loaded.is_none() => playing().ok_or("open a drive first"),
+            None => playing().ok_or("select a track first"),
+        }
+    }
+
+    /// Run a plugin's analyzer on the tracks picked (see [`Self::analyze_picks`]).
+    pub(in crate::tui) fn analyze_picked(&mut self, plugin: &'static str, analyzer: &'static str) {
+        match self.analyze_picks() {
+            Ok((root, tracks, _)) => self.analyze(plugin, analyzer, Some(root), Some(tracks), Over::Picked),
+            Err(why) => self.toast(why, Level::Info),
+        }
+    }
+
+    /// Run a plugin's analyzer on the tracks of the drive at `root` in the background (esc stops
+    /// it), keeping what it works out in the store; then its columns, filters and sorts read it.
+    /// `over` says which: [`Over::Picked`] those with ids `tracks` (every one without), leaving
+    /// those it analysed already as they are; [`Over::New`] those with no key or no BPM, as
+    /// rekordbox hasn't analysed them, leaving those it analysed already too; [`Over::All`] every
+    /// one, again. With rekordbox's collection open at `root`, on the collection's tracks.
     pub(in crate::tui) fn analyze(
         &mut self,
         plugin: &'static str,
         analyzer: &'static str,
         root: Option<PathBuf>,
         tracks: Option<Vec<u32>>,
+        over: Over,
     ) {
         let Ok(plugins) = crate::plugins::host() else { return };
         let Some(root) = self.drive_open(root) else { return };
@@ -89,16 +148,46 @@ impl App {
         };
         let title = named(&declared.title);
         let store_root = self.store_root.clone();
-        let collection = self.loaded.as_ref().filter(|l| l.root() == root).and_then(|l| l.collection.clone());
-        self.task("Analyzing".into(), move |ctx| {
+        let open = self.loaded.as_ref().filter(|l| l.root() == root);
+        let (collection, library) = (open.and_then(|l| l.collection.clone()), open.map(|l| l.library.clone()));
+        let again = over == Over::All;
+        let label = match (&tracks, over) {
+            (Some(t), _) => format!("Analyzing {}", crate::output::plural(t.len(), "track")),
+            (None, Over::New) => "Analyzing the unanalyzed tracks".to_string(),
+            (None, Over::All) => "Analyzing all tracks".to_string(),
+            (None, Over::Picked) => "Analyzing the tracks".to_string(),
+        };
+        self.task(label, move |ctx| {
             let store = Store::open_or_init(&store_root)?;
-            let tracks = tracks.as_deref();
-            let done = match collection {
-                Some(db) => {
-                    let c = CollectionRef { db: Some(db), key: None };
-                    plugins.analyze_collection(plugin, analyzer, &c, tracks, &store, ctx)?
+            // Those rekordbox hasn't analysed: no key or no BPM.
+            let unanalyzed = match (over, &tracks) {
+                (Over::New, None) => {
+                    let library = match library {
+                        Some(l) => l,
+                        None => Arc::new(locallibrary::Device::open(&root)?.library()?),
+                    };
+                    let lacking = |t: &&locallibrary::Track| t.key.trim().is_empty() || t.bpm <= 0.0;
+                    Some(library.tracks.iter().filter(lacking).map(|t| t.id).collect::<Vec<u32>>())
                 }
-                None => plugins.analyze(plugin, analyzer, &root.display().to_string(), tracks, &store, ctx)?,
+                _ => None,
+            };
+            if unanalyzed.as_ref().is_some_and(Vec::is_empty) {
+                return Ok(Box::new(move |app: &mut App| {
+                    app.toast(EVERY_TRACK_ANALYZED, Level::Info);
+                }));
+            }
+            let tracks = unanalyzed.as_deref().or(tracks.as_deref());
+            let drive = root.display().to_string();
+            let done = match (collection, again) {
+                (Some(db), again) => {
+                    let c = CollectionRef { db: Some(db), key: None };
+                    match again {
+                        true => plugins.analyze_collection_again(plugin, analyzer, &c, tracks, &store, ctx)?,
+                        false => plugins.analyze_collection(plugin, analyzer, &c, tracks, &store, ctx)?,
+                    }
+                }
+                (None, true) => plugins.analyze_again(plugin, analyzer, &drive, tracks, &store, ctx)?,
+                (None, false) => plugins.analyze(plugin, analyzer, &drive, tracks, &store, ctx)?,
             };
             Ok(Box::new(move |app: &mut App| {
                 let tracks = crate::output::plural(done.analyzed, "track");
@@ -114,9 +203,8 @@ impl App {
                     l.ranks.retain(|(f, _)| !matches!(f, SortField::Field(_)));
                 }
                 app.refresh_visible();
-                if !app.field_columns.is_empty() {
-                    app.read_fields();
-                }
+                app.read_fields();
+                app.read_playing_again();
             }))
         });
     }

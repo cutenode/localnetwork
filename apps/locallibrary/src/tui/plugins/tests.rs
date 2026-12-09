@@ -1,3 +1,5 @@
+use crate::tui::keymap::Over;
+use locallibrary::fields::Role;
 use locallibrary::query::{FieldName, SortField};
 use loclib_plugin::{ChartStyle, Column, ColumnKind, ListItem, Pair, Section, Series, TreeItem, TypedColumn};
 use ratatui::crossterm::event::KeyCode;
@@ -5,10 +7,12 @@ use serde_json::json;
 
 use super::super::app::Msg;
 use super::super::app::testing::{
-    app_on, blank, confirming, demo_drive, echo_plugin, esc_and_yes, key, last_message, mounted, press, say_yes, wait,
+    app_on, blank, confirming, demo_drive, demo_drive_in, echo_plugin, esc_and_yes, key, last_message, mounted, press,
+    say_yes, wait,
 };
 use super::super::palette::Picker;
 use super::super::ui::screen;
+use super::analyzers::EVERY_TRACK_ANALYZED;
 use super::exporters::WRITE_TO;
 use super::importers::READ_FROM;
 use super::*;
@@ -76,13 +80,41 @@ fn plugins_commands_are_in_the_drive_menu() {
     assert!(p.title.starts_with("Drive · "), "{}", p.title);
     assert_eq!(p.items.last().map(|i| i.label.as_str()), Some("import audio files, a line each…"));
     assert!(p.items.iter().any(|i| i.label == "export for echo-m3u…"));
-    assert!(p.items.iter().any(|i| i.label == "analyze the tracks: file size"));
+    assert!(p.items.iter().any(|i| i.label == "analyze all unanalyzed tracks: file size"));
     assert!(p.items.iter().any(|i| i.label == "make a playlist…"));
     assert_eq!(entry(&app, "answer the params…").1, None);
     press(&mut app, "/wait until\n");
     assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Wait until cancelled"));
     esc_and_yes(&mut app);
     assert!(app.job.is_none());
+}
+
+/// A drive's menu analyzes the track picked, as the palette does, when it's on that drive; on
+/// another drive's menu it says why it can't.
+#[test]
+fn the_drive_menu_analyzes_the_picked_track_on_it() {
+    let (dir, root) = demo_drive();
+    echo_plugin(dir.path());
+    let other = demo_drive_in(dir.path(), "OTHER");
+    let mut app = app_on(&root);
+    let info =
+        |r: &Path| locallibrary::api::drive_info(&locallibrary::api::DriveRef { drive: r.display().to_string() });
+    app.drives = vec![info(&root).unwrap(), info(&other).unwrap()];
+    app.drive_state.select(Some(0));
+    app.view = Screen::Drives;
+    let label = "analyze the selected track: file size";
+    press(&mut app, "e/analyze the selected track: file");
+    assert_eq!(entry(&app, label).1, None);
+    let s = screen(&mut app, 120, 30);
+    assert!(s.contains(label), "{s}");
+    press(&mut app, "\n");
+    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Analyzing 1 track"));
+    wait(&mut app, |a| a.job.is_none());
+    assert_eq!(last_message(&app), "file size: 1 track analyzed, 0 already");
+
+    app.drive_state.select(Some(1));
+    press(&mut app, "e");
+    assert_eq!(entry(&app, label).1, Some("not on this drive"));
 }
 
 /// A command with params asks for them first: one that's needed, one too short and one that
@@ -573,7 +605,7 @@ fn analyzers_run_from_the_palette_and_fill_their_columns() {
     let (mut app, _store) = blank(Screen::Library);
     echo_plugin(_dir.path());
     press(&mut app, ":");
-    assert_eq!(entry(&app, "analyze the tracks: file size").1, Some("open a drive first"));
+    assert_eq!(entry(&app, "analyze all unanalyzed tracks: file size").1, Some("open a drive first"));
     press(&mut app, "\u{1b}");
 
     let (_dir, mut app) = sized();
@@ -583,20 +615,103 @@ fn analyzers_run_from_the_palette_and_fill_their_columns() {
     wait(&mut app, |a| a.loaded.as_ref().unwrap().values().is_some());
     let s = screen(&mut app, 120, 30);
     assert!(s.contains("echo.bytes") && !s.contains("4000"), "not analysed yet:\n{s}");
-    press(&mut app, ":analyze the tracks: file\n");
-    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Analyzing"));
+    press(&mut app, ":reanalyze all tracks: file\n");
+    assert_eq!(app.job.as_ref().map(|j| j.label.starts_with("Analyzing")), Some(true));
     wait(&mut app, |a| a.job.is_none());
     assert_eq!(last_message(&app), "file size: 2 tracks analyzed, 0 already");
     wait(&mut app, |a| a.loaded.as_ref().unwrap().values().is_some_and(|v| v.tracks.len() == 2));
     let s = screen(&mut app, 120, 30);
     assert!(s.contains("4000") && s.contains("500"), "{s}");
-    press(&mut app, ":analyze the tracks: file\n");
+    // The demo drive's tracks have a key and a BPM: rekordbox analysed them.
+    press(&mut app, ":analyze all unanalyzed tracks: file\n");
     wait(&mut app, |a| a.job.is_none());
-    assert_eq!(last_message(&app), "file size: 0 tracks analyzed, 2 already");
+    assert_eq!(last_message(&app), EVERY_TRACK_ANALYZED);
+    press(&mut app, ":reanalyze all tracks: file\n");
+    wait(&mut app, |a| a.job.is_none());
+    assert_eq!(last_message(&app), "file size: 2 tracks analyzed, 0 already", "all of them, again");
     assert_eq!(app.saved_state().field_columns, ["echo.bytes"]);
     press(&mut app, ":hide the echo.bytes column\n");
     assert!(app.field_columns.is_empty() && !screen(&mut app, 120, 30).contains("echo.bytes"));
     assert_eq!(ids.len(), 2);
+}
+
+/// Analysing the unanalyzed tracks runs on those rekordbox hasn't: with no key or no BPM.
+#[test]
+fn the_unanalyzed_tracks_are_those_with_no_key_or_bpm() {
+    let (_dir, mut app) = sized();
+    let l = app.loaded.as_mut().unwrap();
+    let tracks = &mut std::sync::Arc::make_mut(&mut l.library).tracks;
+    tracks[1].bpm = 0.0;
+    let second = tracks[1].id;
+    press(&mut app, ":show the echo.bytes column\n");
+    press(&mut app, ":analyze all unanalyzed tracks: file\n");
+    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Analyzing the unanalyzed tracks"));
+    wait(&mut app, |a| a.job.is_none());
+    assert_eq!(last_message(&app), "file size: 1 track analyzed, 0 already");
+    wait(&mut app, |a| a.loaded.as_ref().unwrap().values().is_some_and(|v| !v.tracks.is_empty()));
+    let values = app.loaded.as_ref().unwrap().values().unwrap().clone();
+    assert_eq!(values.tracks.keys().copied().collect::<Vec<_>>(), [second]);
+
+    // On a drive that isn't open, its library is read for them.
+    let (_other, other) = demo_drive();
+    app.analyze("echo", "size", Some(other), None, Over::New);
+    wait(&mut app, |a| a.job.is_none());
+    assert_eq!(last_message(&app), EVERY_TRACK_ANALYZED);
+}
+
+/// Analysing from the palette names the tracks it runs on and runs on those alone: the selected
+/// one, the marked ones, and the playing one in the player.
+#[test]
+fn the_palette_analyzes_the_tracks_picked() {
+    let (_dir, mut app) = sized();
+    let bytes = |app: &App| app.loaded.as_ref().unwrap().values().map_or(0, |v| v.tracks.len());
+    press(&mut app, ":show the echo.bytes column\n");
+    press(&mut app, ":analyze the selected track: file\n");
+    wait(&mut app, |a| a.job.is_none());
+    assert_eq!(last_message(&app), "file size: 1 track analyzed, 0 already");
+    wait(&mut app, |a| bytes(a) == 1);
+
+    press(&mut app, ":mark everything shown\n");
+    press(&mut app, ":");
+    assert!(entry(&app, "analyze 2 marked tracks: file size").1.is_none());
+    press(&mut app, "\u{1b}");
+    app.marks.clear();
+    press(&mut app, "m:");
+    assert!(entry(&app, "analyze the marked track: file size").1.is_none());
+    press(&mut app, "\u{1b}");
+    app.marks.clear();
+
+    // The player, with nothing playing, names the playing track and says why it can't.
+    app.deck_layout = true;
+    press(&mut app, ":");
+    assert_eq!(entry(&app, "analyze the playing track: file size").1, Some("play a track first"));
+    press(&mut app, "\u{1b}");
+    app.analyze_picked("echo", "size");
+    assert_eq!(last_message(&app), "play a track first");
+
+    let l = app.loaded.as_ref().unwrap();
+    let (track, root) = (l.library.tracks[1].clone(), l.root().to_path_buf());
+    app.now = Some(crate::tui::app::NowPlaying {
+        id: 1,
+        key: None,
+        root,
+        analysis: Default::default(),
+        waves: Default::default(),
+        art: None,
+        duration: std::time::Duration::from_secs(300),
+        phrases: Vec::new(),
+        matches: None,
+        playlists: Vec::new(),
+        loading: false,
+        opening: false,
+        advancing: false,
+        track,
+    });
+    app.deck_layout = true;
+    press(&mut app, ":analyze the playing track: file\n");
+    wait(&mut app, |a| a.job.is_none());
+    assert_eq!(last_message(&app), "file size: 1 track analyzed, 0 already");
+    wait(&mut app, |a| bytes(a) == 2);
 }
 
 /// The search box filters by a plugin's field as `tracks --filter` does: a track without a value
@@ -611,7 +726,7 @@ fn the_search_box_filters_by_plugins_fields() {
     wait(&mut app, |a| !reading(a));
     assert!(app.visible.is_empty(), "nothing analysed: nothing matched");
     press(&mut app, "\u{1b}");
-    press(&mut app, ":analyze the tracks: file\n");
+    press(&mut app, ":reanalyze all tracks: file\n");
     wait(&mut app, |a| a.job.is_none());
     press(&mut app, "/echo.bytes:>1000");
     wait(&mut app, |a| !reading(a));
@@ -627,7 +742,7 @@ fn the_search_box_filters_by_plugins_fields() {
 #[test]
 fn plugins_columns_sort_by_their_values() {
     let (_dir, mut app) = sized();
-    press(&mut app, ":analyze the tracks: file\n");
+    press(&mut app, ":reanalyze all tracks: file\n");
     wait(&mut app, |a| a.job.is_none());
     let lib = app.loaded.as_ref().unwrap().library.clone();
     let (first, second) = (lib.tracks[0].id, lib.tracks[1].id);
@@ -975,6 +1090,35 @@ fn a_secret_is_typed_unseen() {
 /// (both, to start with) and whether over what the tracks have, then the plan comes back to
 /// confirm, as any edit's does, and is applied.
 #[test]
+fn an_analyzers_key_and_bpm_show_where_a_track_has_none() {
+    let (dir, root) = demo_drive();
+    echo_plugin(dir.path());
+    let file = dir.path().join("echo.toml");
+    let heard = "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
+                 fields = { tone = \"string\", tempo = \"number\" }\nroles = { key = \"tone\", bpm = \"tempo\" }\n";
+    std::fs::write(&file, std::fs::read_to_string(&file).unwrap() + heard).unwrap();
+    let mut app = app_on(&root);
+    // Read from it, not the first analyzer installed with a key and BPM.
+    crate::plugins::host().unwrap();
+    let store = locallibrary::Store::open_or_init(&app.store_root).unwrap();
+    for role in [Role::Key, Role::Bpm] {
+        locallibrary::fields::roles::choose(&store, role, Some("echo.heard")).unwrap();
+    }
+    let l = app.loaded.as_mut().unwrap();
+    let t = &mut std::sync::Arc::make_mut(&mut l.library).tracks[0];
+    (t.key, t.bpm) = (String::new(), 0.0);
+    std::fs::write(root.join(t.file_path.trim_start_matches('/')), json!({ "tone": "11B", "tempo": 93.5 }).to_string())
+        .unwrap();
+    let s = screen(&mut app, 120, 30);
+    assert!(!s.contains("11B") && !s.contains("93.5"), "not analysed yet:\n{s}");
+    press(&mut app, ":analyze the selected track: heard\n");
+    wait(&mut app, |a| a.job.is_none());
+    wait(&mut app, |a| a.loaded.as_ref().unwrap().values().is_some_and(|v| !v.tracks.is_empty()));
+    let s = screen(&mut app, 120, 30);
+    assert!(s.contains("11B") && s.contains("93.5"), "the analyzer's key and BPM:\n{s}");
+}
+
+#[test]
 fn an_analyzers_key_and_bpm_are_written_from_the_palette() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
@@ -990,7 +1134,7 @@ fn an_analyzers_key_and_bpm_are_written_from_the_palette() {
         let answer = json!({ "tone": key, "tempo": t.bpm * 2.0 });
         std::fs::write(root.join(t.file_path.trim_start_matches('/')), answer.to_string()).unwrap();
     }
-    press(&mut app, ":analyze the tracks: heard\n");
+    press(&mut app, ":reanalyze all tracks: heard\n");
     wait(&mut app, |a| a.job.is_none());
     press(&mut app, ":write keys and BPMs to the tracks: heard\n");
     let s = screen(&mut app, 120, 30);
@@ -1203,7 +1347,7 @@ fn prop_the_palettes_plugin_entries_do_what_they_say(tc: TestCase) {
         let safe: Vec<usize> = (first..acts.len())
             .filter(|&i| match acts[i] {
                 Act::Plugin(p, n) => p == "echo" || !hook(p, n).1.is_empty(),
-                Act::Analyze(p, _) => p == "echo",
+                Act::Analyze(p, _, _) => p == "echo",
                 Act::AccountSignIn(_, with) => with == "mock-accounts",
                 _ => true,
             })
@@ -1298,11 +1442,17 @@ fn chosen(app: &mut App, act: Act, columns: &[FieldName], drive: Option<&Plugged
                 }
             }
         }
-        Act::Analyze(..) => {
-            assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Analyzing"));
+        Act::Analyze(_, _, over) => {
+            assert_eq!(app.job.as_ref().map(|j| j.label.starts_with("Analyzing")), Some(true));
             wait(app, |a| a.job.is_none());
-            // The demo drive's two tracks: analysed now, or by an entry chosen before.
-            let fresh = ["file size: 2 tracks analyzed, 0 already", "file size: 0 tracks analyzed, 2 already"];
+            // The demo drive's two tracks (or the selected one), analysed now or by an entry
+            // chosen before; all of them again, whatever was before.
+            let fresh: &[&str] = match over {
+                Over::Picked => &["file size: 1 track analyzed, 0 already", "file size: 0 tracks analyzed, 1 already"],
+                // The demo drive's tracks have a key and a BPM.
+                Over::New => &[EVERY_TRACK_ANALYZED],
+                Over::All => &["file size: 2 tracks analyzed, 0 already"],
+            };
             assert!(fresh.contains(&last_message(app)), "{}", last_message(app));
         }
         Act::ApplyFields(p, a) => {
@@ -2145,7 +2295,7 @@ fn a_running_analysis_is_in_the_job_list() {
     plugins_once();
     let drive = plugged();
     let mut app = app_on(&drive.0);
-    app.analyze("echo", "size", Some(drive.0.clone()), None);
+    app.analyze("echo", "size", Some(drive.0.clone()), None, Over::Picked);
     press(&mut app, "&");
     let s = screen(&mut app, 120, 40);
     let status = s.lines().nth(38).unwrap_or_default().to_string();
