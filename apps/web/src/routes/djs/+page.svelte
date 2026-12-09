@@ -53,7 +53,7 @@
 <div class="container-page flex flex-col gap-8 py-10 sm:gap-10 sm:py-14">
 	<div class="flex flex-col gap-6">
 		<FindDjsSwitch current="/djs" />
-		<SectionHeader level={1} eyebrow="Directory" title="Find DJs" align="split" lede="Search by sound, place, fee and slot. A search for house finds deep house and afro house too." />
+		<SectionHeader level={1} title="Find DJs" lede="Search by sound, place, fee and slot. A search for house finds deep house and afro house too." />
 		<p class="text-small text-muted">DJ? <a class="link" href="/tools/locallibrary">Get locallibrary</a> to show your sets and how you play.</p>
 	</div>
 
