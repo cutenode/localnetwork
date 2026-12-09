@@ -12,16 +12,19 @@ import type {
 	PromoterSection,
 	Viewer
 } from '#lib/types.ts';
-import { RecordValidationError, validateRecord } from '../atproto/lexicons';
+import { validateRecord } from '../atproto/lexicons';
 import { type Core, ForbiddenError, UserError } from '../core';
 import { nowIso } from '../db';
-import { editedLangs, sectionsText } from '../langs';
 import type { Section } from '../forms/profile';
 import type { Upload } from '../forms/sections';
+import { editedLangs, sectionsText } from '../langs';
 import type { IndexedRepo } from '../happyview/indexed';
 import { AVATAR_TYPES } from '../images';
+import type { PlyrClient } from '../plyr';
+import { withRecordings } from './mix-recordings';
 import { writeOwn } from './own-repo';
 import { actorRole } from './requests';
+import type { SetService } from './sets';
 
 const REAUTH = 'Sign in again to save your profile';
 
@@ -90,7 +93,11 @@ export type ProfileInput = {
 export class ProfileService {
 	constructor(
 		private readonly core: Core,
-		private readonly repos: IndexedRepo
+		private readonly repos: IndexedRepo,
+		/** Checks the sets mixes newly link. */
+		private readonly sets: Pick<SetService, 'assertLinkable'>,
+		/** Finds the records of plyr.fm tracks that mixes link; without it, only recordings already published stay. */
+		private readonly plyr?: PlyrClient
 	) {}
 
 	/**
@@ -136,7 +143,7 @@ export class ProfileService {
 		try {
 			assertProfileRecord(record);
 		} catch (error) {
-			if (!(error instanceof RecordValidationError)) throw error;
+			// Only for a record that doesn't fit: validateRecord throws nothing but RecordValidationError.
 			this.core.logger.warn('skipping an invalid profile', { err: error, uri });
 
 			return null;
@@ -185,12 +192,21 @@ export class ProfileService {
 		}
 	}
 
-	/** Saves `actor`'s profile to their own repo and waits for the directory to serve it. */
+	/**
+	 * Saves `actor`'s profile to their own repo, once the sets its mixes newly link check out and its plyr.fm mixes point
+	 * at their tracks' records (see withRecordings), and waits for the directory to serve it.
+	 */
 	async save(actor: Viewer, input: ProfileInput): Promise<void> {
 		const existing = await this.get(actor.did);
 
 		if ((existing?.cid ?? null) !== input.swap)
 			throw new UserError('Your profile changed since you opened it. Reload to see the latest, then save again.', 409);
+
+		const published = existing?.record.performer;
+
+		if (input.performer) await this.sets.assertLinkable(input.performer, published, [actor.did]);
+
+		const section = input.performer && (await withRecordings(input.performer, published, [actor.did], this.plyr));
 
 		const ref = await writeOwn(this.core, actor.did, REAUTH, async (client) => {
 			const avatar =
@@ -202,7 +218,7 @@ export class ProfileService {
 							? await client.uploadBlob(input.avatar.upload.bytes, input.avatar.upload.mimeType)
 							: input.avatar.blob;
 
-			let performer = input.performer;
+			let performer = section;
 
 			if (performer?.mixes && input.tracklists?.some(Boolean)) {
 				const mixes = await Promise.all(

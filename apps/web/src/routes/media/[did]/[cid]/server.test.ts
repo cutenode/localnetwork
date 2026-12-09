@@ -124,7 +124,7 @@ it("is a 404 while the directory can't say which avatar a person has", async () 
 		fetch: async () => new Response(null, { status: 503 })
 	});
 
-	const profiles = new ProfileService(t.core, new IndexedRepo(down, silentLogger, 0));
+	const profiles = new ProfileService(t.core, new IndexedRepo(down, silentLogger, 0), t.sets);
 
 	await expect(avatarOf(MARA, avatar, { ...app(), profiles })).rejects.toMatchObject({ status: 404 });
 });
