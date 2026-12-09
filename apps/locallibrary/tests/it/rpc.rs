@@ -13,7 +13,7 @@ use locallibrary::device::dunce_canonicalize;
 use locallibrary::fields::{Analyzer, FieldStore, FieldValue, Fields};
 use serde_json::{Value, json};
 
-use crate::support::{blank_drive, demo_drive};
+use crate::support::{Env, blank_drive, demo_drive, path};
 
 /// Generous: the first run of a freshly built binary can be slow to start.
 const WAIT: Duration = Duration::from_secs(60);
@@ -252,7 +252,7 @@ fn an_id_in_flight_is_refused_until_its_response() {
 fn initialize_describes_the_sidecar() {
     let mut s = Sidecar::start();
     let v = s.call(1, "initialize", json!({ "client": "test" }))["result"].clone();
-    assert_eq!(v["protocol"], 1, "{v}");
+    assert_eq!(v["protocol"], 2, "{v}");
     assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
     let has = |list: &Value, x: &str| list.as_array().unwrap().contains(&json!(x));
     for c in ["progress", "progress.scope", "cancel", "jobs.list", "shutdown.cancel"] {
@@ -374,7 +374,7 @@ fn collection_cue_edits_take_an_absolute_master_db_only() {
 fn describe_says_what_each_method_takes_and_returns() {
     let mut s = Sidecar::start();
     let all = s.call(1, "rpc.describe", json!({}))["result"].clone();
-    assert_eq!((&all["protocol"], &all["version"]), (&json!(1), &json!(env!("CARGO_PKG_VERSION"))));
+    assert_eq!((&all["protocol"], &all["version"]), (&json!(2), &json!(env!("CARGO_PKG_VERSION"))));
     let methods = all["methods"].as_array().unwrap();
     let listed = s.call(2, "initialize", json!({}))["result"]["methods"].as_array().unwrap().len();
     assert_eq!(methods.len(), listed, "initialize lists every method rpc.describe does");
@@ -441,6 +441,54 @@ fn the_contract_in_docs_is_current() {
         "docs/rpc/{stale:?} is out of date: the RPC contract changed. Regenerate it with \
          `cargo run -p locallibrary -- rpc --emit-schema apps/locallibrary/docs/rpc` \
          (or LOCALLIBRARY_BLESS=1 cargo test)"
+    );
+}
+
+/// sidecar.md's table of commands and methods has a row for every command `--help` lists (each
+/// page `man` writes for a command without subcommands) and none for a command that's gone, and
+/// names only methods the sidecar has (`rpc --emit-schema`'s list).
+#[test]
+#[cfg_attr(
+    not(all(feature = "account", feature = "peers")),
+    ignore = "sidecar.md describes the default build, which has the account and peers commands"
+)]
+fn the_command_table_in_docs_is_current() {
+    let env = Env::new();
+    let dir = tempfile::tempdir().unwrap();
+    let (man, contract) = (dir.path().join("man"), dir.path().join("rpc"));
+    env.ok(&["man", "--output", path(&man)]);
+    env.ok(&["rpc", "--emit-schema", path(&contract)]);
+    let schema: Value = serde_json::from_str(&std::fs::read_to_string(contract.join("schema.json")).unwrap()).unwrap();
+    let methods: Vec<&str> =
+        schema["methods"].as_array().unwrap().iter().map(|m| m["name"].as_str().unwrap()).collect();
+    // Pages are named for the command's words joined by `-`: `locallibrary-drive-ls.1`.
+    let mut commands: Vec<String> = std::fs::read_dir(&man)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| !std::fs::read_to_string(p).unwrap().contains(".SH SUBCOMMANDS"))
+        .map(|p| p.file_stem().unwrap().to_str().unwrap().trim_start_matches("locallibrary-").to_string())
+        .collect();
+    let docs = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/sidecar.md")).unwrap();
+    let table = docs.split("\n## Commands and methods\n").nth(1).expect("sidecar.md has the table");
+    let rows: Vec<(String, Vec<&str>)> = table
+        .lines()
+        .take_while(|l| !l.starts_with("## "))
+        .filter_map(|l| l.strip_prefix("| `"))
+        .map(|l| {
+            let (command, methods) = l.split_once("` | ").expect("a row is | `command` | methods |");
+            (command.replace(' ', "-"), methods.split('`').skip(1).step_by(2).collect())
+        })
+        .collect();
+    let listed: Vec<&str> = rows.iter().map(|(c, _)| c.as_str()).collect();
+    let gone: Vec<&str> = listed.iter().copied().filter(|c| !commands.iter().any(|k| k == c)).collect();
+    commands.retain(|c| !listed.contains(&c.as_str()));
+    commands.sort();
+    let unknown: Vec<&str> =
+        rows.iter().flat_map(|(_, m)| m.iter().copied()).filter(|m| !methods.contains(m)).collect();
+    assert!(
+        commands.is_empty() && gone.is_empty() && unknown.is_empty(),
+        "docs/sidecar.md's table of commands and methods is out of date. Missing commands: {commands:?}. \
+         Commands that are gone: {gone:?}. Methods the sidecar doesn't have: {unknown:?}"
     );
 }
 

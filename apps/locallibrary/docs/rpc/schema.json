@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "locallibrary RPC",
   "description": "Methods of `locallibrary rpc` (JSON-RPC 2.0, one message per line): each with its parameters' and result's schema. Names are `noun.verb`; a change is `<op>.plan` (answers a plan with a `plan_id`) and `<op>.apply` (applies it).",
-  "protocol": 1,
+  "protocol": 2,
   "methods": [
     {
       "name": "initialize",
@@ -126,7 +126,7 @@
       }
     },
     {
-      "name": "status",
+      "name": "drives.status",
       "kind": "read",
       "long_running": true,
       "destructive": false,

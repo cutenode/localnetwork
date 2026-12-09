@@ -511,7 +511,7 @@ fn build() -> Registry {
     r.control::<api::Shutdown, ()>("shutdown");
 
     // Drives and their libraries.
-    r.read("status", |c, _: NoParams| Ok(api::status(c.existing()?.as_ref(), c.ctx)?)).long();
+    r.read("drives.status", |c, _: NoParams| Ok(api::status(c.existing()?.as_ref(), c.ctx)?)).long();
     r.read("drives.list", |c, req| Ok(api::list_drives_in_libraries(c.existing()?.as_ref(), &req))).quick();
     r.read("drives.mounted", |_, _: NoParams| Ok(api::drives_mounted())).quick();
     r.read("drive.info", |_, req| Ok(api::drive_info(&req)?)).quick();
