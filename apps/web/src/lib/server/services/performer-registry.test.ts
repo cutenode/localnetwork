@@ -31,8 +31,7 @@ describe('PerformerService', () => {
 		await t.db.destroy();
 	});
 
-	const startAct = async () =>
-		t.sharedSpaces.createAct(await t.viewer(ADA), { slug: 'crew', form: 'duo', basics: { name: 'Crew' } });
+	const startAct = async () => t.sharedSpaces.createAct(await t.viewer(ADA), { form: 'duo', basics: { name: 'Crew' } });
 
 	/** A performer space Ada keeps under her own name, its record written by the root and synced back. */
 	const djSpace = async (formerly?: string[]) => {
@@ -48,15 +47,14 @@ describe('PerformerService', () => {
 
 	const skeyOf = (space: string) => space.split('/').at(-1)!;
 
-	it('finds an act by the URI that names it, its slug and its space key', async () => {
+	it('finds an act by the URI that names it and its space key', async () => {
 		const space = await startAct();
 		const uri = performerUri(ROOT, { kind: 'act', skey: skeyOf(space) });
 		const act = await t.performerRegistry.byUri(uri);
 
-		expect(act).toMatchObject({ kind: 'act', uri, space, act: { slug: 'crew', basics: { name: 'Crew' } } });
-		expect(await t.performerRegistry.bySlug('crew')).toEqual(act);
+		expect(act).toMatchObject({ kind: 'act', uri, space, act: { form: 'duo', basics: { name: 'Crew' } } });
 		expect(await t.performerRegistry.byKey(skeyOf(space))).toEqual(act);
-		expect(await t.performerRegistry.bySlug('nobody')).toBeNull();
+		expect(await t.performerRegistry.byKey('nobody')).toBeNull();
 		// A listing in anyone else's repo names nothing.
 		expect(await t.performerRegistry.byUri(`at://${BO}/${COLLECTION.listing}/${skeyOf(space)}`)).toBeNull();
 	});

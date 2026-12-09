@@ -55,26 +55,22 @@ describe('press kit pages', () => {
 
 	it('sends an old link, and its photos, to where the press kit lives now', async () => {
 		const epk = await f.publish(DJ);
-		const legacy = await f.legacy(CODJ, { title: 'Old' });
 		const kit = `/projects/${f.project.slug}/press-kits`;
 
-		expect(await movedPath(f.t.epks, ROOT, epk.rkey)).toBe(`${kit}/${epk.rkey}`);
-		// Links made before the root held it named its maker's repo.
-		expect(await movedPath(f.t.epks, DJ, epk.rkey, '/photos/bafy')).toBe(`${kit}/${epk.rkey}/photos/bafy`);
-		expect(await movedPath(f.t.epks, CODJ, legacy.rkey)).toBe(`${kit}/${legacy.rkey}`);
-		expect(await outcome(movedPath(f.t.epks, DJ, 'missing'))).toMatchObject({ status: 404 });
+		expect(await movedPath(f.t.epks, epk.rkey)).toBe(`${kit}/${epk.rkey}`);
+		expect(await movedPath(f.t.epks, epk.rkey, '/photos/bafy')).toBe(`${kit}/${epk.rkey}/photos/bafy`);
+		expect(await outcome(movedPath(f.t.epks, 'missing'))).toMatchObject({ status: 404 });
 	});
 
-	it("opens a press kit to every manager, moving a legacy one when its maker opens it, and tells the others who's to", async () => {
-		const legacy = await f.legacy(DJ);
+	it('opens a press kit to every manager', async () => {
+		const epk = await f.publish(DJ);
 
 		const open = async (did: string, slug = f.project.slug) =>
-			outcome(managedKit(await locals(did), url, { slug, rkey: legacy.rkey }));
+			outcome(managedKit(await locals(did), url, { slug, rkey: epk.rkey }));
 
-		expect(await open(CODJ)).toMatchObject({ kit: { epk: { did: DJ, legacy: true } }, legacyMaker: { did: DJ } });
+		expect(await open(CODJ)).toMatchObject({ kit: { epk: { uri: epk.uri } } });
 		expect(await open(STRANGER)).toMatchObject({ status: 403 });
-		expect(await open(DJ)).toMatchObject({ kit: { epk: { did: ROOT, legacy: false } }, legacyMaker: null });
-		expect(await open(CODJ)).toMatchObject({ kit: { epk: { did: ROOT } }, legacyMaker: null });
+		expect(await open(DJ)).toMatchObject({ kit: { epk: { uri: epk.uri } } });
 
 		const other = await f.t.projectAdmin.create({
 			actor: await f.t.viewer(ADMIN),
@@ -115,9 +111,6 @@ describe('press kit pages', () => {
 
 		expect(await editor(CODJ, fresh!.rkey)).toMatchObject({ epk: null, fields: { title: 'Festivals' } });
 		expect(await editor(DJ, fresh!.rkey)).toMatchObject({ status: 404 });
-
-		const legacy = await f.legacy(DJ, { title: 'Old' });
-		expect(await editor(CODJ, legacy.rkey)).toMatchObject({ legacyMaker: { did: DJ }, published: {} });
 	});
 
 	it("saves the form as the viewer's draft, uploading new photos to their repo, without publishing", async () => {

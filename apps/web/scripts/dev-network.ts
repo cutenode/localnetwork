@@ -85,7 +85,7 @@ const ACCOUNTS = [
 		handle: 'neon.test',
 		password: 'neon-pass',
 		displayName: 'Neon',
-		note: 'DJ with a profile; manages Neon Tide and Saffron Social, has three sets and four shows, and made a press kit that moves to the root on their first visit'
+		note: 'DJ with a profile; manages Neon Tide and Saffron Social, has three sets and four shows'
 	},
 	{
 		handle: 'pat.test',
@@ -362,32 +362,21 @@ async function main() {
 
 	log(`Seeded ${DEMO_CLAIMS.length} approved claims`);
 
-	// Neon Tide's press kits, written as the site writes them: a space per press kit (under the root, whose members are
-	// the project's managers as readers and which only the root writes, or for the legacy one under neon.test with the
-	// root as a member, which took requests too), the private part in it, then the public record.
+	// Neon Tide's press kits, written as the site writes them: a space per press kit under the root, whose members are the
+	// project's managers as readers and which only the root writes, the private part in it, then the public record.
 
 	for (const epk of DEMO_EPKS) {
 		const rkey = TID.nextStr();
-		const owner = epk.legacy ? neonClient : rootClient;
+		const space = await rootClient.createSpace({ spaceType: SPACE_TYPE.epk, skey: rkey, policy: memberSpacePolicy() });
 
-		const space = await owner.createSpace({
-			spaceType: SPACE_TYPE.epk,
-			skey: rkey,
-			policy: memberSpacePolicy({ publicWrite: epk.legacy })
-		});
-
-		const members = epk.legacy
-			? [{ did: root.did, read: true, write: true }]
-			: projectManagers[0].map((did) => ({ did, read: true, write: false }));
-
-		for (const member of members) await owner.putMember({ space, ...member });
-		await owner.putSpaceRecord({
+		for (const did of projectManagers[0]) await rootClient.putMember({ space, did, read: true, write: false });
+		await rootClient.putSpaceRecord({
 			space,
 			collection: COLLECTION.epkContent,
 			rkey: EPK_CONTENT_KEY,
 			record: validateRecord(COLLECTION.epkContent, { ...epk.content, updatedAt: now })
 		});
-		await owner.putRecord({
+		await rootClient.putRecord({
 			collection: COLLECTION.epk,
 			rkey,
 			record: validateRecord(COLLECTION.epk, {
@@ -403,7 +392,7 @@ async function main() {
 		});
 	}
 
-	log(`Seeded ${DEMO_EPKS.length} press kits for ${DEMO_PROJECTS[0].name}, one of them still in neon.test's repo`);
+	log(`Seeded ${DEMO_EPKS.length} press kits for ${DEMO_PROJECTS[0].name}`);
 
 	// neon.test's shows, written the way the announce form writes them: the calendar event, then the show copying it.
 	for (const { project, days, show } of DEMO_SHOWS) {

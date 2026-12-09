@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { ProjectMix, ProjectProfile, ProjectView } from '#lib/types.ts';
+import type { Mix, ProjectProfile, ProjectView } from '#lib/types.ts';
 import { silentLogger } from '../logger';
 import { PlyrClient } from '../plyr';
 import { createTestServices, ROOT } from '../testing/core';
@@ -41,7 +41,7 @@ function plyr(answers: Record<string, () => Response>) {
 	return { client, asked };
 }
 
-const profile = (mixes: ProjectMix[]): ProjectProfile => ({
+const profile = (mixes: Mix[]): ProjectProfile => ({
 	name: 'Neon Tide',
 	kind: 'solo',
 	genres: ['house'],
@@ -49,7 +49,7 @@ const profile = (mixes: ProjectMix[]): ProjectProfile => ({
 	mixes
 });
 
-const mix = (url: string, extra: Partial<ProjectMix> = {}): ProjectMix => ({ title: 'Tidal Hours', url, ...extra });
+const mix = (url: string, extra: Partial<Mix> = {}): Mix => ({ title: 'Tidal Hours', url, ...extra });
 
 describe('withRecordings', () => {
 	it("points a plyr.fm mix at its track's record in a manager's repo", async () => {

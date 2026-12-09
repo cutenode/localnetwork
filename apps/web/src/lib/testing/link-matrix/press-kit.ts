@@ -27,7 +27,6 @@ export default {
 					rkey: 'clubs',
 					cid: 'bafyepk',
 					space: 'at:space/did:plc:root/computer.localnetwork.space/clubs',
-					legacy: false,
 					record: {
 						project: NEON_TIDE.uri,
 						title: 'Clubs',

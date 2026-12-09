@@ -163,7 +163,7 @@ describe('PartyService', () => {
 	});
 
 	it('refuses to save the page of a space with no party', async () => {
-		const act = await t.sharedSpaces.createAct(await t.viewer(ADA), { slug: 'crew', form: 'duo', basics });
+		const act = await t.sharedSpaces.createAct(await t.viewer(ADA), { form: 'duo', basics });
 		const input = { basics, avatar: 'keep' as const, publish: false, swap: 'bafy' };
 
 		await expect(t.parties.updatePage(await t.viewer(ADMIN), act, input)).rejects.toBeInstanceOf(NotFoundError);

@@ -9,8 +9,8 @@ import type {
 	BlobRefJson,
 	ClaimEvidence,
 	FieldChange,
+	Mix,
 	ProjectDetails,
-	ProjectMix,
 	ProjectProfile,
 	ProjectView,
 	RequestKind,
@@ -515,11 +515,17 @@ export class RequestService {
 			if (!venue) throw new UserError('The venue no longer exists');
 			const role = await this.venueRole(venue.space, row.requesterDid);
 
-			// Someone already in it, like a booking manager, becomes an owner; anyone else joins as one.
+			// Someone already in it, like a booking manager, becomes an owner; anyone else joins as one, hidden until they
+			// choose to show, which a claim doesn't ask.
 			if (role === 'owner') throw new UserError('They already own this venue');
 			else if (role) await this.sharedSpaces.updatePerson(actor, venue.space, row.requesterDid, { role: 'owner' });
 			else
-				await this.sharedSpaces.addPerson(actor, venue.space, { did: row.requesterDid, role: 'owner', claim: row.uri });
+				await this.sharedSpaces.addPerson(actor, venue.space, {
+					did: row.requesterDid,
+					role: 'owner',
+					hidden: true,
+					claim: row.uri
+				});
 		} else if (outcome === 'approved' && record.kind === 'list') {
 			const profile = await this.profiles.get(row.requesterDid, { reread: true });
 
@@ -691,7 +697,7 @@ export class RequestService {
 		return next;
 	}
 
-	private async copyTracklist(mix: ProjectMix, repoDid: string, published: Set<string>): Promise<ProjectMix> {
+	private async copyTracklist(mix: Mix, repoDid: string, published: Set<string>): Promise<Mix> {
 		const tracklist = mix.tracklist;
 
 		if (!tracklist || published.has(tracklist.ref.$link)) return mix;

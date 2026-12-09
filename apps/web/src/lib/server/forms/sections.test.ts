@@ -12,8 +12,8 @@ import {
 	promoterToValues,
 	sniffImage,
 	withTracklists
-} from './project';
-import { formValues } from '#lib/project-form.ts';
+} from './sections';
+import { formValues } from '#lib/form-values.ts';
 
 function form(entries: [string, string | File][]): FormData {
 	const data = new FormData();

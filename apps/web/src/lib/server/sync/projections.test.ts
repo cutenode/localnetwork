@@ -240,26 +240,11 @@ describe('createProjections', () => {
 		expect((await t.audit.get(entry.id))?.actorStatus).toBe('failed');
 	});
 
-	it("counts a press kit grant only from its space's authority, and drops it when deleted", async () => {
-		const space = epkSpace(ALICE, '3kit');
+	it("doesn't count a grant in a press kit's own space, whoever wrote it", async () => {
 		const grant = { subject: BOB, via: 'approved', createdAt: new Date().toISOString() };
 
-		await upsert(space, BOB, COLLECTION.epkGrant, BOB, grant);
-		expect(await t.db.selectFrom('epkGrant').selectAll().execute()).toEqual([]);
-
-		await upsert(space, ALICE, COLLECTION.epkGrant, BOB, grant);
-		expect(await t.db.selectFrom('epkGrant').select(['subjectDid', 'via']).execute()).toEqual([
-			{ subjectDid: BOB, via: 'approved' }
-		]);
-
-		await project({
-			kind: 'delete',
-			space,
-			repoDid: ALICE,
-			collection: COLLECTION.epkGrant,
-			rkey: BOB,
-			uri: `${space}/${ALICE}/${COLLECTION.epkGrant}/${BOB}`
-		});
+		await upsert(epkSpace(ALICE, '3kit'), ALICE, COLLECTION.epkGrant, BOB, grant);
+		await upsert(epkSpace(ROOT, '3kit'), ROOT, COLLECTION.epkGrant, BOB, grant);
 		expect(await t.db.selectFrom('epkGrant').selectAll().execute()).toEqual([]);
 	});
 

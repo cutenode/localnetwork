@@ -1,5 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { COLLECTION } from '#lib/nsid.ts';
+import { afterEach, beforeEach, expect, it } from 'vitest';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { IndexedRepo } from '#lib/server/happyview/indexed.ts';
 import { silentLogger } from '#lib/server/logger.ts';
@@ -7,9 +6,7 @@ import { BookingPerformers } from '#lib/server/services/booking-performers.ts';
 import { BookingService } from '#lib/server/services/bookings.ts';
 import { ProfileService } from '#lib/server/services/profiles.ts';
 import { ProjectService } from '#lib/server/services/projects.ts';
-import { ROOT } from '#lib/server/testing/core.ts';
 import { DJ, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
-import { writtenLog } from '#lib/server/testing/written-log.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import { load } from './+layout.server.ts';
 import type { LayoutServerData } from './$types';
@@ -133,36 +130,6 @@ it('opens with the projects and sections left out while the directory is down', 
 
 	expect(await data.projects).toBeNull();
 	expect(await data.sections).toBeNull();
-});
-
-it("moves the account's legacy press kits to the root without holding the page up", async () => {
-	const legacy = await f.legacy(DJ);
-
-	await opened(DJ);
-
-	await vi.waitFor(() => expect(f.t.net.records.get(`${ROOT}|${COLLECTION.epk}|${legacy.rkey}`)).toBeDefined());
-});
-
-it("still opens when legacy press kits can't be moved, and says why in the log", async () => {
-	const { logger: log, notes } = writtenLog('info');
-
-	const epks = { migrateLegacy: () => Promise.reject(new Error('PDS unreachable')) };
-
-	const data = await loadRoute<LayoutServerData>(load, {
-		app: { ...f.t, epks },
-		viewer: await f.t.viewer(DJ),
-		url: '/dashboard',
-		log
-	});
-
-	expect(data.unread).toBe(0);
-	expect(notes()).toContainEqual(
-		expect.objectContaining({
-			level: 'warn',
-			message: 'could not move legacy press kits',
-			err: 'PDS unreachable'
-		})
-	);
 });
 
 it('sends someone signed out to sign in', async () => {
