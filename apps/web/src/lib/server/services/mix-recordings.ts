@@ -1,6 +1,6 @@
 import { plyrTrackId } from '#lib/mix/links.ts';
 import { PLYR_TRACK } from '#lib/mix/source.ts';
-import type { ProjectMix, ProjectProfile, StrongRef } from '#lib/types.ts';
+import type { Mix, ProjectProfile, StrongRef } from '#lib/types.ts';
 import { parsePublicRecordUri } from '../atproto/spaces';
 import { CID } from '../http';
 import type { PlyrClient } from '../plyr';
@@ -38,7 +38,7 @@ export async function withRecordings(
 	};
 
 	const mixes = await Promise.all(
-		profile.mixes.map(async ({ recording: _ignored, ...mix }): Promise<ProjectMix> => {
+		profile.mixes.map(async ({ recording: _ignored, ...mix }): Promise<Mix> => {
 			const recording = await recordingOf(mix.url);
 
 			return recording ? { ...mix, recording } : mix;

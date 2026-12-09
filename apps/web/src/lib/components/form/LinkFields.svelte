@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { Plus } from '@lucide/svelte';
 	import { LINK_KINDS } from '#lib/taxonomy/options.ts';
-	import type { ProjectLink } from '#lib/types.ts';
+	import type { ProfileLink } from '#lib/types.ts';
 	import RemoveRow from './RemoveRow.svelte';
 
 	/**
 	 * Links as rows of a type and a URL (`linkKind`, `linkUrl`, `linkLabel`, which parseBasics reads), up to the 12 the
 	 * basics hold. With none saved it starts with one empty row of `blank`'s type.
 	 */
-	let { saved = [], blank = 'soundcloud' }: { saved?: ProjectLink[]; blank?: string } = $props();
+	let { saved = [], blank = 'soundcloud' }: { saved?: ProfileLink[]; blank?: string } = $props();
 
 	const initialLinks = () => (saved.length ? saved.map((link) => ({ ...link })) : [{ kind: blank, url: '' }]);
 
-	let links = $state<ProjectLink[]>(initialLinks());
+	let links = $state<ProfileLink[]>(initialLinks());
 </script>
 
 <div class="flex flex-col gap-2">

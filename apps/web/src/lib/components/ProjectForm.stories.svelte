@@ -4,12 +4,12 @@
 	import { draftKey } from '#lib/form-draft.page-only.svelte.ts';
 	import { submit } from '#lib/testing/submits.ts';
 	import { phone } from '#lib/testing/viewports.ts';
-	import type { DjSetView, ProjectFormValues } from '#lib/types.ts';
+	import type { DjSetView, ProfileFormValues } from '#lib/types.ts';
 	import ProjectForm from './ProjectForm.svelte';
 
 	const { Story } = defineMeta({ title: 'Patterns/Project form', component: ProjectForm, tags: ['autodocs'] });
 
-	const values: ProjectFormValues = {
+	const values: ProfileFormValues = {
 		name: 'Neon Tide',
 		kind: 'solo',
 		genres: 'techno, dub techno',

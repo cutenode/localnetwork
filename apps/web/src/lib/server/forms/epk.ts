@@ -14,12 +14,12 @@ import {
 	readRule,
 	type Visibility
 } from '#lib/epk.ts';
-import type { ProjectMix } from '#lib/types.ts';
+import type { Mix } from '#lib/types.ts';
 import { FieldError, UserError } from '../core';
 import { isWebUrl } from '#lib/web-url.ts';
 import { CID, text } from '../http';
 import { PHOTO_TYPES } from '../images';
-import { sniffImage } from './project';
+import { sniffImage } from './sections';
 
 /** Big enough for a 3,000 px JPEG, the size press asks for, and under the 5 MiB some PDSes allow. */
 export const EPK_PHOTO_MAX_BYTES = 5_000_000;
@@ -44,7 +44,7 @@ const all = (form: FormData, name: string) =>
  * The form's starting values, from a press kit's fields: a new press kit shows every project mix publicly. `cid` is
  * the published version the form opens on, empty for a new press kit.
  */
-export function epkFormValues(projectMixes: ProjectMix[], record?: EpkFields, cid = ''): EpkFormValues {
+export function epkFormValues(projectMixes: Mix[], record?: EpkFields, cid = ''): EpkFormValues {
 	const content = record?.content;
 
 	const where = (url: string): Visibility => {
@@ -94,7 +94,7 @@ export function epkFormValues(projectMixes: ProjectMix[], record?: EpkFields, ci
 }
 
 /** A submission's values, for showing the form again after an error. Files are left out. */
-export function submittedValues(form: FormData, projectMixes: ProjectMix[]): EpkFormValues {
+export function submittedValues(form: FormData, projectMixes: Mix[]): EpkFormValues {
 	const cids = all(form, 'photoCid');
 	const preset = text(form, 'preset', 32);
 
@@ -201,7 +201,7 @@ function parseQuotes(form: FormData, strict: boolean): EpkQuote[] {
  */
 export async function parseEpkForm(
 	form: FormData,
-	projectMixes: ProjectMix[],
+	projectMixes: Mix[],
 	existingPhotos: EpkPhoto[]
 ): Promise<{
 	cid: string;

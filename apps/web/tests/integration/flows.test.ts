@@ -20,7 +20,7 @@ import { ROOT_SPACE_POLICIES } from '../../src/lib/server/bootstrap.ts';
 import { ForbiddenError, NotFoundError, ReauthError, UserError } from '../../src/lib/server/core.ts';
 import type { ShowEdit } from '../../src/lib/server/services/shows.ts';
 import { parseSpaceUri, plannerSpace } from '../../src/lib/server/atproto/spaces.ts';
-import { parseProfile } from '../../src/lib/server/forms/project.ts';
+import { parseProfile } from '../../src/lib/server/forms/sections.ts';
 import { silentLogger } from '../../src/lib/server/logger.ts';
 import { flagsOff } from '../../src/lib/testing/flags.ts';
 import { load as adminAudit } from '../../src/routes/admin/audit/+page.server.ts';
