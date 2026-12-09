@@ -1,8 +1,8 @@
-// `pnpm run setup` and `pnpm run setup:<app>`: what gets each app from a fresh clone to running. Each app's
+// `pnpm bootstrap` and `pnpm bootstrap:<app>`: what gets each app from a fresh clone to running. Each app's
 // steps live in apps/<app>.json here, so a new app adds a file. Before any step runs, every tool the
 // chosen apps need is checked, and each missing one is named with its install line. The steps then run
 // one after another from the repository root, a step two apps share only once, and the first that
-// fails stops setup, naming its app and command.
+// fails stops it, naming its app and command.
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -68,8 +68,8 @@ export const setup = (names: string[], all: App[], root: string, env = process.e
 
 			const { status } = spawnSync(command, { shell: true, stdio: 'inherit', cwd: root, env });
 
-			if (status !== 0) return { lines: ['', `setup stopped: ${name}'s step \`${command}\` failed`], ok: false };
+			if (status !== 0) return { lines: ['', `bootstrap stopped: ${name}'s step \`${command}\` failed`], ok: false };
 		}
 
-	return { lines: ['', 'setup done. Next:', ...chosen.map(({ name, next }) => `  ${name}: ${next}`)], ok: true };
+	return { lines: ['', 'bootstrap done. Next:', ...chosen.map(({ name, next }) => `  ${name}: ${next}`)], ok: true };
 };

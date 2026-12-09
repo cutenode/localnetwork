@@ -1,4 +1,4 @@
-// `node tools/setup/cli.ts [app...]`, which the root's setup scripts are: setup.ts says what it does.
+// `node tools/setup/cli.ts [app...]`, which the root's bootstrap scripts are: setup.ts says what it does.
 import { join, resolve } from 'node:path';
 import { apps, setup } from './setup.ts';
 

@@ -48,7 +48,10 @@ describe('setup', () => {
 		const root = scratch();
 		const both = [app('a', [log('a'), log('shared')]), app('b', [log('shared'), log('b')])];
 
-		expect(setup([], both, root)).toEqual({ lines: ['', 'setup done. Next:', '  a: use a', '  b: use b'], ok: true });
+		expect(setup([], both, root)).toEqual({
+			lines: ['', 'bootstrap done. Next:', '  a: use a', '  b: use b'],
+			ok: true
+		});
 		expect(ran(root)).toBe('a shared b ');
 	});
 
@@ -63,7 +66,7 @@ describe('setup', () => {
 		const root = scratch();
 
 		expect(setup([], [app('a', [log('a')]), app('b', [FAIL, log('b')]), app('c', [log('c')])], root)).toEqual({
-			lines: ['', `setup stopped: b's step \`${FAIL}\` failed`],
+			lines: ['', `bootstrap stopped: b's step \`${FAIL}\` failed`],
 			ok: false
 		});
 		expect(ran(root)).toBe('a ');

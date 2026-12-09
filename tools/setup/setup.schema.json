@@ -2,7 +2,7 @@
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "setup.schema.json",
 	"title": "An app's setup",
-	"description": "What `pnpm run setup:<app>` does for the app in apps/<app>, named by this file's name (tools/setup/setup.ts): checks for each tool it needs, runs its steps from the repository root in order, then says what to run next. Every step must be safe to rerun.",
+	"description": "What `pnpm bootstrap:<app>` does for the app in apps/<app>, named by this file's name (tools/setup/setup.ts): checks for each tool it needs, runs its steps from the repository root in order, then says what to run next. Every step must be safe to rerun.",
 	"type": "object",
 	"additionalProperties": false,
 	"required": ["needs", "steps", "next"],

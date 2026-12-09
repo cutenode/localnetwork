@@ -17,7 +17,7 @@ Found a bug? "Report a bug" in the website's footer, localtoolbox's settings, or
 Use the Node version in `.node-version` (24) and the pnpm in `package.json`'s `packageManager` (12.6.0). [fnm](https://github.com/Schniz/fnm) picks up `.node-version` (`fnm install && fnm use`). From the repository root:
 
 ```bash
-pnpm run setup    # every app, from the install to running (tools/setup/apps/ has each app's steps)
+pnpm bootstrap    # every app, from the install to running (tools/setup/apps/ has each app's steps)
 pnpm install      # only the TypeScript apps' dependencies, plus the lefthook git hooks
 ```
 

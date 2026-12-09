@@ -198,7 +198,7 @@ pnpm install
 pnpm dev
 ```
 
-From the repo root, `pnpm run setup:web` checks for hpy and Docker, then runs the install and `pnpm generate`, and writes hpy's types for the HappyView scripts.
+From the repo root, `pnpm bootstrap:web` checks for hpy and Docker, then runs the install and `pnpm generate`, and writes hpy's types for the HappyView scripts.
 
 `pnpm dev` starts a local, spaces-enabled AT Protocol network (PLC directory + alpha PDS, root and demo accounts, published lexicons, 12 demo projects, and a stand-in for the userinput.app space that bug reports post to), a HappyView container on a Postgres one, fed by a local Jetstream stand-in, serving the HappyView project in `happyview/` (as `pnpm happyview:project` last wrote it) and the dashboard's record scripts, with the plugins `happyview/happyview.lock` pins (the first run downloads them into `node_modules/.cache`), and the app wired to them. It also writes `.env.local`. Open http://127.0.0.1:5173 and sign in with a handle. The PDS asks for the password:
 
