@@ -42,6 +42,7 @@ import { partyListingSource } from './services/party-index';
 import { PartyService } from './services/parties';
 import { venueListingSource } from './services/venue-index';
 import { VenueService } from './services/venues';
+import { UnclaimedDjs } from './services/unclaimed-djs';
 import { VenueRules } from './services/venue-rules';
 import { EventService } from './services/events';
 import { PerformerService } from './services/performer-registry';
@@ -57,6 +58,7 @@ import { ProjectAdmin } from './services/project-admin';
 import { ProjectService } from './services/projects';
 import { RecordingService } from './services/recordings';
 import { RequestService } from './services/requests';
+import { SetService } from './services/sets';
 import { type ListingSource, ListingWriter } from './services/listings';
 import { SharedSpaces } from './services/shared-spaces';
 import { SpaceJoins } from './services/space-joins';
@@ -272,12 +274,13 @@ export async function createApp(options: CreateAppOptions) {
 		logger.warn('flags forced by FLAG_OVERRIDES', { flags: config.flagOverrides });
 	const backfills = new Backfills(happyView, logger.child({ component: 'backfills' }), flags);
 	const plyr = new PlyrClient(logger.child({ component: 'plyr' }));
-	const projects = new ProjectService(core, happyView, INDEX_WAIT_MS, backfills, plyr, flags);
+	const sets = new SetService(core, happyView, backfills);
+	const projects = new ProjectService(core, happyView, INDEX_WAIT_MS, sets, plyr, flags);
 	const projectAdmin = new ProjectAdmin(core, projects);
 	const tracklists = new TracklistService(core);
 	const indexedRepo = new IndexedRepo(happyView, logger.child({ component: 'indexed-repo' }), INDEX_WAIT_MS, flags);
 	const dj = new DjService(indexedRepo, logger.child({ component: 'dj' }));
-	const profiles = new ProfileService(core, indexedRepo);
+	const profiles = new ProfileService(core, indexedRepo, sets, plyr);
 	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
 	const bookings = new BookingService(core, new BookingPerformers(core, projects, profiles, djListings), profiles);
@@ -340,6 +343,7 @@ export async function createApp(options: CreateAppOptions) {
 	);
 
 	const rsvps = new RsvpService(core, happyView, config.publicUrl, INDEX_WAIT_MS, flags);
+	const unclaimedDjs = new UnclaimedDjs(core, sharedSpaces, indexedRepo, limits.write);
 	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces);
 	const heldRecords = new HeldRecords(core, requests, projects, limits.write);
 
@@ -464,7 +468,7 @@ export async function createApp(options: CreateAppOptions) {
 		/** Bluesky DMs from the root, or null when this site doesn't send them. */
 		dm,
 		projects,
-		sets: projects.sets,
+		sets,
 		requests,
 		staff,
 		flags,
@@ -480,6 +484,7 @@ export async function createApp(options: CreateAppOptions) {
 		venues,
 		venueRules,
 		events,
+		unclaimedDjs,
 		rsvps,
 		parties,
 		recordings,
@@ -613,6 +618,7 @@ export async function createApp(options: CreateAppOptions) {
 			// Not paused by pauseReconcilers: it only reads the root's blocks into the index, and an index left empty
 			// after a restore would show blocked promoters as confirmed (ADR 0014).
 			await venues.reconcileBlocks();
+			await unclaimedDjs.reconcile();
 			// After the blocks, which decide which events are listed.
 			await reconcile('calendar-copies', () => events.reconcileCalendarCopies());
 		},
@@ -651,6 +657,9 @@ export async function createApp(options: CreateAppOptions) {
 			// Rewrites listings that drifted from their spaces: one listRecords of the root's listings, and writes only
 			// where one differs.
 			every(60 * 60_000, () => reconcile('listings', () => listings.reconcile()), 'listings');
+			// Indexes the root's unclaimed DJs for the lineup picker and drops ones that are gone: one listRecords of the
+			// root's own repo. It writes nothing there, so pauseReconcilers leaves it running.
+			every(60 * 60_000, () => unclaimedDjs.reconcile(), 'unclaimed-djs');
 			// Takes down the calendar copies of events whose night ended while they waited for the venue, and fixes any that
 			// drifted: one listRecords of the root's own repo, and writes only where a copy differs.
 			every(60 * 60_000, () => reconcile('calendar-copies', () => events.reconcileCalendarCopies()), 'calendar-copies');

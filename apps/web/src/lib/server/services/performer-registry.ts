@@ -38,12 +38,16 @@ export class PerformerService {
 		return ref && this.byRef(ref);
 	}
 
+	/** An act or a DJ's own space, or a project. An unclaimed DJ has no space, so it's never one. */
 	async byRef(ref: PerformerRef): Promise<PerformerView | null> {
 		switch (ref.kind) {
 			case 'act':
 				return this.byKey(ref.skey);
 			case 'dj':
 				return this.forDj(ref.did);
+			// An unclaimed DJ has no space or people; UnclaimedDjs reads it.
+			case 'unclaimed':
+				return null;
 			case 'project': {
 				const uri = performerUri(this.core.rootDid, ref);
 				const project = await this.projects.byUri(uri);

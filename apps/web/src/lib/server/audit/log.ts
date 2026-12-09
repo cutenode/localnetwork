@@ -71,6 +71,7 @@ export const AUDIT_ACTIONS = [
 	'event.update',
 	'event.approve',
 	'event.resetLink',
+	'performer.add',
 	'record.delete',
 	'flag.update',
 	'flag.preview',
