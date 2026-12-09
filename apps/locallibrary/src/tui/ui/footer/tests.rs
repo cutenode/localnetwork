@@ -3,7 +3,7 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::KeyCode;
 
 use super::*;
-use crate::tui::app::testing::{app_with, blank, job, key, library, press};
+use crate::tui::app::testing::{app_with, blank, ctrl_c, job, key, library, press};
 
 /// The footer `width` wide, as its two rows of text.
 fn rows(app: &mut App, width: u16) -> (String, String) {
@@ -56,13 +56,13 @@ fn a_chip_says_when_keys_mean_something_else() {
     assert_eq!(Footer::of(&mut app, 120).mode, Some("SEARCH"));
 }
 
-/// After one esc with nothing open, the keys row says a second quits.
+/// After one ctrl-c, the keys row says a second quits.
 #[test]
-fn one_esc_says_a_second_quits() {
+fn one_ctrl_c_says_a_second_quits() {
     let (mut app, _dir) = app_with(library());
-    key(&mut app, KeyCode::Esc);
+    ctrl_c(&mut app);
     let (_, keys) = rows(&mut app, 80);
-    assert_eq!(keys.trim(), "esc again to quit");
+    assert_eq!(keys.trim(), "ctrl-c again to quit");
 }
 
 /// The status row: what's under way on the left with how to stop it, where things are on the

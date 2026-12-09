@@ -288,7 +288,7 @@ impl Effective {
     /// apart by `gap`, or the first and last of the hot cues.
     pub fn pair_written(&self, scopes: &[Scope], act: Act, gap: &str) -> Option<String> {
         let j = self.key_row(scopes, act)?;
-        if act == Act::HotCue {
+        if matches!(act, Act::HotCue | Act::DeleteHotCue) {
             return Some(run(&self.rows[j].keys));
         }
         let partner = self.partner(j).and_then(|p| self.rows[p].keys.first());
@@ -325,7 +325,7 @@ impl Effective {
         if self.keyless(i) {
             return if self.by_name(i) { BY_NAME } else { "none" }.to_string();
         }
-        if row.act == Act::HotCue {
+        if matches!(row.act, Act::HotCue | Act::DeleteHotCue) {
             return run(&row.keys);
         }
         let mut keys: Vec<String> = row.keys.iter().map(K::name).collect();

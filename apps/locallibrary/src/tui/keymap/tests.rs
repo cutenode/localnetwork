@@ -93,7 +93,7 @@ fn no_key_is_bound_twice() {
 
 /// Where a narrower scope takes a wider one's key on purpose (it's looked up first, so it wins):
 /// the scope, what the key does in the wider one, what it does here, and why.
-const OWN_WAY: [(Scope, Act, Act, &str); 13] = [
+const OWN_WAY: [(Scope, Act, Act, &str); 14] = [
     (Scope::Mixes, Act::PlayPause, Act::MixPlay, "space plays the set open, not the deck"),
     (Scope::Mixes, Act::Next, Act::MixTrack(true), "n skips the set's tracks"),
     (Scope::Mixes, Act::Prev, Act::MixTrack(false), "p goes back in the set's tracks"),
@@ -105,6 +105,7 @@ const OWN_WAY: [(Scope, Act, Act, &str); 13] = [
     (Scope::Pads, Act::ShowView(View::Drives), Act::HotCue, "the digits are hot cues with the pads on"),
     (Scope::Pads, Act::ShowView(View::Mixes), Act::HotCue, "the digits are hot cues with the pads on"),
     (Scope::Pads, Act::ShowView(View::Profile), Act::HotCue, "the digits are hot cues with the pads on"),
+    (Scope::Pads, Act::Jobs, Act::DeleteHotCue, "shift 7 deletes hot cue G with the pads on"),
     (Scope::Report, Act::Activate, Act::Escape, "results have nothing to do, so enter closes them"),
     (Scope::Messages, Act::Activate, Act::Escape, "the messages have nothing to do, so enter closes them"),
 ];
@@ -394,7 +395,7 @@ fn reached(act: Act) -> Reached {
     use Reached::*;
     match act {
         Act::None => LeftOut("a row that only explains"),
-        Act::HotCue => LeftOut("takes the digit pressed"),
+        Act::HotCue | Act::DeleteHotCue => LeftOut("takes the digit pressed"),
         Act::Palette | Act::Actions | Act::PaneActions => LeftOut("opens a list from the view's own key"),
         Act::Move(_) | Act::Page(_) | Act::End(_) | Act::Focus(_) | Act::Activate | Act::Escape => {
             LeftOut("moving about means nothing from a list over the view")

@@ -97,7 +97,7 @@ impl App {
         }
     }
 
-    /// Quit (esc twice with nothing open, ctrl-c, the palette's quit, or the terminal closing), except
+    /// Quit (ctrl-c twice, ctrl-q, the palette's quit, or the terminal closing), except
     /// while the drive is being written. Stopping a write halfway would leave the drive half edited (and
     /// marked as interrupted), so the player waits for it and quits once it's done. Planning reads only,
     /// so it just stops.
@@ -133,16 +133,23 @@ impl App {
         }
         self.intro = false;
         let key = capital(key);
-        // Only esc after esc quits.
-        if key.code != KeyCode::Esc {
+        // Only ctrl-c after ctrl-c quits.
+        let ctrl_c = keymap::K::Ctrl('c').matches(&key);
+        if !ctrl_c {
             self.quit_armed = None;
         }
         // The player may have gone on to the next track since the last tick: keys act on the one
         // playing (a seek asked of the one that ended would be lost).
         self.follow_queue();
         // The Keys screen takes every key but ctrl-c, which always quits: it's waiting for one.
-        if self.keys.is_some() && !keymap::K::Ctrl('c').matches(&key) {
+        if self.keys.is_some() && !ctrl_c {
             return self.on_keys_key(key);
+        }
+        // ctrl-c is pressed to stop things too: the first only says a second quits. ctrl-q (and
+        // the quit's other keys) quit at once.
+        if ctrl_c {
+            self.arm_quit();
+            return;
         }
         if keymap::quits(&key) {
             self.ask_to_quit();
@@ -338,6 +345,11 @@ impl App {
                 }
             }
             Act::DeleteCues => deck::delete_cues(self),
+            Act::DeleteHotCue => {
+                if let Some(pad) = key.as_ref().and_then(keymap::deleted_pad_of) {
+                    deck::delete_pad(self, pad);
+                }
+            }
             Act::SetHotCue => deck::set_next_hot_cue(self),
             Act::BeatJump(beats) => deck::beat_jump(self, beats as f64),
             Act::Quantize => deck::toggle_quantize(self),
@@ -383,7 +395,8 @@ impl App {
             Act::Activate => self.activate(),
             Act::Escape => {
                 if !self.escape() {
-                    self.arm_quit();
+                    // esc never quits: it's back, pressed without a second thought.
+                    self.toast("ctrl-c quits", Level::Info);
                 }
             }
             Act::Focus(back) => match self.view {
@@ -514,8 +527,8 @@ impl App {
     }
 
     /// Esc: the view's own (closing the document, going back a pane, stopping an identification)
-    /// first; then staying when asked to quit after a write, going back a level in the sidebar,
-    /// leaving player mode, leaving the pads, asking to stop the job under way, hiding errors,
+    /// first; then staying when asked to quit after a write, going back a level in the sidebar
+    /// (from the track list too, landing in the sidebar), leaving player mode, leaving the pads, asking to stop the job under way, hiding errors,
     /// clearing the search, closing the pane with focus, and (pressed twice) the marks. The
     /// sidebar comes before player mode so esc steps back through Browse over the deck, and
     /// before a job or an error so stepping back never asks to stop one. Returns whether it
@@ -533,13 +546,14 @@ impl App {
             self.quit_after_write = false;
             self.toast("staying: not quitting after the write", Level::Info);
         } else if self.view == View::Library
-            && self.focus == Focus::Playlists
+            && (self.focus == Focus::Playlists || self.tracks_go_back())
             && !self.deck.pads
             && self.picking.is_none()
             && self.tree_up()
         {
             // Back up the sidebar: a category or the playlists to the menu, a folder to the one
-            // it's in.
+            // it's in. From the track list, as a CDJ's back does, the sidebar takes focus.
+            self.focus = Focus::Playlists;
         } else if self.view == View::Library && self.deck_layout {
             // Browse closes first; then player mode, back to the tab it was opened from.
             self.deck_layout = std::mem::take(&mut self.browsing);
@@ -587,16 +601,24 @@ impl App {
         true
     }
 
-    /// Esc with nothing left to close: the first says a second quits, and a second soon after does.
+    /// Whether esc in the track list goes back a level in the sidebar: shown (not under player
+    /// mode), and with no search to clear first.
+    fn tracks_go_back(&self) -> bool {
+        self.focus == Focus::Tracks && (!self.deck_layout || self.browsing) && self.query.is_empty()
+    }
+
+    /// ctrl-c: the first says a second quits, and a second soon after does.
     fn arm_quit(&mut self) {
-        if self.quit_armed.take().is_some_and(|at| at.elapsed() < QUIT_AGAIN) {
+        // Asked whether to quit with work under way: ctrl-c is the yes.
+        let asked = matches!(&self.modal, Some(Modal::Ask(q, _)) if q.ends_with(QUIT_ANYWAY));
+        if asked || self.quit_armed.take().is_some_and(|at| at.elapsed() < QUIT_AGAIN) {
             self.ask_to_quit();
         } else {
             self.quit_armed = Some(Instant::now());
         }
     }
 
-    /// Whether esc now would quit: what the footer says while it's so.
+    /// Whether ctrl-c now would quit: what the footer says while it's so.
     pub fn quit_waiting(&self) -> bool {
         self.quit_armed.is_some_and(|at| at.elapsed() < QUIT_AGAIN)
     }
