@@ -829,6 +829,9 @@ fn analyze_plans_keys_and_bpms_for_rekordboxs_collection() {
     let (_, out, err) = run(&[&apply[..], &["--dry-run"]].concat());
     assert!(out.contains("write key and bpm from Tempo, key, loudness and beat grid"), "{out}{err}");
     assert!(out.contains("One More Time: key Cm, 124.50 BPM"), "{out}{err}");
+    // Without --overwrite the track keeps its own key and BPM, so there's nothing to write.
+    let (code, out, err) = run(&[&apply[..6], &["--dry-run"]].concat());
+    assert!(code == Some(0) && out.contains("nothing to write to rekordbox's collection"), "{out}{err}");
     let (_, out, err) = run(&[&["--json"], &apply[..], &["--dry-run"]].concat());
     let planned: Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}{err}"));
     assert_eq!(planned["plan"]["operation"], "collection.values", "{planned}");

@@ -133,12 +133,11 @@ fn write(store: &Store, p: &ValuesPlan, ctx: &Ctx<'_>) -> Result<CollectionWrite
         let mut held = held.borrow_mut();
         for t in &p.tracks {
             let now = match e.track_values(&t.id, &COLUMNS) {
-                Ok(now) => now,
                 Err(loclib_rekordbox_db::Error::NotFound(_)) => {
                     held.push(format!("{}: it isn't in rekordbox's collection now", t.name));
                     continue;
                 }
-                Err(e) => return Err(e),
+                now => now?,
             };
             if t.was.as_ref() != Some(&now) {
                 held.push(format!("{}: its key or tempo changed in rekordbox since", t.name));
@@ -150,9 +149,8 @@ fn write(store: &Store, p: &ValuesPlan, ctx: &Ctx<'_>) -> Result<CollectionWrite
             }
             if let Some(k) = &t.key {
                 match collection_analysis::key_id(e, &t.id, k) {
-                    Ok(id) => values.push(("KeyID", Value::Text(id))),
                     Err(loclib_rekordbox_db::Error::Invalid(why)) => held.push(format!("{}: {why}", t.name)),
-                    Err(e) => return Err(e),
+                    id => values.push(("KeyID", Value::Text(id?))),
                 }
             }
             if values.is_empty() {
@@ -247,9 +245,8 @@ pub(super) fn undo(
         let (mut before, mut after) = (Vec::new(), Vec::new());
         for (b, a) in w.values_before.iter().zip(&w.values_after) {
             let now = match e.track_values(&a.track_id, &names(a)) {
-                Ok(now) => Some(now),
                 Err(loclib_rekordbox_db::Error::NotFound(_)) => None,
-                Err(e) => return Err(e),
+                now => Some(now?),
             };
             if now.as_ref() != Some(a) {
                 warnings.borrow_mut().push(format!(

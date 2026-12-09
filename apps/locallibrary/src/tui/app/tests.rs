@@ -3812,6 +3812,17 @@ fn prop_an_analyzers_key_and_bpm_fill_only_what_a_track_lacks(tc: hegel::TestCas
     assert_eq!(roles.of(read.then_some(&values), &t), want);
 }
 
+/// An analyzer's BPM kept as a whole number shows where the track has none.
+#[test]
+fn an_analyzers_whole_number_bpm_shows() {
+    use loclib_plugin::FieldValue as V;
+    let t = Track { bpm: 0.0, ..track(1, "DJ", "Song") };
+    let fields = [("echo.tempo".to_string(), V::Integer(128))].into_iter().collect();
+    let values = TrackValues { declared: Default::default(), tracks: [(t.id, fields)].into_iter().collect() };
+    let roles = AnalyzedRoles { key: None, bpm: Some("echo.tempo".into()) };
+    assert_eq!(roles.of(Some(&values), &t).1, Some(128.0));
+}
+
 /// An analyzer's key and BPM in the track list have a `~` before them, whole in their columns;
 /// a track's own have none.
 #[test]
