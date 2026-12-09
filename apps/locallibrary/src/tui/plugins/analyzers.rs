@@ -16,20 +16,31 @@ use super::named;
 use crate::tui::app::{App, Fields, Level};
 use crate::tui::edits::Modal;
 use crate::tui::form::{For, Form};
-use crate::tui::keymap::Act;
+use crate::tui::keymap::{Act, Over};
 use crate::tui::palette::Item;
 
 /// The roles an analyzer's values can be written to tracks as.
 const WRITTEN: [Role; 2] = [Role::Key, Role::Bpm];
 
-/// `m`'s analyzers as the palette and a drive's menu offer them: run, unavailable for `why`, and
-/// write its keys and BPMs when it has those roles, unavailable for `writing`.
-pub(super) fn items(m: &'static Manifest, why: Option<&str>, writing: Option<&str>) -> Vec<(Act, Item)> {
+/// `m`'s analyzers as the palette and a drive's menu offer them: run on the tracks `picked` names
+/// (the palette's, `Err` saying why there are none) and on every track, unavailable for `why`;
+/// and write its keys and BPMs when it has those roles, unavailable for `writing`.
+pub(super) fn items(
+    m: &'static Manifest,
+    why: Option<&str>,
+    writing: Option<&str>,
+    picked: Option<Result<&str, &str>>,
+) -> Vec<(Act, Item)> {
     let mut items = Vec::new();
     for a in &m.contributes.analyzers {
-        let label = format!("analyze the tracks: {}", named(&a.title));
+        if let Some(picked) = picked {
+            let label = format!("analyze {}: {}", picked.unwrap_or("the selected track"), named(&a.title));
+            let unavailable = why.or(picked.err()).map(String::from);
+            items.push((Act::Analyze(&m.id, &a.name, Over::Picked), Item { unavailable, ..Item::new(label, &m.name) }));
+        }
+        let label = format!("analyze every track: {}", named(&a.title));
         let item = Item { unavailable: why.map(String::from), ..Item::new(label, &m.name) };
-        items.push((Act::Analyze(&m.id, &a.name), item));
+        items.push((Act::Analyze(&m.id, &a.name, Over::Every), item));
         let written: Vec<&str> = (WRITTEN.iter().zip(["keys", "BPMs"]))
             .filter_map(|(r, what)| a.roles.contains_key(r).then_some(what))
             .collect();
@@ -66,6 +77,42 @@ impl App {
                 self.field_columns.push(name);
                 self.read_fields();
             }
+        }
+    }
+
+    /// The tracks an analyzer runs on from the palette, the drive they're on, and how to name
+    /// them: the playing one in the player; in the library the marked ones or the selected one,
+    /// else the playing one. `Err` says why there are none.
+    pub(in crate::tui) fn analyze_picks(&self) -> Result<(PathBuf, Vec<u32>, String), &'static str> {
+        let playing = || {
+            let n = self.now.as_ref()?;
+            Some((n.root.clone(), vec![n.track.id], "the playing track".to_string()))
+        };
+        if self.deck_showing() {
+            return playing().ok_or("play a track first");
+        }
+        let picked = self.loaded.as_ref().map(|l| {
+            let ids: Vec<u32> = self.targets().into_iter().map(|i| l.library.tracks[i].id).collect();
+            (l.root().to_path_buf(), ids)
+        });
+        match picked.filter(|(_, ids)| !ids.is_empty()) {
+            Some((root, ids)) => {
+                let what = match (self.marks.is_empty(), ids.len()) {
+                    (true, _) => "the selected track".to_string(),
+                    (false, 1) => "the marked track".to_string(),
+                    (false, n) => format!("{n} marked tracks"),
+                };
+                Ok((root, ids, what))
+            }
+            None => playing().ok_or("select a track first"),
+        }
+    }
+
+    /// Run a plugin's analyzer on the tracks picked (see [`Self::analyze_picks`]).
+    pub(in crate::tui) fn analyze_picked(&mut self, plugin: &'static str, analyzer: &'static str) {
+        match self.analyze_picks() {
+            Ok((root, tracks, _)) => self.analyze(plugin, analyzer, Some(root), Some(tracks)),
+            Err(why) => self.toast(why, Level::Info),
         }
     }
 

@@ -274,6 +274,14 @@ impl From<Key> for K {
     }
 }
 
+/// The tracks an analyzer runs on: those picked (the playing one in the player, the marked ones
+/// or the selected one in the library), or every one on the drive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Over {
+    Picked,
+    Every,
+}
+
 /// What a key (or a command in the palette) does. Some take what they need from the key that
 /// was pressed (which digit, whether shift was held).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -438,8 +446,9 @@ pub enum Act {
     /// A plugin's command, by the plugin's id and its name (from the palette and the drive
     /// menu, never a key).
     Plugin(&'static str, &'static str),
-    /// Run a plugin's analyzer (the plugin's id, the analyzer's name) on the drive's tracks.
-    Analyze(&'static str, &'static str),
+    /// Run a plugin's analyzer (the plugin's id, the analyzer's name) on the tracks picked or
+    /// every track on the drive.
+    Analyze(&'static str, &'static str, Over),
     /// Write the key and BPM a plugin's analyzer (the plugin's id, the analyzer's name) worked
     /// out to the drive's tracks.
     ApplyFields(&'static str, &'static str),

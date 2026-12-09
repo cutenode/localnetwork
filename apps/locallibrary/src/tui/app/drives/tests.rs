@@ -567,7 +567,7 @@ fn the_collection_is_analysed_from_the_palette() {
 
     let root = app.action_drive();
     let items = app.plugin_items(root.as_deref(), &crate::tui::plugins::EVERYWHERE);
-    let run = items.iter().find(|(a, _)| matches!(a, Act::Analyze("echo", "size"))).map(|(_, i)| i);
+    let run = items.iter().find(|(a, _)| matches!(a, Act::Analyze("echo", "size", _))).map(|(_, i)| i);
     assert_eq!(run.map(|i| i.unavailable.clone()), Some(None), "offered on the collection");
     let write = items.iter().find(|(a, _)| matches!(a, Act::ApplyFields("echo", "heard"))).map(|(_, i)| i);
     let not_yet = Some("not on rekordbox's collection yet".to_string());

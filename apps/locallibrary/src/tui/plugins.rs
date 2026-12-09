@@ -291,8 +291,11 @@ impl App {
         // rekordbox's collection is analysed, not written yet.
         let collection = self.loaded.as_ref().is_some_and(|l| l.is_collection() && Some(l.root()) == root);
         let writing = why.or(collection.then_some("not on rekordbox's collection yet"));
+        // The palette's analyze the tracks picked too, named as they are.
+        let picks = places.contains(&Where::Track).then(|| self.analyze_picks().map(|(_, _, what)| what));
+        let picked = picks.as_ref().map(|p| p.as_deref().map_err(|why| *why));
         for m in plugins.manifests() {
-            items.extend(analyzers::items(m, why, writing));
+            items.extend(analyzers::items(m, why, writing, picked));
             items.extend(exporters::items(m, why, set, sets));
             items.extend(importers::items(m, why));
             items.extend(sources::items(m, why));
