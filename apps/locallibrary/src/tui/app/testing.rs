@@ -289,10 +289,34 @@ pub fn playing_files(files: &[(u32, usize)]) -> (TempDir, App, rodio::mixer::Mix
     (dir, app, out)
 }
 
+/// Whether the track opener is done with `n`: its file open (or not) and its analysis read.
+fn open_and_read(n: &NowPlaying) -> bool {
+    !n.opening && !n.loading
+}
+
+/// Wait for the output asked for (if any) to open, or not, before what the track opener sends:
+/// a track's file and its output then always arrive in that order, never in whichever order
+/// their threads got there.
+pub fn output_first(app: &mut App) {
+    handle_only(app, |a| a.deck.opening.is_some(), |msg| matches!(msg, Msg::Output(..)));
+}
+
 /// Wait for the track playing to be open and its analysis read, so what a test sets on it
 /// isn't replaced by the analysis arriving after.
 pub fn opened(app: &mut App) {
-    wait(app, |a| a.now.as_ref().is_some_and(|n| !n.opening && !n.loading));
+    output_first(app);
+    wait(app, |a| a.now.as_ref().is_some_and(open_and_read));
+}
+
+/// Wait for the track opener to finish what it was asked for (the track playing and the one
+/// opened ahead), after the output asked for alongside them, so a test step after it acts on
+/// them open. (To act while one is still opening, hold the opener: see `App::opener_idle`.)
+#[track_caller]
+pub fn opens_done(app: &mut App) {
+    output_first(app);
+    let done =
+        |a: &App| a.now.as_ref().is_none_or(open_and_read) && a.upcoming.as_ref().is_none_or(|u| open_and_read(&u.now));
+    wait(app, |a| a.deck.opening.is_none() && done(a));
 }
 
 /// The first read of the drives under way, as it is when the player starts.
@@ -528,8 +552,15 @@ pub fn say_yes(app: &mut App) -> String {
 pub fn written(app: &mut App) -> String {
     wait(app, |a| a.job.is_none());
     let said = last_message(app).to_owned();
-    wait(app, |a| a.job.is_none() && a.loading.is_none());
+    wait(app, read_back);
     said
+}
+
+/// Whether the app is done with a write and the reads after it: the drive read again, and the
+/// check for edits to replay on it, which reads the drive's state and so mustn't overlap the
+/// next write.
+pub fn read_back(a: &App) -> bool {
+    a.job.is_none() && a.loading.is_none() && a.loaded.as_ref().is_none_or(|l| a.replay_checked == l.generation)
 }
 
 /// Values made-up tracks' fields take, each with ties: some the same but for case or spacing,
