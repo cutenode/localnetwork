@@ -169,13 +169,7 @@ describe('PerformerFacts', () => {
 				.getByRole('definition')
 				.elements()
 				.map((line) => line.textContent)
-		).toEqual([
-			'Vinyl, CDJs / USB',
-			'120–? minutes',
-			'200–any people',
-			'Up to 600 km, international',
-			'Flights from BER'
-		]);
+		).toEqual(['Vinyl, CDJs / USB', '120–? minutes', '200–any people', 'International', 'Flights from BER']);
 	});
 
 	it('leaves out the list when there is nothing to show', async () => {
