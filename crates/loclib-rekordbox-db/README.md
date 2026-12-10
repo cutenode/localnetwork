@@ -120,7 +120,7 @@ removes one without a lock, or an earlier version's, only when it holds nothing 
 those leave. Every connection to a decrypted copy keeps SQLite's temporary tables and sorts in
 memory (`temp_store`), and the buffers decrypted here are zeroed once done with. Each test
 process makes its folders in one of its own in `locallibrary-scratch-tests` in the temporary
-folder, so tests never sweep the temporary folder or each other's folders.
+folder, removed as it exits, so tests never sweep the temporary folder or each other's folders.
 
 ## Features
 

@@ -348,18 +348,45 @@ fn a_test_process_makes_and_sweeps_folders_in_a_root_of_its_own() {
     assert!(left.join("master.db").is_file());
     let root = tempfile::tempdir().unwrap();
     test_root(root.path());
-    assert_eq!(folder_in(&super::root(true)).unwrap().path().parent().unwrap(), root.path());
+    assert_eq!(folder_in(&super::root()).unwrap().path().parent().unwrap(), root.path());
 }
 
-/// A test process that only sweeps (every read of a `master.db` does) leaves no root of its own
-/// behind, and what an ended process with the same id left there is gone all the same.
+/// What the child [`a_test_process_leaves_nothing_behind`] starts does: `sweep`, `dropped` or `kept`.
+const LEAVES: &str = "LOCALLIBRARY_TEST_LEAVES";
+
+/// Once a test process exits, nothing of its own is left in `locallibrary-scratch-tests`: not
+/// after a sweep alone, nor a folder it dropped, nor (Unix) one it never dropped, as when it calls
+/// `exit` with one open. Windows can't remove that one, its lock file still open.
 #[test]
-fn a_test_process_that_only_sweeps_leaves_no_root() {
-    let own = std::env::temp_dir().join("locallibrary-scratch-tests").join(std::process::id().to_string());
-    std::fs::create_dir_all(&own).unwrap();
-    made(&own, &format!("{PREFIX}STALE2"), &[LOCK, "master.db"]);
+fn a_test_process_leaves_nothing_behind() {
+    let modes: &[&str] = if cfg!(unix) { &["sweep", "dropped", "kept"] } else { &["sweep", "dropped"] };
+    for mode in modes {
+        let tmp = tempfile::tempdir().unwrap();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["scratch::tests::leaves", "--exact", "--ignored", "--test-threads=1"])
+            .env(LEAVES, mode)
+            .envs(["TMPDIR", "TMP", "TEMP"].map(|v| (v, tmp.path())))
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success(), "{mode}");
+        assert_eq!(names(&tmp.path().join("locallibrary-scratch-tests")), Vec::<String>::new(), "{mode}");
+    }
+}
+
+/// The child [`a_test_process_leaves_nothing_behind`] starts.
+#[test]
+#[ignore = "started by a_test_process_leaves_nothing_behind"]
+fn leaves() {
+    let Ok(mode) = std::env::var(LEAVES) else { return };
     sweep();
-    assert!(!own.exists());
+    if mode != "sweep" {
+        let folder = folder().unwrap();
+        std::fs::write(folder.path().join("master.db"), b"decrypted").unwrap();
+        if mode == "kept" {
+            std::mem::forget(folder);
+        }
+    }
 }
 
 /// On Windows a folder's access list lets in the current user alone, whatever the temporary

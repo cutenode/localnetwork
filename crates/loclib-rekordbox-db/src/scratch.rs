@@ -106,13 +106,12 @@ impl std::fmt::Debug for Folder {
 /// one yet.
 pub fn folder() -> Result<Folder> {
     sweep();
-    folder_in(&root(true))
+    folder_in(&root())
 }
 
-/// The folder [`Folder`]s are made in and [`sweep`] looks in: the temporary folder, which is
-/// there already (`make` is for tests' own root).
+/// The folder [`Folder`]s are made in and [`sweep`] looks in: the temporary folder.
 #[cfg(not(any(test, feature = "test-util")))]
-fn root(_make: bool) -> PathBuf {
+fn root() -> PathBuf {
     std::env::temp_dir()
 }
 
@@ -121,19 +120,37 @@ fn root(_make: bool) -> PathBuf {
 /// ([`test_root`]), else one for this process alone, named by its id, in
 /// `locallibrary-scratch-tests` in the temporary folder. A sweep there finds only what this
 /// process made, so what it does doesn't change with the tests running beside it. What an ended
-/// process with the same id left there is removed first. It's made only when `make`, for a folder
-/// to go in, so a process that only sweeps leaves nothing behind.
+/// process with the same id left there is removed first, and a process removes its own as it exits
+/// (unless it's killed), so a run of the tests leaves nothing behind.
 #[cfg(any(test, feature = "test-util"))]
-fn root(make: bool) -> PathBuf {
-    static EMPTIED: Once = Once::new();
+fn root() -> PathBuf {
     TEST_ROOT.with_borrow(Clone::clone).unwrap_or_else(|| {
-        let own = std::env::temp_dir().join("locallibrary-scratch-tests").join(std::process::id().to_string());
-        EMPTIED.call_once(|| drop(std::fs::remove_dir_all(&own)));
-        if make {
-            let _ = std::fs::create_dir_all(&own);
-        }
-        own
+        let own = OWN_ROOT.get_or_init(|| {
+            let own = std::env::temp_dir().join("locallibrary-scratch-tests").join(std::process::id().to_string());
+            let _ = std::fs::remove_dir_all(&own);
+            // SAFETY: `atexit` only keeps the function to call, which takes nothing and can't unwind.
+            unsafe { atexit(remove_own_root) };
+            own
+        });
+        let _ = std::fs::create_dir_all(own);
+        own.clone()
     })
+}
+
+/// This process's own root, once [`root`] has named it.
+#[cfg(any(test, feature = "test-util"))]
+static OWN_ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+#[cfg(any(test, feature = "test-util"))]
+unsafe extern "C" {
+    /// The C library's: calls `f` when the process exits, by `exit` or by returning from `main`.
+    fn atexit(f: extern "C" fn()) -> std::ffi::c_int;
+}
+
+/// Removes this process's own root as it exits, with whatever is still in it.
+#[cfg(any(test, feature = "test-util"))]
+extern "C" fn remove_own_root() {
+    let _ = OWN_ROOT.get().map(std::fs::remove_dir_all);
 }
 
 #[cfg(any(test, feature = "test-util"))]
@@ -186,7 +203,7 @@ pub(crate) fn folder_in(root: &Path) -> Result<Folder> {
 pub fn sweep() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        sweep_in(&root(false), GRACE);
+        sweep_in(&root(), GRACE);
     });
 }
 
