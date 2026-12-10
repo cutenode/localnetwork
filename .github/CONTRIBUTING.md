@@ -145,7 +145,7 @@ The `*:tools` scripts cover what no app's own scripts reach. `format:tools` form
 
 ast-grep's rules (`sgconfig.yml`, in `tools/ast-grep/rules/` with their cases in `tools/ast-grep/tests/`) include `no-direct-pds-read`, which fails a record read that skips HappyView, in TypeScript, Svelte or Rust. Its exceptions are in the rule. clippy (`clippy.toml`) bans jacquard's typed requests for the same reads.
 
-Each Mermaid diagram in an app's README and `docs/diagrams/` names the files it describes on the `Source:` line under it. When a pull request changes one of those files (or anything under a directory it names) and not the Markdown file the diagram is in, the `diagrams` job in Repo checks fails and lists the diagram. Update the diagram, or if it still holds, add a line of its own to the pull request's body for each one it lists, with the file and heading anchor it printed:
+Each Mermaid diagram in an app's README and `docs/diagrams/` names the files it describes on the `Source:` line under it. When a pull request changes one of those files (or anything under a directory it names, apart from saved story screenshots in `__screenshots__/`) and not the Markdown file the diagram is in, the `diagrams` job in Repo checks fails and lists the diagram. Update the diagram, or if it still holds, add a line of its own to the pull request's body for each one it lists, with the file and heading anchor it printed:
 
 ```text
 diagrams-checked: apps/web/docs/diagrams/accounts.md#scope-fallback: only the log message changed
