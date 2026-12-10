@@ -47,7 +47,7 @@ beforeEach(async () => {
 					locality: 'Berlin',
 					country: 'DE'
 				},
-				tracks: [{ title: 'Night Bus', artist: 'Ferrule' }],
+				tracks: [{ trackName: 'Night Bus', artist: 'Ferrule' }],
 				createdAt: '2026-10-01T00:00:00Z'
 			}
 		});

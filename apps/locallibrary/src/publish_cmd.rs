@@ -407,7 +407,7 @@ fn set_track(t: &Value) -> String {
     if t["unidentified"] == true {
         return format!("{start}ID - ID");
     }
-    let title = t["title"].as_str().unwrap_or_default();
+    let title = t["trackName"].as_str().unwrap_or_default();
     let mut s = match t["artist"].as_str() {
         Some(a) => format!("{start}{a} - {title}"),
         None => format!("{start}{title}"),

@@ -1,8 +1,9 @@
 import { createRawSnippet } from 'svelte';
-import { cdp, page } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { LayoutDashboard } from '@lucide/svelte';
+import EditBarFrame from '#lib/components/edit/EditBarFrame.svelte';
 import SectionHeader from './SectionHeader.svelte';
 import SidebarLayout from './SidebarLayout.svelte';
 import SiteHeader from './SiteHeader.svelte';
@@ -64,6 +65,30 @@ describe('a page beside a sidebar', () => {
 
 		expect(page.getByTestId('page').element().getBoundingClientRect().width).toBe(column);
 	});
+
+	it('sticks its sidebar at the shared offset under the site header as the page scrolls', async () => {
+		await page.viewport(1440, 900);
+		const { container } = await render(SiteHeader, { links: [], actions: [] });
+
+		await render(SidebarLayout, {
+			label: 'Dashboard',
+			groups: [{ items: [{ href: '/dashboard', label: 'Overview', icon: LayoutDashboard }] }],
+			current: '/dashboard',
+			children: createRawSnippet(() => ({ render: () => '<p style="height: 300vh">Page</p>' }))
+		});
+
+		window.scrollTo(0, 2000);
+
+		const header = container.querySelector('header')?.getBoundingClientRect();
+		const sidebar = page.getByRole('navigation', { name: 'Dashboard' }).element().getBoundingClientRect();
+
+		const offset =
+			Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--spacing-below-header')) * 16;
+
+		expect(sidebar.top).toBe(offset);
+		expect(sidebar.top).toBeGreaterThan(header?.bottom ?? Infinity);
+		window.scrollTo(0, 0);
+	});
 });
 
 describe('the site header', () => {
@@ -124,5 +149,19 @@ describe('the site header', () => {
 
 		expect(menu.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
 		expect(menu.scrollHeight).toBeGreaterThan(menu.clientHeight);
+	});
+
+	it('hides the edit bar while the phone menu is open, and brings it back after', async () => {
+		await page.viewport(390, 360);
+		await longPage();
+		await render(EditBarFrame, {});
+		const editBar = page.getByRole('button', { name: 'More for this page' });
+
+		await expect.element(editBar).toBeVisible();
+		await page.getByRole('button', { name: 'Menu' }).click();
+		// Hidden, so it drops out of the accessibility tree and a role query finds nothing.
+		await expect.poll(() => editBar.query()).toBeNull();
+		await userEvent.keyboard('{Escape}');
+		await expect.element(editBar).toBeVisible();
 	});
 });

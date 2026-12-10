@@ -85,7 +85,7 @@ Workflow conventions, which `workflow-lint.yml` checks with [actionlint](https:/
 
 - actions pinned to a commit SHA with the version in a comment;
 - `permissions: contents: read` unless a job needs more, and `persist-credentials: false` on checkout;
-- Node from `.node-version` with `actions/setup-node`, pnpm from `packageManager` with `pnpm/action-setup`, and `pnpm install --frozen-lockfile`;
+- Node from `.node-version` with `actions/setup-node`, pnpm from `packageManager` with `pnpm/action-setup`, and `./.github/actions/pnpm-install` (`pnpm install --frozen-lockfile` with the store cache only main saves), never setup-node's `cache: pnpm`;
 - a concurrency group per ref that cancels superseded runs (but a push to `main`'s), except in a workflow `ci.yml` calls.
 
 Slow suites (mutation testing, fuzzing, every browser, release builds) run weekly in `<tool>-scheduled.yml`, on a Monday cron plus `workflow_dispatch` so they can run on any branch. They have no `passed` job. A `changes` job skips each suite on a scheduled run when nothing it tests changed since its last run that passed (`.github/actions/last-passed` with `events`); a manual run runs everything.

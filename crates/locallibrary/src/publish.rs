@@ -210,21 +210,30 @@ pub const OLDER_PDS_REQUEST_BYTES: usize = 150 * 1024;
 /// The most graphemes the set Lexicon takes in an artist's or a release's name, at ten bytes each.
 const NAME_LIMIT: usize = 256;
 
+/// The most bytes the set Lexicon takes in a track's discriminant: teal.fm's plays' limit, so a set
+/// track's discriminant always fits a play.
+const DISCRIMINANT_BYTES: usize = 128;
+
 /// The most artists a set's track lists (its Lexicon's limit).
 const ARTIST_LIMIT: usize = 32;
+
+/// The longest track key the Lexicon takes, in bytes: a longer one (names hundreds of characters
+/// long) is left out.
+const TRACK_KEY_LIMIT: usize = 4096;
 
 /// The longest transition the Lexicon takes, in milliseconds.
 const TRANSITION_LIMIT_MS: f64 = 600_000.0;
 
-/// A MusicBrainz ID as teal.fm writes one: the bare UUID, lowercase and hyphenated.
+/// A MusicBrainz ID as teal.fm writes one: `mbid:` and the UUID, lowercase and hyphenated.
 fn mbid(id: Uuid) -> String {
-    id.to_string()
+    format!("{}{id}", crate::identity::MBID_PREFIX)
 }
 
-/// Whether the Lexicon takes `s` as an artist's or a release's name: a longer one is left out
-/// rather than cut short.
-fn fits_name(s: &str) -> bool {
-    s.chars().count() <= NAME_LIMIT && s.len() <= NAME_LIMIT * 10
+/// Whether the Lexicon takes `s` in a field of at most `limit` graphemes at ten bytes each (an
+/// artist's or a release's name): a longer one is left out rather than cut short,
+/// since a cut one names something else.
+fn fits(s: &str, limit: usize) -> bool {
+    s.chars().count() <= limit && s.len() <= limit * 10
 }
 
 /// The artists `e` credits, one by one, as the profile counts them, with their MusicBrainz IDs
@@ -241,7 +250,7 @@ fn artists(e: &SetEntry) -> Option<Vec<Value>> {
     };
     let paired = ids.len() == names.len();
     let known = names.len() > 1 || (paired && !ids.is_empty());
-    if !known || names.len() > ARTIST_LIMIT || !fits_name(e.artist.trim()) {
+    if !known || names.len() > ARTIST_LIMIT || !fits(e.artist.trim(), NAME_LIMIT) {
         return None;
     }
     let artist = |(i, name): (usize, String)| {
@@ -302,10 +311,13 @@ fn set_track(e: &SetEntry, unidentified: bool, transition_in: Option<Value>) -> 
         return Value::Object(m);
     }
     let text = |s: &str| Some(s.trim().to_string()).filter(|s| !s.is_empty());
-    put(&mut m, "title", text(&e.title));
+    put(&mut m, "trackName", text(&e.title));
+    put(&mut m, "trackKey", e.track_key().filter(|k| k.len() <= TRACK_KEY_LIMIT));
+    put(&mut m, "trackDiscriminant", text(&e.mix_name).filter(|d| d.len() <= DISCRIMINANT_BYTES));
+    put(&mut m, "duration", (e.duration_secs > 0).then_some(e.duration_secs));
     put(&mut m, "artist", text(&e.artist));
     put(&mut m, "artists", artists(e));
-    put(&mut m, "releaseName", text(&e.album).filter(|a| fits_name(a)));
+    put(&mut m, "releaseName", text(&e.album).filter(|a| fits(a, NAME_LIMIT)));
     put(&mut m, "isrc", crate::model::isrc(&e.isrc));
     put(&mut m, "recordingMbId", e.musicbrainz.recording.map(mbid));
     put(&mut m, "releaseMbId", e.musicbrainz.release.map(mbid));
@@ -320,8 +332,8 @@ fn set_track(e: &SetEntry, unidentified: bool, transition_in: Option<Value>) -> 
 /// The set record for `set`. Its tracks marked `unnamed`, and those at the positions (from 1) in
 /// `hidden`, are published unidentified. `report`, the mix report of the recording the set was
 /// built from, says how each track came in, where the set still has two plays it heard one after
-/// the other. Its link goes with the name the plugin that published it there gave it, and the
-/// record its recording can be played from (a plyr.fm track) with it. The DJ's notes, the
+/// the other. Its links go with the names the plugins that published it there gave them, and the
+/// record its recording can be played from (a plyr.fm track) with them. The DJ's notes, the
 /// recording on this computer, the sessions and the files' paths stay here.
 pub fn set_record(set: &Set, hidden: &BTreeSet<usize>, report: Option<&MixReport>, now: DateTime<Utc>) -> Value {
     let text = |s: &Option<String>| s.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
@@ -354,13 +366,17 @@ pub fn set_record(set: &Set, hidden: &BTreeSet<usize>, report: Option<&MixReport
             .collect();
         r.insert("playedWith".into(), played_with.into());
     }
-    let links = text(&set.link).map(|uri| {
-        let mut link = Map::new();
-        link.insert("uri".into(), uri.into());
-        put(&mut link, "name", text(&set.link_name));
-        json!([link])
-    });
-    put(&mut r, "links", links);
+    let links: Vec<Value> = set
+        .links
+        .iter()
+        .map(|l| {
+            let mut link = Map::new();
+            link.insert("uri".into(), l.uri.trim().into());
+            put(&mut link, "name", text(&l.name));
+            Value::Object(link)
+        })
+        .collect();
+    put(&mut r, "links", Some(links).filter(|l| !l.is_empty()));
     put(&mut r, "recording", set.recording_record.as_ref().map(|rec| json!(rec)));
     let sources: Vec<Value> =
         [(EntryOrigin::Session, "history"), (EntryOrigin::Recording, "mix"), (EntryOrigin::Added, "added")]

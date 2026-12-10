@@ -17,6 +17,9 @@
 	--color-cue-hot-pad: #28e214;
 	--color-cue-hot-pad-ink: #0a0a0f;
 	--font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+	/* Where a panel sticks as the page scrolls: under the sticky site header (4rem and its border), with 1.5rem to spare.
+	   `top-below-header` (LOC-1406). */
+	--spacing-below-header: 5.5rem;
 }
 
 /*
@@ -36,7 +39,7 @@
  */
 @utility title-cursor {
 	&::after {
-		content: '' / '';
+		content: '';
 		display: inline-block;
 		width: 0.45em;
 		height: 0.8em;
