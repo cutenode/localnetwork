@@ -7,10 +7,10 @@ import { tools } from '#lib/tools/index.ts';
 import { violations } from '../../../../tests/e2e/axe.ts';
 import { renderMarkdown } from './markdown.ts';
 
-// A link's size is the site's styles', which this page doesn't load. And the key tables locallibrary
-// writes from its keymap (src/tui/docs) leave a header empty, as do a few written by hand: checked
-// once those have headers.
-const SKIPPED = ['target-size', 'empty-table-header'];
+// A link's size and the text's contrast are the site's styles', which this page doesn't load. And the
+// key tables locallibrary writes from its keymap (src/tui/docs) leave a header empty, as do a few
+// written by hand: checked once those have headers.
+const SKIPPED = ['color-contrast', 'target-size', 'empty-table-header'];
 
 const browser = await chromium.launch();
 
@@ -20,7 +20,8 @@ const page = await (await browser.newContext()).newPage();
 afterAll(() => browser.close());
 
 describe.each(tools)("$name's guides", (tool) => {
-	it.each(tool.docs)('$slug passes axe', async (doc) => {
+	// The longest guides take axe a few seconds on a busy machine.
+	it.each(tool.docs)('$slug passes axe', { tags: ['large'] }, async (doc) => {
 		const html = renderMarkdown(doc.markdown, tool, doc.path);
 
 		await page.setContent(
