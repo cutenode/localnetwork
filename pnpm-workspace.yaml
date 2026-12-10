@@ -8,7 +8,8 @@ engineStrict: true
 # better-sqlite3 fetches or builds the native addon @atproto/pds (the dev network) loads, lefthook
 # installs the git hooks, and ast-grep links its platform package's binary in place of a JS shim
 # that warns on every run. The others work without theirs: esbuild runs its platform package's
-# binary, sharp uses its prebuilt @img package, and core-js and protobufjs only print.
+# binary, sharp uses its prebuilt @img package, core-js and protobufjs only print, and ssh2 and
+# cpu-features (testcontainers' Docker client) build optional native speedups for Docker over SSH.
 allowBuilds:
   '@ast-grep/cli@0.51.0': true
   better-sqlite3@12.11.1: true
@@ -17,6 +18,8 @@ allowBuilds:
   esbuild: false
   protobufjs: false
   sharp: false
+  cpu-features: false
+  ssh2: false
 # Atproto Spaces alpha: pin the @atproto packages that have a build of it to one alpha build.
 overrides:
   '@atproto/api': 0.0.0-spaces-alpha-20261124235736

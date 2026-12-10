@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { isCidForBytes, parseCid } from '@atproto/lex-data';
 import type { LexiconDoc } from '@atproto/lexicon';
 import { parse } from 'smol-toml';
+import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
 import { z } from 'zod';
 import { HAPPYVIEW_PERMISSIONS, HappyViewClient } from '../../src/lib/server/happyview/client.ts';
 import { dashboardScripts } from './happyview-dashboard-scripts.ts';
@@ -69,7 +70,9 @@ export type HappyView = { url: string; apiKey: string; stop(): Promise<void> };
  * scripts, uploaded the way the deploy uploads them, with the script variables production sets by hand: ROOT_DID, and
  * USERINPUT_SPACE when there's one. The other authorities' lexicons the project tracks from the network are uploaded
  * from lexicons/network/ instead (`offlineProject`), so starting it needs no internet. Resolves once it answers, with an
- * API key holding the app's permissions. `stop()` removes both containers and their data.
+ * API key holding the app's permissions. `stop()` removes both containers and their data, and testcontainers' Ryuk
+ * removes them once this process is gone when it never called `stop()` (a killed test run). Set
+ * DEBUG=testcontainers:containers to see their output.
  */
 export async function startHappyView(options: {
 	plcUrl: string;
@@ -78,39 +81,21 @@ export async function startHappyView(options: {
 	userinputSpace?: string;
 }): Promise<HappyView> {
 	await checkDocker();
-
-	for (const image of [IMAGE, POSTGRES_IMAGE]) {
-		const hasImage = await docker('image', 'inspect', image).then(
-			() => true,
-			() => false
-		);
-
-		if (!hasImage) {
-			console.log(`Pulling ${image} (first run only)`);
-			await docker('pull', image);
-		}
-	}
-
 	await cachePlugins();
 
 	const project = offlineProject(await readFile(join(PROJECT, 'happyview.toml'), 'utf8'));
 
-	const name = `localnetwork-happyview-${randomBytes(4).toString('hex')}`;
-	const database = `${name}-postgres`;
 	const jetstream = await startJetstream(options);
 	const port = await freePort();
 	const databasePort = await freePort();
 	const url = `http://127.0.0.1:${port}`;
 	const sessionSecret = randomBytes(32).toString('hex');
 	const databasePassword = randomBytes(16).toString('hex');
-	const remove = () => execFileSync('docker', ['rm', '--force', name, database], { stdio: 'ignore' });
-	// The containers outlive this process, so an exit that skips stop() (a failed test setup) removes them too.
-	process.once('exit', remove);
+	const containers: StartedTestContainer[] = [];
 
 	// The containers go first: a caller that exits before the rest closes (dev-network gives it 5s) leaves none behind.
 	const stop = async () => {
-		remove();
-		process.off('exit', remove);
+		await Promise.all(containers.map((container) => container.stop()));
 		await jetstream.close();
 	};
 
@@ -136,59 +121,45 @@ export async function startHappyView(options: {
 	};
 
 	try {
-		await docker(
-			'run',
-			'--detach',
-			'--name',
-			database,
-			'--network',
-			'host',
+		const postgres = new GenericContainer(POSTGRES_IMAGE)
+			.withNetworkMode('host')
 			// The data lives in memory and goes with the container.
-			'--tmpfs',
-			'/var/lib/postgresql/data',
-			'--env',
-			`PGPORT=${databasePort}`,
-			'--env',
-			'POSTGRES_USER=happyview',
-			'--env',
-			`POSTGRES_PASSWORD=${databasePassword}`,
-			POSTGRES_IMAGE,
-			// Host networking would otherwise put it on every interface.
-			'-c',
-			'listen_addresses=127.0.0.1',
-			// The directory queries' jsonb_array_elements chains plan far above jit_above_cost, so this image's JIT
-			// spent seconds compiling getCharts on every call for a few milliseconds of work. Production answers it
-			// without that wait.
-			'-c',
-			'jit=off'
-		);
+			.withTmpFs({ '/var/lib/postgresql/data': 'rw' })
+			.withEnvironment({
+				PGPORT: String(databasePort),
+				POSTGRES_USER: 'happyview',
+				POSTGRES_PASSWORD: databasePassword
+			})
+			// Host networking would otherwise put it on every interface. The directory queries' jsonb_array_elements chains
+			// plan far above jit_above_cost, so this image's JIT spent seconds compiling getCharts on every call for a few
+			// milliseconds of work. Production answers it without that wait.
+			.withCommand(['-c', 'listen_addresses=127.0.0.1', '-c', 'jit=off'])
+			// The image's first start runs its setup on a server that only listens on a socket, then restarts it, so a TCP
+			// answer means setup is done.
+			.withWaitStrategy(Wait.forSuccessfulCommand(`pg_isready --host 127.0.0.1 --port ${databasePort}`))
+			.withStartupTimeout(30_000);
 
-		await waitForPostgres(database, databasePort);
+		containers.push(await postgres.start());
 
 		// Renamed into place, so a HappyView starting beside this one never mounts a half-written file.
-		const staged = `${PROJECT_CONFIG}.${name}`;
+		const staged = `${PROJECT_CONFIG}.${randomBytes(4).toString('hex')}`;
 		await mkdir(dirname(PROJECT_CONFIG), { recursive: true });
 		await writeFile(staged, project.config);
 		await rename(staged, PROJECT_CONFIG);
 
-		await docker(
-			'run',
-			'--detach',
-			'--name',
-			name,
-			'--network',
-			'host',
-			'--volume',
-			`${PLUGIN_CACHE}:/plugins:ro`,
-			'--volume',
-			`${PROJECT}:${PROJECT_MOUNT}:ro`,
-			'--volume',
-			`${PROJECT_CONFIG}:${PROJECT_MOUNT}/happyview.toml:ro`,
-			...Object.entries(env).flatMap(([key, value]) => ['--env', `${key}=${value}`]),
-			IMAGE
-		);
+		const happyView = await new GenericContainer(IMAGE)
+			.withNetworkMode('host')
+			.withBindMounts([
+				{ source: PLUGIN_CACHE, target: '/plugins', mode: 'ro' },
+				{ source: PROJECT, target: PROJECT_MOUNT, mode: 'ro' },
+				{ source: PROJECT_CONFIG, target: `${PROJECT_MOUNT}/happyview.toml`, mode: 'ro' }
+			])
+			.withEnvironment(env)
+			.start();
 
-		await waitForHealth(url, name);
+		containers.push(happyView);
+
+		await waitForHealth(url, happyView.getId());
 
 		const admin = await adminSession(url, sessionSecret);
 
@@ -311,27 +282,8 @@ type AdminBody =
 	| { key: string; value: string }
 	| { name: string; permissions: string[] };
 
-/**
- * Waits for Postgres to take connections over TCP. The image's first start runs its setup on a
- * server that only listens on a socket, then restarts it, so a TCP answer means setup is done.
- */
-async function waitForPostgres(name: string, port: number): Promise<void> {
-	const deadline = Date.now() + 30_000;
-
-	while (Date.now() < deadline) {
-		const ready = await docker('exec', name, 'pg_isready', '--host', '127.0.0.1', '--port', String(port)).then(
-			() => true,
-			() => false
-		);
-
-		if (ready) return;
-		await sleep(100);
-	}
-
-	throw new Error(`Postgres did not take connections within 30s:\n${await docker('logs', '--tail', '20', name)}`);
-}
-
-async function waitForHealth(url: string, name: string): Promise<void> {
+/** Waits for HappyView's /health, which host networking keeps testcontainers' HTTP wait from reaching. */
+async function waitForHealth(url: string, id: string): Promise<void> {
 	const deadline = Date.now() + 30_000;
 
 	while (Date.now() < deadline) {
@@ -344,7 +296,7 @@ async function waitForHealth(url: string, name: string): Promise<void> {
 		await sleep(100);
 	}
 
-	throw new Error(`HappyView did not answer ${url}/health within 30s:\n${await docker('logs', '--tail', '20', name)}`);
+	throw new Error(`HappyView did not answer ${url}/health within 30s:\n${await docker('logs', '--tail', '20', id)}`);
 }
 
 async function freePort(): Promise<number> {
