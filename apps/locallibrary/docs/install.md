@@ -84,6 +84,50 @@ prints a script that completes only commands and flags. `locallibrary man -o DIR
 page for every command (`locallibrary.1`, `locallibrary-drive-ls.1`...) into `DIR`, for a
 `man` path such as `/usr/local/share/man/man1`; `locallibrary man` prints the top-level one.
 
+### Updating
+
+locallibrary doesn't update itself yet. To get the latest version, run the installer command you
+installed it with again, which replaces the binary in the same folder. With Homebrew, run
+`brew upgrade locallibrary`. If you built it from source, pull the latest code
+(`git -C localnetwork pull`) and run the same `cargo install` command again.
+
+### Uninstalling
+
+| Installed with                 | Uninstall                                                     |
+| ------------------------------ | ------------------------------------------------------------- |
+| The macOS and Linux installer  | `rm "$(command -v locallibrary)"`                             |
+| The Windows installer          | `Remove-Item (Get-Command locallibrary).Source` in PowerShell |
+| Homebrew                       | `brew uninstall locallibrary`                                 |
+| `cargo install`, from source   | `cargo uninstall locallibrary`                                |
+
+The installers also add their folder to your `PATH`: the macOS and Linux one with a line in your
+shell's startup files (such as `.profile`, `.bashrc` and `.zshrc`, and
+`~/.config/fish/conf.d/locallibrary.env.fish` for fish), and the Windows one in your user `Path` environment variable. Other tools installed the
+same way can share that folder, so leave it on your `PATH` unless nothing else is in it. If you
+added tab completion, remove its line from your shell's startup file too.
+
+### Checking a download
+
+If you download an archive from a [GitHub Release](https://github.com/cutenode/localnetwork/releases)
+by hand, check it against the release's checksums before you unpack it. Each archive has a
+`.sha256` file next to it, and `sha256.sum` lists them all. Download the archive and its `.sha256`
+file into the same folder, then run, for the archive you downloaded:
+
+```bash
+# macOS
+shasum -a 256 -c locallibrary-aarch64-apple-darwin.tar.xz.sha256
+# Linux
+sha256sum -c locallibrary-x86_64-unknown-linux-gnu.tar.xz.sha256
+```
+
+```powershell
+# Windows: prints True when they match
+(Get-FileHash locallibrary-x86_64-pc-windows-msvc.zip).Hash -eq (Get-Content locallibrary-x86_64-pc-windows-msvc.zip.sha256).Split(' ')[0]
+```
+
+macOS and Linux print `OK` after the file name when it matches. If it doesn't, download it again,
+and don't run what's inside.
+
 ## Platforms
 
 locallibrary is developed and used on macOS. **Linux and Windows are experimental, untested on
