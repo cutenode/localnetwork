@@ -13,16 +13,34 @@ export const WEB = 'apps/web';
 /** The repository as the walk reads it: its tracked files, a file's text, and whether git ignores a path. */
 export type Tree = { files: Set<string>; read: (file: string) => string; ignored: (path: string) => boolean };
 
-/** The checkout in the working directory, its root. */
+/**
+ * The checkout in the working directory, its root. Only its tracked .gitignore files count: a generated
+ * folder's own (paraglide writes one) is missing from a fresh checkout, so a walk that read it would
+ * pass on a machine that ran `prepare` and throw in CI.
+ */
 export function checkout(): Tree {
-	const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+	const files = new Set(
+		execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8', maxBuffer: 1 << 26 })
+			.split('\0')
+			.filter(Boolean)
+	);
+
 	const ignored = new Map<string, boolean>();
 
+	// Whether a tracked ignore file ignores `path`. check-ignore -v prints `source:line:pattern<tab>path`,
+	// and a `!` pattern keeps the path.
+	const isIgnored = (path: string) => {
+		const check = spawnSync('git', ['check-ignore', '-v', '--no-index', path], { encoding: 'utf8' });
+		const [source = '', , pattern = ''] = check.stdout.split(/[:\t]/);
+
+		return files.has(source) && !pattern.startsWith('!');
+	};
+
 	return {
-		files: new Set(files.split('\0').filter(Boolean)),
+		files,
 		read: (file) => readFileSync(file, 'utf8'),
 		ignored: (path) => {
-			const known = ignored.get(path) ?? spawnSync('git', ['check-ignore', '-q', '--no-index', path]).status === 0;
+			const known = ignored.get(path) ?? isIgnored(path);
 
 			ignored.set(path, known);
 

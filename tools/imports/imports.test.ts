@@ -225,6 +225,20 @@ describe('the reaching command', () => {
 		);
 	});
 
+	it('follows a generated folder only as far as a tracked .gitignore names it, not the one it writes itself', () => {
+		const files = {
+			[page]: "import '$lib/gen/runtime.js';",
+			[`${W}/src/lib/b.ts`]: '',
+			[`${W}/src/lib/gen/.gitignore`]: '*\n',
+			[`${W}/src/lib/gen/runtime.js`]: ''
+		};
+
+		expect(run(files, [`${W}/src/lib/b.ts`])).toBe('reached=true\n');
+		expect(
+			run({ ...files, [`${W}/.gitignore`]: `${BASE[`${W}/.gitignore`]}/src/lib/gen\n` }, [`${W}/src/lib/b.ts`])
+		).toBe('reached=false\n');
+	});
+
 	it('takes no other command', () => {
 		expect(() => execFileSync('node', [join(import.meta.dirname, 'cli.ts')], { stdio: 'ignore' })).toThrow(
 			'Command failed'
