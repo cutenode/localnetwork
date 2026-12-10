@@ -17,7 +17,7 @@
 
 	/**
 	 * A mix report as a page: the header, then the timeline, tracklist, key moves and tempo, which
-	 * share the selected track. `project` replaces the export's artist name (a link back to the
+	 * share the selected track. `performer` replaces the export's artist name (a link back to the
 	 * profile), `listen` is the mix's link, and `details` adds lines under the summary, like the set
 	 * it was recorded at. `source` is where the recording plays, which the server picks from the
 	 * linked set's recording and the link; without it, the link plays where it can. While it plays,
@@ -26,7 +26,7 @@
 	let {
 		report,
 		title,
-		project,
+		performer,
 		listen,
 		actions,
 		details,
@@ -34,7 +34,7 @@
 	}: {
 		report: MixReport;
 		title?: string;
-		project?: Snippet;
+		performer?: Snippet;
 		listen?: string;
 		actions?: Snippet;
 		details?: Snippet;
@@ -97,8 +97,8 @@
 		<div class="flex min-w-0 flex-[1_1_30rem] items-end gap-5">
 			{#if report.mix.cover}<img src={report.mix.cover} alt="" class="size-24 shrink-0 rounded-xl bg-well object-cover sm:size-32" />{/if}
 			<div class="flex min-w-0 flex-col gap-3">
-				{#if project}
-					{@render project()}
+				{#if performer}
+					{@render performer()}
 				{:else if report.mix.artist}
 					<p class="flex items-center gap-2.5 font-semibold"><Monogram name={report.mix.artist} size="sm" />{report.mix.artist}</p>
 				{/if}

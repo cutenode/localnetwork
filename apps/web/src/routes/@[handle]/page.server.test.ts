@@ -79,7 +79,7 @@ it("shows a person's profile at their handle, with structured data for search en
 	expect(locals).toMatchObject({ crawlerHead: expect.stringContaining('application/ld+json') });
 });
 
-it("shows a DJ's card, and the site's for anyone else without a picture", async () => {
+it("shows a DJ's card and describes them as a performer, and anyone else as a person", async () => {
 	const open = async () => {
 		const { loadData, locals } = routeEvent({ app: app(), params: { handle: 'mara.test' }, url: '/@mara.test' });
 
@@ -88,6 +88,9 @@ it("shows a DJ's card, and the site's for anyone else without a picture", async 
 
 	const person = await open();
 
+	expect(person.locals).toMatchObject({
+		crawlerHead: expect.stringContaining('"mainEntity":{"@type":"Person","name":"Mara Lind"')
+	});
 	expect(person.data.meta.image).toMatchObject({ url: 'https://localnetwork.test/og/site.png' });
 
 	const { cid } = await t.net.client(MARA).putRecord({
@@ -104,6 +107,11 @@ it("shows a DJ's card, and the site's for anyone else without a picture", async 
 
 	const dj = await open();
 
+	expect(dj.locals).toMatchObject({
+		crawlerHead: expect.stringContaining(
+			'"dateModified":"2026-10-31T00:00:00.000Z","mainEntity":{"@type":"MusicGroup","name":"Mara Lind","url":"https://localnetwork.test/@mara.test","genre":["techno"]'
+		)
+	});
 	expect(dj.data.meta.image).toMatchObject({
 		url: `https://localnetwork.test/og/dj/${MARA}/${cid}.png`,
 		alt: 'Mara Lind, a DJ from Leipzig'

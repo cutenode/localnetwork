@@ -1,7 +1,8 @@
 import type { BasicsSection, PerformerRef, PerformerSection, ProfileView } from '#lib/types.ts';
+import type { PerformerPage } from './structured-data';
 
 /**
- * A DJ as their link preview cards read them, by their profile. Only public fields.
+ * A DJ as their link preview cards, structured data and mix pages read them, by their profile. Only public fields.
  */
 export type ShownPerformer = {
 	ref: Extract<PerformerRef, { kind: 'dj' }>;
@@ -30,4 +31,15 @@ export const djShown = (profile: ProfileView): ShownPerformer => ({
 	basics: profile.record.basics,
 	performer: profile.record.performer ?? {},
 	avatarUrl: profile.avatarUrl
+});
+
+/** What a performer's structured data reads of them, at their page `href`. */
+export const performerPage = (shown: ShownPerformer, href: string): PerformerPage => ({
+	name: shown.name,
+	href,
+	avatarUrl: shown.avatarUrl,
+	tagline: shown.performer.tagline,
+	genres: shown.performer.genres,
+	location: shown.basics.location,
+	links: shown.basics.links
 });

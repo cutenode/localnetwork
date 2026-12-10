@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { listed, pressKitMeta } from '#lib/server/meta.ts';
 import { projectRecords } from '#lib/server/meta-records.ts';
 import { loadProjectPage } from '#lib/server/project-page.ts';
-import { pressKitProfile } from '#lib/server/structured-data.ts';
+import { pressKitProfile, projectPage } from '#lib/server/structured-data.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
@@ -30,7 +30,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		meta: await listed(locals, pressKitMeta(locals.app.config.publicUrl, page.project, kit.epk), {
 			records: () =>
 				projectRecords(locals.app.requests, page.project, { canonical: kit.epk.uri, alternate: [page.project.uri] }),
-			jsonLd: pressKitProfile(page.project, kit.epk.record)
+			jsonLd: pressKitProfile(projectPage(page.project), kit.epk.record)
 		})
 	};
 };

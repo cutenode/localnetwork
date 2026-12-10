@@ -186,6 +186,27 @@ export function profileMeta(
 	});
 }
 
+/** A mix's tracklist page, the `n`th mix on its performer's page at `href`, with the mix's card. */
+export const mixMeta = (
+	publicUrl: string,
+	shown: ShownPerformer,
+	href: string,
+	mix: { title: string },
+	n: number,
+	tracks: number
+): PageMeta =>
+	pageMeta(publicUrl, {
+		title: `${mix.title} by ${shown.name}`,
+		description: `The tracklist of ${mix.title} by ${shown.name}: ${pluralize(tracks, 'track')}, when each plays, and how they were mixed.`,
+		path: `${href}/mixes/${n}`,
+		type: 'music.song',
+		image: performerCard(
+			shown,
+			cardPaths.mix(shown.ref, n, shown.cid),
+			`${mix.title} by ${shown.name}, ${pluralize(tracks, 'track')}, with the mix's waveform`
+		)
+	});
+
 /** A DJ's set, at its page under their address, with their picture when they have one. */
 export function setMeta(
 	publicUrl: string,
@@ -224,8 +245,8 @@ export function artistMeta(publicUrl: string, name: string | null, path: string,
 	});
 }
 
-/** A mix's tracklist page, the nth mix on its performer's page. */
-export const mixMeta = (
+/** A project's mix's tracklist page, the nth mix on its page. */
+export const projectMixMeta = (
 	publicUrl: string,
 	project: ProjectView,
 	mix: { title: string },
