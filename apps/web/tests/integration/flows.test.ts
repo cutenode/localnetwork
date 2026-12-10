@@ -21,6 +21,7 @@ import { ForbiddenError, NotFoundError, ReauthError, UserError } from '../../src
 import type { ShowEdit } from '../../src/lib/server/services/shows.ts';
 import { parseSpaceUri, plannerSpace } from '../../src/lib/server/atproto/spaces.ts';
 import { parseProfile } from '../../src/lib/server/forms/sections.ts';
+import { performerUri } from '../../src/lib/server/performer-uri.ts';
 import { silentLogger } from '../../src/lib/server/logger.ts';
 import { flagsOff } from '../../src/lib/testing/flags.ts';
 import { load as adminAudit } from '../../src/routes/admin/audit/+page.server.ts';
@@ -523,20 +524,25 @@ describe('Local Network on a real atproto spaces network', () => {
 		expect((await net.app.projects.bySlug(project.slug))?.profile.mixes?.[0]?.set).toEqual({ uri, cid });
 	});
 
-	it('lets anyone follow a project and its managers announce shows, listed through HappyView', async () => {
-		const project = (await net.app.projects.byUri(projectUri))!;
+	it('lets anyone follow a DJ and the DJ announce shows, listed through HappyView', async () => {
 		const neon = await net.viewer('neon');
+
+		// Only a listed DJ's shows are listed, so staff list Neon first.
+		await net.turnOn('neon', 'performer');
+		await net.app.djListings.list(await net.viewer('ada'), neon.did);
+		const followed = (await net.app.profiles.get(neon.did))!;
+		const djUri = performerUri(net.rootDid, { kind: 'dj', did: neon.did });
 		const pat = await net.viewer('pat');
 		const year = new Date().getUTCFullYear() + 1;
 		const tresor = { city: 'Berlin', country: 'DE', latE6: 52_510_000, lngE6: 13_420_000 };
 		const input = { name: 'Night Owls', date: `${year}-11-07`, start: '23:00', end: '06:00', location: tresor };
 
-		await net.app.follows.follow(pat, project);
-		expect(await net.app.follows.state(project, pat.did)).toEqual({ followers: 1, following: true });
+		await net.app.follows.follow(pat, followed);
+		expect(await net.app.follows.state(followed, pat.did)).toEqual({ followers: 1, following: true });
 
 		// Writes reach HappyView over Jetstream, and each waits until HappyView serves it.
-		const ref = await net.app.shows.save(neon, project, { ...input, venue: 'Tresor', cancelled: false });
-		const listed = await net.app.shows.forProject(project);
+		const ref = await net.app.shows.save(neon, djUri, { ...input, venue: 'Tresor', cancelled: false });
+		const listed = await net.app.shows.forPerformer(djUri);
 		expect(listed.map((show) => [show.uri, show.record.startsAt])).toEqual([[ref.uri, `${year}-11-07T23:00:00+01:00`]]);
 
 		const hamburg = { lat: 53.55, lng: 9.99 };
@@ -553,16 +559,16 @@ describe('Local Network on a real atproto spaces network', () => {
 		const rkey = ref.uri.split('/').at(-1)!;
 
 		const open = async (): Promise<ShowEdit> => {
-			const values = await net.app.shows.values(neon, project, rkey);
+			const values = await net.app.shows.values(neon, djUri, rkey);
 
 			return { rkey, showCid: values?.showCid ?? '', eventCid: values?.eventCid || null };
 		};
 
-		expect(await net.app.shows.values(neon, project, rkey)).toMatchObject({ name: 'Night Owls', venue: 'Tresor' });
+		expect(await net.app.shows.values(neon, djUri, rkey)).toMatchObject({ name: 'Night Owls', venue: 'Tresor' });
 		const form = await open();
 		expect(form.showCid).toBe(ref.cid);
 
-		// Another calendar app changes the event in Neon's repo, and once HappyView has it the project page can tell Neon.
+		// Another calendar app changes the event in Neon's repo, and once HappyView has it the dashboard can tell Neon.
 		const user = net.user('neon');
 		const own = user.client;
 
@@ -573,12 +579,12 @@ describe('Local Network on a real atproto spaces network', () => {
 
 		await changeEvent({ name: 'Night Owls (sold out)' });
 		await expect.poll(() => net.app.shows.edited(neon.did, listed), { timeout: 10_000 }).toEqual([ref.uri]);
-		expect(await net.app.shows.values(neon, project, rkey)).toMatchObject({ name: 'Night Owls (sold out)' });
+		expect(await net.app.shows.values(neon, djUri, rkey)).toMatchObject({ name: 'Night Owls (sold out)' });
 
 		// The form opened before that change doesn't save over it, though HappyView has it now.
 		const edit = { ...input, name: 'Night Owls (sold out)', venue: 'Tresor', cancelled: false };
 		const sold = await own.getRecord({ collection: CALENDAR_EVENT, rkey });
-		await expect(net.app.shows.save(neon, project, edit, form)).rejects.toMatchObject({ status: 409 });
+		await expect(net.app.shows.save(neon, djUri, edit, form)).rejects.toMatchObject({ status: 409 });
 		expect((await own.getRecord({ collection: CALENDAR_EVENT, rkey }))?.cid).toBe(sold?.cid);
 
 		/** Neon's PDS client, but the other app changes the event again just before the app's next write lands. */
@@ -595,7 +601,7 @@ describe('Local Network on a real atproto spaces network', () => {
 		const show = await own.getRecord({ collection: COLLECTION.show, rkey });
 		const reopened = await open();
 		user.client = new Raced(user.did, user.agent);
-		await expect(net.app.shows.save(neon, project, edit, reopened)).rejects.toMatchObject({ status: 409 });
+		await expect(net.app.shows.save(neon, djUri, edit, reopened)).rejects.toMatchObject({ status: 409 });
 		expect((await own.getRecord({ collection: COLLECTION.show, rkey }))?.cid).toBe(show?.cid);
 		const raced = await own.getRecord({ collection: CALENDAR_EVENT, rkey });
 		expect(raced?.value).toMatchObject({ name: 'Night Owls (sold out)', description: 'Doors at 22:00' });
@@ -605,18 +611,19 @@ describe('Local Network on a real atproto spaces network', () => {
 			(await net.app.happyView.query('getRecords', { uris: [raced!.uri] })).records.map((record) => record.cid);
 
 		await expect.poll(served, { timeout: 10_000 }).toEqual([raced?.cid]);
-		await net.app.shows.save(neon, project, edit, await open());
+		await net.app.shows.save(neon, djUri, edit, await open());
 		expect((await own.getRecord({ collection: CALENDAR_EVENT, rkey }))?.value).toMatchObject({
 			name: 'Night Owls (sold out)',
 			description: 'Doors at 22:00'
 		});
-		expect(await net.app.shows.edited(neon.did, await net.app.shows.forProject(project))).toEqual([]);
+		expect(await net.app.shows.edited(neon.did, await net.app.shows.forPerformer(djUri))).toEqual([]);
 
-		await net.app.shows.remove(neon, project, rkey);
-		await net.app.follows.unfollow(pat, project);
-		expect(await net.app.shows.forProject(project)).toEqual([]);
+		await net.app.shows.remove(neon, djUri, rkey);
+		await net.app.follows.unfollow(pat, followed);
+		expect(await net.app.shows.forPerformer(djUri)).toEqual([]);
 		expect(await own.getRecord({ collection: CALENDAR_EVENT, rkey })).toBeNull();
-		expect(await net.app.follows.state(project, pat.did)).toEqual({ followers: 0, following: false });
+		expect(await net.app.follows.state(followed, pat.did)).toEqual({ followers: 0, following: false });
+		await net.app.djListings.unlist(await net.viewer('ada'), neon.did);
 	});
 
 	it("shows a manager's DJ stats and sets, and their press kits, read through HappyView", async () => {

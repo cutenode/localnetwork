@@ -24,7 +24,7 @@ const loaded = async (did: string | null, slug = f.project.slug) =>
 		params: { slug }
 	});
 
-it('gives a manager the project, with its press kit and show counts', async () => {
+it('gives a manager the project, with its press kit counts', async () => {
 	await f.publish(DJ);
 
 	const { project } = await loaded(CODJ);
@@ -32,7 +32,7 @@ it('gives a manager the project, with its press kit and show counts', async () =
 	expect(project).toMatchObject({
 		uri: f.project.uri,
 		managers: [DJ, CODJ],
-		counts: { pressKits: 1, upcomingShows: 0, djs: 0 }
+		counts: { pressKits: 1, djs: 0 }
 	});
 });
 

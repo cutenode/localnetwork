@@ -17,7 +17,7 @@ const project: ProjectView = {
 		tagline: 'Rolling, hypnotic techno for late rooms',
 		genres: ['techno', 'dub techno'],
 		location: { city: 'Berlin', country: 'DE' },
-		fees: [{ tier: 'established', currency: 'EUR', minAmount: 600, maxAmount: 1500 }],
+		fees: [{ tier: 'established' }],
 		mixes: [{ title: 'Tidal Hours 004', url: 'https://soundcloud.com/neon/tidal-hours-004' }],
 		highlights: ['Four-year residency at Halle Nord']
 	},
@@ -48,7 +48,7 @@ it('lays out the press kit from the profile', async () => {
 
 	await expect.element(page.getByRole('heading', { level: 1, name: 'Neon Tide' })).toBeInTheDocument();
 	await expect.element(page.getByText('Rolling, hypnotic techno for late rooms').first()).toBeInTheDocument();
-	await expect.element(page.getByText('Established · €600–€1,500')).toBeInTheDocument();
+	await expect.element(page.getByText('Established', { exact: true })).toBeInTheDocument();
 	await expect
 		.element(page.getByRole('link', { name: 'Tidal Hours 004' }))
 		.toHaveAttribute('href', 'https://soundcloud.com/neon/tidal-hours-004');
@@ -125,7 +125,7 @@ it('holds one card of room for each press kit the project has while they load, a
 
 	const { unmount } = await render(Page, {
 		params: { slug: 'neon-tide' },
-		data: { ...data, project: { ...project, counts: { pressKits: 3, upcomingShows: 0, djs: 0 } }, epks: loading },
+		data: { ...data, project: { ...project, counts: { pressKits: 3, djs: 0 } }, epks: loading },
 		form: null
 	});
 
@@ -136,7 +136,7 @@ it('holds one card of room for each press kit the project has while they load, a
 
 	await render(Page, {
 		params: { slug: 'neon-tide' },
-		data: { ...data, project: { ...project, counts: { pressKits: 0, upcomingShows: 0, djs: 0 } }, epks: loading },
+		data: { ...data, project: { ...project, counts: { pressKits: 0, djs: 0 } }, epks: loading },
 		form: null
 	});
 
@@ -148,7 +148,7 @@ it('holds one card of room for each press kit the project has while they load, a
 
 it('holds room for the library stats while they load only when a manager has DJ records', async () => {
 	const loading = new Promise<never>(() => {});
-	const counts = { pressKits: 0, upcomingShows: 0 };
+	const counts = { pressKits: 0 };
 
 	const { unmount } = await render(Page, {
 		params: { slug: 'neon-tide' },

@@ -79,7 +79,7 @@ it("opens with the matcher's date, or empty, when there's no planner show to rea
 	});
 });
 
-it("starts the budget in the currency of the project's first fee, with what the project asks for beside it", async () => {
+it('starts the budget in the default currency, with what the project asks for beside it', async () => {
 	const priced = await f.t.projectAdmin.create({
 		actor: await f.t.viewer(ADMIN),
 		profile: {
@@ -87,7 +87,7 @@ it("starts the budget in the currency of the project's first fee, with what the 
 			kind: 'solo',
 			genres: ['techno'],
 			location: { city: 'Berlin', country: 'DE' },
-			fees: [{ tier: 'established', currency: 'EUR', minAmount: 600, maxAmount: 1500 }],
+			fees: [{ tier: 'established' }],
 			setTypes: ['peak', 'closing'],
 			setLength: { minMinutes: 90, maxMinutes: 240 }
 		}
@@ -95,12 +95,8 @@ it("starts the budget in the currency of the project's first fee, with what the 
 
 	const data = await loaded(PROMOTER, '', {}, priced.slug);
 
-	expect(data.values.currency).toBe('EUR');
-	expect(data.asks).toEqual([
-		'Fee: Established · €600–€1,500.',
-		'Slots: Peak time, Closing.',
-		'Set length: 90–240 minutes.'
-	]);
+	expect(data.values.currency).toBe(inquiryDefaults.currency);
+	expect(data.asks).toEqual(['Fee: Established.', 'Slots: Peak time, Closing.', 'Set length: 90–240 minutes.']);
 	// The demo project asks for nothing, so nothing shows beside the budget.
 	expect((await loaded(PROMOTER, '')).asks).toEqual([]);
 });
@@ -228,13 +224,13 @@ describe('to a listed DJ', () => {
 	const PROFILE = `at://${STRANGER}/computer.localnetwork.profile/self`;
 
 	/**
-	 * Saves STRANGER's profile as Mara, with a fee in `currency` when there's a performer section and Take inquiries as
+	 * Saves STRANGER's profile as Mara, with an emerging fee when there's a performer section and Take inquiries as
 	 * `takesInquiries`, and lists them.
 	 */
-	const listMara = async (currency: string | null = 'EUR', takesInquiries = true) => {
+	const listMara = async (performer = true, takesInquiries = true) => {
 		await f.t.profiles.save(await f.t.viewer(STRANGER), {
 			basics: { name: 'Mara', location: { city: 'Leipzig', country: 'DE' } },
-			performer: currency ? { fees: [{ tier: 'emerging', currency, minAmount: 200 }] } : undefined,
+			performer: performer ? { fees: [{ tier: 'emerging' }] } : undefined,
 			takesInquiries,
 			avatar: 'keep',
 			swap: (await f.t.profiles.get(STRANGER))?.cid ?? null
@@ -261,8 +257,8 @@ describe('to a listed DJ', () => {
 			href: `/@${STRANGER}`,
 			dj: true
 		});
-		expect(data.values.currency).toBe('EUR');
-		expect(data.asks).toEqual(['Fee: Emerging · from €200.']);
+		expect(data.values.currency).toBe(inquiryDefaults.currency);
+		expect(data.asks).toEqual(['Fee: Emerging.']);
 
 		const redirect = await redirectOf(
 			callRoute(actions.default, {
@@ -290,7 +286,7 @@ describe('to a listed DJ', () => {
 			});
 
 		await expect(open()).rejects.toMatchObject({ status: 404 });
-		await listMara('EUR', false);
+		await listMara(true, false);
 		await expect(open()).rejects.toMatchObject({ status: 404 });
 		expect(looked).toEqual([]);
 
@@ -306,10 +302,10 @@ describe('to a listed DJ', () => {
 		});
 		await expect(loadedDj(PROMOTER, 'not-a-did')).rejects.toMatchObject({ status: 404 });
 
-		await listMara(null);
+		await listMara(false);
 		await expect(loadedDj(PROMOTER)).rejects.toMatchObject({ status: 404 });
 
-		await listMara('EUR', false);
+		await listMara(true, false);
 		await expect(loadedDj(PROMOTER)).rejects.toMatchObject({ status: 404 });
 
 		await listMara();

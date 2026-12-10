@@ -131,10 +131,7 @@ describe('PerformerFacts', () => {
 		await render(PerformerFacts, {
 			performer: {
 				...profile,
-				fees: [
-					{ label: 'Club nights', tier: 'established', currency: 'EUR', minAmount: 600, maxAmount: 1500 },
-					{ tier: 'community' }
-				]
+				fees: [{ label: 'Club nights', tier: 'established' }, { tier: 'community' }]
 			}
 		});
 
@@ -144,7 +141,7 @@ describe('PerformerFacts', () => {
 				.getByRole('definition')
 				.elements()
 				.map((line) => line.textContent)
-		).toEqual(['Club nights: Established · €600–€1,500', 'Community']);
+		).toEqual(['Club nights: Established', 'Community']);
 	});
 
 	it('shows the one fee of a record written before fee levels', async () => {

@@ -819,7 +819,7 @@ describe('BookingService', () => {
 		const before = await t.bookings.thread(promoter, space);
 		const told = await titles(PROMOTER);
 
-		// Only one of the act's managers notes a show of their own, for the project the booking is with.
+		// Only someone on the performer's side notes a show of their own, for the performer the booking is with.
 		for (const refused of [
 			{ actor: promoter, skey, projectUri: project.uri, show },
 			{ actor: dj, skey, projectUri: project.uri, show: `at://${OUTSIDER}/${COLLECTION.show}/3kshow` },

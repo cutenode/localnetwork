@@ -75,6 +75,8 @@
 							"event.resetLink",
 							"performer.add",
 							"performer.claim",
+							"performer.detailsRead",
+							"performer.detailsSave",
 							"record.delete",
 							"flag.update",
 							"flag.preview",
@@ -92,6 +94,7 @@
 						"knownValues": [
 							"account",
 							"project",
+							"performer",
 							"profile",
 							"request",
 							"role",

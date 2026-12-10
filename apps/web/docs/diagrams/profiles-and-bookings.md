@@ -211,7 +211,7 @@ sequenceDiagram
   A->>S: Message in their repo, or<br/>the root's with onBehalfOf
   A->>D: Index it, inbox items for<br/>the other participants
   A->>D: Audit booking.message,<br/>its length, never its text
-  Note over P,A: A confirmed thread with an act offers<br/>its managers Announce this show, until one is
+  Note over P,A: A confirmed thread offers the DJ<br/>Announce this show, until the show is announced
 ```
 
 Source: [`src/lib/server/services/bookings.ts`](../../src/lib/server/services/bookings.ts), [`src/routes/dashboard/bookings/[skey]/+page.server.ts`](../../src/routes/dashboard/bookings/[skey]/+page.server.ts), [`src/routes/dashboard/bookings/[skey]/+page.svelte`](../../src/routes/dashboard/bookings/[skey]/+page.svelte), [`src/routes/dashboard/+layout.server.ts`](../../src/routes/dashboard/+layout.server.ts)

@@ -1,7 +1,7 @@
 import { isValidDid } from '@atproto/syntax';
 import { error, redirect } from '@sveltejs/kit';
 import { performerFacts } from '#lib/components/PerformerFacts.svelte';
-import { feeLevels, placeLabel, profileHref } from '#lib/format.ts';
+import { placeLabel, profileHref } from '#lib/format.ts';
 import { rkeyOf } from '#lib/server/atproto/spaces.ts';
 import { parseShow } from '#lib/server/forms/show.ts';
 import { act, requireViewer, stringValues, text } from '#lib/server/http.ts';
@@ -85,16 +85,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		locals.app.profiles.hasSection(viewer.did, 'promoter')
 	]);
 
-	// From the planner, the show's details go in; from the matcher, only its date, with the budget in the performer's
-	// currency.
+	// From the planner, the show's details go in; from the matcher, only its date.
 	const show = promoting ? await plannerShow(locals, viewer, url.searchParams.get('show') ?? '') : null;
 
 	const values = show
 		? inquiryValues(show.details)
 		: {
 				...inquiryDefaults,
-				date: url.searchParams.get('date')?.slice(0, 10) ?? '',
-				currency: feeLevels(performer)[0]?.currency ?? inquiryDefaults.currency
+				date: url.searchParams.get('date')?.slice(0, 10) ?? ''
 			};
 
 	return {

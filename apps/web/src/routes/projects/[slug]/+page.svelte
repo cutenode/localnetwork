@@ -13,7 +13,6 @@
 	import MixList from '#lib/components/MixList.svelte';
 	import PreviewBanner from '#lib/components/PreviewBanner.svelte';
 	import PerformerFacts from '#lib/components/PerformerFacts.svelte';
-	import ShowList from '#lib/components/ShowList.svelte';
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { formatDate, kindLabel, placeLabel } from '#lib/format.ts';
@@ -109,15 +108,6 @@
 				{/if}
 			</section>
 		{/if}
-
-		<section id="shows" aria-labelledby="shows-title" class="flex scroll-mt-20 flex-col gap-4">
-			<h2 id="shows-title" class="text-heading">Upcoming shows</h2>
-			{#await data.shows}
-				<ShowList shows={undefined} rows={project.counts?.upcomingShows || 1} project={project.uri} empty={{ title: '' }} />
-			{:then shows}
-				<ShowList {shows} project={project.uri} retryHref={page.url.pathname} empty={{ title: 'No upcoming shows', body: `Follow ${profile.name} to see new ones under Shows.` }} />
-			{/await}
-		</section>
 
 		{#if profile.mixes?.length}
 			<section aria-labelledby="mixes" class="flex flex-col gap-4">

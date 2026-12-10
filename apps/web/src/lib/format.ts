@@ -1,6 +1,6 @@
 import { languageOf } from './locale.ts';
 import { FEE_TIERS, labelFor, PROJECT_KINDS } from './taxonomy/options';
-import type { AccountView, DjSetView, Location, ProjectFee, ProjectProfile, RequestKind, RequestView } from './types';
+import type { AccountView, DjSetView, Fee, Location, ProjectProfile, RequestKind, RequestView } from './types';
 
 export function shortDid(did: string): string {
 	if (did.length <= 24) return did;
@@ -132,33 +132,13 @@ export const nightLabel = (iso: string): string =>
 		.replace(',', '');
 
 /** A profile's fee levels, reading a record written before `fees` as one level. */
-export function feeLevels(profile: Pick<ProjectProfile, 'fees' | 'fee'>): ProjectFee[] {
+export function feeLevels(profile: Pick<ProjectProfile, 'fees' | 'fee'>): Fee[] {
 	return profile.fees ?? (profile.fee ? [profile.fee] : []);
 }
 
-/** A fee level's tier and range, like "Established · €600–1,500". */
-export function feeLabel(fee: ProjectFee): string {
-	const tier = labelFor(FEE_TIERS, fee.tier);
-
-	if (fee.minAmount === undefined && fee.maxAmount === undefined) return tier;
-
-	const money = (amount: number) =>
-		fee.currency
-			? new Intl.NumberFormat(languageOf(), {
-					style: 'currency',
-					currency: fee.currency,
-					maximumFractionDigits: 0
-				}).format(amount)
-			: amount.toLocaleString(languageOf());
-
-	const range =
-		fee.minAmount !== undefined && fee.maxAmount !== undefined
-			? `${money(fee.minAmount)}–${money(fee.maxAmount)}`
-			: fee.minAmount !== undefined
-				? `from ${money(fee.minAmount)}`
-				: `up to ${money(fee.maxAmount!)}`;
-
-	return `${tier} · ${range}`;
+/** A fee level's tier, like "Established". What it costs is private, in the performer's booking details. */
+export function feeLabel(fee: Fee): string {
+	return labelFor(FEE_TIERS, fee.tier);
 }
 
 /** The first fee level, and how many more there are, for one-line listings. Empty without fees. */

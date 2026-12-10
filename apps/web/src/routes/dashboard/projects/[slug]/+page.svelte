@@ -1,9 +1,7 @@
 <script lang="ts">
-	import { ArrowRight, ExternalLink, FileText, Megaphone, Pencil } from '@lucide/svelte';
-	import { page } from '$app/state';
+	import { ArrowRight, ExternalLink, FileText, Pencil } from '@lucide/svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Handle from '#lib/components/Handle.svelte';
-	import ShowList from '#lib/components/ShowList.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import type { DjActivity } from '#lib/dj.ts';
 	import type { EpkDashboard } from '#lib/epk.ts';
@@ -36,8 +34,6 @@
 
 		return parts.length ? parts.join(' · ') : 'Nothing published yet';
 	}
-
-	const editable = $derived((show: { did: string; rkey: string }) => (show.did === data.viewer?.did ? `${base}/shows/${show.rkey}` : null));
 </script>
 
 <svelte:head><title>{project.profile.name} · Dashboard</title></svelte:head>
@@ -84,18 +80,6 @@
 			<a href="{base}/press-kits" class="btn-secondary btn-sm self-start"><FileText class="size-4" />Press kits</a>
 		</Card>
 	</div>
-
-	<section id="shows" aria-labelledby="shows-title" class="flex scroll-mt-20 flex-col gap-4">
-		<div class="flex flex-wrap items-center justify-between gap-2">
-			<h2 id="shows-title" class="text-heading">Upcoming shows</h2>
-			{#if project.status === 'active'}<a href="{base}/shows/new" class="btn-secondary btn-sm"><Megaphone class="size-4" />Announce a show</a>{/if}
-		</div>
-		{#await Promise.all([data.shows, data.edited])}
-			<ShowList shows={undefined} rows={project.counts?.upcomingShows || 1} project={project.uri} empty={{ title: '' }} />
-		{:then [shows, edited]}
-			<ShowList {shows} project={project.uri} {editable} {edited} retryHref={page.url.pathname} empty={{ title: 'No upcoming shows', body: 'Announce one and it shows on your page and to your followers.' }} />
-		{/await}
-	</section>
 
 	<div class="grid gap-4 md:grid-cols-2">
 		<Card as="section" class="flex flex-col gap-3">

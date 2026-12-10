@@ -24,7 +24,7 @@ import { editedLangs, sectionsText, withLangs } from '../langs';
 import type { Upload } from '../forms/sections';
 import { authorOf, recordAttribution } from './attributions';
 import type { ListingCause, ListingWriter } from './listings';
-import { ACT_TYPE, indexPerformer, PERFORMER_KEY, performerRecord } from './performer-index';
+import { ACT_TYPE, DJ_TYPE, indexPerformer, PERFORMER_KEY, performerRecord } from './performer-index';
 import { savedChanges } from './diff';
 import { indexEvent, indexVenueApproval } from './event-index';
 import { indexParty, PARTY_KEY } from './party-index';
@@ -196,7 +196,7 @@ export class SharedSpaces {
 	constructor(
 		private readonly core: Core,
 		private readonly listings: ListingWriter,
-		private readonly profiles: Pick<ProfileService, 'requireSection'>
+		private readonly profiles: Pick<ProfileService, 'get' | 'requireSection'>
 	) {}
 
 	/**
@@ -285,6 +285,41 @@ export class SharedSpaces {
 		return this.create(actor, 'performer', {
 			writes: [{ action: 'create', collection: COLLECTION.performer, rkey: PERFORMER_KEY, record }],
 			summary: `Started ${input.basics.name}`
+		});
+	}
+
+	/**
+	 * Starts the space a DJ keeps under their own name, with them in it, or finds the one they have. Only the DJ can
+	 * start theirs, once their profile has the performer section on, and one start per DJ runs at a time, so two can't
+	 * both find none.
+	 */
+	async createDj(actor: Viewer, did: string): Promise<string> {
+		if (actor.did !== did) throw new ForbiddenError('Only they can start their own space');
+
+		return this.locked(`dj:${did}`, async () => {
+			const taken = await this.core.db
+				.selectFrom('performer')
+				.select('spaceUri')
+				.where('kind', '=', 'dj')
+				.where('did', '=', did)
+				.executeTakeFirst();
+
+			if (taken) return taken.spaceUri;
+			const profile = await this.profiles.get(did, { reread: true });
+
+			if (!profile?.record.performer) throw new UserError('Turn on the performer section of your profile first');
+			const now = nowIso();
+
+			const record = validateRecord(COLLECTION.performer, {
+				subject: { $type: DJ_TYPE, did },
+				createdAt: now,
+				updatedAt: now
+			});
+
+			return this.create(actor, 'performer', {
+				writes: [{ action: 'create', collection: COLLECTION.performer, rkey: PERFORMER_KEY, record }],
+				summary: 'Started their own space'
+			});
 		});
 	}
 

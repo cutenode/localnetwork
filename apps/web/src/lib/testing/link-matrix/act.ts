@@ -27,7 +27,6 @@ export default {
 				saved: null,
 				pendingClaim: null,
 				pendingUpdate: null,
-				shows: Promise.resolve([]),
 				follow: Promise.resolve({ followers: 0, following: false })
 			},
 			form: null

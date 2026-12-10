@@ -6,6 +6,7 @@ import type { ProjectView, ShowView, SupportedTrack } from '#lib/types.ts';
 import type { PageData } from './$types';
 import Page from './+page.svelte';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
+import { djLink, showOf } from '#lib/testing/shows.ts';
 
 const project: ProjectView = {
 	uri: 'at://did:plc:root/computer.localnetwork.project/1',
@@ -48,22 +49,11 @@ const directory = {
 	cities: [{ city: 'Berlin', country: 'DE', count: 2 }]
 };
 
-const tidal: ShowView = {
-	uri: 'at://did:plc:neon/computer.localnetwork.show/1',
-	cid: 'c',
-	did: 'did:plc:neon',
-	rkey: '1',
-	project,
-	record: {
-		project: project.uri,
-		event: { uri: 'at://did:plc:neon/community.lexicon.calendar.event/1', cid: 'e' },
-		name: 'Tidal Hours',
-		startsAt: '2026-11-13T23:00:00+01:00',
-		venue: 'Halle Nord',
-		location: { city: 'Berlin', country: 'DE' },
-		createdAt: '2026-11-01T00:00:00Z'
-	}
-};
+const tidal: ShowView = showOf('1', djLink('did:plc:neon', 'neon.test', 'Neon Tide'), {
+	startsAt: '2026-11-13T23:00:00+01:00',
+	endsAt: undefined,
+	tickets: undefined
+});
 
 const tracks: SupportedTrack[] = [{ id: '1', title: 'Night Bus', artist: 'Ferrule', artists: [], supports: 9 }];
 

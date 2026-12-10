@@ -51,7 +51,7 @@ it("shows a real listing, then the matcher's shortlist for its sound near its ci
 			kind: 'solo',
 			tagline: 'Late-night jungle',
 			genres: ['jungle'],
-			fees: [{ tier: 'established', currency: 'GBP', minAmount: 300 }],
+			fees: [{ tier: 'established' }],
 			location: { city: 'Leeds', country: 'GB', latE6: 53_800_000, lngE6: -1_550_000 }
 		}
 	});

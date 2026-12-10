@@ -2,7 +2,14 @@ import { bookingGroup, isBookedSide } from '#lib/bookings.page-only.ts';
 import { formatDate, nightLabel, pluralize, requestTitle, timeAgo, accountLabel } from '#lib/format.ts';
 import type { NeedsRow, NightRow } from '#lib/home.ts';
 import { requestHref } from '#lib/requests.ts';
-import type { BookingThreadView, PlannerShowView, ProjectView, RequestView, Viewer } from '#lib/types.ts';
+import type {
+	BookingThreadView,
+	PerformerLink,
+	PlannerShowView,
+	ProjectView,
+	RequestView,
+	Viewer
+} from '#lib/types.ts';
 import { unlessOffline } from './happyview/offline';
 import type { Logger } from './logger';
 import { loadPlanner, type PlannerApp } from './planner-page';
@@ -14,8 +21,8 @@ import type { ShowService } from './services/shows';
 
 type Log = Pick<Logger, 'warn'>;
 
-/** How many of an account's projects Overview asks the directory about, so nobody's page waits on dozens of lookups. */
-const PROJECTS_READ = 10;
+/** How many of the performers an account acts for Overview asks the directory about, so no page waits on dozens. */
+const PERFORMERS_READ = 10;
 
 const DAY_MS = 86_400_000;
 
@@ -127,7 +134,7 @@ export async function accessWaiting(
 	now = Date.now()
 ): Promise<NeedsRow[]> {
 	try {
-		const waiting = await Promise.all(projects.slice(0, PROJECTS_READ).map((project) => app.epks.waiting(project)));
+		const waiting = await Promise.all(projects.slice(0, PERFORMERS_READ).map((project) => app.epks.waiting(project)));
 
 		return waiting.flat().map(({ project, epk, requester, createdAt }): NeedsRow => ({
 			key: `${epk.uri} ${requester.did}`,
@@ -213,14 +220,15 @@ export async function nextNights(
 		log
 	}: {
 		app: {
-			shows: Pick<ShowService, 'forProject'>;
+			shows: Pick<ShowService, 'forPerformer'>;
 			planner: Pick<PlannerService, 'saves' | 'shows'>;
 		} & PlannerApp;
 		log: Log;
 	},
 	viewer: Viewer,
 	threads: BookingThreadView[],
-	projects: ProjectView[] | null,
+	/** The DJ the viewer is, or null while that can't be read. */
+	performers: PerformerLink[] | null,
 	sections: { promoter: boolean } | null,
 	{ shown = 5, ahead = Infinity }: NightWindow = {},
 	now = Date.now()
@@ -229,22 +237,22 @@ export async function nextNights(
 	const until = Number.isFinite(ahead) ? today(now + ahead * DAY_MS) : '9999';
 
 	const shows = await unlessOffline(log, () =>
-		Promise.all((projects ?? []).slice(0, PROJECTS_READ).map((project) => app.shows.forProject(project)))
+		Promise.all((performers ?? []).slice(0, PERFORMERS_READ).map((performer) => app.shows.forPerformer(performer.uri)))
 	);
 
 	const planner = !sections || sections.promoter ? await loadPlanner({ app, log }, viewer) : null;
 
-	const announced = (shows ?? []).flat().map(({ uri, rkey, record, project }): NightRow => ({
+	const announced = (shows ?? []).flat().map(({ uri, record, performer }): NightRow => ({
 		key: uri,
 		date: dayOf(record.startsAt),
 		title: record.name,
 		detail: [
-			`You play ${formatDate(record.startsAt, { timeStyle: 'short', timeZone: 'UTC', hourCycle: 'h23' })} as ${project.profile.name}`,
+			`You play ${formatDate(record.startsAt, { timeStyle: 'short', timeZone: 'UTC', hourCycle: 'h23' })}`,
 			record.venue
 		]
 			.filter(Boolean)
 			.join(' · '),
-		href: `/dashboard/projects/${project.slug}/shows/${rkey}`,
+		href: performer.href,
 		tentative: false
 	}));
 
@@ -287,6 +295,6 @@ export async function nextNights(
 	return {
 		nights: nights.slice(0, shown),
 		more: Math.max(nights.length - shown, 0),
-		failed: shows === null || projects === null || (!!planner && 'problem' in planner)
+		failed: shows === null || performers === null || (!!planner && 'problem' in planner)
 	};
 }

@@ -442,9 +442,10 @@ export class BookingService {
 	}
 
 	/**
-	 * Notes in the booking `skey` that `actor`, one of its managers, announced it as the public show `show`. The root
+	 * Notes in the booking `skey` that `actor`, on the performer's side, announced it as the public show `show`. The root
 	 * writes it into the booking space, so the link stays private, and as a status record that keeps the thread
-	 * confirmed: the thread only trusts the root's records for it, and they never move its status or show in it.
+	 * confirmed: the thread only trusts the root's records for it, and they never move its status or show in it. The show
+	 * is in the repo of whoever announced it.
 	 */
 	async announced(input: { actor: Viewer; skey: string; projectUri: string; show: string }): Promise<void> {
 		const space = await this.bySkey(input.skey);
@@ -454,7 +455,7 @@ export class BookingService {
 		const shown = parsePublicRecordUri(input.show);
 
 		if (
-			thread.role !== 'manager' ||
+			thread.role === 'promoter' ||
 			thread.status !== 'confirmed' ||
 			thread.projectUri !== input.projectUri ||
 			shown?.did !== input.actor.did ||

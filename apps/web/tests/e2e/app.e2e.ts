@@ -781,19 +781,17 @@ test.describe('signed in', () => {
 	});
 
 	test('a fan follows a DJ and sees their shows under Following', async ({ page }) => {
-		// milo.test follows Neon Tide from the seed data.
-		await signIn(page, 'milo.test', 'milo-pass', '/projects/saffron-social');
+		await signIn(page, 'milo.test', 'milo-pass', '/@kestrel.test');
 		await page.getByRole('button', { name: /^Follow \d/ }).click();
 		await expect(page.getByRole('button', { name: /^Following \d/ })).toHaveAttribute('aria-pressed', 'true');
 		await expectAccessible(page);
 
 		await page.goto('/shows?view=following');
-		await expect(page.getByText('Saffron Social on the roof')).toBeVisible();
 		await expect(page.getByText('Tidal Hours', { exact: true })).toBeVisible();
 		await expectAccessible(page);
 
 		// Each browser runs against the same network, so the fan unfollows again.
-		await page.goto('/projects/saffron-social');
+		await page.goto('/@kestrel.test');
 		await hydrated(page);
 		await page.getByRole('button', { name: /^Following \d/ }).click();
 		await expect(page.getByRole('button', { name: /^Follow \d/ })).toHaveAttribute('aria-pressed', 'false');
@@ -827,7 +825,16 @@ test.describe('signed in', () => {
 		expectRefusals(400);
 		const name = `Basement rave (${testInfo.project.name})`;
 		const date = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
-		await signIn(page, 'neon.test', 'neon-pass', '/dashboard/projects/neon-tide/shows/new');
+		const listed = page.getByRole('listitem').filter({ hasText: name });
+
+		/** The shows listed under Shows once the directory has read the change, with `check` passing on them. */
+		const onShows = (check: () => Promise<void>) =>
+			expect(async () => {
+				await page.goto('/shows');
+				await check();
+			}).toPass({ timeout: 30_000 });
+
+		await signIn(page, 'kestrel.test', 'kestrel-pass', '/dashboard/shows/new');
 		await expectAccessible(page);
 		await page.locator('#name').fill(name);
 		await page.locator('#date').fill(date);
@@ -845,24 +852,28 @@ test.describe('signed in', () => {
 		await page.getByRole('button', { name: 'Announce show' }).click();
 		// Saving stays on the show and says so, with the way to where it's listed.
 		await expect(page.getByRole('status').filter({ hasText: 'Announced.' })).toBeVisible();
+		await expect(page.getByRole('link', { name: "See it on Kestrel's page" })).toHaveAttribute(
+			'href',
+			'/@kestrel.test'
+		);
 		await expectAccessible(page);
-		await page.goto('/dashboard/projects/neon-tide#shows');
-		const listed = page.getByRole('listitem').filter({ hasText: name });
-		await expect(listed).toContainText('23:00 to 05:00');
+		const show = new URL(page.url()).pathname;
+		expect(show).toMatch(/^\/dashboard\/shows\/[^/]+$/);
+		await onShows(() => expect(listed).toContainText('23:00 to 05:00', { timeout: 2_000 }));
 
-		await listed.getByRole('link', { name: `Edit ${name}` }).click();
+		await page.goto(show);
 		await page.getByLabel('This show is cancelled').check();
 		await page.getByRole('button', { name: 'Save changes' }).click();
 		await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
-		await page.goto('/dashboard/projects/neon-tide#shows');
-		await expect(listed).toContainText('Cancelled');
+		await onShows(() => expect(listed).toContainText('Cancelled', { timeout: 2_000 }));
 
-		await listed.getByRole('link', { name: `Edit ${name}` }).click();
-		// Deleting asks once more, as a press kit's does.
+		await page.goto(show);
+		// Deleting asks once more, as a press kit's does, then goes to their profile. Asking needs the page's scripts.
+		await hydrated(page);
 		await page.getByRole('button', { name: 'Delete…' }).click();
 		await page.getByRole('button', { name: 'Delete show' }).click();
-		await expect(page.getByRole('heading', { name: 'Upcoming shows' })).toBeVisible();
-		await expect(listed).toHaveCount(0);
+		await expect(page).toHaveURL('/@kestrel.test#shows');
+		await onShows(() => expect(listed).toHaveCount(0, { timeout: 2_000 }));
 	});
 
 	test('a promoter finds a DJ with no project in Find DJs, and saves them to their planner', async ({ page }) => {
@@ -886,8 +897,9 @@ test.describe('signed in', () => {
 	});
 
 	test('a promoter sends a booking inquiry', async ({ page }) => {
-		await signIn(page, 'pat.test', 'pat-pass', '/dashboard/bookings/new?project=neon-tide');
-		await expect(page.getByRole('heading', { name: 'Neon Tide' })).toBeVisible();
+		await signIn(page, 'pat.test', 'pat-pass', '/@kestrel.test');
+		await page.getByRole('link', { name: 'Send inquiry' }).click();
+		await expect(page.getByRole('heading', { level: 1, name: 'Inquire with Kestrel', exact: true })).toBeVisible();
 		await expectAccessible(page);
 		await page.locator('#title').fill('Basement Sessions');
 		await page.locator('#date').fill('2026-12-12');
@@ -902,7 +914,7 @@ test.describe('signed in', () => {
 		await signOut(page);
 
 		// Once it's confirmed, the DJ can announce it, starting from the inquiry's details.
-		await signIn(page, 'neon.test', 'neon-pass', thread);
+		await signIn(page, 'kestrel.test', 'kestrel-pass', thread);
 		await expect(page.getByRole('link', { name: 'Announce this show' })).toHaveCount(0);
 		// Confirming settles the booking, so it asks once more before it goes.
 		await page.getByRole('button', { name: 'Confirm booking' }).click();
