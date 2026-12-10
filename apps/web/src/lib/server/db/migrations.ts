@@ -771,6 +771,12 @@ export const migrations = {
 				.execute(db);
 			await sql.raw('CREATE INDEX unclaimed_dj_name ON unclaimed_dj (name_key)').execute(db);
 		}
+	},
+	// What an admin lets a moderator do is a permission now, in the staff.role record and here.
+	'028_staff_permissions': {
+		async up(db) {
+			await sql.raw('ALTER TABLE staff_role RENAME COLUMN grants TO permissions').execute(db);
+		}
 	}
 } satisfies Record<string, Migration>;
 

@@ -4,15 +4,15 @@
 	import { submit } from '#lib/testing/submits.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import type { StaffMember } from '#lib/types.ts';
-	import StaffGrants from './StaffGrants.svelte';
+	import StaffPermissions from './StaffPermissions.svelte';
 
-	const { Story } = defineMeta({ title: 'Staff/Staff grants', component: StaffGrants, tags: ['autodocs'] });
+	const { Story } = defineMeta({ title: 'Staff/Staff permissions', component: StaffPermissions, tags: ['autodocs'] });
 
-	const moderator = (grants: StaffMember['grants']): StaffMember => ({
+	const moderator = (permissions: StaffMember['permissions']): StaffMember => ({
 		did: 'did:plc:mod7xq2kp4wz9d3c6bnhv5fe',
 		handle: 'mod.test',
 		role: 'moderator',
-		grants,
+		permissions,
 		grantedBy: 'did:plc:ada',
 		note: null,
 		createdAt: '2026-10-12T10:00:00Z',
@@ -33,6 +33,6 @@
 	args={{ member: moderator(['flags']) }}
 	play={async ({ canvasElement }) => {
 		await userEvent.click(within(canvasElement).getByRole('checkbox', { name: 'Flag groups' }));
-		await expect(await submit(canvasElement, 'Save', 'did', 'grants')).toEqual({ did: ['did:plc:mod7xq2kp4wz9d3c6bnhv5fe'], grants: ['flags', 'flagGroups'] });
+		await expect(await submit(canvasElement, 'Save', 'did', 'permissions')).toEqual({ did: ['did:plc:mod7xq2kp4wz9d3c6bnhv5fe'], permissions: ['flags', 'flagGroups'] });
 	}}
 />

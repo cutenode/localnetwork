@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { writerLangs } from '#lib/locale.ts';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { StaffGrant, StaffMember, StaffRole, Viewer } from '#lib/types.ts';
+import type { StaffPermission, StaffMember, StaffRole, Viewer } from '#lib/types.ts';
 import { validateRecord } from '../atproto/lexicons';
 import { listAllSpaceRecords } from '../atproto/repo-client';
 import { reconcileMembers } from './space-members';
@@ -9,9 +9,10 @@ import { type Core, ForbiddenError, UserError } from '../core';
 import { nowIso, parseJson } from '../db';
 import { withLangs } from '../langs';
 
-const STAFF_GRANTS = ['flags', 'flagGroups'] as const satisfies readonly StaffGrant[];
+const STAFF_PERMISSIONS = ['flags', 'flagGroups'] as const satisfies readonly StaffPermission[];
 
-const isStaffGrant = (value: string): value is StaffGrant => STAFF_GRANTS.some((grant) => grant === value);
+const isStaffPermission = (value: string): value is StaffPermission =>
+	STAFF_PERMISSIONS.some((permission) => permission === value);
 
 /**
  * A computer.localnetwork.staff.role record. The lexicon leaves `role` open, so synced ones are
@@ -20,10 +21,10 @@ const isStaffGrant = (value: string): value is StaffGrant => STAFF_GRANTS.some((
 export const staffRoleRecord = z.object({
 	subject: z.string(),
 	role: z.enum(['admin', 'moderator'] as const satisfies readonly StaffRole[]),
-	// Open in the lexicon too: a grant this app doesn't know gives nothing.
-	grants: z
+	// Open in the lexicon too: a permission this app doesn't know gives nothing.
+	permissions: z
 		.array(z.string())
-		.transform((grants) => grants.filter(isStaffGrant))
+		.transform((permissions) => permissions.filter(isStaffPermission))
 		.optional(),
 	grantedBy: z.string(),
 	note: z.string().optional(),
@@ -67,18 +68,18 @@ export class StaffService {
 	}
 
 	/** What `did` can do beyond its role. Admins can do all of it, and only staff have any. */
-	async grants(did: string): Promise<StaffGrant[]> {
-		if (this.core.bootstrapAdmins.includes(did)) return [...STAFF_GRANTS];
+	async permissions(did: string): Promise<StaffPermission[]> {
+		if (this.core.bootstrapAdmins.includes(did)) return [...STAFF_PERMISSIONS];
 
 		const row = await this.core.db
 			.selectFrom('staffRole')
-			.select(['role', 'grants'])
+			.select(['role', 'permissions'])
 			.where('did', '=', did)
 			.executeTakeFirst();
 
-		if (row?.role === 'admin') return [...STAFF_GRANTS];
+		if (row?.role === 'admin') return [...STAFF_PERMISSIONS];
 
-		return parseJson<StaffGrant[]>(row?.grants, []);
+		return parseJson<StaffPermission[]>(row?.permissions, []);
 	}
 
 	async list(): Promise<StaffMember[]> {
@@ -90,7 +91,7 @@ export class StaffService {
 			did,
 			handle: accounts.get(did).handle,
 			role: 'admin',
-			grants: [...STAFF_GRANTS],
+			permissions: [...STAFF_PERMISSIONS],
 			grantedBy: null,
 			note: 'Configured in ADMIN_DIDS',
 			createdAt: null,
@@ -101,7 +102,7 @@ export class StaffService {
 			if (this.core.bootstrapAdmins.includes(row.did)) continue;
 			members.push({
 				...row,
-				grants: row.role === 'admin' ? [...STAFF_GRANTS] : parseJson<StaffGrant[]>(row.grants, []),
+				permissions: row.role === 'admin' ? [...STAFF_PERMISSIONS] : parseJson<StaffPermission[]>(row.permissions, []),
 				handle: accounts.get(row.did).handle,
 				bootstrap: false
 			});
@@ -125,10 +126,10 @@ export class StaffService {
 
 		const root = await this.core.root();
 		const grant: StaffRoleRecord = { subject, role, grantedBy: actor.did, createdAt: nowIso() };
-		const grants = parseJson<StaffGrant[]>(previous?.grants, []);
+		const permissions = parseJson<StaffPermission[]>(previous?.permissions, []);
 
 		// Changing a moderator's note keeps what they were given. An admin has it all anyway.
-		if (role === 'moderator' && grants.length > 0) grant.grants = grants;
+		if (role === 'moderator' && permissions.length > 0) grant.permissions = permissions;
 
 		if (note) Object.assign(grant, { note, langs: writerLangs() });
 		const record = validateRecord(COLLECTION.staffRole, grant);
@@ -159,13 +160,13 @@ export class StaffService {
 	}
 
 	/** Sets what a moderator can do beyond their role. */
-	async setGrants(actor: Viewer, subject: string, grants: StaffGrant[]): Promise<void> {
+	async setPermissions(actor: Viewer, subject: string, permissions: StaffPermission[]): Promise<void> {
 		if (!actor.isAdmin) throw new ForbiddenError('Only admins can manage staff');
 
 		const row = await this.core.db.selectFrom('staffRole').selectAll().where('did', '=', subject).executeTakeFirst();
 
-		if (row?.role !== 'moderator') throw new UserError('Only moderators take grants');
-		const previous = parseJson<StaffGrant[]>(row.grants, []);
+		if (row?.role !== 'moderator') throw new UserError('Only moderators get permissions');
+		const previous = parseJson<StaffPermission[]>(row.permissions, []);
 
 		const root = await this.core.root();
 
@@ -180,7 +181,7 @@ export class StaffService {
 		const value: StaffRoleRecord = {
 			subject,
 			role: row.role,
-			grants,
+			permissions,
 			grantedBy: row.grantedBy ?? actor.did,
 			createdAt: row.createdAt
 		};
@@ -209,7 +210,7 @@ export class StaffService {
 			subject,
 			subjectKind: 'role',
 			summary: `Changed what ${account.handle ? `@${account.handle}` : subject} can manage`,
-			changes: [{ field: 'grants', before: previous.join(', '), after: grants.join(', ') }]
+			changes: [{ field: 'permissions', before: previous.join(', '), after: permissions.join(', ') }]
 		});
 	}
 
@@ -259,7 +260,7 @@ export class StaffService {
 	async indexRole(uri: string, cid: string, record: StaffRoleRecord) {
 		const values = {
 			role: record.role,
-			grants: record.grants ? JSON.stringify(record.grants) : null,
+			permissions: record.permissions ? JSON.stringify(record.permissions) : null,
 			grantedBy: record.grantedBy,
 			note: record.note ?? null,
 			uri,

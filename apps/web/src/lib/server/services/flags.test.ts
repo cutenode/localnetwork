@@ -41,11 +41,11 @@ describe('FlagService', () => {
 	const stored = (collection: string, rkey: string) =>
 		t.net.spaceRecords.get(`${t.spaces.staff}|${t.core.rootDid}|${collection}|${rkey}`);
 
-	const moderator = async (...grants: ('flags' | 'flagGroups')[]) => {
+	const moderator = async (...permissions: ('flags' | 'flagGroups')[]) => {
 		const admin = await t.viewer(ADMIN);
 		await t.staff.grant(admin, MOD, 'moderator');
 
-		if (grants.length > 0) await t.staff.setGrants(admin, MOD, grants);
+		if (permissions.length > 0) await t.staff.setPermissions(admin, MOD, permissions);
 
 		return t.viewer(MOD);
 	};
@@ -578,7 +578,7 @@ describe('FlagService', () => {
 
 			expect(await t.flags.preview(mod, cookie(MOD), token)).toEqual({ [FLAG]: true });
 
-			await t.staff.setGrants(await t.viewer(ADMIN), MOD, ['flagGroups']);
+			await t.staff.setPermissions(await t.viewer(ADMIN), MOD, ['flagGroups']);
 
 			expect(await t.flags.preview(await t.viewer(MOD), cookie(MOD), token)).toBeNull();
 			expect(await t.flags.preview(await t.viewer(DJ), cookie(DJ), token)).toBeNull();
@@ -608,7 +608,7 @@ describe('FlagService', () => {
 				ForbiddenError
 			);
 
-			await t.staff.setGrants(await t.viewer(ADMIN), MOD, ['flagGroups']);
+			await t.staff.setPermissions(await t.viewer(ADMIN), MOD, ['flagGroups']);
 			const onlyGroups = await t.viewer(MOD);
 
 			await expect(t.flags.createGroup(onlyGroups, { name: 'Beta', members: [] })).resolves.toEqual(expect.any(String));
@@ -621,7 +621,7 @@ describe('FlagService', () => {
 			});
 		});
 
-		it('turns away a moderator with no grants and anyone without a role', async () => {
+		it('turns away a moderator with no permissions and anyone without a role', async () => {
 			const bare = await moderator();
 			const dj = await t.viewer(DJ);
 

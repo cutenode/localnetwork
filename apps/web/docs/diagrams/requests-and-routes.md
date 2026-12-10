@@ -221,9 +221,9 @@ flowchart LR
   Admin --> People["/admin/staff"]
   Admin --> System["/admin/system"]
   Admin --> Verify["/admin/verifications"]
-  Grant["requireGrant<br/>admins, and moderators<br/>an admin gave the grant"]
-  Grant -- "flags" --> Flags["/admin/flags, /[key]"]
-  Grant -- "flagGroups" --> Groups["/admin/flags/groups, /[rkey]"]
+  Permission["requirePermission<br/>admins, and moderators<br/>an admin gave the permission"]
+  Permission -- "flags" --> Flags["/admin/flags, /[key]"]
+  Permission -- "flagGroups" --> Groups["/admin/flags/groups, /[rkey]"]
 ```
 
 Source: [`src/routes/admin/+layout.server.ts`](../../src/routes/admin/+layout.server.ts), [`src/routes/admin/projects/[slug]/+page.server.ts`](../../src/routes/admin/projects/[slug]/+page.server.ts), [`src/routes/admin/system/+page.server.ts`](../../src/routes/admin/system/+page.server.ts), [`src/routes/admin/staff/+page.server.ts`](../../src/routes/admin/staff/+page.server.ts), [`src/routes/admin/verifications/+page.server.ts`](../../src/routes/admin/verifications/+page.server.ts), [`src/lib/server/forms/flags.ts`](../../src/lib/server/forms/flags.ts), [`src/routes/admin/flags/+page.server.ts`](../../src/routes/admin/flags/+page.server.ts), [`src/routes/admin/flags/groups/+page.server.ts`](../../src/routes/admin/flags/groups/+page.server.ts)

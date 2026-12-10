@@ -116,6 +116,21 @@ describe('database', () => {
 		]);
 	});
 
+	it("keeps a moderator's permissions when their column is renamed", async () => {
+		db = await openDatabase(':memory:');
+		// Put the column back as 012 left it, with a moderator in it, and run 028 on its own.
+		await sql`ALTER TABLE staff_role RENAME COLUMN permissions TO grants`.execute(db);
+		await sql`INSERT INTO staff_role (did, role, grants, created_at) VALUES ('did:plc:mod', 'moderator', '["flags"]', 'now')`.execute(
+			db
+		);
+
+		await migrations['028_staff_permissions'].up(db);
+
+		expect(await db.selectFrom('staffRole').select(['did', 'permissions']).execute()).toEqual([
+			{ did: 'did:plc:mod', permissions: '["flags"]' }
+		]);
+	});
+
 	it("drops the performer table's slug and keeps its rows", async () => {
 		db = await openDatabase(':memory:');
 		// Run on their own, as the migrator can't run them again once later migrations have.

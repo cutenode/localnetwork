@@ -138,7 +138,7 @@ describe('identifier fields', () => {
 				render(FlagPage, {
 					params: { key: flag.key },
 					form: null,
-					data: { ...layout, grants: ['flags'], flag, groups: [] }
+					data: { ...layout, permissions: ['flags'], flag, groups: [] }
 				})
 		],
 		[

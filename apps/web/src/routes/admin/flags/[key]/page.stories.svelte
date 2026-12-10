@@ -52,7 +52,7 @@
 	const data = (fields: Partial<FlagView> = {}, flagPreview?: Record<string, boolean>) => ({
 		viewer: ada,
 		pendingRequests: 0,
-		grants: ['flags' as const, 'flagGroups' as const],
+		permissions: ['flags' as const, 'flagGroups' as const],
 		flag: { ...flag, ...fields },
 		groups,
 		flagPreview

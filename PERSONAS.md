@@ -532,7 +532,7 @@ Adds a staff role, a record keyed by their account's DID that only the root writ
 - Review creates, claims and changes ([moderation](apps/web/docs/features/staff/moderation.md)).
 - List people in the directory ([listing requests](apps/web/docs/features/dashboard/listing-requests.md), [listings](apps/web/docs/features/djs/listings.md)).
 - Verify managers' accounts ([verifications](apps/web/docs/features/staff/verifications.md)).
-- Set who flags are on for. A moderator needs the `flags` or `flagGroups` permission for that, stored as `grants` ([glossary: Permission](GLOSSARY.md#behind-the-site), [flags](apps/web/docs/features/flags/flags.md)).
+- Set who flags are on for. A moderator needs the `flags` or `flagGroups` permission for that, stored in their role as `permissions` ([glossary: Permission](GLOSSARY.md#behind-the-site), [flags](apps/web/docs/features/flags/flags.md)).
 - Read the audit log ([audit log](apps/web/docs/features/staff/audit-log.md)).
 - Watch sync on the System page ([system page](apps/web/docs/features/staff/system-page.md)).
 
