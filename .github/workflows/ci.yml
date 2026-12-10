@@ -130,7 +130,7 @@ jobs:
         with:
           base: ${{ steps.base.outputs.sha }}
           predicate-quantifier: some-with-excludes
-          filters: |
+          filters: &filters |
             # This workflow wires up every tool's, so a change to it runs them all on Linux.
             ci:
               - '.github/workflows/ci.yml'
@@ -667,6 +667,12 @@ jobs:
               - '**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,svelte,vue,html}'
               - '.github/codeql/**'
               - '.github/workflows/codeql.yml'
+            # The workflows and the actions they run.
+            codeql_actions:
+              - '.github/workflows/**'
+              - '.github/actions/**'
+              - '**/action.{yml,yaml}'
+              - '.github/codeql/**'
       # Whether the pull request is a draft now, and has the `all-os` or `queue-checks` label, from the API. The event
       # has the pull request as it was when the event was made: #211 was marked ready a second after
       # a push, GitHub started a run for the push and none for ready_for_review, and the push's event
@@ -682,6 +688,25 @@ jobs:
           gh api "repos/$GH_REPO/pulls/$NUMBER" \
             --jq '"draft=\(.draft)", "all_os=\(any(.labels[]; .name == "all-os"))",
               "queue_checks=\(any(.labels[]; .name == "queue-checks"))"' >> "$GITHUB_OUTPUT"
+      # A stacked pull request's merge base with main, and what changed since it, through the same
+      # filters, with git (dorny/paths-filter takes `base` for a pull request only without a token). Its
+      # base branch is one CodeQL never analyzed, but main analyzed the merge base, so the scope step
+      # reuses that commit's analysis for each language the stack hasn't changed since (LOC-1465).
+      - if: github.event_name == 'pull_request' && github.base_ref != 'main' && steps.pr.outputs.draft != 'true'
+        id: main_base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: gh api "repos/$GH_REPO/compare/main...$SHA" --jq '"sha=\(.merge_base_commit.sha)"' >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'pull_request' && steps.main_base.outputs.sha != ''
+        id: stack_filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          base: ${{ steps.main_base.outputs.sha }}
+          token: ''
+          predicate-quantifier: some-with-excludes
+          filters: *filters
       # Main's tip, which a merge queue group's budgets are measured over. The group's own base_sha is
       # the entry ahead of it, and a pull request that grows a number the entry ahead shrank would be
       # held to what that one left: #762 failed behind #759, where the two together were under one
@@ -778,6 +803,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           CHANGED_FILES: ${{ github.event.pull_request.changed_files || 0 }}
           FILTER: ${{ toJSON(steps.filter.outputs) }}
+          MAIN_BASE: ${{ steps.main_base.outputs.sha }}
+          STACK_FILTER: ${{ toJSON(steps.stack_filter.outputs) }}
           DRAFT: ${{ steps.pr.outputs.draft }}
           ALL_OS: ${{ steps.pr.outputs.all_os }}
           QUEUE_CHECKS: ${{ steps.pr.outputs.queue_checks }}
@@ -936,18 +963,23 @@ jobs:
           # A language whose code didn't change (not `all`: a change to this workflow doesn't change
           # what CodeQL finds) reuses the analysis of the commit this one was diffed against:
           # main's last passed one for a push or a merge queue group, the base a pull request's
-          # merge commit sits on for a pull request into main (codeql.yml finds that one). A stacked
-          # pull request's base is a branch CodeQL never analysed, so it analyses every language.
+          # merge commit sits on for a pull request into main (codeql.yml finds that one), and a
+          # stacked pull request's merge base with main, which the stack_filter step diffed against
+          # (LOC-1465). With none of these, it analyses every language.
+          codeql_base=${LAST_PASSED:-$MAIN_BASE}
+          stacked=$(jq -r 'to_entries[] | select(.value == "true") | .key' <<< "$STACK_FILTER")
+          codeql_changed() { if [ -n "$MAIN_BASE" ]; then grep -qx "$1" <<< "$stacked"; else matched "$1"; fi; }
           unchanged=()
-          if [ "$BASE" = main ] || [ -n "$LAST_PASSED" ]; then
-            if ! matched codeql_javascript; then unchanged+=(javascript-typescript); fi
-            if ! matched codeql_rust; then unchanged+=(rust); fi
+          if [ "$BASE" = main ] || [ -n "$codeql_base" ]; then
+            if ! codeql_changed codeql_actions; then unchanged+=(actions); fi
+            if ! codeql_changed codeql_javascript; then unchanged+=(javascript-typescript); fi
+            if ! codeql_changed codeql_rust; then unchanged+=(rust); fi
           fi
           {
             for name in "${!out[@]}"; do echo "$name=${out[$name]}"; done
             echo "codeql=$codeql"
             echo "codeql_unchanged=$(jq -cn '$ARGS.positional' --args "${unchanged[@]}")"
-            echo "codeql_base=$LAST_PASSED"
+            echo "codeql_base=$codeql_base"
             echo "draft=${DRAFT:-false}"
           } >> "$GITHUB_OUTPUT"
       # Each commit on main's npm packages, for the dependency graph and for the base side of
