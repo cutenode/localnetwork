@@ -229,6 +229,20 @@ fn prop_a_write_that_cant_go_stops_before_the_server(tc: hegel::TestCase) {
             json!({ "$type": collection, "generatedAt": "2026-10-04T09:30:00.000Z", "precision": "exact", "basis": "plays" })
         }
         lexicon::RECORDING => crate::publish::recording::record(blob(), 3600, chrono::Utc::now()),
+        lexicon::PICKS => json!({ "$type": collection, "tracks": [], "updatedAt": "2026-10-04T09:30:00.000Z" }),
+        lexicon::LOCK => json!({
+            "$type": collection,
+            "label": "Friday",
+            "lockVersion": 1,
+            "stateFingerprint": format!("blake3:{}", "0".repeat(64)),
+            "contentRoot": format!("blake3:{}", "1".repeat(64)),
+            "trackCount": 1,
+            "byteCount": 1,
+            "createdAt": "2026-10-04T09:30:00.000Z",
+        }),
+        lexicon::PLAYLIST => {
+            json!({ "$type": collection, "name": "Warm-up", "tracks": [], "createdAt": "2026-10-04T09:30:00.000Z" })
+        }
         lexicon::KEYBINDS => crate::keybinds::Keybinds::default().to_record(chrono::Utc::now()),
         _ => {
             json!({ "$type": collection, "date": "2026-10-03", "tracks": [], "createdAt": "2026-10-04T09:30:00.000Z" })

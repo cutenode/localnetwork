@@ -1739,9 +1739,9 @@ export type AccountLoginRequest = {
    */
   scopes?: string[];
   /**
-   * Also allow publishing: writing the My Settings, profile, set and recording records to the
-   * account ([`atmosphere::PUBLISH_SCOPES`]) and uploading recordings
-   * ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.
+   * Also allow publishing: writing and deleting the My Settings, profile, set, recording, Picks,
+   * shared playlist and lock records in the account ([`atmosphere::PUBLISH_SCOPES`]), and
+   * uploading recordings ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.
    */
   publish?: boolean;
   /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
@@ -1861,6 +1861,22 @@ export type SetPublishRequest = {
    * and tracks the profile hides (`profile hide`) are never named either.
    */
   hide?: number[];
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
+};
+
+export type PlaylistPublishRequest = {
+  drive: string;
+  /**
+   * The whole library, as exports have it: on a drive with both databases, with the tracks,
+   * playlists and history only OneLibrary holds added. Those tracks' ids have the top bit set
+   * (2^31 and up); edits refuse them.
+   */
+  combined?: boolean;
+  /** The playlist (path like Folder/Name, or a unique name). */
+  playlist: string;
+  /** Publish its tracks as your Picks (replacing the ones published) instead of sharing it. */
+  picks?: boolean;
   /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
   overwrite_archive?: boolean;
 };
@@ -11490,6 +11506,10 @@ export interface Methods {
   }; result: Published };
   /** immediate method; long running: sends `progress`, can be cancelled */
   "sets.lookup": { params: SetPublishRequest; result: SetLookup };
+  /** plan method; paired with `playlist.publish.apply`; can delete or overwrite something */
+  "playlist.publish.plan": { params: PlaylistPublishRequest; result: PublishPlan & PlanFields };
+  /** apply method; paired with `playlist.publish.plan`; can delete or overwrite something */
+  "playlist.publish.apply": { params: ApplyPlan | PlaylistPublishRequest; result: Published };
   /** plan method; paired with `sets.publish.apply`; can delete or overwrite something */
   "sets.publish.plan": { params: SetPublishRequest; result: PublishPlan & PlanFields };
   /** apply method; paired with `sets.publish.plan`; can delete or overwrite something */

@@ -4,6 +4,36 @@ fn lines(l: Vec<(&'static str, &'static str, String)>) -> Vec<String> {
     l.into_iter().map(|(_, title, text)| format!("{title}: {text}")).collect()
 }
 
+/// What the DJ reads before allowing publishing names each thing publishing is then allowed, and
+/// says the record types it writes may be deleted too.
+#[test]
+fn what_publishing_asks_for_names_everything_it_gets() {
+    use locallibrary::atmosphere::{PUBLISH_SCOPES, UPLOAD_SCOPE};
+    let (records, _) = ASKS.split_once(", to upload").unwrap();
+    let writes_and_deletes = records.contains("to write and delete your ");
+    for scope in PUBLISH_SCOPES.into_iter().chain([UPLOAD_SCOPE]) {
+        let may_delete = scope.starts_with("repo:") && !scope.contains('?');
+        let name = match scope.split('?').next().unwrap().rsplit(['.', ':']).next().unwrap() {
+            "settings" => "My Settings",
+            "lock" => "locks of your libraries",
+            "profile" => "profile",
+            "set" => "sets",
+            "recording" => "recordings",
+            "picks" => "Picks",
+            "playlist" => "shared playlists",
+            "keybinds" => "player keys",
+            "requestIndex" => "ask Local Network's directory to read your account again",
+            "audio/*" => "to upload recordings",
+            other => panic!("{other} isn't named in {ASKS:?}"),
+        };
+        assert!(ASKS.contains(name), "{name}");
+        if scope.starts_with("repo:") {
+            assert!(records.contains(name), "{name}");
+            assert_eq!(writes_and_deletes, may_delete, "{name}");
+        }
+    }
+}
+
 /// Every section a profile record can hold reads as one line; empty ones are left out, and so are
 /// sections older versions wrote.
 #[test]

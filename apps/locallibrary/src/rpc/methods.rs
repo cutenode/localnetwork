@@ -822,6 +822,9 @@ fn build() -> Registry {
         r.immediate("sets.lookup", |c, req| Ok(crate::plugins::roles::set_lookup(c.root, &req, c.ctx)?))
             .long()
             .keeps_cache();
+        r.plan("playlist.publish.plan", |c, req| Ok(api::playlist_publish_plan(c.root, &req)?)).destructive();
+        r.apply("playlist.publish.apply", PlanStore::None, |c, req| Ok(api::playlist_publish_apply(c.root, &req)?))
+            .destructive();
         r.plan("sets.publish.plan", |c, req| Ok(api::set_publish_plan(c.root, &req)?)).destructive();
         r.apply("sets.publish.apply", PlanStore::None, |c, req| Ok(api::set_publish_apply(c.root, &req)?))
             .destructive();

@@ -1,0 +1,56 @@
+{
+	"lexicon": 1,
+	"id": "computer.localnetwork.locallibrary.lock",
+	"description": "A lock a DJ published of a library's snapshot, so anyone can check a drive or a copy holds exactly that library: its content root and the library's fingerprint, with counts. Written and read by locallibrary.",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "any",
+			"description": "One per label. The key is the label lowercased, each run of characters other than a to z and 0 to 9 turned into one -, with none at either end; two labels with the same key can't both be published. Never holds file paths, playlist names or a hash per file.",
+			"record": {
+				"type": "object",
+				"required": ["label", "lockVersion", "stateFingerprint", "contentRoot", "trackCount", "byteCount", "createdAt"],
+				"properties": {
+					"label": {
+						"type": "string",
+						"maxLength": 512,
+						"maxGraphemes": 64,
+						"description": "The label the DJ gave the lock, exactly as written."
+					},
+					"lockVersion": {
+						"type": "integer",
+						"minimum": 1,
+						"description": "The version of the lock format the hashes were made with."
+					},
+					"stateFingerprint": {
+						"type": "string",
+						"minLength": 71,
+						"maxLength": 71,
+						"description": "The library's fingerprint in the snapshot, as `check --expect` compares it: blake3: and 64 lowercase hex digits."
+					},
+					"contentRoot": {
+						"type": "string",
+						"minLength": 71,
+						"maxLength": 71,
+						"description": "The hash over every file the snapshot holds: blake3: and 64 lowercase hex digits."
+					},
+					"trackCount": {
+						"type": "integer",
+						"minimum": 0,
+						"description": "How many tracks the library holds."
+					},
+					"byteCount": {
+						"type": "integer",
+						"minimum": 0,
+						"description": "How many bytes its files take."
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime",
+						"description": "When the lock was made."
+					}
+				}
+			}
+		}
+	}
+}

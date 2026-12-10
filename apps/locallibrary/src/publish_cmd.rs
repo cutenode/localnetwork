@@ -141,6 +141,12 @@ fn not_open() -> Option<&'static str> {
     *ANSWER.get_or_init(|| publishing::availability().why_not())
 }
 
+/// What allowing publishing lets locallibrary do, before the DJ is asked to.
+const ASKS: &str = "Publishing needs your permission for locallibrary to write and delete your My Settings, player \
+                    keys, profile, sets, recordings, Picks, shared playlists and locks of your libraries in your \
+                    account, to upload recordings, and to ask Local Network's directory to read your account again, \
+                    and nothing else. That means signing in again.";
+
 /// Sign `account` in again allowing publishing, once the DJ says so: the account the browser
 /// approved, or the outcome when they don't.
 fn sign_in_to_publish(
@@ -157,10 +163,7 @@ fn sign_in_to_publish(
             account.name()
         );
     }
-    eprintln!(
-        "Publishing needs your permission for locallibrary to write your My Settings, profile, sets and \
-         their recordings to your account, and to upload recordings, and nothing else. That means signing in again."
-    );
+    eprintln!("{ASKS}");
     if let Some(o) = out.decide(false, "Sign in again to allow publishing?") {
         return Ok(Err(o));
     }
@@ -395,6 +398,38 @@ pub fn profile_publish(
         || api::profile_publish_plan(&root, req, ctx),
         render_profile,
     )?;
+    Ok(done.print(out))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Playlists and Picks
+// ---------------------------------------------------------------------------------------------
+
+fn render_list(record: &Value, current: Option<&Value>) {
+    if let Some(name) = record["name"].as_str() {
+        say!("  {:<7} {name}", "Name");
+    }
+    let tracks = record["tracks"].as_array().cloned().unwrap_or_default();
+    let changed = current.is_some_and(|c| c["tracks"] != record["tracks"]);
+    say!("  {}{}", style(plural(tracks.len(), "track")).bold(), dim(if changed { " (changed)" } else { "" }));
+    for (i, t) in tracks.iter().enumerate() {
+        say!("  {:>3}. {}", i + 1, set_track(t));
+    }
+}
+
+/// `locallibrary playlist publish DRIVE PLAYLIST [--picks]`.
+pub fn playlist_publish(
+    store: &Option<PathBuf>,
+    req: &api::PlaylistPublishRequest,
+    dry_run: bool,
+    browser: BrowserArgs,
+    out: Output,
+    ctx: &Ctx<'_>,
+) -> Result<ExitCode> {
+    let root = root(store);
+    let what = if req.picks { "your Picks" } else { "this playlist" };
+    let run = Run { root: &root, dry_run, browser, out, ctx };
+    let done = publish_flow(run, what, || api::playlist_publish_plan(&root, req), render_list)?;
     Ok(done.print(out))
 }
 

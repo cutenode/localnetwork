@@ -388,6 +388,21 @@ fn an_unchanged_record_needs_no_permission_to_leave_as_it_is() {
     }
 }
 
+/// `playlist publish DRIVE PLAYLIST`: a dry run shows the playlist as it would be shared, its
+/// tracks in order; with --yes and `--picks` it goes out as the DJ's Picks.
+#[test]
+fn playlist_publish_from_the_command_line() {
+    let pds = crate::support::account::publishing_server();
+    let env = Env::new().with_directory(&pds.url);
+    let drive = env.drive("USB");
+    sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
+    let out = env.ok(&["playlist", "publish", path(&drive), "Set", "--dry-run"]);
+    assert!(out.contains("  Name    Set") && out.contains("2 tracks") && out.contains("    1. "), "{out}");
+    let v = env.json(&["--yes", "playlist", "publish", path(&drive), "Set", "--picks"]);
+    assert_eq!(v["outcome"], "applied", "{v}");
+    assert!(pds.record(DID, "computer.localnetwork.dj.picks", "self").is_some());
+}
+
 #[test]
 fn rpc_publish_methods() {
     let pds = crate::support::account::publishing_server();

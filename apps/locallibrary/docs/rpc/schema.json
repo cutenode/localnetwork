@@ -2763,6 +2763,48 @@
       }
     },
     {
+      "name": "playlist.publish.plan",
+      "kind": "plan",
+      "pair": "playlist.publish.apply",
+      "operation": "playlist.publish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "$ref": "#/$defs/PlaylistPublishRequest"
+      },
+      "result": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/PublishPlan"
+          },
+          {
+            "$ref": "#/$defs/PlanFields"
+          }
+        ]
+      }
+    },
+    {
+      "name": "playlist.publish.apply",
+      "kind": "apply",
+      "pair": "playlist.publish.plan",
+      "operation": "playlist.publish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ApplyPlan"
+          },
+          {
+            "$ref": "#/$defs/PlaylistPublishRequest"
+          }
+        ]
+      },
+      "result": {
+        "$ref": "#/$defs/Published"
+      }
+    },
+    {
       "name": "sets.publish.plan",
       "kind": "plan",
       "pair": "sets.publish.apply",
@@ -9407,7 +9449,7 @@
         },
         "publish": {
           "type": "boolean",
-          "description": "Also allow publishing: writing the My Settings, profile, set and recording records to the\naccount ([`atmosphere::PUBLISH_SCOPES`]) and uploading recordings\n([`atmosphere::UPLOAD_SCOPE`]), and nothing else.",
+          "description": "Also allow publishing: writing and deleting the My Settings, profile, set, recording, Picks,\nshared playlist and lock records in the account ([`atmosphere::PUBLISH_SCOPES`]), and\nuploading recordings ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.",
           "default": false
         },
         "overwrite_archive": {
@@ -9784,6 +9826,38 @@
       "required": [
         "set"
       ]
+    },
+    "PlaylistPublishRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "drive",
+        "playlist"
+      ],
+      "properties": {
+        "drive": {
+          "type": "string"
+        },
+        "combined": {
+          "type": "boolean",
+          "description": "The whole library, as exports have it: on a drive with both databases, with the tracks,\nplaylists and history only OneLibrary holds added. Those tracks' ids have the top bit set\n(2^31 and up); edits refuse them.",
+          "default": false
+        },
+        "playlist": {
+          "type": "string",
+          "description": "The playlist (path like Folder/Name, or a unique name)."
+        },
+        "picks": {
+          "type": "boolean",
+          "description": "Publish its tracks as your Picks (replacing the ones published) instead of sharing it.",
+          "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
+        }
+      }
     },
     "ImportPublishedSettings": {
       "type": "object",
