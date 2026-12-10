@@ -19,7 +19,7 @@ flowchart TD
   Export --> Preview["/mixes/preview, in the browser only"]
   Export --> Profile["/dashboard/profile: blob in their own repo"]
   Form --> Blob["Blob in the requester's PDS,<br/>with the request"]
-  Blob --> Review["Staff preview at<br/>/admin/requests/[rkey]/mixes/[n]"]
+  Blob --> Review["Staff preview at<br/>/admin/requests/[did]/[rkey]/mixes/[n]"]
   Review -- "approved" --> Check["Validate and re-serialize"]
   Check -- "valid" --> Root["Blob in the root's repo,<br/>on the mix"]
   Check -- "invalid or unreadable" --> Without["Publishes the mix without it"]

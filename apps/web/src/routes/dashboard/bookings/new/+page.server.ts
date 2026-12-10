@@ -34,11 +34,14 @@ async function recipient(locals: App.Locals, viewer: Viewer, url: URL) {
 	const did = url.searchParams.get('dj');
 
 	if (did !== null) {
-		const [listing, profile, account] = isValidDid(did)
-			? await Promise.all([app.djListings.get(did), app.profiles.get(did), app.accounts.view(did)])
+		const [listing, profile] = isValidDid(did)
+			? await Promise.all([app.djListings.get(did), app.profiles.get(did)])
 			: [];
 
 		const performer = takesInquiries(listing ?? null, profile ?? null) ? profile?.record.performer : undefined;
+
+		// The account is looked up only for a DJ who takes inquiries, so `?dj=` can't have the site resolve any DID.
+		const account = profile && performer ? await app.accounts.view(did) : undefined;
 
 		if (!profile || !performer || !account) error(404, 'Pick a DJ to contact first');
 
