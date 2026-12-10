@@ -1,5 +1,7 @@
 use std::net::TcpListener;
 
+use hegel::TestCase;
+use hegel::generators as gs;
 use serde_json::json;
 
 use super::*;
@@ -224,4 +226,166 @@ fn a_document_changed_since_its_pin_is_used_and_said() {
     assert_eq!(unpinned(STRONG_REF, &document(STRONG_REF).unwrap()), None);
     assert_eq!(super::super::unpinned(super::super::SET).unwrap(), vec![said]);
     assert!(super::super::unpinned(super::super::SETTINGS).unwrap().is_empty());
+}
+
+/// The cache folder is this thread's when a test gives one, else the variable's when it's set and
+/// not empty (only read), else locallibrary's in this computer's cache (fetched into).
+#[hegel::test(test_cases = 20)]
+fn prop_the_cache_folder_is_the_threads_the_variables_or_this_computers(tc: TestCase) {
+    let thread = tc.draw(gs::optional(gs::booleans()));
+    let variable = tc.draw(gs::sampled_from(vec![None, Some(""), Some("installed")]));
+    // SAFETY: nextest runs each test in a process of its own.
+    match variable {
+        Some(v) => unsafe { std::env::set_var(CACHE_ENV, v) },
+        None => unsafe { std::env::remove_var(CACHE_ENV) },
+    }
+    let _cache = thread.map(|fetched_into| Cache::at(Path::new("given"), fetched_into));
+    let (dir, fetched_into) = cache().unwrap();
+    match (thread, variable) {
+        (Some(given), _) => assert_eq!((dir.as_path(), fetched_into), (Path::new("given"), given)),
+        (None, Some("installed")) => assert_eq!((dir.as_path(), fetched_into), (Path::new("installed"), false)),
+        (None, _) => {
+            assert!(dir.ends_with("locallibrary/lexicons") || dir.ends_with("cache/lexicons"), "{}", dir.display());
+            assert!(fetched_into);
+        }
+    }
+}
+
+/// A `getRecord` answer is `nsid`'s document only when its record is a Lexicon (version 1) with
+/// that `id`: then it's the record without its `$type`. Anything else is refused, saying why.
+#[hegel::test(test_cases = 100)]
+fn prop_an_answer_is_the_document_only_when_its_record_says_so(tc: TestCase) {
+    let nsid = tc.draw(gs::sampled_from(NETWORK.to_vec()));
+    let id = tc.draw(gs::sampled_from(vec![nsid, ADDRESS, STRONG_REF, "app.example.other"]));
+    let lexicon = tc.draw(gs::sampled_from(vec![json!(1), json!(2), json!("1"), Value::Null]));
+    let mut doc = json!({ "lexicon": lexicon, "id": id, "defs": {} });
+    if let Some(description) = tc.draw(gs::optional(gs::text().max_size(20))) {
+        doc["description"] = description.into();
+    }
+    let mut value = doc.clone();
+    if tc.draw(gs::booleans()) {
+        value["$type"] = SCHEMA.into();
+    }
+    let found = tc.draw(gs::booleans());
+    let body = if found { json!({ "uri": "at://x", "value": value }) } else { json!({ "error": "RecordNotFound" }) };
+    let expected = if !found {
+        Err("no record".to_string())
+    } else if id != nsid || lexicon != json!(1) {
+        Err(format!("the record there isn't the Lexicon for {nsid}"))
+    } else {
+        Ok(doc)
+    };
+    assert_eq!(checked(nsid, body.clone()), expected, "{body}");
+}
+
+/// A document is the pinned one exactly when its record, `$type` and all, hashes to the CID
+/// lexicons/network.json pins for its NSID, whether it's read with its `$type` or without: any
+/// change to it is said, naming the NSID and the pin, and a document under an NSID nothing pins
+/// never is.
+#[hegel::test(test_cases = 50)]
+fn prop_only_a_document_that_isnt_its_pinned_record_is_said(tc: TestCase) {
+    let installed = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lexicons/network");
+    let _cache = Cache::at(&installed, false);
+    let nsid = tc.draw(gs::sampled_from(NETWORK.to_vec()));
+    let mut doc = document(nsid).unwrap();
+    // Installed copies keep their `$type` and fetched ones don't: the record is the same either way.
+    if tc.draw(gs::booleans()) {
+        doc.as_object_mut().unwrap().remove("$type");
+    }
+    let change = tc.draw(gs::optional(gs::text().max_size(20)));
+    if let Some(text) = &change {
+        // A space at least, so the description always differs from what was published.
+        doc["description"] = format!("{} {text}", doc["description"].as_str().unwrap_or_default()).into();
+    }
+    let pins: Value = serde_json::from_str(PINS).unwrap();
+    let pin = pins["resolutions"][nsid]["cid"].as_str().unwrap();
+    match unpinned(nsid, &doc) {
+        None => assert!(change.is_none(), "a changed {nsid} wasn't said"),
+        Some(said) => {
+            assert!(change.is_some(), "{nsid} as published was said: {said}");
+            assert!(said.contains(&format!("the Lexicon for {nsid} isn't the one")) && said.contains(pin), "{said}");
+        }
+    }
+    assert_eq!(unpinned("app.example.unpinned", &doc), None);
+}
+
+/// What's kept and what the authority publishes decide what [`document`] reads. A copy kept
+/// that's fresh, or in a folder that's only read, is read as it is, and the authority isn't asked.
+/// Otherwise the document is fetched where its authority publishes it, and kept unless its folder
+/// can't be made. When that fails, a copy kept is read however old, and without one it's an error
+/// saying why: no record, another Lexicon's record, or a data server on the local network.
+#[hegel::test(test_cases = 100)]
+fn prop_a_document_is_read_as_kept_or_fetched(tc: TestCase) {
+    let nsid = tc.draw(gs::sampled_from(NETWORK.to_vec()));
+    let kept = tc.draw(gs::sampled_from(vec!["none", "fresh", "old"]));
+    let published = tc.draw(gs::sampled_from(vec!["nothing", "document", "another", "local server"]));
+    let may_fetch = tc.draw(gs::booleans());
+    let blocked = kept == "none" && tc.draw(gs::booleans());
+
+    let kept_doc = json!({ "lexicon": 1, "id": nsid, "defs": { "kept": {} } });
+    let published_doc = json!({ "lexicon": 1, "id": nsid, "defs": { "published": {} } });
+    let record = |id: &str| {
+        let mut record = published_doc.clone();
+        record["$type"] = SCHEMA.into();
+        record["id"] = id.into();
+        record
+    };
+    let (pds, _stand_ins) = authority(
+        nsid,
+        match published {
+            "document" => Some(record(nsid)),
+            "another" => Some(record("app.example.other")),
+            _ => None,
+        },
+    );
+    if published == "local server" {
+        pds.set_data_server(Some("https://10.0.0.1"));
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("lexicons");
+    let path = kept_at(&folder, nsid);
+    if kept != "none" {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, kept_doc.to_string()).unwrap();
+    }
+    if kept == "old" {
+        let fetched = SystemTime::now() - 2 * FRESH_FOR;
+        std::fs::File::options().write(true).open(&path).unwrap().set_modified(fetched).unwrap();
+    }
+    if blocked {
+        // A file where the folder would be, so nothing can be kept in it.
+        std::fs::write(&folder, "").unwrap();
+    }
+    let _cache = Cache::at(&folder, may_fetch);
+    let read = document(nsid).map_err(|e| e.to_string());
+    let asked = pds.calls("com.atproto.repo.getRecord").len();
+
+    if kept == "fresh" || (kept == "old" && !may_fetch) {
+        assert_eq!((read, asked), (Ok(kept_doc), 0));
+        return;
+    }
+    if !may_fetch {
+        let e = read.unwrap_err();
+        assert!(e.contains(&format!("the Lexicon for {nsid} from")) && e.contains("which has no copy of it"), "{e}");
+        assert_eq!(asked, 0);
+        return;
+    }
+    assert_eq!(asked, usize::from(published != "local server"));
+    if published == "document" {
+        assert_eq!(read, Ok(published_doc.clone()));
+        let now_kept = fsutil::read_json_opt::<Value>(&path).ok().flatten();
+        assert_eq!(now_kept, (!blocked).then_some(published_doc));
+        return;
+    }
+    if kept == "old" {
+        assert_eq!(read, Ok(kept_doc));
+        return;
+    }
+    let why = match published {
+        "nothing" => format!("{} (400 Bad Request): no record", pds.url),
+        "another" => format!("{} (200 OK): the record there isn't the Lexicon for {nsid}", pds.url),
+        _ => format!("the data server {AUTHORITY} names isn't asked"),
+    };
+    let e = read.unwrap_err();
+    assert!(e.contains("has never fetched it") && e.contains(&why), "{e}");
 }
