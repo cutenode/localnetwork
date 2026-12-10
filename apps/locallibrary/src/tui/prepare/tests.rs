@@ -10,7 +10,7 @@ use uuid::Uuid;
 use super::super::app::testing::*;
 use super::super::app::{Msg, View};
 use super::super::drives::{Checked, DriveKey};
-use super::super::edits::Modal;
+use super::super::edits::{Action, Modal};
 use super::super::ui::screen;
 use super::*;
 
@@ -38,9 +38,9 @@ fn the_steps_are_listed_in_checklist_order() {
         [
             "drives",
             "players",
-            "pack",
             "save",
             "sync",
+            "pack",
             "check",
             "eject",
             "bring back a playlist",
@@ -133,36 +133,37 @@ fn the_state_column_says_where_each_step_stands() {
     two_drives(&mut app);
     let s = fresh(&mut app);
     assert!(row(&s, "drives").0.contains("DEMO, SD"), "{s}");
-    assert!(row(&s, "save").0.contains(&format!("{} up to date", icons::CHECK.get())), "{s}");
-    assert!(row(&s, "sync").0.contains(&format!("{} identical", icons::CHECK.get())), "{s}");
+    assert!(row(&s, "save").0.contains(&format!("up to date {}", icons::CHECK.get())), "{s}");
+    assert!(row(&s, "sync").0.contains(&format!("identical {}", icons::CHECK.get())), "{s}");
     assert!(!row(&s, "undo the last change").0.contains("on DEMO"), "nothing changed yet: {s}");
 
     let at = Utc.with_ymd_and_hms(2026, 12, 9, 20, 12, 0).unwrap();
     let both = vec![root.clone(), root.join("SD")];
-    app.checked = Some(Checked { drives: both.clone(), problems: 1, warnings: 2, players: true, at });
+    app.checked = Some(Checked { drives: both.clone(), problems: 1, warnings: 2, players: true, changed: false, at });
     app.last_backup = Some(DriveKey { root: root.clone(), id: None });
     let s = fresh(&mut app);
     let check = row(&s, "check").0;
-    assert!(check.contains("1 problem · ") && check.contains("2 warnings"), "{s}");
+    assert!(check.contains("1 problem ") && check.contains("2 warnings"), "{s}");
     assert!(row(&s, "eject").0.contains("the check found problems"), "{s}");
     assert!(row(&s, "undo the last change").0.contains("on DEMO"), "{s}");
     // Eject takes the library's drives plugged in, so a check of the open one alone doesn't do.
-    app.checked = Some(Checked { drives: vec![root.clone()], problems: 0, warnings: 0, players: true, at });
+    app.checked =
+        Some(Checked { drives: vec![root.clone()], problems: 0, warnings: 0, players: true, changed: false, at });
     assert!(row(&fresh(&mut app), "eject").0.contains("check it first"));
     // Without player models the check only warns: no problems, but not ready.
-    app.checked = Some(Checked { drives: both.clone(), problems: 0, warnings: 1, players: false, at });
+    app.checked = Some(Checked { drives: both.clone(), problems: 0, warnings: 1, players: false, changed: false, at });
     let s = fresh(&mut app);
     assert!(row(&s, "check").0.contains("no problems · players not set"), "{s}");
     assert!(row(&s, "eject").0.contains("set the players first"), "{s}");
-    app.checked = Some(Checked { drives: both, problems: 0, warnings: 0, players: true, at });
+    app.checked = Some(Checked { drives: both, problems: 0, warnings: 0, players: true, changed: false, at });
     let s = fresh(&mut app);
-    assert!(row(&s, "check").0.contains(&format!("{} passed · at ", icons::CHECK.get())), "{s}");
+    assert!(row(&s, "check").0.contains(&format!("passed {} · at ", icons::CHECK.get())), "{s}");
     let eject = row(&s, "eject").0;
     assert!(eject.contains(" ready ") && !eject.contains("check"), "{s}");
 
     // They differ; then the store hasn't compared them.
     app.fleet_libraries[0].identical = Some(false);
-    assert!(row(&fresh(&mut app), "sync").0.contains(&format!("{} not identical", icons::WARNING.get())));
+    assert!(row(&fresh(&mut app), "sync").0.contains(&format!("not identical {}", icons::WARNING.get())));
     app.fleet_libraries[0].identical = None;
     let sync = row(&fresh(&mut app), "sync").0.to_string();
     assert!(!sync.contains("identical") && !sync.contains("only DEMO"), "{sync}");
@@ -179,7 +180,7 @@ fn the_states_are_worked_out_when_what_they_say_changes() {
     let (mut app, _dir) = app_with(library());
     press(&mut app, "2");
     two_drives(&mut app);
-    let synced = format!("{} identical", icons::CHECK.get());
+    let synced = format!("identical {}", icons::CHECK.get());
     assert!(row(&fresh(&mut app), "sync").0.contains(&synced));
     // Changed behind the player's back: the frame keeps what it worked out.
     app.fleet_libraries[0].identical = Some(false);
@@ -192,7 +193,7 @@ fn the_states_are_worked_out_when_what_they_say_changes() {
     let libraries = app.fleet_libraries.clone();
     app.handle_msg(Msg::Status(Ok(FleetStatus { mounted, libraries, ..Default::default() })));
     let s = screen(&mut app, 160, 45);
-    assert!(row(&s, "sync").0.contains(&format!("{} not identical", icons::WARNING.get())), "{s}");
+    assert!(row(&s, "sync").0.contains(&format!("not identical {}", icons::WARNING.get())), "{s}");
     // Another drive open: worked out for it.
     app.loaded = None;
     assert!(!row(&screen(&mut app, 160, 45), "sync").0.contains("identical"));
@@ -215,6 +216,40 @@ fn what_a_step_does_wraps_under_100_columns() {
     assert!(under.trim_start_matches(['│', '┃']).trim_start().starts_with(&about[..12]), "{s}");
     let words = |s: &str| s.split_whitespace().filter(|w| !w.contains(['│', '┃'])).collect::<Vec<_>>().join(" ");
     assert!(words(&s).contains(&words(about)), "all of it: {s}");
+}
+
+/// A write to a drive after its check (here a rating, made at once) means what the check found may
+/// no longer hold: Check says so and Eject asks for another check.
+#[test]
+fn a_write_after_the_check_asks_for_another() {
+    let (_dir, root) = demo_drive();
+    let mut app = app_on(&root);
+    press(&mut app, "2");
+    let at = Utc.with_ymd_and_hms(2026, 12, 9, 20, 12, 0).unwrap();
+    app.checked =
+        Some(Checked { drives: vec![root.clone()], problems: 0, warnings: 0, players: true, changed: false, at });
+    let s = fresh(&mut app);
+    assert!(row(&s, "eject").0.contains(" ready "), "{s}");
+    app.track_state.select(Some(0));
+    app.perform(Act::Edit(Action::Rate(3)), None);
+    let said = written(&mut app);
+    let s = screen(&mut app, 160, 45);
+    assert!(row(&s, "check").0.contains("changed since the check"), "{said}\n{s}");
+    assert!(row(&s, "eject").0.contains("check it first"), "{s}");
+}
+
+/// Tab goes to the next group's first step and round again, shift-tab back.
+#[test]
+fn tab_moves_between_the_groups() {
+    let (mut app, _dir) = blank(View::Prepare);
+    let fix = STEPS.iter().position(|s| s.group == Group::Fix).unwrap();
+    press(&mut app, "jj");
+    key(&mut app, KeyCode::Tab);
+    assert_eq!(app.prepare.selected(), Some(fix));
+    key(&mut app, KeyCode::Tab);
+    assert_eq!(app.prepare.selected(), Some(0));
+    key(&mut app, KeyCode::BackTab);
+    assert_eq!(app.prepare.selected(), Some(fix));
 }
 
 /// Eject in Prepare takes every drive the Check step checked, the library's drives plugged in, not
@@ -266,13 +301,14 @@ fn a_step_is_clicked() {
     let (sync, under) = row(&s, "sync");
     let y = |line: &str| s.lines().position(|l| l == line).unwrap() as u16;
     mouse(&mut app, LEFT, (r.x + 4, y(under)));
-    assert_eq!(app.prepare.selected(), Some(4), "{s}");
+    let sync_at = STEPS.iter().position(|s| s.label == "sync");
+    assert_eq!(app.prepare.selected(), sync_at, "{s}");
     assert!(app.toast.is_none());
     quick_again(&mut app);
     mouse(&mut app, LEFT, (r.x + 4, y(sync)));
     assert!(app.toast.is_some(), "run");
     mouse(&mut app, LEFT, (r.x + 4, r.bottom() - 2));
-    assert_eq!(app.prepare.selected(), Some(4), "under the last, nothing");
+    assert_eq!(app.prepare.selected(), sync_at, "under the last, nothing");
 }
 
 /// Every line of every step, at any width and scrolled anywhere, is that step's to a click.

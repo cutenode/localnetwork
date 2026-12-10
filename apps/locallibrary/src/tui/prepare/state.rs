@@ -40,7 +40,10 @@ pub fn save(app: &App, root: &Path) -> Vec<Span<'static>> {
         return unread;
     }
     let Some(fd) = app.fleet_drive(root) else { return Vec::new() };
-    let mut out = standing(&fd.status, false);
+    // The Drives view leads with the mark (standing() is always it, then the words); here the words
+    // go first (see [`marked`]).
+    let [icon, words] = <[Span<'static>; 2]>::try_from(standing(&fd.status, false)).expect("a mark and words");
+    let mut out = vec![words, Span::styled(format!(" {}", icon.content.trim_end()), icon.style)];
     if let Some(h) = &fd.status.head {
         out.push(Span::styled(format!(" · latest {}", shown_time(h.created, "%b %-d %H:%M")), faint()));
     }
@@ -69,6 +72,9 @@ pub fn check(app: &App, root: &Path) -> Vec<Span<'static>> {
     let Some(c) = app.checked.as_ref().filter(|c| c.drives.iter().any(|d| d == root)) else {
         return vec![Span::styled("not yet", faint())];
     };
+    if c.changed {
+        return vec![Span::styled("changed since the check", text())];
+    }
     let n = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
     let mut out = match c.problems {
         0 if !c.players => marked(icons::WARNING.get(), "no problems · players not set", theme::current().warning),
@@ -89,13 +95,15 @@ pub fn check(app: &App, root: &Path) -> Vec<Span<'static>> {
 pub fn eject(app: &App, root: &Path) -> Vec<Span<'static>> {
     let group = app.group_of(root);
     let checked = app.checked.as_ref().filter(|c| group.iter().all(|g| c.drives.contains(g)));
-    let said = match checked {
+    // A check from before a write to one of them no longer counts.
+    let said = match checked.filter(|c| !c.changed) {
         None => "check it first",
         Some(c) if c.problems > 0 => "the check found problems",
         Some(c) if !c.players => "set the players first",
         Some(_) => return vec![Span::styled("ready", text())],
     };
-    vec![Span::styled(said, faint())]
+    // In words and the normal look: faint says a row can't run, and Eject still can, after asking.
+    vec![Span::styled(said, text())]
 }
 
 /// The drive the last change this run was made to, which `u` takes back.
@@ -104,6 +112,8 @@ pub fn undo(app: &App, _: &Path) -> Vec<Span<'static>> {
     vec![Span::styled(format!("on {}", app.drive_label(&changed.root)), dim())]
 }
 
+/// A state in words, its mark after them: a reader hears the word first, and a mark alone (a Nerd
+/// Font's is a private code point) says nothing.
 fn marked(icon: &str, said: &str, c: [u8; 3]) -> Vec<Span<'static>> {
-    vec![Span::styled(format!("{icon} {said}"), fg(c))]
+    vec![Span::styled(format!("{said} {icon}"), fg(c))]
 }

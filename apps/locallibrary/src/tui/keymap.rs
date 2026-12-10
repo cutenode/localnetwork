@@ -726,6 +726,7 @@ pub static KEYMAP: &[Binding] = &[
     // -----------------------------------------------------------------------------------------
     note(S::Prepare, "enter", "run the step selected, on the drive open in the library: Tonight's top to bottom gets it ready for a set, Fix puts it right", G::Prepare),
     key(S::Prepare, &[K::Ch('e')], "e", A::PaneActions, "", "the same steps, each with its letter", G::Prepare).label("actions"),
+    note(S::Prepare, "tab", "the next group of steps, Tonight then Fix (shift-tab: back)", G::Prepare),
     note(S::Prepare, ":", "smart playlists' rules, a smart playlist from the search and exporting a list are in the commands", G::Prepare),
     tip(S::Prepare, "", A::Activate, 9).label("run"),
     tip(S::Prepare, "", A::PaneActions, 8),
@@ -736,7 +737,7 @@ pub static KEYMAP: &[Binding] = &[
     // The Drives view
     // -----------------------------------------------------------------------------------------
     note(S::Drives, "enter", "open the drive in the library (a library: its newest clone)", G::Drives),
-    key(S::Drives, &[K::Ch('e')], "e", A::DriveActions, "actions for the drive", "what can be done to the selected drive, as Prepare lists it: player models, pack, save a snapshot, sync, check, eject, bring back a playlist, replay edits, fill the smart playlists, undo, plugins' commands; to a library's clones: sync, check, eject (each shows its plan and asks first)", G::Drives).label("actions"),
+    key(S::Drives, &[K::Ch('e')], "e", A::DriveActions, "actions for the drive", "what can be done to the selected drive, as Prepare lists it: player models, save a snapshot, sync, pack, check, eject, bring back a playlist, replay edits, fill the smart playlists, undo, plugins' commands; to a library's clones: sync, check, eject (each shows its plan and asks first)", G::Drives).label("actions"),
     tip(S::Drives, "", A::Activate, 9).label("browse"),
     tip(S::Drives, "", A::DriveActions, 8),
     tip(S::Drives, "", A::Undo, 6),

@@ -347,17 +347,19 @@ needs.
   the drive, and "smart" lists them.
 - **Prepare** (`2`): a checklist for the drive open in the library, each step with where it stands
   and what it does. **Tonight** gets it ready for a set, in the order you'd run it: the drives it
-  acts on (that drive and its library's others plugged in), the players, pack (optional), save,
-  sync, check, eject. **Fix** puts a drive right: bring back a playlist, replay edits, fill the
-  rule-based playlists, undo. `enter` runs the step selected, as the palette does, and `e` lists
-  them by their letters, the same as the Drives view's `e`. Players opens the player models picker.
-  Picking the drives can't be done here yet, and that row says so. Check and eject both take the
-  open drive and its library's others plugged in. The state comes from what the player has read:
-  how the drive stands against the store and its latest snapshot, whether its library's drives are
-  identical, and the last check this run. Eject says ready only after a check of all of those
-  drives found no problems and knew the player models. Under 100
-  columns what a step does goes under it. The rule-based playlists' rules, a rule-based playlist
-  from the search and exporting a list are in the palette (`:`), as the pane's frame says.
+  acts on (that drive and its library's others plugged in), the players, save, sync, pack
+  (optional), check, eject. **Fix** puts a drive right: bring back a playlist, replay edits, fill the
+  rule-based playlists, undo. `tab` goes to the next group. `enter` runs the step selected, as the
+  palette does, and `e` lists them by their letters, the same as the Drives view's `e`. Players
+  opens the player models picker. Picking the drives can't be done here yet, and that row says so.
+  Check and eject both take the open drive and its library's others plugged in. The state comes
+  from what the player has read: how the drive stands against the store and its latest snapshot,
+  whether its library's drives are identical, and the last check this run. Eject says ready only
+  after a check of all of those drives found no problems and knew the player models. A write to one
+  of them after the check (a sync, a pack, an edit) makes the check say "changed since the check",
+  and eject asks for another. Under 100 columns what a step does goes under it. The rule-based
+  playlists' rules, a rule-based playlist from the search and exporting a list are in the palette
+  (`:`), as the pane's frame says.
 - **Drives** (`3`): each library with its drives under it (how many are plugged in, whether they're
   identical and saved), then the drives of no library. On a library, `enter` opens its newest drive
   in the library view, and `e` syncs (`y`), checks (`c`) or ejects (`e`) its drives plugged in; the
@@ -566,6 +568,7 @@ Prepare:
 | --- | --- |
 | `enter` | run the step selected, on the drive open in the library: Tonight's top to bottom gets it ready for a set, Fix puts it right |
 | `e` | the same steps, each with its letter |
+| `tab` | the next group of steps, Tonight then Fix (shift-tab: back) |
 | `:` | smart playlists' rules, a smart playlist from the search and exporting a list are in the commands |
 
 ## Keys in Drives
@@ -575,7 +578,7 @@ Drives:
 | Keys | |
 | --- | --- |
 | `enter` | open the drive in the library (a library: its newest clone) |
-| `e` | what can be done to the selected drive, as Prepare lists it: player models, pack, save a snapshot, sync, check, eject, bring back a playlist, replay edits, fill the smart playlists, undo, plugins' commands; to a library's clones: sync, check, eject (each shows its plan and asks first) |
+| `e` | what can be done to the selected drive, as Prepare lists it: player models, save a snapshot, sync, pack, check, eject, bring back a playlist, replay edits, fill the smart playlists, undo, plugins' commands; to a library's clones: sync, check, eject (each shows its plan and asks first) |
 
 Snapshots:
 

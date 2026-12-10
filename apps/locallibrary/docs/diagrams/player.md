@@ -77,7 +77,7 @@ A checklist for the drive open in the library: Tonight's steps in the order they
 ```mermaid
 flowchart TD
     steps["prepare::STEPS: act, label, letter, group"]
-    steps --> tonight["Tonight: drives, players, pack,<br/>save, sync, check, eject"]
+    steps --> tonight["Tonight: drives, players, save,<br/>sync, pack, check, eject"]
     steps --> fix["Fix: bring back a playlist,<br/>replay edits, fill the smart playlists, undo"]
     steps -->|"the same letters"| menus["e here and in Drives"]
     read["What the player has read: the drives' status,<br/>the latest snapshot, the last check this run"] --> state["Each row's state"]
@@ -281,7 +281,7 @@ flowchart TD
     library -->|enter| open["Opens its lead clone in the Library view"]
     library -->|e| clones["Sync its clones, check them for a set, eject them"]
     drive -->|enter| browse["Browses the drive"]
-    drive -->|e| work["Prepare's steps by their letters: players, pack, save, sync,<br/>check, eject, bring back, replay, fill the smart playlists, undo,<br/>then what plugins offer for a drive"]
+    drive -->|e| work["Prepare's steps by their letters: players, save, sync, pack,<br/>check, eject, bring back, replay, fill the smart playlists, undo,<br/>then what plugins offer for a drive"]
     none -->|e| select["Says to select one of the drives"]
 ```
 

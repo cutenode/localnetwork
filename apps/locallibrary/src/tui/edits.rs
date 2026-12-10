@@ -1601,6 +1601,11 @@ impl App {
         };
         let drive = self.drive_label(&root);
         let done = result.is_ok();
+        // What a check found may not hold for a drive written to since: Eject asks for another.
+        if done && let Some(c) = self.checked.as_mut().filter(|c| c.drives.iter().any(|d| touched.contains(d))) {
+            c.changed = true;
+            self.prepare_states.forget();
+        }
         if let Ok(a) = &result
             && (a.report["backup"].is_string() || a.operation == "undo")
         {

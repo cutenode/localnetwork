@@ -81,9 +81,9 @@ pub static STEPS: LazyLock<[Step; 11]> = LazyLock::new(|| {
         )
         .shows(state::drives),
         step(Act::Players, "players", 'p', Group::Tonight),
-        step(Act::Pack, "pack", 'a', Group::Tonight).shows(state::pack),
         step(Act::Pull, "save", 's', Group::Tonight).shows(state::save),
         step(Act::SyncGroup, "sync", 'y', Group::Tonight).shows(state::sync),
+        step(Act::Pack, "pack", 'a', Group::Tonight).shows(state::pack),
         step(Act::SetPrep, "check", 'c', Group::Tonight).shows(state::check),
         step(Act::Eject, "eject", 'e', Group::Tonight).shows(state::eject),
         step(Act::RestorePlaylist, "bring back a playlist", 'b', Group::Fix),
@@ -148,6 +148,15 @@ pub fn letter(act: Act) -> Option<char> {
 
 pub fn len() -> usize {
     STEPS.len()
+}
+
+/// Tab: the first step of the next group (shift-tab: of the one before), round to the first.
+pub fn next_group(app: &mut App, back: bool) {
+    let at = app.prepare.selected().unwrap_or(0).min(STEPS.len() - 1);
+    let starts: Vec<usize> = (0..STEPS.len()).filter(|&i| i == 0 || STEPS[i - 1].group != STEPS[i].group).collect();
+    let here = starts.iter().rposition(|&s| s <= at).unwrap_or(0);
+    let to = if back { (here + starts.len() - 1) % starts.len() } else { (here + 1) % starts.len() };
+    app.prepare.select(Some(starts[to]));
 }
 
 /// Enter: run the step selected, or say why it can't run here.

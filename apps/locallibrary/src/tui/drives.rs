@@ -57,6 +57,8 @@ pub struct Checked {
     pub problems: usize,
     pub warnings: usize,
     pub players: bool,
+    /// A drive it checked was written to since, so what it found may no longer hold.
+    pub changed: bool,
     pub at: DateTime<Utc>,
 }
 
@@ -434,7 +436,7 @@ impl App {
             };
             let players = report.players.iter().all(|p| !p.models.is_empty());
             let (problems, warnings) = (report.problems, report.warnings);
-            let checked = Checked { drives, problems, warnings, players, at: Utc::now() };
+            let checked = Checked { drives, problems, warnings, players, changed: false, at: Utc::now() };
             Ok(Box::new(move |app: &mut App| {
                 app.fixes = fixes;
                 app.checked = Some(checked);
