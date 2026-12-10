@@ -6,6 +6,7 @@
 // The text moves as it is. A bullet's links are fixed for the file's folder, and links to a heading
 // that moved (`#bug-reports`) point at its folder.
 import { posix } from 'node:path';
+import { slug } from 'github-slugger';
 import { SECTIONS } from './sections.ts';
 
 const APP = 'apps/web';
@@ -14,15 +15,8 @@ export const README = `${APP}/README.md`;
 
 const FEATURES = `${APP}/docs/features`;
 
-// GitHub's anchor for a heading.
-const anchor = (heading: string) =>
-	heading
-		.toLowerCase()
-		.replace(/[^\w\- ]/g, '')
-		.replaceAll(' ', '-');
-
 // Where each heading's anchor went, from the README's folder.
-const MOVED = new Map(SECTIONS.entries().map(([heading, { folder }]) => [anchor(heading), `docs/features/${folder}/`]));
+const MOVED = new Map(SECTIONS.entries().map(([heading, { folder }]) => [slug(heading), `docs/features/${folder}/`]));
 
 /** The Features section of a README's text, through the line before the next `## ` heading. */
 export const featuresOf = (text: string) => {

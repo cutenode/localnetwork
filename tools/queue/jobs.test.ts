@@ -7,16 +7,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
 import { data, Evaluator, Lexer, Parser } from '@actions/expressions';
 import { truthy } from '@actions/expressions/result';
-import picomatch from 'picomatch';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { type Entry, ciFilters, selecting } from '../ci-filters.ts';
 import { reads } from '../reads/reads.ts';
 import { LEAVES } from './passes.ts';
 
-/** A filter's entries: globs, other filters' lists, and globs of files changed in certain ways. */
-type Entry = string | Record<string, string> | Entry[];
-
-type Step = { id?: string; run?: string; with?: { filters?: string } };
+type Step = { id?: string; run?: string };
 
 type Call = { with?: Record<string, string> };
 
@@ -29,8 +26,7 @@ const ci = parse(text) as {
 
 const step = (id: string) => ci.jobs.changes.steps.find((each) => each.id === id);
 
-// SAFETY: the filter step's `filters` is a YAML map of filter names to lists of entries.
-const filters = parse(step('filter')?.with?.filters ?? '') as Record<string, Entry[]>;
+const filters = ciFilters();
 
 const script = step('scope')?.run ?? '';
 
@@ -49,30 +45,11 @@ const DECIDED = Object.entries(ci.jobs.changes.outputs)
 
 const WEB_PAGES = ['web_e2e', 'web_lighthouse', 'web_docker'];
 
-/** Whether an entry of `globs` takes a file of `files`, as dorny/paths-filter's some-with-excludes does. */
+/** Whether `entries` take a file of `files`, each with how it changed. */
 function takes(entries: Entry[], files: [string, string][]): boolean {
-	const flat = entries.flat(3);
-	const globs = flat.flatMap((entry) => (entry instanceof Object ? [] : [entry]));
+	const selects = selecting(entries);
 
-	const isIn = picomatch(
-		globs.filter((glob) => !glob.startsWith('!')),
-		{ dot: true }
-	);
-
-	const isOut = picomatch(
-		globs.flatMap((glob) => (glob.startsWith('!') ? [glob.slice(1)] : [])),
-		{ dot: true }
-	);
-
-	// `entries.flat(3)` leaves no lists.
-	const changedSo = flat.flatMap((entry) =>
-		entry instanceof Object && !Array.isArray(entry) ? Object.entries(entry) : []
-	);
-
-	const isChangedSo = (status: string, file: string) =>
-		changedSo.some(([statuses, glob]) => statuses.split('|').includes(status) && picomatch(glob, { dot: true })(file));
-
-	return files.some(([status, file]) => (isIn(file) || isChangedSo(status, file)) && !isOut(file));
+	return files.some(([status, file]) => selects(file, status));
 }
 
 const modified = (...files: string[]): [string, string][] => files.map((file) => ['modified', file]);

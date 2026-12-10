@@ -222,6 +222,9 @@ ci_only("tools/coverage/patch.json")
 
 ci_only(path) if startswith(path, "tools/budgets/")
 
+# What the budgets import from the rest of tools/, which ci.yml's web filter lists for its budget check.
+ci_only("tools/{ci-filters,outcome}.ts")
+
 ci_only(path) if startswith(path, "benchmarks/budgets/")
 
 # A job with no glob runs on every push.

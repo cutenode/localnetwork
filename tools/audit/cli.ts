@@ -1,8 +1,5 @@
 // The command line of audit.ts, which says what it does.
+import { report } from '../outcome.ts';
 import { run } from './audit.ts';
 
-const { lines, ok } = run(process.argv.slice(2));
-
-for (const line of lines) console.log(line);
-
-process.exitCode = ok ? 0 : 1;
+report(run(process.argv.slice(2)));

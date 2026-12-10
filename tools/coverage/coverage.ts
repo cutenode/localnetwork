@@ -14,6 +14,7 @@
 // locallibrary-ci.yml's coverage and Hegel coverage jobs write. A crate is the folder of its manifest: apps/<name>,
 // crates/<name>, plugins/<name> or vendor/<name>. Floors are in tools/coverage/floors.json.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import type { Outcome } from '../outcome.ts';
 import { patch } from './patch.ts';
 
 export const METRICS = ['lines', 'functions', 'regions'] as const;
@@ -128,9 +129,6 @@ export function ratcheted(measured: Map<string, Percents>, floors: Floors['floor
 // SAFETY: the report is cargo-llvm-cov's own JSON export, and floors.json follows floors.schema.json
 // (tools/schemas/schemas.test.ts checks it).
 const readJson = <T>(path: string) => JSON.parse(readFileSync(path, 'utf8')) as T;
-
-/** What a command prints, and whether it passed. */
-export type Outcome = { lines: string[]; ok: boolean };
 
 /** The part of cargo-llvm-cov's JSON summary `totals` reads. */
 export type Totals = { data: { totals: Record<Metric, Count> }[] };

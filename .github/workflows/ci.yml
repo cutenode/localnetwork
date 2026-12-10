@@ -187,6 +187,8 @@ jobs:
             locallibrary_budgets:
               - *locallibrary
               - 'tools/budgets/**'
+              # What tools/budgets imports from the rest of tools/.
+              - 'tools/{ci-filters,outcome}.ts'
               - 'benchmarks/budgets/**'
               # tools/budgets/cli.ts runs on it, as the coverage job's tools do.
               - '.node-version'
@@ -194,6 +196,7 @@ jobs:
             # The coverage job, on top of the workspace: its floors and the tools that check them.
             locallibrary_coverage:
               - 'tools/coverage/**'
+              - 'tools/outcome.ts'
               - '.github/actions/patch-coverage/**'
               - '.node-version'
               - '!tools/coverage/*.{test.ts,schema.json}'
@@ -235,6 +238,7 @@ jobs:
               - '.github/actions/release-budgets/**'
               - '.github/actions/apt-packages/**'
               - 'tools/budgets/**'
+              - 'tools/{ci-filters,outcome}.ts'
               - '.node-version'
               - '.github/workflows/locallibrary-ci.yml'
               - '!fuzz/**'
@@ -278,6 +282,7 @@ jobs:
               - '.cargo/config.toml'
               - '.github/actions/fuzz*/**'
               - 'tools/fuzz/**'
+              - 'tools/{ci-filters,outcome}.ts'
               # tools/fuzz/cli.ts runs on it.
               - '.node-version'
               - '.github/workflows/locallibrary-ci.yml'
@@ -311,6 +316,7 @@ jobs:
             # tokens, and the budget check runs tools/budgets.
             web: &web
               - 'apps/web/**'
+              - 'tools/{ci-filters,outcome}.ts'
               - 'tools/budgets/*.ts'
               - '!tools/budgets/*.test.ts'
               - 'benchmarks/budgets/web.json'

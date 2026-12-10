@@ -6,7 +6,7 @@
 //
 //   node tools/audit/cli.ts
 import { spawnSync } from 'node:child_process';
-import type { Outcome } from '../coverage/coverage.ts';
+import type { Outcome } from '../outcome.ts';
 
 /**
  * The web app's devDependencies that ship. Not @atproto/lex, which the generated lexicon types import: the packages its

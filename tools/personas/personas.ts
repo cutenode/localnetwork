@@ -13,7 +13,9 @@
 // personas.test.ts checks the repository's own PERSONAS.md, so CI fails on a stale block.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
-import { anchor } from '../readmes/readmes.ts';
+import { slug } from 'github-slugger';
+import type { Outcome } from '../outcome.ts';
+import { folderOf, read, UNCLAIMED } from '../labeler/labeler.ts';
 
 /** The tools a persona can use, in the order the tables and the matrix list them. */
 export const USES = ['Web', 'locallibrary', 'localtoolbox', 'Plugins'];
@@ -111,17 +113,9 @@ type Read = { personas: Persona[]; problems: string[] };
 /** A file with its blocks written and the ones that changed, or as it was with what stopped that. */
 type Rebuilt = { markdown: string; problems: string[]; stale: string[] };
 
-/** The lines a command prints, and whether it passed. */
-type Result = { lines: string[]; ok: boolean };
-
 // The table right under a heading: the heading's level and text, the table's header, and its row.
 // Any header that starts like a persona's counts, so an old or broken one is told how to look.
 const TABLE = /^(#{3,4}) (.+)\n\n(\| Builds on \|.*)\n\|[-| ]+\|\n(.*)$/gm;
-
-// The line an area's file names its label on, and its matches and globs, as tools/labeler/labeler.ts reads them.
-const LABEL = /^"([^"]+)":$/m;
-
-const GLOB = /^ {6}- ([a-z-]+):$|^ {10}- "([^"]*)"$/gm;
 
 // What an area covers: `# Area: ` and the comment lines right under it, up to a bare `#` or the label.
 const DESCRIPTION = /^# Area: (.+(?:\n# \S.*)*)/m;
@@ -333,33 +327,19 @@ function crates(root: string): [string, string[]][] {
 		.map((folder) => [`${folder}/**`, arrayIn(CRATE_LABELS, manifest(folder))]);
 }
 
-// The folder a glob starts in, before its first wildcard and less any `!`, as folderOf in
-// tools/labeler/labeler.ts has it: `apps/web/src/` for `!apps/web/src/**/x.ts`, and '' at the root.
-const folderOf = (glob: string) => {
-	const path = glob.replace(/^!/, '');
+// An area's file read as tools/labeler/labeler.ts reads it: its label, what it covers, and its globs
+// in file order.
+function areaIn(root: string, file: string, text: string): Area {
+	const { label, rules } = read({ name: file, text });
 
-	return path.slice(0, path.search(/[*?[{]|$/)).replace(/[^/]*$/, '');
-};
+	const globs = rules
+		.flat()
+		.flatMap((match) => Object.entries(match))
+		.flatMap(([key, each]) =>
+			each.map((glob) => ({ glob, unclaimed: key === UNCLAIMED, found: existsSync(join(root, folderOf(glob))) }))
+		);
 
-// An area's file read: its label or else `name`, what it covers, and its globs in file order.
-function areaIn(root: string, name: string, text: string): Area {
-	let match = '';
-
-	const globs = [...text.matchAll(GLOB)].flatMap(([, key, glob]) => {
-		if (key) {
-			match = key;
-
-			return [];
-		}
-
-		return [{ glob, unclaimed: match === 'unclaimed-files-in', found: existsSync(join(root, folderOf(glob))) }];
-	});
-
-	return {
-		label: LABEL.exec(text)?.[1] ?? name,
-		description: DESCRIPTION.exec(text)?.[1].replaceAll('\n# ', ' ') ?? '',
-		globs
-	};
+	return { label, description: DESCRIPTION.exec(text)?.[1].replaceAll('\n# ', ' ') ?? '', globs };
 }
 
 /** The areas and flag keys in the repository at `root`, from the files in AREAS' and FLAGS' folders. */
@@ -368,7 +348,7 @@ export function namesIn(root: string): Names {
 	const owned = crates(root);
 
 	const areas = files(AREAS).map((file): [string, Area] => {
-		const area = areaIn(root, basename(file, extname(file)), readFileSync(join(root, AREAS.folder, file), 'utf8'));
+		const area = areaIn(root, file, readFileSync(join(root, AREAS.folder, file), 'utf8'));
 
 		const fromCrates = owned.flatMap(([glob, labels]) =>
 			labels.includes(area.label) ? [{ glob, unclaimed: false, found: true }] : []
@@ -411,7 +391,7 @@ export function personasIn(markdown: string, names: Names): Read {
 		);
 		personas.push({
 			name,
-			anchor: anchor(name),
+			anchor: slug(name),
 			buildsOn,
 			parents,
 			uses: own,
@@ -567,7 +547,7 @@ export function rebuild(markdown: string, names: Names): Rebuilt {
 }
 
 /** What `show` prints for the persona with the heading or anchor `key`: see the header comment. */
-export function show(markdown: string, personas: Persona[], key: string): Result {
+export function show(markdown: string, personas: Persona[], key: string): Outcome {
 	const wanted = key.toLowerCase();
 	const persona = personas.find((each) => each.name.toLowerCase() === wanted || each.anchor === wanted);
 	const reviewing = markdown.search(new RegExp(`^${REVIEWING}$`, 'm'));
@@ -589,7 +569,7 @@ export function show(markdown: string, personas: Persona[], key: string): Result
 }
 
 /** Runs a command on the PERSONAS.md in `root`, and gives the lines to print and whether it passed. */
-export function run([command, ...extra]: string[], root = '.'): Result {
+export function run([command, ...extra]: string[], root = '.'): Outcome {
 	const writes = command === 'check' || command === 'write';
 	const reads = command === 'pick' || command === 'show';
 

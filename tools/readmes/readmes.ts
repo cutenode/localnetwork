@@ -1,7 +1,7 @@
 // What can be checked about the apps' Mermaid diagrams without drawing them: the Diagrams section of
 // each README and the pages in its docs/diagrams/. A diagram's truth is the reader's to check against
-// its sources, so each one has to name them and they have to be there: moving a file a diagram
-// describes fails here. mermaid.test.ts parses the blocks. A pull request that changes a source but
+// its sources, so each one has to name them. lychee checks that they and the index's headings are
+// there, as it does for every link in the Markdown. mermaid.test.ts parses the blocks. A pull request that changes a source but
 // not its diagram says why the diagram still holds, which `drift` checks on each one in CI:
 //
 //   node tools/readmes/cli.ts drift <base-ref> [<body-file>]
@@ -11,14 +11,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
-
-/** GitHub's anchor for a heading: lower-cased, punctuation dropped, spaces to dashes. */
-export const anchor = (heading: string) =>
-	heading
-		.toLowerCase()
-		.replace(/[^\w\s-]/g, '')
-		.trim()
-		.replace(/\s+/g, '-');
+import GithubSlugger, { slug } from 'github-slugger';
+import type { Outcome } from '../outcome.ts';
 
 // GitHub draws a page's diagrams in a light theme and a dark one, so a set colour breaks one of them.
 const STYLED = /^\s*(?:style|classDef|linkStyle)\s|%%\{/m;
@@ -39,25 +33,18 @@ export const diagramFiles = (folder: string) => {
 export const mermaidBlocks = (markdown: string) =>
 	[...markdown.matchAll(/^```mermaid\n([\s\S]*?)^```$/gm)].map((match) => match[1]);
 
-/**
- * What's wrong with a README's Diagrams section, or with a page that's all diagrams. `exists` says
- * whether a path relative to the file is there.
- */
-export function diagramProblems(markdown: string, exists: (path: string) => boolean): string[] {
+/** What's wrong with a README's Diagrams section, or with a page that's all diagrams. */
+export function diagramProblems(markdown: string): string[] {
 	const section = /^## Diagrams\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(markdown)?.[1] ?? markdown;
-	const headings = new Set([...markdown.matchAll(/^#{1,6} (.+)$/gm)].map((match) => anchor(match[1])));
-	const titles = [...section.matchAll(/^#{2,3} (.+)$/gm)].map((match) => anchor(match[1]));
+	const titles = [...section.matchAll(/^#{2,3} (.+)$/gm)].map((match) => slug(match[1]));
 	const targets = [...section.matchAll(/\]\(([^)]+)\)/g)].map((match) => match[1]);
 	const indexed = targets.flatMap((target) => (target.startsWith('#') ? [target.slice(1)] : []));
-	const files = targets.filter((target) => !/^(?:#|https?:)/.test(target));
 	const blocks = [...section.matchAll(/```mermaid\n([\s\S]*?)```\n+(.*)/g)];
 	const charts = mermaidBlocks(markdown).length;
 
 	return [
 		...(charts > MOST_ON_A_PAGE ? [`${charts} diagrams on a page: GitHub draws about ${MOST_ON_A_PAGE}`] : []),
-		...indexed.flatMap((target) => (headings.has(target) ? [] : [`#${target}: no such heading`])),
 		...titles.flatMap((title) => (indexed.includes(title) ? [] : [`${title}: not in the index`])),
-		...files.flatMap((file) => (exists(file.split('#')[0]) ? [] : [`${file}: no such file`])),
 		...blocks.flatMap(([, body, next]) => (next.startsWith('Source: ') ? [] : [`no Source: after ${body}`])),
 		...blocks.flatMap(([, body]) => (STYLED.test(body) ? [`sets a colour: ${body}`] : []))
 	];
@@ -69,11 +56,13 @@ export type Diagram = { file: string; heading: string; sources: string[] };
 /** The diagrams in `markdown`, the file at `file`, with every path from the repository's root. */
 export function diagramsIn(file: string, markdown: string): Diagram[] {
 	const found: Diagram[] = [];
+	// One for the file, so a repeated heading gets GitHub's `-1`.
+	const slugger = new GithubSlugger();
 	let heading = '';
 
 	for (const [, title, next] of markdown.matchAll(/^#{1,6} (.+)$|^```mermaid\n[\s\S]*?^```\n+(.*)/gm)) {
 		if (title !== undefined) {
-			heading = anchor(title);
+			heading = slugger.slug(title);
 			continue;
 		}
 
@@ -134,7 +123,7 @@ function drift(base: string, bodyFile?: string): string[] {
 }
 
 /** Runs a command and gives the lines to print and whether it passed. */
-export function run([command, base, bodyFile, ...extra]: string[]) {
+export function run([command, base, bodyFile, ...extra]: string[]): Outcome {
 	if (command !== 'drift' || base === undefined || extra.length > 0) {
 		return { lines: ['usage: cli.ts drift <base-ref> [<body-file>]'], ok: false };
 	}

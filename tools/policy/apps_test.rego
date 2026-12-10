@@ -104,7 +104,11 @@ test_atstore_tests_left_to_ci if {
 }
 
 # ci.yml with a filter for apps/site/, and its pre-push job.
-site_filter := "site:\n  - 'apps/site/**'\n  - 'tools/**/*.ts'\n  - '.github/workflows/site-ci.yml'\n  - '.github/actions/size/**'\n  - 'tools/coverage/patch.json'\n  - 'tools/budgets/*.ts'\n  - 'benchmarks/budgets/site.json'\n  - '!**/*.md'\n"
+site_filter := concat("", [
+	"site:\n  - 'apps/site/**'\n  - 'tools/**/*.ts'\n  - '.github/workflows/site-ci.yml'\n  - '.github/actions/size/**'\n",
+	"  - 'tools/coverage/patch.json'\n  - 'tools/budgets/*.ts'\n  - 'tools/{ci-filters,outcome}.ts'\n",
+	"  - 'benchmarks/budgets/site.json'\n  - '!**/*.md'\n",
+])
 
 site_push := object.union(fixtures.file("lefthook.yml"), {"pre-push": {"jobs": [
 	{"name": "check site", "glob": ["apps/site/**", "tools/*.ts"], "run": "cd apps/site/ && pnpm check && pnpm test"},

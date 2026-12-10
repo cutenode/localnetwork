@@ -2,7 +2,7 @@
 // for each, as ci.yml's changes job picks CI's jobs. changed.ts picks scripts by them, and inputs.ts
 // keys a step's pass on the files they select.
 import { readFileSync } from 'node:fs';
-import { filterPaths } from '../budgets/baseline.ts';
+import { type Pattern, filterPaths } from '../ci-filters.ts';
 
 /** Each script's steps, from steps.json. */
 export const steps = new Map(
@@ -44,4 +44,4 @@ export const SCRIPTS = {
 } satisfies Scripts;
 
 /** The globs `filter` selects files by. */
-export const paths = (filter: string): string[] => (filter === EVERY_CHANGE ? ['**'] : filterPaths(filter));
+export const paths = (filter: string): Pattern[] => (filter === EVERY_CHANGE ? ['**'] : filterPaths(filter));

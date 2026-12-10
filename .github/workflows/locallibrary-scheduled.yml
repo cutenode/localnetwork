@@ -75,6 +75,7 @@ jobs:
               - '.github/actions/fuzz*/**'
               - 'tools/fuzz/**'
               - 'tools/mutants/**'
+              - 'tools/{ci-filters,outcome}.ts'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'

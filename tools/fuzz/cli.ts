@@ -1,8 +1,6 @@
 // The command line of targets.ts and report.ts, which say what they do.
-const { run } = await(process.argv[2] === 'report' ? import('./report.ts') : import('./targets.ts'));
+import { report } from '../outcome.ts';
 
-const { lines, ok } = run(process.argv.slice(2));
+const { run } = await (process.argv[2] === 'report' ? import('./report.ts') : import('./targets.ts'));
 
-for (const line of lines) console.log(line);
-
-process.exitCode = ok ? 0 : 1;
+report(run(process.argv.slice(2)));
