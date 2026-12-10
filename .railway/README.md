@@ -8,6 +8,6 @@ railway config plan           # what applying the file would change
 railway config apply          # apply it, after confirming
 ```
 
-Secrets stay on Railway: variables written as `preserve()` keep whatever value Railway has. `pnpm policy` checks that every app with a Dockerfile has a service here that builds it.
+Secrets stay on Railway: variables written as `preserve()` keep whatever value Railway has. [railway-scheduled.yml](../.github/workflows/railway-scheduled.yml) plans against production daily, with a production project token in the `RAILWAY_READONLY_TOKEN` secret, and opens an issue with the plan when the two differ. `pnpm policy` checks that every app with a Dockerfile has a service here that builds it.
 
 Run `railway` itself, not through `fnm exec`: the SDK finds the CLI through `$_`, which `fnm exec` sets to fnm.
