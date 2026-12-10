@@ -419,8 +419,8 @@ describe('Local Network on a real atproto spaces network', () => {
 		});
 
 		const review = await adminRequest({
-			params: { rkey: request.rkey },
-			url: new URL(`http://localhost/admin/requests/${request.rkey}`),
+			params: { did: request.repoDid, rkey: request.rkey },
+			url: new URL(`http://localhost/admin/requests/${request.repoDid}/${request.rkey}`),
 			locals: { app: net.app, viewer: await net.viewer('ada'), log: silentLogger, flags: flagsOff }
 		});
 

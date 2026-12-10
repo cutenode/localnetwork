@@ -48,8 +48,8 @@ const png = { bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]), mimeType
 const as = async (did: string, request: RequestView, init: RouteEventInit = {}): Promise<RouteEventInit> => ({
 	app: t,
 	viewer: await t.viewer(did),
-	url: `/admin/requests/${request.rkey}`,
-	params: { rkey: request.rkey },
+	url: `/admin/requests/${request.repoDid}/${request.rkey}`,
+	params: { did: request.repoDid, rkey: request.rkey },
 	...init
 });
 
@@ -115,7 +115,7 @@ it('shows a new-project request with its proposed avatar, its tracklists, and wh
 
 	const data = await loadRoute<PageServerData>(
 		load,
-		await as(MOD, request, { url: `/admin/requests/${request.rkey}?decided=rejected` })
+		await as(MOD, request, { url: `/admin/requests/${request.repoDid}/${request.rkey}?decided=rejected` })
 	);
 
 	expect(data.request.uri).toBe(request.uri);
@@ -233,7 +233,7 @@ it('shows a request to be listed from a DJ whose profile is gone', async () => {
 });
 
 it("answers 404 for a request that isn't there, on the page and when deciding", async () => {
-	const init = { app: t, url: '/admin/requests/3mnothere', params: { rkey: '3mnothere' } };
+	const init = { app: t, url: `/admin/requests/${DJ}/3mnothere`, params: { did: DJ, rkey: '3mnothere' } };
 
 	await expect(loadRoute<PageServerData>(load, { ...init, viewer: await t.viewer(MOD) })).rejects.toMatchObject({
 		status: 404
@@ -241,6 +241,28 @@ it("answers 404 for a request that isn't there, on the page and when deciding", 
 	await expect(
 		callRoute(actions.decide, { ...init, viewer: await t.viewer(MOD), form: { outcome: 'approved' } })
 	).rejects.toMatchObject({ status: 404, body: { message: 'Request not found' } });
+});
+
+it('opens and decides the request of the account its address names when two used the same record key', async () => {
+	const own = await t.requests.submit({ actor: await t.viewer(DJ), kind: 'create', profile: profile('Neon Tide') });
+	// A record key is only unique within one account's records, so MC's request can have DJ's.
+	const twin: RequestView = { ...own, repoDid: MC, uri: own.uri.replace(`/${DJ}/`, `/${MC}/`) };
+
+	await t.requests.index({
+		uri: twin.uri,
+		cid: own.cid,
+		repoDid: MC,
+		value: { kind: 'create', profile: profile('Deep Current'), createdAt: own.createdAt }
+	});
+
+	expect((await loadRoute<PageServerData>(load, await as(MOD, own))).request.uri).toBe(own.uri);
+	expect((await loadRoute<PageServerData>(load, await as(MOD, twin))).request.uri).toBe(twin.uri);
+
+	await expect(
+		callRoute(actions.decide, await as(MOD, twin, { form: { outcome: 'rejected', reason: 'Duplicate' } }))
+	).rejects.toMatchObject({ status: 303 });
+	expect((await t.requests.get(twin.uri))?.status).toBe('rejected');
+	expect((await t.requests.get(own.uri))?.status).toBe('pending');
 });
 
 it('asks for a decision when none was chosen', async () => {
@@ -259,7 +281,7 @@ it("moves on to the oldest request waiting that the moderator didn't file themse
 
 	await expect(
 		callRoute(actions.decide, await as(MOD, first, { form: { outcome: 'rejected', reason: 'Duplicate' } }))
-	).rejects.toMatchObject({ status: 303, location: `/admin/requests/${next.rkey}?decided=rejected` });
+	).rejects.toMatchObject({ status: 303, location: `/admin/requests/${next.repoDid}/${next.rkey}?decided=rejected` });
 	expect((await t.requests.get(first.uri))?.decision?.reason).toBe('Duplicate');
 
 	await expect(callRoute(actions.decide, await as(MOD, next, { form: { outcome: 'approved' } }))).rejects.toMatchObject(

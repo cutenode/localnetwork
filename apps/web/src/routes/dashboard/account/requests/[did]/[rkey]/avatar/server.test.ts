@@ -16,13 +16,13 @@ afterEach(async () => {
 	await f.t.db.destroy();
 });
 
-/** The proposed photo of the request `rkey`, as `did` (signed out without one) asks for it from `app`. */
-const fetched = async (did: string | null, rkey: string, app: typeof f.t = f.t) =>
+/** The proposed photo of the request `key`, as `did` (signed out without one) asks for it from `app`. */
+const fetched = async (did: string | null, key: { repoDid: string; rkey: string }, app: typeof f.t = f.t) =>
 	callRoute(GET, {
 		app,
 		viewer: did ? await f.t.viewer(did) : null,
-		url: `/dashboard/account/requests/${rkey}/avatar`,
-		params: { rkey }
+		url: `/dashboard/account/requests/${key.repoDid}/${key.rkey}/avatar`,
+		params: { did: key.repoDid, rkey: key.rkey }
 	});
 
 /** DJ asks for a new project, with a photo unless `avatar` is false. */
@@ -35,10 +35,10 @@ const ask = async (avatar = true) =>
 	});
 
 it('streams the proposed photo to the requester, and to staff, kept private', async () => {
-	const { rkey } = await ask();
+	const request = await ask();
 
 	for (const did of [DJ, ADMIN]) {
-		const response = await fetched(did, rkey);
+		const response = await fetched(did, request);
 
 		expect(response.status).toBe(200);
 		expect(response.headers.get('content-type')).toBe('image/png');
@@ -48,20 +48,23 @@ it('streams the proposed photo to the requester, and to staff, kept private', as
 });
 
 it("doesn't show the photo to anyone else, or for a request that isn't there", async () => {
-	const { rkey } = await ask();
+	const request = await ask();
 
-	await expect(fetched(STRANGER, rkey)).rejects.toMatchObject({ status: 404, body: { message: 'Request not found' } });
-	await expect(fetched(DJ, 'missing')).rejects.toMatchObject({ status: 404 });
-	await expect(fetched(null, rkey)).rejects.toMatchObject({ status: 303 });
+	await expect(fetched(STRANGER, request)).rejects.toMatchObject({
+		status: 404,
+		body: { message: 'Request not found' }
+	});
+	await expect(fetched(DJ, { repoDid: DJ, rkey: 'missing' })).rejects.toMatchObject({ status: 404 });
+	await expect(fetched(null, request)).rejects.toMatchObject({ status: 303 });
 });
 
 it("404s for a request without a photo, or when the app can't read spaces' blobs", async () => {
 	const plain = await ask(false);
 	const pictured = await ask();
 
-	await expect(fetched(DJ, plain.rkey)).rejects.toMatchObject({ status: 404, body: { message: 'No image' } });
+	await expect(fetched(DJ, plain)).rejects.toMatchObject({ status: 404, body: { message: 'No image' } });
 	await expect(
-		fetched(DJ, pictured.rkey, { ...f.t, core: { ...f.t.core, fetchSpaceBlob: undefined } })
+		fetched(DJ, pictured, { ...f.t, core: { ...f.t.core, fetchSpaceBlob: undefined } })
 	).rejects.toMatchObject({ status: 404, body: { message: 'No image' } });
 });
 
@@ -69,7 +72,7 @@ it("says the requester's PDS didn't answer when the photo can't be fetched", asy
 	const request = await ask();
 	f.t.net.blobs.delete(request.record.profile!.avatar!.ref.$link);
 
-	await expect(fetched(DJ, request.rkey)).rejects.toMatchObject({
+	await expect(fetched(DJ, request)).rejects.toMatchObject({
 		status: 502,
 		body: { message: "Could not fetch the image from the requester's PDS" }
 	});

@@ -7,7 +7,7 @@
 	import Handle from '#lib/components/Handle.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { formatDateTime, placeLabel, profileHref, requestTitle, timeAgo } from '#lib/format.ts';
-	import { claimTerms } from '#lib/requests.ts';
+	import { claimTerms, requestHref, reviewHref } from '#lib/requests.ts';
 	import { labelFor } from '#lib/taxonomy/options.ts';
 	import Card from '#lib/ui/Card.svelte';
 	import Eyebrow from '#lib/ui/Eyebrow.svelte';
@@ -145,13 +145,13 @@
 				<Card as="section">
 					<div class="mb-3 flex items-center justify-between gap-4">
 						<h2 class="section-title">{request.kind === 'create' ? 'Proposed profile' : request.status === 'approved' ? 'Published changes' : 'Proposed changes'}</h2>
-						{#if data.avatar?.shown}<img src="/dashboard/account/requests/{request.rkey}/avatar" alt="Proposed" class="size-16 rounded-lg border border-line object-cover" />{/if}
+						{#if data.avatar?.shown}<img src="{requestHref(request)}/avatar" alt="Proposed" class="size-16 rounded-lg border border-line object-cover" />{/if}
 					</div>
 					<DiffTable changes={data.changes} />
 					{#if data.tracklists.length}
 						<p class="mt-4 text-small">
 							<span class="text-muted">Tracklists:</span>
-							{#each data.tracklists as t, k (t.n)}{#if k}{', '}{/if}<a class="link" href="/admin/requests/{request.rkey}/mixes/{t.n}">{t.title}</a>{/each}
+							{#each data.tracklists as t, k (t.n)}{#if k}{', '}{/if}<a class="link" href="{reviewHref(request)}/mixes/{t.n}">{t.title}</a>{/each}
 						</p>
 					{/if}
 				</Card>
@@ -227,7 +227,7 @@
 				<h2 class="section-title">Requester history</h2>
 				<ul class="mt-1 divide-y divide-line">
 					{#each data.history as item (item.uri)}
-						<li class="flex items-center justify-between gap-2 py-2.5"><a class="truncate text-fg no-underline hover:underline" href="/admin/requests/{item.rkey}">{requestTitle(item)}</a><StatusPill status={item.status} /></li>
+						<li class="flex items-center justify-between gap-2 py-2.5"><a class="truncate text-fg no-underline hover:underline" href={reviewHref(item)}>{requestTitle(item)}</a><StatusPill status={item.status} /></li>
 					{:else}
 						<li class="py-2.5 text-muted">First review request from this account.</li>
 					{/each}

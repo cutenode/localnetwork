@@ -576,7 +576,7 @@ describe('services', () => {
 			expect((await t.requests.changes(detailsOnly, edited)).profile).toEqual([]);
 
 			await t.requests.decide({ actor: mod, uri: update.uri, outcome: 'approved' });
-			const approved = (await t.requests.byRkey(update.rkey))!;
+			const approved = (await t.requests.byKey(update.repoDid, update.rkey))!;
 			const published = (await t.projects.byUri(project.uri))!;
 
 			// Compared with now it would match; the audit entry kept what approving it changed.
@@ -609,7 +609,7 @@ describe('services', () => {
 			const latest = (await t.projects.byUri(project.uri))!;
 
 			// Only a pending request can still be approved, so only one is ever stale.
-			expect(await t.requests.changes((await t.requests.byRkey(rejected.rkey))!, latest)).toEqual({
+			expect(await t.requests.changes((await t.requests.byKey(rejected.repoDid, rejected.rkey))!, latest)).toEqual({
 				profile: [{ field: 'profile.tagline', after: 'Dub techno' }],
 				details: [],
 				stale: false
@@ -626,7 +626,7 @@ describe('services', () => {
 			expect(proposed.profile).toContainEqual({ field: 'profile.name', after: 'Glow' });
 			expect(proposed.details).toEqual([{ field: 'details.bookingEmail', after: 'g@h.test' }]);
 			await t.requests.decide({ actor: mod, uri: create.uri, outcome: 'approved' });
-			const created = (await t.requests.byRkey(create.rkey))!;
+			const created = (await t.requests.byKey(create.repoDid, create.rkey))!;
 			expect((await t.requests.changes(created, null)).profile).toContainEqual({
 				field: 'profile.name',
 				after: 'Glow'
@@ -698,7 +698,7 @@ describe('services', () => {
 				repoDid: PROMOTER,
 				value: { kind: 'create', onBehalfOf: DJ, createdAt: new Date().toISOString() }
 			});
-			expect((await t.requests.byRkey('3zzz'))?.requester.did).toBe(PROMOTER);
+			expect((await t.requests.byKey(PROMOTER, '3zzz'))?.requester.did).toBe(PROMOTER);
 		});
 	});
 
