@@ -224,8 +224,9 @@ fn import_reads_through_the_directory() {
 }
 
 /// While publishing isn't available, keys go neither way, whatever's set here or published:
-/// importing someone's says so, and signing in reads nothing from the account and writes nothing
-/// here. Once it's on, signing in reads the directory again.
+/// publishing and importing say so before asking the directory anything, and signing in reads
+/// nothing from the account and writes nothing here. Once it's on, signing in reads the
+/// directory again.
 #[hegel::test(test_cases = 8)]
 fn prop_without_publishing_keys_stay_put(tc: hegel::TestCase) {
     use hegel::generators as gs;
@@ -250,6 +251,8 @@ fn prop_without_publishing_keys_stay_put(tc: hegel::TestCase) {
     let asked = pds.requests().len();
 
     let e = api::keybinds_fetch(&root, DID).unwrap_err();
+    assert_eq!(e.reason(), Some(Reason::Unavailable), "{e}");
+    let e = api::keybinds_publish(&root).unwrap_err();
     assert_eq!(e.reason(), Some(Reason::Unavailable), "{e}");
     assert_eq!(api::keybinds_after_sign_in(&root).unwrap(), AfterSignIn::Unavailable);
     assert_eq!(keybinds::load(&root).unwrap(), here, "nothing written here");

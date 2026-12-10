@@ -42,8 +42,10 @@ pub enum AfterSignIn {
 }
 
 /// Publish `keybinds.json` as the signed-in account's keybinds record (written only when it
-/// changes what's published, and only over the version Local Network's directory has).
+/// changes what's published, and only over the version Local Network's directory has). Refused
+/// while publishing isn't [`publish::available`], before the plan reads the directory.
 pub fn keybinds_publish(store_root: &Path) -> Result<Published> {
+    publish::available(store_root)?;
     let record = keybinds::load(store_root)?.to_record(Utc::now());
     let plan = publish::plan(store_root, lexicon::KEYBINDS, "self", record)?;
     publish::apply(store_root, &plan)
