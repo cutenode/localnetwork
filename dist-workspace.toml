@@ -15,7 +15,7 @@ tag-namespace = "locallibrary"
 # An archive per platform with the `locallibrary` binary, shell (macOS, Linux) and PowerShell
 # (Windows) installers, and a Homebrew formula.
 installers = ["shell", "powershell", "homebrew"]
-targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
+targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
 # The Homebrew tap the formula is pushed to. The repository doesn't exist yet: see
 # apps/locallibrary/CONTRIBUTING.md.
 tap = "cutenode/homebrew-tap"
