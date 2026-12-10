@@ -2763,6 +2763,90 @@
       }
     },
     {
+      "name": "playlist.publish.plan",
+      "kind": "plan",
+      "pair": "playlist.publish.apply",
+      "operation": "playlist.publish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "$ref": "#/$defs/PlaylistPublishRequest"
+      },
+      "result": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/PublishPlan"
+          },
+          {
+            "$ref": "#/$defs/PlanFields"
+          }
+        ]
+      }
+    },
+    {
+      "name": "playlist.publish.apply",
+      "kind": "apply",
+      "pair": "playlist.publish.plan",
+      "operation": "playlist.publish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ApplyPlan"
+          },
+          {
+            "$ref": "#/$defs/PlaylistPublishRequest"
+          }
+        ]
+      },
+      "result": {
+        "$ref": "#/$defs/Published"
+      }
+    },
+    {
+      "name": "playlist.unpublish.plan",
+      "kind": "plan",
+      "pair": "playlist.unpublish.apply",
+      "operation": "playlist.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "$ref": "#/$defs/PlaylistUnpublishRequest"
+      },
+      "result": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/UnpublishPlan"
+          },
+          {
+            "$ref": "#/$defs/PlanFields"
+          }
+        ]
+      }
+    },
+    {
+      "name": "playlist.unpublish.apply",
+      "kind": "apply",
+      "pair": "playlist.unpublish.plan",
+      "operation": "playlist.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ApplyPlan"
+          },
+          {
+            "$ref": "#/$defs/PlaylistUnpublishRequest"
+          }
+        ]
+      },
+      "result": {
+        "$ref": "#/$defs/Unpublished"
+      }
+    },
+    {
       "name": "sets.publish.plan",
       "kind": "plan",
       "pair": "sets.publish.apply",
@@ -9407,7 +9491,7 @@
         },
         "publish": {
           "type": "boolean",
-          "description": "Also allow publishing: writing the My Settings, profile, set and recording records to the\naccount ([`atmosphere::PUBLISH_SCOPES`]) and uploading recordings\n([`atmosphere::UPLOAD_SCOPE`]), and nothing else.",
+          "description": "Also allow publishing: writing and deleting the My Settings, profile, set, recording, Picks,\nshared playlist and lock records in the account ([`atmosphere::PUBLISH_SCOPES`]), and\nuploading recordings ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.",
           "default": false
         },
         "overwrite_archive": {
@@ -9784,6 +9868,70 @@
       "required": [
         "set"
       ]
+    },
+    "PlaylistPublishRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "drive",
+        "playlist"
+      ],
+      "properties": {
+        "drive": {
+          "type": "string"
+        },
+        "combined": {
+          "type": "boolean",
+          "description": "The whole library, as exports have it: on a drive with both databases, with the tracks,\nplaylists and history only OneLibrary holds added. Those tracks' ids have the top bit set\n(2^31 and up); edits refuse them.",
+          "default": false
+        },
+        "playlist": {
+          "type": "string",
+          "description": "The playlist (path like Folder/Name, or a unique name)."
+        },
+        "picks": {
+          "type": "boolean",
+          "description": "Publish its tracks as your Picks (replacing the ones published) instead of sharing it.",
+          "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
+        }
+      }
+    },
+    "PlaylistUnpublishRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "drive": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The drive or library the playlist is in. Not with `picks`, nor with an at:// URI.",
+          "default": null
+        },
+        "playlist": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The playlist (path like Folder/Name, or a unique name), or the at:// URI it was published\nat, for one no longer in the library. Not with `picks`.",
+          "default": null
+        },
+        "picks": {
+          "type": "boolean",
+          "description": "Take down your Picks instead.",
+          "default": false
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
+        }
+      }
     },
     "ImportPublishedSettings": {
       "type": "object",
@@ -26919,6 +27067,87 @@
         "unmounted"
       ],
       "description": "What looking up the MusicBrainz IDs of a set's tracks did (`sets.lookup`), counting the tracks\nthe record names without IDs by file, once however often the set plays them."
+    },
+    "UnpublishPlan": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AccountInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The account it's taken from. `None`: nobody's signed in, so nothing can be taken down."
+        },
+        "collection": {
+          "type": "string"
+        },
+        "rkey": {
+          "type": "string"
+        },
+        "uri": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`at://did/collection/rkey` (`None` while signed out)."
+        },
+        "current": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Fetched"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What's published there now, as Local Network's directory has it. `None`: it has none, or\ncouldn't be asked, which doesn't say there's nothing there: taking it down asks the\naccount's own data server."
+        },
+        "unasked": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the directory couldn't be asked."
+        },
+        "missing_scope": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The scope the session lacks to delete the record: sign in again allowing publishing\n(`account.login.begin` with `publish: true`) before applying."
+        }
+      },
+      "required": [
+        "account",
+        "collection",
+        "rkey",
+        "uri",
+        "current",
+        "unasked",
+        "missing_scope"
+      ],
+      "description": "A published record to take down, and what's published there now."
+    },
+    "Unpublished": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string"
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "The account's data server says it deleted a record. False: it didn't say there was one."
+        }
+      },
+      "required": [
+        "uri",
+        "deleted"
+      ],
+      "description": "A record taken down: nothing is published there now."
     },
     "SettingsImportPlan": {
       "type": "object",
