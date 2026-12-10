@@ -21,8 +21,10 @@
 	 * left, set in the page-title face, `actions` on the right (the last one drawn as a button), then
 	 * the account menu when someone is signed in. Below a laptop's width it all folds into one menu.
 	 * `current` is the page's path; a link is current on its own page, the pages under it, and its
-	 * `also` paths. `modes`, the colour mode switch, sits before the actions down to a small tablet's
-	 * width. On a phone it doesn't fit beside the logo, so it moves into the menu, after the actions.
+	 * `also` paths. `modes`, the color mode switch, sits before the actions down to a small tablet's
+	 * width. On a phone it doesn't fit beside the logo, so it moves to the foot of the menu, in a row
+	 * that shows `modesLabel`. Screen readers skip that label and read the switch's own name. The
+	 * phone menu puts the handle on the Account row rather than a row of its own.
 	 */
 	let {
 		links,
@@ -30,8 +32,9 @@
 		account,
 		current,
 		modes,
+		modesLabel,
 		open = $bindable(false)
-	}: { links: Link[]; actions: Link[]; account?: Account; current?: string; modes?: Snippet; open?: boolean } = $props();
+	}: { links: Link[]; actions: Link[]; account?: Account; current?: string; modes?: Snippet; modesLabel?: string; open?: boolean } = $props();
 
 	const id = $props.id();
 
@@ -84,9 +87,13 @@
 {/snippet}
 
 <!-- The account's own items, in the menu on a wide screen and at the end of the phone menu. -->
-{#snippet accountItems(signedIn: Account, itemClass: string)}
-	{#each signedIn.links as link (link.href)}
-		<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} onclick={() => (accountOpen = false)} class={itemClass}>{link.label} {@render badge(link.badge)}</a>
+<!-- On a phone the handle rides on the first item, Account (see nav.ts), rather than taking a row. -->
+{#snippet accountItems(signedIn: Account, itemClass: string, withHandle = false)}
+	{#each signedIn.links as link, index (link.href)}
+		<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} onclick={() => (accountOpen = false)} class={itemClass}>
+			{link.label} {@render badge(link.badge)}
+			{#if withHandle && index === 0}<span class="ml-auto min-w-0 truncate pl-4 text-small font-normal text-muted">{signedIn.handle}</span>{/if}
+		</a>
 	{/each}
 	<form method="POST" action={signedIn.signOut} class="flex">
 		<button class={[itemClass, 'w-full text-left']}>Sign out</button>
@@ -101,7 +108,7 @@
 			<Mark />
 			Local Network
 		</a>
-		<!-- The Style lab's "Title type" nav: the current page in full, the rest in the quiet text colour, which reads at
+		<!-- The Style lab's "Title type" nav: the current page in full, the rest in the quiet text color, which reads at
 		4.5:1 where the lab's dimmed white didn't. -->
 		<nav aria-label="Main" class="hidden flex-auto gap-x-5 lg:flex">
 			{#each links as link (link.href)}<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class="menu-link title-face text-nav leading-none whitespace-nowrap transition-colors">{link.label}</a>{/each}
@@ -157,11 +164,18 @@
 			<div class="mt-2 flex flex-col divide-y divide-line border-t border-line-strong pt-2">
 				{#each actions as link (link.href)}<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class={rowClass}>{link.label}</a>{/each}
 			</div>
-			{#if modes}<div class="mt-2 flex min-h-12 items-center border-t border-line-strong pt-2 sm:hidden">{@render modes()}</div>{/if}
 			{#if account}
-				<div class="mt-2 flex flex-col divide-y divide-line border-t border-line-strong pt-4">
-					<p class="truncate pb-3 text-small text-muted">{account.handle}</p>
-					{@render accountItems(account, rowClass)}
+				<div class="mt-2 flex flex-col divide-y divide-line border-t border-line-strong pt-2">
+					{@render accountItems(account, rowClass, true)}
+				</div>
+			{/if}
+			{#if modes}
+				<div class="mt-2 border-t border-line-strong pt-2 sm:hidden">
+					<div class={[rowClass, 'justify-between']}>
+						<!-- Hidden from screen readers, since the switch's own label names it. -->
+						{#if modesLabel}<span aria-hidden="true">{modesLabel}</span>{/if}
+						{@render modes()}
+					</div>
 				</div>
 			{/if}
 		</nav>
