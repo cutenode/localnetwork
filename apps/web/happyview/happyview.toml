@@ -53,6 +53,12 @@ indexed = false
 [lexicons."computer.localnetwork.booking.status"]
 indexed = false
 
+[lexicons."computer.localnetwork.dj.picks"]
+indexed = false
+
+[lexicons."computer.localnetwork.dj.playlist"]
+indexed = false
+
 [lexicons."computer.localnetwork.epk.content"]
 indexed = false
 
@@ -72,6 +78,9 @@ indexed = false
 indexed = false
 
 [lexicons."computer.localnetwork.listing.status"]
+indexed = false
+
+[lexicons."computer.localnetwork.locallibrary.lock"]
 indexed = false
 
 [lexicons."computer.localnetwork.moderation.decision"]

@@ -1351,7 +1351,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
             }
             return Ok(reads.emit_headed(out, |p| render::tracks(p, &a.columns, a.format)).exit());
         }
-        Command::Playlist(a) => return edit_cmd::playlist(a, out, &ctx),
+        Command::Playlist(a) => return edit_cmd::playlist(a, &cli.store, out, &ctx),
         Command::Track(a) => return edit_cmd::track(a, &cli.store, out, &ctx),
         Command::Smart(a) => return edit_cmd::smart(a, &cli.store, out, &ctx),
         Command::Edits(a) => return edit_cmd::edits(a, out, &ctx),

@@ -480,7 +480,7 @@ The commands that change what's on a drive.
 ```mermaid
 flowchart TD
     hub["Editing"]
-    hub --> playlist["playlist<br/>ls, new, rename, move, delete, add, remove, reorder, sort, dedupe, order, fill, unfiled, import"]
+    hub --> playlist["playlist<br/>ls, new, rename, move, delete, add, remove, reorder, sort, dedupe, order, fill, unfiled, import, publish, unpublish"]
     hub --> track["track<br/>set, rm, replace, dedupe, relocate, upgrade, show, fetch, matches"]
     hub --> tags["tags<br/>list, add, untag, rename, delete"]
     hub --> cues["cues<br/>list, set, rename, colour, rm, copy, auto"]

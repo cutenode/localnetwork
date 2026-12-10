@@ -18,14 +18,8 @@ use crate::tui::app::testing::{
 use crate::tui::app::{Focus, View};
 use crate::tui::keymap::Scope;
 
-// A pretend data server, standing in for Local Network's directory too, and an account signed in
-// to it: as the library's own tests have them.
 #[cfg(feature = "account")]
-#[path = "../../../../../crates/locallibrary/tests/support/mock_pds.rs"]
-mod mock_pds;
-#[cfg(feature = "account")]
-#[path = "../../../../../crates/locallibrary/tests/support/session.rs"]
-mod session;
+use crate::{mock_pds, session};
 
 fn binds(pairs: &[(&str, &[&str])]) -> Keybinds {
     let mut out = Keybinds::default();
