@@ -23,10 +23,13 @@ defaults:
     shell: bash
 
 jobs:
-  # Main only: a branch's run would plan its own railway.ts, and anyone who can push a branch can start one.
+  # Main only: a branch's run would plan its own railway.ts, and anyone who can push a branch can start one. The token
+  # lives in the railway-readonly environment, whose deployment branch rule allows only main too, so a branch that
+  # drops this `if` still can't read it.
   plan:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: railway-readonly
     timeout-minutes: 10
     outputs:
       drift: ${{ steps.plan.outputs.drift }}
