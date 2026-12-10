@@ -13,6 +13,7 @@
 		{ "path": "/djs?genres=house" },
 		{ "path": "/projects/halflight", "pr": true },
 		{ "path": "/projects/neon-tide" },
+		{ "path": "/@neon.test?tab=press-kits" },
 		{ "path": "/artists" },
 		{ "path": "/artists?q=okon" },
 		{ "path": "/charts" },

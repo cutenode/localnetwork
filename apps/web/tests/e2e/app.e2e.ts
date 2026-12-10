@@ -174,9 +174,13 @@ test.describe('public pages', () => {
 		await expect(page.getByRole('heading', { name: 'Recent sets' })).toBeVisible();
 		await expectAccessible(page);
 
-		// A DJ's press kits are under their profile; their dashboard lists them.
-		await signIn(page, 'neon.test', 'neon-pass', '/dashboard/press-kits');
-		await page.getByRole('link', { name: 'View Clubs' }).click();
+		// A DJ's press kits are a tab on their profile, which their old list address opens.
+		await page.goto('/@neon.test/press-kits');
+		await expect(page).toHaveURL('/@neon.test?tab=press-kits');
+		await page
+			.getByRole('tabpanel', { name: 'Press kits' })
+			.getByRole('link', { name: /^Clubs/ })
+			.click();
 		await expect(page).toHaveURL(/\/@neon\.test\/press-kits\/[^/]+$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Neon' })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Sound' })).toBeVisible();
@@ -327,10 +331,8 @@ test.describe('public pages', () => {
 
 		const noScripts = await browser.newContext({ javaScriptEnabled: false, baseURL: new URL(page.url()).origin });
 		const plain = await noScripts.newPage();
-		await plain.goto('/@neon.test?tab=plays-in');
-		await expect(
-			plain.getByRole('tabpanel', { name: 'Plays in' }).getByRole('link', { name: 'Neon Tide' })
-		).toBeVisible();
+		await plain.goto('/@neon.test?tab=sets');
+		await expect(plain.getByRole('tabpanel', { name: 'Sets' }).getByText('Tidal Hours', { exact: true })).toBeVisible();
 		await noScripts.close();
 	});
 
@@ -722,18 +724,18 @@ test.describe('signed in', () => {
 	});
 
 	test('someone asks to see a press kit, and a manager lets them in', async ({ page }) => {
-		// A press kit's address holds a key the seed makes when the network starts; its DJ's dashboard lists it.
-		await signIn(page, 'neon.test', 'neon-pass', '/dashboard/press-kits');
-		const kit = (await page.getByRole('link', { name: 'View Clubs' }).getAttribute('href')) ?? '';
-		const rkey = kit.split('/').at(-1)!;
-		expect(kit).toBe(`/@neon.test/press-kits/${rkey}`);
-		const access = `/dashboard/press-kits/${rkey}/access`;
-		await signOut(page);
-
-		await signIn(page, 'milo.test', 'milo-pass', kit);
+		await signIn(page, 'milo.test', 'milo-pass', '/@neon.test?tab=press-kits');
+		await hydrated(page);
+		await page
+			.getByRole('tabpanel', { name: 'Press kits' })
+			.getByRole('link', { name: /^Clubs/ })
+			.click();
 		await expect(page.getByRole('heading', { name: 'The rest of this press kit' })).toBeVisible();
 		await expect(page.getByText('bookings@neon-tide.test')).toHaveCount(0);
 		await expectAccessible(page);
+		const kit = new URL(page.url()).pathname;
+		const rkey = kit.split('/').at(-1)!;
+		expect(kit).toBe(`/@neon.test/press-kits/${rkey}`);
 		await hydrated(page);
 
 		// The public page only links to the form, which is on the dashboard.
@@ -749,6 +751,7 @@ test.describe('signed in', () => {
 		await signOut(page);
 
 		// The dashboard's press kits say who's waiting, and lead to the answer.
+		const access = `/dashboard/press-kits/${rkey}/access`;
 		await signIn(page, 'neon.test', 'neon-pass', '/dashboard/press-kits');
 		await expectAccessible(page);
 		await page.getByRole('link', { name: 'Answer @milo.test about Clubs' }).click();
@@ -821,10 +824,12 @@ test.describe('signed in', () => {
 		const date = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
 		const listed = page.getByRole('listitem').filter({ hasText: name });
 
-		/** The shows listed under Shows once the directory has read the change, with `check` passing on them. */
-		const onShows = (check: () => Promise<void>) =>
+		/** Their profile's shows once the directory has read the change, with `check` passing on them. */
+		const onProfile = (check: () => Promise<void>) =>
 			expect(async () => {
-				await page.goto('/shows');
+				await page.goto('/@kestrel.test?tab=shows');
+				// Leaving before its scripts load cuts off their imports, which WebKit throws uncaught.
+				await hydrated(page);
 				await check();
 			}).toPass({ timeout: 30_000 });
 
@@ -853,13 +858,13 @@ test.describe('signed in', () => {
 		await expectAccessible(page);
 		const show = new URL(page.url()).pathname;
 		expect(show).toMatch(/^\/dashboard\/shows\/[^/]+$/);
-		await onShows(() => expect(listed).toContainText('23:00 to 05:00', { timeout: 2_000 }));
+		await onProfile(() => expect(listed).toContainText('23:00 to 05:00', { timeout: 2_000 }));
 
 		await page.goto(show);
 		await page.getByLabel('This show is cancelled').check();
 		await page.getByRole('button', { name: 'Save changes' }).click();
 		await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
-		await onShows(() => expect(listed).toContainText('Cancelled', { timeout: 2_000 }));
+		await onProfile(() => expect(listed).toContainText('Cancelled', { timeout: 2_000 }));
 
 		await page.goto(show);
 		// Deleting asks once more, as a press kit's does, then goes to their profile. Asking needs the page's scripts.
@@ -867,7 +872,8 @@ test.describe('signed in', () => {
 		await page.getByRole('button', { name: 'Delete…' }).click();
 		await page.getByRole('button', { name: 'Delete show' }).click();
 		await expect(page).toHaveURL('/@kestrel.test#shows');
-		await onShows(() => expect(listed).toHaveCount(0, { timeout: 2_000 }));
+		await hydrated(page);
+		await onProfile(() => expect(listed).toHaveCount(0, { timeout: 2_000 }));
 	});
 
 	test('a promoter finds a DJ with no project in Find DJs, and saves them to their planner', async ({ page }) => {

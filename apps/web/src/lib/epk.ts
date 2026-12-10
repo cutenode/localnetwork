@@ -227,6 +227,25 @@ export const kitLinks = (href: string): KitLinks => ({
 	home: `${href}?tab=press-kits`
 });
 
+/** A published press kit as a list of them shows it: its page, what it's called and says, who can ask, and when it changed. */
+export type EpkCard = {
+	uri: string;
+	href: string;
+	title: string;
+	headline?: string;
+	access: string;
+	updatedAt: string;
+};
+
+export const epkCard = (epk: EpkView, href: string): EpkCard => ({
+	uri: epk.uri,
+	href,
+	title: epk.record.title,
+	headline: epk.record.headline,
+	access: presetFor(epk.record.access)?.label ?? 'Custom access',
+	updatedAt: epk.record.updatedAt ?? epk.record.createdAt
+});
+
 /** Someone waiting to hear whether they can see one of a performer's press kits. */
 export type EpkWaiting = { epk: { rkey: string; title: string }; requester: AccountView; createdAt: string };
 

@@ -75,7 +75,6 @@ it("shows a person's profile at their handle, with structured data for search en
 		description: 'Mara Lind, Leipzig, DE',
 		url: 'https://localnetwork.test/@mara.test'
 	});
-	expect(await data.playsIn).toEqual([]);
 	expect(locals).toMatchObject({ crawlerHead: expect.stringContaining('application/ld+json') });
 });
 
@@ -204,11 +203,10 @@ it('streams what the tabs show, except to a link that opens a tab, which gets it
 		routeEvent({ app: app(), params: { handle: 'mara.test' }, url }).loadData<PageServerData>(load);
 
 	const streamed = await loadAt('/@mara.test');
-	const linked = await loadAt('/@mara.test?tab=plays-in');
+	const linked = await loadAt('/@mara.test?tab=sets');
 
-	expect(streamed.playsIn).toBeInstanceOf(Promise);
 	expect(streamed.dj).toBeInstanceOf(Promise);
-	expect(linked).toMatchObject({ playsIn: [], dj: [] });
+	expect(linked).toMatchObject({ dj: [] });
 });
 
 it('sends a DID or a handle written another way to the canonical address, keeping the query', async () => {

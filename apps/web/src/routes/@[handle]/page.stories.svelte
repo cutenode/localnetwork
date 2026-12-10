@@ -1,8 +1,9 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { expect, within } from 'storybook/test';
-	import { NEON, NEON_CREW, neonProfile } from '#lib/testing/profiles.ts';
+	import { NEON, neonProfile } from '#lib/testing/profiles.ts';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
+	import { djLink, showOf } from '#lib/testing/shows.ts';
 	import type { FollowState, Viewer } from '#lib/types.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import Layout from '../+layout.svelte';
@@ -39,12 +40,38 @@
 		meta: PAGE_META,
 		dj: Promise.resolve([]),
 		sets: undefined,
-		playsIn: Promise.resolve([NEON_CREW]),
+		pressKits: Promise.resolve([CLUBS_KIT]),
+		shows: Promise.resolve([showOf('3kshow', djLink(NEON, 'neon.test', 'Neon Tide'))]),
 		follow,
 		saved
 	});
 
+	/** Neon's one published press kit, as the Press kits tab lists it. */
+	const CLUBS_KIT = {
+		uri: `at://did:plc:root/computer.localnetwork.epk/3kclubs`,
+		href: '/@neon.test/press-kits/3kclubs',
+		title: 'Clubs',
+		headline: 'Rolling, hypnotic techno for late rooms',
+		access: 'Promoters ask, you decide',
+		updatedAt: '2026-10-20T12:00:00Z'
+	};
+
 	const followState = (followers: number, following = false) => Promise.resolve({ followers, following });
+
+	/** Neon's page with the booking facts a promoter checks first, which lead the page on a phone. */
+	const withFacts = {
+		...data(fan, followState(13), true),
+		profile: neonProfile({
+			...profile.record,
+			performer: {
+				...profile.record.performer,
+				setTypes: ['peak', 'closing'],
+				fees: [{ tier: 'established', label: 'Club nights' }],
+				setLength: { minMinutes: 120, maxMinutes: 240 },
+				travel: { radiusKm: 600, international: true }
+			}
+		})
+	};
 </script>
 
 {#snippet page(pageData: ReturnType<typeof data>, form: { error: string; values: undefined; reauth: boolean } | null = null)}
@@ -95,6 +122,24 @@
 </Story>
 
 <Story name="Listed DJ on a phone" asChild globals={phone}>{@render page(data(fan, followState(13), true))}</Story>
+
+<Story
+	name="Booking facts first on a phone"
+	asChild
+	globals={phone}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		const glance = canvas.getByRole('heading', { name: 'At a glance' });
+		// The tabs join once what streams in (sets, press kits, shows) arrives, after the first render.
+		const tabs = await canvas.findByRole('tablist');
+		// On a phone the facts a promoter books on come before everything under the tabs.
+		await expect(glance.getBoundingClientRect().top).toBeLessThan(tabs.getBoundingClientRect().top);
+	}}
+>
+	{@render page(withFacts)}
+</Story>
+
+<Story name="Booking facts beside the tabs on a wide screen" asChild>{@render page(withFacts)}</Story>
 
 <Story name="Listed DJ, saved to the planner" asChild>{@render page(data(fan, followState(13), true, true))}</Story>
 
