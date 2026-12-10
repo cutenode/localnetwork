@@ -2,13 +2,13 @@ use std::path::{Path, PathBuf};
 
 use chrono::{TimeZone, Utc};
 use hegel::generators as gs;
-use locallibrary::api::FleetLibrary;
+use locallibrary::api::{FleetLibrary, FleetStatus};
 use locallibrary::compare::Relation;
 use ratatui::crossterm::event::KeyCode;
 use uuid::Uuid;
 
-use super::super::app::View;
 use super::super::app::testing::*;
+use super::super::app::{Msg, View};
 use super::super::drives::{Checked, DriveKey};
 use super::super::edits::Modal;
 use super::super::ui::screen;
@@ -103,7 +103,15 @@ fn two_drives(app: &mut App) -> PathBuf {
         identical: Some(true),
         unsaved: false,
     }];
+    app.prepare_states.forget();
     root
+}
+
+/// The screen at 160x45 with Prepare's states worked out again: these tests set what they're made
+/// from directly, past the updates that say it changed.
+fn fresh(app: &mut App) -> String {
+    app.prepare_states.forget();
+    screen(app, 160, 45)
 }
 
 /// Each step says where it stands from what the player has read: the drives it acts on, how the
@@ -115,7 +123,7 @@ fn the_state_column_says_where_each_step_stands() {
     press(&mut app, "2");
     let root = app.loaded.as_ref().unwrap().root().to_path_buf();
     app.status_loading = true;
-    let s = screen(&mut app, 160, 45);
+    let s = fresh(&mut app);
     for step in ["save", "sync"] {
         assert!(row(&s, step).0.contains("reading…"), "{step}: {s}");
     }
@@ -123,7 +131,7 @@ fn the_state_column_says_where_each_step_stands() {
     assert!(row(&s, "pack").0.contains("optional"), "{s}");
 
     two_drives(&mut app);
-    let s = screen(&mut app, 160, 45);
+    let s = fresh(&mut app);
     assert!(row(&s, "drives").0.contains("DEMO, SD"), "{s}");
     assert!(row(&s, "save").0.contains(&format!("{} up to date", icons::CHECK.get())), "{s}");
     assert!(row(&s, "sync").0.contains(&format!("{} identical", icons::CHECK.get())), "{s}");
@@ -132,27 +140,53 @@ fn the_state_column_says_where_each_step_stands() {
     let at = Utc.with_ymd_and_hms(2026, 12, 9, 20, 12, 0).unwrap();
     app.checked = Some(Checked { drives: vec![root.clone()], problems: 1, warnings: 2, at });
     app.last_backup = Some(DriveKey { root: root.clone(), id: None });
-    let s = screen(&mut app, 160, 45);
+    let s = fresh(&mut app);
     let check = row(&s, "check").0;
     assert!(check.contains("1 problem · ") && check.contains("2 warnings"), "{s}");
     assert!(row(&s, "eject").0.contains("the check found problems"), "{s}");
     assert!(row(&s, "undo the last change").0.contains("on DEMO"), "{s}");
     app.checked = Some(Checked { drives: vec![root], problems: 0, warnings: 0, at });
-    let s = screen(&mut app, 160, 45);
+    let s = fresh(&mut app);
     assert!(row(&s, "check").0.contains(&format!("{} passed · at ", icons::CHECK.get())), "{s}");
     let eject = row(&s, "eject").0;
     assert!(eject.contains(" ready ") && !eject.contains("check"), "{s}");
 
     // They differ; then the store hasn't compared them.
     app.fleet_libraries[0].identical = Some(false);
-    assert!(row(&screen(&mut app, 160, 45), "sync").0.contains(&format!("{} not identical", icons::WARNING.get())));
+    assert!(row(&fresh(&mut app), "sync").0.contains(&format!("{} not identical", icons::WARNING.get())));
     app.fleet_libraries[0].identical = None;
-    let sync = row(&screen(&mut app, 160, 45), "sync").0.to_string();
+    let sync = row(&fresh(&mut app), "sync").0.to_string();
     assert!(!sync.contains("identical") && !sync.contains("only DEMO"), "{sync}");
 
     // One of the library's drives plugged in: nothing to sync.
     app.status = Some(Ok(vec![fleet(app.drives[0].clone(), Some("Home"))]));
-    assert!(row(&screen(&mut app, 160, 45), "sync").0.contains("only DEMO plugged in"));
+    assert!(row(&fresh(&mut app), "sync").0.contains("only DEMO plugged in"));
+}
+
+/// A frame draws the states as they were until what they're made from says it changed: a new
+/// status read does, and so does the drive opened.
+#[test]
+fn the_states_are_worked_out_when_what_they_say_changes() {
+    let (mut app, _dir) = app_with(library());
+    press(&mut app, "2");
+    two_drives(&mut app);
+    let synced = format!("{} identical", icons::CHECK.get());
+    assert!(row(&fresh(&mut app), "sync").0.contains(&synced));
+    // Changed behind the player's back: the frame keeps what it worked out.
+    app.fleet_libraries[0].identical = Some(false);
+    assert!(row(&screen(&mut app, 160, 45), "sync").0.contains(&synced));
+    // A status read says so.
+    let mounted = match app.status.take() {
+        Some(Ok(m)) => m,
+        _ => unreachable!(),
+    };
+    let libraries = app.fleet_libraries.clone();
+    app.handle_msg(Msg::Status(Ok(FleetStatus { mounted, libraries, ..Default::default() })));
+    let s = screen(&mut app, 160, 45);
+    assert!(row(&s, "sync").0.contains(&format!("{} not identical", icons::WARNING.get())), "{s}");
+    // Another drive open: worked out for it.
+    app.loaded = None;
+    assert!(!row(&screen(&mut app, 160, 45), "sync").0.contains("identical"));
 }
 
 /// From 100 columns what a step does is beside it, cut to fit; below that it's under it, all of it.
@@ -222,7 +256,7 @@ fn prop_each_line_belongs_to_its_step(tc: hegel::TestCase) {
     app.prepare.select(Some(selected));
     screen(&mut app, width, 20);
     let offset = app.prepare.offset();
-    let heights: Vec<usize> = rows(&app, width).iter().map(Text::height).collect();
+    let heights: Vec<usize> = rows(&app, &app.prepare_states.spans, width).iter().map(Text::height).collect();
     assert_eq!(heights.len(), STEPS.len());
     assert!(heights.iter().all(|&h| h == 1) == (width >= WIDE), "{width}: {heights:?}");
     let mut line = 0;

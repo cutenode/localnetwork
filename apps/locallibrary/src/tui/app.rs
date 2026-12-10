@@ -237,6 +237,8 @@ pub struct App {
     pub fixes: Vec<super::plugins::checks::Fixing>,
     /// How the last check went (Prepare's Check and Eject steps say).
     pub checked: Option<super::drives::Checked>,
+    /// What Prepare's steps say of where they stand, worked out when that changes.
+    pub prepare_states: super::prepare::States,
     /// The keys set in `keybinds.json`, as kept (see `tui::keybinds`).
     pub keybinds: locallibrary::keybinds::Keybinds,
     /// `keybinds.json` couldn't be read: the keys are as they came, and it's never saved over.
@@ -522,6 +524,7 @@ impl App {
             picking: None,
             fixes: Vec::new(),
             checked: None,
+            prepare_states: Default::default(),
             keybinds: Default::default(),
             keybinds_unreadable: false,
             keys: None,

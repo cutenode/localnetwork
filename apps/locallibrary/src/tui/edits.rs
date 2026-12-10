@@ -1605,6 +1605,7 @@ impl App {
             && (a.report["backup"].is_string() || a.operation == "undo")
         {
             self.last_backup = Some(self.drive_at(root.clone()));
+            self.prepare_states.forget();
         }
         let saving_cue = self.cue_saving.is_some();
         match result.map(|a| *a) {
@@ -1713,6 +1714,7 @@ impl App {
                     format!("{by}: {} written, {} kept", plural(changes, "change"), plural(sessions, "history list"));
                 if report["edits"]["backup"].is_string() {
                     self.last_backup = Some(self.drive_at(root.clone()));
+                    self.prepare_states.forget();
                     msg.push_str(UNDO_HINT);
                 }
                 self.toast(msg, Level::Info);

@@ -428,6 +428,7 @@ impl App {
             Ok(Box::new(move |app: &mut App| {
                 app.fixes = fixes;
                 app.checked = Some(checked);
+                app.prepare_states.forget();
                 app.modal = Some(Modal::Report(Report { title, lines, scroll: 0 }));
             }))
         });

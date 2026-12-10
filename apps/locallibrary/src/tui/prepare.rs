@@ -4,7 +4,7 @@
 //! steps by the same letters, and a row that can't run now says why.
 
 use std::borrow::Cow;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use ratatui::Frame;
@@ -164,19 +164,47 @@ pub fn run(app: &mut App) {
     }
 }
 
-/// Each step's lines in a pane `width` columns wide: its name, key and state, and what it does
-/// beside them, or under them below [`WIDE`] columns.
-fn rows(app: &App, width: u16) -> Vec<Text<'static>> {
-    let room = width.saturating_sub(3) as usize;
+/// Each step's state as last worked out, and the drive and look it was worked out for. A frame
+/// reads it, and works it out again only when the drive open or the look has changed, or when
+/// what it's made from says it changed ([`States::forget`]): the drives' status, the drive list,
+/// the last check, the last change.
+#[derive(Default)]
+pub struct States {
+    made_for: Option<(Option<PathBuf>, theme::Look)>,
+    spans: Vec<Vec<Span<'static>>>,
+}
+
+impl States {
+    /// Work the states out again for the next frame.
+    pub fn forget(&mut self) {
+        self.made_for = None;
+    }
+}
+
+/// Each step's state for the drive open now, worked out only when it has to be.
+fn refresh(app: &mut App) {
     let root = app.loaded.as_ref().map(|l| l.root());
-    let states: Vec<Vec<Span<'static>>> =
-        STEPS.iter().map(|s| root.map_or_else(Vec::new, |r| (s.state)(app, r))).collect();
+    let look = theme::look();
+    let made = app.prepare_states.made_for.as_ref().is_some_and(|(r, l)| r.as_deref() == root && *l == look);
+    if made {
+        return;
+    }
+    let spans = STEPS.iter().map(|s| root.map_or_else(Vec::new, |r| (s.state)(app, r))).collect();
+    let made_for = Some((root.map(Path::to_path_buf), look));
+    app.prepare_states = States { made_for, spans };
+}
+
+/// Each step's lines in a pane `width` columns wide: its name, key and state (as `states` has it),
+/// and what it does beside them, or under them below [`WIDE`] columns.
+fn rows<'s>(app: &App, states: &'s [Vec<Span<'static>>], width: u16) -> Vec<Text<'s>> {
+    let room = width.saturating_sub(3) as usize;
     let state_w = states.iter().map(|s| s.iter().map(Span::width).sum::<usize>()).max().unwrap_or(0);
+    let state_of = |i: usize| states.get(i).into_iter().flatten().map(|s| Span::styled(s.content.as_ref(), s.style));
     STEPS
         .iter()
         .zip(&*ROWS)
-        .zip(states)
-        .map(|((step, row), state)| {
+        .enumerate()
+        .map(|(i, (step, row))| {
             let why = match step.act {
                 Some(act) => app.unavailable(act),
                 None => Some(step.why.to_string()),
@@ -195,8 +223,8 @@ fn rows(app: &App, width: u16) -> Vec<Text<'static>> {
             let used = GROUP + row.label.width() + GAP + KEY;
             let help_style = if why.is_some() { faint() } else { dim() };
             if width >= WIDE {
-                let shown: usize = state.iter().map(Span::width).sum();
-                line.extend(state);
+                let shown: usize = state_of(i).map(|s| s.width()).sum();
+                line.extend(state_of(i));
                 // A screen reader skips the padding: the dot keeps the state apart from what follows.
                 if state_w > 0 {
                     line.push(Span::raw(pad(state_w - shown)));
@@ -206,7 +234,7 @@ fn rows(app: &App, width: u16) -> Vec<Text<'static>> {
                 line.push(Span::styled(clip(&help, rest), help_style));
                 return Text::from(Line::from(line));
             }
-            line.extend(fit(state, room.saturating_sub(used)));
+            line.extend(fit(state_of(i).collect(), room.saturating_sub(used)));
             let mut lines = vec![Line::from(line)];
             let wrapped = wrap_text(&help, room.saturating_sub(GROUP + 1));
             lines.extend(
@@ -219,7 +247,7 @@ fn rows(app: &App, width: u16) -> Vec<Text<'static>> {
 
 /// The step drawn at `line` of the list (0 its first line inside the frame), as scrolled now.
 pub fn row_at(app: &App, line: usize) -> Option<usize> {
-    let rows = rows(app, app.areas.prepare.width);
+    let rows = rows(app, &app.prepare_states.spans, app.areas.prepare.width);
     let mut top = 0;
     for (i, row) in rows.iter().enumerate().skip(app.prepare.offset()) {
         top += row.height();
@@ -239,7 +267,9 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
     };
     // The jobs that need the Library's search or list are in the commands.
     let more = keymap::key_name(&[Scope::Prepare, Scope::Global], Act::Palette).map(|k| format!(" more in {k} "));
-    let items: Vec<ListItem> = rows(app, area.width).into_iter().map(ListItem::new).collect();
+    refresh(app);
+    let states = std::mem::take(&mut app.prepare_states);
+    let items: Vec<ListItem> = rows(app, &states.spans, area.width).into_iter().map(ListItem::new).collect();
     let frame = block(pane_title("Prepare", true), true)
         .title_top(Line::from(on).right_aligned())
         .title_bottom(Line::styled(more.unwrap_or_default(), faint()).right_aligned());
@@ -248,6 +278,7 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
         .highlight_style(theme::selected())
         .highlight_symbol(Span::styled(icons::SELECTED.get(), fg(theme::current().accent)));
     f.render_stateful_widget(list, area, &mut app.prepare);
+    app.prepare_states = states;
 }
 
 #[cfg(test)]
