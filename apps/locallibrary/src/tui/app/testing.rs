@@ -658,13 +658,10 @@ pub fn echo_plugin(dir: &Path) {
 pub fn echo_plugin_with(dir: &Path, more: &str) {
     let params = r#"params = { type = "object", required = ["name"], properties = { name = { type = "string", minLength = 2, description = "Who to greet" }, times = { type = "integer" }, loud = { type = "boolean" }, mood = { type = "string", enum = ["calm", "wild"] }, file = { type = "string", x-path = true }, tags = { type = "array", items = { type = "string" } }, log = { type = "string" }, context = { type = "boolean" } } }"#;
     let operation = r#"params = { type = "object", properties = { name = { type = "string" }, tracks = { type = "array", items = { type = "integer" }, x-from = "selection.tracks" } }, required = ["name"] }"#;
-    let manifest = ECHO
-        .replace("format = \"m3u\"", "format = \"echo-m3u\"")
-        .replacen("params = { type = \"object\" }", params, 1)
-        .replace(
-            r#"params = { type = "object", properties = { name = { type = "string" } }, required = ["name"] }"#,
-            operation,
-        );
+    let manifest = ECHO.replacen("params = { type = \"object\" }", params, 1).replace(
+        r#"params = { type = "object", properties = { name = { type = "string" } }, required = ["name"] }"#,
+        operation,
+    );
     // Settings of each kind the player's form fills in, besides its greeting.
     let settings = r#"
 [[contributes.settings]]

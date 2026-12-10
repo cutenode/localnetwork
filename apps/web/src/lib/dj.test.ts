@@ -80,7 +80,7 @@ describe('djSetSchema', () => {
 		});
 
 		expect(set.tracks[0]).toMatchObject({
-			title: 'Night Bus',
+			trackName: 'Night Bus',
 			isrc: 'DEA622600101',
 			recordingMbId: '6f1c2d84-3b9e-4c1a-9d57-0e2b8a4f7c31',
 			artists: [{ artistName: 'Ferrule', artistMbId: '2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41' }]

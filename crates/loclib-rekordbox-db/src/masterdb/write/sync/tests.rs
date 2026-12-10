@@ -41,3 +41,23 @@ fn a_long_log_is_read_whole_when_its_end_says_nothing() {
     let why = sync_on(&conn, Some(&path), &master).unwrap().unwrap();
     assert!(why.contains("doesn't say"), "{why}");
 }
+
+/// A log saying sync is off, but last written well before `master.db` (rekordbox ran since, its
+/// agent not), can't tell: the refusal says so, and what makes the agent say, not that sync is on.
+#[test]
+fn a_log_older_than_the_collection_says_what_to_do() {
+    let dir = tempfile::tempdir().unwrap();
+    let master = dir.path().join("master.db");
+    std::fs::write(&master, b"").unwrap();
+    let path = dir.path().join("log.log");
+    std::fs::write(&path, b"  rekordboxAgent/3.1.4\n[261125T022235.047-0600] I/sync mode: standalone => standalone\n")
+        .unwrap();
+    let conn = Connection::open_in_memory().unwrap();
+    assert_eq!(sync_on(&conn, Some(&path), &master).unwrap(), None);
+    let earlier = std::time::SystemTime::now() - LOG_LAG - Duration::from_secs(60);
+    std::fs::File::options().write(true).open(&path).unwrap().set_modified(earlier).unwrap();
+    let why = sync_on(&conn, Some(&path), &master).unwrap().unwrap();
+    assert!(why.starts_with("can't tell whether Cloud Library Sync is off"), "{why}");
+    assert!(why.contains("hasn't run since rekordbox last saved") && why.contains("Open rekordbox"), "{why}");
+    assert!(!why.contains("log.log"), "no file paths: {why}");
+}
